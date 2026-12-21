@@ -170,6 +170,27 @@ export function sharedResearchOnFor(uid) {
 }
 
 /**
+ * Is this player admitted to the research form NOW, and by which path (beta task 3.1, the founder's ruling R-11)? The
+ * route's own answer for the `plan` action, put together from the same functions in the route's order, with no request
+ * in hand: the mode off admits nobody (the gate's 404); the owner's admission first (sharedResearchOnFor), and an owner
+ * reaches the plan only with the form's switch on for them (sharedResearchFormOnFor; otherwise the route answers as an
+ * unknown action and never tries the invited path); a player the owner's admission does not admit, by the invited list
+ * (invitedPlayerOnFor). The invited path's notice is a database read and is not checked here (R-11: the nightly wake does
+ * not read it). Task 3.1's nightly job (its session 2) is to call it once per owner; the route does not call it.
+ * @returns {'owner'|'invited'|null}  never throws
+ */
+export function researchFormAdmissionOf(uid) {
+  try {
+    if (typeof uid !== 'string' || uid.length === 0) return null;
+    if (sharedResearchMode() === OFF) return null;
+    if (sharedResearchOnFor(uid)) return sharedResearchFormOnFor(uid) ? 'owner' : null;
+    return invitedPlayerOnFor(uid) ? 'invited' : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Run the gate. Resolves `{ user }` (the owner's admission), `{ user, invited:
  * true }` (an invited player, beta task 2.4), or null when the route has
  * already answered (middleware, disabled, auth or method).

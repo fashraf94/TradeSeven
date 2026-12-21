@@ -1,0 +1,509 @@
+// api/_utils/planWakes/rules.js
+//
+// THE DECISION FOR ONE NIGHT (beta task 3.1, session 1; the founder's rulings R-1 to R-14 of 21 Dec 2026). Pure: no
+// clock, no store, no network. The caller (session 2's job) hands in the night, the time of the run, the plans it read,
+// each owner's admission, the night's earnings answer (earnings.js), the request records, the peer map as it stands
+// tonight (peers.js peerMapOf) and the stored wakes it read; the decision answers, for each plan, a wake or "not woken"
+// with the reason and the next date it could be, and the writes that make it so. It changes no plan and writes no event
+// entry (rule 5): its writes are wake documents and request records only, and a plan is never one of them.
+//
+// THE RULES, by reason (each wake carries its key, its facts as read and the rule version, rule 6):
+//   check_date     due on the night of its date's session (a closed day: the next session). Created `open`; a past date
+//                  is woken once, `late`, saying when it fell due (`dueSession`) and when it was woken (`opened.night`).
+//                  Unanswered for nights, it stays one open wake (rule 8). A date whose wake task 3.2 closed but did not
+//                  move is not woken again: the plan is not judged, `check_date_not_moved` (R-6).
+//   earnings_own   a report of the chosen stock, or of a counted peer (peers.js), read for the symbol on this night.
+//   earnings_peer  Inside the next HEADS_UP_SESSIONS sessions it is recorded once as a free heads-up (`scheduled`); on
+//                  the night of the report's session it opens: the paid check runs after the report (R-7). A report up
+//                  to EARNINGS_BACK_SESSIONS sessions back with no check since is opened `late`. A heads-up whose date
+//                  moved or vanished is withdrawn with a trace (`date_moved` naming the new wake's id, or `date_gone`);
+//                  an OPEN wake is never withdrawn for its date: the check it asks for is owed, and it answers the
+//                  report wherever the date went. A failed read wakes nothing by earnings and withdraws nothing for its
+//                  date (a heads-up whose date fell out of the read's window is withdrawn by the calendar,
+//                  `past_catch_up`, whatever the read). R-4: a moved date is woken again at most once per symbol and
+//                  fiscal period, and only when the first check ran before the new date; with no period, at most one
+//                  re-wake per plan and symbol in any REWAKE_NO_PERIOD_SESSIONS sessions. The test (rewakeTest) runs
+//                  whenever an earnings wake would be made, opened or reinstated, on the plan's wakes as they stand
+//                  after tonight's earlier writes.
+//   request        an open request whose session is on or before the night (requests.js). On a night the plan wakes
+//                  anyway it joins that wake: one check answers it. A plan that ended with a request open: the request
+//                  is closed `plan_ended` and no wake is opened (R-9).
+//   unusual_move   reserved and refused (R-12): wakeIdOf throws for it, and nothing here makes one.
+// Not woken, and nothing written: `not_due` (with the next date it could be), `not_admitted` (rule 9, its owner is no
+// longer admitted to the research form: nothing at all is written for the plan, ended or not). Not judged (R-10's
+// addition): written once as a `not_judged` document, never opened, never paid; that night it gets no other write.
+//
+// WHAT THE CALLER MUST HAND IN (the read contract; wakeIdsToReadOf names the ids):
+//   plans     every followed plan, and every plan an open or scheduled wake or an open request names, each once (read
+//             by id: an ended plan's wakes are withdrawn, `plan_ended`; a plan not handed in is left alone and counted);
+//             through the field mask PLAN_FIELDS_READ. A plan handed in twice is decided once (its highest `rev`); one
+//             with no id is counted as unreadable.
+//   requests  every request record with an open request (the decision reads only `open` and the owner); a record whose
+//             open request has no id or no session is counted as unreadable and not used.
+//   peerMap   `{ linkIds, dueLinkIds }`: every link id on the peer map's live record, and the ids of
+//             peerMapLinksDueOf(night). Without it the night is refused (`peer_map_unreadable`).
+//   wakes     (1) every id wakeIdsToReadOf names, read whole; (2) every wake `scheduled` or `open`; (3) every earnings
+//             wake opened or withdrawn within the last WAKE_HISTORY_SESSIONS sessions (a quarter), and every other wake
+//             opened since the read's window began (earningsWindowOf: EARNINGS_BACK_SESSIONS back). Parts 2 and 3 may
+//             be read through the field mask WAKE_FIELDS_READ; a wake in part 1 is taken whole. The decision reads
+//             nothing else, so a fuller store decides the same.
+// HOW THE CALLER APPLIES THE WRITES: in their order (a request's wake is created before its record is closed). Each
+// write names the plan and the `rev` it was decided on (`planId`, `planRev`): a plan whose rev changed since the read
+// (the player stopped it, or task 3.2 moved its date) gets none of its writes that run, and the next run decides it
+// again. Each update names the state it read (`from`): one that finds another state is a race, refused.
+// THE SUMMARY: counts only, no id. Everything but `changes` is the night as this run decided it (a later run of the
+// same night replaces it); `changes` is this run's own writes (a later run adds its own).
+
+import {
+  PLAN_WAKE_RULE_VERSION, PLAN_WAKE_SCHEMA_ID, EARNINGS_REASONS, NOT_JUDGED_REASON,
+  wakeIdOf, isIsoDay, dueSessionOf, sessionBefore, nightRefusalOf, nightCloseIsoOf,
+} from './model.js';
+import { sessionAfter } from '../sharedResearch/formSchedule.js';
+import { countedSymbolsOf, peerMapOf } from './peers.js';
+import { earningsWindowOf, HEADS_UP_SESSIONS } from './earnings.js';
+import { openRequestDueOn, requestClosedRecordOf } from './requests.js';
+
+/**
+ * How far back the stored history of earnings wakes is read and used (opened or withdrawn in it), in sessions: a fiscal
+ * quarter, so R-4's "at most once per symbol and fiscal period" holds for a report date that moves up to a quarter
+ * after its first check. A date that moves further is woken as new (the build record says so).
+ */
+export const WAKE_HISTORY_SESSIONS = 63;
+/** With no fiscal period, at most one earnings re-wake per plan and symbol in any this many sessions (R-4). */
+export const REWAKE_NO_PERIOD_SESSIONS = 10;
+/** Why an earnings wake that would be made, opened or reinstated is not (R-4); a heads-up refused on its night is withdrawn with the code. */
+export const SUPPRESSED_CODES = Object.freeze(['earnings_already_checked', 'earnings_rewake_spent']);
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
+const minOf = (list) => list.filter((x) => typeof x === 'string').sort()[0] ?? null;
+const countUp = (obj, key, n = 1) => { obj[key] = (obj[key] ?? 0) + n; };
+const byId = (a, b) => (a.wakeId < b.wakeId ? -1 : a.wakeId > b.wakeId ? 1 : 0);
+
+/** The fields the rules read of a plan, as stored: what session 2's field mask keeps. */
+export const PLAN_FIELDS_READ = Object.freeze(['planId', 'userId', 'rev', 'status', 'choice', 'nextCheck', 'health', 'known', 'research.fields.peers']);
+/** The fields the rules read of a stored wake: the field mask for the read contract's parts 2 and 3. */
+export const WAKE_FIELDS_READ = Object.freeze([
+  'wakeId', 'planId', 'reason', 'key', 'state', 'dueSession', 'report.period', 'rewakeOf',
+  'opened.night', 'opened.late', 'closed.night', 'withdrawn.night', 'withdrawn.why', 'withdrawn.checkedBy',
+]);
+
+/** One report date of a symbol, its rows as read, and the timing and period they agree on (else null). */
+function reportOf(date, rows) {
+  const agree = (k) => { const v = rows.map((r) => r[k]); return v.every((x) => x !== null && x === v[0]) ? v[0] : null; };
+  return { date, timing: agree('timing'), period: agree('period'), rows: rows.map((r) => ({ date: r.date, timing: r.timing, period: r.period })) };
+}
+
+/** A symbol's answer as the rules take it: a read whose every report is a real day, or not read (never "no report"). */
+function answerOf(a) {
+  if (a?.state === 'read' && Array.isArray(a.reports)) {
+    return a.reports.every((r) => isObject(r) && isIsoDay(r.date)) ? a : { state: 'failed', reason: 'unreadable' };
+  }
+  if (a?.state === 'failed' || a?.state === 'unknown') return a;
+  return { state: 'failed', reason: 'not_read' };
+}
+
+/** The plans handed in, each once (its highest rev, then the first handed in), in planId order; how many were dropped as twice handed in; how many had no id. */
+function plansOnceOf(plans) {
+  const keep = new Map();
+  let duplicates = 0;
+  let unreadable = 0;
+  for (const p of Array.isArray(plans) ? plans : []) {
+    if (!isObject(p) || !hasText(p.planId)) { unreadable += 1; continue; }
+    const held = keep.get(p.planId);
+    if (held) duplicates += 1;
+    if (!held || (Number.isFinite(p.rev) && !(p.rev <= held.rev))) keep.set(p.planId, p);
+  }
+  const ordered = [...keep.values()].sort((a, b) => (a.planId < b.planId ? -1 : a.planId > b.planId ? 1 : 0));
+  return { ordered, duplicates, unreadable };
+}
+
+/** A request record the decision can use: its open request, if any, has an id and a session. */
+const requestRecordFits = (r) => isObject(r) && hasText(r.planId)
+  && (r.open === null || r.open === undefined || (isObject(r.open) && hasText(r.open.requestId) && isIsoDay(r.open.session)));
+
+/**
+ * Decide one night. Answers `{ ok: false, code }` for a night the calendar does not cover or a peer map it cannot read
+ * (rule 7), else `{ ok: true, night, ruleVersion, nightCloseIso, window, plans, writes, summary, consulted }`:
+ *   plans      one answer per plan handed in, in planId order: { planId, userId, outcome: 'woken'|'not_woken'|
+ *              'not_judged'|'ended', … }; a woken plan's answer carries tonight's close (`nightCloseIso`), the time of
+ *              the check that answers its open wakes (`wakeIds`), whenever each of them opened
+ *   writes     { op: 'create', planId, planRev, wakeId, doc } | { op: 'update', planId, planRev, wakeId, from, patch } |
+ *              { op: 'request', planId, planRev, from, record }: the wake documents and request records to write
+ *   summary    the night's counts (no player id, no plan id); `changes` holds this run's own writes
+ *   consulted  every wake id the decision looked up (the read contract's first part)
+ */
+export function decideNight({ night, nowIso, plans, admission, earnings, requests, peerMap, wakes, ruleVersion = PLAN_WAKE_RULE_VERSION }) {
+  const refused = nightRefusalOf(night);
+  if (refused) return { ok: false, code: refused, ruleVersion };
+  const window = earningsWindowOf(night);
+  if (!window.ok) return { ok: false, code: window.code, ruleVersion };
+  const map = peerMapOf(peerMap);
+  if (!map) return { ok: false, code: 'peer_map_unreadable', ruleVersion };
+  const nightCloseIso = nightCloseIsoOf(night);
+  const ahead = sessionAfter(night, HEADS_UP_SESSIONS);
+  const historyFrom = sessionBefore(night, WAKE_HISTORY_SESSIONS) ?? '0000-00-00';
+  const bySymbol = isObject(earnings?.bySymbol) ? earnings.bySymbol : {};
+
+  // the stored wakes, read three ways and no other (the read contract), in wakeId order so ties never follow the read
+  const stored = new Map((Array.isArray(wakes) ? wakes : []).filter((w) => isObject(w) && hasText(w.wakeId) && hasText(w.planId)).map((w) => [w.wakeId, w]));
+  const consulted = new Set();
+  const lookup = (id) => { consulted.add(id); return stored.get(id) ?? null; };
+  const activeOf = new Map();
+  const recentOf = new Map();
+  const inHistory = (d) => typeof d === 'string' && d >= historyFrom && d <= night;
+  for (const w of [...stored.values()].sort(byId)) {
+    if (w.state === 'scheduled' || w.state === 'open') (activeOf.get(w.planId) ?? activeOf.set(w.planId, []).get(w.planId)).push(w);
+    const earningsWake = EARNINGS_REASONS.includes(w.reason);
+    const recent = earningsWake ? inHistory(w.opened?.night) || inHistory(w.withdrawn?.night) : typeof w.opened?.night === 'string' && w.opened.night >= window.from && w.opened.night <= night;
+    if (recent) (recentOf.get(w.planId) ?? recentOf.set(w.planId, []).get(w.planId)).push(w);
+  }
+  const requestList = Array.isArray(requests) ? requests : [];
+  const requestOf = new Map(requestList.filter(requestRecordFits).map((r) => [r.planId, r]));
+
+  const writes = [];
+  const answers = [];
+  const { ordered, duplicates, unreadable } = plansOnceOf(plans);
+  const changes = {
+    created: { scheduled: 0, open: 0, not_judged: 0 }, opened: 0, reinstated: 0, withdrawn: {},
+    requests: { woken: 0, closedPlanEnded: 0 }, writes: 0,
+  };
+  const summary = {
+    night, ruleVersion,
+    plans: { read: ordered.length, duplicates, unreadable, considered: 0, ended: 0, woken: 0, notWoken: { not_due: 0, not_admitted: 0 }, notJudged: {} },
+    wokenBy: { check_date: 0, earnings_own: 0, earnings_peer: 0, request: 0 },
+    openWakes: 0,
+    earnings: { state: typeof earnings?.state === 'string' ? earnings.state : 'failed', ...(isObject(earnings?.counts) ? { counts: { ...earnings.counts } } : {}), suppressed: {} },
+    peersLeftOut: { link_gone: 0, link_due: 0 },
+    requestsWaiting: 0,
+    requestsUnreadable: requestList.length - requestList.filter(requestRecordFits).length,
+    window: { from: window.from, to: window.to, aheadSessions: window.aheadSessions },
+    changes,
+  };
+
+  const handedIn = new Set(ordered.map((p) => p.planId));
+  for (const plan of ordered) {
+    const active = activeOf.get(plan.planId) ?? [];
+    const record = requestOf.get(plan.planId) ?? null;
+    const ownRecord = record && record.userId === plan.userId ? record : null;
+    const planRev = plan.rev ?? null;
+    const mine = new Map([...active, ...(recentOf.get(plan.planId) ?? [])].map((w) => [w.wakeId, w]));
+
+    const docOf = ({ reason, key, state, dueSession, facts, report = null, rewakeOf = null, late = false, detail = null }) => {
+      const wakeId = wakeIdOf({ planId: plan.planId, reason, key });
+      return {
+        wakeId,
+        doc: {
+          schema: PLAN_WAKE_SCHEMA_ID, wakeId, userId: plan.userId, planId: plan.planId, planRev,
+          reason, key: { ...key }, state, dueSession, report, rewakeOf, detail, facts,
+          createdNight: night, createdAt: nowIso ?? null, ruleVersion,
+          // a wake opened on the night it is made acts on its own facts; one opened later carries that night's in `opened`
+          opened: state === 'open' ? { night, nightCloseIso, late, ruleVersion } : null,
+          withdrawn: null, reinstated: null, closed: null,
+        },
+      };
+    };
+    const create = (args) => {
+      const made = docOf(args);
+      writes.push({ op: 'create', planId: plan.planId, planRev, ...made });
+      countUp(changes.created, args.state);
+      mine.set(made.wakeId, made.doc);
+      return made.wakeId;
+    };
+    const update = (w, patch) => {
+      writes.push({ op: 'update', planId: plan.planId, planRev, wakeId: w.wakeId, from: w.state, patch });
+      mine.set(w.wakeId, { ...w, ...patch });
+    };
+    /** Withdraw with its trace: why, the wake that replaces it, the check that answered it, and what was read (rule 6). */
+    const withdraw = (w, why, { replacedBy = null, checkedBy = null, detail = null } = {}) => {
+      update(w, { state: 'withdrawn', withdrawn: { night, why, replacedBy, checkedBy, detail, ruleVersion } });
+      countUp(changes.withdrawn, why);
+    };
+
+    // rule 9: only while the owner is admitted; nothing is written for a plan whose owner is not, ended or not
+    const admitted = isObject(admission) ? admission[plan.userId] : null;
+    const date = plan.nextCheck?.date;
+    const checkReadable = isIsoDay(date);
+    const dueS = checkReadable ? dueSessionOf(date) : null;
+    if (admitted !== 'owner' && admitted !== 'invited') {
+      summary.plans.notWoken.not_admitted += 1;
+      if (ownRecord?.open) summary.requestsWaiting += 1;
+      answers.push({ planId: plan.planId, userId: plan.userId, outcome: 'not_woken', code: 'not_admitted', nextPossible: plan.status === 'following' && dueS !== null ? (dueS > night ? dueS : night) : null });
+      continue;
+    }
+
+    // an ended plan (the plan model's one other status): its open and scheduled wakes withdrawn, its open request
+    // closed (R-9); no wake is opened
+    if (plan.status === 'ended') {
+      summary.plans.ended += 1;
+      for (const w of active) withdraw(w, 'plan_ended', { detail: { plan: { rev: planRev, status: plan.status } } });
+      if (ownRecord?.open) {
+        writes.push({ op: 'request', planId: plan.planId, planRev, from: ownRecord.open.requestId, record: requestClosedRecordOf(ownRecord, { night, outcome: 'plan_ended', nowIso: nowIso ?? null, ruleVersion }) });
+        changes.requests.closedPlanEnded += 1;
+      }
+      // the answer is the night's, the same on every run of it: what this run withdrew is in its writes and `changes`
+      answers.push({ planId: plan.planId, userId: plan.userId, outcome: 'ended' });
+      continue;
+    }
+    summary.plans.considered += 1;
+    const dueRequest = ownRecord ? openRequestDueOn(ownRecord, night) : null;
+
+    // what cannot be judged (R-10's addition): written once, never opened, no other write that night. A status that is
+    // neither of the plan model's two is never guessed to be either (rule 7).
+    const symbols = countedSymbolsOf(plan, { peerMap: map });
+    let notJudged = plan.status !== 'following' ? 'plan_status_unreadable'
+      : !checkReadable ? 'check_date_unreadable' : dueS === null ? 'check_date_outside_calendar' : !symbols.ok ? 'peers_unreadable' : null;
+    const checkId = !notJudged && dueS <= night ? wakeIdOf({ planId: plan.planId, reason: 'check_date', key: { date } }) : null;
+    const checkWake = checkId ? lookup(checkId) : null;
+    const notMovedId = checkId ? wakeIdOf({ planId: plan.planId, reason: NOT_JUDGED_REASON, key: { code: 'check_date_not_moved' } }) : null;
+    const notMovedWake = notMovedId ? lookup(notMovedId) : null;
+    // only a wake task 3.2 CLOSED says the date was checked and not moved
+    if (!notJudged && checkWake?.state === 'closed') notJudged = 'check_date_not_moved';
+    if (notJudged) {
+      countUp(summary.plans.notJudged, notJudged);
+      if (ownRecord?.open) summary.requestsWaiting += 1;
+      const njId = notJudged === 'check_date_not_moved' ? notMovedId : wakeIdOf({ planId: plan.planId, reason: NOT_JUDGED_REASON, key: { code: notJudged } });
+      const exists = notJudged === 'check_date_not_moved' ? notMovedWake : lookup(njId);
+      if (!exists) {
+        const detail = {
+          checkDate: date === undefined ? null : date, dueSession: dueS, ...(symbols.ok ? {} : { peers: symbols.detail }),
+          closedWakeId: notJudged === 'check_date_not_moved' ? checkId : null,
+          ...(notJudged === 'plan_status_unreadable' ? { status: plan.status === undefined ? null : plan.status } : {}),
+        };
+        const facts = { night, plan: { planId: plan.planId, rev: planRev, status: plan.status === undefined ? null : plan.status }, admission: admitted };
+        create({ reason: NOT_JUDGED_REASON, key: { code: notJudged }, state: 'not_judged', dueSession: null, facts, detail });
+      }
+      answers.push({ planId: plan.planId, userId: plan.userId, outcome: 'not_judged', code: notJudged, nextPossible: null });
+      continue;
+    }
+
+    // the facts this night's wakes are decided on (rule 6)
+    for (const l of symbols.left) countUp(summary.peersLeftOut, l.why);
+    const countedSet = new Set(symbols.counted.map((c) => c.symbol));
+    const answersBySymbol = Object.fromEntries(symbols.counted.map((c) => [c.symbol, answerOf(bySymbol[c.symbol])]));
+    const facts = {
+      night,
+      nightCloseIso,
+      plan: { planId: plan.planId, rev: planRev, status: plan.status, option: plan.choice?.option ?? null, healthState: plan.health?.state ?? null },
+      admission: admitted,
+      checkDate: { date, rule: plan.nextCheck?.rule ?? null, dueSession: dueS },
+      symbols: { counted: symbols.counted, left: symbols.left },
+      earnings: { window: { from: window.from, to: window.to, aheadSessions: window.aheadSessions }, bySymbol: answersBySymbol },
+      request: dueRequest ? { requestId: dueRequest.requestId, at: dueRequest.at ?? null, session: dueRequest.session } : null,
+      ruleVersion,
+    };
+    const createWake = (args) => create({ ...args, facts });
+    const openExisting = (w, late, rewakeOf) => {
+      update(w, { state: 'open', rewakeOf, opened: { night, nightCloseIso, late, ruleVersion, facts } });
+      changes.opened += 1;
+    };
+    const reinstate = (w, state, late, rewakeOf) => {
+      update(w, {
+        state, rewakeOf, withdrawn: null,
+        reinstated: { night, ruleVersion, after: { night: w.withdrawn?.night ?? null, why: w.withdrawn?.why ?? null }, facts },
+        ...(state === 'open' ? { opened: { night, nightCloseIso, late, ruleVersion, facts } } : {}),
+      });
+      changes.reinstated += 1;
+    };
+    const suppressed = [];
+    const suppress = (symbol, d, code) => { suppressed.push({ symbol, date: d, code }); countUp(summary.earnings.suppressed, code); };
+
+    // (1) the check date: made open; one a past run left withdrawn is reinstated, one left scheduled is opened
+    if (checkId && !checkWake) createWake({ reason: 'check_date', key: { date }, state: 'open', dueSession: dueS, late: dueS < night });
+    else if (checkWake?.state === 'withdrawn') reinstate(checkWake, 'open', dueS < night, null);
+    else if (checkWake?.state === 'scheduled') openExisting(checkWake, dueS < night, null);
+
+    // (2) earnings: each counted symbol read tonight, its reports inside the read's window
+    const listed = new Map(); // symbol → Map(date → report)
+    for (const c of symbols.counted) {
+      const answer = answersBySymbol[c.symbol];
+      if (answer.state !== 'read') continue;
+      const byDate = new Map();
+      for (const r of answer.reports) if (r.date >= window.from && r.date <= window.to) (byDate.get(r.date) ?? byDate.set(r.date, []).get(r.date)).push(r);
+      listed.set(c.symbol, new Map([...byDate.keys()].sort().map((d) => [d, reportOf(d, byDate.get(d))])));
+    }
+
+    // (2a) a heads-up whose peer is left out, whose date fell out of the read's window, or whose date moved or vanished:
+    // withdrawn with a trace. Only a heads-up (`scheduled`): an open wake's check is owed whatever its date did.
+    for (const w of active) {
+      if (!EARNINGS_REASONS.includes(w.reason) || w.state !== 'scheduled') continue;
+      const symbol = w.key?.symbol;
+      const d = w.key?.date;
+      if (!countedSet.has(symbol)) {
+        withdraw(w, 'peer_left_out', { detail: { left: symbols.left.find((l) => l.symbol === symbol) ?? { symbol, linkIds: [], why: 'not_counted' } } });
+        continue;
+      }
+      const answer = answersBySymbol[symbol];
+      const read = { symbol, answer, window: { from: window.from, to: window.to } };
+      // R-7: a failed read withdraws nothing. Read, a heads-up whose date fell out of the window is withdrawn; not read,
+      // it stays as it is (it can no longer be woken late, so it is no longer a possible night: see `scheduledDue`)
+      if (answer.state !== 'read') continue;
+      if (typeof d === 'string' && d < window.from) { withdraw(w, 'past_catch_up', { detail: read }); continue; }
+      if (d > window.to) continue;
+      const reports = listed.get(symbol);
+      if (reports.has(d)) continue;
+      const others = [...reports.values()];
+      const samePeriod = others.filter((r) => r.period !== null && r.period === w.report?.period);
+      const pick = (samePeriod.length > 0 ? samePeriod : others)
+        .map((r) => ({ r, gap: Math.abs(Date.parse(`${r.date}T00:00:00Z`) - Date.parse(`${d}T00:00:00Z`)) }))
+        .sort((a, b) => a.gap - b.gap || (a.r.date < b.r.date ? -1 : 1))[0]?.r ?? null;
+      const replacedBy = pick ? wakeIdOf({ planId: plan.planId, reason: w.reason, key: { symbol, date: pick.date } }) : null;
+      withdraw(w, pick ? 'date_moved' : 'date_gone', { replacedBy, detail: read });
+    }
+
+    // (2b) each listed report: made, opened or reinstated, under R-7's windows and R-4's test
+    const stillStored = [...active, ...(recentOf.get(plan.planId) ?? [])];
+    /** The first stored wake of the plan opened since `dueSession` on an EARLIER night: a check since (R-7's late rule). */
+    const checkSince = (dueSession, exceptId) => stillStored
+      .filter((w) => w.wakeId !== exceptId && (w.state === 'open' || w.state === 'closed') && typeof w.opened?.night === 'string' && w.opened.night >= dueSession && w.opened.night < night)
+      .sort((a, b) => (a.opened.night < b.opened.night ? -1 : a.opened.night > b.opened.night ? 1 : byId(a, b)))[0] ?? null;
+    const checkNightOf = (w) => (w.state === 'closed' ? w.closed?.night ?? null : w.state === 'withdrawn' ? w.withdrawn?.checkedBy?.night ?? null : null);
+    const answered = (w) => ((w.state === 'open' || w.state === 'closed') && typeof w.opened?.night === 'string') || (w.state === 'withdrawn' && w.withdrawn?.why === 'checked_since');
+    /**
+     * R-4 for an earnings wake of (symbol, report) due on `dueSession`, about to be made (`opening` false: a heads-up)
+     * or opened: `{ code: null | a SUPPRESSED_CODES code, of: the first wake's id | null }`. "The same report" is the
+     * symbol's wakes of the same fiscal period; with no period (or none of its period known), those with no period due
+     * within REWAKE_NO_PERIOD_SESSIONS sessions of it. Its first check is the earliest of them answered (opened, or a
+     * heads-up a check since answered); a re-wake is one that names the wake it repeats (`rewakeOf`) and is not withdrawn.
+     * Checks are counted by the night they ran (one check a plan a night answers all its open wakes), and every wake
+     * still owed its check counts as the one check to come: two wakes one check answered are one check, not two.
+     * A re-wake belongs to the report it repeats, whatever its own period: one whose `rewakeOf` names a wake of the
+     * report joins it (the period read, lost and read again is still one report). The first check answering this report
+     * (owed while this one opens, or run on or after its session) is judged before the re-wake budget, so the code does
+     * not hang on the order of tonight's decisions: a re-run of the night, which sees tonight's re-wake, says the same.
+     */
+    const rewakeTest = (symbol, report, dueSession, id, opening) => {
+      const others = [...mine.values()].filter((w) => w.wakeId !== id && EARNINGS_REASONS.includes(w.reason) && w.key?.symbol === symbol);
+      const q = report.period;
+      const lo = sessionBefore(dueSession, REWAKE_NO_PERIOD_SESSIONS) ?? '0000-00-00';
+      const hi = sessionAfter(dueSession, REWAKE_NO_PERIOD_SESSIONS) ?? '9999-99-99';
+      const samePeriod = q === null ? [] : others.filter((w) => w.report?.period === q);
+      const byPeriod = samePeriod.length > 0;
+      const pool = byPeriod ? samePeriod : others.filter((w) => q === null || w.report?.period == null);
+      const near = (w, inclusive) => typeof w.dueSession === 'string' && (inclusive ? w.dueSession >= lo && w.dueSession <= hi : w.dueSession > lo && w.dueSession < hi);
+      const own = byPeriod ? pool : pool.filter((w) => near(w, true));
+      const ids = new Set(own.map((w) => w.wakeId));
+      const joined = [];
+      for (let grew = true; grew;) {
+        grew = false;
+        for (const w of others) {
+          if (!ids.has(w.wakeId) && typeof w.rewakeOf === 'string' && ids.has(w.rewakeOf)) { ids.add(w.wakeId); joined.push(w); grew = true; }
+        }
+      }
+      const same = [...own, ...joined];
+      const firsts = same.filter(answered).sort((a, b) => {
+        const x = checkNightOf(a) ?? a.opened?.night ?? '9999-99-99';
+        const y = checkNightOf(b) ?? b.opened?.night ?? '9999-99-99';
+        return x < y ? -1 : x > y ? 1 : byId(a, b);
+      });
+      // with a period, any other re-wake of it; with none, a re-wake fewer than ten sessions away (both in some ten)
+      const rewakes = [
+        ...pool.filter((w) => typeof w.rewakeOf === 'string' && w.state !== 'withdrawn' && (byPeriod || near(w, false))),
+        ...joined.filter((w) => w.state !== 'withdrawn'),
+      ];
+      if (firsts.length === 0 && rewakes.length === 0) return { code: null, of: null };
+      const first = firsts[0] ?? null;
+      const ran = first ? checkNightOf(first) : null;
+      // the first check answers this report: still owed while this one opens, or run on or after this report's session
+      if (first && (ran === null ? opening : ran >= dueSession)) return { code: 'earnings_already_checked', of: first.wakeId };
+      const checks = new Set(firsts.map((w) => checkNightOf(w) ?? 'owed'));
+      if (rewakes.length > 0 || checks.size >= 2) return { code: 'earnings_rewake_spent', of: (first ?? rewakes[0]).wakeId };
+      // the first check ran before this report (the one re-wake), or is owed and this is a heads-up that may wait for it
+      return { code: null, of: first.wakeId };
+    };
+    for (const c of symbols.counted) {
+      const reports = listed.get(c.symbol);
+      if (!reports) continue;
+      const reason = c.as === 'stock' ? 'earnings_own' : 'earnings_peer';
+      for (const [d, report] of reports) {
+        const dueD = dueSessionOf(d);
+        if (dueD === null || (ahead !== null && dueD > ahead)) continue;
+        const key = { symbol: c.symbol, date: d };
+        const id = wakeIdOf({ planId: plan.planId, reason, key });
+        const ex = lookup(id);
+        if (ex && !mine.has(id)) mine.set(id, ex);
+        const now = ex ? mine.get(id) : null;
+        const make = (state, late) => {
+          const rw = rewakeTest(c.symbol, report, dueD, id, state === 'open');
+          if (rw.code) { suppress(c.symbol, d, rw.code); return; }
+          createWake({ reason, key, state, dueSession: dueD, report, rewakeOf: rw.of, late });
+        };
+        const back = (state, late) => {
+          const rw = rewakeTest(c.symbol, report, dueD, id, state === 'open');
+          if (rw.code) { suppress(c.symbol, d, rw.code); return; }
+          reinstate(now, state, late, rw.of);
+        };
+        const open = (late) => {
+          const rw = rewakeTest(c.symbol, report, dueD, id, true);
+          if (rw.code) { suppress(c.symbol, d, rw.code); withdraw(now, rw.code, { detail: { of: rw.of } }); }
+          else openExisting(now, late, rw.of);
+        };
+        if (dueD > night) {
+          if (!now) make('scheduled', false);
+          else if (now.state === 'withdrawn') back('scheduled', false);
+        } else if (dueD === night) {
+          if (!now) make('open', false);
+          else if (now.state === 'scheduled') open(false);
+          else if (now.state === 'withdrawn') back('open', false);
+        } else {
+          const since = checkSince(dueD, id);
+          if (!now) { if (!since) make('open', true); }
+          else if (now.state === 'scheduled') {
+            if (since) withdraw(now, 'checked_since', { checkedBy: { wakeId: since.wakeId, night: since.opened.night } });
+            else open(true);
+          } else if (now.state === 'withdrawn') { if (!since) back('open', true); }
+        }
+      }
+    }
+
+    // (3) the player's request: it joins tonight's wake, or is tonight's wake
+    if (dueRequest) {
+      const key = { requestId: dueRequest.requestId, session: dueRequest.session };
+      const id = wakeIdOf({ planId: plan.planId, reason: 'request', key });
+      const ex = lookup(id);
+      if (!ex) createWake({ reason: 'request', key, state: 'open', dueSession: dueRequest.session, late: dueRequest.session < night });
+      writes.push({ op: 'request', planId: plan.planId, planRev, from: dueRequest.requestId, record: requestClosedRecordOf(ownRecord, { night, outcome: 'woken', wakeId: id, nowIso: nowIso ?? null, ruleVersion }) });
+      changes.requests.woken += 1;
+    }
+
+    // the plan's answer: one wake a night, every reason that applies (its open documents together)
+    const open = [...mine.values()].filter((w) => w.planId === plan.planId && w.state === 'open').sort(byId);
+    if (open.length > 0) {
+      const reasons = [...new Set(open.map((w) => w.reason))].sort();
+      summary.plans.woken += 1;
+      summary.openWakes += open.length;
+      for (const r of reasons) countUp(summary.wokenBy, r);
+      answers.push({
+        planId: plan.planId, userId: plan.userId, outcome: 'woken', reasons, wakeIds: open.map((w) => w.wakeId), nightCloseIso,
+        since: minOf(open.map((w) => w.opened?.night)), late: open.some((w) => w.opened?.late === true), left: symbols.left, suppressed,
+      });
+      continue;
+    }
+    summary.plans.notWoken.not_due += 1;
+    const comingReports = [...listed.values()].flatMap((m) => [...m.keys()]).map(dueSessionOf).filter((d) => typeof d === 'string' && d > night);
+    // a heads-up still scheduled for tonight or before (its read failed) can open, late, on the next session; one whose
+    // date fell out of the read's window cannot (R-7: it stays, unread, until a read withdraws it)
+    const scheduledDue = [...mine.values()]
+      .filter((w) => w.planId === plan.planId && w.state === 'scheduled' && !(typeof w.key?.date === 'string' && w.key.date < window.from))
+      .map((w) => (typeof w.dueSession === 'string' && w.dueSession > night ? w.dueSession : sessionAfter(night, 1)));
+    const requestDue = ownRecord?.open && ownRecord.open.session > night ? ownRecord.open.session : null;
+    answers.push({
+      planId: plan.planId, userId: plan.userId, outcome: 'not_woken', code: 'not_due',
+      nextPossible: minOf([dueS > night ? dueS : null, ...comingReports, ...scheduledDue, requestDue]), left: symbols.left, suppressed,
+    });
+  }
+
+  // open and scheduled wakes of plans not handed in: left as they are, counted
+  summary.plans.wakesOfPlansNotRead = [...activeOf.keys()].filter((id) => !handedIn.has(id)).length;
+  changes.writes = writes.length;
+  return { ok: true, night, ruleVersion, nightCloseIso, window: summary.window, plans: answers, writes, summary, consulted: [...consulted].sort() };
+}
+
+/**
+ * The wake ids session 2's job reads by id before deciding (the read contract's first part): the decision run on the
+ * same input with no stored wake looks up every id a fuller store could make it look up.
+ */
+export function wakeIdsToReadOf(input) {
+  const probe = decideNight({ ...input, wakes: [] });
+  return probe.ok ? probe.consulted : [];
+}
