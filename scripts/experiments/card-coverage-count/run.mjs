@@ -11,8 +11,14 @@ import { render } from './report.mjs';
 
 const folder = new URL('./snapshot.local/', import.meta.url);
 const file = name => new URL(name + '.json', folder);
+let stage = 'scope';
 const cache = {
-  save: (name, obj) => writeFileSync(file(name), JSON.stringify(obj), { flag: 'wx', mode: 0o600 }),
+  save(name, obj) {
+    writeFileSync(file(name), JSON.stringify(obj), { flag: 'wx', mode: 0o600 });
+    if (name === 'answers') stage = 'split records';
+    if (name === 'splits') stage = 'nightly bars';
+    if (name === 'rank-' + storedDates.at(-1)) stage = 'quality';
+  },
   load: name => JSON.parse(readFileSync(file(name), 'utf8')),
 };
 
@@ -25,14 +31,13 @@ export function mode(argv) {
 export async function afterPrices(data, overlays, log) {
   const proof = proveTrend(data);
   if (proof.differences) {
-    log('STOP. P8 mismatch at ' + proof.first.symbol + ' on ' + proof.first.day);
+    log('P8 FAILED_PRECONDITION');
     return null;
   }
   log('P8 matched ' + proof.checked + ' stock-nights. Valid ' + proof.valid + '.');
   return count(data, proof, await overlays());
 }
 
-let stage = 'scope';
 async function main() {
   const run = mode(process.argv.slice(2));
   if (run === 'stop') {
@@ -49,16 +54,19 @@ async function main() {
       if (!env[key]) throw new Error('Missing credential');
       process.env[key] = env[key];
     }
+    // Process-local SDK transport for this experiment's masked reads.
+    process.env.FIRESTORE_PREFER_REST = 'true';
     const { getFirebaseAdmin } = await import('../../../api/_utils/firebaseAdmin.js');
     stage = 'exclusive local snapshot';
     mkdirSync(folder, { mode: 0o700 }); // fail closed if a prior sitting exists
+    stage = 'SDK initialization';
     reader = restrictedReader(getFirebaseAdmin());
-    stage = 'bar and split read';
+    stage = 'night metadata';
     await readInputs(reader, cache);
   }
   stage = 'snapshot and P8';
   const result = await afterPrices(loadInputs(cache), async () => {
-    stage = 'ranks and quality';
+    stage = 'swing ranks';
     if (reader) await readOverlays(reader, cache);
     stage = 'offline count';
     return { quality: cache.load('quality'), ranksFor: d => storedDates.includes(d) ? cache.load('rank-' + d) : null };
@@ -72,8 +80,26 @@ async function main() {
   console.log('Aggregate report ready in snapshot.local/count.md');
 }
 
-// No exception text, stack, environment, or SDK response reaches stdout.
-if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch(() => {
-  console.error('Stopped during ' + stage + '. Do not repeat a live read.');
+// Only emit known status names. Never include exception text or request data.
+const rpc = [
+  'UNKNOWN', 'CANCELLED', 'UNKNOWN', 'INVALID_ARGUMENT', 'DEADLINE_EXCEEDED',
+  'NOT_FOUND', 'ALREADY_EXISTS', 'PERMISSION_DENIED', 'RESOURCE_EXHAUSTED',
+  'FAILED_PRECONDITION', 'ABORTED', 'OUT_OF_RANGE', 'UNIMPLEMENTED', 'INTERNAL',
+  'UNAVAILABLE', 'DATA_LOSS', 'UNAUTHENTICATED',
+];
+const http = { 400: 3, 401: 16, 403: 7, 404: 5, 408: 4, 409: 10, 429: 8, 500: 13, 502: 14, 503: 14, 504: 4 };
+export function failureClass(error) {
+  const code = error?.code ?? error?.status ?? error?.response?.status;
+  if (Number.isInteger(code)) return rpc[http[code] ?? code] ?? 'UNKNOWN';
+  if (rpc.includes(code) || ['ENOTFOUND', 'ETIMEDOUT', 'ECONNREFUSED', 'EAI_AGAIN',
+    'ECONNRESET', 'EEXIST', 'EACCES', 'ENOSPC', 'CERT_HAS_EXPIRED',
+    'UNABLE_TO_VERIFY_LEAF_SIGNATURE'].includes(code)) return code;
+  if (['Night changed', 'File changed', 'File basis changed', 'Incomplete batch',
+    'Read outside plan', 'Scope changed', 'Rank identity changed', 'Quality identity changed']
+    .includes(error?.message)) return 'FAILED_PRECONDITION';
+  return 'UNKNOWN';
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch(error => {
+  console.error(stage + ' ' + failureClass(error));
   process.exitCode = 1;
 });

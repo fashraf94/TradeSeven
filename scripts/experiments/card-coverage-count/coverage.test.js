@@ -12,9 +12,9 @@ import { adjustedAt, readerAt, ranksAt, fundAt, checkedWindow, disputed, strengt
 import { agrees, trendOf, evaluateCards, baseIds, idsFor, needOf } from './cards.mjs';
 import { slots, slotFor, bands, levels, scale } from './levels.mjs';
 import { addObservation, book, finish } from './summary.mjs';
-import { mode, afterPrices } from './run.mjs';
+import { mode, afterPrices, failureClass } from './run.mjs';
 import { count, auditOf } from './experiment.mjs';
-import { render } from './report.mjs';
+import { render, familyTable } from './report.mjs';
 
 const dates = n => sessions.slice(0, n);
 const bar = (close, radius = 1, volume = 100) => ({ close, open: close, high: close + radius, low: close - radius, volume });
@@ -236,6 +236,19 @@ describe('the frozen card definitions', () => {
     expect(levels(0.3, D(0.2), D(0.4)).qualifies).toBe(true);
     expect(levels(100, scale(100, 0.95), D(104.999)).qualifies).toBe(false);
   });
+  it('keeps ordered targets distinct from one-to-one, absent targets and invalid stops', () => {
+    const b = book(['A'], dates(4), false);
+    const cases = [levels(100, D(95), D(102)), levels(100, D(95), D(105)),
+      levels(100, D(95)), levels(100, D(100), D(110))];
+    for (const [i, result] of cases.entries()) {
+      const out = Object.fromEntries(b.ids.map(id => [id, id === '5' ? result : { fire: false }]));
+      addObservation(b, 'A', i, { out, regime: 'downtrend' }, { regime: 'uptrend' });
+    }
+    const complete = finish(b);
+    expect(complete.rows['5']).toMatchObject({ fires: 4, valid: 3, targets: 3, ordered: 2, qualified: 1 });
+    const table = familyTable(complete);
+    expect(table).toContain('2/4 (50.00%) | 1/4 (25.00%) | 10 / short | 5.00% | 3/4 (75.00%)');
+  });
 });
 
 describe('causality, adjustments, state and denominators', () => {
@@ -346,6 +359,7 @@ describe('causality, adjustments, state and denominators', () => {
     expect(result.full.rows[1].spy.downtrend.hits[242]).toBe(1);
     const md = render(result);
     expect(md).toContain('## In plain terms');
+    expect(md).toContain('## Which family first');
     expect(md).toContain('2026-12-18 | rebuilt');
     expect(md).not.toMatch(/undefined|NaN|Infinity|\[object Object\]/);
     expect(() => count(data, { ...result.proof, differences: 1 }, {})).toThrow(/P8/);
@@ -354,6 +368,14 @@ describe('causality, adjustments, state and denominators', () => {
 
 
 describe('the single read boundary, entirely in memory', () => {
+  it('allows only safe error categories with no SDK message text', () => {
+    expect(failureClass({ code: 14, message: 'private' })).toBe('UNAVAILABLE');
+    expect(failureClass({ code: 16 })).toBe('UNAUTHENTICATED');
+    expect(failureClass({ response: { status: 403 } })).toBe('PERMISSION_DENIED');
+    expect(failureClass({ code: 'DEADLINE_EXCEEDED' })).toBe('DEADLINE_EXCEEDED');
+    expect(failureClass({ code: 'private', message: 'private' })).toBe('UNKNOWN');
+    expect(failureClass(new Error('Night changed'))).toBe('FAILED_PRECONDITION');
+  });
   it('requires an exact switch and rejects repeated, unlisted and out-of-window reads', async () => {
     checkScope();
     expect(mode([])).toBe('stop');
@@ -384,6 +406,10 @@ describe('the single read boundary, entirely in memory', () => {
     expect(text('source.mjs')).toMatch(/import \{ factsIdOf \} from '[^']+store.js'/);
     expect(text('source.mjs')).toMatch(/import \{ readNightAnswers \} from '[^']+factsRun.js'/);
     expect(imports(text('run.mjs')).filter(p => p.includes('firebase'))).toEqual(['../../../api/_utils/firebaseAdmin.js']);
+    const cli = text('run.mjs');
+    const rest = cli.indexOf("process.env.FIRESTORE_PREFER_REST = 'true'");
+    expect(rest).toBeGreaterThan(cli.indexOf("if (run === 'live')"));
+    expect(rest).toBeLessThan(cli.indexOf("await import('../../../api/_utils/firebaseAdmin.js')"));
     const writes = /\.(set|add|update|create|delete|batch|runTransaction|bulkWriter|recursiveDelete|commit)\s*\(|writeBatch/;
     expect('db.doc(key).set(x)').toMatch(writes);
     for (const f of files) {

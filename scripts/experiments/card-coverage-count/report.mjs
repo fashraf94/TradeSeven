@@ -37,6 +37,27 @@ function coverageTable(b) {
     'Hits / decided', 'All readable only'], rows);
 }
 
+// Incremental coverage is conditional on known misses so far. All other
+// metrics in these rows use the whole measured sample for that card.
+export function familyTable(b) {
+  const headers = ['Step', 'Card', 'New stock-nights', 'New outside uptrend', 'Nights', 'Fires', 'Median [P10–P90]',
+    'Levels in order', 'Reward ≥ risk', 'Limit / slot', 'Median stop distance', 'Inside', 'Tight', 'Wide'];
+  return table(headers, b.order.map(({ id, hits, outside }, i) => {
+    const r = b.rows[id];
+    const d = distribution(r);
+    const limit = spec[id].limit;
+    const slot = slotFor(limit);
+    const dist = r.distances.length;
+    const stops = r.bands[slot ?? 'short'];
+    const stopOnly = ['2', '12', '13', '15', '19'].includes(id);
+    return [i + 1, label(id), hits, outside, d.n, r.fires, d.median + ' [' + d.p10 + '–' + d.p90 + ']',
+      stopOnly ? 'Stop only ' + part(r.valid, r.fires) : part(r.ordered, r.fires),
+      stopOnly ? '—' : part(r.qualified, r.fires),
+      limit + ' / ' + (slot ?? 'short †'), pct(median(r.distances)), part(stops.inside, dist),
+      pct(stops.tight, dist), pct(stops.wide, dist)];
+  }));
+}
+
 function bookTables(b) {
   const byCard = (heads, fn) => table(['Card', ...heads], b.ids.map(id => [id, ...fn(b.rows[id], id)]));
   const n = b.sessions.length;
@@ -86,11 +107,12 @@ function bookTables(b) {
     'A usable stop is positive and below the close. A qualifying target also exceeds the close with reward at least risk. ' +
       'Shares use all fires. A dash marks no target test. Distances include every numeric stop. Band cells show inside / tight / wide among distances, bounds inclusive. ' +
       'Bold marks an exact horizon match. Five sessions have no exact slot and † marks short for comparison.',
-    byCard(['Limit', 'Usable stop', 'With target', 'Qualifying', 'Distance n', 'Min', 'Median', 'Max',
+    byCard(['Limit', 'Usable stop', 'With target', 'In order', 'Qualifying', 'Distance n', 'Min', 'Median', 'Max',
       ...slots.map(k => k + ' ' + horizon(k) + 'd (' + pct(bands[k].min) + '–' + pct(bands[k].max) + ')')], (r, id) => {
       const limit = spec[keyOf(id)].limit;
       const ds = r.distances.slice().sort((a, z) => a - z);
-      return [limit, part(r.valid, r.fires), r.targets, r.targets ? part(r.qualified, r.fires) : '—', ds.length,
+      return [limit, part(r.valid, r.fires), r.targets, r.targets ? part(r.ordered, r.fires) : '—',
+        r.targets ? part(r.qualified, r.fires) : '—', ds.length,
         ...[ds[0], median(ds), ds.at(-1)].map(x => pct(x)),
         ...slots.map(k => {
           const cell = ['inside', 'tight', 'wide'].map(a => pct(r.bands[k][a], ds.length)).join(' / ');
@@ -120,6 +142,14 @@ export function render(result) {
       '. On the full list they were ' + orderText(full.order) + '.',
     'These are descriptive counts on development dates. Selection by coverage does not establish repeatability or profitability. ' +
       'Any later comparison of the selected cards needs fresh dates and a predeclared comparison set.',
+    '## Which family first',
+    'Each step adds the largest number of stock-nights still uncovered, starting with cards 1 and 2. ' +
+      'Every previously selected card must have a measured miss. Outside counts new stock-nights in no trend or a downtrend. ' +
+      'Nightly counts and level shares describe all fires for that card, including fires shared with another card.',
+    'In order means a positive stop below the close and a target above it. A missing target cannot pass. ' +
+      'Reward ≥ risk adds the one-to-one test. Cards designed without a target show only the stop check. ' +
+      'Band shares use all numeric distances. Ten sessions match short, 60 match long, and † denotes a five-session comparison with short.',
+    '### Full list', familyTable(full), '### Game list', familyTable(game),
     '## Scope and controls',
     'The reader is named in the two daily-bars guard lists (lines 47 and 99) and in DAILY_LIST_NAMERS (line 150). No pre-existing guard lines changed.',
     first + ' through ' + last + ' · list ' + version + ' · ' + proof.nights + ' closes. Files fetched ' +
@@ -138,10 +168,10 @@ export function render(result) {
     bookTables(game), bookTables(full),
     '## Source checks and exclusions',
     'Stock bars — ' + a.bars + '. Missing by reason — ' + list(a.lacked) + '. Missing before first appearance — ' + a.before +
-      '. After first appearance — ' + Object.keys(a.gaps).length + ' stocks (' + list(a.gaps) + '). No gap was bridged.',
+      '. After first appearance — ' + sum(Object.values(a.gaps)) + ' missing bars across ' + Object.keys(a.gaps).length + ' stocks. No gap was bridged.',
     'Missing derived closes — ' + unknown + ' across ' + Object.keys(a.absent).length + ' stocks, among ' + a.bars +
       ' held bars (' + a.postFirst + ' after the first). Indicated — ' + a.indicated + ', unknown — ' + a.unknown + '. ' +
-      list(a.absent) + '. Strength windows reject every missing adjustment. Raw-only cards need no adjusted price.',
+      'Strength windows reject every missing adjustment. Raw-only cards need no adjusted price.',
     'No alias remap. The backfill report records 214 GEFB, 212 MKCV and 171 HEIA rows ignored upstream. ' +
       'Missing canonical bars in the held files — ' + list(a.aliases) + '. Only mapped bars reach this reader.',
     'Quarantined windows include the entire disputed date span. Counted below are affected base-card readings, including split refusals on these dates. ' +

@@ -25,6 +25,7 @@ export function levels(close, stop, target = null) {
   const c = D(close);
   const risk = subtractDecimal(c, stop);
   const valid = cmp(stop, D(0)) > 0 && cmp(risk, D(0)) > 0;
+  const ordered = valid && target !== null && cmp(target, c) > 0;
   const test = {};
   for (const slot of slots) {
     const { min, max } = bands[slot];
@@ -32,8 +33,8 @@ export function levels(close, stop, target = null) {
       : cmp(risk, scale(close, max)) > 0 ? 'wide' : 'inside';
   }
   return {
-    fire: true, valid, stop: toNumber(stop), target: target && toNumber(target),
-    qualifies: valid && target !== null && cmp(target, c) > 0 && cmp(subtractDecimal(target, c), risk) >= 0,
+    fire: true, valid, ordered, stop: toNumber(stop), target: target && toNumber(target),
+    qualifies: ordered && cmp(subtractDecimal(target, c), risk) >= 0,
     distance: toNumber(risk) / close, test,
   };
 }

@@ -19,7 +19,7 @@ function row(ids, n) {
     own: distributions(n), spy: distributions(n), missing: {}, short: 0, tied: 0,
     matrix: keyed(ids, () => 0), alone: 0, possiblyAlone: 0,
     completed: {}, left: {}, right: {}, both: {},
-    valid: 0, targets: 0, qualified: 0, unavailable: {}, distances: [],
+    valid: 0, targets: 0, ordered: 0, qualified: 0, unavailable: {}, distances: [],
     bands: keyed(slots, () => ({ inside: 0, tight: 0, wide: 0 })),
   };
 }
@@ -92,6 +92,7 @@ export function addObservation(b, symbol, i, stock, market) {
     if (x.tied) r.tied++;
     if (x.valid) r.valid++;
     if (x.target != null) r.targets++;
+    if (x.ordered) r.ordered++;
     if (x.qualifies) r.qualified++;
     if (x.unavailable) bump(r.unavailable, x.unavailable);
     if (Number.isFinite(x.distance)) {
