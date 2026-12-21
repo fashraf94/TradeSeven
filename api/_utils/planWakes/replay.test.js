@@ -169,7 +169,8 @@ beforeAll(async () => {
     nights: HALF_YEAR, plans: F.QUARTER_PLANS, vendorOn: F.quarterVendorOn,
     admissionOn: () => Object.fromEntries(F.QUARTER_PLANS.map((p) => [p.userId, 'owner'])),
   });
-});
+  // 221 nights, each decided six times: a ceiling well above its time on a loaded machine (the default hook ceiling is 10 s)
+}, 120_000);
 const allRecords = () => [...main.records, ...quarter.records, ...half.records];
 
 describe('the fixture\'s calendar, counted by hand', () => {

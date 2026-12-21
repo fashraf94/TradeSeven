@@ -113,6 +113,11 @@ describe('earnings: the free heads-up, the paid check after the report, and a fa
     expect(onTheNight.writes).toEqual([]);
     expect(onTheNight.plans[0]).toMatchObject({ outcome: 'not_woken', code: 'not_due', nextPossible: '2026-12-18' });
   });
+  it('a counted symbol the night\'s answer does not hold is not read, never "no report": its heads-up stays, and the facts say `not_read`', () => {
+    const r = decide({ night: '2026-12-15', wakes: headsUp(), earnings: { state: 'partial', bySymbol: { AAA: read() } } });
+    expect(r.writes.map((w) => [w.op, w.wakeId])).toEqual([['create', ID.check15]]);
+    expect(r.writes[0].doc.facts.earnings.bySymbol).toEqual({ AAA: { state: 'read', reports: [] }, BBB: { state: 'failed', reason: 'not_read' } });
+  });
   it('a read with no report for the date: withdrawn, `date_gone`; a report on another date: withdrawn, `date_moved`, naming the new wake', () => {
     const gone = decide({ night: '2026-12-15', wakes: headsUp(), earnings: peerAt() });
     expect(gone.writes.find((w) => w.op === 'update')).toEqual({ op: 'update', wakeId: ID.bbb17, from: 'scheduled', patch: { state: 'withdrawn', withdrawn: { night: '2026-12-15', why: 'date_gone', replacedBy: null, ruleVersion: 'plan-wake/1' } } });
