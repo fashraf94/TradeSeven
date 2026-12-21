@@ -55,10 +55,10 @@ import { makeMandateFakeDb } from '../_utils/__testsupport__/mandateFakeFirestor
 import { buildNewMandateDoc } from '../_utils/mandateSchema.js';
 import { setPracticeFieldModeForTests } from '../_utils/practiceField/mode.js';
 import { seedBook, windDownBook } from '../_utils/practiceField/__testsupport__/fixtures.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const REGISTRY = 'practiceFieldBooks/_registry';
 const VINTAGE = {

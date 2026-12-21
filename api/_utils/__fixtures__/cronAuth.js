@@ -4,8 +4,8 @@
 // `Authorization: Bearer <CRON_SECRET>` (api/_utils/cronSecretAuth.js); a test that calls a job as the scheduler does
 // sets the made-up secret below and sends it. The `x-vercel-cron` header admits nothing, so no test sends it to get in.
 //
-//   import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
-//   useCronTestSecret();                                  // sets CRON_SECRET for the file, puts the old value back after
+//   import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+//   withCronTestSecret();                                  // sets CRON_SECRET for the file, puts the old value back after
 //   await handler({ method: 'GET', headers: cronHeaders() }, res);
 //
 // CRON_TEST_SECRET is a fixed made-up string, never a real secret. The helper sets process.env directly (not
@@ -21,7 +21,7 @@ export function cronHeaders(extra = {}) {
 }
 
 /** Sets CRON_SECRET to the test secret for the whole file (or describe block); restores the old value afterwards. */
-export function useCronTestSecret() {
+export function withCronTestSecret() {
   let had = false;
   let saved;
   beforeAll(() => {

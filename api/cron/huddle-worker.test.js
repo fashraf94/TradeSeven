@@ -7,10 +7,10 @@
 // mock, so each row sets the state it pins, whatever the shipped value.
 
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const flag = vi.hoisted(() => ({ on: false }));
 vi.mock('../../src/config/huddleFlags.js', () => ({ get DRB_HUDDLE_ENABLED() { return flag.on; } }));

@@ -14,10 +14,10 @@
 // spies, so an import-time read or print in it is caught as well.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getApps } from 'firebase-admin/app';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 

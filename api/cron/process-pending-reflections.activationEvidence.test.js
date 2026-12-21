@@ -18,10 +18,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { makeCallsFirestore } from '../_utils/__fixtures__/callsFirestore.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const state = vi.hoisted(() => ({ reviewOn: false, activationFlagOn: false, observerImpl: null, observerCalls: [], order: [] }));
 // ACTIVATION_EVIDENCE_ENABLED ships TRUE (the 2026-11-06 flip), so these rows set it explicitly

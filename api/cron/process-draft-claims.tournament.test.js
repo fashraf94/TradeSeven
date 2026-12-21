@@ -25,10 +25,10 @@ vi.mock('firebase-admin/firestore', () => ({
 }));
 
 import handler from './process-draft-claims.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const IN_WINDOW = new Date('2026-06-10T13:25:00Z'); // Wed 9:25 AM ET (EDT)
 

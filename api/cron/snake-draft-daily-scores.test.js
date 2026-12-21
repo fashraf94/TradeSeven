@@ -34,10 +34,10 @@ vi.mock('../../src/config/featureFlags.js', async (importOriginal) => ({
 }));
 
 import handler from './snake-draft-daily-scores.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const TRADING_DAY = new Date('2026-06-10T21:15:00Z'); // Wed 17:15 ET
 

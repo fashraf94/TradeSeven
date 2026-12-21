@@ -49,10 +49,10 @@ vi.mock('../_utils/huddle/worker.js', async (importOriginal) => {
 });
 
 import handler, { readBriefAnswer } from './compute-daily-regime-brief.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const TODAY = '2026-10-28';
 const EVENT = { label: 'FOMC rate decision', eventDate: '2026-10-28', eventTime: '2:00 PM ET', kind: 'fed', whyItMatters: 'Rate path sets the tone for duration and growth.', tickers: ['SPY', 'TLT'] };

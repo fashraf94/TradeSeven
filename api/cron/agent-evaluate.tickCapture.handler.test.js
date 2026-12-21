@@ -18,10 +18,10 @@ import {
   makeIntradayCandles, makeHoldResult, makeToolUseResponse, deepClone,
 } from '../_utils/__fixtures__/tickStampsHarness.js';
 import { withCaptureStore, permanentDoc } from '../_utils/__fixtures__/tickCaptureHarness.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const mocks = vi.hoisted(() => ({ getStockAnalysisData: vi.fn(), fetchIntradayBatch: vi.fn(), create: vi.fn() }));
 const world = vi.hoisted(() => ({ db: null, battles: [] }));

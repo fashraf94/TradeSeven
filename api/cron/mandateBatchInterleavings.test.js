@@ -60,10 +60,10 @@ import { closeBook } from '../_utils/mandateClosePass.js';
 import { escapeMandate } from '../_utils/mandateEscape.js';
 import { makeMandateFakeDb } from '../_utils/__testsupport__/mandateFakeFirestore.js';
 import { buildNewMandateDoc } from '../_utils/mandateSchema.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const OPEN30 = { date: '2026-08-12', slot: 'open30', tickKey: '2026-08-12_open30' };
 const MIDDAY = { date: '2026-08-12', slot: 'midday', tickKey: '2026-08-12_midday' };

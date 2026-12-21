@@ -39,10 +39,10 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { makeMockDb } from '../_utils/__fixtures__/masteryMockDb.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 // ── Mocks (handler-level: transport, auth, firestore, visuals) ────────────
 const h = vi.hoisted(() => ({

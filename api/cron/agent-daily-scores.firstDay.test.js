@@ -22,10 +22,10 @@ process.env.TZ = 'UTC';
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { etWallClockToMs } from '../../src/utils/marketCalendar.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const state = vi.hoisted(() => ({ battles: [], updates: [], checkpoints: [], measured: new Set() }));
 

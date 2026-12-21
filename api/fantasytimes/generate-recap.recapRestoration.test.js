@@ -38,10 +38,10 @@ import { wireModelCall } from '../_utils/wireModelCall.js';
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { appendEarningsResult } from '../_utils/fantasyTimesConsensus.js';
 import { makeWireDb, writtenStories, stubRecapModel } from './__fixtures__/recapWireHarness.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 // ── fakes ────────────────────────────────────────────────────────────────
 

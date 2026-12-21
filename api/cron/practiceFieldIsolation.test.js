@@ -61,10 +61,10 @@ import {
   seedBook as seedIdeaBook, admitAndEnter, contractOf, getBook, getIdea, getRow, etIso, etMs, tickOf, DAYS, ADMIT_ISO, countDocs,
   takeSeededDbs, saleWordsOnMarkRows, bannedWordsOnResults, windDownBook, coverHeldNames,
 } from '../_utils/practiceField/__testsupport__/fixtures.js';
-import { cronHeaders, useCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 // The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
-useCronTestSecret();
+withCronTestSecret();
 
 const PRICES = { AAPL: 231.47, MSFT: 418.13, LLY: 803.17, SPY: 597.31, XLK: 233.59, JPM: 241.37 };
 const entryQuotes = { AAPL: { price: PRICES.AAPL, marketCap: 3.4e12 }, MSFT: { price: PRICES.MSFT, marketCap: 3.1e12 }, SPY: PRICES.SPY, XLK: PRICES.XLK };
