@@ -1,0 +1,128 @@
+// scripts/experiments/setup-scan-2026/render.mjs
+//
+// Beta task 5.2, session 2, THE REPORT'S TABLES, pure: from the summary and the parity count to Markdown. It rounds for
+// reading and works nothing out: every number is the summary's.
+
+const n = (x) => (x === null || x === undefined ? '—' : x.toLocaleString('en-US'));
+const pct = (x, d = 1) => (x === null || x === undefined ? '—' : `${(100 * x).toFixed(d)}%`);
+const num = (x, d = 2) => (x === null || x === undefined ? '—' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x).toFixed(d)}`);
+const nightly = (s) => (s.n === 0 ? '—' : `${n(s.median)} [${n(s.p10)}–${n(s.p90)}]`);
+const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map((_, i) => (i === 0 ? '---' : '---:')).join('|')}|`, ...rows.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+const listed = (o, whole = null) => { const e = Object.entries(o ?? {}); return e.length === 0 ? 'none' : e.map(([k, v]) => `${k} ${n(v)}${whole ? ` (${pct(v / whole)})` : ''}`).join(', '); };
+const between = (r, f) => (r === null ? '—' : `${f(r.lo)} to ${f(r.hi)}`);
+
+const GROUPS = Object.freeze([['list', 'The whole list'], ['sector', 'By sector (its fund)'], ['tier', 'By liquidity tier'], ['third', 'By daily swing']]);
+const TIERS = Object.freeze(['deep', 'liquid', 'thin', 'very_thin', 'not known']);
+const orderOf = (kind, keys) => (kind === 'tier' ? [...TIERS.filter((t) => keys.includes(t)), ...keys.filter((k) => !TIERS.includes(k))] : kind === 'third' ? [...keys].sort((a, b) => ['l', 'm', 'h', 'n'].indexOf(a[0]) - ['l', 'm', 'h', 'n'].indexOf(b[0])) : keys);
+
+export function howOftenTable(s) {
+  return table(['Group', 'Judged stock-nights', 'All setups', 'share of judged', 'a night, median [P10–P90]', 'Passed the close check', 'Independent', 'a night, median [P10–P90]'],
+    GROUPS.flatMap(([kind, title]) => orderOf(kind, Object.keys(s.howOften[kind])).map((k) => {
+      const g = s.howOften[kind][k];
+      return [kind === 'list' ? `**${title}**` : k, n(g.judged), n(g.all.total), pct(g.all.share), nightly(g.all.perNight), n(g.eligible.total), n(g.independent.total), nightly(g.independent.perNight)];
+    })));
+}
+
+export function notJudgedTable(s) {
+  const { onJudgedNights: a, onEveryNight: b } = s.notJudged;
+  const keys = [...new Set([...Object.keys(a.by), ...Object.keys(b.by)])];
+  return table(['Who said it: why', `Nights that could be judged (${n(s.scope.judgedNights)})`, 'share', `Every night (${n(s.scope.nights)})`, 'share'],
+    [...keys.map((k) => [k, n(a.by[k] ?? 0), pct((a.by[k] ?? 0) / a.stockNights, 2), n(b.by[k] ?? 0), pct((b.by[k] ?? 0) / b.stockNights, 2)]), ['**all**', n(a.notJudged), pct(a.share, 2), n(b.notJudged), pct(b.share, 2)]]);
+}
+
+export function bandTable(s) {
+  return table(['Setups', 'With a stop', 'Nearer than 3%', 'Inside 3% to 8%', 'Farther than 8%', 'No stop (breakout alone)'],
+    Object.entries({ all: 'all', eligible: 'passed the close check', independent: 'independent' }).map(([k, name]) => { const b = s.stopBand[k]; const side = (x) => `${n(b.sides[x])} (${pct(b.withStop === 0 ? null : b.sides[x] / b.withStop)})`; return [name, n(b.withStop), side('below'), side('inside'), side('above'), n(b.noStop)]; }));
+}
+
+const VIEWS = Object.freeze([['independent', 'Independent'], ['all', 'All']]);
+export function endingsTable(s) {
+  const row = (name, of) => [name, ...VIEWS.map(([v]) => of(s.outcomes[v]))];
+  const hold = (o, k) => (o.holdSessions[k].n === 0 ? '—' : `${nightly(o.holdSessions[k])}`);
+  const kind = (o, k) => `${n(o.endings[k])} (${pct(o.followed === 0 ? null : o.endings[k] / o.followed)})`;
+  return table(['Setups found through 20 Aug 2026', ...VIEWS.map(([, t]) => t)], [
+    row('setups', (o) => n(o.cases)),
+    row('not followed', (o) => listed(o.notFollowed)),
+    row('**followed**', (o) => `**${n(o.followed)}**`),
+    row('stopped', (o) => kind(o, 'stop')),
+    row('ended by the time limit', (o) => kind(o, 'time_limit')),
+    row('broken (no result)', (o) => kind(o, 'broken')),
+    row('broken, why', (o) => listed(o.brokenWhy)),
+    row('sessions held to a stop, median [P10–P90]', (o) => hold(o, 'stop')),
+    row('sessions held to the time limit', (o) => hold(o, 'time_limit')),
+    row('time limits with no sale price, because the sale session broke', (o) => listed(o.timeLimitSaleMissing)),
+    row('time limits whose last close was below the stop', (o) => n(o.timeLimitDueCloseBelowStop)),
+  ]);
+}
+
+const RESULTS = Object.freeze([
+  ['salePerRisk', 'Every finished case, at its sale', 'risk'], ['stopPerRisk', 'stops, at the sale', 'risk'], ['timeLimitPerRisk', 'time limits, at the sale', 'risk'], ['timeLimitDueClosePerRisk', 'time limits, at the due close', 'risk'],
+  ['saleAgainstFund', 'Every finished case, at its sale', 'fund'], ['stopAgainstFund', 'stops, at the sale', 'fund'], ['timeLimitAgainstFund', 'time limits, at the sale', 'fund'], ['timeLimitDueCloseAgainstFund', 'time limits, at the due close', 'fund'],
+]);
+/** `unit`: 'risk' (value per dollar at risk) or 'fund' (percentage points against the sector fund). */
+export function resultsTable(s, view, unit) {
+  const f = unit === 'risk' ? (x) => num(x) : (x) => (x === null ? '—' : `${num(100 * x)}`);
+  return table(['', 'Cases', 'Median', 'its range: blocks', 'its range: stocks', 'Mean', 'its range: blocks', 'its range: stocks', 'P10 to P90', 'above zero'],
+    RESULTS.filter(([, , u]) => u === unit).map(([k, name]) => {
+      const r = s.outcomes[view].values[k];
+      return [name, n(r.n), f(r.median), between(r.ranges.median.blocks, f), between(r.ranges.median.stocks, f), f(r.mean), between(r.ranges.mean.blocks, f), between(r.ranges.mean.stocks, f), `${f(r.p10)} to ${f(r.p90)}`, pct(r.aboveZero)];
+    }));
+}
+export function sharesTable(s) {
+  const rows = VIEWS.flatMap(([v, name]) => [['stop', 'stopped'], ['time_limit', 'time limit'], ['broken', 'broken']].map(([k, t]) => { const o = s.outcomes[v]; const r = o.shares[k]; return [`${name}: ${t}`, pct(o.followed === 0 ? null : o.endings[k] / o.followed), between(r.blocks, pct), between(r.stocks, pct)]; }));
+  const holds = VIEWS.map(([v, name]) => [`${name}: median sessions held to a stop`, n(s.outcomes[v].holdSessions.stop.median), between(s.outcomes[v].stopHold.blocks, n), between(s.outcomes[v].stopHold.stocks, n)]);
+  return table(['Of the followed cases', 'Share', 'its range: blocks', 'its range: stocks'], [...rows, ...holds]);
+}
+export const stopsBySessionTable = (s) => table(['Session of the closing stop (0 = the entry session)', ...Object.keys(s.outcomes.all.stopsBySession)], VIEWS.map(([v, name]) => [name, ...Object.values(s.outcomes[v].stopsBySession).map(n)]));
+
+export function tiesTable(s) {
+  const t = s.ties;
+  const at = ({ compared: _c, floatingWouldDiffer: _f, ...rest }) => listed(rest);
+  return table(['Comparison', 'Made', 'Exactly equal', 'Plain arithmetic would have answered otherwise'], [
+    ['the check at the signal close, every night', n(t.closeCheck.compared), at(t.closeCheck), n(t.closeCheck.floatingWouldDiffer)],
+    ['the stop band at the signal close, every night', n(t.stopBand.compared), at(t.stopBand), n(t.stopBand.floatingWouldDiffer)],
+    ['the check at the entry price, through 20 Aug', n(t.fillCheck.compared), at(t.fillCheck), n(t.fillCheck.floatingWouldDiffer)],
+    ['each close against the stop, through 20 Aug', n(t.stopTrigger.closes), n(t.stopTrigger.at), n(t.stopTrigger.floatingWouldDiffer)],
+  ]);
+}
+
+export function cardCountTable(s) {
+  const c = s.cardCount;
+  return table(['', 'The card count, 21 Dec', 'Its method, on this snapshot'], [
+    ['stock-nights', n(c.recorded.stockNights), n(c.here.stockNights)], ['readable windows', n(c.recorded.readable), n(c.here.readable)], ['valid verdicts', n(c.recorded.valid), n(c.here.valid)],
+  ]).concat('\n\n', table(['From its valid verdicts to this scan\'s setups', 'Stock-nights'], [
+    ['its valid verdicts, here', n(c.here.valid)], ...Object.entries(c.onlyCardCount).map(([k, v]) => [`not a setup in the scan: ${k}`, `−${n(v)}`]), ...Object.entries(c.onlyHere).map(([k, v]) => [`a setup in the scan and not valid there: ${k}`, `+${n(v)}`]), ['**setups in the scan**', `**${n(c.setups)}**`],
+  ]));
+}
+
+export const readingsTable = (s) => table(['Reading', 'Held', 'Withheld', 'why'], Object.entries(s.readings).map(([k, r]) => [`\`${k}\``, n(r.held), n(r.none), listed(r.by)]));
+
+const CAUSE_NAMES = Object.freeze({ D1: 'a bar the rule reads differs between the two files', D2: 'a day one file has and the other lacks', D3: 'a dividend tripped the 228\'s split check only', D4: 'a split with no ratio, or an unknown answer', D5: 'on purpose: the "not trusted" list, or a split in the window', D6: 'the vendor\'s date came after the price step' });
+export function parityTables(p) {
+  return [
+    table(['The 228\'s records', 'Stock-nights'], [['compared', n(p.stockNights)], ['no record stored', n(p.recordsMissing)], ['records held', n(p.recordsHeld)], ['the record\'s own bars judged again today, same answer', n(p.recordsReplayed)], ['the evaluator said the same, to the last number', n(p.parting.same)], ['same verdict and checks, other numbers', n(p.parting.numbers)], ['same verdict, a check differs', n(p.parting.checks)], ['another verdict', n(p.parting.verdict)], ['differs with no cause found', n(p.unexplained.length)]]),
+    table(['Cause', 'What it is', 'Stock-nights', 'of them, another verdict'], Object.entries(p.causes).map(([k, c]) => [k, CAUSE_NAMES[k], n(c.stockNights), n(c.verdictApart)])),
+    table(['The record beside the row\'s answer', 'Stock-nights'], Object.entries(p.answerAgainstRecord).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, n(v)])),
+    `Bars compared: ${n(p.bars.shared)}; different: ${n(p.bars.differ)} (by field: ${listed(p.bars.byField)}). Verdicts apart: ${listed(p.verdictsApart)}. On purpose, by stock: ${listed(p.onPurpose)}.`,
+  ].join('\n\n');
+}
+
+/** Every table of the report, under its heading. */
+export function renderTables({ summary: s, parity: p }) {
+  const c = s.causes;
+  return `${[
+    ['How often', howOftenTable(s)],
+    ['', `Stocks judged a night: ${nightly(s.judgedANight)}. Setups by pattern: ${listed(s.patterns)}. Judged and nothing yet: ${listed(s.nothingYet)}. The check at the close: ${n(s.closeCheck.passed)} of ${n(s.closeCheck.withLevels)} with levels pass; the rest: ${listed(s.closeCheck.failed)}.`],
+    ['Could not be judged', notJudgedTable(s)],
+    ['The stop band', bandTable(s)],
+    ['Endings', endingsTable(s)],
+    ['', stopsBySessionTable(s)],
+    ['', sharesTable(s)],
+    ...VIEWS.flatMap(([v, name]) => [[`Value per dollar at risk (daily-open proxy): ${name.toLowerCase()} cases`, resultsTable(s, v, 'risk')], [`Against the sector fund, percentage points (daily-open proxy): ${name.toLowerCase()} cases`, resultsTable(s, v, 'fund')], ['', `No fund result, though the case has one: ${listed(s.outcomes[v].fundMissing)}.`]]),
+    ['Ties', tiesTable(s)],
+    ['Against the card count', cardCountTable(s)],
+    ['Phase 0\'s causes over the whole list, from the rows', `D4: ${n(c.D4.rows)} stock-nights (a split with no ratio ${n(c.D4.onIndicated)}, an unknown answer ${n(c.D4.onUnknown)}). D5: ${n(c.D5.rows)} (a stored split ${n(c.D5.exactSplit)}; not trusted: ${listed(c.D5.notTrusted)}). D6: ${n(c.D6.rows)} (${listed(c.D6.stocks)}).`],
+    ['The named readings, on the nights that could be judged', readingsTable(s)],
+    ...(p ? [['The parity count', parityTables(p)]] : []),
+  ].map(([title, text]) => (title ? `### ${title}\n\n${text}` : text)).join('\n\n')}\n`;
+}

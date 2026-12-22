@@ -1,0 +1,92 @@
+// scripts/experiments/setup-scan-2026/source.mjs
+//
+// Beta task 5.2, session 2, THE 2026 MEASUREMENT: its one door to the repository, and its scope. Every function and
+// constant of the nightly prices (task 5.1), the setup scan (session 1), the 228's stored records and the card count that
+// this experiment uses is named here and nowhere else, so the import guards name one file. All of it is called as it is.
+//
+// THE SCOPE is fixed: every session from 2 Jan to 18 Dec 2026 and the list of 21 Dec 2026. checkScope stops anything that
+// would run on another list or calendar. The last night is the fence's own constant (fence.js MEASUREMENT_LAST_NIGHT).
+//
+// WHAT MAY BE READ is written here as two plans, each a list of { collection, ids, fields }: the snapshot of the kept
+// prices, and the 228's records for the parity count. The reader (live.mjs) reads a document of a plan or nothing.
+
+import { ALL_TICKERS } from '../../../api/_utils/rankingConfig.js';
+import { COLLECTIONS, FIRST_SESSION } from '../../../api/_utils/dailyBars/constants.js';
+import { sessionsBack } from '../../../api/_utils/dailyBars/facts.js';
+import { computeNightFacts, readHistories, readNightAnswers } from '../../../api/_utils/dailyBars/factsRun.js';
+import { KEPT_SYMBOLS, LIST_STOCKS, LIST_VERSION, MARKET_FUNDS, SECTOR_FUNDS, sectorFundOf } from '../../../api/_utils/dailyBars/list.js';
+import { describeRuleSet, MIN_COMPLETED_BARS } from '../../../api/_utils/setupEvaluator/thresholds.js';
+import { evaluateTfEntry } from '../../../api/_utils/setupEvaluator/tfSetupV1.js';
+import { ruleKeyOf, snapshotIdOf } from '../../../api/_utils/setupEvidence/key.js';
+import { stateOf } from '../../../api/_utils/setupScan/case.js';
+import { MEASUREMENT_LAST_NIGHT, OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf } from '../../../api/_utils/setupScan/fence.js';
+import { gateOf } from '../../../api/_utils/setupScan/gate.js';
+import { planNight } from '../../../api/_utils/setupScan/night.js';
+import { DAILY_OPEN_PROXY } from '../../../api/_utils/setupScan/priceSources.js';
+import { ROW_FACTS } from '../../../api/_utils/setupScan/row.js';
+import { evidenceFor } from '../../../api/_utils/setupScan/rows.js';
+import { stageB } from '../../../api/_utils/setupScan/stageB.js';
+import { trendOf } from '../card-coverage-count/cards.mjs';
+import { checkedWindow } from '../card-coverage-count/windows.mjs';
+
+export {
+  computeNightFacts, readHistories, readNightAnswers, sectorFundOf, evaluateTfEntry, stateOf, MEASUREMENT_LAST_NIGHT,
+  OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf, gateOf, planNight, DAILY_OPEN_PROXY, ROW_FACTS, evidenceFor, stageB,
+};
+
+/** Every session from the first one kept to the last night of the measurement, oldest first. */
+export const SESSIONS = Object.freeze(sessionsBack(MEASUREMENT_LAST_NIGHT, 366).reverse());
+export const STOCKS = LIST_STOCKS;
+export const GAME_STOCKS = Object.freeze([...ALL_TICKERS]);
+export const FUNDS = Object.freeze([...SECTOR_FUNDS, ...MARKET_FUNDS]);
+/** The first session the sweep kept the 228's records for (docs/audits/20261117_SETUP_FREQUENCY_COUNT.md). */
+export const PARITY_FIRST_SESSION = '2026-11-16';
+export const PARITY_SESSIONS = Object.freeze(SESSIONS.filter((d) => d >= PARITY_FIRST_SESSION));
+/** Above this many documents the parity read is not asked for: the founder rules first (the go of 22 Dec 2026, section 3). */
+export const PARITY_READ_LIMIT = 10_000;
+/** The database project the nightly prices were kept in (docs/audits/20261217_BUILD_NIGHTLY_BARS_SESSION2.md, run stop 2). */
+export const PROJECT = Object.freeze({ id: 'tradeseven', variable: 'FIREBASE_PROJECT_ID' });
+export const CREDENTIAL_NAMES = Object.freeze([PROJECT.variable, 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY']);
+
+/** What the card count of 21 Dec 2026 found on the same nights (docs/audits/20261221_CARD_COVERAGE_COUNT.md). */
+export const CARD_COUNT = Object.freeze({ stockNights: 599_967, readable: 457_930, valid: 45_356 });
+
+const EXPECTED = Object.freeze({ sessions: 243, stocks: 2_469, kept: 2_485, game: 228, list: 'b30e8feb106b', ruleKey: 'tf-setup-v1.26f3f411b566.tf-setup-v1~sem-1', paritySessions: 24 });
+
+/** Throws unless the calendar, the list and the rule set are the ones this measurement was planned on. */
+export function checkScope() {
+  const got = { sessions: SESSIONS.length, stocks: STOCKS.length, kept: KEPT_SYMBOLS.length, game: GAME_STOCKS.length, list: LIST_VERSION, ruleKey: ruleKeyOf(describeRuleSet()), paritySessions: PARITY_SESSIONS.length };
+  for (const [k, want] of Object.entries(EXPECTED)) if (got[k] !== want) throw new Error(`setup-scan-2026: the scope changed: ${k} is ${got[k]}, not ${want}`);
+  if (SESSIONS[0] !== FIRST_SESSION || SESSIONS[SESSIONS.length - 1] !== '2026-12-18') throw new Error('setup-scan-2026: the scope changed: the first or last session');
+  return got;
+}
+
+const YEARS = [...new Set(SESSIONS.map((d) => d.slice(0, 4)))];
+
+/** The snapshot of the kept prices: everything the measurement needs, once. */
+export const SNAPSHOT_PLAN = Object.freeze([
+  Object.freeze({ collection: COLLECTIONS.bars, ids: Object.freeze(KEPT_SYMBOLS.flatMap((s) => YEARS.map((y) => `${s}_${y}`))), fields: Object.freeze(['symbol', 'bars', 'splits']) }),
+  Object.freeze({ collection: COLLECTIONS.nights, ids: SESSIONS, fields: Object.freeze(['session', 'status', 'reason', 'splits', 'facts.status', 'lacked', 'list', 'keptBy', 'file.fetchedAt']) }),
+  Object.freeze({ collection: COLLECTIONS.splitFiles, ids: SESSIONS, fields: Object.freeze(['rejected', 'splits']) }),
+]);
+
+export const parityIdOf = (session, symbol) => snapshotIdOf({ session, symbol, ruleSet: describeRuleSet() });
+/** The 228's stored records for the sessions the sweep has kept, by id: one that was never stored counts as a read too. */
+export const PARITY_PLAN = Object.freeze([
+  Object.freeze({
+    collection: 'setupEvidence',
+    ids: Object.freeze(PARITY_SESSIONS.flatMap((d) => GAME_STOCKS.map((s) => parityIdOf(d, s)))),
+    fields: Object.freeze(['schemaVersion', 'key', 'status', 'evidence', 'entry', 'refusal', 'capturedAt']),
+  }),
+]);
+export const docsOf = (plan) => plan.reduce((n, p) => n + p.ids.length, 0);
+
+/**
+ * What the card count said of one stock and night: its own window (restated by stored splits, its six disputed spans set
+ * apart) and its own trend reading, called. `readable`: its window held. `why`: its refusal's reason.
+ */
+export function cardCountOf(history, session, nights) {
+  const w = checkedWindow(history, session, MIN_COMPLETED_BARS, nights);
+  const { entry } = trendOf(w);
+  return { readable: w.ok, verdict: entry.verdict, why: w.ok ? null : w.reason };
+}
