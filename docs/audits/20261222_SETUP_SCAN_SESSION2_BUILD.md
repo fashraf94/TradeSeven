@@ -113,8 +113,8 @@ never stored, and a stock whose sector changes while its case is open.
 
 ## 7. For the founder, at the run stop
 
-1. **CTVA's spin-off.** **Corrected after the read: this item was wrong.** The vendor does state a split for 1 Oct (1333 for 200). It is
-   stored, and the scan refuses CTVA on all 54 nights whose window holds that day. The rest of this item is left as it was written
+1. **CTVA's spin-off.** **Corrected after the read: this item was wrong.** The vendor does state a split for 1 Oct. It is
+   stored, and the scan refuses CTVA on all 54 nights whose window holds the step. The rest of this item is left as it was written
    before the read. CTVA (Corteva) spun off a company on 1 Oct 2026. The 228's check refuses it for that reason. The vendor states no
    split, so the scan does not see it, and it is not on the "not trusted" list. That list changes only by the founder's ruling. The
    measurement will print every such step in the list and how many rows, setups and outcomes hold one, so the ruling can be made on a

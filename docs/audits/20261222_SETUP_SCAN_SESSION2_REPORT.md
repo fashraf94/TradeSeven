@@ -9,11 +9,11 @@ claims no edge.
 |---|---|
 | Did the live read go as planned? | **Yes.** One snapshot read (2,971 documents) and one parity read (5,472). Read only, no second read |
 | Can nearly every stock be judged? | **Yes, once there are 55 sessions of prices.** On those 189 nights 97.7% of stock-nights were judged |
-| How often does a setup appear? | **231 on a typical night**, of 2,469 stocks. 43 of them are independent and pass the check at the close |
-| Does the stop fit the 3% to 8% band? | **About half the time.** 56.0% of all setups, 48.4% of the independent ones |
-| How did they end? (found through 20 Aug) | **46.1% stopped, 53.7% ran to the time limit**, 0.2% broken by a split |
-| Did they beat their sector fund? | **Not shown.** The typical one trailed it; the average is close to zero and its range includes zero |
-| Does the scan agree with the 228's own records? | **Yes.** 5,470 of 5,472 verdicts are the same, and the other 2 are explained |
+| How often does a setup appear? | **231 on a typical night**, of 2,469 stocks. Counting only independent ones that pass the check at the close, 43 on a typical night |
+| Does the stop fit the 3% to 8% band? | **About half the time.** 56.0% of the setups that have a stop, 48.4% of the independent ones |
+| How did they end? (found through 20 Aug) | Of the 4,160 independent cases that also passed the check at the entry price: **46.1% stopped, 53.7% ran to the time limit**, 0.2% broken with no result. Another 916 failed that check and were not followed |
+| Did they beat their sector fund? (daily-open proxy) | **Not shown.** The typical one trailed it; the average is close to zero and its range includes zero. No cost and no dividend is counted |
+| Does the scan agree with the 228's own records? | **Yes.** 5,471 of 5,472 verdicts are the same. One differs, and one more gives another reason for the same verdict; both are explained |
 | Does it agree with the card count of 21 Dec? | **Yes.** Its 45,356 valid verdicts were found again exactly; 193 are refused here, for splits |
 
 **Five plain numbers**
@@ -22,8 +22,8 @@ claims no edge.
 2. **Setups a night:** 231 (104 to 374). Independent: 43 (18 to 67).
 3. **Share not judged:** 2.31% of stock-nights on the 189 nights that could be judged. Over all 243 nights it is 24.02%, because the
    first 54 have too little price history.
-4. **Setups whose stop fits the band:** 56.0% of all, 48.4% of the independent ones.
-5. **Result against the sector fund**, independent cases, in percentage points: the median is −1.10 (range −1.31 to −0.84) and the
+4. **Setups whose stop fits the band:** 56.0% of the 44,998 that have a stop, 48.4% of the independent ones.
+5. **Result against the sector fund** (daily-open proxy), the 4,153 independent cases followed to a result, in percentage points: the median is −1.10 (range −1.31 to −0.84) and the
    average +0.22 (range −0.13 to +0.61). 41.3% did better than their fund.
 
 "Independent" means that a stock with a case still open does not count again until that case is over. Numbers in brackets after a
@@ -35,7 +35,7 @@ nightly figure hold the middle 80% of nights. A "range" is the middle 90% of 10,
   about a hundredth of a cent away. It then lost 6.3%, which reads as −22,480 per dollar at risk. With it, the average of the independent
   cases is −4.80; without it, +0.61. **Read the medians, not those averages.** Nothing was removed from the tables.
 - **I told you something wrong about CTVA.** I said the scan cannot see its spin-off of 1 Oct. It can. The vendor states a split for that
-  day (1333 for 200), it is stored, and the scan refused CTVA on all 54 nights whose window holds that day. See "For your ruling".
+  day, it is stored, and the scan refused CTVA on all 54 nights whose window holds the step. See "For your ruling".
 
 ## The 243 absent documents
 
@@ -61,7 +61,21 @@ all 243 have one. The scan reads it from there. The founder should have been tol
 | Daily swing: middle third | 14,557 | 73 (36 to 125) | 2,618 | 14 (6 to 23) |
 | Daily swing: highest third | 13,105 | 65 (34 to 110) | 2,538 | 13 (6 to 22) |
 
-The eleven sectors are in the tables file. As a share of judged stock-nights they run from 6.9% (materials) to 11.6% (health care); the
+| Sector | All setups | A night, median (P10 to P90) | Independent | A night, median (P10 to P90) |
+|---|---:|---:|---:|---:|
+| Materials (XLB) | 1,817 | 8 (3 to 20) | 355 | 1 (0 to 4) |
+| Communication (XLC) | 2,062 | 10 (3 to 19) | 364 | 2 (0 to 4) |
+| Energy (XLE) | 2,994 | 11 (2 to 36) | 563 | 2 (0 to 7) |
+| Financials (XLF) | 8,140 | 32 (8 to 106) | 1,417 | 6 (1 to 16) |
+| Industrials (XLI) | 5,392 | 25 (9 to 55) | 1,027 | 5 (1 to 11) |
+| Technology (XLK) | 6,984 | 36 (14 to 63) | 1,264 | 6 (2 to 12) |
+| Consumer staples (XLP) | 2,113 | 10 (4 to 24) | 365 | 2 (0 to 4) |
+| Real estate (XLRE) | 2,306 | 9 (1 to 29) | 400 | 1 (0 to 6) |
+| Utilities (XLU) | 1,568 | 6 (1 to 18) | 268 | 1 (0 to 4) |
+| Health care (XLV) | 7,720 | 38 (18 to 70) | 1,364 | 6 (3 to 13) |
+| Consumer discretionary (XLY) | 4,067 | 18 (5 to 44) | 770 | 4 (1 to 9) |
+
+As a share of judged stock-nights they run from 6.9% (materials) to 11.6% (health care); the
 whole list is 9.9%. 77 setups have no known liquidity tier.
 
 Nearly all setups are pullbacks (44,482, and 516 that are both kinds). 165 are breakouts alone, which have no levels to check. Of the
@@ -102,12 +116,12 @@ descriptive and are never used to tune the band.
 | **Followed** | **4,160** | **10,493** |
 | Stopped | 1,918 (46.1%; range 43.6% to 48.4%) | 4,849 (46.2%) |
 | Ended by the time limit | 2,235 (53.7%; range 51.4% to 56.3%) | 5,621 (53.6%) |
-| Broken by a split, no result | 7 (0.2%) | 23 (0.2%) |
-| Sessions from the entry to the closing stop, median | 3 | 3 |
+| Broken, no result: a split, or a split with no stated ratio | 7 (0.2%) | 23 (0.2%) |
+| Sessions from the entry to the closing stop, median (P10 to P90) | 3 (0 to 7) | 3 (0 to 7) |
 | Sessions from the entry to the time limit | 10 | 10 |
 | Time limits whose sale session broke | 0 | 2 |
 
-Broken cases are kept apart and are in no average.
+The shares are of the followed cases. Broken cases are kept apart and are in no average.
 
 ## Value per dollar at risk (daily-open proxy)
 
@@ -130,7 +144,11 @@ It is shown separately, and it is never presented as equal to first-window execu
 | Time limits, at the due close | 2,235 | +2.60 | +2.22 to +2.95 | +4.40 | +3.80 to +5.00 |
 
 Stops lose and time limits gain by the way they are sorted: a case that falls is stopped, and one that does not reaches its time limit.
-Neither line says anything alone. Only the first line of each table is about setups as a whole.
+Neither line says anything alone. Only the first line of each table is about the followed cases as a whole.
+
+**All cases, beside the independent ones** (stops and time limits, at the sale, 10,468 cases): per dollar at risk the median is −0.45 (range −0.62
+to −0.21) and the average −1.65, or +0.50 without ASTH. Against the fund the median is −1.06 points (−1.30 to −0.79) and the average +0.32
+(−0.13 to +0.81). The rest of the all-case lines are in the tables file.
 
 **The ranges.** Astra's main one redraws blocks of 12 consecutive signal sessions with all stocks kept together. The 105 signal nights
 are 8.8 blocks' worth, so few independent stretches of market stand behind any number here. Whole stocks are redrawn as a separate check, in
@@ -145,8 +163,9 @@ the tables file; for the average against the fund that gives 0.00 to +0.43. Both
 | The check at the entry price | 12,824 | 0 |
 | Each close against the stop | 82,513 | 0 |
 
-Exact decimals and plain arithmetic gave the same answer every time. A price fell exactly on the 20-session high 77 times, on the target 2
-times at the entry and 57 times later, and on the halfway mark 41 times. None of those decides anything.
+Exact decimals and plain arithmetic gave the same answer every time. Two other kinds of equality do decide. The signal close was exactly the
+20-session high 77 times: that leaves no target above it, so all 77 failed the check. The entry price was exactly the target 2 times, and both
+failed that check. Later closes on the target (57) or on the halfway mark (41) end nothing.
 
 ## Against the card count of 21 Dec
 
@@ -160,15 +179,17 @@ times at the entry and 57 times later, and on the halfway mark 41 times. None of
 
 ## Against the 228's stored records
 
-5,472 records, 16 Nov to 18 Dec. Every one gave its own answer again when judged today. The verdict is the same on 5,470. The other 2
-differ because a price in the kept file is not the one the evening record held (cause D1). **No difference is without a cause.**
+5,472 records, 16 Nov to 18 Dec. Every one gave its own answer again when judged today. The verdict is the same on 5,471. The
+other one, and one more whose verdict is the same but whose reason is not, are both ICE, and both come from a bar the vendor changed (cause
+D1): a low on 3 Dec, a volume on 9 Dec. **No difference is without a cause.**
 
 | Cause | Stock-nights |
 |---|---:|
 | D1, a price or volume the rule reads differs between the two files | 5,413 |
 | D2 to D6 | 0 each |
 
-D1 is almost always volume, which the vendor revises: 19,287 of the 299,750 bars compared, against 104 with another close. It compares each
+The vendor revises its bars. Of the 299,750 compared, 19,287 have another volume, 4,317 another low, 4,296 another high and 104 another close.
+About half of the D1 stock-nights (2,770) differ in a price and not only in volume, nearly always without changing the answer. D1 compares each
 evening's record with a file fetched on 21 Dec, and not with the next morning's file that the live job will read. 22 stock-nights
 were refused by both, all CTVA. CMCSA, HON and SPGI could not show here: their dates are before the oldest price any of the 24 nights
 uses.
@@ -184,9 +205,10 @@ uses.
 ## For your ruling
 
 **CTVA and the "not trusted" list.** Nothing in this measurement needs CTVA on it: the scan already refuses those nights. Beside it, 8 price
-steps of more than 10% have no stored split (AD twice, and STNE, ENHA, MSGK, SUPN, IEP and CHA once each). Every stock-night whose window
-holds one was refused, 198 by the night's own split check and 78 by the list. **No judged stock-night and no setup holds such a step.** 9
-followed cases met one while they were open, 1 of them independent; none was ended by its stop.
+steps of more than 10% have no stored split (AD twice, and STNE, ENHA, MSGK, SUPN, IEP and CHA once each). 316 stock-nights have a window that
+holds one, and every one was refused: 198 by the night's own split check, 78 by the list, and 40 because they had too little price history. **No judged stock-night and no setup holds such a step.** 9
+followed cases met one while they were open, 1 of them independent. 8 of the 9, that one included, are broken with no result; none was ended by
+its stop.
 
 ## For the tasks that follow
 

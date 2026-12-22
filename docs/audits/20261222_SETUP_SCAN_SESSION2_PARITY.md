@@ -8,10 +8,10 @@
 | the evaluator said the same, to the last number | 60 |
 | same verdict and checks, other numbers | 5,384 |
 | same verdict, a check differs | 26 |
-| another verdict | 2 |
+| another verdict, or another reason for the same one | 2 |
 | differs with no cause found | 0 |
 
-| Cause | What it is | Stock-nights | of them, another verdict |
+| Cause | What it is | Stock-nights | of them, another verdict or reason |
 |---|---:|---:|---:|
 | D1 | a bar the rule reads differs between the two files | 5,413 | 2 |
 | D2 | a day one file has and the other lacks | 0 | 0 |
@@ -27,4 +27,4 @@
 | 228: unknown, row: not_judged (adapter: basis_discontinuity) | 22 |
 | 228: invalid, row: setup | 1 |
 
-Bars compared: 299,750; different: 19,353 (open: 2,237, volume: 19,287, high: 4,296, low: 4,317, close: 104). Verdicts apart: 228: invalid, scan: valid: 1, 228: invalid, scan: invalid: 1. On purpose, by stock: none.
+Bars compared: 299,750; different: 19,353 (open: 2,237, volume: 19,287, high: 4,296, low: 4,317, close: 104). Verdicts or reasons apart: 228: invalid, scan: valid: 1, 228: invalid, scan: invalid: 1. On purpose, by stock: none.
