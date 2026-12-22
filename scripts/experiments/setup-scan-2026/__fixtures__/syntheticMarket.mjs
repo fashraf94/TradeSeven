@@ -64,6 +64,9 @@ const masked = (data, fields) => {
   return out;
 };
 
+/** Data as the database gives it back: every map's fields in its own order (by name), never in the order they were written. */
+export const asStored = (v) => (Array.isArray(v) ? v.map(asStored) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, asStored(v[k])])) : v);
+
 /** A database that answers `collection().doc()` and `getAll` from `docs`, records what was asked, and throws on every other call. */
 export function databaseOf(docs, { failAfter = Infinity } = {}) {
   const asked = [];
@@ -78,7 +81,7 @@ export function databaseOf(docs, { failAfter = Infinity } = {}) {
         asked.push(ref.path);
         if (!docs.has(ref.path)) throw new Error(`${ref.path} is not in the market`);
         const data = docs.get(ref.path);
-        return { exists: data !== null, data: () => (data === null ? undefined : masked(data, fieldMask)) };
+        return { exists: data !== null, data: () => (data === null ? undefined : asStored(masked(data, fieldMask))) };
       });
     },
   });
@@ -91,7 +94,7 @@ export function recordOf({ session, symbol, history, nights, edit = null }) {
   const { evidence } = evidenceFor({ symbol, session, history, nights });
   const kept = structuredClone(evidence);
   if (edit) edit(kept);
-  return { schemaVersion: 1, key: { session, symbol, ruleSet: { ...RULE_SET } }, status: kept.ok ? 'ok' : 'refused', evidence: kept, entry: evaluateTfEntry(kept), refusal: null, capturedAt: `${session}T22:31:00.000Z` };
+  return asStored({ schemaVersion: 1, key: { session, symbol, ruleSet: { ...RULE_SET } }, status: kept.ok ? 'ok' : 'refused', evidence: kept, entry: evaluateTfEntry(kept), refusal: null, capturedAt: `${session}T22:31:00.000Z` });
 }
 
 /** Records for `sessions` and `stocks` of a market, by path. `edit(evidence, session, symbol)`; `absent(session, symbol)`: never stored. */

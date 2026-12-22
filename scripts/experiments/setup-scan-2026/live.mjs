@@ -5,13 +5,16 @@
 //
 // saveRead writes each document to a local file as it arrives, one line each, an absent one as absent. Nothing read is
 // checked while reading: a check that stopped half way would spend the founder's one go. The checks are the loader's
-// (offline.mjs), over the file. The one thing done at the door is the pin: a bar or a split dated after the last night is
-// refused there, counted, and never written.
+// (offline.mjs), over the file, once every document is in. The one thing done at the door is the pin: a bar or a split
+// dated after the last night is refused there, counted, and never written.
 //
-// A READ BROKEN OFF CAN BE FINISHED. The file is `<name>.partial` until every document is in; the same command then asks
-// only for the documents still missing, so no document is ever read twice. A finished file is never read again.
+// A READ BROKEN OFF CAN BE FINISHED. The file is `<name>.partial` until every document is in and the file reads back
+// whole; the same command then asks only for the documents that are not in it. What was asked for when it broke, one batch
+// at most, is asked for again: it never reached the file. A finished file is never read again.
 
-import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, truncateSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, truncateSync } from 'node:fs';
+import { digestOf, writeAll } from './files.mjs';
+import { loadFile } from './offline.mjs';
 
 export const BATCH = 100;
 
@@ -74,7 +77,7 @@ function resume(partial, header) {
   const lines = text.slice(0, end).split('\n').filter(Boolean).map((l) => JSON.parse(l));
   if (lines.length === 0) return { header: null, docs: [] };
   const [first, ...docs] = lines;
-  for (const k of ['kind', 'project', 'lastNight', 'documents']) if (first[k] !== header[k]) throw new ReadStop(`the broken-off file is of another read (${k})`);
+  for (const k of ['kind', 'project', 'lastNight', 'documents', 'plan']) if (JSON.stringify(first[k]) !== JSON.stringify(header[k])) throw new ReadStop(`the broken-off file is of another read (${k})`);
   return { header: first, docs };
 }
 
@@ -86,7 +89,7 @@ function resume(partial, header) {
 export async function saveRead({ reader, plan, kind, file, project, lastNight, now, say }) {
   if (existsSync(file)) throw new ReadStop(`${file} is there already: a finished read is never made again`);
   const partial = partialOf(file);
-  const header = { kind, project, lastNight, documents: plan.reduce((n, p) => n + p.ids.length, 0), startedAt: now().toISOString(), plan: plan.map((p) => ({ collection: p.collection, documents: p.ids.length, fields: p.fields })) };
+  const header = { kind, project, lastNight, documents: plan.reduce((n, p) => n + p.ids.length, 0), startedAt: now().toISOString(), plan: plan.map((p) => ({ collection: p.collection, documents: p.ids.length, fields: p.fields, ids: digestOf(p.ids.join('\n')) })) };
   const before = existsSync(partial) ? resume(partial, header) : { header: null, docs: [] };
   const have = new Set(before.docs.map((d) => `${d.c}/${d.id}`));
   const sum = { documents: header.documents, held: 0, absent: 0, refused: { bars: 0, splits: 0 }, readNow: 0 };
@@ -94,7 +97,7 @@ export async function saveRead({ reader, plan, kind, file, project, lastNight, n
   before.docs.forEach(count);
   const fd = openSync(partial, 'a');
   try {
-    if (!before.header) writeSync(fd, lineOf(header));
+    if (!before.header) writeAll(fd, lineOf(header));
     for (const { collection, ids } of plan) {
       const missing = ids.filter((id) => !have.has(`${collection}/${id}`));
       for (let i = 0; i < missing.length; i += BATCH) {
@@ -105,17 +108,18 @@ export async function saveRead({ reader, plan, kind, file, project, lastNight, n
           count(line);
           return lineOf(line);
         });
-        writeSync(fd, lines.join(''));
+        writeAll(fd, lines.join(''));
         fsyncSync(fd);
         sum.readNow += docs.length;
       }
       say(`  ${collection}: ${ids.length} documents in the file`);
     }
-    writeSync(fd, lineOf({ kind: 'end', documents: sum.documents, held: sum.held, absent: sum.absent, refused: sum.refused, finishedAt: now().toISOString() }));
+    writeAll(fd, lineOf({ kind: 'end', documents: sum.documents, held: sum.held, absent: sum.absent, refused: sum.refused, finishedAt: now().toISOString() }));
     fsyncSync(fd);
   } finally {
     closeSync(fd);
   }
+  try { loadFile(partial, { lastNight }); } catch (err) { throw new ReadStop(`the file does not read back whole, and is kept as ${partial}: ${err.message}`); }
   renameSync(partial, file);
   return sum;
 }

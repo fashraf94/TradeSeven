@@ -15,6 +15,7 @@ import { COLLECTIONS, FIRST_SESSION } from '../../../api/_utils/dailyBars/consta
 import { sessionsBack } from '../../../api/_utils/dailyBars/facts.js';
 import { computeNightFacts, readHistories, readNightAnswers } from '../../../api/_utils/dailyBars/factsRun.js';
 import { KEPT_SYMBOLS, LIST_STOCKS, LIST_VERSION, MARKET_FUNDS, SECTOR_FUNDS, sectorFundOf } from '../../../api/_utils/dailyBars/list.js';
+import { SPLIT_RATIO_JUMP } from '../../../api/_utils/setupEvaluator/dailyBarsAdapter.js';
 import { describeRuleSet, MIN_COMPLETED_BARS } from '../../../api/_utils/setupEvaluator/thresholds.js';
 import { evaluateTfEntry } from '../../../api/_utils/setupEvaluator/tfSetupV1.js';
 import { ruleKeyOf, snapshotIdOf } from '../../../api/_utils/setupEvidence/key.js';
@@ -31,8 +32,11 @@ import { checkedWindow } from '../card-coverage-count/windows.mjs';
 
 export {
   computeNightFacts, readHistories, readNightAnswers, sectorFundOf, evaluateTfEntry, stateOf, MEASUREMENT_LAST_NIGHT,
-  OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf, gateOf, planNight, DAILY_OPEN_PROXY, ROW_FACTS, evidenceFor, stageB,
+  OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf, gateOf, planNight, DAILY_OPEN_PROXY, ROW_FACTS, evidenceFor, stageB, SPLIT_RATIO_JUMP, COLLECTIONS,
 };
+
+/** The sessions an evaluator's window holds. */
+export const WINDOW_SESSIONS = MIN_COMPLETED_BARS;
 
 /** Every session from the first one kept to the last night of the measurement, oldest first. */
 export const SESSIONS = Object.freeze(sessionsBack(MEASUREMENT_LAST_NIGHT, 366).reverse());

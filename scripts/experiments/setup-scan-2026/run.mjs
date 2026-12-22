@@ -5,30 +5,34 @@
 // request, no credential.
 //
 //   node scripts/experiments/setup-scan-2026/run.mjs [--in=<folder>] [--processes=8] [--computed-at=<ISO time>]
+//   node scripts/experiments/setup-scan-2026/run.mjs --again     the counts and tables once more, from the finished rows and cases
 //
-// It writes, beside the files it read: rows.ndjson (every stock and night, whole), briefs.ndjson, cases.ndjson and
-// manifest.json, then summary.json (counts only: no price and no stock's result; the committed copy goes to docs/audits/) and
-// tables.md. A `run/` that is there already, finished or not, is refused:
-// remove it by hand to make it again. The same snapshot
-// and --computed-at give the same bytes, whatever --processes says.
+// It writes into `run/`, beside the files it read: rows.ndjson (every stock and night, whole), briefs.ndjson, cases.ndjson and
+// manifest.json; then summary.json with tables.md, and parity.json with parity.md. summary.json holds counts and spreads: it
+// ties no stock to a price or a result, and it is what goes to docs/audits/. A `run/` that is there already, finished or not,
+// is refused without --again: remove it by hand to make it again. The same snapshot and --computed-at give the same bytes in
+// every file, whatever --processes says.
 
 import { createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
-import { compute, hashOf, openSnapshot, OUTPUT } from './compute.mjs';
+import { compute, openSnapshot, OUTPUT } from './compute.mjs';
+import { hashOf } from './files.mjs';
 import { reuseFormatters } from './formatters.mjs';
 import { loadFile } from './offline.mjs';
 import { compareOne, parityOf } from './parity.mjs';
 import { DEFAULT_OUT, FILES } from './read.mjs';
-import { renderTables } from './render.mjs';
-import { checkScope, docsOf, GAME_STOCKS, MEASUREMENT_LAST_NIGHT, PARITY_PLAN, PARITY_SESSIONS, parityIdOf, readHistories, readNightAnswers, SESSIONS, SNAPSHOT_PLAN, STOCKS } from './source.mjs';
+import { parityTables, renderTables } from './render.mjs';
+import { checkScope, COLLECTIONS, docsOf, GAME_STOCKS, MEASUREMENT_LAST_NIGHT, PARITY_PLAN, PARITY_SESSIONS, parityIdOf, readHistories, readNightAnswers, SESSIONS, SNAPSHOT_PLAN, STOCKS } from './source.mjs';
+import { stepReachOf } from './steps.mjs';
 import { summaryOf } from './summary.mjs';
 
 export function parseArgs(argv) {
-  const out = { in: DEFAULT_OUT, processes: 8, computedAt: null };
+  const out = { in: DEFAULT_OUT, processes: 8, computedAt: null, again: false };
   for (const [i, a] of argv.entries()) {
+    if (a === '--again') { out.again = true; continue; }
     const [, name, value] = /^--(in|processes|computed-at)=(.+)$/.exec(a) ?? [];
     if (name === 'in') out.in = path.resolve(value);
     else if (name === 'processes' && /^([1-9]|1[0-6])$/.test(value)) out.processes = Number(value);
@@ -87,29 +91,37 @@ export async function main({ argv, now, say }) {
   const snapshot = path.join(args.in, FILES.snapshot);
   const records = path.join(args.in, FILES.parity);
   const out = path.join(args.in, 'run');
+  const at = (name) => path.join(out, name);
   if (!existsSync(snapshot)) { say(`no snapshot at ${snapshot}: the read has not been made`); return 2; }
-  if (existsSync(out)) { say(`${out} is there already, and is never written over: remove it by hand first`); return 2; }
-  const { planned } = loadFile(snapshot, { lastNight: MEASUREMENT_LAST_NIGHT, wants: () => false });
+  if (args.again ? !existsSync(at(OUTPUT.manifest)) : existsSync(out)) { say(args.again ? `there is no finished run in ${out}` : `${out} is there already, and is never written over: remove it by hand first, or say --again for its counts and tables`); return 2; }
+  const { header, end, docs, planned } = loadFile(snapshot, { lastNight: MEASUREMENT_LAST_NIGHT, wants: (c) => c === COLLECTIONS.bars });
   const wanted = SNAPSHOT_PLAN.flatMap((p) => p.ids.map((id) => `${p.collection}/${id}`));
-  if (planned.size !== docsOf(SNAPSHOT_PLAN) || !wanted.every((k) => planned.has(k))) { say('the snapshot is not the plan\'s'); return 2; }
+  if (header.kind !== 'snapshot' || planned.size !== docsOf(SNAPSHOT_PLAN) || !wanted.every((k) => planned.has(k))) { say('the snapshot is not the plan\'s'); return 2; }
 
   const timed = (line) => say(`${now().toISOString().slice(11, 19)} ${line}`);
-  const computedAt = args.computedAt ?? now().toISOString();
-  const manifest = await compute({ snapshot, out, nightSessions: SESSIONS, sessions: SESSIONS, stocks: STOCKS, computedAt, processes: args.processes, say: timed });
+  const write = (name, text) => writeFileSync(at(name), text);
+  if (!args.again) await compute({ snapshot, out, nightSessions: SESSIONS, sessions: SESSIONS, stocks: STOCKS, computedAt: args.computedAt ?? now().toISOString(), processes: args.processes, say: timed });
+  const manifest = JSON.parse(readFileSync(at(OUTPUT.manifest), 'utf8'));
   timed('the row file, read back');
-  const briefs = await listOf(path.join(out, OUTPUT.briefs));
-  const rows = await checkRows({ file: path.join(out, OUTPUT.rows), briefs, sessions: SESSIONS, stocks: STOCKS });
+  const briefs = await listOf(at(OUTPUT.briefs));
+  const rows = await checkRows({ file: at(OUTPUT.rows), briefs, sessions: SESSIONS, stocks: STOCKS });
+
   timed('the summary and its ranges');
-  const summary = summaryOf({ briefs, cases: await listOf(path.join(out, OUTPUT.cases)), sessions: SESSIONS });
-  let parity = null;
+  const cases = await listOf(at(OUTPUT.cases));
+  const bars = new Map([...docs.values()].filter(Boolean).map((d) => [d.symbol, d]));
+  const steps = stepReachOf({ bars: new Map(STOCKS.map((s) => [s, bars.get(s) ?? {}])), briefs, cases, sessions: SESSIONS });
+  const summary = summaryOf({ briefs, cases, sessions: SESSIONS, marks: manifest.marks, steps });
+  const read = { project: header.project, startedAt: header.startedAt, finishedAt: end.finishedAt, documents: end.documents, held: end.held, absent: end.absent, refusedAfterTheLastNight: end.refused };
+  write('summary.json', `${JSON.stringify({ read, manifest, summary }, null, 1)}\n`);
+  write('tables.md', renderTables(summary));
+
   if (existsSync(records)) {
     timed('the parity count');
-    parity = await parityCount({ snapshot, records, nightSessions: SESSIONS, sessions: PARITY_SESSIONS, stocks: GAME_STOCKS });
-    manifest.files.parityRecords = await hashOf(records);
-  }
-  writeFileSync(path.join(out, 'summary.json'), `${JSON.stringify({ manifest, summary, parity }, null, 1)}\n`, { flag: 'wx' });
-  writeFileSync(path.join(out, 'tables.md'), renderTables({ summary, parity }), { flag: 'wx' });
-  timed(`done: ${rows.toLocaleString('en-US')} rows, ${readFileSync(path.join(out, 'tables.md'), 'utf8').length} characters of tables`);
+    const parity = await parityCount({ snapshot, records, nightSessions: SESSIONS, sessions: PARITY_SESSIONS, stocks: GAME_STOCKS });
+    write('parity.json', `${JSON.stringify({ records: await hashOf(records), parity }, null, 1)}\n`);
+    write('parity.md', `${parityTables(parity)}\n`);
+  } else timed(`NO PARITY COUNT: there is no finished ${FILES.parity}${existsSync(`${records}.partial`) ? ' (its read broke off: finish it with the read\'s own command, then --again)' : ''}`);
+  timed(`done: ${rows.toLocaleString('en-US')} rows`);
   for (const [name, f] of Object.entries(manifest.files)) say(`  ${name}: ${f.bytes.toLocaleString('en-US')} bytes, SHA-256 ${f.sha256}`);
   return 0;
 }

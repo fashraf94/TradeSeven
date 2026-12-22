@@ -18,9 +18,10 @@
 
 import { fork } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, createReadStream, mkdirSync, openSync, readFileSync, readSync, rmdirSync, statSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hashOf, writeAll } from './files.mjs';
 import { loadFile, offlineDb } from './offline.mjs';
 import {
   cardCountOf, computeNightFacts, FUNDS, MEASUREMENT_LAST_NIGHT, planNight, readHistories, readNightAnswers, ROW_FACTS, sectorFundOf, stageB, stageBInputOf,
@@ -30,11 +31,6 @@ export const OUTPUT = Object.freeze({ rows: 'rows.ndjson', briefs: 'briefs.ndjso
 
 /** The snapshot as 5.1's readers take it. `wants`: which documents to hold in memory. */
 export const openSnapshot = (file, wants) => offlineDb(loadFile(file, { lastNight: MEASUREMENT_LAST_NIGHT, wants }));
-
-/** All of a buffer, however many writes it takes. */
-function writeAll(fd, buffer) {
-  for (let at = 0; at < buffer.length;) at += writeSync(fd, buffer, at, buffer.length - at);
-}
 
 const nightFile = (dir, session) => path.join(dir, `facts-${session}.json`);
 
@@ -147,17 +143,32 @@ function joinParts(dir, name, parts, nightCount, file) {
   return { bytes, sha256: hash.digest('hex') };
 }
 
-/** A file's size and SHA-256, read as a stream: the row file is larger than one string may be. */
-export async function hashOf(file) {
-  const hash = createHash('sha256');
-  for await (const piece of createReadStream(file)) hash.update(piece);
-  return { bytes: statSync(file).size, sha256: hash.digest('hex') };
-}
-
 /** Every case with what may be said of its outcome: the fenced stage's for those through 20 Aug, the signal night's page for the rest. */
 export function withOutcomes({ cases, histories, nights, computedAt }) {
   const done = new Map(stageB(stageBInputOf({ cases, histories, nights }), { computedAt }).map((c) => [c.id, c]));
   return cases.map((c) => done.get(c.id) ?? c);
+}
+
+const units = (v) => Math.round(v * 1e6);
+/**
+ * Closes that fell exactly on the target or on the halfway mark (fill + target, halved), up to the first that reached it:
+ * the two readings of the walk that end nothing, whose ties the scan does not record. Kept prices have at most six
+ * decimals, so whole millionths are exact.
+ */
+export function marksOf({ cases, histories }) {
+  const out = { target: { compared: 0, equal: 0 }, halfway: { compared: 0, equal: 0 } };
+  for (const c of cases) {
+    if (!c.ending) continue;
+    // the walk compares a close only when nothing broke on it: a broken case's last session was not compared
+    const through = c.ending.kind === 'broken' ? (c.ending.stopCloseOn ?? null) : c.ending.session;
+    const { byDate } = histories.get(c.symbol);
+    const last = c.ending.kind === 'broken' && through === null ? (d) => d < c.ending.session : (d) => d <= through;
+    const closes = [...byDate.keys()].filter((d) => d >= c.entrySession && last(d)).sort();
+    const count = (mark, reachedOn, equals) => { for (const d of closes) { if (reachedOn !== null && d > reachedOn) break; mark.compared += 1; if (equals(units(byDate.get(d).close))) mark.equal += 1; } };
+    count(out.target, c.ending.targetCloseOn, (close) => close === units(c.levels.target));
+    count(out.halfway, c.ending.halfwayCloseOn, (close) => 2 * close === units(c.fillCheck.price) + units(c.levels.target));
+  }
+  return out;
 }
 
 /**
@@ -200,7 +211,7 @@ export async function compute({ snapshot, out, nightSessions, sessions, stocks, 
   rmdirSync(dir);
 
   const manifest = {
-    computedAt, processes, sessions: sessions.length, stocks: stocks.length, lastNight: MEASUREMENT_LAST_NIGHT,
+    computedAt, sessions: sessions.length, stocks: stocks.length, lastNight: MEASUREMENT_LAST_NIGHT, marks: marksOf({ cases, histories }),
     files: { snapshot: source, rows, briefs, cases: await hashOf(path.join(out, OUTPUT.cases)) },
   };
   writeFileSync(path.join(out, OUTPUT.manifest), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' });

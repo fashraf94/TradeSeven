@@ -7,9 +7,11 @@
 //
 // RANGES (Astra, 21 Dec 2026). Two resamplings, both descriptive, neither a test:
 //   blocks   the primary one. Blocks of 12 consecutive signal sessions, all stocks kept together, because nights beside
-//            each other share holding periods. A block may start on any session that leaves room for 12; blocks are drawn
-//            with replacement and laid end to end until there are as many sessions as there were, the last one cut to fit.
-//            A session with no setup is a session all the same.
+//            each other share holding periods. Blocks are drawn with replacement until there are at least as many sessions
+//            as there were. A session with no setup is a session all the same. A block may also begin before the first
+//            session or run past the last, and then holds the sessions there are: so every session is as likely as any
+//            other. With whole blocks only, the first and last eleven nights would hardly be drawn, and the first nights
+//            hold more independent cases than the rest, since no stock is covered yet.
 //   stocks   the separate check: whole stocks drawn with replacement, as many as there were.
 // The range is the middle 90% of 10,000 draws from a fixed seed. A case keeps the independence mark it was given: no mark
 // is worked out again inside a draw.
@@ -43,11 +45,10 @@ function drawer(seed) {
 
 /** How often each of `units` sessions is in one draw of blocks. */
 export function drawBlocks(units, pick, block = BLOCK_SESSIONS) {
-  const size = Math.min(block, units);
   const times = new Uint32Array(units);
   for (let laid = 0; laid < units;) {
-    const start = pick(units - size + 1);
-    for (let i = 0; i < size && laid < units; i += 1, laid += 1) times[start + i] += 1;
+    const start = pick(units + block - 1) - (block - 1);
+    for (let u = Math.max(0, start); u < Math.min(units, start + block); u += 1, laid += 1) times[u] += 1;
   }
   return times;
 }

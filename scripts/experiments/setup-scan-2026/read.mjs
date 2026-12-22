@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // scripts/experiments/setup-scan-2026/read.mjs
 //
-// Beta task 5.2, session 2, THE RUN STOP. Hand-run. Without --go it prints what it would read and reads nothing: it does
-// not even load the database client. With --go it makes the founder's one read: the snapshot of the kept prices and, when
+// Beta task 5.2, session 2, THE RUN STOP. Hand-run. Without --go it prints what it would read and reads nothing: it
+// opens no database. With --go it makes the founder's one read: the snapshot of the kept prices and, when
 // its count is at or below the limit, the 228's records for the parity count; each into one local file, outside git.
 //
 //   node scripts/experiments/setup-scan-2026/read.mjs                 the plan: no read
@@ -48,6 +48,7 @@ export function planLines(env, out) {
     `the snapshot, through ${MEASUREMENT_LAST_NIGHT}: ${n(docsOf(SNAPSHOT_PLAN))} documents`,
     ...SNAPSHOT_PLAN.map((p) => `  ${p.collection}: ${n(p.ids.length)}`),
     `the parity read: ${n(parity)} documents (${PARITY_PLAN[0].collection}: 228 stocks x ${PARITY_SESSIONS.length} sessions, ${PARITY_SESSIONS[0]} to ${PARITY_SESSIONS[PARITY_SESSIONS.length - 1]})${parity > PARITY_READ_LIMIT ? `: above ${n(PARITY_READ_LIMIT)}, so it is NOT read` : ''}`,
+    'a read that breaks off is finished by the same command: it asks only for what is not in the file yet, and again for at most the last 100',
     `files: ${out}`,
   ];
 }
@@ -89,6 +90,7 @@ export async function main({ argv, env, getDb, now, say }) {
     return EXIT.OK;
   } catch (err) {
     say(classOf(err));
+    say('what came is kept: the same command asks only for the rest');
     return EXIT.FAILED;
   }
 }

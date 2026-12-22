@@ -16,7 +16,7 @@
 //   averages       a broken case has no result and is in none. Independent cases first, all cases beside
 
 import { CARD_COUNT, OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stateOf } from './source.mjs';
-import { rangeOf, spreadOf } from './ranges.mjs';
+import { BLOCK_SESSIONS, DRAWS, LEVEL, rangeOf, spreadOf } from './ranges.mjs';
 
 const SETUP = 'setup';
 const NOT_JUDGED = 'not_judged';
@@ -67,6 +67,7 @@ const bandOf = (cases) => {
   return { setups: cases.length, withStop: held.length, noStop: cases.length - held.length, sides: Object.fromEntries(['below', 'inside', 'above'].map((s) => [s, held.filter((c) => c.stopBand.side === s).length])) };
 };
 
+/** What was compared, how often it was exactly equal, and how often plain arithmetic would have answered otherwise. */
 const tieLine = (list) => ({ compared: list.length, ...tally(list.filter((t) => t?.at?.length), (t) => t.at.join('+')), floatingWouldDiffer: list.filter((t) => t && !t.agrees).length });
 
 const ended = (c, kind) => c.ending?.kind === kind;
@@ -87,6 +88,8 @@ function endingsOf(cases) {
     holdSessions: Object.fromEntries(KINDS.map((k) => [k, spreadOf(of(k).map((c) => c.ending.holdSessions))])),
     stopsBySession: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [i, of('stop').filter((c) => c.ending.holdSessions === i).length])),
     brokenWhy: tally(of('broken'), (c) => c.ending.why),
+    // a close below the stop had come, and the sale session after it broke: no sale, so no result, but not an unknown one
+    brokenAfterStopClose: of('broken').filter((c) => c.ending.stopCloseOn !== null).length,
     timeLimitSaleMissing: tally(of('time_limit').filter((c) => c.ending.sale.price === null), (c) => c.ending.sale.why),
     timeLimitDueCloseBelowStop: of('time_limit').filter((c) => c.ending.dueCloseBelowStop).length,
   };
@@ -174,10 +177,11 @@ export function assertFenced(cases) {
 
 /**
  * The whole summary.
- * @param {{ briefs: object[], cases: object[], sessions: string[] }} a every stock-night of `sessions`, and every case
+ * @param {{ briefs: object[], cases: object[], sessions: string[], marks?: object, steps?: object }} a every stock-night of
+ *   `sessions`, and every case; the closes on a mark (compute.mjs marksOf) and the unseen price steps (steps.mjs)
  * @param {object} [options] the ranges' draws, seed and level (ranges.mjs)
  */
-export function summaryOf({ briefs, cases, sessions }, options) {
+export function summaryOf({ briefs, cases, sessions, marks = null, steps = null }, options) {
   assertFenced(cases);
   const judgedOn = new Map();
   for (const b of briefs) if (b.answer !== NOT_JUDGED) add(judgedOn, b.session);
@@ -187,22 +191,28 @@ export function summaryOf({ briefs, cases, sessions }, options) {
   const through = cases.filter((c) => c.signalSession <= OUTCOME_LAST_SIGNAL);
   const views = { independent: through.filter(VIEWS.independent), all: through };
   const walked = through.filter((c) => c.ending !== null);
+  const levelled = cases.filter((c) => c.levels !== null);
   return {
-    scope: { nights: sessions.length, from: sessions[0], to: sessions.at(-1), judgedNights: nights.length, firstJudged: nights[0] ?? null, stockNights: briefs.length, outcomeNights: signalNights.length, outcomesThrough: { signal: OUTCOME_LAST_SIGNAL, price: OUTCOME_LAST_BAR } },
+    scope: { nights: sessions.length, from: sessions[0], to: sessions.at(-1), judgedNights: nights.length, firstJudged: nights[0] ?? null, stockNights: briefs.length, outcomeNights: signalNights.length, outcomesThrough: { signal: OUTCOME_LAST_SIGNAL, price: OUTCOME_LAST_BAR }, ranges: { blockSessions: BLOCK_SESSIONS, draws: options?.draws ?? DRAWS, level: options?.level ?? LEVEL, outcomeNights: signalNights.length } },
     judgedANight: spreadOf(nights.map((d) => judgedOn.get(d))),
     howOften: howOften({ briefs, cases, nights }),
     patterns: tally(briefs.filter((b) => b.answer === SETUP), (b) => b.patterns.join('+')),
     nothingYet: tally(briefs.filter((b) => b.answer === 'nothing_yet'), (b) => b.failed),
     notJudged: { onJudgedNights: notJudgedOf(onJudged), onEveryNight: notJudgedOf(briefs) },
-    closeCheck: { withLevels: cases.filter((c) => c.levels !== null).length, passed: cases.filter((c) => c.closeCheck.passed === true).length, failed: tally(cases.filter((c) => c.closeCheck.passed !== true), (c) => c.closeCheck.failed.join('+')) },
+    closeCheck: { withLevels: levelled.length, noLevels: cases.length - levelled.length, passed: levelled.filter((c) => c.closeCheck.passed === true).length, failed: tally(levelled.filter((c) => c.closeCheck.passed !== true), (c) => c.closeCheck.failed.join('+')) },
     stopBand: Object.fromEntries(Object.entries(VIEWS).map(([v, holds]) => [v, bandOf(cases.filter(holds))])),
     outcomes: Object.fromEntries(Object.entries(views).map(([v, list]) => [v, { ...endingsOf(list), ...resultsOf(list, signalNights, options) }])),
     ties: {
-      closeCheck: tieLine(cases.filter((c) => c.levels !== null).map((c) => c.closeCheck.tie)),
+      closeCheck: tieLine(levelled.map((c) => c.closeCheck.tie)),
+      // the 20-session high reached exactly: no target is left above it (setupLevels.js); both are kept prices, so equal is exact
+      closeAtHigh: { compared: levelled.length, equal: levelled.filter((c) => c.levels.close === c.levels.high).length },
       stopBand: tieLine(cases.filter((c) => c.stopBand !== null).map((c) => c.stopBand.tie)),
       fillCheck: tieLine(through.filter((c) => c.fillCheck?.price).map((c) => c.fillCheck.tie)),
+      fillAtTarget: { compared: through.filter((c) => c.fillCheck?.price).length, equal: through.filter((c) => c.fillCheck?.price && c.fillCheck.price === c.levels.target).length },
       stopTrigger: { closes: walked.reduce((n, c) => n + c.ending.holdSessions + (ended(c, 'broken') ? 0 : 1), 0), at: walked.flatMap((c) => c.ending.ties).filter((t) => t.at.length > 0).length, floatingWouldDiffer: walked.flatMap((c) => c.ending.ties).filter((t) => !t.agrees).length },
+      marks,
     },
+    steps,
     cardCount: cardCountGap(briefs),
     causes: causesOf(briefs),
     readings: readingsOf(onJudged),
