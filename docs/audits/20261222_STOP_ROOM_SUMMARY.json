@@ -1,0 +1,5129 @@
+{
+ "what": "Beta task 5.4, room below the stop: counts over two saved replays. No stock is named. A measurement on trades already read in December 2026; it confirms nothing.",
+ "plannedLossVersion": "planned-loss/v0.1-provisional",
+ "reservedFrom": "2026-09-25",
+ "draws": 20000,
+ "seed": 20261221,
+ "inputs": {
+  "late": {
+   "files": 269,
+   "digest": "508ecc61aad16153578dc9aab7d3e1b3e0a3e6b88e7cf2f709afc29f1479bed4",
+   "trades": "752d4281a648b5a81e31cc5b73e7084d437cc0ec873516f9cb8c9b2a75f1984f",
+   "nights": "000ec546c5c7c5a3bebb4b885d0e8ca6fd35dbbaa05f505d099f11ee09123cbb"
+  },
+  "early": {
+   "files": 305,
+   "digest": "b3f84581ce8c81aa91d06a27b7794500b194834d56dd5671c6f1c6389f1ba0a2",
+   "trades": "c2779c3f92548dc5c4274a4a97878eeb8e6f72c8a75482474ec5d8114d8d382f",
+   "nights": "0684041a5fcd1beb9f5244ade8528942277fd6bc85b6080bc0b188860352879c",
+   "cutAt": "2026-06-12"
+  }
+ },
+ "stopPaths": {
+  "late": {
+   "rows": 237,
+   "file": "stops-20261204.json",
+   "bytes": 249050,
+   "sha256": "4397c910ee829bc27bd6a9427aa32474633a9bb9ecdaf86774601fe3d39c8283"
+  },
+  "early": {
+   "rows": 208,
+   "file": "stops-20261205.json",
+   "bytes": 227554,
+   "sha256": "c0c4c320349b6a825b62bb88b2b018f31bcb116f4a99ed7196ce523209d3ca20"
+  }
+ },
+ "controls": [
+  {
+   "run": "late",
+   "measure": "stops",
+   "astra": 237,
+   "here": 237,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "onePerStock",
+   "astra": 127,
+   "here": 127,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "independent",
+   "astra": 121,
+   "here": 121,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "sixtyMornings",
+   "astra": 214,
+   "here": 214,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "coveredFirstWindow",
+   "astra": 212,
+   "here": 212,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "standInOnTheSame",
+   "astra": 213,
+   "here": 213,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "finishedIndependent",
+   "astra": 205,
+   "here": 205,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "openUnderstated",
+   "astra": 53,
+   "here": 53,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "openBelowTheClose",
+   "astra": 36,
+   "here": 36,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "openAboveTheClose",
+   "astra": 16,
+   "here": 16,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "openLevel",
+   "astra": 1,
+   "here": 1,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "beforeReserved",
+   "astra": 167,
+   "here": 167,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "beforeReservedIndependent",
+   "astra": 84,
+   "here": 84,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "backBySale",
+   "astra": 66,
+   "here": 66,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "backBySaleIndependent",
+   "astra": 40,
+   "here": 40,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "stockDays",
+   "astra": 162,
+   "here": 162,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "saleDays",
+   "astra": 68,
+   "here": 68,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "finishedOnePerStock",
+   "astra": 216,
+   "here": 216,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "tooClose",
+   "astra": 351,
+   "here": 351,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "inside",
+   "astra": 131,
+   "here": 131,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "tooFar",
+   "astra": 9,
+   "here": 9,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "floorInside",
+   "astra": 192,
+   "here": 192,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "letIn",
+   "astra": 82,
+   "here": 82,
+   "agrees": true
+  },
+  {
+   "run": "late",
+   "measure": "takenOut",
+   "astra": 21,
+   "here": 21,
+   "agrees": true
+  },
+  {
+   "run": "early",
+   "measure": "stops",
+   "astra": 208,
+   "here": 208,
+   "agrees": true
+  },
+  {
+   "run": "early",
+   "measure": "onePerStock",
+   "astra": 94,
+   "here": 94,
+   "agrees": true
+  },
+  {
+   "run": "early",
+   "measure": "independent",
+   "astra": 91,
+   "here": 91,
+   "agrees": true
+  },
+  {
+   "run": "early",
+   "measure": "sixtyMornings",
+   "astra": 54,
+   "here": 54,
+   "agrees": true
+  },
+  {
+   "run": "early",
+   "measure": "coveredFirstWindow",
+   "astra": 52,
+   "here": 52,
+   "agrees": true
+  }
+ ],
+ "rules": [
+  {
+   "id": "no_room",
+   "label": "No room (the replay's plan)",
+   "ranges": 0
+  },
+  {
+   "id": "measured_trade",
+   "label": "Measured room, by trade",
+   "ranges": 1.5007583810302538
+  },
+  {
+   "id": "measured_day",
+   "label": "Measured room, by exit day",
+   "ranges": 2.557686813567409
+  },
+  {
+   "id": "written_low",
+   "label": "Written rule, close-to-low stand-in",
+   "ranges": null
+  },
+  {
+   "id": "written_window",
+   "label": "Written rule, first window",
+   "ranges": null
+  },
+  {
+   "id": "written_open",
+   "label": "Written rule, stored open fact",
+   "ranges": null
+  }
+ ],
+ "late": {
+  "counts": {
+   "followed": 491,
+   "finished": 426,
+   "running": 65,
+   "stops": 237,
+   "setApart": {},
+   "beyondPlan": 171,
+   "backBySale": 66,
+   "medianTimesPlan": 1.46212,
+   "saleDays": 68,
+   "stockDays": 162,
+   "finishedIndependent": 205,
+   "independent": 121,
+   "independentSaleDays": 59,
+   "independentBeyondPlan": 81,
+   "backBySaleIndependent": 40,
+   "onePerStock": 127,
+   "finishedOnePerStock": 216,
+   "firstSale": "2026-06-22",
+   "lastSale": "2026-11-25"
+  },
+  "parts": {
+   "trade": {
+    "rows": 237,
+    "part1": {
+     "n": 237,
+     "median": 0.2809596,
+     "mean": 0.4338635,
+     "p75": 0.5252288,
+     "p90": 0.9270839,
+     "p95": 1.389886,
+     "worst": 4.251299,
+     "aboveZero": 237
+    },
+    "part2": {
+     "n": 237,
+     "median": -0.04018007,
+     "mean": -0.01477507,
+     "p75": 0.3248093,
+     "p90": 0.5646587,
+     "p95": 0.9093116,
+     "worst": 2.226336,
+     "aboveZero": 117
+    },
+    "whole": {
+     "n": 237,
+     "median": 0.4067451,
+     "mean": 0.4190884,
+     "p75": 0.6725078,
+     "p90": 1.272924,
+     "p95": 1.500758,
+     "worst": 4.032684,
+     "aboveZero": 171
+    }
+   },
+   "stockDay": {
+    "rows": 162,
+    "part1": {
+     "n": 162,
+     "median": 0.3339349,
+     "mean": 0.4458222,
+     "p75": 0.5641303,
+     "p90": 0.9858757,
+     "p95": 1.374174,
+     "worst": 4.251299,
+     "aboveZero": 162
+    },
+    "part2": {
+     "n": 162,
+     "median": -0.1031001,
+     "mean": -0.05511195,
+     "p75": 0.2871157,
+     "p90": 0.5361318,
+     "p95": 0.9093116,
+     "worst": 2.226336,
+     "aboveZero": 74
+    },
+    "whole": {
+     "n": 162,
+     "median": 0.341594,
+     "mean": 0.3907103,
+     "p75": 0.7135866,
+     "p90": 1.287086,
+     "p95": 1.495878,
+     "worst": 4.032684,
+     "aboveZero": 113
+    }
+   },
+   "day": {
+    "rows": 68,
+    "part1": {
+     "n": 68,
+     "median": 0.4012977,
+     "mean": 0.580685,
+     "p75": 0.7059902,
+     "p90": 1.198791,
+     "p95": 1.769205,
+     "worst": 4.251299,
+     "aboveZero": 68
+    },
+    "part2": {
+     "n": 68,
+     "median": 0.09826292,
+     "mean": 0.1569704,
+     "p75": 0.4390963,
+     "p90": 0.8080428,
+     "p95": 1.065668,
+     "worst": 2.226336,
+     "aboveZero": 41
+    },
+    "whole": {
+     "n": 68,
+     "median": 0.6712292,
+     "mean": 0.7376554,
+     "p75": 1.085811,
+     "p90": 1.500758,
+     "p95": 2.557687,
+     "worst": 4.032684,
+     "aboveZero": 58
+    }
+   },
+   "independent": {
+    "rows": 121,
+    "part1": {
+     "n": 121,
+     "median": 0.3261773,
+     "mean": 0.4530105,
+     "p75": 0.5423636,
+     "p90": 1.007591,
+     "p95": 1.389886,
+     "worst": 3.239258,
+     "aboveZero": 121
+    },
+    "part2": {
+     "n": 121,
+     "median": -0.1451044,
+     "mean": -0.09525758,
+     "p75": 0.2047285,
+     "p90": 0.5322756,
+     "p95": 0.7800905,
+     "worst": 2.226336,
+     "aboveZero": 51
+    },
+    "whole": {
+     "n": 121,
+     "median": 0.2954562,
+     "mean": 0.3577529,
+     "p75": 0.6494182,
+     "p90": 1.197216,
+     "p95": 1.495878,
+     "worst": 3.012945,
+     "aboveZero": 81
+    }
+   }
+  },
+  "room": {
+   "trade": {
+    "n": 237,
+    "room": 1.5007583810302538,
+    "range": {
+     "lo": 1.297928,
+     "hi": 2.272073,
+     "days": 68
+    },
+    "atOrBeyond": 12
+   },
+   "stockDay": {
+    "n": 162,
+    "room": 1.495877788554798,
+    "range": {
+     "lo": 1.31942,
+     "hi": 2.154265,
+     "days": 68
+    },
+    "atOrBeyond": 9
+   },
+   "day": {
+    "n": 68,
+    "room": 2.557686813567409,
+    "range": {
+     "lo": 1.495878,
+     "hi": 2.811353,
+     "days": 68
+    },
+    "atOrBeyond": 4
+   },
+   "independent": {
+    "n": 121,
+    "room": 1.495877788554798,
+    "range": {
+     "lo": 1.272924,
+     "hi": 2.209827,
+     "days": 59
+    },
+    "atOrBeyond": 7
+   }
+  },
+  "coverage": {
+   "no_room": {
+    "known": 237,
+    "missing": 0,
+    "trade": {
+     "covered": 66,
+     "of": 237,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 49,
+     "of": 162,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 10,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 40,
+     "of": 121,
+     "undecided": 0
+    },
+    "medianRoom": 0
+   },
+   "measured_trade": {
+    "known": 237,
+    "missing": 0,
+    "trade": {
+     "covered": 226,
+     "of": 237,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 155,
+     "of": 162,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 62,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 115,
+     "of": 121,
+     "undecided": 0
+    },
+    "medianRoom": 1.500758
+   },
+   "measured_day": {
+    "known": 237,
+    "missing": 0,
+    "trade": {
+     "covered": 232,
+     "of": 237,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 159,
+     "of": 162,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 65,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 119,
+     "of": 121,
+     "undecided": 0
+    },
+    "medianRoom": 2.557687
+   },
+   "written_low": {
+    "known": 237,
+    "missing": 0,
+    "trade": {
+     "covered": 235,
+     "of": 237,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 160,
+     "of": 162,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 66,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 120,
+     "of": 121,
+     "undecided": 0
+    },
+    "medianRoom": 2.848622
+   },
+   "written_window": {
+    "known": 214,
+    "missing": 23,
+    "trade": {
+     "covered": 212,
+     "of": 214,
+     "undecided": 23
+    },
+    "stockDay": {
+     "covered": 147,
+     "of": 149,
+     "undecided": 13
+    },
+    "day": {
+     "covered": 59,
+     "of": 61,
+     "undecided": 7
+    },
+    "independent": {
+     "covered": 110,
+     "of": 111,
+     "undecided": 10
+    },
+    "medianRoom": 2.164289
+   },
+   "written_open": {
+    "known": 222,
+    "missing": 15,
+    "trade": {
+     "covered": 217,
+     "of": 222,
+     "undecided": 15
+    },
+    "stockDay": {
+     "covered": 148,
+     "of": 152,
+     "undecided": 10
+    },
+    "day": {
+     "covered": 60,
+     "of": 63,
+     "undecided": 5
+    },
+    "independent": {
+     "covered": 109,
+     "of": 111,
+     "undecided": 10
+    },
+    "medianRoom": 2.197104
+   }
+  },
+  "onTheSameMornings": {
+   "no_room": {
+    "known": 214,
+    "missing": 0,
+    "trade": {
+     "covered": 57,
+     "of": 214,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 44,
+     "of": 149,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 12,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 36,
+     "of": 111,
+     "undecided": 0
+    },
+    "medianRoom": 0
+   },
+   "measured_trade": {
+    "known": 214,
+    "missing": 0,
+    "trade": {
+     "covered": 208,
+     "of": 214,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 145,
+     "of": 149,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 64,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 107,
+     "of": 111,
+     "undecided": 0
+    },
+    "medianRoom": 1.500758
+   },
+   "measured_day": {
+    "known": 214,
+    "missing": 0,
+    "trade": {
+     "covered": 212,
+     "of": 214,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 147,
+     "of": 149,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 66,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 110,
+     "of": 111,
+     "undecided": 0
+    },
+    "medianRoom": 2.557687
+   },
+   "written_low": {
+    "known": 214,
+    "missing": 0,
+    "trade": {
+     "covered": 213,
+     "of": 214,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 148,
+     "of": 149,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 67,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 110,
+     "of": 111,
+     "undecided": 0
+    },
+    "medianRoom": 2.83819
+   },
+   "written_window": {
+    "known": 214,
+    "missing": 0,
+    "trade": {
+     "covered": 212,
+     "of": 214,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 147,
+     "of": 149,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 66,
+     "of": 68,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 110,
+     "of": 111,
+     "undecided": 0
+    },
+    "medianRoom": 2.164289
+   },
+   "written_open": {
+    "known": 200,
+    "missing": 14,
+    "trade": {
+     "covered": 198,
+     "of": 200,
+     "undecided": 14
+    },
+    "stockDay": {
+     "covered": 137,
+     "of": 139,
+     "undecided": 10
+    },
+    "day": {
+     "covered": 61,
+     "of": 63,
+     "undecided": 5
+    },
+    "independent": {
+     "covered": 101,
+     "of": 102,
+     "undecided": 9
+    },
+    "medianRoom": 2.197104
+   }
+  },
+  "past": {
+   "missing": {
+    "firstWindow": {
+     "price_missing": 23
+    },
+    "closeToLow": {},
+    "storedOpen": {
+     "too_few_sessions": 13,
+     "split_in_window": 2
+    }
+   },
+   "missingMornings": {
+    "byDate": {},
+    "many": {
+     "stops": 23,
+     "fewest": 6,
+     "most": 50,
+     "newest": "2026-06-12"
+    }
+   },
+   "medianFall": {
+    "firstWindow": 0.03365756,
+    "closeToLow": 0.04740031,
+    "storedOpen": 0.02976858,
+    "closeToLowAll": 0.04816298
+   },
+   "standInAtOrAboveFirstWindow": 214,
+   "offRange": 6,
+   "averageRangeGap": 0.0004577183
+  },
+  "beforeReserved": {
+   "stops": 167,
+   "independent": 84,
+   "parts": {
+    "trade": {
+     "rows": 167,
+     "part1": {
+      "n": 167,
+      "median": 0.2657636,
+      "mean": 0.4320343,
+      "p75": 0.5105229,
+      "p90": 0.8829152,
+      "p95": 1.52447,
+      "worst": 4.251299,
+      "aboveZero": 167
+     },
+     "part2": {
+      "n": 167,
+      "median": -0.1030059,
+      "mean": -0.04172842,
+      "p75": 0.3214059,
+      "p90": 0.5322756,
+      "p95": 0.7800905,
+      "worst": 2.226336,
+      "aboveZero": 78
+     },
+     "whole": {
+      "n": 167,
+      "median": 0.3573853,
+      "mean": 0.3903059,
+      "p75": 0.6598209,
+      "p90": 1.238996,
+      "p95": 1.632426,
+      "worst": 4.032684,
+      "aboveZero": 116
+     }
+    },
+    "stockDay": {
+     "rows": 110,
+     "part1": {
+      "n": 110,
+      "median": 0.3050427,
+      "mean": 0.4360315,
+      "p75": 0.5162626,
+      "p90": 0.8451157,
+      "p95": 1.52447,
+      "worst": 4.251299,
+      "aboveZero": 110
+     },
+     "part2": {
+      "n": 110,
+      "median": -0.1283803,
+      "mean": -0.06945094,
+      "p75": 0.2871157,
+      "p90": 0.5174059,
+      "p95": 0.6697264,
+      "worst": 2.226336,
+      "aboveZero": 49
+     },
+     "whole": {
+      "n": 110,
+      "median": 0.3001773,
+      "mean": 0.3665806,
+      "p75": 0.6725078,
+      "p90": 1.11278,
+      "p95": 1.632426,
+      "worst": 4.032684,
+      "aboveZero": 74
+     }
+    },
+    "day": {
+     "rows": 45,
+     "part1": {
+      "n": 45,
+      "median": 0.3917875,
+      "mean": 0.5884904,
+      "p75": 0.6432883,
+      "p90": 1.739503,
+      "p95": 1.808456,
+      "worst": 4.251299,
+      "aboveZero": 45
+     },
+     "part2": {
+      "n": 45,
+      "median": 0.1157041,
+      "mean": 0.1509271,
+      "p75": 0.4699576,
+      "p90": 0.6530573,
+      "p95": 1.065668,
+      "worst": 2.226336,
+      "aboveZero": 27
+     },
+     "whole": {
+      "n": 45,
+      "median": 0.6571468,
+      "mean": 0.7394175,
+      "p75": 1.07786,
+      "p90": 1.632426,
+      "p95": 2.648815,
+      "worst": 4.032684,
+      "aboveZero": 37
+     }
+    },
+    "independent": {
+     "rows": 84,
+     "part1": {
+      "n": 84,
+      "median": 0.2834393,
+      "mean": 0.4256799,
+      "p75": 0.487518,
+      "p90": 0.8846488,
+      "p95": 1.389886,
+      "worst": 3.239258,
+      "aboveZero": 84
+     },
+     "part2": {
+      "n": 84,
+      "median": -0.1375605,
+      "mean": -0.08648486,
+      "p75": 0.1537104,
+      "p90": 0.5322756,
+      "p95": 0.6530573,
+      "worst": 2.226336,
+      "aboveZero": 36
+     },
+     "whole": {
+      "n": 84,
+      "median": 0.2849342,
+      "mean": 0.339195,
+      "p75": 0.6278608,
+      "p90": 1.11278,
+      "p95": 1.8312,
+      "worst": 3.012945,
+      "aboveZero": 54
+     }
+    }
+   },
+   "room": {
+    "trade": {
+     "n": 167,
+     "room": 1.6324258660702768,
+     "range": {
+      "lo": 1.197216,
+      "hi": 3.012945,
+      "days": 45
+     },
+     "atOrBeyond": 9
+    },
+    "stockDay": {
+     "n": 110,
+     "room": 1.6324258660702768,
+     "range": {
+      "lo": 1.238996,
+      "hi": 2.154265,
+      "days": 45
+     },
+     "atOrBeyond": 6
+    },
+    "day": {
+     "n": 45,
+     "room": 2.648814841938235,
+     "range": {
+      "lo": 1.495878,
+      "hi": 4.032684,
+      "days": 45
+     },
+     "atOrBeyond": 3
+    },
+    "independent": {
+     "n": 84,
+     "room": 1.8312003866712152,
+     "range": {
+      "lo": 1.11278,
+      "hi": 2.811353,
+      "days": 41
+     },
+     "atOrBeyond": 5
+    }
+   }
+  },
+  "openAgainstSale": {
+   "stockDays": 162,
+   "openUnknown": 0,
+   "understated": 53,
+   "openBelowTheClose": 36,
+   "openAboveTheClose": 16,
+   "openLevel": 1
+  }
+ },
+ "early": {
+  "counts": {
+   "followed": 377,
+   "finished": 377,
+   "running": 0,
+   "stops": 208,
+   "setApart": {},
+   "beyondPlan": 160,
+   "backBySale": 48,
+   "medianTimesPlan": 1.441375,
+   "saleDays": 62,
+   "stockDays": 133,
+   "finishedIndependent": 181,
+   "independent": 91,
+   "independentSaleDays": 51,
+   "independentBeyondPlan": 68,
+   "backBySaleIndependent": 23,
+   "onePerStock": 94,
+   "finishedOnePerStock": 186,
+   "firstSale": "2026-01-13",
+   "lastSale": "2026-06-08"
+  },
+  "parts": {
+   "trade": {
+    "rows": 208,
+    "part1": {
+     "n": 208,
+     "median": 0.2823405,
+     "mean": 0.416371,
+     "p75": 0.6033554,
+     "p90": 0.9597536,
+     "p95": 1.259434,
+     "worst": 2.607847,
+     "aboveZero": 208
+    },
+    "part2": {
+     "n": 208,
+     "median": 0.1101441,
+     "mean": 0.0561296,
+     "p75": 0.3292891,
+     "p90": 0.7154788,
+     "p95": 0.8376944,
+     "worst": 2.729131,
+     "aboveZero": 117
+    },
+    "whole": {
+     "n": 208,
+     "median": 0.3559364,
+     "mean": 0.4725006,
+     "p75": 0.756175,
+     "p90": 1.579437,
+     "p95": 1.913013,
+     "worst": 3.754616,
+     "aboveZero": 160
+    }
+   },
+   "stockDay": {
+    "rows": 133,
+    "part1": {
+     "n": 133,
+     "median": 0.2866726,
+     "mean": 0.4283994,
+     "p75": 0.5858956,
+     "p90": 0.9597536,
+     "p95": 1.338722,
+     "worst": 2.607847,
+     "aboveZero": 133
+    },
+    "part2": {
+     "n": 133,
+     "median": 0.04001293,
+     "mean": 0.01269659,
+     "p75": 0.3013627,
+     "p90": 0.6047217,
+     "p95": 0.8049001,
+     "worst": 2.729131,
+     "aboveZero": 71
+    },
+    "whole": {
+     "n": 133,
+     "median": 0.3564537,
+     "mean": 0.441096,
+     "p75": 0.7311321,
+     "p90": 1.43891,
+     "p95": 1.913013,
+     "worst": 3.754616,
+     "aboveZero": 100
+    }
+   },
+   "day": {
+    "rows": 62,
+    "part1": {
+     "n": 62,
+     "median": 0.3798154,
+     "mean": 0.5735213,
+     "p75": 0.8729426,
+     "p90": 1.273872,
+     "p95": 1.645537,
+     "worst": 2.607847,
+     "aboveZero": 62
+    },
+    "part2": {
+     "n": 62,
+     "median": 0.1339883,
+     "mean": 0.1024251,
+     "p75": 0.3013627,
+     "p90": 0.6282431,
+     "p95": 0.8112706,
+     "worst": 2.729131,
+     "aboveZero": 37
+    },
+    "whole": {
+     "n": 62,
+     "median": 0.4654414,
+     "mean": 0.6759464,
+     "p75": 1.08013,
+     "p90": 1.688463,
+     "p95": 2.056052,
+     "worst": 3.754616,
+     "aboveZero": 52
+    }
+   },
+   "independent": {
+    "rows": 91,
+    "part1": {
+     "n": 91,
+     "median": 0.2746711,
+     "mean": 0.4429941,
+     "p75": 0.6285107,
+     "p90": 1.025484,
+     "p95": 1.338722,
+     "worst": 2.607847,
+     "aboveZero": 91
+    },
+    "part2": {
+     "n": 91,
+     "median": 0.04042105,
+     "mean": 0.039252,
+     "p75": 0.3080312,
+     "p90": 0.6554223,
+     "p95": 0.8078167,
+     "worst": 2.729131,
+     "aboveZero": 50
+    },
+    "whole": {
+     "n": 91,
+     "median": 0.3957471,
+     "mean": 0.4822461,
+     "p75": 0.8686035,
+     "p90": 1.38158,
+     "p95": 1.913013,
+     "worst": 3.754616,
+     "aboveZero": 68
+    }
+   }
+  },
+  "room": {
+   "trade": {
+    "n": 208,
+    "room": 1.913013175185004,
+    "range": {
+     "lo": 1.510329,
+     "hi": 2.020565,
+     "days": 62
+    },
+    "atOrBeyond": 11
+   },
+   "stockDay": {
+    "n": 133,
+    "room": 1.913013175185004,
+    "range": {
+     "lo": 1.495322,
+     "hi": 2.056052,
+     "days": 62
+    },
+    "atOrBeyond": 7
+   },
+   "day": {
+    "n": 62,
+    "room": 2.0560524762812613,
+    "range": {
+     "lo": 1.677843,
+     "hi": 2.792624,
+     "days": 62
+    },
+    "atOrBeyond": 4
+   },
+   "independent": {
+    "n": 91,
+    "room": 1.913013175185004,
+    "range": {
+     "lo": 1.38158,
+     "hi": 2.017457,
+     "days": 51
+    },
+    "atOrBeyond": 5
+   }
+  },
+  "coverage": {
+   "no_room": {
+    "known": 208,
+    "missing": 0,
+    "trade": {
+     "covered": 48,
+     "of": 208,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 33,
+     "of": 133,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 10,
+     "of": 62,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 23,
+     "of": 91,
+     "undecided": 0
+    },
+    "medianRoom": 0
+   },
+   "measured_trade": {
+    "known": 208,
+    "missing": 0,
+    "trade": {
+     "covered": 185,
+     "of": 208,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 121,
+     "of": 133,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 53,
+     "of": 62,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 83,
+     "of": 91,
+     "undecided": 0
+    },
+    "medianRoom": 1.500758
+   },
+   "measured_day": {
+    "known": 208,
+    "missing": 0,
+    "trade": {
+     "covered": 206,
+     "of": 208,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 131,
+     "of": 133,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 60,
+     "of": 62,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 89,
+     "of": 91,
+     "undecided": 0
+    },
+    "medianRoom": 2.557687
+   },
+   "written_low": {
+    "known": 76,
+    "missing": 132,
+    "trade": {
+     "covered": 76,
+     "of": 76,
+     "undecided": 132
+    },
+    "stockDay": {
+     "covered": 47,
+     "of": 47,
+     "undecided": 86
+    },
+    "day": {
+     "covered": 24,
+     "of": 24,
+     "undecided": 38
+    },
+    "independent": {
+     "covered": 28,
+     "of": 28,
+     "undecided": 63
+    },
+    "medianRoom": 2.984246
+   },
+   "written_window": {
+    "known": 54,
+    "missing": 154,
+    "trade": {
+     "covered": 52,
+     "of": 54,
+     "undecided": 154
+    },
+    "stockDay": {
+     "covered": 32,
+     "of": 33,
+     "undecided": 100
+    },
+    "day": {
+     "covered": 12,
+     "of": 13,
+     "undecided": 49
+    },
+    "independent": {
+     "covered": 20,
+     "of": 20,
+     "undecided": 71
+    },
+    "medianRoom": 2.501952
+   },
+   "written_open": {
+    "known": 0,
+    "missing": 208,
+    "trade": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 208
+    },
+    "stockDay": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 133
+    },
+    "day": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 62
+    },
+    "independent": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 91
+    },
+    "medianRoom": null
+   }
+  },
+  "onTheSameMornings": {
+   "no_room": {
+    "known": 54,
+    "missing": 0,
+    "trade": {
+     "covered": 14,
+     "of": 54,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 10,
+     "of": 35,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 4,
+     "of": 21,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 7,
+     "of": 20,
+     "undecided": 0
+    },
+    "medianRoom": 0
+   },
+   "measured_trade": {
+    "known": 54,
+    "missing": 0,
+    "trade": {
+     "covered": 42,
+     "of": 54,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 29,
+     "of": 35,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 17,
+     "of": 21,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 18,
+     "of": 20,
+     "undecided": 0
+    },
+    "medianRoom": 1.500758
+   },
+   "measured_day": {
+    "known": 54,
+    "missing": 0,
+    "trade": {
+     "covered": 54,
+     "of": 54,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 35,
+     "of": 35,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 21,
+     "of": 21,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 20,
+     "of": 20,
+     "undecided": 0
+    },
+    "medianRoom": 2.557687
+   },
+   "written_low": {
+    "known": 54,
+    "missing": 0,
+    "trade": {
+     "covered": 54,
+     "of": 54,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 35,
+     "of": 35,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 21,
+     "of": 21,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 20,
+     "of": 20,
+     "undecided": 0
+    },
+    "medianRoom": 3.066311
+   },
+   "written_window": {
+    "known": 54,
+    "missing": 0,
+    "trade": {
+     "covered": 52,
+     "of": 54,
+     "undecided": 0
+    },
+    "stockDay": {
+     "covered": 34,
+     "of": 35,
+     "undecided": 0
+    },
+    "day": {
+     "covered": 20,
+     "of": 21,
+     "undecided": 0
+    },
+    "independent": {
+     "covered": 20,
+     "of": 20,
+     "undecided": 0
+    },
+    "medianRoom": 2.501952
+   },
+   "written_open": {
+    "known": 0,
+    "missing": 54,
+    "trade": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 54
+    },
+    "stockDay": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 35
+    },
+    "day": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 21
+    },
+    "independent": {
+     "covered": 0,
+     "of": 0,
+     "undecided": 20
+    },
+    "medianRoom": null
+   }
+  },
+  "past": {
+   "missing": {
+    "firstWindow": {
+     "too_few_sessions": 132,
+     "price_missing": 22
+    },
+    "closeToLow": {
+     "too_few_sessions": 132
+    },
+    "storedOpen": {
+     "too_few_sessions": 208
+    }
+   },
+   "missingMornings": {
+    "byDate": {
+     "2026-02-02": 18,
+     "2026-03-17 and 2026-05-05": 4
+    },
+    "many": null
+   },
+   "medianFall": {
+    "firstWindow": 0.03169542,
+    "closeToLow": 0.04757497,
+    "storedOpen": null,
+    "closeToLowAll": 0.04386509
+   },
+   "standInAtOrAboveFirstWindow": 54,
+   "offRange": 5,
+   "averageRangeGap": 0
+  }
+ },
+ "sizes": {
+  "entries": 426,
+  "standard": {
+   "no_room": {
+    "entries": 426,
+    "sized": 426,
+    "median": 20000,
+    "independent": {
+     "sized": 205,
+     "median": 20000
+    },
+    "p10": 15093.49,
+    "p90": 20000,
+    "setBy": {
+     "budget": 96,
+     "slot": 330,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 330,
+     "day": 3,
+     "opening": 4
+    },
+    "follow": {}
+   },
+   "measured_trade": {
+    "entries": 426,
+    "sized": 426,
+    "median": 10774.74,
+    "independent": {
+     "sized": 205,
+     "median": 10977.26
+    },
+    "p10": 6592.755,
+    "p90": 15755.03,
+    "setBy": {
+     "budget": 419,
+     "slot": 7,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 7,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "measured_day": {
+    "entries": 426,
+    "sized": 426,
+    "median": 7444.943,
+    "independent": {
+     "sized": 205,
+     "median": 7423.195
+    },
+    "p10": 4611.978,
+    "p90": 10241.05,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_low": {
+    "entries": 426,
+    "sized": 426,
+    "median": 6709.049,
+    "independent": {
+     "sized": 205,
+     "median": 6706.291
+    },
+    "p10": 3906.06,
+    "p90": 9521.714,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_window": {
+    "entries": 426,
+    "sized": 378,
+    "median": 8037.17,
+    "independent": {
+     "sized": 185,
+     "median": 8324.047
+    },
+    "p10": 4711.853,
+    "p90": 11615.35,
+    "setBy": {
+     "budget": 378,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:price_missing": 48
+    }
+   },
+   "written_open": {
+    "entries": 426,
+    "sized": 396,
+    "median": 8195.96,
+    "independent": {
+     "sized": 188,
+     "median": 8195.96
+    },
+    "p10": 3810.972,
+    "p90": 12101.55,
+    "setBy": {
+     "budget": 396,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:too_few_sessions": 27,
+     "room_unknown:split_in_window": 3
+    }
+   }
+  },
+  "low": {
+   "no_room": {
+    "entries": 426,
+    "sized": 426,
+    "median": 14696.85,
+    "independent": {
+     "sized": 205,
+     "median": 16769.34
+    },
+    "p10": 7546.744,
+    "p90": 20000,
+    "setBy": {
+     "budget": 291,
+     "slot": 135,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 135,
+     "day": 1,
+     "opening": 2
+    },
+    "follow": {}
+   },
+   "measured_trade": {
+    "entries": 426,
+    "sized": 426,
+    "median": 5387.372,
+    "independent": {
+     "sized": 205,
+     "median": 5488.628
+    },
+    "p10": 3296.377,
+    "p90": 7877.515,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "measured_day": {
+    "entries": 426,
+    "sized": 426,
+    "median": 3722.472,
+    "independent": {
+     "sized": 205,
+     "median": 3711.597
+    },
+    "p10": 2305.989,
+    "p90": 5120.524,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_low": {
+    "entries": 426,
+    "sized": 426,
+    "median": 3354.524,
+    "independent": {
+     "sized": 205,
+     "median": 3353.145
+    },
+    "p10": 1953.03,
+    "p90": 4760.857,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_window": {
+    "entries": 426,
+    "sized": 378,
+    "median": 4018.585,
+    "independent": {
+     "sized": 185,
+     "median": 4162.023
+    },
+    "p10": 2355.926,
+    "p90": 5807.676,
+    "setBy": {
+     "budget": 378,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:price_missing": 48
+    }
+   },
+   "written_open": {
+    "entries": 426,
+    "sized": 396,
+    "median": 4097.98,
+    "independent": {
+     "sized": 188,
+     "median": 4097.98
+    },
+    "p10": 1905.486,
+    "p90": 6050.776,
+    "setBy": {
+     "budget": 396,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:too_few_sessions": 27,
+     "room_unknown:split_in_window": 3
+    }
+   }
+  },
+  "standardWithoutSlotLimit": {
+   "no_room": {
+    "entries": 426,
+    "sized": 426,
+    "median": 29393.7,
+    "independent": {
+     "sized": 205,
+     "median": 33538.67
+    },
+    "p10": 15093.49,
+    "p90": 86250.95,
+    "setBy": {
+     "budget": 422,
+     "slot": 0,
+     "day": 0,
+     "opening": 4
+    },
+    "below": {
+     "slot": 0,
+     "day": 3,
+     "opening": 4
+    },
+    "follow": {}
+   },
+   "measured_trade": {
+    "entries": 426,
+    "sized": 426,
+    "median": 10774.74,
+    "independent": {
+     "sized": 205,
+     "median": 10977.26
+    },
+    "p10": 6592.755,
+    "p90": 15755.03,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "measured_day": {
+    "entries": 426,
+    "sized": 426,
+    "median": 7444.943,
+    "independent": {
+     "sized": 205,
+     "median": 7423.195
+    },
+    "p10": 4611.978,
+    "p90": 10241.05,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_low": {
+    "entries": 426,
+    "sized": 426,
+    "median": 6709.049,
+    "independent": {
+     "sized": 205,
+     "median": 6706.291
+    },
+    "p10": 3906.06,
+    "p90": 9521.714,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_window": {
+    "entries": 426,
+    "sized": 378,
+    "median": 8037.17,
+    "independent": {
+     "sized": 185,
+     "median": 8324.047
+    },
+    "p10": 4711.853,
+    "p90": 11615.35,
+    "setBy": {
+     "budget": 378,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:price_missing": 48
+    }
+   },
+   "written_open": {
+    "entries": 426,
+    "sized": 396,
+    "median": 8195.96,
+    "independent": {
+     "sized": 188,
+     "median": 8195.96
+    },
+    "p10": 3810.972,
+    "p90": 12101.55,
+    "setBy": {
+     "budget": 396,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:too_few_sessions": 27,
+     "room_unknown:split_in_window": 3
+    }
+   }
+  },
+  "standardWidestCost": {
+   "no_room": {
+    "entries": 426,
+    "sized": 426,
+    "median": 20000,
+    "independent": {
+     "sized": 205,
+     "median": 20000
+    },
+    "p10": 14439.65,
+    "p90": 20000,
+    "setBy": {
+     "budget": 116,
+     "slot": 310,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 310,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "measured_trade": {
+    "entries": 426,
+    "sized": 426,
+    "median": 10437.36,
+    "independent": {
+     "sized": 205,
+     "median": 10627.28
+    },
+    "p10": 6464.89,
+    "p90": 15043.98,
+    "setBy": {
+     "budget": 420,
+     "slot": 6,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 6,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "measured_day": {
+    "entries": 426,
+    "sized": 426,
+    "median": 7282.294,
+    "independent": {
+     "sized": 205,
+     "median": 7261.485
+    },
+    "p10": 4549.038,
+    "p90": 9935.79,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_low": {
+    "entries": 426,
+    "sized": 426,
+    "median": 6576.679,
+    "independent": {
+     "sized": 205,
+     "median": 6574.029
+    },
+    "p10": 3860.819,
+    "p90": 9257.278,
+    "setBy": {
+     "budget": 426,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {}
+   },
+   "written_window": {
+    "entries": 426,
+    "sized": 378,
+    "median": 7847.944,
+    "independent": {
+     "sized": 185,
+     "median": 8121.242
+    },
+    "p10": 4646.177,
+    "p90": 11224.23,
+    "setBy": {
+     "budget": 378,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:price_missing": 48
+    }
+   },
+   "written_open": {
+    "entries": 426,
+    "sized": 396,
+    "median": 7999.275,
+    "independent": {
+     "sized": 188,
+     "median": 7999.275
+    },
+    "p10": 3767.894,
+    "p90": 11677.6,
+    "setBy": {
+     "budget": 396,
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "below": {
+     "slot": 0,
+     "day": 0,
+     "opening": 0
+    },
+    "follow": {
+     "room_unknown:too_few_sessions": 27,
+     "room_unknown:split_in_window": 3
+    }
+   }
+  },
+  "lossesStandard": {
+   "no_room": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 387.4195,
+     "lostMedian": 595.3831,
+     "lostP95": 1427.187,
+     "lostP95Range": {
+      "lo": 1202.159,
+      "hi": 1618.823,
+      "days": 68
+     },
+     "lostWorst": 2693.06,
+     "beyondPlan": 171,
+     "planOf": 237,
+     "beyondBudget": 98,
+     "worstTimesPlan": 40.72452
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 384.3905,
+     "lostMedian": 570.3872,
+     "lostP95": 1386.679,
+     "lostP95Range": {
+      "lo": 1217.151,
+      "hi": 1618.823,
+      "days": 68
+     },
+     "lostWorst": 2693.06,
+     "beyondPlan": 113,
+     "planOf": 162,
+     "beyondBudget": 66,
+     "worstTimesPlan": 40.72452
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 490.3315,
+     "lostMedian": 794.7519,
+     "lostP95": 1621.702,
+     "lostP95Range": {
+      "lo": 1427.187,
+      "hi": 2018.356,
+      "days": 68
+     },
+     "lostWorst": 2693.06,
+     "beyondPlan": 58,
+     "planOf": 68,
+     "beyondBudget": 44,
+     "worstTimesPlan": 40.72452
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 334.9034,
+     "lostMedian": 515.0951,
+     "lostP95": 1427.187,
+     "lostP95Range": {
+      "lo": 1153.145,
+      "hi": 1621.702,
+      "days": 59
+     },
+     "lostWorst": 1886.413,
+     "beyondPlan": 81,
+     "planOf": 121,
+     "beyondBudget": 43,
+     "worstTimesPlan": 40.72452
+    }
+   },
+   "measured_trade": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 346.3176,
+     "lostP95": 666.6667,
+     "lostP95Range": {
+      "lo": 607.0126,
+      "hi": 856.4463,
+      "days": 68
+     },
+     "lostWorst": 1150.359,
+     "beyondPlan": 11,
+     "planOf": 237,
+     "beyondBudget": 11,
+     "worstTimesPlan": 1.725539
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 318.616,
+     "lostP95": 665.11,
+     "lostP95Range": {
+      "lo": 622.918,
+      "hi": 856.4463,
+      "days": 68
+     },
+     "lostWorst": 1150.359,
+     "beyondPlan": 7,
+     "planOf": 162,
+     "beyondBudget": 7,
+     "worstTimesPlan": 1.725539
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 432.9684,
+     "lostP95": 913.1176,
+     "lostP95Range": {
+      "lo": 665.11,
+      "hi": 1131.286,
+      "days": 68
+     },
+     "lostWorst": 1150.359,
+     "beyondPlan": 6,
+     "planOf": 68,
+     "beyondBudget": 6,
+     "worstTimesPlan": 1.725539
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 297.0519,
+     "lostP95": 665.11,
+     "lostP95Range": {
+      "lo": 603.0967,
+      "hi": 856.4463,
+      "days": 59
+     },
+     "lostWorst": 1131.286,
+     "beyondPlan": 6,
+     "planOf": 121,
+     "beyondBudget": 6,
+     "worstTimesPlan": 1.69693
+    }
+   },
+   "measured_day": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 228.3458,
+     "lostP95": 451.9978,
+     "lostP95Range": {
+      "lo": 418.1337,
+      "hi": 616.7262,
+      "days": 68
+     },
+     "lostWorst": 882.9428,
+     "beyondPlan": 5,
+     "planOf": 237,
+     "beyondBudget": 5,
+     "worstTimesPlan": 1.324414
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 209.2796,
+     "lostP95": 444.3412,
+     "lostP95Range": {
+      "lo": 422.2814,
+      "hi": 563.9136,
+      "days": 68
+     },
+     "lostWorst": 882.9428,
+     "beyondPlan": 3,
+     "planOf": 162,
+     "beyondBudget": 3,
+     "worstTimesPlan": 1.324414
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 307.135,
+     "lostP95": 666.6666,
+     "lostP95Range": {
+      "lo": 444.3412,
+      "hi": 724.2371,
+      "days": 68
+     },
+     "lostWorst": 882.9428,
+     "beyondPlan": 3,
+     "planOf": 68,
+     "beyondBudget": 3,
+     "worstTimesPlan": 1.324414
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 199.2463,
+     "lostP95": 441.7425,
+     "lostP95Range": {
+      "lo": 413.982,
+      "hi": 614.0031,
+      "days": 59
+     },
+     "lostWorst": 733.1408,
+     "beyondPlan": 2,
+     "planOf": 121,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.099711
+    }
+   },
+   "written_low": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 194.754,
+     "lostP95": 437.7511,
+     "lostP95Range": {
+      "lo": 387.4261,
+      "hi": 537.7362,
+      "days": 68
+     },
+     "lostWorst": 670.8829,
+     "beyondPlan": 2,
+     "planOf": 237,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.006324
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 186.2145,
+     "lostP95": 435.411,
+     "lostP95Range": {
+      "lo": 379.9459,
+      "hi": 458.3017,
+      "days": 68
+     },
+     "lostWorst": 670.8829,
+     "beyondPlan": 2,
+     "planOf": 162,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.006324
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 272.1153,
+     "lostP95": 514.4383,
+     "lostP95Range": {
+      "lo": 435.411,
+      "hi": 667.6368,
+      "days": 68
+     },
+     "lostWorst": 670.8829,
+     "beyondPlan": 2,
+     "planOf": 68,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.006324
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 666.6667,
+     "lostMedian": 170.5905,
+     "lostP95": 427.8231,
+     "lostP95Range": {
+      "lo": 364.2878,
+      "hi": 514.4383,
+      "days": 59
+     },
+     "lostWorst": 667.6368,
+     "beyondPlan": 1,
+     "planOf": 121,
+     "beyondBudget": 1,
+     "worstTimesPlan": 1.001455
+    }
+   },
+   "written_window": {
+    "trade": {
+     "of": 237,
+     "sized": 214,
+     "undecided": 23,
+     "plannedMedian": 666.6667,
+     "lostMedian": 240.3064,
+     "lostP95": 476.1961,
+     "lostP95Range": {
+      "lo": 424.5269,
+      "hi": 542.3676,
+      "days": 68
+     },
+     "lostWorst": 898.5116,
+     "beyondPlan": 2,
+     "planOf": 214,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.347767
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 149,
+     "undecided": 13,
+     "plannedMedian": 666.6667,
+     "lostMedian": 217.4991,
+     "lostP95": 476.1961,
+     "lostP95Range": {
+      "lo": 424.5269,
+      "hi": 543.8576,
+      "days": 68
+     },
+     "lostWorst": 898.5116,
+     "beyondPlan": 2,
+     "planOf": 149,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.347767
+    },
+    "day": {
+     "of": 68,
+     "sized": 59,
+     "undecided": 9,
+     "plannedMedian": 666.6667,
+     "lostMedian": 311.9185,
+     "lostP95": 542.3676,
+     "lostP95Range": {
+      "lo": 431.8875,
+      "hi": 544.3989,
+      "days": 59
+     },
+     "lostWorst": 898.5116,
+     "beyondPlan": 2,
+     "planOf": 61,
+     "beyondBudget": 0,
+     "worstTimesPlan": 1.347767
+    },
+    "independent": {
+     "of": 121,
+     "sized": 111,
+     "undecided": 10,
+     "plannedMedian": 666.6667,
+     "lostMedian": 212.5411,
+     "lostP95": 507.5526,
+     "lostP95Range": {
+      "lo": 429.9878,
+      "hi": 597.9559,
+      "days": 56
+     },
+     "lostWorst": 898.5116,
+     "beyondPlan": 1,
+     "planOf": 111,
+     "beyondBudget": 1,
+     "worstTimesPlan": 1.347767
+    }
+   },
+   "written_open": {
+    "trade": {
+     "of": 237,
+     "sized": 222,
+     "undecided": 15,
+     "plannedMedian": 666.6667,
+     "lostMedian": 252.0376,
+     "lostP95": 524.7874,
+     "lostP95Range": {
+      "lo": 471.4659,
+      "hi": 624.8546,
+      "days": 64
+     },
+     "lostWorst": 843.4364,
+     "beyondPlan": 5,
+     "planOf": 222,
+     "beyondBudget": 5,
+     "worstTimesPlan": 1.265155
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 151,
+     "undecided": 11,
+     "plannedMedian": 666.6667,
+     "lostMedian": 217.5503,
+     "lostP95": 510.9146,
+     "lostP95Range": {
+      "lo": 461.6722,
+      "hi": 624.3132,
+      "days": 64
+     },
+     "lostWorst": 843.4364,
+     "beyondPlan": 4,
+     "planOf": 152,
+     "beyondBudget": 3,
+     "worstTimesPlan": 1.265155
+    },
+    "day": {
+     "of": 68,
+     "sized": 61,
+     "undecided": 7,
+     "plannedMedian": 666.6667,
+     "lostMedian": 312.0964,
+     "lostP95": 607.4628,
+     "lostP95Range": {
+      "lo": 485.6682,
+      "hi": 624.3132,
+      "days": 61
+     },
+     "lostWorst": 843.4364,
+     "beyondPlan": 3,
+     "planOf": 63,
+     "beyondBudget": 1,
+     "worstTimesPlan": 1.265155
+    },
+    "independent": {
+     "of": 121,
+     "sized": 111,
+     "undecided": 10,
+     "plannedMedian": 666.6667,
+     "lostMedian": 193.3616,
+     "lostP95": 510.9146,
+     "lostP95Range": {
+      "lo": 433.4443,
+      "hi": 624.8546,
+      "days": 54
+     },
+     "lostWorst": 843.4364,
+     "beyondPlan": 2,
+     "planOf": 111,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.265155
+    }
+   }
+  },
+  "lossesLow": {
+   "no_room": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 429.6683,
+     "lostP95": 979.9731,
+     "lostWorst": 2693.06,
+     "beyondPlan": 171,
+     "planOf": 237,
+     "beyondBudget": 154,
+     "worstTimesPlan": 40.72452
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 405.2148,
+     "lostP95": 1035.189,
+     "lostWorst": 2693.06,
+     "beyondPlan": 113,
+     "planOf": 162,
+     "beyondBudget": 99,
+     "worstTimesPlan": 40.72452
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 599.3377,
+     "lostP95": 1217.151,
+     "lostWorst": 2693.06,
+     "beyondPlan": 58,
+     "planOf": 68,
+     "beyondBudget": 53,
+     "worstTimesPlan": 40.72452
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 382.4124,
+     "lostP95": 974.3195,
+     "lostWorst": 1886.413,
+     "beyondPlan": 81,
+     "planOf": 121,
+     "beyondBudget": 68,
+     "worstTimesPlan": 40.72452
+    }
+   },
+   "measured_trade": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 173.1588,
+     "lostP95": 333.3333,
+     "lostWorst": 575.1795,
+     "beyondPlan": 11,
+     "planOf": 237,
+     "beyondBudget": 11,
+     "worstTimesPlan": 1.725539
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 159.308,
+     "lostP95": 332.555,
+     "lostWorst": 575.1795,
+     "beyondPlan": 7,
+     "planOf": 162,
+     "beyondBudget": 7,
+     "worstTimesPlan": 1.725539
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 216.4842,
+     "lostP95": 472.9272,
+     "lostWorst": 575.1795,
+     "beyondPlan": 6,
+     "planOf": 68,
+     "beyondBudget": 6,
+     "worstTimesPlan": 1.725539
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 148.526,
+     "lostP95": 332.555,
+     "lostWorst": 565.6432,
+     "beyondPlan": 6,
+     "planOf": 121,
+     "beyondBudget": 6,
+     "worstTimesPlan": 1.69693
+    }
+   },
+   "measured_day": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 114.1729,
+     "lostP95": 225.9989,
+     "lostWorst": 441.4714,
+     "beyondPlan": 5,
+     "planOf": 237,
+     "beyondBudget": 5,
+     "worstTimesPlan": 1.324414
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 104.6398,
+     "lostP95": 222.1705,
+     "lostWorst": 441.4714,
+     "beyondPlan": 3,
+     "planOf": 162,
+     "beyondBudget": 3,
+     "worstTimesPlan": 1.324414
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 153.5675,
+     "lostP95": 333.3333,
+     "lostWorst": 441.4714,
+     "beyondPlan": 3,
+     "planOf": 68,
+     "beyondBudget": 3,
+     "worstTimesPlan": 1.324414
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 99.62313,
+     "lostP95": 220.8712,
+     "lostWorst": 366.5704,
+     "beyondPlan": 2,
+     "planOf": 121,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.099711
+    }
+   },
+   "written_low": {
+    "trade": {
+     "of": 237,
+     "sized": 237,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 97.37702,
+     "lostP95": 218.8755,
+     "lostWorst": 335.4414,
+     "beyondPlan": 2,
+     "planOf": 237,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.006324
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 162,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 93.10724,
+     "lostP95": 217.7055,
+     "lostWorst": 335.4414,
+     "beyondPlan": 2,
+     "planOf": 162,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.006324
+    },
+    "day": {
+     "of": 68,
+     "sized": 68,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 136.0577,
+     "lostP95": 257.2191,
+     "lostWorst": 335.4414,
+     "beyondPlan": 2,
+     "planOf": 68,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.006324
+    },
+    "independent": {
+     "of": 121,
+     "sized": 121,
+     "undecided": 0,
+     "plannedMedian": 333.3333,
+     "lostMedian": 85.29527,
+     "lostP95": 213.9115,
+     "lostWorst": 333.8184,
+     "beyondPlan": 1,
+     "planOf": 121,
+     "beyondBudget": 1,
+     "worstTimesPlan": 1.001455
+    }
+   },
+   "written_window": {
+    "trade": {
+     "of": 237,
+     "sized": 214,
+     "undecided": 23,
+     "plannedMedian": 333.3333,
+     "lostMedian": 120.1532,
+     "lostP95": 238.098,
+     "lostWorst": 449.2558,
+     "beyondPlan": 2,
+     "planOf": 214,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.347767
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 149,
+     "undecided": 13,
+     "plannedMedian": 333.3333,
+     "lostMedian": 108.7496,
+     "lostP95": 238.098,
+     "lostWorst": 449.2558,
+     "beyondPlan": 2,
+     "planOf": 149,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.347767
+    },
+    "day": {
+     "of": 68,
+     "sized": 59,
+     "undecided": 9,
+     "plannedMedian": 333.3333,
+     "lostMedian": 155.9592,
+     "lostP95": 271.1838,
+     "lostWorst": 449.2558,
+     "beyondPlan": 2,
+     "planOf": 61,
+     "beyondBudget": 0,
+     "worstTimesPlan": 1.347767
+    },
+    "independent": {
+     "of": 121,
+     "sized": 111,
+     "undecided": 10,
+     "plannedMedian": 333.3333,
+     "lostMedian": 106.2706,
+     "lostP95": 253.7763,
+     "lostWorst": 449.2558,
+     "beyondPlan": 1,
+     "planOf": 111,
+     "beyondBudget": 1,
+     "worstTimesPlan": 1.347767
+    }
+   },
+   "written_open": {
+    "trade": {
+     "of": 237,
+     "sized": 222,
+     "undecided": 15,
+     "plannedMedian": 333.3333,
+     "lostMedian": 126.0188,
+     "lostP95": 262.3937,
+     "lostWorst": 421.7182,
+     "beyondPlan": 5,
+     "planOf": 222,
+     "beyondBudget": 5,
+     "worstTimesPlan": 1.265155
+    },
+    "stockDay": {
+     "of": 162,
+     "sized": 151,
+     "undecided": 11,
+     "plannedMedian": 333.3333,
+     "lostMedian": 108.7752,
+     "lostP95": 255.4573,
+     "lostWorst": 421.7182,
+     "beyondPlan": 4,
+     "planOf": 152,
+     "beyondBudget": 3,
+     "worstTimesPlan": 1.265155
+    },
+    "day": {
+     "of": 68,
+     "sized": 61,
+     "undecided": 7,
+     "plannedMedian": 333.3333,
+     "lostMedian": 156.0482,
+     "lostP95": 303.7314,
+     "lostWorst": 421.7182,
+     "beyondPlan": 3,
+     "planOf": 63,
+     "beyondBudget": 1,
+     "worstTimesPlan": 1.265155
+    },
+    "independent": {
+     "of": 121,
+     "sized": 111,
+     "undecided": 10,
+     "plannedMedian": 333.3333,
+     "lostMedian": 96.68078,
+     "lostP95": 255.4573,
+     "lostWorst": 421.7182,
+     "beyondPlan": 2,
+     "planOf": 111,
+     "beyondBudget": 2,
+     "worstTimesPlan": 1.265155
+    }
+   }
+  },
+  "insideTheBand": {
+   "today": {
+    "no_room": {
+     "entries": 116,
+     "sized": 116,
+     "median": 17643.94
+    },
+    "measured_trade": {
+     "entries": 116,
+     "sized": 116,
+     "median": 7908.44
+    },
+    "measured_day": {
+     "entries": 116,
+     "sized": 116,
+     "median": 5756.543
+    },
+    "written_low": {
+     "entries": 116,
+     "sized": 116,
+     "median": 5239.692
+    },
+    "written_window": {
+     "entries": 116,
+     "sized": 98,
+     "median": 6147.277
+    },
+    "written_open": {
+     "entries": 116,
+     "sized": 108,
+     "median": 5911.664
+    }
+   },
+   "one_range": {
+    "no_room": {
+     "entries": 157,
+     "sized": 157,
+     "median": 20000
+    },
+    "measured_trade": {
+     "entries": 157,
+     "sized": 157,
+     "median": 9521.465
+    },
+    "measured_day": {
+     "entries": 157,
+     "sized": 157,
+     "median": 6974.381
+    },
+    "written_low": {
+     "entries": 157,
+     "sized": 157,
+     "median": 6440.22
+    },
+    "written_window": {
+     "entries": 157,
+     "sized": 139,
+     "median": 7385.786
+    },
+    "written_open": {
+     "entries": 157,
+     "sized": 148,
+     "median": 7497.13
+    }
+   }
+  }
+ },
+ "bands": {
+  "all": {
+   "today": {
+    "close": {
+     "setups": 351,
+     "running": 50,
+     "finished": 301,
+     "byStop": 190,
+     "atDeadline": 111,
+     "gained": 110,
+     "averageReturn": {
+      "n": 301,
+      "tooFew": false,
+      "mean": -0.000961376,
+      "range": {
+       "lo": -0.006566079,
+       "hi": 0.005118212,
+       "days": 85
+      }
+     },
+     "againstFund": {
+      "n": 301,
+      "tooFew": false,
+      "mean": 0.0007456856,
+      "range": {
+       "lo": -0.003145386,
+       "hi": 0.004705319,
+       "days": 85
+      }
+     },
+     "stops": 190,
+     "lostMoreThanPlanned": 133,
+     "medianLoss": 0.0256794,
+     "p95Loss": 0.06085756,
+     "medianWhole": 0.3659546,
+     "p95Whole": 1.432403,
+     "backAtTheLineBySale": 57,
+     "lossViews": {
+      "trade": {
+       "n": 190,
+       "median": 0.0256794,
+       "p95": 0.06085756
+      },
+      "stockDay": {
+       "n": 140,
+       "median": 0.02516703,
+       "p95": 0.06581729
+      },
+      "day": {
+       "n": 60,
+       "median": 0.03411003,
+       "p95": 0.07584826
+      },
+      "independent": {
+       "n": 99,
+       "median": 0.02037938,
+       "p95": 0.05765726
+      }
+     },
+     "wholeViews": {
+      "trade": {
+       "n": 190,
+       "median": 0.3659546,
+       "p95": 1.432403
+      },
+      "stockDay": {
+       "n": 140,
+       "median": 0.341594,
+       "p95": 1.495878
+      },
+      "day": {
+       "n": 60,
+       "median": 0.6712292,
+       "p95": 1.8312
+      },
+      "independent": {
+       "n": 99,
+       "median": 0.2316175,
+       "p95": 1.495878
+      }
+     }
+    },
+    "in": {
+     "setups": 131,
+     "running": 15,
+     "finished": 116,
+     "byStop": 44,
+     "atDeadline": 72,
+     "gained": 51,
+     "averageReturn": {
+      "n": 116,
+      "tooFew": false,
+      "mean": -0.002299632,
+      "range": {
+       "lo": -0.01217248,
+       "hi": 0.006917202,
+       "days": 67
+      }
+     },
+     "againstFund": {
+      "n": 116,
+      "tooFew": false,
+      "mean": 0.000301329,
+      "range": {
+       "lo": -0.009688171,
+       "hi": 0.01007198,
+       "days": 67
+      }
+     },
+     "stops": 44,
+     "lostMoreThanPlanned": 35,
+     "medianLoss": 0.04785752,
+     "p95Loss": 0.1054499,
+     "medianWhole": 0.4304814,
+     "p95Whole": 2.209827,
+     "backAtTheLineBySale": 9,
+     "lossViews": {
+      "trade": {
+       "n": 44,
+       "median": 0.04785752,
+       "p95": 0.1054499
+      },
+      "stockDay": {
+       "n": 40,
+       "median": 0.05013384,
+       "p95": 0.1054499
+      },
+      "day": {
+       "n": 34,
+       "median": 0.05040397,
+       "p95": 0.1292364
+      },
+      "independent": {
+       "n": 20,
+       "median": 0.05031651,
+       "p95": 0.09309873
+      }
+     },
+     "wholeViews": {
+      "trade": {
+       "n": 44,
+       "median": 0.4304814,
+       "p95": 2.209827
+      },
+      "stockDay": {
+       "n": 40,
+       "median": 0.4414923,
+       "p95": 2.209827
+      },
+      "day": {
+       "n": 34,
+       "median": 0.4573744,
+       "p95": 2.272073
+      },
+      "independent": {
+       "n": 20,
+       "median": 0.4421048,
+       "p95": 1.272924
+      }
+     }
+    },
+    "far": {
+     "setups": 9,
+     "running": 0,
+     "finished": 9,
+     "byStop": 3,
+     "atDeadline": 6,
+     "gained": 3,
+     "averageReturn": {
+      "n": 9,
+      "tooFew": true,
+      "mean": null,
+      "range": null
+     },
+     "againstFund": {
+      "n": 9,
+      "tooFew": true,
+      "mean": null,
+      "range": null
+     },
+     "stops": 3,
+     "lostMoreThanPlanned": 3,
+     "medianLoss": 0.2032545,
+     "p95Loss": 0.2337125,
+     "medianWhole": 3.012945,
+     "p95Whole": 3.236266,
+     "backAtTheLineBySale": 0,
+     "lossViews": {
+      "trade": {
+       "n": 3,
+       "median": 0.2032545,
+       "p95": 0.2337125
+      },
+      "stockDay": {
+       "n": 2,
+       "median": 0.187656,
+       "p95": 0.2337125
+      },
+      "day": {
+       "n": 2,
+       "median": 0.187656,
+       "p95": 0.2337125
+      },
+      "independent": {
+       "n": 2,
+       "median": 0.172427,
+       "p95": 0.2032545
+      }
+     },
+     "wholeViews": {
+      "trade": {
+       "n": 3,
+       "median": 3.012945,
+       "p95": 3.236266
+      },
+      "stockDay": {
+       "n": 2,
+       "median": 1.974926,
+       "p95": 3.236266
+      },
+      "day": {
+       "n": 2,
+       "median": 1.974926,
+       "p95": 3.236266
+      },
+      "independent": {
+       "n": 2,
+       "median": 1.863266,
+       "p95": 3.012945
+      }
+     }
+    },
+    "unknown": 0
+   },
+   "one_range": {
+    "close": {
+     "setups": 290,
+     "running": 30,
+     "finished": 260,
+     "byStop": 172,
+     "atDeadline": 88,
+     "gained": 90,
+     "averageReturn": {
+      "n": 260,
+      "tooFew": false,
+      "mean": -0.003652384,
+      "range": {
+       "lo": -0.009678489,
+       "hi": 0.002806957,
+       "days": 83
+      }
+     },
+     "againstFund": {
+      "n": 260,
+      "tooFew": false,
+      "mean": -0.002846914,
+      "range": {
+       "lo": -0.007353264,
+       "hi": 0.001569321,
+       "days": 83
+      }
+     },
+     "stops": 172,
+     "lostMoreThanPlanned": 125,
+     "medianLoss": 0.0256794,
+     "p95Loss": 0.07227666,
+     "medianWhole": 0.4139743,
+     "p95Whole": 1.432403,
+     "backAtTheLineBySale": 47,
+     "lossViews": {
+      "trade": {
+       "n": 172,
+       "median": 0.0256794,
+       "p95": 0.07227666
+      },
+      "stockDay": {
+       "n": 132,
+       "median": 0.02447633,
+       "p95": 0.07501257
+      },
+      "day": {
+       "n": 62,
+       "median": 0.03261125,
+       "p95": 0.09309873
+      },
+      "independent": {
+       "n": 99,
+       "median": 0.02106242,
+       "p95": 0.07584826
+      }
+     },
+     "wholeViews": {
+      "trade": {
+       "n": 172,
+       "median": 0.4139743,
+       "p95": 1.432403
+      },
+      "stockDay": {
+       "n": 132,
+       "median": 0.3491636,
+       "p95": 1.495878
+      },
+      "day": {
+       "n": 62,
+       "median": 0.6483383,
+       "p95": 1.8312
+      },
+      "independent": {
+       "n": 99,
+       "median": 0.2954562,
+       "p95": 1.495878
+      }
+     }
+    },
+    "in": {
+     "setups": 192,
+     "running": 35,
+     "finished": 157,
+     "byStop": 62,
+     "atDeadline": 95,
+     "gained": 71,
+     "averageReturn": {
+      "n": 157,
+      "tooFew": false,
+      "mean": 0.002506295,
+      "range": {
+       "lo": -0.005392752,
+       "hi": 0.01078209,
+       "days": 68
+      }
+     },
+     "againstFund": {
+      "n": 157,
+      "tooFew": false,
+      "mean": 0.006366899,
+      "range": {
+       "lo": -0.0004265268,
+       "hi": 0.01352887,
+       "days": 68
+      }
+     },
+     "stops": 62,
+     "lostMoreThanPlanned": 43,
+     "medianLoss": 0.03665588,
+     "p95Loss": 0.07522133,
+     "medianWhole": 0.3442551,
+     "p95Whole": 2.209827,
+     "backAtTheLineBySale": 19,
+     "lossViews": {
+      "trade": {
+       "n": 62,
+       "median": 0.03665588,
+       "p95": 0.07522133
+      },
+      "stockDay": {
+       "n": 50,
+       "median": 0.03697318,
+       "p95": 0.08203254
+      },
+      "day": {
+       "n": 36,
+       "median": 0.04371722,
+       "p95": 0.1054499
+      },
+      "independent": {
+       "n": 20,
+       "median": 0.03804255,
+       "p95": 0.07522133
+      }
+     },
+     "wholeViews": {
+      "trade": {
+       "n": 62,
+       "median": 0.3442551,
+       "p95": 2.209827
+      },
+      "stockDay": {
+       "n": 50,
+       "median": 0.3596051,
+       "p95": 2.272073
+      },
+      "day": {
+       "n": 36,
+       "median": 0.446694,
+       "p95": 2.648815
+      },
+      "independent": {
+       "n": 20,
+       "median": 0.2413888,
+       "p95": 0.8903776
+      }
+     }
+    },
+    "far": {
+     "setups": 9,
+     "running": 0,
+     "finished": 9,
+     "byStop": 3,
+     "atDeadline": 6,
+     "gained": 3,
+     "averageReturn": {
+      "n": 9,
+      "tooFew": true,
+      "mean": null,
+      "range": null
+     },
+     "againstFund": {
+      "n": 9,
+      "tooFew": true,
+      "mean": null,
+      "range": null
+     },
+     "stops": 3,
+     "lostMoreThanPlanned": 3,
+     "medianLoss": 0.2032545,
+     "p95Loss": 0.2337125,
+     "medianWhole": 3.012945,
+     "p95Whole": 3.236266,
+     "backAtTheLineBySale": 0,
+     "lossViews": {
+      "trade": {
+       "n": 3,
+       "median": 0.2032545,
+       "p95": 0.2337125
+      },
+      "stockDay": {
+       "n": 2,
+       "median": 0.187656,
+       "p95": 0.2337125
+      },
+      "day": {
+       "n": 2,
+       "median": 0.187656,
+       "p95": 0.2337125
+      },
+      "independent": {
+       "n": 2,
+       "median": 0.172427,
+       "p95": 0.2032545
+      }
+     },
+     "wholeViews": {
+      "trade": {
+       "n": 3,
+       "median": 3.012945,
+       "p95": 3.236266
+      },
+      "stockDay": {
+       "n": 2,
+       "median": 1.974926,
+       "p95": 3.236266
+      },
+      "day": {
+       "n": 2,
+       "median": 1.974926,
+       "p95": 3.236266
+      },
+      "independent": {
+       "n": 2,
+       "median": 1.863266,
+       "p95": 3.012945
+      }
+     }
+    },
+    "unknown": 0
+   },
+   "letIn": {
+    "setups": 82,
+    "running": 20,
+    "finished": 62,
+    "byStop": 31,
+    "atDeadline": 31,
+    "gained": 26,
+    "averageReturn": {
+     "n": 62,
+     "tooFew": false,
+     "mean": 0.002994082,
+     "range": {
+      "lo": -0.008326063,
+      "hi": 0.01572011,
+      "days": 39
+     }
+    },
+    "againstFund": {
+     "n": 62,
+     "tooFew": false,
+     "mean": 0.009603341,
+     "range": {
+      "lo": 0.001901871,
+      "hi": 0.01823208,
+      "days": 39
+     }
+    },
+    "stops": 31,
+    "lostMoreThanPlanned": 18,
+    "medianLoss": 0.03083605,
+    "p95Loss": 0.05275713,
+    "medianWhole": 0.2727985,
+    "p95Whole": 1.361123,
+    "backAtTheLineBySale": 13,
+    "lossViews": {
+     "trade": {
+      "n": 31,
+      "median": 0.03083605,
+      "p95": 0.05275713
+     },
+     "stockDay": {
+      "n": 26,
+      "median": 0.03230101,
+      "p95": 0.05275713
+     },
+     "day": {
+      "n": 19,
+      "median": 0.03259879,
+      "p95": 0.06774878
+     },
+     "independent": {
+      "n": 8,
+      "median": 0.02290585,
+      "p95": 0.03367564
+     }
+    },
+    "wholeViews": {
+     "trade": {
+      "n": 31,
+      "median": 0.2727985,
+      "p95": 1.361123
+     },
+     "stockDay": {
+      "n": 26,
+      "median": 0.3659546,
+      "p95": 1.361123
+     },
+     "day": {
+      "n": 19,
+      "median": 0.4624506,
+      "p95": 2.648815
+     },
+     "independent": {
+      "n": 8,
+      "median": -0.1105015,
+      "p95": 0.8903776
+     }
+    }
+   },
+   "takenOut": {
+    "setups": 21,
+    "running": 0,
+    "finished": 21,
+    "byStop": 13,
+    "atDeadline": 8,
+    "gained": 6,
+    "averageReturn": {
+     "n": 21,
+     "tooFew": false,
+     "mean": -0.0226006,
+     "range": {
+      "lo": -0.04765681,
+      "hi": 0.005128459,
+      "days": 19
+     }
+    },
+    "againstFund": {
+     "n": 21,
+     "tooFew": false,
+     "mean": -0.01758294,
+     "range": {
+      "lo": -0.03858129,
+      "hi": 0.005251196,
+      "days": 19
+     }
+    },
+    "stops": 13,
+    "lostMoreThanPlanned": 10,
+    "medianLoss": 0.06535692,
+    "p95Loss": 0.1292364,
+    "medianWhole": 0.5814778,
+    "p95Whole": 1.309307,
+    "backAtTheLineBySale": 3,
+    "lossViews": {
+     "trade": {
+      "n": 13,
+      "median": 0.06535692,
+      "p95": 0.1292364
+     },
+     "stockDay": {
+      "n": 13,
+      "median": 0.06535692,
+      "p95": 0.1292364
+     },
+     "day": {
+      "n": 11,
+      "median": 0.06535692,
+      "p95": 0.1292364
+     },
+     "independent": {
+      "n": 8,
+      "median": 0.06878902,
+      "p95": 0.1292364
+     }
+    },
+    "wholeViews": {
+     "trade": {
+      "n": 13,
+      "median": 0.5814778,
+      "p95": 1.309307
+     },
+     "stockDay": {
+      "n": 13,
+      "median": 0.5814778,
+      "p95": 1.309307
+     },
+     "day": {
+      "n": 11,
+      "median": 0.5814778,
+      "p95": 1.309307
+     },
+     "independent": {
+      "n": 8,
+      "median": 0.5554475,
+      "p95": 1.272924
+     }
+    }
+   },
+   "inBoth": {
+    "setups": 110,
+    "running": 15,
+    "finished": 95,
+    "byStop": 31,
+    "atDeadline": 64,
+    "gained": 45,
+    "averageReturn": {
+     "n": 95,
+     "tooFew": false,
+     "mean": 0.00218795,
+     "range": {
+      "lo": -0.007807553,
+      "hi": 0.011942,
+      "days": 56
+     }
+    },
+    "againstFund": {
+     "n": 95,
+     "tooFew": false,
+     "mean": 0.004254695,
+     "range": {
+      "lo": -0.005789486,
+      "hi": 0.01459418,
+      "days": 56
+     }
+    },
+    "stops": 31,
+    "lostMoreThanPlanned": 25,
+    "medianLoss": 0.04412562,
+    "p95Loss": 0.1054499,
+    "medianWhole": 0.3605477,
+    "p95Whole": 2.272073,
+    "backAtTheLineBySale": 6,
+    "lossViews": {
+     "trade": {
+      "n": 31,
+      "median": 0.04412562,
+      "p95": 0.1054499
+     },
+     "stockDay": {
+      "n": 28,
+      "median": 0.04494024,
+      "p95": 0.1054499
+     },
+     "day": {
+      "n": 25,
+      "median": 0.04724906,
+      "p95": 0.1054499
+     },
+     "independent": {
+      "n": 12,
+      "median": 0.04494024,
+      "p95": 0.08203254
+     }
+    },
+    "wholeViews": {
+     "trade": {
+      "n": 31,
+      "median": 0.3605477,
+      "p95": 2.272073
+     },
+     "stockDay": {
+      "n": 28,
+      "median": 0.3707749,
+      "p95": 2.272073
+     },
+     "day": {
+      "n": 25,
+      "median": 0.4300253,
+      "p95": 2.272073
+     },
+     "independent": {
+      "n": 12,
+      "median": 0.4059698,
+      "p95": 2.209827
+     }
+    }
+   }
+  },
+  "independent": {
+   "today": {
+    "setups": 49,
+    "running": 0,
+    "finished": 49,
+    "byStop": 20,
+    "atDeadline": 29,
+    "gained": 20,
+    "averageReturn": {
+     "n": 49,
+     "tooFew": false,
+     "mean": -0.001762418,
+     "range": {
+      "lo": -0.01654822,
+      "hi": 0.01325374,
+      "days": 40
+     }
+    },
+    "againstFund": {
+     "n": 49,
+     "tooFew": false,
+     "mean": 0.0007686115,
+     "range": {
+      "lo": -0.01261999,
+      "hi": 0.01478962,
+      "days": 40
+     }
+    },
+    "stops": 20,
+    "lostMoreThanPlanned": 15,
+    "medianLoss": 0.05031651,
+    "p95Loss": 0.09309873,
+    "medianWhole": 0.4421048,
+    "p95Whole": 1.272924,
+    "backAtTheLineBySale": 5,
+    "lossViews": {
+     "trade": {
+      "n": 20,
+      "median": 0.05031651,
+      "p95": 0.09309873
+     },
+     "stockDay": {
+      "n": 20,
+      "median": 0.05031651,
+      "p95": 0.09309873
+     },
+     "day": {
+      "n": 19,
+      "median": 0.05062843,
+      "p95": 0.1292364
+     },
+     "independent": {
+      "n": 20,
+      "median": 0.05031651,
+      "p95": 0.09309873
+     }
+    },
+    "wholeViews": {
+     "trade": {
+      "n": 20,
+      "median": 0.4421048,
+      "p95": 1.272924
+     },
+     "stockDay": {
+      "n": 20,
+      "median": 0.4421048,
+      "p95": 1.272924
+     },
+     "day": {
+      "n": 19,
+      "median": 0.4532721,
+      "p95": 2.209827
+     },
+     "independent": {
+      "n": 20,
+      "median": 0.4421048,
+      "p95": 1.272924
+     }
+    }
+   },
+   "one_range": {
+    "setups": 56,
+    "running": 0,
+    "finished": 56,
+    "byStop": 20,
+    "atDeadline": 36,
+    "gained": 25,
+    "averageReturn": {
+     "n": 56,
+     "tooFew": false,
+     "mean": 0.005759489,
+     "range": {
+      "lo": -0.005935562,
+      "hi": 0.01772581,
+      "days": 39
+     }
+    },
+    "againstFund": {
+     "n": 56,
+     "tooFew": false,
+     "mean": 0.007010415,
+     "range": {
+      "lo": -0.003345883,
+      "hi": 0.01814266,
+      "days": 39
+     }
+    },
+    "stops": 20,
+    "lostMoreThanPlanned": 12,
+    "medianLoss": 0.03804255,
+    "p95Loss": 0.07522133,
+    "medianWhole": 0.2413888,
+    "p95Whole": 0.8903776,
+    "backAtTheLineBySale": 8,
+    "lossViews": {
+     "trade": {
+      "n": 20,
+      "median": 0.03804255,
+      "p95": 0.07522133
+     },
+     "stockDay": {
+      "n": 20,
+      "median": 0.03804255,
+      "p95": 0.07522133
+     },
+     "day": {
+      "n": 17,
+      "median": 0.03950617,
+      "p95": 0.08203254
+     },
+     "independent": {
+      "n": 20,
+      "median": 0.03804255,
+      "p95": 0.07522133
+     }
+    },
+    "wholeViews": {
+     "trade": {
+      "n": 20,
+      "median": 0.2413888,
+      "p95": 0.8903776
+     },
+     "stockDay": {
+      "n": 20,
+      "median": 0.2413888,
+      "p95": 0.8903776
+     },
+     "day": {
+      "n": 17,
+      "median": 0.3810021,
+      "p95": 2.209827
+     },
+     "independent": {
+      "n": 20,
+      "median": 0.2413888,
+      "p95": 0.8903776
+     }
+    }
+   }
+  },
+  "menu": {
+   "today": {
+    "offered": 131,
+    "follow": 360,
+    "unknown": 0
+   },
+   "one_range": {
+    "offered": 192,
+    "follow": 299,
+    "unknown": 0
+   }
+  },
+  "bySwing": [
+   {
+    "id": "calm",
+    "label": "Daily swing under 2.3%",
+    "setups": 170,
+    "today": {
+     "close": {
+      "setups": 154,
+      "stops": 73,
+      "lostMoreThanPlanned": 47,
+      "medianLoss": 0.02182801,
+      "medianWhole": 0.3586625,
+      "lossViews": {
+       "trade": {
+        "n": 73,
+        "median": 0.02182801,
+        "p95": 0.04943405
+       },
+       "stockDay": {
+        "n": 55,
+        "median": 0.02150926,
+        "p95": 0.05234642
+       },
+       "day": {
+        "n": 32,
+        "median": 0.02507872,
+        "p95": 0.05234642
+       },
+       "independent": {
+        "n": 36,
+        "median": 0.0170501,
+        "p95": 0.03823376
+       }
+      }
+     },
+     "in": {
+      "setups": 16,
+      "stops": 8,
+      "lostMoreThanPlanned": 8,
+      "medianLoss": 0.04094439,
+      "medianWhole": 0.4601156,
+      "lossViews": {
+       "trade": {
+        "n": 8,
+        "median": 0.04094439,
+        "p95": 0.07135937
+       },
+       "stockDay": {
+        "n": 8,
+        "median": 0.04094439,
+        "p95": 0.07135937
+       },
+       "day": {
+        "n": 6,
+        "median": 0.04328193,
+        "p95": 0.07135937
+       },
+       "independent": {
+        "n": 3,
+        "median": 0.04412562,
+        "p95": 0.07135937
+       }
+      }
+     },
+     "far": {
+      "setups": 0,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "unknown": 0
+    },
+    "one_range": {
+     "close": {
+      "setups": 94,
+      "stops": 49,
+      "lostMoreThanPlanned": 34,
+      "medianLoss": 0.01707398,
+      "medianWhole": 0.3393741,
+      "lossViews": {
+       "trade": {
+        "n": 49,
+        "median": 0.01707398,
+        "p95": 0.03823376
+       },
+       "stockDay": {
+        "n": 40,
+        "median": 0.01351903,
+        "p95": 0.03823376
+       },
+       "day": {
+        "n": 27,
+        "median": 0.01813791,
+        "p95": 0.04186201
+       },
+       "independent": {
+        "n": 28,
+        "median": 0.01277328,
+        "p95": 0.03823376
+       }
+      }
+     },
+     "in": {
+      "setups": 76,
+      "stops": 32,
+      "lostMoreThanPlanned": 21,
+      "medianLoss": 0.03315674,
+      "medianWhole": 0.4132594,
+      "lossViews": {
+       "trade": {
+        "n": 32,
+        "median": 0.03315674,
+        "p95": 0.06774878
+       },
+       "stockDay": {
+        "n": 25,
+        "median": 0.03367564,
+        "p95": 0.05482896
+       },
+       "day": {
+        "n": 19,
+        "median": 0.03367564,
+        "p95": 0.07135937
+       },
+       "independent": {
+        "n": 11,
+        "median": 0.02744179,
+        "p95": 0.07135937
+       }
+      }
+     },
+     "far": {
+      "setups": 0,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "unknown": 0
+    }
+   },
+   {
+    "id": "middle",
+    "label": "2.3% to 2.9%",
+    "setups": 164,
+    "today": {
+     "close": {
+      "setups": 119,
+      "stops": 64,
+      "lostMoreThanPlanned": 46,
+      "medianLoss": 0.02774817,
+      "medianWhole": 0.3472182,
+      "lossViews": {
+       "trade": {
+        "n": 64,
+        "median": 0.02774817,
+        "p95": 0.05530877
+       },
+       "stockDay": {
+        "n": 49,
+        "median": 0.03068236,
+        "p95": 0.05877384
+       },
+       "day": {
+        "n": 33,
+        "median": 0.03402625,
+        "p95": 0.06085756
+       },
+       "independent": {
+        "n": 32,
+        "median": 0.02420208,
+        "p95": 0.06085756
+       }
+      }
+     },
+     "in": {
+      "setups": 44,
+      "stops": 10,
+      "lostMoreThanPlanned": 8,
+      "medianLoss": 0.04711042,
+      "medianWhole": 0.3610798,
+      "lossViews": {
+       "trade": {
+        "n": 10,
+        "median": 0.04711042,
+        "p95": 0.06760809
+       },
+       "stockDay": {
+        "n": 9,
+        "median": 0.04575486,
+        "p95": 0.06760809
+       },
+       "day": {
+        "n": 9,
+        "median": 0.04575486,
+        "p95": 0.06760809
+       },
+       "independent": {
+        "n": 5,
+        "median": 0.03950617,
+        "p95": 0.05000459
+       }
+      }
+     },
+     "far": {
+      "setups": 1,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "unknown": 0
+    },
+    "one_range": {
+     "close": {
+      "setups": 97,
+      "stops": 57,
+      "lostMoreThanPlanned": 41,
+      "medianLoss": 0.02560405,
+      "medianWhole": 0.4120217,
+      "lossViews": {
+       "trade": {
+        "n": 57,
+        "median": 0.02560405,
+        "p95": 0.05877384
+       },
+       "stockDay": {
+        "n": 45,
+        "median": 0.02878402,
+        "p95": 0.05877384
+       },
+       "day": {
+        "n": 32,
+        "median": 0.03371359,
+        "p95": 0.06085756
+       },
+       "independent": {
+        "n": 32,
+        "median": 0.02420208,
+        "p95": 0.06085756
+       }
+      }
+     },
+     "in": {
+      "setups": 66,
+      "stops": 17,
+      "lostMoreThanPlanned": 13,
+      "medianLoss": 0.03950617,
+      "medianWhole": 0.2727985,
+      "lossViews": {
+       "trade": {
+        "n": 17,
+        "median": 0.03950617,
+        "p95": 0.06760809
+       },
+       "stockDay": {
+        "n": 15,
+        "median": 0.03950617,
+        "p95": 0.06760809
+       },
+       "day": {
+        "n": 12,
+        "median": 0.04518823,
+        "p95": 0.06760809
+       },
+       "independent": {
+        "n": 5,
+        "median": 0.03950617,
+        "p95": 0.05000459
+       }
+      }
+     },
+     "far": {
+      "setups": 1,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "unknown": 0
+    }
+   },
+   {
+    "id": "jumpy",
+    "label": "2.9% and over",
+    "setups": 157,
+    "today": {
+     "close": {
+      "setups": 78,
+      "stops": 53,
+      "lostMoreThanPlanned": 40,
+      "medianLoss": 0.03077973,
+      "medianWhole": 0.4332732,
+      "lossViews": {
+       "trade": {
+        "n": 53,
+        "median": 0.03077973,
+        "p95": 0.07584826
+       },
+       "stockDay": {
+        "n": 46,
+        "median": 0.02963371,
+        "p95": 0.07584826
+       },
+       "day": {
+        "n": 29,
+        "median": 0.03468675,
+        "p95": 0.09432064
+       },
+       "independent": {
+        "n": 31,
+        "median": 0.02446262,
+        "p95": 0.07584826
+       }
+      }
+     },
+     "in": {
+      "setups": 71,
+      "stops": 26,
+      "lostMoreThanPlanned": 19,
+      "medianLoss": 0.05604604,
+      "medianWhole": 0.4059698,
+      "lossViews": {
+       "trade": {
+        "n": 26,
+        "median": 0.05604604,
+        "p95": 0.1292364
+       },
+       "stockDay": {
+        "n": 23,
+        "median": 0.05892919,
+        "p95": 0.1292364
+       },
+       "day": {
+        "n": 20,
+        "median": 0.06196414,
+        "p95": 0.1292364
+       },
+       "independent": {
+        "n": 12,
+        "median": 0.06878902,
+        "p95": 0.1292364
+       }
+      }
+     },
+     "far": {
+      "setups": 8,
+      "stops": 3,
+      "lostMoreThanPlanned": 3,
+      "medianLoss": 0.2032545,
+      "medianWhole": 3.012945,
+      "lossViews": {
+       "trade": {
+        "n": 3,
+        "median": 0.2032545,
+        "p95": 0.2337125
+       },
+       "stockDay": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "day": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "independent": {
+        "n": 2,
+        "median": 0.172427,
+        "p95": 0.2032545
+       }
+      }
+     },
+     "unknown": 0
+    },
+    "one_range": {
+     "close": {
+      "setups": 99,
+      "stops": 66,
+      "lostMoreThanPlanned": 50,
+      "medianLoss": 0.03580533,
+      "medianWhole": 0.4579324,
+      "lossViews": {
+       "trade": {
+        "n": 66,
+        "median": 0.03580533,
+        "p95": 0.09309873
+       },
+       "stockDay": {
+        "n": 53,
+        "median": 0.03086859,
+        "p95": 0.09432064
+       },
+       "day": {
+        "n": 34,
+        "median": 0.03834491,
+        "p95": 0.1292364
+       },
+       "independent": {
+        "n": 39,
+        "median": 0.03034065,
+        "p95": 0.09432064
+       }
+      }
+     },
+     "in": {
+      "setups": 50,
+      "stops": 13,
+      "lostMoreThanPlanned": 9,
+      "medianLoss": 0.04724906,
+      "medianWhole": 0.3298478,
+      "lossViews": {
+       "trade": {
+        "n": 13,
+        "median": 0.04724906,
+        "p95": 0.2405367
+       },
+       "stockDay": {
+        "n": 11,
+        "median": 0.05352072,
+        "p95": 0.2405367
+       },
+       "day": {
+        "n": 11,
+        "median": 0.05352072,
+        "p95": 0.2405367
+       },
+       "independent": {
+        "n": 4,
+        "median": 0.06437103,
+        "p95": 0.08203254
+       }
+      }
+     },
+     "far": {
+      "setups": 8,
+      "stops": 3,
+      "lostMoreThanPlanned": 3,
+      "medianLoss": 0.2032545,
+      "medianWhole": 3.012945,
+      "lossViews": {
+       "trade": {
+        "n": 3,
+        "median": 0.2032545,
+        "p95": 0.2337125
+       },
+       "stockDay": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "day": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "independent": {
+        "n": 2,
+        "median": 0.172427,
+        "p95": 0.2032545
+       }
+      }
+     },
+     "unknown": 0
+    }
+   }
+  ],
+  "swingUnknown": 0,
+  "byGroup": [
+   {
+    "id": "trend",
+    "label": "Trend Follower",
+    "setups": 54,
+    "today": {
+     "close": {
+      "setups": 46,
+      "stops": 24,
+      "lostMoreThanPlanned": 18,
+      "medianLoss": 0.02653227,
+      "medianWhole": 0.1828581,
+      "lossViews": {
+       "trade": {
+        "n": 24,
+        "median": 0.02653227,
+        "p95": 0.04944577
+       },
+       "stockDay": {
+        "n": 19,
+        "median": 0.02644986,
+        "p95": 0.05275713
+       },
+       "day": {
+        "n": 14,
+        "median": 0.02693074,
+        "p95": 0.05275713
+       },
+       "independent": {
+        "n": 14,
+        "median": 0.02025899,
+        "p95": 0.04899865
+       }
+      }
+     },
+     "in": {
+      "setups": 7,
+      "stops": 3,
+      "lostMoreThanPlanned": 2,
+      "medianLoss": 0.06535692,
+      "medianWhole": 0.3545134,
+      "lossViews": {
+       "trade": {
+        "n": 3,
+        "median": 0.06535692,
+        "p95": 0.07227666
+       },
+       "stockDay": {
+        "n": 3,
+        "median": 0.06535692,
+        "p95": 0.07227666
+       },
+       "day": {
+        "n": 3,
+        "median": 0.06535692,
+        "p95": 0.07227666
+       },
+       "independent": {
+        "n": 2,
+        "median": 0.06881679,
+        "p95": 0.07227666
+       }
+      }
+     },
+     "far": {
+      "setups": 1,
+      "stops": 1,
+      "lostMoreThanPlanned": 1,
+      "medianLoss": 0.1415995,
+      "medianWhole": 0.7135866,
+      "lossViews": {
+       "trade": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "stockDay": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "day": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "independent": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       }
+      }
+     },
+     "unknown": 0
+    },
+    "one_range": {
+     "close": {
+      "setups": 40,
+      "stops": 23,
+      "lostMoreThanPlanned": 19,
+      "medianLoss": 0.02859091,
+      "medianWhole": 0.3545134,
+      "lossViews": {
+       "trade": {
+        "n": 23,
+        "median": 0.02859091,
+        "p95": 0.06535692
+       },
+       "stockDay": {
+        "n": 20,
+        "median": 0.03242423,
+        "p95": 0.06535692
+       },
+       "day": {
+        "n": 16,
+        "median": 0.03882973,
+        "p95": 0.07227666
+       },
+       "independent": {
+        "n": 15,
+        "median": 0.0245793,
+        "p95": 0.07227666
+       }
+      }
+     },
+     "in": {
+      "setups": 13,
+      "stops": 4,
+      "lostMoreThanPlanned": 1,
+      "medianLoss": 0.0256707,
+      "medianWhole": -0.1331713,
+      "lossViews": {
+       "trade": {
+        "n": 4,
+        "median": 0.0256707,
+        "p95": 0.05275713
+       },
+       "stockDay": {
+        "n": 3,
+        "median": 0.02724678,
+        "p95": 0.05275713
+       },
+       "day": {
+        "n": 3,
+        "median": 0.02724678,
+        "p95": 0.05275713
+       },
+       "independent": {
+        "n": 1,
+        "median": 0.02182801,
+        "p95": 0.02182801
+       }
+      }
+     },
+     "far": {
+      "setups": 1,
+      "stops": 1,
+      "lostMoreThanPlanned": 1,
+      "medianLoss": 0.1415995,
+      "medianWhole": 0.7135866,
+      "lossViews": {
+       "trade": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "stockDay": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "day": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "independent": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       }
+      }
+     },
+     "unknown": 0
+    }
+   },
+   {
+    "id": "cash",
+    "label": "Diversifier, all-cash start",
+    "setups": 170,
+    "today": {
+     "close": {
+      "setups": 121,
+      "stops": 69,
+      "lostMoreThanPlanned": 55,
+      "medianLoss": 0.03018034,
+      "medianWhole": 0.4591344,
+      "lossViews": {
+       "trade": {
+        "n": 69,
+        "median": 0.03018034,
+        "p95": 0.05833127
+       },
+       "stockDay": {
+        "n": 57,
+        "median": 0.03034065,
+        "p95": 0.06774878
+       },
+       "day": {
+        "n": 40,
+        "median": 0.0316322,
+        "p95": 0.06774878
+       },
+       "independent": {
+        "n": 39,
+        "median": 0.02747162,
+        "p95": 0.05530877
+       }
+      }
+     },
+     "in": {
+      "setups": 47,
+      "stops": 14,
+      "lostMoreThanPlanned": 12,
+      "medianLoss": 0.05207458,
+      "medianWhole": 0.517979,
+      "lossViews": {
+       "trade": {
+        "n": 14,
+        "median": 0.05207458,
+        "p95": 0.1292364
+       },
+       "stockDay": {
+        "n": 13,
+        "median": 0.05352072,
+        "p95": 0.1292364
+       },
+       "day": {
+        "n": 12,
+        "median": 0.05207458,
+        "p95": 0.1292364
+       },
+       "independent": {
+        "n": 7,
+        "median": 0.05352072,
+        "p95": 0.1292364
+       }
+      }
+     },
+     "far": {
+      "setups": 2,
+      "stops": 1,
+      "lostMoreThanPlanned": 1,
+      "medianLoss": 0.1415995,
+      "medianWhole": 0.7135866,
+      "lossViews": {
+       "trade": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "stockDay": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "day": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "independent": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       }
+      }
+     },
+     "unknown": 0
+    },
+    "one_range": {
+     "close": {
+      "setups": 111,
+      "stops": 67,
+      "lostMoreThanPlanned": 52,
+      "medianLoss": 0.03018034,
+      "medianWhole": 0.4614768,
+      "lossViews": {
+       "trade": {
+        "n": 67,
+        "median": 0.03018034,
+        "p95": 0.07501257
+       },
+       "stockDay": {
+        "n": 56,
+        "median": 0.0302605,
+        "p95": 0.09432064
+       },
+       "day": {
+        "n": 40,
+        "median": 0.03098641,
+        "p95": 0.09432064
+       },
+       "independent": {
+        "n": 42,
+        "median": 0.02917271,
+        "p95": 0.07227666
+       }
+      }
+     },
+     "in": {
+      "setups": 57,
+      "stops": 16,
+      "lostMoreThanPlanned": 15,
+      "medianLoss": 0.04290218,
+      "medianWhole": 0.4674815,
+      "lossViews": {
+       "trade": {
+        "n": 16,
+        "median": 0.04290218,
+        "p95": 0.1054499
+       },
+       "stockDay": {
+        "n": 15,
+        "median": 0.0400495,
+        "p95": 0.1054499
+       },
+       "day": {
+        "n": 14,
+        "median": 0.04290218,
+        "p95": 0.1054499
+       },
+       "independent": {
+        "n": 4,
+        "median": 0.03971525,
+        "p95": 0.05352072
+       }
+      }
+     },
+     "far": {
+      "setups": 2,
+      "stops": 1,
+      "lostMoreThanPlanned": 1,
+      "medianLoss": 0.1415995,
+      "medianWhole": 0.7135866,
+      "lossViews": {
+       "trade": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "stockDay": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "day": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       },
+       "independent": {
+        "n": 1,
+        "median": 0.1415995,
+        "p95": 0.1415995
+       }
+      }
+     },
+     "unknown": 0
+    }
+   },
+   {
+    "id": "books",
+    "label": "Diversifier, real book-nights",
+    "setups": 8,
+    "today": {
+     "close": {
+      "setups": 6,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "in": {
+      "setups": 2,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "far": {
+      "setups": 0,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "unknown": 0
+    },
+    "one_range": {
+     "close": {
+      "setups": 4,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "in": {
+      "setups": 4,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "far": {
+      "setups": 0,
+      "stops": 0,
+      "lostMoreThanPlanned": 0,
+      "medianLoss": null,
+      "medianWhole": null,
+      "lossViews": {
+       "trade": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "stockDay": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "day": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       },
+       "independent": {
+        "n": 0,
+        "median": null,
+        "p95": null
+       }
+      }
+     },
+     "unknown": 0
+    }
+   },
+   {
+    "id": "field",
+    "label": "The field",
+    "setups": 491,
+    "today": {
+     "close": {
+      "setups": 351,
+      "stops": 190,
+      "lostMoreThanPlanned": 133,
+      "medianLoss": 0.0256794,
+      "medianWhole": 0.3659546,
+      "lossViews": {
+       "trade": {
+        "n": 190,
+        "median": 0.0256794,
+        "p95": 0.06085756
+       },
+       "stockDay": {
+        "n": 140,
+        "median": 0.02516703,
+        "p95": 0.06581729
+       },
+       "day": {
+        "n": 60,
+        "median": 0.03411003,
+        "p95": 0.07584826
+       },
+       "independent": {
+        "n": 99,
+        "median": 0.02037938,
+        "p95": 0.05765726
+       }
+      }
+     },
+     "in": {
+      "setups": 131,
+      "stops": 44,
+      "lostMoreThanPlanned": 35,
+      "medianLoss": 0.04785752,
+      "medianWhole": 0.4304814,
+      "lossViews": {
+       "trade": {
+        "n": 44,
+        "median": 0.04785752,
+        "p95": 0.1054499
+       },
+       "stockDay": {
+        "n": 40,
+        "median": 0.05013384,
+        "p95": 0.1054499
+       },
+       "day": {
+        "n": 34,
+        "median": 0.05040397,
+        "p95": 0.1292364
+       },
+       "independent": {
+        "n": 20,
+        "median": 0.05031651,
+        "p95": 0.09309873
+       }
+      }
+     },
+     "far": {
+      "setups": 9,
+      "stops": 3,
+      "lostMoreThanPlanned": 3,
+      "medianLoss": 0.2032545,
+      "medianWhole": 3.012945,
+      "lossViews": {
+       "trade": {
+        "n": 3,
+        "median": 0.2032545,
+        "p95": 0.2337125
+       },
+       "stockDay": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "day": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "independent": {
+        "n": 2,
+        "median": 0.172427,
+        "p95": 0.2032545
+       }
+      }
+     },
+     "unknown": 0
+    },
+    "one_range": {
+     "close": {
+      "setups": 290,
+      "stops": 172,
+      "lostMoreThanPlanned": 125,
+      "medianLoss": 0.0256794,
+      "medianWhole": 0.4139743,
+      "lossViews": {
+       "trade": {
+        "n": 172,
+        "median": 0.0256794,
+        "p95": 0.07227666
+       },
+       "stockDay": {
+        "n": 132,
+        "median": 0.02447633,
+        "p95": 0.07501257
+       },
+       "day": {
+        "n": 62,
+        "median": 0.03261125,
+        "p95": 0.09309873
+       },
+       "independent": {
+        "n": 99,
+        "median": 0.02106242,
+        "p95": 0.07584826
+       }
+      }
+     },
+     "in": {
+      "setups": 192,
+      "stops": 62,
+      "lostMoreThanPlanned": 43,
+      "medianLoss": 0.03665588,
+      "medianWhole": 0.3442551,
+      "lossViews": {
+       "trade": {
+        "n": 62,
+        "median": 0.03665588,
+        "p95": 0.07522133
+       },
+       "stockDay": {
+        "n": 50,
+        "median": 0.03697318,
+        "p95": 0.08203254
+       },
+       "day": {
+        "n": 36,
+        "median": 0.04371722,
+        "p95": 0.1054499
+       },
+       "independent": {
+        "n": 20,
+        "median": 0.03804255,
+        "p95": 0.07522133
+       }
+      }
+     },
+     "far": {
+      "setups": 9,
+      "stops": 3,
+      "lostMoreThanPlanned": 3,
+      "medianLoss": 0.2032545,
+      "medianWhole": 3.012945,
+      "lossViews": {
+       "trade": {
+        "n": 3,
+        "median": 0.2032545,
+        "p95": 0.2337125
+       },
+       "stockDay": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "day": {
+        "n": 2,
+        "median": 0.187656,
+        "p95": 0.2337125
+       },
+       "independent": {
+        "n": 2,
+        "median": 0.172427,
+        "p95": 0.2032545
+       }
+      }
+     },
+     "unknown": 0
+    }
+   }
+  ],
+  "middleDistance": {
+   "share": 0.02258629,
+   "ranges": 0.8709270585218208
+  }
+ }
+}

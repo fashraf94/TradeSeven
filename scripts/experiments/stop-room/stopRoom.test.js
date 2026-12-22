@@ -749,6 +749,8 @@ describe('the tables say what the summary says', () => {
     ]);
     const c = (setups, stops, medianLoss) => ({ setups, stops, medianLoss });
     expect(lines(sliceTable([{ label: 'L', setups: 9, today: { close: c(1, 0, null), in: c(2, 1, 0.02), far: c(3, 1, 0.03) }, one_range: { close: c(4, 1, 0.04), in: c(5, 1, 0.05), far: c(6, 1, 0.06) } }]))).toEqual(['| L | 9 | 1 / 2 / 3 | 0 / 1 / 1 | – / 2.0% / 3.0% | 4 / 5 / 6 | 1 / 1 / 1 | 4.0% / 5.0% / 6.0% |']);
+    const some = { close: c(1, 0, null), in: c(2, 0, null), far: c(3, 0, null) };
+    expect(lines(sliceTable([{ label: 'L', setups: 7, today: { ...some, unknown: 0 }, one_range: { ...some, unknown: 1 } }]))[0]).toBe('| L | 7 | 1 / 2 / 3 | 0 / 0 / 0 | – / – / – | 1 / 2 / 3, 1 unknown | 0 / 0 / 0 | – / – / – |');
   });
   it('each section prints its own run, budget and band', () => {
     const s = measureAll({ lateRows: lateByHand(), earlyRows: earlyByHand() });
@@ -765,7 +767,7 @@ describe('the tables say what the summary says', () => {
     expect(section('Positions, standard budget, without the 20% limit')).toBe(sizeTable(s.sizes.standardWithoutSlotLimit, s.rules));
     expect(section('Positions, standard budget, widest selling cost')).toBe(sizeTable(s.sizes.standardWidestCost, s.rules));
     expect(section('Losses at the stop, standard budget, by trade, before selling cost')).toBe(lossTable(s.sizes.lossesStandard, s.rules));
-    expect(section('Losses at the stop, standard budget, counted four ways, before selling cost')).toContain(lossViewsTable(s.sizes.lossesStandard, s.rules));
+    expect(section('Losses at the stop, standard budget, counted four ways, before selling cost')).toBe(`${lossViewsTable(s.sizes.lossesStandard, s.rules)}\n\nA day with a stop that could not be sized is undecided: it is in neither the middle nor the 95 of 100. "Worst" counts every stop that could be sized. "Lost more than planned" counts an undecided day when one of its known stops already ran past its plan.`);
     expect(section('Losses at the stop, low budget, by trade, before selling cost')).toBe(lossTable(s.sizes.lossesLow, s.rules));
     expect(section('4 Dec run: stops each room would have covered')).toContain(coverageTable(s.late.coverage, s.rules));
     expect(section('4 Dec run: the same, on the stops with 60 past mornings')).toBe(coverageTable(s.late.onTheSameMornings, s.rules));
