@@ -127,9 +127,14 @@ function resultsOf(cases, sessions, options) {
     result[name] = { ...spreadOf(values), aboveZero: share(values.filter((v) => v > 0).length, values.length), ranges: { mean: both(of, 'mean'), median: both(of, 'median') } };
   }
   const finished = cases.filter((c) => ended(c, 'stop') || ended(c, 'time_limit'));
+  // finished cases with no result, at each of the two moments: the stock's own price could not be used, or its fund's could not
+  const without = (list, at) => ({
+    risk: tally(list.filter((c) => c.ending[at].perRisk === null), (c) => c.ending[at].why),
+    fund: tally(list.filter((c) => c.ending[at].relative === null), (c) => (c.ending[at].price === null ? `the stock: ${c.ending[at].why}` : `the fund: ${c.ending[at].fund.why}`)),
+  });
   return {
     values: result,
-    fundMissing: tally(finished.filter((c) => c.ending.sale.price !== null && c.ending.sale.relative === null), (c) => c.ending.sale.fund.why),
+    without: { sale: without(finished, 'sale'), dueClose: without(finished.filter((c) => ended(c, 'time_limit')), 'dueClose') },
     shares: Object.fromEntries(Object.entries(SHARES).map(([k, of]) => [k, both(of, 'mean')])),
     stopHold: both((c) => (ended(c, 'stop') ? c.ending.holdSessions : null), 'median'),
   };
@@ -192,16 +197,18 @@ export function summaryOf({ briefs, cases, sessions, marks = null, steps = null 
   const views = { independent: through.filter(VIEWS.independent), all: through };
   const walked = through.filter((c) => c.ending !== null);
   const levelled = cases.filter((c) => c.levels !== null);
+  const outcomes = Object.fromEntries(Object.entries(views).map(([v, list]) => [v, { ...endingsOf(list), ...resultsOf(list, signalNights, options) }]));
+  const drawn = Object.values(outcomes).flatMap((o) => [...Object.values(o.values).flatMap((v) => Object.values(v.ranges)), ...Object.values(o.shares), o.stopHold]).flatMap((r) => [r.blocks, r.stocks]);
   return {
-    scope: { nights: sessions.length, from: sessions[0], to: sessions.at(-1), judgedNights: nights.length, firstJudged: nights[0] ?? null, stockNights: briefs.length, outcomeNights: signalNights.length, outcomesThrough: { signal: OUTCOME_LAST_SIGNAL, price: OUTCOME_LAST_BAR }, ranges: { blockSessions: BLOCK_SESSIONS, draws: options?.draws ?? DRAWS, level: options?.level ?? LEVEL, outcomeNights: signalNights.length } },
+    scope: { nights: sessions.length, from: sessions[0], to: sessions.at(-1), judgedNights: nights.length, firstJudged: nights[0] ?? null, stockNights: briefs.length, outcomeNights: signalNights.length, outcomesThrough: { signal: OUTCOME_LAST_SIGNAL, price: OUTCOME_LAST_BAR }, ranges: { blockSessions: BLOCK_SESSIONS, draws: options?.draws ?? DRAWS, level: options?.level ?? LEVEL, outcomeNights: signalNights.length, mostEmptyDraws: Math.max(0, ...drawn.map((r) => r?.empty ?? 0)) } },
     judgedANight: spreadOf(nights.map((d) => judgedOn.get(d))),
     howOften: howOften({ briefs, cases, nights }),
     patterns: tally(briefs.filter((b) => b.answer === SETUP), (b) => b.patterns.join('+')),
     nothingYet: tally(briefs.filter((b) => b.answer === 'nothing_yet'), (b) => b.failed),
     notJudged: { onJudgedNights: notJudgedOf(onJudged), onEveryNight: notJudgedOf(briefs) },
-    closeCheck: { withLevels: levelled.length, noLevels: cases.length - levelled.length, passed: levelled.filter((c) => c.closeCheck.passed === true).length, failed: tally(levelled.filter((c) => c.closeCheck.passed !== true), (c) => c.closeCheck.failed.join('+')) },
+    closeCheck: { withLevels: levelled.length, noLevels: tally(cases.filter((c) => c.levels === null), (c) => c.levelsWhy), passed: levelled.filter((c) => c.closeCheck.passed === true).length, failed: tally(levelled.filter((c) => c.closeCheck.passed !== true), (c) => c.closeCheck.failed.join('+')) },
     stopBand: Object.fromEntries(Object.entries(VIEWS).map(([v, holds]) => [v, bandOf(cases.filter(holds))])),
-    outcomes: Object.fromEntries(Object.entries(views).map(([v, list]) => [v, { ...endingsOf(list), ...resultsOf(list, signalNights, options) }])),
+    outcomes,
     ties: {
       closeCheck: tieLine(levelled.map((c) => c.closeCheck.tie)),
       // the 20-session high reached exactly: no target is left above it (setupLevels.js); both are kept prices, so equal is exact

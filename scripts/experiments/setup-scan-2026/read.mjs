@@ -48,7 +48,7 @@ export function planLines(env, out) {
     `the snapshot, through ${MEASUREMENT_LAST_NIGHT}: ${n(docsOf(SNAPSHOT_PLAN))} documents`,
     ...SNAPSHOT_PLAN.map((p) => `  ${p.collection}: ${n(p.ids.length)}`),
     `the parity read: ${n(parity)} documents (${PARITY_PLAN[0].collection}: 228 stocks x ${PARITY_SESSIONS.length} sessions, ${PARITY_SESSIONS[0]} to ${PARITY_SESSIONS[PARITY_SESSIONS.length - 1]})${parity > PARITY_READ_LIMIT ? `: above ${n(PARITY_READ_LIMIT)}, so it is NOT read` : ''}`,
-    'a read that breaks off is finished by the same command: it asks only for what is not in the file yet, and again for at most the last 100',
+    'a read that breaks off is finished by the same command, under the same go: it asks only for what is not in the file yet, and again for at most the last 100',
     `files: ${out}`,
   ];
 }
@@ -90,7 +90,7 @@ export async function main({ argv, env, getDb, now, say }) {
     return EXIT.OK;
   } catch (err) {
     say(classOf(err));
-    say('what came is kept: the same command asks only for the rest');
+    say(err instanceof ReadStop ? 'what came is kept: leave the files as they are, this needs a look before the command is given again' : 'whatever came is kept: the same command, under the same go, asks only for the rest');
     return EXIT.FAILED;
   }
 }

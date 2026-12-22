@@ -2,8 +2,8 @@
 //
 // Beta task 5.2, session 2, THE LOCAL FILE AS A DATABASE. Task 5.1's own readers (readNightAnswers, readHistories,
 // computeNightFacts) take a database; here they are handed one that answers from the saved file and from nothing else, so
-// no reader is written twice. A document that was not in the plan throws, and so does a field that is asked for by name and
-// was not read: a gap in the file is never taken for an absent bar.
+// no reader is written twice. A document that was not in the plan throws, and so does a top-level field that is asked for
+// by name and was not read: a gap in the file is never taken for an absent bar.
 //
 // THE PIN AGAIN: a file holding a bar, a split or a night dated after the last night is refused whole.
 
