@@ -32,7 +32,7 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
     ['model.js', ['node:crypto']],
     ['lines.js', ['../evidence/publicationNames.js', '../ideaPlans/words.js']],
     ['source.js', ['../dailyBars/splits.js', '../setupEvaluator/evidenceValues.js']],
-    ['free.js', ['../corporateActionsNotTrusted.js', '../planWakes/earnings.js', '../sharedResearch/formSchedule.js', '../sharedResearch/session.js', './model.js', './source.js']],
+    ['free.js', ['../planWakes/earnings.js', '../sharedResearch/formSchedule.js', '../sharedResearch/session.js', './model.js', './source.js']],
     ['paid.js', ['../evidence/publicationNames.js', '../explore/matchRule.js', '../sharedResearch/form.js', './model.js']],
     ['check.js', ['../evidence/publicationNames.js', '../planWakes/intervals.js', '../sharedResearch/session.js', './free.js', './lines.js', './model.js', './paid.js']],
     ['replay.js', ['../evidence/eodhdNews.js', '../sharedResearch/companies.js', './check.js', './model.js']],

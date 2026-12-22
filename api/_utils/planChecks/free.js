@@ -25,7 +25,6 @@
 import { sessionAfter, priceLevelOf } from '../sharedResearch/formSchedule.js';
 import { etDateOf } from '../sharedResearch/session.js';
 import { earningsUnknownReasonOf } from '../planWakes/earnings.js';
-import { notTrustedIn } from '../corporateActionsNotTrusted.js';
 import { splitFactorsOf, levelCentsAt, compareCloseToCents, restatedTo } from './source.js';
 import {
   BODY_MAX_CHARS, BODY_MIN_CHARS, GAP_FORWARD_MAX, STEP_ONE_MAX_ITEMS, STRAINED_PAID_EVERY_CHECK, TITLE_MAX_CHARS,
@@ -137,10 +136,11 @@ export function gapsRuledOf(gaps, { gapRuns = null } = {}) {
  *   prices     `{ state: 'read'|'failed', sessions: [{ date, close }], splits: [{ date, kind: 'exact'|'indicated'|'unknown', ratio }] }`:
  *              the stored closes after the day last tested, and each split answer since the level's day that is not "none"
  *   testedTo   the last day an earlier check tested through, or null for a first test
+ *   notTrusted `(fromDay, toDay) => { kind, from, to } | null`: the repo's "not trusted" list, asked for this stock
  * @returns {{ applies: false } | { applies: true, level, levelDay, direction, hit: object|null, tested: string[],
  *   testedTo: string, gaps: object[] }}  `hit`: `{ day, close, level, side: 'below'|'at'|'above' }`, the first close that met it
  */
-export function priceTestOf({ symbol, wrongIf, night, prices, testedTo = null }) {
+export function priceTestOf({ symbol, wrongIf, night, prices, testedTo = null, notTrusted = null }) {
   if (wrongIf?.state !== 'filled' || wrongIf.check !== 'price') return { applies: false };
   const v = isObject(wrongIf.value) ? wrongIf.value : {};
   const direction = v.direction === 'falls' || v.direction === 'rises' ? v.direction : null;
@@ -150,8 +150,12 @@ export function priceTestOf({ symbol, wrongIf, night, prices, testedTo = null })
   const from = levelDay !== null && isIsoDay(testedTo) && testedTo > levelDay ? testedTo : levelDay;
   const none = (gaps) => ({ applies: true, level, levelDay, direction, hit: null, tested: [], testedTo: from, gaps });
   if (direction === null || !isPos(level) || levelDay === null) return none([gapOf('price_level_unset')]);
-  const listed = notTrustedIn(symbol, levelDay, night);
-  if (listed) return none([gapOf('price_not_trusted', { kind: listed.kind, from: listed.from, to: listed.to })]);
+  // the repo's "not trusted" list is the caller's to read (its file is the setup scan's, and its guard names every
+  // reader): the caller hands in the list's own function for this stock. With none handed in the list was not read,
+  // and the price test does not run on a guess.
+  if (typeof notTrusted !== 'function') return none([gapOf('price_not_trusted', { kind: 'list_not_read', from: levelDay, to: night })]);
+  const listed = notTrusted(levelDay, night);
+  if (listed) return none([gapOf('price_not_trusted', { kind: listed.kind ?? null, from: listed.from ?? null, to: listed.to ?? null })]);
   if (prices?.state !== 'read' || !Array.isArray(prices.sessions)) return none([gapOf('prices_not_in', { symbol, why: 'not_read' })]);
   const days = marketDaysAfter(from, night);
   if (days === null) return none([gapOf('calendar_short', { from, to: night })]);

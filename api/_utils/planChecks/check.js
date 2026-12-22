@@ -41,6 +41,9 @@
 //               movesSince, moveSaid }`
 //   readings    `{ prices: { state, source, sessions, splits }, start, earnings: { state, readAt, bySymbol },
 //               news: { state, readAt, cut, reason, items } }` (free.js says each shape)
+//   notTrusted  `(fromDay, toDay) => { kind, from, to } | null`: the repo's "not trusted" list asked for this stock
+//               (corporateActionsNotTrusted.js notTrustedIn, bound to the stock by the caller). Not a function: the
+//               list was not read, and a price wrong-if is a gap by name
 //   canSearch   whether the caller can run one search for a flagged thing that has no text (false in the sitting)
 //   paidStep    `async ({ step: 'one'|'two', search, build }) => answer`. The caller sets the money aside, runs the
 //               search when one is asked, calls `build(found)` for the request, makes the model turn, and settles.
@@ -160,7 +163,7 @@ function paidGapOf(answer) {
  *   known: { add: object|null, drop: object|null }, nextCheck: object|null, ends: object|null, paidSteps: number,
  *   costUsd: number, carry: object, record: object, update: object|null }>}
  */
-export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIso, admission, counted, universe, last = null, readings, canSearch = false, paidStep }) {
+export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIso, admission, counted, universe, last = null, readings, notTrusted = null, canSearch = false, paidStep }) {
   if (!isIsoDay(night) || !Number.isFinite(Date.parse(nowIso))) throw new TypeError('runCheck needs the night and the check\'s time');
   if (!isObject(plan) || !hasText(plan.planId) || !hasText(plan.choice?.symbol)) throw new TypeError('runCheck needs the stored plan');
   if (plan.status !== 'following') return { ran: false, why: 'plan_ended' };
@@ -194,7 +197,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const decide = (step, code, facts = {}) => { decisions.push({ step, code, facts, ruleVersion: PLAN_CHECK_RULE_VERSION }); };
 
   // ── 2. the free step ───────────────────────────────────────────────────────
-  const price = priceTestOf({ symbol, wrongIf, night, prices: readings?.prices, testedTo: first ? null : last.priceTestedTo ?? null });
+  const price = priceTestOf({ symbol, wrongIf, night, prices: readings?.prices, testedTo: first ? null : last.priceTestedTo ?? null, notTrusted });
   const date = dateTestOf({ wrongIf, night, alreadySaid: !first && last.dateReached === true });
   const reports = reportsOf({ counted, earnings: readings?.earnings, night, madeSession, seen: first ? [] : last.seen?.reports ?? [] });
   const news = newsOf({ symbol, news: readings?.news, startDay, nowIso, seen: first ? [] : last.seen?.news ?? [] });

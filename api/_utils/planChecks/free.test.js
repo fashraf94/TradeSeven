@@ -14,7 +14,11 @@ import { splitFactorsOf, levelCentsAt, compareCloseToCents, restatedTo } from '.
 const FALLS = { state: 'filled', check: 'price', value: { percent: 10, direction: 'falls', close: 47.7, closeDate: '2027-02-01', level: 42.93 } };
 const RISES = { state: 'filled', check: 'price', value: { percent: 20, direction: 'rises', close: 88.2, closeDate: '2027-02-01', level: 105.84 } };
 const closes = (...list) => ({ state: 'read', sessions: list.map(([date, close]) => ({ date, close })), splits: [] });
-const test = (o) => priceTestOf({ symbol: 'DE', wrongIf: FALLS, night: '2027-02-04', testedTo: null, ...o });
+// the "not trusted" list as the caller hands it in: a function for this stock. `listing(spans)` answers as the
+// repo's own function does (the first listed span that touches the days asked); NONE lists nothing.
+const listing = (spans) => (from, to) => spans.find((s) => s.from <= to && s.to >= from) ?? null;
+const NONE = listing([]);
+const test = (o) => priceTestOf({ symbol: 'DE', wrongIf: FALLS, night: '2027-02-04', testedTo: null, notTrusted: NONE, ...o });
 
 describe('the calendar walk', () => {
   it('the market days after a day, up to a night, across a holiday; never a guessed day', () => {
@@ -35,7 +39,7 @@ describe('the calendar walk', () => {
 describe('the price wrong-if (ruling 3): closes only, at the level counts, a cent short does not', () => {
   it('does not apply to any other kind, or to a wrong-if that is not set', () => {
     for (const wrongIf of [null, undefined, { state: 'not_set' }, { state: 'filled', check: 'news', value: null }, { state: 'filled', check: 'date', value: { date: '2027-02-03' } }, { state: 'needs_input', check: 'price', value: FALLS.value }]) {
-      expect(priceTestOf({ symbol: 'DE', wrongIf, night: '2027-02-04', prices: closes(['2027-02-02', 1]) })).toEqual({ applies: false });
+      expect(priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf, night: '2027-02-04', prices: closes(['2027-02-02', 1]) })).toEqual({ applies: false });
     }
   });
   it('falls: one cent above the level is not a hit, and every day is tested', () => {
@@ -50,7 +54,7 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
     expect(test({ prices: closes(['2027-02-02', 42.92], ['2027-02-03', 50], ['2027-02-04', 50]) }).hit).toEqual({ day: '2027-02-02', close: 42.92, level: 42.93, side: 'below' });
   });
   it('rises: a cent short is not a hit; at and above are', () => {
-    const rises = (c) => priceTestOf({ symbol: 'DE', wrongIf: RISES, night: '2027-02-02', prices: closes(['2027-02-02', c]) }).hit;
+    const rises = (c) => priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf: RISES, night: '2027-02-02', prices: closes(['2027-02-02', c]) }).hit;
     expect(rises(105.83)).toBe(null);
     expect(rises(105.84)).toEqual({ day: '2027-02-02', close: 105.84, level: 105.84, side: 'at' });
     expect(rises(105.85)).toEqual({ day: '2027-02-02', close: 105.85, level: 105.84, side: 'above' });
@@ -59,7 +63,7 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
   });
   it('a level the form never set is set by the form\'s own function from the close it was measured on', () => {
     const noLevel = { ...FALLS, value: { percent: 10, direction: 'falls', close: 47.7, closeDate: '2027-02-01' } };
-    const out = priceTestOf({ symbol: 'DE', wrongIf: noLevel, night: '2027-02-02', prices: closes(['2027-02-02', 42.93]) });
+    const out = priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf: noLevel, night: '2027-02-02', prices: closes(['2027-02-02', 42.93]) });
     expect(out.level).toBe(42.93);
     expect(out.hit).toMatchObject({ side: 'at' });
   });
@@ -72,19 +76,19 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
     const rises = { state: 'filled', check: 'price', value: { percent: 20, direction: 'rises', close: 8.33, closeDate: '2027-02-01', level: 10 } };
     const falls = { state: 'filled', check: 'price', value: { percent: 10, direction: 'falls', close: 11.11, closeDate: '2027-02-01', level: 10 } };
     const split = [{ date: '2027-02-03', kind: 'exact', ratio: 1 / 3 }];
-    const run = (wrongIf, close) => priceTestOf({ symbol: 'DE', wrongIf, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 10.5], ['2027-02-03', close]), splits: split } }).hit;
-    expect(priceTestOf({ symbol: 'DE', wrongIf: rises, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 9.5], ['2027-02-03', 30]), splits: split } }).hit).toEqual({ day: '2027-02-03', close: 30, level: 30, side: 'at' });
+    const run = (wrongIf, close) => priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 10.5], ['2027-02-03', close]), splits: split } }).hit;
+    expect(priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf: rises, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 9.5], ['2027-02-03', 30]), splits: split } }).hit).toEqual({ day: '2027-02-03', close: 30, level: 30, side: 'at' });
     expect(run(falls, 30)).toEqual({ day: '2027-02-03', close: 30, level: 30, side: 'at' });
     expect(run(falls, 30.01)).toBe(null);
     expect(run(falls, 29.99)).toEqual({ day: '2027-02-03', close: 29.99, level: 30, side: 'below' });
     // one for seven, and the line's level is the level that was tested: never "above" a level it prints as equal
     const seventh = [{ date: '2027-02-03', kind: 'exact', ratio: 1 / 7 }];
-    expect(priceTestOf({ symbol: 'DE', wrongIf: falls, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 10.5], ['2027-02-03', 70]), splits: seventh } }).hit).toEqual({ day: '2027-02-03', close: 70, level: 70, side: 'at' });
+    expect(priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf: falls, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 10.5], ['2027-02-03', 70]), splits: seventh } }).hit).toEqual({ day: '2027-02-03', close: 70, level: 70, side: 'at' });
   });
   it('a restated level is a cent value, rounded half up, and the close is tested against that same cent: two for one, 435.55 becomes 217.78', () => {
     const wrongIf = { state: 'filled', check: 'price', value: { percent: 10, direction: 'falls', close: 483.94, closeDate: '2027-02-01', level: 435.55 } };
     const split = [{ date: '2027-02-03', kind: 'exact', ratio: 2 }];
-    const run = (close) => priceTestOf({ symbol: 'DE', wrongIf, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 440], ['2027-02-03', close]), splits: split } }).hit;
+    const run = (close) => priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 440], ['2027-02-03', close]), splits: split } }).hit;
     expect(run(217.78)).toEqual({ day: '2027-02-03', close: 217.78, level: 217.78, side: 'at' });
     expect(run(217.79)).toBe(null);
     expect(run(217.77)).toEqual({ day: '2027-02-03', close: 217.77, level: 217.78, side: 'below' });
@@ -138,17 +142,24 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
     expect(test({ prices: { ...closes(['2027-02-02', 44], ['2027-02-03', 44], ['2027-02-04', 44]), splits: [{ date: '2027-02-05', kind: 'unknown' }] } })).toMatchObject({ hit: null, tested: ['2027-02-02', '2027-02-03', '2027-02-04'], gaps: [] });
   });
   it('a stock on the "not trusted" list between the level\'s day and the night: a gap by name, and no day is tested (ruling 3, the addition)', () => {
-    // CBSH is listed for 1 Dec 2026
+    // the stock is listed for 1 Dec 2026 (the shape of the repo's own entries: a kind and a first and last day)
+    const listed = listing([{ kind: 'stock_dividend_likely', from: '2026-12-01', to: '2026-12-01' }]);
     const wrongIf = { ...FALLS, value: { ...FALLS.value, closeDate: '2026-11-30' } };
-    const out = priceTestOf({ symbol: 'CBSH', wrongIf, night: '2026-12-02', prices: closes(['2026-12-01', 1], ['2026-12-02', 1]) });
+    const out = priceTestOf({ symbol: 'CBSH', wrongIf, night: '2026-12-02', notTrusted: listed, prices: closes(['2026-12-01', 1], ['2026-12-02', 1]) });
     expect(out).toMatchObject({ applies: true, hit: null, tested: [], gaps: [{ code: 'price_not_trusted', kind: 'stock_dividend_likely', from: '2026-12-01', to: '2026-12-01' }] });
-    // the same days on another stock are tested; and CBSH after its listed day is too
-    expect(priceTestOf({ symbol: 'DE', wrongIf, night: '2026-12-02', prices: closes(['2026-12-01', 1], ['2026-12-02', 1]) }).hit).toMatchObject({ day: '2026-12-01' });
+    // the same days on a stock that is not listed are tested; and the listed stock after its listed day is too
+    expect(priceTestOf({ symbol: 'DE', wrongIf, night: '2026-12-02', notTrusted: NONE, prices: closes(['2026-12-01', 1], ['2026-12-02', 1]) }).hit).toMatchObject({ day: '2026-12-01' });
     const later = { ...FALLS, value: { ...FALLS.value, closeDate: '2026-12-02' } };
-    expect(priceTestOf({ symbol: 'CBSH', wrongIf: later, night: '2026-12-03', prices: closes(['2026-12-03', 1]) }).hit).toMatchObject({ day: '2026-12-03' });
+    expect(priceTestOf({ symbol: 'CBSH', wrongIf: later, night: '2026-12-03', notTrusted: listed, prices: closes(['2026-12-03', 1]) }).hit).toMatchObject({ day: '2026-12-03' });
     // the list is asked from the level's day, not from the last day tested: once listed, the test stays a gap
-    const after = priceTestOf({ symbol: 'CBSH', wrongIf, night: '2026-12-03', testedTo: '2026-12-02', prices: closes(['2026-12-03', 1]) });
+    const after = priceTestOf({ symbol: 'CBSH', wrongIf, night: '2026-12-03', testedTo: '2026-12-02', notTrusted: listed, prices: closes(['2026-12-03', 1]) });
     expect(after).toMatchObject({ hit: null, tested: [], gaps: [{ code: 'price_not_trusted' }] });
+  });
+  it('the list is the caller\'s to hand in: with no function the list was not read, and no day is tested', () => {
+    for (const notTrusted of [undefined, null, 'none', {}, []]) {
+      // a close far under the level: it would be a hit, and is not judged
+      expect(test({ notTrusted, prices: closes(['2027-02-02', 1]) }), String(notTrusted)).toMatchObject({ applies: true, hit: null, tested: [], gaps: [{ code: 'price_not_trusted', kind: 'list_not_read', from: '2027-02-01', to: '2027-02-04' }] });
+    }
   });
   it('prices that were not read, or a day with none stored, are gaps by name; the days that are there are still tested', () => {
     expect(test({ prices: { state: 'failed' } })).toMatchObject({ hit: null, tested: [], gaps: [{ code: 'prices_not_in', symbol: 'DE', why: 'not_read' }] });
@@ -164,7 +175,7 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
   });
   it('a wrong-if with no direction, no level to work out, or no day: a standing gap, never a guess', () => {
     for (const value of [{ ...FALLS.value, direction: 'sideways' }, { direction: 'falls', closeDate: '2027-02-01' }, { ...FALLS.value, closeDate: 'last week' }, null]) {
-      expect(priceTestOf({ symbol: 'DE', wrongIf: { ...FALLS, value }, night: '2027-02-04', prices: closes(['2027-02-02', 1]) })).toMatchObject({ applies: true, hit: null, tested: [], gaps: [{ code: 'price_level_unset' }] });
+      expect(priceTestOf({ notTrusted: NONE, symbol: 'DE', wrongIf: { ...FALLS, value }, night: '2027-02-04', prices: closes(['2027-02-02', 1]) })).toMatchObject({ applies: true, hit: null, tested: [], gaps: [{ code: 'price_level_unset' }] });
     }
   });
 });

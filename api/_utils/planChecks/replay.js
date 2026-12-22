@@ -97,6 +97,9 @@ export function inputsOfCase(c) {
     admission: c.admission === undefined ? 'invited' : c.admission,
     counted,
     universe: { has: (s) => own.has(s) || gameUniverse.has(s) },
+    // a case says its own "not trusted" days (`prices.notTrusted`: `[{ from, to, kind }]`); with none, none is listed.
+    // The repo's list itself is read by the nightly job's door (session 2), never here.
+    notTrusted: (fromDay, toDay) => (Array.isArray(c.prices?.notTrusted) ? c.prices.notTrusted : []).find((s) => isIsoDay(s?.from) && isIsoDay(s.to) && s.from <= toDay && s.to >= fromDay) ?? null,
     last: lastOfCase(c.lastCheck, symbol),
     readings: {
       prices: c.pricesFailed === true

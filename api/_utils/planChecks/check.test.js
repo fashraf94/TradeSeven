@@ -60,7 +60,7 @@ const inputs = (o = {}) => ({
     earnings: { state: 'read', readAt: NOW, bySymbol: { DE: { state: 'read', reports: [] } } },
     news: { state: 'read', readAt: NOW, cut: false, items: [] },
   },
-  canSearch: false, paidStep: never, ...o,
+  notTrusted: () => null, canSearch: false, paidStep: never, ...o,
 });
 const withNews = (items, o = {}) => { const base = inputs(o); return { ...base, readings: { ...base.readings, news: { ...base.readings.news, items } } }; };
 const withSessions = (sessions, o = {}) => { const base = inputs(o); return { ...base, readings: { ...base.readings, prices: { ...base.readings.prices, sessions } } }; };
@@ -725,6 +725,23 @@ describe('a price test that cannot run is a gap, never "nothing new" (ruling 3; 
     const out = await runCheck(split({ news: [item('a')], paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, verdict: 'read_through' } }).paidStep }));
     expect([out.result, out.reason, out.line, out.known.add]).toEqual(['data_gap', 'price_split_no_ratio', null, null]);
     expect(out.update).toMatchObject({ result: 'data_gap', line: null, items: [{ id: 'a', quote: QUOTE }], knownAdded: false });
+  });
+  it('the "not trusted" list is handed in by the caller: listed days, or a list that was not read, make the price test a gap by name; another kind of wrong-if never asks', async () => {
+    const asked = [];
+    const listed = await runCheck(inputs({ plan: withWrongIf(PRICE_WRONG_IF), notTrusted: (from, to) => { asked.push([from, to]); return { kind: 'stock_dividend_likely', from: '2027-02-09', to: '2027-02-09' }; } }));
+    // asked from the level's day to the night, whatever day was last tested
+    expect(asked).toEqual([['2027-02-01', NIGHT]]);
+    expect([listed.result, listed.reason, listed.line, listed.ends]).toEqual(['data_gap', 'price_not_trusted', null, null]);
+    expect(listed.record.gaps[0]).toMatchObject({ code: 'price_not_trusted', kind: 'stock_dividend_likely', from: '2027-02-09', to: '2027-02-09' });
+    for (const notTrusted of [undefined, null, 'no', {}]) {
+      const unread = await runCheck(inputs({ plan: withWrongIf(PRICE_WRONG_IF), notTrusted }));
+      expect([unread.result, unread.reason, unread.record.gaps[0].kind], String(notTrusted)).toEqual(['data_gap', 'price_not_trusted', 'list_not_read']);
+      // a close far under the level does not end the plan while the list is not read
+      const far = await runCheck({ ...inputs({ plan: withWrongIf(PRICE_WRONG_IF), notTrusted }), readings: { ...inputs().readings, prices: { state: 'read', source: 'row', sessions: [session(NIGHT, 100)], splits: [] } } });
+      expect([far.result, far.ends]).toEqual(['data_gap', null]);
+    }
+    const news = await runCheck(inputs({ notTrusted: () => { throw new Error('asked for a news wrong-if'); } }));
+    expect(news.result).toBe('quiet');
   });
   it('with a headline read as strained beside it: strained, as the order says, with the gap still listed', async () => {
     const out = await runCheck(split({ news: [item('a')], paidStep: modelOf({ one: { flagged: [1] }, two: STRAINED }).paidStep }));
