@@ -48,9 +48,11 @@ export default async function handler(req, res) {
     else console.log('[planWake] run', JSON.stringify(answer));
     return res.status(answer.ok ? 200 : 500).json(answer);
   } catch (err) {
-    // The name only: a message can carry a request address, and an address can carry the key.
+    // The name, and a numeric code (Firestore's errors are all named Error; 7 is refused, 9 a missing index). Never the
+    // message: it can carry a request address, and an address can carry the key.
     const name = String(err?.name ?? 'Error').slice(0, 40);
-    console.error('[planWake] run failed', JSON.stringify({ name }));
-    return res.status(500).json({ error: 'plan_wake_failed', name });
+    const code = Number.isInteger(err?.code) ? err.code : null;
+    console.error('[planWake] run failed', JSON.stringify({ name, code }));
+    return res.status(500).json({ error: 'plan_wake_failed', name, code });
   }
 }

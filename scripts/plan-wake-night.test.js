@@ -56,7 +56,7 @@ describe('the night\'s summary', () => {
     const { printed } = await go(await decided({ status: 503 }));
     expect(printed[0]).toBe(`what wakes research: the night of ${NIGHT}, partial`);
     expect(printed.filter((l) => l.startsWith('LOOK AT'))).toEqual([
-      'LOOK AT     the night is not finished (earnings_not_read): a later run the same morning finishes it',
+      'LOOK AT     the night is not finished (earnings_not_read): the morning\'s second run finishes it',
       'LOOK AT     the earnings read is failed: a report was not guessed; check dates were still woken',
     ]);
   });

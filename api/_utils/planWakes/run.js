@@ -14,13 +14,14 @@
 //      decides the whole night again, writing only what is missing
 // It changes no plan, writes no event entry, and makes no model call and no search (rule 5).
 //
-// THE SECOND RUN, AND A RECORD OF COUNTS ONLY. While a night is partial, its document holds in `pending` what the next run
-// needs so as not to ask the vendor twice: a hash of the night's sorted symbol list, and each symbol's answer by its
-// place in that list. It names no symbol, and it is cleared when the night completes. If the list has changed since (a plan
-// followed or stopped between the two runs), the places mean nothing and every symbol is read again.
+// THE SECOND RUN, AND A RECORD OF COUNTS ONLY. The second run reads only the symbols the first did not, so for the hour
+// between the morning's two runs a partial night's document also holds, in `pending`, the answers the first run did read:
+// each symbol's report dates, timings and fiscal periods, under a hash of the night and the symbol. It names no player,
+// plan or wake; a symbol is not written out, but anyone who can read the document could work one out from its hash. The
+// morning's last run (model.js LAST_RUN_UTC) keeps none, whatever state it leaves the night in: after it, counts only.
 
 import { createHash } from 'node:crypto';
-import { latestNightOf, nightRefusalOf } from './model.js';
+import { latestNightOf, nightRefusalOf, LAST_RUN_UTC } from './model.js';
 import { countedSymbolsOf } from './peers.js';
 import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf } from './earnings.js';
 import { decideNight, wakeIdsToReadOf, changesOf } from './rules.js';
@@ -40,7 +41,7 @@ export const APPLY_BUDGET_MS = 260_000;
 /** How many ids of unreadable wakes a log line names. */
 const NAMED_MAX = 20;
 
-const symbolsHashOf = (symbols) => createHash('sha256').update(JSON.stringify(symbols), 'utf8').digest('hex');
+const symbolKeyOf = (night, symbol) => createHash('sha256').update(`${night}|${symbol}`, 'utf8').digest('hex').slice(0, 24);
 const countUp = (obj, key) => { obj[key] = (obj[key] ?? 0) + 1; };
 
 async function eachAtOnce(items, n, fn) {
@@ -50,27 +51,31 @@ async function eachAtOnce(items, n, fn) {
   }));
 }
 
-/** What the next run of a partial night needs: the symbol list's hash, and each symbol's reports by place (null: not read). */
-export function pendingOf(symbols, bySymbol) {
-  const answers = symbols.map((s) => (bySymbol[s]?.state === 'read' ? bySymbol[s].reports.map((r) => [r.date, r.timing, r.period]) : null));
-  return { symbolsHash: symbolsHashOf(symbols), answers: JSON.stringify(answers) };
+/** What the next run of a partial night needs: the reports of each symbol read, by the night's key for it, as JSON text. */
+export function pendingOf(night, symbols, bySymbol) {
+  const read = symbols.filter((s) => bySymbol[s]?.state === 'read');
+  return { answers: JSON.stringify(Object.fromEntries(read.map((s) => [symbolKeyOf(night, s), bySymbol[s].reports.map((r) => [r.date, r.timing, r.period])]))) };
 }
 
-/** An earlier run's answers, as a batch earningsBySymbolOf takes, or null when they are not this list's. */
-export function heldBatchOf(pending, symbols) {
-  if (pending?.symbolsHash !== symbolsHashOf(symbols)) return null;
+/**
+ * An earlier run's answers for these symbols, as a batch earningsBySymbolOf takes, or null when none is held. A symbol
+ * that joined the list since (a plan followed between the runs) is not held, so it is asked for; the others still are.
+ */
+export function heldBatchOf(pending, night, symbols) {
   let answers;
-  try { answers = JSON.parse(pending.answers); } catch { return null; }
-  if (!Array.isArray(answers) || answers.length !== symbols.length) return null;
-  const held = symbols.filter((_, i) => Array.isArray(answers[i]));
-  const reports = Object.fromEntries(symbols.flatMap((s, i) => (Array.isArray(answers[i]) ? [[s, answers[i].map(([date, timing, period]) => ({ date, timing, period }))]] : [])));
+  try { answers = JSON.parse(pending?.answers); } catch { return null; }
+  if (answers === null || typeof answers !== 'object' || Array.isArray(answers)) return null;
+  const of = (s) => { const key = symbolKeyOf(night, s); return Object.hasOwn(answers, key) && Array.isArray(answers[key]) && answers[key].every(Array.isArray) ? answers[key] : null; };
+  const held = symbols.filter((s) => of(s) !== null);
+  if (held.length === 0) return null;
+  const reports = Object.fromEntries(held.map((s) => [s, of(s).map(([date, timing, period]) => ({ date, timing, period }))]));
   return { symbols: held, answer: { ok: true, reports } };
 }
 
 /** The night's earnings: what an earlier run read, and a request for each batch of the rest. A read that fails is failed. */
 async function readEarnings({ night, symbols, pending, apiKey, fetchImpl, now }) {
   const window = earningsWindowOf(night);
-  const held = heldBatchOf(pending, symbols);
+  const held = heldBatchOf(pending, night, symbols);
   const heldSet = new Set(held?.symbols ?? []);
   const batches = held ? [held] : [];
   const stopAt = now() + VENDOR_BUDGET_MS;
@@ -107,12 +112,22 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
     readFollowedPlans(db), readActiveWakes(db), readWakeHistory(db, night), readUnknownStates(db), readOpenRequests(db),
   ]);
   const have = new Set(followed.map((p) => p.planId));
-  const named = [...new Set([...active.map((w) => w.wake?.planId), ...requests.map((r) => r.planId)])]
+  // and the plans whose wakes an earlier run of this night withdrew, so an ended plan is counted by every run of it
+  const withdrawnTonight = history.filter((w) => w.wake?.withdrawn?.night === night);
+  const named = [...new Set([...active, ...withdrawnTonight].map((w) => w.wake?.planId).concat(requests.map((r) => r.planId)))]
     .filter((id) => typeof id === 'string' && id && !have.has(id)).sort();
   const plans = [...followed, ...await readPlansByIds(db, named)];
   const admission = Object.create(null);
   for (const uid of new Set(plans.map((p) => p.userId))) if (typeof uid === 'string') admission[uid] = admissionOf(uid);
   const peerMap = peerMapOn(night);
+  // an open request the rules cannot use, whose plan is gone or another player's: counted and said, never skipped
+  const ownerOf = new Map(plans.map((p) => [p.planId, p.userId]));
+  const requestsUnused = {};
+  for (const r of requests) {
+    if (typeof r.planId !== 'string') continue; // counted by the rules, `requestsUnreadable`
+    if (!ownerOf.has(r.planId)) countUp(requestsUnused, 'plan_missing');
+    else if (ownerOf.get(r.planId) !== r.userId) countUp(requestsUnused, 'other_owner');
+  }
 
   // the symbols that count tonight: followed plans of admitted owners, and no other
   const symbols = [...new Set(plans.filter((p) => p.status === 'following' && admission[p.userId]).flatMap((p) => {
@@ -158,13 +173,13 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   ];
   const changes = changesOf(applied);
   const saved = await recordNight(db, {
-    night, nowIso, summary: decided.summary, changes, vendorRequests: earnings.requests, notApplied, wakesUnreadable,
-    partialWhy, pending: partialWhy.length > 0 ? pendingOf(symbols, earnings.bySymbol) : null,
+    night, nowIso, summary: decided.summary, changes, vendorRequests: earnings.requests, notApplied, wakesUnreadable, requestsUnused,
+    partialWhy, pending: partialWhy.length > 0 && nowIso.slice(11, 16) < LAST_RUN_UTC ? pendingOf(night, symbols, earnings.bySymbol) : null,
   });
   if (!saved.written) return { ok: true, night, already: saved.why === 'past_night' ? 'past' : 'complete', changes };
   const { record } = saved;
   return {
     ok: true, night, state: record.state, partialWhy, runs: record.runs, plans: record.plans, wokenBy: record.wokenBy,
-    earnings: { state: record.earnings.state, counts: record.earnings.counts, requests: earnings.requests }, changes, notApplied, wakesUnreadable, missed: record.missed,
+    earnings: { state: record.earnings.state, counts: record.earnings.counts, requests: earnings.requests }, changes, notApplied, wakesUnreadable, requestsUnused, missed: record.missed,
   };
 }

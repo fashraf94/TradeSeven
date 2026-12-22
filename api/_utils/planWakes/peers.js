@@ -3,8 +3,8 @@
 // WHICH SYMBOLS COUNT for a plan's earnings wake (beta task 3.1; the founder's rulings R-1 and R-2 of 21 Dec 2026). Pure:
 // the caller hands in the peer map as it stands tonight (peerMapOf): the link ids on the live record, and the ids of
 // peerMapLinksDueOf(night). Nothing here imports the map or its reader: the peer map's census
-// (sharedResearch/peerMap.test.js, "who reads the map") keeps them to the form's route, and the caller that reads them
-// (session 2's job) meets that census with the founder's ruling R-2 in hand.
+// (sharedResearch/peerMap.test.js, "who reads the map") keeps them to the form's route and to the nightly job's own file
+// (api/cron/plan-wake.js, the second named reader by the founder's ruling of 21 Dec 2026), which hands the ids in.
 //
 //   R-1  The chosen stock, the peers the form kept (`research.fields.peers.items`) and the `known` peer entries, each
 //        symbol once. Never `dropped`: the plan cannot tell which dropped peers counted for the form's own date. A

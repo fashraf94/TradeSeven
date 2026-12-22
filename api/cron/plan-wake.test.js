@@ -21,6 +21,7 @@ vi.mock('../_utils/planWakes/run.js', async (importOriginal) => {
 const { default: handler, config } = await import('./plan-wake.js');
 const { researchFormAdmissionOf } = await import('../_utils/sharedResearch/gate.js');
 const { PEER_MAP_LINKS } = await import('../_utils/sharedResearch/peerMapData.js');
+const { LAST_RUN_UTC } = await import('../_utils/planWakes/model.js');
 const { makeWakeDb } = await import('../_utils/planWakes/__fixtures__/wakeDb.js');
 
 const KEY = 'sk-planted-vendor-key-4410';
@@ -83,7 +84,12 @@ describe('the wiring', () => {
     expect(await call()).toMatchObject({ statusCode: 500, body: { ok: false, code: 'calendar_missing' } });
     state.throws = new TypeError(`could not reach https://x?api_token=${KEY}`);
     const r = await call();
-    expect([r.statusCode, r.body]).toEqual([500, { error: 'plan_wake_failed', name: 'TypeError' }]);
+    expect([r.statusCode, r.body]).toEqual([500, { error: 'plan_wake_failed', name: 'TypeError', code: null }]);
+    // the database's own errors are told apart by their number; a code that is text is not passed on
+    state.throws = Object.assign(new Error(`9 FAILED_PRECONDITION: ${KEY}`), { code: 9 });
+    expect((await call()).body).toEqual({ error: 'plan_wake_failed', name: 'Error', code: 9 });
+    state.throws = Object.assign(new Error('x'), { code: KEY });
+    expect((await call()).body).toEqual({ error: 'plan_wake_failed', name: 'Error', code: null });
     const said = JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body]);
     expect(said).toContain('TypeError');
     expect(said).not.toContain(KEY);
@@ -93,6 +99,9 @@ describe('the wiring', () => {
 describe('the schedule (R-5)', () => {
   it('one entry, 45 11,12 * * 2-6: two runs a morning, Tuesday to Saturday, after the nightly prices', () => {
     expect(VERCEL.crons.filter((c) => c.path.startsWith('/api/cron/plan-wake'))).toEqual([{ path: '/api/cron/plan-wake', schedule: '45 11,12 * * 2-6' }]);
+    // the run that keeps no answer for a later one is the schedule's last (run.js, review A-1)
+    const [minute, hours] = VERCEL.crons.find((c) => c.path === '/api/cron/plan-wake').schedule.split(' ');
+    expect(LAST_RUN_UTC).toBe(`${Math.max(...hours.split(',').map(Number))}:${minute}`);
     const prices = VERCEL.crons.find((c) => c.path === '/api/cron/daily-bars').schedule;
     expect(prices).toBe('15 10,11 * * 2-6');
   });

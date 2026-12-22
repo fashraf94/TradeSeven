@@ -89,6 +89,19 @@ describe('no route reaches them: only the nightly job does', () => {
   });
 });
 
+describe('the three collections are named, by name or by constant, in these shipped files and no other (review C-2)', () => {
+  // An import scan does not see a route that writes db.collection('ideaWakes') itself, so the names are held too.
+  const NAMED = /\bideaWakes\b|\bideaWakeNights\b|\bideaCheckRequests\b|\bIDEA_WAKES_COLLECTION\b|\bIDEA_WAKE_NIGHTS_COLLECTION\b|\bIDEA_CHECK_REQUESTS_COLLECTION\b/;
+  const namersOf = (texts) => [...texts].filter(([f, t]) => !isTest(f) && NAMED.test(t) && NAMED.test(stripComments(t, f))).map(([f]) => f).sort();
+  it('a route that reads or writes them itself is not among them', () => {
+    expect(namersOf(TEXT)).toEqual(['api/_utils/planWakes/model.js', 'api/_utils/planWakes/reader.js', 'api/_utils/planWakes/requestStore.js', 'api/_utils/planWakes/store.js', 'api/_utils/playerRemoval/model.js']);
+  });
+  it('planted: a route\'s own read, and one by the constant, are caught; a comment is not', () => {
+    const planted = new Map([['api/forge/a.js', "const s = await db.collection('ideaWakes').where('userId', '==', uid).get();"], ['api/forge/b.js', 'db.collection(M.IDEA_CHECK_REQUESTS_COLLECTION).doc(id);'], ['api/forge/c.js', '// ideaWakes\nconst a = 1;']]);
+    expect(namersOf(planted)).toEqual(['api/forge/a.js', 'api/forge/b.js']);
+  });
+});
+
 describe('the server\'s modules here', () => {
   const SERVER = ['gate.js', 'reader.js', 'requestStore.js', 'run.js', 'store.js'];
   const code = (f) => stripComments(TEXT.get(`${LIB}/${f}`), f);
@@ -113,6 +126,13 @@ describe('the server\'s modules here', () => {
   });
   it('a plan\'s document is never handed to a write: the plans\' collection is named only to read it', () => {
     for (const f of SERVER) expect(code(f), f).not.toMatch(/\.(?:create|set|update|delete)\(\s*plan/);
+    // and every write is a transaction's, on one of the three stores' refs: nothing is written by a document's own method
+    // (review C-3). What is not a write is a Map's or the hash's.
+    const calls = SERVER.flatMap((f) => [...code(f).matchAll(/([\w$.)\]]+)\s*\.(create|set|update|delete|add|commit)\s*\(\s*([\w$]+|`)/g)].map((m) => `${f} ${m[1]}.${m[2]}(${m[3]}`));
+    expect(calls).toEqual([
+      'reader.js byPlan.set(w', 'requestStore.js tx.set(recordRef', 'run.js ).update(`', 'run.js Object.create(null', 'run.js byPlan.set(w',
+      'store.js tx.create(wakeRefs', 'store.js tx.update(wakeRefs', 'store.js tx.set(requestRef', 'store.js tx.set(ref', 'store.js tx.create(ref', 'store.js tx.update(wakeRefOf',
+    ]);
     expect(code('reader.js') + code('run.js') + code('gate.js')).not.toMatch(/runTransaction|\.(?:create|set|update|delete)\s*\(\s*(?:db|ref|tx)/);
   });
 });

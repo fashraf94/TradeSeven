@@ -228,8 +228,8 @@ describe('the replayed nights, through the job, the store, the request and the r
       const text = strings.join('\n');
       for (const id of ids) expect(text).not.toContain(id);
       for (const s of symbols) expect(strings.some((x) => new RegExp(`(?<![A-Z-])${s}(?![A-Z-])`).test(x)), s).toBe(false);
-      // no wake id either: the one hash a partial night holds is its symbol list's
-      expect(text.replace(night.pending?.symbolsHash ?? '-', '')).not.toMatch(/\b[0-9a-f]{64}\b|req-|u-/);
+      // no wake id either; and the morning's last run leaves no answer behind
+      expect(text).not.toMatch(/\b[0-9a-f]{64}\b|req-|u-/);
       expect(text).not.toContain(KEY);
     }
   });
@@ -297,7 +297,7 @@ describe('the second run of a partial night', () => {
   const failMiddle = { fail: (s) => (s.includes('S035') ? http503 : null) };
   const strip = (docs) => sorted(Object.fromEntries(Object.entries(docs).map(([p, d]) => [p, { ...d, createdAt: null, updatedAt: null }])));
 
-  it('asks only for the symbols the first did not read, and ends as one run that read them all would', async () => {
+  it('asks only for the symbols the first did not read, and leaves the same plans woken and the same counts as one run that read them all', async () => {
     const db = makeWakeDb(seedOf(...plans()));
     const first = await runOn(db, NIGHT, { vendor: vendorOf(table, failMiddle) });
     expect(first).toMatchObject({ state: 'partial', earnings: { state: 'partial', counts: { read: 40, failed: 30 }, requests: 3 } });
@@ -317,13 +317,14 @@ describe('the second run of a partial night', () => {
     expect([a.runs, a.vendorRequests, b.runs, b.vendorRequests]).toEqual([2, 4, 1, 3]);
     expect([a.createdAt, a.updatedAt]).toEqual([new Date(FIRST(NIGHT)).toISOString(), new Date(SECOND(NIGHT)).toISOString()]);
   });
-  it('a plan followed between the two runs changes the list: every symbol is read again, and none is read from the wrong place', async () => {
+  it('a plan followed between the two runs, and one stopped: only the new symbol is asked for beside the ones not read (review A-2)', async () => {
     const db = makeWakeDb(seedOf(...plans()));
     await runOn(db, NIGHT, { vendor: vendorOf(table, failMiddle) });
     db.put('ideaPlans/plan-new', plan({ planId: 'plan-new', choice: { symbol: 'S0005', option: 'follow' }, nextCheck: { date: '2027-01-20', rule: 'first_check' }, createdAt: '2026-12-16T12:00:00.000Z' }));
+    db.put('ideaPlans/plan-S001', { ...db.peek('ideaPlans/plan-S001'), status: 'ended', rev: 2 });
     const again = vendorOf(table);
     const second = await runOn(db, NIGHT, { vendor: again, at: SECOND(NIGHT) });
-    expect(again.asked.flat().sort()).toEqual([...symbols, 'S0005'].sort());
+    expect(again.asked.flat().sort()).toEqual([...symbols.slice(30, 60), 'S0005'].sort());
     expect(second.state).toBe('complete');
     expect((await readWokenPlans(db, { night: NIGHT })).plans.map((p) => p.planId)).toEqual(['plan-S005', 'plan-S035']);
   });
@@ -331,21 +332,46 @@ describe('the second run of a partial night', () => {
     const db = makeWakeDb(seedOf(...plans()));
     await runOn(db, NIGHT, { vendor: vendorOf(table, failMiddle) });
     const { pending } = db.all('ideaWakeNights')[NIGHT];
-    expect(Object.keys(pending).sort()).toEqual(['answers', 'symbolsHash']);
+    expect(Object.keys(pending)).toEqual(['answers']);
     expect(JSON.stringify(pending)).not.toMatch(/S0\d\d/);
     await runOn(db, NIGHT, { vendor: vendorOf(table), at: SECOND(NIGHT) });
     expect(db.all('ideaWakeNights')[NIGHT].pending).toBe(null);
   });
-  it('pendingOf and heldBatchOf: places, not names; another list, or a spoilt answer, holds nothing', () => {
+  it('the morning\'s last run keeps no answer, even when it leaves the night partial: after it the record is counts only (review A-1)', async () => {
+    const db = makeWakeDb(seedOf(...plans()));
+    await runOn(db, NIGHT, { vendor: vendorOf(table, failMiddle) });
+    expect(db.all('ideaWakeNights')[NIGHT].pending).not.toBe(null);
+    await runOn(db, NIGHT, { vendor: vendorOf(table, failMiddle), at: SECOND(NIGHT) });
+    expect(db.all('ideaWakeNights')[NIGHT]).toMatchObject({ state: 'partial', runs: 2, pending: null });
+    // the same when the first run never came: the second is the night's first, and the last
+    const late = makeWakeDb(seedOf(...plans()));
+    await runOn(late, NIGHT, { vendor: vendorOf(table, failMiddle), at: SECOND(NIGHT) });
+    expect(late.all('ideaWakeNights')[NIGHT]).toMatchObject({ state: 'partial', runs: 1, pending: null });
+  });
+  it('an ended plan the first run withdrew the wakes of is still counted by the second (review A-3)', async () => {
+    const id = wakeIdOf({ planId: 'plan-1', reason: 'check_date', key: { date: '2026-12-14' } });
+    const open = { schema: 'fantasytrades.planWake/1', wakeId: id, userId: 'u-1', planId: 'plan-1', planRev: 1, reason: 'check_date', key: { date: '2026-12-14' }, dueSession: '2026-12-14', state: 'open', opened: { night: '2026-12-14', late: false }, withdrawn: null, closed: null };
+    const seed = { ...seedOf(plan({ status: 'ended', rev: 2 }), plan({ planId: 'plan-2', userId: 'u-2', choice: { symbol: 'BBB', option: 'follow' }, nextCheck: { date: '2027-01-20', rule: 'first_check' } })), [`ideaWakes/${id}`]: open };
+    const two = makeWakeDb(seed);
+    await runOn(two, NIGHT, { vendor: vendorOf({}, { fail: () => http503 }) });
+    await runOn(two, NIGHT, { at: SECOND(NIGHT) });
+    const one = makeWakeDb(seed);
+    await runOn(one, NIGHT);
+    const [a, b] = [two, one].map((x) => x.all('ideaWakeNights')[NIGHT]);
+    expect(b.plans).toMatchObject({ read: 2, ended: 1 });
+    expect([a.state, a.plans, a.changes]).toEqual([b.state, b.plans, b.changes]);
+  });
+  it('pendingOf and heldBatchOf: by the night\'s key for each symbol, never its name; another night\'s, or a spoilt answer, holds nothing', () => {
     const bySymbol = { A: { state: 'read', reports: [{ date: NIGHT, timing: 'AfterMarket', period: null }] }, B: { state: 'failed', reason: 'http_503' }, C: { state: 'read', reports: [] }, D: { state: 'unknown', reason: 'vendor_code_unknown' } };
-    const pending = pendingOf(['A', 'B', 'C', 'D'], bySymbol);
-    expect(JSON.parse(pending.answers)).toEqual([[[NIGHT, 'AfterMarket', null]], null, [], null]);
-    expect(heldBatchOf(pending, ['A', 'B', 'C', 'D'])).toEqual({ symbols: ['A', 'C'], answer: { ok: true, reports: { A: [{ date: NIGHT, timing: 'AfterMarket', period: null }], C: [] } } });
-    expect(heldBatchOf(pending, ['A', 'B', 'C', 'E'])).toBe(null);
-    expect(heldBatchOf(pending, ['A', 'B', 'C'])).toBe(null);
-    expect(heldBatchOf({ ...pending, answers: '[' }, ['A', 'B', 'C', 'D'])).toBe(null);
-    expect(heldBatchOf({ ...pending, answers: '[null]' }, ['A', 'B', 'C', 'D'])).toBe(null);
-    expect(heldBatchOf(null, ['A'])).toBe(null);
+    const pending = pendingOf(NIGHT, ['A', 'B', 'C', 'D'], bySymbol);
+    expect(Object.values(JSON.parse(pending.answers))).toEqual([[[NIGHT, 'AfterMarket', null]], []]);
+    expect(Object.keys(JSON.parse(pending.answers)).every((k) => /^[0-9a-f]{24}$/.test(k))).toBe(true);
+    expect(heldBatchOf(pending, NIGHT, ['A', 'B', 'C', 'D'])).toEqual({ symbols: ['A', 'C'], answer: { ok: true, reports: { A: [{ date: NIGHT, timing: 'AfterMarket', period: null }], C: [] } } });
+    expect(heldBatchOf(pending, NIGHT, ['C', 'E'])).toEqual({ symbols: ['C'], answer: { ok: true, reports: { C: [] } } });
+    expect(heldBatchOf(pending, NIGHT, ['B', 'D', 'E'])).toBe(null);
+    expect(heldBatchOf(pending, '2026-12-14', ['A', 'C'])).toBe(null);
+    for (const answers of ['[', '[null]', 'null', '{}', undefined, pending.answers.replace('[]', 'null').replace('[[', '[').replace(']]', ']')]) expect(heldBatchOf({ answers }, NIGHT, ['A', 'C'])).toBe(null);
+    expect(heldBatchOf(null, NIGHT, ['A'])).toBe(null);
   });
 });
 
@@ -488,6 +514,14 @@ describe('the right players only, and what is said rather than skipped', () => {
     const id = 'a'.repeat(64);
     const db = makeWakeDb({ ...seedOf(plan()), [`ideaWakes/${id}`]: { wakeId: id, planId: 'plan-gone', state: 'paused', opened: { night: '2025-01-02' } } });
     expect((await runOn(db, NIGHT)).wakesUnreadable).toEqual({ state_unknown: 1 });
+  });
+  it('an open request whose plan is gone, or is another player\'s, is counted and said (review A-8)', async () => {
+    const open = { requestId: 'r', at: 'x', session: NIGHT };
+    const db = makeWakeDb({ ...seedOf(plan(), plan({ planId: 'plan-2', userId: 'u-2' })), 'ideaCheckRequests/plan-gone': { planId: 'plan-gone', userId: 'u-1', open, recent: [] }, 'ideaCheckRequests/plan-2': { planId: 'plan-2', userId: 'u-9', open, recent: [] } });
+    const out = await runOn(db, NIGHT);
+    expect(out.requestsUnused).toEqual({ plan_missing: 1, other_owner: 1 });
+    expect(db.all('ideaWakeNights')[NIGHT].requestsUnused).toEqual({ plan_missing: 1, other_owner: 1 });
+    expect(out.wokenBy.request).toBe(0);
   });
   it('an open wake older than the history, on a plan the player ended, is found and withdrawn', async () => {
     const id = wakeIdOf({ planId: 'plan-1', reason: 'check_date', key: { date: '2026-08-03' } });

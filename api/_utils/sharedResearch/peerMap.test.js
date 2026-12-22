@@ -22,7 +22,7 @@ import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { companyOf, displayNameOf, isCalendarDay, PEER_OFF_LIST } from './form.js';
 import { customerSentenceOf } from './mapLinkWords.js';
 import { SOURCES, ALIASES } from '../../../scripts/peer-map/build-peer-map.mjs';
-import { importSpecifiersOf, opaqueImportsOf, resolveImport } from '../filmRoom/__fixtures__/jsSource.js';
+import { importSpecifiersOf, opaqueImportsOf, resolveImport, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
 
 const TODAY = '2026-12-12';
 const game = (symbol, today = TODAY) => peerMapPeersOf(symbol, { universe: gameUniverse, todayEt: today });
@@ -541,15 +541,19 @@ describe('the nightly wake job, the map\'s second named reader, on its terms', (
   ])('planted, and caught: %s', (_, text) => {
     expect(mapUsesOf(text)).not.toEqual(mapUsesOf(src));
   });
-  it('no model call and no search is reachable from it: every module it reaches is read, and no model client, no search client and no package but node\'s and firebase-admin is among them', () => {
+  it('no model call and no search is reachable from it: of every module it reaches, one names a host to ask (the earnings reader, EODHD), the request itself is the job\'s own fetch handed down, and no package but node\'s and firebase-admin is among them', () => {
     const { files, packages, opaque } = reachedFrom(WAKE_JOB);
     expect(opaque).toEqual([]);
     expect(files).toContain('api/_utils/sharedResearch/peerMapData.js');
     expect(files.length).toBeGreaterThan(40);
     expect(packages).toEqual(['firebase-admin/app', 'firebase-admin/auth', 'firebase-admin/firestore', 'node:crypto']);
-    const MODEL = /modelTurn|retrieval|claude|anthropic|gemini|gemma|openai|exa|elevenlabs|llm/i;
+    const MODEL = /modelTurn|retrieval|claude|anthropic|gemini|gemma|openai|exa|elevenlabs|llm|sonar|perplexity|openrouter/i;
     expect(files.filter((f) => MODEL.test(path.posix.basename(f)))).toEqual([]);
-    for (const f of files) expect(readFileSync(path.join(ROOT, f), 'utf8'), f).not.toMatch(/api\.anthropic\.com|generativelanguage\.googleapis|api\.openai\.com|api\.exa\.ai|messages\.create\s*\(/);
+    // what may be asked is a list, not a list of what may not (review C-1): every host an address in the code names, and
+    // every place a request is made. The map's record (its links' sources) and the site's own origins ask nothing.
+    const code = files.filter((f) => /\.(?:[cm]?js|jsx)$/.test(f) && !['api/_utils/sharedResearch/peerMapData.js', 'api/_utils/security.js'].includes(f)).map((f) => [f, stripComments(readFileSync(path.join(ROOT, f), 'utf8'), f)]);
+    expect(code.flatMap(([f, c]) => [...c.matchAll(/https?:\/\/([^/\s'"\x60]+)/gi)].map((m) => [f, m[1]]))).toEqual([['api/_utils/sharedResearch/formMarket.js', 'eodhd.com']]);
+    expect([...new Set(code.filter(([, c]) => /\bfetch\w*\s*\(/i.test(c)).map(([f]) => f))].sort()).toEqual(['api/_utils/planWakes/run.js', 'api/_utils/sharedResearch/formMarket.js', WAKE_JOB]);
     // the control: the same walk from the form's route does reach the model's turn and the search
     const route = reachedFrom('api/forge/shared-research.js').files.filter((f) => MODEL.test(path.posix.basename(f)));
     expect(route).toEqual(expect.arrayContaining(['api/_utils/sharedResearch/modelTurn.js', 'api/_utils/sharedResearch/retrieval.js']));

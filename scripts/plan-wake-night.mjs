@@ -2,7 +2,7 @@
 // scripts/plan-wake-night.mjs
 //
 // Beta task 3.1, session 2 — ONE NIGHT'S SUMMARY of "what wakes research". READ-ONLY, run by the founder by hand once the
-// job is switched on: it reads one document (ideaWakeNights/{night}, counts only) and nothing else, writes nothing, makes
+// job is switched on: it reads the night's document (ideaWakeNights/{night}) and the newest one's, writes nothing, makes
 // no vendor request and never reads the vendor key. It prints the night's state and why, how many plans were woken and
 // for what, how many were not and why, the earnings read, what this night changed, and what to look at.
 //
@@ -14,7 +14,7 @@
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { latestNightOf, nightRefusalOf } from '../api/_utils/planWakes/model.js';
+import { latestNightOf, nightRefusalOf, LAST_RUN_UTC } from '../api/_utils/planWakes/model.js';
 import { readNight } from '../api/_utils/planWakes/store.js';
 
 export const EXIT = Object.freeze({ OK: 0, FAILED: 1, BAD_ARGS: 2, NO_NIGHT: 3, NO_DB: 4 });
@@ -38,12 +38,14 @@ export function linesOf(doc) {
   const e = doc.earnings ?? {};
   const c = doc.changes ?? {};
   const look = [
-    ...(doc.state === 'complete' ? [] : [`the night is not finished (${(doc.partialWhy ?? []).join(', ')}): a later run the same morning finishes it`]),
+    ...(doc.state === 'complete' ? [] : [`the night is not finished (${(doc.partialWhy ?? []).join(', ')}): ${String(doc.updatedAt ?? '').slice(11, 16) < LAST_RUN_UTC ? 'the morning\'s second run finishes it' : 'no run is left for it; the next night reads the last five sessions again and catches up'}`]),
     ...(e.state === 'complete' ? [] : [`the earnings read is ${e.state}: a report was not guessed; check dates were still woken`]),
     ...(sum(doc.notApplied) > 0 ? [`plans whose wakes were not written: ${parts(doc.notApplied)}`] : []),
     ...(sum(doc.wakesUnreadable) > 0 ? [`stored wakes that cannot be used: ${parts(doc.wakesUnreadable)} (their ids are in the job's log)`] : []),
     ...(sum(p.notJudged) > 0 ? [`plans that cannot be judged: ${parts(p.notJudged)}`] : []),
     ...(p.unreadable > 0 ? [`plans that cannot be read: ${n(p.unreadable)}`] : []),
+    ...(p.wakesOfPlansNotRead > 0 ? [`plans with a wake whose own document is gone: ${n(p.wakesOfPlansNotRead)}`] : []),
+    ...(sum(doc.requestsUnused) > 0 ? [`open requests with no plan of that player's: ${parts(doc.requestsUnused)}`] : []),
     ...(doc.requestsUnreadable > 0 ? [`requests that cannot be read: ${n(doc.requestsUnreadable)}`] : []),
     ...(doc.missed?.count > 0 ? [`nights no run decided before this one: ${n(doc.missed.count)} (${doc.missed.nights.join(', ')})`] : []),
   ];

@@ -129,8 +129,8 @@ describe('applyPlanWrites: one plan\'s writes, all of them or none, only over wh
 
 describe('recordNight: a past night is never rewritten (R-5)', () => {
   const summary = { night: NIGHT, ruleVersion: 'plan-wake/1', plans: { woken: 1 }, wokenBy: { check_date: 1 }, changes: { writes: 99 }, window: { from: 'x' } };
-  const run = (patch = {}) => ({ night: NIGHT, nowIso: NOW, summary, changes: { created: { open: 1 }, writes: 1 }, vendorRequests: 2, notApplied: {}, wakesUnreadable: {}, partialWhy: [], pending: null, ...patch });
-  const pending = { symbolsHash: 'h', answers: '[null]' };
+  const run = (patch = {}) => ({ night: NIGHT, nowIso: NOW, summary, changes: { created: { open: 1 }, writes: 1 }, vendorRequests: 2, notApplied: {}, wakesUnreadable: {}, requestsUnused: {}, partialWhy: [], pending: null, ...patch });
+  const pending = { answers: '{}' };
 
   it('the first run writes the night whole: the summary, this run\'s own changes, its close, and that no night was missed before the first', async () => {
     const db = makeWakeDb();
@@ -139,7 +139,7 @@ describe('recordNight: a past night is never rewritten (R-5)', () => {
     expect(db.peek(`ideaWakeNights/${NIGHT}`)).toEqual(record);
     expect(record).toEqual({
       schema: 'fantasytrades.planWakeNight/1', night: NIGHT, nightCloseIso: '2026-12-15T21:00:00.000Z', state: 'complete', partialWhy: [], ruleVersion: 'plan-wake/1',
-      plans: { woken: 1 }, wokenBy: { check_date: 1 }, window: { from: 'x' }, notApplied: {}, wakesUnreadable: {},
+      plans: { woken: 1 }, wokenBy: { check_date: 1 }, window: { from: 'x' }, notApplied: {}, wakesUnreadable: {}, requestsUnused: {},
       changes: { created: { open: 1 }, writes: 1 }, vendorRequests: 2, missed: { count: 0, nights: [] }, pending: null, runs: 1, createdAt: NOW, updatedAt: NOW,
     });
     expect(db.log.commits[0][0].op).toBe('create');

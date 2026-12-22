@@ -4,7 +4,8 @@
 // read contract at the top of rules.js). Server-only: firestore.rules denies the three collections to every client.
 //
 //   ideaWakes/{wakeId}          one document per reason key, its id derived (model.js wakeIdOf)
-//   ideaWakeNights/{night}      one document a night: COUNTS ONLY, no player, plan, wake or symbol named
+//   ideaWakeNights/{night}      one document a night: COUNTS ONLY, no player, plan or wake named; for the hour between a
+//                               morning's two runs, also the earnings answers the first one read (run.js, `pending`)
 //   ideaCheckRequests/{planId}  one per plan (requestStore.js writes a new request; the job closes one here)
 //
 // THE WRITES, and who calls them:
@@ -20,7 +21,8 @@
 //
 // THE READS are the read contract's, each on one field (or an equality), so the automatic single-field indexes answer
 // them and no composite index is deployed. `readUnknownStates` finds every stored wake in a state the rules do not know
-// (review N-3): no other read by state would ever return one.
+// (review N-3): no other read by state would ever return one. It cannot see a wake with no state at all, or a null one:
+// the database answers `not-in` only for documents that have the field. Nothing here writes such a wake.
 
 import {
   IDEA_WAKES_COLLECTION, IDEA_WAKE_NIGHTS_COLLECTION, IDEA_CHECK_REQUESTS_COLLECTION, WAKE_STATES,
@@ -107,14 +109,15 @@ export async function readWakeHistory(db, night) {
   return [...wakesOf(opened), ...wakesOf(withdrawn)];
 }
 
-/** Every stored wake whose state is none of the rules' five (review N-3). */
+/** Every stored wake with a state that is none of the rules' five (review N-3); one with no state is not found (above). */
 export async function readUnknownStates(db) {
   return wakesOf(await db.collection(IDEA_WAKES_COLLECTION).where('state', 'not-in', [...WAKE_STATES]).select(...WAKE_FIELDS_READ).get());
 }
 
 /**
  * Every request record with an open request, whole (the rules write the record back). By the open request's session: a
- * range on one text field reads every record that has one. checkRequestOf never writes an open request without it.
+ * range on one text field reads every record that has one. checkRequestOf never writes an open request without it; one
+ * written some other way would not be found here.
  */
 export async function readOpenRequests(db) {
   const snap = await db.collection(IDEA_CHECK_REQUESTS_COLLECTION).where('open.session', '>', '').get();
@@ -186,7 +189,7 @@ export function missedNightsOf(newest, night) {
  * decided and adds its own changes and vendor requests.
  * Resolves `{ written: true, record }`, or `{ written: false, why: 'already_complete' | 'past_night' }`.
  */
-export async function recordNight(db, { night, nowIso, summary, changes, vendorRequests, notApplied, wakesUnreadable, partialWhy, pending }) {
+export async function recordNight(db, { night, nowIso, summary, changes, vendorRequests, notApplied, wakesUnreadable, requestsUnused, partialWhy, pending }) {
   if (nightRefusalOf(night) !== null) throw new TypeError(`recordNight: ${night} is not a session`);
   const { night: _night, ruleVersion, changes: _decided, ...decided } = summary;
   const state = partialWhy.length === 0 ? 'complete' : 'partial';
@@ -199,7 +202,7 @@ export async function recordNight(db, { night, nowIso, summary, changes, vendorR
     if (newest !== null && newest > night) return { written: false, why: 'past_night' };
     const record = {
       schema: WAKE_NIGHT_SCHEMA_ID, night, nightCloseIso: nightCloseIsoOf(night), state, partialWhy, ruleVersion,
-      ...decided, notApplied, wakesUnreadable,
+      ...decided, notApplied, wakesUnreadable, requestsUnused,
       changes: before ? addCounts(before.changes, changes) : changes,
       vendorRequests: (before?.vendorRequests ?? 0) + vendorRequests,
       missed: before ? before.missed : missedNightsOf(newest, night),

@@ -12,7 +12,7 @@ import { IDEA_WAKES_COLLECTION, nightCloseIsoOf, nightRefusalOf } from './model.
 import { wakeProblemOf, wakeNightRefOf, wakeRefOf } from './store.js';
 
 /** What a woken plan's row is read from. */
-const FIELDS = ['wakeId', 'planId', 'planRev', 'userId', 'reason', 'key', 'state', 'opened.night', 'opened.late', 'opened.nightCloseIso'];
+const FIELDS = ['wakeId', 'planId', 'userId', 'reason', 'key', 'state', 'opened.night', 'opened.late', 'opened.nightCloseIso'];
 
 const openWakes = (db) => db.collection(IDEA_WAKES_COLLECTION).where('state', '==', 'open');
 
@@ -47,10 +47,15 @@ async function answerOf(db, night, query) {
  * Tonight's woken plans, every player's: `{ ok: true, night, nightCloseIso, nightState, plans, unreadable }`, or
  * `{ ok: false, code }` for a night that is not a session the calendar holds.
  *   nightCloseIso  this night's close: the time of the check that answers the wakes, whenever each of them opened (R-14)
- *   nightState     'complete'; 'partial' (a symbol was not read, or a plan's writes were not applied: a later run may wake
- *                  more plans); null when the job has not decided this night at all
- *   plans          { planId, userId, wakeIds, reasons, since, late }, in planId order. The caller checks again, before it
- *                  pays, that the owner is still admitted and the plan still followed
+ *   nightState     'complete'; 'partial' (a symbol was not read, or a plan's writes were not applied: the morning's second
+ *                  run may wake more plans, or the same plan again for a reason it had not read; a check run between the
+ *                  two could be paid for twice, so start after the second run); null when the job has not decided this
+ *                  night at all
+ *   plans          { planId, userId, wakeIds, reasons, since, late }, in planId order. A wake stays open until a check
+ *                  closes it, so a plan can be here for an earlier night's reason. The caller reads the plan itself and
+ *                  checks again, before it pays, that the owner is still admitted, and the plan still followed and still
+ *                  one that can be judged; and it makes its own earnings read: a wake's facts are what was read on the
+ *                  run that made it, a failed read included
  *   unreadable     open wakes that cannot be used, by id and why: said, never skipped
  */
 export const readWokenPlans = (db, { night }) => answerOf(db, night, openWakes(db));

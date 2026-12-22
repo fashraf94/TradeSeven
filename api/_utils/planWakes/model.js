@@ -141,6 +141,8 @@ export function nightRefusalOf(night) {
  * close are on the vendor's calendar. The scheduled runs come 14 hours or more after the close.
  */
 export const NIGHT_FINAL_AFTER_MS = 8 * 3_600_000;
+/** When the morning's last scheduled run starts, UTC (vercel.json, `45 11,12 * * 2-6`): a run from then on keeps nothing for a later one. */
+export const LAST_RUN_UTC = '12:45';
 
 /**
  * The night a run at `nowMs` decides: the latest session whose close is at least NIGHT_FINAL_AFTER_MS behind the clock
