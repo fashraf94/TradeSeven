@@ -131,7 +131,7 @@ export function cardCountTable(s) {
 
 export const readingsTable = (s) => table(['Reading', 'Held', 'Withheld', 'why'], Object.entries(s.readings).map(([k, r]) => [`\`${k}\``, n(r.held), n(r.none), listed(r.by, (k) => k)]));
 
-const CAUSE_NAMES = Object.freeze({ D1: 'a bar the rule reads differs between the two files', D2: 'a day one file has and the other lacks', D3: 'the vendor\'s adjusted close stepped with no stored split (a special dividend or a spin-off): only the 228\'s check sees it', D4: 'a split with no ratio, or an unknown answer', D5: 'on purpose: the "not trusted" list, or a stored split in the window', D6: 'the vendor\'s date came after the price step' });
+const CAUSE_NAMES = Object.freeze({ D1: 'a bar the rule reads differs between the two files', D2: 'a day one file has and the other lacks', D3: 'the 228\'s check refused a step in the vendor\'s adjusted close, and this scan did not refuse it as one', D4: 'a split with no ratio, or an unknown answer', D5: 'on purpose: the "not trusted" list, or a stored split in the window', D6: 'the vendor\'s date came after the price step' });
 export function parityTables(p) {
   return [
     table(['The 228\'s records', 'Stock-nights'], [['asked for', n(p.stockNights)], ['no record stored', n(p.recordsMissing)], ['a record without its evidence or entry', n(p.recordsUnreadable)], ['records compared', n(p.recordsHeld)], ['the record\'s own bars judged again today, same answer', n(p.recordsReplayed)], ['the evaluator said the same, to the last number', n(p.parting.same)], ['same verdict and checks, other numbers', n(p.parting.numbers)], ['same verdict, a check differs', n(p.parting.checks)], ['another verdict', n(p.parting.verdict)], ['differs with no cause found', n(p.unexplained.length)]]),

@@ -1,0 +1,262 @@
+{
+ "records": {
+  "bytes": 69840219,
+  "sha256": "cf7112ec7910bbec7d587120956ff38f0f8427a025c3b09731768959f9e4cfa2"
+ },
+ "parity": {
+  "stockNights": 5472,
+  "recordsHeld": 5472,
+  "recordsMissing": 0,
+  "recordsUnreadable": 0,
+  "recordsReplayed": 5472,
+  "parting": {
+   "same": 60,
+   "numbers": 5384,
+   "checks": 26,
+   "verdict": 2
+  },
+  "verdictsApart": {
+   "228: invalid, scan: valid": 1,
+   "228: invalid, scan: invalid": 1
+  },
+  "answerAgainstRecord": {
+   "228: invalid, row: nothing_yet": 4648,
+   "228: valid, row: setup": 801,
+   "228: unknown, row: not_judged (adapter: basis_discontinuity)": 22,
+   "228: invalid, row: setup": 1
+  },
+  "causes": {
+   "D1": {
+    "stockNights": 5413,
+    "verdictApart": 2
+   },
+   "D2": {
+    "stockNights": 0,
+    "verdictApart": 0
+   },
+   "D3": {
+    "stockNights": 0,
+    "verdictApart": 0
+   },
+   "D4": {
+    "stockNights": 0,
+    "verdictApart": 0
+   },
+   "D5": {
+    "stockNights": 0,
+    "verdictApart": 0
+   },
+   "D6": {
+    "stockNights": 0,
+    "verdictApart": 0
+   }
+  },
+  "onPurpose": {},
+  "unexplained": [],
+  "bars": {
+   "shared": 299750,
+   "differ": 19353,
+   "byField": {
+    "open": 2237,
+    "volume": 19287,
+    "high": 4296,
+    "low": 4317,
+    "close": 104
+   }
+  },
+  "byNight": {
+   "2026-11-16": {
+    "held": 228,
+    "same": 19,
+    "numbers": 209,
+    "checks": 0,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-17": {
+    "held": 228,
+    "same": 1,
+    "numbers": 225,
+    "checks": 2,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-18": {
+    "held": 228,
+    "same": 1,
+    "numbers": 225,
+    "checks": 2,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-19": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-20": {
+    "held": 228,
+    "same": 1,
+    "numbers": 224,
+    "checks": 3,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-23": {
+    "held": 228,
+    "same": 1,
+    "numbers": 227,
+    "checks": 0,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-24": {
+    "held": 228,
+    "same": 1,
+    "numbers": 227,
+    "checks": 0,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-25": {
+    "held": 228,
+    "same": 1,
+    "numbers": 225,
+    "checks": 2,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-27": {
+    "held": 228,
+    "same": 18,
+    "numbers": 210,
+    "checks": 0,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-11-30": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-01": {
+    "held": 228,
+    "same": 2,
+    "numbers": 224,
+    "checks": 2,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-02": {
+    "held": 228,
+    "same": 1,
+    "numbers": 227,
+    "checks": 0,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-03": {
+    "held": 228,
+    "same": 2,
+    "numbers": 224,
+    "checks": 1,
+    "verdict": 1,
+    "D5": 0
+   },
+   "2026-12-04": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-07": {
+    "held": 228,
+    "same": 1,
+    "numbers": 227,
+    "checks": 0,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-08": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-09": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 0,
+    "verdict": 1,
+    "D5": 0
+   },
+   "2026-12-10": {
+    "held": 228,
+    "same": 1,
+    "numbers": 227,
+    "checks": 0,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-11": {
+    "held": 228,
+    "same": 1,
+    "numbers": 225,
+    "checks": 2,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-14": {
+    "held": 228,
+    "same": 1,
+    "numbers": 223,
+    "checks": 4,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-15": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-16": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-17": {
+    "held": 228,
+    "same": 0,
+    "numbers": 227,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   },
+   "2026-12-18": {
+    "held": 228,
+    "same": 1,
+    "numbers": 226,
+    "checks": 1,
+    "verdict": 0,
+    "D5": 0
+   }
+  }
+ }
+}

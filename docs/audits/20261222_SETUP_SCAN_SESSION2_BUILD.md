@@ -9,7 +9,7 @@ measurement's own report comes after the read, in a file of its own.
 | Check | Result |
 |---|---|
 | Built as the go lists it | Yes: the snapshot, both stages from the local file, parallel runs, the parity count, the files. What was chosen where the go leaves room is in §4 |
-| Live read | The founder typed "go" on 22 Dec 2026, about 2:35 PM Central, and runs the command in person. When this line was written no output had come back. §9 is how to go on from here |
+| Live read | The founder typed "go" on 22 Dec 2026, about 2:35 PM Central, and runs the command in person. **Done the same day:** snapshot 2,971 documents (2,728 held, 243 absent, all `dailySplitFiles` and all expected), parity 5,472 (all held). The results are in `20261222_SETUP_SCAN_SESSION2_REPORT.md` |
 | Tests of the measurement | 95 rows, all passing, on Windows and on Linux. With the 40 test files that guard the repository's imports and lists, on Linux: 2,451 passed, 2 skipped. **The full suite has not run yet**: the go asks for it once, before the pull request |
 | Planted bugs | 181 planted on the final code (`cf0a7d8d7`), 181 caught, none crashed or timed out. Four of them never reached a test row: the run itself refused to go on |
 | Review | Six fresh sessions on another model, two of them a second pass on the first four, and a short third look: 50 separate findings, 1 serious, none of which would have made the live read fail. 47 fixed, one in part, two kept with a reason |
@@ -113,7 +113,9 @@ never stored, and a stock whose sector changes while its case is open.
 
 ## 7. For the founder, at the run stop
 
-1. **CTVA's spin-off.** CTVA (Corteva) spun off a company on 1 Oct 2026. The 228's check refuses it for that reason. The vendor states no
+1. **CTVA's spin-off.** **Corrected after the read: this item was wrong.** The vendor does state a split for 1 Oct (1333 for 200). It is
+   stored, and the scan refuses CTVA on all 54 nights whose window holds that day. The rest of this item is left as it was written
+   before the read. CTVA (Corteva) spun off a company on 1 Oct 2026. The 228's check refuses it for that reason. The vendor states no
    split, so the scan does not see it, and it is not on the "not trusted" list. That list changes only by the founder's ruling. The
    measurement will print every such step in the list and how many rows, setups and outcomes hold one, so the ruling can be made on a
    count. **The founder rules on it after the report**, not before.
