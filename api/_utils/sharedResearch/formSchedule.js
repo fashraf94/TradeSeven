@@ -41,6 +41,29 @@ export function sessionAfter(etDate, n) {
 }
 
 /**
+ * Every report date of `symbols` after `todayEt` and on or before `lookahead` (YYYY-MM-DD), once per symbol and date,
+ * by date and then symbol. `earnings`: readEarningsDates's answer; a read that failed gives none. The form's own loop
+ * (nextCheckOf), shared with the plan wakes' next check after a check (beta task 3.1, the founder's ruling R-8 under R-4's
+ * first condition: the form's answers stay the same). No clock, no network, no store.
+ * @returns {{ symbol: string, date: string }[]}
+ */
+export function earningsWithinOf({ todayEt, lookahead, symbols, earnings }) {
+  const within = [];
+  if (earnings?.ok !== true) return within;
+  const seen = new Set();
+  for (const symbol of [...new Set((Array.isArray(symbols) ? symbols : []).filter((s) => typeof s === 'string'))]) {
+    const dates = Array.isArray(earnings.dates?.[symbol]) ? earnings.dates[symbol] : [];
+    for (const date of dates) {
+      if (typeof date !== 'string' || !ISO_DAY.test(date) || date <= todayEt || date > lookahead || seen.has(`${symbol}|${date}`)) continue;
+      seen.add(`${symbol}|${date}`);
+      within.push({ symbol, date });
+    }
+  }
+  within.sort((a, b) => a.date.localeCompare(b.date) || a.symbol.localeCompare(b.symbol));
+  return within;
+}
+
+/**
  * The next check (prompt §2.1). `symbols`: the chosen stock first, then the peers kept. `earnings`: the reader's answer,
  * `{ ok: true, dates: { [symbol]: ['YYYY-MM-DD', …] } }`, or anything else for a read that failed.
  * @returns {{ date: string|null, rule: 'earnings'|'first_check'|null, earningsSymbol: string|null,
@@ -56,19 +79,7 @@ export function nextCheckOf({ todayEt, symbols, earnings }) {
     return { ...base, date: null, rule: null, earningsSymbol: null, earningsWithin15: [], reason: 'The market calendar does not cover the next sessions, so no check date could be set.' };
   }
   const lookahead = sessionAfter(todayEt, FORM_EARNINGS_LOOKAHEAD_SESSIONS) ?? firstCheck;
-  const within = [];
-  const seen = new Set();
-  if (base.earningsRead === 'ok') {
-    for (const symbol of [...new Set((Array.isArray(symbols) ? symbols : []).filter((s) => typeof s === 'string'))]) {
-      const dates = Array.isArray(earnings.dates?.[symbol]) ? earnings.dates[symbol] : [];
-      for (const date of dates) {
-        if (typeof date !== 'string' || !ISO_DAY.test(date) || date <= todayEt || date > lookahead || seen.has(`${symbol}|${date}`)) continue;
-        seen.add(`${symbol}|${date}`);
-        within.push({ symbol, date });
-      }
-    }
-  }
-  within.sort((a, b) => a.date.localeCompare(b.date) || a.symbol.localeCompare(b.symbol));
+  const within = earningsWithinOf({ todayEt, lookahead, symbols, earnings });
   const next = within[0] ?? null;
   if (next && next.date <= firstCheck) return { ...base, date: next.date, rule: 'earnings', earningsSymbol: next.symbol, earningsWithin15: within, reason: null };
   return { ...base, date: firstCheck, rule: 'first_check', earningsSymbol: null, earningsWithin15: within, reason: null };

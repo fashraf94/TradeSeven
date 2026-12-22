@@ -44,6 +44,7 @@ const ALLOWED_OUTSIDE = new Set([
   'scripts/daily-bars-backfill.test.js',
   'scripts/daily-bars-count.mjs',
   'scripts/daily-bars-count.test.js',
+  'scripts/experiments/card-coverage-count/source.mjs',
   'test/rules/dailyBarsStore.rules.mjs',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
@@ -96,6 +97,7 @@ describe('the boundary: only this task\'s files import the library or its cron',
       `${LIB}__fixtures__/bulkFile.js`, `${LIB}facts.js`, `${LIB}factsReader.js`, `${LIB}factsRun.js`, `${LIB}file.js`, `${LIB}file.test.js`,
       `${LIB}list.test.js`, `${LIB}reader.js`, `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`,
       'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',
+      'scripts/experiments/card-coverage-count/source.mjs',
     ]);
     // planted: a new library file importing its sibling by a bare path, with no "dailyBars" anywhere in its text
     const planted = { path: `${LIB}zzFeed.js`, text: "import { LIST_STOCKS } from './list.js';\nexport const n = LIST_STOCKS.length;\n" };
