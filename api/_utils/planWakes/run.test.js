@@ -442,6 +442,19 @@ describe('the writes are applied only to the plan that was decided on', () => {
     expect(out.changes.writes).toBe(1);
     expect(await runOn(db, NIGHT, { at: SECOND(NIGHT) })).toMatchObject({ state: 'complete', notApplied: {}, plans: { woken: 2 }, changes: { writes: 0 } });
   });
+  it('a transaction that fails after the time is up: the night\'s counts stand as written, and the failure is only logged', async () => {
+    const db = makeWakeDb(seedOf(plan()));
+    let fail;
+    const slow = { ...db, runTransaction: (fn) => (Object.keys(db.all('ideaWakeNights')).length > 0 || fail ? db.runTransaction(fn) : new Promise((_, reject) => { fail = () => reject(Object.assign(new Error('late'), { code: 4 })); })) };
+    const log = quiet();
+    const out = await runOn(slow, NIGHT, { deps: { log, handlerStartMs: FIRST(NIGHT) - APPLY_BUDGET_MS + 80 } });
+    expect(out).toMatchObject({ state: 'partial', notApplied: { not_reached: 1 }, changes: { writes: 0 } });
+    fail();
+    await vi.waitFor(() => expect(log.error).toHaveBeenCalledTimes(1));
+    await new Promise((done) => { setTimeout(done, 0); });
+    expect(out.notApplied).toEqual({ not_reached: 1 });
+    expect(db.all('ideaWakeNights')[NIGHT].notApplied).toEqual({ not_reached: 1 });
+  });
   it('the run\'s time budget: a plan not reached is counted, and the night is still recorded', async () => {
     const db = makeWakeDb(seedOf(plan()));
     const out = await runOn(db, NIGHT, { deps: { handlerStartMs: FIRST(NIGHT) - APPLY_BUDGET_MS } });
@@ -552,6 +565,11 @@ describe('the right players only, and what is said rather than skipped', () => {
     const id = 'a'.repeat(64);
     const db = makeWakeDb({ ...seedOf(plan()), [`ideaWakes/${id}`]: { wakeId: id, planId: 'plan-gone', state: 'paused', opened: { night: '2025-01-02' } } });
     expect((await runOn(db, NIGHT)).wakesUnreadable).toEqual({ state_unknown: 1 });
+  });
+  it('an open request with no id whose plan is gone is counted once, as unreadable (the refuter, V-5)', async () => {
+    const db = makeWakeDb({ ...seedOf(plan()), 'ideaCheckRequests/plan-gone': { planId: 'plan-gone', userId: 'u-1', open: { at: 'x', session: NIGHT }, recent: [] } });
+    expect((await runOn(db, NIGHT)).requestsUnused).toEqual({});
+    expect(db.all('ideaWakeNights')[NIGHT].requestsUnreadable).toBe(1);
   });
   it('an open request whose plan is gone, or is another player\'s, is counted and said (review A-8)', async () => {
     const open = { requestId: 'r', at: 'x', session: NIGHT };
