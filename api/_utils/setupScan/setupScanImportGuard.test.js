@@ -60,8 +60,8 @@ describe('the setup scan\'s boundary', () => {
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it in this session, however the path is written', () => {
-    expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path)).toEqual([]);
+  it('nothing outside the folder uses it but the 2026 measurement\'s one door (session 2), however the path is written', () => {
+    expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path)).toEqual(['scripts/experiments/setup-scan-2026/source.mjs']);
   });
   it('the "not trusted" list imports nothing and only the scan reads it', () => {
     expect(importsOf(FILES.find((f) => f.path === LIST))).toEqual([]);
