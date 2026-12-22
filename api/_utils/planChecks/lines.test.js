@@ -5,7 +5,7 @@
 // blanks filled in by hand. A changed word here is a changed approved line: it needs the founder's yes.
 
 import { describe, it, expect } from 'vitest';
-import { LINES, LINE_CODES, CHECK_RAN_LINE, KNOWN_ENTRY_ADDED_LINE, PLAN_CHECK_WORDS_VERSION, codeLineOf, storyEndedLineOf, percentWordsOf, dollarsOf, dayWordsOf, periodWordsOf } from './lines.js';
+import { LINES, LINE_CODES, LINES_PROMISING_NEXT_DAY, CHECK_RAN_LINE, KNOWN_ENTRY_ADDED_LINE, PLAN_CHECK_WORDS_VERSION, codeLineOf, storyEndedLineOf, percentWordsOf, dollarsOf, dayWordsOf, periodWordsOf } from './lines.js';
 
 const night = '2027-02-12';
 const item = { title: 'Deere dealers report cancelled spring orders', source: 'finance.example.com', publishedDate: '2027-02-11' };
@@ -56,6 +56,13 @@ describe('the approved lines, word for word', () => {
     const facts = { symbol: 'DE', lastCheckDay: '2027-02-05', night, item, day: '2027-02-11', period: '2027-01-31', move: 0.01, fundMove: 0.01, marketMove: 0.01, close: 1, level: 1, side: 'at' };
     for (const code of LINE_CODES) expect(LINES[code](facts), code).not.toMatch(/\bsessions?\b|\btonight\b/i);
     expect(storyEndedLineOf({ day: '2027-02-11', night })).not.toMatch(/\bsessions?\b|\btonight\b/i);
+  });
+
+  it('the lines that promise a check on the next market day are named, each and no other', () => {
+    const facts = { symbol: 'DE', lastCheckDay: '2027-02-05', night, item, day: '2027-02-11', period: '2027-01-31', move: 0.01, fundMove: 0.01, marketMove: 0.01, close: 1, level: 1, side: 'at' };
+    const promising = LINE_CODES.filter((code) => /next market day/.test(LINES[code](facts)));
+    expect(promising.sort()).toEqual(['gap_figures', 'gap_news', 'gap_prices', 'gap_reading']);
+    expect([...LINES_PROMISING_NEXT_DAY].sort()).toEqual(promising);
   });
 });
 

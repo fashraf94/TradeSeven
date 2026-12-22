@@ -47,9 +47,9 @@
 import { nextCheckAfterCheck } from '../planWakes/intervals.js';
 import { etDateOf } from '../sharedResearch/session.js';
 import { publicationNameOf } from '../evidence/publicationNames.js';
-import { PLAN_CHECK_WORDS_VERSION, codeLineOf, storyEndedLineOf } from './lines.js';
+import { LINES_PROMISING_NEXT_DAY, PLAN_CHECK_WORDS_VERSION, codeLineOf, storyEndedLineOf } from './lines.js';
 import {
-  GAPS, closesOf, dateTestOf, gapsRuledOf, movesOf, newsOf, nightMoveOf, paidTurnOf, priceTestOf, reportsOf, threeMovesOf,
+  GAPS, closesOf, dateTestOf, gapsRuledOf, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf, priceTestOf, reportsOf, threeMovesOf,
 } from './free.js';
 import { PROMPT_VERSIONS, checkStepOne, checkStepTwo, planBlockOf, stepOneRequestOf, stepTwoRequestOf } from './paid.js';
 import {
@@ -372,6 +372,14 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
       : { ok: false, code: answer.code, ruleVersion: answer.ruleVersion };
     decide('next_check', answer.ok ? (answer.rule ?? 'no_date') : answer.code, { date: answer.ok ? answer.date : null, broughtForward: ruled.forward, gapRun: ruled.gapRun });
   } else decide('next_check', 'plan_ended', {});
+
+  // A line that ends "We will check again on the next market day." is said only when the next check IS on that day.
+  // A gap past its three checks is no longer brought forward (ruling 8), and no approved line fits that check: it has
+  // no line, so the player gets no update, and the record says why.
+  if (line !== null && LINES_PROMISING_NEXT_DAY.includes(line.code) && !(nextCheck?.ok === true && nextCheck.date !== null && nextCheck.date === nextMarketDayOf(night))) {
+    decide('line', 'not_said_next_check_is_later', { code: line.code, nextCheckDate: nextCheck?.ok === true ? nextCheck.date : null });
+    line = null;
+  }
 
   // ── what the next check reads ──────────────────────────────────────────────
   const priorNews = first ? [] : last.seen?.news ?? [];

@@ -52,6 +52,9 @@ export function marketDaysAfter(from, to) {
   return null;
 }
 
+/** The market day after `night`, on the calendar of record; null off it. */
+export const nextMarketDayOf = (night) => (isIsoDay(night) ? sessionAfter(night, 1) : null);
+
 /**
  * The gaps a check can meet. `result`: it makes the result `data_gap` when nothing stronger was found. `forward`: it
  * can heal by the next market day, so it brings the next check there. `line`: code's line for it (lines.js). A gap

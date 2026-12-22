@@ -453,6 +453,17 @@ describe('the next check: always moved, through the wake job\'s own function (ru
     expect((await failing(2)).nextCheck).toMatchObject({ date: '2027-02-12', broughtForward: true });
     const fourth = await failing(3);
     expect([fourth.result, fourth.nextCheck.date, fourth.nextCheck.broughtForward, fourth.carry.gapRun]).toEqual(['data_gap', '2027-02-19', false, 3]);
+    // the gap's approved line ends "We will check again on the next market day." That is no longer true, and no other
+    // line is approved for it: the check has no line and sends no update; the record keeps the gap and says why
+    expect([fourth.line, fourth.update, fourth.reason]).toEqual([null, null, 'news_not_read']);
+    expect(fourth.record.decisions.find((d) => d.step === 'line')).toMatchObject({ code: 'not_said_next_check_is_later', facts: { code: 'gap_news', nextCheckDate: '2027-02-19' } });
+    // the third still says it, and it is true: the next check is the next market day
+    const third = await failing(2);
+    expect([third.line.text, third.nextCheck.date]).toEqual(['We could not read the news on DE for this check. We will check again on the next market day.', '2027-02-12']);
+    expect(third.record.decisions.some((d) => d.step === 'line')).toBe(false);
+    // a strained plan is checked the next market day whatever the gap count: the line is true and is said
+    const strained = await runCheck({ ...inputs({ last: { ...LAST, gapRun: 3 }, plan: planOf({ health: { state: 'strained', strainedChecks: 1, calmChecks: 0 } }) }), readings: { ...inputs().readings, news: { state: 'failed' } } });
+    expect([strained.nextCheck.date, strained.nextCheck.broughtForward, strained.line.code]).toEqual(['2027-02-12', false, 'gap_news']);
     // and a check with no gap starts the count again
     expect((await runCheck(inputs({ last: { ...LAST, gapRun: 3 } }))).carry.gapRun).toBe(0);
   });
@@ -470,6 +481,9 @@ describe('the next check: always moved, through the wake job\'s own function (ru
   it('an option the wakes\' table does not hold: the date is refused by name, and the check\'s result still stands', async () => {
     const out = await runCheck(inputs({ plan: planOf({ choice: { symbol: 'DE', name: 'Deere & Company', option: 'sell' } }) }));
     expect([out.result, out.nextCheck.ok, out.nextCheck.code, out.update.nextCheckDate]).toEqual(['quiet', false, 'option_unknown', null]);
+    // with no date to promise, a gap's "next market day" line is not said
+    const gap = await runCheck({ ...inputs({ plan: planOf({ choice: { symbol: 'DE', name: 'Deere & Company', option: 'sell' } }) }), readings: { ...inputs().readings, news: { state: 'failed' } } });
+    expect([gap.result, gap.line, gap.update]).toEqual(['data_gap', null, null]);
   });
 });
 

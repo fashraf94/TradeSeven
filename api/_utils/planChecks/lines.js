@@ -56,6 +56,12 @@ export const LINES = Object.freeze({
   gap_reading: () => 'This check could not finish its reading. We will check again on the next market day.',
 });
 
+/**
+ * The lines that end "We will check again on the next market day." Each is said only by a check whose next check IS
+ * on the next market day; a check that cannot keep that promise has no approved line (check.js).
+ */
+export const LINES_PROMISING_NEXT_DAY = Object.freeze(['gap_news', 'gap_figures', 'gap_prices', 'gap_reading']);
+
 /** The story line of a plan code ended, on the day of the close that met its wrong-if. */
 export const storyEndedLineOf = ({ day, night }) => `Ended by its wrong-if on ${dayWordsOf(day, night)}.`;
 /** The event record's fixed lines for the two kinds session 2 opens (ruling 17). */
