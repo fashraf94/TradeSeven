@@ -163,6 +163,21 @@ describe('a whole night on the real SDK', () => {
     expect((await readWokenPlans(db, { night: NIGHT })).plans.map((x) => x.planId)).toEqual(['p-report']);
     expect(await all('ideaPlans')).toEqual(plansBefore);
   });
+  it('every date a heads-up read stays on it with its night, through a withdrawal and a return; two runs at once add a night once (the founder\'s answer of 22 Dec 2026)', { timeout: 60_000 }, async () => {
+    await put(plans(plan('p-soon', { choice: { symbol: 'CCC', option: 'follow' } })));
+    const wakeId = wakeIdOf({ planId: 'p-soon', reason: 'earnings_own', key: { symbol: 'CCC', date: '2026-12-17' } });
+    const morning = (day) => Date.parse(`${day}T11:45:00.000Z`);
+    expect(await run(morning('2026-12-15'), vendorOf({ CCC: ['2026-12-17'] }))).toMatchObject({ night: '2026-12-14', state: 'complete', changes: { created: { scheduled: 1 } } });
+    expect(await run(morning('2026-12-16'), vendorOf({ CCC: ['2026-12-29'] }))).toMatchObject({ night: NIGHT, state: 'complete', changes: { withdrawn: { date_moved: 1 } } });
+    const both = await Promise.all([0, 7].map((ms) => run(morning('2026-12-17') + ms, vendorOf({ CCC: ['2026-12-28'] }))));
+    expect(both.map((o) => o.ok)).toEqual([true, true]);
+    expect((await all('ideaWakeNights'))['2026-12-16']).toMatchObject({ state: 'complete', notApplied: {} });
+    expect(await run(morning('2026-12-18'), vendorOf({ CCC: ['2026-12-17'] }))).toMatchObject({ night: '2026-12-17', state: 'complete', changes: { reinstated: 1, noted: 0 } });
+    expect((await readWake(db, wakeId)).wake).toMatchObject({
+      state: 'open', withdrawn: null, reinstated: { after: { night: NIGHT, why: 'date_moved' } }, rewakeOf: null, rewakeOfNight: null,
+      datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: NIGHT, dates: ['2026-12-29'] }, { night: '2026-12-16', dates: ['2026-12-28'] }, { night: '2026-12-17', dates: ['2026-12-17'] }],
+    });
+  });
   it('a failed batch: the night is partial, the second run reads only what is left, and it completes', { timeout: 60_000 }, async () => {
     await put(plans(...Array.from({ length: 35 }, (_, k) => plan(`p-${String(k).padStart(2, '0')}`, { choice: { symbol: `S${String(k).padStart(2, '0')}`, option: 'follow' } }))));
     expect(await run(FIRST, vendorOf({ S31: [NIGHT] }, (s) => s.includes('S31')))).toMatchObject({ state: 'partial', earnings: { state: 'partial', counts: { read: 30, failed: 5 } } });

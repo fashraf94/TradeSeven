@@ -7,7 +7,7 @@
 // a plan. Every expected value is written by hand.
 
 import { describe, it, expect } from 'vitest';
-import { decideNight, wakeIdsToReadOf, changesOf, planMadeSessionOf, WAKE_HISTORY_SESSIONS, REWAKE_NO_PERIOD_SESSIONS, PLAN_FIELDS_READ, WAKE_FIELDS_READ, SUPPRESSED_CODES, LATE_REFUSED_CODES } from './rules.js';
+import { decideNight, wakeIdsToReadOf, changesOf, planMadeSessionOf, WAKE_HISTORY_SESSIONS, REWAKE_NO_PERIOD_SESSIONS, PLAN_FIELDS_READ, WAKE_FIELDS_READ, SUPPRESSED_CODES, BEFORE_PLAN_CODES } from './rules.js';
 import { wakeIdOf, WAKE_REASONS, RESERVED_WAKE_REASONS, WITHDRAWN_CODES } from './model.js';
 
 const PLAN = Object.freeze({
@@ -99,7 +99,7 @@ describe('the check date', () => {
   });
 });
 
-describe('D-10: a late wake needs the report\'s session to be on or after the session the plan was made', () => {
+describe('D-10: an earnings wake, late or on time, needs the report\'s session to be on or after the session the plan was made', () => {
   // the plan's next check is far off, so only the report could wake it; the night is Tue 15 Dec 2026
   const madeAt = (createdAt, over = {}) => [{ ...PLAN, createdAt, nextCheck: { date: '2026-12-31', rule: 'interval' }, ...over }];
   const peer = (...reports) => ({ state: 'complete', bySymbol: { AAA: read(), BBB: read(...reports) } });
@@ -138,10 +138,35 @@ describe('D-10: a late wake needs the report\'s session to be on or after the se
     expect(r.summary.earnings.suppressed).toEqual({ plan_made_unreadable: 1 });
     expect(planMadeSessionOf({ createdAt })).toBe(null);
   });
-  it('the letter: only a LATE wake asks it. A report of tonight wakes a plan made after the session, on its first night', () => {
+  it('on the report\'s own night too (the founder\'s answer of 22 Dec 2026): a plan made after midnight Eastern, before that morning\'s run, gets no check for the session before', () => {
     // made at 4 AM Central on Wed 16 Dec, before that morning's run for Tue 15 Dec's night
     const r = lateOf('2026-12-16T10:00:00.000Z', '2026-12-15');
+    expect(r.plans[0]).toMatchObject({ outcome: 'not_woken', code: 'not_due', suppressed: [{ symbol: 'BBB', date: '2026-12-15', code: 'earnings_before_plan' }] });
+    expect(r.writes).toEqual([]);
+    expect(r.summary.earnings.suppressed).toEqual({ earnings_before_plan: 1 });
+  });
+  it('on its own night, when the plan was made cannot be read: not woken, under its own code', () => {
+    const r = lateOf('last week', '2026-12-15');
+    expect(r.plans[0]).toMatchObject({ outcome: 'not_woken', suppressed: [{ symbol: 'BBB', date: '2026-12-15', code: 'plan_made_unreadable' }] });
+    expect(r.writes).toEqual([]);
+  });
+  it('a report on the session the plan was made still pays on its own night: made that day, or in the small hours before it', () => {
+    expect(lateOf('2026-12-15T15:00:00.000Z', '2026-12-15').plans[0]).toMatchObject({ outcome: 'woken', reasons: ['earnings_peer'], late: false, suppressed: [] });
+    // made at 4 AM Central on Wed 16 Dec: a free heads-up for that day's report from Tue 15 Dec's night, paid on its own
+    const small = '2026-12-16T10:00:00.000Z';
+    const heads = applied([], lateOf(small, '2026-12-16'));
+    expect(heads.map((w) => [w.key.date, w.state])).toEqual([['2026-12-16', 'scheduled']]);
+    const r = decide({ night: '2026-12-16', plans: madeAt(small), wakes: heads, earnings: peer(rep('2026-12-16')) });
     expect(r.plans[0]).toMatchObject({ outcome: 'woken', reasons: ['earnings_peer'], late: false });
+  });
+  it('a stored wake of the report, made while its session was still ahead, opens on its own night whatever `createdAt` says: still scheduled, or withdrawn and listed again', () => {
+    const heads = applied([], decide({ night: '2026-12-11', plans: madeAt('2026-12-10T15:00:00.000Z'), earnings: peer(rep('2026-12-15')) }));
+    expect(heads.map((w) => w.state)).toEqual(['scheduled']);
+    const gone = applied(heads, decide({ night: '2026-12-14', plans: madeAt('2026-12-10T15:00:00.000Z'), wakes: heads, earnings: peer() }));
+    expect(gone.map((w) => w.state)).toEqual(['withdrawn']);
+    for (const wakes of [heads, gone]) {
+      expect(decide({ plans: madeAt(null), wakes, earnings: peer(rep('2026-12-15')) }).plans[0]).toMatchObject({ outcome: 'woken', reasons: ['earnings_peer'], late: false, suppressed: [] });
+    }
   });
   it('a check date and a request already past are still woken late: the ruling is about reports', () => {
     const r = decide({ plans: madeAt('2026-12-14T15:00:00.000Z', { nextCheck: { date: '2026-12-10', rule: 'interval' } }), requests: [{ planId: 'p1', userId: 'u1', open: { requestId: 'r1', at: 'x', session: '2026-12-11' }, recent: [] }] });
@@ -154,8 +179,8 @@ describe('D-10: a late wake needs the report\'s session to be on or after the se
     expect(r.plans[0]).toMatchObject({ outcome: 'woken', reasons: ['earnings_peer'], late: true });
   });
   it('its codes withdraw nothing: they are not R-4\'s, and no wake is withdrawn with them', () => {
-    expect(LATE_REFUSED_CODES).toEqual(['earnings_before_plan', 'plan_made_unreadable']);
-    for (const code of LATE_REFUSED_CODES) {
+    expect(BEFORE_PLAN_CODES).toEqual(['earnings_before_plan', 'plan_made_unreadable']);
+    for (const code of BEFORE_PLAN_CODES) {
       expect(SUPPRESSED_CODES).not.toContain(code);
       expect(WITHDRAWN_CODES).not.toContain(code);
     }
@@ -171,8 +196,9 @@ describe('changesOf: what a list of writes changes, by kind (the summary\'s `cha
       update({ state: 'open', opened: {} }), update({ state: 'open', withdrawn: null, reinstated: { night: 'n' } }), update({ state: 'scheduled', withdrawn: null, reinstated: { night: 'n' } }),
       update({ state: 'withdrawn', withdrawn: { why: 'date_moved' } }), update({ state: 'withdrawn', withdrawn: { why: 'date_moved' } }), update({ state: 'withdrawn', withdrawn: { why: 'plan_ended' } }),
       { op: 'request', record: { recent: [{ outcome: 'woken' }, { outcome: 'plan_ended' }] } }, { op: 'request', record: { recent: [{ outcome: 'plan_ended' }] } },
-    ])).toEqual({ created: { scheduled: 1, open: 2, not_judged: 1 }, opened: 1, reinstated: 2, withdrawn: { date_moved: 2, plan_ended: 1 }, requests: { woken: 1, closedPlanEnded: 1 }, writes: 12 });
-    expect(changesOf([])).toEqual({ created: { scheduled: 0, open: 0, not_judged: 0 }, opened: 0, reinstated: 0, withdrawn: {}, requests: { woken: 0, closedPlanEnded: 0 }, writes: 0 });
+      update({ datesRead: [] }), update({ datesRead: [] }),
+    ])).toEqual({ created: { scheduled: 1, open: 2, not_judged: 1 }, opened: 1, reinstated: 2, withdrawn: { date_moved: 2, plan_ended: 1 }, noted: 2, requests: { woken: 1, closedPlanEnded: 1 }, writes: 14 });
+    expect(changesOf([])).toEqual({ created: { scheduled: 0, open: 0, not_judged: 0 }, opened: 0, reinstated: 0, withdrawn: {}, noted: 0, requests: { woken: 0, closedPlanEnded: 0 }, writes: 0 });
   });
 });
 
@@ -205,7 +231,7 @@ describe('earnings: the free heads-up, the paid check after the report, and a fa
     const gone = decide({ night: '2026-12-15', wakes: headsUp(), earnings: peerAt() });
     expect(gone.writes.find((w) => w.op === 'update')).toEqual({
       op: 'update', planId: 'p1', planRev: 3, wakeId: ID.bbb17, from: 'scheduled',
-      patch: { state: 'withdrawn', withdrawn: { night: '2026-12-15', why: 'date_gone', replacedBy: null, checkedBy: null, detail: { symbol: 'BBB', answer: { state: 'read', reports: [] }, window: { from: '2026-12-08', to: '2027-01-07' } }, ruleVersion: 'plan-wake/1' } },
+      patch: { state: 'withdrawn', withdrawn: { night: '2026-12-15', why: 'date_gone', replacedBy: null, checkedBy: null, detail: { symbol: 'BBB', answer: { state: 'read', reports: [] }, window: { from: '2026-12-08', to: '2027-01-07' } }, ruleVersion: 'plan-wake/1' }, datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: '2026-12-15', dates: [] }] },
     });
     const movedDate = decide({ night: '2026-12-15', wakes: headsUp(), earnings: peerAt(rep('2026-12-18')) });
     expect(movedDate.writes.find((w) => w.op === 'update').patch.withdrawn).toMatchObject({ why: 'date_moved', replacedBy: ID.bbb18 });
@@ -224,8 +250,8 @@ describe('earnings: the free heads-up, the paid check after the report, and a fa
     const back = decideNight(input({ night: '2026-12-16', plans: moved, wakes: store, earnings: peerAt(rep('2026-12-17')) }));
     // the withdrawals first (2a), then each listed report (2b): R-4's test runs on the reinstatement too
     expect(back.writes).toEqual([
-      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb18, from: 'scheduled', patch: { state: 'withdrawn', withdrawn: { night: '2026-12-16', why: 'date_moved', replacedBy: ID.bbb17, checkedBy: null, detail: { symbol: 'BBB', answer: read(rep('2026-12-17')), window: { from: '2026-12-09', to: '2027-01-08' } }, ruleVersion: 'plan-wake/1' } } },
-      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb17, from: 'withdrawn', patch: { state: 'scheduled', rewakeOf: null, withdrawn: null, reinstated: { night: '2026-12-16', ruleVersion: 'plan-wake/1', after: { night: '2026-12-15', why: 'date_moved' }, facts: expect.objectContaining({ night: '2026-12-16', plan: expect.objectContaining({ rev: 4 }) }) } } },
+      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb18, from: 'scheduled', patch: { state: 'withdrawn', withdrawn: { night: '2026-12-16', why: 'date_moved', replacedBy: ID.bbb17, checkedBy: null, detail: { symbol: 'BBB', answer: read(rep('2026-12-17')), window: { from: '2026-12-09', to: '2027-01-08' } }, ruleVersion: 'plan-wake/1' }, datesRead: [{ night: '2026-12-15', dates: ['2026-12-18'] }, { night: '2026-12-16', dates: ['2026-12-17'] }] } },
+      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb17, from: 'withdrawn', patch: { state: 'scheduled', rewakeOf: null, rewakeOfNight: null, withdrawn: null, reinstated: { night: '2026-12-16', ruleVersion: 'plan-wake/1', after: { night: '2026-12-15', why: 'date_moved' }, facts: expect.objectContaining({ night: '2026-12-16', plan: expect.objectContaining({ rev: 4 }) }) }, datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: '2026-12-15', dates: ['2026-12-18'] }, { night: '2026-12-16', dates: ['2026-12-17'] }] } },
     ]);
     expect(back.summary.changes.reinstated).toBe(1);
     // the withdrawn wake was never opened and is in no state the contract reads by state: only its id finds it
@@ -234,7 +260,7 @@ describe('earnings: the free heads-up, the paid check after the report, and a fa
   it('a report up to five sessions back with a check since is not woken: its heads-up is withdrawn, `checked_since`', () => {
     const checkedOn18 = [...afterCheck(), { wakeId: 'other', planId: 'p1', reason: 'check_date', key: { date: '2026-12-18' }, state: 'closed', opened: { night: '2026-12-18' }, closed: { night: '2026-12-18' } }];
     const r = decide({ night: '2026-12-21', plans: moved, wakes: checkedOn18, earnings: peerAt(rep('2026-12-17')) });
-    expect(r.writes).toEqual([expect.objectContaining({ wakeId: ID.bbb17, patch: expect.objectContaining({ withdrawn: expect.objectContaining({ why: 'checked_since', checkedBy: { wakeId: 'other', night: '2026-12-18' } }) }) })]);
+    expect(r.writes).toEqual([expect.objectContaining({ wakeId: ID.bbb17, patch: expect.objectContaining({ withdrawn: expect.objectContaining({ why: 'checked_since', checkedBy: { wakeId: 'other', night: '2026-12-18', closedNight: '2026-12-18' } }) }) })]);
   });
 });
 
@@ -276,6 +302,125 @@ describe('R-4: a moved date after the check, woken again at most once', () => {
     const unseen = firedOn('2026-09-15', '2026-10-31');
     const r2 = decide({ night: '2026-12-15', plans, wakes: [unseen], earnings: own('2026-12-15', '2026-10-31') });
     expect(r2.writes[0].doc.rewakeOf).toBe(null);
+  });
+});
+
+describe('every date an earnings wake has read, with the night it was read (the founder\'s answer of 22 Dec 2026)', () => {
+  const plans = [{ ...PLAN, nextCheck: { date: '2026-12-31', rule: 'interval' } }];
+  const bbb = (...dates) => ({ state: 'complete', bySymbol: { AAA: read(), BBB: read(...dates.map((d) => rep(d))) } });
+  const on = (night, ...dates) => ({ night, dates });
+  /** Nights in order, [night, earnings]; nothing is closed. */
+  function walk(steps, wakes = []) {
+    const out = [];
+    for (const [night, earnings] of steps) {
+      const r = decide({ night, plans, earnings, wakes });
+      wakes = applied(wakes, r);
+      out.push(r);
+    }
+    return { out, wakes };
+  }
+  const bbb17 = (wakes) => wakes.find((w) => w.wakeId === ID.bbb17);
+  it('made with its first night; on a night nothing else changes, that night is added and nothing else; the same night again adds nothing', () => {
+    const { out, wakes } = walk([['2026-12-14', bbb('2026-12-17')], ['2026-12-15', bbb('2026-12-17')]]);
+    expect(out[0].writes[0].doc.datesRead).toEqual([on('2026-12-14', '2026-12-17')]);
+    expect(out[1].writes).toEqual([{ op: 'update', planId: 'p1', planRev: 3, wakeId: ID.bbb17, from: 'scheduled', patch: { datesRead: [on('2026-12-14', '2026-12-17'), on('2026-12-15', '2026-12-17')] } }]);
+    expect(out[1].summary.changes).toMatchObject({ opened: 0, reinstated: 0, withdrawn: {}, noted: 1, writes: 1 });
+    expect(out[1].plans[0]).toMatchObject({ outcome: 'not_woken', code: 'not_due' });
+    expect(decide({ night: '2026-12-15', plans, wakes, earnings: bbb('2026-12-17') }).writes).toEqual([]);
+  });
+  it('withdrawn, then reinstated: every date it was moved to is kept, with its night, though the withdrawal\'s own trace is gone', () => {
+    // 29 and 28 Dec are past the three-session look-ahead: no other wake holds them
+    const { out, wakes } = walk([['2026-12-14', bbb('2026-12-17')], ['2026-12-15', bbb('2026-12-29')], ['2026-12-16', bbb('2026-12-28')], ['2026-12-17', bbb('2026-12-17')]]);
+    expect(out[1].writes.map((w) => [w.op, w.patch.state, w.patch.withdrawn?.why])).toEqual([['update', 'withdrawn', 'date_moved']]);
+    expect(out[2].writes.map((w) => [w.op, w.from, Object.keys(w.patch)])).toEqual([['update', 'withdrawn', ['datesRead']]]);
+    expect(wakes).toHaveLength(1);
+    expect(bbb17(wakes)).toMatchObject({
+      state: 'open', withdrawn: null, reinstated: { night: '2026-12-17', after: { night: '2026-12-15', why: 'date_moved' } },
+      datesRead: [on('2026-12-14', '2026-12-17'), on('2026-12-15', '2026-12-29'), on('2026-12-16', '2026-12-28'), on('2026-12-17', '2026-12-17')],
+    });
+  });
+  it('a night its symbol was not read, or read as unknown, has no entry; a night the schedule lists no date is an empty one', () => {
+    const not = (answer) => ({ state: 'partial', bySymbol: { AAA: read(), BBB: answer } });
+    const { out, wakes } = walk([['2026-12-14', bbb('2026-12-17')], ['2026-12-15', not({ state: 'failed', reason: 'http_503' })], ['2026-12-16', not({ state: 'unknown', reason: 'vendor_code_unknown' })], ['2026-12-17', bbb()], ['2026-12-18', bbb()]]);
+    expect([out[1].writes, out[2].writes]).toEqual([[], []]);
+    expect(bbb17(wakes).datesRead).toEqual([on('2026-12-14', '2026-12-17'), on('2026-12-17'), on('2026-12-18')]);
+  });
+  it('one night read twice with two answers (a run cut off, the vendor changed since): both are kept', () => {
+    const { wakes } = walk([['2026-12-14', bbb('2026-12-17')], ['2026-12-15', bbb('2026-12-17')], ['2026-12-15', bbb('2026-12-18')], ['2026-12-15', bbb('2026-12-18')]]);
+    expect(bbb17(wakes)).toMatchObject({ state: 'withdrawn', datesRead: [on('2026-12-14', '2026-12-17'), on('2026-12-15', '2026-12-17'), on('2026-12-15', '2026-12-18')] });
+  });
+  it('a partial night\'s second run adds only what the first did not read', () => {
+    const both = { state: 'complete', bySymbol: { AAA: read(rep('2026-12-17')), BBB: read(rep('2026-12-17')) } };
+    const half = { state: 'partial', bySymbol: { AAA: read(rep('2026-12-17')), BBB: { state: 'failed', reason: 'timeout' } } };
+    const { out, wakes } = walk([['2026-12-14', both], ['2026-12-15', half], ['2026-12-15', both]]);
+    expect(out.slice(1).map((r) => r.writes.map((w) => wakes.find((x) => x.wakeId === w.wakeId).key.symbol))).toEqual([['AAA'], ['BBB']]);
+    for (const w of wakes) expect(w.datesRead).toEqual([on('2026-12-14', '2026-12-17'), on('2026-12-15', '2026-12-17')]);
+  });
+  it('open and unanswered it goes on reading, until its own date is five sessions past: 14 to 24 Dec, and not 28 Dec', () => {
+    const nights = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-28'];
+    const { out, wakes } = walk(nights.map((n) => [n, bbb('2026-12-17')]));
+    expect(bbb17(wakes)).toMatchObject({ state: 'open', datesRead: nights.slice(0, 9).map((n) => on(n, '2026-12-17')) });
+    expect(out[9].writes).toEqual([]);
+  });
+  it('closed by its check, it is never written again', () => {
+    const { wakes } = walk([['2026-12-16', bbb('2026-12-17')], ['2026-12-17', bbb('2026-12-17')]]);
+    expect(decide({ night: '2026-12-18', plans, wakes: wakes.map((w) => close(w, '2026-12-17')), earnings: bbb('2026-12-29') }).writes).toEqual([]);
+  });
+  it('the dates are those of the read\'s window, each once, in order', () => {
+    const earnings = { state: 'complete', bySymbol: { AAA: read(), BBB: read(rep('2026-12-18'), rep('2026-12-17'), rep('2026-12-17', '2026-09-30'), rep('2027-03-01'), rep('2026-12-01')) } };
+    for (const w of decide({ night: '2026-12-14', plans, earnings }).writes) expect(w.doc.datesRead).toEqual([on('2026-12-14', '2026-12-17', '2026-12-18')]);
+  });
+  it('a night the wake is withdrawn for another reason, its symbol not read, adds none: the plan ended; the peer is left out', () => {
+    const { wakes } = walk([['2026-12-14', bbb('2026-12-17')]]);
+    const ended = decide({ night: '2026-12-15', plans: [{ ...plans[0], status: 'ended' }], wakes, earnings: bbb('2026-12-18') });
+    const noPeer = decide({ night: '2026-12-15', plans: [{ ...plans[0], research: { fields: { peers: { items: [], dropped: [] } } } }], wakes, earnings: bbb('2026-12-18') });
+    expect([ended, noPeer].map((r) => r.writes.map((w) => [w.patch.withdrawn.why, 'datesRead' in w.patch]))).toEqual([[['plan_ended', false]], [['peer_left_out', false]]]);
+  });
+  it('a check date\'s wake and a request\'s read no schedule: they carry none', () => {
+    const r = decide({ requests: [{ planId: 'p1', userId: 'u1', open: { requestId: 'r1', at: 'x', session: '2026-12-15' }, recent: [] }] });
+    expect(r.writes.filter((w) => w.op === 'create').map((w) => [w.doc.reason, w.doc.datesRead])).toEqual([['check_date', null], ['request', null]]);
+  });
+});
+
+describe('a re-check carries the night its first wake was checked, beside that wake\'s id (the founder\'s answer of 22 Dec 2026)', () => {
+  const plans = [{ ...PLAN, nextCheck: { date: '2026-12-31', rule: 'interval' } }];
+  const bbb = (...dates) => ({ state: 'complete', bySymbol: { AAA: read(), BBB: read(...dates.map((d) => rep(d))) } });
+  const bbbId = (date) => wakeIdOf({ planId: 'p1', reason: 'earnings_peer', key: { symbol: 'BBB', date } });
+  it('the night that check ran: not the night the first wake opened, and not tonight', () => {
+    const first = { wakeId: bbbId('2026-12-08'), planId: 'p1', userId: 'u1', reason: 'earnings_peer', key: { symbol: 'BBB', date: '2026-12-08' }, state: 'closed', dueSession: '2026-12-08', report: { date: '2026-12-08', timing: 'AfterMarket', period: '2026-10-31' }, rewakeOf: null, opened: { night: '2026-12-08' }, closed: { night: '2026-12-09' } };
+    expect(decide({ night: '2026-12-10', plans, wakes: [first], earnings: bbb('2026-12-10') }).writes[0].doc).toMatchObject({ state: 'open', rewakeOf: first.wakeId, rewakeOfNight: '2026-12-09' });
+  });
+  it('a wake that repeats no other carries neither', () => {
+    expect(decide({ night: '2026-12-14', plans, earnings: bbb('2026-12-17') }).writes[0].doc).toMatchObject({ rewakeOf: null, rewakeOfNight: null });
+  });
+  it('a heads-up made while the first check is still owed has none yet; opened, it has the night that check ran', () => {
+    const w16 = applied([], decide({ night: '2026-12-16', plans, earnings: bbb('2026-12-16') }));
+    const w17 = applied(w16, decide({ night: '2026-12-17', plans, wakes: w16, earnings: bbb('2026-12-18') }));
+    expect(w17.find((w) => w.wakeId === ID.bbb18)).toMatchObject({ state: 'scheduled', rewakeOf: bbbId('2026-12-16'), rewakeOfNight: null });
+    const checked = w17.map((w) => (w.state === 'open' ? close(w, '2026-12-17') : w));
+    const r = decide({ night: '2026-12-18', plans, wakes: checked, earnings: bbb('2026-12-18') });
+    expect(r.writes[0]).toMatchObject({ wakeId: ID.bbb18, patch: { state: 'open', rewakeOf: bbbId('2026-12-16'), rewakeOfNight: '2026-12-17' } });
+  });
+  /** A heads-up for 17 Dec that another reason's check, opened 18 Dec, answered; withdrawn `checked_since` on `night`. */
+  const answeredBy = (closedNight, night) => {
+    const heads = applied([], decide({ night: '2026-12-14', plans, earnings: bbb('2026-12-17') }));
+    const other = { wakeId: 'other', planId: 'p1', reason: 'check_date', key: { date: '2026-12-18' }, state: closedNight ? 'closed' : 'open', opened: { night: '2026-12-18' }, closed: closedNight ? { night: closedNight } : null };
+    return applied([...heads, other], decide({ night, plans, wakes: [...heads, other], earnings: bbb('2026-12-17') }));
+  };
+  it.each([
+    ['the night it opened', '2026-12-18', '2026-12-21', '2026-12-22'],
+    ['a night later', '2026-12-21', '2026-12-22', '2026-12-23'],
+  ])('its first wake was a heads-up another check answered, and that check ran %s: the night it ran', (_name, ran, withdrawnOn, newDate) => {
+    const wakes = answeredBy(ran, withdrawnOn);
+    expect(wakes.find((w) => w.wakeId === ID.bbb17).withdrawn).toMatchObject({ why: 'checked_since', checkedBy: { wakeId: 'other', night: '2026-12-18', closedNight: ran } });
+    expect(decide({ night: newDate, plans, wakes, earnings: bbb(newDate) }).writes[0].doc).toMatchObject({ state: 'open', rewakeOf: ID.bbb17, rewakeOfNight: ran });
+  });
+  it('…and that check was still owed when the heads-up was withdrawn: read from its own wake once closed; when that wake is no longer read, none, never a guess', () => {
+    const wakes = answeredBy(null, '2026-12-21');
+    expect(wakes.find((w) => w.wakeId === ID.bbb17).withdrawn.checkedBy).toEqual({ wakeId: 'other', night: '2026-12-18', closedNight: null });
+    const since = wakes.map((w) => (w.wakeId === 'other' ? { ...w, state: 'closed', closed: { night: '2026-12-21' } } : w));
+    expect(decide({ night: '2026-12-22', plans, wakes: since, earnings: bbb('2026-12-22') }).writes[0].doc).toMatchObject({ rewakeOf: ID.bbb17, rewakeOfNight: '2026-12-21' });
+    expect(decide({ night: '2026-12-22', plans, wakes: since.filter((w) => w.wakeId !== 'other'), earnings: bbb('2026-12-22') }).writes[0].doc).toMatchObject({ rewakeOf: ID.bbb17, rewakeOfNight: null });
   });
 });
 
@@ -399,12 +544,12 @@ describe('the review\'s findings, row by row (session 1 review: A, B, C, D)', ()
   }
   const wokenNights = (out) => out.filter((r) => r.plans[0].outcome === 'woken').map((r) => r.night);
 
-  it('A-1, D-3: an OPEN wake is never withdrawn for its date; the check it asks for is owed, and it answers the moved report', () => {
+  it('A-1, D-3: an OPEN wake is never withdrawn for its date; the check it asks for is owed, and it answers the moved report: the date it read is added and nothing else', () => {
     // BBB 16 Dec opened on its night and not yet answered; on 17 Dec the vendor lists 15 Dec instead
     const { wakes } = walk([{ night: '2026-12-16', earnings: bbb(rep('2026-12-16')) }], { closeOpened: false });
     expect(wakes.find((w) => w.wakeId === idOf('BBB', '2026-12-16')).state).toBe('open');
     const r = decide({ night: '2026-12-17', plans: plans31, wakes, earnings: bbb(rep('2026-12-15')) });
-    expect(r.writes).toEqual([]);
+    expect(r.writes).toEqual([{ op: 'update', planId: 'p1', planRev: 3, wakeId: idOf('BBB', '2026-12-16'), from: 'open', patch: { datesRead: [{ night: '2026-12-16', dates: ['2026-12-16'] }, { night: '2026-12-17', dates: ['2026-12-15'] }] } }]);
     expect(r.plans[0]).toMatchObject({ outcome: 'woken', reasons: ['earnings_peer'], wakeIds: [idOf('BBB', '2026-12-16')], since: '2026-12-16' });
   });
   it('D-1: moved 17 → 16 → 17 → 18 in one period: two checks (16 and the re-wake on 17), then spent; the reinstated wake names the first', () => {
@@ -416,7 +561,7 @@ describe('the review\'s findings, row by row (session 1 review: A, B, C, D)', ()
       { night: '2026-12-18', earnings: bbb(rep('2026-12-18')) },
     ]);
     expect(wokenNights(out)).toEqual(['2026-12-16', '2026-12-17']);
-    expect(out[3].writes).toEqual([expect.objectContaining({ wakeId: idOf('BBB', '2026-12-17'), from: 'withdrawn', patch: expect.objectContaining({ state: 'open', rewakeOf: idOf('BBB', '2026-12-16') }) })]);
+    expect(out[3].writes).toEqual([expect.objectContaining({ wakeId: idOf('BBB', '2026-12-17'), from: 'withdrawn', patch: expect.objectContaining({ state: 'open', rewakeOf: idOf('BBB', '2026-12-16'), rewakeOfNight: '2026-12-16' }) })]);
     expect(out[4].plans[0].suppressed).toEqual([{ symbol: 'BBB', date: '2026-12-18', code: 'earnings_rewake_spent' }]);
     expect(wakes.filter((w) => w.state === 'closed').map((w) => w.key.date).sort()).toEqual(['2026-12-16', '2026-12-17']);
   });
@@ -437,7 +582,9 @@ describe('the review\'s findings, row by row (session 1 review: A, B, C, D)', ()
     // and the 18 Dec heads-up waits for the first check, naming it: R-4's test runs again when it would open
     expect(lag.writes).toEqual([
       expect.objectContaining({ wakeId: idOf('BBB', '2026-12-17'), patch: expect.objectContaining({ state: 'withdrawn', withdrawn: expect.objectContaining({ why: 'earnings_already_checked', detail: { of: idOf('BBB', '2026-12-16') } }) }) }),
-      expect.objectContaining({ op: 'create', wakeId: idOf('BBB', '2026-12-18'), doc: expect.objectContaining({ state: 'scheduled', rewakeOf: idOf('BBB', '2026-12-16') }) }),
+      expect.objectContaining({ op: 'create', wakeId: idOf('BBB', '2026-12-18'), doc: expect.objectContaining({ state: 'scheduled', rewakeOf: idOf('BBB', '2026-12-16'), rewakeOfNight: null }) }),
+      // the open wake of 16 Dec read the three dates too
+      { op: 'update', planId: 'p1', planRev: 3, wakeId: idOf('BBB', '2026-12-16'), from: 'open', patch: { datesRead: [{ night: '2026-12-14', dates: ['2026-12-16', '2026-12-17'] }, { night: '2026-12-16', dates: ['2026-12-16', '2026-12-17'] }, { night: '2026-12-17', dates: ['2026-12-16', '2026-12-17', '2026-12-18'] }] } },
     ]);
     expect(lag.plans[0]).toMatchObject({ outcome: 'woken', wakeIds: [idOf('BBB', '2026-12-16')], suppressed: [{ symbol: 'BBB', date: '2026-12-17', code: 'earnings_already_checked' }] });
   });
@@ -514,6 +661,6 @@ describe('the review\'s findings, row by row (session 1 review: A, B, C, D)', ()
     expect(r.writes.find((w) => w.op === 'request').record.recent[0]).toMatchObject({ requestId: 'r1', outcome: 'woken', wakeId: ID.req, ruleVersion: 'plan-wake/2' });
   });
   it('C-6: the decision reads only the wake fields WAKE_FIELDS_READ names (parts 2 and 3), the ids of part 1 whole', () => {
-    expect(WAKE_FIELDS_READ).toEqual(['wakeId', 'planId', 'reason', 'key', 'state', 'dueSession', 'report.period', 'rewakeOf', 'opened.night', 'opened.late', 'closed.night', 'withdrawn.night', 'withdrawn.why', 'withdrawn.checkedBy']);
+    expect(WAKE_FIELDS_READ).toEqual(['wakeId', 'planId', 'reason', 'key', 'state', 'dueSession', 'report.period', 'rewakeOf', 'opened.night', 'opened.late', 'closed.night', 'withdrawn.night', 'withdrawn.why', 'withdrawn.checkedBy', 'datesRead']);
   });
 });

@@ -140,6 +140,12 @@ describe('the replayed nights, through the job, the store, the request and the r
     const since = nights.flatMap((n) => n.woken.plans.filter((p) => p.since !== n.night).map((p) => [p.planId, n.i, p.since]));
     expect(since).toEqual([...F.EXPECTED_SINCE]);
   });
+  it('every date each earnings wake read is on the stored wake with its night, as written by hand (the founder\'s answer of 22 Dec 2026)', () => {
+    const got = Object.values(db.all('ideaWakes')).filter((w) => w.reason.startsWith('earnings_'))
+      .map((w) => [w.planId, w.key.symbol, w.key.date, w.datesRead.map((e) => [F.SESSIONS.indexOf(e.night), e.dates])])
+      .sort((a, b) => (a.slice(0, 3).join() < b.slice(0, 3).join() ? -1 : 1));
+    expect(got).toEqual([...F.EXPECTED_DATES_READ]);
+  });
   it('what the job stored is what the rules decide on the whole store: the job\'s own reads leave out nothing the rules use', () => {
     for (const n of nights) {
       const nowIso = new Date(FIRST(n.night)).toISOString();
@@ -241,6 +247,9 @@ describe('the replayed nights, through the job, the store, the request and the r
       expect(doc).toMatchObject({ schema: 'fantasytrades.planWakeNight/1', night: n.night, ruleVersion: 'plan-wake/1', nightCloseIso: nightCloseIsoOf(n.night), runs: 1, missed: { count: 0, nights: [] }, notApplied: {}, wakesUnreadable: {} });
       const made = Object.keys(n.after).filter((p) => p.startsWith('ideaWakes/') && !(p in n.before)).length;
       expect(Object.values(doc.changes.created).reduce((a, b) => a + b, 0)).toBe(made);
+      // a wake that only had its night's dates added is counted apart, never as opened
+      const updates = n.commits.flat().filter((w) => w.op === 'update').map((w) => w.data);
+      expect([doc.changes.noted, doc.changes.opened]).toEqual([updates.filter((d) => Object.keys(d).join() === 'datesRead').length, updates.filter((d) => d.state === 'open' && !d.reinstated).length]);
       expect(doc.pending === null).toBe(!n.failed);
     }
   });
@@ -609,12 +618,12 @@ describe('the right players only, and what is said rather than skipped', () => {
     const id = wakeIdOf({ planId: 'plan-1', reason: 'earnings_own', key });
     const answered = {
       schema: 'fantasytrades.planWake/1', wakeId: id, userId: 'u-1', planId: 'plan-1', planRev: 1, reason: 'earnings_own', key, dueSession: '2026-12-08', report: { date: '2026-12-08', timing: 'AfterMarket', period: '2026-10-31' },
-      state: 'withdrawn', opened: null, closed: null, rewakeOf: null, withdrawn: { night: '2026-12-10', why: 'checked_since', checkedBy: { wakeId: 'x', night: '2026-12-09' } },
+      state: 'withdrawn', opened: null, closed: null, rewakeOf: null, withdrawn: { night: '2026-12-10', why: 'checked_since', checkedBy: { wakeId: 'x', night: '2026-12-09', closedNight: '2026-12-09' } },
     };
     const db = makeWakeDb({ ...seedOf(plan({ nextCheck: { date: '2027-01-20', rule: 'first_check' } })), [`ideaWakes/${id}`]: answered });
     await runOn(db, NIGHT, { vendor: vendorOf({ AAA: [{ date: NIGHT, timing: 'AfterMarket', period: '2026-10-31' }] }) });
     const made = Object.values(db.all('ideaWakes')).filter((w) => w.wakeId !== id);
-    expect(made.map((w) => [w.reason, w.key.date, w.state, w.rewakeOf])).toEqual([['earnings_own', NIGHT, 'open', id]]);
+    expect(made.map((w) => [w.reason, w.key.date, w.state, w.rewakeOf, w.rewakeOfNight])).toEqual([['earnings_own', NIGHT, 'open', id, '2026-12-09']]);
   });
   it('a wake kept under another wake\'s id is counted and never used', async () => {
     const id = 'b'.repeat(64);

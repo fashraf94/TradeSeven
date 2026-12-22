@@ -135,7 +135,8 @@ describe('review rows, who and when (R-7, R-4, R-9, the disclosed departures)', 
     const check18 = { wakeId: 'other', planId: 'p1', reason: 'check_date', key: { date: '2026-12-18' }, state: 'closed', opened: { night: '2026-12-18' }, closed: { night: '2026-12-18' } };
     const r = decide({ night: '2026-12-21', plans: plans31, wakes: [...w15, check18], earnings: bbb(rep('2026-12-17')) });
     expect(r.plans[0]).toMatchObject({ outcome: 'not_woken' });
-    expect(r.writes.filter((w) => w.wakeId === idOf('BBB', '2026-12-17'))).toEqual([]);
+    // the date it read that night is added to it, and nothing else (the founder's answer of 22 Dec 2026)
+    expect(r.writes.filter((w) => w.wakeId === idOf('BBB', '2026-12-17'))).toEqual([{ op: 'update', planId: 'p1', planRev: 3, wakeId: idOf('BBB', '2026-12-17'), from: 'withdrawn', patch: { datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: '2026-12-15', dates: ['2026-12-18'] }, { night: '2026-12-21', dates: ['2026-12-17'] }] } }]);
   });
   it('E14 no period: a re-wake exactly ten sessions back does not spend this one (no ten-session window holds both)', () => {
     const A = fired('2026-12-01', null);

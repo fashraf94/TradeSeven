@@ -11,7 +11,8 @@
 // THE WRITES, and who calls them:
 //   applyPlanWrites  the job: one plan's writes from decideNight, in ONE transaction, all of them or none. They are
 //                    applied only while the plan's `rev` is the one they were decided on, each new wake's document does
-//                    not exist, and each changed document is in the state the decision read (`from`). Otherwise nothing
+//                    not exist, and each changed document is in the state the decision read (`from`) with the dates it read
+//                    (`datesRead` is written whole, so none another run added is ever written over). Otherwise nothing
 //                    is written for that plan, with the reason, and the next run decides it again.
 //   recordNight      the job: the night's document. A night is `partial` until every symbol was read and every plan's
 //                    writes were applied, then `complete`. A complete night is never written again, and neither is a
@@ -28,7 +29,7 @@ import {
   IDEA_WAKES_COLLECTION, IDEA_WAKE_NIGHTS_COLLECTION, IDEA_CHECK_REQUESTS_COLLECTION, WAKE_STATES,
   isIsoDay, nightCloseIsoOf, nightRefusalOf, sessionBefore,
 } from './model.js';
-import { PLAN_FIELDS_READ, WAKE_FIELDS_READ, WAKE_HISTORY_SESSIONS } from './rules.js';
+import { PLAN_FIELDS_READ, WAKE_FIELDS_READ, WAKE_HISTORY_SESSIONS, holdsDatesRead } from './rules.js';
 import { IDEA_PLANS_COLLECTION } from '../ideaPlans/model.js';
 
 export const WAKE_NIGHT_SCHEMA_ID = 'fantasytrades.planWakeNight/1';
@@ -137,12 +138,17 @@ const newestNightQuery = (db) => db.collection(IDEA_WAKE_NIGHTS_COLLECTION).orde
 // ── the job's writes ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Everything the transaction checks before it writes, of a plan, a wake and a request record alike. */
-const CHECKED_FIELDS = ['rev', 'state', 'open.requestId', 'planRev', 'createdNight', 'createdAt', 'opened.night', 'withdrawn.night', 'reinstated.night', 'recent'];
+const CHECKED_FIELDS = ['rev', 'state', 'open.requestId', 'planRev', 'createdNight', 'createdAt', 'opened.night', 'withdrawn.night', 'reinstated.night', 'datesRead', 'recent'];
 
 /** Is what this write would leave there already: the same wake, made or changed on the same night of the same `rev`? */
 const isThere = (w, held) => (w.op === 'create'
   ? held !== null && (held.planRev ?? null) === w.planRev && held.createdNight === w.doc.createdNight && held.state === w.doc.state
-  : held?.state === w.patch.state && ['opened', 'withdrawn', 'reinstated'].every((k) => !w.patch[k] || held[k]?.night === w.patch[k].night));
+  // a change that only adds the night's dates leaves the state as it was
+  : held?.state === (w.patch.state ?? w.from) && ['opened', 'withdrawn', 'reinstated'].every((k) => !w.patch[k] || held[k]?.night === w.patch[k].night)
+    && (!w.patch.datesRead || holdsDatesRead(held.datesRead, w.patch.datesRead.at(-1))));
+
+/** Were dates added to this wake since the decision read it? One entry is added at a time and none is taken away, so the length says. */
+const datesMoved = (w, held) => Boolean(w.patch.datesRead) && w.patch.datesRead.length !== (held.datesRead ?? []).length + 1;
 
 /**
  * One plan's writes, as decideNight listed them, in one transaction: all of them or none. Resolves 'applied'; 'already'
@@ -170,6 +176,7 @@ export async function applyPlanWrites(db, writes) {
     for (const [i, w] of wakes.entries()) {
       if (w.op === 'create' && held[i] !== null) return 'wake_exists';
       if (w.op === 'update' && held[i]?.state !== w.from) return 'wake_moved';
+      if (w.op === 'update' && datesMoved(w, held[i])) return 'wake_moved';
     }
     if (requests.length > 0 && request.data()?.open?.requestId !== requests[0].from) return 'request_moved';
     for (const [i, w] of wakes.entries()) {

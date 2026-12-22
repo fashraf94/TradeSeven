@@ -147,6 +147,38 @@ describe('applyPlanWrites: one plan\'s writes, all of them or none, only over wh
     expect(await applyPlanWrites(there(NIGHT), [write])).toBe('already');
     expect(await applyPlanWrites(there('2026-12-14'), [write])).toBe('wake_moved');
   });
+  describe('a night\'s dates added to a wake (the founder\'s answer of 22 Dec 2026)', () => {
+    const on = (night, ...dates) => ({ night, dates });
+    const held = [on('2026-12-14', '2026-12-17')];
+    const heads = (patch) => seedWakes(wake(id('a'), { state: 'scheduled', opened: null, datesRead: held, ...patch }));
+    const note = { op: 'update', ...w, wakeId: id('a'), from: 'scheduled', patch: { datesRead: [...held, on(NIGHT, '2026-12-17')] } };
+    const gone = { op: 'update', ...w, wakeId: id('a'), from: 'scheduled', patch: { state: 'withdrawn', withdrawn: { night: NIGHT, why: 'date_gone' }, datesRead: [...held, on(NIGHT)] } };
+    it('alone, it changes that list and nothing else; delivered twice, the second finds it there', async () => {
+      const db = makeWakeDb({ ...seed(), ...heads() });
+      expect(await applyPlanWrites(db, [note])).toBe('applied');
+      expect(db.peek(`ideaWakes/${id('a')}`)).toEqual(wake(id('a'), { state: 'scheduled', opened: null, datesRead: note.patch.datesRead }));
+      expect(await applyPlanWrites(db, [note])).toBe('already');
+      expect(db.log.commits).toHaveLength(1);
+    });
+    it('beside a new wake, delivered twice: the second finds both there, and nothing is refused', async () => {
+      const db = makeWakeDb({ ...seed(), ...heads() });
+      const [made] = at(NOW);
+      expect(await applyPlanWrites(db, [made, note])).toBe('applied');
+      expect(await applyPlanWrites(db, [at('2026-12-16T11:45:00.777Z')[0], note])).toBe('already');
+    });
+    it.each([
+      ['another run added the night with other dates', note, { datesRead: [...held, on(NIGHT, '2026-12-18')] }],
+      ['the list it read is not the one there', note, { datesRead: [] }],
+      ['the wake was closed since', note, { state: 'closed', datesRead: note.patch.datesRead }],
+      ['a withdrawal, and another run added the night first', gone, { datesRead: [...held, on(NIGHT, '2026-12-18')] }],
+      ['a withdrawal there, its night\'s dates others', gone, { ...gone.patch, datesRead: [...held, on(NIGHT, '2026-12-18')] }],
+    ])('%s: refused as moved, so no date already there is ever written over', async (_, write, patch) => {
+      const db = makeWakeDb({ ...seed(), ...heads(patch) });
+      const before = db.everything();
+      expect(await applyPlanWrites(db, [write])).toBe('wake_moved');
+      expect(db.everything()).toEqual(before);
+    });
+  });
   it('a request closed on another night is not this night\'s write (the refuter, W-7)', async () => {
     const [, , write] = at(NOW);
     const there = (night) => makeWakeDb({ ...seed(), 'ideaCheckRequests/plan-1': { ...record, open: null, recent: [{ requestId: 'r-1', outcome: 'woken', night }] } });

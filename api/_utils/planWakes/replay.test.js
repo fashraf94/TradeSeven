@@ -104,9 +104,11 @@ function rebuiltFromStored(doc) {
     const own = doc.reason === 'earnings_own' ? f.symbols.counted[0].symbol === doc.key.symbol : f.symbols.counted.slice(1).some((c) => c.symbol === doc.key.symbol);
     const due = dueSessionOf(doc.key.date) === doc.dueSession;
     const when = doc.state === 'scheduled' ? doc.dueSession > night && doc.dueSession <= sessionAfter(night, HEADS_UP_SESSIONS) : doc.dueSession <= night;
-    // D-10: a late wake's report is from the session the plan was made or later, read from the wake's own facts
-    const made = f.plan.madeSession === requestSessionOf(f.plan.createdAt) && (doc.opened?.late !== true || doc.dueSession >= f.plan.madeSession);
-    return listed && own && due && when && made;
+    // D-10: the report is from the session the plan was made or later, read from the wake's own facts
+    const made = f.plan.madeSession === requestSessionOf(f.plan.createdAt) && doc.dueSession >= f.plan.madeSession;
+    // and its first entry of the dates read is this night's, its own date among them
+    const noted = doc.datesRead?.length === 1 && doc.datesRead[0].night === night && doc.datesRead[0].dates.includes(doc.key.date);
+    return listed && own && due && when && made && noted;
   }
   if (doc.reason === 'request') return f.request?.requestId === doc.key.requestId && f.request.session === doc.key.session && f.request.session <= night && doc.state === 'open';
   return false;
@@ -267,9 +269,9 @@ describe('the replay: 32 nights, the right plans flagged', () => {
       newDate ? wakeIdOf({ planId, reason: symbol === main.world.plans.get(planId).choice.symbol ? 'earnings_own' : 'earnings_peer', key: { symbol, date: newDate } }) : null]);
     expect(got).toEqual(want);
   });
-  it('a moved date after its wake fired: one re-wake naming the wake it repeats, then no more (with and with no fiscal period)', () => {
-    const got = main.records.flatMap((r) => r.result.writes.filter((w) => w.op === 'create' && w.doc.rewakeOf).map((w) => [w.doc.planId, r.i, w.doc.key.symbol, w.doc.key.date, w.doc.rewakeOf]));
-    const want = F.EXPECTED_REWAKES.map(([planId, i, symbol, date, firstDate]) => [planId, i, symbol, date, wakeIdOf({ planId, reason: 'earnings_own', key: { symbol, date: firstDate } })]);
+  it('a moved date after its wake fired: one re-wake naming the wake it repeats and the night that one was checked, then no more (with and with no fiscal period)', () => {
+    const got = main.records.flatMap((r) => r.result.writes.filter((w) => w.op === 'create' && w.doc.rewakeOf).map((w) => [w.doc.planId, r.i, w.doc.key.symbol, w.doc.key.date, w.doc.rewakeOf, w.doc.rewakeOfNight]));
+    const want = F.EXPECTED_REWAKES.map(([planId, i, symbol, date, firstDate, checked]) => [planId, i, symbol, date, wakeIdOf({ planId, reason: 'earnings_own', key: { symbol, date: firstDate } }), F.SESSIONS[checked]]);
     expect(got).toEqual(want);
     for (const [planId, nights, code] of F.EXPECTED_SUPPRESSED) {
       const on = main.records.filter((r) => r.result.plans.find((a) => a.planId === planId)?.suppressed?.some((s) => s.code === code)).map((r) => r.i);
@@ -289,6 +291,16 @@ describe('the replay: 32 nights, the right plans flagged', () => {
     const lateOf = (w) => (w.op === 'create' ? w.doc.opened?.late === true : w.op === 'update' && w.patch.state === 'open' && w.patch.opened.late === true);
     const late = main.records.flatMap((x) => x.result.writes.filter(lateOf).map((w) => [w.planId, x.i, main.world.wakes.get(w.wakeId).reason]));
     expect(late).toEqual([...F.EXPECTED_LATE]);
+  });
+  it('every date each earnings wake read, with the night it was read, as written by hand: a withdrawn one goes on reading, a failed night has no entry', () => {
+    const got = [...main.world.wakes.values()].filter((w) => EARNINGS_REASONS.includes(w.reason))
+      .map((w) => [w.planId, w.key.symbol, w.key.date, w.datesRead.map((e) => [F.SESSIONS.indexOf(e.night), e.dates])])
+      .sort((a, b) => (a.slice(0, 3).join() < b.slice(0, 3).join() ? -1 : 1));
+    expect(got).toEqual([...F.EXPECTED_DATES_READ]);
+    // a wake that reads no schedule has none
+    for (const w of main.world.wakes.values()) if (!EARNINGS_REASONS.includes(w.reason)) expect(w.datesRead, w.reason).toBe(null);
+    // three sessions ahead, its own, and five after it: never more than nine nights
+    for (const walked of [main, quarter, half]) for (const w of walked.world.wakes.values()) expect(w.datesRead?.length ?? 0).toBeLessThanOrEqual(9);
   });
   it('a check date unanswered for three nights is one open wake that says since when', () => {
     for (const [planId, i, since] of F.EXPECTED_SINCE) expect(main.records[i].result.plans.find((a) => a.planId === planId).since).toBe(since);
@@ -453,7 +465,7 @@ describe('the number the report leads with: paid checks per plan per 21 sessions
     const calls = quarter.records.map((r) => r.calls);
     console.log(`[replay] vendor requests a night, the quarter: ${Math.min(...calls)} to ${Math.max(...calls)}`);
   });
-  it('D-10, a new plan\'s first night: a report from before the plan existed no longer wakes it; one of the session it was made still does', () => {
+  it('D-10, a new plan\'s first night: a report from before the plan existed no longer wakes it, late or on its own night; one of the session it was made still does', () => {
     const wokenOn = (planId, k, createdAt) => {
       const night = F.QUARTER_SESSIONS[k];
       const base = F.QUARTER_PLANS.find((p) => p.planId === planId);
@@ -473,9 +485,13 @@ describe('the number the report leads with: paid checks per plan per 21 sessions
       expect(now, planId).toEqual([]);
       expect(before, planId).toEqual([...F.FIRST_NIGHT_LATE_BEFORE_D10[planId]]);
       expect(ks.filter((k) => wokenOn(planId, k, made(k)) === 'on time'), planId).toEqual([...F.FIRST_NIGHT_SAME_SESSION[planId]]);
+      // made after midnight, 4 AM Eastern on the next calendar day, and decided by that morning's run for the night before
+      const early = (k) => `${nextDay(F.QUARTER_SESSIONS[k])}T09:00:00.000Z`;
+      expect(ks.filter((k) => wokenOn(planId, k, early(k)) !== 'no'), planId).toEqual([]);
+      expect(ks.filter((k) => wokenOn(planId, k, '2026-10-05T18:00:00.000Z') === 'on time'), planId).toEqual([...F.FIRST_NIGHT_SAME_SESSION[planId]]);
       console.log(`[replay] D-10, ${planId}: of ${ks.length} new plans, one a session, ${before.length} (${Math.round((before.length / ks.length) * 1000) / 10}%) no longer get a first-night check`);
     }
-  }, 60_000); // 378 decisions: a ceiling for a loaded machine
+  }, 60_000); // 630 decisions: a ceiling for a loaded machine
   it('the 32 replayed nights, every plan (printed for the report)', () => {
     const ids = Object.keys(F.EXPECTED_NIGHTS);
     const n = per21(main.checks, ids, F.SESSIONS.length);

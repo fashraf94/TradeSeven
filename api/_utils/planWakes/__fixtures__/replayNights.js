@@ -97,9 +97,9 @@ export const PLANS = Object.freeze([
   plan({ planId: 'plan-p4', userId: 'u-p4', symbol: 'PPD', date: '2026-11-20', peers: { fields: {} } }),
 ]);
 
-// Plans made mid-run (the founder's ruling D-10 of 21 Dec 2026: a late wake needs the report's session to be on or after
-// the session the plan was made). Each joins before the night named; its first check date is five sessions after the
-// session it was made, by hand.
+// Plans made mid-run (the founder's ruling D-10 of 21 Dec 2026, asked on time as well as late since the answer of 22 Dec:
+// a report's session must be on or after the session the plan was made). Each joins before the night named; its first
+// check date is five sessions after the session it was made, by hand.
 export const NEW_PLANS = Object.freeze([
   // Q1: made Mon 7 Dec (session 14, 9 AM Central). Its stock reported Thu 3 Dec (12) and its peer Tue 1 Dec (10), both
   // before the plan existed: no late check. Under session 1's rule it was woken on its first night (14) for them.
@@ -110,6 +110,9 @@ export const NEW_PLANS = Object.freeze([
   // Q3: made Tue 15 Dec (session 20) at 8 PM Central, already 16 Dec by the UTC clock. Its stock reported that same day,
   // on the night the read fails: the report's session is the session the plan was made, so night 21 wakes it late.
   { beforeNight: 20, plan: plan({ planId: 'plan-q3', userId: 'u-q3', symbol: 'QQC', date: '2026-12-22', createdAt: '2026-12-16T02:00:00.000Z' }) },
+  // Q4: made Wed 9 Dec at 3 AM Central, before that morning's run for Tue 8 Dec's night (15): the session it was made is
+  // Wed 9 Dec (16). Its stock reported Tue 8 Dec, on that very night. Before the answer of 22 Dec it was woken on time.
+  { beforeNight: 15, plan: plan({ planId: 'plan-q4', userId: 'u-q4', symbol: 'QQD', date: '2026-12-16', createdAt: '2026-12-09T09:00:00.000Z' }) },
 ]);
 
 /** The peer map's live record, made up: only the fields its reader's due list reads. */
@@ -142,6 +145,7 @@ export function vendorOn(i) {
     QPA: [rep('2026-12-01', 'BeforeMarket')],
     QQB: [rep('2026-12-11')],
     QQC: [rep('2026-12-15')],
+    QQD: [rep('2026-12-08')],
   };
 }
 /** The night the whole earnings read fails (every batch answers HTTP 503). */
@@ -212,6 +216,7 @@ export const EXPECTED_NIGHTS = Object.freeze({
   'plan-q1': { 19: cd, 24: cd, 29: cd },
   'plan-q2': { 23: cd, 28: cd },
   'plan-q3': { 21: ['earnings_own'], 26: cd, 31: cd },
+  'plan-q4': { 21: cd, 26: cd, 31: cd },
   'plan-p1': range(0, 31, 'not_judged:check_date_unreadable'),
   'plan-p2': range(0, 31, 'not_judged:check_date_outside_calendar'),
   'plan-p3': { 1: cd, ...range(2, 31, 'not_judged:check_date_not_moved') },
@@ -219,7 +224,7 @@ export const EXPECTED_NIGHTS = Object.freeze({
 });
 
 /** The first night each plan made mid-run is handed in. */
-export const FIRST_NIGHT_HANDED_IN = Object.freeze({ 'plan-q1': 14, 'plan-q2': 19, 'plan-q3': 20 });
+export const FIRST_NIGHT_HANDED_IN = Object.freeze({ 'plan-q1': 14, 'plan-q2': 19, 'plan-q3': 20, 'plan-q4': 15 });
 
 /** The last night each plan that ends is handed in. */
 export const LAST_NIGHT_HANDED_IN = Object.freeze({ 'plan-h': 10, 'plan-n': 15 });
@@ -252,26 +257,58 @@ export const EXPECTED_WITHDRAWN = Object.freeze([
   ['plan-d', 27, 'DPB', '2026-12-29', 'date_gone', null],
 ]);
 
-/** Re-wakes (R-4): the new wake, and the report date of the answered wake it repeats. */
+/** Re-wakes (R-4): the new wake, the report date of the answered wake it repeats, and the night that wake was checked. */
 export const EXPECTED_REWAKES = Object.freeze([
-  ['plan-m', 5, 'MMM', '2026-11-24', '2026-11-20'],
-  ['plan-l', 16, 'LLL', '2026-12-10', '2026-12-08'],
+  ['plan-m', 5, 'MMM', '2026-11-24', '2026-11-20', 4],
+  ['plan-l', 16, 'LLL', '2026-12-10', '2026-12-08', 15],
 ]);
 
 /**
- * Earnings wakes not made, and why (plan, nights, code): counted, nothing written. Night 20's read failed, so L and Q2 are
- * not judged on earnings then. Q1 and Q2 (D-10): on every night their old reports are inside the five-session catch-up
- * (3 Dec, session 12, to night 17; 1 Dec, session 10, to night 15; 11 Dec, session 18, to night 23).
+ * Earnings wakes not made, and why (plan, nights, code): counted, nothing written. Night 20's read failed, so L, Q2 and Q4
+ * are not judged on earnings then. Q1, Q2 and Q4 (D-10): on every night their old reports are inside the five-session
+ * catch-up (3 Dec, session 12, to night 17; 1 Dec, session 10, to night 15; 11 Dec, session 18, to night 23; 8 Dec,
+ * session 15, from its own night 15 to night 20).
  */
 export const EXPECTED_SUPPRESSED = Object.freeze([
   ['plan-m', [7, 8, 9, 10, 11], 'earnings_rewake_spent'],
   ['plan-l', [18, 19, 21, 22], 'earnings_rewake_spent'],
   ['plan-q1', [14, 15, 16, 17], 'earnings_before_plan'],
   ['plan-q2', [19, 21, 22, 23], 'earnings_before_plan'],
+  ['plan-q4', [15, 16, 17, 18, 19], 'earnings_before_plan'],
 ]);
 
 /** Every wake opened late, and no other: (plan, night, reason). */
 export const EXPECTED_LATE = Object.freeze([['plan-e1', 21, 'earnings_own'], ['plan-q3', 21, 'earnings_own']]);
+
+/**
+ * Every date each earnings wake read, by night (the founder's answer of 22 Dec): (plan, symbol, the wake's own date,
+ * [[night, the dates its symbol's schedule showed that night]]). A wake reads every night its symbol was read, from the
+ * night it was made until its check closes it or its own date is more than five sessions past; a withdrawn one too, as its
+ * date can still come back. No night 20: that read failed. An empty list is a schedule read with no date in its window
+ * (five sessions back to fifteen ahead).
+ */
+const read = (nights, ...dates) => nights.map((i) => [i, dates]);
+export const EXPECTED_DATES_READ = Object.freeze([
+  ['plan-b', 'BBB', '2026-12-03', read([9, 10, 11, 12], '2026-12-03')],
+  ['plan-c', 'CPX', '2026-11-19', read([0, 1, 2, 3], '2026-11-19')],
+  ['plan-d', 'DDD', '2026-12-09', read([15, 16], '2026-12-09')],
+  // withdrawn on 15 for the 9th; on 22 the 9th (16) is more than five sessions back, so the schedule shows nothing
+  ['plan-d', 'DDD', '2026-12-10', [...read([14], '2026-12-10'), ...read([15, 16, 17, 18, 19, 21], '2026-12-09'), ...read([22])]],
+  ['plan-d', 'DPA', '2026-12-16', [...read([18], '2026-12-16'), ...read([19, 21, 22, 23, 24, 25, 26], '2026-12-22')]],
+  ['plan-d', 'DPA', '2026-12-22', read([22, 23, 24, 25], '2026-12-22')],
+  ['plan-d', 'DPB', '2026-12-29', [...read([26], '2026-12-29'), ...read([27, 28, 29, 30, 31])]],
+  ['plan-e1', 'EEE', '2026-12-15', read([18, 19, 21], '2026-12-15')],
+  // its plan ended before night 10's run
+  ['plan-h', 'HPX', '2026-12-03', read([9], '2026-12-03')],
+  // its peer is left out from night 17: not read again
+  ['plan-k', 'KMP', '2026-12-14', read([16], '2026-12-14')],
+  ['plan-k2', 'KMQ', '2026-12-16', read([18, 19, 21], '2026-12-16')],
+  ['plan-l', 'LLL', '2026-12-08', read([12, 13, 14, 15], '2026-12-08')],
+  ['plan-l', 'LLL', '2026-12-10', read([16, 17], '2026-12-10')],
+  ['plan-m', 'MMM', '2026-11-20', read([1, 2, 3, 4], '2026-11-20')],
+  ['plan-m', 'MMM', '2026-11-24', read([5, 6], '2026-11-24')],
+  ['plan-q3', 'QQC', '2026-12-15', read([21], '2026-12-15')],
+]);
 
 /** Plans woken on a night with a wake open since an earlier night: (plan, night, since). */
 export const EXPECTED_SINCE = Object.freeze([['plan-f', 5, '2026-11-20'], ['plan-f', 6, '2026-11-20']]);
@@ -318,5 +355,9 @@ export const FIRST_NIGHT_LATE_BEFORE_D10 = Object.freeze({
   'plan-r3': Object.freeze([16, 17, 18, 19, 20, 25, 26, 27, 28, 29, 44, 45, 46, 47, 48, 54, 55, 56, 57, 58]),
   'plan-r0': Object.freeze([16, 17, 18, 19, 20]),
 });
-/** …and those woken on their first night for a report of that very session, under both rules (on time, never late). */
+/**
+ * …and those woken on their first night for a report of that very session, under both rules (on time, never late). The
+ * same sessions, for a plan made after midnight Eastern before that night's run (its own session is the next one): woken on
+ * time until the answer of 22 Dec, and not since.
+ */
 export const FIRST_NIGHT_SAME_SESSION = Object.freeze({ 'plan-r3': Object.freeze([15, 24, 43, 53]), 'plan-r0': Object.freeze([15]) });

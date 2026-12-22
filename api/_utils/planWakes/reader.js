@@ -63,6 +63,16 @@ async function answerOf(db, night, query) {
  * plan's `since` is only its earliest): it closes those wakes, and only those, under THAT check's id and THAT night
  * (store.js closeWakesIn), and pays for nothing. Any wake left over gets tonight's one check. A wake that is only passed
  * over is listed again every night.
+ *
+ * WHAT ELSE A WAKE TELLS THE CHECK (readWake, the whole document; the founder's answers of 22 Dec 2026):
+ *   rewakeOf, rewakeOfNight  this is the second check of a report whose date moved: the first wake's id, and the night that
+ *                  wake's check ran (so "what changed since" starts there). Both null for a first check. `rewakeOfNight`
+ *                  null beside a `rewakeOf`: another check answered the first wake and its night was not known; the first
+ *                  wake's `withdrawn.checkedBy.wakeId` names that check's own wake
+ *   datesRead      [{ night, dates }]: what the earnings schedule said, night by night, up to the wake's check: "on night N
+ *                  the schedule said date D". [] on a night it listed no date from five sessions back to fifteen ahead. A
+ *                  night with no entry was not read: never "no report". Null on a wake that reads no schedule (a check
+ *                  date, a request). closeWakesIn leaves it as it is
  */
 export const readWokenPlans = (db, { night }) => answerOf(db, night, openWakes(db));
 
