@@ -45,6 +45,7 @@ const ALLOWED_OUTSIDE = new Set([
   'scripts/daily-bars-count.mjs',
   'scripts/daily-bars-count.test.js',
   'scripts/experiments/card-coverage-count/source.mjs',
+  'scripts/experiments/stop-room/stops.mjs',
   'test/rules/dailyBarsStore.rules.mjs',
   // Beta task 5.2 (the setup scan, pure): its one door to this library, and the row reader's own proof on the fake database.
   'api/_utils/setupScan/source.js',
