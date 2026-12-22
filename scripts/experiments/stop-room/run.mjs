@@ -60,7 +60,7 @@ const EARLY_RUN = Object.freeze({ id: '5 Dec run', files: 305, digest: 'b3f84581
 
 /** The totals that must come back before anything is measured. */
 const MUST = Object.freeze({ late: { followed: 491, finished: 426, stops: 237, beyondPlan: 171 }, early: { followed: 377, finished: 377, stops: 208 } });
-/** Astra's own figures of 21 Dec 2026 (the ruling's, and the build prompt's for the bands), shown beside what this code gets. */
+/** Astra's figures of 21 Dec 2026, from the ruling and the build prompt, and two of the prompt's own (68 sale days, 216 by the one-per-stock rule), shown beside what this code gets. */
 const ASTRA = Object.freeze({
   late: { stops: 237, onePerStock: 127, independent: 121, sixtyMornings: 214, coveredFirstWindow: 212, standInOnTheSame: 213, finishedIndependent: 205, openUnderstated: 53, openBelowTheClose: 36, openAboveTheClose: 16, openLevel: 1, beforeReserved: 167, beforeReservedIndependent: 84, backBySale: 66, backBySaleIndependent: 40, stockDays: 162, saleDays: 68, finishedOnePerStock: 216, tooClose: 351, inside: 131, tooFar: 9, floorInside: 192, letIn: 82, takenOut: 21 },
   early: { stops: 208, onePerStock: 94, independent: 91, sixtyMornings: 54, coveredFirstWindow: 52 },

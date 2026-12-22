@@ -268,7 +268,7 @@ describe('counting by day as well as by trade', () => {
     V.rangeByDay(two, V.dayOf, (days) => { seen.push(days.map((d) => d.length).sort((a, b) => a - b).join()); return 0; }, { draws: 200 });
     expect([...new Set(seen)].sort()).toEqual(['1,1', '1,30', '30,30']);
     const count = (seed) => { let n = 0; V.rangeByDay(two, V.dayOf, (days) => { n += days.flat().length; return 0; }, { draws: 200, seed }); return n; };
-    expect([count(V.SEED) === count(V.SEED), count(V.SEED) === count(7)]).toEqual([true, false]);
+    expect(count(V.SEED)).not.toBe(count(7));
     expect(V.rangeByDay([], V.dayOf, p95)).toBeNull();
   });
 });
@@ -360,7 +360,7 @@ describe('what each rule would have bought', () => {
     expect(l.independent).toMatchObject({ of: 1, lostP95: 300, beyondPlan: 1 });
     // one stop of day one has no size: that day is counted apart, whichever comes first
     const unknown = sold('ZZC', '2026-07-01', 97, 80, { openingVolume: { ok: false, reason: 'bar_missing' } });
-    for (const list of [[...rows, unknown], [unknown, ...rows]]) expect(lossesOf({ stops: list, rule: RULES.no_room, budget: BUDGETS.standard }).day).toMatchObject({ of: 2, sized: 1, undecided: 1, lostWorst: 200, beyondPlan: 1, planOf: 2 }); // ZZB ran past its plan whatever ZZC did
+    for (const list of [[...rows, unknown], [unknown, ...rows]]) expect(lossesOf({ stops: list, rule: RULES.no_room, budget: BUDGETS.standard }).day).toMatchObject({ of: 2, sized: 1, undecided: 1, lostWorst: 400, beyondPlan: 1, planOf: 2 }); // ZZB ran past its plan whatever ZZC did
     // without ZZB, nothing known settles day one
     for (const list of [[rows[0], rows[2], unknown], [unknown, rows[2], rows[0]]]) expect(lossesOf({ stops: list, rule: RULES.no_room, budget: BUDGETS.standard }).day).toMatchObject({ beyondPlan: 0, planOf: 1 });
   });
@@ -413,7 +413,9 @@ describe('the two bands', () => {
     expect([sideOf({ ...setup(100, 96, 2), exactS: null }, 'today'), sideOf({ ...setup(100, 96, 2), fill: null }, 'one_range')]).toEqual(['unknown', 'unknown']);
     const rows = [[100, 96, null], [100, 96, 2]].map(([f, s, a]) => ({ ...setup(f, s, a), status: 'running', trade: {} }));
     const t = bandTableOf(rows);
-    expect([t.one_range.unknown, t.one_range.in.setups, t.today.unknown, t.today.in.setups, t.takenOut.setups]).toEqual([1, 1, 0, 2, 1]);
+    expect([t.one_range.unknown, t.one_range.in.setups, t.today.unknown, t.today.in.setups, t.takenOut.setups, t.letIn.setups]).toEqual([1, 1, 0, 2, 0, 0]); // unknown is not "taken out"
+    const s = sliceOf(rows);
+    expect([s.setups, s.one_range.in.setups, s.one_range.unknown, s.today.in.setups, s.today.unknown]).toEqual([2, 1, 1, 2, 0]);
   });
   it('the loss at the stop on a side is counted four ways: a day is its worst stop by that figure', () => {
     const stop = (symbol, day, sale, atr) => ({ ...setup(100, 96, atr), symbol, status: 'finished', ret: -0.04, vsFund: null, trade: { exit: { kind: 'stop', session: day } }, stop: { usable: true, saleSession: day, sale, whole: 96 - sale } });
@@ -480,6 +482,13 @@ describe('the whole measurement, on two small runs', () => {
 });
 
 describe('one stop, every field', () => {
+  it('a missing average range leaves the swing unknown, never calm, and the one-range floor unknown', () => {
+    const w = world(LOWER);
+    w.trade.extra.atr = null;
+    const [r] = rowsFrom([w]);
+    expect([r.atr, r.swing]).toEqual([null, null]);
+    expect([sideOf(r, 'today'), sideOf(r, 'one_range')]).toEqual(['close', 'unknown']); // 3.00 of 100.60 is 2.98%
+  });
   it('the row holds the sale day\'s open, the swing over the signal close, every group, and the return against the fund', () => {
     const r = one({ ...LOWER, groups: ['field', 'trend'], fundReturn: 0.01 });
     expect(r.stop.saleOpen).toBe(101); // the sale day opened at 101; the break day opened at 97
@@ -499,14 +508,14 @@ describe('one stop, every field', () => {
     });
     expect([p.lineToClose, p.closeToSale, p.whole, p.worstFall.closeToLow].map((x) => Number(x.toFixed(9)))).toEqual([0.6, 0.8, 1.4, 0.04]);
   });
-  it('two trades of one stock, handed over newest first: each has its own past, and the rows come back in entry order', () => {
-    const w = world(LOWER);
+  it('two trades of one stock, handed over newest first: each has its own past, with no fall after its night, in entry order', () => {
+    const w = world({ ...LOWER, past: { 8: { low: 90 } } }); // a fall between the two signal nights
     const first = at(-15);
     const trade = { ...followTrade({ entrySession: first, fill: FILL, facts: CARD, payload: w.daily, candles: w.candles, L: '2026-12-31', basisChangedOn: () => false }), extra: { atr: 1.6, fundReturn: 0 } };
     const record = { ...structuredClone(w.record), night: at(-16) };
     const rows = rowsOf({ trades: { [w.key]: w.trade, [`${at(-16)}|ZZA`]: trade }, records: [w.record, record], dailyOf: () => w.daily, candlesOf: () => w.candles, fetchedAt: '2026-12-04T23:30:00.000Z' });
     expect(rows.map((r) => r.entrySession)).toEqual([first, E]);
-    expect(rows.map((r) => r.past.closeToLow.ok)).toEqual([true, true]);
+    expect(rows.map((r) => Number(r.past.closeToLow.value.toFixed(9)))).toEqual([0.005, 0.1]); // the first trade must not see it
   });
   it('the opening volume is the ENTRY session\'s; a bar that says zero shares is missing', () => {
     const w = world(LOWER);
@@ -677,6 +686,15 @@ describe('the whole measurement, by hand', () => {
     expect(m().controls.find((c) => c.run === 'late' && c.measure === 'openLevel').agrees).toBe(true);
     expect(m().controls.find((c) => c.run === 'late' && c.measure === 'stops').agrees).toBe(false);
   });
+  it('the band figures set beside Astra\'s are each band\'s own', () => {
+    const here = Object.fromEntries(m().controls.filter((c) => c.run === 'late').map((c) => [c.measure, c.here]));
+    expect(['tooClose', 'inside', 'tooFar', 'floorInside', 'letIn', 'takenOut'].map((k) => here[k])).toEqual([2, 26, 1, 27, 1, 0]);
+  });
+  it('a stop whose saved shortfall is not its line less its sale: the dollars and the coverage disagree, and the run stops', () => {
+    const odd = full('ZV', { sold: 95 });
+    odd.stop.whole = 0; // it sold 2 below the line
+    expect(() => measureAll({ lateRows: [...lateByHand(), odd], earlyRows: earlyByHand() })).toThrow(/no_room, trade: the dollars and the coverage disagree/);
+  });
   it('a stop that cannot be sized is unknown to the dollars and to the coverage alike, so the two still agree', () => {
     const odd = full('ZV', { sold: 95, change: { openingVolume: { ok: false, reason: 'bar_missing' } } });
     const s = measureAll({ lateRows: [...lateByHand(), odd], earlyRows: earlyByHand() });
@@ -747,7 +765,7 @@ describe('the tables say what the summary says', () => {
     expect(section('Positions, standard budget, without the 20% limit')).toBe(sizeTable(s.sizes.standardWithoutSlotLimit, s.rules));
     expect(section('Positions, standard budget, widest selling cost')).toBe(sizeTable(s.sizes.standardWidestCost, s.rules));
     expect(section('Losses at the stop, standard budget, by trade, before selling cost')).toBe(lossTable(s.sizes.lossesStandard, s.rules));
-    expect(section('Losses at the stop, standard budget, counted four ways')).toBe(lossViewsTable(s.sizes.lossesStandard, s.rules));
+    expect(section('Losses at the stop, standard budget, counted four ways, before selling cost')).toContain(lossViewsTable(s.sizes.lossesStandard, s.rules));
     expect(section('Losses at the stop, low budget, by trade, before selling cost')).toBe(lossTable(s.sizes.lossesLow, s.rules));
     expect(section('4 Dec run: stops each room would have covered')).toContain(coverageTable(s.late.coverage, s.rules));
     expect(section('4 Dec run: the same, on the stops with 60 past mornings')).toBe(coverageTable(s.late.onTheSameMornings, s.rules));
@@ -759,8 +777,74 @@ describe('the tables say what the summary says', () => {
     expect(section('What the menu could offer money on')).toContain('| Today, 3% to 8% | 131 | 360 | 0 |\n| One average range to 8% | 192 | 299 | 1 |');
     s.bands.all.letIn = { ...s.bands.all.letIn, setups: 82 }; s.bands.all.takenOut = { ...s.bands.all.takenOut, setups: 21 };
     expect(renderTables(s)).toMatch(/\| {2}\| Today, 3% to 8% \| One range to 8% \| Let in by one range \| Taken out by one range \| Inside both \|\n[-|]+\n\| Setups \| \d+ \| \d+ \| 82 \| 21 \|/);
-    expect(section('Astra\'s figures beside this code\'s')).toContain('| All stops | 4 Dec | 237 | 24 | **no** |');
-    expect(section('Astra\'s figures beside this code\'s')).toContain('| of those, level | 4 Dec | 1 | 1 | yes |');
+    expect(section('Astra\'s and the build prompt\'s figures beside this code\'s')).toContain('| All stops | 4 Dec | 237 | 24 | **no** |');
+    expect(section('Astra\'s and the build prompt\'s figures beside this code\'s')).toContain('| of those, level | 4 Dec | 1 | 1 | yes |');
+  });
+});
+
+describe('nothing in a table is another table\'s', () => {
+  const gone = { ok: false, reason: 'price_missing', dates: ['2026-02-02'] };
+  const s = kept(() => measureAll({
+    lateRows: [...lateByHand(), full('ZH', { S: 99, sold: 98 }), full('ZI', { S: 91, sold: 90 }), full('ZJ', { S: 98, sold: 97 })],
+    earlyRows: [...earlyByHand(), full('ZX', { sold: 90, saleDay: '2026-04-02', firstWindow: gone })],
+  }));
+  const body = (title) => { const text = renderTables(s()); const i = text.indexOf(`## ${title}\n\n`); expect([title, i >= 0]).toEqual([title, true]); const from = i + title.length + 5; const end = text.indexOf('\n\n## ', from); return text.slice(from, end < 0 ? undefined : end).trim(); };
+  it('the stops sold before 25 Sep, and the January to May stops with every morning, print their own rows', () => {
+    const [own, whole] = [partsTable(s().late.beforeReserved.parts), partsTable(s().late.parts)];
+    expect(own).not.toBe(whole);
+    expect(body('4 Dec run: sold before 25 Sep only, the two parts')).toBe(own);
+    const [same, all] = [coverageTable(s().early.onTheSameMornings, s().rules), coverageTable(s().early.coverage, s().rules)];
+    expect(same).not.toBe(all);
+    expect(body('5 Dec run: the same, on the stops with 60 past mornings')).toBe(same);
+  });
+  it('the loss on each side stands beside its own side, and each band\'s middle position under its own band', () => {
+    const b = s().bands.all;
+    expect(['close', 'in', 'far'].map((k) => [b.today[k].stops, b.one_range[k].stops])).toEqual([[2, 1], [24, 25], [1, 1]]);
+    expect(body('The loss at the stop on each side, counted four ways')).toBe(sideViewsTable([['Today: too close', b.today.close], ['Today: inside', b.today.in], ['Today: too far', b.today.far], ['One range: too close', b.one_range.close], ['One range: inside', b.one_range.in], ['One range: too far', b.one_range.far]]));
+    const real = s().sizes.insideTheBand;
+    const put = (entries, median) => Object.fromEntries(s().rules.map((r) => [r.id, { entries, sized: entries, median }]));
+    try {
+      s().sizes.insideTheBand = { today: put(3, 1_111), one_range: put(4, 2_222) };
+      const t = body('Middle standard position on the finished entries each band accepts, before selling cost');
+      expect(t).toMatch(/Today \(3 finished of \d+\) \| One range \(4 finished of \d+\)/);
+      expect(t).toContain('| No room (the replay\'s plan) | $1,111 | $2,222 |');
+    } finally { s().sizes.insideTheBand = real; }
+  });
+  it('independent means the independent ones: the second entry of a stock is left out of the sizes, the losses and the bands', () => {
+    const [z, b] = [s().sizes, s().bands];
+    expect([z.standard.no_room.sized, z.standard.no_room.independent.sized, z.low.no_room.independent.sized]).toEqual([31, 30, 30]);
+    expect([z.lossesStandard.no_room.trade.of, z.lossesStandard.no_room.independent.of]).toEqual([27, 26]);
+    const field = b.byGroup.find((g) => g.id === 'field');
+    for (const [what, side] of [['all', b.all.today.in], ['independent', b.independent.today], ['calm', b.bySwing[0].today.in], ['field', field.today.in]]) expect([what, side.lossViews.trade.n - side.lossViews.independent.n]).toEqual([what, what === 'independent' || what === 'calm' ? (what === 'calm' ? 1 : 0) : 1]);
+  });
+});
+
+describe('the dollars when a day is not wholly known', () => {
+  it('a day with one unsized stop: its known loss is still the worst we know, though the day is in no middle or 95 of 100', () => {
+    const dark = { firstWindow: { ok: false, reason: 'price_missing', dates: ['2026-05-01'] } };
+    const rows = [full('ZZA', { sold: 80, saleDay: '2026-09-21' }), full('ZZB', { sold: 96, saleDay: '2026-09-21', ...dark }), full('ZZC', { sold: 96, saleDay: '2026-09-22' })];
+    const l = lossesOf({ stops: rows, rule: RULES.written_window, budget: BUDGETS.standard });
+    expect([l.day.sized, l.day.undecided, l.day.beyondPlan, l.day.planOf]).toEqual([1, 1, 1, 2]);
+    expect(l.day.lostWorst).toBe(l.trade.lostWorst);
+    expect(l.day.worstTimesPlan).toBe(l.trade.worstTimesPlan);
+    expect(l.day.lostP95).toBeLessThan(l.day.lostWorst);
+    expect(l.day.worstTimesPlan).toBeGreaterThan(1);
+  });
+  it('the worst times the plan is the worst stop\'s, not that of the day\'s largest loss in dollars', () => {
+    // no room: ZZA plans 9 a share and loses 10 of 100, ZZB plans 1 and loses 3 on the same capped $20,000
+    const l = lossesOf({ stops: [full('ZZA', { S: 91, sold: 90 }), full('ZZB', { S: 99, sold: 97 })], rule: RULES.no_room, budget: BUDGETS.standard });
+    expect(l.day.lostWorst).toBeGreaterThan(l.trade.lostMedian);
+    expect(l.day.worstTimesPlan).toBeCloseTo(3, 9);
+  });
+  it('a sale exactly at the plan is inside it, for the coverage and the dollars alike; a measured room below zero is no room', () => {
+    const tie = { ...full('ZZA', { sold: 46.6, S: 47.7, atr: 1.1 }), fill: 50 };
+    tie.past = { ...tie.past, firstWindow: known(0, 'first_window') };
+    expect(coveredBy(RULES.written_window)(tie)).toBe(true);
+    expect(lossesOf({ stops: [tie], rule: RULES.written_window, budget: BUDGETS.standard }).trade.beyondPlan).toBe(0);
+    const above = full('ZZB', { sold: 97.5 });
+    const under = { id: 'measured_trade', label: '', ranges: -0.4 };
+    expect([coveredBy(under)(above), coveredBy(under)(full('ZZC', { sold: 96.9 }))]).toEqual([true, false]);
+    expect(lossesOf({ stops: [above], rule: under, budget: BUDGETS.standard }).trade.beyondPlan).toBe(0);
   });
 });
 

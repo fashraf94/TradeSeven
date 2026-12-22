@@ -93,13 +93,16 @@ export function roomInRangesOf(rule, row) {
   return p.ok ? (p.perShare - (row.fill - row.S)) / row.atr : null;
 }
 
+/** A sale exactly at the plan is inside it: the float sums of the two sides can differ in their last digit. */
+const HAIR = 1e-9;
+
 /** Would the rule's room have covered this stop? true, false, or null when the room is unknown. Cost sits on both sides. */
 export function coveredBy(rule) {
   return (row) => {
     if (!rule.fall && typeof rule.ranges !== 'number') return null;
-    if (!rule.fall) return row.stop.whole / row.atr <= rule.ranges; // read as the percentile was, so its own stop is covered
+    if (!rule.fall) return row.stop.whole / row.atr <= Math.max(0, rule.ranges); // read as the percentile was, so its own stop is covered
     const p = perShareOf(rule, row);
-    return p.ok ? row.fill - row.stop.sale <= p.perShare : null;
+    return p.ok ? row.fill - row.stop.sale <= p.perShare * (1 + HAIR) : null;
   };
 }
 
@@ -146,7 +149,8 @@ export function positionsOf({ rows, own = new Set(), rule, budget, costFraction 
  * What the stops cost under a rule, in dollars, before the selling cost: the loss against the PLANNED loss (shares × the
  * planned loss a share), in the four views. When a cap sets the size the planned loss is below the budget, so both are
  * given. A stock and day, or a day, is its worst dollar loss; one that holds a stop with no size is UNDECIDED, counted
- * apart and in no dollar figure. It is past its plan when any of its stops is, as views.mjs coverageOf reads it: a known
+ * apart and in neither the middle nor the 95 of 100. `lostWorst` and `worstTimesPlan` are over every stop that could be
+ * sized, whatever else its day holds. A day is past its plan when any of its stops is, as views.mjs coverageOf reads it: a known
  * one settles it, else an unknown leaves it out of `planOf`. `ranges`: the 95 of 100 with its range by day.
  */
 export function lossesOf({ stops, independent = [], rule, budget, ranges = false }) {
@@ -154,7 +158,7 @@ export function lossesOf({ stops, independent = [], rule, budget, ranges = false
     const s = sizeOfEntry({ row, rule, budget });
     if (s.follow !== null) return null;
     const a = row.fill - row.stop.sale;
-    return { planned: s.shares * s.perShare, lost: s.shares * a, beyond: a > s.perShare * (1 + 1e-9) };
+    return { planned: s.shares * s.perShare, lost: s.shares * a, beyond: a > s.perShare * (1 + HAIR) };
   };
   const view = (rows, keyOf) => {
     const by = new Map();
@@ -167,13 +171,14 @@ export function lossesOf({ stops, independent = [], rule, budget, ranges = false
       had.cost = c === null || had.cost === null ? null : c.lost > had.cost.lost ? c : had.cost;
     }
     const groups = [...by.values()];
+    const each = rows.map(costOf).filter((c) => c !== null);
     const known = groups.filter((g) => g.cost !== null).map((g) => ({ day: g.day, ...g.cost }));
     const lost = known.map((x) => x.lost);
     return {
       of: by.size, sized: known.length, undecided: by.size - known.length, plannedMedian: median(known.map((x) => x.planned)), lostMedian: median(lost), lostP95: percentile(lost, COVER),
       ...(ranges ? { lostP95Range: rangeByDay(known, (x) => x.day, (days) => percentile(days.flat().map((x) => x.lost), COVER)) } : {}),
-      lostWorst: lost.length ? Math.max(...lost) : null, beyondPlan: groups.filter((g) => g.inside === false).length, planOf: groups.filter((g) => g.inside !== null).length, beyondBudget: lost.filter((x) => x > budgetUsd(budget)).length,
-      worstTimesPlan: known.length ? Math.max(...known.map((x) => x.lost / x.planned)) : null,
+      lostWorst: each.length ? Math.max(...each.map((c) => c.lost)) : null, beyondPlan: groups.filter((g) => g.inside === false).length, planOf: groups.filter((g) => g.inside !== null).length, beyondBudget: lost.filter((x) => x > budgetUsd(budget)).length,
+      worstTimesPlan: each.length ? Math.max(...each.map((c) => c.lost / c.planned)) : null,
     };
   };
   return { trade: view(stops, (r) => r.key), stockDay: view(stops, stockDayOf), day: view(stops, dayOf), independent: view(independent, (r) => r.key) };

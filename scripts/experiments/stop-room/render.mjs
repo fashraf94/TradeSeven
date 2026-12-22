@@ -1,8 +1,8 @@
 // scripts/experiments/stop-room/render.mjs
 //
 // Beta task 5.4, room below the stop: THE REPORT'S TABLES, from summary.json alone. PURE. Every number in the report's
-// tables is printed here, so none is copied by hand. An average or a 95 of 100 on
-// fewer than 20 rows says "too few"; a middle stands beside its count; a missing figure is a dash, never 0.
+// tables is printed here, so none is copied by hand. In the band tables an average or a 95 of 100 on fewer than 20 rows
+// says "too few"; every other table prints its count beside it. A missing figure is a dash, never 0.
 
 const num = (x, d = 2) => (typeof x === 'number' ? x.toFixed(d).replace('-', '−') : '–');
 const pct = (x, d = 1) => (typeof x === 'number' ? `${num(100 * x, d)}%` : '–');
@@ -46,7 +46,7 @@ export const lossViewsTable = (losses, rules) => table(['Rule', 'Counted by', 'K
   rules.flatMap((r) => VIEWS.map(([v, name]) => { const l = losses[r.id][v]; return [r.label, name, `${l.sized} / ${l.undecided}`, usd(l.lostMedian), usd(l.lostP95), range(l.lostP95Range, usd), usd(l.lostWorst), ofShare(l.beyondPlan, l.planOf)]; })));
 
 /** The loss at the stop on each side of each band, in the four views: the middle, and the 95 of 100 where 20 rows hold it. */
-export const sideViewsTable = (sides) => table(['Side', 'Measured as', ...VIEWS.map(([, name]) => name)], sides.flatMap(([label, s]) => [['share of the price paid', s.lossViews, pct], ['ranges below the line', s.wholeViews, num]]
+export const sideViewsTable = (sides) => table(['Side', 'Middle; 95 of 100 (stops), as', ...VIEWS.map(([, name]) => name)], sides.flatMap(([label, s]) => [['share of the price paid', s.lossViews, pct], ['ranges below the line', s.wholeViews, num]]
   .map(([what, views, f]) => [label, what, ...VIEWS.map(([v]) => { const x = views[v]; return x.n === 0 ? '–' : `${f(x.median)}; ${x.n >= 20 ? f(x.p95) : 'too few'} (${x.n})`; })])));
 
 const mornings = (m) => [m.many ? `${m.many.stops} stops lack ${m.many.fewest} to ${m.many.most} mornings, none later than ${m.many.newest}` : null, ...Object.entries(m.byDate).map(([d, n]) => `${n} lack ${d}`)].filter(Boolean).join('; ') || 'none';
@@ -61,7 +61,7 @@ export const bandTable = (sets) => table(['', ...sets.map(([label]) => label)], 
 
 const three = (b, f) => ['close', 'in', 'far'].map((s) => f(b[s])).join(' / ');
 export const sliceTable = (slices) => table(['', 'Setups', 'Today: too close / inside / too far', 'Stops there', 'Middle loss at the stop', 'One range: too close / inside / too far', 'Stops there', 'Middle loss at the stop'],
-  slices.map((s) => [s.label, String(s.setups), ...['today', 'one_range'].flatMap((b) => [three(s[b], (c) => String(c.setups)), three(s[b], (c) => String(c.stops)), three(s[b], (c) => (c.stops ? pct(c.medianLoss) : '–'))])]));
+  slices.map((s) => [s.label, String(s.setups), ...['today', 'one_range'].flatMap((b) => [`${three(s[b], (c) => String(c.setups))}${s[b].unknown > 0 ? `, ${s[b].unknown} unknown` : ''}`, three(s[b], (c) => String(c.stops)), three(s[b], (c) => (c.stops ? pct(c.medianLoss) : '–'))])]));
 
 /** Every table of the report, in its order, under plain headings. */
 export function renderTables(s) {
@@ -70,7 +70,7 @@ export function renderTables(s) {
   const part = (title, body) => `## ${title}\n\n${body}\n`;
   return [
     '# Room below the stop: the tables (written by run.mjs; do not edit)\n',
-    part('Astra\'s figures beside this code\'s', table(['Measure', 'Run', 'Astra', 'Here', 'Same'], s.controls.map((c) => [MEASURES[c.measure] ?? c.measure, c.run === 'late' ? '4 Dec' : '5 Dec', String(c.astra), String(c.here), c.agrees ? 'yes' : '**no**']))),
+    part('Astra\'s and the build prompt\'s figures beside this code\'s', table(['Measure', 'Run', 'Given', 'Here', 'Same'], s.controls.map((c) => [MEASURES[c.measure] ?? c.measure, c.run === 'late' ? '4 Dec' : '5 Dec', String(c.astra), String(c.here), c.agrees ? 'yes' : '**no**']))),
     part('4 Dec run: the two parts', partsTable(s.late.parts)),
     part('4 Dec run: the measured room', roomTable(s.late.room)),
     part('4 Dec run: sold before 25 Sep only, the measured room', roomTable(s.late.beforeReserved.room)),
@@ -89,7 +89,7 @@ export function renderTables(s) {
     part('Positions, standard budget, widest selling cost', sizeTable(s.sizes.standardWidestCost, main)),
     part('Middle standard position on the finished entries each band accepts, before selling cost', table(['Rule', `Today (${s.sizes.insideTheBand.today.no_room.entries} finished of ${b.menu.today.offered})`, `One range (${s.sizes.insideTheBand.one_range.no_room.entries} finished of ${b.menu.one_range.offered})`], main.map((r) => [r.label, ...['today', 'one_range'].map((k) => { const p = s.sizes.insideTheBand[k][r.id]; return p.sized === p.entries ? usd(p.median) : `${usd(p.median)} (${p.sized} known)`; })]))),
     part('Losses at the stop, standard budget, by trade, before selling cost', lossTable(s.sizes.lossesStandard, main)),
-    part('Losses at the stop, standard budget, counted four ways', lossViewsTable(s.sizes.lossesStandard, main)),
+    part('Losses at the stop, standard budget, counted four ways, before selling cost', `${lossViewsTable(s.sizes.lossesStandard, main)}\n\nA day with a stop that could not be sized is undecided: it is in neither the middle nor the 95 of 100. "Worst" counts every stop that could be sized. "Lost more than planned" counts an undecided day when one of its known stops already ran past its plan.`),
     part('Losses at the stop, low budget, by trade, before selling cost', lossTable(s.sizes.lossesLow, main)),
     part('What the menu could offer money on', table(['', 'Offered', 'Follow', 'Follow because the distance is unknown'], [['Today, 3% to 8%', b.menu.today], ['One average range to 8%', b.menu.one_range]].map(([label, m]) => [label, String(m.offered), String(m.follow), String(m.unknown)]))),
     part('The two bands', bandTable([['Today, 3% to 8%', b.all.today.in], ['One range to 8%', b.all.one_range.in], ['Let in by one range', b.all.letIn], ['Taken out by one range', b.all.takenOut], ['Inside both', b.all.inBoth]])),

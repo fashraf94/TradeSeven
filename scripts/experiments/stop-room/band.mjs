@@ -72,6 +72,9 @@ export function setOf(rows, own = new Set()) {
   };
 }
 
+/** Refused by a band, for a reason we know: an unknown side is neither let in nor taken out. */
+const isOutside = (side) => side === 'close' || side === 'far';
+
 /** Both bands over one list of setups: each side of each, and what the one-range floor lets in and takes out. */
 export function bandTableOf(rows, own = new Set()) {
   const side = new Map(rows.map((r) => [r.key, { today: sideOf(r, 'today'), one_range: sideOf(r, 'one_range') }]));
@@ -79,7 +82,7 @@ export function bandTableOf(rows, own = new Set()) {
   const sides = (band) => ({ ...Object.fromEntries(SIDES.map((s) => [s, setOf(where((x) => x[band] === s), own)])), unknown: where((x) => x[band] === 'unknown').length });
   return {
     today: sides('today'), one_range: sides('one_range'),
-    letIn: setOf(where((x) => x.one_range === 'in' && x.today !== 'in'), own), takenOut: setOf(where((x) => x.today === 'in' && x.one_range !== 'in'), own),
+    letIn: setOf(where((x) => x.one_range === 'in' && isOutside(x.today)), own), takenOut: setOf(where((x) => x.today === 'in' && isOutside(x.one_range)), own),
     inBoth: setOf(where((x) => x.today === 'in' && x.one_range === 'in'), own),
   };
 }
@@ -98,5 +101,5 @@ export function sliceOf(rows, own = new Set()) {
     const loss = stopLossOf(set.filter((r) => isFinished(r) && r.stop?.usable === true), own);
     return { setups: set.length, stops: loss.stops, lostMoreThanPlanned: loss.lostMoreThanPlanned, medianLoss: loss.medianLoss, medianWhole: loss.medianWhole, lossViews: loss.lossViews };
   };
-  return { setups: rows.length, ...Object.fromEntries(BANDS.map((b) => [b.id, Object.fromEntries(SIDES.map((s) => [s, cell(b.id, s)]))])) };
+  return { setups: rows.length, ...Object.fromEntries(BANDS.map((b) => [b.id, { ...Object.fromEntries(SIDES.map((s) => [s, cell(b.id, s)])), unknown: rows.filter((r) => sideOf(r, b.id) === 'unknown').length }])) };
 }

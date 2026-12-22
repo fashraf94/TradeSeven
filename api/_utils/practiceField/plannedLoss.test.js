@@ -49,7 +49,7 @@ describe('the planned loss a share: (entry less stop) + ATR14 + entry × g + cos
     ['the average range', { atr14: null }, 'atr14_missing'], ['an average range of zero', { atr14: 0 }, 'atr14_missing'], ['a text figure', { atr14: '2' }, 'atr14_missing'],
     ['the fall', { fall: null }, 'fall_missing'], ['a fall with no value', { fall: { ok: true, basis: 'close_to_low' } }, 'fall_unusable'],
     ['the stored worst open, which is not one of the rule\'s bases', { fall: { ok: true, basis: 'stored_open', value: 0.03 } }, 'fall_unusable'], ['a fall with no basis', { fall: { ok: true, value: 0.03 } }, 'fall_unusable'],
-    ['a fall below zero', { fall: { ...KNOWN, value: -0.01 } }, 'fall_unusable'], ['a fall with no basis', { fall: { ok: true, value: 0.03 } }, 'fall_unusable'],
+    ['a fall below zero', { fall: { ...KNOWN, value: -0.01 } }, 'fall_unusable'],
     ['the cost', { costFraction: null }, 'cost_missing'], ['a cost below zero', { costFraction: -0.001 }, 'cost_missing'], ['a cost that is not a number', { costFraction: NaN }, 'cost_missing'],
   ])('%s missing or unusable: said with its reason, never a number', (_name, change, reason) => {
     const p = plannedLossOf({ ...PLAN, ...change });
