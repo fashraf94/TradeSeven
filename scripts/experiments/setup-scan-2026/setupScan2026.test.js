@@ -23,7 +23,7 @@ import { compareOne, parityOf, partingOf } from './parity.mjs';
 import { BLOCK_SESSIONS, drawBlocks, drawWhole, percentileOf, rangeOf, spreadOf } from './ranges.mjs';
 import { classOf, EXIT, FILES, main as readMain, parseArgs as readArgs, planLines, refusalOf } from './read.mjs';
 import { parityTables, renderTables } from './render.mjs';
-import { checkRows, main as runMain, measure, parityCount, parseArgs as runArgs } from './run.mjs';
+import { checkRows, isThePlans, main as runMain, measure, parityCount, parseArgs as runArgs } from './run.mjs';
 import {
   checkScope, computeNightFacts, docsOf, FUNDS, GAME_STOCKS, MEASUREMENT_LAST_NIGHT, OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, PARITY_PLAN, PARITY_READ_LIMIT, PARITY_SESSIONS,
   readHistories, readNightAnswers, ROW_FACTS, SESSIONS, SNAPSHOT_PLAN, STOCKS,
@@ -697,6 +697,7 @@ describe('the summary\'s figures, counted by hand', () => {
     const empty = renderTables(make([brief(D[0], 'KO', 'not_judged', { whyBy: 'adapter', why: 'missing_bar' })], []));
     expect(empty).not.toMatch(/NaN|Infinity|undefined/);
     expect(empty).toContain('| the price check: a session with no price | 0 | — | 1 | 100.00% |');
+    expect(empty.split('\n').filter((l) => l.startsWith('| stops and time limits, at the sale | 0 | — | — | — | — |'))).toHaveLength(4); // risk and fund, independent and all
   });
   it('a followed case with no ending stops it', () => {
     expect(() => make([brief(D[0], 'KO', 'setup')], [kase(D[0], 'KO', PASSED)])).toThrow(/no ending/);
@@ -968,6 +969,19 @@ describe('the offline run\'s command', () => {
   });
   it('the command measures every session and stock of the scope, and compares the 228 on theirs', () => {
     expect(readFileSync(path.join(HERE, 'run.mjs'), 'utf8')).toContain('scope: { nightSessions: SESSIONS, sessions: SESSIONS, stocks: STOCKS, paritySessions: PARITY_SESSIONS, parityStocks: GAME_STOCKS },');
+  });
+  it('the plan\'s own file only: one document missing from any collection, one too many, or the other kind is not it', () => {
+    const all = () => new Set(SNAPSHOT_PLAN.flatMap((p) => p.ids.map((id) => `${p.collection}/${id}`)));
+    const kind = { kind: 'snapshot' };
+    expect(isThePlans(kind, all())).toBe(true);
+    for (const p of SNAPSHOT_PLAN) {
+      const less = all();
+      less.delete(`${p.collection}/${p.ids.at(-1)}`);
+      expect(isThePlans(kind, less), p.collection).toBe(false);
+      expect(isThePlans(kind, less.add(`${p.collection}/another`)), p.collection).toBe(false); // as many, and not the same
+    }
+    expect(isThePlans(kind, all().add('dailyBars/KO_2025'))).toBe(false);
+    expect(isThePlans({ kind: 'parity' }, all())).toBe(false);
   });
   it('stops with no snapshot, with one that is not the plan\'s, and beside a finished run', async () => {
     const said = [];

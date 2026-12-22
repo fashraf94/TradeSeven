@@ -223,6 +223,13 @@ file.
 4. **An entry almost on the stop**, like ASTH. The check at the entry price passes it, because the reward looks huge beside a risk of almost
    nothing. This one is new, and task 6.2 (sizing) needs it too. 21 independent stopped cases lost more than 10 times their risk.
 
+## What the review found
+
+Two fresh sessions on another model checked this after the run. One recounted every number with its own code and found the tables right. It
+found 13 faults in this report's sentences, one of them serious: agreement with the 228 was given as 5,470 and is 5,471. The other read the last
+code changes: 10 small faults, none in a number. All are fixed but two notes, kept with a reason. The 50 findings from before the read
+are in the review record.
+
 ## The files
 
 `C:\Users\fashr\pd-measurements\setup-scan-2026`, outside git. 599,967 rows.

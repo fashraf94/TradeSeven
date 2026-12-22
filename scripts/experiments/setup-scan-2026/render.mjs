@@ -16,11 +16,11 @@ const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map((_, i) =>
 /** A signed whole number. */
 const signed = (x) => (x > 0 ? `+${n(x)}` : x < 0 ? `−${n(-x)}` : '0');
 
-/** The code's own names, in words. One that is not here is printed as it is. */
+/** The code's own names, in words. One that is not here is printed with spaces for its underscores. */
 const WORDS = Object.freeze({
   pullback_resume: 'pullback', breakout: 'breakout', regime: 'not an uptrend', no_setup: 'an uptrend with no setup', extended: 'too far above its average',
   missing_bar: 'a session with no price', insufficient_history: 'fewer than 55 sessions of prices', basis_discontinuity: 'a price step of more than 10% by a split', missing_fact: 'a fact the rule needs is missing',
-  not_trusted: 'a date on the "not trusted" list', split_in_window: 'a small split', split_unverified: 'a split with no stated ratio', splits_unknown: 'no answer on splits', split: 'a split', gap: 'a session missing from the prices', no_price: 'no price at the moment to deal',
+  not_trusted: 'a date on the "not trusted" list', split_in_window: 'a small split', split_unverified: 'a split with no stated ratio', splits_unknown: 'no answer on splits', split: 'a split', gap: 'a session missing from the prices', no_price: 'no price at that moment',
   no_levels_rule_for_breakout: 'a breakout alone', no_levels: 'no levels', close_check: 'failed the check at the signal close', fill_check: 'failed the check at the entry price', fill_check_not_judged: 'the check at the entry price could not be judged',
   under_1_to_1: 'reward under the risk', no_target: 'no target left above the close', at_or_below_stop: 'at or below the stop', at_or_above_target: 'at or above the target',
   one_to_one: 'reward equal to risk', stop: 'the stop', band_min: 'at 3%', band_max: 'at 8%',
@@ -95,7 +95,7 @@ export function resultsTable(s, view, unit) {
       return [name, n(r.n), f(r.median), between(r.ranges.median.blocks, f), between(r.ranges.median.stocks, f), f(r.mean), between(r.ranges.mean.blocks, f), between(r.ranges.mean.stocks, f), `${f(r.p10)} to ${f(r.p90)}`, pct(r.aboveZero)];
     }));
 }
-/** Which finished cases the results table beside it leaves out, and why. */
+/** Which stopped and time-limit cases the results table beside it leaves out, and why. */
 export const withoutText = (s, view, unit) => { const w = s.outcomes[view].without; return `Stopped and time-limit cases with no result in this table: at the sale, ${listed(w.sale[unit])}; at the due close, ${listed(w.dueClose[unit])}.`; };
 export function sharesTable(s) {
   const rows = VIEWS.flatMap(([v, name]) => [['stop', 'stopped'], ['time_limit', 'time limit'], ['broken', 'broken']].map(([k, t]) => { const o = s.outcomes[v]; const r = o.shares[k]; return [`${name}: ${t}`, pct(o.followed === 0 ? null : o.endings[k] / o.followed), between(r.blocks, pct), between(r.stocks, pct)]; }));

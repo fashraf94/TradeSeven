@@ -18,9 +18,11 @@ word. The second pass also had the first four reports word for word, and the old
 | E, second pass on A and D | `5904a0d6d` | Each finding and each fix; the one live read driven end to end on made-up data | 4 new |
 | F, second pass on B and C | `5904a0d6d` | Each finding and each fix; the new code, recounted its own way with no difference | 11 new |
 | F again, the last fixes | `d6fea0bed` | Its own eleven findings and E's four, and everything changed since | 4 new |
+| H, after the run | `b6caf35f7` | Every number and sentence of the report, recounted from the files with its own code | 13 |
+| I, after the run | `b6caf35f7` | The code changed since `d6fea0bed`, and what the run had made untrue in the two records | 10 |
 
-**In all: 50 separate findings, 1 serious, 12 moderate, 23 minor and 14 notes** (54 as reported; four were found twice). 47 are fixed, one is
-fixed in part (A9), and two are kept as they are, each with why (A6 and A7).
+**In all: 73 separate findings, 2 serious, 17 moderate, 32 minor and 22 notes** (77 as reported; four were found twice). 68 are fixed, one is
+fixed in part (A9), and four are kept as they are, each with why (A6, A7, I6 and I9). 50 came before the live read and 23 after the run.
 
 **The serious one was in the parity count.** The database gives back a record's fields in its own order. The count compared them in the
 order they came, so every one of the 5,472 records would have read as different. It would have been wrong on paper and not in the
@@ -137,7 +139,7 @@ line: no difference.
 | G4 | NOTE | "The same command asks only for the rest" could still mislead after an odd failure | Fixed in words: if it fails the same way again, leave the files and ask |
 
 **After this pass** the wording above was changed, a repeated condition was taken out of the parity count (cause D4) and out of the run's
-check of its file, and test rows were added. No reviewer has read that last commit. Its rows and the planted bugs below hold it.
+check of its file, and test rows were added. No reviewer had read that commit before the read; I read it after the run.
 
 ## Planted bugs
 
@@ -154,3 +156,51 @@ their outcomes on, a night left out of the facts, and facts said to be stored. E
 and the copies were compared with the branch afterwards.
 
 Among them are the ones the go names: the pin on 18 Dec (11), the fence (8), the reader's "no write", and the parallel proof.
+
+## After the run
+
+The live read and the run were made on 22 Dec with the code of `cf0a7d8d7`. Two fresh sessions on another model then worked at the same
+time.
+
+### H, the report
+
+It wrote its own count of everything and found the tables right: the judged and not judged, the setups a night, the bands, the endings, the
+results, the card-count bridge, the file hashes. Its own draw of the ranges landed close to the printed ones. What was wrong was in the
+report's sentences.
+
+| Id | Grade | Finding | Done |
+|---|---|---|---|
+| H1 | SERIOUS | "5,470 of 5,472 verdicts are the same" is 5,471: one of the two has the same verdict and another reason. One is a price and one a volume, not two prices | Fixed, in the report and in the parity table's label |
+| H2 | MODERATE | "None of those decides anything" was untrue of a close on the 20-session high and of an entry on the target | Fixed: both fail the check, and it says so |
+| H3 | MODERATE | "Almost always volume": about half of those stock-nights differ in a price too | Fixed, with the counts |
+| H4 | MODERATE | The endings on page one did not say that they are of followed cases only | Fixed |
+| H5 | MODERATE | The setups by sector were only in the tables file | Fixed: in the report |
+| H6 | MINOR | Page one did not say "daily-open proxy", nor that costs and dividends are left out | Fixed |
+| H7 | MINOR | 8 of the 9 cases that met a price step are broken, which was not said | Fixed |
+| H8 | MINOR | 316 stock-nights hold such a step, not 276: 40 more were refused for too little history | Fixed |
+| H9 | MINOR | 56.0% is of the setups that have a stop | Fixed |
+| H10 | MINOR | The results of all cases were only in the tables file, and what the review found was only a pointer | Fixed |
+| H11 | NOTE | "54 nights whose window holds that day": a 55th window begins on it and is judged | Fixed: "holds the step" |
+| H12 | NOTE | "231, 43 of them" read as one night's count | Fixed |
+| H13 | NOTE | A split's ratio of 1 Oct stood in the records, though step sizes after 8 Sep are withheld | Fixed: taken out |
+
+### I, the last code
+
+It proved the shortened cause D4 equal to the old one, on the 5,472 real records, on the 198 real rows it can speak about and on 1,500
+made-up ones.
+
+| Id | Grade | Finding | Done |
+|---|---|---|---|
+| I1 | MODERATE | The build record called the code final, and a label had changed since | Fixed |
+| I2 | MINOR | Build record §9 still listed CTVA among the steps with no stored split | Fixed |
+| I3 | MINOR | No row would notice "—" turning into 0.00 in an empty result | Fixed: a row |
+| I4 | MINOR | No row would notice the run checking only a part of the plan's documents | Fixed: a row for each collection |
+| I5 | MINOR | The run took a file with a document too many, or of the other kind | Fixed: refused again. The real file passes the check |
+| I6 | NOTE | "D4" is counted by the row's own reason in the whole-list table (198) and by the split check in the parity count (it would be 201) | Kept: the tables say which rows they count. None of the three is a stock of the 228 |
+| I7 | NOTE | Two comments were out of date | Fixed |
+| I8 | NOTE | "No price at the moment to deal" would also name a valuation | Fixed: "at that moment" |
+| I9 | NOTE | Three rows are weaker than they look, and one printed line of the reader has none | Kept: other rows, counted by hand, hold what the three name |
+| I10 | NOTE | The row file is 3.6 GB, not 3.7 | Fixed |
+
+**Planted bugs for the lines changed after the run:** six, on the plan check and on an empty result. Five were caught at once. The sixth showed
+that the new row for I3 asked for one line where there are four; the row was corrected, and it is caught too.

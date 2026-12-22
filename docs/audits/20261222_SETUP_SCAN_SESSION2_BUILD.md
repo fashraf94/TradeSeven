@@ -11,8 +11,8 @@ measurement's own report comes after the read, in a file of its own.
 | Built as the go lists it | Yes: the snapshot, both stages from the local file, parallel runs, the parity count, the files. What was chosen where the go leaves room is in §4 |
 | Live read | The founder typed "go" on 22 Dec 2026, about 2:35 PM Central, and runs the command in person. **Done the same day:** snapshot 2,971 documents (2,728 held, 243 absent, all `dailySplitFiles` and all expected), parity 5,472 (all held). The results are in `20261222_SETUP_SCAN_SESSION2_REPORT.md` |
 | Tests of the measurement | 95 rows, all passing, on Windows and on Linux. With the 40 test files that guard the repository's imports and lists, on Linux: 2,451 passed, 2 skipped. **The full suite has not run yet**: the go asks for it once, before the pull request |
-| Planted bugs | 181 planted on the final code (`cf0a7d8d7`), 181 caught, none crashed or timed out. Four of them never reached a test row: the run itself refused to go on |
-| Review | Six fresh sessions on another model, two of them a second pass on the first four, and a short third look: 50 separate findings, 1 serious, none of which would have made the live read fail. 47 fixed, one in part, two kept with a reason |
+| Planted bugs | 181 planted on the code the read and the run used (`cf0a7d8d7`), 181 caught, none crashed or timed out. The lines changed after the run had their own (review record). Four of them never reached a test row: the run itself refused to go on |
+| Review | Before the read, six fresh sessions on another model and a short third look: 50 separate findings, 1 serious, none of which would have made the live read fail. After the run, two more, on the report and on the last code: 23 findings, 1 serious, in the report's words. No number in the tables was wrong. Of the 73, 68 are fixed, one in part, four kept with a reason |
 | Full-size rehearsal on made-up prices | 599,967 rows in 11.7 minutes with 8 processes; 3.65 GB. The counts and tables were made again from those rows with the final code. The numbers mean nothing |
 | Lint gate, production build | Both pass. Built on Linux from `main` and from this branch, the app's 66 output files are byte for byte the same (source maps left out) |
 | The game untouched | No file of the game, `setupEvaluator/`, `setupEvidenceSweep/`, `compute-rankings*`, `marketCalendar.js` or any library's product code is changed. Four existing files change, all guard tests (§5) |
@@ -84,7 +84,7 @@ Everything is in `scripts/experiments/setup-scan-2026/`, run by hand.
    no split in the vendor's list, so the scan reads the fall as a fall. The 228's path refuses such a window. The count uses the
    evaluator's own 10% line on the vendor's adjusted close. It changes no row (see §7, question 1). A step after 8 Sep is given by its day
    alone, because its size would say how a price moved in months that are reserved.
-7. **What is committed** is the summary, the tables and the parity count. The full row file (about 3.7 GB) stays outside git, in
+7. **What is committed** is the summary, the tables and the parity count. The full row file (about 3.6 GB) stays outside git, in
    `C:\Users\fashr\pd-measurements\setup-scan-2026`, with its size and SHA-256 in the report.
 
 ## 5. The guard edits, whole
@@ -132,8 +132,9 @@ never stored, and a stock whose sector changes while its case is open.
 
 ## 9. How to finish, for a fresh chat
 
-Read `CLAUDE.md` and `docs/BUILD_RULES.md` first, then this record. Work on the branch `claude/setup-scan-measure`. The code is final at
-`cf0a7d8d7`; every later commit so far is a record only. No pull request is open.
+Read `CLAUDE.md` and `docs/BUILD_RULES.md` first, then this record. Work on the branch `claude/setup-scan-measure`. The read and the
+measurement were made with the code of `cf0a7d8d7`. After them three labels in the tables were corrected, and `run.mjs` again refuses a snapshot
+with a document too many; no row, count or range changed. **Steps 1 to 6 below are done** (22 Dec).
 
 ### The go, and what it covers
 
@@ -206,7 +207,7 @@ Astra's words that the report carries:
 - "The headline is the independent cases, with all cases beside it." and "Both ranges are descriptive."
 
 The card count's 45,356 valid verdicts are in `docs/audits/20261221_CARD_COVERAGE_COUNT.md`. The report also gives the founder the count
-of price steps with no stored split, CTVA's with it, for the ruling on the "not trusted" list (§7, item 1), and says what the parity
+of price steps with no stored split (CTVA is not one of them: see the correction in §7, item 1), and says what the parity
 count can and cannot show (§7, items 2 and 3). It is written for a non-technical reader: a verdict table first, plain words, US Central
 times.
 
