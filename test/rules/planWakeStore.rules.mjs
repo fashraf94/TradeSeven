@@ -178,18 +178,15 @@ describe('a whole night on the real SDK', () => {
 describe('two writers at once, on the real transactions', () => {
   it('two runs of one night at the same moment: each wake once, one complete night', { timeout: 60_000 }, async () => {
     await put(plans(...Array.from({ length: 12 }, (_, k) => plan(`p-${k}`, { nextCheck: { date: NIGHT, rule: 'first_check' } }))));
-    // each run has its own time, as two deliveries of one schedule do; the emulator now and then ends one of two
-    // colliding transactions with an error the SDK does not retry, so one of them may throw (the next run would finish)
-    const outs = await Promise.all([run(FIRST, vendorOf({})), run(FIRST + 7, vendorOf({}))].map((p) => p.catch((err) => ({ threw: String(err.message) }))));
-    expect(outs.some((o) => o.ok)).toBe(true);
-    if (outs.every((o) => o.ok)) {
-      // what the other run wrote first is there, not missing: the night is complete with no third run (review B-2)
-      expect((await all('ideaWakeNights'))[NIGHT]).toMatchObject({ state: 'complete', notApplied: {} });
-    }
+    // each run has its own time, as two deliveries of one schedule do
+    const outs = await Promise.all([run(FIRST, vendorOf({})), run(FIRST + 7, vendorOf({}))]);
+    expect(outs.map((o) => o.ok)).toEqual([true, true]);
+    // what the other run wrote first is there, not missing: the night is complete with no third run (review B-2)
+    expect((await all('ideaWakeNights'))[NIGHT]).toMatchObject({ state: 'complete', notApplied: {} });
     const wakes = await all('ideaWakes');
     expect(Object.keys(wakes).sort()).toEqual(Array.from({ length: 12 }, (_, k) => wakeIdOf({ planId: `p-${k}`, reason: 'check_date', key: { date: NIGHT } })).sort());
     // a write the other run made first is refused, not repeated: the two runs' own counts add up to twelve
-    if (outs.every((o) => o.ok)) expect(outs.reduce((n, o) => n + (o.changes?.writes ?? 0), 0)).toBe(12);
+    expect(outs.reduce((n, o) => n + (o.changes?.writes ?? 0), 0)).toBe(12);
     // whichever run was last, a run after both finds the night complete or completes it, writing no wake
     await run(SECOND, vendorOf({}));
     expect(await all('ideaWakes')).toEqual(wakes);

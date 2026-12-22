@@ -597,6 +597,34 @@ describe('the right players only, and what is said rather than skipped', () => {
     expect(db.all('ideaWakes')[id]).toEqual(damaged);
     expect((await readWokenPlans(db, { night: NIGHT })).plans.map((p) => p.reasons)).toEqual([['earnings_own']]);
   });
+  it('a damaged check-date wake and no other reason: the plan is not woken, nothing is made in its place, and it is counted (the refuter, W-7)', async () => {
+    const id = wakeIdOf({ planId: 'plan-1', reason: 'check_date', key: { date: NIGHT } });
+    const db = makeWakeDb({ ...seedOf(plan()), [`ideaWakes/${id}`]: { wakeId: id, state: 'open' } });
+    const out = await runOn(db, NIGHT);
+    expect(out).toMatchObject({ state: 'complete', wakesUnreadable: { plan_missing: 1 }, changes: { writes: 0 } });
+    expect(out.plans.woken).toBe(0);
+    expect((await readWokenPlans(db, { night: NIGHT })).plans).toEqual([]);
+  });
+  it.each([['no plan', { planId: undefined }, 'plan_missing'], ['an unknown state', { state: 'opne' }, 'state_unknown']])('a damaged document in the place of a request\'s own wake (%s): the request stays open and is counted, never closed as answered (the refuter, W-3)', async (_, patch, why) => {
+    const db = makeWakeDb(seedOf(plan({ nextCheck: { date: '2027-01-20', rule: 'first_check' } })));
+    expect(await requestCheck(db, { uid: 'u-1', planId: 'plan-1', requestId: 'r-1', nowIso: '2026-12-15T15:00:00.000Z' })).toMatchObject({ ok: true });
+    const { session } = db.peek('ideaCheckRequests/plan-1').open;
+    const id = wakeIdOf({ planId: 'plan-1', reason: 'request', key: { requestId: 'r-1', session } });
+    db.put(`ideaWakes/${id}`, JSON.parse(JSON.stringify({ wakeId: id, planId: 'plan-1', reason: 'request', key: { requestId: 'r-1', session }, state: 'open', opened: { night: NIGHT }, ...patch })));
+    const before = db.peek('ideaCheckRequests/plan-1');
+    const out = await runOn(db, NIGHT);
+    expect(out).toMatchObject({ state: 'complete', requestsUnused: { wake_unreadable: 1 }, wakesUnreadable: { [why]: 1 }, changes: { writes: 0 } });
+    expect(db.peek('ideaCheckRequests/plan-1')).toEqual(before);
+  });
+  it('a wake or a request whose plan id cannot be a document\'s: counted, and every other plan is still decided (the refuter, W-5)', async () => {
+    const id = 'd'.repeat(64);
+    const open = { requestId: 'r', at: 'x', session: NIGHT };
+    const db = makeWakeDb({ ...seedOf(plan()), [`ideaWakes/${id}`]: { wakeId: id, planId: 'plan/1', state: 'open', opened: { night: NIGHT } }, 'ideaCheckRequests/plan-odd': { planId: 'a/b', userId: 'u-1', open, recent: [] } });
+    const out = await runOn(db, NIGHT);
+    expect(out).toMatchObject({ state: 'complete', plans: { woken: 1 }, wakesUnreadable: { plan_missing: 1 } });
+    expect(db.all('ideaWakeNights')[NIGHT].requestsUnreadable).toBe(1);
+    expect((await readWokenPlans(db, { night: NIGHT })).plans.map((p) => p.planId)).toEqual(['plan-1']);
+  });
   it('a plan kept under another plan\'s id is counted as unreadable and never woken', async () => {
     const db = makeWakeDb({ 'ideaPlans/plan-x': plan(), 'ideaPlans/plan-1': plan() });
     const out = await runOn(db, NIGHT);

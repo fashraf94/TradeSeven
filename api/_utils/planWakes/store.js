@@ -50,11 +50,14 @@ export const wakeNightRefOf = (db, night) => db.collection(IDEA_WAKE_NIGHTS_COLL
 export const checkRequestRefOf = (db, planId) => db.collection(IDEA_CHECK_REQUESTS_COLLECTION).doc(planId);
 const planRefOf = (db, planId) => db.collection(IDEA_PLANS_COLLECTION).doc(planId);
 
+/** Can this be a document's id? One that cannot would throw where it is read, and stop the whole night over one record. */
+const canBeDocId = (id) => hasText(id) && /^(?!\.\.?$)(?!__.*__$)[^/]+$/s.test(id);
+
 /** What is wrong with a stored wake read at `id`, or null: a state the rules do not know is said, never skipped. */
 export function wakeProblemOf(wake, id) {
   if (!isObject(wake)) return 'unreadable';
   if (wake.wakeId !== id) return 'id_mismatch';
-  if (!hasText(wake.planId)) return 'plan_missing';
+  if (!canBeDocId(wake.planId)) return 'plan_missing';
   if (!WAKE_STATES.includes(wake.state)) return 'state_unknown';
   if (wake.state === 'open' && !isIsoDay(wake.opened?.night)) return 'opened_missing';
   return null;
@@ -77,9 +80,9 @@ async function readByIds(db, refs, options) {
   return out.filter((s) => s.exists);
 }
 
-/** These plans, whatever their status, through the same mask; one that is not there is left out. */
+/** These plans, whatever their status, through the same mask; one that is not there, or cannot be, is left out. */
 export async function readPlansByIds(db, planIds) {
-  const snaps = await readByIds(db, planIds.map((id) => planRefOf(db, id)), { fieldMask: [...PLAN_FIELDS_READ] });
+  const snaps = await readByIds(db, planIds.filter(canBeDocId).map((id) => planRefOf(db, id)), { fieldMask: [...PLAN_FIELDS_READ] });
   return snaps.map(planOf);
 }
 
@@ -210,7 +213,7 @@ export async function recordNight(db, { night, nowIso, summary, changes, vendorR
     const newest = (await tx.get(newestNightQuery(db))).docs[0]?.data().night ?? null;
     const before = own.exists ? own.data() : null;
     // this run's own record, saved by an attempt whose answer was lost: never counted twice
-    if (before?.updatedAt === nowIso) return { written: true, record: before };
+    if (before?.updatedAt === nowIso && before.state === state) return { written: true, record: before };
     if (before?.state === 'complete') return { written: false, why: 'already_complete' };
     if (newest !== null && newest > night) return { written: false, why: 'past_night' };
     const record = {

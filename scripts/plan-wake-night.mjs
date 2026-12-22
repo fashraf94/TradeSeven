@@ -45,7 +45,7 @@ export function linesOf(doc, nowMs) {
     ...(sum(p.notJudged) > 0 ? [`plans that cannot be judged: ${parts(p.notJudged)}`] : []),
     ...(p.unreadable > 0 ? [`plans that cannot be read: ${n(p.unreadable)}`] : []),
     ...(p.wakesOfPlansNotRead > 0 ? [`plans with a wake whose own document is gone or cannot be read: ${n(p.wakesOfPlansNotRead)}`] : []),
-    ...(sum(doc.requestsUnused) > 0 ? [`open requests with no plan of that player's to be read: ${parts(doc.requestsUnused)}`] : []),
+    ...(sum(doc.requestsUnused) > 0 ? [`open requests that could not be decided (no plan of that player's, or a damaged wake): ${parts(doc.requestsUnused)}`] : []),
     ...(doc.requestsUnreadable > 0 ? [`requests that cannot be read: ${n(doc.requestsUnreadable)}`] : []),
     ...(doc.missed?.count > 0 ? [`nights no run decided before this one: ${n(doc.missed.count)} (${doc.missed.nights.join(', ')})`] : []),
   ];
@@ -55,7 +55,7 @@ export function linesOf(doc, nowMs) {
     `plans       read ${n(p.read)}: woken ${n(p.woken)}, not due ${n(p.notWoken?.not_due)}, owner not admitted ${n(p.notWoken?.not_admitted)}, ended ${n(p.ended)}, not judged ${n(sum(p.notJudged))}`,
     `woken by    ${parts(doc.wokenBy)} (a plan with two reasons counts under each)`,
     `earnings    ${e.state}: symbols read ${n(e.counts?.read)}, failed ${n(e.counts?.failed)}, unknown ${n(e.counts?.unknown)}; vendor requests ${n(doc.vendorRequests)}; not woken for a report: ${parts(e.suppressed)}`,
-    `changed     wakes made ${n(sum(c.created))} (${parts(c.created)}), opened ${n(c.opened)}, reinstated ${n(c.reinstated)}, withdrawn ${parts(c.withdrawn)}; requests answered ${n(c.requests?.woken)}, closed with their plan ${n(c.requests?.closedPlanEnded)}, waiting ${n(doc.requestsWaiting)}`,
+    `changed     (by the runs that recorded the night) wakes made ${n(sum(c.created))} (${parts(c.created)}), opened ${n(c.opened)}, reinstated ${n(c.reinstated)}, withdrawn ${parts(c.withdrawn)}; requests answered ${n(c.requests?.woken)}, closed with their plan ${n(c.requests?.closedPlanEnded)}, waiting ${n(doc.requestsWaiting)}`,
     ...(look.length > 0 ? look.map((l) => `LOOK AT     ${l}`) : ['LOOK AT     nothing']),
   ];
 }

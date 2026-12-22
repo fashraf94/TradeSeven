@@ -22,7 +22,7 @@
 // counts only. If that last run never comes, or fails, the answers stay: a past night is never rewritten.
 
 import { createHash } from 'node:crypto';
-import { latestNightOf, nightRefusalOf, runLeftFor } from './model.js';
+import { latestNightOf, nightRefusalOf, runLeftFor, wakeIdOf, isIsoDay } from './model.js';
 import { countedSymbolsOf } from './peers.js';
 import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf } from './earnings.js';
 import { decideNight, wakeIdsToReadOf, changesOf } from './rules.js';
@@ -151,7 +151,17 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   const TAKEN = ['unreadable', 'id_mismatch', 'plan_missing'];
   const usable = [...wakes].map(([id, wake]) => (TAKEN.includes(wakeProblemOf(wake, id)) ? { wakeId: id, planId: 'unreadable', state: null } : wake));
 
-  const decided = decideNight({ ...input, wakes: usable });
+  // A request whose own wake's place holds such a document is not decided: it would be closed as answered with no check to
+  // answer it. It stays open, counted.
+  const damaged = new Set(problems.map((p) => p.id));
+  const decidable = requests.filter(({ planId, open }) => {
+    if (!ownerOf.has(planId) || typeof open?.requestId !== 'string' || !open.requestId.trim() || !isIsoDay(open.session)) return true;
+    if (!damaged.has(wakeIdOf({ planId, reason: 'request', key: { requestId: open.requestId, session: open.session } }))) return true;
+    countUp(requestsUnused, 'wake_unreadable');
+    return false;
+  });
+
+  const decided = decideNight({ ...input, requests: decidable, wakes: usable });
   if (!decided.ok) return { ok: false, night, code: decided.code };
 
   const byPlan = new Map();

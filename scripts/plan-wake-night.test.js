@@ -47,7 +47,7 @@ describe('the night\'s summary', () => {
       'plans       read 3: woken 1, not due 1, owner not admitted 1, ended 0, not judged 0',
       'woken by    check_date 1 (a plan with two reasons counts under each)',
       'earnings    complete: symbols read 1, failed 0, unknown 0; vendor requests 1; not woken for a report: none',
-      'changed     wakes made 1 (open 1), opened 0, reinstated 0, withdrawn none; requests answered 0, closed with their plan 0, waiting 0',
+      'changed     (by the runs that recorded the night) wakes made 1 (open 1), opened 0, reinstated 0, withdrawn none; requests answered 0, closed with their plan 0, waiting 0',
       'LOOK AT     nothing',
     ]);
     expect((await go(db, [NIGHT])).printed).toEqual(printed);

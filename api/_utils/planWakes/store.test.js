@@ -57,7 +57,7 @@ describe('the reads: what each asks for, and that none needs a composite index',
   });
   it('what is wrong with a stored wake, by code', () => {
     expect(wakeProblemOf(wake(id('a')), id('a'))).toBe(null);
-    const cases = [[null, 'unreadable'], [[], 'unreadable'], [wake(id('b')), 'id_mismatch'], [wake(id('a'), { planId: ' ' }), 'plan_missing'], [wake(id('a'), { state: 'paused' }), 'state_unknown'], [wake(id('a'), { state: undefined }), 'state_unknown'], [wake(id('a'), { opened: null }), 'opened_missing']];
+    const cases = [[null, 'unreadable'], [[], 'unreadable'], [wake(id('b')), 'id_mismatch'], [wake(id('a'), { planId: ' ' }), 'plan_missing'], [wake(id('a'), { planId: 'a/b' }), 'plan_missing'], [wake(id('a'), { planId: '..' }), 'plan_missing'], [wake(id('a'), { planId: '__x__' }), 'plan_missing'], [wake(id('a'), { state: 'paused' }), 'state_unknown'], [wake(id('a'), { state: undefined }), 'state_unknown'], [wake(id('a'), { opened: null }), 'opened_missing']];
     for (const [w, code] of cases) expect(wakeProblemOf(w, id('a'))).toBe(code);
     expect(new Set(cases.map(([, c]) => c))).toEqual(new Set(WAKE_PROBLEM_CODES));
     for (const state of WAKE_STATES.filter((s) => s !== 'open')) expect(wakeProblemOf(wake(id('a'), { state, opened: null }), id('a'))).toBe(null);
@@ -138,6 +138,21 @@ describe('applyPlanWrites: one plan\'s writes, all of them or none, only over wh
     expect(await applyPlanWrites(other, at('2026-12-16T11:45:00.777Z'))).toBe(code);
     expect(other.everything()).toEqual(docs);
   });
+  it.each([
+    ['opened', 'scheduled', { state: 'open', opened: { night: NIGHT, late: false } }],
+    ['reinstated', 'withdrawn', { state: 'scheduled', withdrawn: null, reinstated: { night: NIGHT } }],
+  ])('a wake %s on another night is not this night\'s write: refused as moved, not "already" (the refuter, W-7)', async (field, from, patch) => {
+    const write = { op: 'update', ...w, wakeId: id('a'), from, patch };
+    const there = (night) => makeWakeDb({ ...seed(), ...seedWakes(wake(id('a'), { ...patch, [field]: { ...patch[field], night } })) });
+    expect(await applyPlanWrites(there(NIGHT), [write])).toBe('already');
+    expect(await applyPlanWrites(there('2026-12-14'), [write])).toBe('wake_moved');
+  });
+  it('a request closed on another night is not this night\'s write (the refuter, W-7)', async () => {
+    const [, , write] = at(NOW);
+    const there = (night) => makeWakeDb({ ...seed(), 'ideaCheckRequests/plan-1': { ...record, open: null, recent: [{ requestId: 'r-1', outcome: 'woken', night }] } });
+    expect(await applyPlanWrites(there(NIGHT), [write])).toBe('already');
+    expect(await applyPlanWrites(there('2026-12-14'), [write])).toBe('request_moved');
+  });
   it('a plan that changes while the transaction runs: it starts over, sees the new rev and writes nothing', async () => {
     const db = makeWakeDb(seed());
     db.beforeNextCommit(() => db.put('ideaPlans/plan-1', { ...plan, rev: 4 }));
@@ -187,6 +202,11 @@ describe('recordNight: a past night is never rewritten (R-5)', () => {
     const first = await recordNight(db, args);
     expect(await recordNight(db, args)).toEqual(first);
     expect(db.peek(`ideaWakeNights/${NIGHT}`)).toMatchObject({ runs: 1, vendorRequests: 2, changes: { writes: 1 } });
+    // a complete one the same: its answer is the record, not "already complete"
+    const whole = makeWakeDb();
+    const saved = await recordNight(whole, run());
+    expect(saved.written).toBe(true);
+    expect(await recordNight(whole, run())).toEqual(saved);
     // another run of the night has its own time, and is counted
     await recordNight(db, { ...args, nowIso: '2026-12-16T11:45:00.777Z' });
     expect(db.peek(`ideaWakeNights/${NIGHT}`)).toMatchObject({ runs: 2, vendorRequests: 4, changes: { writes: 2 } });
