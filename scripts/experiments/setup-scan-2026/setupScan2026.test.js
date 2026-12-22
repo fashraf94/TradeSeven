@@ -552,8 +552,9 @@ describe('several processes give the bytes one process gives', () => {
         expect(o.values.salePerRisk.mean, view).toBeCloseTo(finished.reduce((a, b) => a + b, 0) / finished.length, 12);
         expect(o.values.timeLimitDueClosePerRisk.n, view).toBe(of('time_limit').length);
         expect(Object.values(o.stopsBySession).reduce((a, b) => a + b, 0), view).toBe(of('stop').length);
+        expect(o.brokenAfterStopClose, view).toBe(of('broken').filter((c) => c.ending.stopCloseOn !== null).length);
       }
-      expect(s.outcomes.all.endings.broken).toBeGreaterThan(0);
+      expect(s.outcomes.all.endings.broken).toBeGreaterThan(s.outcomes.all.brokenAfterStopClose); // some broke with no close below the stop
       expect(s.outcomes.all.endings.stop).toBeGreaterThan(0);
       expect(s.outcomes.all.endings.time_limit).toBeGreaterThan(0);
     });
@@ -601,6 +602,7 @@ describe('the summary\'s figures, counted by hand', () => {
     expect(s.howOften.list['every stock'].all.perNight).toMatchObject({ n: 2, median: 0, p90: 1, max: 1 });
     expect(s.judgedANight).toMatchObject({ n: 2, median: 1 });
     expect(s.notJudged.onJudgedNights).toEqual({ stockNights: 3, notJudged: 1, share: 1 / 3, by: { 'splits: split_in_window': 1 } });
+    expect(renderTables(s)).toContain('| stock-nights in all | 3 |  | 4 |  |');
     expect(s.notJudged.onEveryNight).toEqual({ stockNights: 4, notJudged: 2, share: 0.5, by: { 'adapter: insufficient_history': 1, 'splits: split_in_window': 1 } });
   });
   it('all, eligible and independent are three counts, and a breakout with no levels is in the first alone', () => {
@@ -629,7 +631,7 @@ describe('the summary\'s figures, counted by hand', () => {
     expect([s.ties.closeAtHigh, s.ties.fillAtTarget]).toEqual([{ compared: 2, equal: 1 }, { compared: 1, equal: 1 }]);
     const text = renderTables(s).split('\n');
     for (const line of [
-      '| the signal close against the 20-session high, every setup with levels | 2 | 1 | — |', '| the entry price against the target, setups through 20 Aug | 1 | 1 | — |',
+      '| the signal close against the 20-session high, every setup with levels | 2 | 1 | — |', '| that entry price against the target | 1 | 1 | — |',
       '| each of those closes against the target, up to the first that reached it (it ends nothing) | 9 | 3 | — |', '| each of those closes against the halfway mark, up to the first that reached it (it ends nothing) | 8 | 2 | — |',
     ]) expect(text).toContain(line);
   });
@@ -681,13 +683,20 @@ describe('the summary\'s figures, counted by hand', () => {
     const text = renderTables(s).split('\n');
     for (const line of [
       '| setups | 5 | 6 |', '| stopped | 2 (50.0%) | 2 (40.0%) |', '| ended by the time limit | 1 (25.0%) | 2 (40.0%) |', '| broken (no result) | 1 (25.0%) | 1 (20.0%) |', '| not followed, by the reason | failed the check at the entry price: 1 | failed the check at the entry price: 1 |', '| the check at the entry price failed, on | at or above the target: 1 | at or above the target: 1 |',
-      '| broken, why | a session with no price: 1 | a session with no price: 1 |', '| broken after a close below the stop (its sale session broke) | 1 | 1 |',
+      '| broken, why | a session missing from the prices: 1 | a session missing from the prices: 1 |', '| broken after a close below the stop (its sale session broke) | 1 | 1 |',
       '| Independent | 0 | 0 | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 |', '| time limits with no result at the sale, by why | a split: 1 | a split: 1 |',
-      'Finished cases with no result in this table: at the sale, a split: 1; at the due close, none.', 'Finished cases with no result in this table: at the sale, the fund: a split: 1, the stock: a split: 1; at the due close, the fund: a session with no price: 1.',
+      'Stopped and time-limit cases with no result in this table: at the sale, a split: 1; at the due close, none.', 'Stopped and time-limit cases with no result in this table: at the sale, the fund: a split: 1, the stock: a split: 1; at the due close, the fund: a session missing from the prices: 1.',
       '| **The whole list** | 8 | 7 | 87.5% | 2 [0–2] | 7 | 6 | 1 [0–2] |',
     ]) expect(text).toContain(line);
     expect(text.filter((l) => l.startsWith('| stops and time limits, at the sale | 3 | −1.10 |'))).toHaveLength(1); // all cases, per dollar at risk
     expect(text.filter((l) => l.startsWith('| time limits, at the sale | 1 | +3.00 |'))).toHaveLength(1); // against the fund, in percentage points
+  });
+  it('a result that rounds to nothing has no sign, and a case with nothing to divide by has no share', () => {
+    const text = renderTables(make([brief(D[0], 'KO', 'setup')], [kase(D[0], 'KO', stop(2, -0.001, -0.00001))])).split('\n');
+    expect(text.filter((l) => l.startsWith('| stops, at the sale | 1 | 0.00 | 0.00 to 0.00 |'))).toHaveLength(4); // risk and fund, independent and all
+    const empty = renderTables(make([brief(D[0], 'KO', 'not_judged', { whyBy: 'adapter', why: 'missing_bar' })], []));
+    expect(empty).not.toMatch(/NaN|Infinity|undefined/);
+    expect(empty).toContain('| the price check: a session with no price | 0 | — | 1 | 100.00% |');
   });
   it('a followed case with no ending stops it', () => {
     expect(() => make([brief(D[0], 'KO', 'setup')], [kase(D[0], 'KO', PASSED)])).toThrow(/no ending/);
@@ -702,7 +711,7 @@ describe('the summary\'s figures, counted by hand', () => {
     const text = renderTables(s).split('\n');
     for (const line of [
       '| its valid verdicts as recorded on 21 Dec | 45,356 |', '| the same method on this snapshot gives more or fewer | −45,353 |', '| its valid verdicts, here | 3 |',
-      '| not a setup in the scan: judged here: not an uptrend | −1 |', '| not a setup in the scan: the split answers: a small split | −1 |', '| a setup in the scan and not valid there: gap_in_window | +1 |', '| **setups in the scan** | **2** |',
+      '| not a setup in the scan: judged here: not an uptrend | −1 |', '| not a setup in the scan: the split answers: a small split | −1 |', '| a setup in the scan and not valid there: gap in window | +1 |', '| **setups in the scan** | **2** |',
     ]) expect(text).toContain(line);
   });
   it('Phase 0\'s causes over the list: flagged and unknown splits, on purpose, and a date after the step', () => {
@@ -740,12 +749,12 @@ describe('price steps with no stored split', () => {
   });
   it('reaches the judged rows whose window holds it, not as its oldest day, and the outcomes it came upon', () => {
     const on = SESSIONS.indexOf('2026-06-01');
-    const bars = new Map([['KO', doc([[SESSIONS[on - 1], 100, 80], [SESSIONS[on], 80, 80]])], ['WMT', doc([[SESSIONS[on - 1], 100, 100], [SESSIONS[on], 80, 80]])]]);
+    const bars = new Map([['KO', doc([[SESSIONS[on - 1], 100, 80], [SESSIONS[on], 80, 80]])], ['WMT', doc([[SESSIONS[on - 1], 100, 100], [SESSIONS[on], 80, 80]])], ['XOM', doc([[SESSIONS[on + 1], 100, 50], [SESSIONS[on + 2], 50, 50]])]]);
     const brief = (i, symbol, answer) => ({ session: SESSIONS[i], symbol, answer });
-    const briefs = [brief(on - 1, 'KO', 'setup'), brief(on, 'KO', 'setup'), brief(on + 53, 'KO', 'nothing_yet'), brief(on + 54, 'KO', 'setup'), brief(on + 1, 'KO', 'not_judged'), brief(on, 'WMT', 'setup')];
+    const briefs = [brief(on - 1, 'KO', 'setup'), brief(on, 'KO', 'setup'), brief(on + 53, 'KO', 'nothing_yet'), brief(on + 54, 'KO', 'setup'), brief(on + 1, 'KO', 'not_judged'), brief(on, 'WMT', 'setup'), brief(on + 1, 'XOM', 'setup'), brief(on + 2, 'XOM', 'setup')];
     const kase = (from, to, kind, counts) => ({ symbol: 'KO', signalSession: SESSIONS[from], independence: { counts }, ending: { kind, session: SESSIONS[to - 1], sale: { session: SESSIONS[to] } } });
     const cases = [kase(on - 3, on, 'stop', true), kase(on - 1, on + 5, 'time_limit', false), kase(on, on + 5, 'stop', true), kase(on - 9, on - 1, 'stop', true), { symbol: 'KO', signalSession: SESSIONS[on - 1], ending: null }];
-    expect(stepReachOf({ bars, briefs, cases, sessions: SESSIONS })).toEqual({ steps: [{ symbol: 'KO', on: '2026-06-01', factor: 0.8, judged: 2, setups: 1 }], judgedStockNights: 2, setups: 1, followedAcross: { all: 2, independent: 1, stopped: 1 } });
+    expect(stepReachOf({ bars, briefs, cases, sessions: SESSIONS })).toEqual({ steps: [{ symbol: 'KO', on: '2026-06-01', factor: 0.8, judged: 2, setups: 1 }, { symbol: 'XOM', on: SESSIONS[on + 2], factor: 0.5, judged: 1, setups: 1 }], judgedStockNights: 3, setups: 2, followedAcross: { all: 2, independent: 1, stopped: 1 } });
   });
 });
 
@@ -787,6 +796,11 @@ describe('spreads and ranges', () => {
     const times = drawBlocks(30, (n) => { asked.push(n); return starts[i++]; });
     expect(asked).toEqual([41, 41, 41, 41]); // a block may begin on any of the 11 days before session 0, to session 29
     expect([...times]).toEqual([...Array(5).fill(2), ...Array(4).fill(1), ...Array(3).fill(2), ...Array(9).fill(1), ...Array(8).fill(0), 1]);
+    // one short of thirty is not thirty: 12, 12 and 5 are laid, and a fourth block is drawn
+    const short = [11, 23, 4, 40];
+    let k = 0;
+    expect(drawBlocks(30, () => short[k++]).reduce((a, b) => a + b, 0)).toBe(30);
+    expect(k).toBe(4);
     expect([...drawWhole(3, () => 1)]).toEqual([0, 3, 0]);
   });
   it('the same seed gives the same range; a constant has no width; sessions with no value count as sessions', () => {
@@ -858,6 +872,13 @@ describe('the parity count: each cause, planted alone', () => {
     expect(got).toMatchObject({ answer: 'not_judged', why: 'splits_unknown', causes: { ...none, D4: true }, unexplained: false });
     expect(got.parting).toBe('same'); // the evaluator still judged both alike: this is why the gate is needed
   });
+  it('D4: an unknown answer on the window\'s oldest session alone silences the check, and the row is judged all the same', async () => {
+    const oldest = SESSIONS[SESSIONS.indexOf(NIGHT) - 54];
+    const world = await setUp((d) => { d.get(`dailyBarNights/${oldest}`).splits.scan.unknown.push('KO'); });
+    const one = compared('KO', null, world);
+    expect(one).toMatchObject({ whyBy: null, causes: { ...none, D4: true }, unexplained: false });
+    expect(one.answer).not.toBe('not_judged');
+  });
   it('D5: a small stored split in the window on purpose, though the evaluator judged; a large one is refused by the check itself', async () => {
     const split = async (ratio) => setUp((d) => { d.get('dailyBars/KO_2026').splits['2026-12-01'] = { date: '2026-12-01', ratio, split: 'made up' }; });
     expect(compared('KO', null, await split(1.05))).toMatchObject({ answer: 'not_judged', why: 'split_in_window', causes: { ...none, D5: true } });
@@ -879,6 +900,9 @@ describe('the parity count: each cause, planted alone', () => {
     };
     expect(forge((e) => { e.bars[40].volume += 1; }, at)).toMatchObject({ parting: 'verdict', causes: { ...none, D1: true }, replays: false, unexplained: true });
     expect(forge(null, unknown)).toMatchObject({ parting: 'verdict', causes: { ...none, D4: true }, replays: false, unexplained: true });
+    // the record refused for a reason no cause can make, and it does give its own answer again: an unknown answer here is no excuse
+    const refused = recordOf({ session: NIGHT, symbol: 'KO', history: at.histories.get('KO'), nights: at.nights, edit: (e) => { e.ok = false; e.reason = 'unordered_bars'; } });
+    expect(compareOne({ session: NIGHT, symbol: 'KO', record: refused, history: unknown.histories.get('KO'), nights: unknown.nights })).toMatchObject({ parting: 'verdict', causes: { ...none, D4: true }, replays: true, unexplained: true });
   });
   it('a record without its entry is counted apart, and stops nothing', () => {
     const record = { ...recordOf({ session: NIGHT, symbol: 'KO', history: at.histories.get('KO'), nights: at.nights }), entry: null };
@@ -928,7 +952,7 @@ describe('the parity count: each cause, planted alone', () => {
     expect(p).toMatchObject({ stockNights: 16, recordsHeld: 15, recordsMissing: 1, recordsReplayed: 15, parting: { same: 13, numbers: 2, checks: 0, verdict: 0 }, unexplained: [], causes: { D1: { stockNights: 2, verdictApart: 0 } } });
     const text = parityTables(p);
     expect(text).toContain('| the evaluator said the same, to the last number | 13 |');
-    expect(text).toContain('Bars compared: 825; different: 2 (by field: volume: 2).');
+    expect(text).toContain('Bars compared: 825; different: 2 (volume: 2).');
     expect(text).not.toMatch(/undefined|NaN|\[object|null/);
     await expect(parityCount({ snapshot, records: file, nightSessions: SESSIONS, sessions: ['2026-12-14'], stocks: EIGHT })).rejects.toThrow(/was not asked for/);
   });
@@ -941,6 +965,9 @@ describe('the offline run\'s command', () => {
     for (const more of ['--processes=2', `--computed-at=${AT}`]) expect(runArgs(['--again', more]).ok, more).toBe(false);
     expect(runArgs(['--processes=3', `--computed-at=${AT}`, '--in=x'])).toMatchObject({ processes: 3, computedAt: AT });
     for (const bad of ['--processes=0', '--processes=17', '--processes=x', '--computed-at=today', '--computed-at=2026-12-22', '--go', 'x']) expect(runArgs([bad]).ok, bad).toBe(false);
+  });
+  it('the command measures every session and stock of the scope, and compares the 228 on theirs', () => {
+    expect(readFileSync(path.join(HERE, 'run.mjs'), 'utf8')).toContain('scope: { nightSessions: SESSIONS, sessions: SESSIONS, stocks: STOCKS, paritySessions: PARITY_SESSIONS, parityStocks: GAME_STOCKS },');
   });
   it('stops with no snapshot, with one that is not the plan\'s, and beside a finished run', async () => {
     const said = [];

@@ -90,7 +90,7 @@ export async function main({ argv, env, getDb, now, say }) {
     return EXIT.OK;
   } catch (err) {
     say(classOf(err));
-    say(err instanceof ReadStop ? 'what came is kept: leave the files as they are, this needs a look before the command is given again' : 'whatever came is kept: the same command, under the same go, asks only for the rest');
+    say(err instanceof ReadStop ? 'what came is kept: leave the files as they are, this needs a look before the command is given again' : 'whatever came is kept: the same command, under the same go, asks only for the rest. If it fails the same way again, leave the files as they are and ask');
     return EXIT.FAILED;
   }
 }

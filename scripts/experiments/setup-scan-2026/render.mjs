@@ -20,7 +20,7 @@ const signed = (x) => (x > 0 ? `+${n(x)}` : x < 0 ? `−${n(-x)}` : '0');
 const WORDS = Object.freeze({
   pullback_resume: 'pullback', breakout: 'breakout', regime: 'not an uptrend', no_setup: 'an uptrend with no setup', extended: 'too far above its average',
   missing_bar: 'a session with no price', insufficient_history: 'fewer than 55 sessions of prices', basis_discontinuity: 'a price step of more than 10% by a split', missing_fact: 'a fact the rule needs is missing',
-  not_trusted: 'a date on the "not trusted" list', split_in_window: 'a small split', split_unverified: 'a split with no stated ratio', splits_unknown: 'no answer on splits', split: 'a split', gap: 'a session with no price', no_price: 'no price',
+  not_trusted: 'a date on the "not trusted" list', split_in_window: 'a small split', split_unverified: 'a split with no stated ratio', splits_unknown: 'no answer on splits', split: 'a split', gap: 'a session missing from the prices', no_price: 'no price at the moment to deal',
   no_levels_rule_for_breakout: 'a breakout alone', no_levels: 'no levels', close_check: 'failed the check at the signal close', fill_check: 'failed the check at the entry price', fill_check_not_judged: 'the check at the entry price could not be judged',
   under_1_to_1: 'reward under the risk', no_target: 'no target left above the close', at_or_below_stop: 'at or below the stop', at_or_above_target: 'at or above the target',
   one_to_one: 'reward equal to risk', stop: 'the stop', band_min: 'at 3%', band_max: 'at 8%',
@@ -29,7 +29,7 @@ const WHO = Object.freeze({ adapter: 'the price check', not_trusted: 'the list',
 const wordsOf = (key) => {
   const parts = key.split(': ');
   const said = parts.length === 2 ? `${WHO[parts[0]] ?? parts[0]}: ` : '';
-  return parts.length > 2 ? key : `${said}${parts.at(-1).split('+').map((k) => WORDS[k] ?? k).join(' and ')}`;
+  return parts.length > 2 ? key : `${said}${parts.at(-1).split('+').map((k) => WORDS[k] ?? k.replaceAll('_', ' ')).join(' and ')}`;
 };
 const listed = (o, name = wordsOf) => { const e = Object.entries(o ?? {}); return e.length === 0 ? 'none' : e.map(([k, v]) => `${name(k)}: ${n(v)}`).join(', '); };
 const between = (r, f) => (r === null ? '—' : `${f(r.lo)} to ${f(r.hi)}`);
@@ -96,7 +96,7 @@ export function resultsTable(s, view, unit) {
     }));
 }
 /** Which finished cases the results table beside it leaves out, and why. */
-export const withoutText = (s, view, unit) => { const w = s.outcomes[view].without; return `Finished cases with no result in this table: at the sale, ${listed(w.sale[unit])}; at the due close, ${listed(w.dueClose[unit])}.`; };
+export const withoutText = (s, view, unit) => { const w = s.outcomes[view].without; return `Stopped and time-limit cases with no result in this table: at the sale, ${listed(w.sale[unit])}; at the due close, ${listed(w.dueClose[unit])}.`; };
 export function sharesTable(s) {
   const rows = VIEWS.flatMap(([v, name]) => [['stop', 'stopped'], ['time_limit', 'time limit'], ['broken', 'broken']].map(([k, t]) => { const o = s.outcomes[v]; const r = o.shares[k]; return [`${name}: ${t}`, pct(o.followed === 0 ? null : o.endings[k] / o.followed), between(r.blocks, pct), between(r.stocks, pct)]; }));
   const holds = VIEWS.map(([v, name]) => [name, n(s.outcomes[v].holdSessions.stop.median), between(s.outcomes[v].stopHold.blocks, n), between(s.outcomes[v].stopHold.stocks, n)]);
@@ -113,8 +113,8 @@ export function tiesTable(s) {
     ['the check at the signal close, every setup with levels', n(t.closeCheck.compared), at(t.closeCheck), n(t.closeCheck.floatingWouldDiffer)],
     ['the signal close against the 20-session high, every setup with levels', n(t.closeAtHigh.compared), n(t.closeAtHigh.equal), '—'],
     ['the stop band at the signal close, every setup with levels', n(t.stopBand.compared), at(t.stopBand), n(t.stopBand.floatingWouldDiffer)],
-    ['the check at the entry price, setups through 20 Aug', n(t.fillCheck.compared), at(t.fillCheck), n(t.fillCheck.floatingWouldDiffer)],
-    ['the entry price against the target, setups through 20 Aug', n(t.fillAtTarget.compared), n(t.fillAtTarget.equal), '—'],
+    ['the check at the entry price, setups through 20 Aug that had an entry price to check', n(t.fillCheck.compared), at(t.fillCheck), n(t.fillCheck.floatingWouldDiffer)],
+    ['that entry price against the target', n(t.fillAtTarget.compared), n(t.fillAtTarget.equal), '—'],
     ['each close against the stop, followed setups through 20 Aug', n(t.stopTrigger.closes), n(t.stopTrigger.at), n(t.stopTrigger.floatingWouldDiffer)],
     ...(t.marks ? [['target', 'the target'], ['halfway', 'the halfway mark']].map(([k, name]) => [`each of those closes against ${name}, up to the first that reached it (it ends nothing)`, n(t.marks[k].compared), n(t.marks[k].equal), '—']) : []),
   ]);
@@ -137,7 +137,7 @@ export function parityTables(p) {
     table(['The 228\'s records', 'Stock-nights'], [['asked for', n(p.stockNights)], ['no record stored', n(p.recordsMissing)], ['a record without its evidence or entry', n(p.recordsUnreadable)], ['records compared', n(p.recordsHeld)], ['the record\'s own bars judged again today, same answer', n(p.recordsReplayed)], ['the evaluator said the same, to the last number', n(p.parting.same)], ['same verdict and checks, other numbers', n(p.parting.numbers)], ['same verdict, a check differs', n(p.parting.checks)], ['another verdict', n(p.parting.verdict)], ['differs with no cause found', n(p.unexplained.length)]]),
     table(['Cause', 'What it is', 'Stock-nights', 'of them, another verdict'], Object.entries(p.causes).map(([k, c]) => [k, CAUSE_NAMES[k], n(c.stockNights), n(c.verdictApart)])),
     table(['The record beside the row\'s answer', 'Stock-nights'], Object.entries(p.answerAgainstRecord).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, n(v)])),
-    `Bars compared: ${n(p.bars.shared)}; different: ${n(p.bars.differ)} (by field: ${listed(p.bars.byField)}). Verdicts apart: ${listed(p.verdictsApart)}. On purpose, by stock: ${listed(p.onPurpose)}.`,
+    `Bars compared: ${n(p.bars.shared)}; different: ${n(p.bars.differ)} (${listed(p.bars.byField)}). Verdicts apart: ${listed(p.verdictsApart)}. On purpose, by stock: ${listed(p.onPurpose)}.`,
   ].join('\n\n');
 }
 

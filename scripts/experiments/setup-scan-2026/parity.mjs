@@ -11,8 +11,7 @@
 //        read by the rule)
 //   D2   a day is in one source's window and not in the other's, or one path refused for a missing bar
 //   D3   the vendor's adjusted close tripped the 228's split check and the stored splits did not trip the scan's
-//   D4   a split flagged with no ratio, or an unknown answer, in the scan's window: its split check could not speak, or its
-//        gate says so
+//   D4   a split flagged with no ratio, or an unknown answer, in the scan's window: its split check could not speak
 //   D5   on purpose: the evaluator judged on the scan's path and the scan's gate still says "could not be judged" (the "not
 //        trusted" list, or a stored split in the window)
 //   D6   a "not trusted" span of more than one day: the vendor's date came after the price step
@@ -73,7 +72,7 @@ export function compareOne({ session, symbol, record, history, nights }) {
     D1: bars.differ.some((x) => x.fields.some((f) => RULE_FIELDS.includes(f))),
     D2: bars.missing.length > 0 || (refusal.ours !== refusal.theirs && [refusal.ours, refusal.theirs].some((r) => r === 'missing_bar' || r === 'insufficient_history')),
     D3: refusal.theirs === 'basis_discontinuity' && refusal.ours !== 'basis_discontinuity',
-    D4: ours.evidence.checks?.splitCheck === 'not_available' || (gate.whyBy === 'splits' && gate.whyDetail.indicated.length + gate.whyDetail.unknown.length > 0),
+    D4: ours.evidence.checks?.splitCheck === 'not_available',
     D5: ours.entry.verdict !== 'unknown' && (gate.whyBy === 'not_trusted' || (gate.whyBy === 'splits' && gate.whyDetail.exact.length > 0)),
     D6: gate.whyBy === 'not_trusted' && gate.whyDetail.from !== gate.whyDetail.to,
   };
