@@ -15,8 +15,8 @@
 // do not run on a Vercel preview (BUILD_RULES §6).
 //
 // THE LOG. One line a run, `[setupScan] run {...}`: dates and counts. An error line of its own, as it happens, for a night
-// stuck for three mornings or more (`[setupScan] stuck`), a case refused, a stock that was not handed in, and a night that
-// failed. An error is told by its name and numeric code only.
+// stuck for three mornings or more (`[setupScan] stuck`), a case refused, a stock that was not handed in, a night a run
+// left unfinished with none finished before it, and a night that failed. An error is told by its name and numeric code only.
 
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { isCronSecretValid } from '../_utils/cronSecretAuth.js';

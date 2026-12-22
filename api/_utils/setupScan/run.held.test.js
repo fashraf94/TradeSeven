@@ -66,6 +66,23 @@ describe('what the plan is handed', () => {
     const seen = NIGHTS.slice(2, 6).map((n) => { const { stocks, notHanded } = db.peek(`setupScanNights/${n}_tf1`); return [stocks.handed, stocks.leftTheList, notHanded]; });
     expect(seen).toEqual([[7, 1, 0], [7, 1, 0], [7, 1, 0], [6, 0, 0]]); // through its sale night; ended, it is no longer handed in
   });
+  it('its last night cut off after its ending was kept, and finished by the next run: counted as one clean run counts it', async () => {
+    const [clean, db] = [worldTo(NIGHTS[1]), worldTo(NIGHTS[1])];
+    for (const d of [clean, db]) {
+      await run(d, morningAfter(NIGHTS[1]));
+      for (const [path, doc] of Object.entries(yearlyDocs('ZZGONE', BARS.AAPL, [], NIGHTS[4]))) d.put(path, doc);
+      d.put(`setupScanCases/${S}_ZZGONE_tf1`, { ...d.peek(`setupScanCases/${S}_AAPL_tf1`), id: `${S}_ZZGONE_tf1`, symbol: 'ZZGONE' });
+      reveal(d, NIGHTS[4]);
+    }
+    await run(clean, morningAfter(NIGHTS[4]));
+    db.hooks.beforeWrite = (path) => { if (path === `setupScanNights/${NIGHTS[4]}_tf1`) throw new Error('killed'); };
+    await run(db, morningAfter(NIGHTS[4]));
+    expect(db.peek(`setupScanCases/${S}_ZZGONE_tf1`).ending.kind).toBe('stop');
+    db.hooks.beforeWrite = null;
+    await run(db, morningAfter(NIGHTS[4]));
+    expect(clean.peek(`setupScanNights/${NIGHTS[4]}_tf1`).stocks).toEqual({ handed: 7, listed: 6, leftTheList: 1 });
+    expect(stored(db)).toBe(stored(clean));
+  });
   it('a stock that moved sector with its case open: the row uses today\'s fund and the case its own, with no refusal', async () => {
     const [db, control] = [worldTo(NIGHTS[1]), worldTo(NIGHTS[1])];
     for (const d of [db, control]) await run(d, morningAfter(NIGHTS[1]));
@@ -198,6 +215,16 @@ describe('another run in between', () => {
     const night = db.peek(`setupScanNights/${S}_tf1`);
     expect([night.alreadyHeld, night.rows.total, night.casesMade]).toEqual([{ rows: 1, cases: 0, fillChecks: 0, endings: 0 }, 6, 5]);
   });
+  it('a later night of the run that another run has begun is planned from what that run left: nothing is refused, nothing written twice', async () => {
+    const other = worldTo(NIGHTS[1]);
+    await run(other, morningAfter(NIGHTS[1]));
+    const theirs = Object.entries(other.all('setupScanRows')).filter(([id]) => id.startsWith(NIGHTS[1])).slice(0, 3);
+    const db = worldTo(NIGHTS[1]);
+    db.hooks.beforeWrite = (path) => { if (path === `setupScanState/tf1`) { db.hooks.beforeWrite = null; for (const [id, r] of theirs) db.put(`setupScanRows/${id}`, r); } };
+    expect((await run(db, morningAfter(NIGHTS[1]))).tf1.finished).toEqual([S, NIGHTS[1]]);
+    expect(db.peek(`setupScanNights/${NIGHTS[1]}_tf1`).alreadyHeld).toEqual({ rows: 0, cases: 0, fillChecks: 0, endings: 0 });
+    expect(stored(db)).toBe(stored(other));
+  });
   it('a case, a fill check or an ending another run made first is left as it is, and counted under its own name', async () => {
     const clean = worldTo(NIGHTS[2]);
     await run(clean, morningAfter(NIGHTS[2]));
@@ -244,8 +271,8 @@ describe('another run in between', () => {
     };
     const plan = [];
     const slow = [{ ...FAMILIES[0], plan: (a) => { const p = planNight(a); plan.push(p.cases.length); return a.stocks.length === 0 || p.cases.length === 0 ? p : { ...p, cases: p.cases.slice(0, 1) }; } }];
-    const { tf1, answer } = await run(db, morningAfter(S), { families: slow });
-    expect([answer.ok, tf1]).toEqual([true, { family: 'tf1', status: 'refused_twice', finished: [], next: S }]);
+    const { tf1, answer, reports } = await run(db, morningAfter(S), { families: slow });
+    expect([answer.ok, tf1, reports]).toEqual([true, { family: 'tf1', status: 'refused_twice', finished: [], next: S }, [['night left unfinished', { family: 'tf1', night: S, why: 'refused_twice' }]]]);
     expect(db.peek('setupScanState/tf1')).toBe(undefined);
     db.hooks.beforeWrite = null;
     expect((await run(db, morningAfter(S))).tf1.finished).toEqual([S]);

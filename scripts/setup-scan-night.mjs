@@ -9,8 +9,8 @@
 // Usage:
 //   node scripts/setup-scan-night.mjs                  each family's latest finished night
 //   node scripts/setup-scan-night.mjs YYYY-MM-DD       that night
-// Exit codes: 0 done; 1 a failure it could not report; 2 bad arguments; 3 no run has begun the series, or no summary for
-// the night; 4 no database.
+// Exit codes: 0 done; 1 a failure it could not report; 2 bad arguments; 3 no night is finished or was found waiting
+// yet, or no summary for the night asked for; 4 no database.
 
 import path from 'node:path';
 import process from 'node:process';
@@ -41,7 +41,7 @@ function waitsInWords(w) {
   const named = (list, what) => (list?.length > 0 ? [`${what} of ${n(list.length)} night${list.length === 1 ? '' : 's'} (${list.slice(0, 3).join(', ')}${list.length > 3 ? ', …' : ''})`] : []);
   return [...named(w?.nightsNotComplete, 'the prices'), ...named(w?.splitAnswersMissing, 'the split answers'), ...(w?.facts ? ['its own risk facts'] : [])].join('; ') || '?';
 }
-const waited = (series, summary) => `the night of ${series.waiting.night} has waited since ${centralOf(series.waiting.since)}, on ${n(series.waiting.mornings)} morning${series.waiting.mornings === 1 ? '' : 's'}, for ${waitsInWords(summary?.waitingFor)}`;
+const waited = (series, summary) => `the night of ${series.waiting.night} was first found waiting ${centralOf(series.waiting.since)} and last ${centralOf(series.updatedAt)}, on ${n(series.waiting.mornings)} morning${series.waiting.mornings === 1 ? '' : 's'}, for ${waitsInWords(summary?.waitingFor)}`;
 const isStuck = (series) => series?.waiting?.mornings >= STUCK_MORNINGS;
 
 /** The line of a stuck series, or none (pure). `waiting`: the waiting night's summary. */
@@ -55,9 +55,9 @@ export function linesOf({ family, series, waiting, night, latest }) {
     `series      ${family}: from ${series.floor}; last finished night ${series.lastFinished ?? 'none'}${series.lastFinished ? ` (${centralOf(series.lastFinishedAt)})` : ''}; last changed ${centralOf(series.updatedAt)}`,
     ...(series.waiting && !isStuck(series) ? [`waiting     ${waited(series, waiting)}`] : []),
   ];
-  const behind = latest !== null && (series.lastFinished === null || series.lastFinished < latest) && !series.waiting ? [`the night of ${latest} is due and not finished: the next scheduled run goes on from ${series.lastFinished ?? series.floor}`] : [];
+  const behind = latest !== null && (series.lastFinished === null || series.lastFinished < latest) ? [`nights are due and not finished, through ${latest}: the next scheduled run begins with ${series.waiting ? series.waiting.night : series.lastFinished ? `the night after ${series.lastFinished}` : series.floor}. If this line says the same tomorrow, the job's log says why`] : [];
   if (!night || night.status !== 'finished') {
-    const why = night ? [`night       ${night.night}: waiting, nothing is written for it`] : [];
+    const why = night ? [`night       ${night.night}: not finished; last found waiting ${centralOf(night.at)}`] : [];
     return [...head, ...why, ...(behind.length > 0 ? behind : ['no finished night to count']).map((l) => `LOOK AT     ${l}`)];
   }
   const already = Object.values(night.alreadyHeld ?? {}).reduce((a, b) => a + b, 0);
@@ -70,7 +70,7 @@ export function linesOf({ family, series, waiting, night, latest }) {
   ];
   return [
     ...head,
-    `night       ${night.night}: finished ${centralOf(night.at)}; computed ${night.reconstruction ? 'later than its first morning' : 'on its first morning'}; plan ${seconds(night.took?.planMs)}, writes ${seconds(night.took?.writeMs)}`,
+    `night       ${night.night}: finished ${centralOf(night.at)}, ${night.reconstruction ? 'later than its first morning' : 'on its first morning'}; reading ${seconds(night.took?.readMs)}, planning ${seconds(night.took?.planMs)}, writing ${seconds(night.took?.writeMs)}`,
     `rows        ${n(night.rows.total)} of ${n(night.stocks.handed)} stocks handed in (${n(night.stocks.leftTheList)} left the list): setup ${n(night.rows.setup)}, nothing yet ${n(night.rows.nothing_yet)}, could not be judged ${n(night.rows.not_judged)}`,
     `setups      ${parts(night.setupsByPattern)}`,
     `not judged  ${parts(night.notJudgedByReason)}`,
@@ -109,7 +109,7 @@ export async function runCount({ argv, loadEnv, env, getDb, print, now, families
   for (const f of found) for (const line of stuckLinesOf(f.family, f.series, f.waiting)) print(line);
   let code = EXIT.OK;
   for (const f of found) {
-    if (!f.series) { print(`series      ${f.family}: no run has begun it`); code = EXIT.NO_NIGHT; continue; }
+    if (!f.series) { print(`series      ${f.family}: no night is finished or was found waiting yet. Either the job has not run, or its first night is begun and not finished: the job's log says which`); code = EXIT.NO_NIGHT; continue; }
     if (asked !== undefined && !f.night) { print(`series      ${f.family}: no summary for the night of ${asked}`); code = EXIT.NO_NIGHT; continue; }
     for (const line of linesOf({ ...f, latest: latest.ok ? latest.session : null })) print(line);
   }

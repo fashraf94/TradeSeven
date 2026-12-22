@@ -83,6 +83,10 @@ describe('the setup scan\'s boundary', () => {
     const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\s*\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|\bDate\s*\[|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.update\s*\(|\.runTransaction/i;
     const onHandle = /\.collection\s*\(|\.doc\s*\(|\.create\s*\(|\.update\s*\(|\.runTransaction/g;
     const doors = ['reader.js', 'store.js'].map((n) => `${LIB}${n}`);
+    // every call in the two that could write, delete or fill a map: the read door has none, and the store's own are these
+    const writes = (f) => [...code(f.text).matchAll(/([\w)\]]+)\s*\??\.\s*(set|create|update|delete|add|bulkWriter|recursiveDelete|commit)\b/g)].map((m) => `${m[1]}.${m[2]}`).sort();
+    expect(doors.map((d) => writes(FILES.find((f) => f.path === d)))).toEqual([[], ['out.set', 'out.set', 'ref.create', 'tx.set', 'tx.set', 'tx.update']]);
+    for (const planted of ["db.collection('x').doc('y').set(row)", "db.collection('x').doc('y')\n  .delete()", 'ref.update(row)', 'db.recursiveDelete(ref)', 'snap.ref?.delete()', "const w = ref.set; w(row)"]) expect(writes({ text: planted })).toHaveLength(1);
     expect([...product, FILES.find((f) => f.path === LIST)].filter((f) => banned.test(doors.includes(f.path) ? code(f.text).replace(onHandle, '') : code(f.text))).map((f) => f.path)).toEqual([]);
     for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X', 'ref.create(row)', "db.doc('x').set(row)", 'db.batch()', 'const f = globalThis.fetch;', 'const d = new Date;', 'const d = new Date ();', 'ref.update(row)', 'const s = Date();', "const n = Date['now']();", "process['env']"]) expect(banned.test(planted)).toBe(true);
   });

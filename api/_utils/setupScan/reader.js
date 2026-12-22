@@ -5,9 +5,11 @@
 // function takes the database and a family ('tf1'), reads by id or on one field, and changes nothing. Server-only.
 //
 // ONLY A FINISHED NIGHT IS SHOWN. A night still being written, or waiting for prices, is not there yet: its rows are not
-// answered and its cases are left out. So "not computed yet" and "computed, nothing found" are never the same answer.
+// answered, its cases are left out, and what it has already added to an older case (a fill check, an ending) is not shown
+// until it is finished. So every answer stands as of the night it names, and "not computed yet" and "computed, nothing
+// found" are never the same answer.
 //
-//   readSeries        the series' state, or null when no run has begun it
+//   readSeries        the series' state, or null before any night is finished or was found waiting
 //   readNight         one night's summary (finished or waiting), or null
 //   readLatestNight   { night, finishedAt } of the latest finished night, or null when none is finished
 //   readRow           { state: 'computed', night, row }, or { state: 'not_computed_yet', night, row: null }. `night` is null
@@ -18,6 +20,7 @@
 
 import { stateOf } from './case.js';
 import { familyOf, nightIdOf, rowIdOf } from './series.js';
+import { endedOn } from './summary.js';
 
 const dataOf = (snap) => (snap.exists ? snap.data() : null);
 
@@ -44,13 +47,19 @@ export async function readRow(db, family, symbol) {
   return { state: row ? 'computed' : 'not_computed_yet', night: latest?.night ?? null, row: row ?? null };
 }
 
-/** A stock's cases found through the latest finished night, by where they stand. */
+/** A case as it stood on a finished night, without what a later night has added to it. */
+function asOf(night, kase) {
+  if (kase.fillCheck !== null && kase.fillCheck.session > night) return { ...kase, followed: null, notFollowedWhy: null, fillCheck: null, ending: null };
+  return kase.ending !== null && endedOn(kase.ending) > night ? { ...kase, ending: null } : kase;
+}
+
+/** A stock's cases found through the latest finished night, by where they stood on it. */
 export async function readCases(db, family, symbol) {
   const latest = await readLatestNight(db, family);
   const out = { night: latest?.night ?? null, open: [], notFollowed: [], finished: [] };
   if (latest === null) return out;
   const snap = await db.collection('setupScanCases').where('symbol', '==', symbol).get();
-  const mine = snap.docs.filter((d) => familyOf(d.id) === family).map((d) => d.data()).filter((c) => c.signalSession <= latest.night);
+  const mine = snap.docs.filter((d) => familyOf(d.id) === family).map((d) => d.data()).filter((c) => c.signalSession <= latest.night).map((c) => asOf(latest.night, c));
   const place = { awaiting_fill_check: out.open, open: out.open, not_followed: out.notFollowed, ended: out.finished };
   for (const c of mine.sort((a, b) => (a.signalSession < b.signalSession ? -1 : 1))) place[stateOf(c)].push(c);
   return out;

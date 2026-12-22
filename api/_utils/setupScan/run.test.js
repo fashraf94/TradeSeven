@@ -182,9 +182,9 @@ describe('the time', () => {
   });
   it('a slow machine: a night that took long leaves more room for the next', async () => {
     const db = worldTo(NIGHTS[5]);
-    const { tf1 } = await run(db, morningAfter(NIGHTS[5]), timed(100_000));
+    const { tf1, reports } = await run(db, morningAfter(NIGHTS[5]), timed(100_000));
     // after two nights 50 s are left; after one, 150 s, more than 1.25 × 100
-    expect([tf1.finished, tf1.next]).toEqual([NIGHTS.slice(0, 2), NIGHTS[2]]);
+    expect([tf1.finished, tf1.next, reports]).toEqual([NIGHTS.slice(0, 2), NIGHTS[2], []]); // it did what it had time for: no error
     const slower = await run(worldTo(NIGHTS[5]), morningAfter(NIGHTS[5]), timed(120_000));
     expect(slower.tf1.finished).toEqual([S]); // 130 left, under 1.25 × 120
   });
@@ -205,7 +205,7 @@ describe('the time', () => {
     batches.length = 0;
     t = 0;
     const second = await runSetupScan(args);
-    expect([second.families[0].finished, batches, db.peek(`setupScanNights/${S}_zz`).rows.total, reports]).toEqual([[S], [50], rows.length, []]);
+    expect([second.families[0].finished, batches, db.peek(`setupScanNights/${S}_zz`).rows.total, reports]).toEqual([[S], [50], rows.length, [['night left unfinished', { family: 'zz', night: S, why: 'out_of_time' }]]]);
   });
 });
 
@@ -241,6 +241,31 @@ describe('a night in parts', () => {
     const but = (d) => stored(d).replace(/"took":\{[^}]*\}/, '');
     expect(but(db) === but(once)).toBe(true);
     expect([rowsMade.flat().filter((s, i, a) => a.indexOf(s) === i), rowsMade.map((l) => l.length)]).toEqual([[...STOCKS], [3, 3, 2]]);
+  });
+});
+
+describe('the time taken', () => {
+  it('reading, planning and writing apart; the bars, read once a run, are the first night\'s', async () => {
+    const db = worldTo(NIGHTS[1]);
+    let t = 0;
+    const store = storeOf(db, { stocks: STOCKS });
+    const slow = Object.fromEntries(Object.entries({ readHistories: 1000, readFacts: 200, createRows: 30, addFillChecks: 5 }).map(([name, ms]) => [name, (...args) => { t += ms; return store[name](...args); }]));
+    await run(db, morningAfter(NIGHTS[1]), { store: { ...store, ...slow }, clockMs: () => t, families: [{ ...FAMILIES[0], plan: (a) => { if (a.stocks.length > 0) t += 7; return planNight(a); } }] });
+    const [first, second] = [S, NIGHTS[1]].map((n) => db.peek(`setupScanNights/${n}_tf1`).took);
+    expect(first).toEqual({ readMs: 1200, planMs: 21, writeMs: 90 }); // three parts
+    expect([second.readMs, second.planMs, second.writeMs > 90]).toEqual([200, 21, true]);
+  });
+});
+
+describe('the clock between the parts', () => {
+  it('no part is planned once the time is up, however the time went', async () => {
+    const db = worldTo(S);
+    let t = 0;
+    const parts = [];
+    const store = storeOf(db, { stocks: STOCKS });
+    const slow = { ...store, createRows: async (rows) => { t += 130_000; return store.createRows(rows); } };
+    const { tf1 } = await run(db, morningAfter(S), { store: slow, clockMs: () => t, families: [{ ...FAMILIES[0], plan: (a) => { if (a.stocks.length > 0) parts.push(a.stocks.map((s) => s.symbol)); return planNight(a); } }] });
+    expect([tf1.status, parts]).toEqual(['out_of_time', [STOCKS.slice(0, 2), STOCKS.slice(2, 4)]]);
   });
 });
 

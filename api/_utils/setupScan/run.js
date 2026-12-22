@@ -120,13 +120,19 @@ async function oneNight(run, { family: f, night, lastFinished, held, inputs }) {
   if (waits) return { status: 'waiting', waits, at: now().toISOString() };
 
   run.step = 'read';
-  const histories = await inputs.histories();
-  const began = clockMs();
-  const facts = await store.readFacts(night, store.stocks, f.facts);
+  const took = { readMs: 0, planMs: 0, writeMs: 0 };
+  const timed = async (kind, work) => {
+    const from = clockMs();
+    const out = await work();
+    took[kind] += clockMs() - from;
+    return out;
+  };
+  const histories = await timed('readMs', inputs.histories);
+  const began = clockMs(); // the bars are read once a run: a later night of it is no longer for them
+  const facts = await timed('readMs', () => store.readFacts(night, store.stocks, f.facts));
   const plannedAt = now().toISOString(); // the one time all of the night's rows and cases of this run carry
   const alreadyHeld = { rows: 0, cases: 0, fillChecks: 0, endings: 0 };
   const added = { fillChecks: [], endings: [] }; // over both passes: what the first one added, the second no longer plans
-  let planMs = 0;
   for (const last of [false, true]) {
     const offList = [...symbolsToFinish(held)].filter((s) => !listed.has(s) && histories.has(s)).sort();
     const handed = [...store.stocks, ...offList];
@@ -135,22 +141,20 @@ async function oneNight(run, { family: f, night, lastFinished, held, inputs }) {
     for (let i = 0; i < handed.length && wrote === 'written'; i += stocksAtOnce) {
       if (clockMs() >= deadlineMs) return { status: 'out_of_time' };
       run.step = 'plan';
-      const planning = clockMs();
       const part = handed.slice(i, i + stocksAtOnce);
       const own = new Set(part);
       const stocks = part.map((symbol) => ({ symbol, history: histories.get(symbol), fundHistory: histories.get(sectorFundOf(symbol)) ?? null, facts: facts.get(symbol) ?? null }));
-      const planned = planOf(plannedAt, stocks, heldOf(held, (s) => own.has(s)), histories);
+      const planned = await timed('planMs', () => planOf(plannedAt, stocks, heldOf(held, (s) => own.has(s)), histories));
       for (const kind of Object.keys(plan)) plan[kind].push(...planned[kind]);
-      planMs += clockMs() - planning;
       run.step = 'write';
-      wrote = await writePlan(run, planned, held, alreadyHeld);
+      wrote = await timed('writeMs', () => writePlan(run, planned, held, alreadyHeld));
     }
     if (wrote === 'out_of_time') return { status: 'out_of_time' };
     if (wrote === 'refused') {
       if (last) break;
       run.step = 'read';
-      held.rows = await store.readHeldRows(f.family, night);
-      held.cases = await store.readHeldCases(f.family, f.casesFrom(night));
+      held.rows = await timed('readMs', () => store.readHeldRows(f.family, night));
+      held.cases = await timed('readMs', () => store.readHeldCases(f.family, f.casesFrom(night)));
       continue;
     }
     // what is held for a stock that was not handed in: the plan names what is unfinished of it, and there is none to write
@@ -159,11 +163,10 @@ async function oneNight(run, { family: f, night, lastFinished, held, inputs }) {
     run.step = 'finish';
     const at = now().toISOString();
     const versions = f.versions();
-    const tookMs = clockMs() - began;
-    const summary = summaryOf({ family: f.family, night, versions, at, held, plan, stocks: { handed: handed.length, listed: store.stocks.length }, alreadyHeld, took: { planMs, writeMs: tookMs - planMs } });
+    const summary = summaryOf({ family: f.family, night, versions, at, held, plan, listed, alreadyHeld, took });
     const state = { schemaVersion: SERIES_SCHEMA_VERSION, family: f.family, floor: f.firstNight, lastFinished: night, lastFinishedAt: at, waiting: null, versions, updatedAt: at };
     if (!(await store.finishNight({ family: f.family, night, previous: lastFinished, state, summary }))) return { status: 'finished_by_another' };
-    return { status: 'finished', summary, state, tookMs };
+    return { status: 'finished', summary, state, tookMs: clockMs() - began };
   }
   return { status: 'refused_twice' };
 }
@@ -199,7 +202,11 @@ async function runSeries(run, { family: f, state: stored, nights, held }, inputs
       if (waiting.mornings >= STUCK_MORNINGS) report('stuck', { family: f.family, night, since: waiting.since, mornings: waiting.mornings, ...what });
       return { status: 'waiting', finished, next: night, mornings: waiting.mornings, waitingFor: what };
     }
-    if (r.status !== 'finished') return { status: r.status, finished, next: night };
+    if (r.status !== 'finished') {
+      // a night this run could not finish though it did nothing else is one a person should know of: it may be so every morning
+      if (r.status === 'refused_twice' || (r.status === 'out_of_time' && finished.length === 0)) report('night left unfinished', { family: f.family, night, why: r.status });
+      return { status: r.status, finished, next: night };
+    }
     state = r.state;
     run.longestMs = Math.max(run.longestMs, r.tookMs);
     finished.push(night);

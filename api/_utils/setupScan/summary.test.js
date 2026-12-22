@@ -19,14 +19,15 @@ import { morningAfter, NIGHTS, S, STOCKS } from './__fixtures__/scanWorld.js';
 
 const byId = (list) => new Map(list.map((x) => [x.id, x]));
 const row = (id, answer, more = {}) => ({ id, answer, pattern: null, why: null, reconstruction: false, ...more });
-const kase = (id, signalSession, more = {}) => ({ id, signalSession, followed: null, fillCheck: null, ending: null, levels: { stop: 96.75 }, ...more });
+const kase = (id, signalSession, more = {}) => ({ id, symbol: 'AAPL', signalSession, followed: null, notFollowedWhy: null, fillCheck: null, ending: null, levels: { stop: 96.75 }, ...more });
 const checked = (session, result, price = 100) => ({ followed: result === 'passed', fillCheck: { session, result, price } });
+const MORNING = '2026-12-22T11:35:00.000Z';
 const nothing = { refused: [], fillChecks: [], endings: [], notHanded: [] };
-const of = (held, plan = nothing, over = {}) => summaryOf({ family: 'tf1', night: S, versions: { v: 1 }, at: 'T', held, plan, stocks: { handed: 3, listed: 2 }, alreadyHeld: { rows: 0, cases: 0, fillChecks: 0, endings: 0 }, took: { planMs: 5, writeMs: 7 }, ...over });
+const of = (held, plan = nothing, over = {}) => summaryOf({ family: 'tf1', night: S, versions: { v: 1 }, at: MORNING, held, plan, listed: new Set(['AAPL', 'MSFT']), alreadyHeld: { rows: 0, cases: 0, fillChecks: 0, endings: 0 }, took: { readMs: 3, planMs: 5, writeMs: 7 }, ...over });
 
 describe('a finished night\'s summary', () => {
   it('every count by hand: the rows by answer, pattern and reason; the cases made; the checks and endings of the night only', () => {
-    const rows = byId([row('1', 'setup', { pattern: 'breakout' }), row('2', 'setup', { pattern: 'pullback_resume' }), row('3', 'setup', { pattern: 'pullback_resume' }), row('4', 'nothing_yet'), row('5', 'not_judged', { why: 'missing_bar' }), row('6', 'not_judged', { why: 'not_trusted', reconstruction: true })]);
+    const rows = byId([row('1', 'setup', { pattern: 'breakout' }), row('2', 'setup', { pattern: 'pullback_resume' }), row('3', 'setup', { pattern: 'pullback_resume' }), row('4', 'nothing_yet'), row('5', 'not_judged', { why: 'missing_bar' }), row('6', 'not_judged', { why: 'not_trusted' })]);
     const cases = byId([
       kase('a', S), kase('b', S), kase('c', '2026-12-18', checked(S, 'passed')), kase('d', '2026-12-18', checked(S, 'failed')), kase('e', '2026-12-18', checked(S, 'not_judged')),
       kase('f', '2026-12-10', { ...checked('2026-12-11', 'passed'), ending: { kind: 'stop', session: '2026-12-18', sale: { session: S } } }),
@@ -34,20 +35,42 @@ describe('a finished night\'s summary', () => {
       kase('h', '2026-12-10', { ...checked('2026-12-11', 'passed'), ending: { kind: 'stop', session: '2026-12-17', sale: { session: '2026-12-18' } } }), // another night's
       kase('i', '2026-11-02', { ...checked('2026-11-03', 'passed'), ending: { kind: 'time_limit', session: '2026-11-17', sale: { session: '2026-11-18' } } }), // late, added by this run
     ]);
-    const plan = { ...nothing, endings: [{ id: 'i' }], refused: [{ id: 'x', why: 'fund_not_handed' }, { id: 'y', why: 'dates_not_its_schedule' }, { id: 'z', why: 'fund_not_handed' }], notHanded: ['q'] };
+    const plan = { ...nothing, endings: [{ id: 'i' }], refused: [{ id: 'x', why: 'fund_not_handed' }, { id: 'y', why: 'dates_not_its_schedule' }, { id: 'z', why: 'fund_not_handed' }], notHanded: ['a'] };
     expect(of({ rows, cases }, plan)).toEqual({
-      schemaVersion: 1, family: 'tf1', night: S, status: 'finished', versions: { v: 1 }, at: 'T', waitingFor: null, reconstruction: true,
-      stocks: { handed: 3, listed: 2, leftTheList: 1 },
+      schemaVersion: 1, family: 'tf1', night: S, status: 'finished', versions: { v: 1 }, at: MORNING, waitingFor: null, reconstruction: false,
+      stocks: { handed: 2, listed: 2, leftTheList: 0 },
       rows: { total: 6, setup: 3, nothing_yet: 1, not_judged: 2 }, setupsByPattern: { breakout: 1, pullback_resume: 2 }, notJudgedByReason: { missing_bar: 1, not_trusted: 1 },
       casesMade: 2, fillChecks: { total: 3, failed: 1, not_judged: 1, passed: 1 }, entriesNearStop: 0, endings: { total: 3, broken: 1, stop: 1, time_limit: 1 },
-      refusedByReason: { dates_not_its_schedule: 1, fund_not_handed: 2 }, notHanded: 1, alreadyHeld: { rows: 0, cases: 0, fillChecks: 0, endings: 0 }, took: { planMs: 5, writeMs: 7 },
+      refusedByReason: { dates_not_its_schedule: 1, fund_not_handed: 2 }, notHanded: 1, alreadyHeld: { rows: 0, cases: 0, fillChecks: 0, endings: 0 }, took: { readMs: 3, planMs: 5, writeMs: 7 },
     });
+  });
+  it('the stocks that left the list: each with something unfinished when the night began, once, whether or not the night ended it', () => {
+    const gone = (id, symbol, more) => kase(id, '2026-12-10', { symbol, ...checked('2026-12-11', 'passed'), ...more });
+    const list = [
+      gone('open', 'ZZ1'), gone('and another of it', 'ZZ1'),
+      gone('ended tonight', 'ZZ2', { ending: { kind: 'stop', session: '2026-12-18', sale: { session: S } } }),
+      kase('its entry failed tonight', '2026-12-18', { symbol: 'ZZ3', ...checked(S, 'failed') }),
+      kase('made tonight from a row kept before', S, { symbol: 'ZZ4' }),
+      gone('ended before', 'ZZ5', { ending: { kind: 'stop', session: '2026-12-17', sale: { session: '2026-12-18' } } }),
+      kase('never followed', '2026-12-10', { symbol: 'ZZ6', followed: false }),
+      gone('open, but not handed in', 'ZZ7'), gone('listed', 'MSFT'),
+    ];
+    const rows = byId([row('its row only', 'setup', { symbol: 'ZZ8' })]);
+    expect(of({ rows, cases: byId(list) }, { ...nothing, notHanded: ['open, but not handed in', 'its row only'] }).stocks).toEqual({ handed: 6, listed: 2, leftTheList: 4 });
+  });
+  it('a night is late by the morning it was finished on, whatever its rows say of themselves', () => {
+    const held = { rows: byId([row('1', 'nothing_yet')]), cases: new Map() };
+    expect(['2026-12-22T23:59:00.000Z', '2026-12-23T11:35:00.000Z'].map((at) => of(held, nothing, { at }).reconstruction)).toEqual([false, true]);
   });
   it('an entry almost on its stop (ruling 12): counted within half a percent of the stop, only when the entry passed', () => {
     const at = (price, stop = 200) => ({ levels: { stop }, fillCheck: { price } });
     expect(ENTRY_NEAR_STOP).toBe(0.005);
     expect([at(200.01), at(201), at(201.01), at(210)].map(entryNearStop)).toEqual([true, true, false, false]);
     expect(entryNearStop(at(68.62, 68.61))).toBe(true); // a hundredth of a cent and a cent above are the same to it
+    // exactly on the line, in cents, at any price: counted, though most of these divide to a hair above it; a cent more is not
+    const stops = Array.from({ length: 5000 }, (_, i) => 200 * (i + 1));
+    expect(stops.filter((c) => !entryNearStop(at((c + c / 200) / 100, c / 100)))).toEqual([]);
+    expect(stops.filter((c) => entryNearStop(at((c + c / 200 + 1) / 100, c / 100)))).toEqual([]);
     const cases = byId([kase('a', '2026-12-18', { ...checked(S, 'passed', 96.9) }), kase('b', '2026-12-18', { ...checked(S, 'failed', 96.7) }), kase('c', '2026-12-18', checked(S, 'passed', 100))]);
     expect(of({ rows: new Map(), cases })).toMatchObject({ entriesNearStop: 1, fillChecks: { total: 3, passed: 2, failed: 1 } });
   });

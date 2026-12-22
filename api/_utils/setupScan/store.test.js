@@ -4,15 +4,17 @@
 // nothing; a series moves only from where the run read it; each query needs no composite index; and the read door answers
 // only finished nights. test/rules/setupScanStore.rules.mjs runs the same on the emulator.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { FAMILIES } from './families.js';
 import { idOf } from './row.js';
 import { readCases, readLatestNight, readNight, readRow, readSeries } from './reader.js';
 import { rowIdOf } from './series.js';
 import { storeOf } from './store.js';
 import { makeScanDb } from './__fixtures__/scanDb.js';
-import { run, worldTo } from './__fixtures__/scanRun.js';
+import { reveal, run, worldTo } from './__fixtures__/scanRun.js';
 import { BARS, morningAfter, NIGHTS, S, STOCKS, yearlyDocs } from './__fixtures__/scanWorld.js';
+
+vi.setConfig({ testTimeout: 30_000 });
 
 const kase = (over = {}) => ({ id: `${S}_AAPL_tf1`, symbol: 'AAPL', signalSession: S, followed: null, notFollowedWhy: null, fillCheck: null, ending: null, ...over });
 const CHECK = { id: `${S}_AAPL_tf1`, followed: true, notFollowedWhy: null, fillCheck: { result: 'passed', price: 100 } };
@@ -146,6 +148,33 @@ describe('the read door', () => {
     await run(db, morningAfter(NIGHTS[2]));
     expect(db.peek(`setupScanCases/${NIGHTS[2]}_MSFT_tf1`)).toBeDefined();
     expect([(await readRow(db, 'tf1', 'MSFT')).night, (await readCases(db, 'tf1', 'MSFT')).open.map((c) => c.signalSession)]).toEqual([NIGHTS[1], [S]]);
+  });
+  it('what an unfinished night has added to an older case is not shown: every case stands as it did on the finished night', async () => {
+    const DOOR = ['AAPL', 'JPM', 'MSFT', 'NVDA', 'ORCL'];
+    const doorOf = async (db) => Object.fromEntries(await Promise.all(DOOR.map(async (s) => [s, await readCases(db, 'tf1', s)])));
+    const db = worldTo(S);
+    await run(db, morningAfter(S));
+    const seen = [];
+    for (const night of NIGHTS.slice(1, 6)) {
+      const [was, before] = [await doorOf(db), db.all('setupScanCases')];
+      reveal(db, night);
+      db.hooks.beforeWrite = (path) => { if (path === `setupScanNights/${night}_tf1`) throw new Error('killed'); };
+      await run(db, morningAfter(night)); // every write of the night held but its finish
+      const now = db.all('setupScanCases');
+      const added = Object.keys(before).filter((id) => JSON.stringify(now[id]) !== JSON.stringify(before[id]));
+      seen.push(added.map((id) => (now[id].ending ? 'ending' : 'fill check')));
+      expect(await doorOf(db)).toEqual(was);
+      db.hooks.beforeWrite = null;
+      await run(db, morningAfter(night));
+      for (const id of added) expect(Object.values(await readCases(db, 'tf1', now[id].symbol)).flat()).toContainEqual(now[id]);
+    }
+    expect([...new Set(seen.flat())].sort()).toEqual(['ending', 'fill check']); // both kinds were there to be shown
+  });
+  it('another family\'s cases of the stock are not shown', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(S));
+    db.put(`setupScanCases/${S}_MSFT_zz`, { ...db.peek(`setupScanCases/${S}_MSFT_tf1`), id: `${S}_MSFT_zz` });
+    expect((await readCases(db, 'tf1', 'MSFT')).open.map((c) => c.id)).toEqual([`${S}_MSFT_tf1`]);
   });
   it('the ids are the ones session 1 fixed', () => {
     for (const s of STOCKS) expect(rowIdOf(S, s, 'tf1')).toBe(idOf(S, s));

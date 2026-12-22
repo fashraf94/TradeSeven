@@ -10,11 +10,14 @@ import { describe, it, expect, vi } from 'vitest';
 import { centralOf, EXIT, linesOf, runCount } from './setup-scan-night.mjs';
 import { FAMILIES } from '../api/_utils/setupScan/families.js';
 import { makeScanDb } from '../api/_utils/setupScan/__fixtures__/scanDb.js';
-import { run, stored, worldTo } from '../api/_utils/setupScan/__fixtures__/scanRun.js';
+import { killAt, reveal, run, stored, worldTo } from '../api/_utils/setupScan/__fixtures__/scanRun.js';
 import { morningAfter, NIGHTS, S, STOCKS } from '../api/_utils/setupScan/__fixtures__/scanWorld.js';
 import { importSpecifiersOf, stripComments } from '../api/_utils/filmRoom/__fixtures__/jsSource.js';
 
 vi.setConfig({ testTimeout: 30_000 });
+
+const NONE = (family) => `series      ${family}: no night is finished or was found waiting yet. Either the job has not run, or its first night is begun and not finished: the job's log says which`;
+const DUE = (through, next) => `LOOK AT     nights are due and not finished, through ${through}: the next scheduled run begins with ${next}. If this line says the same tomorrow, the job's log says why`;
 
 async function go(db, argv = [], over = {}) {
   const printed = [];
@@ -30,7 +33,7 @@ describe('the count line', () => {
     expect([code, printed]).toEqual([EXIT.OK, [
       'project     a-made-up-project',
       `series      tf1: from 2026-12-21; last finished night ${NIGHTS[2]} (Dec 24, 5:35 AM Central); last changed Dec 24, 5:35 AM Central`,
-      `night       ${NIGHTS[2]}: finished Dec 24, 5:35 AM Central; computed on its first morning; plan 0 s, writes 0 s`,
+      `night       ${NIGHTS[2]}: finished Dec 24, 5:35 AM Central, on its first morning; reading 0 s, planning 0 s, writing 0 s`,
       ...printed.slice(3, 6),
       printed[6],
       printed[7],
@@ -52,8 +55,8 @@ describe('the count line', () => {
     expect(code).toBe(EXIT.NO_NIGHT); // `zz` was never begun
     expect(printed.slice(0, 3)).toEqual([
       'project     a-made-up-project',
-      `STUCK       tf1: the night of ${NIGHTS[1]} has waited since Dec 24, 5:35 AM Central, on 3 mornings, for the prices of 1 night (${NIGHTS[1]}); its own risk facts. The repair is the nightly prices' own backfill; the job never skips a night`,
-      'series      zz: no run has begun it',
+      `STUCK       tf1: the night of ${NIGHTS[1]} was first found waiting Dec 24, 5:35 AM Central and last Dec 26, 5:35 AM Central, on 3 mornings, for the prices of 1 night (${NIGHTS[1]}); its own risk facts. The repair is the nightly prices' own backfill; the job never skips a night`,
+      NONE('zz'),
     ]);
     expect(printed.filter((l) => l.startsWith('night '))).toEqual([expect.stringContaining(`${S}: finished`)]);
   });
@@ -61,20 +64,38 @@ describe('the count line', () => {
     const db = worldTo(S);
     await run(db, morningAfter(NIGHTS[1]));
     const { printed } = await go(db);
-    expect(printed[2]).toBe(`waiting     the night of ${NIGHTS[1]} has waited since Dec 23, 5:35 AM Central, on 1 morning, for the prices of 1 night (${NIGHTS[1]}); its own risk facts`);
+    expect(printed[2]).toBe(`waiting     the night of ${NIGHTS[1]} was first found waiting Dec 23, 5:35 AM Central and last Dec 23, 5:35 AM Central, on 1 morning, for the prices of 1 night (${NIGHTS[1]}); its own risk facts`);
     expect(printed.join('\n')).not.toMatch(/STUCK/);
-    expect((await go(db, [NIGHTS[1]])).printed.slice(3)).toEqual([`night       ${NIGHTS[1]}: waiting, nothing is written for it`, 'LOOK AT     no finished night to count']);
+    expect((await go(db, [NIGHTS[1]])).printed.slice(3)).toEqual([`night       ${NIGHTS[1]}: not finished; last found waiting Dec 23, 5:35 AM Central`, DUE(NIGHTS[2], NIGHTS[1])]);
   });
   it('a night that is due and was not finished is said, with where the next run goes on from', async () => {
     const db = worldTo(S);
     await run(db, morningAfter(S));
-    expect((await go(db)).printed).toContain(`LOOK AT     the night of ${NIGHTS[2]} is due and not finished: the next scheduled run goes on from ${S}`);
+    expect((await go(db)).printed).toContain(DUE(NIGHTS[2], `the night after ${S}`));
+  });
+  it('a wait that is over, with its night still not finished, is not "nothing to look at": the last time it was found waiting is said, and the night is due', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(NIGHTS[1]));
+    reveal(db, NIGHTS[1]);
+    killAt(db, db.log.writes + 3);
+    await run(db, morningAfter(NIGHTS[1], 2));
+    expect(Object.keys(db.all('setupScanRows')).some((id) => id.startsWith(NIGHTS[1]))).toBe(true); // it is being written
+    const { printed } = await go(db);
+    expect(printed[2]).toMatch(/^waiting {5}the night of 2026-12-22 was first found waiting Dec 23, 5:35 AM Central and last Dec 23, 5:35 AM Central/);
+    expect(printed.filter((l) => l.startsWith('LOOK AT'))).toEqual([DUE(NIGHTS[2], NIGHTS[1])]);
+  });
+  it('a first night begun and not finished is not told as a job that never ran', async () => {
+    const db = worldTo(S);
+    killAt(db, 3);
+    await run(db, morningAfter(S));
+    expect(Object.keys(db.all('setupScanRows')).length).toBeGreaterThan(0);
+    expect(await go(db)).toMatchObject({ code: EXIT.NO_NIGHT, printed: ['project     a-made-up-project', NONE('tf1')] });
   });
   it('what a person must look at is said by its count: refused cases, stocks not handed in, second writes, a late night', () => {
-    const night = { night: S, status: 'finished', at: '2026-12-26T11:35:00.000Z', reconstruction: true, took: { planMs: 61_400, writeMs: 2_600 }, stocks: { handed: 2470, listed: 2469, leftTheList: 1 }, rows: { total: 2469, setup: 230, nothing_yet: 2100, not_judged: 139 }, setupsByPattern: { breakout: 30, pullback_resume: 200 }, notJudgedByReason: { missing_bar: 139 }, casesMade: 230, fillChecks: { total: 200, passed: 150, failed: 50 }, endings: { total: 0 }, versions: { version: 'v', ruleSet: { setupVersion: 'r' }, levelsRule: 'l', listVersion: 'x' }, refusedByReason: { levels_of_another_rule: 4 }, notHanded: 2, alreadyHeld: { rows: 3, cases: 0, fillChecks: 0, endings: 0 }, entriesNearStop: 0 };
+    const night = { night: S, status: 'finished', at: '2026-12-26T11:35:00.000Z', reconstruction: true, took: { readMs: 12_000, planMs: 61_400, writeMs: 2_600 }, stocks: { handed: 2470, listed: 2469, leftTheList: 1 }, rows: { total: 2469, setup: 230, nothing_yet: 2100, not_judged: 139 }, setupsByPattern: { breakout: 30, pullback_resume: 200 }, notJudgedByReason: { missing_bar: 139 }, casesMade: 230, fillChecks: { total: 200, passed: 150, failed: 50 }, endings: { total: 0 }, versions: { version: 'v', ruleSet: { setupVersion: 'r' }, levelsRule: 'l', listVersion: 'x' }, refusedByReason: { levels_of_another_rule: 4 }, notHanded: 2, alreadyHeld: { rows: 3, cases: 0, fillChecks: 0, endings: 0 }, entriesNearStop: 0 };
     const lines = linesOf({ family: 'tf1', series: { floor: S, lastFinished: S, lastFinishedAt: night.at, updatedAt: night.at, waiting: null }, waiting: null, night, latest: S });
     expect(lines.slice(1)).toEqual([
-      `night       ${S}: finished Dec 26, 5:35 AM Central; computed later than its first morning; plan 61 s, writes 3 s`,
+      `night       ${S}: finished Dec 26, 5:35 AM Central, later than its first morning; reading 12 s, planning 61 s, writing 3 s`,
       'rows        2,469 of 2,470 stocks handed in (1 left the list): setup 230, nothing yet 2,100, could not be judged 139',
       'setups      breakout 30, pullback_resume 200',
       'not judged  missing_bar 139',
@@ -101,7 +122,7 @@ describe('the count line', () => {
   it('no database, no series and no such night each say so, with their own exit code; no setting but the project\'s id is ever printed', async () => {
     const none = await go(null, [], { getDb: async () => { throw new Error('a planted key'); } });
     expect([none.code, none.printed]).toEqual([EXIT.NO_DB, ['project     a-made-up-project', 'setup-scan-night: no database (the Firebase settings are not set)']]);
-    expect(await go(makeScanDb(), [], { env: () => ({}) })).toMatchObject({ code: EXIT.NO_NIGHT, printed: ['project     (not set)', 'series      tf1: no run has begun it'] });
+    expect(await go(makeScanDb(), [], { env: () => ({}) })).toMatchObject({ code: EXIT.NO_NIGHT, printed: ['project     (not set)', NONE('tf1')] });
     const db = worldTo(S);
     await run(db, morningAfter(S));
     expect(await go(db, ['2026-12-18'])).toMatchObject({ code: EXIT.NO_NIGHT, printed: ['project     a-made-up-project', 'series      tf1: no summary for the night of 2026-12-18'] });
