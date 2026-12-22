@@ -116,7 +116,8 @@ the same 63 sessions: 4 of 63 with three peers and 1 of 63 with none got a first
    the report was first read on Friday, it was woken late and paid for again. R-7 says late only "with no check since", and
    that check came after the report. Now a check that ran on or after the report's session counts, whenever it was asked
    for, and R-4 counts a first check by the night it ran as well. A check still owed counts as one to come. The hand-written
-   nights and the 4.33 are the same. The rule version stays `plan-wake/1`, for the same reason as before.
+   nights and the 4.33 are the same. The rule version stays `plan-wake/1`, for the same reason as before. The reviewer marked F-1
+   the founder's call: **please confirm this rule.**
 
 ## 5. For task 3.2 (running the check)
 
@@ -478,6 +479,8 @@ number: 9 is a missing index, 7 a refusal.
 - **At thousands of plans** the decision needs a look first: about 35 seconds of computing at 5,000 (review B-7).
 - **A check asked for more than a quarter ago** (63 sessions) and answered only now is not seen as "a check since": the history
   read goes back a quarter.
+- **A report with no fiscal period** is matched to earlier ones by its date alone (session 1's item 8), so a real new report close to
+  two others can get no earnings check of its own. The reviewer's made-up worlds showed it once in 120, before and after the fixes.
 - **Missed nights** are named on the next night: all counted, at most 20 named. A night left partial is not repeated
   there; the next night reads five sessions back and catches up.
 - **`intervals.js`** is unchanged: the "every second session after three strained checks" ruling is task 3.2's.

@@ -105,11 +105,15 @@ all five held, and all five are fixed.
 
 | Id | Severity | Finding | What was done |
 |---|---|---|---|
-| F-1 | Should fix | One report could be paid for twice: a check that ran after the report did not count when it had been asked for before the report's day | Fixed in `rules.js` (`ranSince`). It changes what session 1's record, section 4, item 6 calls "a check since": see the build record, section 4, item 7 |
+| F-1 | Should fix (founder's call) | One report could be paid for twice: a check that ran after the report did not count when it had been asked for before the report's day | Fixed in `rules.js` (`ranSince`). It changes what session 1's record, section 4, item 6 calls "a check since": see the build record, section 4, item 7 |
 | F-2 | Should fix | R-4 dated a first check by the night it was asked for, not the night it ran, when another check had answered the report | Fixed in `rules.js` (`checkNightOf`): the night it ran; while it is owed, still to come |
 | F-3 | Minor | On a night a plan could not be judged, the dates its waiting wakes read were not kept | Fixed. The texts now say what a night with no entry means, players not admitted included |
 | F-4 | Minor | Two runs at the same moment with two different answers: the dates of the one that saved second were lost, unsaid | Fixed in `store.js`: they are added to the list as it is stored, so both stay. This also replaces a refusal in this session's own earlier change |
 | F-5 | Minor | The peer map's fence did not see the job passing a map reader on in one line. The job never did | Fixed in `peerMap.test.js`: the map named anywhere but in an import line is seen; four planted lines hold it |
+
+**The founder's word is still needed on F-1.** The reviewer marked it the founder's call, and says that F-1 and F-2 both come from session 1's
+rules, which the go accepted as built. The building session fixed both, because the page says to fix what the review confirms and R-7's own words
+are "no check since". The founder can still say no.
 
 **The rows came first.** On the reviewed code the 16 rows written for these findings failed, and the two that were meant to hold passed (a
 check that ran before the report; an older check still owed). Every older row passes unchanged, but four of this morning's on F-4, which had
@@ -119,7 +123,8 @@ expected a refusal where both answers are now kept.
 database and then left out by the rules. The rules now use the whole quarter that is read; a row holds it.
 
 **The reviewer's own scripts, run again on the fixed code:** each of its examples pays once and keeps every date. In 120 of its
-made-up worlds, the very same ones, the reviewed code paid twice for one report 3 times; the fixed code never did.
+made-up worlds, the very same ones, the reviewed code paid twice for one report 3 times; the fixed code never did. One line of its output is the same on both: in one world a stock
+reported a third time with no fiscal period given, and got no earnings check of its own (session 1's record, section 4, item 8).
 
 **What it could not break:** any write to a plan or the event record (none in any world); a due check date without its wake; a due request left
 open by a finished run; a wake for a report from before the plan; the switch, the scheduler's secret, the closed collections and the removal
