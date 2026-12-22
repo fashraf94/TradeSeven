@@ -1,3 +1,8 @@
+---
+name: marketclash-components
+description: UI conventions for this MarketClash (FantasyTrades) codebase, covering the shared components (HoloCard, CategoryBadge, GainLossBadge), color and motion sources, and the card, button, layout, typography and screen patterns. Use when building or restyling a React screen or component under src/. Not needed for logic, API or test-only changes.
+---
+
 # FantasyTrades Components Skill
 
 A comprehensive design system and component library for FantasyTrades - a holographic war-room themed stock trading game.
@@ -6,10 +11,10 @@ A comprehensive design system and component library for FantasyTrades - a hologr
 
 ### Import Patterns
 ```javascript
-// Colors from App.jsx (passed as prop)
-const { colors } = props;
+// Colors: the canonical --ft-* tokens. Pass the bare name, e.g. cssVar('accent')
+import { cssVar, readToken, readTokenRgb } from '../theme/cssTokens';
 
-// Holographic theme constants
+// Holographic theme constants (existing usage, plus category and rank config)
 import { HOLO_COLORS, GLOW_EFFECTS, CATEGORY_CONFIG, RANK_CONFIG } from '../constants/holoTheme';
 
 // Shared components
@@ -25,9 +30,45 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 ## COLOR TOKENS
 
-### Primary Colors (src/App.jsx:9819)
+### New color usage: the `--ft-*` tokens (src/theme/tokens.css)
 
-The `colors` object is defined in App.jsx and passed as a prop to all screens/components.
+`src/theme/tokens.css` is the canonical color source. Any color you add uses a token, in an existing screen too (`docs/BUILD_RULES.md` §10). Read that file for the token list, and use it through `src/theme/cssTokens.js` with the bare token name:
+
+```jsx
+style={{ color: cssVar('text-primary-holo') }}          // inline styles and CSS strings
+const accent = readToken('accent');                     // canvas, WebGL and Framer Motion values, which can't parse var()
+background: `rgba(${readTokenRgb('cyan')}, 0.1)`        // translucent colors
+```
+
+- Some recipes below add transparency by appending digits to a hex (`${accentColor}30`). That breaks with `cssVar()`, so use `readTokenRgb()` there. It returns an empty string for a name with no `--ft-<name>-rgb` entry, so check that the entry exists.
+- SVG `fill=""` and `stroke=""` attributes keep a hex literal, because `var()` isn't reliably substituted there.
+- `src/theme/tokens.guard.test.js` fails a raw palette hex added to a file it guards.
+
+The card, button, layout and typography recipes below use the older `colors` and `HOLO_COLORS` values. When you write new code from one, use the token with the same value:
+
+| Older value | Token |
+|---|---|
+| `colors.background`, `HOLO_COLORS.bgCard` | `bg-app` |
+| `colors.cardInner`, `HOLO_COLORS.bgElevated` | `bg-card-holo` |
+| `colors.cardElevated` | `bg-elevated` |
+| `HOLO_COLORS.borderSubtle` | `border-strong` |
+| `textPrimary` | `text-primary-holo` |
+| `textSecondary` | `text-secondary-holo` |
+| `textMuted` | `text-muted` |
+| `colors.cyan` | `cyan` |
+| `colors.green` | `emerald` |
+| `colors.red` | `red` |
+| `HOLO_COLORS.amber` | `amber` |
+| `colors.purple` | `purple-deep` |
+| `HOLO_COLORS.purple` | `purple` |
+
+`accent`, `success`, `danger` and `warning` are aliases of `cyan`, `emerald`, `red` and `amber`, for colors that carry that meaning. Some older values have no token with the same value, such as `colors.cardBg`, `colors.gold` and `HOLO_COLORS.cyan`; the `gold` and `cyan` tokens are different colors from `colors.gold` and `HOLO_COLORS.cyan`.
+
+This table is for new code, not for converting existing files: several files declare their own `const colors` with different values.
+
+### Existing usage: the `colors` prop (`colors` object in src/App.jsx)
+
+Existing screens receive this object as a prop. Leave those uses as they are.
 
 ```javascript
 const colors = {
@@ -69,7 +110,7 @@ const colors = {
 };
 ```
 
-### Holographic Theme (src/constants/holoTheme.js)
+### Existing usage: Holographic Theme (src/constants/holoTheme.js)
 
 ```javascript
 export const HOLO_COLORS = {
@@ -86,7 +127,7 @@ export const HOLO_COLORS = {
   // Primary Accents
   cyan: '#00ffff',            // Primary brand
   green: '#00ff88',           // Positive
-  amber: '#f59e0b',           // Warning/risky
+  amber: '#f59e0b',           // Warning/aggressive
   red: '#ff3366',             // Negative
   purple: '#8b5cf6',          // Special
 
@@ -95,9 +136,9 @@ export const HOLO_COLORS = {
   silver: '#c0c0c0',
   bronze: '#cd7f32',
 
-  // Category Colors (S/R/D system)
-  steady: '#00ffff',          // Cyan - low volatility
-  risky: '#f59e0b',           // Amber - high volatility
+  // Category Colors (N/A/D system)
+  neutral: '#00ffff',         // Cyan - low volatility
+  aggressive: '#f59e0b',      // Amber - high volatility
   defensive: '#10b981',       // Green - defensive stocks
 
   // Sector Colors
@@ -130,8 +171,8 @@ export const GLOW_EFFECTS = {
 };
 
 export const CATEGORY_CONFIG = {
-  steady: { letter: 'S', color: HOLO_COLORS.steady, label: 'Steady' },
-  risky: { letter: 'R', color: HOLO_COLORS.risky, label: 'Risky' },
+  neutral: { letter: 'N', color: HOLO_COLORS.neutral, label: 'Neutral' },
+  aggressive: { letter: 'A', color: HOLO_COLORS.aggressive, label: 'Aggressive' },
   defensive: { letter: 'D', color: HOLO_COLORS.defensive, label: 'Defensive' },
 };
 
@@ -186,7 +227,7 @@ export const RANK_CONFIG = {
 **Props:**
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `category` | string | required | 'steady' \| 'risky' \| 'defensive' |
+| `category` | string | required | 'neutral' \| 'aggressive' \| 'defensive'; any other value renders nothing |
 | `variant` | string | 'letter' | 'dot' \| 'letter' \| 'full' \| 'pill' |
 | `size` | string | 'md' | 'sm' \| 'md' \| 'lg' |
 | `glow` | boolean | false | Add glow to dot |
@@ -194,16 +235,16 @@ export const RANK_CONFIG = {
 **Usage:**
 ```jsx
 // Dot only (compact)
-<CategoryBadge category="steady" variant="dot" />
+<CategoryBadge category="neutral" variant="dot" />
 
 // Letter with dot (default)
-<CategoryBadge category="risky" />  // Shows: [amber dot] R
+<CategoryBadge category="aggressive" />  // Shows: [amber dot] A
 
 // Full label
 <CategoryBadge category="defensive" variant="full" />  // Shows: [green dot] Defensive
 
 // Pill badge
-<CategoryBadge category="steady" variant="pill" size="lg" />
+<CategoryBadge category="neutral" variant="pill" size="lg" />
 ```
 
 ### GainLossBadge
@@ -377,25 +418,36 @@ const backButtonStyle = {
 
 ## ANIMATION PATTERNS
 
+New motion takes its `transition` from `src/theme/motion.js` through `motionToken(name, { reducedMotion })`, which also handles reduced motion: `snappy` for taps and toggles, `fade` for opacity and color, `smooth` for layout and content, `bouncy` for emphasis, `gesture` for drag release (`docs/BUILD_RULES.md` §11). `src/theme/motion.guard.test.js` fails a new inline `transition={{ … }}` in a file it guards.
+
+Keep existing motion as it is. Moving it to a token changes how it feels, so it needs the founder's sign-off on a preview. The stagger and slot-machine recipes show existing screens; the vocabulary has no token for a delay.
+
+```jsx
+import { useReducedMotion } from 'framer-motion';
+import { motionToken } from '../theme/motion';
+
+const reducedMotion = useReducedMotion();
+```
+
 ### Page/Screen Entrance
 
 ```jsx
 <motion.div
   initial={{ opacity: 0 }}
   animate={{ opacity: 1 }}
-  transition={{ duration: 0.3 }}
+  transition={motionToken('smooth', { reducedMotion })}
 >
   {/* Screen content */}
 </motion.div>
 ```
 
-### Card Entrance with Spring
+### Card Entrance
 
 ```jsx
 <motion.div
   initial={{ opacity: 0, y: 20 }}
   animate={{ opacity: 1, y: 0 }}
-  transition={{ duration: 0.4, delay: 0.2 }}
+  transition={motionToken('smooth', { reducedMotion })}
 >
   {/* Card content */}
 </motion.div>
@@ -428,7 +480,7 @@ const backButtonStyle = {
       initial={{ y: -100, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: -100, opacity: 0 }}
-      transition={{ type: 'spring', stiffness: 100, damping: 15 }}
+      transition={motionToken('smooth', { reducedMotion })}
     >
       {/* Modal content */}
     </motion.div>
@@ -442,7 +494,7 @@ const backButtonStyle = {
 <motion.button
   whileHover={{ scale: 1.02 }}
   whileTap={{ scale: 0.98 }}
-  transition={{ duration: 0.1 }}
+  transition={motionToken('snappy', { reducedMotion })}
 >
   Click Me
 </motion.button>
@@ -659,17 +711,17 @@ const cardPatternBackground = {
 
 ```jsx
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
 import DesktopBackground from '../components/DesktopBackground';
 import HoloCard from '../components/shared/HoloCard';
-import { HOLO_COLORS } from '../constants/holoTheme';
+import { cssVar } from '../theme/cssTokens';
+import { motionToken } from '../theme/motion';
 
 const MyNewScreen = ({
   // Layout props
   isDesktop,
   containerStyle,
-  colors,
 
   // Navigation
   setScreen,
@@ -679,6 +731,8 @@ const MyNewScreen = ({
 
   // Other props...
 }) => {
+  const reducedMotion = useReducedMotion();
+
   // Mobile detection (if needed beyond isDesktop)
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' && window.innerWidth < 768
@@ -697,6 +751,7 @@ const MyNewScreen = ({
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
+        transition={motionToken('smooth', { reducedMotion })}
         style={containerStyle}
       >
         {/* Header */}
@@ -709,7 +764,7 @@ const MyNewScreen = ({
           <button
             onClick={() => setScreen('dashboard')}
             style={{
-              color: colors.textSecondary,
+              color: cssVar('text-secondary-holo'),
               background: 'transparent',
               border: 'none',
               cursor: 'pointer',
@@ -726,7 +781,7 @@ const MyNewScreen = ({
             fontWeight: 'bold',
             textTransform: 'uppercase',
             letterSpacing: '2px',
-            color: colors.textPrimary,
+            color: cssVar('text-primary-holo'),
             margin: 0,
           }}>
             Screen Title
@@ -746,12 +801,12 @@ const MyNewScreen = ({
             gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, 1fr)',
             gap: '16px',
           }}>
-            {data?.map((item, index) => (
+            {data?.map((item) => (
               <motion.div
                 key={item.id}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: 0.1 + (index * 0.1) }}
+                transition={motionToken('smooth', { reducedMotion })}
               >
                 <HoloCard variant="interactive" accentColor="cyan">
                   {/* Card content */}
@@ -774,12 +829,12 @@ export default MyNewScreen;
 
 When creating new components, ensure:
 
-- [ ] Use `colors` from props (not hardcoded)
-- [ ] Import `HOLO_COLORS` from `../constants/holoTheme` for specialized colors
+- [ ] Take every new color from the `--ft-*` tokens, in existing screens too: `cssVar()` for styles, `readToken()` for canvas, WebGL and Framer Motion
+- [ ] Leave existing `colors` and `HOLO_COLORS` uses as they are
 - [ ] Use `HoloCard` for card containers
-- [ ] Use `CategoryBadge` for S/R/D indicators
+- [ ] Use `CategoryBadge` for N/A/D indicators
 - [ ] Use `GainLossBadge` for percentage displays
-- [ ] Add Framer Motion entrance animations
+- [ ] Add entrance animations with `motionToken()` from `src/theme/motion.js`
 - [ ] Implement hover states with glow effects
 - [ ] Handle mobile/desktop layouts with `isMobile` or `isDesktop`
 - [ ] Use monospace font for numerical values
