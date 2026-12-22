@@ -625,6 +625,13 @@ describe('the right players only, and what is said rather than skipped', () => {
     expect(db.all('ideaWakeNights')[NIGHT].requestsUnreadable).toBe(1);
     expect((await readWokenPlans(db, { night: NIGHT })).plans.map((p) => p.planId)).toEqual(['plan-1']);
   });
+  it('a plan and a request each kept under another\'s id, together: both counted, and every other plan is still decided (the refuter, X-1)', async () => {
+    const open = { requestId: 'r', at: 'x', session: NIGHT };
+    const db = makeWakeDb({ ...seedOf(plan()), 'ideaPlans/plan-x': plan({ planId: 'other' }), 'ideaCheckRequests/plan-y': { planId: 'other-y', userId: 'u-1', open, recent: [] } });
+    const out = await runOn(db, NIGHT);
+    expect(out).toMatchObject({ state: 'complete', plans: { woken: 1, unreadable: 1 } });
+    expect(db.all('ideaWakeNights')[NIGHT].requestsUnreadable).toBe(1);
+  });
   it('a plan kept under another plan\'s id is counted as unreadable and never woken', async () => {
     const db = makeWakeDb({ 'ideaPlans/plan-x': plan(), 'ideaPlans/plan-1': plan() });
     const out = await runOn(db, NIGHT);

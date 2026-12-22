@@ -155,7 +155,8 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   // answer it. It stays open, counted.
   const damaged = new Set(problems.map((p) => p.id));
   const decidable = requests.filter(({ planId, open }) => {
-    if (!ownerOf.has(planId) || typeof open?.requestId !== 'string' || !open.requestId.trim() || !isIsoDay(open.session)) return true;
+    // (a plan or a request kept under another's id is read with no plan id, and is the rules' to count)
+    if (typeof planId !== 'string' || !ownerOf.has(planId) || typeof open?.requestId !== 'string' || !open.requestId.trim() || !isIsoDay(open.session)) return true;
     if (!damaged.has(wakeIdOf({ planId, reason: 'request', key: { requestId: open.requestId, session: open.session } }))) return true;
     countUp(requestsUnused, 'wake_unreadable');
     return false;
