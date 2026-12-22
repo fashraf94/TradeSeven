@@ -9,10 +9,10 @@ import { describe, it, expect } from 'vitest';
 import { FACT_NAMES, FACT_REASONS } from '../dailyBars/constants.js';
 import { historyOf, moveOf as moveOfNightly } from '../dailyBars/facts.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
-import { FACT_READERS, REASONS, factsOf } from './model.js';
+import { FACT_READERS, REASONS, REFUSALS, factsOf } from './model.js';
 import { ALL_TICKERS, FROM_CODE, GAME_LIST_ON, GAME_NAMES_ON, listRecord } from './source.js';
 import { readFactSheet, readNightShared } from './reader.js';
-import { NIGHT, barsOf, nightDocOf, priceDocs, riskFactsDoc, sessionsThrough } from './__fixtures__/stored.js';
+import { NIGHT, barsOf, followedPlan, nightDocOf, priceDocs, riskFactsDoc, sessionsThrough } from './__fixtures__/stored.js';
 
 const sheetOf = async (docs, over = {}) => {
   const r = await readFactSheet(makeWakeDb(docs), { symbol: 'DE', night: NIGHT, ...over });
@@ -264,6 +264,11 @@ describe('the list the night was kept under', () => {
     expect([stock.who.sector.value, stock.who.inGame.value, stock.moves.lastSession.sectorFund.value]).toEqual(['Industrials', true, 165.98 / 163.64 - 1]);
     expect(read.stock.list).toEqual({ version: listRecord().version, nightVersion: 'another-list' });
   });
+  it('another version, and risk facts that are another stock\'s: they do not name this one\'s fund', async () => {
+    const docs = other(priceDocs());
+    docs[`dailyRiskFacts/${NIGHT}_DE`] = { ...await riskFactsDoc(priceDocs(), 'DE'), symbol: 'CAT' };
+    expect((await sheetOf(docs)).stock.who.sectorFund).toEqual({ value: null, why: 'list_not_the_nights' });
+  });
   it('another version and nothing stored: the sector, the fund and the fund\'s moves are not known', async () => {
     const { stock } = await sheetOf(other(priceDocs()));
     expect([stock.who.sector, stock.who.sectorFund, stock.moves.lastSession.sectorFund]).toEqual(Array(3).fill({ value: null, why: 'list_not_the_nights' }));
@@ -288,6 +293,13 @@ describe('what has no sheet', () => {
   });
   it('a symbol that is not on the list', async () => {
     for (const symbol of ['NOPE1', 'de', '', undefined]) expect(await ask(priceDocs(), { symbol })).toEqual({ ok: false, code: 'symbol_not_on_the_list' });
+  });
+  it('every code there is no sheet for is on the fixed list, and the list holds no other', async () => {
+    const plan = followedPlan();
+    const asked = [{ night: '2026-12-19' }, { night: '2026-12-21' }, { symbol: 'NOPE1' }, { plan: { ...plan, planId: '' } }, { symbol: 'XLI', plan }];
+    const codes = [];
+    for (const p of asked) codes.push((await ask(priceDocs(), p)).code);
+    expect(codes.sort()).toEqual(Object.keys(REFUSALS).sort());
   });
   it('what was read for one night is never used for another', async () => {
     const db = makeWakeDb(priceDocs());

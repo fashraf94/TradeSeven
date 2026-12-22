@@ -70,7 +70,7 @@ export const REASONS = Object.freeze({
 
   vendor_code_unknown: 'The vendor writes this symbol another way, so its report dates are not trusted.',
   symbol_with_dot: 'The vendor\'s report dates are never matched to a symbol written with a dot.',
-  none_listed: 'The newest read of the schedule listed no report in the days it covered.',
+  no_report_ahead: 'The newest read of the schedule listed no report still to come in the days it covered.',
   report_dates_read_failed: 'The report dates were asked for and the read failed.',
   not_kept_yet: 'No stored document holds it yet.',
   not_built_yet: 'A later task fills this.',

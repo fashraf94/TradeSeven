@@ -90,6 +90,20 @@ describe('nothing after the night (rule 3)', () => {
     expect(said.map(([night]) => JSON.parse(first[night]).plan.check.owed.value)).toEqual([false, false, false, true]);
     for (const [night] of said) expect(await textOf(docs, { plan: quiet, night }), night).toBe(first[night]);
   });
+  it('a peer\'s report whose date came and went twice, the stock\'s own date moving between: each night\'s sheet stays what it was', async () => {
+    const p = followedPlan({ createdAt: '2026-12-09T20:00:00.000Z', form: { date: '2026-12-31' } });
+    p.research.fields.peers.items = [{ symbol: 'CAT', from: 'research' }];
+    const said = [['2026-12-11', ['2026-12-16'], '2026-12-29'], ['2026-12-14', [], '2026-12-29'], ['2026-12-15', ['2026-12-16'], '2026-12-28'], ['2026-12-16', [], '2026-12-29'], ['2026-12-17', ['2026-12-16'], '2026-12-29']];
+    let docs = priceDocs();
+    const first = {};
+    for (const [night, CAT, own] of said) {
+      docs = wakeDocsAfter(p, [{ night, dates: { CAT, DE: [own] } }], docs);
+      first[night] = await textOf(docs, { plan: p, night });
+    }
+    expect(Object.values(docs).filter((d) => d.reinstated).map((d) => [d.reason, d.reinstated.night])).toEqual([['earnings_peer', '2026-12-17']]);
+    for (const [night] of said) expect(await textOf(docs, { plan: p, night }), night).toBe(first[night]);
+    expect(JSON.parse(first['2026-12-15']).plan.report.nextDate).toMatchObject({ value: '2026-12-29', asOf: '2026-12-11', sessionsOld: 2 });
+  });
   it('the plants are real: on the later night itself each one shows', async () => {
     const docs = await stored();
     for (const plant of Object.values(PLANTS).slice(0, 4)) plant(docs);

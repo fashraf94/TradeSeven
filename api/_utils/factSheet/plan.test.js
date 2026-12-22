@@ -123,7 +123,7 @@ describe('is a check owed', () => {
     const night = { [`ideaWakeNights/${NIGHT}`]: { night: NIGHT, state: 'complete' } };
     const said = async (over) => { const f = await owed({ ...priceDocs(), ...night, 'ideaWakes/abc': { ...good, ...over } }); return f.why ?? f.value; };
     expect(await said({})).toBe(true);
-    for (const over of [{ reason: undefined }, { opened: null }, { wakeId: 'xyz' }, { planId: null }, { planId: null, opened: null }]) {
+    for (const over of [{ reason: undefined }, { opened: null }, { opened: undefined }, { wakeId: 'xyz' }, { planId: null }, { planId: null, opened: null }]) {
       const doc = Object.fromEntries(Object.entries({ ...good, ...over }).filter(([, v]) => v !== undefined));
       const p = await planPart(plan, { ...priceDocs(), ...night, 'ideaWakes/abc': doc });
       expect([p.check.owed, p.followed.close.value], JSON.stringify(over)).toEqual([no('wake_unreadable'), 477.7]);
@@ -131,7 +131,7 @@ describe('is a check owed', () => {
     expect([await said({ planId: 'plan-2', opened: null }), await said({ planId: 'plan-2' }), await said({ opened: null, createdNight: LATER })]).toEqual([false, false, false]);
     // by id, a wake in a state the rules do not know, or closed with no night, is found too
     const known = { ...priceDocs(), ...night, [`ideaWakes/${ID}`]: { ...good, wakeId: ID } };
-    for (const over of [{ state: 'paused' }, { state: 'closed', closed: null }, { state: 'withdrawn', withdrawn: {} }]) {
+    for (const over of [{ state: 'paused' }, { state: 'closed', closed: null }, { state: 'closed' }, { state: 'withdrawn', withdrawn: {} }, { state: 'withdrawn' }, { state: 'closed', closed: { night: LATER }, opened: null }]) {
       expect(await owed({ ...known, [`ideaWakes/${ID}`]: { ...known[`ideaWakes/${ID}`], ...over } }), over.state).toEqual(no('wake_unreadable'));
     }
   });
@@ -220,7 +220,7 @@ describe('the next report date code holds', () => {
   });
   it('a report on the night itself counts; one before it does not', async () => {
     expect((await next(withDates(['DE', '2026-12-17'], ['DE', NIGHT]))).value).toBe(NIGHT);
-    expect(await next(withDates(['DE', '2026-12-17']))).toEqual(no('none_listed'));
+    expect(await next(withDates(['DE', '2026-12-17']))).toEqual(no('no_report_ahead'));
   });
   it('the wake job\'s newest read by the night beats the form\'s older one', async () => {
     const plan = withDates(['DE', '2026-12-29']);
@@ -228,10 +228,20 @@ describe('the next report date code holds', () => {
     expect(await next(plan, docs)).toMatchObject({ value: '2026-12-23', asOf: NIGHT, readBy: 'wake_job' });
     expect(await next(plan, docs, { night: '2026-12-17' })).toMatchObject({ value: '2026-12-22', asOf: '2026-12-17', readBy: 'wake_job' });
   });
+  it('two dates ahead in one read: the nearer one', async () => {
+    expect((await next(withDates(['DE', '2027-01-06'], ['DE', '2026-12-29']))).value).toBe('2026-12-29');
+  });
+  it('the dates kept on a peer\'s report wake are the peer\'s: never the stock\'s', async () => {
+    const plan = withDates();
+    plan.research.fields.peers.items = [{ symbol: 'CAT', from: 'research' }];
+    const docs = wakeDocsAfter(plan, [{ night: '2026-12-17', dates: { CAT: ['2026-12-22'] } }], priceDocs());
+    expect(Object.values(docs).filter((d) => d.wakeId).map((d) => [d.reason, d.datesRead])).toEqual([['earnings_peer', [{ night: '2026-12-17', dates: ['2026-12-22'] }]]]);
+    expect(await next(plan, docs, { night: '2026-12-17' })).toEqual(no('no_report_ahead'));
+  });
   it('the newest read listed none: the older date is not shown again', async () => {
     const plan = withDates(['DE', '2026-12-22']);
     const docs = wakeDocsAfter(plan, [{ night: '2026-12-17', dates: { DE: ['2026-12-22'] } }, { night: NIGHT, dates: { DE: [] } }], priceDocs());
-    expect(await next(plan, docs)).toEqual(no('none_listed'));
+    expect(await next(plan, docs)).toEqual(no('no_report_ahead'));
   });
   it('the wake job\'s read as any wake of the plan keeps it: a check date\'s holds what the schedule said of the stock that night', async () => {
     const plan = withDates(['DE', '2026-12-29']); // its check is due on the night; a report over three sessions ahead gets no wake of its own
@@ -247,7 +257,7 @@ describe('the next report date code holds', () => {
     expect(await next(plan, failed)).toMatchObject({ value: '2026-12-29', readBy: 'research_form', sessionsOld: 5 });
     expect(await next({ ...plan, research: null }, failed)).toEqual(no('report_dates_read_failed'));
   });
-  it('the read kept when a wake was opened, or made again, later than it was first made', async () => {
+  it('the read kept when a wake was opened later than it was first made; the one it was made again on is not used, since the next time writes over it', async () => {
     const plan = withDates();
     const docs = wakeDocsAfter(plan, [{ night: NIGHT, dates: { DE: ['2026-12-23'] } }], priceDocs());
     const key = Object.keys(docs).find((k) => k.startsWith('ideaWakes/') && docs[k].reason === 'check_date');
@@ -257,7 +267,7 @@ describe('the next report date code holds', () => {
     older.earnings.bySymbol.DE.reports[0].date = '2026-12-31';
     for (const k of Object.keys(docs)) if (k.startsWith('ideaWakes/') && k !== key) delete docs[k];
     const put = async (over) => (await next(plan, { ...docs, [key]: { ...wake, facts: older, ...over } })).value;
-    expect([await put({}), await put({ opened: { ...wake.opened, facts: wake.facts } }), await put({ reinstated: { night: NIGHT, after: null, facts: wake.facts } })]).toEqual(['2026-12-31', '2026-12-23', '2026-12-23']);
+    expect([await put({}), await put({ opened: { ...wake.opened, facts: wake.facts } }), await put({ reinstated: { night: NIGHT, after: null, facts: wake.facts } })]).toEqual(['2026-12-31', '2026-12-23', '2026-12-31']);
   });
   it('two reads of one night: the later one', async () => {
     const plan = withDates();
@@ -267,7 +277,7 @@ describe('the next report date code holds', () => {
     expect((await next(plan, docs)).value).toBe('2026-12-23');
   });
   it('a read that listed none, a read that failed, and a read too old to cover the night are three different answers', async () => {
-    expect(await next(withDates())).toEqual(no('none_listed'));
+    expect(await next(withDates())).toEqual(no('no_report_ahead'));
     expect(await next(followedPlan({ form: { earningsRead: 'failed' } }))).toEqual(no('report_dates_read_failed'));
     // read on 24 Nov, 15 sessions ahead is 15 Dec: it says nothing about the days after
     const old = withDates();

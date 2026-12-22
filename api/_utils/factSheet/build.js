@@ -49,6 +49,9 @@ export const nightIsComplete = (nights, night) => nights.get(night)?.status === 
 
 const listIsTheNights = (nights, night) => nights.get(night)?.list?.version === listRecord().version;
 
+/** Task 5.1's stored facts, when they are this symbol's and this night's; else null. */
+const risksOf = ({ symbol, night, riskFacts }) => (riskFacts?.session === night && riskFacts.symbol === symbol ? riskFacts : null);
+
 /**
  * The stock's sector fund on the night: by the list when the night was kept under this very list, else by the night's own
  * stored risk facts; null when neither says (and for a fund).
@@ -56,7 +59,7 @@ const listIsTheNights = (nights, night) => nights.get(night)?.list?.version === 
 export function sectorFundOn({ symbol, night, nights, riskFacts }) {
   if (kindOf(symbol) !== 'stock') return null;
   if (listIsTheNights(nights, night)) return sectorFundOf(symbol);
-  const fund = riskFacts?.session === night ? riskFacts.facts?.sectorFund?.fund : null;
+  const fund = risksOf({ symbol, night, riskFacts })?.facts?.sectorFund?.fund;
   return hasText(fund) && kindOf(fund) === 'sector_fund' ? fund : null;
 }
 
@@ -215,7 +218,7 @@ const HEADLINE = Object.freeze({
  */
 function riskOf({ symbol, night, riskFacts, known }) {
   const isStock = kindOf(symbol) === 'stock';
-  const stored = riskFacts?.session === night && riskFacts.symbol === symbol ? riskFacts.facts : null;
+  const stored = risksOf({ symbol, night, riskFacts })?.facts;
   return Object.fromEntries(FACT_NAMES.map((name) => {
     if (!isStock && !FUND_FACTS.includes(name)) return [name, notKnown('not_a_stock')];
     const fact = stored?.[name];
@@ -291,9 +294,8 @@ const wakesOf = (plan, wakes) => wakes.mine.filter(({ wake }) => !hasText(wake.p
 function wakeOn({ id, wake }, night) {
   const { state, opened, closed, withdrawn, reinstated } = wake;
   if (isIsoDay(wake.createdNight) && wake.createdNight > night) return 'not_open';
-  const stamp = { open: opened, closed, withdrawn }[state];
   if (wake.wakeId !== id || !hasText(wake.planId) || !hasText(wake.reason) || !WAKE_STATES.includes(state)
-    || (stamp !== undefined && !isIsoDay(stamp?.night)) || (state === 'closed' && !isIsoDay(opened?.night))) return 'unreadable';
+    || (['open', 'closed'].includes(state) && !isIsoDay(opened?.night)) || (state === 'closed' && !isIsoDay(closed?.night)) || (state === 'withdrawn' && !isIsoDay(withdrawn?.night))) return 'unreadable';
   if (reinstated?.night > night && reinstated.after?.why === 'plan_ended' && reinstated.after.night >= night) return 'not_kept';
   if (!isIsoDay(opened?.night) || opened.night > night) return 'not_open';
   if (state === 'closed') return closed.night > night ? 'open' : 'not_open';
@@ -317,7 +319,8 @@ function owedOf({ plan, night, wakes, known }) {
  * Every read of the earnings schedule a stored document keeps for the plan's own stock, made by the night: `{ day, rank,
  * from, dates }`, `dates` null for a read that failed. The form's own; and the wake job's, which each wake keeps twice over:
  * `datesRead`, one entry a night (a wake for a report of this stock only; of two reads of a night the later is added last),
- * and in the facts any wake was made, opened or made again on. Of one night's, `datesRead` is the later (`rank`).
+ * and in the facts any wake was made and opened on. Of one night's, `datesRead` is the later (`rank`). The facts a wake was made
+ * AGAIN on are left: the next time it is made again writes over them, and a past night's sheet would change (rule 3).
  */
 function scheduleReadsOf({ plan, symbol, night, wakes }) {
   const nc = plan.research?.fields?.nextCheck;
@@ -329,7 +332,7 @@ function scheduleReadsOf({ plan, symbol, night, wakes }) {
     if (wake.reason === 'earnings_own' && wake.key?.symbol === symbol) {
       for (const [day, dates] of new Map(listOf(wake.datesRead).map((e) => [e?.night, e?.dates]))) reads.push({ day, rank: 2, from: 'ideaWakes', dates });
     }
-    for (const facts of [wake.facts, wake.opened?.facts, wake.reinstated?.facts]) {
+    for (const facts of [wake.facts, wake.opened?.facts]) {
       const a = facts?.earnings?.bySymbol?.[symbol];
       reads.push({ day: facts?.night, rank: 1, from: 'ideaWakes', dates: a?.state === 'read' && Array.isArray(a.reports) ? a.reports.map((r) => r?.date) : a?.state === 'failed' ? null : undefined });
     }
@@ -352,7 +355,7 @@ function nextReportOf({ plan, symbol, night, wakes, known }) {
   const next = answered.filter((r) => r.day === day && r.rank === rank).flatMap((r) => r.dates).filter((d) => isIsoDay(d) && d >= night).sort()[0];
   if (next !== undefined) return known(next, day, [from], { readBy: rank === 0 ? 'research_form' : 'wake_job' });
   const covered = sessionAheadOf(day, EARNINGS_AHEAD_SESSIONS).date;
-  return notKnown(covered !== null && covered > night ? 'none_listed' : 'not_kept_yet');
+  return notKnown(covered !== null && covered > night ? 'no_report_ahead' : 'not_kept_yet');
 }
 
 function planPartOf({ plan, symbol, fund, histories, night, nights, wakes, known }) {
@@ -421,7 +424,7 @@ export function buildSheet({ symbol, night, nights, histories, riskFacts = null,
   const held = [...history.byDate.keys()].filter((d) => d >= FIRST_SESSION && d <= night).sort();
   const at = { symbol, fund, history, histories, night, nights, riskFacts, held, known };
   const moves = (size, end) => sideBySideOf({ ...at, size, end });
-  const nightRisk = riskFacts?.session === night && riskFacts.symbol === symbol ? riskFacts : null;
+  const nightRisk = risksOf(at);
   const sheet = {
     version: FACT_SHEET_VERSION,
     symbol,

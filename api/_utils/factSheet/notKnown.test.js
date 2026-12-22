@@ -67,7 +67,7 @@ const ROWS = [
   ['wake_night_partial', 'plan.check.owed', wakeNight('partial'), { plan }],
   ['wake_unreadable', 'plan.check.owed', (docs) => { wakeNight('complete')(docs); docs['ideaWakes/abc'] = { wakeId: 'abc', planId: 'plan-1', userId: 'player-one', state: 'open', opened: null }; }, { plan }],
   ['vendor_code_unknown', 'plan.report.nextDate', null, { symbol: 'GEF-B', prices: { symbols: ['GEF-B', 'XLB', 'SPY'] }, plan: { ...plan, choice: { ...plan.choice, symbol: 'GEF-B' } } }],
-  ['none_listed', 'plan.report.nextDate', null, { plan }],
+  ['no_report_ahead', 'plan.report.nextDate', null, { plan }],
   ['report_dates_read_failed', 'plan.report.nextDate', null, { plan: followedPlan({ form: { earningsRead: 'failed' } }) }],
   ['not_kept_yet', 'plan.report.nextDate', null, { plan: { ...plan, research: null } }],
 ];

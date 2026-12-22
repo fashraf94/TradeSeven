@@ -11,7 +11,7 @@
 //   1  prices only: how many sheets, the time and size of one, and for each fact how many are known and, by reason, not
 //   2  the same sheets from the same documents in another order (every map's keys, and the stocks, reversed)
 //   3  the fence: an earlier night's sheets from the whole file, and from the file with everything after that night cut out;
-//      and the last night's sheets with a later bar, split and night planted
+//      and the last night's sheets with a later bar and a later split planted on every symbol
 //   4  a second pass, kept apart: the file holds no risk facts, so task 5.1's own pure run computes the night's, standing
 //      in for the stored ones, to show the copying. Its counts are never mixed with the first pass's
 //   5  the hand check: five stocks by a fixed rule, with the bars used and each move
