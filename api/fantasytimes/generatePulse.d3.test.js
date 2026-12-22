@@ -19,6 +19,10 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFirestoreFake } from '../_utils/__fixtures__/wireFirestoreFake.js';
 import { validateAgentFacts } from '../_utils/wireValidator.js';
 import { WIRE_OUTCOMES, WIRE_CODES } from '../_utils/wireContracts.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 // ── configurable Anthropic mock (per-test tool input) ──────────────────────
 let toolInput = null;
@@ -71,7 +75,7 @@ function mockRes() {
   res.setHeader = () => res;
   return res;
 }
-const cronReq = (query) => ({ method: 'GET', headers: { 'x-vercel-cron': '1' }, query, body: {}, socket: {} });
+const cronReq = (query) => ({ method: 'GET', headers: cronHeaders(), query, body: {}, socket: {} });
 
 async function runPulse() {
   const res = mockRes();

@@ -11,23 +11,21 @@
 // first could not; a night already complete makes no request and no write.
 //
 // With DAILY_BARS_ENABLED off it answers exactly { skipped: true } before it reads the key, takes a Firestore handle
-// or makes a request. Auth: the vercel-cron header or `Bearer CRON_SECRET`, the house pattern (an unset secret never
-// matches). The vendor key is read here, from the environment, by the process that needs it, and is handed to the run
+// or makes a request. Auth: `Bearer CRON_SECRET` only, the one scheduler guard (api/_utils/cronSecretAuth.js: an unset
+// or blank secret never matches). The vendor key is read here, from the environment, by the process that needs it, and is handed to the run
 // alone: it is never printed, logged, stored or answered (rule 10). Crons do not run on Vercel preview (BUILD_RULES
 // §6): verification is the unit and emulator rows, then the founder's run stops.
 
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { dailyBarsFlagOn } from '../_utils/dailyBars/gate.js';
 import { runDailyBars } from '../_utils/dailyBars/run.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 300 };
 
 export default async function handler(req, res) {
   const handlerStartMs = Date.now();
-  const isVercelCron = req.headers?.['x-vercel-cron'] === '1';
-  const secret = process.env.CRON_SECRET;
-  const bearerOk = typeof secret === 'string' && secret.length > 0 && req.headers?.authorization === `Bearer ${secret}`;
-  if (!isVercelCron && !bearerOk) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!dailyBarsFlagOn()) return res.status(200).json({ skipped: true });

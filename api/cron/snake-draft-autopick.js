@@ -14,6 +14,7 @@
 
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = {
   maxDuration: 30,
@@ -363,10 +364,7 @@ export default async function handler(req, res) {
   // Verify cron secret for automated calls
   // Open paid routes fix, row E (17 Dec 2026): the check runs on every method. It used to run on GET
   // only, so a POST did the whole job with no check at all.
-  const authHeader = req.headers.authorization;
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

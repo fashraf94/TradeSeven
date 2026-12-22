@@ -75,7 +75,7 @@ Five things, ~2 minutes. All are Firestore reads + a log grep; none require an e
 
 **One-line:** Present per the in-repo pattern; it is the shared secret the mandate crons authenticate with. Setting it does **not** make the crons run anything.
 
-- **How it's used.** Each cron accepts either the Vercel cron header or a bearer token: `req.headers['x-vercel-cron'] === '1'` OR `authorization === 'Bearer ${process.env.CRON_SECRET}'`, else 401 — `api/cron/mandate-evaluate.js:230–234`, `api/cron/mandate-rollover.js:45–49`. Same pattern BUILD_RULES §6 names as house convention (`docs/BUILD_RULES.md:77`).
+- **How it's used.** Each cron admits only a bearer token: `Authorization: Bearer <CRON_SECRET>`, with `CRON_SECRET` set and not blank, else 401 — through the one scheduler guard, `api/_utils/cronSecretAuth.js` (`isCronSecretValid`), called first in `api/cron/mandate-evaluate.js` and `api/cron/mandate-rollover.js`. The Vercel cron header (`x-vercel-cron`) admits nothing (scheduler guard, Dec 2026). Same rule BUILD_RULES §6 names (`docs/BUILD_RULES.md:81`).
 - **SPEC-ONLY / not wired in Spec 1 — do not assume these crons fire.** Neither mandate cron is registered in `vercel.json` yet; registration is deferred to P6 (`mandate-evaluate.js:7`, `mandate-rollover.js:6–9`). And both no-op behind the master flag `MANAGED_MANDATE_ENABLED` before any I/O (`mandate-evaluate.js:237–239`, `mandate-rollover.js:52–54`). So `CRON_SECRET` being set is a prerequisite for auth, not evidence the crons do work — the schedule entry (P6) and the master flag are separate switches, both still off.
 
 ### 3. Deploy discipline — "pushed ≠ deployed"

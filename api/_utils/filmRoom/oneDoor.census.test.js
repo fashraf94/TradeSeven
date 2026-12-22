@@ -163,8 +163,11 @@ const EXCLUSIVE_REACH = Object.freeze({
   // D2: the prompt builder is covered whole by the job. Amendment E DE-8: the job and the sample pack reach the same
   // modules but their own entry points (the pass, the call, the digest, the checks — Astra's D2 review §8), so neither
   // reaches a module the other does not: each is covered by the other, the roots themselves excluded as for every
-  // `coveredBy`; dropping both is what the whole-list pin above catches
-  'api/cron/film-room-debrief.js': { coveredBy: ['scripts/film-room-debrief-sample.mjs'] },
+  // `coveredBy`; dropping both is what the whole-list pin above catches. Scheduler guard (row F, Dec 2026): the job
+  // also reaches the one scheduler guard, api/_utils/cronSecretAuth.js (node:crypto only, no model, no ledger, no
+  // plays), which the sample pack, run by hand, has no use for. It is named in `besides`, the one module the job may
+  // reach beyond the pack; every other module of the job must still be the pack's too
+  'api/cron/film-room-debrief.js': { coveredBy: ['scripts/film-room-debrief-sample.mjs'], besides: ['api/_utils/cronSecretAuth.js'] },
   'scripts/film-room-debrief-sample.mjs': { coveredBy: ['api/cron/film-room-debrief.js'] },
   'api/_utils/filmRoom/debriefPrompt.js': { coveredBy: ['api/cron/film-room-debrief.js'] },
 });
@@ -386,7 +389,13 @@ describe('ONE DOOR — no model path reaches the ledger or reads plays', () => {
         for (const other of allRoots) if (other !== root) expect(has(other, rule), `${other} must not reach ${rule} (exclusive to ${root})`).toBe(false);
       } else {
         for (const by of rule.coveredBy) expect(allRoots, `${by} is a root`).toContain(by);
-        for (const f of closures.get(root)) if (path.resolve(f) !== path.resolve(abs(root))) expect(rule.coveredBy.some((by) => closures.get(by).has(f)), `${rule.coveredBy.join(' + ')} must cover ${path.relative(REPO, f)}`).toBe(true);
+        // a `besides` entry is a module the root does reach (never stale) and no `coveredBy` root reaches
+        for (const b of rule.besides ?? []) {
+          expect(has(root, b), `${root} reaches ${b} (besides)`).toBe(true);
+          for (const by of rule.coveredBy) expect(has(by, b), `${by} must not reach ${b} (else drop it from besides)`).toBe(false);
+        }
+        const besides = new Set((rule.besides ?? []).map((b) => path.resolve(abs(b))));
+        for (const f of closures.get(root)) if (path.resolve(f) !== path.resolve(abs(root)) && !besides.has(path.resolve(f))) expect(rule.coveredBy.some((by) => closures.get(by).has(f)), `${rule.coveredBy.join(' + ')} must cover ${path.relative(REPO, f)}`).toBe(true);
       }
     }
   });

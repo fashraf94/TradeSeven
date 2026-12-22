@@ -22,6 +22,7 @@ import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore, FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { isTradingDay } from '../_utils/marketSchedule.js';
 import { calculateAssetScoreV3 } from '../../src/utils/baggerBombUtils.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 const LOG_PREFIX = '[BaggerBombV4Cron]';
 
@@ -288,9 +289,7 @@ export async function bankBattleScores(db, battleDoc, currentPrices) {
 // Main handler
 export default async function handler(req, res) {
   // --- Cron/Admin Authentication ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

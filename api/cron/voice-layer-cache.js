@@ -30,6 +30,7 @@ import { getVoiceGroundingMode } from '../../src/config/featureFlags.js';
 // committed reward context. Node-clean src module (BUILD_RULES §4); the unmocked
 // import in voice-layer-cache.stockThresholds.test.js is its dependency guard.
 import { stockModelRoute, isStock, committedStockContext } from '../../src/utils/stockThresholdModel.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 60 };
 
@@ -840,9 +841,7 @@ export function buildMarketContextBlock(mc) {
 
 export default async function handler(req, res) {
   // 1. Auth
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

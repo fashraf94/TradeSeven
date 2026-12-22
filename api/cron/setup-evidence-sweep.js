@@ -10,23 +10,21 @@
 //
 // With SETUP_EVIDENCE_SWEEP_ENABLED off it answers { skipped: true } before the Firestore handle is
 // taken: no read, no write, no provider request. The run itself (api/_utils/setupEvidenceSweep/
-// sweep.js) is every rule; this file is auth, the flag and the wiring. Auth: the vercel-cron header
-// or `Bearer CRON_SECRET`, the house pattern (an unset secret never matches). Crons do not run on
+// sweep.js) is every rule; this file is auth, the flag and the wiring. Auth: `Bearer CRON_SECRET`
+// only, the one scheduler guard (an unset or blank secret never matches). Crons do not run on
 // Vercel preview (BUILD_RULES §6): verification is the unit and emulator rows, then the first
 // production run and the day-after census (scripts/census-setup-evidence-sweep.mjs).
 
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { sweepFlagOn } from '../_utils/setupEvidenceSweep/gate.js';
 import { runSetupEvidenceSweep } from '../_utils/setupEvidenceSweep/sweep.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 300 };
 
 export default async function handler(req, res) {
   const handlerStartMs = Date.now();
-  const isVercelCron = req.headers?.['x-vercel-cron'] === '1';
-  const secret = process.env.CRON_SECRET;
-  const bearerOk = typeof secret === 'string' && secret.length > 0 && req.headers?.authorization === `Bearer ${secret}`;
-  if (!isVercelCron && !bearerOk) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!sweepFlagOn()) return res.status(200).json({ skipped: true });

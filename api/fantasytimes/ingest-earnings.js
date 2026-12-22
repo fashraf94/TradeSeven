@@ -7,6 +7,7 @@ import { isMarketHolidayToday } from '../_utils/marketHolidayCheck.js';
 import { TICKERS } from '../_utils/stockIntelligenceData.js';
 import { getClaimsForTicker } from '../_utils/ingestedClaims.js';
 import { ingestEarningsCall } from '../_utils/ingestionPipeline.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 60 };
 
@@ -56,9 +57,7 @@ export default async function handler(req, res) {
   }
 
   // --- Cron/Admin Authentication ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

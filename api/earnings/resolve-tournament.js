@@ -183,7 +183,9 @@ export default async function handler(req, res) {
   logInfo('START', '========================================');
   logInfo('START', 'TOURNAMENT RESOLUTION STARTED');
   logInfo('START', `Run ID: ${runId}`);
-  logInfo('START', `Trigger: ${req.headers['x-vercel-cron'] === '1' ? 'Vercel Cron' : 'Manual'}`);
+  // Scheduler guard (Dec 2026): no schedule calls this route and the x-vercel-cron header proves nothing, so every
+  // run is a by-hand run with the admin secret; the label no longer reads that header.
+  logInfo('START', 'Trigger: Manual');
   logInfo('START', '========================================');
 
   try {

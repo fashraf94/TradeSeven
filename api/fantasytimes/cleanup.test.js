@@ -8,6 +8,10 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createFirestoreFake } from '../_utils/__fixtures__/wireFirestoreFake.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 vi.mock('../_utils/security.js', () => ({
   applySecurityMiddleware: () => false,
@@ -20,7 +24,7 @@ vi.mock('../_utils/firebaseAdmin.js', () => ({
 
 const { default: handler } = await import('./cleanup.js');
 
-const cronReq = () => ({ headers: { 'x-vercel-cron': '1' }, method: 'GET' });
+const cronReq = () => ({ headers: cronHeaders(), method: 'GET' });
 
 function makeRes() {
   const out = { statusCode: null, body: null };

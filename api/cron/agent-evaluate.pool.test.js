@@ -24,6 +24,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeRankingsDoc, makeTechDocs, makePriceTable, deepClone, FROZEN_NOW } from '../_utils/__fixtures__/tickStampsHarness.js';
 import { TOURNAMENT_GAME_MODE } from '../../src/constants/leagueTournament.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 const mocks = vi.hoisted(() => ({ getStockAnalysisData: vi.fn(), fetchIntradayBatch: vi.fn(), create: vi.fn() }));
 const world = vi.hoisted(() => ({ db: null, battles: null }));
@@ -224,7 +228,7 @@ async function startHandler(battles, opts = {}) {
   const res = { statusCode: null, payload: null };
   res.status = (c) => { res.statusCode = c; return res; };
   res.json = (p) => { res.payload = p; return res; };
-  const done = handler({ headers: { 'x-vercel-cron': '1' } }, res).then(() => res);
+  const done = handler({ headers: cronHeaders() }, res).then(() => res);
   return { db: world.db, done };
 }
 

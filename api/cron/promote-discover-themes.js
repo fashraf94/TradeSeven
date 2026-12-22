@@ -15,6 +15,7 @@
 
 import { FieldValue } from 'firebase-admin/firestore';
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 const LOG_PREFIX = '[promote-discover-themes]';
 
@@ -53,9 +54,7 @@ function shuffle(arr) {
 
 export default async function handler(req, res) {
   // ── Auth ──
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers['authorization'];
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 
