@@ -22,16 +22,16 @@ reviewers below were subagents of the building session, on its own model.
 
 | Id | Severity | Finding | Verdict | What was done |
 |---|---|---|---|---|
-| A-1, C-4 | Should fix | The night's record was not counts only: a partial night kept the first run's answers, and kept them for good when both runs ended partial | Confirmed | Fixed: the last run scheduled for the night keeps none, and the texts say what is held until then. A question for the founder (build record, section 4, item 1) |
+| A-1, C-4 | Should fix | The night's record was not counts only: a partial night kept the first run's answers, and kept them for good when both runs ended partial | Confirmed | Fixed: the last run scheduled for the night keeps none, and the texts say what is held until then. The founder accepted it on 22 Dec (build record, section 4, item 1) |
 | A-2, B-4 | Should fix | A plan followed or stopped between the two runs made the second run ask for every symbol again; a symbol already read could end the night as failed | Confirmed | Fixed: answers are held by symbol |
 | A-3 | Should fix | The second run of a partial night forgot an ended plan, so the finished record contradicted itself | Confirmed | Fixed for a plan with wakes |
-| A-4 | Should fix | A reinstated heads-up loses the other date it had read | Confirmed | Reported, not changed: session 1's accepted rule (section 4, item 3) |
+| A-4 | Should fix | A reinstated heads-up loses the other date it had read | Confirmed | Reported at first, as session 1's accepted rule. Fixed on the founder's answer of 22 Dec: every date read is kept with its night (build record, section 4, item 3) |
 | A-5 | Should fix | A wake keeps the failed read of the run that made it, though the second run read the symbol | The behaviour confirmed; arguably no defect | The texts corrected; task 3.2 is told to make its own read |
 | A-6 | Minor | A stored wake with no state is never found | Partly: it is seen when the history or its id leads to it | Said in the code and the build record: the database cannot answer for a missing field |
 | A-7, B-1 | Should fix before the switch | A check that runs between the two runs can be paid for twice | Confirmed | The reader's text tells task 3.2 never to pay twice for one plan and night, and how. The rule itself is session 1's |
 | A-8, B-6 | Minor | An open request with no plan of that player's was counted nowhere; wakes of missing plans were not printed | Confirmed (the wakes were counted, not printed) | Fixed: both counted, stored and printed |
 | A-9 | Minor | The summary promised a later run when none was left | Confirmed | Fixed. One damaged plan with an open wake is still counted unreadable twice |
-| A-10 | Minor | A re-check's document names the first wake but not its night | Confirmed | Reported, not changed (section 4, item 4) |
+| A-10 | Minor | A re-check's document names the first wake but not its night | Confirmed | Reported at first. Fixed on the founder's answer of 22 Dec (build record, section 4, item 4) |
 | A-11, C-7 | Minor | Two stale comments, one untrue sentence in the allowlist | Confirmed, by reading | Fixed |
 | B-2 | Should fix | Two overlapping runs, or a saved commit whose answer was lost, left a finished night `partial` | Confirmed, on the emulator | Fixed: what is there already, from the same night and `rev`, is no failure |
 | B-3 | Should fix | The night's record counted one run twice after a lost answer; one plan retried for minutes could cost the whole record | Confirmed | Fixed. After a run cut off before its record, "wakes made" counts only the finished runs: said, not fixed |
@@ -84,7 +84,8 @@ Run last, on the final code. Each plant changes one thing, runs the rows that sh
 
 | Set | Planted | Caught |
 |---|---|---|
-| The store, the run, the reader, the request, the job file, the calendar, the script | 96 | 96 |
+| The store, the run, the reader, the request, the job file, the calendar, the script (run again on 22 Dec, on the changed code) | 96 | 96 |
+| The founder's three changes of 22 Dec: 5 in the first, 16 in the second, 8 in the third | 29 | 29 |
 | The fences: real files edited in a snapshot tree (the schedule, the guard's list, the switch, the peer map's terms, the nightly prices, the event record, the routes, the removal, the write allowlist) | 26 | 26 |
 | `firestore.rules`: each of the three blocks opened to signed-in players, on the emulator | 3 | 3 |
 

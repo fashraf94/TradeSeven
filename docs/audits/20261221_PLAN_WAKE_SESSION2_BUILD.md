@@ -3,7 +3,8 @@
 Dates: 21 and 22 Dec 2026, US Central. Branch `claude/plan-wake-job`, cut from main at `ffc4415c4` (the merge of pull
 request 1200, the scheduler guard). The founder's go for session 2 ("Task 3.1, what wakes research: session 1 accepted,
 the rulings, and 'go' for session 2", 21 Dec 2026) accepted session 1 and ruled on its questions; the build prompt and
-rulings R-1 to R-14 stand under it. The review of this build is `20261221_PLAN_WAKE_SESSION2_REVIEW.md`. By the go, a
+rulings R-1 to R-14 stand under it. On 22 Dec the founder accepted this build and answered its four questions; the three
+changes those answers asked for are in sections 3 and 4. The review of this build is `20261221_PLAN_WAKE_SESSION2_REVIEW.md`. By the go, a
 fresh session on a different model than the builder reviews it as well: that has not happened here.
 
 No model call, no search, no vendor call, no read of the live database, no rules deploy: $0. The earnings read is
@@ -20,7 +21,8 @@ injected in every test.
 | The switch-off check | VERIFIED on the real modules, nothing mocked (`api/cron/plan-wake.dark.test.js`): no database handle, no request, no key read, nothing printed; the answer is exactly `{ skipped: true }`. Without the scheduler's secret: 401 |
 | What the browser loads | Unchanged: every shipped file is the same as main's, byte for byte, but the source maps (they name the build's folder) |
 | No plan changed, no event written | VERIFIED: on all 32 replayed nights the job writes only `ideaWakes`, `ideaCheckRequests` and `ideaWakeNights`; neither the plan store nor the event record is among the modules it can reach |
-| Planted bugs | All 125 caught: 96 in the store, the job, the reader and the request; 26 that edit a real file (the fences); 3 that open a store to clients. The unplanted controls pass |
+| The founder's three changes of 22 Dec | Made. The new expectations were written by hand first; on the old code 41 rows failed: the 40 named beforehand, and one more night of plan Q4 (section 3). All pass now |
+| Planted bugs | All 154 caught: 96 in the store, the job, the reader and the request, run again on the changed code; 29 in the three changes; 26 that edit a real file (the fences) and 3 that open a store to clients, whose files have not changed since. The unplanted controls pass |
 | Fenced files | None edited. None called: the job calls `isCronSecretValid`, `researchFormAdmissionOf`, `readEarningsDates` and the peer map's two readers |
 
 ## 2. What was built
@@ -49,42 +51,57 @@ the night's document.
 symbols not read yet. Most nights have two runs, an hour apart. A night before a holiday has four, over two mornings:
 Thursday 24 Dec 2026 is decided by Friday's and Saturday's runs.
 
-## 3. The founder's ruling D-10: no late check for a report from before the plan existed
+## 3. The founder's ruling D-10: no check for a report from before the plan existed
 
-A late wake now needs the report's session to be on or after the session the plan was made (`rules.js`). The rule version
-stays `plan-wake/1`: no night has ever been decided outside a test. The changed nights were written by hand before the
-first run; against the old rule exactly those five rows failed.
+An earnings wake needs the report's session to be on or after the session the plan was made (`rules.js`). The ruling of 21
+Dec asked it of a late wake; the answer of 22 Dec asks it on the report's own night too. It is asked only where no wake of
+that report is stored: a stored one was made while the report was still ahead. The rule version stays `plan-wake/1`: no
+night has ever been decided outside a test. The changed nights were written by hand before the first run, both times.
 
-| Replayed plan | Before the ruling | Now |
+| Replayed plan | Before | Now |
 |---|---|---|
 | Q1, made Mon 7 Dec; its stock reported 3 Dec, its peer 1 Dec | Woken, late, on its first night | Not woken for them; first check on night 19 |
 | Q2, made Sat 12 Dec; its stock reported Fri 11 Dec | Woken, late | Not woken for it; first check on night 23 |
 | Q3, made 15 Dec at 8 PM Central; the report is that session's, and its read failed that night | Woken, late | The same: the report is not before the plan's session |
+| Q4 (added 22 Dec), made Wed 9 Dec at 3 AM Central, before that morning's run; its stock reported Tue 8 Dec | Woken, on time, on its first night (15), then checked every fifth session from there: nights 20, 25 and 30 | Not woken for it; first check on night 21, then 26 and 31 |
 
 No other plan's nights changed. **Paid checks per plan per 21 sessions: 4.33, as before,** with three peers and with none
 (63 replayed sessions). **New plans that no longer get a first-night check: 20 of 63 (31.7%) with three peers, 5 of 63
 (7.9%) with none.** Another 4 of 63 and 1 of 63 still get one, because the report was on the very session the plan was
 made: that is the ruling's letter.
 
-## 4. Choices the go left open, and questions
+The answer of 22 Dec touches only plans made between midnight Eastern and that morning's run. One such plan for each of
+the same 63 sessions: 4 of 63 with three peers and 1 of 63 with none got a first-night check until then, and none does now.
 
-1. **The night's record while a run is still to come (a question).** The go says the night's record stays counts only,
+## 4. Choices the go left open, and the founder's answers of 22 Dec
+
+1. **The night's record while a run is still to come (answered: acceptable as built, nothing changed).** The go says the night's record stays counts only,
    and also that the second run reads only the symbols the first did not. The second needs the first run's answers kept
    somewhere. They are kept in the partial night's own document until the next run: report dates, timings and fiscal
    periods, under a hash of each symbol (someone with the list of symbols could work the hash back). No player, plan or
    wake is named. The last run scheduled for the night clears them. If that run never comes, or fails, they stay in that
    one document, because a past night is never rewritten.
-2. **D-10's edge (a question).** A plan made between midnight Eastern and that morning's run, whose stock reported in the
-   night's session, is woken on time, not late, so the ruling's words do not cover it and it is still paid for. Built to
-   the letter.
-3. **What the calendar once said (the go's note b).** A heads-up's stored facts are enough to say "on night N the
-   schedule said date D": they hold the night, the window read and every report as read. One thing is missing. When a
-   date moves away and then comes back, the heads-up is reinstated, and the reinstatement keeps only the night and the
-   reason of the withdrawal, not the other date it had read (`rules.js`, `reinstate`). If that other date was more than
-   three sessions ahead, no document holds it any more. It is session 1's accepted rule, so it was not changed.
-4. **A re-check's reason (review A-10).** A second check of one report is allowed because the first ran before the new
-   date. Its document names the first wake, whose own document holds that night, but not the night itself. Also session
-   1's rule, not changed.
+2. **D-10's edge (answered: close it; done).** A plan made between midnight Eastern and that morning's run, whose stock
+   reported in the night's session, was woken on time and paid for. The same test now runs on time and late (section 3).
+   A plan whose making cannot be read gets no wake on the report's own night either, under `plan_made_unreadable`: "the same
+   test" is read to include that half of it.
+3. **What the calendar once said (the go's note b; answered: keep every date read, with its night; done).** An earnings
+   wake has one new field, `datesRead`: `[{ night, dates }]`, the dates its symbol's schedule showed each night it was read,
+   inside the window read (five sessions back to fifteen ahead). No other field changed its meaning. The choices in it:
+   - *Every night, not only the nights a date changed.* A list of changes could not tell "the same date" from "the read
+     failed". So a night on which nothing else changes now writes the wake once: a small write a night for each such
+     wake, for at most nine nights. The night's record counts these apart, as `noted`.
+   - *A withdrawn heads-up goes on reading,* because its date can come back, and a date shown while it lay withdrawn is
+     the one most easily lost. It stops when its own date is more than five sessions past, as every wake does.
+   - *An empty list is "read, no date in the window"; no entry is "not read".* A failed read adds none.
+   - *A night read twice with two answers* (a run cut off, the vendor changed since) has two entries.
+   - **Where it ends:** a wake its check has closed is never written again. A date the schedule shows after that is on the
+     next wake of the report, once it is within three sessions; until then no document holds it.
+4. **A re-check's night (review A-10; answered: add it; done).** `rewakeOfNight`, beside `rewakeOf`: the night the first
+   wake's check ran. Both are null for a first check. When another check answered the first wake, it is that check's own
+   night, so a withdrawal `checked_since` now keeps it too (`withdrawn.checkedBy.closedNight`; `night` there is still the
+   night that check's wake opened). One rare case has none: that check was still unanswered when the heads-up was withdrawn,
+   and its wake is no longer read when the report comes back. It is then null, not guessed, and `checkedBy.wakeId` leads to it.
 5. **The peer map's census** admits the job by name, with a row for each of the ruling's terms (§7).
 6. **`ideaWakeNights` is not in the player removal**: it names no player and no plan, so nothing in it is one player's.
    `ideaWakes` and `ideaCheckRequests` are, both found by their own `userId`.
@@ -106,6 +123,10 @@ made: that is the ruling's letter.
   `write()` beside the plan's own update and the `check_ran` entry. The same check again closes nothing twice.
 - **Always move the check date** (`nextCheckAfterCheck`), even when the check could not run: a closed date that did not
   move makes the plan `check_date_not_moved`, not judged.
+- **A second check of one report** says so: `rewakeOf` is the first wake's id and `rewakeOfNight` the night its check ran, both
+  on the whole document (`readWake`). "What changed since" starts there. Null and null: a first check.
+- **What the schedule said, night by night**, is on every earnings wake: `datesRead`, up to its check. A night with no entry
+  was not read; never say "no report" for it.
 - **Do not assume** that a wake's facts are tonight's: they are what was read on the run that made it, a failed read
   included. Make your own earnings read. Do not assume a wake opened tonight: `since` says when.
 
@@ -411,9 +432,7 @@ index e3fd85f96..e502ed4a4 100644
 4. The research form is open to someone. Its switch is `'off'` today (`src/config/sharedResearchFlags.js`), so every
    owner reads "not admitted" and no plan is woken. It has to be `'allowlist'`.
 5. The nightly prices run (their switch is on). The job does not read them; it only follows them in the schedule.
-6. The founder rules on section 4, items 3 and 4. Both are best settled before the first real night: a date read and then
-   lost cannot be read again, and once a real night is decided a change of rule needs a new rule version.
-7. One small pull request sets `PLAN_WAKE_ENABLED` to true and turns round the rows that pin it: `planWakeFlags.test.js`,
+6. One small pull request sets `PLAN_WAKE_ENABLED` to true and turns round the rows that pin it: `planWakeFlags.test.js`,
    `plan-wake.dark.test.js` and the flag's line in `flagPinGuard.test.js`.
 
 **The first night.** Schedules do not run on previews, so the first production run is the proof. After 5:50 AM Central
@@ -444,7 +463,10 @@ number: 9 is a missing index, 7 a refusal.
   `BUILD_RULES` budget line, `firestore.rules`, the allowlist, `flagPinGuard.test.js`; and beside the go's list, the
   schedule-count pins in `research.dark.test.js`, `agent-evaluate.measuredFollowup.test.js` and
   `compute-index-intelligence.axes.test.js`, and `scheduledJobHandlers.js` with its two counts.
-- **The review's findings left as they are**, each with its reason, are in the review record: A-4, A-5, A-6, A-10, B-1, B-7, W-4.
+- **The review's findings left as they are**, each with its reason, are in the review record: A-5, A-6, B-1, B-7, W-4. (A-4 and A-10 were changed
+  on the founder's answers of 22 Dec.)
+- **The night's summary script does not print the new count** of wakes that only had a night's dates added (`changes.noted`): the
+  answers allowed no change outside `planWakes/` and its tests. The count is in the night's document.
 - **The night's document has no time limit of its own** in the last 40 seconds of a run. A database that refuses writes for lack
   of quota could still cost it. The next run then writes it.
 - **The three new collections are not on the protected-stores list** (`PROTECTED_COLLECTIONS`): the go did not name that list. A row of
