@@ -7,7 +7,7 @@
 // Importing row.js here unmocked, in Node, is the dependency-surface guard for the src/ module it reads the levels rule's name
 // from (docs/BUILD_RULES.md §4).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { ADAPTER_REFUSALS, buildDailyEvidence } from '../setupEvaluator/dailyBarsAdapter.js';
 import { evaluateTfEntry, REGIME_CHECKS } from '../setupEvaluator/tfSetupV1.js';
 import { MIN_COMPLETED_BARS } from '../setupEvaluator/thresholds.js';
@@ -21,6 +21,9 @@ import { evidenceFor } from './rows.js';
 import {
   barsAfter, breakoutBars, COMPUTED_AT, factsOf, historyFrom, indicatedFor, keptBars, nightsTo, notStorable, PULLBACK, pullbackBars, sessionsAfter,
 } from './__fixtures__/scanBars.js';
+
+// Its longest rows take 2 to 3 seconds alone (the calendar is slow to ask), too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 15_000 });
 
 const S = '2026-06-24';
 const at = (i, s = S) => keptBars(s)[i].date;

@@ -4,11 +4,14 @@
 // yet, that it reaches no store, network, clock, model or environment, and that the rule set and the levels are called,
 // never copied (rules 2 to 6). A later session that connects it adds its own names here.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
+
+// It loads modules and reads the whole tree: about 2 seconds alone, too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 15_000 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');

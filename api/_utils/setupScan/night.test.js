@@ -4,11 +4,14 @@
 // night's rows and cases once, the fill check the morning after the entry, the ending when it comes, and a night computed
 // twice writes nothing. Live nights, after 18 Dec 2026: the only ones whose outcomes this planner may follow.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { nightsWaitedFor, planNight } from './night.js';
 import { dailyPricesOf } from './priceSources.js';
 import { scheduleOf } from './schedule.js';
 import { barsAfter, COMPUTED_AT, factsOf, historyFrom, keptBars, indicatedFor, nightsTo, notStorable, pullbackBars, sessionsAfter } from './__fixtures__/scanBars.js';
+
+// Its longest rows take 2 to 3 seconds alone (the calendar is slow to ask), too near the default 5 on a busy machine.
+vi.setConfig({ testTimeout: 15_000 });
 
 const S = '2026-12-21';
 const { holding, saleSessionIfDue: SALE } = scheduleOf(S);
