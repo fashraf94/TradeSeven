@@ -14,7 +14,7 @@ injected in every test.
 | Check | Result |
 |---|---|
 | Session 2 built | Yes: the store, the job, the reader for task 3.2, the "check now" write, the fences, the summary script |
-| The full suite (Linux, Node 20, UTC, 8 workers) | PENDING: run on this tree next |
+| The full suite (Linux, Node 20, UTC, 8 workers) | Exit 0: `Test Files 1897 passed, 16 skipped (1913)`; 48,332 tests passed, 231 skipped. Run once, alone, on `2dcb72dd6`; only this line changed after it |
 | The emulator suite (`npm run test:rules`, Linux) | Exit 0: `Test Files 59 passed (59)`, 1,040 tests, on the final code (`4b61568d4`) |
 | Lint and the app's build | `lint:gate` exit 0. `vite build` exit 0, for main and for the branch |
 | The switch-off check | VERIFIED on the real modules, nothing mocked (`api/cron/plan-wake.dark.test.js`): no database handle, no request, no key read, nothing printed; the answer is exactly `{ skipped: true }`. Without the scheduler's secret: 401 |
