@@ -10,7 +10,7 @@ import {
 } from './fence.js';
 import { caseOf, stateOf, withFillCheck } from './case.js';
 import { endingOf, fillCheckOf } from './ending.js';
-import { officialPricesOf } from './priceSources.js';
+import { dailyPricesOf } from './priceSources.js';
 import { rowOf } from './row.js';
 import { scheduleOf } from './schedule.js';
 import { stageB } from './stageB.js';
@@ -54,9 +54,9 @@ describe('the pinned dates', () => {
 
 describe('lock 1: the outcome code itself refuses, whoever calls', () => {
   const argsFor = ({ history, nights }, { fundHistory = null, readThrough = OUTCOME_LAST_BAR, kase }) => ({
-    history, fundHistory, nights, readThrough, computedAt: COMPUTED_AT, prices: officialPricesOf({ history, fundHistory, sessions: [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue] }),
+    history, fundHistory, nights, readThrough, computedAt: COMPUTED_AT, prices: dailyPricesOf({ history, fundHistory, sessions: [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue] }),
   });
-  const passed = { result: 'passed', session: 'x', price: 100.65, source: 'official_open', failed: [], why: null, tie: null, computedAt: COMPUTED_AT };
+  const passed = { result: 'passed', session: 'x', price: 100.65, source: 'daily_open_proxy', failed: [], why: null, tie: null, computedAt: COMPUTED_AT };
   it.each(['2026-08-21', '2026-09-15', '2026-10-14'])('a setup found on %s: neither the fill check nor the walk runs', (session) => {
     const s = setupAt(session);
     const args = argsFor(s, { kase: s.kase, readThrough: '2026-10-30' });
@@ -135,8 +135,8 @@ describe('the outcome stage, and the rewrite proof', () => {
   it('every setup it is handed is settled: ended or not followed, each kind here', () => {
     const out = run(snapshot(false));
     expect(out.map((c) => [c.symbol, stateOf(c), c.ending?.kind ?? c.notFollowedWhy])).toEqual([['AAPL', 'ended', 'time_limit'], ['MSFT', 'ended', 'stop'], ['NVDA', 'ended', 'broken'], ['AMD', 'not_followed', 'fill_check']]);
-    expect(out[0].ending.beside.session).toBe(OUTCOME_LAST_BAR);
-    expect(out[0].ending.result.fund.move).not.toBe(null);
+    expect(out[0].ending.sale.session).toBe(OUTCOME_LAST_BAR);
+    expect(out[0].ending.sale.fund.move).not.toBe(null);
     for (const c of out) expect(notStorable(c)).toEqual([]);
   });
   it('THE PROOF: every bar, fund bar, split and night after 8 Sep rewritten, the outcome stage says byte for byte the same', () => {
@@ -155,7 +155,7 @@ describe('the outcome stage, and the rewrite proof', () => {
   });
   it('a price source that kept the whole history in hand is refused by the first lock', () => {
     const plain = snapshot(false);
-    const leaky = ({ fundHistory }) => officialPricesOf({ history: plain.histories.get('AAPL'), fundHistory, sessions: ['2026-08-21', '2026-09-09'] });
+    const leaky = ({ fundHistory }) => dailyPricesOf({ history: plain.histories.get('AAPL'), fundHistory, sessions: ['2026-08-21', '2026-09-09'] });
     expect(() => run(plain, { priceSource: leaky })).toThrow(OutcomeFenceError);
   });
   it('handed an uncut input, it throws; a setup not settled by 8 Sep throws and is never left out quietly', () => {

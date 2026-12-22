@@ -1,10 +1,10 @@
 // api/_utils/setupScan/case.test.js
 //
 // Beta task 5.2, session 1 — THE KEPT SETUP ROW: what the signal night puts on it, the schedule, the close check, the
-// independence mark (R-14) with every edge, the choices still being asked of Astra, and that nothing is written twice.
+// independence mark (R-14, settled by Astra on 21 Dec 2026) with every edge, and that nothing is written twice.
 
 import { describe, it, expect } from 'vitest';
-import { caseOf, independenceOf, isEligible, stateOf, withEnding, withFillCheck } from './case.js';
+import { caseOf, stateOf, withEnding, withFillCheck } from './case.js';
 import { rowOf } from './row.js';
 import { scheduleOf } from './schedule.js';
 import { breakoutBars, COMPUTED_AT, historyFrom, keptBars, nightsTo, notStorable, pullbackBars, sessionsAfter } from './__fixtures__/scanBars.js';
@@ -12,8 +12,8 @@ import { breakoutBars, COMPUTED_AT, historyFrom, keptBars, nightsTo, notStorable
 const S = '2026-06-24';
 const rowFor = (bars, { session = S, symbol = 'AAPL', reconstruction = true } = {}) => rowOf({ session, symbol, history: historyFrom(symbol, bars), nights: nightsTo(session), computedAt: COMPUTED_AT, reconstruction });
 const setup = (session = S, extra = {}) => rowFor(pullbackBars(session), { session, ...extra });
-const newCase = (row = setup(), prior = null, choices) => caseOf({ row, prior, ...(choices ? { choices } : {}) });
-const checked = (result, extra = {}) => ({ session: '2026-06-25', price: 100.65, source: 'official_open', failed: [], why: null, tie: null, computedAt: COMPUTED_AT, result, ...extra });
+const newCase = (row = setup(), prior = null) => caseOf({ row, prior });
+const checked = (result, extra = {}) => ({ session: '2026-06-25', price: 100.65, source: 'daily_open_proxy', failed: [], why: null, tie: null, computedAt: COMPUTED_AT, result, ...extra });
 
 describe('the schedule: the book\'s own sessions', () => {
   it('the last setup whose outcome may be read: entry 21 Aug, due 4 Sep, sale 8 Sep (Labor Day between)', () => {
@@ -97,9 +97,14 @@ describe('independent cases (R-14): the first eligible counts, a later one not w
   ])('a setup found on %s counts: %s', (session, counts) => {
     expect(later(session)).toEqual(counts ? { counts: true, eligible: true, first: null, through: scheduleOf(session).saleSessionIfDue } : { counts: false, eligible: true, first: first.id, through: '2026-07-13' });
   });
-  it('a stop that ended the first early shortens nothing: the mark never reads an ending', () => {
-    const stopped = withEnding(withFillCheck(first, checked('passed')), { kind: 'stop', session: '2026-06-29' });
-    expect(later('2026-07-10', stopped)).toEqual(later('2026-07-10'));
+  it.each([
+    ['a failed fill', () => withFillCheck(first, checked('failed', { failed: ['under_1_to_1'] }))],
+    ['a fill that could not be judged', () => withFillCheck(first, checked('not_judged', { price: null, source: null, why: 'split' }))],
+    ['an early stop', () => withEnding(withFillCheck(first, checked('passed')), { kind: 'stop', session: '2026-06-26' })],
+    ['a broken case', () => withEnding(withFillCheck(first, checked('passed')), { kind: 'broken', session: '2026-06-26', why: 'split' })],
+  ])('%s of the first shortens nothing: entries through its scheduled sale session still do not count', (_n, ended) => {
+    for (const session of ['2026-06-29', '2026-07-10']) expect(later(session, ended())).toEqual({ counts: false, eligible: true, first: first.id, through: '2026-07-13' });
+    expect(later('2026-07-13', ended()).counts).toBe(true);
   });
   it('an ineligible case covers nothing, whether or not it is covered itself', () => {
     const breakout = newCase(rowFor(breakoutBars(S)));
@@ -107,9 +112,11 @@ describe('independent cases (R-14): the first eligible counts, a later one not w
     const covered = newCase(rowFor(breakoutBars('2026-07-01'), { session: '2026-07-01' }), first);
     expect(covered.independence).toEqual({ counts: false, eligible: false, first: first.id, through: '2026-07-13' });
   });
-  it('a covered case never extends the cover: the third is measured against the first', () => {
+  it('a covered case neither extends the cover nor starts one: its own sale session is a fortnight later, and the next setup counts all the same', () => {
     const second = newCase(setup('2026-07-10'), first);
-    expect(second.independence.through).toBe('2026-07-13');
+    expect([second.independence.counts, second.independence.through, second.saleSessionIfDue]).toEqual([false, '2026-07-13', '2026-07-28']);
+    // even handed the covered case, the cover is still the first's
+    expect(later('2026-07-13', second).counts).toBe(true);
     expect(later('2026-07-13', first).counts).toBe(true);
   });
   it('nights read out of order are refused, never marked wrongly', () => {
@@ -118,27 +125,16 @@ describe('independent cases (R-14): the first eligible counts, a later one not w
   });
 });
 
-describe('what Astra may still change is one choice each', () => {
-  const first = newCase();
-  it('the date the cover lasts to: the due session instead of the sale session', () => {
-    const due = newCase(setup(), null, { through: 'dueSession' });
-    expect(due.independence.through).toBe('2026-07-10');
-    expect(newCase(setup('2026-07-10'), due).independence.counts).toBe(true); // entry 13 Jul: outside this cover, inside R-14's
+describe('the stop band is a reading of the signal close, on every night', () => {
+  it('a reserved night has it too: it spends no outcome evidence', () => {
+    expect(newCase(setup('2026-10-14')).stopBand).toEqual(newCase().stopBand);
+    expect(newCase().stopBand.side).toBe('inside');
   });
-  it('eligibility: any setup instead of one with levels that passes the close check', () => {
-    expect(newCase(rowFor(breakoutBars(S)), null, { eligibility: 'any_setup' }).independence).toMatchObject({ counts: true, eligible: true });
-    expect(() => isEligible({ schedule: {}, levels: null, closeCheck: {} }, 'some')).toThrow('no such eligibility rule');
-    expect(isEligible({ schedule: null, levels: first.levels, closeCheck: { passed: true } }, 'any_setup')).toBe(false); // no schedule, no cover
-  });
-  it('the stop band on the reserved nights: withheld there instead of read', () => {
-    const reserved = setup('2026-10-14');
-    expect(newCase(reserved).stopBand.side).toBe('inside');
-    expect(newCase(reserved, null, { stopBandNights: 'outcome_nights' }).stopBand).toBe(null);
-    expect(newCase(setup(), null, { stopBandNights: 'outcome_nights' }).stopBand.side).toBe('inside');
-    expect(() => newCase(reserved, null, { stopBandNights: 'never' })).toThrow('no such choice');
-  });
-  it('independenceOf takes the prior\'s own `through`, so rows kept under one choice are never re-read under another', () => {
-    expect(independenceOf({ eligible: true, signalSession: '2026-07-10', schedule: scheduleOf('2026-07-10'), prior: { id: 'x', signalSession: S, independence: { through: '2026-07-10' } } }).counts).toBe(true);
+  it('a setup whose schedule runs off the calendar is kept, not followed and covers nothing', () => {
+    const c = newCase(setup('2027-12-30'));
+    expect([c.entrySession, c.saleSessionIfDue, c.notFollowedWhy, stateOf(c)]).toEqual([null, null, 'calendar_unsupported', 'not_followed']);
+    expect(c.independence).toEqual({ counts: false, eligible: false, first: null, through: null });
+    expect(notStorable(c)).toEqual([]);
   });
 });
 

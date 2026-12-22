@@ -1,8 +1,9 @@
 // api/_utils/setupScan/fence.js
 //
 // Beta task 5.2, session 1 — THE DATE FENCE (Astra's ruling of 21 Dec 2026, the build prompt's question 9), pure. How often
-// setups appear is a count and may cover every stored night. What happened after a setup is an outcome, and outcomes are
-// fenced:
+// setups appear is a count and may cover every stored night. So may the stop band at the signal close: it is a reading of
+// that night, spends no outcome evidence, stays descriptive and is never used to tune the band. What happened after a setup
+// is an outcome, and outcomes are fenced:
 //
 //   setups found through 20 Aug 2026   may be followed, on bars through 8 Sep 2026 and none later (the last of them is
 //                                      due 4 Sep and sold 8 Sep)

@@ -17,7 +17,7 @@
 import { caseOf, stateOf, withEnding, withFillCheck } from './case.js';
 import { endingOf, fillCheckOf } from './ending.js';
 import { idOf, rowOf } from './row.js';
-import { officialPricesOf } from './priceSources.js';
+import { dailyPricesOf } from './priceSources.js';
 import { scheduleOf } from './schedule.js';
 import { ANSWERS } from './constants.js';
 
@@ -34,7 +34,7 @@ import { ANSWERS } from './constants.js';
  * @returns {{ rows: object[], cases: object[], fillChecks: object[], endings: object[] }} the last two as
  *   `{ id, followed, notFollowedWhy, fillCheck }` and `{ id, ending }`
  */
-export function planNight({ session, stocks, nights, held, outcomes, computedAt, reconstruction, priceSource = officialPricesOf }) {
+export function planNight({ session, stocks, nights, held, outcomes, computedAt, reconstruction, priceSource = dailyPricesOf }) {
   if (typeof outcomes !== 'boolean') throw new TypeError('setupScan night: `outcomes` is the caller\'s to say');
   const out = { rows: [], cases: [], fillChecks: [], endings: [] };
   const casesOf = new Map();

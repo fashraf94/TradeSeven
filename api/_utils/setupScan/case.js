@@ -11,59 +11,41 @@
 //
 // WHERE A CASE STANDS (stateOf) is never read off a null alone: a case that was never followed is not an open one.
 //
-// INDEPENDENT CASES (Astra, 21 Dec 2026; R-14): the first eligible setup of a stock counts, and a later one does not when
-// its ENTRY session is on or before the first one's scheduled last session, even if a stop ended the first early. The mark
+// INDEPENDENT CASES (R-14; Astra, 21 Dec 2026). A setup is eligible when it passes the close check; the next morning's fill
+// check plays no part. The first eligible one of a stock counts and covers the stock through its SCHEDULED settlement-sale
+// session; the next to count is the first eligible one whose ENTRY session is strictly after that. A failed fill, an early
+// stop or a broken case never shortens the cover, and a covered case neither extends it nor starts one of its own: the mark
 // reads the schedule and the signal-night facts, never an outcome. Every case is kept; only the mark differs.
 //
 // EARNINGS (Astra, 21 Dec 2026): `scheduled_as_of` is what was known before the night and is never filled in afterwards;
 // `actual_release` is for looking back only. Both are null in this task, each with why. When one is filled: a report before
 // the open touches that session, one after the close touches the next.
 
-import {
-  EARNINGS_WHY, ELIGIBILITY, INDEPENDENCE_THROUGH, SCHEMA_VERSION, STOP_BAND_NIGHTS, ANSWERS,
-} from './constants.js';
+import { ANSWERS, EARNINGS_WHY, INDEPENDENCE_THROUGH, SCHEMA_VERSION } from './constants.js';
 import { checkAt, stopBandOf } from './levels.js';
-import { outcomeWindowOf } from './fence.js';
 import { scheduleOf } from './schedule.js';
-
-/** Can this setup be the first independent case? Known on its own night. `rule`: constants.js ELIGIBILITY. */
-export function isEligible({ schedule, levels, closeCheck }, rule = ELIGIBILITY) {
-  if (schedule === null) return false;
-  if (rule === 'any_setup') return true;
-  if (rule === 'levels_and_close_check') return levels !== null && closeCheck.passed === true;
-  throw new TypeError(`setupScan case: no such eligibility rule: ${rule}`);
-}
 
 /**
  * The independence mark (see the header). `prior`: the stock's latest case that counts, found before this one, or null.
  * `first` names the case that covers this one; `through` is the date the cover lasts to.
  */
-export function independenceOf({ eligible, signalSession, schedule, prior, through = INDEPENDENCE_THROUGH }) {
+function independenceOf({ eligible, signalSession, schedule, prior }) {
   if (prior && !(prior.signalSession < signalSession)) throw new Error('setupScan case: the nights of a stock are read in order, so an earlier case can only cover a later one');
   const covered = Boolean(prior && schedule && schedule.entrySession <= prior.independence.through);
   const counts = eligible && !covered;
-  return { counts, eligible, first: covered ? prior.id : null, through: counts ? schedule[through] : covered ? prior.independence.through : null };
-}
-
-/** The stop band, where the fence's named choice allows it on this night. */
-function bandFor(levels, signalSession, nights = STOP_BAND_NIGHTS) {
-  if (levels === null) return null;
-  if (nights === 'every_night') return stopBandOf(levels);
-  if (nights === 'outcome_nights') return outcomeWindowOf(signalSession) ? stopBandOf(levels) : null;
-  throw new TypeError(`setupScan case: no such choice of stop-band nights: ${nights}`);
+  return { counts, eligible, first: covered ? prior.id : null, through: counts ? schedule[INDEPENDENCE_THROUGH] : covered ? prior.independence.through : null };
 }
 
 /**
  * The case of a row that is a setup.
- * @param {{ row: object, prior: object|null, choices?: { eligibility?: string, through?: string, stopBandNights?: string } }} a
- *   `choices` lets a test read the other answers Astra may give; the scan passes none
+ * @param {{ row: object, prior: object|null }} a
  */
-export function caseOf({ row, prior, choices = {} }) {
+export function caseOf({ row, prior }) {
   if (row.answer !== ANSWERS.setup) throw new TypeError(`setupScan case: ${row.id} is not a setup`);
   const { levels } = row;
   const schedule = scheduleOf(row.session);
   const closeCheck = levels === null ? { passed: null, failed: ['no_levels'], tie: null } : checkAt(levels.close, levels);
-  const eligible = isEligible({ schedule, levels, closeCheck }, choices.eligibility);
+  const eligible = schedule !== null && closeCheck.passed === true;
   const notFollowedWhy = levels === null ? 'no_levels' : !closeCheck.passed ? 'close_check' : schedule === null ? 'calendar_unsupported' : null;
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -83,8 +65,8 @@ export function caseOf({ row, prior, choices = {} }) {
     dueSession: schedule?.dueSession ?? null,
     saleSessionIfDue: schedule?.saleSessionIfDue ?? null,
     closeCheck,
-    stopBand: bandFor(levels, row.session, choices.stopBandNights),
-    independence: independenceOf({ eligible, signalSession: row.session, schedule, prior, through: choices.through }),
+    stopBand: levels === null ? null : stopBandOf(levels),
+    independence: independenceOf({ eligible, signalSession: row.session, schedule, prior }),
     earnings: {
       scheduled_as_of: null,
       scheduled_why: row.reconstruction ? EARNINGS_WHY.past : EARNINGS_WHY.live,

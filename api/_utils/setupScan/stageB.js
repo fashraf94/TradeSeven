@@ -9,7 +9,7 @@
 
 import { OUTCOME_LAST_BAR } from './fence.js';
 import { endingOf, fillCheckOf } from './ending.js';
-import { officialPricesOf } from './priceSources.js';
+import { dailyPricesOf } from './priceSources.js';
 import { stateOf, withEnding, withFillCheck } from './case.js';
 import { scheduleOf } from './schedule.js';
 
@@ -19,7 +19,7 @@ import { scheduleOf } from './schedule.js';
  * @param {{ computedAt: string, priceSource?: Function }} options `priceSource({ history, fundHistory, sessions })` gives the
  *   labelled price tables (priceSources.js); it is handed the cut histories only
  */
-export function stageB({ cases, histories, nights }, { computedAt, priceSource = officialPricesOf }) {
+export function stageB({ cases, histories, nights }, { computedAt, priceSource = dailyPricesOf }) {
   return cases.map((kase) => {
     if (stateOf(kase) !== 'awaiting_fill_check') return kase;
     const history = histories.get(kase.symbol);

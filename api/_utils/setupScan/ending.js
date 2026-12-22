@@ -10,9 +10,10 @@
 // THE WALK of a followed case, session by session from the entry session:
 //   broken       no close, a listed date, or a split answer other than `none`, on any session up to the price that ends it:
 //                the frozen raw levels cannot be compared across it. Counted apart; it has no result
-//   stop         the first close STRICTLY below S; sold at the next session's sale price
-//   time_limit   the due session's close is its value; the settlement sale at the next session stands beside it. On the
-//                due session the date wins: a close below S there is noted, and is no stop
+//   stop         the first close STRICTLY below S; sold at the next session's stop-sale price
+//   time_limit   the due session; the settlement sale at the next session's price. Beside it, apart, the value at the due
+//                session's own close (December's valuation). On the due session the date wins: a close below S there is
+//                noted, and is no stop
 //   the target and the halfway mark are recorded once each, by close, and end nothing (R-5)
 // An ending is given only once its last price is in (the sale session), so it is the same whenever it is computed after.
 //
@@ -26,7 +27,6 @@
 
 import { notTrustedIn } from '../corporateActionsNotTrusted.js';
 import { splitAnswerAt } from './source.js';
-import { TIME_LIMIT_RESULT } from './constants.js';
 import { assertOutcomeAllowed } from './fence.js';
 import { checkAt, closedBelowStop, reachedHalfway } from './levels.js';
 import { scheduleOf } from './schedule.js';
@@ -95,11 +95,19 @@ function fundMoveOf({ kase, fundHistory, nights, prices, sessions, exit }) {
 }
 
 /**
- * Walk a followed case to its ending.
+ * Walk a followed case to its ending:
+ *   kind               'stop' | 'time_limit' | 'broken'
+ *   session            the close that ended it (the stop's, the due one), or the session it broke on
+ *   holdSessions       sessions from the entry session to that one, the same count for every kind (the time limit's is 10);
+ *                      a sale comes one session later
+ *   stopCloseOn        the close below the stop, when one ended the walk
+ *   sale               the stop's sale or the settlement sale; null when broken
+ *   dueClose           a time limit's value at the due close, kept apart from its sale; else null
+ *   dueCloseBelowStop  a time limit's: was that close below the stop
  * @returns {{ ending: object|null, readThrough: string, stopTriggeredOn: string|null }} `ending` null while it is open;
  *   `stopTriggeredOn`: a close below the stop already seen, whose sale session is not in yet
  */
-export function endingOf({ kase, history, fundHistory, nights, prices, readThrough, computedAt, timeLimitResult = TIME_LIMIT_RESULT }) {
+export function endingOf({ kase, history, fundHistory, nights, prices, readThrough, computedAt }) {
   guard(kase, { history, fundHistory, prices, readThrough });
   if (kase.followed !== true || kase.fillCheck?.result !== 'passed') throw new TypeError(`setupScan ending: ${kase.id} is not followed`);
   const { holding } = scheduleOf(kase.signalSession);
@@ -110,7 +118,7 @@ export function endingOf({ kase, history, fundHistory, nights, prices, readThrou
   const last = holding.length - 1;
   const open = (stopTriggeredOn = null) => ({ ending: null, readThrough, stopTriggeredOn });
   const ended = (fields) => ({
-    ending: { trigger: null, why: null, result: null, beside: null, dueCloseBelowStop: null, ...observed, ties, computedAt, ...fields },
+    ending: { stopCloseOn: null, why: null, sale: null, dueClose: null, dueCloseBelowStop: null, ...observed, ties, computedAt, ...fields },
     readThrough,
     stopTriggeredOn: null,
   });
@@ -145,19 +153,18 @@ export function endingOf({ kase, history, fundHistory, nights, prices, readThrou
       const dueClose = valueAt('due_close', holding, priceIn(prices.dueClose.stock, session), priceIn(prices.dueClose.fund, session));
       // the settlement sale is checked like any other price; a break there leaves it without one and never unmakes the time limit
       const saleBreak = breakOn(saleSession);
-      const settlement = valueAt('settlement_sale', [...holding, saleSession], saleBreak ? null : priceIn(prices.settlementSale.stock, saleSession), priceIn(prices.settlementSale.fund, saleSession));
-      if (saleBreak) settlement.why = saleBreak;
-      const [result, beside] = timeLimitResult === 'settlement_sale' ? [settlement, dueClose] : [dueClose, settlement];
-      return ended({ kind: 'time_limit', session: result.session, holdSessions: i + (result === settlement ? 1 : 0), result, beside, dueCloseBelowStop: below });
+      const sale = valueAt('settlement_sale', [...holding, saleSession], saleBreak ? null : priceIn(prices.settlementSale.stock, saleSession), priceIn(prices.settlementSale.fund, saleSession));
+      if (saleBreak) sale.why = saleBreak;
+      return ended({ kind: 'time_limit', session, holdSessions: i, sale, dueClose, dueCloseBelowStop: below });
     }
     if (below) {
       const saleSession = holding[i + 1];
       if (saleSession > readThrough) return open(session);
-      const sale = priceIn(prices.stopSale.stock, saleSession);
-      const saleBreak = breakOn(saleSession) ?? (sale === null ? 'no_price' : null);
-      if (saleBreak) return ended({ kind: 'broken', session: saleSession, holdSessions: i + 1, trigger: session, why: saleBreak });
-      const result = valueAt('stop_sale', holding.slice(0, i + 2), sale, priceIn(prices.stopSale.fund, saleSession));
-      return ended({ kind: 'stop', session: saleSession, holdSessions: i + 1, trigger: session, result });
+      const price = priceIn(prices.stopSale.stock, saleSession);
+      const saleBreak = breakOn(saleSession) ?? (price === null ? 'no_price' : null);
+      if (saleBreak) return ended({ kind: 'broken', session: saleSession, holdSessions: i + 1, stopCloseOn: session, why: saleBreak });
+      const sale = valueAt('stop_sale', holding.slice(0, i + 2), price, priceIn(prices.stopSale.fund, saleSession));
+      return ended({ kind: 'stop', session, holdSessions: i, stopCloseOn: session, sale });
     }
   }
   throw new Error('setupScan ending: the walk ran past its due session');

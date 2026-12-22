@@ -14,6 +14,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
 const LIB = 'api/_utils/setupScan/';
 const LIST = 'api/_utils/corporateActionsNotTrusted.js';
+const NIGHTLY = 'api/_utils/dailyBars/';
 const slash = (p) => p.replaceAll('\\', '/');
 
 const FILES = ['api', 'src', 'scripts', 'test'].flatMap((top) => readdirSync(join(ROOT, top), { recursive: true })
@@ -41,7 +42,7 @@ describe('the setup scan\'s boundary', () => {
     const outside = [...new Set(product.flatMap(importsOf).filter((p) => !p.startsWith(LIB)))].sort();
     expect(outside).toEqual([
       LIST,
-      'api/_utils/dailyBars/constants.js', 'api/_utils/dailyBars/facts.js', 'api/_utils/dailyBars/list.js', 'api/_utils/dailyBars/reader.js', 'api/_utils/dailyBars/splits.js',
+      ...['constants', 'facts', 'list', 'reader', 'splits'].map((n) => `${NIGHTLY}${n}.js`),
       'api/_utils/practiceField/windows.js',
       'api/_utils/setupEvaluator/dailyBarsAdapter.js', 'api/_utils/setupEvaluator/evidenceValues.js', 'api/_utils/setupEvaluator/tfSetupV1.js', 'api/_utils/setupEvaluator/thresholds.js',
       'api/_utils/setupRead/projection.js',
@@ -49,7 +50,7 @@ describe('the setup scan\'s boundary', () => {
     ]);
   });
   it('the nightly prices come through one file', () => {
-    expect(product.filter((f) => importsOf(f).some((p) => p.startsWith('api/_utils/dailyBars/'))).map((f) => f.path)).toEqual([`${LIB}source.js`]);
+    expect(product.filter((f) => importsOf(f).some((p) => p.startsWith(NIGHTLY))).map((f) => f.path)).toEqual([`${LIB}source.js`]);
   });
   it('nothing outside the folder uses it in this session', () => {
     expect(outsideNaming('setupScan').filter((f) => importsOf(f).some((p) => p.startsWith(LIB))).map((f) => f.path)).toEqual([]);
