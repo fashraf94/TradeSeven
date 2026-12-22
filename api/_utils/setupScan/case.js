@@ -92,7 +92,7 @@ export function stateOf(kase) {
 
 /** The case with its fill check, once. Followed only when it passed. */
 export function withFillCheck(kase, fillCheck) {
-  if (stateOf(kase) !== 'awaiting_fill_check' || kase.fillCheck !== null) throw new Error(`setupScan case: ${kase.id} already has its fill check, or is not waiting for one`);
+  if (stateOf(kase) !== 'awaiting_fill_check') throw new Error(`setupScan case: ${kase.id} already has its fill check, or is not waiting for one`);
   const followed = fillCheck.result === 'passed';
   return { ...kase, fillCheck, followed, notFollowedWhy: followed ? null : fillCheck.result === 'failed' ? 'fill_check' : 'fill_check_not_judged' };
 }

@@ -49,6 +49,7 @@ export const ROW_FACTS = Object.freeze(['swingRank', 'liquidityTier', 'sectorFun
  */
 function factsCopyOf({ facts, source, session, symbol }) {
   if (facts && !FACT_SOURCES.includes(source)) throw new TypeError('setupScan row: facts are handed in with their source, stored or computed');
+  if (facts && !ROW_FACTS.every((n) => facts[n])) throw new TypeError(`setupScan row: ${symbol}'s facts are handed in as 5.1's own facts by name, not as the document that holds them`);
   for (const n of ROW_FACTS) if (facts?.[n]?.window && facts[n].window.to !== session) throw new TypeError(`setupScan row: ${symbol}'s ${n} is ${facts[n].window.to}'s, not ${session}'s`);
   const copied = Object.fromEntries(ROW_FACTS.map((n) => [n, facts?.[n] ? copyData(facts[n]) : { ok: false, reason: 'facts_not_held' }]));
   const touches = (n) => {

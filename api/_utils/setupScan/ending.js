@@ -86,8 +86,9 @@ export function fillCheckOf({ kase, history, fundHistory, nights, prices, readTh
   const p = priceIn(prices.entry.stock, session);
   if (why || p === null) return said({ result: 'not_judged', why: why ?? 'no_price' });
   const { passed, failed, tie } = checkAt(p.price, kase.levels);
-  const fund = priceIn(prices.entry.fund, session);
-  return said({ result: passed ? 'passed' : 'failed', price: p.price, source: p.source, fund: fund && { symbol: kase.sectorFund, price: fund.price, source: fund.source }, failed, tie });
+  const f = priceIn(prices.entry.fund, session);
+  const fund = { symbol: kase.sectorFund, price: f?.price ?? null, source: f?.source ?? null, why: f ? null : fundHistory ? 'no_price' : 'not_held' };
+  return said({ result: passed ? 'passed' : 'failed', price: p.price, source: p.source, fund, failed, tie });
 }
 
 /** The fund's move from its price kept with the fill check to `exit`, or why there is none. `sessions`: the hold, entry to exit. */
@@ -100,7 +101,7 @@ function fundMoveOf({ kase, fundHistory, nights, sessions, exit }) {
     if (why) return none(why, sessions[i]);
   }
   const from = kase.fillCheck.fund;
-  if (from === null || exit === null) return none('no_price', from === null ? sessions[0] : sessions[sessions.length - 1]);
+  if (from.price === null || exit === null) return none('no_price', from.price === null ? sessions[0] : sessions[sessions.length - 1]);
   return { symbol, move: exit.price / from.price - 1, from: { price: from.price, source: from.source }, to: { price: exit.price, source: exit.source }, why: null, on: null };
 }
 

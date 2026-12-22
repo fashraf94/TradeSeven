@@ -152,6 +152,32 @@ describe('the nights are taken in order, none skipped: the independence mark res
     expect([q.refused, q.rows, q.fillChecks]).toEqual([[{ id: AAPL, why: 'fund_not_handed' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
     expect(good.refused).toEqual([]);
   });
+  it('a stock that left the list: no row, and its open case is followed to its end; an unlisted name with nothing to follow is refused', () => {
+    const asIf = (held) => { // the store as it would be had AAPL been called ZZGONE and left the list after the signal night
+      const kase = { ...held.cases.get(`${S}_AAPL_tf1`), id: `${S}_ZZGONE_tf1`, symbol: 'ZZGONE' };
+      return { rows: new Map(), cases: new Map([[kase.id, kase]]) };
+    };
+    const gone = (session) => [{ symbol: 'ZZGONE', history: historyFrom('ZZGONE', bars('AAPL')), fundHistory: fund, facts: null }, ...stocksOn(session).filter((x) => x.symbol === 'MSFT')];
+    const held = asIf(runTo(S));
+    const ends = [];
+    for (const d of NIGHTS.filter((n) => n > S && n <= holding[3])) { const p = plan(d, held, { stocks: gone(d) }); expect(p.rows.map((r) => r.symbol)).toEqual(['MSFT']); ends.push(...p.endings.map((e) => [e.id, e.ending.kind])); write(held, p); }
+    expect(ends).toEqual([[`${S}_ZZGONE_tf1`, 'stop']]);
+    expect(() => plan(S, empty(), { stocks: gone(S) })).toThrow('ZZGONE is not a stock of the list');
+  });
+  it('the order the store gives the cases in changes nothing', () => {
+    const held = runTo(holding[2]);
+    const turned = { rows: held.rows, cases: new Map([...held.cases].reverse()) };
+    expect(plan(holding[3], turned)).toEqual({ ...plan(holding[3], held) });
+    // two cases that count, far apart, handed in latest first: the later one is the one that covers
+    const mine = [...held.cases.values()].filter((c) => c.symbol === 'MSFT');
+    const older = { ...mine[0], id: 'older', signalSession: '2026-11-02', independence: { counts: true, eligible: true, first: null, through: '2026-11-18' } };
+    const next = plan(holding[1], { rows: new Map(), cases: new Map([[mine[0].id, mine[0]], ['older', older]]) }, { outcomes: false }).cases.find((c) => c.symbol === 'MSFT');
+    expect(next.independence).toMatchObject({ counts: false, first: `${S}_MSFT_tf1` });
+  });
+  it('a night the calendar cannot follow a setup from is refused, never written as a case that cannot be followed', () => {
+    expect(() => plan('2027-12-15', empty(), { lastFinished: null })).toThrow('the market calendar does not reach the end of a setup found on 2027-12-15');
+    expect(() => plan('2027-12-14', empty(), { lastFinished: null })).not.toThrow('calendar');
+  });
   it('a followed case whose stock was not handed in is named, not left open in silence', () => {
     const held = runTo(holding[1]);
     const only = (symbol) => ({ stocks: stocksOn(holding[2]).filter((x) => x.symbol === symbol) });
@@ -192,7 +218,7 @@ describe('a night waits until it and its window are complete: nothing late is fr
     expect(plan(D, held, bare)).toEqual(nothing([], true));
     expect(plan(D, held, withNight(holding[0], doc)).rows).toHaveLength(2); // an older night's are not this night's
     expect(plan(D, held, { ...withNight(D, doc), factsSource: 'computed' }).rows.map((r) => r.facts.source)).toEqual(['computed', 'computed']);
-    expect(() => plan(D, held, { factsSource: null })).toThrow('stored or computed');
+    expect(() => plan(D, held, { ...bare, factsSource: null })).toThrow('`factsSource` is the caller\'s to say');
   });
   it('a complete night that says a stock had no bar, or a split with no ratio, is an answer: it is not waited for', () => {
     expect(plan(D, runTo(holding[0]), withNight(D, { status: 'complete', splits: indicatedFor('AAPL'), facts: FACTS })).endings.map((e) => [e.id, e.ending.why])).toEqual([[`${S}_AAPL_tf1`, 'split_unverified']]);

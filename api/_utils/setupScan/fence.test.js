@@ -56,7 +56,7 @@ describe('lock 1: the outcome code itself refuses, whoever calls', () => {
   const argsFor = ({ history, nights }, { fundHistory = null, readThrough = OUTCOME_LAST_BAR, kase }) => ({
     history, fundHistory, nights, readThrough, computedAt: COMPUTED_AT, prices: dailyPricesOf({ history, fundHistory, sessions: [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue] }),
   });
-  const passed = { result: 'passed', session: 'x', price: 100.65, source: 'daily_open_proxy', fund: null, failed: [], why: null, tie: null, computedAt: COMPUTED_AT };
+  const passed = { result: 'passed', session: 'x', price: 100.65, source: 'daily_open_proxy', fund: { symbol: 'XLK', price: null, source: null, why: 'no_price' }, failed: [], why: null, tie: null, computedAt: COMPUTED_AT };
   it.each(['2026-08-21', '2026-09-15', '2026-10-14'])('a setup found on %s: neither the fill check nor the walk runs', (session) => {
     const s = setupAt(session);
     const args = argsFor(s, { kase: s.kase, readThrough: '2026-10-30' });
@@ -111,6 +111,8 @@ describe('lock 2: the outcome stage is handed nothing later', () => {
   it('a split after 8 Sep is cut, one on 8 Sep is kept', () => {
     const h = cutHistory(historyFrom('AAPL', pullbackBars(LAST), [{ date: '2026-09-08', ratio: 2 }, { date: '2026-09-09', ratio: 2 }]), OUTCOME_LAST_BAR);
     expect([...h.exact.keys()]).toEqual(['2026-09-08']);
+    // whether the stock had bars the year before is an old fact, and stays
+    for (const heldBefore of [true, false]) expect(cutHistory({ ...h, heldBefore }, OUTCOME_LAST_BAR).heldBefore).toBe(heldBefore);
   });
 });
 

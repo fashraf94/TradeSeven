@@ -42,7 +42,11 @@ const at = (list, i, bar) => list.map((b, k) => (k === i ? bar : b));
 describe('the fill check, once the entry session is in', () => {
   const entry = (open) => check({ after: at(quiet(), 0, [open, 101.2]) });
   it('passes between the stop and the target with reward at least risk; the price keeps its label', () => {
-    expect(entry(100.65)).toEqual({ session: '2026-06-25', result: 'passed', price: 100.65, source: 'daily_open_proxy', fund: { symbol: FUND, price: 50.2, source: 'daily_open_proxy' }, failed: [], why: null, tie: null, computedAt: COMPUTED_AT });
+    expect(entry(100.65)).toEqual({ session: '2026-06-25', result: 'passed', price: 100.65, source: 'daily_open_proxy', fund: { symbol: FUND, price: 50.2, source: 'daily_open_proxy', why: null }, failed: [], why: null, tie: null, computedAt: COMPUTED_AT });
+  });
+  it('no fund price that morning is said there and then, and the stock\'s own check stands', () => {
+    expect(check({ fundAfter: at(FUND_AFTER(), 0, null) })).toMatchObject({ result: 'passed', fund: { symbol: FUND, price: null, source: null, why: 'no_price' } });
+    expect(check({ fundAfter: null })).toMatchObject({ result: 'passed', fund: { price: null, why: 'not_held' } });
   });
   it.each([[96.7, ['at_or_below_stop']], [108.4, ['at_or_above_target']], [103.2, ['under_1_to_1']]])('fails at %s with the check that failed: %j', (open, failed) => {
     expect(entry(open)).toMatchObject({ result: 'failed', price: open, failed, why: null });
@@ -180,6 +184,7 @@ describe('broken: the frozen levels cannot be compared any more', () => {
 describe('the sector fund over the same two moments', () => {
   const none = (o, edit) => walk(o, edit).ending;
   it.each([
+    ['a split of the fund\'s on the second session of the hold', { fundSplits: [{ date: '2026-06-26', ratio: 2, split: '2/1' }] }, 'split', '2026-06-26'],
     ['a split of the fund\'s inside the hold', { fundSplits: [{ date: '2026-07-01', ratio: 2, split: '2/1' }] }, 'split', '2026-07-01'],
     ['the fund\'s split flagged with no ratio', { over: { '2026-07-01': indicatedFor(FUND) } }, 'split_unverified', '2026-07-01'],
     ['no fund price at the entry', { fundAfter: at(FUND_AFTER(), 0, null) }, 'no_price', '2026-06-25'],

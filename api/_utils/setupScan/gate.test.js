@@ -250,6 +250,10 @@ describe('the copied facts (R-8) and the readings', () => {
     expect(r.readings['facts/sector_fund_move'].value).not.toBe(null);
     expect(row({ splits: [exact('2026-05-30', 2)] }).readings['facts/swing_rank'].value).toBe(61.3); // before the fact's window
   });
+  it('the whole stored document handed in for its facts is refused, not read as "no facts held"', () => {
+    expect(() => row({ facts: { session: S, symbol: 'AAPL', facts: factsOf(S) } })).toThrow('not as the document that holds them');
+    expect(() => row({ facts: { ...factsOf(S), liquidityTier: undefined } })).toThrow('by name');
+  });
   it('another night\'s facts are refused: a row reads nothing after its night, and names the document it copied', () => {
     expect(() => row({ facts: factsOf(sessionsAfter(S, 2)[1]) })).toThrow(`AAPL's swingRank is ${sessionsAfter(S, 2)[1]}'s, not ${S}'s`);
     expect(() => row({ facts: { ...factsOf(S), sectorFund: factsOf(at(1)).sectorFund } })).toThrow('sectorFund');
