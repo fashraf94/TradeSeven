@@ -49,8 +49,8 @@ async function answerOf(db, night, query) {
  *   nightCloseIso  this night's close: the time of the check that answers the wakes, whenever each of them opened (R-14)
  *   nightState     'complete'; 'partial' (a symbol was not read, or a plan's writes were not applied: the morning's second
  *                  run may wake more plans, or the same plan again for a reason it had not read; a check run between the
- *                  two could be paid for twice, so start after the second run); null when the job has not decided this
- *                  night at all
+ *                  two could be paid for twice, so start once the night is complete or its second run is over); null when
+ *                  no run of this night has finished, though one cut off may have opened wakes
  *   plans          { planId, userId, wakeIds, reasons, since, late }, in planId order. A wake stays open until a check
  *                  closes it, so a plan can be here for an earlier night's reason. The caller reads the plan itself and
  *                  checks again, before it pays, that the owner is still admitted, and the plan still followed and still

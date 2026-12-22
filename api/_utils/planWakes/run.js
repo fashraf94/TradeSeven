@@ -35,7 +35,7 @@ import { readEarningsDates } from '../sharedResearch/formMarket.js';
 export const VENDOR_TIMEOUT_MS = 15_000;
 export const VENDOR_AT_ONCE = 4;
 export const VENDOR_BUDGET_MS = 120_000;
-/** How many plans' transactions run at once, and when (from the handler's start) no more are begun. */
+/** How many plans' transactions run at once, and when (from the handler's start) no more are begun or waited for. */
 export const APPLY_AT_ONCE = 8;
 export const APPLY_BUDGET_MS = 260_000;
 /** How many ids of unreadable wakes a log line names. */
@@ -144,8 +144,11 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   const wakesUnreadable = {};
   for (const p of problems) countUp(wakesUnreadable, p.why);
   if (problems.length > 0) log.error('[planWake] stored wakes that cannot be used', JSON.stringify({ night, count: problems.length, wakes: problems.slice(0, NAMED_MAX) }));
-  // a wake whose own id is not its document's is not used; one in an unknown state is handed on, so nothing is made over it
-  const usable = [...wakes].filter(([id, wake]) => wake?.wakeId === id).map(([, wake]) => wake);
+  // One in an unknown state is handed on, so nothing is made over it. One that is no wake of the plan's (another id, or no
+  // plan) is not used, and its place is handed on as taken: a create the store must refuse would hold back all its plan's
+  // other writes, every night.
+  const TAKEN = ['unreadable', 'id_mismatch', 'plan_missing'];
+  const usable = [...wakes].map(([id, wake]) => (TAKEN.includes(wakeProblemOf(wake, id)) ? { wakeId: id, planId: 'unreadable', state: null } : wake));
 
   const decided = decideNight({ ...input, wakes: usable });
   if (!decided.ok) return { ok: false, night, code: decided.code };
@@ -154,8 +157,10 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   for (const w of decided.writes) (byPlan.get(w.planId) ?? byPlan.set(w.planId, []).get(w.planId)).push(w);
   const applied = [];
   const notApplied = {};
-  await eachAtOnce([...byPlan.values()], APPLY_AT_ONCE, async (writes) => {
-    if (now() - handlerStartMs >= APPLY_BUDGET_MS) { countUp(notApplied, 'not_reached'); return; }
+  let closed = false;
+  const waiting = new Set(byPlan.keys());
+  const applying = eachAtOnce([...byPlan.values()], APPLY_AT_ONCE, async (writes) => {
+    if (now() - handlerStartMs >= APPLY_BUDGET_MS) return;
     let outcome;
     try {
       outcome = await applyPlanWrites(db, writes);
@@ -163,9 +168,17 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
       outcome = 'write_failed';
       log.error('[planWake] one plan\'s writes failed', JSON.stringify({ night, name: String(err?.name ?? 'Error').slice(0, 40), code: err?.code ?? null }));
     }
+    if (closed || !waiting.delete(writes[0].planId)) return;
     if (outcome === 'applied') applied.push(...writes);
-    else countUp(notApplied, outcome);
+    else if (outcome !== 'already') countUp(notApplied, outcome);
   });
+  // The night's document is written in the time that is left, whatever a transaction still being retried does: a plan with
+  // no answer by then is `not_reached`, and what it writes later the next run finds.
+  let timer;
+  await Promise.race([applying, new Promise((done) => { timer = setTimeout(done, Math.max(0, APPLY_BUDGET_MS - (now() - handlerStartMs))); })]);
+  clearTimeout(timer);
+  closed = true;
+  if (waiting.size > 0) notApplied.not_reached = waiting.size;
 
   const partialWhy = [
     ...(earnings.state === 'complete' ? [] : ['earnings_not_read']),

@@ -130,7 +130,7 @@ describe('the server\'s modules here', () => {
     // (review C-3). What is not a write is a Map's or the hash's.
     const calls = SERVER.flatMap((f) => [...code(f).matchAll(/([\w$.)\]]+)\s*\.(create|set|update|delete|add|commit)\s*\(\s*([\w$]+|`)/g)].map((m) => `${f} ${m[1]}.${m[2]}(${m[3]}`));
     expect(calls).toEqual([
-      'reader.js byPlan.set(w', 'requestStore.js tx.set(recordRef', 'run.js ).update(`', 'run.js Object.create(null', 'run.js byPlan.set(w',
+      'reader.js byPlan.set(w', 'requestStore.js tx.set(recordRef', 'run.js ).update(`', 'run.js Object.create(null', 'run.js byPlan.set(w', 'run.js waiting.delete(writes',
       'store.js tx.create(wakeRefs', 'store.js tx.update(wakeRefs', 'store.js tx.set(requestRef', 'store.js tx.set(ref', 'store.js tx.create(ref', 'store.js tx.update(wakeRefOf',
     ]);
     expect(code('reader.js') + code('run.js') + code('gate.js')).not.toMatch(/runTransaction|\.(?:create|set|update|delete)\s*\(\s*(?:db|ref|tx)/);

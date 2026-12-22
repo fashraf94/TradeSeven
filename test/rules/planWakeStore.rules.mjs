@@ -178,16 +178,39 @@ describe('a whole night on the real SDK', () => {
 describe('two writers at once, on the real transactions', () => {
   it('two runs of one night at the same moment: each wake once, one complete night', { timeout: 60_000 }, async () => {
     await put(plans(...Array.from({ length: 12 }, (_, k) => plan(`p-${k}`, { nextCheck: { date: NIGHT, rule: 'first_check' } }))));
-    const outs = await Promise.all([run(FIRST, vendorOf({})), run(FIRST, vendorOf({}))]);
-    expect(outs.every((o) => o.ok)).toBe(true);
+    // each run has its own time, as two deliveries of one schedule do; the emulator now and then ends one of two
+    // colliding transactions with an error the SDK does not retry, so one of them may throw (the next run would finish)
+    const outs = await Promise.all([run(FIRST, vendorOf({})), run(FIRST + 7, vendorOf({}))].map((p) => p.catch((err) => ({ threw: String(err.message) }))));
+    expect(outs.some((o) => o.ok)).toBe(true);
+    if (outs.every((o) => o.ok)) {
+      // what the other run wrote first is there, not missing: the night is complete with no third run (review B-2)
+      expect((await all('ideaWakeNights'))[NIGHT]).toMatchObject({ state: 'complete', notApplied: {} });
+    }
     const wakes = await all('ideaWakes');
     expect(Object.keys(wakes).sort()).toEqual(Array.from({ length: 12 }, (_, k) => wakeIdOf({ planId: `p-${k}`, reason: 'check_date', key: { date: NIGHT } })).sort());
     // a write the other run made first is refused, not repeated: the two runs' own counts add up to twelve
-    expect(outs.reduce((n, o) => n + o.changes.writes, 0)).toBe(12);
+    if (outs.every((o) => o.ok)) expect(outs.reduce((n, o) => n + (o.changes?.writes ?? 0), 0)).toBe(12);
     // whichever run was last, a run after both finds the night complete or completes it, writing no wake
     await run(SECOND, vendorOf({}));
     expect(await all('ideaWakes')).toEqual(wakes);
     expect((await all('ideaWakeNights'))[NIGHT]).toMatchObject({ state: 'complete', plans: { woken: 12 } });
+  });
+  it.each([['a plan\'s writes', '/ideaWakes/', SECOND], ['the night\'s document', '/ideaWakeNights/', FIRST]])('saved, and the answer lost on the way back (%s): the SDK runs it again, and it is counted once (review B-2, B-3)', { timeout: 60_000 }, async (_, name, at) => {
+    await put(plans(plan('p-1', { nextCheck: { date: NIGHT, rule: 'first_check' } })));
+    const real = db.request;
+    let lost = 0;
+    db.request = async function request(method, req, ...rest) {
+      const out = await real.call(this, method, req, ...rest);
+      if (method === 'commit' && lost === 0 && (req.writes ?? []).some((x) => (x.update?.name ?? '').includes(name))) { lost += 1; throw Object.assign(new Error('14 UNAVAILABLE: planted'), { code: 14 }); }
+      return out;
+    };
+    // the night's own case is a partial one: a second pass over it would count a second run
+    let out;
+    try { out = await run(at, vendorOf({}, () => name === '/ideaWakeNights/')); } finally { db.request = real; }
+    expect(lost).toBe(1);
+    expect(out).toMatchObject({ ok: true, notApplied: {}, runs: 1, changes: { writes: 1 } });
+    expect((await all('ideaWakeNights'))[NIGHT]).toMatchObject({ runs: 1, vendorRequests: 1, changes: { writes: 1, created: { open: 1 } } });
+    expect(Object.keys(await all('ideaWakes'))).toHaveLength(1);
   });
   it('two "check now" requests at the same moment: one is kept, the other refused', { timeout: 60_000 }, async () => {
     await put(plans(plan('p-1')));

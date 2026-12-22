@@ -404,6 +404,24 @@ describe('the writes are applied only to the plan that was decided on', () => {
     expect(again.asked).toEqual([]); // every symbol was read by the first run
     expect(Object.values(db.all('ideaWakes')).map((w) => w.planId).sort()).toEqual(['plan-1', 'plan-2']);
   });
+  it('a transaction still being retried when the time is up: its plan is counted as not reached and the night is recorded without it (review B-3)', async () => {
+    const db = makeWakeDb(seedOf(plan(), plan({ planId: 'plan-2', userId: 'u-2' })));
+    const stuck = wakeIdOf({ planId: 'plan-2', reason: 'check_date', key: { date: NIGHT } });
+    let release;
+    const slow = { ...db, runTransaction: (fn) => db.runTransaction(async (tx) => {
+      const spied = { ...tx, create: (ref, data) => { if (ref.path === `ideaWakes/${stuck}`) spied.held = true; tx.create(ref, data); } };
+      const out = await fn(spied);
+      if (spied.held) await new Promise((done) => { release = done; });
+      return out;
+    }) };
+    const out = await runOn(slow, NIGHT, { deps: { handlerStartMs: FIRST(NIGHT) - APPLY_BUDGET_MS + 80 } });
+    expect(out).toMatchObject({ state: 'partial', notApplied: { not_reached: 1 }, changes: { writes: 1 } });
+    // it lands after the night's document: the counts stand, and the next run finds the wake there
+    release();
+    await vi.waitFor(() => expect(Object.keys(db.all('ideaWakes'))).toHaveLength(2));
+    expect(out.changes.writes).toBe(1);
+    expect(await runOn(db, NIGHT, { at: SECOND(NIGHT) })).toMatchObject({ state: 'complete', notApplied: {}, plans: { woken: 2 }, changes: { writes: 0 } });
+  });
   it('the run\'s time budget: a plan not reached is counted, and the night is still recorded', async () => {
     const db = makeWakeDb(seedOf(plan()));
     const out = await runOn(db, NIGHT, { deps: { handlerStartMs: FIRST(NIGHT) - APPLY_BUDGET_MS } });
@@ -548,6 +566,16 @@ describe('the right players only, and what is said rather than skipped', () => {
     const out = await runOn(db, NIGHT);
     expect(out.wakesUnreadable).toEqual({ id_mismatch: 1 });
     expect(db.all('ideaWakeNights')[NIGHT].openWakes).toBe(1);
+  });
+  it.each([['no wake id', { wakeId: undefined }], ['another wake\'s id', { wakeId: 'c'.repeat(64) }], ['no plan', { planId: undefined }]])('a damaged document in the place of the plan\'s check-date wake (%s): counted, and the plan\'s other wakes are still made (review B-5)', async (_, patch) => {
+    const id = wakeIdOf({ planId: 'plan-1', reason: 'check_date', key: { date: NIGHT } });
+    const damaged = JSON.parse(JSON.stringify({ wakeId: id, planId: 'plan-1', userId: 'u-1', reason: 'check_date', key: { date: NIGHT }, state: 'open', opened: { night: NIGHT, late: false }, ...patch }));
+    const db = makeWakeDb({ ...seedOf(plan()), [`ideaWakes/${id}`]: damaged });
+    const out = await runOn(db, NIGHT, { vendor: vendorOf({ AAA: [{ date: NIGHT, timing: 'AfterMarket', period: '2026-10-31' }] }) });
+    expect(out).toMatchObject({ state: 'complete', notApplied: {}, wokenBy: { earnings_own: 1 } });
+    expect(Object.values(out.wakesUnreadable)).toEqual([1]);
+    expect(db.all('ideaWakes')[id]).toEqual(damaged);
+    expect((await readWokenPlans(db, { night: NIGHT })).plans.map((p) => p.reasons)).toEqual([['earnings_own']]);
   });
   it('a plan kept under another plan\'s id is counted as unreadable and never woken', async () => {
     const db = makeWakeDb({ 'ideaPlans/plan-x': plan(), 'ideaPlans/plan-1': plan() });

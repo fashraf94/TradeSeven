@@ -101,6 +101,43 @@ describe('applyPlanWrites: one plan\'s writes, all of them or none, only over wh
     expect(db.everything()).toEqual(before);
     expect(db.log.commits).toEqual([]);
   });
+  // the writes as the rules really make them carry the night, the rev and the run's time (review B-2)
+  const at = (iso) => [
+    { ...create, doc: { ...create.doc, planRev: w.planRev, createdNight: NIGHT, createdAt: iso } },
+    update,
+    { ...close, record: { ...close.record, recent: [{ requestId: 'r-1', outcome: 'woken', night: NIGHT }] } },
+  ];
+  it('saved, and the answer lost: run again, it finds its own writes and says applied, writing nothing more', async () => {
+    const db = makeWakeDb(seed());
+    expect(await applyPlanWrites(db, at(NOW))).toBe('applied');
+    const before = db.everything();
+    expect(await applyPlanWrites(db, at(NOW))).toBe('applied');
+    expect(db.everything()).toEqual(before);
+    expect(db.log.commits).toHaveLength(1);
+  });
+  it('the same run delivered twice: the second finds all of it there and says so; nothing is missing, so it is no failure', async () => {
+    const db = makeWakeDb(seed());
+    await applyPlanWrites(db, at(NOW));
+    const before = db.everything();
+    expect(await applyPlanWrites(db, at('2026-12-16T11:45:00.777Z'))).toBe('already');
+    expect(db.everything()).toEqual(before);
+  });
+  it.each([
+    ['one wake of the list is not there', (d) => { delete d[`ideaWakes/${id('b')}`]; }, 'wake_moved'],
+    ['the wake there was made on another night', (d) => { d[`ideaWakes/${id('b')}`].createdNight = '2026-12-14'; }, 'wake_exists'],
+    ['the wake there was made on another rev', (d) => { d[`ideaWakes/${id('b')}`].planRev = 99; }, 'wake_exists'],
+    ['the wake there has been closed since', (d) => { d[`ideaWakes/${id('b')}`].state = 'closed'; }, 'wake_exists'],
+    ['the other wake was withdrawn on another night', (d) => { d[`ideaWakes/${id('a')}`].withdrawn.night = '2026-12-14'; }, 'wake_exists'],
+    ['the request was not closed', (d) => { d['ideaCheckRequests/plan-1'] = record; }, 'wake_exists'],
+  ])('%s: not "already", and refused as before', async (_, spoil, code) => {
+    const db = makeWakeDb(seed());
+    await applyPlanWrites(db, at(NOW));
+    const docs = db.everything();
+    spoil(docs);
+    const other = makeWakeDb(docs);
+    expect(await applyPlanWrites(other, at('2026-12-16T11:45:00.777Z'))).toBe(code);
+    expect(other.everything()).toEqual(docs);
+  });
   it('a plan that changes while the transaction runs: it starts over, sees the new rev and writes nothing', async () => {
     const db = makeWakeDb(seed());
     db.beforeNextCommit(() => db.put('ideaPlans/plan-1', { ...plan, rev: 4 }));
@@ -144,6 +181,16 @@ describe('recordNight: a past night is never rewritten (R-5)', () => {
     });
     expect(db.log.commits[0][0].op).toBe('create');
   });
+  it('the night saved, and the answer lost: run again, it is the same record, not a second run (review B-3)', async () => {
+    const db = makeWakeDb();
+    const args = run({ partialWhy: ['earnings_not_read'], pending });
+    const first = await recordNight(db, args);
+    expect(await recordNight(db, args)).toEqual(first);
+    expect(db.peek(`ideaWakeNights/${NIGHT}`)).toMatchObject({ runs: 1, vendorRequests: 2, changes: { writes: 1 } });
+    // another run of the night has its own time, and is counted
+    await recordNight(db, { ...args, nowIso: '2026-12-16T11:45:00.777Z' });
+    expect(db.peek(`ideaWakeNights/${NIGHT}`)).toMatchObject({ runs: 2, vendorRequests: 4, changes: { writes: 2 } });
+  });
   it('a partial night is finished by a later run: what it decided is replaced, what it changed is added', async () => {
     const db = makeWakeDb();
     await recordNight(db, run({ partialWhy: ['earnings_not_read'], pending, changes: { created: { open: 1 }, withdrawn: { date_gone: 1 }, writes: 2 } }));
@@ -159,14 +206,15 @@ describe('recordNight: a past night is never rewritten (R-5)', () => {
     const db = makeWakeDb();
     await recordNight(db, run());
     const done = db.everything();
-    expect(await recordNight(db, run({ summary: { ...summary, ruleVersion: 'plan-wake/2' } }))).toEqual({ written: false, why: 'already_complete' });
+    const next = '2026-12-16T12:45:00.000Z'; // another run, at its own time
+    expect(await recordNight(db, run({ nowIso: next, summary: { ...summary, ruleVersion: 'plan-wake/2' } }))).toEqual({ written: false, why: 'already_complete' });
     expect(await recordNight(db, run({ night: '2026-12-14' }))).toEqual({ written: false, why: 'past_night' });
     expect(db.everything()).toEqual(done);
     const part = makeWakeDb();
     await recordNight(part, run({ partialWhy: ['earnings_not_read'], pending }));
     await recordNight(part, run({ night: '2026-12-16' }));
     const before = part.everything();
-    expect(await recordNight(part, run())).toEqual({ written: false, why: 'past_night' });
+    expect(await recordNight(part, run({ nowIso: next }))).toEqual({ written: false, why: 'past_night' });
     expect(part.everything()).toEqual(before);
   });
   it('two runs at once: the second starts over, finds the night complete and writes nothing', async () => {

@@ -134,11 +134,18 @@ const newestNightQuery = (db) => db.collection(IDEA_WAKE_NIGHTS_COLLECTION).orde
 // ── the job's writes ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Everything the transaction checks before it writes, of a plan, a wake and a request record alike. */
-const CHECKED_FIELDS = ['rev', 'state', 'open.requestId'];
+const CHECKED_FIELDS = ['rev', 'state', 'open.requestId', 'planRev', 'createdNight', 'createdAt', 'opened.night', 'withdrawn.night', 'reinstated.night', 'recent'];
+
+/** Is what this write would leave there already: the same wake, made or changed on the same night of the same `rev`? */
+const isThere = (w, held) => (w.op === 'create'
+  ? held !== null && (held.planRev ?? null) === w.planRev && held.createdNight === w.doc.createdNight && held.state === w.doc.state
+  : held?.state === w.patch.state && ['opened', 'withdrawn', 'reinstated'].every((k) => !w.patch[k] || held[k]?.night === w.patch[k].night));
 
 /**
- * One plan's writes, as decideNight listed them, in one transaction: all of them or none. Resolves 'applied', or the
- * NOT_APPLIED_CODES code that stopped them. It throws for a list that is not one plan's, decided on one `rev`, each wake
+ * One plan's writes, as decideNight listed them, in one transaction: all of them or none. Resolves 'applied'; 'already'
+ * when another run of the night left exactly these there (the schedule can deliver a run twice), so nothing is missing;
+ * or the NOT_APPLIED_CODES code that stopped them. The database can save a commit and lose its answer, and then runs this
+ * again: a wake made at this run's own time is its own, and the answer is 'applied'. It throws for a list that is not one plan's, decided on one `rev`, each wake
  * written once: that is a bug in the caller, and nothing is written.
  */
 export async function applyPlanWrites(db, writes) {
@@ -153,9 +160,13 @@ export async function applyPlanWrites(db, writes) {
     const [plan, request, ...stored] = await tx.getAll(planRefOf(db, planId), requestRef, ...wakeRefs, { fieldMask: CHECKED_FIELDS });
     if (!plan.exists) return 'plan_gone';
     if ((plan.data().rev ?? null) !== planRev) return 'rev_moved';
+    const held = stored.map((s) => (s.exists ? s.data() : null));
+    if (wakes.every((w, i) => isThere(w, held[i])) && requests.every((r) => (request.data()?.recent ?? []).some((x) => x.requestId === r.from && x.night === r.record.recent[0].night))) {
+      return wakes.some((w, i) => w.op === 'create' && w.doc.createdAt && held[i].createdAt === w.doc.createdAt) ? 'applied' : 'already';
+    }
     for (const [i, w] of wakes.entries()) {
-      if (w.op === 'create' && stored[i].exists) return 'wake_exists';
-      if (w.op === 'update' && stored[i].data()?.state !== w.from) return 'wake_moved';
+      if (w.op === 'create' && held[i] !== null) return 'wake_exists';
+      if (w.op === 'update' && held[i]?.state !== w.from) return 'wake_moved';
     }
     if (requests.length > 0 && request.data()?.open?.requestId !== requests[0].from) return 'request_moved';
     for (const [i, w] of wakes.entries()) {
@@ -198,6 +209,8 @@ export async function recordNight(db, { night, nowIso, summary, changes, vendorR
     const own = await tx.get(ref);
     const newest = (await tx.get(newestNightQuery(db))).docs[0]?.data().night ?? null;
     const before = own.exists ? own.data() : null;
+    // this run's own record, saved by an attempt whose answer was lost: never counted twice
+    if (before?.updatedAt === nowIso) return { written: true, record: before };
     if (before?.state === 'complete') return { written: false, why: 'already_complete' };
     if (newest !== null && newest > night) return { written: false, why: 'past_night' };
     const record = {
