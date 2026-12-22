@@ -24,7 +24,7 @@
 // between 13:30 and 14:55 UTC are kept: the opening hour, which holds the first window in summer and in winter time.
 //
 // WHAT IT WRITES, under scripts/output/stop-room/ (ignored by git): summary.json (no stock is named; the committed copy is
-// docs/audits/20261221_STOP_ROOM_SUMMARY.json), tables.md (the report's tables), and one file of stop paths per run, which
+// docs/audits/20261222_STOP_ROOM_SUMMARY.json), tables.md (the report's tables), and one file of stop paths per run, which
 // name stocks and carry vendor prices and so stay outside git.
 
 import { createHash } from 'node:crypto';
