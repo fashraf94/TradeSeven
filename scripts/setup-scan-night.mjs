@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+// scripts/setup-scan-night.mjs
+//
+// Beta task 5.2, session 3 — THE COUNT LINE OF THE SETUP SCAN. READ-ONLY, run by the founder by hand the morning after the
+// job is switched on, and whenever a night looks late: it reads each family's series (setupScanState) and one night's
+// summary (setupScanNights), writes nothing and makes no request but those reads. It names no stock. It prints the database
+// project's id first; then a stuck night before anything else; then the night's counts and what to look at.
+//
+// Usage:
+//   node scripts/setup-scan-night.mjs                  each family's latest finished night
+//   node scripts/setup-scan-night.mjs YYYY-MM-DD       that night
+// Exit codes: 0 done; 1 a failure it could not report; 2 bad arguments; 3 no run has begun the series, or no summary for
+// the night; 4 no database.
+
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { FAMILIES } from '../api/_utils/setupScan/families.js';
+import { readNight, readSeries } from '../api/_utils/setupScan/reader.js';
+import { STUCK_MORNINGS } from '../api/_utils/setupScan/series.js';
+import { storeOf } from '../api/_utils/setupScan/store.js';
+
+export const EXIT = Object.freeze({ OK: 0, FAILED: 1, BAD_ARGS: 2, NO_NIGHT: 3, NO_DB: 4 });
+
+const n = (x) => (typeof x === 'number' ? x.toLocaleString('en-US') : '?');
+/** Counts by name, but for the total; "none" when all are zero. */
+const parts = (obj) => {
+  const list = Object.entries(obj ?? {}).filter(([k, v]) => k !== 'total' && v > 0).map(([k, v]) => `${k} ${n(v)}`);
+  return list.length > 0 ? list.join(', ') : 'none';
+};
+const seconds = (ms) => (typeof ms === 'number' ? `${n(Math.round(ms / 1000))} s` : '?');
+/** A stored time in US Central, as "Dec 22, 5:36 AM Central". */
+export function centralOf(iso) {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return '?';
+  return `${new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at)} Central`;
+}
+
+/** What a waiting night waits for, in words. */
+function waitsInWords(w) {
+  const named = (list, what) => (list?.length > 0 ? [`${what} of ${n(list.length)} night${list.length === 1 ? '' : 's'} (${list.slice(0, 3).join(', ')}${list.length > 3 ? ', …' : ''})`] : []);
+  return [...named(w?.nightsNotComplete, 'the prices'), ...named(w?.splitAnswersMissing, 'the split answers'), ...(w?.facts ? ['its own risk facts'] : [])].join('; ') || '?';
+}
+const waited = (series, summary) => `the night of ${series.waiting.night} has waited since ${centralOf(series.waiting.since)}, on ${n(series.waiting.mornings)} morning${series.waiting.mornings === 1 ? '' : 's'}, for ${waitsInWords(summary?.waitingFor)}`;
+const isStuck = (series) => series?.waiting?.mornings >= STUCK_MORNINGS;
+
+/** The line of a stuck series, or none (pure). `waiting`: the waiting night's summary. */
+export function stuckLinesOf(family, series, waiting) {
+  return isStuck(series) ? [`STUCK       ${family}: ${waited(series, waiting)}. The repair is the nightly prices' own backfill; the job never skips a night`] : [];
+}
+
+/** One family's lines (pure). `night`: the summary asked for; `latest`: the latest session whose prices are due, or null. */
+export function linesOf({ family, series, waiting, night, latest }) {
+  const head = [
+    `series      ${family}: from ${series.floor}; last finished night ${series.lastFinished ?? 'none'}${series.lastFinished ? ` (${centralOf(series.lastFinishedAt)})` : ''}; last changed ${centralOf(series.updatedAt)}`,
+    ...(series.waiting && !isStuck(series) ? [`waiting     ${waited(series, waiting)}`] : []),
+  ];
+  const behind = latest !== null && (series.lastFinished === null || series.lastFinished < latest) && !series.waiting ? [`the night of ${latest} is due and not finished: the next scheduled run goes on from ${series.lastFinished ?? series.floor}`] : [];
+  if (!night || night.status !== 'finished') {
+    const why = night ? [`night       ${night.night}: waiting, nothing is written for it`] : [];
+    return [...head, ...why, ...(behind.length > 0 ? behind : ['no finished night to count']).map((l) => `LOOK AT     ${l}`)];
+  }
+  const already = Object.values(night.alreadyHeld ?? {}).reduce((a, b) => a + b, 0);
+  const look = [
+    ...behind,
+    ...(Object.keys(night.refusedByReason ?? {}).length > 0 ? [`cases the plan refused: ${parts(night.refusedByReason)}`] : []),
+    ...(night.notHanded > 0 ? [`stocks with something unfinished that were not handed in: ${n(night.notHanded)}`] : []),
+    ...(already > 0 ? [`second writes that were refused (another run was writing): ${parts(night.alreadyHeld)}`] : []),
+    ...(night.entriesNearStop > 0 ? [`entries within half a percent of their stop: ${n(night.entriesNearStop)}`] : []),
+  ];
+  return [
+    ...head,
+    `night       ${night.night}: finished ${centralOf(night.at)}; computed ${night.reconstruction ? 'later than its first morning' : 'on its first morning'}; plan ${seconds(night.took?.planMs)}, writes ${seconds(night.took?.writeMs)}`,
+    `rows        ${n(night.rows.total)} of ${n(night.stocks.handed)} stocks handed in (${n(night.stocks.leftTheList)} left the list): setup ${n(night.rows.setup)}, nothing yet ${n(night.rows.nothing_yet)}, could not be judged ${n(night.rows.not_judged)}`,
+    `setups      ${parts(night.setupsByPattern)}`,
+    `not judged  ${parts(night.notJudgedByReason)}`,
+    `cases       made ${n(night.casesMade)}; fill checks ${n(night.fillChecks.total)} (${parts(night.fillChecks)}); endings ${n(night.endings.total)} (${parts(night.endings)})`,
+    `rules       ${night.versions?.version}, ${night.versions?.ruleSet?.setupVersion}, ${night.versions?.levelsRule}, list ${night.versions?.listVersion}`,
+    ...(look.length > 0 ? look.map((l) => `LOOK AT     ${l}`) : ['LOOK AT     nothing']),
+  ];
+}
+
+/** The count line. Every dependency is injected, so the vitest rows run it with doubles; nothing here runs on import. */
+export async function runCount({ argv, loadEnv, env, getDb, print, now, families = FAMILIES }) {
+  const asked = argv[0];
+  if (argv.length > 1 || (asked !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(asked))) {
+    print('setup-scan-night: give one market session as YYYY-MM-DD, or nothing for the latest finished night');
+    return EXIT.BAD_ARGS;
+  }
+  await loadEnv();
+  const projectId = env().FIREBASE_PROJECT_ID;
+  print(`project     ${typeof projectId === 'string' && projectId ? projectId : '(not set)'}`);
+  let db;
+  try {
+    db = await getDb();
+  } catch {
+    print('setup-scan-night: no database (the Firebase settings are not set)');
+    return EXIT.NO_DB;
+  }
+  const latest = storeOf(db).latestNight(now());
+  const found = [];
+  for (const { family } of families) {
+    const series = await readSeries(db, family);
+    const waiting = series?.waiting ? await readNight(db, family, series.waiting.night) : null;
+    const wanted = asked ?? series?.lastFinished ?? null;
+    const night = series && wanted ? await readNight(db, family, wanted) : null;
+    found.push({ family, series, waiting, night, wanted });
+  }
+  for (const f of found) for (const line of stuckLinesOf(f.family, f.series, f.waiting)) print(line);
+  let code = EXIT.OK;
+  for (const f of found) {
+    if (!f.series) { print(`series      ${f.family}: no run has begun it`); code = EXIT.NO_NIGHT; continue; }
+    if (asked !== undefined && !f.night) { print(`series      ${f.family}: no summary for the night of ${asked}`); code = EXIT.NO_NIGHT; continue; }
+    for (const line of linesOf({ ...f, latest: latest.ok ? latest.session : null })) print(line);
+  }
+  return code;
+}
+
+/** Is this module the entry point? The full resolved paths, compared (Windows writes a drive letter either way). */
+function isDirectRun(moduleUrl, argv1) {
+  const norm = (q) => path.resolve(q).replace(/\\/g, '/').replace(/^[a-z]:/, (d) => d.toUpperCase());
+  return typeof argv1 === 'string' && argv1.length > 0 && norm(fileURLToPath(moduleUrl)) === norm(argv1);
+}
+
+if (isDirectRun(import.meta.url, process.argv[1])) {
+  runCount({
+    argv: process.argv.slice(2),
+    loadEnv: async () => { await import('./loadLocalEnv.js'); },
+    env: () => process.env,
+    getDb: async () => {
+      const { requireFirebaseCreds } = await import('./loadLocalEnv.js');
+      requireFirebaseCreds();
+      const { getFirebaseAdmin } = await import('../api/_utils/firebaseAdmin.js');
+      return getFirebaseAdmin();
+    },
+    print: (line) => process.stdout.write(`${line}\n`),
+    now: () => new Date(),
+  }).then((code) => { process.exitCode = code; }, () => { process.stdout.write('setup-scan-night: failed\n'); process.exitCode = EXIT.FAILED; });
+}

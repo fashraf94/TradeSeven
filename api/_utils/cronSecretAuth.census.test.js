@@ -338,7 +338,7 @@ describe('the scheduler guard census', { timeout: 60_000 }, () => {
       expect(FILES, f).toContain(f);
     }
     expect(new Set(LISTED).size).toBe(LISTED.length);
-    expect(LISTED.length).toBe(55);
+    expect(LISTED.length).toBe(56);
   });
 
   it('1. no code under api/ reads the x-vercel-cron header', () => {
