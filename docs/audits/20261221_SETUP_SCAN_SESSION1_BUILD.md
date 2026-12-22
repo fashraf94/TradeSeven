@@ -1,7 +1,8 @@
 # Beta task 5.2, setups across the whole list: session 1, the pure scan (build record)
 
 Date: Monday 21 Dec 2026, US Central. Branch `claude/setup-scan`, cut from `main` at `6faf7c339`, with `main` at
-`ffc4415c4` (PR 1200) merged in. Brought up to date on Tuesday 22 Dec with the founder's two rulings (§4). The review record is `docs/audits/20261221_SETUP_SCAN_SESSION1_REVIEW.md`.
+`ffc4415c4` (PR 1200) and then `34d73dfed` (PR 1207, task 5.4) merged in. Brought up to date on Tuesday 22 Dec with the
+founder's two rulings (§4). The review record is `docs/audits/20261221_SETUP_SCAN_SESSION1_REVIEW.md`.
 
 Session 1 is the library only: given a stock's kept prices, it says whether a chart setup is there tonight, fixes the
 setup's levels, and can follow it to its ending. Nothing calls it yet. It reads no database and no clock, and it has no
@@ -10,8 +11,8 @@ job, flag, store or rule.
 | Check | Result |
 |---|---|
 | Built as the go lists it | Yes. What differs from Phase 0 or the go is in §5, all of it small. The two points that needed a ruling have one |
-| Full suite, Linux, 8 workers | On `431674bc0`, the last commit with code: Test Files 1898 passed, 16 skipped (1914); Tests 48451 passed, 231 skipped (48682); exit 0 |
-| Lint gate, production build | Both pass. Built from clean copies of `main` and of this branch, the app's 66 output files are byte for byte the same (source maps left out) |
+| Full suite, Linux, 8 workers | On `3ef60373b`, this branch with `main` at `34d73dfed` merged in: Test Files 1900 passed, 16 skipped (1916); Tests 48582 passed, 231 skipped (48813); exit 0 |
+| Lint gate, production build | Both pass. Built from clean copies of `main` and of this branch, the app's 66 output files are byte for byte the same (source maps left out). Compared on `eeab00dbc`, before PR 1207 was merged in |
 | Planted bugs | 241 planted, 241 caught, none crashed or timed out. The 34 in `levels.js` ran on `eeab00dbc`, the commit of the ties ruling. The other 207 ran before it: the files they are planted in have not changed since, but some of those files call `levels.js`, which has |
 | Review | Eight passes in fresh sessions on another model, two of them refuters, then a last look: 36 separate findings, 4 serious, all fixed or kept with a reason. One pass planted 170 bugs of its own and found no defect |
 | The game untouched | No file of the game, `setupEvaluator/`, `setupEvidence/`, `setupEvidenceSweep/`, `compute-rankings*` or `dailyBars/`'s product code is changed. Two existing files change, both guard tests, in three places, by additions only (§6) |
