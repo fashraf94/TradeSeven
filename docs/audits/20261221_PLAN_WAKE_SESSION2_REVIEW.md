@@ -1,0 +1,95 @@
+# Beta task 3.1, what wakes research: the review of session 2's build
+
+Dates: 21 and 22 Dec 2026, US Central. The build record is `20261221_PLAN_WAKE_SESSION2_BUILD.md`. Reviewed at `20c359f3a` (47 files, about
+3,000 lines added: over the threshold of `BUILD_RULES` section 2).
+
+**The verdict: no blocker.** The review's worthwhile findings are fixed, each with a row that fails without the fix; the rest are listed
+below with why they were left.
+
+**By the founder's go, a fresh session on a different model than the builder reviews this build as well. That has not happened here.** The
+reviewers below were subagents of the building session, on its own model.
+
+## How the review ran
+
+- Three independent lenses, each on its own full `git archive` snapshot, read-only on git and the shared tree, each given the founder's three
+  pages word for word: A, the rulings and the domain; B, the store, races and failures (with the database emulator); C, the fences, privacy
+  and darkness.
+- Two refuters, each on fresh snapshots of the reviewed commit and of the fixes. Each tried to disprove every finding, then to break every fix.
+- Planted bugs last, on the final code (the build record, section 1, and below).
+- An explicit `vite build`, lint, the emulator suite and the full suite on the final code.
+
+## The findings, and what was done
+
+| Id | Severity | Finding | Verdict | What was done |
+|---|---|---|---|---|
+| A-1, C-4 | Should fix | The night's record was not counts only: a partial night kept the first run's answers, and kept them for good when both runs ended partial | Confirmed | Fixed: the last run scheduled for the night keeps none, and the texts say what is held until then. A question for the founder (build record, section 4, item 1) |
+| A-2, B-4 | Should fix | A plan followed or stopped between the two runs made the second run ask for every symbol again; a symbol already read could end the night as failed | Confirmed | Fixed: answers are held by symbol |
+| A-3 | Should fix | The second run of a partial night forgot an ended plan, so the finished record contradicted itself | Confirmed | Fixed for a plan with wakes |
+| A-4 | Should fix | A reinstated heads-up loses the other date it had read | Confirmed | Reported, not changed: session 1's accepted rule (section 4, item 3) |
+| A-5 | Should fix | A wake keeps the failed read of the run that made it, though the second run read the symbol | The behaviour confirmed; arguably no defect | The texts corrected; task 3.2 is told to make its own read |
+| A-6 | Minor | A stored wake with no state is never found | Partly: it is seen when the history or its id leads to it | Said in the code and the build record: the database cannot answer for a missing field |
+| A-7, B-1 | Should fix before the switch | A check that runs between the two runs can be paid for twice | Confirmed | The reader's text tells task 3.2 never to pay twice for one plan and night, and how. The rule itself is session 1's |
+| A-8, B-6 | Minor | An open request with no plan of that player's was counted nowhere; wakes of missing plans were not printed | Confirmed (the wakes were counted, not printed) | Fixed: both counted, stored and printed |
+| A-9 | Minor | The summary promised a later run when none was left | Confirmed | Fixed. One damaged plan with an open wake is still counted unreadable twice |
+| A-10 | Minor | A re-check's document names the first wake but not its night | Confirmed | Reported, not changed (section 4, item 4) |
+| A-11, C-7 | Minor | Two stale comments, one untrue sentence in the allowlist | Confirmed, by reading | Fixed |
+| B-2 | Should fix | Two overlapping runs, or a saved commit whose answer was lost, left a finished night `partial` | Confirmed, on the emulator | Fixed: what is there already, from the same night and `rev`, is no failure |
+| B-3 | Should fix | The night's record counted one run twice after a lost answer; one plan retried for minutes could cost the whole record | Confirmed | Fixed. After a run cut off before its record, "wakes made" counts only the finished runs: said, not fixed |
+| B-5 | Minor | A damaged document in a wake's place held back all of its plan's writes, every night | Confirmed | Fixed: its place is taken, the rest is written, and it is counted and logged |
+| B-7 | Minor | The decision takes about 35 seconds of computing at 5,000 plans | Confirmed (37 seconds on this machine) | Left: the pilot has a handful. To be looked at before thousands of plans |
+| C-1 | Should fix | The census row "no model call is reachable" could not see one of the repo's paid search clients | Confirmed | Fixed: the row now lists the hosts and the files that may make a request |
+| C-2 | Should fix | A route naming the collections itself was seen by no guard | Confirmed | Fixed: a row names every shipped file that names them |
+| C-3 | Minor | A write by a plan document's own method was not seen | Confirmed | Fixed: every write call is listed |
+| C-5 | Minor | A database failure logged only "Error" | Confirmed | Fixed: its number as well, never its message |
+| C-6 | Minor | The build record was cited before it existed | True | This pull request adds it |
+
+## What the refuters found in the fixes, and what was done
+
+| Id | Severity | Finding | What was done |
+|---|---|---|---|
+| V-1 | Should fix | The new census row for C-3 still passed with the reviewer's own bug planted | Fixed: any argument is seen, and five planted lines hold it |
+| V-2, W-1 | Should fix | "The morning's last run" was a time of day. A night before a holiday has two mornings (11 nights to the end of 2027, the first 24 Dec 2026), so its answers were dropped a day early | Fixed: worked out from the calendar (`model.js`, `runLeftFor`), checked against a list of every run for a year |
+| V-3, W-2 | Should fix, text | "Start after the second run" is wrong on those nights, and a wake that is only refused comes back the next night | Fixed: close the later wakes under the first check's id |
+| V-4 | Minor | Two gaps in the job's lists of hosts and requests | Fixed: one file is left out of the host list only, and each request call is listed |
+| V-5 | Minor | Two wrong labels in the night's summary; a request with no id counted twice | Fixed |
+| V-6, W-7 | Minor | Six planted bugs in the fixes that no row caught | Rows added for five; the sixth (a timer left running) harms nothing |
+| W-3 | Minor | A damaged document in the place of a request's own wake used the request up with no check | Fixed: the request stays open and is counted |
+| W-4 | Minor | "Wakes made" can read too low after an overlap or a lost answer | Said, not fixed (build record, section 9) |
+| W-5 | Minor | One wake with an impossible plan id stopped the whole night | Fixed |
+| W-6 | Minor | Two runs in the same millisecond could drop the second's record | Fixed |
+
+A last short pass by the second refuter over those fixes found two more, both fixed:
+
+| Id | Severity | Finding | What was done |
+|---|---|---|---|
+| X-1 | Should fix | The fix for W-3 stopped the whole night when a plan and a request were both stored under another's id | Fixed, with a row that holds both |
+| X-2 | Should fix, text | Task 3.2 must close such a wake under the first check's night too, or a report that moves is never checked | Fixed in `reader.js` and the build record, section 5 |
+
+The same pass compared `runLeftFor` with a list of every scheduled run at 72,424 moments to the end of 2027: none wrong. X-1 and X-2's
+fixes were not sent back to a refuter; their row, the planted bug for X-1 and the full suite cover them.
+
+## What the lenses found right
+
+- **A**: every scheduled run of 2026 and 2027 decides the session before its day, in both seasons, holidays and half days included; D-10's
+  edges; 51 made-up partial nights end with the same wakes and requests as one full run; what the job hands the rules matches the read contract.
+- **B**: 110 made-up worlds of 14 nights, with first runs killed, failed or doubled, end with the same wakes as one good run; no query needs a
+  composite index; a plan, wake or request that moved after the read is refused inside the transaction.
+- **C**: the switch comes before the database handle; no key, player, plan or symbol in an answer or a log line; no rule above or below opens
+  the three collections; the removal finds a wake whose plan is gone; nothing of the nightly prices, the event record or the plan store is
+  reachable from the job.
+
+## The planted bugs
+
+Run last, on the final code. Each plant changes one thing, runs the rows that should notice, and is put back.
+
+| Set | Planted | Caught |
+|---|---|---|
+| The store, the run, the reader, the request, the job file, the calendar, the script | 96 | 96 |
+| The fences: real files edited in a snapshot tree (the schedule, the guard's list, the switch, the peer map's terms, the nightly prices, the event record, the routes, the removal, the write allowlist) | 26 | 26 |
+| `firestore.rules`: each of the three blocks opened to signed-in players, on the emulator | 3 | 3 |
+
+The first run of the 96 let 2 through (a late failure changing the night's counts; a request with no id counted twice). Both got a row, and
+both were then caught. One of the 26 was at first a bad plant: it removed a comment, not the job's line on the guard's list. Re-cut, it was
+caught. The go's own list is covered: the switch off takes no database handle; no secret, nothing done; a write after the plan's `rev`
+moved; a past night rewritten; a failed earnings batch read as "nobody reports"; the map read from elsewhere; a late wake paid for a report
+from before the plan existed.
