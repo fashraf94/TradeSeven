@@ -1,7 +1,7 @@
 # Beta task 5.2, setups across the whole list: session 1's review record (BUILD_RULES §2)
 
-Date: Monday 21 Dec 2026, US Central. Branch `claude/setup-scan`. The build record is
-`docs/audits/20261221_SETUP_SCAN_SESSION1_BUILD.md`.
+Date: Monday 21 Dec 2026, US Central, brought up to date on Tuesday 22 Dec with the founder's two rulings. Branch
+`claude/setup-scan`. The build record is `docs/audits/20261221_SETUP_SCAN_SESSION1_BUILD.md`.
 
 ## How the review ran
 
@@ -22,9 +22,10 @@ whole history.
 | Second refuter | `dcf1efe9f` | Each finding of D, E, F and the first refuter, and each fix; a made-up series of nights | 3 new |
 | A last look at the whole session | `1e7bd7512` | The commit made after the second refuter, which no reviewer had read; the records' claims | 1 new, 2 corrections to these records |
 
-**In all: 36 separate findings, 4 serious, 8 moderate, 22 minor and 2 notes** (42 as reported; six were found twice). 30 are
-fixed, one of them in part (D-3). Pass F's test gaps and its one note, all closed, are counted apart. Six are kept as they are, in whole or in part, and each says why: A-1, A-3, C-4 (the 1-to-1 half), D-4, D-9 and D-10.
-D-4 needs a ruling from the founder. The last fix (Z-1) is held by a test row and planted bugs, not by a further reader.
+**In all: 36 separate findings, 4 serious, 8 moderate, 22 minor and 2 notes** (42 as reported; six were found twice). 31 are
+fixed, one of them in part (D-3). Pass F's test gaps and its one note, all closed, are counted apart. Five are kept as they are,
+and each says why: A-1, A-3, D-4, D-9 and D-10. The founder ruled on D-4 and on the second half of C-4 on 22 Dec. The fix for
+Z-1 is held by a test row and planted bugs, not by a further reader.
 
 **The four serious ones were in the nightly plan, not in the levels or the endings.** Nothing is ever rewritten, so a price
 that is only late would have been frozen as "broken"; a skipped night would have given a later setup a wrong independence
@@ -68,7 +69,7 @@ went red each time.
 | C-1 | SERIOUS | The same as B-1, shown on three inputs | Fixed with B-1 |
 | C-2 | SERIOUS | The same as B-2 | Fixed with B-2 |
 | C-3 | MODERATE | One stock's refusal threw away the whole night's plan | Fixed: that case is refused and named, the rest go on |
-| C-4 | MODERATE | At an exact tie floating point can go against the card: a close exactly at the stop stopped the case; a plan exactly at 1 to 1 is turned away | The stop: fixed, exact as December's. The 1-to-1 check: kept, as Phase 0 says it is made on the levels' own numbers; a question for the founder (build record §8, §14) |
+| C-4 | MODERATE | At an exact tie floating point can go against the card: a close exactly at the stop stopped the case; a plan exactly at 1 to 1 is turned away | The stop: fixed, exact as December's. The 1-to-1 check: put to the founder, and fixed on 22 Dec by the ruling (build record §4, §8) |
 | C-5 | MINOR | The fund's entry price was read again at the ending | Fixed: kept with the fill check |
 | C-6 | MINOR | A stock handed in twice gave two rows with one id | Fixed: refused |
 | C-7 | MINOR | An open case whose stock was not handed in stayed open in silence | Fixed: named in `notHanded` |
@@ -80,7 +81,7 @@ went red each time.
 | D-1 | MODERATE | A stop worked out in the scan as `low - atr / 4` passed every test, though the prompt names "the levels restated instead of imported" as a planted bug | Fixed: `levelsImported.test.js` replaces the rule with numbers no rule gives and requires exactly those |
 | D-2 | MODERATE | The stop half of C-4 | Fixed with C-4 |
 | D-3 | MINOR | The folder's import guard let some store, network and clock forms through | Fixed in part. `ref.set(row)` still passes, because a `Map` is written the same way; the exact list of imports is what keeps a store out of the folder |
-| D-4 | MINOR | A break on the settlement-sale session leaves a time limit, not `broken` | Kept: December's result is the due close. It departs from Phase 0's letter, so it is put to the founder (build record §5 point 10, §14) |
+| D-4 | MINOR | A break on the settlement-sale session leaves a time limit, not `broken` | Kept: December's result is the due close. It departs from Phase 0's letter, so it was put to the founder, who accepted it on 22 Dec (build record §4, §5 point 10) |
 | D-5 | MINOR | The same as B-4 | Fixed with B-4 |
 | D-6 | MINOR | Three comments were wrong or incomplete, one calling the spin-off ratios certain | Fixed |
 | D-7 | MINOR | A missing dependency-guard comment (BUILD_RULES §4) | Fixed |
@@ -140,7 +141,7 @@ from a clean run, the repeats added nothing, and no night failed.** It found thr
 | S-2 | MINOR | The exact stop is worked out by today's rule, so a later rule would move the stop of a case already held | Fixed: a case of another rule is refused and named |
 | S-3 | MINOR | The fund's half of R-3 | Fixed: withheld |
 
-It also asks for a ruling on D-4, since Phase 0's words can be read either way (build record §14).
+It also asked for a ruling on D-4, since Phase 0's words can be read either way. The founder gave it on 22 Dec.
 
 ### The last look
 
@@ -151,10 +152,22 @@ It also asks for a ruling on D-4, since Phase 0's words can be read either way (
 It also corrected two lines of these records: D-3 was called fixed when it was fixed in part, and D-4 did not say that it
 departs from Phase 0. A breakout alone (no levels) was checked on a followed night: it is never followed, and nothing stops.
 
+### After the rulings
+
+The change for the ties ruling (`eeab00dbc`, in `levels.js` alone) was read once by the model that gave the last look. It found
+no defect in the code. It asked for a tie to be shown through the evaluator's own range and not only on hand-made levels: an
+entry at 102.57295, exactly halfway between the stop and the target, passes and is marked as a tie. The evaluator keeps the
+range to four decimals, so a price above the stop is always measurably above it, and the value per dollar at risk never
+divides by zero. It also asked these records to say that the stop band was moved with the rest (build record §5, point 8).
+
+`431674bc0` raises the time limit of the three heaviest test files from 5 to 15 seconds and changes no assertion. One of
+their rows, about 2.5 seconds alone, had timed out while other work was running on the same machine.
+
 ## The builder's planted bugs
 
-**228 planted, 228 caught, none crashed or timed out.** The 58 that touch the last fix ran on `6f1a876a6`, the last commit
-with code; the other 170 ran on `7f888d76f`, and their files have not changed since.
+**241 planted, 241 caught, none crashed or timed out.** The 34 in `levels.js` ran on `eeab00dbc`: 14 as they were, 7 cut again
+because their lines moved, and 13 new. The other 207 ran before it, 56 on `6f1a876a6` and 151 on
+`7f888d76f`. The files those are planted in have not changed since, but some call `levels.js`, which has.
 
 Each is planted in a throwaway copy, the named test files run, and the file is put back byte for byte. "Caught" means a test
 row went red; a file that fails to load or times out is not counted as caught. They cover every line of the gate and of the

@@ -1,7 +1,7 @@
 # Beta task 5.2, setups across the whole list: session 1, the pure scan (build record)
 
 Date: Monday 21 Dec 2026, US Central. Branch `claude/setup-scan`, cut from `main` at `6faf7c339`, with `main` at
-`ffc4415c4` (PR 1200) merged in. The review record is `docs/audits/20261221_SETUP_SCAN_SESSION1_REVIEW.md`.
+`ffc4415c4` (PR 1200) merged in. Brought up to date on Tuesday 22 Dec with the founder's two rulings (§4). The review record is `docs/audits/20261221_SETUP_SCAN_SESSION1_REVIEW.md`.
 
 Session 1 is the library only: given a stock's kept prices, it says whether a chart setup is there tonight, fixes the
 setup's levels, and can follow it to its ending. Nothing calls it yet. It reads no database and no clock, and it has no
@@ -9,10 +9,10 @@ job, flag, store or rule.
 
 | Check | Result |
 |---|---|
-| Built as the go lists it | Yes. What differs from Phase 0 or the go is in §5, all of it small |
-| Full suite, Linux, 8 workers | On `6f1a876a6`, the last commit with code: Test Files 1898 passed, 16 skipped (1914); Tests 48450 passed, 231 skipped (48681); exit 0 |
+| Built as the go lists it | Yes. What differs from Phase 0 or the go is in §5, all of it small. The two points that needed a ruling have one |
+| Full suite, Linux, 8 workers | On `431674bc0`, the last commit with code: Test Files 1898 passed, 16 skipped (1914); Tests 48451 passed, 231 skipped (48682); exit 0 |
 | Lint gate, production build | Both pass. Built from clean copies of `main` and of this branch, the app's 66 output files are byte for byte the same (source maps left out) |
-| Planted bugs | 228 planted, 228 caught, none crashed or timed out. The 58 that touch the last fix ran on `6f1a876a6`; the other 170 ran on `7f888d76f`, and their files have not changed since |
+| Planted bugs | 241 planted, 241 caught, none crashed or timed out. The 34 in `levels.js` ran on `eeab00dbc`, the commit of the ties ruling. The other 207 ran before it: the files they are planted in have not changed since, but some of those files call `levels.js`, which has |
 | Review | Eight passes in fresh sessions on another model, two of them refuters, then a last look: 36 separate findings, 4 serious, all fixed or kept with a reason. One pass planted 170 bugs of its own and found no defect |
 | The game untouched | No file of the game, `setupEvaluator/`, `setupEvidence/`, `setupEvidenceSweep/`, `compute-rankings*` or `dailyBars/`'s product code is changed. Two existing files change, both guard tests, in three places, by additions only (§6) |
 | Switch-off check | Nothing to switch off: nothing outside the folder imports it, and a test holds that |
@@ -38,7 +38,7 @@ Thirteen product files in `api/_utils/setupScan/` and one data module beside it.
 | `night.js` | What one night would write, given what is already held |
 | `api/_utils/corporateActionsNotTrusted.js` | The six "not trusted" entries, each a span of dates, with a version (R-2). It imports nothing |
 
-Ten test files and one fixture file hold it: 338 rows.
+Ten test files and one fixture file hold it: 339 rows.
 
 **No model call, no search, no vendor call, no read of the live database and no request to the live site was made.**
 
@@ -71,8 +71,8 @@ One per setup, same id. Everything but the last four fields is written on the si
 | `pattern`, `patternsSatisfied`, `checks` | What was met, and every check with its two sides |
 | `levels`, `levelsWhy` | The levels, fixed at the signal close (R-4). Null for a breakout alone (R-6) |
 | `entrySession`, `dueSession`, `saleSessionIfDue` | The next session; ten sessions after it; the session after that |
-| `closeCheck` | `{ passed, failed, tie }` at the signal close: `at_or_below_stop`, `no_target`, `at_or_above_target`, `under_1_to_1` |
-| `stopBand` | `{ side, distance, min, max, tie }`: the stop's distance from the close against the idea book's 3% to 8% |
+| `closeCheck` | `{ passed, failed, tie }` at the signal close: `at_or_below_stop`, `no_target`, `at_or_above_target`, `under_1_to_1`. Read `passed`; never compare `levels.ratio` with 1 again (§8) |
+| `stopBand` | `{ side, distance, min, max, tie }`: the stop's distance from the close against the idea book's 3% to 8%. Read `side`; `distance` is for show (§8) |
 | `independence` | `{ counts, eligible, first, through }` (§4, Astra 1) |
 | `earnings` | `scheduled_as_of` and `actual_release`, both null, each with why (R-10) |
 | `createdAt`, `reconstruction` | |
@@ -109,6 +109,11 @@ halfwayCloseOn, ties, computedAt }`.
   session's open as it is. A time limit carries both numbers: the settlement sale at the next open, and the value at the
   due close. The fund is measured over the same moments.
 - **Astra 4 and 5.** Nothing is built for them here.
+- **The founder's two rulings of 22 Dec** ("Accept both"):
+  1. **Ties are decided in exact decimals.** Reward exactly equal to risk qualifies, at the signal close and at the entry
+     price (§8). This replaces Phase 0's "on the levels' own numbers" for these two checks.
+  2. **A break on the settlement-sale session alone leaves a time limit**, with its sale price marked missing, not `broken`.
+     It was built that way, so no code changed (§5, point 10).
 
 ## 5. What differs from Phase 0 or the go, and why
 
@@ -126,14 +131,16 @@ halfwayCloseOn, ties, computedAt }`.
    held and unfinished whose stock was not handed in is named in `notHanded`.
 6. **A stock that leaves the list** gets no more rows, and its open cases are still followed while its bars are kept (§13).
 7. **The fund's entry price is kept with the fill check**, so the stock and the fund start at one moment.
-8. **The stop's trigger is exact.** December compared in exact decimals, and "a close exactly at S does not stop". The
-   close check and the fill check stay on the levels' own numbers, as Phase 0 says (§8).
+8. **Every comparison with a level is in exact decimals**, where Phase 0 kept the close check and the fill check on floating
+   point. The stop's trigger was exact from the review on, as December's was; the two checks follow the ruling of 22 Dec.
+   **The stop band's label follows it too.** The question put to the founder was about reward against risk; the band was the
+   third line of the same table of ties, so it was moved with the rest. It refuses nothing (§8).
 9. **A third guard edit** beyond the two the go names (§6).
 10. **A break on the settlement-sale session does not make a time limit `broken`.** Phase 0 §6 says `broken` runs "from the
     entry session itself to the last session read", and the sale session is the last one read. The same section says a time
     limit is "valued at the due session's close", which that break does not touch, and December's replay did the same. So the
-    ending stands as a time limit, its due value is kept, and its sale says why it has no price. **This departs from the
-    letter of Phase 0 and needs the founder's ruling** (§14).
+    ending stands as a time limit, its due value is kept, and its sale says why it has no price. This departs from the
+    letter of Phase 0. **The founder accepted it on 22 Dec.**
 
 ## 6. The guard edits, whole
 
@@ -176,19 +183,30 @@ parity count (R-13) is how they are counted:
 
 ## 8. Exact ties, counted
 
-The levels are plain floating point, and an exact tie can land on either side by the last digit. Every comparison says
-when it is a tie and whether floating point agrees (`closeCheck.tie`, `fillCheck.tie`, `stopBand.tie`, `ending.ties`).
+The Chart view's levels are plain floating point, and an exact tie can land on either side by the last digit. By the ruling of
+22 Dec every comparison is made in exact decimals, on the levels' own close, low, range and target. Each still says when it is
+a tie and whether floating point would have agreed (`closeCheck.tie`, `fillCheck.tie`, `stopBand.tie`, `ending.ties`).
 
-A search over 2,860 made-up plans that sit exactly on a tie, in this session:
+What floating point got wrong, on made-up plans that sit exactly on a tie:
 
-| Tie | Floating point disagrees with exact decimals |
-|---|---|
-| Reward exactly equal to risk | 932 of 2,860 (about a third): the plan is turned away though the card says "At equality it qualifies" |
-| A close exactly at the stop | 75 of 715. The stop's trigger now uses exact decimals, so this changes nothing |
-| Exactly on the stop band's 3% or 8% line | 166 of 360 |
+| Tie | Floating point was wrong | What it did | Now |
+|---|---|---|---|
+| Reward exactly equal to risk | 932 of 2,860 | Turned the plan away, though the card says "At equality it qualifies" | It qualifies |
+| A checked price exactly at the stop | 102 of 715 | Let it through, with next to no risk to measure its result against | Refused |
+| A close exactly at the stop, during the hold | 75 of 715 | Stopped the setup | It goes on (since the review) |
+| Exactly on the stop band's 3% or 8% line | 166 of 360 | Labelled it outside the band | Inside, as the book counts its own bounds |
 
-These are made-up ties. On real prices they should be rare, because the range is a sum divided by 14. No real count exists
-until session 2, which should print it.
+**Nothing else moved.** The old and the new code were compared on 91,440 checks and 41,080 band readings, 40,000 plans with
+random prices among them. The answers differ on 1,034 checks and 166 band readings, which are exactly the ones the old code had
+already marked as wrong, and all of them are ties.
+
+**The numbers kept beside an answer are still the Chart view's own floating point.** At a tie, `levels.ratio` can read just
+under 1 on a setup that passed, and `stopBand.distance` just outside a bound on a side that says `inside`. A later reader
+takes the answer and does not compare those numbers again. The idea book's own check compares the raw number it is given, so
+it would refuse that `distance`.
+
+These are made-up ties. On real prices they should be rare: the range is an average kept to four decimals, so the stop seldom
+lands on a whole cent. No real count exists until session 2, which should print it.
 
 ## 9. Every "could not be judged" reason and its fixture
 
@@ -273,13 +291,8 @@ fill, the closes that crossed the stop, and value per dollar at risk with its pr
 
 1. A go for one read-only run on the live database, with nothing written.
 2. **R-13:** the parity count as its own read-only line: the document count printed first, and a stop if it is above 10,000.
-3. A decision on ties: keep the close check on floating point, as Phase 0 says, or move it to exact decimals as December
-   did. It must be settled before the first row is stored at the latest, because rows are never rewritten. My recommendation is exact
-   decimals: the card says "At equality it qualifies", and it makes the two checks and the stop agree.
-4. **A ruling on §5, point 10:** when only the sale session is broken, does the case end as a time limit with no sale price
-   (as built), or as `broken`, as Phase 0's words say? My recommendation is as built: the ten sessions were completed.
 
-Points 3 and 4 are best settled before session 2's run, since they decide which cases count and how they are named.
+The two rulings this list also asked for, on ties and on a break on the sale session alone, were given on 22 Dec (§4).
 
 What the measurement must also carry, from Astra:
 
