@@ -4,8 +4,9 @@ Dates: 21 and 22 Dec 2026, US Central. Branch `claude/plan-wake-job`, cut from m
 request 1200, the scheduler guard). The founder's go for session 2 ("Task 3.1, what wakes research: session 1 accepted,
 the rulings, and 'go' for session 2", 21 Dec 2026) accepted session 1 and ruled on its questions; the build prompt and
 rulings R-1 to R-14 stand under it. On 22 Dec the founder accepted this build and answered its four questions; the three
-changes those answers asked for are in sections 3 and 4. The review of this build is `20261221_PLAN_WAKE_SESSION2_REVIEW.md`. By the go, a
-fresh session on a different model than the builder reviews it as well: that has not happened here.
+changes those answers asked for are in sections 3 and 4. The review of this build is `20261221_PLAN_WAKE_SESSION2_REVIEW.md`. A fresh
+session on a different model than the builder's reviewed it as well, on 22 Dec: no blocker, five findings, all five fixed.
+**One fix changes a rule you accepted in session 1: section 4, item 7.**
 
 No model call, no search, no vendor call, no read of the live database, no rules deploy: $0. The earnings read is
 injected in every test.
@@ -15,14 +16,15 @@ injected in every test.
 | Check | Result |
 |---|---|
 | Session 2 built | Yes: the store, the job, the reader for task 3.2, the "check now" write, the fences, the summary script |
-| The full suite (Linux, Node 20, UTC, 8 workers) | Exit 0: `Test Files 1899 passed, 16 skipped (1915)`; 48,492 tests passed, 231 skipped. Alone, on `97e438115`, main's `34d73dfed` merged in; only this record changed after it |
-| The emulator suite (`npm run test:rules`, Linux) | Exit 0: `Test Files 59 passed (59)`, 1,041 tests, on `97e438115` |
-| Lint and the app's build | `lint:gate` exit 0. `vite build` exit 0, for main and for the branch |
+| The full suite (Linux, Node 20, UTC, 8 workers) | Exit 0: `Test Files 1909 passed, 16 skipped (1925)`; 48,844 tests passed, 231 skipped. On `5b1daf69d`, main's `644f0cf08` merged in. After it only one file of the emulator suite (`test/rules/planWakeStore.rules.mjs`) and the two records changed |
+| The emulator suite (`npm run test:rules`, Linux) | Exit 0: `Test Files 59 passed (59)`, 1,042 tests, on `5b0953417`. Its run before that had one failure, the emulator's own: the review record, last heading |
+| Lint and the app's build | `lint:gate` exit 0. `vite build` exit 0, for main (`644f0cf08`) and for the branch |
 | The switch-off check | VERIFIED on the real modules, nothing mocked (`api/cron/plan-wake.dark.test.js`): no database handle, no request, no key read, nothing printed; the answer is exactly `{ skipped: true }`. Without the scheduler's secret: 401 |
 | What the browser loads | Unchanged: every shipped file is the same as main's, byte for byte, but the source maps (they name the build's folder) |
 | No plan changed, no event written | VERIFIED: on all 32 replayed nights the job writes only `ideaWakes`, `ideaCheckRequests` and `ideaWakeNights`; neither the plan store nor the event record is among the modules it can reach |
 | The founder's three changes of 22 Dec | Made. The new expectations were written by hand first; on the old code 41 rows failed: the 40 named beforehand, and one more night of plan Q4 (section 3). All pass now |
-| Planted bugs | All 154 caught: 96 in the store, the job, the reader and the request, run again on the changed code; 29 in the three changes; 26 that edit a real file (the fences) and 3 that open a store to clients, whose files have not changed since. The unplanted controls pass |
+| The fresh review, on another model (`claude-sonnet-5-6`) | No blocker. Five findings, each confirmed here, all fixed, 16 rows written first (the review record, last heading) |
+| Planted bugs | All 172 caught: 96 in the store, the job, the reader and the request, 27 in the three changes, 19 in the fresh review's fixes, and 27 that edit a real file (the fences), all on the final code; and 3 that open a store to clients, whose file has not changed since. The unplanted controls pass |
 | Fenced files | None edited. None called: the job calls `isCronSecretValid`, `researchFormAdmissionOf`, `readEarningsDates` and the peer map's two readers |
 
 ## 2. What was built
@@ -44,7 +46,7 @@ night's document leaves none, and the next run decides the whole night again, wr
 **One plan's writes** go in one transaction, all or none, and only while the plan's `rev` is the one they were decided on,
 each new wake does not exist yet, and each changed wake is still in the state that was read. Anything else writes nothing
 for that plan, is counted by its reason, and leaves the night `partial` for the next run. One case is no failure: another
-run of the same night left exactly these writes there already. The run stops waiting for a plan's writes in time to write
+run of the same night left these writes there already; if it read other dates, this run's are added beside them. The run stops waiting for a plan's writes in time to write
 the night's document.
 
 **A night is `partial`** while a symbol was not read or a plan's writes were not applied. The next run asks only for the
@@ -93,18 +95,28 @@ the same 63 sessions: 4 of 63 with three peers and 1 of 63 with none got a first
      wake, for at most nine nights. The night's record counts these apart, as `noted`.
    - *A withdrawn heads-up goes on reading,* because its date can come back, and a date shown while it lay withdrawn is
      the one most easily lost. It stops when its own date is more than five sessions past, as every wake does.
-   - *An empty list is "read, no date in the window"; no entry is "not read".* A failed read adds none.
-   - *A night read twice with two answers* (a run cut off, the vendor changed since) has two entries.
+   - *An empty list is "read, no date in the window"; no entry is "not read for this plan".* A failed read adds none, and
+     neither does a night on which the player was not admitted or the plan's peers could not be read. A night on which the
+     plan could not be judged for another reason does add one (the fresh review, F-3).
+   - *A night read twice with two answers* (a run cut off, or two runs at the same moment) has two entries (F-4).
    - **Where it ends:** a wake its check has closed is never written again. A date the schedule shows after that is on the
      next wake of the report, once it is within three sessions; until then no document holds it.
 4. **A re-check's night (review A-10; answered: add it; done).** `rewakeOfNight`, beside `rewakeOf`: the night the first
    wake's check ran. Both are null for a first check. When another check answered the first wake, it is that check's own
    night, so a withdrawal `checked_since` now keeps it too (`withdrawn.checkedBy.closedNight`; `night` there is still the
    night that check's wake opened). One rare case has none: that check was still unanswered when the heads-up was withdrawn,
-   and its wake is no longer read when the report comes back. It is then null, not guessed, and `checkedBy.wakeId` leads to it.
+   and it had been asked for more than a quarter before the report comes back, so its wake is no longer read. It is then null,
+   not guessed, and `checkedBy.wakeId` leads to it.
 5. **The peer map's census** admits the job by name, with a row for each of the ruling's terms (§7).
 6. **`ideaWakeNights` is not in the player removal**: it names no player and no plan, so nothing in it is one player's.
    `ideaWakes` and `ideaCheckRequests` are, both found by their own `userId`.
+7. **"A check since" now goes by the night a check ran (the fresh review, F-1 and F-2). This changes session 1's item 6, which
+   the go accepted.** Item 6 looked only at the night a check was ASKED FOR. So one report could be paid for twice: a check
+   date falls on Wednesday, the stock reports on Thursday, Wednesday's check runs on Thursday night, after the report; if
+   the report was first read on Friday, it was woken late and paid for again. R-7 says late only "with no check since", and
+   that check came after the report. Now a check that ran on or after the report's session counts, whenever it was asked
+   for, and R-4 counts a first check by the night it ran as well. A check still owed counts as one to come. The hand-written
+   nights and the 4.33 are the same. The rule version stays `plan-wake/1`, for the same reason as before.
 
 ## 5. For task 3.2 (running the check)
 
@@ -126,7 +138,7 @@ the same 63 sessions: 4 of 63 with three peers and 1 of 63 with none got a first
 - **A second check of one report** says so: `rewakeOf` is the first wake's id and `rewakeOfNight` the night its check ran, both
   on the whole document (`readWake`). "What changed since" starts there. Null and null: a first check.
 - **What the schedule said, night by night**, is on every earnings wake: `datesRead`, up to its check. A night with no entry
-  was not read; never say "no report" for it.
+  was not read for this plan; never say "no report" for it.
 - **Do not assume** that a wake's facts are tonight's: they are what was read on the run that made it, a failed read
   included. Make your own earnings read. Do not assume a wake opened tonight: `since` says when.
 
@@ -145,7 +157,7 @@ the same 63 sessions: 4 of 63 with three peers and 1 of 63 with none got a first
 
 ```diff
 diff --git a/api/_utils/compositionProtectedStoresAllowlist.json b/api/_utils/compositionProtectedStoresAllowlist.json
-index ef7215a9c..8943a82ac 100644
+index ef7215a9c..f1528bd5d 100644
 --- a/api/_utils/compositionProtectedStoresAllowlist.json
 +++ b/api/_utils/compositionProtectedStoresAllowlist.json
 @@ -581,7 +581,14 @@
@@ -172,7 +184,7 @@ index ef7215a9c..8943a82ac 100644
 +    "api/_utils/playerRemoval/firestore.js::deleteFound (delete)": "The by-hand removal of one invited player's data (ruling R7 of 17 Dec 2026, docs/audits/20261217_PHASE0_INVITED_PLAYERS.md; its build prompt of 18 Dec 2026; build record docs/audits/20261221_PLAYER_REMOVAL_BUILD.md). HUMAN REVIEW: ONE batch.delete, inside deleteFound's loop, and no other write anywhere in api/_utils/playerRemoval/. It deletes only what a plan (planFirestore, same file) found for one uid and proved that player's from the document's own owner field (the one store without an owner field, the day counter sharedResearchQuota/{uid}, by its id and a player's day's shape), and each delete carries the update time the plan read as a precondition (a document written since is not deleted; its batch fails whole and a rerun finishes the job). Refused whole, nothing deleted, while the plan holds an anomaly: a document found by the player's id whose owner is someone else, a session that is not a research form, a research record of another origin, a subcollection the removal does not know. The stores are model.js STORES: playerNotices, playerSpendRefusals, playerSpend/{uid}/ops, playerSpend, sharedResearchQuota, ideaWakes and ideaCheckRequests (beta task 3.1), ideaPlans, ideaPlanIndex, researchWork, the event record and sharedResearchSessions. Called only by scripts/remove-player-data.mjs, which the founder runs by hand with the uid typed twice; nothing in the app calls it (pinned by api/_utils/playerRemoval/importers.census.test.js: outside its folder only that command, its test, its emulator proof and the thesis census load the removal). The refs come from the plan's snapshots, so the scan cannot resolve their collection: listed as unresolved. So the notes on playerSpendRefusals and playerNotices that say a second writer fails the scan hold for a writer the scan resolves; this delete is the second writer of each, and the importer census, not the scan, keeps it to the founder's command. The shadow log's file deletes (shadow.js, cloud storage) are not Firestore writes."
 +  },
 +  "_notes_plan_wakes": {
-+    "api/_utils/planWakes/store.js::applyPlanWrites (create, update, set) + recordNight (create, set)": "Beta task 3.1, what wakes research, session 2 (the founder's go of 21 Dec 2026; rulings R-5, R-9, R-10; build record docs/audits/20261221_PLAN_WAKE_SESSION2_BUILD.md). HUMAN REVIEW: applyPlanWrites applies ONE plan's writes, as decideNight (rules.js) listed them, in ONE runTransaction, all of them or none. It first reads, in one tx.getAll, the plan, the plan's request record and every wake to be written, and writes nothing (answering the reason) when the plan is gone or its rev is not the one decided on, when a wake to be made exists, when a wake to be changed is not in the state the decision read, or when the open request is another; and nothing when another run of the same night left exactly these writes there already. Then: one tx.create per new wake (ideaWakes/{wakeId}, its id derived from the plan, the reason and the reason's key), one tx.update per changed wake (opened, withdrawn or reinstated), and at most ONE tx.set of ideaCheckRequests/{planId} (the plan's open request closed). THE PLAN IS ONLY READ: no write here names ideaPlans, and none writes the event record. recordNight writes the night's counts, ideaWakeNights/{night} (no player, plan or wake named; while a partial night has a run to come, also the earnings answers already read, under a hash of each symbol), in ONE runTransaction that reads the night and the newest night on record first: ONE tx.create for a night with no document, ONE tx.set over a partial one; nothing for a complete night, nothing for a night older than the newest on record, and nothing when this run's own record is already there. Reached only from api/cron/plan-wake.js through api/_utils/planWakes/run.js (planWakes.census.test.js), and only while PLAN_WAKE_ENABLED (src/config/planWakeFlags.js) is true; it ships false. NOT a composition-protected store: ideaWakes, ideaWakeNights and ideaCheckRequests are this task's own server-only collections, which firestore.rules denies to every client, an owner or admin claim included (test/rules/ideaWakesDenials.rules.mjs). Unresolved because the writes are tx.* calls on refs built from an id.",
++    "api/_utils/planWakes/store.js::applyPlanWrites (create, update, set) + recordNight (create, set)": "Beta task 3.1, what wakes research, session 2 (the founder's go of 21 Dec 2026; rulings R-5, R-9, R-10; build record docs/audits/20261221_PLAN_WAKE_SESSION2_BUILD.md). HUMAN REVIEW: applyPlanWrites applies ONE plan's writes, as decideNight (rules.js) listed them, in ONE runTransaction, all of them or none. It first reads, in one tx.getAll, the plan, the plan's request record and every wake to be written, and writes nothing (answering the reason) when the plan is gone or its rev is not the one decided on, when a wake to be made exists, when a wake to be changed is not in the state the decision read, or when the open request is another; and, when another run of the same night left these writes there already, nothing but the dates this run read, added to the list as it is stored. Then: one tx.create per new wake (ideaWakes/{wakeId}, its id derived from the plan, the reason and the reason's key), one tx.update per changed wake (opened, withdrawn or reinstated, or only the night's dates read added), and at most ONE tx.set of ideaCheckRequests/{planId} (the plan's open request closed). THE PLAN IS ONLY READ: no write here names ideaPlans, and none writes the event record. recordNight writes the night's counts, ideaWakeNights/{night} (no player, plan or wake named; while a partial night has a run to come, also the earnings answers already read, under a hash of each symbol), in ONE runTransaction that reads the night and the newest night on record first: ONE tx.create for a night with no document, ONE tx.set over a partial one; nothing for a complete night, nothing for a night older than the newest on record, and nothing when this run's own record is already there. Reached only from api/cron/plan-wake.js through api/_utils/planWakes/run.js (planWakes.census.test.js), and only while PLAN_WAKE_ENABLED (src/config/planWakeFlags.js) is true; it ships false. NOT a composition-protected store: ideaWakes, ideaWakeNights and ideaCheckRequests are this task's own server-only collections, which firestore.rules denies to every client, an owner or admin claim included (test/rules/ideaWakesDenials.rules.mjs). Unresolved because the writes are tx.* calls on refs built from an id.",
 +    "api/_utils/planWakes/store.js::closeWakesIn (update)": "Beta task 3.1, what wakes research, session 2 (the founder's go of 21 Dec 2026; rulings R-5, R-9, R-10; build record docs/audits/20261221_PLAN_WAKE_SESSION2_BUILD.md). HUMAN REVIEW: ONE tx.update site, for task 3.2, inside the caller's own transaction: it closes the wakes one check answered (ideaWakes/{wakeId}: state and closed only). It reads every wake first (tx.getAll) and answers a refusal, with nothing written, when any of them is missing, another plan's, not open, or opened on a later night; a wake the same check closed before is left as it is. NOTHING CALLS IT YET (planWakes.census.test.js holds the store's importers by name). NOT a composition-protected store: ideaWakes, ideaWakeNights and ideaCheckRequests are this task's own server-only collections, which firestore.rules denies to every client, an owner or admin claim included (test/rules/ideaWakesDenials.rules.mjs). Unresolved because the writes are tx.* calls on refs built from an id.",
 +    "api/_utils/planWakes/requestStore.js::requestCheck (set)": "Beta task 3.1, what wakes research, session 2 (the founder's go of 21 Dec 2026; rulings R-5, R-9, R-10; build record docs/audits/20261221_PLAN_WAKE_SESSION2_BUILD.md). HUMAN REVIEW: ONE tx.set of ideaCheckRequests/{planId}, a player's own \"check now\" on one plan, inside ONE runTransaction that reads the plan and the record before it, so two requests at once cannot both pass. Written only when checkRequestOf (requests.js) admits it: the plan is the caller's own and followed, no request is open, and five sessions have passed since the last; a request already kept is answered as stored. The plan is only read. Refused before any read while PLAN_WAKE_ENABLED is false. NOTHING CALLS IT YET: its route action is task 3.3's. NOT a composition-protected store: ideaWakes, ideaWakeNights and ideaCheckRequests are this task's own server-only collections, which firestore.rules denies to every client, an owner or admin claim included (test/rules/ideaWakesDenials.rules.mjs). Unresolved because the writes are tx.* calls on refs built from an id."
    },
@@ -276,7 +288,7 @@ index 288f0cec4..ee592515d 100644
   * Each peer of `symbol` with the one link that gives it, its kind, and every other link that gives it too, in the order
   * each peer first appears in the record.
 diff --git a/api/_utils/sharedResearch/peerMap.test.js b/api/_utils/sharedResearch/peerMap.test.js
-index e3fd85f96..e502ed4a4 100644
+index e3fd85f96..f78983536 100644
 --- a/api/_utils/sharedResearch/peerMap.test.js
 +++ b/api/_utils/sharedResearch/peerMap.test.js
 @@ -5,8 +5,9 @@
@@ -307,7 +319,7 @@ index e3fd85f96..e502ed4a4 100644
  
  const TODAY = '2026-12-12';
  const game = (symbol, today = TODAY) => peerMapPeersOf(symbol, { universe: gameUniverse, todayEt: today });
-@@ -478,7 +480,101 @@ describe('who reads the map: the scanner catches every way of importing it (plan
+@@ -478,7 +480,109 @@ describe('who reads the map: the scanner catches every way of importing it (plan
    });
  });
  
@@ -322,14 +334,17 @@ index e3fd85f96..e502ed4a4 100644
 +  const src = readFileSync(path.join(ROOT, WAKE_JOB), 'utf8');
 +  /** Every use of the map's reader in a job's text: the imported names, and the expression each is used in. */
 +  const mapUsesOf = (text) => {
++    const THE_MAP = /\/peerMap(?:\.js)?$/i;
 +    const ast = parse(text, { sourceType: 'module' });
-+    const imports = ast.program.body.filter((n) => n.type === 'ImportDeclaration' && /\/peerMap(?:\.js)?$/i.test(n.source.value));
++    const imports = ast.program.body.filter((n) => n.type === 'ImportDeclaration' && THE_MAP.test(n.source.value));
 +    const bound = new Map(imports.flatMap((n) => n.specifiers.map((s) => [s.local.name, s.type === 'ImportSpecifier' ? s.imported.name : s.type])));
 +    const uses = [];
 +    const visit = (n, ancestors) => {
 +      if (!n || typeof n !== 'object') return;
 +      if (Array.isArray(n)) { for (const x of n) visit(x, ancestors); return; }
 +      if (n.type === 'ImportDeclaration') return;
++      // the module named anywhere but in an import line: passed on (`export … from`), or loaded while the job runs
++      if ((n.type === 'StringLiteral' && THE_MAP.test(n.value)) || (n.type === 'TemplateElement' && THE_MAP.test(n.value.raw))) uses.push(`named outside an import: ${text.slice(n.start, n.end)}`);
 +      if (n.type === 'Identifier' && bound.has(n.name)) {
 +        // the whole expression the map's answer is used in: the outermost call or member chain that starts at this name
 +        const chain = [...ancestors].reverse();
@@ -370,6 +385,11 @@ index e3fd85f96..e502ed4a4 100644
 +    ['a due link\'s quote', "import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = (night) => [peerMapLinkIdsOf(), peerMapLinksDueOf(night).map((l) => l.named.quote)];"],
 +    ['the reader handed on', "import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = { peerMapLinkIdsOf, peerMapLinksDueOf };"],
 +    ['the whole module', "import * as map from '../_utils/sharedResearch/peerMap.js';\nexport const x = map.peerMapLinkIdsOf();"],
++    // each beside the job's own two uses, unchanged (the fresh review, F-5)
++    ['a reader passed on in one line', `${src}\nexport { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js';`],
++    ['the whole map passed on', `${src}\nexport * from '../_utils/sharedResearch/peerMap.js';`],
++    ['the map loaded while it runs', `${src}\nexport const x = () => import(/* later */ '../_utils/sharedResearch/peerMap.js');`],
++    ['the map loaded by require', `${src}\nexport const x = (require) => require('../_utils/sharedResearch/peerMap.js');`],
 +  ])('planted, and caught: %s', (_, text) => {
 +    expect(mapUsesOf(text)).not.toEqual(mapUsesOf(src));
 +  });
@@ -410,7 +430,7 @@ index e3fd85f96..e502ed4a4 100644
    const paths = walk('', []);
    // read once at collection time, outside any row's timeout (some 4,400 files)
    const files = paths.map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') })).filter((f) => MIGHT_NAME_THE_MAP.test(f.text));
-@@ -496,8 +592,8 @@ describe('who reads the map: only the form\'s route, in its form action, after t
+@@ -496,8 +600,8 @@ describe('who reads the map: only the form\'s route, in its form action, after t
    it('the record itself is named only by the reader, the build script and the module it writes (and tests): imported or read from disk', () => {
      expect(importersIn(files, NAMES_RECORD_FILE).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js', 'api/_utils/sharedResearch/peerMapData.js', 'scripts/peer-map/build-peer-map.mjs']);
    });
@@ -456,11 +476,13 @@ number: 9 is a missing index, 7 a refusal.
 - **Two overlapping runs that got different answers from the vendor** can end `complete` without the second one's earnings
   wake for a plan the first had already woken that night. The plan still gets its one check.
 - **At thousands of plans** the decision needs a look first: about 35 seconds of computing at 5,000 (review B-7).
+- **A check asked for more than a quarter ago** (63 sessions) and answered only now is not seen as "a check since": the history
+  read goes back a quarter.
 - **Missed nights** are named on the next night: all counted, at most 20 named. A night left partial is not repeated
   there; the next night reads five sessions back and catches up.
 - **`intervals.js`** is unchanged: the "every second session after three strained checks" ruling is task 3.2's.
-- **Files shared with task 5.2** (`claude/setup-scan-job`, not on the remote when this was built): `vercel.json`, the
-  `BUILD_RULES` budget line, `firestore.rules`, the allowlist, `flagPinGuard.test.js`; and beside the go's list, the
+- **Files shared with task 5.2** (its first session merged on 22 Dec, pull request 1208, and shares no file with this one; its later
+  job will meet these): `vercel.json`, the `BUILD_RULES` budget line, `firestore.rules`, the allowlist, `flagPinGuard.test.js`; and beside the go's list, the
   schedule-count pins in `research.dark.test.js`, `agent-evaluate.measuredFollowup.test.js` and
   `compute-index-intelligence.axes.test.js`, and `scheduledJobHandlers.js` with its two counts.
 - **The review's findings left as they are**, each with its reason, are in the review record: A-5, A-6, B-1, B-7, W-4. (A-4 and A-10 were changed

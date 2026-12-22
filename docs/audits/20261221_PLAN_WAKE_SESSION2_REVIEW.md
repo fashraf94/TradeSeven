@@ -6,8 +6,8 @@ Dates: 21 and 22 Dec 2026, US Central. The build record is `20261221_PLAN_WAKE_S
 **The verdict: no blocker.** The review's worthwhile findings are fixed, each with a row that fails without the fix; the rest are listed
 below with why they were left.
 
-**By the founder's go, a fresh session on a different model than the builder reviews this build as well. That has not happened here.** The
-reviewers below were subagents of the building session, on its own model.
+**The review by a fresh session on a different model, which the founder's go asked for, ran on 22 Dec: its own heading is at the end.** The
+reviewers in between were subagents of the building session, on its own model.
 
 ## How the review ran
 
@@ -85,12 +85,51 @@ Run last, on the final code. Each plant changes one thing, runs the rows that sh
 | Set | Planted | Caught |
 |---|---|---|
 | The store, the run, the reader, the request, the job file, the calendar, the script (run again on 22 Dec, on the changed code) | 96 | 96 |
-| The founder's three changes of 22 Dec: 5 in the first, 16 in the second, 8 in the third | 29 | 29 |
-| The fences: real files edited in a snapshot tree (the schedule, the guard's list, the switch, the peer map's terms, the nightly prices, the event record, the routes, the removal, the write allowlist) | 26 | 26 |
+| The founder's three changes of 22 Dec: 5 in the first, 14 in the second, 8 in the third | 27 | 27 |
+| The fresh review's fixes, F-1 to F-4 (F-5's is among the fences) | 19 | 19 |
+| The fences: real files edited in a snapshot tree (the schedule, the guard's list, the switch, the peer map's terms, the nightly prices, the event record, the routes, the removal, the write allowlist; run again on 22 Dec with main merged in) | 27 | 27 |
 | `firestore.rules`: each of the three blocks opened to signed-in players, on the emulator | 3 | 3 |
 
 The first run of the 96 let 2 through (a late failure changing the night's counts; a request with no id counted twice). Both got a row, and
-both were then caught. One of the 26 was at first a bad plant: it removed a comment, not the job's line on the guard's list. Re-cut, it was
+both were then caught. One of the fences' was at first a bad plant: it removed a comment, not the job's line on the guard's list. Re-cut, it was
 caught. The go's own list is covered: the switch off takes no database handle; no secret, nothing done; a write after the plan's `rev`
 moved; a past night rewritten; a failed earnings batch read as "nobody reports"; the map read from elsewhere; a late wake paid for a report
 from before the plan existed.
+
+## The fresh review: a session of its own, on a different model (`claude-sonnet-5-6`), 22 Dec 2026
+
+It reviewed `1da01ae6a`, read only, with the founder's four pages word for word and both records. It changed nothing and pushed nothing. It ran
+690 made-up worlds of 28 nights through the real job, store and reader (about 4,400 paid checks), with task 3.2 played as the reader's text
+tells it. **Its verdict: no blocker.** Five findings. The building session (`claude-opus-5-6`) ran each example again on the reviewed code;
+all five held, and all five are fixed.
+
+| Id | Severity | Finding | What was done |
+|---|---|---|---|
+| F-1 | Should fix | One report could be paid for twice: a check that ran after the report did not count when it had been asked for before the report's day | Fixed in `rules.js` (`ranSince`). It changes what session 1's record, section 4, item 6 calls "a check since": see the build record, section 4, item 7 |
+| F-2 | Should fix | R-4 dated a first check by the night it was asked for, not the night it ran, when another check had answered the report | Fixed in `rules.js` (`checkNightOf`): the night it ran; while it is owed, still to come |
+| F-3 | Minor | On a night a plan could not be judged, the dates its waiting wakes read were not kept | Fixed. The texts now say what a night with no entry means, players not admitted included |
+| F-4 | Minor | Two runs at the same moment with two different answers: the dates of the one that saved second were lost, unsaid | Fixed in `store.js`: they are added to the list as it is stored, so both stay. This also replaces a refusal in this session's own earlier change |
+| F-5 | Minor | The peer map's fence did not see the job passing a map reader on in one line. The job never did | Fixed in `peerMap.test.js`: the map named anywhere but in an import line is seen; four planted lines hold it |
+
+**The rows came first.** On the reviewed code the 16 rows written for these findings failed, and the two that were meant to hold passed (a
+check that ran before the report; an older check still owed). Every older row passes unchanged, but four of this morning's on F-4, which had
+expected a refusal where both answers are now kept.
+
+**What the reviewer's own trial fix would have missed.** A check asked for more than five sessions before the report was read from the
+database and then left out by the rules. The rules now use the whole quarter that is read; a row holds it.
+
+**The reviewer's own scripts, run again on the fixed code:** each of its examples pays once and keeps every date. In 120 of its
+made-up worlds, the very same ones, the reviewed code paid twice for one report 3 times; the fixed code never did.
+
+**What it could not break:** any write to a plan or the event record (none in any world); a due check date without its wake; a due request left
+open by a finished run; a wake for a report from before the plan; the switch, the scheduler's secret, the closed collections and the removal
+(by reading). **What it did not reach:** the full and emulator suites (run by the building session: the build record, section 1), the real
+database library, runs cut off part way through a plan's writes, a plan whose making cannot be read. The older rows cover the last two.
+
+The fixes were not sent back to a reviewer. Their rows, 20 planted bugs and the reviewer's own scripts cover them.
+
+One row of the emulator suite failed on its first run after the fixes, while other work was running on the machine: the emulator had closed one of
+two transactions that met, with a message of its own that the database library does not retry (by the library's own source, it does retry the live
+database's message for a transaction that expired). Four runs of that file alone then passed. The two rows that run a whole night twice at
+once now make such a run again, once, and say so. Were it ever to happen live, that run stops with `[planWake] run failed` before the night's
+record, and the next run finishes the night.
