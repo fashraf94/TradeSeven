@@ -17,7 +17,7 @@ import { decideNight, wakeIdsToReadOf, WAKE_HISTORY_SESSIONS, WAKE_FIELDS_READ, 
 import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf, HEADS_UP_SESSIONS } from './earnings.js';
 import { countedSymbolsOf } from './peers.js';
 import { nextCheckAfterCheck } from './intervals.js';
-import { checkRequestOf } from './requests.js';
+import { checkRequestOf, requestSessionOf } from './requests.js';
 import { dueSessionOf, sessionBefore, wakeIdOf, EARNINGS_REASONS } from './model.js';
 import { readEarningsDates } from '../sharedResearch/formMarket.js';
 // the job will read the map and hand the rules its answer; a test may call the reader (the map's census names shipped code)
@@ -104,20 +104,23 @@ function rebuiltFromStored(doc) {
     const own = doc.reason === 'earnings_own' ? f.symbols.counted[0].symbol === doc.key.symbol : f.symbols.counted.slice(1).some((c) => c.symbol === doc.key.symbol);
     const due = dueSessionOf(doc.key.date) === doc.dueSession;
     const when = doc.state === 'scheduled' ? doc.dueSession > night && doc.dueSession <= sessionAfter(night, HEADS_UP_SESSIONS) : doc.dueSession <= night;
-    return listed && own && due && when;
+    // D-10: a late wake's report is from the session the plan was made or later, read from the wake's own facts
+    const made = f.plan.madeSession === requestSessionOf(f.plan.createdAt) && (doc.opened?.late !== true || doc.dueSession >= f.plan.madeSession);
+    return listed && own && due && when && made;
   }
   if (doc.reason === 'request') return f.request?.requestId === doc.key.requestId && f.request.session === doc.key.session && f.request.session <= night && doc.state === 'open';
   return false;
 }
 
 /** Walk `nights` over `plans`, as the job and task 3.2 would. Returns every night's record and the paid checks. */
-async function walk({ nights, plans, vendorOn, failedNights = [], admissionOn, requestEvents = [], stopEvents = [], monitor = {}, links = [] }) {
+async function walk({ nights, plans, newPlans = [], vendorOn, failedNights = [], admissionOn, requestEvents = [], stopEvents = [], monitor = {}, links = [] }) {
   const world = { plans: new Map(plans.map((p) => [p.planId, structuredClone(p)])), wakes: new Map(), requests: new Map() };
   const records = [];
   const checks = [];
   const requestAnswers = [];
   for (let i = 0; i < nights.length; i += 1) {
     const night = nights[i];
+    for (const n of newPlans.filter((x) => x.beforeNight === i)) world.plans.set(n.plan.planId, structuredClone(n.plan));
     for (const ev of requestEvents.filter((e) => e.beforeNight === i)) {
       const got = checkRequestOf({ uid: ev.uid, planId: ev.planId, requestId: ev.requestId, nowIso: ev.nowIso, plan: world.plans.get(ev.planId) ?? null, record: world.requests.get(ev.planId) ?? null });
       requestAnswers.push({ ev, got });
@@ -200,7 +203,7 @@ let half;
 const HALF_YEAR = (() => { const out = [F.QUARTER_SESSIONS[0]]; while (out.length < 126) out.push(sessionAfter(out.at(-1), 1)); return out; })();
 beforeAll(async () => {
   main = await walk({
-    nights: F.SESSIONS, plans: F.PLANS, vendorOn: F.vendorOn, failedNights: F.FAILED_READ_NIGHTS, admissionOn: F.admissionOn,
+    nights: F.SESSIONS, plans: F.PLANS, newPlans: F.NEW_PLANS, vendorOn: F.vendorOn, failedNights: F.FAILED_READ_NIGHTS, admissionOn: F.admissionOn,
     requestEvents: F.REQUEST_EVENTS, stopEvents: F.STOP_EVENTS, monitor: F.MONITOR, links: F.LINKS,
   });
   quarter = await walk({
@@ -235,6 +238,7 @@ describe('the replay: 32 nights, the right plans flagged', () => {
       for (const [planId, byNight] of Object.entries(F.EXPECTED_NIGHTS)) {
         const a = r.result.plans.find((x) => x.planId === planId);
         const last = F.LAST_NIGHT_HANDED_IN[planId];
+        if (r.i < (F.FIRST_NIGHT_HANDED_IN[planId] ?? 0)) { if (a) wrong.push(`${planId} night ${r.i}: handed in before it was made`); continue; }
         if (last !== undefined && r.i > last) { if (a) wrong.push(`${planId} night ${r.i}: handed in after its end`); continue; }
         const want = byNight[r.i] ?? 'not_due';
         if (!a) { wrong.push(`${planId} night ${r.i}: no answer, want ${JSON.stringify(want)}`); continue; }
@@ -281,10 +285,10 @@ describe('the replay: 32 nights, the right plans flagged', () => {
     // the heads-up due that night stays scheduled, and opens late the next night (EXPECTED_LATE)
     const e1 = main.records[21].result.plans.find((a) => a.planId === 'plan-e1');
     expect(e1.late).toBe(true);
-    for (const [planId, i, reason] of F.EXPECTED_LATE) {
-      const opened = main.records[i].result.writes.filter((w) => w.op === 'update' && w.patch.state === 'open' && w.patch.opened.late === true);
-      expect(opened.map((w) => [main.world.wakes.get(w.wakeId).planId, main.world.wakes.get(w.wakeId).reason])).toEqual([[planId, reason]]);
-    }
+    // every wake opened late on any night, made late (`create`) or a heads-up opened late (`update`), and no other
+    const lateOf = (w) => (w.op === 'create' ? w.doc.opened?.late === true : w.op === 'update' && w.patch.state === 'open' && w.patch.opened.late === true);
+    const late = main.records.flatMap((x) => x.result.writes.filter(lateOf).map((w) => [w.planId, x.i, main.world.wakes.get(w.wakeId).reason]));
+    expect(late).toEqual([...F.EXPECTED_LATE]);
   });
   it('a check date unanswered for three nights is one open wake that says since when', () => {
     for (const [planId, i, since] of F.EXPECTED_SINCE) expect(main.records[i].result.plans.find((a) => a.planId === planId).since).toBe(since);
@@ -449,6 +453,29 @@ describe('the number the report leads with: paid checks per plan per 21 sessions
     const calls = quarter.records.map((r) => r.calls);
     console.log(`[replay] vendor requests a night, the quarter: ${Math.min(...calls)} to ${Math.max(...calls)}`);
   });
+  it('D-10, a new plan\'s first night: a report from before the plan existed no longer wakes it; one of the session it was made still does', () => {
+    const wokenOn = (planId, k, createdAt) => {
+      const night = F.QUARTER_SESSIONS[k];
+      const base = F.QUARTER_PLANS.find((p) => p.planId === planId);
+      const window = earningsWindowOf(night);
+      const symbols = [base.choice.symbol, ...base.research.fields.peers.items.map((x) => x.symbol)];
+      const bySymbol = Object.fromEntries(symbols.map((s) => [s, { state: 'read', reports: F.quarterVendorOn()[s].filter((r) => r.date >= window.from && r.date <= window.to) }]));
+      const plan = { ...base, createdAt, nextCheck: { ...base.nextCheck, date: sessionAfter(night, 5) } };
+      const a = decideNight(frozenCopy({ night, nowIso: runTimeOf(night), plans: [plan], admission: { [base.userId]: 'owner' }, earnings: { state: 'complete', bySymbol }, requests: [], peerMap: { linkIds: [], dueLinkIds: [] }, wakes: [] })).plans[0];
+      return a.outcome === 'woken' ? (a.late ? 'late' : 'on time') : 'no';
+    };
+    const ks = F.QUARTER_SESSIONS.map((_, k) => k);
+    for (const planId of ['plan-r3', 'plan-r0']) {
+      const made = (k) => `${F.QUARTER_SESSIONS[k]}T18:00:00.000Z`; // 1 PM Eastern on the session itself
+      const now = ks.filter((k) => wokenOn(planId, k, made(k)) === 'late');
+      // the same plan as if made in October: what session 1's rule did, whenever the plan was made
+      const before = ks.filter((k) => wokenOn(planId, k, '2026-10-05T18:00:00.000Z') === 'late');
+      expect(now, planId).toEqual([]);
+      expect(before, planId).toEqual([...F.FIRST_NIGHT_LATE_BEFORE_D10[planId]]);
+      expect(ks.filter((k) => wokenOn(planId, k, made(k)) === 'on time'), planId).toEqual([...F.FIRST_NIGHT_SAME_SESSION[planId]]);
+      console.log(`[replay] D-10, ${planId}: of ${ks.length} new plans, one a session, ${before.length} (${Math.round((before.length / ks.length) * 1000) / 10}%) no longer get a first-night check`);
+    }
+  }, 60_000); // 378 decisions: a ceiling for a loaded machine
   it('the 32 replayed nights, every plan (printed for the report)', () => {
     const ids = Object.keys(F.EXPECTED_NIGHTS);
     const n = per21(main.checks, ids, F.SESSIONS.length);

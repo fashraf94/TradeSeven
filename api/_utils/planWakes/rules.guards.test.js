@@ -12,7 +12,8 @@ import { wakeIdOf } from './model.js';
 import { checkRequestOf } from './requests.js';
 import { earningsBySymbolOf } from './earnings.js';
 const PLAN = Object.freeze({
-  planId: 'p1', userId: 'u1', rev: 3, status: 'following', choice: { symbol: 'AAA', option: 'follow' },
+  // made on 16 Nov 2026, before every report these rows read (the D-10 ruling)
+  planId: 'p1', userId: 'u1', rev: 3, createdAt: '2026-11-16T15:00:00.000Z', status: 'following', choice: { symbol: 'AAA', option: 'follow' },
   nextCheck: { date: '2026-12-15', rule: 'first_check' }, health: { state: 'quiet' }, known: [],
   research: { fields: { peers: { items: [{ symbol: 'BBB', from: 'research' }], dropped: [] } } },
 });

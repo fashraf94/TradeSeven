@@ -49,8 +49,9 @@ const research = (items) => ({ fields: { peers: { items, dropped: [] } } });
 const mapItem = (symbol, linkId, otherLinkIds = []) => ({ symbol, from: 'map', linkId, otherLinkIds, research: null });
 const researchItem = (symbol) => ({ symbol, from: 'research', findingId: `f_${symbol}` });
 const mapKnown = (symbol, linkId) => ({ kind: 'peer', symbol, source: { from: 'map', linkId } });
-const plan = ({ planId, userId, symbol, date, rule = 'first_check', items = [], known = [], peers }) => ({
-  planId, userId, rev: 1, status: 'following', choice: { symbol, option: 'follow' },
+// made on Fri 13 Nov 2026, the session before night 0, unless a plan says otherwise (the D-10 ruling reads it)
+const plan = ({ planId, userId, symbol, date, rule = 'first_check', items = [], known = [], peers, createdAt = '2026-11-13T15:00:00.000Z' }) => ({
+  planId, userId, rev: 1, createdAt, status: 'following', choice: { symbol, option: 'follow' },
   nextCheck: { date, rule, what: 'made up', earningsSymbol: rule === 'earnings' ? symbol : null },
   health: { state: 'not_checked', at: null, reason: null }, known,
   research: peers === undefined ? research(items) : peers,
@@ -96,6 +97,21 @@ export const PLANS = Object.freeze([
   plan({ planId: 'plan-p4', userId: 'u-p4', symbol: 'PPD', date: '2026-11-20', peers: { fields: {} } }),
 ]);
 
+// Plans made mid-run (the founder's ruling D-10 of 21 Dec 2026: a late wake needs the report's session to be on or after
+// the session the plan was made). Each joins before the night named; its first check date is five sessions after the
+// session it was made, by hand.
+export const NEW_PLANS = Object.freeze([
+  // Q1: made Mon 7 Dec (session 14, 9 AM Central). Its stock reported Thu 3 Dec (12) and its peer Tue 1 Dec (10), both
+  // before the plan existed: no late check. Under session 1's rule it was woken on its first night (14) for them.
+  { beforeNight: 14, plan: plan({ planId: 'plan-q1', userId: 'u-q1', symbol: 'QQA', date: '2026-12-14', items: [researchItem('QPA')], createdAt: '2026-12-07T15:00:00.000Z' }) },
+  // Q2: made on a Saturday (12 Dec, noon Central), after that morning's run: the session it was made is Mon 14 Dec (19).
+  // Its stock reported Fri 11 Dec (18). Under session 1's rule it was woken on its first night (19).
+  { beforeNight: 19, plan: plan({ planId: 'plan-q2', userId: 'u-q2', symbol: 'QQB', date: '2026-12-18', createdAt: '2026-12-12T18:00:00.000Z' }) },
+  // Q3: made Tue 15 Dec (session 20) at 8 PM Central, already 16 Dec by the UTC clock. Its stock reported that same day,
+  // on the night the read fails: the report's session is the session the plan was made, so night 21 wakes it late.
+  { beforeNight: 20, plan: plan({ planId: 'plan-q3', userId: 'u-q3', symbol: 'QQC', date: '2026-12-22', createdAt: '2026-12-16T02:00:00.000Z' }) },
+]);
+
 /** The peer map's live record, made up: only the fields its reader's due list reads. */
 export const LINKS = Object.freeze([
   { linkId: 'L-K1', expiresOn: '2026-12-09' },
@@ -122,6 +138,10 @@ export function vendorOn(i) {
     KGN: [rep('2026-12-02')],
     LLL: [i < 16 ? rep('2026-12-08') : i < 18 ? rep('2026-12-10') : rep('2026-12-14')],
     MMM: [i < 5 ? rep('2026-11-20', null, null) : i < 7 ? rep('2026-11-24', null, null) : rep('2026-11-30', null, null)],
+    QQA: [rep('2026-12-03')],
+    QPA: [rep('2026-12-01', 'BeforeMarket')],
+    QQB: [rep('2026-12-11')],
+    QQC: [rep('2026-12-15')],
   };
 }
 /** The night the whole earnings read fails (every batch answers HTTP 503). */
@@ -132,7 +152,7 @@ export const FAILED_READ_NIGHTS = Object.freeze([20]);
 /** Each owner's admission on night `i`: the founder's path for all but G's (invited); I's owner is no longer admitted from night 10. */
 export function admissionOn(i) {
   const out = {};
-  for (const p of PLANS) out[p.userId] = 'owner';
+  for (const p of [...PLANS, ...NEW_PLANS.map((n) => n.plan)]) out[p.userId] = 'owner';
   out['u-g'] = 'invited';
   if (i >= 10) out['u-i'] = null;
   return out;
@@ -189,11 +209,17 @@ export const EXPECTED_NIGHTS = Object.freeze({
   'plan-l': { 10: cd, 15: ['check_date', 'earnings_own'], 17: ['earnings_own'], 22: cd, 27: cd },
   'plan-m': { 2: cd, 4: ['check_date', 'earnings_own'], 6: ['earnings_own'], 11: cd, 16: cd, 21: cd, 26: cd, 31: cd },
   'plan-n': { 15: 'ended' },
+  'plan-q1': { 19: cd, 24: cd, 29: cd },
+  'plan-q2': { 23: cd, 28: cd },
+  'plan-q3': { 21: ['earnings_own'], 26: cd, 31: cd },
   'plan-p1': range(0, 31, 'not_judged:check_date_unreadable'),
   'plan-p2': range(0, 31, 'not_judged:check_date_outside_calendar'),
   'plan-p3': { 1: cd, ...range(2, 31, 'not_judged:check_date_not_moved') },
   'plan-p4': range(0, 31, 'not_judged:peers_unreadable'),
 });
+
+/** The first night each plan made mid-run is handed in. */
+export const FIRST_NIGHT_HANDED_IN = Object.freeze({ 'plan-q1': 14, 'plan-q2': 19, 'plan-q3': 20 });
 
 /** The last night each plan that ends is handed in. */
 export const LAST_NIGHT_HANDED_IN = Object.freeze({ 'plan-h': 10, 'plan-n': 15 });
@@ -232,14 +258,20 @@ export const EXPECTED_REWAKES = Object.freeze([
   ['plan-l', 16, 'LLL', '2026-12-10', '2026-12-08'],
 ]);
 
-/** Earnings wakes not made, and why (plan, nights, code): counted, nothing written. Night 20's read failed, so L is not judged on earnings then. */
+/**
+ * Earnings wakes not made, and why (plan, nights, code): counted, nothing written. Night 20's read failed, so L and Q2 are
+ * not judged on earnings then. Q1 and Q2 (D-10): on every night their old reports are inside the five-session catch-up
+ * (3 Dec, session 12, to night 17; 1 Dec, session 10, to night 15; 11 Dec, session 18, to night 23).
+ */
 export const EXPECTED_SUPPRESSED = Object.freeze([
   ['plan-m', [7, 8, 9, 10, 11], 'earnings_rewake_spent'],
   ['plan-l', [18, 19, 21, 22], 'earnings_rewake_spent'],
+  ['plan-q1', [14, 15, 16, 17], 'earnings_before_plan'],
+  ['plan-q2', [19, 21, 22, 23], 'earnings_before_plan'],
 ]);
 
-/** Wakes opened late: (plan, night, reason). */
-export const EXPECTED_LATE = Object.freeze([['plan-e1', 21, 'earnings_own']]);
+/** Every wake opened late, and no other: (plan, night, reason). */
+export const EXPECTED_LATE = Object.freeze([['plan-e1', 21, 'earnings_own'], ['plan-q3', 21, 'earnings_own']]);
 
 /** Plans woken on a night with a wake open since an earlier night: (plan, night, since). */
 export const EXPECTED_SINCE = Object.freeze([['plan-f', 5, '2026-11-20'], ['plan-f', 6, '2026-11-20']]);
@@ -277,3 +309,14 @@ export const QUARTER_EXPECTED = Object.freeze({
   'plan-r3': { 3: cd, 8: cd, 13: cd, 15: ['check_date', 'earnings_own'], 20: cd, 24: ['check_date', 'earnings_peer'], 29: cd, 34: cd, 39: cd, 43: ['check_date', 'earnings_peer'], 48: cd, 53: ['check_date', 'earnings_peer'], 58: cd },
   'plan-r0': { 3: cd, 8: cd, 13: cd, 15: ['check_date', 'earnings_own'], 20: cd, 25: cd, 30: cd, 35: cd, 40: cd, 45: cd, 50: cd, 55: cd, 60: cd },
 });
+
+// ── the first night of a new plan (the D-10 ruling): what it saves ───────────────────────────────────────────────────
+// One plan made on each session of the quarter (0 to 62), decided on that session's night, its first. A report on
+// session s falls in the late catch-up of a plan made on s+1 to s+5. R3's symbols report on sessions 15, 24, 43 and 53;
+// R0's on 15. By hand, the sessions whose new plan session 1's rule woke late on its first night, and D-10 does not:
+export const FIRST_NIGHT_LATE_BEFORE_D10 = Object.freeze({
+  'plan-r3': Object.freeze([16, 17, 18, 19, 20, 25, 26, 27, 28, 29, 44, 45, 46, 47, 48, 54, 55, 56, 57, 58]),
+  'plan-r0': Object.freeze([16, 17, 18, 19, 20]),
+});
+/** …and those woken on their first night for a report of that very session, under both rules (on time, never late). */
+export const FIRST_NIGHT_SAME_SESSION = Object.freeze({ 'plan-r3': Object.freeze([15, 24, 43, 53]), 'plan-r0': Object.freeze([15]) });
