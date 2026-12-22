@@ -21,6 +21,10 @@ import { sideOf, bandTableOf, averageOf, sliceOf, setOf, stopLossOf, SWING_CUTS 
 import { main, measureAll, mustMatch, tidy, beforeReserved, openAgainstSale, checkLate, checkEarly, readerOf, folderOf, namesIn, OPENING } from './run.mjs';
 import { renderTables, partsTable, roomTable, coverageTable, sizeTable, lossTable, lossViewsTable, sideViewsTable, bandTable, sliceTable } from './render.mjs';
 
+// The rows that run the whole measurement draw 20,000 resamples for every range: about 3 s each alone, 5 to 8 s when the
+// full suite shares the machine, which is past the default 5 s.
+vi.setConfig({ testTimeout: 30_000 });
+
 const E = '2026-11-02'; // a Monday; its due session is 16 Nov and its settlement sale 17 Nov
 const NIGHT = '2026-10-30';
 /** The calendar is slow to ask, and every world asks the same dates: each answer is kept. */
