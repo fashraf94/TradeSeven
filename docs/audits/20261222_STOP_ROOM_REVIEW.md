@@ -84,6 +84,7 @@ Each reviewer worked on a separate full `git archive` snapshot, read-only on git
 - **Two got through this run and were closed after it:** H14 and H15, both labels in the tables. Two checks were added to the tests, no code changed, and both were planted again and caught.
 - **An earlier round on `b1262a9f3`** planted 236 and missed three: R11, F20 and F30. Those have tests now and are among the 251.
 - No run crashed or timed out.
+- **What these runs hid:** they gave each test 60 seconds. The normal limit is 5. The first full suite, on `b07c75331`, failed for that reason alone: six of this task's own tests timed out while eight workers shared the machine, and all 48,237 others that ran passed. The same commit passed all 131 when run alone, the slowest in 3.4 seconds. The file now has a 30-second limit, as the 5 December experiment's tests do. No measuring code changed.
 
 ## What the review did not cover
 
