@@ -5,6 +5,8 @@
 // `npm run test:rules` (firebase emulators:exec sets FIRESTORE_EMULATOR_HOST), outside the default suite (the
 // invitedPlayersIds.rules.mjs precedent). The players' data is written by the app's own code: the research route plays
 // each player's pilot (the notice, two forms, a step, a plan followed), and the ledger's own writer counts a refusal.
+// Then each player asks for a check on their plan, and the nightly job of "what wakes research" (beta task 3.1) decides
+// that night: a wake and a request record of each player's, by the job's own store.
 // The model, the search, the market reads and the shadow log's upload are seams; the stores, the ledger and the
 // transactions are the real code on the real SDK. The removal is the founder's command itself (runCli), handed the
 // emulator's database and a storage double built from the shadow lines the route really logged.
@@ -45,6 +47,7 @@ vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_FORM_MODES: Object.freeze(['off', 'allowlist']),
   SHARED_RESEARCH_FORM_MODE: 'allowlist',
 }));
+vi.mock('../../src/config/planWakeFlags.js', () => ({ PLAN_WAKE_ENABLED: true }));
 vi.mock('../../api/_utils/callRecords/mode.js', () => ({ isCockpitOwnerAllowlisted: () => false }));
 vi.mock('../../api/_utils/hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: () => false }));
 vi.mock('../../api/_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => state.db }));
@@ -70,7 +73,8 @@ vi.mock('../../api/_utils/sharedResearch/retrieval.js', async (importOriginal) =
 }));
 vi.mock('../../api/_utils/sharedResearch/formMarket.js', () => ({
   readLastClose: async () => ({ ok: true, close: 400, date: '2026-12-09' }),
-  readEarningsDates: async () => ({ ok: true, dates: {} }),
+  // `reports` as well: the wake job asks for them, and an answer without them is a failed read, never "no report"
+  readEarningsDates: async () => ({ ok: true, dates: {}, reports: {} }),
 }));
 
 const { initializeApp, deleteApp } = await import('firebase-admin/app');
@@ -79,6 +83,9 @@ const { default: handler } = await import('../../api/forge/shared-research.js');
 const { resetUidRateLimits } = await import('../../api/_utils/sharedResearch/gate.js');
 const { NOTICE_VERSION } = await import('../../api/_utils/invitedPlayers/notice.js');
 const { countPlayerSpendRefusal } = await import('../../api/_utils/playerSpend/refusals.js');
+const { requestCheck } = await import('../../api/_utils/planWakes/requestStore.js');
+const { runPlanWake } = await import('../../api/_utils/planWakes/run.js');
+const { nightCloseIsoOf } = await import('../../api/_utils/planWakes/model.js');
 const { STORES } = await import('../../api/_utils/playerRemoval/model.js');
 const { planFirestore, countsOf } = await import('../../api/_utils/playerRemoval/firestore.js');
 const { SHADOW_PREFIX } = await import('../../api/_utils/playerRemoval/shadow.js');
@@ -148,9 +155,23 @@ async function playThePilot(uid) {
   ok(step, 'step');
   expect(step.body.form.next).toBe('done');
   ok(await post(uid, { action: 'plan', op: 'save', sessionId }), 'plan save');
+  const asked = await requestCheck(state.db, { uid, planId: sessionId, requestId: `check-${uid}`, nowIso: new Date().toISOString() });
+  expect(asked, `${uid} check now`).toMatchObject({ ok: true, replay: false });
+  requestSession = asked.request.session;
   ok(await post(uid, { action: 'form', op: 'open', requestId: `req-${uid}-2`, text: 'DE' }), 'second open');
   // a refusal count, by the ledger's own writer (the route counts one when a player meets the month's limit)
   expect(await countPlayerSpendRefusal(state.db, { uid, code: 'month_limit', nowIso: new Date().toISOString(), increment: (n) => FieldValue.increment(n) })).toBe(true);
+}
+
+/** The night of the players' requests, decided by the job: each player's request wakes their plan. */
+let requestSession = null;
+async function decideTheNight(uids) {
+  const at = Date.parse(nightCloseIsoOf(requestSession)) + 15 * 3_600_000;
+  const out = await runPlanWake({
+    db: state.db, now: () => at, handlerStartMs: at, apiKey: 'test-key', fetchImpl: async () => { throw new Error('the market read is a seam'); },
+    admissionOf: (uid) => (uids.includes(uid) ? 'invited' : null), peerMapOn: () => ({ linkIds: [], dueLinkIds: [] }), log: { log() {}, error() {} },
+  });
+  expect(out).toMatchObject({ ok: true, night: requestSession, state: 'complete', wokenBy: { request: uids.length }, notApplied: {} });
 }
 
 /** Every document in the emulator, every collection and subcollection (a parent with no document of its own included). */
@@ -244,6 +265,7 @@ afterAll(async () => {
   for (const snap of await everyDoc(db)) {
     if (UIDS.some((uid) => snap.ref.path.includes(uid) || holds(snap.data(), uid)) || snap.ref.path.includes(RUN)) await db.recursiveDelete(snap.ref);
   }
+  if (requestSession) await db.doc(`ideaWakeNights/${requestSession}`).delete();
   if (createdRanking) await db.doc('peerRankings/DE').delete();
   if (app) await deleteApp(app);
 }, 120_000);
@@ -254,6 +276,7 @@ let keepB = null;
 describe('the removal on the emulator, the players\' data written by the app itself', () => {
   it('A, B and C play the pilot: every store on the list holds each one\'s documents', { timeout: 120_000 }, async () => {
     for (const uid of [A, B, C]) await playThePilot(uid);
+    await decideTheNight([A, B, C]);
     for (const uid of [A, B, C]) {
       const counts = countsOf(await planFirestore(state.db, uid));
       for (const s of STORES) expect(counts[s.key], `${uid} ${s.label}`).toBeGreaterThan(0);

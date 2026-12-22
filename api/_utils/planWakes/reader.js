@@ -1,0 +1,69 @@
+// api/_utils/planWakes/reader.js
+//
+// WHAT TASK 3.2 READS (beta task 3.1, session 2; Phase 0 Q10): tonight's woken plans, each with its open wakes' ids and the
+// night's close; one player's; one wake by its id. Read only, server only: no player-facing route may load this file
+// (planWakes.census.test.js), and a wake holds no line a player reads.
+//
+// A plan's wake on a night is all its open documents together: ONE check answers them all, and closes them together
+// (store.js closeWakesIn). A wake can have been open since an earlier night (a check that was refused or never ran), so
+// these read the state, not the night it opened.
+
+import { IDEA_WAKES_COLLECTION, nightCloseIsoOf, nightRefusalOf } from './model.js';
+import { wakeProblemOf, wakeNightRefOf, wakeRefOf } from './store.js';
+
+/** What a woken plan's row is read from. */
+const FIELDS = ['wakeId', 'planId', 'planRev', 'userId', 'reason', 'key', 'state', 'opened.night', 'opened.late', 'opened.nightCloseIso'];
+
+const openWakes = (db) => db.collection(IDEA_WAKES_COLLECTION).where('state', '==', 'open');
+
+async function answerOf(db, night, query) {
+  const code = nightRefusalOf(night);
+  if (code !== null) return { ok: false, code };
+  const [own, snap] = await Promise.all([wakeNightRefOf(db, night).get(), query.select(...FIELDS).get()]);
+  const byPlan = new Map();
+  const unreadable = [];
+  for (const d of snap.docs) {
+    const w = d.data();
+    const why = wakeProblemOf(w, d.id) ?? (typeof w.userId === 'string' && w.userId ? null : 'owner_missing');
+    if (why !== null) { unreadable.push({ wakeId: d.id, why }); continue; }
+    if (w.opened.night > night) continue; // a later night's
+    (byPlan.get(w.planId) ?? byPlan.set(w.planId, []).get(w.planId)).push(w);
+  }
+  const plans = [...byPlan.keys()].sort().map((planId) => {
+    const wakes = byPlan.get(planId).sort((a, b) => (a.wakeId < b.wakeId ? -1 : 1));
+    return {
+      planId,
+      userId: wakes[0].userId,
+      wakeIds: wakes.map((w) => w.wakeId),
+      reasons: [...new Set(wakes.map((w) => w.reason))].sort(),
+      since: wakes.map((w) => w.opened.night).sort()[0],
+      late: wakes.some((w) => w.opened.late === true),
+    };
+  });
+  return { ok: true, night, nightCloseIso: nightCloseIsoOf(night), nightState: own.exists ? own.data().state : null, plans, unreadable };
+}
+
+/**
+ * Tonight's woken plans, every player's: `{ ok: true, night, nightCloseIso, nightState, plans, unreadable }`, or
+ * `{ ok: false, code }` for a night that is not a session the calendar holds.
+ *   nightCloseIso  this night's close: the time of the check that answers the wakes, whenever each of them opened (R-14)
+ *   nightState     'complete'; 'partial' (a symbol was not read, or a plan's writes were not applied: a later run may wake
+ *                  more plans); null when the job has not decided this night at all
+ *   plans          { planId, userId, wakeIds, reasons, since, late }, in planId order. The caller checks again, before it
+ *                  pays, that the owner is still admitted and the plan still followed
+ *   unreadable     open wakes that cannot be used, by id and why: said, never skipped
+ */
+export const readWokenPlans = (db, { night }) => answerOf(db, night, openWakes(db));
+
+/** The same, for one player. Two equalities: answered from the single-field indexes. */
+export const readWokenPlansOf = (db, { uid, night }) => {
+  if (typeof uid !== 'string' || !uid) throw new TypeError('readWokenPlansOf needs a player\'s id');
+  return answerOf(db, night, openWakes(db).where('userId', '==', uid));
+};
+
+/** One wake, whole, by its id: `{ wake, problem }` (`problem`: a WAKE_PROBLEM_CODES code, or null), or null when there is none. */
+export async function readWake(db, wakeId) {
+  if (typeof wakeId !== 'string' || !/^[0-9a-f]{64}$/.test(wakeId)) return null;
+  const snap = await wakeRefOf(db, wakeId).get();
+  return snap.exists ? { wake: snap.data(), problem: wakeProblemOf(snap.data(), wakeId) } : null;
+}

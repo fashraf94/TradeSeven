@@ -12,12 +12,17 @@
 //   playerSpend/{uid}/ops/{opId}         the ledger's reservations          every document under the player's ledger, owner `uid`
 //   playerSpend/{uid}                    the month's ledger                 id = uid, owner `uid` (deleted after its ops)
 //   sharedResearchQuota/{uid}            the player's day counts            id = uid, NO owner field: see below
+//   ideaWakes/{wakeId}                   why a plan is checked again         a query on `userId`
+//   ideaCheckRequests/{planId}           the player's "check now" requests   a query on `userId` (both before the plans
+//                                                                           they name; beta task 3.1)
 //   ideaPlans/{planId}                   the plans followed                 a query on `userId`
 //   ideaPlanIndex/{uid}                  the plans' counter                 id = uid, owner `userId` (deleted after the plans)
 //   researchWork/{researchWorkId}        the research records              a query on `userId`
 //   the event record (IDEA_EVENTS_COLLECTION)                              a query on `userId`
 //   sharedResearchSessions/{sessionId}   the research forms                 a query on `userId` (deleted last: the
 //                                                                           sessions and the events date the shadow log)
+// ideaWakeNights/{night} (beta task 3.1) is not on the list: it holds one night's counts over every player, and names no
+// player, no plan, no wake and no symbol, so nothing in it is a player's (its rows: planWakes/store.test.js).
 // Every query is one equality clause on the owner field and nothing else (no order, no range), which the automatic
 // single-field index answers; firestore.indexes.json exempts none of these fields.
 //
@@ -41,6 +46,7 @@ import { SESSIONS_COLLECTION, QUOTA_COLLECTION, GLOBAL_QUOTA_ID } from '../share
 import { RESEARCH_WORK_COLLECTION } from '../researchRecords/model.js';
 import { IDEA_PLANS_COLLECTION, IDEA_PLAN_INDEX_COLLECTION } from '../ideaPlans/model.js';
 import { IDEA_EVENTS_COLLECTION } from '../ideaEvents/model.js';
+import { IDEA_WAKES_COLLECTION, IDEA_CHECK_REQUESTS_COLLECTION } from '../planWakes/model.js';
 import { PLAYER_NOTICES_COLLECTION } from '../invitedPlayers/notice.js';
 import { PLAYER_SPEND_COLLECTION, PLAYER_SPEND_OPS_COLLECTION } from '../playerSpend/ledger.js';
 import { PLAYER_SPEND_REFUSALS_COLLECTION } from '../playerSpend/refusals.js';
@@ -81,6 +87,8 @@ export const STORES = Object.freeze([
   { key: 'ops', label: `${PLAYER_SPEND_COLLECTION}/{uid}/${PLAYER_SPEND_OPS_COLLECTION}`, collection: PLAYER_SPEND_OPS_COLLECTION, find: FIND.UNDER_LEDGER, owner: 'uid', fields: ['uid'], subcollections: [] },
   { key: 'ledger', label: PLAYER_SPEND_COLLECTION, collection: PLAYER_SPEND_COLLECTION, find: FIND.BY_ID, owner: 'uid', fields: ['uid'], subcollections: [PLAYER_SPEND_OPS_COLLECTION] },
   { key: 'quota', label: QUOTA_COLLECTION, collection: QUOTA_COLLECTION, find: FIND.BY_ID, owner: null, fields: ['etDate', 'investigationsOpened', 'steps', 'framings'], subcollections: [] },
+  { key: 'wakes', label: IDEA_WAKES_COLLECTION, collection: IDEA_WAKES_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
+  { key: 'checkRequests', label: IDEA_CHECK_REQUESTS_COLLECTION, collection: IDEA_CHECK_REQUESTS_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
   { key: 'plans', label: IDEA_PLANS_COLLECTION, collection: IDEA_PLANS_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
   { key: 'planIndex', label: IDEA_PLAN_INDEX_COLLECTION, collection: IDEA_PLAN_INDEX_COLLECTION, find: FIND.BY_ID, owner: 'userId', fields: ['userId'], subcollections: [] },
   { key: 'records', label: RESEARCH_WORK_COLLECTION, collection: RESEARCH_WORK_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId', 'origin'], subcollections: [] },

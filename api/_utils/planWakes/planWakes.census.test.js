@@ -1,0 +1,118 @@
+// api/_utils/planWakes/planWakes.census.test.js
+//
+// WHO MAY REACH THE WAKES (beta task 3.1, session 2). A wake is internal: no player-facing line, and no route that answers
+// a player may load the store's writes, the run or task 3.2's reader. An import scan of every code file in api/, src/,
+// scripts/ and test/, by the house parser (filmRoom/__fixtures__/jsSource.js), plus the closure of every handler under
+// api/. And what the server's modules here may import: nothing of the event record's writers (rule 5: a plan is never
+// changed and no event is written), nothing of the nightly prices (the founder's boundary of 21 Dec 2026), no model or
+// search client. A new importer is added here by name. Out of scope by design: a path assembled at run time.
+
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const LIB = 'api/_utils/planWakes';
+const isTest = (f) => /\.test\.[cm]?jsx?$/.test(f) || f.startsWith('test/') || /\/__(?:fixtures|testsupport)__\//.test(f);
+
+function walk(rel, out = []) {
+  for (const ent of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
+    if (ent.name.startsWith('.') || ent.name === 'node_modules' || ent.name === 'dist') continue;
+    const child = `${rel}/${ent.name}`;
+    if (ent.isDirectory()) walk(child, out);
+    else if (/\.(?:[cm]?js|jsx|ts|tsx)$/.test(ent.name)) out.push(child);
+  }
+  return out;
+}
+const FILES = ['api', 'src', 'scripts', 'test'].flatMap((d) => walk(d));
+const TEXT = new Map(FILES.map((f) => [f, readFileSync(path.join(ROOT, f), 'utf8')]));
+const norm = (p) => p.replace(/[?#].*$/s, '').replace(/\.js$/i, '').toLowerCase();
+const targetsOf = (file, text) => importSpecifiersOf(text, file).filter((s) => s.startsWith('.')).map((s) => norm(path.posix.normalize(path.posix.join(path.posix.dirname(file), s))));
+const importsCache = new Map();
+const importsOf = (file) => { if (!importsCache.has(file)) importsCache.set(file, targetsOf(file, TEXT.get(file))); return importsCache.get(file); };
+/** The shipped files that import one of planWakes' modules, from outside it. */
+const importersOf = (module, files = FILES.filter((f) => !isTest(f) && !f.startsWith(`${LIB}/`) && /planwakes/i.test(TEXT.get(f)))) => files.filter((f) => importsOf(f).includes(norm(`${LIB}/${module}`))).sort();
+
+describe('who imports the wakes\' modules, outside their folder and the tests: each by name', () => {
+  it('reads the repo', () => {
+    expect(FILES.length).toBeGreaterThan(3000);
+    for (const f of ['api/cron/plan-wake.js', 'api/forge/shared-research.js', 'src/App.jsx', 'scripts/plan-wake-night.mjs']) expect(FILES).toContain(f);
+  });
+  it.each([
+    ['store.js', ['scripts/plan-wake-night.mjs']],
+    ['run.js', ['api/cron/plan-wake.js']],
+    ['reader.js', []],
+    ['requestStore.js', []],
+    ['gate.js', ['api/cron/plan-wake.js']],
+    ['model.js', ['api/_utils/playerRemoval/model.js', 'scripts/plan-wake-night.mjs']],
+    ['rules.js', []], ['requests.js', []], ['peers.js', []], ['earnings.js', []], ['intervals.js', []],
+  ])('%s', (module, importers) => {
+    expect(importersOf(module)).toEqual(importers);
+  });
+  it('planted: each way of importing is caught', () => {
+    for (const text of ["import { readWokenPlans } from '../_utils/planWakes/reader.js';", "const r = await import('../_utils/planWakes/reader.js');", "export * from '../_utils/PlanWakes/Reader';", "const r = require('../_utils/planWakes/reader');"]) {
+      expect(targetsOf('api/forge/x.js', text)).toEqual([norm(`${LIB}/reader.js`)]);
+    }
+    expect(targetsOf('api/forge/x.js', "// import '../_utils/planWakes/reader.js'\nconst s = \"from '../_utils/planWakes/reader.js'\";")).toEqual([]);
+  });
+});
+
+describe('no route reaches them: only the nightly job does', () => {
+  const byTarget = new Map(FILES.map((f) => [norm(f), f]));
+  const closureOf = (start) => {
+    const seen = new Set([start]);
+    for (const f of seen) for (const t of importsOf(f)) { const hit = byTarget.get(t) ?? byTarget.get(`${t}/index`); if (hit) seen.add(hit); }
+    return seen;
+  };
+  it('of every handler under api/, the store, the run and the reader are reached by api/cron/plan-wake.js alone', { timeout: 120_000 }, () => {
+    const handlers = FILES.filter((f) => f.startsWith('api/') && !f.startsWith('api/_utils/') && !isTest(f));
+    expect(handlers.length).toBeGreaterThan(100);
+    const reach = (module) => handlers.filter((h) => closureOf(h).has(`${LIB}/${module}`));
+    expect(reach('store.js')).toEqual(['api/cron/plan-wake.js']);
+    expect(reach('run.js')).toEqual(['api/cron/plan-wake.js']);
+    expect(reach('reader.js')).toEqual([]);
+    expect(reach('requestStore.js')).toEqual([]);
+    // the control: the walk does follow a chain (the form's route reaches the plans' store through its imports)
+    expect(closureOf('api/forge/shared-research.js').has('api/_utils/ideaPlans/store.js')).toBe(true);
+  });
+  it('the request\'s write reaches neither the job\'s writes nor the reader, so a route can make one without them', () => {
+    const seen = closureOf(`${LIB}/requestStore.js`);
+    for (const m of ['store.js', 'run.js', 'reader.js', 'rules.js']) expect(seen.has(`${LIB}/${m}`), m).toBe(false);
+  });
+  it('nothing the job reaches can change a plan or write an event: neither store is among its modules', () => {
+    const seen = [...closureOf('api/cron/plan-wake.js')];
+    expect(seen.length).toBeGreaterThan(40);
+    expect(seen.filter((f) => /ideaEvents\/|ideaPlans\/store|sharedResearch\/store|playerSpend\/|dailyBars\//.test(f))).toEqual([]);
+    expect(seen).toContain('api/_utils/ideaPlans/model.js');
+  });
+});
+
+describe('the server\'s modules here', () => {
+  const SERVER = ['gate.js', 'reader.js', 'requestStore.js', 'run.js', 'store.js'];
+  const code = (f) => stripComments(TEXT.get(`${LIB}/${f}`), f);
+  it('import only these, and nothing assembled at run time', () => {
+    const allowed = {
+      'gate.js': ['../../../src/config/planWakeFlags.js'],
+      'reader.js': ['./model.js', './store.js'],
+      'requestStore.js': ['../idValidation.js', '../ideaPlans/model.js', './gate.js', './model.js', './requests.js'],
+      'run.js': ['../sharedResearch/formMarket.js', './earnings.js', './model.js', './peers.js', './rules.js', './store.js', 'node:crypto'],
+      'store.js': ['../ideaPlans/model.js', './model.js', './rules.js'],
+    };
+    for (const f of SERVER) {
+      expect(opaqueImportsOf(TEXT.get(`${LIB}/${f}`), f)).toEqual([]);
+      expect([f, importSpecifiersOf(TEXT.get(`${LIB}/${f}`), f).sort()]).toEqual([f, allowed[f]]);
+    }
+  });
+  it('read no clock and no environment: both are handed in; only the run asks the vendor, through the form\'s own reader', () => {
+    for (const f of SERVER) {
+      expect(code(f), f).not.toMatch(/Date\.now\s*\(|new Date\(\s*\)|Math\.random|process\.env|globalThis|\bfetch\s*\(|console\.(?:log|warn|info)/);
+      expect(code(f).includes('fetchImpl'), f).toBe(f === 'run.js');
+    }
+  });
+  it('a plan\'s document is never handed to a write: the plans\' collection is named only to read it', () => {
+    for (const f of SERVER) expect(code(f), f).not.toMatch(/\.(?:create|set|update|delete)\(\s*plan/);
+    expect(code('reader.js') + code('run.js') + code('gate.js')).not.toMatch(/runTransaction|\.(?:create|set|update|delete)\s*\(\s*(?:db|ref|tx)/);
+  });
+});

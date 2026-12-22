@@ -112,9 +112,14 @@ describe('the sessions (the calendar of record)', () => {
 });
 
 describe('the boundaries every planWakes module keeps', () => {
-  const sources = readdirSync(HERE).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).sort();
-  it('the six modules, and no other', () => {
+  // the pure ones; the server's modules (the store, the run, the reader, the request's write and the switch's gate) keep
+  // their own row's terms, in planWakes.census.test.js
+  const SERVER = ['gate.js', 'reader.js', 'requestStore.js', 'run.js', 'store.js'];
+  const all = readdirSync(HERE).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).sort();
+  const sources = all.filter((f) => !SERVER.includes(f));
+  it('the six pure modules, the five server modules, and no other', () => {
     expect(sources).toEqual(['earnings.js', 'intervals.js', 'model.js', 'peers.js', 'requests.js', 'rules.js']);
+    expect(all.filter((f) => SERVER.includes(f))).toEqual(SERVER);
   });
   it.each(sources)('%s: no clock, no store, no network, no environment; imports only the calendar, the shared research helpers and its own modules', (file) => {
     // the house parser (filmRoom/__fixtures__/jsSource.js): an import or a word inside a comment or a string is not code
@@ -130,7 +135,7 @@ describe('the boundaries every planWakes module keeps', () => {
     for (const spec of importSpecifiersOf(text, file)) expect(allowed.has(spec), `${file} imports ${spec}`).toBe(true);
   });
   it('the peer map is handed in, never read here: no module names the map, its record or its reader (the map\'s census, sharedResearch/peerMap.test.js)', () => {
-    for (const file of sources) {
+    for (const file of all) {
       const code = stripComments(readFileSync(path.join(HERE, file), 'utf8'), file);
       expect(code, file).not.toMatch(/peerMap\.js|peerMapData\.js|peer-map\.json|PEER_MAP_LINKS|peerMapLinksDueOf\s*\(/);
     }

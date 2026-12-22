@@ -67,6 +67,8 @@ const FLAG_SOURCE_MODULES = [
   'src/config/commandCenterPortfolioFlags.js',
   // Beta task 5.1: the nightly prices' switch, a module of its own (its header says why).
   'src/config/dailyBarsFlags.js',
+  // Beta task 3.1: the switch of "what wakes research", a module of its own (its header says why).
+  'src/config/planWakeFlags.js',
 ];
 
 // ── Deliberately-dark flags (founder ruling 2026-08-10: keep the loud tripwire) ─
@@ -547,6 +549,8 @@ const DARK_BY_DESIGN = {
   // in cryptoSlotPromptFlags.test.js now asserts the live true value.
   // Re-adding it while it ships true fails the DARK_BY_DESIGN integrity test
   // below.
+  PLAN_WAKE_ENABLED:
+    'What wakes research (beta task 3.1, build record docs/audits/20261221_PLAN_WAKE_SESSION2_BUILD.md): with it off the nightly job answers skipped before it takes a Firestore handle, and a "check now" request is refused before any read. A wake asks for a paid check, which is task 3.2\'s: it turns on in its own pull request once 3.2 is ready, which drops this entry in the same commit.',
   // DAILY_BARS_ENABLED intentionally ABSENT: the nightly prices flipped true in
   // task 5.1's own flip pull request (after #1197 merged and run stop 2's
   // backfill; the founder's rulings of 21 Dec 2026). The deliberate flip drops
