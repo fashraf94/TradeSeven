@@ -11,10 +11,12 @@
 //   1  prices only: how many sheets, the time and size of one, and for each fact how many are known and, by reason, not
 //   2  the same sheets from the same documents in another order (every map's keys, and the stocks, reversed)
 //   3  the fence: an earlier night's sheets from the whole file, and from the file with everything after that night cut out;
-//      and the last night's sheets with a later bar and a later split planted on every symbol
+//      and the last night's sheets with a later bar and a later split planted on every symbol. As controls: how many price
+//      documents the cut and the plant changed, and the same bar and split planted ON the night, which must change every sheet
 //   4  a second pass, kept apart: the file holds no risk facts, so task 5.1's own pure run computes the night's, standing
 //      in for the stored ones, to show the copying. Its counts are never mixed with the first pass's
 //   5  the hand check: five stocks by a fixed rule, with the bars used and each move
+// It ends with exit code 1 when 2 or 3 does not hold.
 
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -108,12 +110,18 @@ say(`2. every map and the stocks in the opposite order: ${flipped.digest === fir
 // 3
 const whole = await sheetsOf(dbOf(loaded.docs), EARLIER, all);
 const cut = await sheetsOf(dbOf(cutAfter(loaded.docs, EARLIER)), EARLIER, all);
-const planted = new Map([...loaded.docs].map(([key, data]) => (data !== null && key.startsWith('dailyBars/')
-  ? [key, { ...data, bars: { ...data.bars, '2026-12-21': { open: 1, high: 9_999, low: 0.01, close: 9_999, volume: 1 } }, splits: { ...data.splits, '2026-12-21': { date: '2026-12-21', ratio: 10, split: '10/1' } } }]
+const plantedOn = (d) => new Map([...loaded.docs].map(([key, data]) => (data !== null && key.startsWith('dailyBars/')
+  ? [key, { ...data, bars: { ...data.bars, [d]: { open: 1, high: 9_999, low: 0.01, close: 9_999, volume: 1 } }, splits: { ...data.splits, [d]: { date: d, ratio: 10, split: '10/1' } } }]
   : [key, data])));
+const pricesChanged = (docs) => [...docs].filter(([key, data]) => key.startsWith('dailyBars/') && Object.keys(data?.bars ?? {}).length !== Object.keys(loaded.docs.get(key)?.bars ?? {}).length).length;
+const planted = plantedOn('2026-12-21');
 const later = await sheetsOf(dbOf(planted), NIGHT, all);
-result.fence = { earlierNight: EARLIER, wholeFile: whole.digest, cutFile: cut.digest, sameEarlier: whole.digest === cut.digest, laterPlanted: later.digest, sameLater: later.digest === first.digest };
+const onTheNight = await sheetsOf(dbOf(plantedOn(NIGHT)), NIGHT, all);
+const control = { pricesCut: pricesChanged(cutAfter(loaded.docs, EARLIER)), pricesPlanted: pricesChanged(planted), sheetsChangedByAPlantOnTheNight: all.filter((s) => onTheNight.texts.get(s) !== first.texts.get(s)).length };
+result.fence = { earlierNight: EARLIER, wholeFile: whole.digest, cutFile: cut.digest, sameEarlier: whole.digest === cut.digest, laterPlanted: later.digest, sameLater: later.digest === first.digest, control };
 say(`3. ${EARLIER} from the whole file and from the file cut after it: ${whole.digest === cut.digest ? 'the same bytes' : 'DIFFERENT'} (${whole.sheets.size} sheets); ${NIGHT} with a later bar and split planted on every symbol: ${later.digest === first.digest ? 'the same bytes' : 'DIFFERENT'}`);
+say(`   controls: the cut took prices out of ${control.pricesCut} documents, the plant put one into ${control.pricesPlanted}, and the same plant on the night itself changed ${control.sheetsChangedByAPlantOnTheNight} of ${all.length} sheets`);
+if (!result.otherOrder.same || !result.fence.sameEarlier || !result.fence.sameLater || control.pricesCut === 0 || control.pricesPlanted === 0 || control.sheetsChangedByAPlantOnTheNight !== all.length) process.exitCode = 1;
 
 // 4
 const nights = await readNightAnswers(offlineDb(loaded), [...SESSIONS].reverse());

@@ -53,7 +53,10 @@ export const nightDocOf = (session, over = {}) => ({ schemaVersion: SCHEMA_VERSI
 /** The stored prices of these symbols through a night, by document path. */
 export function priceDocs({ symbols = ['DE', 'XLI', 'SPY'], night = NIGHT } = {}) {
   const docs = {};
-  for (const s of symbols) docs[`dailyBars/${s}_2026`] = { schemaVersion: SCHEMA_VERSION, symbol: s, year: 2026, bars: barsOf(s, night), splits: {} };
+  for (const s of symbols) for (const [day, bar] of Object.entries(barsOf(s, night))) {
+    const year = Number(day.slice(0, 4));
+    (docs[`dailyBars/${s}_${year}`] ??= { schemaVersion: SCHEMA_VERSION, symbol: s, year, bars: {}, splits: {} }).bars[day] = bar;
+  }
   for (const d of sessionsThrough(night)) docs[`dailyBarNights/${d}`] = nightDocOf(d);
   return docs;
 }
@@ -87,7 +90,7 @@ const readOf = (dates) => ({ state: 'read', reports: dates.map((date) => ({ date
  */
 export function wakeDocsAfter(plan, nights, docs = {}) {
   const out = structuredClone(docs);
-  const symbols = [plan.choice.symbol, ...plan.research.fields.peers.items.map((p) => p.symbol)];
+  const symbols = [plan.choice.symbol, ...plan.research.fields.peers.items.map((p) => p.symbol), ...plan.known.filter((k) => k.kind === 'peer').map((k) => k.symbol)];
   for (const { night, dates = {} } of nights) {
     const wakes = Object.entries(out).filter(([k]) => k.startsWith('ideaWakes/')).map(([, v]) => v);
     const r = decideNight({

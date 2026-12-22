@@ -229,6 +229,23 @@ describe('splits and dates not trusted (rule 7)', () => {
       dollarVolume: 'not_trusted', liquidityTier: 'not_trusted', move: 'known', sectorFund: 'known',
     });
   });
+  it('a listed date that is the night, or the window\'s first session, touches the window; the fund\'s fact beside it stands', async () => {
+    const at = async (night) => {
+      const docs = priceDocs({ symbols: ['CBSH', 'XLF', 'SPY'], night });
+      docs[`dailyRiskFacts/${night}_CBSH`] = await riskFactsDoc(docs, 'CBSH', night);
+      const { stock } = await sheetOf(docs, { symbol: 'CBSH', night });
+      return [stock.moves.lastSession.stock.why ?? 'known', stock.risk.move.why ?? 'known', stock.risk.sectorFund.why ?? 'known', stock.moves.lastSession.sectorFund.why ?? 'known'];
+    };
+    for (const night of ['2026-12-01', '2026-12-02']) expect(await at(night), night).toEqual(['not_trusted', 'not_trusted', 'known', 'known']);
+    for (const night of ['2026-11-30', '2026-12-03']) expect(await at(night), night).toEqual(Array(4).fill('known'));
+  });
+  it('a split on the first session kept changes no close that is kept', async () => {
+    const docs = priceDocs();
+    docs['dailyBars/DE_2026'].splits = { '2026-01-02': { date: '2026-01-02', ratio: 2, split: '2/1' } };
+    docs['dailyBarNights/2026-01-02'].splits.rejected = ['DE'];
+    const { range, notTrusted } = (await sheetOf(docs)).stock;
+    expect([range.highestClose.value, notTrusted.splits.value]).toEqual([512.4, []]);
+  });
   it('a listed span that runs past the night is shown only through the night', async () => {
     const night = '2026-10-27'; // ENHA's runs 26 to 29 Oct
     const { stock } = await sheetOf(priceDocs({ symbols: ['ENHA', 'XLV', 'XLK', 'XLY', 'XLI', 'XLF', 'XLP', 'XLC', 'XLB', 'XLE', 'XLU', 'XLRE', 'SPY'], night }), { symbol: 'ENHA', night });
@@ -251,6 +268,30 @@ describe('how old a fact is (rule 6)', () => {
     const { stock } = await sheetOf(priceDocs());
     expect(factsOf({ stock, plan: null }).filter(([, f]) => f.asOf === NIGHT && 'sessionsOld' in f)).toEqual([]);
     expect(factsOf({ stock, plan: null }).filter(([, f]) => f.value !== null && f.asOf !== NIGHT && !(f.sessionsOld > 0))).toEqual([]);
+  });
+});
+
+describe('a night in the next year', () => {
+  const night = '2027-01-08'; // its window of five sessions starts on the last one of 2026
+  const docs = () => priceDocs({ night });
+  it('a move, the range and the prior close name the year\'s document each price came from', async () => {
+    const d = docs();
+    const [last, first] = [d['dailyBars/DE_2027'].bars[night].close, d['dailyBars/DE_2026'].bars['2026-12-31'].close];
+    const { moves, range, price, notTrusted } = (await sheetOf(d, { night })).stock;
+    const both = ['dailyBars/DE_2026', 'dailyBars/DE_2027'];
+    expect(moves.fiveSessions.stock).toEqual({ value: last / first - 1, asOf: night, from: both, window: { from: '2026-12-31', to: night } });
+    expect([moves.lastSession.stock.from, price.close.from, price.priorClose.from, price.priorClose.asOf]).toEqual([both.slice(1), both.slice(1), both.slice(1), '2027-01-07']);
+    expect([range.highestClose, range.lowestClose, range.historyStart].map((f) => [f.value, f.from])).toEqual([[512.4, both], [401.9, both], ['2026-01-02', both]]);
+    expect([notTrusted.sessionsMissing, notTrusted.splits].map((f) => [f.value, f.from.slice(0, 2)])).toEqual(Array(2).fill([[], both]));
+  });
+  it('the year\'s first session: the prior close is last year\'s, and a split between the two years is seen', async () => {
+    const d = priceDocs({ night: '2027-01-04' });
+    const of = async () => (await sheetOf(d, { night: '2027-01-04' })).stock;
+    const { price, moves } = await of();
+    expect(price.priorClose).toMatchObject({ value: d['dailyBars/DE_2026'].bars['2026-12-31'].close, asOf: '2026-12-31', from: ['dailyBars/DE_2026'], sessionsOld: 1 });
+    expect(moves.lastSession.stock.value).toBe(price.close.value / price.priorClose.value - 1);
+    d['dailyBars/DE_2027'].splits = { '2027-01-04': { date: '2027-01-04', ratio: 2, split: '2/1' } };
+    expect((await of()).moves.lastSession.stock.why).toBe('split_in_window');
   });
 });
 

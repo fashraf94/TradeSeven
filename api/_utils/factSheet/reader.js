@@ -37,7 +37,7 @@ export async function readNightShared(db, night) {
  * The player's open wakes are asked for too: one that no id here names is still seen while it is open.
  */
 async function readWakesOf(db, { plan, night }) {
-  const [woken, { stored, newest }, asked] = await Promise.all([
+  const [woken, { stored }, asked] = await Promise.all([
     readWokenPlansOf(db, { uid: plan.userId, night }), readNight(db, night), checkRequestRefOf(db, plan.planId).get(),
   ]);
   if (!woken.ok) throw new Error(`factSheet: the wakes could not be read (${woken.code})`);
@@ -45,8 +45,7 @@ async function readWakesOf(db, { plan, night }) {
   const ids = [
     ...(woken.plans.find((p) => p.planId === plan.planId)?.wakeIds ?? []),
     ...woken.unreadable.map((u) => u.wakeId),
-    // a job that has never finished a night has made no wake to look for
-    ...(newest === null ? [] : wakeIdsOf({ plan, night, requests })),
+    ...wakeIdsOf({ plan, night, requests }),
   ];
   return { night: stored, requestsCut: requestsAreCut(requests, night), mine: await readWakesByIds(db, [...new Set(ids)].sort()) };
 }

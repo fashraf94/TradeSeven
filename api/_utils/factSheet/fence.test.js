@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { stoppedPlanOf } from '../ideaPlans/model.js';
 import { factsOf } from './model.js';
-import { buildSheet } from './build.js';
+import { buildSheet, knownOn } from './build.js';
 import { readFactSheet } from './reader.js';
 import { LATER, NIGHT, followedPlan, inOtherOrder, nightDocOf, priceDocs, riskFactsDoc, wakeDocsAfter } from './__fixtures__/stored.js';
 
@@ -77,6 +77,13 @@ describe('nothing after the night (rule 3)', () => {
     expect(JSON.parse(before).plan.check.owed.value).toBe(true);
     expect(await textOf(cut, { plan: stopped })).toBe(before);
   });
+  it('the job\'s very first run, cut off before its night was written: the same bytes once a later night is', async () => {
+    const first = wakeDocsAfter(plan, [{ night: NIGHT, dates: { DE: ['2026-12-22'] } }], priceDocs());
+    delete first[`ideaWakeNights/${NIGHT}`];
+    const before = await textOf(first);
+    expect(JSON.parse(before).plan.report.nextDate).toMatchObject({ value: '2026-12-22', readBy: 'wake_job' });
+    expect(await textOf({ ...first, [`ideaWakeNights/${LATER}`]: { night: LATER, state: 'complete' } })).toBe(before);
+  });
   it('a report whose date came, went and came back later: each night\'s sheet stays what it was', async () => {
     const quiet = followedPlan({ form: { date: '2026-12-30' } });
     const said = [['2026-12-15', []], ['2026-12-16', ['2026-12-18']], ['2026-12-17', []], [NIGHT, ['2026-12-18']]];
@@ -103,6 +110,12 @@ describe('nothing after the night (rule 3)', () => {
     expect(Object.values(docs).filter((d) => d.reinstated).map((d) => [d.reason, d.reinstated.night])).toEqual([['earnings_peer', '2026-12-17']]);
     for (const [night] of said) expect(await textOf(docs, { plan: p, night }), night).toBe(first[night]);
     expect(JSON.parse(first['2026-12-15']).plan.report.nextDate).toMatchObject({ value: '2026-12-29', asOf: '2026-12-11', sessionsOld: 2 });
+  });
+  it('a fact dated after the night cannot be made: it is an error, and so is one with no value, date or source', () => {
+    const known = knownOn(NIGHT);
+    expect(known(0, NIGHT, ['x'])).toEqual({ value: 0, asOf: NIGHT, from: ['x'] });
+    expect(() => known(1, LATER, ['x'])).toThrow(`a fact dated ${LATER} on the sheet for ${NIGHT}`);
+    for (const bad of [[null, NIGHT, ['x']], [undefined, NIGHT, ['x']], [1, null, ['x']], [1, 'soon', ['x']], [1, NIGHT, []], [1, NIGHT, [' ']], [1, NIGHT, null]]) expect(() => known(...bad)).toThrow('factSheet:');
   });
   it('the plants are real: on the later night itself each one shows', async () => {
     const docs = await stored();
@@ -143,9 +156,13 @@ describe('the same documents, the same sheet (rule 4)', () => {
   });
   it('the documents, and every map inside them and inside the plan, in the opposite order: the same bytes', async () => {
     const docs = await stored();
+    docs['dailyBars/DE_2026'].splits['2026-09-08'] = { date: '2026-09-08', ratio: 2, split: '2/1' };
+    docs['dailyBarNights/2026-07-07'].splits.rejected = ['DE'];
     const flipped = inOtherOrder(docs);
     expect(JSON.stringify(flipped)).not.toBe(JSON.stringify(docs));
-    expect(await textOf(flipped, { plan: inOtherOrder(plan) })).toBe(await textOf(docs));
+    const text = await textOf(flipped, { plan: inOtherOrder(plan) });
+    expect(text).toBe(await textOf(docs));
+    expect(JSON.parse(text).stock.notTrusted.splits.value.map((s) => s.date)).toEqual(['2026-04-06', '2026-07-07', '2026-09-08']);
   });
   it('the sheet is frozen, and nothing handed in is changed', async () => {
     const docs = await stored();

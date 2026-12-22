@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
+import { importSpecifiersOf, memberNamesOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
 
 // It reads the whole tree: near the default 5 seconds on a busy machine.
 vi.setConfig({ testTimeout: 15_000 });
@@ -67,7 +67,14 @@ describe('the fact sheet\'s boundary', () => {
     expect(importsOf(own('reader.js')).sort()).toEqual([
       ...['factsReader', 'factsRun'].map((n) => `api/_utils/dailyBars/${n}.js`), `${LIB}build.js`, `${LIB}source.js`, ...['reader', 'store'].map((n) => `api/_utils/planWakes/${n}.js`),
     ].sort());
+    // by name: a store module also holds writers, and none of them may come through
+    expect([...code('reader.js').matchAll(/import\s*\{([^}]*)\}\s*from\s*'\.\.\/([^']*)'/g)].map(([, names, from]) => [from, names.split(',').map((n) => n.trim()).filter(Boolean)])).toEqual([
+      ['dailyBars/factsReader.js', ['readFacts']], ['dailyBars/factsRun.js', ['readHistories', 'readNightAnswers']],
+      ['planWakes/reader.js', ['readWokenPlansOf']], ['planWakes/store.js', ['checkRequestRefOf', 'readNight', 'readWakesByIds']],
+    ]);
     expect(product.filter((f) => /\bdb\b/.test(code(f.path.slice(LIB.length)))).map((f) => f.path)).toEqual([`${LIB}reader.js`]);
+    // a file that waits for nothing reads no store, whatever its arguments are called
+    expect(product.filter((f) => /\basync\b|\bawait\b|\bPromise\b|\.then\b/.test(code(f.path.slice(LIB.length)))).map((f) => f.path)).toEqual([`${LIB}reader.js`]);
   });
   it('the pure files name no module that takes a database, and reach one only through two files that are pure themselves (5.1\'s facts and 3.1\'s rules)', () => {
     const takesOne = (paths) => [...paths].filter((p) => p.startsWith('firebase') || (/^(?:api|src)\/.*\.(?:js|jsx|mjs)$/.test(p) && /getFirestore|firebase-admin|\bdb\.(?:collection|getAll|runTransaction)\(/.test(stripComments(textOf(p), p)))).sort();
@@ -79,18 +86,25 @@ describe('the fact sheet\'s boundary', () => {
     expect(importsOf(own('source.js')).filter((p) => reached.includes(p))).toEqual([]);
   });
   it('no store call, write, network, clock, chance, environment or log in any of them', () => {
-    const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\s*\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|\bDate\s*\[|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.update\s*\(|\.add\s*\(|\.runTransaction|marketFacts/i;
+    const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\s*\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|\bDate\s*\[|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.update\s*\(|\.add\s*\(|\.runTransaction|\bIntl\b|marketFacts/i;
     expect(product.filter((f) => banned.test(code(f.path.slice(LIB.length)))).map((f) => f.path)).toEqual([]);
-    for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X', 'ref.create(row)', "db.doc('x')", 'plan.marketFacts = x', 'const s = Date();', 'ref.update(row)', 'Math.random()']) expect(banned.test(planted), planted).toBe(true);
+    for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X', 'ref.create(row)', "db.doc('x')", 'plan.marketFacts = x', 'const s = Date();', 'ref.update(row)', 'Math.random()', "new Intl.DateTimeFormat('en-CA').format()"]) expect(banned.test(planted), planted).toBe(true);
     // the one Date is given a day, and nothing is written, to a map either
     expect(code('build.js').match(/new Date\([^)]*\)/g)).toEqual(['new Date(ms)']);
-    expect(product.flatMap((f) => code(f.path.slice(LIB.length)).match(/\w+\.set\(/g) ?? [])).toEqual([]);
+    const writers = ['set', 'delete', 'create', 'update', 'add', 'commit', 'batch', 'bulkWriter', 'recursiveDelete', 'runTransaction', 'getAll', '[computed]'];
+    const named = (text) => memberNamesOf(text, 'a file of the fact sheet').map((m) => m.name).filter((n) => writers.includes(n));
+    expect(product.flatMap((f) => named(f.text))).toEqual([]);
+    for (const planted of ['refOf(db, id).set({ a: 1 })', 'await refOf(db)?.delete()', "store['getAll'](ref)", 'const w = ref.set']) expect(named(planted).length, planted).toBe(1);
   });
   it('no price is restated and no vendor-adjusted close is read (rule 7)', () => {
     for (const f of product) expect(code(f.path.slice(LIB.length)), f.path).not.toMatch(/restateBars|adjustedClose|adjusted_close|\.ratio\s*[*/]|[*/]\s*\w*\.ratio/);
   });
-  it('nothing outside the folder uses it but its own practice run, however the path is written', () => {
-    expect(FILES.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('factsheet')).filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path))
-      .toEqual(['scripts/experiments/fact-sheet-practice/practice.mjs']);
+  it('nothing outside the folder names it but the guards\' lists and its own practice run, and only the practice run imports it', () => {
+    const naming = FILES.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('factsheet') && stripComments(f.text, f.path).toLowerCase().includes('factsheet'));
+    expect(naming.map((f) => f.path).sort()).toEqual([
+      'api/_utils/dailyBars/dailyBarsImportGuard.test.js', 'api/_utils/planWakes/planWakes.census.test.js', 'api/_utils/researchUniverse.boundary.test.js',
+      'api/_utils/setupScan/setupScanImportGuard.test.js', 'scripts/experiments/fact-sheet-practice/practice.mjs',
+    ]);
+    expect(naming.filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path)).toEqual(['scripts/experiments/fact-sheet-practice/practice.mjs']);
   });
 });
