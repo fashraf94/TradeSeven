@@ -35,7 +35,7 @@ nightly figure hold the middle 80% of nights. A "range" is the middle 90% of 10,
   about a hundredth of a cent away. It then lost 6.3%, which reads as −22,480 per dollar at risk. With it, the average of the independent
   cases is −4.80; without it, +0.61. **Read the medians, not those averages.** Nothing was removed from the tables.
 - **I told you something wrong about CTVA.** I said the scan cannot see its spin-off of 1 Oct. It can. The vendor states a split for that
-  day, it is stored, and the scan refused CTVA on all 54 nights whose window holds the step. See "For your ruling".
+  day, it is stored, and the scan refused CTVA on all 54 nights whose window holds the step. See "The founder's ruling on CTVA".
 
 ## The 243 absent documents
 
@@ -202,9 +202,9 @@ uses.
 - **No outcome after 8 Sep was looked at.** 16,536 setups were found after 20 Aug and none has an outcome. The latest date in any outcome is
   8 Sep.
 
-## For your ruling
+## The founder's ruling on CTVA
 
-**CTVA and the "not trusted" list.** Nothing in this measurement needs CTVA on it: the scan already refuses those nights. Beside it, 8 price
+**Ruled on 22 Dec 2026, after this report: CTVA stays off the "not trusted" list.** The list is unchanged (`not-trusted/1`). Nothing in this measurement needs CTVA on it: the scan already refuses those nights. Beside it, 8 price
 steps of more than 10% have no stored split (AD twice, and STNE, ENHA, MSGK, SUPN, IEP and CHA once each). 316 stock-nights have a window that
 holds one, and every one was refused: 198 by the night's own split check, 78 by the list, and 40 because they had too little price history. **No judged stock-night and no setup holds such a step.** 9
 followed cases met one while they were open, 1 of them independent. 8 of the 9, that one included, are broken with no result; none was ended by

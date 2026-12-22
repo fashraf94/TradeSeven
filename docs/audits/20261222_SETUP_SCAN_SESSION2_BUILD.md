@@ -10,7 +10,7 @@ measurement's own report comes after the read, in a file of its own.
 |---|---|
 | Built as the go lists it | Yes: the snapshot, both stages from the local file, parallel runs, the parity count, the files. What was chosen where the go leaves room is in §4 |
 | Live read | The founder typed "go" on 22 Dec 2026, about 2:35 PM Central, and runs the command in person. **Done the same day:** snapshot 2,971 documents (2,728 held, 243 absent, all `dailySplitFiles` and all expected), parity 5,472 (all held). The results are in `20261222_SETUP_SCAN_SESSION2_REPORT.md` |
-| Tests of the measurement | 96 rows, all passing. **The full suite, once, on Linux**, on `643ac719a` with `main` at `9a221274c` merged in: 48,942 passed, 231 skipped, none failed. Only this record changed after it |
+| Tests of the measurement | 96 rows, all passing. **The full suite, once, on Linux**, on `643ac719a` with `main` at `9a221274c` merged in: 48,942 passed, 231 skipped, none failed. Only this record and the report changed after it |
 | Planted bugs | 181 planted on the code the read and the run used (`cf0a7d8d7`), 181 caught, none crashed or timed out. The lines changed after the run had their own (review record). Four of them never reached a test row: the run itself refused to go on |
 | Review | Before the read, six fresh sessions on another model and a short third look: 50 separate findings, 1 serious, none of which would have made the live read fail. After the run, two more, on the report and on the last code: 23 findings, 1 serious, in the report's words. No number in the tables was wrong. Of the 73, 68 are fixed, one in part, four kept with a reason |
 | Full-size rehearsal on made-up prices | 599,967 rows in 11.7 minutes with 8 processes; 3.65 GB. The counts and tables were made again from those rows with the final code. The numbers mean nothing |
@@ -118,7 +118,8 @@ never stored, and a stock whose sector changes while its case is open.
    before the read. CTVA (Corteva) spun off a company on 1 Oct 2026. The 228's check refuses it for that reason. The vendor states no
    split, so the scan does not see it, and it is not on the "not trusted" list. That list changes only by the founder's ruling. The
    measurement will print every such step in the list and how many rows, setups and outcomes hold one, so the ruling can be made on a
-   count. **The founder rules on it after the report**, not before.
+   count. **Ruled by the founder on 22 Dec, after the report: CTVA
+   stays off the list.** The list is unchanged (`not-trusted/1`).
 2. **CMCSA, HON and SPGI cannot show in the parity count.** Their dates are before the oldest session any of the 24 windows holds
    (31 Aug). Zero for them there means the window, not agreement.
 3. **What the parity count measures.** All 243 nights' files were fetched on 21 Dec. So cause D1 is the record of that evening against a
