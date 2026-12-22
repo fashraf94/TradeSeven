@@ -11,9 +11,9 @@
 // THE WRITES, and who calls them:
 //   applyPlanWrites  the job: one plan's writes from decideNight, in ONE transaction, all of them or none. They are
 //                    applied only while the plan's `rev` is the one they were decided on, each new wake's document does
-//                    not exist, and each changed document is in the state the decision read (`from`) with the dates it read
-//                    (`datesRead` is written whole, so none another run added is ever written over). Otherwise nothing
-//                    is written for that plan, with the reason, and the next run decides it again.
+//                    not exist, and each changed document is in the state the decision read (`from`). Otherwise nothing
+//                    is written for that plan, with the reason, and the next run decides it again. Tonight's dates
+//                    (`datesRead`) are added to the list as it is stored, so none another run added is written over.
 //   recordNight      the job: the night's document. A night is `partial` until every symbol was read and every plan's
 //                    writes were applied, then `complete`. A complete night is never written again, and neither is a
 //                    night older than the newest one on record (R-5: a past night is never rewritten).
@@ -102,9 +102,8 @@ export async function readActiveWakes(db) {
 }
 
 /**
- * The read contract's third part, and a little more: every wake opened or withdrawn in the last WAKE_HISTORY_SESSIONS
- * sessions, whatever its reason. The contract needs the older ones for earnings only; a fuller store decides the same, and
- * a second field in the query would need a composite index.
+ * The read contract's third part: every wake opened or withdrawn in the last WAKE_HISTORY_SESSIONS sessions, whatever its
+ * reason.
  */
 export async function readWakeHistory(db, night) {
   const from = sessionBefore(night, WAKE_HISTORY_SESSIONS) ?? '0000-00-00';
@@ -140,21 +139,29 @@ const newestNightQuery = (db) => db.collection(IDEA_WAKE_NIGHTS_COLLECTION).orde
 /** Everything the transaction checks before it writes, of a plan, a wake and a request record alike. */
 const CHECKED_FIELDS = ['rev', 'state', 'open.requestId', 'planRev', 'createdNight', 'createdAt', 'opened.night', 'withdrawn.night', 'reinstated.night', 'datesRead', 'recent'];
 
+/**
+ * The dates read as this write leaves them on the wake as stored: its own list when tonight's entry is there, else with it
+ * added. Null: the write carries none.
+ */
+const datesWith = (w, held) => {
+  const entry = (w.op === 'create' ? w.doc : w.patch).datesRead?.at(-1);
+  if (!entry) return null;
+  return holdsDatesRead(held.datesRead, entry) ? held.datesRead : [...(held.datesRead ?? []), entry];
+};
+
 /** Is what this write would leave there already: the same wake, made or changed on the same night of the same `rev`? */
 const isThere = (w, held) => (w.op === 'create'
   ? held !== null && (held.planRev ?? null) === w.planRev && held.createdNight === w.doc.createdNight && held.state === w.doc.state
-  // a change that only adds the night's dates leaves the state as it was
+  // a change that only adds the night's dates leaves the state as it was: it is there once they are
   : held?.state === (w.patch.state ?? w.from) && ['opened', 'withdrawn', 'reinstated'].every((k) => !w.patch[k] || held[k]?.night === w.patch[k].night)
-    && (!w.patch.datesRead || holdsDatesRead(held.datesRead, w.patch.datesRead.at(-1))));
-
-/** Were dates added to this wake since the decision read it? One entry is added at a time and none is taken away, so the length says. */
-const datesMoved = (w, held) => Boolean(w.patch.datesRead) && w.patch.datesRead.length !== (held.datesRead ?? []).length + 1;
+    && (Boolean(w.patch.state) || datesWith(w, held) === held.datesRead));
 
 /**
  * One plan's writes, as decideNight listed them, in one transaction: all of them or none. Resolves 'applied'; 'already'
- * when another run of the night left exactly these there (the schedule can deliver a run twice), so nothing is missing;
- * or the NOT_APPLIED_CODES code that stopped them. The database can save a commit and lose its answer, and then runs this
- * again: a wake made at this run's own time is its own, and the answer is 'applied'. It throws for a list that is not one plan's, decided on one `rev`, each wake
+ * when another run of the night left these there (the schedule can deliver a run twice), so nothing is missing: when that
+ * run read other dates, this one's are added beside them (the fresh review, F-4); or the NOT_APPLIED_CODES code that
+ * stopped them. The database can save a commit and lose its answer, and then runs this again: a wake made at this run's own
+ * time is its own, and the answer is 'applied'. It throws for a list that is not one plan's, decided on one `rev`, each wake
  * written once: that is a bug in the caller, and nothing is written.
  */
 export async function applyPlanWrites(db, writes) {
@@ -170,19 +177,21 @@ export async function applyPlanWrites(db, writes) {
     if (!plan.exists) return 'plan_gone';
     if ((plan.data().rev ?? null) !== planRev) return 'rev_moved';
     const held = stored.map((s) => (s.exists ? s.data() : null));
-    if (wakes.every((w, i) => isThere(w, held[i])) && requests.every((r) => (request.data()?.recent ?? []).some((x) => x.requestId === r.from && x.night === r.record.recent[0].night))) {
-      return wakes.some((w, i) => w.op === 'create' && w.doc.createdAt && held[i].createdAt === w.doc.createdAt) ? 'applied' : 'already';
-    }
-    for (const [i, w] of wakes.entries()) {
+    const there = wakes.every((w, i) => isThere(w, held[i])) && requests.every((r) => (request.data()?.recent ?? []).some((x) => x.requestId === r.from && x.night === r.record.recent[0].night));
+    for (const [i, w] of there ? [] : wakes.entries()) {
       if (w.op === 'create' && held[i] !== null) return 'wake_exists';
       if (w.op === 'update' && held[i]?.state !== w.from) return 'wake_moved';
-      if (w.op === 'update' && datesMoved(w, held[i])) return 'wake_moved';
     }
-    if (requests.length > 0 && request.data()?.open?.requestId !== requests[0].from) return 'request_moved';
+    if (!there && requests.length > 0 && request.data()?.open?.requestId !== requests[0].from) return 'request_moved';
     for (const [i, w] of wakes.entries()) {
-      if (w.op === 'create') tx.create(wakeRefs[i], w.doc);
-      else tx.update(wakeRefs[i], w.patch);
+      if (w.op === 'create' && !there) { tx.create(wakeRefs[i], w.doc); continue; }
+      // what another run left there stands; only dates it does not hold are added to it
+      const patch = there ? {} : { ...w.patch };
+      const datesRead = datesWith(w, held[i]);
+      if (datesRead && (!there || datesRead !== held[i].datesRead)) patch.datesRead = datesRead;
+      if (Object.keys(patch).length > 0) tx.update(wakeRefs[i], patch);
     }
+    if (there) return wakes.some((w, i) => w.op === 'create' && w.doc.createdAt && held[i].createdAt === w.doc.createdAt) ? 'applied' : 'already';
     if (requests.length > 0) tx.set(requestRef, requests[0].record);
     return 'applied';
   });

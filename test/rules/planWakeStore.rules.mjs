@@ -178,6 +178,15 @@ describe('a whole night on the real SDK', () => {
       datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: NIGHT, dates: ['2026-12-29'] }, { night: '2026-12-16', dates: ['2026-12-28'] }, { night: '2026-12-17', dates: ['2026-12-17'] }],
     });
   });
+  it('two runs make one wake at the same moment, each with its own answer: made once, both answers kept (the fresh review, F-4)', { timeout: 60_000 }, async () => {
+    await put(plans(plan('p-two')));
+    const wakeId = wakeIdOf({ planId: 'p-two', reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-17' } });
+    const make = (iso, dates) => [{ op: 'create', planId: 'p-two', planRev: 1, wakeId, doc: { wakeId, planId: 'p-two', userId: 'u-p-two', planRev: 1, reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-17' }, state: 'scheduled', createdNight: NIGHT, createdAt: iso, opened: null, datesRead: [{ night: NIGHT, dates }] } }];
+    const outs = await Promise.all([S.applyPlanWrites(db, make('2026-12-16T11:45:00.000Z', ['2026-12-17'])), S.applyPlanWrites(db, make('2026-12-16T11:45:00.007Z', ['2026-12-17', '2026-12-30']))]);
+    expect(outs.sort()).toEqual(['already', 'applied']);
+    const { datesRead } = (await readWake(db, wakeId)).wake;
+    expect(datesRead.map((e) => `${e.night} ${e.dates.join()}`).sort()).toEqual([`${NIGHT} 2026-12-17`, `${NIGHT} 2026-12-17,2026-12-30`]);
+  });
   it('a failed batch: the night is partial, the second run reads only what is left, and it completes', { timeout: 60_000 }, async () => {
     await put(plans(...Array.from({ length: 35 }, (_, k) => plan(`p-${String(k).padStart(2, '0')}`, { choice: { symbol: `S${String(k).padStart(2, '0')}`, option: 'follow' } }))));
     expect(await run(FIRST, vendorOf({ S31: [NIGHT] }, (s) => s.includes('S31')))).toMatchObject({ state: 'partial', earnings: { state: 'partial', counts: { read: 30, failed: 5 } } });

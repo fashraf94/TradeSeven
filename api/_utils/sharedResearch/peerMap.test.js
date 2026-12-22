@@ -490,14 +490,17 @@ describe('the nightly wake job, the map\'s second named reader, on its terms', (
   const src = readFileSync(path.join(ROOT, WAKE_JOB), 'utf8');
   /** Every use of the map's reader in a job's text: the imported names, and the expression each is used in. */
   const mapUsesOf = (text) => {
+    const THE_MAP = /\/peerMap(?:\.js)?$/i;
     const ast = parse(text, { sourceType: 'module' });
-    const imports = ast.program.body.filter((n) => n.type === 'ImportDeclaration' && /\/peerMap(?:\.js)?$/i.test(n.source.value));
+    const imports = ast.program.body.filter((n) => n.type === 'ImportDeclaration' && THE_MAP.test(n.source.value));
     const bound = new Map(imports.flatMap((n) => n.specifiers.map((s) => [s.local.name, s.type === 'ImportSpecifier' ? s.imported.name : s.type])));
     const uses = [];
     const visit = (n, ancestors) => {
       if (!n || typeof n !== 'object') return;
       if (Array.isArray(n)) { for (const x of n) visit(x, ancestors); return; }
       if (n.type === 'ImportDeclaration') return;
+      // the module named anywhere but in an import line: passed on (`export … from`), or loaded while the job runs
+      if ((n.type === 'StringLiteral' && THE_MAP.test(n.value)) || (n.type === 'TemplateElement' && THE_MAP.test(n.value.raw))) uses.push(`named outside an import: ${text.slice(n.start, n.end)}`);
       if (n.type === 'Identifier' && bound.has(n.name)) {
         // the whole expression the map's answer is used in: the outermost call or member chain that starts at this name
         const chain = [...ancestors].reverse();
@@ -538,6 +541,11 @@ describe('the nightly wake job, the map\'s second named reader, on its terms', (
     ['a due link\'s quote', "import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = (night) => [peerMapLinkIdsOf(), peerMapLinksDueOf(night).map((l) => l.named.quote)];"],
     ['the reader handed on', "import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = { peerMapLinkIdsOf, peerMapLinksDueOf };"],
     ['the whole module', "import * as map from '../_utils/sharedResearch/peerMap.js';\nexport const x = map.peerMapLinkIdsOf();"],
+    // each beside the job's own two uses, unchanged (the fresh review, F-5)
+    ['a reader passed on in one line', `${src}\nexport { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js';`],
+    ['the whole map passed on', `${src}\nexport * from '../_utils/sharedResearch/peerMap.js';`],
+    ['the map loaded while it runs', `${src}\nexport const x = () => import(/* later */ '../_utils/sharedResearch/peerMap.js');`],
+    ['the map loaded by require', `${src}\nexport const x = (require) => require('../_utils/sharedResearch/peerMap.js');`],
   ])('planted, and caught: %s', (_, text) => {
     expect(mapUsesOf(text)).not.toEqual(mapUsesOf(src));
   });

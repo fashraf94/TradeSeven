@@ -71,7 +71,8 @@ async function answerOf(db, night, query) {
  *                  wake's `withdrawn.checkedBy.wakeId` names that check's own wake
  *   datesRead      [{ night, dates }]: what the earnings schedule said, night by night, up to the wake's check: "on night N
  *                  the schedule said date D". [] on a night it listed no date from five sessions back to fifteen ahead. A
- *                  night with no entry was not read: never "no report". Null on a wake that reads no schedule (a check
+ *                  night with no entry was not read for this plan (the read failed, its player was not admitted that night, or
+ *                  its peers could not be read): never "no report". Null on a wake that reads no schedule (a check
  *                  date, a request). closeWakesIn leaves it as it is
  */
 export const readWokenPlans = (db, { night }) => answerOf(db, night, openWakes(db));
