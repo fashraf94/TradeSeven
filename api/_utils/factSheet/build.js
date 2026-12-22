@@ -12,10 +12,10 @@
 // fact computed (task 5.1's stored ones are copied), and none of research's own words.
 
 import {
-  ALL_TICKERS, CORPORATE_ACTIONS_NOT_TRUSTED, EARNINGS_AHEAD_SESSIONS, EARNINGS_BACK_SESSIONS, FACT_NAMES, FIRST_SESSION,
-  FROM_CODE, FUND_FACTS, GAME_COMPANY_NAMES, GAME_NAMES_ON, NOT_TRUSTED_VERSION, PLAN_WAKE_RULE_VERSION, PRICES_SCHEMA_VERSION,
-  STOCK_UNIVERSE, classifyVolume, earningsUnknownReasonOf, etDateOf, isIsoDay, kindOf, listRecord, planMadeSessionOf,
-  researchNameOf, sectorFundOf, sessionAheadOf, sessionOf, sessionsBack, splitAnswerAt, wakeIdOf, WAKE_STATES, windowOf,
+  ALL_TICKERS, CHECK_REQUEST_RECENT_MAX, CORPORATE_ACTIONS_NOT_TRUSTED, EARNINGS_AHEAD_SESSIONS, FACT_NAMES, FIRST_SESSION, FROM_CODE,
+  FUND_FACTS, GAME_COMPANY_NAMES, GAME_LIST_ON, GAME_NAMES_ON, HEADS_UP_SESSIONS, NOT_TRUSTED_VERSION, STOCK_UNIVERSE, WAKE_STATES,
+  classifyVolume, earningsUnknownReasonOf, etDateOf, isIsoDay, kindOf, listRecord, planMadeSessionOf, researchNameOf, sectorFundOf,
+  sessionAheadOf, sessionOf, sessionsBack, splitAnswerAt, wakeIdOf, windowOf,
 } from './source.js';
 import { EMPTY_SLOTS, FACT_READERS, FACT_SHEET_VERSION, canonicalOf, factsOf, notKnown } from './model.js';
 
@@ -70,32 +70,26 @@ function daysOf(from, to) {
   }
 }
 
-/**
- * The ids of every wake of this plan that can say when its own stock reports next, as read by the night. A wake's id is
- * made from its report's date, so each day is tried: from as far back as a read can still reach the night (a wake is read
- * for until 5 sessions past its date, and each read looks 15 ahead) to the last day a read on the night covers.
- */
-export function reportWakeIdsOf({ plan, night }) {
-  const from = sessionsBack(night, EARNINGS_BACK_SESSIONS + EARNINGS_AHEAD_SESSIONS + 1).at(-1);
-  const to = sessionAheadOf(night, EARNINGS_AHEAD_SESSIONS).date ?? night;
-  return daysOf(from, to).map((date) => wakeIdOf({ planId: plan.planId, reason: 'earnings_own', key: { symbol: plan.choice.symbol, date } }));
-}
+const listOf = (v) => (Array.isArray(v) ? v : []);
 
 /**
- * For a night gone by: the ids of every wake of this plan that could have been open on it, whatever became of it since (the
- * wake reader finds a player's wakes only while they are open). The plan's check date; a report of its stock or of any
- * peer it names on each day from the day it was followed; and the wakes its answered requests name.
+ * The ids of every wake of this plan that a run through the night can have made, whatever became of it since (the wake reader
+ * finds a player's wakes only while they are open): its check date's; a report's of its stock, or of any peer it names, on
+ * each day from the closed days before the plan's first session (such a report is woken for on that session) to as far
+ * ahead as a wake is made; and those its answered requests name.
  */
-export function pastWakeIdsOf({ plan, night, requests = null }) {
+export function wakeIdsOf({ plan, night, requests = null }) {
   const { planId } = plan;
   const own = plan.choice.symbol;
-  const listOf = (v) => (Array.isArray(v) ? v : []);
   const peers = [...new Set([...listOf(plan.research?.fields?.peers?.items), ...listOf(plan.known)].map((p) => p?.symbol).filter((s) => hasText(s) && s !== own))].sort();
-  const reports = [own, ...peers].flatMap((symbol) => daysOf(dayOf(plan.createdAt), night)
-    .map((date) => wakeIdOf({ planId, reason: symbol === own ? 'earnings_own' : 'earnings_peer', key: { symbol, date } })));
+  const days = daysOf(sessionsBack(planMadeSessionOf(plan), 2).at(-1), sessionAheadOf(night, HEADS_UP_SESSIONS).date ?? night);
+  const reports = [own, ...peers].flatMap((symbol) => days.map((date) => wakeIdOf({ planId, reason: symbol === own ? 'earnings_own' : 'earnings_peer', key: { symbol, date } })));
   const checkDate = isIsoDay(plan.nextCheck?.date) ? [wakeIdOf({ planId, reason: 'check_date', key: { date: plan.nextCheck.date } })] : [];
   return [...checkDate, ...reports, ...listOf(requests?.recent).map((r) => r?.wakeId).filter((id) => /^[0-9a-f]{64}$/.test(id ?? ''))];
 }
+
+/** A request record keeps its last ten answers: were some of the night's, or older, pushed out by ten that came after it? */
+export const requestsAreCut = (requests, night) => listOf(requests?.recent).length >= CHECK_REQUEST_RECENT_MAX && !(requests.recent.at(-1)?.night <= night);
 
 /** Why the night has no plan to speak of: it was followed after it, or had ended by it; null when it was followed on it. */
 export function planGoneOn(plan, night) {
@@ -134,16 +128,27 @@ const notTrustedOf = (symbol, from, to) => CORPORATE_ACTIONS_NOT_TRUSTED.filter(
 const exactSplitsOf = (history, from, to) => [...history.exact.values()].filter((s) => s.date > from && s.date <= to);
 
 /**
+ * Why raw prices after one day and through another cannot be set beside it (rule 7), by the nightly prices' own split
+ * answers and the "not trusted" list; null when they can.
+ */
+function crossedBy({ symbol, history, from, to, nights }) {
+  const answers = sessionsBack(to, Infinity).filter((d) => d > from).map((d) => splitAnswerAt(history, d, nights).kind);
+  if (answers.includes('exact') || answers.includes('indicated') || exactSplitsOf(history, from, to).length > 0) return 'split_in_window';
+  if (notTrustedOf(symbol, from, to).length > 0) return 'not_trusted';
+  return answers.includes('unknown') ? 'splits_unknown' : null;
+}
+
+/**
  * One symbol's move from a session to the night, on raw prices (rule 7): the night's `end` price ÷ the first session's
- * close − 1. Null when a session inside has no price, when a split or a date on the "not trusted" list falls inside, or when
- * the nightly prices could not say whether a split does.
+ * close − 1. Null when a split or a date on the "not trusted" list falls inside, whatever else is missing; then when a session
+ * inside has no price, or the nightly prices could not say whether a split does.
  */
 function moveOf({ symbol, history, night, nights, size, end = 'close', known }) {
+  const crossed = crossedBy({ symbol, history, from: sessionsBack(night, size).at(-1), to: night, nights });
+  if (crossed === 'split_in_window' || crossed === 'not_trusted') return notKnown(crossed);
   const w = windowOf(history, night, size, nights);
   if (!w.ok) return notKnown(w.reason);
   const { from, to } = w.window;
-  if (w.restated.length > 0 || exactSplitsOf(history, from, to).length > 0) return notKnown('split_in_window');
-  if (notTrustedOf(symbol, from, to).length > 0) return notKnown('not_trusted');
   return known(history.byDate.get(to)[end] / history.byDate.get(from).close - 1, night, priceDocsOf(symbol, from, to), { window: { from, to } });
 }
 
@@ -162,7 +167,7 @@ function whoOf({ symbol, night, nights, riskFacts, fund, known }) {
       : named(researchNameOf(symbol), listRecord().directoryGeneratedOn, FROM_CODE.listNames),
     sector: !isStock ? notKnown('not_a_stock') : sectorId === null ? notKnown('list_not_the_nights') : known(STOCK_UNIVERSE[sectorId].name, night, [fundFrom, FROM_CODE.sectors]),
     sectorFund: !isStock ? notKnown('not_a_stock') : fund === null ? notKnown('list_not_the_nights') : known(fund, night, [fundFrom]),
-    inGame: same ? known(GAME.has(symbol), night, [FROM_CODE.sectors]) : notKnown('list_not_the_nights'),
+    inGame: night < GAME_LIST_ON ? notKnown('dated_after_the_night') : known(GAME.has(symbol), night, [FROM_CODE.sectors]),
   };
 }
 
@@ -189,10 +194,7 @@ function rangeOf({ symbol, history, nights, held, known }) {
   const last = held[held.length - 1];
   const from = priceDocsOf(symbol, first, last);
   const historyStart = known(first, last, from);
-  const answers = sessionsBack(last, Infinity).filter((d) => d > first).map((d) => splitAnswerAt(history, d, nights).kind);
-  const why = answers.includes('exact') || answers.includes('indicated') || exactSplitsOf(history, first, last).length > 0 ? 'split_in_window'
-    : answers.includes('unknown') ? 'splits_unknown'
-      : notTrustedOf(symbol, first, last).length > 0 ? 'not_trusted' : null;
+  const why = crossedBy({ symbol, history, from: first, to: last, nights });
   if (why !== null) return { highestClose: notKnown(why), lowestClose: notKnown(why), historyStart };
   const closeOn = (d) => history.byDate.get(d).close;
   const pick = (beats) => held.reduce((best, d) => (beats(closeOn(d), closeOn(best)) ? d : best));
@@ -277,72 +279,78 @@ function planSetOn(plan) {
   return dayOf(plan.updatedAt === plan.createdAt || stopOnly ? plan.createdAt : plan.updatedAt);
 }
 
+/** The wakes handed in that are this plan's; one whose plan cannot be read may be, and is kept to be said. */
+const wakesOf = (plan, wakes) => wakes.mine.filter(({ wake }) => !hasText(wake.planId) || wake.planId === plan.planId);
+
 /**
  * Was this wake open on the night? By the nights it carries itself, so what was done to it later does not matter: 'open',
- * 'not_open', 'unreadable', or 'not_kept' (withdrawn after the night and made again since: the first opening is not kept).
+ * 'not_open', 'unreadable', or 'not_kept' (withdrawn when its plan ended and made again since: the first opening is not kept).
+ * Only a plan's end withdraws an open wake, and the plan was followed on the night: a withdrawal the night's own run
+ * wrote for it (the job runs the next morning) came after the night. A wake withdrawn for its date was a heads-up, never open.
  */
-function wakeOn(wake, night) {
+function wakeOn({ id, wake }, night) {
   const { state, opened, closed, withdrawn, reinstated } = wake;
-  if (!WAKE_STATES.includes(state)) return 'unreadable';
-  if (reinstated && reinstated.night > night && reinstated.after?.night > night) return 'not_kept';
-  if (state === 'open' || state === 'closed') if (!isIsoDay(opened?.night)) return 'unreadable';
+  if (isIsoDay(wake.createdNight) && wake.createdNight > night) return 'not_open';
+  const stamp = { open: opened, closed, withdrawn }[state];
+  if (wake.wakeId !== id || !hasText(wake.planId) || !hasText(wake.reason) || !WAKE_STATES.includes(state)
+    || (stamp !== undefined && !isIsoDay(stamp?.night)) || (state === 'closed' && !isIsoDay(opened?.night))) return 'unreadable';
+  if (reinstated?.night > night && reinstated.after?.why === 'plan_ended' && reinstated.after.night >= night) return 'not_kept';
   if (!isIsoDay(opened?.night) || opened.night > night) return 'not_open';
-  if (state === 'closed') return closed?.night > night ? 'open' : 'not_open';
-  if (state === 'withdrawn') return withdrawn?.night > night ? 'open' : 'not_open';
+  if (state === 'closed') return closed.night > night ? 'open' : 'not_open';
+  if (state === 'withdrawn') return withdrawn.night > night || (withdrawn.night === night && withdrawn.why === 'plan_ended') ? 'open' : 'not_open';
   return state === 'open' ? 'open' : 'not_open';
 }
 
 /** Is a check owed? What the wake job held for this plan on the night (reader.js gathers `wakes`). */
 function owedOf({ plan, night, wakes, known }) {
-  const mine = wakes.mine.filter(({ wake }) => wake?.planId === plan.planId).map(({ id, wake }) => ({ id, wake, was: wakeOn(wake, night) }));
-  const open = mine.filter((w) => w.was === 'open');
-  if (open.length > 0) {
-    return known(true, night, open.map((w) => `ideaWakes/${w.id}`).sort(), {
-      since: open.map((w) => w.wake.opened.night).sort()[0],
-      reasons: [...new Set(open.map((w) => w.wake.reason))].sort(),
-    });
-  }
-  if (wakes.nightState === null) return notKnown('wake_job_not_run');
-  if (wakes.nightState !== 'complete') return notKnown('wake_night_partial');
-  if (wakes.unreadable > 0 || mine.some((w) => w.was === 'unreadable')) return notKnown('wake_unreadable');
-  // the check date a rewritten plan had on the night is not kept, so a wake for it cannot be looked up
-  if (planSetOn(plan) > night || mine.some((w) => w.was === 'not_kept')) return notKnown('changed_after_the_night');
-  return known(false, night, [`ideaWakeNights/${night}`]);
+  const mine = wakesOf(plan, wakes).map((w) => ({ ...w, was: wakeOn(w, night) }));
+  if (mine.some((w) => w.was === 'unreadable')) return notKnown('wake_unreadable');
+  // a plan written again since: the check date it had is not kept, so a wake for it may be missing here, beside any that is found
+  if (planSetOn(plan) > night || wakes.requestsCut || mine.some((w) => w.was === 'not_kept')) return notKnown('changed_after_the_night');
+  const open = mine.filter((w) => w.was === 'open').map((w) => w.wake);
+  if (open.length > 0) return known(true, night, ['ideaWakes'], { since: open.map((w) => w.opened.night).sort()[0], reasons: [...new Set(open.map((w) => w.reason))].sort() });
+  if (wakes.night === null) return notKnown('wake_job_not_run');
+  return wakes.night.state === 'complete' ? known(false, night, [`ideaWakeNights/${night}`]) : notKnown('wake_night_partial');
 }
 
-/** Every read of the earnings schedule a stored document keeps for the plan's own stock, made by the night. */
+/**
+ * Every read of the earnings schedule a stored document keeps for the plan's own stock, made by the night: `{ day, rank,
+ * from, dates }`, `dates` null for a read that failed. The form's own; and the wake job's, which each wake keeps twice over:
+ * `datesRead`, one entry a night (a wake for a report of this stock only; of two reads of a night the later is added last),
+ * and in the facts any wake was made, opened or made again on. Of one night's, `datesRead` is the later (`rank`).
+ */
 function scheduleReadsOf({ plan, symbol, night, wakes }) {
   const nc = plan.research?.fields?.nextCheck;
-  const formDay = dayOf(plan.research?.updatedAt);
-  const reads = [];
-  if (nc?.earningsRead === 'ok' && Array.isArray(nc.earningsWithin15) && formDay !== null) {
-    reads.push({ day: formDay, by: 'research_form', from: `ideaPlans/${plan.planId}`, dates: nc.earningsWithin15.filter((e) => e?.symbol === symbol).map((e) => e.date) });
+  const reads = [{
+    day: dayOf(plan.research?.updatedAt), rank: 0, from: `ideaPlans/${plan.planId}`,
+    dates: nc?.earningsRead === 'ok' ? listOf(nc.earningsWithin15).filter((e) => e?.symbol === symbol).map((e) => e.date) : nc?.earningsRead === 'failed' ? null : undefined,
+  }];
+  for (const { wake } of wakesOf(plan, wakes)) {
+    if (wake.reason === 'earnings_own' && wake.key?.symbol === symbol) {
+      for (const [day, dates] of new Map(listOf(wake.datesRead).map((e) => [e?.night, e?.dates]))) reads.push({ day, rank: 2, from: 'ideaWakes', dates });
+    }
+    for (const facts of [wake.facts, wake.opened?.facts, wake.reinstated?.facts]) {
+      const a = facts?.earnings?.bySymbol?.[symbol];
+      reads.push({ day: facts?.night, rank: 1, from: 'ideaWakes', dates: a?.state === 'read' && Array.isArray(a.reports) ? a.reports.map((r) => r?.date) : a?.state === 'failed' ? null : undefined });
+    }
   }
-  for (const { id, wake } of wakes.mine) {
-    if (wake?.planId !== plan.planId || wake.reason !== 'earnings_own' || wake.key?.symbol !== symbol || !Array.isArray(wake.datesRead)) continue;
-    const byNight = new Map(); // two reads of one night: the later one, which is the one added last
-    for (const e of wake.datesRead) if (isIsoDay(e?.night) && Array.isArray(e.dates)) byNight.set(e.night, e.dates);
-    for (const [day, dates] of byNight) reads.push({ day, by: 'wake_job', from: `ideaWakes/${id}`, dates });
-  }
-  return reads.filter((r) => r.day <= night);
+  return reads.filter((r) => isIsoDay(r.day) && r.day <= night && (r.dates === null || Array.isArray(r.dates)));
 }
 
 /**
  * The next report date code holds for the plan's stock: the first date on or after the night in the newest read of the
- * schedule (the wake job's before the form's on one day). A report on the night itself counts: it may come after the close.
+ * schedule that was answered. A report on the night itself counts: it may come after the close. (The form's read begins the
+ * day after it was made, so a report on that very day is not in it; the wake job's read of the night has it.)
  */
 function nextReportOf({ plan, symbol, night, wakes, known }) {
   const why = earningsUnknownReasonOf(symbol);
   if (why !== null) return notKnown(why);
-  const reads = scheduleReadsOf({ plan, symbol, night, wakes });
-  if (reads.length === 0) return notKnown(plan.research?.fields?.nextCheck?.earningsRead === 'failed' ? 'report_dates_read_failed' : 'not_kept_yet');
-  const day = reads.map((r) => r.day).sort().at(-1);
-  const newest = reads.filter((r) => r.day === day);
-  const by = newest.some((r) => r.by === 'wake_job') ? 'wake_job' : 'research_form';
-  const ahead = newest.filter((r) => r.by === by)
-    .flatMap((r) => r.dates.filter((d) => isIsoDay(d) && d >= night).map((date) => ({ date, from: r.from })))
-    .sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : a.from < b.from ? -1 : 1));
-  if (ahead.length > 0) return known(ahead[0].date, day, [ahead[0].from], { readBy: by });
+  const all = scheduleReadsOf({ plan, symbol, night, wakes });
+  const answered = all.filter((r) => r.dates !== null).sort((a, b) => (a.day !== b.day ? (a.day < b.day ? 1 : -1) : b.rank - a.rank));
+  if (answered.length === 0) return notKnown(all.length > 0 ? 'report_dates_read_failed' : 'not_kept_yet');
+  const { day, rank, from } = answered[0];
+  const next = answered.filter((r) => r.day === day && r.rank === rank).flatMap((r) => r.dates).filter((d) => isIsoDay(d) && d >= night).sort()[0];
+  if (next !== undefined) return known(next, day, [from], { readBy: rank === 0 ? 'research_form' : 'wake_job' });
   const covered = sessionAheadOf(day, EARNINGS_AHEAD_SESSIONS).date;
   return notKnown(covered !== null && covered > night ? 'none_listed' : 'not_kept_yet');
 }
@@ -386,7 +394,7 @@ function planPartOf({ plan, symbol, fund, histories, night, nights, wakes, known
 /** The empty slots of one part. */
 const slotsOf = (part) => allNotKnown(`${part}.later`, Object.keys(EMPTY_SLOTS).filter((p) => p.startsWith(`${part}.later.`)), 'not_built_yet');
 
-const NO_WAKES = Object.freeze({ nightState: null, unreadable: 0, mine: Object.freeze([]) });
+const NO_WAKES = Object.freeze({ night: null, requestsCut: false, mine: Object.freeze([]) });
 
 /**
  * One stock's sheet for one completed night.
@@ -398,7 +406,8 @@ const NO_WAKES = Object.freeze({ nightState: null, unreadable: 0, mine: Object.f
  * @param {Map} d.histories       symbol → its history (readHistories): the symbol, its sector fund on the night, and SPY
  * @param {object|null} d.riskFacts  task 5.1's stored facts for the symbol and the night, or null
  * @param {object|null} [d.plan]  the one followed plan, as stored; no plan part without it
- * @param {object} [d.wakes]      what the wake job holds for that plan: `{ nightState, unreadable, mine: [{ id, wake }] }`
+ * @param {object} [d.wakes]      what the wake job holds for that plan: `{ night, requestsCut, mine: [{ id, wake }] }`, `night` its
+ *                                document for the night or null, `mine` every wake that is the plan's or may be
  * @returns {{ ok: true, sheet: object } | { ok: false, code: string }}  `code`: one of model.js REFUSALS
  */
 export function buildSheet({ symbol, night, nights, histories, riskFacts = null, plan = null, wakes = NO_WAKES }) {
@@ -419,13 +428,13 @@ export function buildSheet({ symbol, night, nights, histories, riskFacts = null,
     night,
     read: {
       stock: {
-        prices: PRICES_SCHEMA_VERSION,
+        prices: nights.get(night).schemaVersion ?? null,
         list: { version: listRecord().version, nightVersion: nights.get(night).list?.version ?? null },
         notTrusted: NOT_TRUSTED_VERSION,
         // its `computedAt` is left out: it is a time after the night (rule 3)
         riskFacts: nightRisk === null ? null : Object.fromEntries(['schemaVersion', 'reconstruction', 'complete', 'short', 'windows', 'cutoffs'].map((k) => [k, nightRisk[k] ?? null])),
       },
-      plan: plan === null ? null : { schema: plan.schema ?? null, wakeRule: PLAN_WAKE_RULE_VERSION },
+      plan: plan === null ? null : { schema: plan.schema ?? null, wakeNight: wakes.night === null ? null : { schema: wakes.night.schema ?? null, ruleVersion: wakes.night.ruleVersion ?? null } },
     },
     stock: {
       who: whoOf(at),

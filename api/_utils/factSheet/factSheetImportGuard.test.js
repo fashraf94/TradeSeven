@@ -53,12 +53,12 @@ describe('the fact sheet\'s boundary', () => {
   it('the door names these modules, and passes on these pure functions and constants: no reader, no store, no run', async () => {
     expect(importsOf(own('source.js')).sort()).toEqual([
       'api/_utils/corporateActionsNotTrusted.js', ...['constants', 'facts', 'list', 'splits'].map((n) => `api/_utils/dailyBars/${n}.js`),
-      ...['earnings', 'model', 'rules'].map((n) => `api/_utils/planWakes/${n}.js`), 'api/_utils/rankingConfig.js', 'api/_utils/researchUniverse.js',
+      ...['earnings', 'model', 'requests', 'rules'].map((n) => `api/_utils/planWakes/${n}.js`), 'api/_utils/rankingConfig.js', 'api/_utils/researchUniverse.js',
       'api/_utils/setupEvaluator/volumePolicy.js', 'api/_utils/sharedResearch/gameCompanyNames.js', 'api/_utils/sharedResearch/session.js',
     ].sort());
     expect(Object.keys(await import('./source.js')).sort()).toEqual([
-      'ALL_TICKERS', 'CORPORATE_ACTIONS_NOT_TRUSTED', 'EARNINGS_AHEAD_SESSIONS', 'EARNINGS_BACK_SESSIONS', 'FACT_NAMES', 'FIRST_SESSION', 'FROM_CODE', 'FUND_FACTS',
-      'GAME_COMPANY_NAMES', 'GAME_NAMES_ON', 'NOT_TRUSTED_VERSION', 'PLAN_WAKE_RULE_VERSION', 'PRICES_SCHEMA_VERSION', 'SECTOR_FUNDS', 'STOCK_UNIVERSE', 'WAKE_STATES', 'classifyVolume',
+      'ALL_TICKERS', 'CHECK_REQUEST_RECENT_MAX', 'CORPORATE_ACTIONS_NOT_TRUSTED', 'EARNINGS_AHEAD_SESSIONS', 'FACT_NAMES', 'FIRST_SESSION', 'FROM_CODE', 'FUND_FACTS',
+      'GAME_COMPANY_NAMES', 'GAME_LIST_ON', 'GAME_NAMES_ON', 'HEADS_UP_SESSIONS', 'NOT_TRUSTED_VERSION', 'SECTOR_FUNDS', 'STOCK_UNIVERSE', 'WAKE_STATES', 'classifyVolume',
       'earningsUnknownReasonOf', 'etDateOf', 'isIsoDay', 'kindOf', 'listRecord', 'planMadeSessionOf', 'researchNameOf', 'sectorFundOf', 'sessionAheadOf', 'sessionOf', 'sessionsBack',
       'splitAnswerAt', 'wakeIdOf', 'windowOf',
     ]);
@@ -82,9 +82,9 @@ describe('the fact sheet\'s boundary', () => {
     const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\s*\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|\bDate\s*\[|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.update\s*\(|\.add\s*\(|\.runTransaction|marketFacts/i;
     expect(product.filter((f) => banned.test(code(f.path.slice(LIB.length)))).map((f) => f.path)).toEqual([]);
     for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X', 'ref.create(row)', "db.doc('x')", 'plan.marketFacts = x', 'const s = Date();', 'ref.update(row)', 'Math.random()']) expect(banned.test(planted), planted).toBe(true);
-    // the one Date is given a day; the one Map write is the reader's own
+    // the one Date is given a day, and nothing is written, to a map either
     expect(code('build.js').match(/new Date\([^)]*\)/g)).toEqual(['new Date(ms)']);
-    expect(product.flatMap((f) => code(f.path.slice(LIB.length)).match(/\w+\.set\(/g) ?? [])).toEqual(['byNight.set(']);
+    expect(product.flatMap((f) => code(f.path.slice(LIB.length)).match(/\w+\.set\(/g) ?? [])).toEqual([]);
   });
   it('no price is restated and no vendor-adjusted close is read (rule 7)', () => {
     for (const f of product) expect(code(f.path.slice(LIB.length)), f.path).not.toMatch(/restateBars|adjustedClose|adjusted_close|\.ratio\s*[*/]|[*/]\s*\w*\.ratio/);

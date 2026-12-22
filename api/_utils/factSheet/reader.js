@@ -16,7 +16,7 @@ import { readHistories, readNightAnswers } from '../dailyBars/factsRun.js';
 import { readWokenPlansOf } from '../planWakes/reader.js';
 import { checkRequestRefOf, readNight, readWakesByIds } from '../planWakes/store.js';
 import { SECTOR_FUNDS, sessionsBack } from './source.js';
-import { MARKET_FUND, askRefusalOf, buildSheet, nightIsComplete, pastWakeIdsOf, planGoneOn, reportWakeIdsOf, sectorFundOn } from './build.js';
+import { MARKET_FUND, askRefusalOf, buildSheet, nightIsComplete, planGoneOn, requestsAreCut, sectorFundOn, wakeIdsOf } from './build.js';
 
 /**
  * @returns {Promise<{ ok: true, night: string, sessions: string[], nights: Map, funds: Map } | { ok: false, code: string }>}
@@ -32,21 +32,23 @@ export async function readNightShared(db, night) {
 }
 
 /**
- * What the wake job holds for this plan (build.js `wakes`): its open wakes, those that can hold a report date, and, for a
- * night the job has run past, every one that could have been open then and is not now. All by id but the player's open ones.
+ * What the wake job holds for this plan (build.js `wakes`): the night's document, and every wake of the plan a run through
+ * the night can have made, by id. The same are looked for whatever has happened since, so a night's sheet stays what it was.
+ * The player's open wakes are asked for too: one that no id here names is still seen while it is open.
  */
 async function readWakesOf(db, { plan, night }) {
-  const [woken, { newest }] = await Promise.all([readWokenPlansOf(db, { uid: plan.userId, night }), readNight(db, night)]);
+  const [woken, { stored, newest }, asked] = await Promise.all([
+    readWokenPlansOf(db, { uid: plan.userId, night }), readNight(db, night), checkRequestRefOf(db, plan.planId).get(),
+  ]);
   if (!woken.ok) throw new Error(`factSheet: the wakes could not be read (${woken.code})`);
-  const past = newest !== null && newest > night;
-  const requests = past ? await checkRequestRefOf(db, plan.planId).get() : null;
+  const requests = asked.exists ? asked.data() : null;
   const ids = [
     ...(woken.plans.find((p) => p.planId === plan.planId)?.wakeIds ?? []),
+    ...woken.unreadable.map((u) => u.wakeId),
     // a job that has never finished a night has made no wake to look for
-    ...(newest === null ? [] : reportWakeIdsOf({ plan, night })),
-    ...(past ? pastWakeIdsOf({ plan, night, requests: requests.exists ? requests.data() : null }) : []),
+    ...(newest === null ? [] : wakeIdsOf({ plan, night, requests })),
   ];
-  return { nightState: woken.nightState, unreadable: woken.unreadable.length, mine: await readWakesByIds(db, [...new Set(ids)].sort()) };
+  return { night: stored, requestsCut: requestsAreCut(requests, night), mine: await readWakesByIds(db, [...new Set(ids)].sort()) };
 }
 
 /**

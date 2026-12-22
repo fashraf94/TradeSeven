@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { stoppedPlanOf } from '../ideaPlans/model.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
-import { checkRequestOf, requestClosedRecordOf } from '../planWakes/requests.js';
+import { CHECK_REQUEST_RECENT_MAX, checkRequestOf, requestClosedRecordOf } from '../planWakes/requests.js';
 import { PLAN_WAKE_SCHEMA_ID, wakeIdOf } from '../planWakes/model.js';
 import { factsOf } from './model.js';
 import { readFactSheet } from './reader.js';
@@ -91,13 +91,13 @@ describe('is a check owed', () => {
   const owed = async (docs, over = {}) => (await planPart(over.plan ?? plan, docs, over)).check.owed;
   const ID = wakeIdOf({ planId: 'plan-1', reason: 'check_date', key: { date: NIGHT } });
   it('an open wake: owed, since which night, and why', async () => {
-    expect(await owed(wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs()))).toEqual({ value: true, asOf: NIGHT, from: [`ideaWakes/${ID}`], since: NIGHT, reasons: ['check_date'] });
+    expect(await owed(wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs()))).toEqual({ value: true, asOf: NIGHT, from: ['ideaWakes'], since: NIGHT, reasons: ['check_date'] });
   });
   it('two open wakes: the earliest night, and both reasons', async () => {
     const early = followedPlan({ createdAt: '2026-12-08T20:00:00.000Z', form: { date: '2026-12-15' } });
     const docs = wakeDocsAfter(early, [{ night: '2026-12-15' }, { night: '2026-12-16', dates: { DE: ['2026-12-17'] } }, { night: '2026-12-17', dates: { DE: ['2026-12-17'] } }, { night: NIGHT, dates: { DE: ['2026-12-17'] } }], priceDocs());
     const fact = await owed(docs, { plan: early });
-    expect([fact.value, fact.since, fact.reasons, fact.from.length]).toEqual([true, '2026-12-15', ['check_date', 'earnings_own'], 2]);
+    expect([fact.value, fact.since, fact.reasons]).toEqual([true, '2026-12-15', ['check_date', 'earnings_own']]);
   });
   it('a complete run and no open wake: not owed, a known "no"', async () => {
     const docs = wakeDocsAfter(plan, [{ night: '2026-12-17' }], priceDocs());
@@ -117,6 +117,23 @@ describe('is a check owed', () => {
     expect(await owed(partial)).toEqual(no('wake_night_partial'));
     const bad = { ...priceDocs(), [`ideaWakeNights/${NIGHT}`]: { night: NIGHT, state: 'complete' }, 'ideaWakes/abc': { wakeId: 'abc', planId: 'plan-1', userId: 'player-one', state: 'open', reason: 'check_date', opened: null } };
     expect(await owed(bad)).toEqual(no('wake_unreadable'));
+  });
+  it('a damaged wake: this plan\'s, or one whose plan cannot be read, is said; another plan\'s, or one made after the night, is not; and the rest of the sheet stands', async () => {
+    const good = { wakeId: 'abc', planId: 'plan-1', userId: 'player-one', state: 'open', reason: 'check_date', createdNight: '2026-12-16', opened: { night: '2026-12-16' } };
+    const night = { [`ideaWakeNights/${NIGHT}`]: { night: NIGHT, state: 'complete' } };
+    const said = async (over) => { const f = await owed({ ...priceDocs(), ...night, 'ideaWakes/abc': { ...good, ...over } }); return f.why ?? f.value; };
+    expect(await said({})).toBe(true);
+    for (const over of [{ reason: undefined }, { opened: null }, { wakeId: 'xyz' }, { planId: null }, { planId: null, opened: null }]) {
+      const doc = Object.fromEntries(Object.entries({ ...good, ...over }).filter(([, v]) => v !== undefined));
+      const p = await planPart(plan, { ...priceDocs(), ...night, 'ideaWakes/abc': doc });
+      expect([p.check.owed, p.followed.close.value], JSON.stringify(over)).toEqual([no('wake_unreadable'), 477.7]);
+    }
+    expect([await said({ planId: 'plan-2', opened: null }), await said({ planId: 'plan-2' }), await said({ opened: null, createdNight: LATER })]).toEqual([false, false, false]);
+    // by id, a wake in a state the rules do not know, or closed with no night, is found too
+    const known = { ...priceDocs(), ...night, [`ideaWakes/${ID}`]: { ...good, wakeId: ID } };
+    for (const over of [{ state: 'paused' }, { state: 'closed', closed: null }, { state: 'withdrawn', withdrawn: {} }]) {
+      expect(await owed({ ...known, [`ideaWakes/${ID}`]: { ...known[`ideaWakes/${ID}`], ...over } }), over.state).toEqual(no('wake_unreadable'));
+    }
   });
   it('an open wake is owed whether or not the night\'s run was complete', async () => {
     const docs = wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs());
@@ -147,18 +164,40 @@ describe('is a check owed', () => {
       'ideaCheckRequests/plan-1': requestClosedRecordOf(asked.record, { night: '2026-12-17', outcome: 'woken', wakeId, nowIso: '2026-12-18T12:00:00.000Z' }),
       [`ideaWakes/${wakeId}`]: { schema: PLAN_WAKE_SCHEMA_ID, wakeId, planId: 'plan-1', userId: 'player-one', reason: 'request', key: { requestId: 'r-1', session: '2026-12-17' }, state: 'closed', opened: { night: '2026-12-17' }, closed: { night: LATER }, withdrawn: null, reinstated: null, datesRead: null },
     });
-    expect(await owed(docs, { plan: peer })).toEqual({ value: true, asOf: NIGHT, from: [`ideaWakes/${wakeId}`], since: '2026-12-17', reasons: ['request'] });
+    expect(await owed(docs, { plan: peer })).toEqual({ value: true, asOf: NIGHT, from: ['ideaWakes'], since: '2026-12-17', reasons: ['request'] });
+    // ten answers since pushed this one out of the record: its wake cannot be looked for, so there is no "no"
+    const recent = Array.from({ length: CHECK_REQUEST_RECENT_MAX }, () => ({ requestId: 'r-9', wakeId: null, night: LATER }));
+    const cut = (entries) => ({ ...docs, 'ideaCheckRequests/plan-1': { ...docs['ideaCheckRequests/plan-1'], recent: entries } });
+    expect(await owed(cut(recent), { plan: peer })).toEqual(no('changed_after_the_night'));
+    expect((await owed(cut(recent.slice(1)), { plan: peer })).value).toBe(false);
+    expect((await owed(cut([...recent.slice(1), { requestId: 'r-0', wakeId: null, night: NIGHT }]), { plan: peer })).value).toBe(false);
+  });
+  it('a peer\'s report on the Saturday before the Sunday the plan was followed, woken for on Monday and closed since: found', async () => {
+    const p = followedPlan({ createdAt: '2026-12-13T17:00:00.000Z', form: { date: '2026-12-29' } });
+    p.research.fields.peers.items = [{ symbol: 'CAT', from: 'research' }];
+    const open = wakeDocsAfter(p, [{ night: '2026-12-14', dates: { CAT: ['2026-12-12'] } }], priceDocs());
+    const before = await owed(open, { plan: p, night: '2026-12-14' });
+    expect([before.value, before.reasons]).toEqual([true, ['earnings_peer']]);
+    expect(await owed(later(closed(open, LATER)), { plan: p, night: '2026-12-14' })).toEqual(before);
+  });
+  it('a plan written again after the night: a wake that is still found does not stand for one that is not', async () => {
+    const p = followedPlan({ createdAt: '2026-12-08T20:00:00.000Z', form: { date: '2026-12-15' } });
+    const dates = { DE: ['2026-12-16'] };
+    const open = wakeDocsAfter(p, [{ night: '2026-12-15', dates }, { night: '2026-12-16', dates }, { night: NIGHT, dates }], priceDocs());
+    expect(await owed(open, { plan: p })).toMatchObject({ since: '2026-12-15', reasons: ['check_date', 'earnings_own'] });
+    const moved = { ...p, rev: 2, updatedAt: `${LATER}T15:00:00.000Z`, nextCheck: { ...p.nextCheck, date: '2026-12-30' } };
+    expect(await owed(later(closed(open, LATER)), { plan: moved })).toEqual(no('changed_after_the_night'));
   });
   it('a wake withdrawn after the night was open on it; one withdrawn by the night was not', async () => {
-    const withdrawn = (night) => Object.fromEntries(Object.entries(wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs())).map(([k, v]) => [k, v.state === 'open' ? { ...v, state: 'withdrawn', withdrawn: { night, why: 'plan_ended' } } : v]));
-    expect([(await owed(later(withdrawn(LATER)))).value, (await owed(later(withdrawn(NIGHT)))).value]).toEqual([true, false]);
+    const withdrawn = (night) => Object.fromEntries(Object.entries(wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs())).map(([k, v]) => [k, v.state === 'open' ? { ...v, state: 'withdrawn', opened: { night: '2026-12-16' }, createdNight: '2026-12-16', withdrawn: { night, why: 'plan_ended' } } : v]));
+    expect([(await owed(later(withdrawn(LATER)))).value, (await owed(later(withdrawn('2026-12-17')))).value]).toEqual([true, false]);
   });
   it('a wake withdrawn after the night and made again since: its first opening is not kept, so it is not known', async () => {
     const docs = later(wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs()));
     docs[`ideaWakes/${ID}`] = { ...docs[`ideaWakes/${ID}`], opened: { night: '2026-12-23' }, reinstated: { night: '2026-12-23', after: { night: LATER, why: 'plan_ended' } } };
     expect(await owed(docs)).toEqual(no('changed_after_the_night'));
     // withdrawn by the night, and made again after it: it was not open on the night
-    docs[`ideaWakes/${ID}`].reinstated.after.night = NIGHT;
+    docs[`ideaWakes/${ID}`].reinstated.after.night = '2026-12-17';
     expect((await owed(docs)).value).toBe(false);
   });
   it('only what may be this player\'s is read: the plan\'s own wakes by id and the player\'s open ones, and no prices twice', async () => {
@@ -194,11 +233,37 @@ describe('the next report date code holds', () => {
     const docs = wakeDocsAfter(plan, [{ night: '2026-12-17', dates: { DE: ['2026-12-22'] } }, { night: NIGHT, dates: { DE: [] } }], priceDocs());
     expect(await next(plan, docs)).toEqual(no('none_listed'));
   });
+  it('the wake job\'s read as any wake of the plan keeps it: a check date\'s holds what the schedule said of the stock that night', async () => {
+    const plan = withDates(['DE', '2026-12-29']); // its check is due on the night; a report over three sessions ahead gets no wake of its own
+    const docs = wakeDocsAfter(plan, [{ night: NIGHT, dates: { DE: ['2027-01-05'] } }], priceDocs());
+    expect(Object.values(docs).filter((d) => d.wakeId).map((d) => [d.reason, d.datesRead])).toEqual([['check_date', null]]);
+    const fact = { value: '2027-01-05', asOf: NIGHT, from: ['ideaWakes'], readBy: 'wake_job' };
+    expect(await next(plan, docs)).toEqual(fact);
+    // closed by the night's own check, and by a later one: the read it keeps is the same
+    for (const night of [NIGHT, LATER]) expect(await next(plan, closed(docs, night))).toEqual(fact);
+    // the form's read stands when the job's of the night failed, and is all there is before it
+    const failed = structuredClone(docs);
+    for (const d of Object.values(failed)) if (d.facts?.earnings) d.facts.earnings.bySymbol.DE = { state: 'failed', reason: 'timeout' };
+    expect(await next(plan, failed)).toMatchObject({ value: '2026-12-29', readBy: 'research_form', sessionsOld: 5 });
+    expect(await next({ ...plan, research: null }, failed)).toEqual(no('report_dates_read_failed'));
+  });
+  it('the read kept when a wake was opened, or made again, later than it was first made', async () => {
+    const plan = withDates();
+    const docs = wakeDocsAfter(plan, [{ night: NIGHT, dates: { DE: ['2026-12-23'] } }], priceDocs());
+    const key = Object.keys(docs).find((k) => k.startsWith('ideaWakes/') && docs[k].reason === 'check_date');
+    const wake = docs[key];
+    const older = structuredClone(wake.facts);
+    older.night = '2026-12-16';
+    older.earnings.bySymbol.DE.reports[0].date = '2026-12-31';
+    for (const k of Object.keys(docs)) if (k.startsWith('ideaWakes/') && k !== key) delete docs[k];
+    const put = async (over) => (await next(plan, { ...docs, [key]: { ...wake, facts: older, ...over } })).value;
+    expect([await put({}), await put({ opened: { ...wake.opened, facts: wake.facts } }), await put({ reinstated: { night: NIGHT, after: null, facts: wake.facts } })]).toEqual(['2026-12-31', '2026-12-23', '2026-12-23']);
+  });
   it('two reads of one night: the later one', async () => {
     const plan = withDates();
     const docs = wakeDocsAfter(plan, [{ night: NIGHT, dates: { DE: ['2026-12-22'] } }], priceDocs());
     const key = Object.keys(docs).find((k) => k.startsWith('ideaWakes/') && docs[k].reason === 'earnings_own');
-    docs[key].datesRead.push({ night: NIGHT, dates: ['2026-12-23'] });
+    docs[key].datesRead.push({ night: NIGHT, dates: ['2026-12-23'] }); // its facts, and the check date's, still hold the 22nd
     expect((await next(plan, docs)).value).toBe('2026-12-23');
   });
   it('a read that listed none, a read that failed, and a read too old to cover the night are three different answers', async () => {

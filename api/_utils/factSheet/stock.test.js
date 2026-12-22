@@ -3,13 +3,14 @@
 // Beta task 5.3 — THE STOCK PART, fact by fact, through the folder's own reader over stored documents. The bars the moves
 // rest on are set by hand (__fixtures__/stored.js CLOSES), and so is every expected number.
 
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { FACT_NAMES, FACT_REASONS } from '../dailyBars/constants.js';
 import { historyOf, moveOf as moveOfNightly } from '../dailyBars/facts.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { FACT_READERS, REASONS, factsOf } from './model.js';
-import { FROM_CODE, GAME_NAMES_ON, listRecord } from './source.js';
+import { ALL_TICKERS, FROM_CODE, GAME_LIST_ON, GAME_NAMES_ON, listRecord } from './source.js';
 import { readFactSheet, readNightShared } from './reader.js';
 import { NIGHT, barsOf, nightDocOf, priceDocs, riskFactsDoc, sessionsThrough } from './__fixtures__/stored.js';
 
@@ -42,6 +43,13 @@ describe('the stock part, fact by fact', () => {
   it('the 228 names carry the day their own file says they were fetched', () => {
     const text = readFileSync(new URL('../sharedResearch/gameCompanyNames.js', import.meta.url), 'utf8');
     expect(/saved fetch \((\d{4}-\d{2}-\d{2})T/.exec(text)?.[1]).toBe(GAME_NAMES_ON);
+  });
+  it('whether it is one of the 228 is said from the day that list last changed, and not for a night before', async () => {
+    const inGame = async (night) => (await sheetOf(priceDocs({ night }), { night })).stock.who.inGame;
+    expect(await inGame('2026-10-26')).toEqual({ value: true, asOf: '2026-10-26', from: [FROM_CODE.sectors] });
+    expect(await inGame('2026-10-23')).toEqual({ value: null, why: 'dated_after_the_night' });
+    // the list GAME_LIST_ON is about. When it changes, set that day to the day of the change, then this
+    expect([GAME_LIST_ON, ALL_TICKERS.length, createHash('sha256').update([...ALL_TICKERS].sort().join()).digest('hex').slice(0, 12)]).toEqual(['2026-10-25', 228, 'a6a650aab7cc']);
   });
   it('last price: the night\'s own bar, raw, and the prior close with its own date', async () => {
     const { price } = (await sheetOf(priceDocs())).stock;
@@ -182,6 +190,22 @@ describe('splits and dates not trusted (rule 7)', () => {
     expect(moved(sheet)).toEqual({ lastSession: 'known', overnight: 'known', fiveSessions: 'split_in_window', twentySessions: 'split_in_window' });
     expect([sheet.stock.range.lowestClose.why, sheet.stock.notTrusted.splits.value]).toEqual(['split_in_window', [{ date: '2026-12-12', ratio: 3 }]]);
   });
+  it('a split or a listed date inside the window is the reason given, whatever else is missing there', async () => {
+    const docs = priceDocs({ symbols: ['DE', 'XLI', 'CBSH', 'XLF', 'SPY'] });
+    docs['dailyBars/DE_2026'].splits = { '2026-12-16': { date: '2026-12-16', ratio: 2, split: '2/1' } };
+    docs['dailyBarNights/2026-12-15'].splits = null;
+    expect((await sheetOf(docs)).stock.moves.fiveSessions.stock.why).toBe('split_in_window');
+    for (const s of ['DE', 'CBSH']) delete docs[`dailyBars/${s}_2026`].bars['2026-12-14'];
+    const [de, cbsh] = [await sheetOf(docs), await sheetOf(docs, { symbol: 'CBSH' })];
+    expect([de.stock.moves.fiveSessions.stock.why, cbsh.stock.moves.fiveSessions.stock.why, cbsh.stock.moves.twentySessions.stock.why, cbsh.stock.range.lowestClose.why]).toEqual(['split_in_window', 'gap_in_window', 'not_trusted', 'not_trusted']);
+  });
+  it('a stored fact about the sector fund is judged by the fund\'s own dates', async () => {
+    const docs = priceDocs();
+    docs[`dailyRiskFacts/${NIGHT}_DE`] = await riskFactsDoc(docs, 'DE');
+    Object.assign(docs[`dailyRiskFacts/${NIGHT}_DE`].facts.sectorFund, { fund: 'CBSH', window: { from: '2026-11-30', to: NIGHT } }); // no fund is on the list, so a listed stock stands in
+    const { risk } = (await sheetOf(docs)).stock;
+    expect([risk.sectorFund, risk.move.value === null]).toEqual([{ value: null, why: 'not_trusted' }, false]);
+  });
   it('a split of the sector fund stops the fund\'s move only', async () => {
     const docs = priceDocs();
     docs['dailyBars/XLI_2026'].splits = { [NIGHT]: { date: NIGHT, ratio: 2, split: '2/1' } };
@@ -237,12 +261,12 @@ describe('the list the night was kept under', () => {
     docs[`dailyRiskFacts/${NIGHT}_DE`] = await riskFactsDoc(docs, 'DE');
     const { stock, read } = await sheetOf(other(docs));
     expect(stock.who.sectorFund).toEqual({ value: 'XLI', asOf: NIGHT, from: [`dailyRiskFacts/${NIGHT}_DE`] });
-    expect([stock.who.sector.value, stock.who.inGame, stock.moves.lastSession.sectorFund.value]).toEqual(['Industrials', { value: null, why: 'list_not_the_nights' }, 165.98 / 163.64 - 1]);
+    expect([stock.who.sector.value, stock.who.inGame.value, stock.moves.lastSession.sectorFund.value]).toEqual(['Industrials', true, 165.98 / 163.64 - 1]);
     expect(read.stock.list).toEqual({ version: listRecord().version, nightVersion: 'another-list' });
   });
   it('another version and nothing stored: the sector, the fund and the fund\'s moves are not known', async () => {
     const { stock } = await sheetOf(other(priceDocs()));
-    expect([stock.who.sector, stock.who.sectorFund, stock.who.inGame, stock.moves.lastSession.sectorFund]).toEqual(Array(4).fill({ value: null, why: 'list_not_the_nights' }));
+    expect([stock.who.sector, stock.who.sectorFund, stock.moves.lastSession.sectorFund]).toEqual(Array(3).fill({ value: null, why: 'list_not_the_nights' }));
     expect(stock.moves.lastSession.spy.value).toBe(727.39 / 719.14 - 1);
   });
 });

@@ -48,7 +48,7 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     ['requestStore.js', []],
     ['gate.js', ['api/cron/plan-wake.js']],
     ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-wake-night.mjs']],
-    ['rules.js', ['api/_utils/factSheet/source.js']], ['requests.js', []], ['peers.js', []], ['earnings.js', ['api/_utils/factSheet/source.js']], ['intervals.js', []],
+    ['rules.js', ['api/_utils/factSheet/source.js']], ['requests.js', ['api/_utils/factSheet/source.js']], ['peers.js', []], ['earnings.js', ['api/_utils/factSheet/source.js']], ['intervals.js', []],
   ])('%s', (module, importers) => {
     expect(importersOf(module)).toEqual(importers);
   });

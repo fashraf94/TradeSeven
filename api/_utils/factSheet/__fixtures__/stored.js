@@ -48,7 +48,7 @@ export function barsOf(symbol, night = NIGHT) {
 }
 
 /** A complete night whose splits file is held and names none. */
-export const nightDocOf = (session, over = {}) => ({ session, status: 'complete', list: listRecord(), lacked: {}, splits: { held: true, splits: [], rejected: [] }, ...over });
+export const nightDocOf = (session, over = {}) => ({ schemaVersion: SCHEMA_VERSION, session, status: 'complete', list: listRecord(), lacked: {}, splits: { held: true, splits: [], rejected: [] }, ...over });
 
 /** The stored prices of these symbols through a night, by document path. */
 export function priceDocs({ symbols = ['DE', 'XLI', 'SPY'], night = NIGHT } = {}) {
@@ -101,7 +101,7 @@ export function wakeDocsAfter(plan, nights, docs = {}) {
       if (w.op === 'create') out[key] = structuredClone(w.doc);
       if (w.op === 'update') out[key] = { ...out[key], ...structuredClone(w.patch) };
     }
-    out[`ideaWakeNights/${night}`] = { schema: 'fantasytrades.planWakeNight/1', night, state: 'complete' };
+    out[`ideaWakeNights/${night}`] = { schema: 'fantasytrades.planWakeNight/1', night, state: 'complete', ruleVersion: r.ruleVersion };
   }
   return out;
 }

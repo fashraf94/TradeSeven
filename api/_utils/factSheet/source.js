@@ -8,7 +8,7 @@
 // reader.js's alone.
 
 // the nightly prices (task 5.1): the calendar's sessions, a window with its split answers, and the list
-export { FIRST_SESSION, SCHEMA_VERSION as PRICES_SCHEMA_VERSION, FACT_NAMES } from '../dailyBars/constants.js';
+export { FIRST_SESSION, FACT_NAMES } from '../dailyBars/constants.js';
 export { FUND_FACTS, sessionsBack, splitAnswerAt, windowOf } from '../dailyBars/facts.js';
 export { SECTOR_FUNDS, kindOf, listRecord, sectorFundOf } from '../dailyBars/list.js';
 export { sessionOf } from '../dailyBars/splits.js';
@@ -25,8 +25,9 @@ export { GAME_COMPANY_NAMES } from '../sharedResearch/gameCompanyNames.js';
 // a plan's dates (tasks 1.2, 2.1 and 3.1)
 export { etDateOf } from '../sharedResearch/session.js';
 export { planMadeSessionOf } from '../planWakes/rules.js';
-export { EARNINGS_AHEAD_SESSIONS, EARNINGS_BACK_SESSIONS, earningsUnknownReasonOf } from '../planWakes/earnings.js';
-export { PLAN_WAKE_RULE_VERSION, WAKE_STATES, isIsoDay, sessionAheadOf, wakeIdOf } from '../planWakes/model.js';
+export { EARNINGS_AHEAD_SESSIONS, HEADS_UP_SESSIONS, earningsUnknownReasonOf } from '../planWakes/earnings.js';
+export { CHECK_REQUEST_RECENT_MAX } from '../planWakes/requests.js';
+export { WAKE_STATES, isIsoDay, sessionAheadOf, wakeIdOf } from '../planWakes/model.js';
 
 /** What a fact read from code, not from a stored document, says it came from. */
 export const FROM_CODE = Object.freeze({
@@ -37,5 +38,11 @@ export const FROM_CODE = Object.freeze({
   notTrusted: 'code:api/_utils/corporateActionsNotTrusted.js',
 });
 
-/** The day the 228 game companies' names were fetched (gameCompanyNames.js, "Source"; build.test.js holds the two equal). */
+/** The day the 228 game companies' names were fetched (gameCompanyNames.js, "Source"; stock.test.js holds the two equal). */
 export const GAME_NAMES_ON = '2026-11-26';
+
+/**
+ * The day the 228 last changed (rankingConfig.js: eleven tickers left that day). Which stocks they were before it is not
+ * kept, so the sheet does not say for an earlier night. stock.test.js holds the very list: a change of it moves this day too.
+ */
+export const GAME_LIST_ON = '2026-10-25';

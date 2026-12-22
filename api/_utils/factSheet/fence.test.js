@@ -57,6 +57,39 @@ describe('nothing after the night (rule 3)', () => {
     for (const plant of Object.values(PLANTS)) plant(planted);
     expect(await textOf(planted, { plan: stoppedPlanOf(plan, { nowIso: `${LATER}T15:00:00.000Z` }) })).toBe(await textOf(docs));
   });
+  it('the player\'s stop in the small hours after the night, before the night\'s own run (the job runs the next morning): the check was owed all the same', async () => {
+    const early = followedPlan({ form: { date: '2026-12-17' } });
+    const docs = wakeDocsAfter(early, [{ night: '2026-12-17' }], priceDocs());
+    const owedBefore = JSON.parse(await textOf(docs, { plan: early })).plan.check.owed;
+    const stopped = stoppedPlanOf(early, { nowIso: '2026-12-19T07:00:00.000Z' });
+    const after = JSON.parse(await textOf(wakeDocsAfter(stopped, [{ night: NIGHT }], docs), { plan: stopped })).plan.check.owed;
+    expect([owedBefore.value, owedBefore.since, after]).toEqual([true, '2026-12-17', owedBefore]);
+  });
+  it('a later run that wrote its wakes and was cut off before its night: the same bytes', async () => {
+    const docs = await stored();
+    const owed = { ...plan, nextCheck: { ...plan.nextCheck, date: NIGHT } };
+    const open = wakeDocsAfter(owed, [{ night: NIGHT }], docs);
+    const stopped = stoppedPlanOf(owed, { nowIso: `${LATER}T15:00:00.000Z` });
+    const cut = wakeDocsAfter(stopped, [{ night: LATER }], open);
+    delete cut[`ideaWakeNights/${LATER}`];
+    expect(Object.values(cut).filter((d) => d.state === 'withdrawn').length).toBeGreaterThan(0);
+    const before = await textOf(open, { plan: owed });
+    expect(JSON.parse(before).plan.check.owed.value).toBe(true);
+    expect(await textOf(cut, { plan: stopped })).toBe(before);
+  });
+  it('a report whose date came, went and came back later: each night\'s sheet stays what it was', async () => {
+    const quiet = followedPlan({ form: { date: '2026-12-30' } });
+    const said = [['2026-12-15', []], ['2026-12-16', ['2026-12-18']], ['2026-12-17', []], [NIGHT, ['2026-12-18']]];
+    let docs = priceDocs();
+    const first = {};
+    for (const [night, dates] of said) {
+      docs = wakeDocsAfter(quiet, [{ night, dates: { DE: dates } }], docs);
+      first[night] = await textOf(docs, { plan: quiet, night });
+    }
+    expect(Object.values(docs).filter((d) => d.reinstated).length).toBe(1);
+    expect(said.map(([night]) => JSON.parse(first[night]).plan.check.owed.value)).toEqual([false, false, false, true]);
+    for (const [night] of said) expect(await textOf(docs, { plan: quiet, night }), night).toBe(first[night]);
+  });
   it('the plants are real: on the later night itself each one shows', async () => {
     const docs = await stored();
     for (const plant of Object.values(PLANTS).slice(0, 4)) plant(docs);
@@ -83,7 +116,16 @@ describe('the same documents, the same sheet (rule 4)', () => {
     const docs = await stored();
     const text = await textOf(docs);
     expect(await textOf(docs)).toBe(text);
-    expect(JSON.parse(text)).toMatchObject({ version: 'fact-sheet/1', symbol: 'DE', night: NIGHT, read: { stock: { prices: 1, notTrusted: 'not-trusted/1' }, plan: { schema: 'fantasytrades.plan/1', wakeRule: 'plan-wake/1' } } });
+    expect(JSON.parse(text)).toMatchObject({ version: 'fact-sheet/1', symbol: 'DE', night: NIGHT, read: { stock: { prices: 1, notTrusted: 'not-trusted/1' }, plan: { schema: 'fantasytrades.plan/1', wakeNight: { schema: 'fantasytrades.planWakeNight/1', ruleVersion: 'plan-wake/1' } } } });
+  });
+  it('the versions on it are the stored documents\' own, not this code\'s', async () => {
+    const docs = await stored();
+    docs[`dailyBarNights/${NIGHT}`].schemaVersion = 7;
+    docs[`ideaWakeNights/${NIGHT}`].ruleVersion = 'plan-wake/9';
+    const { read } = JSON.parse(await textOf(docs));
+    expect([read.stock.prices, read.plan.wakeNight.ruleVersion]).toEqual([7, 'plan-wake/9']);
+    delete docs[`ideaWakeNights/${NIGHT}`];
+    expect(JSON.parse(await textOf(docs)).read.plan.wakeNight).toBe(null);
   });
   it('the documents, and every map inside them and inside the plan, in the opposite order: the same bytes', async () => {
     const docs = await stored();

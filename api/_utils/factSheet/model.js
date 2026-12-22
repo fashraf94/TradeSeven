@@ -14,7 +14,9 @@
 // A FACT is a leaf of `stock` or `plan`:
 //   known      { value, asOf, from }        value  a number, a date, a list, a stored word, or true/false; never null
 //                                           asOf   the day the fact is of, never after the night
-//                                           from   where it was read: stored documents by path, or `code:` and a file
+//                                           from   where it was read: stored documents by path, or `code:` and a file. A
+//                                                  wake is named by its collection only: its id is made from the check date
+//                                                  or the peer it is for, and not every reader may see those (rule 8)
 //              and, only when there is something to say:
 //                sessionsOld  how many sessions older than the night the fact is (rule 6); absent when it is the night's own
 //                window       { from, to }: the first and last session of a move
@@ -64,11 +66,11 @@ export const REASONS = Object.freeze({
 
   wake_job_not_run: 'The wake job has no finished run for the night.',
   wake_night_partial: 'The wake job\'s run for the night was not complete.',
-  wake_unreadable: 'An open wake of this player could not be read.',
+  wake_unreadable: 'A wake that is this plan\'s, or may be, could not be read.',
 
   vendor_code_unknown: 'The vendor writes this symbol another way, so its report dates are not trusted.',
   symbol_with_dot: 'The vendor\'s report dates are never matched to a symbol written with a dot.',
-  none_listed: 'The newest read of the schedule listed no report from the night to the end of what it covered.',
+  none_listed: 'The newest read of the schedule listed no report in the days it covered.',
   report_dates_read_failed: 'The report dates were asked for and the read failed.',
   not_kept_yet: 'No stored document holds it yet.',
   not_built_yet: 'A later task fills this.',
