@@ -7,7 +7,8 @@ Date: Monday 21 Dec 2026, US Central. Branch `claude/setup-scan`. The build reco
 
 The build was written by Opus 5.6. Every reviewer was a fresh session on a different model (Sonnet), on its own full copy of the
 commit, briefed with the go, the build prompt, Astra's answers and the accepted Phase 0 report word for word. None was
-given the builder's view of the code.
+given the builder's view of the code. The last look is the exception: it was given by a further model that read this session's
+whole history.
 
 | Pass | Commit | What it read for | Found |
 |---|---|---|---|
@@ -19,16 +20,17 @@ given the builder's view of the code.
 | E, cold second read | `169d11abc` | The whole fixed code, told nothing of the first round | 5, and 5 test gaps |
 | F, mutating | `b7131cfc6` | Which lines no test row holds: 170 bugs of its own | No defect; 21 lines unheld, 1 note |
 | Second refuter | `dcf1efe9f` | Each finding of D, E, F and the first refuter, and each fix; a made-up series of nights | 3 new |
+| A last look at the whole session | `1e7bd7512` | The commit made after the second refuter, which no reviewer had read; the records' claims | 1 new, 2 corrections to these records |
 
-**In all: 35 separate findings, 3 serious, 8 moderate, 22 minor and 2 notes** (41 as reported; six were found twice). 29 are
-fixed. Pass F's test gaps and its one note, all closed, are counted apart. Six are kept as they are, in whole or in part, and each says why: A-1, A-3, C-4 (the 1-to-1 half), D-4, D-9 and D-10.
-None is open. The second refuter's own three were fixed last, and are held by test rows and planted bugs, not by a further
-reader.
+**In all: 36 separate findings, 4 serious, 8 moderate, 22 minor and 2 notes** (42 as reported; six were found twice). 30 are
+fixed, one of them in part (D-3). Pass F's test gaps and its one note, all closed, are counted apart. Six are kept as they are, in whole or in part, and each says why: A-1, A-3, C-4 (the 1-to-1 half), D-4, D-9 and D-10.
+D-4 needs a ruling from the founder. The last fix (Z-1) is held by a test row and planted bugs, not by a further reader.
 
-**The three serious ones were in the nightly plan, not in the levels or the endings.** Nothing is ever rewritten, so a price
+**The four serious ones were in the nightly plan, not in the levels or the endings.** Nothing is ever rewritten, so a price
 that is only late would have been frozen as "broken"; a skipped night would have given a later setup a wrong independence
-mark for good; and a stock leaving the list with an open setup could never be followed to its end. The plan now waits for
-complete nights, takes them in order, and follows a stock that left.
+mark for good; a stock leaving the list with an open setup could never be followed to its end; and a stock moved to another
+sector with an open setup would have stopped every night. The plan now waits for complete nights, takes them in order,
+follows a stock that left, and refuses only the one case it cannot follow.
 
 ## The findings, and what was done
 
@@ -77,8 +79,8 @@ went red each time.
 |---|---|---|---|
 | D-1 | MODERATE | A stop worked out in the scan as `low - atr / 4` passed every test, though the prompt names "the levels restated instead of imported" as a planted bug | Fixed: `levelsImported.test.js` replaces the rule with numbers no rule gives and requires exactly those |
 | D-2 | MODERATE | The stop half of C-4 | Fixed with C-4 |
-| D-3 | MINOR | The folder's import guard let some store, network and clock forms through | Fixed |
-| D-4 | MINOR | A break on the settlement-sale session leaves a time limit, not `broken` | Kept: December's result is the due close. Said in the build record §13 |
+| D-3 | MINOR | The folder's import guard let some store, network and clock forms through | Fixed in part. `ref.set(row)` still passes, because a `Map` is written the same way; the exact list of imports is what keeps a store out of the folder |
+| D-4 | MINOR | A break on the settlement-sale session leaves a time limit, not `broken` | Kept: December's result is the due close. It departs from Phase 0's letter, so it is put to the founder (build record §5 point 10, §14) |
 | D-5 | MINOR | The same as B-4 | Fixed with B-4 |
 | D-6 | MINOR | Three comments were wrong or incomplete, one calling the spin-off ratios certain | Fixed |
 | D-7 | MINOR | A missing dependency-guard comment (BUILD_RULES §4) | Fixed |
@@ -140,9 +142,19 @@ from a clean run, the repeats added nothing, and no night failed.** It found thr
 
 It also asks for a ruling on D-4, since Phase 0's words can be read either way (build record §14).
 
+### The last look
+
+| Id | Grade | Finding | Done |
+|---|---|---|---|
+| Z-1 | SERIOUS | S-3's fix made the row insist on the stock's sector fund of today, while the walk insists on the fund kept with the case. A stock moved to another sector while its case is open would have stopped the whole night, and every night after it, whichever fund was handed in. Reproduced | Fixed: that case is refused by name, the rest go on |
+
+It also corrected two lines of these records: D-3 was called fixed when it was fixed in part, and D-4 did not say that it
+departs from Phase 0. A breakout alone (no levels) was checked on a followed night: it is never followed, and nothing stops.
+
 ## The builder's planted bugs
 
-**226 planted on the final code (`7f888d76f`), 226 caught, none crashed or timed out.**
+**228 planted, 228 caught, none crashed or timed out.** The 58 that touch the last fix ran on `6f1a876a6`, the last commit
+with code; the other 170 ran on `7f888d76f`, and their files have not changed since.
 
 Each is planted in a throwaway copy, the named test files run, and the file is put back byte for byte. "Caught" means a test
 row went red; a file that fails to load or times out is not counted as caught. They cover every line of the gate and of the

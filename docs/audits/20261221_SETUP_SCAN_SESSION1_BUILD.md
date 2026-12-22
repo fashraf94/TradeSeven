@@ -10,10 +10,10 @@ job, flag, store or rule.
 | Check | Result |
 |---|---|
 | Built as the go lists it | Yes. What differs from Phase 0 or the go is in §5, all of it small |
-| Full suite, Linux, 8 workers | On `7f888d76f`, the last commit with code: Test Files 1898 passed, 16 skipped (1914); Tests 48450 passed, 231 skipped (48681); exit 0 |
+| Full suite, Linux, 8 workers | On `6f1a876a6`, the last commit with code: Test Files 1898 passed, 16 skipped (1914); Tests 48450 passed, 231 skipped (48681); exit 0 |
 | Lint gate, production build | Both pass. Built from clean copies of `main` and of this branch, the app's 66 output files are byte for byte the same (source maps left out) |
-| Planted bugs | 226 planted on the final code (`7f888d76f`), 226 caught |
-| Review | Eight passes in fresh sessions on another model, two of them refuters: 35 separate findings, 3 serious, none open. One pass planted 170 bugs of its own and found no defect |
+| Planted bugs | 228 planted, 228 caught, none crashed or timed out. The 58 that touch the last fix ran on `6f1a876a6`; the other 170 ran on `7f888d76f`, and their files have not changed since |
+| Review | Eight passes in fresh sessions on another model, two of them refuters, then a last look: 36 separate findings, 4 serious, all fixed or kept with a reason. One pass planted 170 bugs of its own and found no defect |
 | The game untouched | No file of the game, `setupEvaluator/`, `setupEvidence/`, `setupEvidenceSweep/`, `compute-rankings*` or `dailyBars/`'s product code is changed. Two existing files change, both guard tests, in three places, by additions only (§6) |
 | Switch-off check | Nothing to switch off: nothing outside the folder imports it, and a test holds that |
 | Allowlist and rules diffs | None: no `vercel.json`, no `firestore.rules`, no flag |
@@ -129,6 +129,11 @@ halfwayCloseOn, ties, computedAt }`.
 8. **The stop's trigger is exact.** December compared in exact decimals, and "a close exactly at S does not stop". The
    close check and the fill check stay on the levels' own numbers, as Phase 0 says (§8).
 9. **A third guard edit** beyond the two the go names (§6).
+10. **A break on the settlement-sale session does not make a time limit `broken`.** Phase 0 §6 says `broken` runs "from the
+    entry session itself to the last session read", and the sale session is the last one read. The same section says a time
+    limit is "valued at the due session's close", which that break does not touch, and December's replay did the same. So the
+    ending stands as a time limit, its due value is kept, and its sale says why it has no price. **This departs from the
+    letter of Phase 0 and needs the founder's ruling** (§14).
 
 ## 6. The guard edits, whole
 
@@ -261,17 +266,20 @@ fill, the closes that crossed the stop, and value per dollar at risk with its pr
   followed with the new rule.
 - **A row is about 4.9 KB** as Firestore counts it (a refusal about 4.1 KB, a case about 1.7 KB before its ending), against
   the 3.8 KB Phase 0 assumed: about 12 MB a night, 3 GB a year.
-- **A break on the settlement-sale session** leaves a time limit with no sale price and says why. December's replay valued
-  a time limit at the due close, so the ending stands.
+- **A stock moved to another sector while its case is open** has its case refused by name each night (`fund_not_handed`),
+  since one stock is handed in with one fund and its row needs today's. Session 3 must hand in the kept fund as well.
 
 ## 14. What session 2 needs from the founder at its run stop
 
 1. A go for one read-only run on the live database, with nothing written.
 2. **R-13:** the parity count as its own read-only line: the document count printed first, and a stop if it is above 10,000.
 3. A decision on ties: keep the close check on floating point, as Phase 0 says, or move it to exact decimals as December
-   did. It must be settled before the first row is stored, because rows are never rewritten. My recommendation is exact
+   did. It must be settled before the first row is stored at the latest, because rows are never rewritten. My recommendation is exact
    decimals: the card says "At equality it qualifies", and it makes the two checks and the stop agree.
-4. A nod on one reading: a time limit stands when its settlement-sale session has no usable price (§13).
+4. **A ruling on §5, point 10:** when only the sale session is broken, does the case end as a time limit with no sale price
+   (as built), or as `broken`, as Phase 0's words say? My recommendation is as built: the ten sessions were completed.
+
+Points 3 and 4 are best settled before session 2's run, since they decide which cases count and how they are named.
 
 What the measurement must also carry, from Astra:
 
