@@ -28,11 +28,11 @@ export const LEVEL = 0.9;
 /** The share of stops the measured room must cover. */
 export const COVER = 0.95;
 
-/** The nearest-rank percentile, or null for no values. The hair keeps 0.95 × 20 at 19, not 20. */
+/** The nearest-rank percentile, or null for no values. */
 export function percentile(values, q) {
   if (values.length === 0) return null;
   const s = Float64Array.from(values).sort();
-  return s[Math.max(0, Math.ceil(q * s.length - 1e-9) - 1)];
+  return s[Math.max(0, Math.ceil(q * s.length) - 1)];
 }
 
 /** The usable stops of a run's rows. */

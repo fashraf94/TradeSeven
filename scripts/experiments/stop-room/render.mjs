@@ -20,6 +20,7 @@ const MEASURES = {
   sixtyMornings: 'Stops with 60 past opening prices', coveredFirstWindow: 'Covered by the written rule on real first-window prices', standInOnTheSame: 'The stand-in, on the same stops',
   openUnderstated: 'Stock and sale days where the open hid part of the fall', openBelowTheClose: 'of those, open below the breaking close', openAboveTheClose: 'of those, open above it', openLevel: 'of those, level',
   beforeReserved: 'Stops sold before 25 Sep', beforeReservedIndependent: 'Independent stops sold before 25 Sep', backBySale: 'Back at or above the line by the sale', backBySaleIndependent: 'The same, independent cases',
+  stockDays: 'Stock and sale days', saleDays: 'Sale days', finishedOnePerStock: 'Finished trades by the replay\'s one-per-stock rule', tooClose: 'Setups too close for today\'s band', inside: 'Setups inside today\'s band', tooFar: 'Setups too far for today\'s band', floorInside: 'Setups inside one range to 8%', letIn: 'Setups the one-range floor lets in', takenOut: 'Setups it takes out',
 };
 
 export const partsTable = (parts) => table(['Average ranges (ATR14)', 'Counted by', 'Rows', 'Middle', 'Average', '90 of 100', '95 of 100', 'Worst', 'Above zero'],

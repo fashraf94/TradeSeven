@@ -35,7 +35,7 @@ import { dataEdgeOf, cutDaily, cutCandles } from '../base-cards-v0-2-candidates/
 import { PLANNED_LOSS_VERSION } from '../../../api/_utils/practiceField/plannedLoss.js';
 import { rowsOf, stopPathOf } from './stops.mjs';
 import * as V from './views.mjs';
-import { rulesOf, coveredBy, roomInRangesOf, positionsOf, lossesOf, BUDGETS, WIDEST_COST } from './sizes.mjs';
+import { rulesOf, coveredBy, roomInRangesOf, sizeOfEntry, positionsOf, lossesOf, BUDGETS, WIDEST_COST } from './sizes.mjs';
 import { bandTableOf, sliceOf, setOf, sideOf, SWING_CUTS } from './band.mjs';
 import { renderTables } from './render.mjs';
 
@@ -45,7 +45,7 @@ const OUT = path.resolve(HERE, '..', '..', 'output', 'stop-room');
 export const RESERVED_FROM = '2026-09-25';
 
 /** What each folder must be. The digests were taken on 21 Dec 2026, after the checks above passed. */
-const LATE = Object.freeze({
+const LATE_RUN = Object.freeze({
   id: '4 Dec run', files: 269, digest: '508ecc61aad16153578dc9aab7d3e1b3e0a3e6b88e7cf2f709afc29f1479bed4',
   sha: Object.freeze({
     'inputs/nights.json': '000ec546c5c7c5a3bebb4b885d0e8ca6fd35dbbaa05f505d099f11ee09123cbb',
@@ -56,13 +56,13 @@ const LATE = Object.freeze({
   }),
   fetchedAt: '2026-12-04T23:30:00.000Z',
 });
-const EARLY = Object.freeze({ id: '5 Dec run', files: 305, digest: 'b3f84581ce8c81aa91d06a27b7794500b194834d56dd5671c6f1c6389f1ba0a2', fetchedAt: '2026-12-06T00:17:43.937Z', list: 'battery/retry/recount-proofs/first-attempt.sha256', listed: 297 });
+const EARLY_RUN = Object.freeze({ id: '5 Dec run', files: 305, digest: 'b3f84581ce8c81aa91d06a27b7794500b194834d56dd5671c6f1c6389f1ba0a2', fetchedAt: '2026-12-06T00:17:43.937Z', list: 'battery/retry/recount-proofs/first-attempt.sha256', listed: 297 });
 
 /** The totals that must come back before anything is measured. */
 const MUST = Object.freeze({ late: { followed: 491, finished: 426, stops: 237, beyondPlan: 171 }, early: { followed: 377, finished: 377, stops: 208 } });
-/** Astra's own figures of 21 Dec 2026, shown beside what this code gets. */
+/** Astra's own figures of 21 Dec 2026 (the ruling's, and the build prompt's for the bands), shown beside what this code gets. */
 const ASTRA = Object.freeze({
-  late: { stops: 237, onePerStock: 127, independent: 121, sixtyMornings: 214, coveredFirstWindow: 212, standInOnTheSame: 213, finishedIndependent: 205, openUnderstated: 53, openBelowTheClose: 36, openAboveTheClose: 16, openLevel: 1, beforeReserved: 167, beforeReservedIndependent: 84, backBySale: 66, backBySaleIndependent: 40 },
+  late: { stops: 237, onePerStock: 127, independent: 121, sixtyMornings: 214, coveredFirstWindow: 212, standInOnTheSame: 213, finishedIndependent: 205, openUnderstated: 53, openBelowTheClose: 36, openAboveTheClose: 16, openLevel: 1, beforeReserved: 167, beforeReservedIndependent: 84, backBySale: 66, backBySaleIndependent: 40, stockDays: 162, saleDays: 68, finishedOnePerStock: 216, tooClose: 351, inside: 131, tooFar: 9, floorInside: 192, letIn: 82, takenOut: 21 },
   early: { stops: 208, onePerStock: 94, independent: 91, sixtyMornings: 54, coveredFirstWindow: 52 },
 });
 
@@ -78,13 +78,14 @@ function filesUnder(dir, rel = '') {
   }).sort();
 }
 /** One digest over a folder: the SHA-256 of its sorted `hash  path` lines. */
-function folderOf(dir) {
+export function folderOf(dir) {
   const hashes = Object.fromEntries(filesUnder(dir).map((f) => [f, sha(readFileSync(path.join(dir, f)))]));
   const lines = Object.entries(hashes).map(([f, h]) => `${h}  ${f}\n`).join('');
   return { hashes, files: Object.keys(hashes).length, digest: sha(lines) };
 }
 
-function checkLate(dir) {
+/** The 4 Dec folder is the recorded one, or the run stops. `LATE`: what it must be (the tests hand in a small one). */
+export function checkLate(dir, LATE = LATE_RUN) {
   const got = folderOf(dir);
   if (got.files !== LATE.files) fail(`the ${LATE.id} holds ${got.files} files, not ${LATE.files}`);
   for (const [f, want] of Object.entries(LATE.sha)) if (got.hashes[f] !== want) fail(`the ${LATE.id}'s ${f} is not the recorded file`);
@@ -95,7 +96,8 @@ function checkLate(dir) {
 /** Everything of a trade but what the retry could change: the fund return and the results date inside the hold. */
 const withoutRetried = ({ extra, ...trade }) => { const { fundReturn: _f, hold: _h, ...rest } = extra; return JSON.stringify({ trade, rest }); };
 
-function checkEarly(dir) {
+/** The 5 Dec folder is the one its hash list and first attempt describe, or the run stops. */
+export function checkEarly(dir, EARLY = EARLY_RUN) {
   const got = folderOf(dir);
   if (got.files !== EARLY.files) fail(`the ${EARLY.id} holds ${got.files} files, not ${EARLY.files}`);
   if (got.digest !== EARLY.digest) fail(`the ${EARLY.id}'s folder digest differs: ${got.digest}`);
@@ -111,10 +113,10 @@ function checkEarly(dir) {
   return { ...got, trades: a, tradesSha: list.get('trades.json'), isListed: (f) => list.get(f) === got.hashes[f] };
 }
 
-const OPENING = (c) => { const t = String(c?.datetime ?? '').slice(11); return t >= '13:30:00' && t <= '14:55:00'; };
+export const OPENING = (c) => { const t = String(c?.datetime ?? '').slice(11); return t >= '13:30:00' && t <= '14:55:00'; };
 
 /** A run's files as rowsOf reads them, each stock's bars once. `edge` cuts both series; `allowed` guards every read. */
-function readerOf(dir, { edge = null, allowed = () => true } = {}) {
+export function readerOf(dir, { edge = null, allowed = () => true } = {}) {
   const memo = new Map();
   const get = (rel, map) => {
     if (!memo.has(rel)) {
@@ -166,7 +168,7 @@ function measureStops(rows, rules) {
       medianTimesPlan: V.median(stops.map((r) => -r.trade.r)), saleDays: new Set(stops.map(V.dayOf)).size, stockDays: new Set(stops.map(V.stockDayOf)).size,
       finishedIndependent: cases.length, independent: independent.length, independentSaleDays: new Set(independent.map(V.dayOf)).size,
       independentBeyondPlan: independent.filter((r) => r.stop.whole > 0).length, backBySaleIndependent: V.recoveredBySale(independent),
-      onePerStock: V.onePerStockOf(rows).filter((r) => r.stop?.usable === true).length,
+      onePerStock: V.onePerStockOf(rows).filter((r) => r.stop?.usable === true).length, finishedOnePerStock: V.onePerStockOf(rows).filter((r) => r.status === 'finished').length,
       firstSale: stops.map(V.dayOf).sort()[0] ?? null, lastSale: stops.map(V.dayOf).sort().pop() ?? null,
     },
     parts: V.partsOf(stops, independent), room: V.measuredRoomOf(stops, independent),
@@ -223,8 +225,10 @@ export function measureAll({ lateRows, earlyRows }) {
     insideTheBand: Object.fromEntries(['today', 'one_range'].map((b) => [b, each((rule) => { const p = positionsOf({ rows: finished.filter((r) => sideOf(r, b) === 'in'), rule, budget: BUDGETS.standard }); return { entries: p.entries, sized: p.sized, median: p.median }; })])),
   };
   // At zero cost a stop lost more dollars than planned exactly when the room did not cover it, however it is counted.
+  // Both sides are asked of the same stops: one that could not be sized (an unknown volume, say) is unknown to both.
   for (const rule of rules) {
-    const c = L.coverage[rule.id];
+    const room = coveredBy(rule);
+    const c = V.coverageOf(lateStops, lateOwnStops, (r) => (sizeOfEntry({ row: r, rule, budget: BUDGETS.standard }).follow === null ? room(r) : null));
     for (const [view, l] of Object.entries(sizes.lossesStandard[rule.id])) if (l.planOf !== c[view].of || l.beyondPlan !== c[view].of - c[view].covered) fail(`${rule.id}, ${view}: the dollars and the coverage disagree`);
   }
 
@@ -241,7 +245,7 @@ export function measureAll({ lateRows, earlyRows }) {
   const open = openAgainstSale(lateStops);
 
   const got = {
-    late: { ...L.counts, sixtyMornings: L.onTheSameMornings.written_window.known, coveredFirstWindow: L.onTheSameMornings.written_window.trade.covered, standInOnTheSame: L.onTheSameMornings.written_low.trade.covered, openUnderstated: open.understated, openBelowTheClose: open.openBelowTheClose, openAboveTheClose: open.openAboveTheClose, openLevel: open.openLevel, beforeReserved: reserved.stops, beforeReservedIndependent: reserved.independent },
+    late: { ...L.counts, sixtyMornings: L.onTheSameMornings.written_window.known, coveredFirstWindow: L.onTheSameMornings.written_window.trade.covered, standInOnTheSame: L.onTheSameMornings.written_low.trade.covered, openUnderstated: open.understated, openBelowTheClose: open.openBelowTheClose, openAboveTheClose: open.openAboveTheClose, openLevel: open.openLevel, beforeReserved: reserved.stops, beforeReservedIndependent: reserved.independent, tooClose: bands.all.today.close.setups, inside: bands.all.today.in.setups, tooFar: bands.all.today.far.setups, floorInside: bands.all.one_range.in.setups, letIn: bands.all.letIn.setups, takenOut: bands.all.takenOut.setups },
     early: { ...E.counts, sixtyMornings: E.onTheSameMornings.written_window.known, coveredFirstWindow: E.onTheSameMornings.written_window.trade.covered },
   };
   const controls = Object.entries(ASTRA).flatMap(([run, list]) => Object.entries(list).map(([measure, astra]) => ({ run, measure, astra, here: got[run][measure], agrees: got[run][measure] === astra })));
@@ -253,15 +257,22 @@ export function mustMatch({ late, early }, must = MUST) {
   for (const [run, got] of [['late', late], ['early', early]]) for (const [k, want] of Object.entries(must[run])) if (got.counts[k] !== want) fail(`${run} ${k}: ${got.counts[k]}, not the known ${want}`);
 }
 
-function main(argv) {
+/** The stocks named in a text, as whole words (a ticker inside a longer word is not one). */
+export function namesIn(symbols, text) {
+  const words = new Set(text.split(/[^A-Za-z0-9.-]+/).map((w) => w.replace(/^[.-]+|[.-]+$/g, '')));
+  return [...symbols].filter((s) => words.has(s));
+}
+
+/** The whole run. `known`: what the folders and the totals must be (the tests hand in small ones). */
+export function main(argv, { late: LATE = LATE_RUN, early: EARLY = EARLY_RUN, must = MUST } = {}) {
   const arg = (name, fallback = null) => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : fallback; };
   const lateDir = arg('late') ?? fail('give --late, the folder of the 4 Dec run');
   const earlyDir = arg('early') ?? fail('give --early, the folder of the 5 Dec run');
   const outDir = path.resolve(arg('out', OUT));
 
-  const late = checkLate(lateDir);
-  const early = checkEarly(earlyDir);
-  say(`inputs: ${LATE.id} ${late.files} files, digest ${late.digest}; ${EARLY.id} ${early.files} files, digest ${early.digest}; its 377 trades match the listed first attempt`);
+  const late = checkLate(lateDir, LATE);
+  const early = checkEarly(earlyDir, EARLY);
+  say(`inputs: ${LATE.id} ${late.files} files, digest ${late.digest}; ${EARLY.id} ${early.files} files, digest ${early.digest}; its trades match the listed first attempt`);
 
   const edge = dataEdgeOf();
   const lateFiles = readerOf(lateDir);
@@ -273,7 +284,7 @@ function main(argv) {
   say(`${EARLY.id}: ${earlyRows.length} trades read, cut at ${edge}`);
 
   const measured = measureAll({ lateRows, earlyRows });
-  mustMatch(measured);
+  mustMatch(measured, must);
   for (const [run, got] of [['late', measured.late], ['early', measured.early]]) say(`${run}: stops counted apart ${JSON.stringify(got.counts.setApart)}`);
   for (const c of measured.controls) say(`control ${c.run} ${c.measure}: Astra ${c.astra}, here ${c.here}${c.agrees ? '' : '  <-- DIFFERS'}`);
 
@@ -291,8 +302,7 @@ function main(argv) {
   const text = `${JSON.stringify(summary, null, 1)}\n`;
   const symbols = new Set([...lateRows, ...earlyRows].map((r) => r.symbol));
   const tables = renderTables(summary);
-  const words = new Set(`${text}\n${tables}`.split(/[^A-Za-z0-9.-]+/).map((w) => w.replace(/^[.-]+|[.-]+$/g, '')));
-  const named = [...symbols].filter((s) => words.has(s));
+  const named = namesIn(symbols, `${text}\n${tables}`);
   if (named.length > 0) fail(`a stock's name reached the summary: ${named.join(', ')}`);
   for (const f of [write('summary.json', text), write('tables.md', tables), stopPaths.late, stopPaths.early]) say(`${f.file}: ${f.bytes} bytes, ${f.sha256}`);
   return summary;

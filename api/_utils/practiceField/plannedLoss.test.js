@@ -125,7 +125,33 @@ describe('nothing the app runs reads it yet (task 6.2 decides)', () => {
     expect(f("const m = await import('./plannedLoss.js');")).toHaveLength(1);
     expect(f('// see plannedLoss.js\nexport const a = 1;')).toHaveLength(0);
   });
-  it('it imports nothing itself, so it reads no clock, store or network', () => {
-    expect(importSpecifiersOf(readFileSync(path.join(HERE, 'plannedLoss.js'), 'utf8'), 'plannedLoss.js')).toEqual([]);
+  it('it imports nothing itself, and its code names no clock, chance, process or network', () => {
+    const text = readFileSync(path.join(HERE, 'plannedLoss.js'), 'utf8');
+    expect(importSpecifiersOf(text, 'plannedLoss.js')).toEqual([]);
+    const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    const REACH = /\b(?:Date|random|performance|process|globalThis|fetch|console|setTimeout|require)\b/;
+    expect(code(text)).not.toMatch(REACH);
+    expect(code(text.replace("  if (!isPrice(entry))", "  if (Date.now() < 0) return null;\n  if (!isPrice(entry))"))).toMatch(REACH); // planted
+  });
+});
+
+describe('g and the rule at their edges', () => {
+  it('the newest session\'s own fall counts, though that session\'s close is not needed', () => {
+    const g = worstFallOf({ basis: 'first_window', bars: bars({ 0: { firstWindow: 95, close: null } }) });
+    expect(g).toMatchObject({ ok: true, version: PLANNED_LOSS_VERSION, date: day(0) });
+    expect(g.value).toBeCloseTo(0.05, 10);
+  });
+  it('on a tie the newest session is named; a flat window falls on no date', () => {
+    expect(worstFallOf({ basis: 'close_to_low', bars: bars({ 10: { low: 96 }, 20: { low: 96 } }) }).date).toBe(day(10));
+    expect(worstFallOf({ basis: 'close_to_low', bars: bars() })).toMatchObject({ ok: true, value: 0, date: null });
+  });
+  it('one date twice, or two swapped in the middle, is out of order', () => {
+    expect(worstFallOf({ basis: 'close_to_low', bars: bars({ 31: { date: day(30) } }) })).toMatchObject({ ok: false, reason: 'bars_out_of_order' });
+    expect(worstFallOf({ basis: 'close_to_low', bars: bars({ 30: { date: day(31) }, 31: { date: day(30) } }) })).toMatchObject({ ok: false, reason: 'bars_out_of_order' });
+  });
+  it('a fall or a cost of the whole price is unusable; the version is the one named', () => {
+    expect(plannedLossOf({ ...PLAN, fall: { ...KNOWN, value: 1 } })).toMatchObject({ ok: false, reason: 'fall_unusable' });
+    expect(plannedLossOf({ ...PLAN, costFraction: 1 })).toMatchObject({ ok: false, reason: 'cost_missing' });
+    expect(PLANNED_LOSS_VERSION).toBe('planned-loss/v0.1-provisional');
   });
 });
