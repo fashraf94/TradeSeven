@@ -442,6 +442,24 @@ describe('the writes are applied only to the plan that was decided on', () => {
     expect(out.changes.writes).toBe(1);
     expect(await runOn(db, NIGHT, { at: SECOND(NIGHT) })).toMatchObject({ state: 'complete', notApplied: {}, plans: { woken: 2 }, changes: { writes: 0 } });
   });
+  it('one check a night, kept by the caller wake by wake: the late wake is closed under the first check and its night, and the next night\'s own wake still gets its check (reader.js, the refuter, X-2)', async () => {
+    const db = makeWakeDb(seedOf(plan()));
+    const [open] = (await runOn(db, NIGHT, { vendor: vendorOf({}, { fail: () => http503 }) }), await readWokenPlans(db, { night: NIGHT })).plans;
+    const close = (wakeIds, night) => db.runTransaction(async (tx) => { const c = await closeWakesIn(tx, db, { planId: 'plan-1', wakeIds, checkId: 'check-1', night, nowIso: '2026-12-16T12:00:00.000Z' }); if (c.ok) c.write(); return c; });
+    expect((await close(open.wakeIds, NIGHT)).ok).toBe(true);
+    db.put('ideaPlans/plan-1', { ...db.peek('ideaPlans/plan-1'), rev: 2, nextCheck: { date: '2027-01-20', rule: 'first_check' } });
+    // the second run reads what the first could not: the same plan is woken again for the night already checked
+    await runOn(db, NIGHT, { vendor: vendorOf({ AAA: [{ date: NIGHT, timing: 'AfterMarket', period: '2026-10-31' }] }), at: SECOND(NIGHT) });
+    expect((await requestCheck(db, { uid: 'u-1', planId: 'plan-1', requestId: 'r-1', nowIso: '2026-12-16T15:00:00.000Z' })).ok).toBe(true);
+    await runOn(db, '2026-12-16', { vendor: vendorOf({ AAA: [{ date: NIGHT, timing: 'AfterMarket', period: '2026-10-31' }] }) });
+    const [both] = (await readWokenPlans(db, { night: '2026-12-16' })).plans;
+    expect(both).toMatchObject({ since: NIGHT, reasons: ['earnings_own', 'request'] });
+    // all of them under the first check: refused whole, the request is not used up
+    expect(await close(both.wakeIds, NIGHT)).toMatchObject({ ok: false, code: 'wake_not_open' });
+    const nights = await Promise.all(both.wakeIds.map(async (id) => [id, (await readWake(db, id)).wake.opened.night]));
+    expect((await close(nights.filter(([, n]) => n === NIGHT).map(([id]) => id), NIGHT)).ok).toBe(true);
+    expect((await readWokenPlans(db, { night: '2026-12-16' })).plans).toMatchObject([{ planId: 'plan-1', since: '2026-12-16', reasons: ['request'] }]);
+  });
   it('a transaction that fails after the time is up: the night\'s counts stand as written, and the failure is only logged', async () => {
     const db = makeWakeDb(seedOf(plan()));
     let fail;

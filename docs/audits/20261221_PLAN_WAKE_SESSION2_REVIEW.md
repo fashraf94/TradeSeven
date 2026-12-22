@@ -52,7 +52,7 @@ reviewers below were subagents of the building session, on its own model.
 | V-3, W-2 | Should fix, text | "Start after the second run" is wrong on those nights, and a wake that is only refused comes back the next night | Fixed: close the later wakes under the first check's id |
 | V-4 | Minor | Two gaps in the job's lists of hosts and requests | Fixed: one file is left out of the host list only, and each request call is listed |
 | V-5 | Minor | Two wrong labels in the night's summary; a request with no id counted twice | Fixed |
-| V-6, W-7 | Minor | Six planted bugs in the fixes that no row caught | Rows added for five; the sixth (a timer left running) harms nothing |
+| V-6, W-7 | Minor | Seven planted bugs in the fixes that no row caught | Rows added for six; the seventh (a timer left running) harms nothing |
 | W-3 | Minor | A damaged document in the place of a request's own wake used the request up with no check | Fixed: the request stays open and is counted |
 | W-4 | Minor | "Wakes made" can read too low after an overlap or a lost answer | Said, not fixed (build record, section 9) |
 | W-5 | Minor | One wake with an impossible plan id stopped the whole night | Fixed |
@@ -63,10 +63,10 @@ A last short pass by the second refuter over those fixes found two more, both fi
 | Id | Severity | Finding | What was done |
 |---|---|---|---|
 | X-1 | Should fix | The fix for W-3 stopped the whole night when a plan and a request were both stored under another's id | Fixed, with a row that holds both |
-| X-2 | Should fix, text | Task 3.2 must close such a wake under the first check's night too, or a report that moves is never checked | Fixed in `reader.js` and the build record, section 5 |
+| X-2 | Should fix, text | Task 3.2 must close such a wake under the first check's night too, or a report that moves is never checked | Fixed in `reader.js` and the build record, section 5: wake by wake, because a plan can also hold a newer wake that is still owed its check. A row of `run.test.js` walks it |
 
 The same pass compared `runLeftFor` with a list of every scheduled run at 72,424 moments to the end of 2027: none wrong. X-1 and X-2's
-fixes were not sent back to a refuter; their row, the planted bug for X-1 and the full suite cover them.
+fixes were not sent back to a refuter; their rows and the planted bug for X-1 cover them.
 
 ## What the lenses found right
 

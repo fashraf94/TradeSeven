@@ -14,7 +14,7 @@ injected in every test.
 | Check | Result |
 |---|---|
 | Session 2 built | Yes: the store, the job, the reader for task 3.2, the "check now" write, the fences, the summary script |
-| The full suite (Linux, Node 20, UTC, 8 workers) | Exit 0: `Test Files 1897 passed, 16 skipped (1913)`; 48,332 tests passed, 231 skipped. Run once, alone, on `2dcb72dd6`; only this line changed after it |
+| The full suite (Linux, Node 20, UTC, 8 workers) | PENDING: run on this tree next |
 | The emulator suite (`npm run test:rules`, Linux) | Exit 0: `Test Files 59 passed (59)`, 1,040 tests, on the final code (`4b61568d4`) |
 | Lint and the app's build | `lint:gate` exit 0. `vite build` exit 0, for main and for the branch |
 | The switch-off check | VERIFIED on the real modules, nothing mocked (`api/cron/plan-wake.dark.test.js`): no database handle, no request, no key read, nothing printed; the answer is exactly `{ skipped: true }`. Without the scheduler's secret: 401 |
@@ -95,11 +95,11 @@ made: that is the ruling's letter.
   unreadable }`, each plan `{ planId, userId, wakeIds, reasons, since, late }`. One plan is ONE paid check, whatever the
   number of its wakes. `nightCloseIso` is the time of the check (R-14).
 - **Never pay twice for one plan and one night.** The rules do not see to it: when a check runs between two runs of an
-  unfinished night, the next run can wake the same plan again for a report only it read. By your own record of the first
-  check, close the later wakes under that check's id and that check's night (`closeWakesIn`), whenever they are found: a
-  wake whose `since` is a night already checked is one of these. Closed under a later night, a report that moves would
-  never get its check. A wake that is only refused is listed again the next night and would be paid for then. Starting once `nightState` is `complete` avoids most of it; a night can also stay
-  `partial`.
+  unfinished night, the next run can wake the same plan again for a report only it read. Go wake by wake (`readWake`,
+  `opened.night`; a plan's `since` is only its earliest). Close the wakes opened on a night you already checked, and only
+  those, under that check's id and that night (`closeWakesIn`), and pay for nothing. Any wake left over gets tonight's one
+  check. A wake that is only passed over is listed again every night. Starting once `nightState` is `complete` avoids most
+  of this; a night can also stay `partial`. A row of `run.test.js` walks the case.
 - **Before paying**, check again that the owner is admitted (`researchFormAdmissionOf`), and read the plan: still
   followed, its `rev`, still one that can be judged.
 - **Write back in one transaction**: `closeWakesIn(tx, db, { planId, wakeIds, checkId, night, nowIso })` reads first; then
@@ -411,7 +411,9 @@ index e3fd85f96..e502ed4a4 100644
 4. The research form is open to someone. Its switch is `'off'` today (`src/config/sharedResearchFlags.js`), so every
    owner reads "not admitted" and no plan is woken. It has to be `'allowlist'`.
 5. The nightly prices run (their switch is on). The job does not read them; it only follows them in the schedule.
-6. One small pull request sets `PLAN_WAKE_ENABLED` to true and turns round the rows that pin it: `planWakeFlags.test.js`,
+6. The founder rules on section 4, items 3 and 4. Both are best settled before the first real night: a date read and then
+   lost cannot be read again, and once a real night is decided a change of rule needs a new rule version.
+7. One small pull request sets `PLAN_WAKE_ENABLED` to true and turns round the rows that pin it: `planWakeFlags.test.js`,
    `plan-wake.dark.test.js` and the flag's line in `flagPinGuard.test.js`.
 
 **The first night.** Schedules do not run on previews, so the first production run is the proof. After 5:50 AM Central

@@ -49,17 +49,20 @@ async function answerOf(db, night, query) {
  *   nightCloseIso  this night's close: the time of the check that answers the wakes, whenever each of them opened (R-14)
  *   nightState     'complete'; 'partial' (a symbol was not read, or a plan's writes were not applied: the night's next run
  *                  may wake more plans, or the same plan again for a reason not read before: an hour later, or the next
- *                  morning before a holiday). THE CALLER NEVER PAYS TWICE FOR ONE PLAN AND ONE NIGHT (R-10); the rules do
- *                  not see to it. By its own record of the first check, it closes the later wakes under that check's id and that
- *                  check's NIGHT (store.js closeWakesIn), whenever it finds them: one whose night (`since`) was already
- *                  checked is one of these. Left open, they are listed again the next night. null when no run of this
- *                  night has finished, though one cut off may have opened wakes
+ *                  morning before a holiday; see ONE CHECK A NIGHT below). null when no run of this night has
+ *                  finished, though one cut off may have opened wakes
  *   plans          { planId, userId, wakeIds, reasons, since, late }, in planId order. A wake stays open until a check
  *                  closes it, so a plan can be here for an earlier night's reason. The caller reads the plan itself and
  *                  checks again, before it pays, that the owner is still admitted, and the plan still followed and still
  *                  one that can be judged; and it makes its own earnings read: a wake's facts are what was read on the
  *                  run that made it, a failed read included
  *   unreadable     open wakes that cannot be used, by id and why: said, never skipped
+ *
+ * ONE CHECK A NIGHT (R-10) is the caller's to keep; the rules do not see to it. A wake opened on a night whose check the
+ * caller's own record already holds came after that check. The caller goes wake by wake (readWake, `opened.night`; a
+ * plan's `since` is only its earliest): it closes those wakes, and only those, under THAT check's id and THAT night
+ * (store.js closeWakesIn), and pays for nothing. Any wake left over gets tonight's one check. A wake that is only passed
+ * over is listed again every night.
  */
 export const readWokenPlans = (db, { night }) => answerOf(db, night, openWakes(db));
 
