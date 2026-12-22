@@ -477,6 +477,8 @@ describe('the right players only, and what is said rather than skipped', () => {
     const log = quiet();
     const out = await runOn(db, NIGHT, { deps: { log } });
     expect(out.wakesUnreadable).toEqual({ state_unknown: 1 });
+    // handed to the rules, so no second one is even tried: the night completes with nothing refused
+    expect(out).toMatchObject({ state: 'complete', notApplied: {} });
     expect(db.all('ideaWakeNights')[NIGHT].wakesUnreadable).toEqual({ state_unknown: 1 });
     expect(log.error.mock.calls).toEqual([['[planWake] stored wakes that cannot be used', JSON.stringify({ night: NIGHT, count: 1, wakes: [{ id, why: 'state_unknown', state: 'opne' }] })]]);
     expect(db.all('ideaWakes')).toEqual({ [id]: odd });
@@ -486,6 +488,25 @@ describe('the right players only, and what is said rather than skipped', () => {
     const id = 'a'.repeat(64);
     const db = makeWakeDb({ ...seedOf(plan()), [`ideaWakes/${id}`]: { wakeId: id, planId: 'plan-gone', state: 'paused', opened: { night: '2025-01-02' } } });
     expect((await runOn(db, NIGHT)).wakesUnreadable).toEqual({ state_unknown: 1 });
+  });
+  it('an open wake older than the history, on a plan the player ended, is found and withdrawn', async () => {
+    const id = wakeIdOf({ planId: 'plan-1', reason: 'check_date', key: { date: '2026-08-03' } });
+    const old = { schema: 'fantasytrades.planWake/1', wakeId: id, userId: 'u-1', planId: 'plan-1', planRev: 1, reason: 'check_date', key: { date: '2026-08-03' }, dueSession: '2026-08-03', state: 'open', opened: { night: '2026-08-03', late: false }, withdrawn: null, closed: null };
+    const db = makeWakeDb({ ...seedOf(plan({ status: 'ended', rev: 2 })), [`ideaWakes/${id}`]: old });
+    expect(await runOn(db, NIGHT)).toMatchObject({ state: 'complete', changes: { withdrawn: { plan_ended: 1 } } });
+    expect(db.all('ideaWakes')[id]).toMatchObject({ state: 'withdrawn', withdrawn: { night: NIGHT, why: 'plan_ended' } });
+  });
+  it('a heads-up a check answered, withdrawn last week, still counts as the report\'s first check: the moved date is its one re-wake (R-4)', async () => {
+    const key = { symbol: 'AAA', date: '2026-12-08' };
+    const id = wakeIdOf({ planId: 'plan-1', reason: 'earnings_own', key });
+    const answered = {
+      schema: 'fantasytrades.planWake/1', wakeId: id, userId: 'u-1', planId: 'plan-1', planRev: 1, reason: 'earnings_own', key, dueSession: '2026-12-08', report: { date: '2026-12-08', timing: 'AfterMarket', period: '2026-10-31' },
+      state: 'withdrawn', opened: null, closed: null, rewakeOf: null, withdrawn: { night: '2026-12-10', why: 'checked_since', checkedBy: { wakeId: 'x', night: '2026-12-09' } },
+    };
+    const db = makeWakeDb({ ...seedOf(plan({ nextCheck: { date: '2027-01-20', rule: 'first_check' } })), [`ideaWakes/${id}`]: answered });
+    await runOn(db, NIGHT, { vendor: vendorOf({ AAA: [{ date: NIGHT, timing: 'AfterMarket', period: '2026-10-31' }] }) });
+    const made = Object.values(db.all('ideaWakes')).filter((w) => w.wakeId !== id);
+    expect(made.map((w) => [w.reason, w.key.date, w.state, w.rewakeOf])).toEqual([['earnings_own', NIGHT, 'open', id]]);
   });
   it('a wake kept under another wake\'s id is counted and never used', async () => {
     const id = 'b'.repeat(64);
