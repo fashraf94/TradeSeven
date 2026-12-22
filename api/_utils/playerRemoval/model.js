@@ -22,8 +22,8 @@
 //   sharedResearchSessions/{sessionId}   the research forms                 a query on `userId` (deleted last: the
 //                                                                           sessions and the events date the shadow log)
 // ideaWakeNights/{night} (beta task 3.1) is not on the list: it holds one night's counts over every player, and names no
-// player, no plan and no wake, so nothing in it is a player's (its rows: planWakes/run.test.js). For the hour between a
-// morning's two runs it can also hold the earnings dates read for the night's stocks, whoever follows them.
+// player, no plan and no wake, so nothing in it is a player's (its rows: planWakes/run.test.js). While a night is
+// unfinished it can also hold the earnings dates read for its stocks, whoever follows them.
 // Every query is one equality clause on the owner field and nothing else (no order, no range), which the automatic
 // single-field index answers; firestore.indexes.json exempts none of these fields.
 //

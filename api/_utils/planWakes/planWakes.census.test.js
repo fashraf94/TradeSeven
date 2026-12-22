@@ -128,7 +128,10 @@ describe('the server\'s modules here', () => {
     for (const f of SERVER) expect(code(f), f).not.toMatch(/\.(?:create|set|update|delete)\(\s*plan/);
     // and every write is a transaction's, on one of the three stores' refs: nothing is written by a document's own method
     // (review C-3). What is not a write is a Map's or the hash's.
-    const calls = SERVER.flatMap((f) => [...code(f).matchAll(/([\w$.)\]]+)\s*\.(create|set|update|delete|add|commit)\s*\(\s*([\w$]+|`)/g)].map((m) => `${f} ${m[1]}.${m[2]}(${m[3]}`));
+    const callsOf = (text) => [...text.matchAll(/([\w$.)\]]+)\s*\??\.\s*(create|set|update|delete|add|commit)\s*\(\s*([\w$]+|\S)/g)].map((m) => `${m[1]}.${m[2]}(${m[3]}`);
+    const calls = SERVER.flatMap((f) => callsOf(code(f)).map((c) => `${f} ${c}`));
+    // planted: a document's own method, whatever it is handed (the refuter, V-1)
+    for (const text of ["await planRefOf(db, planId).update({ status: 'ended' });", 'await planRef.update({ checkedAt: 1 });', 'await planRefOf(db, planId).delete();', "ref.set({ a: 1 }, { merge: true });", 'batch.commit();']) expect(callsOf(text), text).toHaveLength(1);
     expect(calls).toEqual([
       'reader.js byPlan.set(w', 'requestStore.js tx.set(recordRef', 'run.js ).update(`', 'run.js Object.create(null', 'run.js byPlan.set(w', 'run.js waiting.delete(writes',
       'store.js tx.create(wakeRefs', 'store.js tx.update(wakeRefs', 'store.js tx.set(requestRef', 'store.js tx.set(ref', 'store.js tx.create(ref', 'store.js tx.update(wakeRefOf',

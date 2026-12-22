@@ -56,14 +56,16 @@ describe('the night\'s summary', () => {
     const { printed } = await go(await decided({ status: 503 }));
     expect(printed[0]).toBe(`what wakes research: the night of ${NIGHT}, partial`);
     expect(printed.filter((l) => l.startsWith('LOOK AT'))).toEqual([
-      'LOOK AT     the night is not finished (earnings_not_read): the morning\'s second run finishes it',
+      'LOOK AT     the night is not finished (earnings_not_read): the next scheduled run finishes it',
       'LOOK AT     the earnings read is failed: a report was not guessed; check dates were still woken',
     ]);
   });
-  it('a night the morning\'s last run left partial is not said to be finished later that morning (review A-9)', () => {
-    const at = (updatedAt) => linesOf({ night: NIGHT, state: 'partial', partialWhy: ['earnings_not_read'], earnings: { state: 'partial' }, updatedAt }).find((l) => l.includes('not finished'));
-    expect(at('2026-12-16T12:44:59.000Z')).toContain('the morning\'s second run finishes it');
-    expect(at('2026-12-16T12:45:00.000Z')).toContain('no run is left for it');
+  it('a night the last run left partial is not said to be finished later; before a holiday there is a second morning (review A-9, V-2)', () => {
+    const at = (night, iso) => linesOf({ night, state: 'partial', partialWhy: ['earnings_not_read'], earnings: { state: 'partial' } }, Date.parse(iso)).find((l) => l.includes('not finished'));
+    expect(at(NIGHT, '2026-12-16T12:44:59.000Z')).toContain('the next scheduled run finishes it');
+    expect(at(NIGHT, '2026-12-16T12:45:00.000Z')).toContain('no run is left for it');
+    expect(at('2026-12-24', '2026-12-25T18:00:00.000Z')).toContain('the next scheduled run finishes it');
+    expect(at('2026-12-24', '2026-12-26T18:00:00.000Z')).toContain('no run is left for it');
   });
   it('every count that needs a person is on its own line', () => {
     const lines = linesOf({
@@ -71,7 +73,7 @@ describe('the night\'s summary', () => {
       plans: { notJudged: { peers_unreadable: 3 }, unreadable: 4, wakesOfPlansNotRead: 6 }, requestsUnreadable: 5, requestsUnused: { plan_missing: 7 }, missed: { count: 2, nights: ['2026-12-11', '2026-12-14'] },
     }).filter((l) => l.startsWith('LOOK AT'));
     expect(lines).toHaveLength(9);
-    for (const want of ['writes_not_applied', 'rev_moved 2', 'state_unknown 1', 'peers_unreadable 3', 'cannot be read: 4', 'requests that cannot be read: 5', 'document is gone: 6', 'plan_missing 7', '2026-12-11, 2026-12-14']) expect(lines.join('\n')).toContain(want);
+    for (const want of ['writes_not_applied', 'rev_moved 2', 'state_unknown 1', 'peers_unreadable 3', 'cannot be read: 4', 'requests that cannot be read: 5', 'gone or cannot be read: 6', 'plan_missing 7', '2026-12-11, 2026-12-14']) expect(lines.join('\n')).toContain(want);
   });
   it('writes nothing and reads only the nights\' documents', async () => {
     const db = await decided();

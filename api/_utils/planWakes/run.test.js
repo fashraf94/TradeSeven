@@ -348,6 +348,26 @@ describe('the second run of a partial night', () => {
     await runOn(late, NIGHT, { vendor: vendorOf(table, failMiddle), at: SECOND(NIGHT) });
     expect(late.all('ideaWakeNights')[NIGHT]).toMatchObject({ state: 'partial', runs: 1, pending: null });
   });
+  it('a night before a holiday has a second morning: the first keeps its answers for it, and only the last run keeps none (the refuter, V-2)', async () => {
+    // Thursday 24 Dec 2026: decided by the runs of Friday the 25th, a holiday, and of Saturday the 26th
+    const db = makeWakeDb(seedOf(...plans()));
+    const failLast = { fail: (s) => (s.includes('S065') ? http503 : null) };
+    await runOn(db, '2026-12-24', { vendor: vendorOf({}, failMiddle) });
+    expect(await runOn(db, '2026-12-24', { vendor: vendorOf({}, failMiddle), at: SECOND('2026-12-24') })).toMatchObject({ state: 'partial', runs: 2 });
+    expect(db.all('ideaWakeNights')['2026-12-24'].pending).not.toBe(null);
+    const saturday = vendorOf({}, failLast);
+    expect(await runOn(db, '2026-12-24', { vendor: saturday, at: Date.parse('2026-12-26T11:45:00.000Z') })).toMatchObject({ night: '2026-12-24', state: 'complete', runs: 3 });
+    expect(saturday.asked).toEqual([symbols.slice(30, 60)]);
+    const last = makeWakeDb(seedOf(...plans()));
+    await runOn(last, '2026-12-24', { vendor: vendorOf({}, failMiddle), at: Date.parse('2026-12-26T12:45:00.000Z') });
+    expect(last.all('ideaWakeNights')['2026-12-24']).toMatchObject({ state: 'partial', pending: null });
+  });
+  it('a plan that ended weeks ago, its wake withdrawn then, is not counted as ended again tonight (the refuter, V-6)', async () => {
+    const id = wakeIdOf({ planId: 'plan-9', reason: 'check_date', key: { date: '2026-12-01' } });
+    const old = { schema: 'fantasytrades.planWake/1', wakeId: id, userId: 'u-9', planId: 'plan-9', planRev: 2, reason: 'check_date', key: { date: '2026-12-01' }, dueSession: '2026-12-01', state: 'withdrawn', opened: { night: '2026-12-01', late: false }, withdrawn: { night: '2026-12-02', why: 'plan_ended' }, closed: null };
+    const db = makeWakeDb({ ...seedOf(plan(), plan({ planId: 'plan-9', userId: 'u-9', status: 'ended', rev: 2 })), [`ideaWakes/${id}`]: old });
+    expect((await runOn(db, NIGHT)).plans).toMatchObject({ read: 1, ended: 0 });
+  });
   it('an ended plan the first run withdrew the wakes of is still counted by the second (review A-3)', async () => {
     const id = wakeIdOf({ planId: 'plan-1', reason: 'check_date', key: { date: '2026-12-14' } });
     const open = { schema: 'fantasytrades.planWake/1', wakeId: id, userId: 'u-1', planId: 'plan-1', planRev: 1, reason: 'check_date', key: { date: '2026-12-14' }, dueSession: '2026-12-14', state: 'open', opened: { night: '2026-12-14', late: false }, withdrawn: null, closed: null };

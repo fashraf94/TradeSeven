@@ -21,7 +21,7 @@ vi.mock('../_utils/planWakes/run.js', async (importOriginal) => {
 const { default: handler, config } = await import('./plan-wake.js');
 const { researchFormAdmissionOf } = await import('../_utils/sharedResearch/gate.js');
 const { PEER_MAP_LINKS } = await import('../_utils/sharedResearch/peerMapData.js');
-const { LAST_RUN_UTC } = await import('../_utils/planWakes/model.js');
+const { RUN_SCHEDULE } = await import('../_utils/planWakes/model.js');
 const { makeWakeDb } = await import('../_utils/planWakes/__fixtures__/wakeDb.js');
 
 const KEY = 'sk-planted-vendor-key-4410';
@@ -99,9 +99,10 @@ describe('the wiring', () => {
 describe('the schedule (R-5)', () => {
   it('one entry, 45 11,12 * * 2-6: two runs a morning, Tuesday to Saturday, after the nightly prices', () => {
     expect(VERCEL.crons.filter((c) => c.path.startsWith('/api/cron/plan-wake'))).toEqual([{ path: '/api/cron/plan-wake', schedule: '45 11,12 * * 2-6' }]);
-    // the run that keeps no answer for a later one is the schedule's last (run.js, review A-1)
-    const [minute, hours] = VERCEL.crons.find((c) => c.path === '/api/cron/plan-wake').schedule.split(' ');
-    expect(LAST_RUN_UTC).toBe(`${Math.max(...hours.split(',').map(Number))}:${minute}`);
+    // the schedule the rules count the runs left by (model.js runLeftFor, review V-2)
+    const [minute, hours, , , days] = VERCEL.crons.find((c) => c.path === '/api/cron/plan-wake').schedule.split(' ');
+    expect([minute, hours, days]).toEqual([String(RUN_SCHEDULE.minute), RUN_SCHEDULE.hours.join(','), `${RUN_SCHEDULE.days[0]}-${RUN_SCHEDULE.days.at(-1)}`]);
+    expect(RUN_SCHEDULE.days).toEqual([2, 3, 4, 5, 6]);
     const prices = VERCEL.crons.find((c) => c.path === '/api/cron/daily-bars').schedule;
     expect(prices).toBe('15 10,11 * * 2-6');
   });

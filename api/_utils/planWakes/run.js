@@ -14,14 +14,15 @@
 //      decides the whole night again, writing only what is missing
 // It changes no plan, writes no event entry, and makes no model call and no search (rule 5).
 //
-// THE SECOND RUN, AND A RECORD OF COUNTS ONLY. The second run reads only the symbols the first did not, so for the hour
-// between the morning's two runs a partial night's document also holds, in `pending`, the answers the first run did read:
+// THE SECOND RUN, AND A RECORD OF COUNTS ONLY. The second run reads only the symbols the first did not, so until it comes
+// (an hour later; the next morning before a holiday) a partial night's document also holds, in `pending`, the answers read:
 // each symbol's report dates, timings and fiscal periods, under a hash of the night and the symbol. It names no player,
 // plan or wake; a symbol is not written out, but anyone who can read the document could work one out from its hash. The
-// morning's last run (model.js LAST_RUN_UTC) keeps none, whatever state it leaves the night in: after it, counts only.
+// last run scheduled for the night (model.js runLeftFor) keeps none, whatever state it leaves the night in: after it,
+// counts only. If that last run never comes, or fails, the answers stay: a past night is never rewritten.
 
 import { createHash } from 'node:crypto';
-import { latestNightOf, nightRefusalOf, LAST_RUN_UTC } from './model.js';
+import { latestNightOf, nightRefusalOf, runLeftFor } from './model.js';
 import { countedSymbolsOf } from './peers.js';
 import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf } from './earnings.js';
 import { decideNight, wakeIdsToReadOf, changesOf } from './rules.js';
@@ -120,11 +121,11 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   const admission = Object.create(null);
   for (const uid of new Set(plans.map((p) => p.userId))) if (typeof uid === 'string') admission[uid] = admissionOf(uid);
   const peerMap = peerMapOn(night);
-  // an open request the rules cannot use, whose plan is gone or another player's: counted and said, never skipped
+  // an open request the rules cannot use, whose plan is gone (or cannot be read) or another player's: counted and said, never skipped
   const ownerOf = new Map(plans.map((p) => [p.planId, p.userId]));
   const requestsUnused = {};
   for (const r of requests) {
-    if (typeof r.planId !== 'string') continue; // counted by the rules, `requestsUnreadable`
+    if (typeof r.planId !== 'string' || typeof r.open?.requestId !== 'string') continue; // counted by the rules, `requestsUnreadable`
     if (!ownerOf.has(r.planId)) countUp(requestsUnused, 'plan_missing');
     else if (ownerOf.get(r.planId) !== r.userId) countUp(requestsUnused, 'other_owner');
   }
@@ -187,7 +188,7 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   const changes = changesOf(applied);
   const saved = await recordNight(db, {
     night, nowIso, summary: decided.summary, changes, vendorRequests: earnings.requests, notApplied, wakesUnreadable, requestsUnused,
-    partialWhy, pending: partialWhy.length > 0 && nowIso.slice(11, 16) < LAST_RUN_UTC ? pendingOf(night, symbols, earnings.bySymbol) : null,
+    partialWhy, pending: partialWhy.length > 0 && runLeftFor(night, Date.parse(nowIso)) ? pendingOf(night, symbols, earnings.bySymbol) : null,
   });
   if (!saved.written) return { ok: true, night, already: saved.why === 'past_night' ? 'past' : 'complete', changes };
   const { record } = saved;

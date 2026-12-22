@@ -47,10 +47,11 @@ async function answerOf(db, night, query) {
  * Tonight's woken plans, every player's: `{ ok: true, night, nightCloseIso, nightState, plans, unreadable }`, or
  * `{ ok: false, code }` for a night that is not a session the calendar holds.
  *   nightCloseIso  this night's close: the time of the check that answers the wakes, whenever each of them opened (R-14)
- *   nightState     'complete'; 'partial' (a symbol was not read, or a plan's writes were not applied: the morning's second
- *                  run may wake more plans, or the same plan again for a reason it had not read; a check run between the
- *                  two could be paid for twice, so start once the night is complete or its second run is over); null when
- *                  no run of this night has finished, though one cut off may have opened wakes
+ *   nightState     'complete'; 'partial' (a symbol was not read, or a plan's writes were not applied: the night's next run
+ *                  may wake more plans, or the same plan again for a reason not read before: an hour later, or the next
+ *                  morning before a holiday). THE CALLER REFUSES A SECOND CHECK OF ONE PLAN FOR ONE NIGHT by its own
+ *                  record of the first; the rules do not (R-10: one paid check per plan per night). null when no run of
+ *                  this night has finished, though one cut off may have opened wakes
  *   plans          { planId, userId, wakeIds, reasons, since, late }, in planId order. A wake stays open until a check
  *                  closes it, so a plan can be here for an earlier night's reason. The caller reads the plan itself and
  *                  checks again, before it pays, that the owner is still admitted, and the plan still followed and still

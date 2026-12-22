@@ -551,9 +551,10 @@ describe('the nightly wake job, the map\'s second named reader, on its terms', (
     expect(files.filter((f) => MODEL.test(path.posix.basename(f)))).toEqual([]);
     // what may be asked is a list, not a list of what may not (review C-1): every host an address in the code names, and
     // every place a request is made. The map's record (its links' sources) and the site's own origins ask nothing.
-    const code = files.filter((f) => /\.(?:[cm]?js|jsx)$/.test(f) && !['api/_utils/sharedResearch/peerMapData.js', 'api/_utils/security.js'].includes(f)).map((f) => [f, stripComments(readFileSync(path.join(ROOT, f), 'utf8'), f)]);
-    expect(code.flatMap(([f, c]) => [...c.matchAll(/https?:\/\/([^/\s'"\x60]+)/gi)].map((m) => [f, m[1]]))).toEqual([['api/_utils/sharedResearch/formMarket.js', 'eodhd.com']]);
-    expect([...new Set(code.filter(([, c]) => /\bfetch\w*\s*\(/i.test(c)).map(([f]) => f))].sort()).toEqual(['api/_utils/planWakes/run.js', 'api/_utils/sharedResearch/formMarket.js', WAKE_JOB]);
+    const NO_HOST_ASKED = ['api/_utils/sharedResearch/peerMapData.js', 'api/_utils/security.js'];
+    const code = files.filter((f) => /\.(?:[cm]?js|jsx)$/.test(f)).map((f) => [f, stripComments(readFileSync(path.join(ROOT, f), 'utf8'), f)]);
+    expect(code.filter(([f]) => !NO_HOST_ASKED.includes(f)).flatMap(([f, c]) => [...c.matchAll(/https?:\/\/([^/\s'"\x60]+)/gi)].map((m) => [f, m[1]]))).toEqual([['api/_utils/sharedResearch/formMarket.js', 'eodhd.com']]);
+    expect(code.flatMap(([f, c]) => [...c.matchAll(/\bfetch\w*\s*\(/gi)].map((m) => `${f} ${m[0]}`)).sort()).toEqual(['api/_utils/planWakes/run.js fetchImpl(', 'api/_utils/sharedResearch/formMarket.js fetchImpl(', 'api/_utils/sharedResearch/formMarket.js fetchImpl(', `${WAKE_JOB} fetch(`]);
     // the control: the same walk from the form's route does reach the model's turn and the search
     const route = reachedFrom('api/forge/shared-research.js').files.filter((f) => MODEL.test(path.posix.basename(f)));
     expect(route).toEqual(expect.arrayContaining(['api/_utils/sharedResearch/modelTurn.js', 'api/_utils/sharedResearch/retrieval.js']));

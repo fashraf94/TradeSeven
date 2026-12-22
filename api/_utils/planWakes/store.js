@@ -4,8 +4,8 @@
 // read contract at the top of rules.js). Server-only: firestore.rules denies the three collections to every client.
 //
 //   ideaWakes/{wakeId}          one document per reason key, its id derived (model.js wakeIdOf)
-//   ideaWakeNights/{night}      one document a night: COUNTS ONLY, no player, plan or wake named; for the hour between a
-//                               morning's two runs, also the earnings answers the first one read (run.js, `pending`)
+//   ideaWakeNights/{night}      one document a night: COUNTS ONLY, no player, plan or wake named; while a partial
+//                               night has a run to come, also the earnings answers already read (run.js, `pending`)
 //   ideaCheckRequests/{planId}  one per plan (requestStore.js writes a new request; the job closes one here)
 //
 // THE WRITES, and who calls them:

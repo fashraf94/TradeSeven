@@ -141,8 +141,8 @@ export function nightRefusalOf(night) {
  * close are on the vendor's calendar. The scheduled runs come 14 hours or more after the close.
  */
 export const NIGHT_FINAL_AFTER_MS = 8 * 3_600_000;
-/** When the morning's last scheduled run starts, UTC (vercel.json, `45 11,12 * * 2-6`): a run from then on keeps nothing for a later one. */
-export const LAST_RUN_UTC = '12:45';
+/** The job's schedule (vercel.json, `45 11,12 * * 2-6`), UTC: the minute, the hours, the days of the week. */
+export const RUN_SCHEDULE = Object.freeze({ minute: 45, hours: Object.freeze([11, 12]), days: Object.freeze([2, 3, 4, 5, 6]) });
 
 /**
  * The night a run at `nowMs` decides: the latest session whose close is at least NIGHT_FINAL_AFTER_MS behind the clock
@@ -158,6 +158,26 @@ export function latestNightOf(nowMs) {
     if (s?.isTradingDay === true && s.closeMs + NIGHT_FINAL_AFTER_MS <= nowMs) return { ok: true, night: d };
   }
   return { ok: false, code: 'calendar_missing' };
+}
+
+/**
+ * Will a scheduled run after `nowMs` still decide this night? Two runs a morning decide the session before, and a night
+ * before a holiday has a second morning: the runs of Friday 25 and Saturday 26 Dec 2026 both decide Thursday the 24th.
+ */
+export function runLeftFor(night, nowMs) {
+  if (!Number.isFinite(nowMs)) return false;
+  const DAY = 86_400_000;
+  const today = Math.floor(nowMs / DAY);
+  for (let day = today; day <= today + 7; day += 1) {
+    if (!RUN_SCHEDULE.days.includes(new Date(day * DAY).getUTCDay())) continue;
+    for (const hour of RUN_SCHEDULE.hours) {
+      const at = day * DAY + hour * 3_600_000 + RUN_SCHEDULE.minute * 60_000;
+      if (at <= nowMs) continue;
+      const next = latestNightOf(at);
+      return next.ok && next.night === night;
+    }
+  }
+  return false;
 }
 
 /** The night's close as an exact time (ISO): 4 PM ET, or 1 PM ET on a half day. For task 3.2's `check_ran` entry (R-14). */
