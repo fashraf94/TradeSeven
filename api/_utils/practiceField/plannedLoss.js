@@ -80,7 +80,8 @@ export function plannedLossOf({ entry, stop, atr14, fall, costFraction } = {}) {
   if (!(stop < entry)) return missing('stop_not_below_entry');
   if (!isPrice(atr14)) return missing('atr14_missing');
   if (fall?.ok !== true) return missing('fall_missing', { because: fall?.reason ?? null });
-  if (!isShare(fall.value) || typeof fall.basis !== 'string') return missing('fall_unusable');
+  // Only the rule's own two bases: another number (the stored worst open, say) is never answered under this version.
+  if (!isShare(fall.value) || typeof fall.basis !== 'string' || !Object.hasOwn(FALL_BASES, fall.basis)) return missing('fall_unusable');
   if (!isShare(costFraction)) return missing('cost_missing');
   const parts = { toStop: entry - stop, atr14, overnight: entry * fall.value, cost: entry * costFraction };
   return { ok: true, version: PLANNED_LOSS_VERSION, basis: fall.basis, perShare: parts.toStop + parts.atr14 + parts.overnight + parts.cost, parts };

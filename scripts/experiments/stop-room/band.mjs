@@ -12,7 +12,7 @@
 import { toDecimal, subtractDecimal, multiplyDecimal, compareDecimal } from '../../../api/_utils/setupEvaluator/evidenceValues.js';
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { TOO_FEW } from '../base-cards-ten-session-replay/tally.mjs';
-import { median, mean, percentile, rangeByDay, recoveredBySale, inRanges, COVER } from './views.mjs';
+import { median, mean, percentile, rangeByDay, recoveredBySale, inRanges, viewsOf, COVER } from './views.mjs';
 
 const LINE = PRACTICE_FIELD_SLOTS.B5_LINE_DISTANCE.short;
 
@@ -21,8 +21,12 @@ export const BANDS = Object.freeze([
   Object.freeze({ id: 'one_range', label: 'One average range to 8%' }),
 ]);
 
-/** 'close', 'in' or 'far', exactly. */
+const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+const SIDES = Object.freeze(['close', 'in', 'far']);
+
+/** 'close', 'in' or 'far', exactly; 'unknown' when the fill, the line or (for the one-range floor) the average range is missing. */
 export function sideOf(row, band) {
+  if (!isPrice(row.fill) || !row.exactS || (band !== 'today' && !isPrice(row.atr))) return 'unknown';
   const fill = toDecimal(row.fill);
   const distance = subtractDecimal(fill, row.exactS);
   const least = band === 'today' ? multiplyDecimal(fill, toDecimal(LINE.min)) : toDecimal(row.atr);
@@ -40,37 +44,43 @@ export function averageOf(rows, value) {
   return { n: kept.length, tooFew: false, mean: mean(kept.map(value)), range: rangeByDay(kept, exitDay, (days) => mean(days.flat().map(value))) };
 }
 
-/** What the stops of a set lost, as a share of the fill, and in average ranges below the line. */
-export function stopLossOf(stops) {
-  const loss = stops.map((r) => (r.fill - r.stop.sale) / r.fill);
+/** The loss at the stop as a share of the fill. */
+const lossShare = (r) => (r.fill - r.stop.sale) / r.fill;
+/** One figure's middle and 95 of 100 over the four views; a group is its worst stop by that figure. */
+const fourWays = (stops, own, value) => Object.fromEntries(Object.entries(viewsOf(stops, stops.filter((r) => own.has(r)), value)).map(([view, rows]) => [view, { n: rows.length, median: median(rows.map(value)), p95: percentile(rows.map(value), COVER) }]));
+
+/** What the stops of a set lost, as a share of the fill, and in average ranges below the line. `own`: the independent rows. */
+export function stopLossOf(stops, own = new Set()) {
+  const loss = stops.map(lossShare);
   const whole = stops.map(inRanges.whole);
   return {
     stops: stops.length, lostMoreThanPlanned: stops.filter((r) => r.stop.whole > 0).length, medianLoss: median(loss), p95Loss: percentile(loss, COVER),
     medianWhole: median(whole), p95Whole: percentile(whole, COVER), backAtTheLineBySale: recoveredBySale(stops),
+    lossViews: fourWays(stops, own, lossShare), wholeViews: fourWays(stops, own, inRanges.whole),
   };
 }
 
 /** One set of setups: how many, how they ended, what they returned, what the stops lost. */
-export function setOf(rows) {
+export function setOf(rows, own = new Set()) {
   const finished = rows.filter(isFinished);
   const stops = finished.filter((r) => r.stop?.usable === true);
   return {
     setups: rows.length, running: rows.filter((r) => r.status === 'running').length, finished: finished.length,
     byStop: finished.filter((r) => r.trade.exit.kind === 'stop').length, atDeadline: finished.filter((r) => r.trade.exit.kind === 'deadline').length,
     gained: finished.filter((r) => r.ret > 0).length, averageReturn: averageOf(finished, (r) => r.ret), againstFund: averageOf(finished, (r) => r.vsFund),
-    ...stopLossOf(stops),
+    ...stopLossOf(stops, own),
   };
 }
 
 /** Both bands over one list of setups: each side of each, and what the one-range floor lets in and takes out. */
-export function bandTableOf(rows) {
+export function bandTableOf(rows, own = new Set()) {
   const side = new Map(rows.map((r) => [r.key, { today: sideOf(r, 'today'), one_range: sideOf(r, 'one_range') }]));
   const where = (pick) => rows.filter((r) => pick(side.get(r.key)));
-  const sides = (band) => Object.fromEntries(['close', 'in', 'far'].map((s) => [s, setOf(where((x) => x[band] === s))]));
+  const sides = (band) => ({ ...Object.fromEntries(SIDES.map((s) => [s, setOf(where((x) => x[band] === s), own)])), unknown: where((x) => x[band] === 'unknown').length });
   return {
     today: sides('today'), one_range: sides('one_range'),
-    letIn: setOf(where((x) => x.one_range === 'in' && x.today !== 'in')), takenOut: setOf(where((x) => x.today === 'in' && x.one_range !== 'in')),
-    inBoth: setOf(where((x) => x.today === 'in' && x.one_range === 'in')),
+    letIn: setOf(where((x) => x.one_range === 'in' && x.today !== 'in'), own), takenOut: setOf(where((x) => x.today === 'in' && x.one_range !== 'in'), own),
+    inBoth: setOf(where((x) => x.today === 'in' && x.one_range === 'in'), own),
   };
 }
 
@@ -82,11 +92,11 @@ export const SWING_CUTS = Object.freeze([
 ]);
 
 /** Too close, inside and too far under each band, with the loss at the stop on each side, for one slice of setups. */
-export function sliceOf(rows) {
+export function sliceOf(rows, own = new Set()) {
   const cell = (band, s) => {
     const set = rows.filter((r) => sideOf(r, band) === s);
-    const loss = stopLossOf(set.filter((r) => isFinished(r) && r.stop?.usable === true));
-    return { setups: set.length, stops: loss.stops, lostMoreThanPlanned: loss.lostMoreThanPlanned, medianLoss: loss.medianLoss, medianWhole: loss.medianWhole };
+    const loss = stopLossOf(set.filter((r) => isFinished(r) && r.stop?.usable === true), own);
+    return { setups: set.length, stops: loss.stops, lostMoreThanPlanned: loss.lostMoreThanPlanned, medianLoss: loss.medianLoss, medianWhole: loss.medianWhole, lossViews: loss.lossViews };
   };
-  return { setups: rows.length, ...Object.fromEntries(BANDS.map((b) => [b.id, Object.fromEntries(['close', 'in', 'far'].map((s) => [s, cell(b.id, s)]))])) };
+  return { setups: rows.length, ...Object.fromEntries(BANDS.map((b) => [b.id, Object.fromEntries(SIDES.map((s) => [s, cell(b.id, s)]))])) };
 }

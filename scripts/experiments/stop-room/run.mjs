@@ -13,9 +13,9 @@
 //   late    the five files' SHA-256 (nights.json and production.json are printed in the 4 Dec record; the other three were
 //           taken in Phase 0) and one digest over all 269 files.
 //   early   its record prints no hash. It points to the run's own list of 5 Dec, `battery/retry/recount-proofs/
-//           first-attempt.sha256` (297 files of the first attempt). Every night, daily and 5-minute file read here must be
-//           on that list, byte for byte. trades.json is not on it (the retry filled in fund returns), so its 377 trades
-//           are compared with the listed first attempt's: everything but the fund return and the results date must match.
+//           first-attempt.sha256` (297 files of the first attempt). EVERY file of it read here is on that list, byte for
+//           byte. The retry folder's own trades.json is not (it filled in fund returns), so the trades are read from the
+//           first attempt's listed file, and the retry's must match it in all but the fund return and the results date.
 // THEN the known totals must come back (MUST below), or the run stops. Astra's own figures (ASTRA below) are printed beside
 // what this code gets and are never bent: a difference is shown, not thrown.
 //
@@ -108,7 +108,7 @@ function checkEarly(dir) {
   const b = readJson(path.join(dir, 'trades.json'));
   if (Object.keys(a).sort().join() !== Object.keys(b).sort().join()) fail(`the ${EARLY.id}'s trades are not the first attempt's`);
   for (const k of Object.keys(b)) if (withoutRetried(a[k]) !== withoutRetried(b[k])) fail(`the ${EARLY.id}'s trade ${k} differs from the listed first attempt`);
-  return { ...got, isListed: (f) => list.get(f) === got.hashes[f] };
+  return { ...got, trades: a, tradesSha: list.get('trades.json'), isListed: (f) => list.get(f) === got.hashes[f] };
 }
 
 const OPENING = (c) => { const t = String(c?.datetime ?? '').slice(11); return t >= '13:30:00' && t <= '14:55:00'; };
@@ -130,8 +130,21 @@ function readerOf(dir, { edge = null, allowed = () => true } = {}) {
   };
 }
 
-/** Numbers to seven figures: enough to check by hand, and no float dust in the committed file. */
-const tidy = (x) => (typeof x === 'number' ? Number(x.toPrecision(7)) : Array.isArray(x) ? x.map(tidy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, tidy(v)])) : x);
+/** Kept whole: a measured room cut short no longer covers the stop it was read from. */
+const WHOLE = new Set(['room', 'ranges']);
+/** Seven significant figures for a fraction, enough to check by hand. A whole number (a count, a size, the seed) and a measured room stay as they are. */
+export const tidy = (x) => (typeof x === 'number' ? (Number.isInteger(x) ? x : Number(x.toPrecision(7))) : Array.isArray(x) ? x.map(tidy) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, WHOLE.has(k) && typeof v === 'number' ? v : tidy(v)])) : x);
+
+/** Which past mornings the stops lack: up to five are named by date; more are counted, with the newest one missing. */
+function missingMorningsOf(stops) {
+  const lists = stops.filter((r) => r.past.firstWindow.reason === 'price_missing').map((r) => [...r.past.firstWindow.dates].sort());
+  const few = lists.filter((d) => d.length <= 5);
+  const many = lists.filter((d) => d.length > 5);
+  return {
+    byDate: few.reduce((o, d) => { const k = d.join(' and '); return { ...o, [k]: (o[k] ?? 0) + 1 }; }, {}),
+    many: many.length === 0 ? null : { stops: many.length, fewest: Math.min(...many.map((d) => d.length)), most: Math.max(...many.map((d) => d.length)), newest: many.map((d) => d[d.length - 1]).sort().pop() },
+  };
+}
 
 /** Everything measured on one run's stops. The rooms a run is judged on are handed in, so the late run's never mix in. */
 function measureStops(rows, rules) {
@@ -160,8 +173,7 @@ function measureStops(rows, rules) {
     coverage: coverage(stops, independent), onTheSameMornings: coverage(mornings, independent.filter(withMornings)),
     past: {
       missing: { firstWindow: why('firstWindow'), closeToLow: why('closeToLow'), storedOpen: why('storedOpen') },
-      // Which mornings: a stock the earlier run never fetched misses most of the window; else the dates themselves.
-      missingMornings: stops.filter((r) => r.past.firstWindow.reason === 'price_missing').reduce((o, r) => { const k = r.past.firstWindow.dates.length > 5 ? 'most of the window' : r.past.firstWindow.dates.join(' and '); return { ...o, [k]: (o[k] ?? 0) + 1 }; }, {}),
+      missingMornings: missingMorningsOf(stops),
       medianFall: { firstWindow: fall(mornings, 'firstWindow'), closeToLow: fall(mornings, 'closeToLow'), storedOpen: fall(mornings, 'storedOpen'), closeToLowAll: fall(stops, 'closeToLow') },
       standInAtOrAboveFirstWindow: mornings.filter((r) => r.past.closeToLow.value >= r.past.firstWindow.value).length,
       offRange: rows.filter((r) => r.past).reduce((n, r) => n + r.past.offRange, 0),
@@ -171,7 +183,7 @@ function measureStops(rows, rules) {
 }
 
 /** One list of stops seen without those sold in the reserved stretch. */
-function beforeReserved(rows) {
+export function beforeReserved(rows) {
   const early = (r) => r.stop.saleSession < RESERVED_FROM;
   const stops = V.stopsOf(rows).filter(early);
   const independent = V.independentOf(rows).filter((r) => r.stop?.usable === true && early(r));
@@ -179,11 +191,12 @@ function beforeReserved(rows) {
 }
 
 /** How the official open compares with the real sale, by stock and sale day (Astra's 53 of 162). */
-function openAgainstSale(stops) {
+export function openAgainstSale(stops) {
   const days = V.worstOf(stops, V.stockDayOf, V.inRanges.whole);
   const understated = days.filter((r) => r.stop.sale < r.stop.breakClose && r.stop.saleOpen > r.stop.sale);
   const against = (sign) => understated.filter((r) => Math.sign(r.stop.saleOpen - r.stop.breakClose) === sign).length;
-  return { stockDays: days.length, understated: understated.length, openBelowTheClose: against(-1), openAboveTheClose: against(1), openLevel: against(0) };
+  // A day with no saved open cannot answer: it is counted, never read as "the open hid nothing".
+  return { stockDays: days.length, openUnknown: days.filter((r) => !(r.stop.saleOpen > 0)).length, understated: understated.length, openBelowTheClose: against(-1), openAboveTheClose: against(1), openLevel: against(0) };
 }
 
 /**
@@ -198,27 +211,30 @@ export function measureAll({ lateRows, earlyRows }) {
   const L = measureStops(lateRows, rules);
   const E = measureStops(earlyRows, rules);
   const finished = lateRows.filter((r) => r.status === 'finished');
+  const own = new Set(cases);
+  const lateOwnStops = cases.filter((r) => r.stop?.usable === true);
   const each = (f) => Object.fromEntries(rules.map((rule) => [rule.id, f(rule)]));
   const sizes = {
     entries: finished.length,
-    standard: each((rule) => positionsOf({ rows: finished, rule, budget: BUDGETS.standard })), low: each((rule) => positionsOf({ rows: finished, rule, budget: BUDGETS.low })),
-    standardWithoutSlotLimit: each((rule) => positionsOf({ rows: finished, rule, budget: BUDGETS.standard, slotCap: false })),
-    standardWidestCost: each((rule) => positionsOf({ rows: finished, rule, budget: BUDGETS.standard, costFraction: WIDEST_COST })),
-    lossesStandard: each((rule) => lossesOf({ stops: lateStops, rule, budget: BUDGETS.standard })), lossesLow: each((rule) => lossesOf({ stops: lateStops, rule, budget: BUDGETS.low })),
+    standard: each((rule) => positionsOf({ rows: finished, own, rule, budget: BUDGETS.standard })), low: each((rule) => positionsOf({ rows: finished, own, rule, budget: BUDGETS.low })),
+    standardWithoutSlotLimit: each((rule) => positionsOf({ rows: finished, own, rule, budget: BUDGETS.standard, slotCap: false })),
+    standardWidestCost: each((rule) => positionsOf({ rows: finished, own, rule, budget: BUDGETS.standard, costFraction: WIDEST_COST })),
+    lossesStandard: each((rule) => lossesOf({ stops: lateStops, independent: lateOwnStops, rule, budget: BUDGETS.standard, ranges: true })), lossesLow: each((rule) => lossesOf({ stops: lateStops, independent: lateOwnStops, rule, budget: BUDGETS.low })),
     insideTheBand: Object.fromEntries(['today', 'one_range'].map((b) => [b, each((rule) => { const p = positionsOf({ rows: finished.filter((r) => sideOf(r, b) === 'in'), rule, budget: BUDGETS.standard }); return { entries: p.entries, sized: p.sized, median: p.median }; })])),
   };
-  // At zero cost a stop lost more dollars than planned exactly when the room did not cover it.
+  // At zero cost a stop lost more dollars than planned exactly when the room did not cover it, however it is counted.
   for (const rule of rules) {
     const c = L.coverage[rule.id];
-    if (sizes.lossesStandard[rule.id].beyondPlan !== c.trade.of - c.trade.covered) fail(`${rule.id}: the dollars and the coverage disagree`);
+    for (const [view, l] of Object.entries(sizes.lossesStandard[rule.id])) if (l.planOf !== c[view].of || l.beyondPlan !== c[view].of - c[view].covered) fail(`${rule.id}, ${view}: the dollars and the coverage disagree`);
   }
 
   const bands = {
-    all: bandTableOf(lateRows),
-    independent: Object.fromEntries(['today', 'one_range'].map((b) => [b, setOf(cases.filter((r) => sideOf(r, b) === 'in'))])),
-    menu: Object.fromEntries(['today', 'one_range'].map((b) => { const offered = lateRows.filter((r) => sideOf(r, b) === 'in').length; return [b, { offered, follow: lateRows.length - offered }]; })),
-    bySwing: SWING_CUTS.map((c) => ({ id: c.id, label: c.label, ...sliceOf(lateRows.filter((r) => r.swing >= c.from && r.swing < c.to)) })),
-    byGroup: [['trend', 'Trend Follower'], ['cash', 'Diversifier, all-cash start'], ['books', 'Diversifier, real book-nights'], ['field', 'The field']].map(([id, label]) => ({ id, label, ...sliceOf(lateRows.filter((r) => r.groups.includes(id))) })),
+    all: bandTableOf(lateRows, own),
+    independent: Object.fromEntries(['today', 'one_range'].map((b) => [b, setOf(cases.filter((r) => sideOf(r, b) === 'in'), own)])),
+    menu: Object.fromEntries(['today', 'one_range'].map((b) => { const offered = lateRows.filter((r) => sideOf(r, b) === 'in').length; return [b, { offered, follow: lateRows.length - offered, unknown: lateRows.filter((r) => sideOf(r, b) === 'unknown').length }]; })),
+    bySwing: SWING_CUTS.map((c) => ({ id: c.id, label: c.label, ...sliceOf(lateRows.filter((r) => typeof r.swing === 'number' && r.swing >= c.from && r.swing < c.to), own) })),
+    swingUnknown: lateRows.filter((r) => typeof r.swing !== 'number').length,
+    byGroup: [['trend', 'Trend Follower'], ['cash', 'Diversifier, all-cash start'], ['books', 'Diversifier, real book-nights'], ['field', 'The field']].map(([id, label]) => ({ id, label, ...sliceOf(lateRows.filter((r) => r.groups.includes(id)), own) })),
     middleDistance: { share: V.median(lateRows.map((r) => (r.fill - r.S) / r.fill)), ranges: V.median(lateRows.map((r) => (r.fill - r.S) / r.atr)) },
   };
   const reserved = beforeReserved(lateRows);
@@ -253,7 +269,7 @@ function main(argv) {
   if (!early.isListed('stage1/nights.json')) fail('the early nights are not on the list');
   const lateRows = rowsOf({ trades: readJson(path.join(lateDir, 'trades.json')), records: readJson(path.join(lateDir, 'inputs/nights.json')), dailyOf: lateFiles.dailyOf, candlesOf: lateFiles.candlesOf, pastCandlesOf: earlyFiles.candlesOf, fetchedAt: LATE.fetchedAt });
   say(`${LATE.id}: ${lateRows.length} trades read`);
-  const earlyRows = rowsOf({ trades: readJson(path.join(earlyDir, 'trades.json')), records: readJson(path.join(earlyDir, 'stage1/nights.json')), dailyOf: earlyFiles.dailyOf, candlesOf: earlyFiles.candlesOf, fetchedAt: EARLY.fetchedAt });
+  const earlyRows = rowsOf({ trades: early.trades, records: readJson(path.join(earlyDir, 'stage1/nights.json')), dailyOf: earlyFiles.dailyOf, candlesOf: earlyFiles.candlesOf, fetchedAt: EARLY.fetchedAt });
   say(`${EARLY.id}: ${earlyRows.length} trades read, cut at ${edge}`);
 
   const measured = measureAll({ lateRows, earlyRows });
@@ -269,7 +285,7 @@ function main(argv) {
   const summary = tidy({
     what: 'Beta task 5.4, room below the stop: counts over two saved replays. No stock is named. A measurement on trades already read in December 2026; it confirms nothing.',
     plannedLossVersion: PLANNED_LOSS_VERSION, reservedFrom: RESERVED_FROM, draws: V.DRAWS, seed: V.SEED,
-    inputs: { late: { files: late.files, digest: late.digest, trades: late.hashes['trades.json'], nights: late.hashes['inputs/nights.json'] }, early: { files: early.files, digest: early.digest, trades: early.hashes['trades.json'], nights: early.hashes['stage1/nights.json'], cutAt: edge } },
+    inputs: { late: { files: late.files, digest: late.digest, trades: late.hashes['trades.json'], nights: late.hashes['inputs/nights.json'] }, early: { files: early.files, digest: early.digest, trades: early.tradesSha, nights: early.hashes['stage1/nights.json'], cutAt: edge } },
     stopPaths, ...measured,
   });
   const text = `${JSON.stringify(summary, null, 1)}\n`;

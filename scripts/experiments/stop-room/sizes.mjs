@@ -25,7 +25,7 @@ import { MANDATE_SHARES_DP, MANDATE_FRICTION_TIERS } from '../../../api/_utils/m
 import { plannedLossOf } from '../../../api/_utils/practiceField/plannedLoss.js';
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { BOOK_USD } from '../base-cards-ten-session-replay/follow.mjs';
-import { median, percentile } from './views.mjs';
+import { median, percentile, rangeByDay, stockDayOf, dayOf, both, COVER } from './views.mjs';
 
 /** The dollars at risk, kept as a whole-number fraction: two thirds of 1% of $100,000 is 2,000 ÷ 3. */
 export const BUDGETS = Object.freeze({
@@ -42,6 +42,8 @@ export const WIDEST_COST = Math.max(...Object.values(MANDATE_FRICTION_TIERS).map
 
 const STEP = 10n ** BigInt(MANDATE_SHARES_DP);
 const pow10 = (n) => 10n ** BigInt(n);
+const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+const isShare = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 1;
 
 /** amount ÷ per, cut down to six decimals, exactly. `per` is a positive decimal (evidenceValues toDecimal). */
 export function sharesDown(amount, per) {
@@ -61,22 +63,32 @@ export function rulesOf({ measuredTrade, measuredDay }) {
     { id: 'measured_day', label: 'Measured room, by exit day', ranges: measuredDay },
     { id: 'written_low', label: 'Written rule, close-to-low stand-in', fall: 'closeToLow' },
     { id: 'written_window', label: 'Written rule, first window', fall: 'firstWindow' },
-    { id: 'written_open', label: 'Written rule, stored open fact', fall: 'storedOpen' },
+    { id: 'written_open', label: 'Written rule, stored open fact', fall: 'storedOpen', comparison: true },
   ];
 }
 
 /** The planned loss of one share under a rule: `{ ok: true, perShare }`, or missing with the reason. */
 export function perShareOf(rule, row, costFraction = 0) {
+  if (!isShare(costFraction)) return { ok: false, reason: 'cost_missing' };
+  if (rule.comparison) {
+    // The stored worst open is not one of the written rule's two bases, so its sum is made here and never by plannedLoss.js.
+    const g = row.past[rule.fall];
+    if (!g.ok) return { ok: false, reason: g.reason };
+    if (!isPrice(row.atr)) return { ok: false, reason: 'atr14_missing' };
+    return { ok: true, perShare: row.fill - row.S + row.atr + row.fill * g.value + row.fill * costFraction };
+  }
   if (rule.fall) {
     const p = plannedLossOf({ entry: row.fill, stop: row.S, atr14: row.atr, fall: row.past[rule.fall], costFraction });
     return p.ok ? { ok: true, perShare: p.perShare } : { ok: false, reason: p.because ?? p.reason };
   }
-  return { ok: true, perShare: row.fill - row.S + rule.ranges * row.atr + row.fill * costFraction };
+  if (typeof rule.ranges !== 'number') return { ok: false, reason: 'room_not_measured' };
+  if (rule.ranges > 0 && !isPrice(row.atr)) return { ok: false, reason: 'atr14_missing' };
+  return { ok: true, perShare: row.fill - row.S + (rule.ranges > 0 ? rule.ranges * row.atr : 0) + row.fill * costFraction };
 }
 
 /** The room below the line, in average ranges, or null when it cannot be computed. */
 export function roomInRangesOf(rule, row) {
-  if (!rule.fall) return rule.ranges;
+  if (!rule.fall) return rule.ranges ?? null;
   const p = perShareOf(rule, row);
   return p.ok ? (p.perShare - (row.fill - row.S)) / row.atr : null;
 }
@@ -84,13 +96,17 @@ export function roomInRangesOf(rule, row) {
 /** Would the rule's room have covered this stop? true, false, or null when the room is unknown. Cost sits on both sides. */
 export function coveredBy(rule) {
   return (row) => {
+    if (!rule.fall && typeof rule.ranges !== 'number') return null;
     if (!rule.fall) return row.stop.whole / row.atr <= rule.ranges; // read as the percentile was, so its own stop is covered
     const p = perShareOf(rule, row);
     return p.ok ? row.fill - row.stop.sale <= p.perShare : null;
   };
 }
 
-/** One entry sized under one rule: `{ follow: null, shares, usd, limit, perShare }` or `{ follow: reason }`. */
+/**
+ * One entry sized under one rule: `{ follow: null, shares, usd, limit, below, perShare }` or `{ follow: reason }`. `limit`
+ * is what set the size; `below` names every cap that allows less than the budget would buy, the tightest or not.
+ */
 export function sizeOfEntry({ row, rule, budget, costFraction = 0, slotCap = true }) {
   const plan = perShareOf(rule, row, costFraction);
   if (!plan.ok) return { follow: `room_unknown:${plan.reason}` };
@@ -106,32 +122,59 @@ export function sizeOfEntry({ row, rule, budget, costFraction = 0, slotCap = tru
   let [limit, shares] = counts[0];
   for (const [name, n] of counts) if (n < shares) { limit = name; shares = n; }
   if (!(shares > 0)) return { follow: 'no_shares' };
-  return { follow: null, shares, usd: shares * row.fill, limit, perShare: plan.perShare };
+  return { follow: null, shares, usd: shares * row.fill, limit, below: counts.slice(1).filter(([, n]) => n < counts[0][1]).map(([name]) => name), perShare: plan.perShare };
 }
 
-/** The positions a rule gives a set of entries: the middle, the 10th and 90th of 100, what set the size, and Follow. */
-export function positionsOf({ rows, rule, budget, costFraction = 0, slotCap = true }) {
-  const sized = rows.map((row) => sizeOfEntry({ row, rule, budget, costFraction, slotCap }));
+/**
+ * The positions a rule gives a set of entries: the middle (of all, and of the independent cases among them), the 10th and
+ * 90th of 100, what set the size, how often each cap allowed less than the budget, and Follow. `own`: the independent rows.
+ */
+export function positionsOf({ rows, own = new Set(), rule, budget, costFraction = 0, slotCap = true }) {
+  const sized = rows.map((row) => ({ own: own.has(row), ...sizeOfEntry({ row, rule, budget, costFraction, slotCap }) }));
+  const alone = sized.filter((s) => s.own && s.follow === null).map((s) => s.usd);
   const usd = sized.filter((s) => s.follow === null).map((s) => s.usd);
   const tally = (list, keyOf) => list.reduce((o, s) => ({ ...o, [keyOf(s)]: (o[keyOf(s)] ?? 0) + 1 }), {});
   return {
-    entries: rows.length, sized: usd.length, median: median(usd), p10: percentile(usd, 0.1), p90: percentile(usd, 0.9),
+    entries: rows.length, sized: usd.length, median: median(usd), independent: { sized: alone.length, median: median(alone) }, p10: percentile(usd, 0.1), p90: percentile(usd, 0.9),
     setBy: { budget: 0, slot: 0, day: 0, opening: 0, ...tally(sized.filter((s) => s.follow === null), (s) => s.limit) },
+    below: Object.fromEntries(['slot', 'day', 'opening'].map((k) => [k, sized.filter((s) => s.follow === null && s.below.includes(k)).length])),
     follow: tally(sized.filter((s) => s.follow !== null), (s) => s.follow),
   };
 }
 
 /**
- * What the stops cost under a rule, in dollars, before cost: the loss against the PLANNED loss (shares × the planned
- * loss a share). When a cap sets the size, the planned loss is below the budget, so both are given.
+ * What the stops cost under a rule, in dollars, before the selling cost: the loss against the PLANNED loss (shares × the
+ * planned loss a share), in the four views. When a cap sets the size the planned loss is below the budget, so both are
+ * given. A stock and day, or a day, is its worst dollar loss; one that holds a stop with no size is UNDECIDED, counted
+ * apart and in no dollar figure. It is past its plan when any of its stops is, as views.mjs coverageOf reads it: a known
+ * one settles it, else an unknown leaves it out of `planOf`. `ranges`: the 95 of 100 with its range by day.
  */
-export function lossesOf({ stops, rule, budget }) {
-  const sized = stops.map((row) => ({ row, s: sizeOfEntry({ row, rule, budget }) })).filter((x) => x.s.follow === null)
-    .map(({ row, s }) => ({ planned: s.shares * s.perShare, lost: s.shares * (row.fill - row.stop.sale), beyond: row.fill - row.stop.sale > s.perShare * (1 + 1e-9) }));
-  const lost = sized.map((x) => x.lost);
-  return {
-    stops: stops.length, sized: sized.length, plannedMedian: median(sized.map((x) => x.planned)), lostMedian: median(lost), lostP95: percentile(lost, 0.95),
-    lostWorst: lost.length ? Math.max(...lost) : null, beyondPlan: sized.filter((x) => x.beyond).length, beyondBudget: lost.filter((x) => x > budgetUsd(budget)).length,
-    worstTimesPlan: sized.length ? Math.max(...sized.map((x) => x.lost / x.planned)) : null,
+export function lossesOf({ stops, independent = [], rule, budget, ranges = false }) {
+  const costOf = (row) => {
+    const s = sizeOfEntry({ row, rule, budget });
+    if (s.follow !== null) return null;
+    const a = row.fill - row.stop.sale;
+    return { planned: s.shares * s.perShare, lost: s.shares * a, beyond: a > s.perShare * (1 + 1e-9) };
   };
+  const view = (rows, keyOf) => {
+    const by = new Map();
+    for (const r of rows) {
+      const c = costOf(r);
+      const had = by.get(keyOf(r));
+      const inside = c === null ? null : !c.beyond;
+      if (had === undefined) { by.set(keyOf(r), { day: dayOf(r), cost: c, inside }); continue; }
+      had.inside = both(had.inside, inside);
+      had.cost = c === null || had.cost === null ? null : c.lost > had.cost.lost ? c : had.cost;
+    }
+    const groups = [...by.values()];
+    const known = groups.filter((g) => g.cost !== null).map((g) => ({ day: g.day, ...g.cost }));
+    const lost = known.map((x) => x.lost);
+    return {
+      of: by.size, sized: known.length, undecided: by.size - known.length, plannedMedian: median(known.map((x) => x.planned)), lostMedian: median(lost), lostP95: percentile(lost, COVER),
+      ...(ranges ? { lostP95Range: rangeByDay(known, (x) => x.day, (days) => percentile(days.flat().map((x) => x.lost), COVER)) } : {}),
+      lostWorst: lost.length ? Math.max(...lost) : null, beyondPlan: groups.filter((g) => g.inside === false).length, planOf: groups.filter((g) => g.inside !== null).length, beyondBudget: lost.filter((x) => x > budgetUsd(budget)).length,
+      worstTimesPlan: known.length ? Math.max(...known.map((x) => x.lost / x.planned)) : null,
+    };
+  };
+  return { trade: view(stops, (r) => r.key), stockDay: view(stops, stockDayOf), day: view(stops, dayOf), independent: view(independent, (r) => r.key) };
 }

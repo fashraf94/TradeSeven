@@ -180,7 +180,7 @@ export function rowsOf({ trades, records, dailyOf, candlesOf, pastCandlesOf = ()
       const row = {
         key, night, symbol, groups: groupsOf.get(key) ?? [], status: trade.status,
         entrySession: trade.entrySession, dueSession: trade.dueSession, liquidationSession: trade.liquidationSession,
-        fill: trade.fill, S: trade.S, exactS: levels.exact.s, atr, swing: atr / facts.C, stopDistanceBand: trade.stopDistanceBand,
+        fill: trade.fill, S: trade.S, exactS: levels.exact.s, atr, swing: isPrice(atr) ? atr / facts.C : null, stopDistanceBand: trade.stopDistanceBand,
         trade, past: null, openingVolume: null, stop: null, ret: null, vsFund: null,
       };
       if (trade.status !== 'running') {

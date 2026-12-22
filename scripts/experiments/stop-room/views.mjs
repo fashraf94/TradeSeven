@@ -22,7 +22,7 @@
 import { median, mean } from '../base-cards-ten-session-replay/tally.mjs';
 import { onePerStock } from '../base-cards-ten-session-replay/trades.mjs';
 
-export const DRAWS = 4_000;
+export const DRAWS = 20_000;
 export const SEED = 20261221;
 export const LEVEL = 0.9;
 /** The share of stops the measured room must cover. */
@@ -31,7 +31,7 @@ export const COVER = 0.95;
 /** The nearest-rank percentile, or null for no values. The hair keeps 0.95 × 20 at 19, not 20. */
 export function percentile(values, q) {
   if (values.length === 0) return null;
-  const s = [...values].sort((a, b) => a - b);
+  const s = Float64Array.from(values).sort();
   return s[Math.max(0, Math.ceil(q * s.length - 1e-9) - 1)];
 }
 
@@ -147,22 +147,24 @@ export function measuredRoomOf(stops, independent) {
   }]));
 }
 
+/** Two answers as one: a false decides it, else an unknown leaves it undecided, else it is true. */
+export const both = (a, b) => (a === false || b === false ? false : a === null || b === null ? null : true);
+
 /**
  * How many stops a room would have covered, in the four views. `coveredBy(row)` answers true, false, or null when the
- * room cannot be computed for that stop: those are counted as missing and enter no view.
+ * room cannot be computed for that stop. A stock and day, or a day, is covered only when ALL its stops are known and
+ * covered; with an unknown stop and no uncovered one it is UNDECIDED: counted apart, and in no share.
  */
 export function coverageOf(stops, independent, coveredBy) {
-  const known = stops.filter((r) => coveredBy(r) !== null);
   const all = (rows, keyOf) => {
     const by = new Map();
-    for (const r of rows) by.set(keyOf(r), (by.get(keyOf(r)) ?? true) && coveredBy(r));
-    return { covered: [...by.values()].filter(Boolean).length, of: by.size };
+    for (const r of rows) by.set(keyOf(r), both(by.has(keyOf(r)) ? by.get(keyOf(r)) : true, coveredBy(r)));
+    const answers = [...by.values()];
+    const undecided = answers.filter((x) => x === null).length;
+    return { covered: answers.filter((x) => x === true).length, of: answers.length - undecided, undecided };
   };
-  return {
-    known: known.length, missing: stops.length - known.length,
-    trade: all(known, (r) => r.key), stockDay: all(known, stockDayOf), day: all(known, dayOf),
-    independent: all(independent.filter((r) => coveredBy(r) !== null), (r) => r.key),
-  };
+  const trade = all(stops, (r) => r.key);
+  return { known: trade.of, missing: trade.undecided, trade, stockDay: all(stops, stockDayOf), day: all(stops, dayOf), independent: all(independent, (r) => r.key) };
 }
 
 /** How many of a set of stops sold at or above the line ("recovered", by the sale and nothing later: ruling 8). */

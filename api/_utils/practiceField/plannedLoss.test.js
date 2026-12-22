@@ -48,6 +48,7 @@ describe('the planned loss a share: (entry less stop) + ATR14 + entry × g + cos
     ['a stop at the entry', { stop: 100 }, 'stop_not_below_entry'], ['a stop above it', { stop: 101 }, 'stop_not_below_entry'],
     ['the average range', { atr14: null }, 'atr14_missing'], ['an average range of zero', { atr14: 0 }, 'atr14_missing'], ['a text figure', { atr14: '2' }, 'atr14_missing'],
     ['the fall', { fall: null }, 'fall_missing'], ['a fall with no value', { fall: { ok: true, basis: 'close_to_low' } }, 'fall_unusable'],
+    ['the stored worst open, which is not one of the rule\'s bases', { fall: { ok: true, basis: 'stored_open', value: 0.03 } }, 'fall_unusable'], ['a fall with no basis', { fall: { ok: true, value: 0.03 } }, 'fall_unusable'],
     ['a fall below zero', { fall: { ...KNOWN, value: -0.01 } }, 'fall_unusable'], ['a fall with no basis', { fall: { ok: true, value: 0.03 } }, 'fall_unusable'],
     ['the cost', { costFraction: null }, 'cost_missing'], ['a cost below zero', { costFraction: -0.001 }, 'cost_missing'], ['a cost that is not a number', { costFraction: NaN }, 'cost_missing'],
   ])('%s missing or unusable: said with its reason, never a number', (_name, change, reason) => {
@@ -109,8 +110,9 @@ describe('nothing the app runs reads it yet (task 6.2 decides)', () => {
     return out;
   };
   const importers = (files) => files.filter((f) => /plannedLoss/i.test(f.text) && importSpecifiersOf(f.text, f.path).some((s) => /(?:^|\/)plannedLoss(?:\.js)?(?:[?#].*)?$/i.test(s))).map((f) => f.path).sort();
+  // read once, outside a row's five seconds, as the daily-bars import guard does
+  const files = ['api', 'src', 'scripts', 'test'].flatMap((top) => walk(top, [])).map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') }));
   it('its only importers are this test and the measurement that produced its figures', () => {
-    const files = ['api', 'src', 'scripts', 'test'].flatMap((top) => walk(top, [])).map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') }));
     expect(files.length).toBeGreaterThan(1000);
     expect(importers(files)).toEqual([
       'api/_utils/practiceField/plannedLoss.test.js', 'scripts/experiments/stop-room/run.mjs', 'scripts/experiments/stop-room/sizes.mjs', 'scripts/experiments/stop-room/stops.mjs',
