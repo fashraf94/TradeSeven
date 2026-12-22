@@ -74,6 +74,16 @@ const run = (at, vendor, extra = {}) => runPlanWake({
   db, now: () => at, handlerStartMs: at, apiKey: 'test-key', fetchImpl: vendor.fetchImpl, admissionOf: () => 'invited',
   peerMapOn: () => ({ linkIds: [], dueLinkIds: [] }), log: { log() {}, error() {} }, ...extra,
 });
+/**
+ * Two runs at the same moment. Under load THE EMULATOR closes one of two transactions that meet and answers with a message of
+ * its own ("Transaction is invalid or closed"), which the SDK does not retry; the live database's own answer to a transaction
+ * it dropped is one the SDK does. That run is then made once more, as the schedule's next would be, and it is said.
+ */
+const atOnce = (...runs) => Promise.all(runs.map((go) => go().catch((err) => {
+  if (!/Transaction is invalid or closed/.test(String(err?.message))) throw err;
+  console.warn('[planWakeStore.rules] the emulator closed a transaction: that run was made again');
+  return go();
+})));
 
 beforeAll(async () => {
   const host = process.env.FIRESTORE_EMULATOR_HOST || '';
@@ -169,7 +179,7 @@ describe('a whole night on the real SDK', () => {
     const morning = (day) => Date.parse(`${day}T11:45:00.000Z`);
     expect(await run(morning('2026-12-15'), vendorOf({ CCC: ['2026-12-17'] }))).toMatchObject({ night: '2026-12-14', state: 'complete', changes: { created: { scheduled: 1 } } });
     expect(await run(morning('2026-12-16'), vendorOf({ CCC: ['2026-12-29'] }))).toMatchObject({ night: NIGHT, state: 'complete', changes: { withdrawn: { date_moved: 1 } } });
-    const both = await Promise.all([0, 7].map((ms) => run(morning('2026-12-17') + ms, vendorOf({ CCC: ['2026-12-28'] }))));
+    const both = await atOnce(...[0, 7].map((ms) => () => run(morning('2026-12-17') + ms, vendorOf({ CCC: ['2026-12-28'] }))));
     expect(both.map((o) => o.ok)).toEqual([true, true]);
     expect((await all('ideaWakeNights'))['2026-12-16']).toMatchObject({ state: 'complete', notApplied: {} });
     expect(await run(morning('2026-12-18'), vendorOf({ CCC: ['2026-12-17'] }))).toMatchObject({ night: '2026-12-17', state: 'complete', changes: { reinstated: 1, noted: 0 } });
@@ -203,7 +213,7 @@ describe('two writers at once, on the real transactions', () => {
   it('two runs of one night at the same moment: each wake once, one complete night', { timeout: 60_000 }, async () => {
     await put(plans(...Array.from({ length: 12 }, (_, k) => plan(`p-${k}`, { nextCheck: { date: NIGHT, rule: 'first_check' } }))));
     // each run has its own time, as two deliveries of one schedule do
-    const outs = await Promise.all([run(FIRST, vendorOf({})), run(FIRST + 7, vendorOf({}))]);
+    const outs = await atOnce(() => run(FIRST, vendorOf({})), () => run(FIRST + 7, vendorOf({})));
     expect(outs.map((o) => o.ok)).toEqual([true, true]);
     // what the other run wrote first is there, not missing: the night is complete with no third run (review B-2)
     expect((await all('ideaWakeNights'))[NIGHT]).toMatchObject({ state: 'complete', notApplied: {} });
