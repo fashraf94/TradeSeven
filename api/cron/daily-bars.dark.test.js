@@ -15,6 +15,10 @@
 // spies, so an import-time read or print in it is caught as well.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { getApps } from 'firebase-admin/app';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
@@ -75,7 +79,7 @@ describe('the switch on, unmocked', () => {
     const a = await armed();
     try {
       expect(a.DAILY_BARS_ENABLED).toBe(true);
-      const r = await a.run({ method: 'GET', headers: { 'x-vercel-cron': '1' } });
+      const r = await a.run({ method: 'GET', headers: cronHeaders() });
       expect(r.statusCode).toBe(500);
       expect(JSON.stringify(r.body)).toBe('{"error":"no_vendor_key"}');
       expect(getApps().length).toBe(a.appsBefore);

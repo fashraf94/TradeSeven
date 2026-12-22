@@ -19,6 +19,7 @@ import {
   CANDIDATE_STATUS,
   DEFAULT_EXPIRY_TICKS,
 } from '../_utils/moverCandidates.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // Deterministic story-suppression reasons that must TERMINATE the candidate
 // (BLOCKED, no re-arm) instead of leaving it to re-arm and loop. Set for O(1)
@@ -281,9 +282,7 @@ export default async function handler(req, res) {
   }
 
   // --- Cron/Admin Authentication ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

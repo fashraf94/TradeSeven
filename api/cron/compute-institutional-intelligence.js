@@ -22,6 +22,7 @@ import {
   generateSectorAnalysis,
   computeUnderTheRadar,
 } from '../_utils/institutionalIntelligence.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 const LOG_PREFIX = '[InstitutionalIntelligence]';
 
@@ -57,11 +58,7 @@ function getFirebaseAdmin() {
 
 export default async function handler(req, res) {
   // Step 1 — Auth Check
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers['authorization'];
-  const isSecretAuth = authHeader === `Bearer ${process.env.CRON_SECRET}`;
-
-  if (!isVercelCron && !isSecretAuth) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

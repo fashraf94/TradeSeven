@@ -29,6 +29,7 @@ import { writeTapeDay } from '../_utils/filmTape/writeTapeDay.js';
 import { makeTapeDb } from '../_utils/filmTape/__fixtures__/tapeFirestore.js';
 import { seedDay, capturedDay } from '../_utils/filmTape/__fixtures__/tapeFixtures.js';
 import { flatRows } from '../_utils/filmTape/__fixtures__/tapeBars.js';
+import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 
 function res() {
   const r = { statusCode: null, body: null };
@@ -40,7 +41,7 @@ function res() {
 let savedSecret;
 beforeEach(() => {
   flags.writer = true; admin.db = null; admin.calls = 0; fetches.calls = []; fetches.bars = {};
-  savedSecret = process.env.CRON_SECRET; process.env.CRON_SECRET = 'cron-secret';
+  savedSecret = process.env.CRON_SECRET; process.env.CRON_SECRET = CRON_TEST_SECRET;
 });
 afterEach(() => { process.env.CRON_SECRET = savedSecret; vi.useRealTimers(); });
 
@@ -63,7 +64,7 @@ describe('film-tape-candles handler', () => {
     flags.writer = false;
     admin.db = t.db;
     const r = res();
-    await handler({ headers: { 'x-vercel-cron': '1' }, query: {} }, r);
+    await handler({ headers: cronHeaders(), query: {} }, r);
     expect(r.statusCode).toBe(200);
     expect(r.body).toEqual({ skipped: true, reason: 'flag_off' });
     expect(admin.calls).toBe(0);
@@ -81,7 +82,7 @@ describe('film-tape-candles handler', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(Date.parse('2026-09-25T11:00:30Z'));
     const r = res();
-    await handler({ headers: { 'x-vercel-cron': '1' }, query: {} }, r);
+    await handler({ headers: cronHeaders(), query: {} }, r);
     expect(r.statusCode).toBe(200);
     expect(r.body.written).toHaveLength(1);
     expect(fetches.calls.length).toBe(14);

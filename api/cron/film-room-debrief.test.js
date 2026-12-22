@@ -15,9 +15,10 @@ import handler, { config } from './film-room-debrief.js';
 import { publicSummaryOf, PUBLIC_SUMMARY_KEYS } from '../_utils/filmRoom/debriefPass.js';
 
 const mkRes = () => ({ statusCode: null, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } });
-// Amendment F DF-7: a scheduled run carries the bearer (Vercel sends it when CRON_SECRET is set); the header alone no
-// longer admits — so the rows below that need an admitted request send the bearer
-const CRON = { headers: { 'x-vercel-cron': '1', authorization: 'Bearer cron-secret-for-test' } };
+// Amendment F DF-7: a scheduled run carries the bearer (Vercel sends it when CRON_SECRET is set); the header alone
+// admits nothing — so the rows below that need an admitted request send the bearer, and only the bearer (since the
+// scheduler guard, row F, the one guard every scheduled job shares: api/_utils/cronSecretAuth.js)
+const CRON = { headers: { authorization: 'Bearer cron-secret-for-test' } };
 const SECRET_BEFORE = process.env.CRON_SECRET;
 beforeEach(() => { flags.debrief = 'allowlist'; process.env.CRON_SECRET = 'cron-secret-for-test'; });
 afterEach(() => { if (SECRET_BEFORE === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = SECRET_BEFORE; });

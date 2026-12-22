@@ -69,6 +69,7 @@ import { formatEtDate } from '../_utils/tournamentTime.js';
 // three existing cron importers of featureFlags.js (BUILD_RULES §4; the runtime
 // guard is the real import in compute-index-intelligence.fundamentalsMirror.test.js).
 import { FUNDAMENTAL_MIRROR_ENABLED } from '../../src/config/featureFlags.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 const ARCHETYPES = ['momentum_chaser', 'contrarian', 'diversifier', 'degen', 'analyst', 'guardian'];
 
@@ -696,11 +697,7 @@ export function buildFundamentalsMirror(fund) {
 
 export default async function handler(req, res) {
   // Step 1 — Auth Check
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers['authorization'];
-  const isSecretAuth = authHeader === `Bearer ${process.env.CRON_SECRET}`;
-
-  if (!isVercelCron && !isSecretAuth) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

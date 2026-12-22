@@ -44,6 +44,10 @@ import {
   deepClone,
   TIMING_ENTRY_KEYS,
 } from '../_utils/__fixtures__/tickStampsHarness.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 const mocks = vi.hoisted(() => ({
   getStockAnalysisData: vi.fn(),
@@ -270,7 +274,7 @@ async function runHandler(battles, opts = {}) {
   world.battles = battles;
   world.db = makeRunDb({ battles: Array.isArray(battles) ? battles : [], ...opts });
   const res = makeRes(world.db.__order);
-  await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+  await handler({ headers: cronHeaders() }, res);
   return { res, db: world.db, run: world.db.__runDocs[0] ?? null };
 }
 
@@ -474,7 +478,7 @@ describe('D2 — agentEvalRuns/{runId}: one record per evaluation run, always on
     world.battles = () => [poisoned('p1', thrown), poisoned('p2', thrown)];
     world.db = makeRunDb({ battles: [] });
     const res = makeRes(world.db.__order);
-    await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+    await handler({ headers: cronHeaders() }, res);
     return res;
   }
 
@@ -521,7 +525,7 @@ describe('D2 — the write is bounded and never costs the run (TEST 5)', () => {
     world.battles = cpuBattles('c', 2);
     world.db = makeRunDb({ battles: world.battles, runDocWrite: 'hang' });
     const res = makeRes(world.db.__order);
-    const done = handler({ headers: { 'x-vercel-cron': '1' } }, res);
+    const done = handler({ headers: cronHeaders() }, res);
     await vi.advanceTimersByTimeAsync(1_999);
     expect(res.sends, 'the response must wait for the bounded write').toBe(0);
     await vi.advanceTimersByTimeAsync(1);
@@ -593,7 +597,7 @@ describe('D3 — the deferred beat (flag ON)', () => {
     world.battles = battles;
     world.db = makeRunDb({ battles, ...opts });
     const res = makeRes(world.db.__order);
-    return { res, done: handler({ headers: { 'x-vercel-cron': '1' } }, res) };
+    return { res, done: handler({ headers: cronHeaders() }, res) };
   }
   const errors = () => console.error.mock.calls.map((c) => c.join(' ')).join('\n');
   const logs = () => console.log.mock.calls.map((c) => c.join(' ')).join('\n');
@@ -778,7 +782,7 @@ describe('the release cohort — the control view is read once per run, before t
     const collection = world.db.collection.bind(world.db);
     world.db.collection = (name) => { seq.push(name); return collection(name); };
     const res = makeRes(world.db.__order);
-    await handler({ headers: { 'x-vercel-cron': '1' }, query }, res);
+    await handler({ headers: cronHeaders(), query }, res);
     return { res, seq };
   }
   it('three battles → exactly ONE read of cockpitConfig, and it comes before every battle tick', async () => {
@@ -804,7 +808,7 @@ describe('the release cohort — the control view is read once per run, before t
     const collection = world.db.collection.bind(world.db);
     world.db.collection = (name) => { if (name === 'cockpitConfig') throw new Error('control down'); return collection(name); };
     const res = makeRes(world.db.__order);
-    await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+    await handler({ headers: cronHeaders() }, res);
     expect(res.statusCode).toBe(200);
     expect(res.payload.evaluated).toBe(1);
   });
@@ -827,7 +831,7 @@ describe('the release cohort — what the model is sent', () => {
       ? { doc: () => ({ get: async () => { if (throws) throw new Error('control down'); return { exists: control !== undefined, data: () => control }; } }) }
       : collection(name));
     const res = makeRes(world.db.__order);
-    await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+    await handler({ headers: cronHeaders() }, res);
     expect(mocks.create, 'the check dispatched exactly one model call').toHaveBeenCalledTimes(1);
     const request = mocks.create.mock.calls[0][0];
     mocks.create.mockClear();

@@ -25,6 +25,7 @@ import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { FILM_TAPE_WRITE_ENABLED } from '../../src/config/featureFlags.js';
 import { fetchIntradayCandles } from '../_utils/marketDataCache.js';
 import { runCandlePass } from '../_utils/filmTape/candlePass.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 300 };
 
@@ -32,10 +33,8 @@ const LOG_PREFIX = '[film-tape-candles]';
 
 export default async function handler(req, res) {
   const startMs = Date.now();
-  // The platform's cron guard, as every other cron.
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  // The one scheduler guard (api/_utils/cronSecretAuth.js), as every other cron.
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   // The same writer flag as the close pass, read at CALL time.

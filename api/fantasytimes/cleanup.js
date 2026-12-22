@@ -5,6 +5,7 @@
 
 import { applySecurityMiddleware } from '../_utils/security.js';
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 30 };
 
@@ -16,9 +17,7 @@ export default async function handler(req, res) {
   }
 
   // --- Cron/Admin Authentication ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

@@ -12,6 +12,10 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createFirestoreFake } from '../_utils/__fixtures__/wireFirestoreFake.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 // ── mocks ────────────────────────────────────────────────────────────────
 const captured = [];
@@ -100,7 +104,7 @@ function mockRes() {
   res.setHeader = () => res;
   return res;
 }
-const cronReq = (query) => ({ method: 'GET', headers: { 'x-vercel-cron': '1' }, query, body: {}, socket: {} });
+const cronReq = (query) => ({ method: 'GET', headers: cronHeaders(), query, body: {}, socket: {} });
 
 async function runPulse() {
   const res = mockRes();

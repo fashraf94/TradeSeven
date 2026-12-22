@@ -22,6 +22,7 @@ import { placeCpuClaimsForTrainingPods } from '../_utils/tournamentCpuClaims.js'
 import { completeBankedTrainingPods } from '../_utils/trainingLifecycle.js';
 import { reconcileAllTournamentLedgers } from '../_utils/tournamentAgentLedger.js';
 import { aggregateTournamentLeaderboards } from '../_utils/tournamentLeaderboard.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // Structured logging helper
 const LOG_PREFIX = '[SnakeDraftCron]';
@@ -442,9 +443,7 @@ async function completeBattle(db, battleId, dailyData, players) {
 // Main handler
 export default async function handler(req, res) {
   // --- Cron/Admin Authentication ---
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

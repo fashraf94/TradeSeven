@@ -70,6 +70,7 @@ import {
   healthAlertsAfterClose,
   runRetentionCleanup,
 } from '../_utils/mandateClosePass.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 300 };
 const TIME_BUDGET_MS = 290_000; // 10s buffer under maxDuration for cleanup/response
@@ -330,9 +331,7 @@ export async function runBookEval(db, {
 // ── Handler ──────────────────────────────────────────────────────────────────
 export default async function handler(req, res) {
   // 1. Auth (mirrors agent-evaluate).
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

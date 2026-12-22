@@ -7,6 +7,7 @@ import { wireModelCall } from '../_utils/wireModelCall.js';
 import { applySecurityMiddleware } from '../_utils/security.js';
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { ART_DIRECTOR_PROMPT } from '../_utils/fantasyTimesVisuals.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 15 };
 
@@ -78,9 +79,7 @@ export default async function handler(req, res) {
   }
 
   // Cron / admin auth — no legitimate consumer calls this via HTTP
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

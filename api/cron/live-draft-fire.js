@@ -13,7 +13,7 @@
 //
 // Each group is an ISOLATED subtask (own try/catch) — one pod's failure never
 // blocks the rest of the pass (the canonical-open-sweep-on-agent-evaluate
-// pattern). Cron auth = the house vercel-cron / CRON_SECRET pattern.
+// pattern). Cron auth = `Bearer CRON_SECRET`, the one scheduler guard.
 //
 // FLAG GATE: flag-off this cron is a strict no-op — it never queries or writes a
 // group, so the schedule entry is inert (byte-identical). Crons do not run on
@@ -28,16 +28,15 @@ import {
   fireCompetitiveSlotDraft,
   driveSlotDraftAutopick,
 } from '../_utils/liveDraftLifecycle.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 60 };
 
 const LOG_PREFIX = '[LiveDraftFire]';
 
 export default async function handler(req, res) {
-  // Cron auth — house pattern (agent-evaluate.js).
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  // Cron auth — the one scheduler guard (api/_utils/cronSecretAuth.js).
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

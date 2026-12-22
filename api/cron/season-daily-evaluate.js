@@ -48,6 +48,7 @@ import {
   parseEntryTiebreakResponse,
 } from '../_utils/seasonPrompts/entryTiebreak.js';
 import { logPipelineDecision } from '../_utils/shadowLogger.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // Phase 6 — Shadow Logger Extension
 // Simple SPY-based regime categorization for training data tags. VIX
@@ -108,9 +109,7 @@ async function callAnthropic(requestBody) {
 
 export default async function handler(req, res) {
   // ─── 1. CRON_SECRET guard ────────────────────────────────────
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

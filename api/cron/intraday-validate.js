@@ -19,6 +19,7 @@ import { findActiveAgentBattles } from '../_utils/agentBattleService.js';
 import { getPresetConfig } from '../_utils/agentPresetConfig.js';
 import { runValidation } from '../_utils/intraday/validationRunner.js';
 import { VIEWS_SUBCOLLECTION } from '../_utils/intraday/evaluatorHook.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 120 };
 
@@ -71,9 +72,7 @@ export async function listViewsForSession(db, session) {
 export const fireTicksOf = (presetId) => getPresetConfig(presetId || 'balanced')?.risk?.vwapFailureTicks ?? 2;
 
 export default async function handler(req, res) {
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!INTRADAY_COLLECT_ENABLED) {

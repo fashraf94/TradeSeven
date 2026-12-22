@@ -21,6 +21,7 @@ import {
   ALL_TICKERS,
   TICKER_TO_SECTOR,
 } from '../_utils/rankingConfig.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // ---------------------------------------------------------------------------
 // Logging
@@ -391,9 +392,7 @@ export default async function handler(req, res) {
   // Auth check
   // Open paid routes fix, row E (17 Dec 2026): the check runs on every method. It used to run on GET
   // only, so a POST did the whole job with no check at all.
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

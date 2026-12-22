@@ -56,6 +56,7 @@ import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { FILM_TAPE_WRITE_ENABLED } from '../../src/config/featureFlags.js';
 import { isAdminSecretValid } from '../_utils/adminSecretAuth.js';
 import { runClosePass, runBackfill, parseBackfillRange } from '../_utils/filmTape/closePass.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 300 };
 
@@ -63,10 +64,8 @@ const LOG_PREFIX = '[film-tape-close]';
 
 export default async function handler(req, res) {
   const startMs = Date.now();
-  // The platform's cron guard, as every other cron.
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  // The one scheduler guard (api/_utils/cronSecretAuth.js), as every other cron.
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   // The writer flag, read at CALL time, before any Firestore access.
