@@ -683,6 +683,13 @@ describe('the whole measurement, by hand', () => {
     expect(s.sizes.lossesStandard.no_room.trade).toMatchObject({ of: 25, sized: 24, undecided: 1, beyondPlan: 22, planOf: 24 });
     expect(s.late.coverage.no_room.trade).toEqual({ covered: 2, of: 25, undecided: 0 });
   });
+  it('the missing mornings: up to five are named, six or more are counted with the newest of them', () => {
+    const gone = (n, symbol) => full(symbol, { sold: 95, firstWindow: { ok: false, reason: 'price_missing', dates: Array.from({ length: n }, (_, i) => `2026-05-${String(20 - i)}`) } });
+    const s = measureAll({ lateRows: [...lateByHand(), gone(5, 'ZV'), gone(6, 'ZW'), gone(9, 'ZX')], earlyRows: earlyByHand() });
+    expect(s.late.past.missingMornings).toEqual({ byDate: { '2026-05-01': 1, '2026-05-16 and 2026-05-17 and 2026-05-18 and 2026-05-19 and 2026-05-20': 1 }, many: { stops: 2, fewest: 6, most: 9, newest: '2026-05-20' } });
+    expect(renderTables(s)).toContain('Past mornings: 2 stops lack 6 to 9 mornings, none later than 2026-05-20; 1 lack 2026-05-01; 1 lack 2026-05-16 and');
+    expect(renderTables(s)).toContain('## 5 Dec run: why a fall is missing\n\nFirst window: none. Close to low: none. Stored open: none. Past mornings: none.');
+  });
   it('every known total is enforced, in both runs', () => {
     const right = () => ({ late: { counts: { followed: 491, finished: 426, stops: 237, beyondPlan: 171 } }, early: { counts: { followed: 377, finished: 377, stops: 208 } } });
     expect(() => mustMatch(right())).not.toThrow();
@@ -788,6 +795,7 @@ describe('the guards before and after the measurement', () => {
     };
     make(trade({}, { fundReturn: 0.1, hold: 'x' }), (dir, want) => {
       expect(checkEarly(dir, want).isListed('trades.json')).toBe(false); // the retry's own file is not the listed one
+      expect(checkEarly(dir, want).trades['n|ZZA'].extra.fundReturn).toBeNull(); // so the trades handed on are the first attempt's
       expect(() => checkEarly(dir, { ...want, digest: 'other' })).toThrow(/folder digest differs/);
       expect(() => checkEarly(dir, { ...want, listed: 2 })).toThrow(/names 1 files, not 2/);
     });
@@ -823,9 +831,10 @@ describe('the guards before and after the measurement', () => {
     const payload = (x) => json({ payload: x });
     const run = (mornings, known, body) => {
       const lateFiles = { 'trades.json': json({ [late.key]: late.trade }), 'inputs/nights.json': json([late.record]), 'daily/bars/ZZA.json': payload(late.daily), 'intraday/bars/ZZA.json': payload(mornings) };
-      const earlyFiles = { 'trades.json': json({ [early.key]: early.trade }), 'stage1/nights.json': json([early.record]), 'daily/bars/ZZY.json': payload(early.daily), 'intraday/bars/ZZY.json': payload(early.candles), 'intraday/bars/ZZA.json': payload(late.candles) };
-      const list = Object.entries(earlyFiles).map(([f, x]) => `${digest(x)}  ./${f}\n`).join('');
-      const files = { ...Object.fromEntries(Object.entries(lateFiles).map(([f, x]) => [`late/${f}`, x])), ...Object.fromEntries(Object.entries(earlyFiles).map(([f, x]) => [`run/${f}`, x])), 'run-20261205/trades.json': earlyFiles['trades.json'], 'list.sha256': list };
+      const first = json({ [early.key]: early.trade });
+      const earlyFiles = { 'trades.json': json({ [early.key]: { ...early.trade, extra: { ...early.trade.extra, fundReturn: 0.5 } } }), 'stage1/nights.json': json([early.record]), 'daily/bars/ZZY.json': payload(early.daily), 'intraday/bars/ZZY.json': payload(early.candles), 'intraday/bars/ZZA.json': payload(late.candles) };
+      const list = Object.entries({ ...earlyFiles, 'trades.json': first }).map(([f, x]) => `${digest(x)}  ./${f}\n`).join('');
+      const files = { ...Object.fromEntries(Object.entries(lateFiles).map(([f, x]) => [`late/${f}`, x])), ...Object.fromEntries(Object.entries(earlyFiles).map(([f, x]) => [`run/${f}`, x])), 'run-20261205/trades.json': first, 'list.sha256': list };
       return folder(files, (root) => {
         const [l, e] = [folderOf(path.join(root, 'late')), folderOf(path.join(root, 'run'))];
         const want = { late: { id: 'late', files: l.files, digest: l.digest, sha: {}, fetchedAt: '2026-12-04T23:30:00.000Z' }, early: { id: 'early', files: e.files, digest: e.digest, list: 'list.sha256', listed: 5, fetchedAt: '2026-12-06T00:17:43.937Z' }, must: { late: { stops: 1 }, early: { stops: 1 } }, ...known };
@@ -843,6 +852,7 @@ describe('the guards before and after the measurement', () => {
         const saved = JSON.parse(readFileSync(path.join(out, 'summary.json'), 'utf8'));
         expect(saved.stopPaths.late).toMatchObject({ rows: 1, file: 'stops-20261204.json', sha256: digest(readFileSync(path.join(out, 'stops-20261204.json'), 'utf8')) });
         expect(readFileSync(path.join(out, 'tables.md'), 'utf8')).toBe(renderTables(saved));
+        expect(saved.inputs.early.trades).toBe(digest(json({ [early.key]: early.trade })));
       });
       run(own, {}, (go) => expect(go().late.past.missingMornings).toEqual({ byDate: { '2026-06-15': 1 }, many: null }));
       run(only10, { must: { late: { stops: 2 }, early: {} } }, (go) => expect(go).toThrow(/late stops: 1, not the known 2/));
