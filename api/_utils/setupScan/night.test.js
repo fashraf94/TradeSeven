@@ -166,6 +166,10 @@ describe('the nights are taken in order, none skipped: the independence mark res
     old.cases.get(AAPL).levels.rule = 'pullback-resume-levels/v0';
     const r = plan(holding[0], old, noFund);
     expect([r.refused, r.rows]).toEqual([[{ id: AAPL, why: 'levels_of_another_rule' }], good.rows]);
+    const resorted = runTo(S); // the list moved the stock to another sector since: its row takes today's fund, its case waits
+    resorted.cases.get(AAPL).sectorFund = 'XLF';
+    const m = plan(holding[0], resorted);
+    expect([m.refused, m.rows, m.fillChecks]).toEqual([[{ id: AAPL, why: 'fund_not_handed' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
     const q = plan(holding[0], runTo(S), noFund);
     expect([q.refused, q.rows, q.fillChecks]).toEqual([[{ id: AAPL, why: 'fund_not_handed' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
     expect(good.refused).toEqual([]);

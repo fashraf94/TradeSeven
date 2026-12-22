@@ -20,8 +20,8 @@
 //
 // ONE CASE NEVER STOPS A NIGHT. A case that cannot be made or followed rightly is refused, named with why, and tried again the
 // next time; the other stocks go on: a later case of the stock is held already (its mark would be wrong), the case's kept
-// dates are no longer its schedule's (a calendar corrected since), its levels are an earlier rule's, or its sector fund's
-// prices were not handed in.
+// dates are no longer its schedule's (a calendar corrected since), its levels are an earlier rule's, or the prices handed
+// in are not of the fund it was kept with (none, or another one since the list moved the stock to another sector).
 //
 // A STOCK THAT LEFT THE LIST gets no row, and its cases already open are followed all the same, for as long as its bars are
 // kept: a night without one ends a case as broken. An unlisted name with nothing held is refused.
@@ -115,7 +115,7 @@ export function planNight({ session, lastFinished, stocks, factsSource, nights, 
 
     for (const kase of mine.filter(toFollow)) {
       assertOutcomeAllowed(kase.signalSession, [session]);
-      const refusal = !onItsSchedule(kase) ? 'dates_not_its_schedule' : !ofThisRule(kase.levels) ? 'levels_of_another_rule' : !fundHistory ? 'fund_not_handed' : null;
+      const refusal = !onItsSchedule(kase) ? 'dates_not_its_schedule' : !ofThisRule(kase.levels) ? 'levels_of_another_rule' : fundHistory?.symbol !== kase.sectorFund ? 'fund_not_handed' : null;
       if (refusal) { out.refused.push({ id: kase.id, why: refusal }); continue; }
       const sessions = [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue].filter((d) => d <= session);
       const args = { history, fundHistory, nights, prices: priceSource({ history, fundHistory, sessions }), readThrough: session, computedAt };
