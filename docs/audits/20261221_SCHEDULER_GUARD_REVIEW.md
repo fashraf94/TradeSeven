@@ -12,7 +12,7 @@
 - The six lenses read `253cdea60c6cd7214d9e503b4e091fe1c2a8a987`: session 1's build (`cc50da89b`), ruling 1's docs lines (`5ae1a8277`), and main through #1201 merged in.
 - The six refuters each read `453b60a21c7b9929c3a18d555f4b4136f5dd0b70`: the same, with #1197 merged in.
 - The fixes are `0e71cc6c4`, `98aac2f77` and `8c4acb15c`, with #1202 merged in at `5f37a52e5`.
-- The battery and the final checks ran on the frozen code, `8c4acb15c4ac08b611ba906db1f125a49a163e71`.
+- The battery and the final checks ran on the frozen code, `8c4acb15c4ac08b611ba906db1f125a49a163e71`. Main was merged in again afterwards. Nothing reviewed here changed, and the checks were run again (build record §10).
 
 **The integrated census was not re-read by a lens.** The census that shipped is the L4 refuter's tested fix set, integrated by this session. It was checked by its own planted rows and by the battery's census plants (§4).
 

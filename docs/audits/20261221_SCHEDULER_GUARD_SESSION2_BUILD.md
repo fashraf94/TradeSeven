@@ -10,7 +10,7 @@
 
 **Session 2 is done and STOPPED.**
 
-Branch `claude/scheduler-guard`. Draft PR [#1200](https://github.com/fashraf94/TradeSeven/pull/1200), titled "Hold: …". Not marked ready, not merged. The code is frozen at `8c4acb15c`. This record's own commit holds only `docs/audits/` files.
+Branch `claude/scheduler-guard`. Draft PR [#1200](https://github.com/fashraf94/TradeSeven/pull/1200), titled "Hold: …". Not marked ready, not merged. The code is frozen at `8c4acb15c`. This record's own commit holds only `docs/audits/` files. Main was merged in once more after the stop, and the checks were run again (§10).
 
 ## Verdict
 
@@ -184,3 +184,23 @@ The two checks before merging, when to merge, what to watch, the way back, the r
 - **`migrate-dates`** needs `&dryRun=true` first, since `?testMode=true` alone applies its fixes.
 - **The by-hand line** uses the house form: a hidden prompt, the secret kept in-process, and `Invoke-RestMethod` (Film Room B1, `docs/audits/20261012_BUILD_FILM_ROOM_B1.md:186-189`). It does not put the secret in `$env:` on a `curl.exe` command line.
 - **Phase 0 `:361`** says the debrief "runs Mon-Fri" because of its mode. The schedule decides when it runs. Any answer but 401 proves the bearer matches.
+
+## 10. After the stop: main merged in again
+
+Later on 21 Dec, main moved to `6faf7c339` (#1203 the card coverage count, #1204 the safety settings, #1205 what wakes research, #1206 the components skill). Flash asked for the branch to be updated. It was merged in as `4276289c1`, with no conflict.
+
+**What the merge touched.**
+- One file changed on both sides: `api/_utils/dailyBars/dailyBarsImportGuard.test.js`. Main added the card coverage reader to its lists. This branch's line for `cronSecretAuth.js` is kept, and moved from `:85` to `:86`.
+- Every other file in this branch's diff against main is the same as before the merge.
+- Main added no scheduled job, and nothing that reads `x-vercel-cron` or `CRON_SECRET`. It did not change `vercel.json`, `firestore.rules`, `src/` or the lockfile.
+
+**The checks, run again on `4276289c1`** (WSL, Node 20.20.2, TZ=UTC):
+
+| Check | Result |
+|---|---|
+| Full suite (8 workers, under `flock`) | exit 0. Test Files: 1888 passed, 16 skipped (1904). Tests: 48112 passed, 231 skipped (48343). 474 s |
+| `test:rules` | exit 0. Test Files: 57 passed. Tests: 1015 passed |
+| `lint:gate` | exit 0 |
+| `vite build` | Byte for byte the same as main `6faf7c339`: all 129 files, maps included |
+
+**Not run again:** the review and the planted bugs. The guard, the handlers, their tests, the rules and `vercel.json` are the same, byte for byte, at `8c4acb15c` and `4276289c1`, so §6 and the review record stand.
