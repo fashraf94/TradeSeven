@@ -295,5 +295,6 @@ describe('the walk chooses no price of its own (R-4)', () => {
     expect(() => fillCheckOf({ kase, ...args, fundHistory: historyFrom('XLF', []) })).toThrow('another symbol');
     expect(() => endingOf({ kase, ...args })).toThrow('is not followed');
     for (const field of ['entrySession', 'dueSession', 'saleSessionIfDue', 'signalSession']) expect(() => fillCheckOf({ kase: { ...kase, [field]: '2026-06-26' }, ...args }), field).toThrow('are not its schedule');
+    expect(() => fillCheckOf({ kase: { ...kase, levels: { ...kase.levels, rule: 'pullback-resume-levels/v0.2' } }, ...args })).toThrow('are another rule');
   });
 });

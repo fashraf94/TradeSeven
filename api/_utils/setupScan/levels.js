@@ -20,7 +20,7 @@
 // the band each say when the exact decimals are equal (`tie`), and whether floating point gives the same answer there
 // (`agrees`): the check and the band answer by floating point, the stop's trigger by the exact decimals.
 
-import { levelsApply, setupLevelsOf, STOP_ATR_FRACTION } from '../../../src/components/Research/ChartRead/setupLevels.js';
+import { LEVELS_RULE, levelsApply, setupLevelsOf, STOP_ATR_FRACTION } from '../../../src/components/Research/ChartRead/setupLevels.js';
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { projectSetupRecord, RECORD_SCHEMA_VERSION } from '../setupRead/projection.js';
 import { compareDecimal, multiplyDecimal, subtractDecimal, toDecimal } from '../setupEvaluator/evidenceValues.js';
@@ -37,6 +37,12 @@ export function levelsFor({ answer, entry, session, symbol }) {
   const levels = setupLevelsOf(read);
   return levels ? { levels, levelsWhy: null } : { levels: null, levelsWhy: LEVELS_WHY.none };
 }
+
+/**
+ * Are these levels the rule's of today? A held case's stop is compared by the rule's own fraction (exactStopOf), so a case
+ * of an earlier rule is not followed by a later one.
+ */
+export const ofThisRule = (levels) => levels.rule === LEVELS_RULE;
 
 /** The stop as an exact decimal of the levels' own low and range, by the rule's own fraction. */
 const exactStopOf = (levels) => subtractDecimal(D(levels.low), multiplyDecimal(D(STOP_ATR_FRACTION), D(levels.atr)));

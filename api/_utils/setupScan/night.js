@@ -20,10 +20,11 @@
 //
 // ONE CASE NEVER STOPS A NIGHT. A case that cannot be made or followed rightly is refused, named with why, and tried again the
 // next time; the other stocks go on: a later case of the stock is held already (its mark would be wrong), the case's kept
-// dates are no longer its schedule's (a calendar corrected since), or its sector fund's prices were not handed in.
+// dates are no longer its schedule's (a calendar corrected since), its levels are an earlier rule's, or its sector fund's
+// prices were not handed in.
 //
-// A STOCK THAT LEFT THE LIST gets no row, and its cases already open are followed to their ends all the same. An unlisted
-// name with no case held is refused.
+// A STOCK THAT LEFT THE LIST gets no row, and its cases already open are followed all the same, for as long as its bars are
+// kept: a night without one ends a case as broken. An unlisted name with nothing held is refused.
 //
 // `outcomes: true` is for live nights (setups found after 18 Dec 2026): the date fence (fence.js) throws for a held case of
 // any earlier night. The measurement's outcomes are stageB.js's.
@@ -35,6 +36,7 @@ import { endingOf, fillCheckOf } from './ending.js';
 import { assertOutcomeAllowed } from './fence.js';
 import { idOf, rowOf } from './row.js';
 import { dailyPricesOf } from './priceSources.js';
+import { ofThisRule } from './levels.js';
 import { onItsSchedule, scheduleOf } from './schedule.js';
 import { kindOf, sessionsBack } from './source.js';
 import { ANSWERS } from './constants.js';
@@ -68,7 +70,8 @@ export function nightsWaitedFor(session, nights) {
  * @returns {{ waitingFor: string[], waitingForFacts: boolean, rows: object[], cases: object[], refused: object[], fillChecks: object[], endings: object[], notHanded: string[] }}
  *   `waitingFor` not empty, or `waitingForFacts`: nothing is planned. `refused`: `{ id, why }`, a case not made or not
  *   followed this time. `fillChecks`: `{ id, followed, notFollowedWhy, fillCheck }`; `endings`: `{ id, ending }`.
- *   `notHanded`: held cases still to be followed whose stock was not among `stocks`
+ *   `notHanded`: what is held and unfinished for a stock that was not among `stocks`: a case still to be followed, or the
+ *   night's row of a setup whose case was never made
  */
 export function planNight({ session, lastFinished, stocks, factsSource, nights, held, outcomes, computedAt, reconstruction, priceSource = dailyPricesOf }) {
   if (typeof outcomes !== 'boolean') throw new TypeError('setupScan night: `outcomes` is the caller\'s to say');
@@ -91,13 +94,17 @@ export function planNight({ session, lastFinished, stocks, factsSource, nights, 
     if (outcomes && toFollow(c) && !symbols.has(c.symbol)) out.notHanded.push(c.id);
   }
 
+  for (const r of held.rows.values()) {
+    if (r.session === session && r.answer === ANSWERS.setup && !held.cases.has(r.id) && !symbols.has(r.symbol)) out.notHanded.push(r.id);
+  }
+
   for (const { symbol, history, fundHistory, facts } of stocks) {
     const mine = (casesOf.get(symbol) ?? []).sort((a, b) => (a.signalSession < b.signalSession ? -1 : 1));
     const id = idOf(session, symbol);
     const left = kindOf(symbol) !== 'stock' && mine.length > 0;
     let row = held.rows.get(id) ?? null;
     if (row === null && !left) {
-      row = rowOf({ session, symbol, history, nights, facts, factsSource, computedAt, reconstruction });
+      row = rowOf({ session, symbol, history, fundHistory, nights, facts, factsSource, computedAt, reconstruction });
       out.rows.push(row);
     }
     if (row?.answer === ANSWERS.setup && !held.cases.has(id)) {
@@ -108,7 +115,7 @@ export function planNight({ session, lastFinished, stocks, factsSource, nights, 
 
     for (const kase of mine.filter(toFollow)) {
       assertOutcomeAllowed(kase.signalSession, [session]);
-      const refusal = !onItsSchedule(kase) ? 'dates_not_its_schedule' : !fundHistory ? 'fund_not_handed' : null;
+      const refusal = !onItsSchedule(kase) ? 'dates_not_its_schedule' : !ofThisRule(kase.levels) ? 'levels_of_another_rule' : !fundHistory ? 'fund_not_handed' : null;
       if (refusal) { out.refused.push({ id: kase.id, why: refusal }); continue; }
       const sessions = [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue].filter((d) => d <= session);
       const args = { history, fundHistory, nights, prices: priceSource({ history, fundHistory, sessions }), readThrough: session, computedAt };

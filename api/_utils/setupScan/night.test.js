@@ -162,6 +162,10 @@ describe('the nights are taken in order, none skipped: the independence mark res
     expect([p.refused, p.rows, p.fillChecks]).toEqual([[{ id: AAPL, why: 'dates_not_its_schedule' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
     const noFund = { stocks: stocksOn(holding[0]).map((x) => (x.symbol === 'AAPL' ? { ...x, fundHistory: null } : x)) };
     expect(plan(holding[0], moved, noFund).refused).toEqual([{ id: AAPL, why: 'dates_not_its_schedule' }]); // the first that holds
+    const old = runTo(S);
+    old.cases.get(AAPL).levels.rule = 'pullback-resume-levels/v0';
+    const r = plan(holding[0], old, noFund);
+    expect([r.refused, r.rows]).toEqual([[{ id: AAPL, why: 'levels_of_another_rule' }], good.rows]);
     const q = plan(holding[0], runTo(S), noFund);
     expect([q.refused, q.rows, q.fillChecks]).toEqual([[{ id: AAPL, why: 'fund_not_handed' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
     expect(good.refused).toEqual([]);
@@ -192,6 +196,15 @@ describe('the nights are taken in order, none skipped: the independence mark res
   it('a night the calendar cannot follow a setup from is refused, never written as a case that cannot be followed', () => {
     expect(() => plan('2027-12-15', empty(), { lastFinished: null })).toThrow('the market calendar does not reach the end of a setup found on 2027-12-15');
     expect(() => plan('2027-12-14', empty(), { lastFinished: null })).not.toThrow('calendar');
+  });
+  it('the night\'s row of a setup whose case was never made is named when its stock is not handed in, and only that', () => {
+    const held = empty();
+    write(held, { ...plan(S, held), cases: [] });
+    const msft = { stocks: stocksOn(S).filter((x) => x.symbol === 'MSFT') };
+    expect(plan(S, held, msft).notHanded).toEqual([`${S}_AAPL_tf1`]);
+    expect(plan(S, runTo(S), msft).notHanded).toEqual([]); // its case is there
+    const next = runTo(holding[0]);
+    expect([next.rows.get(`${holding[0]}_AAPL_tf1`).answer, plan(holding[0], next, { stocks: stocksOn(holding[0]).filter((x) => x.symbol === 'MSFT'), outcomes: false }).notHanded]).toEqual(['nothing_yet', []]);
   });
   it('a followed case whose stock was not handed in is named, not left open in silence', () => {
     const held = runTo(holding[1]);

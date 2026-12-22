@@ -251,6 +251,11 @@ describe('the copied facts (R-8) and the readings', () => {
     const r = row({ splits: [exact('2026-06-13', 2)] });
     for (const name of ['swing14', 'swing_rank', 'dollar_volume20', 'liquidity_tier']) expect(r.readings[`facts/${name}`], name).toMatchObject({ value: null, why: 'split_in_window' });
     expect(r.readings['facts/sector_fund_move'].value).not.toBe(null);
+    const fundHistory = historyFrom('XLK', keptBars(S), [exact('2026-06-13', 2)]);
+    const f = row({ fundHistory });
+    expect(f.readings['facts/sector_fund_move']).toMatchObject({ value: null, why: 'split_in_window' });
+    expect([f.readings['facts/swing_rank'].value, f.answer]).toEqual([61.3, 'setup']);
+    expect(() => row({ fundHistory: historyFrom('XLF', []) })).toThrow('another fund');
     expect(row({ splits: [exact('2026-05-30', 2)] }).readings['facts/swing_rank'].value).toBe(61.3); // before the fact's window
     const facts = factsOf(S); // one split restated, the other not: still withheld
     facts.swingRank.restated = [{ date: at(5), ratio: 1.03, split: '103/100', source: 's' }];
