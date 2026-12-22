@@ -6,7 +6,7 @@ the rulings, and 'go' for session 2", 21 Dec 2026) accepted session 1 and ruled 
 rulings R-1 to R-14 stand under it. On 22 Dec the founder accepted this build and answered its four questions; the three
 changes those answers asked for are in sections 3 and 4. The review of this build is `20261221_PLAN_WAKE_SESSION2_REVIEW.md`. A fresh
 session on a different model than the builder's reviewed it as well, on 22 Dec: no blocker, five findings, all five fixed.
-**One fix changes a rule you accepted in session 1: section 4, item 7.**
+**One fix changes a rule accepted in session 1; the founder confirmed the change on 22 Dec: section 4, item 7.**
 
 No model call, no search, no vendor call, no read of the live database, no rules deploy: $0. The earnings read is
 injected in every test.
@@ -117,7 +117,7 @@ the same 63 sessions: 4 of 63 with three peers and 1 of 63 with none got a first
    that check came after the report. Now a check that ran on or after the report's session counts, whenever it was asked
    for, and R-4 counts a first check by the night it ran as well. A check still owed counts as one to come. The hand-written
    nights and the 4.33 are the same. The rule version stays `plan-wake/1`, for the same reason as before. The reviewer marked F-1
-   the founder's call: **please confirm this rule.**
+   the founder's call, and **the founder confirmed this rule on 22 Dec 2026.**
 
 ## 5. For task 3.2 (running the check)
 

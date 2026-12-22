@@ -111,9 +111,9 @@ all five held, and all five are fixed.
 | F-4 | Minor | Two runs at the same moment with two different answers: the dates of the one that saved second were lost, unsaid | Fixed in `store.js`: they are added to the list as it is stored, so both stay. This also replaces a refusal in this session's own earlier change |
 | F-5 | Minor | The peer map's fence did not see the job passing a map reader on in one line. The job never did | Fixed in `peerMap.test.js`: the map named anywhere but in an import line is seen; four planted lines hold it |
 
-**The founder's word is still needed on F-1.** The reviewer marked it the founder's call, and says that F-1 and F-2 both come from session 1's
+**The founder confirmed F-1's rule on 22 Dec 2026.** The reviewer had marked it the founder's call, and says that F-1 and F-2 both come from session 1's
 rules, which the go accepted as built. The building session fixed both, because the page says to fix what the review confirms and R-7's own words
-are "no check since". The founder can still say no.
+are "no check since". The rule confirmed: a check that ran on or after the report's session counts as "a check since", even if it was asked for earlier.
 
 **The rows came first.** On the reviewed code the 16 rows written for these findings failed, and the two that were meant to hold passed (a
 check that ran before the report; an older check still owed). Every older row passes unchanged, but four of this morning's on F-4, which had
