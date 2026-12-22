@@ -45,6 +45,7 @@ const ALLOWED_OUTSIDE = new Set([
   'scripts/daily-bars-count.mjs',
   'scripts/daily-bars-count.test.js',
   'scripts/experiments/card-coverage-count/source.mjs',
+  'scripts/experiments/stop-room/stops.mjs',
   'test/rules/dailyBarsStore.rules.mjs',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
