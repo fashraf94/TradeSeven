@@ -1494,6 +1494,27 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 3.1, what wakes research (build prompt of Dec 21, 2026; build
+    // record docs/audits/20261221_PLAN_WAKE_SESSION2_BUILD.md):
+    // ideaWakes/{wakeId} is one reason a player's plan is checked again, with
+    // the facts it was decided on; ideaWakeNights/{night} one night's counts;
+    // ideaCheckRequests/{planId} a player's own "check now" on one plan. All
+    // three are written only by the nightly job and the server through the
+    // Admin SDK. SERVER-ONLY: a wake is internal, so nobody reads or writes any
+    // of them from a client, the plan's owner or an admin claim included.
+    // These blocks equal the default deny below, so deploying them changes
+    // nothing live. Proven by test/rules/ideaWakesDenials.rules.mjs
+    // (npm run test:rules).
+    match /ideaWakes/{wakeId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /ideaWakeNights/{night} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /ideaCheckRequests/{planId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // Beta task 2.3, the player's monthly limit (session 1; build record
     // docs/audits/20261217_SPEND_CAP_SESSION1_BUILD.md): playerSpend/{uid} is one
     // player's monthly ledger, playerSpend/{uid}/ops/{opId} its reservations, and

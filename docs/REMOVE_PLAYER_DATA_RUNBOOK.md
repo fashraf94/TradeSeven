@@ -191,6 +191,7 @@ goes back to a session (step 4).
 - the month's ledger and its reservations;
 - the day counter;
 - the plans and their index;
+- why each plan was due a check (`ideaWakes`) and the checks the player asked for (`ideaCheckRequests`);
 - the research records;
 - the event record;
 - the research forms;
@@ -222,8 +223,8 @@ goes back to a session (step 4).
 Use it only when the receipt's last line is **`left: 0`**, or a session has closed the removal (step 4). Change it
 before sending if something here does not fit, for example a player who never used the game.
 
-> **DRAFT.** We have deleted the research data we kept for you: your research forms and records, your plans, your
-> usage counts, your notice record and our logs of your research steps. Your game account and what you did in the game
+> **DRAFT.** We have deleted the research data we kept for you: your research forms and records, your plans and
+> their checks, your usage counts, your notice record and our logs of your research steps. Your game account and what you did in the game
 > (your agent, your profile and what you typed in the game's chats) are still there, and a few copies are outside what
 > we can delete ourselves (the AI and search services we use keep theirs under their own terms, and our hosting logs and
 > backups expire on their own), so tell us if you would like your game account closed as well.

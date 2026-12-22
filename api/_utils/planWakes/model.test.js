@@ -12,7 +12,7 @@ import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/
 import {
   wakeIdOf, isIsoDay, isSessionDay, dueSessionOf, sessionBefore, sessionAheadOf, nightRefusalOf, nightCloseIsoOf,
   PLAN_WAKE_RULE_VERSION, PLAN_WAKE_SCHEMA_ID, WAKE_REASONS, RESERVED_WAKE_REASONS, NOT_JUDGED_CODES, WAKE_STATES,
-  NOT_WOKEN_CODES, WITHDRAWN_CODES, NIGHT_REFUSAL_CODES,
+  NOT_WOKEN_CODES, WITHDRAWN_CODES, NIGHT_REFUSAL_CODES, latestNightOf, runLeftFor, RUN_SCHEDULE,
 } from './model.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -111,10 +111,47 @@ describe('the sessions (the calendar of record)', () => {
   });
 });
 
+describe('runLeftFor: will a scheduled run still decide this night (the refuter, V-2)', () => {
+  const left = (night, iso) => runLeftFor(night, Date.parse(iso));
+  it('an ordinary morning: after the first run yes, from the second on no', () => {
+    expect(left('2026-12-15', '2026-12-16T11:45:03.000Z')).toBe(true);
+    expect(left('2026-12-15', '2026-12-16T12:44:59.999Z')).toBe(true);
+    expect(left('2026-12-15', '2026-12-16T12:45:00.000Z')).toBe(false);
+    expect(left('2026-12-18', '2026-12-19T12:45:03.000Z')).toBe(false); // Friday's night, Saturday's last run: Tuesday decides Monday
+  });
+  it('a night before a holiday has a second morning: Christmas Eve, and the Friday before a Monday holiday', () => {
+    expect(left('2026-12-24', '2026-12-25T12:45:03.000Z')).toBe(true);
+    expect(left('2026-12-24', '2026-12-26T11:45:03.000Z')).toBe(true);
+    expect(left('2026-12-24', '2026-12-26T12:45:03.000Z')).toBe(false);
+    expect(left('2027-01-15', '2027-01-16T12:45:03.000Z')).toBe(true);
+    expect(left('2027-01-15', '2027-01-19T12:45:03.000Z')).toBe(false);
+  });
+  it('every scheduled run of 2026-12-16 to 2027-12-15 answers what a list of all the runs says', () => {
+    const runs = [];
+    for (let t = Date.parse('2026-12-16T00:00:00.000Z'); t < Date.parse('2027-12-18T00:00:00.000Z'); t += 86_400_000) {
+      if (new Date(t).getUTCDay() >= 2) for (const h of [11, 12]) runs.push({ at: t + h * 3_600_000 + 45 * 60_000 });
+    }
+    for (const r of runs) r.night = latestNightOf(r.at).night;
+    const judged = runs.filter((r) => r.at < Date.parse('2027-12-15T00:00:00.000Z'));
+    for (const r of judged) expect(runLeftFor(r.night, r.at + 3_000), new Date(r.at).toISOString()).toBe(runs.some((x) => x.at > r.at + 3_000 && x.night === r.night));
+    expect(judged.length).toBeGreaterThan(500);
+  });
+  it('a night that is not the coming runs\', or no time: no', () => {
+    expect(left('2026-12-14', '2026-12-16T11:45:03.000Z')).toBe(false);
+    expect(runLeftFor('2026-12-15', NaN)).toBe(false);
+    expect(Object.isFrozen(RUN_SCHEDULE) && Object.isFrozen(RUN_SCHEDULE.hours) && Object.isFrozen(RUN_SCHEDULE.days)).toBe(true);
+  });
+});
+
 describe('the boundaries every planWakes module keeps', () => {
-  const sources = readdirSync(HERE).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).sort();
-  it('the six modules, and no other', () => {
+  // the pure ones; the server's modules (the store, the run, the reader, the request's write and the switch's gate) keep
+  // their own row's terms, in planWakes.census.test.js
+  const SERVER = ['gate.js', 'reader.js', 'requestStore.js', 'run.js', 'store.js'];
+  const all = readdirSync(HERE).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).sort();
+  const sources = all.filter((f) => !SERVER.includes(f));
+  it('the six pure modules, the five server modules, and no other', () => {
     expect(sources).toEqual(['earnings.js', 'intervals.js', 'model.js', 'peers.js', 'requests.js', 'rules.js']);
+    expect(all.filter((f) => SERVER.includes(f))).toEqual(SERVER);
   });
   it.each(sources)('%s: no clock, no store, no network, no environment; imports only the calendar, the shared research helpers and its own modules', (file) => {
     // the house parser (filmRoom/__fixtures__/jsSource.js): an import or a word inside a comment or a string is not code
@@ -130,7 +167,7 @@ describe('the boundaries every planWakes module keeps', () => {
     for (const spec of importSpecifiersOf(text, file)) expect(allowed.has(spec), `${file} imports ${spec}`).toBe(true);
   });
   it('the peer map is handed in, never read here: no module names the map, its record or its reader (the map\'s census, sharedResearch/peerMap.test.js)', () => {
-    for (const file of sources) {
+    for (const file of all) {
       const code = stripComments(readFileSync(path.join(HERE, file), 'utf8'), file);
       expect(code, file).not.toMatch(/peerMap\.js|peerMapData\.js|peer-map\.json|PEER_MAP_LINKS|peerMapLinksDueOf\s*\(/);
     }

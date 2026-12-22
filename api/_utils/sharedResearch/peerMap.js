@@ -68,6 +68,17 @@ export function peerMapLinksDueOf(todayEt, { links = PEER_MAP_LINKS } = {}) {
 }
 
 /**
+ * The id of every link of the record, in the record's order: is a link a plan was made with still on the map? Ids only.
+ * For the nightly job of "what wakes research" (beta task 3.1; api/cron/plan-wake.js, this module's second named reader,
+ * the founder's ruling of 21 Dec 2026).
+ * @param {{ links?: object[] }} [p]  `links`: the record (peerMapData.js unless a test hands in its own)
+ * @returns {string[]}
+ */
+export function peerMapLinkIdsOf({ links = PEER_MAP_LINKS } = {}) {
+  return links.map((l) => l.linkId);
+}
+
+/**
  * Each peer of `symbol` with the one link that gives it, its kind, and every other link that gives it too, in the order
  * each peer first appears in the record.
  */
