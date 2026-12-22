@@ -46,6 +46,9 @@ const ALLOWED_OUTSIDE = new Set([
   'scripts/daily-bars-count.test.js',
   'scripts/experiments/card-coverage-count/source.mjs',
   'test/rules/dailyBarsStore.rules.mjs',
+  // Beta task 5.2 (the setup scan, pure): its one door to this library, and the row reader's own proof on the fake database.
+  'api/_utils/setupScan/source.js',
+  'api/_utils/setupScan/rows.test.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];
@@ -95,6 +98,7 @@ describe('the boundary: only this task\'s files import the library or its cron',
     expect(importers).toEqual([
       `${LIB}__fixtures__/bulkFile.js`, `${LIB}facts.js`, `${LIB}factsReader.js`, `${LIB}factsRun.js`, `${LIB}file.js`, `${LIB}file.test.js`,
       `${LIB}list.test.js`, `${LIB}reader.js`, `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`,
+      'api/_utils/setupScan/source.js',
       'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',
       'scripts/experiments/card-coverage-count/source.mjs',
     ]);

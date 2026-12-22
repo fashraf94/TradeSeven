@@ -148,6 +148,7 @@ const DAILY_LIST_NAMERS = new Set([
   'scripts/daily-bars-backfill.mjs', // session 2's backfill: hand-run once, at run stop 2
   'scripts/daily-bars-count.mjs', // session 2's morning count: hand-run, read-only
   'scripts/experiments/card-coverage-count/source.mjs',
+  'api/_utils/setupScan/source.js', // beta task 5.2: the setup scan's one door to the nightly prices (each stock's sector and fund, the list's version)
   'api/_utils/researchUniverse.boundary.test.js', // this file
 ]);
 const dailyListOffendersIn = (files) => files.filter((f) => (DAILY_LIST_NAMES.test(f.path) || DAILY_LIST_NAMES.test(f.text)) && !DAILY_LIST_NAMERS.has(f.path)).map((f) => f.path);

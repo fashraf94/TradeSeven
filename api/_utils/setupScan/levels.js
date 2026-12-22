@@ -1,0 +1,97 @@
+// api/_utils/setupScan/levels.js
+//
+// Beta task 5.2, session 1 — THE SETUP'S LEVELS AND WHAT IS CHECKED AGAINST THEM, pure.
+//
+// The levels are the Chart view's own rule, `pullback-resume-levels/v0.1` (setupLevels.js), imported and never restated
+// (rule 5): the evaluator's record goes through the Chart view's own projection (projectSetupRecord) and that read goes to
+// the rule, so the scan's stop and the Levels card's are one number. The rule is written for Pullback and Resume: a
+// breakout alone has no levels, and says so (ruling R-6). A night where both patterns hold has them.
+//
+// DEPENDENCY SURFACE (docs/BUILD_RULES.md §4): setupLevels.js and the read contract are src/ modules with no imports of
+// their own; levels.test.js imports this file unmocked in Node, and that import is the guard.
+//
+// THE CHECK AT A PRICE P (the base cards' "Trigger and expiry"): S < P < T and reward at least risk, at the signal close
+// and again at the entry price. It is made on setupLevelsOf's own numbers, which are plain floating point.
+//
+// TIES ARE COUNTED, NOT HIDDEN. December's measurements compared in exact decimals, where a plan sitting exactly at 1 to 1
+// passes and a close exactly at S does not stop. Floating point can miss that by the last digit. So every comparison here
+// also says when the exact decimals are equal (`tie`), and whether they give the same answer (`agrees`). The answer used is
+// always the own-number one; the tie only counts how often the two could matter.
+
+import { levelsApply, setupLevelsOf, STOP_ATR_FRACTION } from '../../../src/components/Research/ChartRead/setupLevels.js';
+import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
+import { projectSetupRecord, RECORD_SCHEMA_VERSION } from '../setupRead/projection.js';
+import { compareDecimal, multiplyDecimal, subtractDecimal, toDecimal } from '../setupEvaluator/evidenceValues.js';
+import { ANSWERS, LEVELS_WHY, SLOT } from './constants.js';
+
+const D = toDecimal;
+
+/** The levels of a row's answer, or null with why there are none. */
+export function levelsFor({ answer, entry, session, symbol }) {
+  if (answer !== ANSWERS.setup) return { levels: null, levelsWhy: LEVELS_WHY.notASetup };
+  const record = { schemaVersion: RECORD_SCHEMA_VERSION, key: { session, symbol, ruleSet: entry.ruleSet }, status: 'ok', entry };
+  const read = projectSetupRecord(record, { session, symbol, behind: false });
+  if (!levelsApply(read)) return { levels: null, levelsWhy: LEVELS_WHY.breakout };
+  const levels = setupLevelsOf(read);
+  return levels ? { levels, levelsWhy: null } : { levels: null, levelsWhy: LEVELS_WHY.none };
+}
+
+/** The stop as an exact decimal of the levels' own low and range, by the rule's own fraction: for the tie counts only. */
+const exactStopOf = (levels) => subtractDecimal(D(levels.low), multiplyDecimal(D(STOP_ATR_FRACTION), D(levels.atr)));
+
+/** A tie's record: where the exact decimals are equal, and whether they give the own-number answer. Null when neither matters. */
+const tieOf = (at, agrees) => (at.length > 0 || !agrees ? { at, agrees } : null);
+
+/**
+ * The check at a price: what fails, in order, and nothing when it passes.
+ *   at_or_below_stop, no_target (the 20-session high is already reached), at_or_above_target, under_1_to_1
+ */
+export function checkAt(price, levels) {
+  const failed = [];
+  if (!(price > levels.stop)) failed.push('at_or_below_stop');
+  if (levels.target === null) failed.push('no_target');
+  else if (!(price < levels.target)) failed.push('at_or_above_target');
+  if (failed.length === 0 && !(levels.target - price >= price - levels.stop)) failed.push('under_1_to_1');
+
+  const p = D(price);
+  const s = exactStopOf(levels);
+  const atStop = compareDecimal(p, s);
+  const at = atStop === 0 ? ['stop'] : [];
+  let exactPasses = false;
+  if (atStop > 0 && levels.target !== null && compareDecimal(p, D(levels.target)) < 0) {
+    const room = compareDecimal(subtractDecimal(D(levels.target), p), subtractDecimal(p, s));
+    if (room === 0) at.push('one_to_one');
+    exactPasses = room >= 0;
+  }
+  return { passed: failed.length === 0, failed, tie: tieOf(at, exactPasses === (failed.length === 0)) };
+}
+
+/** Is `close` strictly below the stop: the stop's trigger. A close exactly at S does not stop. */
+export function closedBelowStop(close, levels) {
+  const below = close < levels.stop;
+  const exact = compareDecimal(D(close), exactStopOf(levels));
+  return { below, tie: tieOf(exact === 0 ? ['stop'] : [], below === (exact < 0)) };
+}
+
+/** Did `close` reach the halfway mark, fill + (T − fill) ÷ 2? Exact: twice the close against fill + T. */
+export function reachedHalfway(close, fill, target) {
+  const c = D(close);
+  return compareDecimal(subtractDecimal(c, D(fill)), subtractDecimal(D(target), c)) >= 0;
+}
+
+/**
+ * Which side of the idea book's stop band the stop falls on, at the signal close: (close − stop) ÷ close against the
+ * short slot's bounds, both inclusive. 'below' is a stop nearer than the band allows, 'above' one farther.
+ */
+export function stopBandOf(levels) {
+  const { min, max } = PRACTICE_FIELD_SLOTS.B5_LINE_DISTANCE[SLOT];
+  const distance = levels.risk / levels.close;
+  const side = distance < min ? 'below' : distance > max ? 'above' : 'inside';
+  const c = D(levels.close);
+  const risk = subtractDecimal(c, exactStopOf(levels));
+  const toMin = compareDecimal(risk, multiplyDecimal(D(min), c));
+  const toMax = compareDecimal(risk, multiplyDecimal(D(max), c));
+  const at = toMin === 0 ? ['band_min'] : toMax === 0 ? ['band_max'] : [];
+  const exactSide = toMin < 0 ? 'below' : toMax > 0 ? 'above' : 'inside';
+  return { side, distance, min, max, tie: tieOf(at, exactSide === side) };
+}

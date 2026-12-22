@@ -1,0 +1,86 @@
+// api/_utils/setupScan/setupScanImportGuard.test.js
+//
+// Beta task 5.2, session 1 — THE FOLDER'S BOUNDARY, read from the source by the house parser: what it may import, that nothing uses it
+// yet, that it reaches no store, network, clock, model or environment, and that the rule set and the levels are called,
+// never copied (rules 2 to 6). A later session that connects it adds its own names here.
+
+import { describe, it, expect } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, posix, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..', '..', '..');
+const LIB = 'api/_utils/setupScan/';
+const LIST = 'api/_utils/corporateActionsNotTrusted.js';
+const slash = (p) => p.replaceAll('\\', '/');
+
+const FILES = ['api', 'src', 'scripts', 'test'].flatMap((top) => readdirSync(join(ROOT, top), { recursive: true })
+  .map((f) => slash(join(top, String(f))))
+  .filter((f) => /\.(?:js|jsx|mjs|cjs|ts|tsx)$/.test(f) && !f.includes('node_modules/') && statSync(join(ROOT, f)).isFile()))
+  .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }));
+/** Every module a file loads, resolved against the file. */
+const importsOf = ({ path, text }) => importSpecifiersOf(text, path).map((s) => (s.startsWith('.') ? posix.normalize(posix.join(posix.dirname(path), s)) : s));
+/** The files outside the folder that name `word` at all: only those are parsed. */
+const outsideNaming = (word) => FILES.filter((f) => !f.path.startsWith(LIB) && f.text.includes(word));
+const isTest = (p) => /\.test\.\w+$/.test(p) || p.includes('/__fixtures__/');
+const code = (text) => stripComments(text, 'a file of the scan');
+const lib = FILES.filter((f) => f.path.startsWith(LIB));
+const product = lib.filter((f) => !isTest(f.path));
+
+describe('the setup scan\'s boundary', () => {
+  it('reads the folder and the repository (the guard itself is running)', () => {
+    expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual([
+      'case.js', 'constants.js', 'ending.js', 'fence.js', 'gate.js', 'levels.js', 'night.js', 'priceSources.js', 'row.js', 'rows.js', 'schedule.js', 'source.js', 'stageB.js',
+    ]);
+    expect(FILES.length).toBeGreaterThan(1500);
+  });
+  it('imports exactly these modules from outside the folder, and no package', () => {
+    expect(product.flatMap((f) => opaqueImportsOf(f.text, f.path))).toEqual([]);
+    const outside = [...new Set(product.flatMap(importsOf).filter((p) => !p.startsWith(LIB)))].sort();
+    expect(outside).toEqual([
+      LIST,
+      'api/_utils/dailyBars/constants.js', 'api/_utils/dailyBars/facts.js', 'api/_utils/dailyBars/list.js', 'api/_utils/dailyBars/reader.js', 'api/_utils/dailyBars/splits.js',
+      'api/_utils/practiceField/windows.js',
+      'api/_utils/setupEvaluator/dailyBarsAdapter.js', 'api/_utils/setupEvaluator/evidenceValues.js', 'api/_utils/setupEvaluator/tfSetupV1.js', 'api/_utils/setupEvaluator/thresholds.js',
+      'api/_utils/setupRead/projection.js',
+      'src/components/Research/ChartRead/setupLevels.js', 'src/data/practiceFieldSlots.js',
+    ]);
+  });
+  it('the nightly prices come through one file', () => {
+    expect(product.filter((f) => importsOf(f).some((p) => p.startsWith('api/_utils/dailyBars/'))).map((f) => f.path)).toEqual([`${LIB}source.js`]);
+  });
+  it('nothing outside the folder uses it in this session', () => {
+    expect(outsideNaming('setupScan').filter((f) => importsOf(f).some((p) => p.startsWith(LIB))).map((f) => f.path)).toEqual([]);
+  });
+  it('the "not trusted" list imports nothing and only the scan reads it', () => {
+    expect(importsOf(FILES.find((f) => f.path === LIST))).toEqual([]);
+    expect(outsideNaming('corporateActionsNotTrusted').filter((f) => importsOf(f).includes(LIST)).map((f) => f.path)).toEqual([]);
+  });
+  it('no store, network, clock, model, environment, log or timer in the product files', () => {
+    const banned = /firebase|firestore|getAdminDb|\bfetch\s*\(|https?:|process\.|import\.meta|Date\.now|new Date\(\s*\)|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.runTransaction/i;
+    expect([...product, FILES.find((f) => f.path === LIST)].filter((f) => banned.test(code(f.text))).map((f) => f.path)).toEqual([]);
+    for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X']) expect(banned.test(planted)).toBe(true);
+  });
+  it('the vendor\'s adjusted close is never read: the field is named only in comments', () => {
+    expect(product.filter((f) => /adjustedClose\b|adjusted_close/.test(code(f.text))).map((f) => f.path)).toEqual([]);
+  });
+  it('the rules are called, never copied: no threshold, stop fraction, band or slot length is written here', () => {
+    // 0.25 the stop's fraction, 1.5 the volume multiple, 0.03 and 0.08 the band, 55 the bars, 20/50/14 the windows
+    const literal = /(?<![\w.'/-])(?:0?\.25|1\.5|0?\.03|0?\.08|55|50|20|14)(?![\w.'/%-])/;
+    expect(product.flatMap((f) => code(f.text).split('\n').filter((l) => literal.test(l)).map((l) => `${f.path}: ${l.trim()}`))).toEqual([]);
+    expect(literal.test('const s = low - 0.25 * atr;')).toBe(true);
+    expect(literal.test('if (bars.length < 55) return;')).toBe(true);
+    // and the one place each comes from is called
+    const names = (file, name) => code(FILES.find((f) => f.path === `${LIB}${file}`).text).includes(name);
+    expect([names('levels.js', 'setupLevelsOf(read)'), names('levels.js', 'levelsApply(read)'), names('rows.js', 'evaluateTfEntry(evidence)'), names('rows.js', 'MIN_COMPLETED_BARS'), names('schedule.js', 'slotSessions(SLOT)')]).toEqual([true, true, true, true, true]);
+  });
+  it('uses nothing that restates a price: no split-restating function is named', () => {
+    expect(product.filter((f) => /restateBars|\.ratio\s*\*|\/\s*\w*\.ratio|\*\s*\w*\.ratio/.test(code(f.text))).map((f) => f.path)).toEqual([]);
+  });
+  it('the measurement\'s outcome stage reaches no price but what it is handed', () => {
+    expect(importsOf(FILES.find((f) => f.path === `${LIB}stageB.js`)).sort()).toEqual(['case.js', 'ending.js', 'fence.js', 'priceSources.js', 'schedule.js'].map((f) => `${LIB}${f}`));
+    expect(slash(relative(ROOT, HERE))).toBe(LIB.slice(0, -1));
+  });
+});
