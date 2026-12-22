@@ -88,6 +88,7 @@ describe('the stop band: (close − stop) ÷ close against the short slot\'s own
     expect(at(21, 20.37)).toMatchObject({ side: 'below', tie: { at: ['band_min'], agrees: false } });
     expect(at(20, 18.4)).toMatchObject({ side: 'above', tie: { at: ['band_max'], agrees: false } });
     expect(at(21, 19.32)).toMatchObject({ side: 'inside', tie: { at: ['band_max'], agrees: true } });
+    expect(at(25, 23)).toMatchObject({ side: 'inside', distance: 0.08, tie: { at: ['band_max'], agrees: true } });
     expect(at(100, 95).tie).toBe(null);
   });
 });

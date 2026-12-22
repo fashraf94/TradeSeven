@@ -158,6 +158,10 @@ describe('added once each, never written over', () => {
     expect(open.ending).toBe(null);
     for (const x of [ended, newCase(), withFillCheck(newCase(), checked('failed'))]) expect(() => withEnding(x, { kind: 'time_limit' })).toThrow('takes no ending');
   });
+  it('no ending is no ending: an unsettled case is never closed by a null', () => {
+    const open = withFillCheck(newCase(), checked('passed'));
+    for (const none of [null, undefined, {}]) expect(() => withEnding(open, none)).toThrow('was handed no ending');
+  });
   it('one setup a stock and night: the id is the row\'s', () => {
     expect(sessionsAfter(S, 1)).toEqual(['2026-06-25']);
     expect(newCase().id).toBe('2026-06-24_AAPL_tf1');

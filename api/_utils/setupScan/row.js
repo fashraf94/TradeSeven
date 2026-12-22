@@ -10,8 +10,11 @@
 //   facts         the night's facts of task 5.1, copied as they are, with the id of their stored document
 //   readings      name → { value, from, to }: the night's numbers under fixed names, each with the dates it was computed
 //                 on, so a later setup written as data can read them without computing them again. One that cannot be
-//                 trusted is null with why, never a number: a reading across a split or a listed date is not one
-//   reserved      named and null: the market and sector stamp (task 5.5), the report inside the hold
+//                 trusted is null with why, never a number. The evaluator's numbers (tf1/…) are on raw prices, so across a
+//                 split or a listed date they are withheld. Task 5.1's (facts/…) are its own, restated by it where a split
+//                 has a stored ratio: such a one says so (`restated`, each split's date and ratio), and one on a listed
+//                 date is withheld
+//   reserved      named and null: the market and sector stamp (task 5.5), the report inside the hold, with why
 //
 // FROZEN AS COMPUTED (rule 7): the row is a function of what it is handed, the time included, and night.js never makes one
 // for an id already held.
@@ -21,7 +24,7 @@ import { describeRuleSet } from '../setupEvaluator/thresholds.js';
 import { LEVELS_RULE } from '../../../src/components/Research/ChartRead/setupLevels.js';
 import { NOT_TRUSTED_VERSION, notTrustedIn } from '../corporateActionsNotTrusted.js';
 import { COLLECTIONS, kindOf, LIST_VERSION, sectorFundOf, sectorIdOf } from './source.js';
-import { FAMILY, SCAN_VERSION, SCHEMA_VERSION } from './constants.js';
+import { EARNINGS_WHY, FAMILY, SCAN_VERSION, SCHEMA_VERSION } from './constants.js';
 import { evidenceFor } from './rows.js';
 import { gateOf } from './gate.js';
 import { levelsFor } from './levels.js';
@@ -45,6 +48,7 @@ export const ROW_FACTS = Object.freeze(['swingRank', 'liquidityTier', 'sectorFun
  */
 function factsCopyOf({ facts, source, session, symbol }) {
   if (facts && !FACT_SOURCES.includes(source)) throw new TypeError('setupScan row: facts are handed in with their source, stored or computed');
+  for (const n of ROW_FACTS) if (facts?.[n]?.window && facts[n].window.to !== session) throw new TypeError(`setupScan row: ${symbol}'s ${n} is ${facts[n].window.to}'s, not ${session}'s`);
   const copied = Object.fromEntries(ROW_FACTS.map((n) => [n, facts?.[n] ? copyData(facts[n]) : { ok: false, reason: 'facts_not_held' }]));
   const touches = (n) => {
     const w = copied[n].window;
@@ -89,9 +93,10 @@ const FACT_READINGS = Object.freeze([
 
 function readingsOf({ session, entry, gate, facts }) {
   const out = {};
-  const put = (name, value, window, why) => {
+  const put = (name, value, window, why, restated = []) => {
     const w = { from: window?.from ?? null, to: window?.to ?? null };
     out[name] = value === null || why ? { value: null, ...w, why: why ?? 'missing_fact' } : { value, ...w };
+    if (restated.length > 0) out[name].restated = restated.map(({ date, ratio }) => ({ date, ratio }));
   };
   // the evaluator's own unknown keeps the numbers it has; any other "could not be judged" withholds them all
   const withheld = gate.whyBy && gate.whyBy !== 'evaluator' ? gate.why : null;
@@ -100,7 +105,7 @@ function readingsOf({ session, entry, gate, facts }) {
   }
   for (const [name, fact, field] of FACT_READINGS) {
     const f = facts[fact];
-    put(name, f.ok ? f[field] : null, f.window, f.ok ? (facts.notTrusted.includes(fact) ? 'not_trusted' : null) : f.reason);
+    put(name, f.ok ? f[field] : null, f.window, f.ok ? (facts.notTrusted.includes(fact) ? 'not_trusted' : null) : f.reason, f.restated);
   }
   return out;
 }
@@ -121,7 +126,7 @@ export function rowOf({ session, symbol, history, nights, facts = null, factsSou
   if (kindOf(symbol) !== 'stock') throw new TypeError(`setupScan row: ${symbol} is not a stock of the list`);
   if (typeof computedAt !== 'string' || typeof reconstruction !== 'boolean') throw new TypeError('setupScan row: `computedAt` and `reconstruction` are the caller\'s to say');
   const { evidence, entry, answers } = evidenceFor({ symbol, session, history, nights });
-  const gate = gateOf({ symbol, evidence, entry, answers });
+  const gate = gateOf({ symbol, history, evidence, entry, answers });
   const factsCopy = factsCopyOf({ facts, source: factsSource, session, symbol });
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -136,7 +141,7 @@ export function rowOf({ session, symbol, history, nights, facts = null, factsSou
     ...levelsFor({ answer: gate.answer, entry, session, symbol }),
     facts: factsCopy,
     readings: readingsOf({ session, entry, gate, facts: factsCopy }),
-    reserved: { marketStamp: null, sectorStamp: null, reportInHold: null },
+    reserved: { marketStamp: null, sectorStamp: null, reportInHold: null, reportInHoldWhy: reconstruction ? EARNINGS_WHY.past : EARNINGS_WHY.live },
     computedAt,
     reconstruction,
   };

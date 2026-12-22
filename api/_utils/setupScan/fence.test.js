@@ -56,7 +56,7 @@ describe('lock 1: the outcome code itself refuses, whoever calls', () => {
   const argsFor = ({ history, nights }, { fundHistory = null, readThrough = OUTCOME_LAST_BAR, kase }) => ({
     history, fundHistory, nights, readThrough, computedAt: COMPUTED_AT, prices: dailyPricesOf({ history, fundHistory, sessions: [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue] }),
   });
-  const passed = { result: 'passed', session: 'x', price: 100.65, source: 'daily_open_proxy', failed: [], why: null, tie: null, computedAt: COMPUTED_AT };
+  const passed = { result: 'passed', session: 'x', price: 100.65, source: 'daily_open_proxy', fund: null, failed: [], why: null, tie: null, computedAt: COMPUTED_AT };
   it.each(['2026-08-21', '2026-09-15', '2026-10-14'])('a setup found on %s: neither the fill check nor the walk runs', (session) => {
     const s = setupAt(session);
     const args = argsFor(s, { kase: s.kase, readThrough: '2026-10-30' });
@@ -158,11 +158,17 @@ describe('the outcome stage, and the rewrite proof', () => {
     const leaky = ({ fundHistory }) => dailyPricesOf({ history: plain.histories.get('AAPL'), fundHistory, sessions: ['2026-08-21', '2026-09-09'] });
     expect(() => run(plain, { priceSource: leaky })).toThrow(OutcomeFenceError);
   });
-  it('handed an uncut input, it throws; a setup not settled by 8 Sep throws and is never left out quietly', () => {
+  it('handed an uncut input, it throws; so does a case that came with an outcome of its own, or with dates that are not its signal\'s', () => {
     const plain = snapshot(false);
     expect(() => stageB(plain, { computedAt: COMPUTED_AT })).toThrow(OutcomeFenceError);
     const input = stageBInputOf(plain);
-    const odd = { ...input, cases: [{ ...input.cases[0], saleSessionIfDue: '2026-09-09' }] };
-    expect(() => stageB(odd, { computedAt: COMPUTED_AT })).toThrow('is not settled by 2026-09-08');
+    const settled = stageB(input, { computedAt: COMPUTED_AT });
+    for (const c of settled) expect(() => stageB({ ...input, cases: [c] }, { computedAt: COMPUTED_AT }), c.symbol).toThrow('was handed in with an outcome');
+    expect(() => stageB({ ...input, cases: [{ ...input.cases[0], saleSessionIfDue: '2026-09-09' }] }, { computedAt: COMPUTED_AT })).toThrow('are not its schedule');
+  });
+  it('a setup of a reserved night whose signal date is written as a live one is refused by its own dates', () => {
+    const s = setupAt('2026-10-14');
+    const args = { history: s.history, fundHistory: null, nights: s.nights, readThrough: '2026-10-30', computedAt: COMPUTED_AT, prices: dailyPricesOf({ history: s.history, fundHistory: null, sessions: ['2026-10-15'] }) };
+    for (const signalSession of ['2026-12-21', '2026-13-01']) expect(() => fillCheckOf({ kase: { ...s.kase, signalSession }, ...args })).toThrow('are not its schedule');
   });
 });

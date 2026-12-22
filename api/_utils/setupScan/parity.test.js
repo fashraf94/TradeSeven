@@ -34,17 +34,21 @@ function withoutNamed(entry) {
 const FETCHED = { eve: 'T23:10:00.000Z', morning: 'T10:20:00.000Z' };
 const nextDay = (d) => new Date(Date.parse(`${d}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
 
-/** Both paths over one set of raw bars (newest first) and exact splits. The vendor's adjusted close is raw ÷ the later splits' ratios. */
-async function both({ symbol = 'AAPL', bars, splits = [], session = bars[0].date }) {
-  const vendor = bars.map((b) => {
+/**
+ * Both paths over one set of raw bars (newest first) and exact splits. The vendor's adjusted close is raw ÷ the later splits'
+ * ratios, and × `dividend(bar, i)` for a cash dividend, which only the vendor's holds.
+ */
+async function both({ symbol = 'AAPL', bars, splits = [], session = bars[0].date, dividend = () => 1 }) {
+  const vendor = bars.map((b, i) => {
     let factor = 1;
     for (const s of [...splits].sort((x, y) => (x.date < y.date ? 1 : -1))) if (b.date < s.date) factor *= s.ratio;
-    return { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, adjusted_close: b.close / factor, volume: b.volume };
+    return { date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, adjusted_close: (b.close / factor) * dividend(b, i), volume: b.volume };
   });
   const { record } = await recordFor({ session, symbol, fetchedAt: `${session}${FETCHED.eve}`, rows: vendor });
   const kept = bars.map((b) => ({ ...b, adjustedClose: b.close, fetchedAt: `${nextDay(session)}${FETCHED.morning}`, source: 'eodhd/eod-bulk-last-day/US' }));
-  const scan = evidenceFor({ symbol, session, history: historyFrom(symbol, kept, splits), nights: nightsTo(session) });
-  return { game: record.entry, scan: scan.entry, row: gateOf({ symbol, ...scan }), record };
+  const history = historyFrom(symbol, kept, splits);
+  const scan = evidenceFor({ symbol, session, history, nights: nightsTo(session) });
+  return { game: record.entry, scan: scan.entry, row: gateOf({ symbol, history, ...scan }), record };
 }
 
 const verdictOf = (e) => `${e.verdict}(${e.reason ?? e.pattern})`;
@@ -71,6 +75,7 @@ const CASES = [
   ['no bar tonight', { bars: pullbackBars(S).slice(1), session: S }, 'unknown(missing_bar)'],
   ['54 bars', { bars: pullbackBars(S, { n: 54 }) }, 'unknown(insufficient_history)'],
   ['55 bars', { bars: pullbackBars(S, { n: 55 }) }, 'valid(pullback_resume)'],
+  // the two bars the store would not keep (rows.test.js): handed the same rows, both paths still say the same
   ['a close of zero inside the window', { bars: pullbackBars(S, { patch: (b) => { b[8].close = 0; } }) }, 'unknown(missing_fact)'],
   ['a low of zero on tonight\'s bar', { bars: pullbackBars(S, { patch: (b) => { b[0].low = 0; } }) }, 'unknown(missing_fact)'],
   ['no volume tonight, a pullback', { bars: pullbackBars(S, { patch: (b) => { b[0].volume = null; } }) }, 'valid(pullback_resume)'],
@@ -127,17 +132,49 @@ describe('the four named differences, and that they are the only ones', () => {
   });
 });
 
-describe('where the paths part in production, outside the proof above (each has its reason on the row)', () => {
-  it('a split flagged with no ratio: the vendor\'s adjusted close carries it and refuses; the kept prices cannot, and the row\'s own gate says so', async () => {
+describe('where the paths part in production, outside the proof above: Phase 0\'s D1 to D6, those a fixture can show', () => {
+  it('D3, a special dividend above 10%: the vendor\'s adjusted close carries it and the 228 refuses; the kept prices hold splits only, so the scan judges, and nothing on the row says so (counted against the 228\'s records in session 2)', async () => {
+    const { game, scan, row } = await both({ bars: pullbackBars(S), dividend: (_b, i) => (i >= 10 ? 0.85 : 1) });
+    expect(verdictOf(game)).toBe('unknown(basis_discontinuity)');
+    expect(verdictOf(scan)).toBe('valid(pullback_resume)');
+    expect(row).toMatchObject({ answer: 'setup', why: null });
+  });
+  it('an ordinary dividend parts nothing, unless both already refuse: then only the ratios they quote differ', async () => {
+    const small = (_b, i) => (i >= 6 ? 0.995 : 1);
+    const plain = await both({ bars: pullbackBars(S), dividend: small });
+    expect(withoutNamed(plain.scan)).toEqual(withoutNamed(plain.game));
+    const split2 = await both({ bars: pullbackBars(S), splits: split(10, 2), dividend: small });
+    expect([split2.game.reason, split2.scan.reason]).toEqual(['basis_discontinuity', 'basis_discontinuity']);
+    expect(split2.scan.refusal.detail).not.toEqual(split2.game.refusal.detail);
+  });
+  it('D2, a day the store kept no bar for because one price was no price: a gap on the scan, a missing fact or even a verdict on the 228', async () => {
+    const gone = (patch) => ({ vendor: pullbackBars(S, { patch }), kept: pullbackBars(S).filter((b) => b.date !== at(8)) });
+    const zeroClose = gone((b) => { b[8].close = 0; });
+    const zeroOpen = gone((b) => { b[8].open = 0; });
+    expect([verdictOf((await both({ bars: zeroClose.vendor })).game), verdictOf((await both({ bars: zeroOpen.vendor })).game)]).toEqual(['unknown(missing_fact)', 'valid(pullback_resume)']);
+    expect((await both({ bars: zeroClose.kept })).row).toMatchObject({ answer: 'not_judged', why: 'missing_bar' });
+  });
+  it('D4 on the window\'s oldest session only: the same verdict and the same row; the record says the adjusted close is absent there', async () => {
+    const { game } = await both({ bars: pullbackBars(S) });
+    const history = historyFrom('AAPL', pullbackBars(S));
+    const scan = evidenceFor({ symbol: 'AAPL', session: S, history, nights: nightsTo(S, { [at(54)]: null }) });
+    expect([game.evidence.adjustment.metadata, scan.entry.evidence.adjustment.metadata]).toEqual(['present', 'absent']);
+    expect(scan.entry.evidence.adjustment.missingDates).toEqual([at(54)]);
+    const same = (e) => { const x = withoutNamed(e); delete x.evidence.adjustment; return x; };
+    expect(same(scan.entry)).toEqual(same(game));
+    expect(gateOf({ symbol: 'AAPL', history, ...scan }).answer).toBe('setup');
+  });
+  it('D4, a split flagged with no ratio: the vendor\'s adjusted close carries it and refuses; the kept prices cannot, and the row\'s own gate says so', async () => {
     const bars = pullbackBars(S);
     const { game } = await both({ bars, splits: split(10, 2) });
     expect(game.reason).toBe('basis_discontinuity');
-    const scan = evidenceFor({ symbol: 'AAPL', session: S, history: historyFrom('AAPL', bars), nights: nightsTo(S, { [at(10)]: indicatedFor('AAPL') }) });
+    const history = historyFrom('AAPL', bars);
+    const scan = evidenceFor({ symbol: 'AAPL', session: S, history, nights: nightsTo(S, { [at(10)]: indicatedFor('AAPL') }) });
     expect(scan.evidence.checks).toMatchObject({ splitCheck: 'not_available', splitCheckReason: 'adjusted_close_missing' });
     expect(verdictOf(scan.entry)).toBe('valid(pullback_resume)'); // the evaluator judged straight across it
-    expect(gateOf({ symbol: 'AAPL', ...scan })).toMatchObject({ answer: 'not_judged', why: 'split_unverified' });
+    expect(gateOf({ symbol: 'AAPL', history, ...scan })).toMatchObject({ answer: 'not_judged', why: 'split_unverified' });
   });
-  it('the named exception, counted: the listed game stocks are CMCSA, HON and SPGI; their `entry` is the 228\'s, their row says "not trusted"', async () => {
+  it('D5, the named exception, counted: the listed game stocks are CMCSA, HON and SPGI; their `entry` is the 228\'s, their row says "not trusted"', async () => {
     const listed = CORPORATE_ACTIONS_NOT_TRUSTED.filter((e) => ALL_TICKERS.includes(e.symbol));
     expect(listed.map((e) => e.symbol).sort()).toEqual(['CMCSA', 'HON', 'SPGI']);
     const SESSIONS = { CMCSA: '2026-03-23', HON: '2026-07-15', SPGI: '2026-07-15' };

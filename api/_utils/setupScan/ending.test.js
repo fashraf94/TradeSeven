@@ -42,7 +42,7 @@ const at = (list, i, bar) => list.map((b, k) => (k === i ? bar : b));
 describe('the fill check, once the entry session is in', () => {
   const entry = (open) => check({ after: at(quiet(), 0, [open, 101.2]) });
   it('passes between the stop and the target with reward at least risk; the price keeps its label', () => {
-    expect(entry(100.65)).toEqual({ session: '2026-06-25', result: 'passed', price: 100.65, source: 'daily_open_proxy', failed: [], why: null, tie: null, computedAt: COMPUTED_AT });
+    expect(entry(100.65)).toEqual({ session: '2026-06-25', result: 'passed', price: 100.65, source: 'daily_open_proxy', fund: { symbol: FUND, price: 50.2, source: 'daily_open_proxy' }, failed: [], why: null, tie: null, computedAt: COMPUTED_AT });
   });
   it.each([[96.7, ['at_or_below_stop']], [108.4, ['at_or_above_target']], [103.2, ['under_1_to_1']]])('fails at %s with the check that failed: %j', (open, failed) => {
     expect(entry(open)).toMatchObject({ result: 'failed', price: open, failed, why: null });
@@ -53,7 +53,7 @@ describe('the fill check, once the entry session is in', () => {
     ['a split flagged with no ratio', { over: { '2026-06-25': indicatedFor('AAPL') } }, 'split_unverified'],
     ['no split answer', { over: { '2026-06-25': null } }, 'splits_unknown'],
   ])('cannot be judged: %s', (_n, o, why) => {
-    expect(check(o)).toEqual({ session: '2026-06-25', result: 'not_judged', price: null, source: null, failed: [], why, tie: null, computedAt: COMPUTED_AT });
+    expect(check(o)).toEqual({ session: '2026-06-25', result: 'not_judged', price: null, source: null, fund: null, failed: [], why, tie: null, computedAt: COMPUTED_AT });
   });
   it('is not made before the entry session is in', () => {
     const { kase, args } = world({ readThrough: S });
@@ -158,6 +158,10 @@ describe('broken: the frozen levels cannot be compared any more', () => {
     const { ending } = walk({ after: at(quiet(), 2, [98, 96.7]) }, (a) => ({ ...a, prices: { ...a.prices, stopSale: { stock: {}, fund: {} } } }));
     expect(ending).toMatchObject({ kind: 'broken', why: 'no_price', sale: null });
   });
+  it('an exact split stored on a day with no session, between two of the hold\'s: broken on the session after it', () => {
+    expect(walk({ splits: [{ date: '2026-06-27', ratio: 2, split: '2/1' }] }).ending).toMatchObject({ kind: 'broken', session: '2026-06-29', why: 'split' }); // a Saturday
+    expect(walk({ fundSplits: [{ date: '2026-06-27', ratio: 2, split: '2/1' }] }).ending.sale.fund).toMatchObject({ why: 'split', on: '2026-06-29' });
+  });
   it('a split after the last price is no break', () => {
     const stopped = at(quiet(), 2, [98, 96.7]);
     expect(walk({ after: stopped, splits: [{ date: '2026-07-02', ratio: 2, split: '2/1' }] }).ending.kind).toBe('stop');
@@ -186,6 +190,17 @@ describe('the sector fund over the same two moments', () => {
   });
 });
 
+describe('the entry is measured once', () => {
+  it('the fund starts from its price kept with the fill check, whatever a later table says', () => {
+    const { kase, args } = world();
+    const followed = withFillCheck(kase, fillCheckOf({ kase, ...args }));
+    const other = { ...args.prices, entry: { stock: { [holding[0]]: { price: 99, source: 'x' } }, fund: { [holding[0]]: { price: 40, source: 'x' } } } };
+    const { ending } = endingOf({ kase: followed, ...args, prices: other });
+    expect(ending.sale.fund.from).toEqual({ price: 50.2, source: 'daily_open_proxy' });
+    expect(ending).toEqual(endingOf({ kase: followed, ...args }).ending);
+  });
+});
+
 describe('an ending is given once its last price is in, and is then the same whenever it is computed', () => {
   const stops = at(at(quiet(), 2, [98, 96.7]), 3, [95.5, 97]);
   it('open before that; a stop already seen is said', () => {
@@ -211,11 +226,12 @@ describe('the walk chooses no price of its own (R-4)', () => {
         entry: { stock: label(a.prices.entry.stock, 100.8, 'ten_am'), fund: label(a.prices.entry.fund, 50.3, 'ten_am') },
         stopSale: a.prices.stopSale,
         settlementSale: { stock: label(a.prices.entry.stock, 103, 'ten_am'), fund: label(a.prices.entry.fund, 51, 'ten_am') },
-        dueClose: a.prices.dueClose,
+        dueClose: { stock: label(a.prices.dueClose.stock, 102.9, 'other_close'), fund: label(a.prices.dueClose.fund, 51.4, 'other_close') },
       },
     }));
     expect(ending.sale).toMatchObject({ price: 103, source: 'ten_am', fund: { from: { price: 50.3, source: 'ten_am' }, to: { price: 51, source: 'ten_am' } } });
-    expect(ending.dueClose.perRisk).toBeCloseTo((102.3 - 100.8) / (100.8 - 96.7459), 9);
+    expect(ending.dueClose).toMatchObject({ price: 102.9, source: 'other_close', fund: { to: { price: 51.4, source: 'other_close' } } });
+    expect(ending.dueClose.perRisk).toBeCloseTo((102.9 - 100.8) / (100.8 - 96.7459), 9);
   });
   it('a price with no label, or a label with no price, is refused', () => {
     for (const bad of [{ price: 100.65 }, { price: 100.65, source: '' }, { price: null, source: 'x' }, { price: 0, source: 'x' }, { price: '100', source: 'x' }]) {
@@ -234,5 +250,6 @@ describe('the walk chooses no price of its own (R-4)', () => {
     expect(() => fillCheckOf({ kase, ...args, history: historyFrom('MSFT', []) })).toThrow('another symbol');
     expect(() => fillCheckOf({ kase, ...args, fundHistory: historyFrom('XLF', []) })).toThrow('another symbol');
     expect(() => endingOf({ kase, ...args })).toThrow('is not followed');
+    for (const field of ['entrySession', 'dueSession', 'saleSessionIfDue', 'signalSession']) expect(() => fillCheckOf({ kase: { ...kase, [field]: '2026-06-26' }, ...args }), field).toThrow('are not its schedule');
   });
 });

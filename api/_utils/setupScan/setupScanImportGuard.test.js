@@ -52,6 +52,11 @@ describe('the setup scan\'s boundary', () => {
   it('the nightly prices come through one file', () => {
     expect(product.filter((f) => importsOf(f).some((p) => p.startsWith(NIGHTLY))).map((f) => f.path)).toEqual([`${LIB}source.js`]);
   });
+  it('that file passes on these pure functions and constants, and no reader that takes a database', async () => {
+    expect(Object.keys(await import('./source.js')).sort()).toEqual([
+      'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
+    ]);
+  });
   it('nothing outside the folder uses it in this session', () => {
     expect(outsideNaming('setupScan').filter((f) => importsOf(f).some((p) => p.startsWith(LIB))).map((f) => f.path)).toEqual([]);
   });

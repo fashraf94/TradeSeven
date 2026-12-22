@@ -5,9 +5,9 @@
 // twice writes nothing. Live nights, after 18 Dec 2026: the only ones whose outcomes this planner may follow.
 
 import { describe, it, expect } from 'vitest';
-import { planNight } from './night.js';
+import { nightsWaitedFor, planNight } from './night.js';
 import { scheduleOf } from './schedule.js';
-import { barsAfter, COMPUTED_AT, factsOf, historyFrom, keptBars, nightsTo, notStorable, pullbackBars, sessionsAfter } from './__fixtures__/scanBars.js';
+import { barsAfter, COMPUTED_AT, factsOf, historyFrom, keptBars, indicatedFor, nightsTo, notStorable, pullbackBars, sessionsAfter } from './__fixtures__/scanBars.js';
 
 const S = '2026-12-21';
 const { holding, saleSessionIfDue: SALE } = scheduleOf(S);
@@ -30,7 +30,8 @@ function write(held, plan) {
   for (const { id, ...f } of plan.fillChecks) { const c = held.cases.get(id); if (c.fillCheck !== null) throw new Error(`a fill check was written twice: ${id}`); Object.assign(c, structuredClone(f)); }
   for (const { id, ending } of plan.endings) { const c = held.cases.get(id); if (c.ending !== null) throw new Error(`an ending was written twice: ${id}`); c.ending = structuredClone(ending); }
 }
-const plan = (session, held, extra = {}) => planNight({ session, stocks: stocksOn(session), nights: nightsTo(NIGHTS.at(-1)), held, outcomes: true, computedAt: `${session}T12:00:00.000Z`, reconstruction: false, ...extra });
+/** `lastFinished`: unless a row says otherwise, the night before (none for the first): the nights were run in order. */
+const plan = (session, held, extra = {}) => planNight({ session, lastFinished: NIGHTS[NIGHTS.indexOf(session) - 1] ?? null, stocks: stocksOn(session), nights: nightsTo(NIGHTS.at(-1)), held, outcomes: true, computedAt: `${session}T12:00:00.000Z`, reconstruction: false, ...extra });
 const empty = () => ({ rows: new Map(), cases: new Map() });
 const counts = (p) => [p.rows.length, p.cases.length, p.fillChecks.length, p.endings.length];
 const text = (held) => JSON.stringify([[...held.rows].sort(), [...held.cases].sort()]);
@@ -96,24 +97,90 @@ describe('a run that died part-way', () => {
     expect(again.rows).toEqual([]);
     expect(again.cases).toEqual(p.cases);
   });
-  it('a missed night\'s fill check is made on a later one, on the entry session\'s own price', () => {
+  it('the rows and cases written, the fill checks lost: made on the next night, on the entry session\'s own price', () => {
     const held = empty();
     write(held, plan(S, held));
+    write(held, { ...plan(holding[0], held), fillChecks: [] });
     const p = plan(holding[1], held);
     expect(p.fillChecks.map((f) => [f.id, f.fillCheck.session, f.fillCheck.price])).toEqual([['2026-12-21_AAPL_tf1', holding[0], 100.65], ['2026-12-21_MSFT_tf1', holding[0], 101]]);
   });
-  it('fill check and ending on one night, when the runs were missed throughout', () => {
+  it('fill check and ending on one night, when neither was ever written', () => {
     const held = empty();
-    write(held, plan(S, held));
+    for (const d of NIGHTS.filter((n) => n < SALE)) write(held, { ...plan(d, held), fillChecks: [], endings: [] });
     const p = plan(SALE, held);
-    expect(p.fillChecks).toHaveLength(2);
-    expect(p.endings.map((e) => e.ending.kind)).toEqual(['stop', 'time_limit']);
+    expect(p.fillChecks.filter((f) => f.id.startsWith(S))).toHaveLength(2);
+    expect(p.endings.filter((e) => e.id.startsWith(S)).map((e) => e.ending.kind)).toEqual(['stop', 'time_limit']);
   });
-  it('a night asked for after a later one has its case: refused, never marked wrongly', () => {
+});
+
+describe('the nights are taken in order, none skipped: the independence mark rests on the ones before', () => {
+  it('a night beyond the next one is refused, whatever is held; the next one and any before it are not', () => {
+    const held = runTo(S);
+    expect(() => plan(holding[1], held, { lastFinished: S })).toThrow(`the night after ${S} is not finished, so ${holding[1]} is out of turn`);
+    expect(() => plan(holding[0], held, { lastFinished: S })).not.toThrow();
+    expect(counts(plan(S, runTo(holding[2]), { lastFinished: holding[2] }))).toEqual([0, 0, 0, 0]);
+  });
+  it('why: a night skipped would let a covered setup count', () => {
+    const skipped = plan(holding[1], empty(), { lastFinished: null }); // the caller says, wrongly, that this is the first night
+    expect(skipped.cases.find((c) => c.symbol === 'MSFT').independence.counts).toBe(true);
+    expect([...runTo(holding[1]).cases.values()].find((c) => c.id === `${holding[1]}_MSFT_tf1`).independence.counts).toBe(false);
+  });
+  it('a stock whose later case is held already: that case is refused and named, its row is made, and the other stock goes on', () => {
     const held = empty();
-    write(held, plan(holding[1], held));
+    write(held, plan(holding[1], held, { lastFinished: null }));
     expect([...held.cases.keys()]).toEqual([`${holding[1]}_MSFT_tf1`]);
-    expect(() => plan(S, held)).toThrow('has a case after 2026-12-21 already');
+    const p = plan(S, held);
+    expect(p.refused).toEqual([{ id: `${S}_MSFT_tf1`, why: 'a_later_case_is_held' }]);
+    expect(p.rows.map((r) => r.symbol)).toEqual(['AAPL', 'MSFT']);
+    expect(p.cases.map((x) => x.symbol)).toEqual(['AAPL']);
+  });
+  it('the caller must say which night was finished last, and hand no stock in twice', () => {
+    expect(() => plan(S, empty(), { lastFinished: undefined })).toThrow('the caller\'s to say');
+    expect(() => plan(S, empty(), { stocks: [...stocksOn(S), ...stocksOn(S)] })).toThrow('handed in twice');
+  });
+  it('a followed case whose stock was not handed in is named, not left open in silence', () => {
+    const held = runTo(holding[1]);
+    const only = (symbol) => ({ stocks: stocksOn(holding[2]).filter((x) => x.symbol === symbol) });
+    expect(plan(holding[2], held, only('AAPL')).notHanded).toEqual([`${S}_MSFT_tf1`, `${holding[1]}_MSFT_tf1`]);
+    expect(plan(holding[2], held).notHanded).toEqual([]);
+    expect(plan(holding[2], held, { ...only('AAPL'), outcomes: false }).notHanded).toEqual([]);
+  });
+});
+
+describe('a night waits until it and its window are complete: nothing late is frozen as missing', () => {
+  const D = holding[1];
+  const nothing = (waitingFor) => ({ waitingFor, rows: [], cases: [], refused: [], fillChecks: [], endings: [], notHanded: [] });
+  const withNight = (d, doc) => { const n = nightsTo(NIGHTS.at(-1)); if (doc === undefined) n.delete(d); else n.set(d, doc); return { nights: n }; };
+  const HELD = { held: true, rejected: [], splits: [] };
+  it.each([
+    ['no document', undefined], ['a partial night', { status: 'partial', splits: { held: false } }], ['a partial night with its splits', { status: 'partial', splits: HELD }],
+    ['a failed night', { status: 'failed', splits: HELD }], ['a night kept with no splits file and no scan yet', { status: 'complete', splits: { held: false, by: 'ratio_check', scan: null } }],
+    ['no split answer of any kind', { status: 'complete', splits: null }],
+  ])('%s: the night itself, or one inside the window, is named and nothing is planned', (_n, doc) => {
+    const held = runTo(holding[0]);
+    expect(plan(D, held, withNight(D, doc))).toEqual(nothing([D]));
+    expect(plan(D, held, withNight('2026-11-10', doc))).toEqual(nothing(['2026-11-10']));
+  });
+  it('once it is in, the same plan as if it had never been late: no fill check lost, no case broken', () => {
+    const held = runTo(holding[0]);
+    const late = { stocks: stocksOn(D, (b) => b.filter((x) => x.date !== D)), ...withNight(D, undefined) };
+    write(held, plan(D, held, late));
+    expect(plan(D, held)).toEqual(plan(D, runTo(holding[0])));
+    // and what waiting saves: the same missing bar on a night called complete breaks every open case, once and for good
+    const early = plan(D, held, { stocks: late.stocks });
+    expect(early.endings.map((e) => [e.ending.kind, e.ending.why])).toEqual([['broken', 'gap'], ['broken', 'gap']]);
+  });
+  it('a complete night that says a stock had no bar, or a split with no ratio, is an answer: it is not waited for', () => {
+    expect(plan(D, runTo(holding[0]), withNight(D, { status: 'complete', splits: indicatedFor('AAPL') })).endings.map((e) => [e.id, e.ending.why])).toEqual([[`${S}_AAPL_tf1`, 'split_unverified']]);
+    expect(plan(D, runTo(holding[0]), withNight(D, { status: 'complete', splits: { held: false, by: 'ratio_check', scan: { indicated: [], unknown: ['AAPL'] } } })).waitingFor).toEqual([]);
+  });
+  it('the window is the evaluator\'s 55 sessions: the 56th back is not waited for, and the 55th only for its bars', () => {
+    const sessions = [...nightsTo(D).keys()];
+    const oldest = sessions.at(-55);
+    expect(nightsWaitedFor(D, withNight(sessions.at(-56), undefined).nights)).toEqual([]);
+    expect(nightsWaitedFor(D, withNight(oldest, undefined).nights)).toEqual([oldest]);
+    expect(nightsWaitedFor(D, withNight(oldest, { status: 'complete', splits: { held: false, by: 'ratio_check', scan: null } }).nights)).toEqual([]);
+    expect(nightsWaitedFor(D, new Map())).toHaveLength(55);
   });
 });
 
@@ -134,7 +201,7 @@ describe('nothing after the session is read, and the fence holds here too', () =
     const history = historyFrom('AAPL', [...barsAfter(past, Array.from({ length: 12 }, () => [101, 101.2])), ...pullbackBars(past)]);
     const stocks = [{ symbol: 'AAPL', history, fundHistory: null, facts: null, factsSource: null }];
     const held = empty();
-    const on = (session, outcomes) => planNight({ session, stocks, nights: nightsTo('2026-11-02'), held, outcomes, computedAt: COMPUTED_AT, reconstruction: true });
+    const on = (session, outcomes) => planNight({ session, lastFinished: session === past ? null : past, stocks, nights: nightsTo('2026-11-02'), held, outcomes, computedAt: COMPUTED_AT, reconstruction: true });
     write(held, on(past, true));
     expect(held.cases.size).toBe(1);
     const [next] = sessionsAfter(past, 1);

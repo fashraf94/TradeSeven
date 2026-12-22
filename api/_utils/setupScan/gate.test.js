@@ -47,7 +47,7 @@ describe('the three answers', () => {
   });
   it('nothing yet, extended: the pattern was met and the close is too far above; no pattern is claimed', () => {
     const r = row({ bars: pullbackBars(S, { range: 0.4 }) });
-    expect([r.answer, r.failed, r.pattern, r.patternsSatisfied, r.failedChecks, r.levels]).toEqual(['nothing_yet', 'extended', null, ['pullback_resume'], [{ id: 'extension', pattern: null }], null]);
+    expect([r.answer, r.failed, r.pattern, r.patternsSatisfied, r.failedChecks, r.levels, r.levelsWhy]).toEqual(['nothing_yet', 'extended', null, ['pullback_resume'], [{ id: 'extension', pattern: null }], null, 'not_a_setup']);
   });
 });
 
@@ -80,7 +80,7 @@ describe('every "could not be judged" reason, on its own fixture', () => {
   };
   it.each(Object.entries(UNREACHABLE))('the adapter refuses %s: passed on unchanged', (why, input) => {
     const evidence = buildDailyEvidence(input);
-    expect(gateOf({ symbol: input.symbol ?? 'AAPL', evidence, entry: evaluateTfEntry(evidence), answers: new Map() })).toMatchObject({ answer: 'not_judged', why, whyBy: 'adapter' });
+    expect(gateOf({ symbol: input.symbol ?? 'AAPL', history: historyFrom('AAPL', []), evidence, entry: evaluateTfEntry(evidence), answers: new Map() })).toMatchObject({ answer: 'not_judged', why, whyBy: 'adapter' });
   });
   it('that is every refusal the adapter has', () => {
     expect([...Object.keys(REACHABLE), ...Object.keys(UNREACHABLE)].sort()).toEqual([...ADAPTER_REFUSALS].sort());
@@ -96,7 +96,7 @@ describe('every "could not be judged" reason, on its own fixture', () => {
     expect(r.entry.verdict).toBe('valid');
     expect(answers(r)).toEqual({ answer: 'not_judged', pattern: null, failed: null, why, whyBy: why === 'not_trusted' ? 'not_trusted' : 'splits' });
     expect(r.whyDetail).toEqual(detail);
-    expect([r.levels, r.levelsWhy, r.patternsSatisfied]).toEqual([null, 'not_a_setup', []]);
+    expect([r.levels, r.levelsWhy, r.patternsSatisfied]).toEqual([null, 'not_judged', []]);
   });
   it('that is every reason of the gate', () => { expect(Object.keys(GATED).sort()).toEqual([...GATE_REASONS].sort()); });
   it('the evaluator could not say: missing_fact, with what was missing', () => {
@@ -140,6 +140,12 @@ describe('the ruled order: the first that holds', () => {
     expect(row({ splits: [exact(at(i), 1.03)] }).why).toBe(why);
     expect(row({ nights: nightsTo(S, { [at(i)]: null }) }).why).toBe(why === null ? null : 'splits_unknown');
   });
+  it('an exact split stored on a day with no session, inside the window: still a split, by its own date', () => {
+    const r = row({ splits: [exact('2026-06-13', 2)] }); // a Saturday
+    expect([r.answer, r.why, r.whyDetail.exact]).toEqual(['not_judged', 'split_in_window', [{ date: '2026-06-13', ratio: 2 }]]);
+    const day = Date.parse(`${at(54)}T12:00:00Z`);
+    expect(row({ splits: [exact(new Date(day - 86_400_000).toISOString().slice(0, 10), 2)] }).why).toBe(null); // before the window
+  });
   it('a split after the night is not known to it', () => {
     const [next] = sessionsAfter(S, 1);
     expect(row({ splits: [exact(next, 2)], bars: [...barsAfter(S, [[50, 51]]), ...pullbackBars(S)], nights: nightsTo(next) })).toEqual(row());
@@ -159,6 +165,10 @@ describe('the "not trusted" list (R-2)', () => {
     const touches = (from, to, s = 'ENHA') => notTrustedIn(s, from, to)?.symbol ?? null;
     expect([touches('2026-08-03', '2026-10-23'), touches('2026-08-03', '2026-10-26'), touches('2026-10-27', '2026-10-28'), touches('2026-10-29', '2026-12-18'), touches('2026-10-30', '2026-12-18')]).toEqual([null, 'ENHA', 'ENHA', 'ENHA', null]);
     expect(touches('2026-01-02', '2026-12-18', 'AAPL')).toBe(null);
+  });
+  it('a listed date on the night itself stops the row that night (HON, 29 Jun)', () => {
+    expect(row({ symbol: 'HON', session: '2026-06-29' }).why).toBe('not_trusted');
+    expect(row({ symbol: 'HON', session: '2026-06-26' }).answer).toBe('setup');
   });
   it('ENHA: a window that holds only the vendor\'s date is still stopped (the span, not one day)', () => {
     // 29 Oct is the window's oldest session: 26 Oct is out of it
@@ -223,6 +233,18 @@ describe('the copied facts (R-8) and the readings', () => {
     // the same facts once their own window has left the date
     expect(row({ symbol: 'HON', session, facts: factsOf(session, { fund: 'XLI', from: '2026-06-30' }) }).facts.notTrusted).toEqual([]);
   });
+  it('a fact 5.1 restated across a split says so on its reading; the evaluator\'s numbers there are withheld', () => {
+    const facts = factsOf(S);
+    facts.swingRank.restated = [{ date: at(5), ratio: 1.03, split: '103/100', source: 's' }];
+    const r = row({ splits: [exact(at(5), 1.03)], facts });
+    expect(r.readings['facts/swing_rank']).toEqual({ value: 61.3, from: '2026-06-01', to: S, restated: [{ date: at(5), ratio: 1.03 }] });
+    expect(r.readings['facts/liquidity_tier']).not.toHaveProperty('restated');
+    expect(r.readings['tf1/sma20']).toMatchObject({ value: null, why: 'split_in_window' });
+  });
+  it('another night\'s facts are refused: a row reads nothing after its night, and names the document it copied', () => {
+    expect(() => row({ facts: factsOf(sessionsAfter(S, 2)[1]) })).toThrow(`AAPL's swingRank is ${sessionsAfter(S, 2)[1]}'s, not ${S}'s`);
+    expect(() => row({ facts: { ...factsOf(S), sectorFund: factsOf(at(1)).sectorFund } })).toThrow('sectorFund');
+  });
   it('the names, their numbers by hand and the dates each was computed on', () => {
     const { readings } = row();
     expect(Object.keys(readings)).toEqual([
@@ -271,7 +293,8 @@ describe('the row', () => {
     expect(r.scan).toEqual({
       version: 'setup-scan/v1', ruleSet: r.entry.ruleSet, levelsRule: 'pullback-resume-levels/v0.1', listVersion: 'b30e8feb106b', notTrustedVersion: 'not-trusted/1',
     });
-    expect(r.reserved).toEqual({ marketStamp: null, sectorStamp: null, reportInHold: null });
+    expect(r.reserved).toEqual({ marketStamp: null, sectorStamp: null, reportInHold: null, reportInHoldWhy: 'unknown_for_past_nights' });
+    expect(row({ reconstruction: false }).reserved.reportInHoldWhy).toBe('not_read_and_lost_for_good');
     expect(JSON.stringify(r)).not.toMatch(/"(?:score|buy|rank(?:ing)?|recommend\w*|rating)"/i);
   });
   it('every shape of row is plain stored data: no undefined, no nested array, nothing but JSON', () => {
@@ -283,6 +306,12 @@ describe('the row', () => {
     const before = JSON.stringify([input.bars, [...input.nights]]);
     expect(JSON.stringify(row(input))).toBe(JSON.stringify(row(input)));
     expect(JSON.stringify([input.bars, [...input.nights]])).toBe(before);
+  });
+  it('the raw basis (FD-P3-2): the vendor\'s adjusted close, whatever it says, changes nothing on the row', () => {
+    const plain = row();
+    for (const f of [(b) => b.close * 0.5, (b, i) => b.close * (1 - 0.004 * i), () => null, () => 0]) {
+      expect(JSON.stringify(row({ bars: pullbackBars(S).map((b, i) => ({ ...b, adjustedClose: f(b, i) })) }))).toBe(JSON.stringify(plain));
+    }
   });
   it('no look-ahead: everything after the night rewritten, the row is the same', () => {
     const later = (list, over) => ({ bars: [...barsAfter(S, list), ...pullbackBars(S)], nights: nightsTo('2026-07-10', over) });

@@ -100,5 +100,6 @@ export function withFillCheck(kase, fillCheck) {
 /** The case with its ending, once. */
 export function withEnding(kase, ending) {
   if (stateOf(kase) !== 'open') throw new Error(`setupScan case: ${kase.id} is not open, so it takes no ending`);
+  if (!ending?.kind) throw new TypeError(`setupScan case: ${kase.id} was handed no ending`);
   return { ...kase, ending };
 }

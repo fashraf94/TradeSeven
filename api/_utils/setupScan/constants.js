@@ -29,7 +29,7 @@ export const GATE_REASONS = Object.freeze(['not_trusted', 'split_in_window', 'sp
 export const UPTREND_CHECKS = Object.freeze(['regime_stack', 'slow_rising']);
 
 /** Why a setup has no levels. */
-export const LEVELS_WHY = Object.freeze({ breakout: 'no_levels_rule_for_breakout', none: 'no_levels', notASetup: 'not_a_setup' });
+export const LEVELS_WHY = Object.freeze({ breakout: 'no_levels_rule_for_breakout', none: 'no_levels', nothingYet: 'not_a_setup', notJudged: 'not_judged' });
 
 /** The slot a case is followed under: its length in sessions and its stop band are the idea book's own. */
 export const SLOT = 'short';

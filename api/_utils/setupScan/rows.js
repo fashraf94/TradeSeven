@@ -35,6 +35,14 @@ export function adapterRowsOf({ history, nights, from, to }) {
 }
 
 /**
+ * The stored exact splits dated after `after` and through `through`, oldest first. Read by date and not by session: the
+ * vendor's date is kept as it was given, and one on a day with no session would never be asked for by its session.
+ */
+export function exactSplitsIn(history, after, through) {
+  return [...history.exact.values()].filter((s) => s.date > after && s.date <= through).map((s) => ({ date: s.date, ratio: s.ratio })).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/**
  * The evidence and the evaluator's record for one stock and one completed session.
  * The adapter's clock is the session's own close, so the session is complete and nothing depends on when this runs. The
  * bars' class is the 228's own rule: contemporaneous when tonight's bar was fetched while the session was still the last

@@ -7,8 +7,11 @@
 import { describe, it, expect } from 'vitest';
 import { makeFakeDb } from '../dailyBars/__fixtures__/fakeDb.js';
 import { readAdapterRows } from '../dailyBars/factsReader.js';
-import { readHistories, readNightAnswers } from '../dailyBars/factsRun.js';
-import { adapterRowsOf, evidenceFor, lookbackFrom } from './rows.js';
+import { factsReadinessOf, readHistories, readNightAnswers } from '../dailyBars/factsRun.js';
+import { barOfRow } from '../dailyBars/file.js';
+import { nightsWaitedFor } from './night.js';
+import { adapterRowsOf, evidenceFor, exactSplitsIn, lookbackFrom } from './rows.js';
+import { sessionsBack } from './source.js';
 import { barsAfter, keptBars, nightsTo, pullbackBars } from './__fixtures__/scanBars.js';
 
 const SESSION = '2026-12-18';
@@ -50,6 +53,38 @@ describe('the rows are 5.1\'s own row reader\'s, stock by stock (one database, b
     const kinds = {};
     for (const s of SYMBOLS) kinds[s] = [...new Set(Object.values((await readAdapterRows(db, s, { from: lookbackFrom(SESSION), to: SESSION })).answers).map((a) => a.kind))].sort();
     expect(kinds).toEqual({ AAPL: ['none', 'unknown'], TR: ['exact', 'none', 'unknown'], ENHA: ['exact', 'indicated', 'none', 'unknown'], 'GEF-B': ['none', 'unknown'], JPM: ['none', 'unknown'] });
+  });
+});
+
+describe('what a night waits for is 5.1\'s own rule for its facts, over the evaluator\'s window', () => {
+  it('every mix of nights: where 5.1 waits for a night of these 55, so does the scan, and for no other', () => {
+    const window = sessionsBack(SESSION, 55);
+    const kinds = [
+      { status: 'complete', splits: { held: true, rejected: [], splits: [] } }, { status: 'partial', splits: { held: false } }, { status: 'failed' }, null,
+      { status: 'complete', splits: { held: false, by: 'ratio_check', scan: null } }, { status: 'complete', splits: { held: false, by: 'ratio_check', scan: { indicated: [], unknown: [] } } },
+    ];
+    for (let turn = 0; turn < kinds.length; turn += 1) {
+      const nights = new Map([...nightsTo(SESSION).keys()].map((d, i) => [d, kinds[(i * 7 + turn) % kinds.length]]));
+      const theirs = factsReadinessOf(SESSION, nights).waiting.filter((d) => window.includes(d));
+      // 5.1's window is longer, so the oldest of these 55 needs its scan there and not here
+      const oldest = window.at(-1);
+      const expected = theirs.filter((d) => d !== oldest || nights.get(d)?.status !== 'complete').sort();
+      expect(nightsWaitedFor(SESSION, nights)).toEqual(expected);
+      expect(expected.length).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe('what the store keeps and what it does not', () => {
+  it('a day with any price that is no price is not kept as a bar at all: the scan sees a gap there (parity.test.js, "where the paths part")', () => {
+    const raw = { date: SESSION, open: 100, high: 101, low: 99, close: 100, adjusted_close: 100, volume: 5 };
+    expect(barOfRow(raw, 'f')).toMatchObject({ close: 100 });
+    for (const field of ['open', 'high', 'low', 'close']) expect(barOfRow({ ...raw, [field]: 0 }, 'f')).toBe(null);
+    expect(barOfRow({ ...raw, volume: 0 }, 'f')).toMatchObject({ close: 100, volume: 0 });
+  });
+  it('the exact splits of a span, by their stored dates: after the first day, through the last, oldest first', () => {
+    const history = { exact: new Map([['2026-06-13', { date: '2026-06-13', ratio: 2 }], ['2026-06-10', { date: '2026-06-10', ratio: 3 }], ['2026-06-09', { date: '2026-06-09', ratio: 4 }], ['2026-06-16', { date: '2026-06-16', ratio: 5 }]]) };
+    expect(exactSplitsIn(history, '2026-06-09', '2026-06-15')).toEqual([{ date: '2026-06-10', ratio: 3 }, { date: '2026-06-13', ratio: 2 }]);
   });
 });
 

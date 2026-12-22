@@ -5,7 +5,8 @@
 // handed only what fence.js stageBInputOf built: setups through 20 Aug 2026 and nothing dated after 8 Sep.
 //
 // Every setup it is given settles by 8 Sep, so each followed one ends here. One that does not means the schedule and the
-// fence disagree, and that throws: an unsettled setup is never quietly left out.
+// fence disagree, and that throws (case.js withEnding): an unsettled setup is never quietly left out. Nor is one passed on
+// that came with an outcome of its own: this stage is where the measurement's outcomes are made.
 
 import { OUTCOME_LAST_BAR } from './fence.js';
 import { endingOf, fillCheckOf } from './ending.js';
@@ -21,15 +22,14 @@ import { scheduleOf } from './schedule.js';
  */
 export function stageB({ cases, histories, nights }, { computedAt, priceSource = dailyPricesOf }) {
   return cases.map((kase) => {
-    if (stateOf(kase) !== 'awaiting_fill_check') return kase;
+    if (stateOf(kase) === 'not_followed' && kase.fillCheck === null) return kase;
+    if (stateOf(kase) !== 'awaiting_fill_check') throw new Error(`setupScan stage B: ${kase.id} was handed in with an outcome`);
     const history = histories.get(kase.symbol);
     const fundHistory = histories.get(kase.sectorFund) ?? null;
     const sessions = [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue];
     const args = { history, fundHistory, nights, prices: priceSource({ history, fundHistory, sessions }), readThrough: OUTCOME_LAST_BAR, computedAt };
     const checked = withFillCheck(kase, fillCheckOf({ kase, ...args }));
     if (stateOf(checked) !== 'open') return checked;
-    const { ending } = endingOf({ kase: checked, ...args });
-    if (ending === null) throw new Error(`setupScan stage B: ${kase.id} is not settled by ${OUTCOME_LAST_BAR}`);
-    return withEnding(checked, ending);
+    return withEnding(checked, endingOf({ kase: checked, ...args }).ending);
   });
 }

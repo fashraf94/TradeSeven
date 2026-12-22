@@ -15,12 +15,14 @@
 //                session's own close (December's valuation). On the due session the date wins: a close below S there is
 //                noted, and is no stop
 //   the target and the halfway mark are recorded once each, by close, and end nothing (R-5)
-// An ending is given only once its last price is in (the sale session), so it is the same whenever it is computed after.
+// An ending is given only once its last price is in (the sale session). It is then the same whenever it is computed after,
+// as long as every night read was complete: a late bar would read as a gap, so night.js waits for complete nights.
 //
 // THE PRICES ARE HANDED IN, each with its source's label (priceSources.js): the entry's, each sale's and the due value's,
-// the stock's and the fund's. What this file reads off the kept bars is the closes that decide a stop, the target and the
-// halfway mark. THE FUND is measured over the same two moments, from the same tables; a split of the fund's inside the hold,
-// or a missing price, leaves the comparison null with why, and the stock's own ending stands.
+// the stock's and the fund's. The entry's two are kept with the fill check, and the ending measures from those, so the
+// stock and the fund start at one moment, once. What this file reads off the kept bars is the closes that decide a stop,
+// the target and the halfway mark. THE FUND is measured over the same two moments, from the same tables; a split of the
+// fund's inside the hold, or a missing price, leaves the comparison null with why, and the stock's own ending stands.
 //
 // THE FENCE comes first (fence.js): nothing here runs for a setup whose outcome may not be read, or on a bar or a price
 // dated after its last one. And nothing is read after `readThrough`, the last session the caller has.
@@ -29,6 +31,7 @@ import { notTrustedIn } from '../corporateActionsNotTrusted.js';
 import { splitAnswerAt } from './source.js';
 import { assertOutcomeAllowed } from './fence.js';
 import { checkAt, closedBelowStop, reachedHalfway } from './levels.js';
+import { exactSplitsIn } from './rows.js';
 import { scheduleOf } from './schedule.js';
 
 const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -53,15 +56,22 @@ function* datesOf({ history, fundHistory, prices, readThrough }) {
 
 const SPLIT_WHY = Object.freeze({ exact: 'split', indicated: 'split_unverified', unknown: 'splits_unknown' });
 
-/** Why a symbol's raw prices cannot be compared across `session`, or null: a listed date, or a split answer other than none. */
-function basisBreakOn({ symbol, history, nights, session }) {
+/**
+ * Why a symbol's raw prices cannot be compared from `after` (the session before) to `session`, or null: a listed date, an
+ * exact split dated in between or on it, or any other split answer than `none`.
+ */
+function basisBreakOn({ symbol, history, nights, after, session }) {
   if (notTrustedIn(symbol, session, session)) return 'not_trusted';
+  if (exactSplitsIn(history, after, session).length > 0) return SPLIT_WHY.exact;
   return SPLIT_WHY[splitAnswerAt(history, session, nights).kind] ?? null;
 }
 
 function guard(kase, args) {
   if (args.history.symbol !== kase.symbol || (args.fundHistory && args.fundHistory.symbol !== kase.sectorFund)) throw new TypeError(`setupScan ending: ${kase.id} was handed another symbol's bars`);
   assertOutcomeAllowed(kase.signalSession, datesOf(args));
+  // the fence reads the signal's date, so the dates the case is followed on must be that signal's own
+  const s = scheduleOf(kase.signalSession);
+  if (!s || s.entrySession !== kase.entrySession || s.dueSession !== kase.dueSession || s.saleSessionIfDue !== kase.saleSessionIfDue) throw new TypeError(`setupScan ending: the dates of ${kase.id} are not its schedule's`);
 }
 
 /**
@@ -72,26 +82,27 @@ export function fillCheckOf({ kase, history, fundHistory, nights, prices, readTh
   guard(kase, { history, fundHistory, prices, readThrough });
   const session = kase.entrySession;
   if (session > readThrough) return null;
-  const said = (fields) => ({ session, price: null, source: null, failed: [], why: null, tie: null, computedAt, ...fields });
-  const why = basisBreakOn({ symbol: kase.symbol, history, nights, session });
+  const said = (fields) => ({ session, price: null, source: null, fund: null, failed: [], why: null, tie: null, computedAt, ...fields });
+  const why = basisBreakOn({ symbol: kase.symbol, history, nights, after: kase.signalSession, session });
   const p = priceIn(prices.entry.stock, session);
   if (why || p === null) return said({ result: 'not_judged', why: why ?? 'no_price' });
   const { passed, failed, tie } = checkAt(p.price, kase.levels);
-  return said({ result: passed ? 'passed' : 'failed', price: p.price, source: p.source, failed, tie });
+  const fund = priceIn(prices.entry.fund, session);
+  return said({ result: passed ? 'passed' : 'failed', price: p.price, source: p.source, fund: fund && { symbol: kase.sectorFund, price: fund.price, source: fund.source }, failed, tie });
 }
 
-/** The fund's move from the entry session's price to `exit`, or why there is none. `sessions`: the hold, entry to exit. */
-function fundMoveOf({ kase, fundHistory, nights, prices, sessions, exit }) {
+/** The fund's move from its price kept with the fill check to `exit`, or why there is none. `sessions`: the hold, entry to exit. */
+function fundMoveOf({ kase, fundHistory, nights, sessions, exit }) {
   const symbol = kase.sectorFund;
   const none = (why, on = null) => ({ symbol, move: null, from: null, to: null, why, on });
   if (!fundHistory) return none('not_held');
-  for (const session of sessions.slice(1)) {
-    const why = basisBreakOn({ symbol, history: fundHistory, nights, session });
-    if (why) return none(why, session);
+  for (let i = 1; i < sessions.length; i += 1) {
+    const why = basisBreakOn({ symbol, history: fundHistory, nights, after: sessions[i - 1], session: sessions[i] });
+    if (why) return none(why, sessions[i]);
   }
-  const from = priceIn(prices.entry.fund, sessions[0]);
+  const from = kase.fillCheck.fund;
   if (from === null || exit === null) return none('no_price', from === null ? sessions[0] : sessions[sessions.length - 1]);
-  return { symbol, move: exit.price / from.price - 1, from: { ...from }, to: { ...exit }, why: null, on: null };
+  return { symbol, move: exit.price / from.price - 1, from: { price: from.price, source: from.source }, to: { price: exit.price, source: exit.source }, why: null, on: null };
 }
 
 /**
@@ -124,17 +135,18 @@ export function endingOf({ kase, history, fundHistory, nights, prices, readThrou
   });
 
   /** One priced moment: the stock's move and its value per dollar at risk, and the fund's over the same moments. */
-  const valueAt = (at, sessions, stock, fundExit) => {
-    const session = sessions[sessions.length - 1];
+  const valueAt = (at, held, stock, fundExit) => {
+    const session = held[held.length - 1];
     if (stock === null) return { at, session, price: null, source: null, move: null, perRisk: null, fund: null, relative: null, why: 'no_price' };
     const move = stock.price / fill - 1;
-    const fund = fundMoveOf({ kase, fundHistory, nights, prices, sessions, exit: fundExit });
+    const fund = fundMoveOf({ kase, fundHistory, nights, sessions: held, exit: fundExit });
     return {
       at, session, price: stock.price, source: stock.source, move, perRisk: (stock.price - fill) / (fill - levels.stop),
       fund, relative: fund.move === null ? null : move - fund.move, why: null,
     };
   };
-  const breakOn = (session) => (isPrice(history.byDate.get(session)?.close) ? basisBreakOn({ symbol: kase.symbol, history, nights, session }) : 'gap');
+  const sessions = [kase.signalSession, ...holding, kase.saleSessionIfDue];
+  const breakOn = (session) => (isPrice(history.byDate.get(session)?.close) ? basisBreakOn({ symbol: kase.symbol, history, nights, after: sessions[sessions.indexOf(session) - 1], session }) : 'gap');
 
   for (let i = 0; i <= last; i += 1) {
     const session = holding[i];

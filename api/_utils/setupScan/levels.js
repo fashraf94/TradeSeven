@@ -28,7 +28,7 @@ const D = toDecimal;
 
 /** The levels of a row's answer, or null with why there are none. */
 export function levelsFor({ answer, entry, session, symbol }) {
-  if (answer !== ANSWERS.setup) return { levels: null, levelsWhy: LEVELS_WHY.notASetup };
+  if (answer !== ANSWERS.setup) return { levels: null, levelsWhy: answer === ANSWERS.notJudged ? LEVELS_WHY.notJudged : LEVELS_WHY.nothingYet };
   const record = { schemaVersion: RECORD_SCHEMA_VERSION, key: { session, symbol, ruleSet: entry.ruleSet }, status: 'ok', entry };
   const read = projectSetupRecord(record, { session, symbol, behind: false });
   if (!levelsApply(read)) return { levels: null, levelsWhy: LEVELS_WHY.breakout };
