@@ -31,7 +31,8 @@ const planOf = (o = {}) => ({
 const withWrongIf = (wrongIf, o = {}) => planOf({ research: { fields: { ...planOf().research.fields, wrongIf } }, ...o });
 const session = (date, close = 509.1, o = {}) => ({ date, close, move: o.move ?? 0.001, unusual: o.unusual === true, fund: { symbol: 'XLI', close: 141.3, move: o.fundMove ?? 0.001 }, market: { symbol: 'SPY', close: 702.1, move: o.marketMove ?? 0.001 } });
 const item = (newsId, o = {}) => ({ newsId, title: `Deere (DE) dealers report cancelled spring tractor orders ${newsId}`, url: `https://finance.example.com/${newsId}`, source: 'finance.example.com', publishedAt: '2027-02-11T13:40:00.000Z', body: BODY, ...o });
-const LAST = { night: '2027-02-10', checkId: 'check-before', seen: { news: [], reports: [] }, closes: { date: '2027-02-10', close: 509.1, fund: { symbol: 'XLI', close: 141.3 }, market: { symbol: 'SPY', close: 702.1 } }, priceTestedTo: '2027-02-10', dateReached: false, gapRun: 0 };
+const LAST = { night: '2027-02-10', checkId: 'check-before', seen: { news: [], reports: [] }, closes: { date: '2027-02-10', close: 509.1, fund: { symbol: 'XLI', close: 141.3 }, market: { symbol: 'SPY', close: 702.1 } }, priceTestedTo: '2027-02-10', dateReached: false, gapRuns: {}, rested: false, movesSince: '2027-02-10', moveSaid: null };
+const NEWS_GAP = 'news_not_read|DE|';
 
 /** A paid step whose answers are written in the row; it keeps what it was asked. `refuse`: the ledger's code. */
 function modelOf({ one, two, refuse = null, refuseTwo = null, found = null } = {}) {
@@ -181,12 +182,13 @@ describe('the order when more than one result applies (ruling 7): wrong_if, stra
     const out = await runCheck({ ...withGap(withNews([item('a')])), paidStep });
     expect([out.result, out.record.gaps.map((g) => g.code), out.nextCheck.date, out.nextCheck.broughtForward]).toEqual(['strained', ['figures_not_out'], '2027-02-12', true]);
   });
-  it('a read-through, with a gap beside it: data_gap, with the gap\'s line; the item is still shown and still joins what we know', async () => {
+  it('a read-through, with a gap beside it: data_gap, with the gap\'s line; the item is still shown, and nothing joins what we know (the result is not a read-through)', async () => {
     const { paidStep } = modelOf({ one: { flagged: [1] }, two: { ...STRAINED, verdict: 'read_through' } });
     const out = await runCheck({ ...withGap(withNews([item('a')])), paidStep });
     expect([out.result, out.reason, out.line.code]).toEqual(['data_gap', 'figures_not_out', 'gap_figures']);
     expect(out.items.map((i) => i.id)).toEqual(['a']);
-    expect(out.known.add).toMatchObject({ text: LINE });
+    expect(out.update.items.map((i) => i.id)).toEqual(['a']);
+    expect(out.known.add).toBe(null);
     // a gap leaves the health as it was
     expect(out.health.after).toMatchObject({ state: 'holding', strainedChecks: 0, calmChecks: 0 });
   });
@@ -259,9 +261,10 @@ describe('a strained plan\'s paying turns', () => {
     // [the check's number in the row, steps asked, the reason, headlines a reading has seen]
     expect(paid).toEqual([[1, 1, 'nothing_flagged', 1], [2, 1, 'nothing_flagged', 1], [3, 1, 'nothing_flagged', 1], [4, 0, 'rest_turn', 0], [5, 1, 'nothing_flagged', 1], [6, 0, 'rest_turn', 0], [7, 1, 'nothing_flagged', 1]]);
   });
-  it('a rest turn with something held is not counted as calm, has no line and sends no update; one with nothing new is calm', async () => {
+  it('a rest turn with something held has no line and sends no update, and is one more check with no new strained result; so is one with nothing new', async () => {
     const held = await runCheck(withNews([item('a')], { plan: strained(3) }));
-    expect([held.result, held.reason, held.line, held.update, held.health.after.strainedChecks, held.health.after.calmChecks]).toEqual(['quiet', 'rest_turn', null, null, 4, 0]);
+    expect([held.result, held.reason, held.line, held.update, held.health.after.strainedChecks, held.health.after.calmChecks]).toEqual(['quiet', 'rest_turn', null, null, 4, 1]);
+    expect([held.carry.rested, held.carry.seen.news]).toEqual([true, []]);
     expect(held.record.decisions.find((d) => d.step === 'paid')).toMatchObject({ code: 'not_run_rest_turn', facts: { ordinal: 4, held: ['a'] } });
     const calm = await runCheck(inputs({ plan: strained(3) }));
     expect([calm.reason, calm.update, calm.health.after.strainedChecks, calm.health.after.calmChecks]).toEqual(['nothing_new', null, 4, 1]);
@@ -302,7 +305,7 @@ describe('the paid step: asked only when something new could bear, and what each
   });
   it.each([
     ['month_limit', 'budget', 'gap_budget', false],
-    ['open_full', 'budget', 'gap_budget', false],
+    ['open_full', 'budget_busy', 'gap_reading', true],
     ['paid_calls_stopped', 'paused', 'gap_paused', false],
     ['model_unpriced', 'reading_not_finished', 'gap_reading', true],
     ['player_blocked', 'reading_not_finished', 'gap_reading', true],
@@ -312,7 +315,9 @@ describe('the paid step: asked only when something new could bear, and what each
     expect([out.result, out.reason, out.line.code, out.paidSteps, out.costUsd, calls.length, out.carry.seen.news]).toEqual(['data_gap', gap, line, 0, 0, 1, []]);
     expect(out.record.paid[0]).toMatchObject({ step: 'one', called: false, ok: false, refusedReservation: refuse, failed: null });
     expect(out.record.gaps[0]).toMatchObject({ code: gap, refusal: refuse });
-    // the budget and the pause do not heal by tomorrow: the plan's own schedule. A fault is tried again the next market day.
+    // the month's budget and the pause do not heal by tomorrow: the plan's own schedule. Too many reservations open at
+    // once (open_full) clears in minutes, and a fault may: both are tried again the next market day, and neither is
+    // told as "this month's budget is used up"
     expect([out.nextCheck.broughtForward, out.nextCheck.date]).toEqual([forward, forward ? '2027-02-12' : '2027-02-19']);
     expect(out.items.map((i) => i.id)).toEqual(['a']);
   });
@@ -355,6 +360,35 @@ describe('the paid step: asked only when something new could bear, and what each
   });
 });
 
+describe('one search at most, and only when the caller says it can search (ruling 4)', () => {
+  const bare = (id, k) => item(id, { body: null, publishedAt: `2027-02-11T1${k}:00:00.000Z` });
+  const none = { verdict: 'none', item: null, quote: null, line: null };
+  it('with no search to make, none is asked for, whatever was flagged: a headline with no body, a report, anything', async () => {
+    for (const canSearch of [false, undefined, null, 'yes', 1]) {
+      const { paidStep, calls } = modelOf({ one: { flagged: [1, 2, 3] }, two: none });
+      const out = await runCheck(withNews([bare('a', 0), bare('b', 1), bare('c', 2)], { canSearch, paidStep }));
+      expect(calls.map((c) => [c.step, c.search]), String(canSearch)).toEqual([['one', null], ['two', null]]);
+      // with no search, step two reads three of its own
+      expect(out.record.paid[1]).toMatchObject({ searched: false, searchFor: null });
+      expect(out.record.paid[1].handed.map((h) => h.id)).toEqual(['c', 'b', 'a']);
+    }
+  });
+  it('with a search: one is asked for a flagged headline that has no body, and step two reads two of its own beside what was found', async () => {
+    const found = { items: [{ url: 'https://markets.example.com/deere', title: 'Deere dealers report cancellations', host: 'markets.example.com', publishedDate: '2027-02-11', highlights: [BODY] }] };
+    const { paidStep, calls } = modelOf({ one: { flagged: [1, 2, 3] }, two: none, found });
+    const out = await runCheck(withNews([bare('a', 0), bare('b', 1), bare('c', 2)], { canSearch: true, paidStep }));
+    expect(calls.map((c) => [c.step, c.search])).toEqual([['one', null], ['two', { symbol: 'DE', question: bare('c', 2).title }]]);
+    expect(out.record.paid[1]).toMatchObject({ searched: true, searchFor: 'c' });
+    expect(out.record.paid[1].handed.map((h) => h.kind)).toEqual(['headline', 'headline', 'found']);
+    expect(out.record.paid[1].handed.slice(0, 2).map((h) => h.id)).toEqual(['c', 'b']);
+  });
+  it('with a search, but every flagged headline has its own text: no search is asked for', async () => {
+    const { paidStep, calls } = modelOf({ one: { flagged: [1] }, two: none });
+    await runCheck(withNews([item('a')], { canSearch: true, paidStep }));
+    expect(calls.map((c) => [c.step, c.search])).toEqual([['one', null], ['two', null]]);
+  });
+});
+
 describe('an unusual move (addition 1): an ordinary check, the three moves side by side, no cause written', () => {
   const moved = [session(NIGHT, 461.2, { move: -0.094, unusual: true, fundMove: -0.012, marketMove: 0.004 })];
   it('a move with nothing else new, and no search to make: nothing is paid, and the line states the three moves', async () => {
@@ -387,13 +421,20 @@ describe('an unusual move (addition 1): an ordinary check, the three moves side 
     expect(out.record.paid[0].handed.map((h) => h.kind)).toEqual(['move', 'headline']);
     expect([out.reason, calls.length]).toEqual(['moved_nothing_found', 1]);
   });
-  it('woken for a move the stored facts do not mark as unusual: the night\'s own move is stated; with a move that cannot be stated, the ordinary quiet line', async () => {
+  it('woken for a move the stored facts do not mark as unusual: the night\'s own move is stated; a move whose fund\'s move is not stored is a gap by name, never "nothing new"', async () => {
     const plain = [session(NIGHT, 480, { move: -0.057, fundMove: -0.002, marketMove: 0.001 })];
     const out = await runCheck(withSessions(plain, { wakes: [{ wakeId: 'w', reason: 'unusual_move' }] }));
     expect([out.reason, out.line.text]).toEqual(['moved_no_reading', 'DE moved -5.7% on Thursday, February 11. Its sector fund moved -0.2% and the market +0.1%.']);
     const noFund = [{ ...plain[0], fund: { symbol: 'XLI', close: 141.3, move: null } }];
-    const quiet = await runCheck(withSessions(noFund, { wakes: [{ wakeId: 'w', reason: 'unusual_move' }] }));
-    expect([quiet.reason, quiet.line.code]).toEqual(['nothing_new', 'quiet']);
+    const gap = await runCheck(withSessions(noFund, { wakes: [{ wakeId: 'w', reason: 'unusual_move' }] }));
+    expect([gap.result, gap.reason, gap.line, gap.update]).toEqual(['data_gap', 'moves_not_stored', null, null]);
+    expect(gap.record.gaps).toEqual([{ code: 'moves_not_stored', symbol: 'DE', day: NIGHT, fundStored: false, marketStored: true, result: true, forward: false, standing: false, run: null }]);
+    expect(gap.nextCheck).toMatchObject({ date: '2027-02-19', broughtForward: false });
+    // an unusual move with the market's move not stored: the same gap; its update shows the move as an item and has no line
+    const noMarket = [{ ...session(NIGHT, 461.2, { move: -0.094, unusual: true, fundMove: -0.012 }), market: { symbol: 'SPY', close: 702.1, move: null } }];
+    const unusual = await runCheck(withSessions(noMarket));
+    expect([unusual.result, unusual.reason, unusual.line]).toEqual(['data_gap', 'moves_not_stored', null]);
+    expect(unusual.update).toMatchObject({ result: 'data_gap', line: null, items: [{ kind: 'move', day: NIGHT, move: -0.094, marketMove: null }] });
     // the same day, woken for the check date: no move is stated
     expect((await runCheck(withSessions(plain))).line.code).toBe('quiet');
   });
@@ -446,13 +487,13 @@ describe('the next check: always moved, through the wake job\'s own function (ru
     expect((await runCheck(withNews([item('a')], { paidStep }))).nextCheck).toMatchObject({ date: '2027-02-12', intervalSessions: 1, broughtForward: false });
     const gap = await runCheck({ ...inputs(), readings: { ...inputs().readings, news: { state: 'failed' } } });
     expect(gap.nextCheck).toMatchObject({ date: '2027-02-12', intervalSessions: 1, broughtForward: true });
-    expect(gap.carry.gapRun).toBe(1);
+    expect(gap.carry.gapRuns).toEqual({ [NEWS_GAP]: 1 });
   });
   it('after three checks in a row brought forward, the fourth is not: the plan\'s own schedule', async () => {
-    const failing = (gapRun) => runCheck({ ...inputs({ last: { ...LAST, gapRun } }), readings: { ...inputs().readings, news: { state: 'failed' } } });
+    const failing = (n) => runCheck({ ...inputs({ last: { ...LAST, gapRuns: { [NEWS_GAP]: n } } }), readings: { ...inputs().readings, news: { state: 'failed' } } });
     expect((await failing(2)).nextCheck).toMatchObject({ date: '2027-02-12', broughtForward: true });
     const fourth = await failing(3);
-    expect([fourth.result, fourth.nextCheck.date, fourth.nextCheck.broughtForward, fourth.carry.gapRun]).toEqual(['data_gap', '2027-02-19', false, 3]);
+    expect([fourth.result, fourth.nextCheck.date, fourth.nextCheck.broughtForward, fourth.carry.gapRuns]).toEqual(['data_gap', '2027-02-19', false, { [NEWS_GAP]: 3 }]);
     // the gap's approved line ends "We will check again on the next market day." That is no longer true, and no other
     // line is approved for it: the check has no line and sends no update; the record keeps the gap and says why
     expect([fourth.line, fourth.update, fourth.reason]).toEqual([null, null, 'news_not_read']);
@@ -462,10 +503,25 @@ describe('the next check: always moved, through the wake job\'s own function (ru
     expect([third.line.text, third.nextCheck.date]).toEqual(['We could not read the news on DE for this check. We will check again on the next market day.', '2027-02-12']);
     expect(third.record.decisions.some((d) => d.step === 'line')).toBe(false);
     // a strained plan is checked the next market day whatever the gap count: the line is true and is said
-    const strained = await runCheck({ ...inputs({ last: { ...LAST, gapRun: 3 }, plan: planOf({ health: { state: 'strained', strainedChecks: 1, calmChecks: 0 } }) }), readings: { ...inputs().readings, news: { state: 'failed' } } });
+    const strained = await runCheck({ ...inputs({ last: { ...LAST, gapRuns: { [NEWS_GAP]: 3 } }, plan: planOf({ health: { state: 'strained', strainedChecks: 1, calmChecks: 0 } }) }), readings: { ...inputs().readings, news: { state: 'failed' } } });
     expect([strained.nextCheck.date, strained.nextCheck.broughtForward, strained.line.code]).toEqual(['2027-02-12', false, 'gap_news']);
     // and a check with no gap starts the count again
-    expect((await runCheck(inputs({ last: { ...LAST, gapRun: 3 } }))).carry.gapRun).toBe(0);
+    expect((await runCheck(inputs({ last: { ...LAST, gapRuns: { [NEWS_GAP]: 3 } } }))).carry.gapRuns).toEqual({});
+  });
+  it('each gap has its own three checks: a peer\'s figures that never came do not use up the checks owed to the stock\'s own report (F-1\'s duty)', async () => {
+    const counted = [{ symbol: 'DE', as: 'stock' }, { symbol: 'CNH', as: 'peer' }];
+    const bySymbol = {
+      DE: { state: 'read', reports: [{ date: NIGHT, timing: 'AfterMarket', period: '2027-01-31', epsActual: null, epsEstimate: 5.2 }] },
+      CNH: { state: 'read', reports: [{ date: '2027-02-08', timing: 'BeforeMarket', period: '2026-12-31', epsActual: null, epsEstimate: 0.36 }] },
+    };
+    const cnh = 'figures_not_out|CNH|CNH|2026-12-31|2027-02-08';
+    const de = 'figures_not_out|DE|DE|2027-01-31|2027-02-11';
+    const base = inputs({ counted, last: { ...LAST, gapRuns: { [cnh]: 3 } } });
+    const out = await runCheck({ ...base, readings: { ...base.readings, earnings: { ...base.readings.earnings, bySymbol } } });
+    expect([out.result, out.reason, out.line.code, out.nextCheck.date, out.nextCheck.broughtForward]).toEqual(['data_gap', 'figures_not_out', 'gap_figures', '2027-02-12', true]);
+    expect(out.line.text.startsWith('DE\'s report for ')).toBe(true);
+    expect(out.carry.gapRuns).toEqual({ [cnh]: 3, [de]: 1 });
+    expect(out.record.gaps.map((g) => [g.symbol, g.result, g.forward, g.standing])).toEqual([['DE', true, true, false], ['CNH', false, false, true]]);
   });
   it('a report inside the interval sets the date, as the wake job\'s function decides it', async () => {
     const base = inputs();
@@ -497,14 +553,26 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
     // 510 over 500 is +2%
     expect(out.record.moves.stock).toMatchObject({ symbol: 'DE', fromClose: 500, toClose: 510 });
     expect(out.record.moves.stock.move).toBeCloseTo(0.02, 10);
-    expect(out.carry).toEqual({ night: NIGHT, checkId: out.checkId, seen: { news: [], reports: [] }, closes: { date: NIGHT, close: 510, fund: { symbol: 'XLI', close: 141.3 }, market: { symbol: 'SPY', close: 702.1 } }, priceTestedTo: null, dateReached: false, gapRun: 0 });
+    expect(out.carry).toEqual({ night: NIGHT, checkId: out.checkId, seen: { news: [], reports: [] }, closes: { date: NIGHT, close: 510, fund: { symbol: 'XLI', close: 141.3 }, market: { symbol: 'SPY', close: 702.1 } }, priceTestedTo: null, dateReached: false, gapRuns: {}, rested: false, movesSince: NIGHT, moveSaid: null });
   });
-  it('a headline the vendor no longer returns leaves the seen list; while the news read fails the list is kept whole', async () => {
-    const last = { ...LAST, seen: { news: ['old', 'still'], reports: ['DE|2026-10-31|2026-11-20'] } };
+  it('a headline once read stays read whether or not the vendor returns it tonight, so it is never paid for twice; while the news read fails the list is kept whole', async () => {
+    const last = { ...LAST, seen: { news: ['still', 'old'], reports: ['DE|2026-10-31|2026-11-20'] } };
     const read = await runCheck(withNews([item('still', { publishedAt: '2027-02-09T13:00:00.000Z' })], { last }));
-    expect(read.carry.seen).toEqual({ news: ['still'], reports: ['DE|2026-10-31|2026-11-20'] });
+    // the ones the vendor no longer returns go to the front, which is the end the list is cut from
+    expect(read.carry.seen).toEqual({ news: ['old', 'still'], reports: ['DE|2026-10-31|2026-11-20'] });
     const failed = await runCheck({ ...inputs({ last }), readings: { ...inputs().readings, news: { state: 'failed' } } });
-    expect(failed.carry.seen.news).toEqual(['old', 'still']);
+    expect(failed.carry.seen.news).toEqual(['still', 'old']);
+    // gone one night and back the next: still read, and nothing is asked
+    const back = await runCheck(withNews([item('old', { publishedAt: '2027-02-09T13:00:00.000Z' })], { last: { ...LAST, seen: { news: read.carry.seen.news, reports: [] } } }));
+    expect([back.paidSteps, back.reason]).toEqual([0, 'nothing_new']);
+  });
+  it('the seen list holds 300 at most: past that, the ones the vendor no longer returns leave first', async () => {
+    const ids = Array.from({ length: 300 }, (_, k) => `x${k}`);
+    const { paidStep } = modelOf({ one: { flagged: [] } });
+    // the vendor still returns x0 (the oldest in the list) and one new headline
+    const out = await runCheck(withNews([item('x0', { publishedAt: '2027-02-09T13:00:00.000Z' }), item('a')], { last: { ...LAST, seen: { news: ids, reports: [] } }, paidStep }));
+    const seen = out.carry.seen.news;
+    expect([seen.length, seen.includes('x0'), seen.includes('a'), seen.includes('x1'), seen.includes('x2'), seen[seen.length - 1]]).toEqual([300, true, true, false, true, 'a']);
   });
   it('the night with no stored price is a gap by name, whatever the wrong-if\'s kind, and the last closes are kept to measure from', async () => {
     const out = await runCheck(withSessions([]));
@@ -544,11 +612,231 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
       figures: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 1,
     });
   });
+  it('a search is recorded as it was asked, with each page it found, its source and its date (rule 10); its cost is in the check\'s cost', async () => {
+    const moved = [session(NIGHT, 461.2, { move: -0.094, unusual: true, fundMove: -0.012, marketMove: 0.004 })];
+    const found = { items: [{ url: 'https://markets.example.com/wrap', title: 'Stocks slip at midday', host: 'markets.example.com', publishedDate: '2027-02-11', highlights: ['(made up) Machinery makers fell with the wider market.'] }] };
+    const paidStep = async ({ search, build }) => { build(search ? found : null); return { ok: true, output: { verdict: 'none', item: null, quote: null, line: null }, model: 'row-model', costUsd: 0.02, searchCostUsd: 0.007, elapsedMs: 7 }; };
+    const out = await runCheck({ ...withSessions(moved), canSearch: true, paidStep });
+    expect(out.record.paid[0].search).toEqual({ symbol: 'DE', question: 'Why did Deere & Company (DE) shares move on 2027-02-11?' });
+    expect(out.record.paid[0].found).toEqual([{ id: expect.stringMatching(/^found:[0-9a-f]{16}$/), title: 'Stocks slip at midday', url: 'https://markets.example.com/wrap', source: 'markets.example.com', publishedDate: '2027-02-11' }]);
+    expect([out.paidSteps, out.record.paid[0].costUsd, out.record.paid[0].searchCostUsd]).toEqual([1, 0.02, 0.007]);
+    expect(out.costUsd).toBeCloseTo(0.027, 10);
+    // with no search, neither is recorded
+    const plain = await runCheck(withNews([item('a')], { paidStep: modelOf({ one: { flagged: [1] }, two: { verdict: 'none', item: null, quote: null, line: null } }).paidStep }));
+    expect([plain.record.paid[1].search, plain.record.paid[1].found]).toEqual([null, []]);
+  });
+  it('the record marks as handed only what step one was really sent: not what did not fit in twenty, and nothing when no call was made', async () => {
+    const many = Array.from({ length: 20 }, (_, k) => item(`n${String(k).padStart(2, '0')}`, { publishedAt: `2027-02-11T10:${String(k).padStart(2, '0')}:00.000Z`, body: null }));
+    const bySymbol = { DE: { state: 'read', reports: [{ date: NIGHT, timing: 'BeforeMarket', period: '2027-01-31', epsActual: 4.77, epsEstimate: 5.2 }] } };
+    const base = withNews(many);
+    const given = { ...base, readings: { ...base.readings, earnings: { ...base.readings.earnings, bySymbol } } };
+    const handedOf = (out) => out.record.inputs.news.items.filter((i) => i.handed).map((i) => i.id);
+    // the report takes one of the twenty places: nineteen headlines go, the oldest (n00) does not
+    const sent = await runCheck({ ...given, paidStep: modelOf({ one: { flagged: [] } }).paidStep });
+    expect(sent.record.paid[0].handed.map((h) => h.kind).filter((k) => k === 'headline')).toHaveLength(19);
+    expect(handedOf(sent)).toHaveLength(19);
+    expect(handedOf(sent).includes('n00')).toBe(false);
+    const refused = await runCheck({ ...given, paidStep: modelOf({ refuse: 'month_limit' }).paidStep });
+    expect(handedOf(refused)).toEqual([]);
+    // a report is not marked read after a refused reservation, nor a headline
+    expect(refused.carry.seen).toEqual({ news: [], reports: [] });
+    expect(sent.carry.seen.reports).toEqual(['DE|2027-01-31|2027-02-11']);
+  });
+  it('more than twenty new headlines and a step one that did not finish: none is marked as seen, the ones past twenty included', async () => {
+    const many = Array.from({ length: 23 }, (_, k) => item(`n${String(k).padStart(2, '0')}`, { publishedAt: `2027-02-11T10:${String(k).padStart(2, '0')}:00.000Z`, body: null }));
+    for (const one of [{ fail: 'timeout' }, { items: [1] }]) {
+      const out = await runCheck(withNews(many, { paidStep: modelOf({ one }).paidStep }));
+      expect([out.result, out.carry.seen.news], JSON.stringify(one)).toEqual(['data_gap', []]);
+    }
+    expect((await runCheck(withNews(many, { paidStep: modelOf({ refuse: 'month_limit' }).paidStep }))).carry.seen.news).toEqual([]);
+  });
+  it('an answer that could not be read is kept nowhere: not step one\'s, not step two\'s, not a refused claim\'s', async () => {
+    const models = [
+      { one: { items: [1], note: 'UNREADABLE-ONE' } },
+      { one: { flagged: [1] }, two: { verdict: 'maybe', line: 'UNREADABLE-TWO' } },
+      { one: { flagged: [1] }, two: { verdict: 'strained', item: 9, quote: QUOTE, line: 'REFUSED-THREE' } },
+      { one: { flagged: [1] }, two: { verdict: 'strained', item: 1, quote: 'REFUSED-FOUR is not in the text', line: LINE } },
+    ];
+    for (const model of models) {
+      const out = await runCheck(withNews([item('a')], { paidStep: modelOf(model).paidStep }));
+      expect(out.result).toBe('data_gap');
+      expect(JSON.stringify(out)).not.toMatch(/UNREADABLE-ONE|UNREADABLE-TWO|REFUSED-THREE|REFUSED-FOUR/);
+    }
+  });
   it('the check changes nothing it was handed', async () => {
     const { paidStep } = modelOf({ one: { flagged: [1] }, two: STRAINED });
     const given = withNews([item('a')], { paidStep });
     const before = JSON.stringify(given);
     await runCheck(given);
     expect(JSON.stringify(given)).toBe(before);
+  });
+});
+
+describe('what the model\'s sentence may not say: whether a plan ended and whether a wrong-if was met are code\'s alone (rule 7; the fresh review\'s R-2)', () => {
+  const said = async (line, plan = planOf()) => runCheck(withNews([item('a')], { plan, paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, line } }).paidStep }));
+  it.each([
+    ['names the wrong-if and says the plan ended', 'The wrong-if was met and this plan has ended.', 'plan_words'],
+    ['says a close was below the wrong-if level', 'Deere closed below the wrong-if level.', 'plan_words'],
+    ['speaks to the player', 'Dealers told you that farms cancelled orders.', 'plan_words'],
+    ['speaks of the plan', 'The plan is at risk after dealers said farms cancelled orders.', 'plan_words'],
+    ['is three sentences', 'Dealers said farms cancelled orders. Deere did not comment. Orders for smaller machines held up.', 'more_than_one_sentence'],
+  ])('a sentence that %s is removed: code\'s line is shown, nothing joins what we know, and its words are kept nowhere', async (_what, line, code) => {
+    for (const plan of [planOf(), withWrongIf(PRICE_WRONG_IF)]) {
+      const out = await said(line, plan);
+      expect([out.result, out.line.by, out.line.code, out.known.add, out.ends]).toEqual(['strained', 'code', 'strained_item', null, null]);
+      expect(out.record.paid[1]).toMatchObject({ sentence: 'removed', removed: [{ code, length: line.length }] });
+      expect(JSON.stringify(out)).not.toContain(line);
+    }
+  });
+  it('one plain sentence about the item still passes, with or without its full stop', async () => {
+    expect((await said(LINE)).line).toEqual({ text: LINE, by: 'model', code: null });
+    expect((await said(LINE.slice(0, -1))).line.by).toBe('model');
+  });
+});
+
+describe('the figures are earnings per share only, and every line that uses them says so (ruling 5; R-15)', () => {
+  const bySymbol = { DE: { state: 'read', reports: [{ date: NIGHT, timing: 'BeforeMarket', period: '2027-01-31', epsActual: 4.77, epsEstimate: 5.2 }] } };
+  const run = (line) => {
+    const base = inputs({ paidStep: modelOf({ one: { flagged: [1] }, two: { verdict: 'read_through', item: 1, quote: 'reported earnings per share of 4.77', line } }).paidStep });
+    return runCheck({ ...base, readings: { ...base.readings, earnings: { ...base.readings.earnings, bySymbol } } });
+  };
+  it('a sentence about a report that does not name the figures as earnings per share is removed: code\'s line names them', async () => {
+    const out = await run('Deere reported 4.77 against an expected 5.2.');
+    expect(out.line).toEqual({ text: 'A new item may relate to your reason: DE earnings per share, the earnings calendar, Thursday, February 11.', by: 'code', code: 'read_through_item' });
+    expect(out.record.paid[1].removed).toEqual([{ code: 'figures_not_named', length: 44, hash: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+    expect(out.update.figures).toBe('earnings_per_share_only');
+  });
+  it('one that names them passes', async () => {
+    const out = await run('Deere reported earnings per share of 4.77 against an expected 5.2.');
+    expect(out.line).toEqual({ text: 'Deere reported earnings per share of 4.77 against an expected 5.2.', by: 'model', code: null });
+  });
+});
+
+describe('a price test that cannot run is a gap, never "nothing new" (ruling 3; R-5)', () => {
+  const split = (o = {}) => { const base = withNews(o.news ?? [], { plan: withWrongIf(PRICE_WRONG_IF), ...o }); return { ...base, readings: { ...base.readings, prices: { ...base.readings.prices, splits: [{ date: NIGHT, kind: 'indicated' }] } } }; };
+  it('a split with no exact ratio: data_gap by its name; no line is approved for it, so none is said; the health and the schedule are as they were', async () => {
+    const out = await runCheck(split());
+    expect([out.result, out.reason, out.line, out.update, out.ends]).toEqual(['data_gap', 'price_split_no_ratio', null, null, null]);
+    expect(out.health.after).toMatchObject({ state: 'holding', strainedChecks: 0, calmChecks: 0 });
+    expect(out.nextCheck).toMatchObject({ date: '2027-02-19', broughtForward: false });
+    expect(out.record.gaps).toEqual([{ code: 'price_split_no_ratio', symbol: 'DE', day: NIGHT, result: true, forward: false, standing: false, run: null }]);
+  });
+  it('with a headline read as a read-through beside it: still the gap; the item is shown in an update that has no line, and nothing joins what we know', async () => {
+    const out = await runCheck(split({ news: [item('a')], paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, verdict: 'read_through' } }).paidStep }));
+    expect([out.result, out.reason, out.line, out.known.add]).toEqual(['data_gap', 'price_split_no_ratio', null, null]);
+    expect(out.update).toMatchObject({ result: 'data_gap', line: null, items: [{ id: 'a', quote: QUOTE }], knownAdded: false });
+  });
+  it('with a headline read as strained beside it: strained, as the order says, with the gap still listed', async () => {
+    const out = await runCheck(split({ news: [item('a')], paidStep: modelOf({ one: { flagged: [1] }, two: STRAINED }).paidStep }));
+    expect([out.result, out.record.gaps.map((g) => g.code)]).toEqual(['strained', ['price_split_no_ratio']]);
+  });
+});
+
+describe('a gap check that is no longer brought forward still shows what was found (rulings 7 and 8; R-9)', () => {
+  it('a reading that failed a fourth time: no line fits (the approved one promises the next market day), and the update carries the item with no line', async () => {
+    const out = await runCheck(withNews([item('a')], { last: { ...LAST, gapRuns: { 'reading_not_finished||': 3 } }, paidStep: modelOf({ one: { fail: 'timeout' } }).paidStep }));
+    expect([out.result, out.reason, out.line, out.nextCheck.date]).toEqual(['data_gap', 'reading_not_finished', null, '2027-02-19']);
+    expect(out.update).toMatchObject({ result: 'data_gap', line: null, items: [{ kind: 'headline', id: 'a' }], nextCheckDate: '2027-02-19' });
+    // with nothing found there is nothing to show: no update (the news read failing a fourth time, in the rows above)
+  });
+});
+
+describe('a report on the day the plan was made is the check\'s to read, as the wake job wakes for it (F-1\'s duty; R-4)', () => {
+  it('a first check hands it to step one and records it as read', async () => {
+    const bySymbol = { DE: { state: 'read', reports: [{ date: '2027-02-01', timing: 'AfterMarket', period: '2027-01-31', epsActual: 4.77, epsEstimate: 5.2 }] } };
+    const base = inputs({ last: null, plan: planOf({ health: { state: 'not_checked' } }), paidStep: modelOf({ one: { flagged: [] } }).paidStep });
+    const out = await runCheck({ ...base, readings: { ...base.readings, earnings: { ...base.readings.earnings, bySymbol } } });
+    expect(out.record.paid[0].handed.map((h) => h.kind)).toEqual(['report']);
+    expect([out.reason, out.carry.seen.reports]).toEqual(['nothing_flagged', ['DE|2027-01-31|2027-02-01']]);
+  });
+  it('a report from before the plan was made is not', async () => {
+    const bySymbol = { DE: { state: 'read', reports: [{ date: '2027-01-29', timing: 'AfterMarket', period: '2027-01-31', epsActual: 4.77, epsEstimate: 5.2 }] } };
+    const base = inputs({ last: null, plan: planOf({ health: { state: 'not_checked' } }) });
+    const out = await runCheck({ ...base, readings: { ...base.readings, earnings: { ...base.readings.earnings, bySymbol } } });
+    expect([out.reason, out.paidSteps, out.carry.seen.reports]).toEqual(['nothing_new', 0, []]);
+  });
+});
+
+describe('a strained plan\'s rest turn: a move is still stated and is held for the next paying check; a plan never rests twice running (R-6, R-7, R-8)', () => {
+  const strained = (strainedChecks, calmChecks = 0) => planOf({ health: { state: 'strained', strainedChecks, calmChecks } });
+  const moved = session(NIGHT, 461.2, { move: -0.094, unusual: true, fundMove: -0.012, marketMove: 0.004 });
+  const NEXT = { night: '2027-02-12', nightCloseIso: '2027-02-12T21:00:00.000Z', nowIso: '2027-02-13T12:00:00.000Z' };
+  it('an unusual move on a rest turn: the approved "moved" line is said, and the move is held', async () => {
+    const out = await runCheck(withSessions([moved], { plan: strained(3) }));
+    expect([out.result, out.reason, out.paidSteps]).toEqual(['quiet', 'moved_no_reading', 0]);
+    expect(out.line.text).toBe('DE moved -9.4% on Thursday, February 11. Its sector fund moved -1.2% and the market +0.4%.');
+    expect(out.update).toMatchObject({ result: 'quiet', line: { code: 'quiet_moved_no_reading' }, items: [{ kind: 'move', day: NIGHT }] });
+    expect(out.record.decisions.find((d) => d.step === 'paid')).toMatchObject({ code: 'not_run_rest_turn', facts: { ordinal: 4, held: ['move:2027-02-11'] } });
+    expect([out.carry.rested, out.carry.movesSince, out.carry.moveSaid]).toEqual([true, '2027-02-10', NIGHT]);
+    expect([out.health.after.strainedChecks, out.health.after.calmChecks]).toEqual([4, 1]);
+  });
+  it('the next check reads the held move: with a search, one is asked for it; with none, the same line is not said twice', async () => {
+    const rest = await runCheck(withSessions([moved], { plan: strained(3) }));
+    const sessions = [moved, session('2027-02-12')];
+    const found = { items: [{ url: 'https://markets.example.com/wrap', title: 'Stocks slip at midday', host: 'markets.example.com', publishedDate: '2027-02-11', highlights: ['(made up) Machinery makers fell with the wider market.'] }] };
+    const { paidStep, calls } = modelOf({ two: { verdict: 'none', item: null, quote: null, line: null }, found });
+    const read = await runCheck(withSessions(sessions, { ...NEXT, plan: strained(4, 1), last: rest.carry, canSearch: true, paidStep }));
+    expect(calls.map((c) => c.search)).toEqual([{ symbol: 'DE', question: 'Why did Deere & Company (DE) shares move on 2027-02-11?' }]);
+    expect([read.reason, read.line.text]).toEqual(['moved_nothing_found', 'DE moved -9.4% on Thursday, February 11. Its sector fund moved -1.2% and the market +0.4%. We found no public cause.']);
+    expect([read.carry.rested, read.carry.movesSince]).toEqual([false, '2027-02-12']);
+    const plain = await runCheck(withSessions(sessions, { ...NEXT, plan: strained(4, 1), last: rest.carry }));
+    expect([plain.reason, plain.line, plain.update, plain.carry.movesSince]).toEqual(['nothing_new', expect.objectContaining({ code: 'quiet' }), null, '2027-02-12']);
+  });
+  it('a move beside a headline when the budget refuses: the move is held for the next check, like the headline', async () => {
+    const base = withNews([item('a')], { paidStep: modelOf({ refuse: 'month_limit' }).paidStep });
+    const out = await runCheck({ ...base, readings: { ...base.readings, prices: { ...base.readings.prices, sessions: [moved] } } });
+    expect([out.result, out.reason, out.carry.movesSince, out.carry.seen.news]).toEqual(['data_gap', 'budget', '2027-02-10', []]);
+    // a reading that finished marks it read
+    const done = withNews([item('a')], { paidStep: modelOf({ one: { flagged: [] } }).paidStep });
+    expect((await runCheck({ ...done, readings: { ...done.readings, prices: { ...done.readings.prices, sessions: [moved] } } })).carry.movesSince).toBe(NIGHT);
+  });
+  it('after a rest the next check pays, even where a gap left its number in the row unchanged', async () => {
+    // a peer\'s earnings read fails night after night: each night is a gap, and the count stays at three
+    const failing = (o) => { const base = withNews([item('a')], { plan: strained(3), ...o }); return { ...base, readings: { ...base.readings, earnings: { state: 'failed' } } }; };
+    const first = await runCheck(failing({}));
+    expect([first.result, first.paidSteps, first.health.after.strainedChecks, first.carry.rested]).toEqual(['data_gap', 0, 3, true]);
+    const { paidStep, calls } = modelOf({ one: { flagged: [] } });
+    const second = await runCheck(failing({ last: { ...LAST, rested: true }, paidStep }));
+    expect([second.result, calls.length, second.paidSteps, second.health.after.strainedChecks, second.carry.rested]).toEqual(['data_gap', 1, 1, 3, false]);
+  });
+  it('the fifth check in a row with no new strained result returns the plan to holding, a rest turn included; what it held is read by the next check', async () => {
+    const out = await runCheck(withNews([item('a')], { plan: strained(3, 4) }));
+    expect([out.reason, out.paidSteps, out.health.after.state, out.health.after.strainedChecks, out.health.after.calmChecks, out.carry.seen.news]).toEqual(['rest_turn', 0, 'holding', 0, 0, []]);
+    expect((await runCheck(withNews([item('a')], { plan: strained(3, 3) }))).health.after).toMatchObject({ state: 'strained', strainedChecks: 4, calmChecks: 4 });
+  });
+  it('code\'s price test does not rest: a close at the level on a rest turn ends the plan', async () => {
+    const out = await runCheck(withNews([item('a')], { plan: withWrongIf(PRICE_WRONG_IF, { health: { state: 'strained', strainedChecks: 3, calmChecks: 0 } }), readings: { ...inputs().readings, prices: { state: 'read', source: 'row', sessions: [session(NIGHT, 435.54)], splits: [] }, news: { state: 'read', readAt: NOW, cut: false, items: [item('a')] } } }));
+    expect([out.result, out.ends.by, out.paidSteps, out.health.after.state]).toEqual(['wrong_if', 'code', 0, 'broken']);
+  });
+});
+
+describe('the model\'s sentence may state only numbers from the item its verdict rests on (rule 9; the review\'s planted bug B5)', () => {
+  it('a number that is only in another item\'s text removes the sentence', async () => {
+    const news = [item('a'), item('b', { body: `${BODY} (made up) A survey of 37 dealers found the same.` })];
+    const line = 'Deere dealers said 37 of them saw farms cancel spring orders.';
+    const onA = await runCheck(withNews(news, { paidStep: modelOf({ one: { flagged: [1, 2] }, two: { verdict: 'strained', item: 1, quote: QUOTE, line } }).paidStep }));
+    expect([onA.items[0].id, onA.line.by, onA.known.add]).toEqual(['a', 'code', null]);
+    const onB = await runCheck(withNews(news, { paidStep: modelOf({ one: { flagged: [1, 2] }, two: { verdict: 'strained', item: 2, quote: QUOTE, line } }).paidStep }));
+    expect([onB.items[0].id, onB.line.by, onB.line.text]).toEqual(['b', 'model', line]);
+  });
+});
+
+describe('one search, and for a move only when no headline was flagged beside it (ruling 4 and Phase 0\'s accepted wording; R-19)', () => {
+  const moved = session(NIGHT, 461.2, { move: -0.094, unusual: true, fundMove: -0.012, marketMove: 0.004 });
+  const none = { verdict: 'none', item: null, quote: null, line: null };
+  const run = (news, flagged) => {
+    const { paidStep, calls } = modelOf({ one: { flagged }, two: none, found: { items: [] } });
+    const base = withNews(news, { canSearch: true, paidStep });
+    return runCheck({ ...base, readings: { ...base.readings, prices: { ...base.readings.prices, sessions: [moved] } } }).then(() => calls.map((c) => [c.step, c.search]));
+  };
+  it('a flagged move and a flagged headline that has its text: no search', async () => {
+    expect(await run([item('a')], [1, 2])).toEqual([['one', null], ['two', null]]);
+  });
+  it('a flagged move and a flagged headline with no body: the one search is for the headline', async () => {
+    const bare = item('a', { body: null });
+    expect(await run([bare], [1, 2])).toEqual([['one', null], ['two', { symbol: 'DE', question: bare.title }]]);
+  });
+  it('only the move flagged, of a move and a headline: the search is for the move', async () => {
+    expect(await run([item('a')], [1])).toEqual([['one', null], ['two', { symbol: 'DE', question: 'Why did Deere & Company (DE) shares move on 2027-02-11?' }]]);
   });
 });

@@ -60,7 +60,8 @@ export function lastOfCase(lastCheck, symbol) {
       reports: (Array.isArray(lastCheck.seenReports) ? lastCheck.seenReports : []).map((r) => (hasText(r) ? r : reportIdOf({ symbol: r.symbol ?? symbol, period: r.period ?? null, date: r.date }))),
     },
     closes: lastCheck.closes ?? null, priceTestedTo: lastCheck.priceTestedTo ?? null, dateReached: lastCheck.dateReached === true,
-    gapRun: Number.isSafeInteger(lastCheck.gapRun) ? lastCheck.gapRun : 0,
+    gapRuns: isObject(lastCheck.gapRuns) ? { ...lastCheck.gapRuns } : {}, rested: lastCheck.rested === true,
+    movesSince: lastCheck.movesSince ?? null, moveSaid: lastCheck.moveSaid ?? null,
   };
 }
 
@@ -205,7 +206,8 @@ export function planCarriedOf(casePlan, out) {
 /** What the next night of a chain hands in as `lastCheck`: the check's own carry, in the case's shape. */
 export const lastCheckCarriedOf = (out, before) => (out.ran !== true ? before : {
   night: out.carry.night, checkId: out.carry.checkId, seenItemIds: out.carry.seen.news, seenReports: out.carry.seen.reports,
-  closes: out.carry.closes, priceTestedTo: out.carry.priceTestedTo, dateReached: out.carry.dateReached, gapRun: out.carry.gapRun,
+  closes: out.carry.closes, priceTestedTo: out.carry.priceTestedTo, dateReached: out.carry.dateReached,
+  gapRuns: out.carry.gapRuns, rested: out.carry.rested, movesSince: out.carry.movesSince, moveSaid: out.carry.moveSaid,
 });
 
 /**

@@ -28,7 +28,7 @@ describe('the prompts', () => {
   it('each has a version: a name and the hash of its words, so a changed word is a changed version', () => {
     expect(PROMPT_VERSIONS).toEqual({ one: `plan-check-one/1:${sha256(STEP_ONE_SYSTEM).slice(0, 12)}`, two: `plan-check-two/1:${sha256(STEP_TWO_SYSTEM).slice(0, 12)}` });
     // the words as session 1 wrote them. A change of either prompt is a change the Gate B sitting must be run on again.
-    expect(PROMPT_VERSIONS).toEqual({ one: 'plan-check-one/1:a8f037a22f5f', two: 'plan-check-two/1:bee4d687ad4b' });
+    expect(PROMPT_VERSIONS).toEqual({ one: 'plan-check-one/1:a8f037a22f5f', two: 'plan-check-two/1:a706c5bb9708' });
   });
   it('neither asks the model about a price level or a date: both say code checks those (rule 7)', () => {
     for (const system of [STEP_ONE_SYSTEM, STEP_TWO_SYSTEM]) {
@@ -170,6 +170,9 @@ describe('step two: the text in, one tied claim out', () => {
     expect(longQuote).toHaveLength(201);
     expect(check({ ...good, quote: longQuote })).toEqual({ ok: false, code: 'quote_too_long' });
     expect(check({ ...good, quote: BODY.slice(10, 210), line: null })).toMatchObject({ ok: true });
+    // under ten characters shows nothing (a single letter is "in the text" of anything): refused, for its length
+    for (const quote of ['a', 'the', BODY.slice(10, 19)]) expect(check({ ...good, quote }), quote).toEqual({ ok: false, code: 'quote_too_short' });
+    expect(check({ ...good, quote: BODY.slice(10, 20), line: null })).toMatchObject({ ok: true });
   });
   it('"the wrong-if was met" is the model\'s to say only of a news or figure wrong-if; of a price or a date it is refused (rule 7)', () => {
     const claim = { ...good, verdict: 'wrong_if_claim' };

@@ -19,6 +19,14 @@
 //      handed to step one by itself: there is nothing to read beside it, so it goes to step two only with what one
 //      search found, and only where the caller can search.
 //   5. The result: the first of wrong_if, strained, data_gap, read_through, quiet that applies (ruling 7).
+//   6. The line: the model's own sentence only for a read-through or a strained result, and only when it passed
+//      (paid.js lineCheckOf); else code's line from the founder's table (lines.js). Where no approved line fits the
+//      check (a gap the table has no line for, or a gap's line that promises a next-day check that is not coming),
+//      the check has no line: its update then carries the items that were found and nothing else, and with no item
+//      there is no update.
+//
+// A STRAINED PLAN'S REST CHECK reads nothing paid. What it did not read stays new for the next check (headlines,
+// reports and unusual moves alike), and a plan never rests two checks running.
 //
 // WHAT THE CALLER HANDS IN
 //   plan        the stored plan (ideaPlans/model.js): its id, revision, status, stock, option, frozen research, `known`,
@@ -29,7 +37,8 @@
 //   counted     the plan's symbols tonight (planWakes/peers.js countedSymbolsOf's `counted`): the stock first
 //   universe    the list a written ticker must be on (`has(symbol)`), for the form's word rules
 //   last        what the last check left for this one, or null on a first check:
-//               `{ night, checkId, seen: { news, reports }, closes, priceTestedTo, dateReached, gapRun }`
+//               `{ night, checkId, seen: { news, reports }, closes, priceTestedTo, dateReached, gapRuns, rested,
+//               movesSince, moveSaid }`
 //   readings    `{ prices: { state, source, sessions, splits }, start, earnings: { state, readAt, bySymbol },
 //               news: { state, readAt, cut, reason, items } }` (free.js says each shape)
 //   canSearch   whether the caller can run one search for a flagged thing that has no text (false in the sitting)
@@ -49,7 +58,7 @@ import { etDateOf } from '../sharedResearch/session.js';
 import { publicationNameOf } from '../evidence/publicationNames.js';
 import { LINES_PROMISING_NEXT_DAY, PLAN_CHECK_WORDS_VERSION, codeLineOf, storyEndedLineOf } from './lines.js';
 import {
-  GAPS, closesOf, dateTestOf, gapsRuledOf, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf, priceTestOf, reportsOf, threeMovesOf,
+  GAPS, closesOf, dateTestOf, gapsRuledOf, marketDayOnOrAfter, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf, priceTestOf, reportsOf, threeMovesOf,
 } from './free.js';
 import { PROMPT_VERSIONS, checkStepOne, checkStepTwo, planBlockOf, stepOneRequestOf, stepTwoRequestOf } from './paid.js';
 import {
@@ -58,8 +67,13 @@ import {
   UPDATE_ITEMS_MAX, UPDATE_SCHEMA_ID, checkIdOf, hasText, isIsoDay, isObject, sha256, updateIdOf,
 } from './model.js';
 
-/** The ledger's refusals that mean "no money for it" and "paid calls are stopped"; any other is a fault, said as such. */
-const BUDGET_REFUSALS = ['month_limit', 'open_full'];
+/**
+ * The ledger's refusals: the month's money is used up; too many reservations are open at once (the budget's too, but
+ * not the month's money: its own gap, free.js); paid calls are stopped. Any other is a fault, said as a reading that
+ * did not finish.
+ */
+const BUDGET_REFUSALS = ['month_limit'];
+const BUDGET_BUSY_REFUSALS = ['open_full'];
 const PAUSED_REFUSALS = ['paid_calls_stopped'];
 
 const countOf = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
@@ -86,16 +100,19 @@ function itemViewOf(thing, { symbol, quote = null } = {}) {
 
 /** What a fallback line says of a thing with no headline of its own: the facts' own name, never a claim. */
 const lineItemOf = (thing, symbol) => {
-  if (thing.kind === 'report') return { title: `${thing.symbol} reported figures`, source: 'the earnings calendar', publishedDate: thing.date };
+  if (thing.kind === 'report') return { title: `${thing.symbol} earnings per share`, source: 'the earnings calendar', publishedDate: thing.date };
   if (thing.kind === 'move') return { title: `${symbol} price move`, source: 'stored prices', publishedDate: thing.day };
   return { title: thing.title, source: thing.source ?? 'source not stated', publishedDate: thing.publishedDate };
 };
 
-/** The one search a flagged thing with no text may ask for (the form's own search, run by the caller). */
+/**
+ * The one search a flagged thing with no text may ask for (the form's own search, run by the caller): an unusual move
+ * with no headline beside it, a report (it has only its figures), or a headline with no body.
+ */
 function searchOf(things, { symbol, name }) {
   const who = hasText(name) ? `${name} (${symbol})` : symbol;
   const move = things.find((t) => t.kind === 'move');
-  if (move) return { symbol, question: `Why did ${who} shares move on ${move.day}?`, for: move.id };
+  if (move && !things.some((t) => t.kind === 'headline')) return { symbol, question: `Why did ${who} shares move on ${move.day}?`, for: move.id };
   const report = things.find((t) => t.kind === 'report');
   if (report) return { symbol: report.symbol, question: `${report.symbol} earnings report ${report.date}`, for: report.id };
   const bare = things.find((t) => t.kind === 'headline' && !hasText(t.body));
@@ -128,6 +145,7 @@ const paidEntryOf = (step, answer, extra) => ({
 function paidGapOf(answer) {
   if (hasText(answer?.refused)) {
     if (BUDGET_REFUSALS.includes(answer.refused)) return { code: 'budget', refusal: answer.refused };
+    if (BUDGET_BUSY_REFUSALS.includes(answer.refused)) return { code: 'budget_busy', refusal: answer.refused };
     if (PAUSED_REFUSALS.includes(answer.refused)) return { code: 'paused', refusal: answer.refused };
     return { code: 'reading_not_finished', why: 'reservation_refused', refusal: answer.refused };
   }
@@ -161,8 +179,13 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const checkId = checkIdOf({ planId: plan.planId, night });
   const startDay = etDateOf(plan.createdAt);
   if (!isIsoDay(startDay)) throw new TypeError('runCheck: the plan has no start time');
+  // the market day the plan was made, as the wake job reads it (D-10): the day itself when it is one, else the next
+  const madeSession = marketDayOnOrAfter(startDay);
+  if (madeSession === null) throw new TypeError('runCheck: the plan\'s start is off the calendar');
   const first = !isObject(last) || !isIsoDay(last.night);
   const sinceDay = first ? startDay : last.night;
+  // unusual moves are read from the day the last finished reading left them (a rest turn or a failed reading holds them)
+  const movesSince = !first && isIsoDay(last.movesSince) && last.movesSince < last.night ? last.movesSince : sinceDay;
   const before = healthOf(plan.health);
   const wokenBy = [...new Set(answered.map((w) => (hasText(w.reason) ? w.reason : 'not_stated')))];
   const sessions = Array.isArray(readings?.prices?.sessions) ? readings.prices.sessions : [];
@@ -173,9 +196,9 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // ── 2. the free step ───────────────────────────────────────────────────────
   const price = priceTestOf({ symbol, wrongIf, night, prices: readings?.prices, testedTo: first ? null : last.priceTestedTo ?? null });
   const date = dateTestOf({ wrongIf, night, alreadySaid: !first && last.dateReached === true });
-  const reports = reportsOf({ counted, earnings: readings?.earnings, night, startDay, seen: first ? [] : last.seen?.reports ?? [] });
+  const reports = reportsOf({ counted, earnings: readings?.earnings, night, madeSession, seen: first ? [] : last.seen?.reports ?? [] });
   const news = newsOf({ symbol, news: readings?.news, startDay, nowIso, seen: first ? [] : last.seen?.news ?? [] });
-  const moves = movesOf({ sessions, sinceDay, night });
+  const moves = movesOf({ sessions, sinceDay: movesSince, night });
   const three = threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, night });
 
   const gaps = [];
@@ -190,7 +213,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   for (const g of [...reports.gaps, ...news.gaps]) addGap(g);
   decide('reports', reports.fresh.length > 0 ? 'new' : 'none_new', { fresh: reports.fresh.map((r) => r.id), waiting: reports.waiting.map((r) => r.id), earningsState: readings?.earnings?.state ?? null });
   decide('news', news.state !== 'read' ? 'not_read' : news.fresh.length > 0 ? 'new' : 'none_new', { fresh: news.fresh.map((i) => i.id), over: news.over.map((i) => i.id), returned: news.known.length, cut: readings?.news?.cut === true });
-  decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay, three });
+  decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay: movesSince, three });
 
   // ── 3 and 4. the paid step ─────────────────────────────────────────────────
   const paid = [];
@@ -199,16 +222,20 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const readingDone = new Set(); // the ids of the things a finished reading covered
   const things = [...reports.fresh, ...moves, ...news.fresh].slice(0, STEP_ONE_MAX_ITEMS);
   const readable = things.filter((t) => t.kind !== 'move');
-  const turn = paidTurnOf(before);
+  const turn = paidTurnOf(before, { restedLast: !first && last.rested === true });
   let rested = false;
+  let movesHandled = moves.length === 0; // stated or read by a finished reading; else held for the next paying check
+  const handedIds = new Set(); // what step one was really sent
 
   if (price.hit) decide('paid', 'not_run_plan_ended_by_code', { things: things.length });
   else if (things.length === 0) decide('paid', 'not_run_nothing_new');
   else if (!turn.allowed) {
     rested = true;
     decide('paid', 'not_run_rest_turn', { ordinal: turn.ordinal, held: things.map((t) => t.id) });
-  } else if (readable.length === 0 && canSearch !== true) decide('paid', 'not_run_move_alone_no_search', { days: moves.map((m) => m.day) });
-  else {
+  } else if (readable.length === 0 && canSearch !== true) {
+    movesHandled = true;
+    decide('paid', 'not_run_move_alone_no_search', { days: moves.map((m) => m.day) });
+  } else {
     if (typeof paidStep !== 'function') throw new TypeError('runCheck needs the function that makes a paid step');
     decide('paid', 'run', { ordinal: turn.ordinal, things: things.map((t) => t.id), searchAllowed: canSearch === true });
     const block = planBlockOf({ plan, counted, wokenBy, sinceDay, first, moves: three });
@@ -219,6 +246,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
       const request = stepOneRequestOf({ block, things, symbol });
       const answer = await paidStep({ step: 'one', search: null, build: () => ({ system: request.system, user: request.user, schema: request.schema, maxOutputTokens: request.maxOutputTokens, maxBytes: request.maxBytes }) });
       const checked = answer?.ok === true ? checkStepOne(answer.output, request.handed) : null;
+      if (answer?.refused === undefined && answer?.called !== false) for (const h of request.handed) handedIds.add(h.thing.id);
       paid.push(paidEntryOf('one', answer, {
         handed: request.handed.map((h) => ({ n: h.n, kind: h.thing.kind, id: h.thing.id })), left: request.left.map((t) => t.id),
         flagged: checked?.ok ? checked.flagged.map((n) => request.handed[n - 1].thing.id) : [], refusedNumbers: checked?.ok ? checked.refused : 0,
@@ -235,8 +263,10 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
         // a thing step one read and did not flag is read; one that did not fit is named as not read and not handed on again
         for (const h of request.handed) if (!flaggedIds.has(h.thing.id)) readingDone.add(h.thing.id);
         for (const t of request.left) readingDone.add(t.id);
+        // the headlines past the newest twenty are named as not read and not handed on again, once a reading finished
+        for (const i of news.over) readingDone.add(i.id);
         decide('paid_one', flagged.length > 0 ? 'flagged' : 'nothing_flagged', { flagged: [...flaggedIds] });
-        if (flagged.length === 0) goOn = false;
+        if (flagged.length === 0) { goOn = false; movesHandled = true; }
       }
     } else flagged = things; // moves alone, where the caller can search: read through what one search finds
 
@@ -244,11 +274,13 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
       const search = canSearch === true ? searchOf(flagged, { symbol, name: plan.choice.name }) : null;
       const own = flagged.slice(0, search ? STEP_TWO_MAX_ITEMS - 1 : STEP_TWO_MAX_ITEMS);
       let request = null;
+      let foundThings = [];
       const answer = await paidStep({
         step: 'two',
         search: search ? { symbol: search.symbol, question: search.question } : null,
         build: (found) => {
-          const list = [...own, ...foundThingsOf(found)].slice(0, STEP_TWO_MAX_ITEMS);
+          foundThings = foundThingsOf(found);
+          const list = [...own, ...foundThings].slice(0, STEP_TWO_MAX_ITEMS);
           request = stepTwoRequestOf({ block, things: list, symbol });
           return { system: request.system, user: request.user, schema: request.schema, maxOutputTokens: request.maxOutputTokens, maxBytes: request.maxBytes };
         },
@@ -256,6 +288,9 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
       const checked = answer?.ok === true && request !== null ? checkStepTwo(answer.output, { handed: request.handed, wrongIfKind, universe }) : null;
       paid.push(paidEntryOf('two', answer, {
         searched: search !== null, searchFor: search?.for ?? null, searchCostUsd: Number.isFinite(answer?.searchCostUsd) ? answer.searchCostUsd : null,
+        // the search as asked and each page it found, with its source and date (rule 10); a page's text by length and hash only
+        search: search ? { symbol: search.symbol, question: search.question } : null,
+        found: foundThings.map((t) => ({ id: t.id, title: t.title, url: t.url, source: t.source, publishedDate: t.publishedDate })),
         handed: (request?.handed ?? []).map((h) => ({ n: h.n, kind: h.thing.kind, id: h.thing.id, textLength: h.text.length, textHash: sha256(h.text) })),
         verdict: checked?.ok ? checked.verdict : null, itemId: checked?.ok && checked.verdict !== 'none' ? checked.thing.id : null,
         quote: checked?.ok && checked.verdict !== 'none' ? checked.quote : null,
@@ -274,6 +309,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
         decide('paid_two', 'claim_refused', { refused: checked.code });
       } else {
         for (const t of own) readingDone.add(t.id);
+        movesHandled = true;
         if (checked.verdict !== 'none') finding = { verdict: checked.verdict, thing: checked.thing, quote: checked.quote, line: checked.line, removed: checked.removed };
         decide('paid_two', checked.verdict, { itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null });
       }
@@ -281,7 +317,14 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   }
 
   // ── 5. the result ──────────────────────────────────────────────────────────
-  const ruled = gapsRuledOf(gaps, { gapRun: first ? 0 : last.gapRun });
+  const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? nightMoveOf({ sessions, night }) : null);
+  // the "moved" lines need all three moves. A move with nothing found on it whose fund's or market's move is not
+  // stored cannot be said: that is a gap by name, never "nothing new"
+  const movedSides = moved !== null && Number.isFinite(moved.fundMove) && Number.isFinite(moved.marketMove);
+  if (moved !== null && !movedSides && finding === null && !(price.applies && price.hit !== null)) {
+    addGap({ code: 'moves_not_stored', symbol, day: moved.day, fundStored: Number.isFinite(moved.fundMove), marketStored: Number.isFinite(moved.marketMove) });
+  }
+  const ruled = gapsRuledOf(gaps, { gapRuns: first ? null : last.gapRuns });
   const applies = {
     wrong_if: price.applies && price.hit !== null,
     strained: date.applies && date.first ? true : finding !== null && (finding.verdict === 'strained' || finding.verdict === 'wrong_if_claim'),
@@ -291,9 +334,9 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   };
   const result = CHECK_RESULT_ORDER.find((r) => applies[r]);
   const paidSteps = paid.filter((p) => p.called).length;
-  const heldUnread = rested && things.length > 0;
-  const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? nightMoveOf({ sessions, night }) : null);
-  const movedSayable = moved !== null && Number.isFinite(moved.fundMove) && Number.isFinite(moved.marketMove);
+  const heldUnread = rested && readable.length > 0;
+  // a move already stated is not stated again in the very same words
+  const movedSayable = movedSides && !(paidSteps === 0 && !first && last.moveSaid === moved.day);
 
   let reason;
   let line = null;
@@ -310,13 +353,14 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     // the model's own sentence, when it passed, is kept for "what we know" only
     line = finding.line && finding.verdict !== 'wrong_if_claim' ? { text: finding.line, by: 'model', code: null } : codeLineOf(fallback, { item: lineItemOf(finding.thing, symbol), night });
   } else if (result === 'data_gap') {
-    reason = ruled.lineGap.code;
-    line = codeLineOf(GAPS[ruled.lineGap.code].line, { symbol: ruled.lineGap.symbol ?? symbol, period: ruled.lineGap.period ?? null, day: ruled.lineGap.day ?? null, night });
-  } else if (heldUnread) reason = 'rest_turn';
-  else if (movedSayable) {
+    // a gap with no approved line (the price test cannot run) is the result all the same, and the check has no line
+    reason = ruled.resultGap.code;
+    if (ruled.lineGap) line = codeLineOf(GAPS[ruled.lineGap.code].line, { symbol: ruled.lineGap.symbol ?? symbol, period: ruled.lineGap.period ?? null, day: ruled.lineGap.day ?? null, night });
+  } else if (movedSayable) {
     reason = paidSteps > 0 ? 'moved_nothing_found' : 'moved_no_reading';
     line = codeLineOf(paidSteps > 0 ? 'quiet_moved_nothing_found' : 'quiet_moved_no_reading', { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
-  } else {
+  } else if (heldUnread) reason = 'rest_turn';
+  else {
     reason = paidSteps > 0 ? 'nothing_flagged' : 'nothing_new';
     line = first ? codeLineOf('quiet_first', { symbol }) : codeLineOf('quiet', { symbol, lastCheckDay: last.night, night });
   }
@@ -329,8 +373,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   else if (result === 'data_gap') after = { ...before };
   else if (result === 'read_through') after = { state: 'holding', strainedChecks: 0, calmChecks: 0 };
   else if (!strainedBefore) after = { state: 'holding', strainedChecks: 0, calmChecks: 0 };
-  // a quiet check on a strained plan: one more check in the row; calm only when nothing was left unread
-  else if (heldUnread) after = { state: 'strained', strainedChecks: before.strainedChecks + 1, calmChecks: before.calmChecks };
+  // a quiet check on a strained plan, paid or free, a rest turn too: one more check in the row with no new strained
+  // result (ruling 2). What a rest turn left unread stays new, and the next check reads it.
   else if (before.calmChecks + 1 >= CALM_CHECKS_TO_HOLDING) after = { state: 'holding', strainedChecks: 0, calmChecks: 0 };
   else after = { state: 'strained', strainedChecks: before.strainedChecks + 1, calmChecks: before.calmChecks + 1 };
   decide('result', result, { reason, applies: Object.fromEntries(CHECK_RESULT_ORDER.map((r) => [r, applies[r]])), paidSteps });
@@ -349,7 +393,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
 
   const known = { add: null, drop: null };
   const heldKnown = Array.isArray(plan.known) ? plan.known : [];
-  if (finding && finding.line && hasText(finding.thing.url) && isIsoDay(finding.thing.publishedDate) && !heldKnown.some((k) => k?.source?.url === finding.thing.url)) {
+  if (finding && (result === 'read_through' || result === 'strained') && finding.line && hasText(finding.thing.url) && isIsoDay(finding.thing.publishedDate) && !heldKnown.some((k) => k?.source?.url === finding.thing.url)) {
     known.add = {
       kind: 'fact', symbol, text: finding.line, quote: finding.quote,
       source: { from: 'monitor', url: finding.thing.url, publishedDate: finding.thing.publishedDate, newsId: finding.thing.kind === 'headline' ? finding.thing.id : null, checkId },
@@ -370,7 +414,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     nextCheck = answer.ok
       ? { ok: true, date: answer.date, rule: answer.rule, earningsSymbol: answer.earningsSymbol, intervalSessions: answer.intervalSessions, earningsRead: answer.earningsRead, notRead: answer.notRead, reason: answer.reason, broughtForward: ruled.forward, ruleVersion: answer.ruleVersion }
       : { ok: false, code: answer.code, ruleVersion: answer.ruleVersion };
-    decide('next_check', answer.ok ? (answer.rule ?? 'no_date') : answer.code, { date: answer.ok ? answer.date : null, broughtForward: ruled.forward, gapRun: ruled.gapRun });
+    decide('next_check', answer.ok ? (answer.rule ?? 'no_date') : answer.code, { date: answer.ok ? answer.date : null, broughtForward: ruled.forward, gapRuns: ruled.gapRuns });
   } else decide('next_check', 'plan_ended', {});
 
   // A line that ends "We will check again on the next market day." is said only when the next check IS on that day.
@@ -382,9 +426,12 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   }
 
   // ── what the next check reads ──────────────────────────────────────────────
+  // a headline once read stays read, whether or not the vendor returns it tonight, so it is not paid for twice. The
+  // list is cut from its front: the ones the vendor no longer returns go first, the ones it returns tonight last.
   const priorNews = first ? [] : last.seen?.news ?? [];
-  const keptNews = news.state === 'read' ? priorNews.filter((id) => news.known.includes(id)) : priorNews;
-  const newsSeen = [...keptNews, ...news.fresh.filter((i) => readingDone.has(i.id)).map((i) => i.id), ...(paidSteps > 0 || readingDone.size > 0 ? news.over.map((i) => i.id) : [])];
+  const returned = new Set(news.state === 'read' ? news.known : priorNews);
+  const newsSeen = [...priorNews.filter((id) => !returned.has(id)), ...priorNews.filter((id) => returned.has(id)), ...[...news.fresh, ...news.over].filter((i) => readingDone.has(i.id)).map((i) => i.id)];
+  const saidMove = line?.code === 'quiet_moved_nothing_found' || line?.code === 'quiet_moved_no_reading' ? moved.day : null;
   const reportsSeen = [...(first ? [] : last.seen?.reports ?? []), ...reports.fresh.filter((r) => readingDone.has(r.id)).map((r) => r.id)];
   const carry = {
     night, checkId,
@@ -392,7 +439,10 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     closes: closesOf({ sessions, night }) ?? (first ? readings?.start ?? null : last.closes ?? null),
     priceTestedTo: price.applies ? price.testedTo : null,
     dateReached: (date.applies && date.reached) || (!first && last.dateReached === true),
-    gapRun: ruled.gapRun,
+    gapRuns: ruled.gapRuns,
+    rested,
+    movesSince: movesHandled ? night : movesSince,
+    moveSaid: saidMove ?? (first ? null : last.moveSaid ?? null),
   };
 
   // ── the record (rule 10) and the player's update ───────────────────────────
@@ -409,19 +459,21 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
       earnings: { state: readings?.earnings?.state ?? null, readAt: readings?.earnings?.readAt ?? null, bySymbol: isObject(readings?.earnings?.bySymbol) ? structuredClone(readings.earnings.bySymbol) : null },
       news: {
         state: readings?.news?.state ?? null, readAt: readings?.news?.readAt ?? null, cut: readings?.news?.cut === true, returned: news.known,
-        items: [...news.fresh, ...news.over].map((i) => ({ id: i.id, title: i.title, url: i.url, source: i.source, publishedAt: i.publishedAt, bodyLength: i.bodyLength, bodyHash: i.bodyHash, bodyCut: i.bodyCut, new: true, handed: news.fresh.includes(i) })),
+        items: [...news.fresh, ...news.over].map((i) => ({ id: i.id, title: i.title, url: i.url, source: i.source, publishedAt: i.publishedAt, bodyLength: i.bodyLength, bodyHash: i.bodyHash, bodyCut: i.bodyCut, new: true, handed: handedIds.has(i.id) })),
       },
     },
     decisions, paid, gaps: ruled.gaps, refusedClaim,
     result, reason, health, line, items, known: { add: known.add, drop: known.drop ? { url: known.drop.source?.url ?? null, addedAt: known.drop.addedAt ?? null } : null },
     moves: three, nextCheck, ends, paidSteps, costUsd, carry,
   };
-  // a strained plan's quiet check has nothing to tell the player; every other check does
+  // a strained plan's quiet check has nothing to tell the player; every other check does. A check with no line that
+  // fits it (a gap no approved line covers) still shows the items that were found (ruling 7): its update has the
+  // items and no line. With no line and no item there is nothing to show, and no update.
   const silent = result === 'quiet' && after.state === 'strained' && line?.code !== 'quiet_moved_nothing_found' && line?.code !== 'quiet_moved_no_reading';
-  const update = silent || line === null ? null : {
+  const update = silent || (line === null && items.length === 0) ? null : {
     schema: UPDATE_SCHEMA_ID, updateId: updateIdOf(checkId), checkId, planId: plan.planId, userId: plan.userId ?? null, symbol, night, at: nowIso,
     result, health: { before: before.state, after: after.state }, wokenBy,
-    line: { text: line.text, by: line.by, code: line.code }, items, moves: three,
+    line: line === null ? null : { text: line.text, by: line.by, code: line.code }, items, moves: three,
     figures: items.some((i) => i.kind === 'report') ? 'earnings_per_share_only' : null,
     knownAdded: known.add !== null, planEnded: ends !== null, nextCheckDate: nextCheck?.ok ? nextCheck.date : null, wordsVersion: PLAN_CHECK_WORDS_VERSION,
   };

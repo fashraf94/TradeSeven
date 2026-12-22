@@ -47,7 +47,7 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
 
 /** What a pure module may not name. Each entry: the fault's name and how it reads in code. */
 const IMPURE = [
-  ['clock', /\bDate\s*\.\s*now\b|\bnew\s+Date\s*\(\s*\)|\bperformance\s*\.\s*now\b/],
+  ['clock', /\bDate\s*\.\s*now\b|\bDate\s*\(\s*\)|\bperformance\s*\.\s*now\b/],
   ['environment', /\bprocess\b|\bimport\s*\.\s*meta\b/],
   ['network', /\bfetch\b|\bXMLHttpRequest\b|\bWebSocket\b/],
   ['store', /firebase|firestore|\brunTransaction\b|\.collection\s*\(/i],
@@ -56,7 +56,9 @@ const IMPURE = [
   ['random', /\bMath\s*\.\s*random\b|\brandomUUID\b|\brandomBytes\b/],
   ['dynamic load', /\brequire\s*\(|\bimport\s*\(/],
 ];
-const impureIn = (code) => IMPURE.filter(([, re]) => re.test(bareOf(code))).map(([name]) => name);
+/** The code inside the `${…}` of a template literal: bareOf blanks the whole literal, and code can sit in there. */
+const templateCodeOf = (code) => bareOf([...code.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]).join('\n'));
+const impureIn = (code) => IMPURE.filter(([, re]) => re.test(bareOf(code)) || re.test(templateCodeOf(code))).map(([name]) => name);
 
 describe('2. pure: no clock, no environment, no network, no store, no log line (the build prompt\'s section 3.1)', () => {
   it.each(SHIPPED)('%s', (name) => {
@@ -70,6 +72,12 @@ describe('2. pure: no clock, no environment, no network, no store, no log line (
     };
     for (const [name, line] of Object.entries(plants)) expect(impureIn(`${base}\n${line}\n`), name).toEqual([name]);
     expect(impureIn(`${base}\nconst d = new Date();\n`)).toEqual(['clock']);
+    // a bare Date() is the clock too (it returns the time as text), and so is a clock read inside a template literal
+    expect(impureIn(`${base}\nconst d = Date();\n`)).toEqual(['clock']);
+    expect(impureIn(`${base}\nconst s = \`at \${Date.now()}\`;\n`)).toEqual(['clock']);
+    expect(impureIn(`${base}\nconst s = \`key \${process.env.KEY}\`;\n`)).toEqual(['environment']);
+    // words inside a template literal, and a string inside its code, are still not code
+    expect(impureIn(`${base}\nconst s = \`the console said fetch \${ok ? 'Date.now()' : ''}\`;\n`)).toEqual([]);
     // a time made from a time handed in is no clock; words in a string or a comment are not code
     expect(impureIn(`${base}\nconst d = new Date(Date.parse(nowIso) + 1);\nconst s = 'We could not fetch the news; the console said Date.now()';\n`)).toEqual([]);
     expect(impureIn(stripComments(`${textOf('free.js')}\n// fetch(url); console.log(1); Date.now()\n`, 'planted'))).toEqual([]);
@@ -102,7 +110,11 @@ describe('3. only code ends a plan, and only on the price wrong-if code tested (
   });
   it('the price test\'s hit is made in free.js priceTestOf only, from a stored close and the level', () => {
     const free = bareOf(codeOf('free.js'));
-    expect([...free.matchAll(/\bhit\s*=(?!=)\s*([^\n;]+)/g)].map((m) => m[1].trim())).toEqual(['null', '{ day, close, level: Math.round(levelThatDay * 100) / 100, side: side === 0 ? \'\' : side < 0 ? \'\' : \'\' }']);
+    expect([...free.matchAll(/\bhit\s*=(?!=)\s*([^\n;]+)/g)].map((m) => m[1].trim())).toEqual(['null', '{ day, close, level: levelCents / 100, side: side === 0 ? \'\' : side < 0 ? \'\' : \'\' }']);
+    // check.js reads the hit and never writes one
+    const hitWrite = /\bhit\s*=(?!=)/;
+    expect(bareOf(check)).not.toMatch(hitWrite);
+    expect(bareOf(`${check}\nprice.hit = { day: night, close: 1, level: 1, side: '' };\n`)).toMatch(hitWrite);
     for (const name of SHIPPED.filter((n) => !['free.js', 'check.js'].includes(n))) expect(bareOf(codeOf(name)), name).not.toMatch(/\bhit\s*=(?!=)|\bprice\s*\.\s*hit\b/);
     // the paid step's file names no ending, no broken health and no price test
     const paid = codeOf('paid.js');

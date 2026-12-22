@@ -50,6 +50,8 @@ export const BODY_MAX_CHARS = 8000;
 export const TITLE_MAX_CHARS = 300;
 /** One quote an item, at most this long, stored or shown (ruling 4). */
 export const QUOTE_MAX_CHARS = 200;
+/** A quote shorter than this shows nothing (a single letter is "in the text" of anything): it is refused. */
+export const QUOTE_MIN_CHARS = 10;
 /** The model's one sentence for the player. */
 export const LINE_MAX_CHARS = 240;
 /** `monitor` entries a plan's "what we know" keeps (ruling 11); the oldest leaves when one more joins. */

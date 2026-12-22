@@ -173,14 +173,16 @@ export const REPLAY_CASES = Object.freeze([
     }],
   },
   {
-    id: '10', title: 'a split with no exact ratio: the price test is a gap, and the plan does not end',
+    id: '10', title: 'a split with no exact ratio: the result is a gap named for the price test, and the plan does not end',
     plan: PLAN({ wrongIf: PRICE_WRONG_IF, health: { state: 'not_checked', strainedChecks: 0, calmChecks: 0 } }),
     nights: [{
       night: '2027-02-12', wokenBy: ['check_date'],
       // the closes after the split are far under $435.54 as written, and are not judged against it
       prices: { start: START, sessions: [...flat('2027-02-01', '2027-02-09', 500.6), S('2027-02-10', 250.3), S('2027-02-11', 249.9, -0.002), S('2027-02-12', 217.77, -0.129)], splits: [{ date: '2027-02-10', kind: 'indicated' }] },
       reports: [], items: [],
-      expect: { result: 'quiet', reason: 'nothing_new', paidSteps: 0, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-22', line: 'Nothing new on DE since you followed it.', lineBy: 'code', gaps: ['price_split_no_ratio'], known: false, update: true },
+      // the result is the gap, by name (Phase 0's default 3). No line is approved for it, so the check has none and
+      // the player gets no update; a gap leaves the health as it was, and the schedule is the plan's own
+      expect: { result: 'data_gap', reason: 'price_split_no_ratio', paidSteps: 0, health: ['not_checked', 0, 0], ended: false, nextCheck: '2027-02-22', line: null, lineBy: null, gaps: ['price_split_no_ratio'], known: false, update: false },
     }],
   },
   {
@@ -285,16 +287,18 @@ export const REPLAY_CASES = Object.freeze([
         expect: { result: 'quiet', reason: 'nothing_flagged', paidSteps: 1, health: ['strained', 3, 2], ended: false, nextCheck: '2027-02-11', line: NOTHING_SINCE('Tuesday, February 9'), lineBy: 'code', gaps: [], known: false, update: false, seenNews: ['n1', 'n2', 'n3'] },
       },
       {
-        // the fourth in the row rests: free readings only. Its new headline is held, not read, and not counted as calm.
+        // the fourth in the row rests: free readings only. Its new headline is held, not read. It is one more check in
+        // a row with no new strained result (ruling 2: "paid or free"). A headline once read stays on the seen list.
         night: '2027-02-11', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-10', '2027-02-11'), splits: [] }, reports: [],
         items: [H('n3', 'Deere (DE) opens a parts warehouse in Iowa', '2027-02-10T14:00:00Z', BODY_TURF), H('n4', 'Deere (DE) sponsors a farm show in Kansas', '2027-02-11T14:00:00Z', BODY_TURF)],
-        expect: { result: 'quiet', reason: 'rest_turn', paidSteps: 0, health: ['strained', 4, 2], ended: false, nextCheck: '2027-02-12', line: null, lineBy: null, gaps: [], known: false, update: false, seenNews: ['n3'] },
+        expect: { result: 'quiet', reason: 'rest_turn', paidSteps: 0, health: ['strained', 4, 3], ended: false, nextCheck: '2027-02-12', line: null, lineBy: null, gaps: [], known: false, update: false, seenNews: ['n1', 'n2', 'n3'] },
       },
       {
         night: '2027-02-12', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-11', '2027-02-12'), splits: [] }, reports: [],
         items: [H('n4', 'Deere (DE) sponsors a farm show in Kansas', '2027-02-11T14:00:00Z', BODY_TURF), H('n5', 'Deere (DE) updates its mower range', '2027-02-12T14:00:00Z', BODY_TURF)],
         canned: { one: { flagged: [] } },
-        expect: { result: 'quiet', reason: 'nothing_flagged', paidSteps: 1, health: ['strained', 5, 3], ended: false, nextCheck: '2027-02-16', line: NOTHING_SINCE('Thursday, February 11'), lineBy: 'code', gaps: [], known: false, update: false, seenNews: ['n4', 'n5'] },
+        // n4 was held by the rest turn and is read now, with n5: the newer first
+        expect: { result: 'quiet', reason: 'nothing_flagged', paidSteps: 1, health: ['strained', 5, 4], ended: false, nextCheck: '2027-02-16', line: NOTHING_SINCE('Thursday, February 11'), lineBy: 'code', gaps: [], known: false, update: false, seenNews: ['n1', 'n2', 'n3', 'n5', 'n4'] },
       },
     ],
   },
@@ -304,7 +308,7 @@ export const REPLAY_CASES = Object.freeze([
       {
         night: '2027-02-11', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-10', '2027-02-11'), splits: [] }, reports: [],
         items: [H('m1', T_PLANT, '2027-02-11T14:00:00Z', BODY_PLANT)],
-        expect: { result: 'quiet', reason: 'rest_turn', paidSteps: 0, health: ['strained', 4, 0], ended: false, nextCheck: '2027-02-12', line: null, lineBy: null, gaps: [], known: false, update: false, seenNews: [] },
+        expect: { result: 'quiet', reason: 'rest_turn', paidSteps: 0, health: ['strained', 4, 1], ended: false, nextCheck: '2027-02-12', line: null, lineBy: null, gaps: [], known: false, update: false, seenNews: [] },
       },
       {
         // a read-through from a paid step returns the plan to holding at once

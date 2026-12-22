@@ -5,8 +5,11 @@
 // rule (dailyBars/splits.js restateBars: a bar dated before a split's date is divided by its ratio), called, not
 // copied. Session 2 adds the reads of the stored closes and facts to this same file. Pure: no clock, no store.
 //
-// The comparison of a close with a level is made in exact decimals (the evidence helpers the nightly facts use), so a
-// close exactly at a restated level reads as "at", never as a cent above or below by a rounding of doubles.
+// THE LEVEL IS A CENT VALUE. The form sets a level to the cent. After a split the restated level is rounded to the
+// cent again, half up, and that cent level is the one a close is tested against and the one the line shows, so a close
+// exactly on it reads "at" in both. The arithmetic is exact integers on the numbers' decimal forms (the evidence
+// helpers the nightly facts use): a ratio the vendor stores as a rounded number (1 for 3 is 0.333…) lands on the
+// same cent as the true ratio would.
 
 import { restateBars } from '../dailyBars/splits.js';
 import { toDecimal, multiplyDecimal, compareDecimal } from '../setupEvaluator/evidenceValues.js';
@@ -24,14 +27,20 @@ export function splitFactorsOf(days, exactSplits) {
 }
 
 /**
- * A close of one day against a level set on an earlier day, each in its own day's basis: −1, 0 or 1 as the close is
- * below, at or above the level restated to the close's day. Exact: close × levelFactor against level × closeFactor.
+ * A level set on an earlier day, said in a later day's basis, in whole cents, rounded half up:
+ * level × toFactor ÷ levelFactor × 100. All three are positive.
  */
-export function compareCloseToLevel({ close, closeFactor, level, levelFactor }) {
-  const left = multiplyDecimal(toDecimal(close), toDecimal(levelFactor));
-  const right = multiplyDecimal(toDecimal(level), toDecimal(closeFactor));
-  return compareDecimal(left, right);
+export function levelCentsAt({ level, levelFactor, toFactor }) {
+  const top = multiplyDecimal(multiplyDecimal(toDecimal(level), toDecimal(toFactor)), { m: 100n, e: 0 });
+  const bottom = toDecimal(levelFactor);
+  const e = top.e - bottom.e;
+  const n = e >= 0 ? top.m * 10n ** BigInt(e) : top.m;
+  const d = e >= 0 ? bottom.m : bottom.m * 10n ** BigInt(-e);
+  return Number((2n * n + d) / (2n * d));
 }
 
-/** A price of an earlier day said in a later day's basis (for a record or a line; the decision is compareCloseToLevel's). */
+/** −1, 0 or 1 as a close is below, at or above a level given in whole cents. Exact. */
+export const compareCloseToCents = (close, cents) => compareDecimal(toDecimal(close), { m: BigInt(cents), e: -2 });
+
+/** A price of an earlier day said in a later day's basis (for the moves side by side; no decision rests on it). */
 export const restatedTo = ({ price, priceFactor, toFactor }) => (price * toFactor) / priceFactor;

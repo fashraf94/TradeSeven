@@ -26,7 +26,7 @@ import { sessionAfter, priceLevelOf } from '../sharedResearch/formSchedule.js';
 import { etDateOf } from '../sharedResearch/session.js';
 import { earningsUnknownReasonOf } from '../planWakes/earnings.js';
 import { notTrustedIn } from '../corporateActionsNotTrusted.js';
-import { splitFactorsOf, compareCloseToLevel, restatedTo } from './source.js';
+import { splitFactorsOf, levelCentsAt, compareCloseToCents, restatedTo } from './source.js';
 import {
   BODY_MAX_CHARS, BODY_MIN_CHARS, GAP_FORWARD_MAX, STEP_ONE_MAX_ITEMS, STRAINED_PAID_EVERY_CHECK, TITLE_MAX_CHARS,
   hasText, isIsoDay, isObject, isPos, reportIdOf, sha256,
@@ -52,13 +52,18 @@ export function marketDaysAfter(from, to) {
   return null;
 }
 
+const dayBefore = (d) => new Date(Date.parse(`${d}T12:00:00.000Z`) - 86_400_000).toISOString().slice(0, 10);
+/** The first market day on or after a day, on the calendar of record; null off it. */
+export const marketDayOnOrAfter = (day) => (isIsoDay(day) ? sessionAfter(dayBefore(day), 1) : null);
+
 /** The market day after `night`, on the calendar of record; null off it. */
 export const nextMarketDayOf = (night) => (isIsoDay(night) ? sessionAfter(night, 1) : null);
 
 /**
  * The gaps a check can meet. `result`: it makes the result `data_gap` when nothing stronger was found. `forward`: it
- * can heal by the next market day, so it brings the next check there. `line`: code's line for it (lines.js). A gap
- * with neither is a standing gap: listed on every record, never the result, never moving the schedule.
+ * can heal by the next market day, so it brings the next check there (each gap for three checks in a row at most,
+ * gapsRuledOf). `line`: code's line for it (lines.js), or null where the founder's table has none. A gap with neither
+ * `result` nor `forward` is a standing gap: listed on every record, never the result, never moving the schedule.
  */
 export const GAPS = Object.freeze({
   news_not_read: Object.freeze({ result: true, forward: true, line: 'gap_news' }),
@@ -66,43 +71,61 @@ export const GAPS = Object.freeze({
   prices_not_in: Object.freeze({ result: true, forward: true, line: 'gap_prices' }),
   budget: Object.freeze({ result: true, forward: false, line: 'gap_budget' }),
   paused: Object.freeze({ result: true, forward: false, line: 'gap_paused' }),
+  // the ledger refused the money because too many reservations were open at once (`open_full`): the reason is the
+  // budget (rule 6), but the month's money is not used up, so the budget's line would be false. It clears in minutes:
+  // the line is the reading's, and the check is tried again the next market day.
+  budget_busy: Object.freeze({ result: true, forward: true, line: 'gap_reading' }),
   earnings_not_read: Object.freeze({ result: true, forward: true, line: 'gap_reading' }),
   reading_not_finished: Object.freeze({ result: true, forward: true, line: 'gap_reading' }),
   earnings_unknown: Object.freeze({ result: false, forward: false, line: null }),
-  price_level_unset: Object.freeze({ result: false, forward: false, line: null }),
-  price_not_trusted: Object.freeze({ result: false, forward: false, line: null }),
-  price_split_no_ratio: Object.freeze({ result: false, forward: false, line: null }),
-  price_splits_unknown: Object.freeze({ result: false, forward: false, line: null }),
+  // the price test cannot run at all: the result is a gap (Phase 0's default 3 and the go's ruling 3), and it cannot
+  // heal by the next market day. No line is approved for these, so the check has none.
+  price_level_unset: Object.freeze({ result: true, forward: false, line: null }),
+  price_not_trusted: Object.freeze({ result: true, forward: false, line: null }),
+  price_split_no_ratio: Object.freeze({ result: true, forward: false, line: null }),
+  price_splits_unknown: Object.freeze({ result: true, forward: false, line: null }),
+  calendar_short: Object.freeze({ result: true, forward: false, line: null }),
+  // an unusual move whose sector fund's or the market's move is not stored cannot be said side by side: missing input
+  // is a gap that says what was missing, never "nothing new". No line is approved for it.
+  moves_not_stored: Object.freeze({ result: true, forward: false, line: null }),
+  // one market day with no stored price, with tested days after it: named, the other days are still tested, and the
+  // day itself is tested by a later check if its price comes in
   price_missing_day: Object.freeze({ result: false, forward: false, line: null }),
-  calendar_short: Object.freeze({ result: false, forward: false, line: null }),
 });
 /** When two gaps could be the result's line, the earlier of this order is said (the founder's table's order). */
-export const GAP_LINE_ORDER = Object.freeze(['news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'earnings_not_read', 'reading_not_finished']);
+export const GAP_LINE_ORDER = Object.freeze(['news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished']);
 
 const gapOf = (code, facts = {}) => {
   if (!Object.hasOwn(GAPS, code)) throw new TypeError(`planChecks: no gap ${code}`);
   return { code, ...facts };
 };
 
+/** One gap's own name: its code, its symbol and its report. Each gap has its own count of checks brought forward. */
+export const gapKeyOf = (g) => `${g.code}|${g.symbol ?? ''}|${g.reportId ?? ''}`;
+
 /**
- * The gaps as ruled for this check (ruling 8). `gapRun`: the checks in a row before this one that a gap brought
- * forward. Past GAP_FORWARD_MAX nothing is brought forward again, and a report whose figures never came is standing.
- * @returns {{ gaps: object[], isGapResult: boolean, forward: boolean, gapRun: number, lineGap: object|null }}
- *   each gap gains `result`, `forward` and `standing`; `lineGap` is the gap the result's line would say
+ * The gaps as ruled for this check (ruling 8). `gapRuns`: for each gap that can heal, by its own name, the checks in a
+ * row it has already brought forward. Each gap brings at most GAP_FORWARD_MAX checks forward; after that it does not,
+ * and a report whose figures never came is standing. The count is each gap's own, so one report that never gets its
+ * figures does not use up the checks owed to another report (F-1's duty).
+ * @returns {{ gaps: object[], isGapResult: boolean, forward: boolean, gapRuns: object, lineGap: object|null, resultGap: object|null }}
+ *   each gap gains `result`, `forward`, `standing` and `run`; `lineGap` is the gap the result's line would say;
+ *   `resultGap` is the gap the result is named for (the line's, else the first that makes the result a gap)
  */
-export function gapsRuledOf(gaps, { gapRun = 0 } = {}) {
-  const before = Number.isSafeInteger(gapRun) && gapRun > 0 ? gapRun : 0;
-  const spent = before >= GAP_FORWARD_MAX;
+export function gapsRuledOf(gaps, { gapRuns = null } = {}) {
+  const runs = isObject(gapRuns) ? gapRuns : {};
+  const beforeOf = (g) => { const n = Object.hasOwn(runs, gapKeyOf(g)) ? runs[gapKeyOf(g)] : 0; return Number.isSafeInteger(n) && n > 0 ? n : 0; };
   const ruled = gaps.map((g) => {
     const rule = GAPS[g.code];
+    const spent = rule.forward && beforeOf(g) >= GAP_FORWARD_MAX;
     const result = rule.result && !(spent && g.code === 'figures_not_out');
     const forward = rule.forward && !spent;
-    return { ...g, result, forward, standing: !result && !forward };
+    return { ...g, result, forward, standing: !result && !forward, run: rule.forward ? (forward ? beforeOf(g) + 1 : beforeOf(g)) : null };
   });
-  const canHeal = gaps.some((g) => GAPS[g.code].forward);
-  const forward = ruled.some((g) => g.forward);
+  const next = {};
+  for (const g of ruled) if (g.run !== null) next[gapKeyOf(g)] = g.run;
   const lineGap = GAP_LINE_ORDER.map((code) => ruled.find((g) => g.code === code && g.result)).find(Boolean) ?? null;
-  return { gaps: ruled, isGapResult: ruled.some((g) => g.result), forward, gapRun: !canHeal ? 0 : forward ? before + 1 : before, lineGap };
+  return { gaps: ruled, isGapResult: ruled.some((g) => g.result), forward: ruled.some((g) => g.forward), gapRuns: next, lineGap, resultGap: lineGap ?? ruled.find((g) => g.result) ?? null };
 }
 
 /**
@@ -143,27 +166,30 @@ export function priceTestOf({ symbol, wrongIf, night, prices, testedTo = null })
   const gaps = [];
   const tested = [];
   let hit = null;
+  // `through`: the last day tested with no missing day before it. The next check starts after it, so a day whose
+  // price was not in is tested when it comes in, however many later days were tested meanwhile.
   let through = from;
   const missing = [];
   for (const day of days) {
     if (blocked && day >= blocked.date) break;
     if (!closeOf.has(day)) { missing.push(day); continue; }
     const close = closeOf.get(day);
-    const side = compareCloseToLevel({ close, closeFactor: factors.get(day), level, levelFactor: factors.get(levelDay) });
+    const levelCents = levelCentsAt({ level, levelFactor: factors.get(levelDay), toFactor: factors.get(day) });
+    const side = compareCloseToCents(close, levelCents);
     tested.push(day);
-    through = day;
+    if (missing.length === 0) through = day;
     if (direction === 'falls' ? side <= 0 : side >= 0) {
-      const levelThatDay = restatedTo({ price: level, priceFactor: factors.get(levelDay), toFactor: factors.get(day) });
-      hit = { day, close, level: Math.round(levelThatDay * 100) / 100, side: side === 0 ? 'at' : side < 0 ? 'below' : 'above' };
+      hit = { day, close, level: levelCents / 100, side: side === 0 ? 'at' : side < 0 ? 'below' : 'above' };
       break;
     }
   }
   if (hit === null) {
     if (blocked) gaps.push(gapOf(blocked.kind === 'indicated' ? 'price_split_no_ratio' : 'price_splits_unknown', { symbol, day: blocked.date }));
-    // the newest days with no price may still come in: they are tested by the next check. A missing day with a tested
-    // day after it stays missing: it is named, and the test goes on past it.
-    const late = missing.filter((d) => d > through);
-    const inside = missing.filter((d) => d < through);
+    // the newest days with no price may still come in: a gap that can heal. A missing day with a tested day after it
+    // is named, and the test goes on past it.
+    const lastTested = tested.length > 0 ? tested[tested.length - 1] : null;
+    const late = missing.filter((d) => lastTested === null || d > lastTested);
+    const inside = missing.filter((d) => lastTested !== null && d < lastTested);
     if (late.length > 0) gaps.push(gapOf('prices_not_in', { symbol, days: late }));
     if (inside.length > 0) gaps.push(gapOf('price_missing_day', { symbol, days: inside }));
   }
@@ -184,11 +210,13 @@ export function dateTestOf({ wrongIf, night, alreadySaid = false }) {
 /**
  * The reports no earlier check recorded. `counted`: the plan's symbols (peers.js: `{ symbol, as }`, the stock first).
  * `earnings`: `{ state, bySymbol: { [symbol]: { state: 'read', reports: [{ date, timing, period, epsActual, epsEstimate }] } | { state, reason } } }`.
- * A report is new when it is dated after the day the plan started and not after the night, and its name (symbol,
- * period, date) is not in `seen`. Its figures are out when `epsActual` is a number.
+ * A report is in scope by the wake job's own rule (D-10 of task 3.1): its market day (the first one on or after its
+ * date) is not before the market day the plan was made (`madeSession`), and its date is not after the night. So a
+ * report on the day the player followed the stock is read, as the wake job wakes for it. It is new when its name
+ * (symbol, period, date) is not in `seen`. Its figures are out when `epsActual` is a number.
  * @returns {{ fresh: object[], waiting: object[], gaps: object[] }}
  */
-export function reportsOf({ counted, earnings, night, startDay, seen = [] }) {
+export function reportsOf({ counted, earnings, night, madeSession, seen = [] }) {
   const seenIds = new Set(seen);
   const fresh = [];
   const waiting = [];
@@ -203,7 +231,9 @@ export function reportsOf({ counted, earnings, night, startDay, seen = [] }) {
     if (a?.state === 'unknown') { gaps.push(gapOf('earnings_unknown', { symbol, reason: hasText(a.reason) ? a.reason : 'unknown' })); continue; }
     if (a?.state !== 'read' || !Array.isArray(a.reports)) { gaps.push(gapOf('earnings_not_read', { symbol })); continue; }
     for (const r of a.reports) {
-      if (!isIsoDay(r?.date) || r.date > night || !(r.date > startDay)) continue;
+      if (!isIsoDay(r?.date) || r.date > night) continue;
+      const due = marketDayOnOrAfter(r.date);
+      if (due === null || !isIsoDay(madeSession) || due < madeSession) continue;
       const period = isIsoDay(r.period) ? r.period : null;
       const id = reportIdOf({ symbol, period, date: r.date });
       if (seenIds.has(id)) continue;
@@ -293,6 +323,12 @@ const pairOf = (symbol, fromClose, toClose) => (isPos(fromClose) && isPos(toClos
  * @returns {{ from: string|null, to: string, stock: object, fund: object, market: object }}
  */
 export function threeMovesOf({ symbol, base, sessions, splits, night }) {
+  // "over the same closes": a fund or a market symbol that changed between the two days has no move to state
+  const sideOf = (now, then) => {
+    const symbolNow = hasText(now?.symbol) ? now.symbol : then?.symbol ?? null;
+    if (hasText(now?.symbol) && hasText(then?.symbol) && now.symbol !== then.symbol) return { symbol: symbolNow, fromSymbol: then.symbol, fromClose: null, toClose: isPos(now.close) ? now.close : null, move: null, reason: 'symbol_changed' };
+    return pairOf(symbolNow, then?.close, now?.close);
+  };
   const tonight = (Array.isArray(sessions) ? sessions : []).find((s) => s?.date === night) ?? null;
   const from = isIsoDay(base?.date) ? base.date : null;
   let stock = pairOf(symbol, base?.close, tonight?.close);
@@ -307,8 +343,8 @@ export function threeMovesOf({ symbol, base, sessions, splits, night }) {
   }
   return {
     from, to: night, stock,
-    fund: pairOf(hasText(tonight?.fund?.symbol) ? tonight.fund.symbol : base?.fund?.symbol ?? null, base?.fund?.close, tonight?.fund?.close),
-    market: pairOf(hasText(tonight?.market?.symbol) ? tonight.market.symbol : base?.market?.symbol ?? null, base?.market?.close, tonight?.market?.close),
+    fund: sideOf(tonight?.fund, base?.fund),
+    market: sideOf(tonight?.market, base?.market),
   };
 }
 
@@ -322,11 +358,13 @@ export function closesOf({ sessions, night }) {
 
 /**
  * May this check pay? A plan that is not strained: yes. A strained plan: on its checks 1, 2 and 3 in the row, then on
- * every second one (5, 7, 9, …). `ordinal` is this check's number in the row.
+ * every second one (5, 7, 9, …). `ordinal` is this check's number in the row. `restedLast`: the plan's last check
+ * rested; it never rests twice running, so a gap (which leaves the count where it was) cannot hold a plan on its rest
+ * turn for good.
  */
-export function paidTurnOf(health) {
+export function paidTurnOf(health, { restedLast = false } = {}) {
   if (health?.state !== 'strained') return { allowed: true, ordinal: null };
   const before = Number.isSafeInteger(health.strainedChecks) && health.strainedChecks > 0 ? health.strainedChecks : 0;
   const ordinal = before + 1;
-  return { allowed: ordinal <= STRAINED_PAID_EVERY_CHECK || ordinal % 2 === 1, ordinal };
+  return { allowed: restedLast === true || ordinal <= STRAINED_PAID_EVERY_CHECK || ordinal % 2 === 1, ordinal };
 }

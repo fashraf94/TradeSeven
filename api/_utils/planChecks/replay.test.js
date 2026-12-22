@@ -5,8 +5,8 @@
 // file only walks the cases and compares; it computes no expectation. Case 30 (the wake job's second run meeting a
 // check) is wakeRunMeets.test.js, on the wake store's own fixture.
 //
-// The two numbers the replay prints for the report are held here against the hand count, and printed by
-// scripts/plan-check-replay.mjs.
+// The two numbers the replay prints for the report are held here against the hand count, and this file prints the
+// line that says them each time it runs.
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { REPLAY_CASES, EXPECTED_SUMMARY } from './__fixtures__/replayCases.js';
@@ -134,10 +134,12 @@ describe('what holds on every replayed check', () => {
   it('the update a player gets carries the three moves side by side, and none when the plan stays strained with nothing to say', () => {
     for (const r of ran()) {
       if (r.out.update === null) {
-        expect([r.out.result, r.out.health.after.state], r.def.id).toEqual(['quiet', 'strained']);
+        // no update: a strained plan's quiet check, or a check with no line that fits it and no item to show
+        if (r.out.line !== null) expect([r.out.result, r.out.health.after.state], r.def.id).toEqual(['quiet', 'strained']);
+        else expect(r.out.items, r.def.id).toEqual([]);
         continue;
       }
-      expect(r.out.update).toMatchObject({ schema: 'fantasytrades.update/1', checkId: r.out.checkId, result: r.out.result, line: { text: r.out.line.text, by: r.out.line.by } });
+      expect(r.out.update).toMatchObject({ schema: 'fantasytrades.update/1', checkId: r.out.checkId, result: r.out.result, line: r.out.line === null ? null : { text: r.out.line.text, by: r.out.line.by } });
       expect(Object.keys(r.out.update.moves).sort()).toEqual(['from', 'fund', 'market', 'stock', 'to']);
       // no difference between the three is computed, and no cause is written
       expect(JSON.stringify(r.out.update.moves)).not.toMatch(/diff|excess|relative|because|cause/i);
@@ -180,6 +182,8 @@ describe('the two numbers the replay prints', () => {
     // the line the replay prints for the report
     expect(summaryLineOf(s)).toBe('42 checks ran. 28 paid nothing: 66.7% of them. 23 paid steps in all: 0.55 a check.');
     expect(summaryLineOf(summaryOf([]))).toBe('No check ran.');
+    // printed for the report (the build prompt's section 3.2)
+    console.log(`plan-check replay: ${summaryLineOf(s)}`);
   });
 });
 

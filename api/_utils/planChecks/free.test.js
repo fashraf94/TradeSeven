@@ -5,10 +5,10 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  GAPS, GAP_LINE_ORDER, closesOf, dateTestOf, gapsRuledOf, headlineOf, marketDaysAfter, movesOf, newsOf, nightMoveOf, paidTurnOf, priceTestOf,
-  reportsOf, threeMovesOf,
+  GAPS, GAP_LINE_ORDER, closesOf, dateTestOf, gapKeyOf, gapsRuledOf, headlineOf, marketDayOnOrAfter, marketDaysAfter, movesOf, newsOf, nightMoveOf, paidTurnOf,
+  priceTestOf, reportsOf, threeMovesOf,
 } from './free.js';
-import { splitFactorsOf, compareCloseToLevel, restatedTo } from './source.js';
+import { splitFactorsOf, levelCentsAt, compareCloseToCents, restatedTo } from './source.js';
 
 // 47.70 less 10% is 42.93; 88.20 plus 20% is 105.84 (the form's own function, to the cent)
 const FALLS = { state: 'filled', check: 'price', value: { percent: 10, direction: 'falls', close: 47.7, closeDate: '2027-02-01', level: 42.93 } };
@@ -23,6 +23,12 @@ describe('the calendar walk', () => {
     expect(marketDaysAfter('2027-02-12', '2027-02-14')).toEqual([]);
     expect(marketDaysAfter('soon', '2027-02-12')).toBe(null);
     expect(marketDaysAfter('2027-02-12', null)).toBe(null);
+  });
+  it('the first market day on or after a day: the day itself when it is one, else the next; Presidents Day is skipped', () => {
+    expect(marketDayOnOrAfter('2027-02-11')).toBe('2027-02-11');
+    expect(marketDayOnOrAfter('2027-02-13')).toBe('2027-02-16'); // a Saturday; Monday the 15th is the holiday
+    expect(marketDayOnOrAfter('2027-02-15')).toBe('2027-02-16');
+    expect(marketDayOnOrAfter('soon')).toBe(null);
   });
 });
 
@@ -61,6 +67,46 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
     const out = test({ testedTo: '2027-02-03', prices: closes(['2027-02-02', 1], ['2027-02-03', 1], ['2027-02-04', 43]) });
     expect([out.hit, out.tested, out.testedTo]).toEqual([null, ['2027-02-04'], '2027-02-04']);
   });
+  it('a reverse split whose ratio is stored as a rounded number (1 for 3 is 0.333…): a close exactly on the restated level is a hit, said as "at"', () => {
+    // level 10.00 before the split is 30.00 after it; the stored ratio is the double nearest one third
+    const rises = { state: 'filled', check: 'price', value: { percent: 20, direction: 'rises', close: 8.33, closeDate: '2027-02-01', level: 10 } };
+    const falls = { state: 'filled', check: 'price', value: { percent: 10, direction: 'falls', close: 11.11, closeDate: '2027-02-01', level: 10 } };
+    const split = [{ date: '2027-02-03', kind: 'exact', ratio: 1 / 3 }];
+    const run = (wrongIf, close) => priceTestOf({ symbol: 'DE', wrongIf, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 10.5], ['2027-02-03', close]), splits: split } }).hit;
+    expect(priceTestOf({ symbol: 'DE', wrongIf: rises, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 9.5], ['2027-02-03', 30]), splits: split } }).hit).toEqual({ day: '2027-02-03', close: 30, level: 30, side: 'at' });
+    expect(run(falls, 30)).toEqual({ day: '2027-02-03', close: 30, level: 30, side: 'at' });
+    expect(run(falls, 30.01)).toBe(null);
+    expect(run(falls, 29.99)).toEqual({ day: '2027-02-03', close: 29.99, level: 30, side: 'below' });
+    // one for seven, and the line's level is the level that was tested: never "above" a level it prints as equal
+    const seventh = [{ date: '2027-02-03', kind: 'exact', ratio: 1 / 7 }];
+    expect(priceTestOf({ symbol: 'DE', wrongIf: falls, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 10.5], ['2027-02-03', 70]), splits: seventh } }).hit).toEqual({ day: '2027-02-03', close: 70, level: 70, side: 'at' });
+  });
+  it('a restated level is a cent value, rounded half up, and the close is tested against that same cent: two for one, 435.55 becomes 217.78', () => {
+    const wrongIf = { state: 'filled', check: 'price', value: { percent: 10, direction: 'falls', close: 483.94, closeDate: '2027-02-01', level: 435.55 } };
+    const split = [{ date: '2027-02-03', kind: 'exact', ratio: 2 }];
+    const run = (close) => priceTestOf({ symbol: 'DE', wrongIf, night: '2027-02-03', testedTo: null, prices: { ...closes(['2027-02-02', 440], ['2027-02-03', close]), splits: split } }).hit;
+    expect(run(217.78)).toEqual({ day: '2027-02-03', close: 217.78, level: 217.78, side: 'at' });
+    expect(run(217.79)).toBe(null);
+    expect(run(217.77)).toEqual({ day: '2027-02-03', close: 217.77, level: 217.78, side: 'below' });
+  });
+  it('a split before the last day tested still restates the level: the level is always restated from its own day', () => {
+    const split = [{ date: '2027-02-03', kind: 'exact', ratio: 3 }];
+    const out = test({ testedTo: '2027-02-03', prices: { ...closes(['2027-02-02', 44], ['2027-02-03', 15], ['2027-02-04', 14.31]), splits: split } });
+    expect(out.hit).toEqual({ day: '2027-02-04', close: 14.31, level: 14.31, side: 'at' });
+    expect(out.tested).toEqual(['2027-02-04']);
+  });
+  it('a day whose price was not in is tested when it comes in, however many later days were tested meanwhile', () => {
+    // the first check: the 3rd is missing, the 4th is there. The next check starts after the 2nd, not after the 4th.
+    const firstCheck = test({ prices: closes(['2027-02-02', 44], ['2027-02-04', 44]) });
+    expect([firstCheck.tested, firstCheck.testedTo]).toEqual([['2027-02-02', '2027-02-04'], '2027-02-02']);
+    // the 3rd's price came in later, and it was at the level: the next check finds it
+    const next = test({ night: '2027-02-05', testedTo: firstCheck.testedTo, prices: closes(['2027-02-02', 44], ['2027-02-03', 42.93], ['2027-02-04', 44], ['2027-02-05', 44]) });
+    expect(next.hit).toEqual({ day: '2027-02-03', close: 42.93, level: 42.93, side: 'at' });
+    // the newest day missing: tested through the day before, and the next check starts there
+    const late = test({ prices: closes(['2027-02-02', 44], ['2027-02-03', 44]) });
+    expect(late.testedTo).toBe('2027-02-03');
+    expect(test({ night: '2027-02-05', testedTo: late.testedTo, prices: closes(['2027-02-04', 42.9], ['2027-02-05', 44]) }).hit).toMatchObject({ day: '2027-02-04', side: 'below' });
+  });
   it('an exact split after the level\'s day restates the level by its ratio: three for one, 42.93 becomes 14.31', () => {
     const split = [{ date: '2027-02-03', kind: 'exact', ratio: 3 }];
     const at = test({ prices: { ...closes(['2027-02-02', 44], ['2027-02-03', 14.31], ['2027-02-04', 14.5]), splits: split } });
@@ -85,6 +131,11 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
     }
     // a hit before the split's day still stands
     expect(test({ prices: { ...closes(['2027-02-02', 42.93], ['2027-02-03', 14]), splits: [{ date: '2027-02-03', kind: 'indicated' }] } }).hit).toMatchObject({ day: '2027-02-02', side: 'at' });
+    // a split with no ratio ON the level's own day is already in the close the level was measured from: it stops nothing
+    const onLevelDay = test({ prices: { ...closes(['2027-02-02', 44], ['2027-02-03', 42.5]), splits: [{ date: '2027-02-01', kind: 'indicated' }] } });
+    expect(onLevelDay).toMatchObject({ hit: { day: '2027-02-03', close: 42.5, level: 42.93, side: 'below' }, tested: ['2027-02-02', '2027-02-03'], gaps: [] });
+    // and one after the night stops nothing either
+    expect(test({ prices: { ...closes(['2027-02-02', 44], ['2027-02-03', 44], ['2027-02-04', 44]), splits: [{ date: '2027-02-05', kind: 'unknown' }] } })).toMatchObject({ hit: null, tested: ['2027-02-02', '2027-02-03', '2027-02-04'], gaps: [] });
   });
   it('a stock on the "not trusted" list between the level\'s day and the night: a gap by name, and no day is tested (ruling 3, the addition)', () => {
     // CBSH is listed for 1 Dec 2026
@@ -95,6 +146,9 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
     expect(priceTestOf({ symbol: 'DE', wrongIf, night: '2026-12-02', prices: closes(['2026-12-01', 1], ['2026-12-02', 1]) }).hit).toMatchObject({ day: '2026-12-01' });
     const later = { ...FALLS, value: { ...FALLS.value, closeDate: '2026-12-02' } };
     expect(priceTestOf({ symbol: 'CBSH', wrongIf: later, night: '2026-12-03', prices: closes(['2026-12-03', 1]) }).hit).toMatchObject({ day: '2026-12-03' });
+    // the list is asked from the level's day, not from the last day tested: once listed, the test stays a gap
+    const after = priceTestOf({ symbol: 'CBSH', wrongIf, night: '2026-12-03', testedTo: '2026-12-02', prices: closes(['2026-12-03', 1]) });
+    expect(after).toMatchObject({ hit: null, tested: [], gaps: [{ code: 'price_not_trusted' }] });
   });
   it('prices that were not read, or a day with none stored, are gaps by name; the days that are there are still tested', () => {
     expect(test({ prices: { state: 'failed' } })).toMatchObject({ hit: null, tested: [], gaps: [{ code: 'prices_not_in', symbol: 'DE', why: 'not_read' }] });
@@ -102,7 +156,7 @@ describe('the price wrong-if (ruling 3): closes only, at the level counts, a cen
     // the night's own price is not in yet: tested through the day before, and the night is tested by the next check
     expect(test({ prices: closes(['2027-02-02', 44], ['2027-02-03', 44]) })).toMatchObject({ hit: null, tested: ['2027-02-02', '2027-02-03'], testedTo: '2027-02-03', gaps: [{ code: 'prices_not_in', symbol: 'DE', days: ['2027-02-04'] }] });
     // a day inside with none: named, and the test goes on past it
-    expect(test({ prices: closes(['2027-02-02', 44], ['2027-02-04', 44]) })).toMatchObject({ hit: null, tested: ['2027-02-02', '2027-02-04'], testedTo: '2027-02-04', gaps: [{ code: 'price_missing_day', symbol: 'DE', days: ['2027-02-03'] }] });
+    expect(test({ prices: closes(['2027-02-02', 44], ['2027-02-04', 44]) })).toMatchObject({ hit: null, tested: ['2027-02-02', '2027-02-04'], testedTo: '2027-02-02', gaps: [{ code: 'price_missing_day', symbol: 'DE', days: ['2027-02-03'] }] });
     // a close that is not a positive number is no close
     expect(test({ prices: closes(['2027-02-02', 0], ['2027-02-03', -3], ['2027-02-04', NaN]) })).toMatchObject({ hit: null, tested: [] });
     // and a hit on a later day still stands when an earlier one is missing
@@ -123,14 +177,26 @@ describe('the exact comparison (source.js): the nightly prices\' own split rule 
     expect(Object.fromEntries(splitFactorsOf(['2027-02-01', '2027-02-03', '2027-02-05'], [{ date: '2027-02-02', ratio: 2 }, { date: '2027-02-04', ratio: 5 }])))
       .toEqual({ '2027-02-01': 10, '2027-02-03': 5, '2027-02-05': 1 });
   });
-  it('compares to the cent with no float between: 14.31 times 3 is 42.93 exactly', () => {
-    expect(compareCloseToLevel({ close: 14.31, closeFactor: 1, level: 42.93, levelFactor: 3 })).toBe(0);
-    expect(compareCloseToLevel({ close: 14.3, closeFactor: 1, level: 42.93, levelFactor: 3 })).toBe(-1);
-    expect(compareCloseToLevel({ close: 14.32, closeFactor: 1, level: 42.93, levelFactor: 3 })).toBe(1);
-    expect(compareCloseToLevel({ close: 435.54, closeFactor: 1, level: 435.54, levelFactor: 1 })).toBe(0);
-    expect(compareCloseToLevel({ close: 435.55, closeFactor: 1, level: 435.54, levelFactor: 1 })).toBe(1);
-    // 0.1 + 0.2 style traps: 4.77 against 2.2 times something is not what a float product says
-    expect(compareCloseToLevel({ close: 1.1, closeFactor: 1, level: 3.3, levelFactor: 3 })).toBe(0);
+  it('the level in whole cents on a later day, rounded half up, with no float between: 42.93 over 3 is 1431 cents', () => {
+    expect(levelCentsAt({ level: 42.93, levelFactor: 3, toFactor: 1 })).toBe(1431);
+    expect(levelCentsAt({ level: 435.54, levelFactor: 1, toFactor: 1 })).toBe(43554);
+    expect(levelCentsAt({ level: 435.54, levelFactor: 2, toFactor: 1 })).toBe(21777);
+    expect(levelCentsAt({ level: 435.55, levelFactor: 2, toFactor: 1 })).toBe(21778); // 217.775: half goes up
+    expect(levelCentsAt({ level: 435.53, levelFactor: 2, toFactor: 1 })).toBe(21777); // 217.765: half goes up
+    expect(levelCentsAt({ level: 10, levelFactor: 3, toFactor: 1 })).toBe(333); // 3.333…
+    expect(levelCentsAt({ level: 20, levelFactor: 3, toFactor: 1 })).toBe(667); // 6.666…
+    expect(levelCentsAt({ level: 10, levelFactor: 1 / 3, toFactor: 1 })).toBe(3000); // the stored double of one third
+    expect(levelCentsAt({ level: 3.3, levelFactor: 3, toFactor: 1 })).toBe(110);
+    // two splits: the level's day carries 10, the close's day 5
+    expect(levelCentsAt({ level: 42.93, levelFactor: 10, toFactor: 5 })).toBe(2147); // 21.465: half goes up
+  });
+  it('a close against a level in cents, exactly', () => {
+    expect(compareCloseToCents(14.31, 1431)).toBe(0);
+    expect(compareCloseToCents(14.3, 1431)).toBe(-1);
+    expect(compareCloseToCents(14.32, 1431)).toBe(1);
+    expect(compareCloseToCents(435.55, 43554)).toBe(1);
+    expect(compareCloseToCents(0.1 + 0.2, 30)).toBe(1); // 0.30000000000000004 is above 30 cents, and says so
+    expect(compareCloseToCents(14.3099, 1431)).toBe(-1); // a close with more than two places is compared as it is
     expect(restatedTo({ price: 435.54, priceFactor: 2, toFactor: 1 })).toBe(217.77);
   });
 });
@@ -153,18 +219,29 @@ describe('the date wrong-if (ruling 1): the day passing is said once, by code', 
 describe('the reports no earlier check recorded (F-1\'s duty: compared against what was recorded, never a fixed window)', () => {
   const counted = [{ symbol: 'DE', as: 'stock' }, { symbol: 'CNH', as: 'peer' }];
   const r = (date, o = {}) => ({ date, timing: 'BeforeMarket', period: '2027-01-31', epsActual: 4.77, epsEstimate: 5.2, ...o });
-  const run = (bySymbol, o = {}) => reportsOf({ counted, earnings: { state: 'read', bySymbol }, night: '2027-02-12', startDay: '2027-02-01', seen: [], ...o });
-  it('a report after the start day and not after the night, not yet recorded, is new; its figures are earnings per share only', () => {
+  // the plan was made on Monday 1 Feb 2027, a market day
+  const run = (bySymbol, o = {}) => reportsOf({ counted, earnings: { state: 'read', bySymbol }, night: '2027-02-12', madeSession: '2027-02-01', seen: [], ...o });
+  it('a report on or after the market day the plan was made and not after the night, not yet recorded, is new; its figures are earnings per share only', () => {
     const out = run({ DE: { state: 'read', reports: [r('2027-02-11')] }, CNH: { state: 'read', reports: [] } });
     expect(out).toEqual({
       fresh: [{ kind: 'report', id: 'DE|2027-01-31|2027-02-11', symbol: 'DE', as: 'stock', date: '2027-02-11', period: '2027-01-31', timing: 'BeforeMarket', epsActual: 4.77, epsEstimate: 5.2, figures: 'earnings_per_share_only' }],
       waiting: [], gaps: [],
     });
   });
-  it('on the start day, after the night, or already recorded: not new', () => {
-    const both = { DE: { state: 'read', reports: [r('2027-02-01'), r('2027-02-16'), r('2027-02-11')] }, CNH: { state: 'read', reports: [] } };
+  it('before the plan was made, after the night, or already recorded: not new', () => {
+    const both = { DE: { state: 'read', reports: [r('2027-01-29'), r('2027-02-16'), r('2027-02-11')] }, CNH: { state: 'read', reports: [] } };
     expect(run(both, { seen: ['DE|2027-01-31|2027-02-11'] }).fresh).toEqual([]);
     expect(run(both).fresh.map((x) => x.date)).toEqual(['2027-02-11']);
+  });
+  it('a report on the very day the plan was made is read, as the wake job wakes for it (D-10 of task 3.1)', () => {
+    const made = { DE: { state: 'read', reports: [r('2027-02-01')] }, CNH: { state: 'read', reports: [] } };
+    expect(run(made).fresh.map((x) => x.date)).toEqual(['2027-02-01']);
+    // a plan made on a Saturday was made, to the market, on the next market day: a report on the Friday before is not its
+    // own, one on the weekend or the Monday is
+    const weekend = { DE: { state: 'read', reports: [r('2027-02-05'), r('2027-02-06', { period: '2026-10-31' }), r('2027-02-08', { period: '2026-07-31' })] }, CNH: { state: 'read', reports: [] } };
+    expect(run(weekend, { madeSession: '2027-02-08' }).fresh.map((x) => x.date)).toEqual(['2027-02-08', '2027-02-06']);
+    // with no readable day the plan was made, no report is taken as the plan's (said nowhere as "no report": runCheck refuses first)
+    expect(run(made, { madeSession: null }).fresh).toEqual([]);
   });
   it('a report moved to a new day is new again: it is named by symbol, period and day', () => {
     const out = run({ DE: { state: 'read', reports: [r('2027-02-12')] }, CNH: { state: 'read', reports: [] } }, { seen: ['DE|2027-01-31|2027-02-10'] });
@@ -181,12 +258,12 @@ describe('the reports no earlier check recorded (F-1\'s duty: compared against w
   it('a symbol that was not read is never "no report": a gap for each, by name', () => {
     expect(run({ DE: { state: 'read', reports: [] }, CNH: { state: 'failed', reason: 'vendor' } }).gaps).toEqual([{ code: 'earnings_not_read', symbol: 'CNH' }]);
     expect(run({ DE: { state: 'read', reports: [] } }).gaps).toEqual([{ code: 'earnings_not_read', symbol: 'CNH' }]);
-    expect(reportsOf({ counted, earnings: { state: 'failed' }, night: '2027-02-12', startDay: '2027-02-01' }).gaps.map((g) => [g.code, g.symbol])).toEqual([['earnings_not_read', 'DE'], ['earnings_not_read', 'CNH']]);
-    expect(reportsOf({ counted, earnings: undefined, night: '2027-02-12', startDay: '2027-02-01' }).gaps).toHaveLength(2);
+    expect(reportsOf({ counted, earnings: { state: 'failed' }, night: '2027-02-12', madeSession: '2027-02-01' }).gaps.map((g) => [g.code, g.symbol])).toEqual([['earnings_not_read', 'DE'], ['earnings_not_read', 'CNH']]);
+    expect(reportsOf({ counted, earnings: undefined, night: '2027-02-12', madeSession: '2027-02-01' }).gaps).toHaveLength(2);
   });
   it('the three symbols the calendar does not know are a standing gap, whatever the read says of them (R-3)', () => {
     for (const symbol of ['GEF-B', 'MKC-V', 'HEI-A']) {
-      const out = reportsOf({ counted: [{ symbol, as: 'stock' }], earnings: { state: 'read', bySymbol: { [symbol]: { state: 'read', reports: [r('2027-02-11')] } } }, night: '2027-02-12', startDay: '2027-02-01' });
+      const out = reportsOf({ counted: [{ symbol, as: 'stock' }], earnings: { state: 'read', bySymbol: { [symbol]: { state: 'read', reports: [r('2027-02-11')] } } }, night: '2027-02-12', madeSession: '2027-02-01' });
       expect(out).toEqual({ fresh: [], waiting: [], gaps: [{ code: 'earnings_unknown', symbol, reason: 'vendor_code_unknown' }] });
     }
   });
@@ -289,6 +366,16 @@ describe('the moves: the unusual days, and the three moves side by side (additio
     expect(threeMovesOf({ symbol: 'DE', base: null, sessions, splits: [], night: '2027-02-12' })).toMatchObject({ from: null, stock: { move: null, reason: 'no_price' }, fund: { move: null }, market: { move: null } });
     expect(threeMovesOf({ symbol: 'DE', base: { date: '2027-02-09', close: 500 }, sessions: [], splits: [], night: '2027-02-12' }).stock).toMatchObject({ move: null, reason: 'no_price', fromClose: 500, toClose: null });
   });
+  it('"over the same closes": a fund or a market symbol that changed between the two days has no move to state', () => {
+    const out = threeMovesOf({
+      symbol: 'DE', night: '2027-02-12', splits: [],
+      base: { date: '2027-02-09', close: 500, fund: { symbol: 'XLI', close: 141.3 }, market: { symbol: 'SPY', close: 700 } },
+      sessions: [{ date: '2027-02-12', close: 510, fund: { symbol: 'XLK', close: 280 }, market: { symbol: 'SPY', close: 707 } }],
+    });
+    expect(out.fund).toEqual({ symbol: 'XLK', fromSymbol: 'XLI', fromClose: null, toClose: 280, move: null, reason: 'symbol_changed' });
+    expect(out.market).toMatchObject({ symbol: 'SPY', fromClose: 700, toClose: 707 });
+    expect(out.market.move).toBeCloseTo(0.01, 10);
+  });
   it('the night\'s closes, for the next check to measure from', () => {
     expect(closesOf({ sessions, night: '2027-02-12' })).toEqual({ date: '2027-02-12', close: 520, fund: { symbol: 'XLI', close: 142.713 }, market: { symbol: 'SPY', close: 709.121 } });
     expect(closesOf({ sessions, night: '2027-02-16' })).toBe(null);
@@ -303,6 +390,13 @@ describe('a strained plan\'s paying turns: its first three checks, then every se
     expect(row.map((t) => t.ordinal)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(row.map((t) => t.allowed)).toEqual([true, true, true, false, true, false, true, false, true, false]);
   });
+  it('a plan never rests two checks running: after a rest the next check pays, whatever its number in the row', () => {
+    // a gap leaves the count where it was, so without this a lasting gap would hold a plan on its rest turn for good
+    expect(paidTurnOf({ state: 'strained', strainedChecks: 3 }, { restedLast: true })).toEqual({ allowed: true, ordinal: 4 });
+    expect(paidTurnOf({ state: 'strained', strainedChecks: 5 }, { restedLast: true })).toEqual({ allowed: true, ordinal: 6 });
+    expect(paidTurnOf({ state: 'strained', strainedChecks: 3 }, { restedLast: false })).toEqual({ allowed: false, ordinal: 4 });
+    for (const restedLast of [undefined, null, 1, 'true']) expect(paidTurnOf({ state: 'strained', strainedChecks: 3 }, { restedLast }).allowed, String(restedLast)).toBe(false);
+  });
   it('a plan that is not strained always may; a count that is not one reads as none', () => {
     for (const state of ['holding', 'not_checked', 'broken', undefined]) expect(paidTurnOf({ state, strainedChecks: 3 })).toEqual({ allowed: true, ordinal: null });
     for (const strainedChecks of [undefined, null, -1, 2.5, '3']) expect(paidTurnOf({ state: 'strained', strainedChecks })).toEqual({ allowed: true, ordinal: 1 });
@@ -314,38 +408,70 @@ describe('the gaps as ruled (ruling 8)', () => {
     const table = {
       news_not_read: [true, true], figures_not_out: [true, true], prices_not_in: [true, true], earnings_not_read: [true, true], reading_not_finished: [true, true],
       budget: [true, false], paused: [true, false],
-      earnings_unknown: [false, false], price_level_unset: [false, false], price_not_trusted: [false, false], price_split_no_ratio: [false, false],
-      price_splits_unknown: [false, false], price_missing_day: [false, false], calendar_short: [false, false],
+      // too many reservations open at once: the budget's, but it clears in minutes, so the check is tried again
+      budget_busy: [true, true],
+      // an unusual move whose fund's or market's move is not stored: a gap by name, with no line approved for it
+      moves_not_stored: [true, false],
+      // the price test cannot run: the result is a gap, nothing is brought forward, and no line is approved for it
+      price_level_unset: [true, false], price_not_trusted: [true, false], price_split_no_ratio: [true, false], price_splits_unknown: [true, false], calendar_short: [true, false],
+      earnings_unknown: [false, false], price_missing_day: [false, false],
     };
     expect(Object.fromEntries(Object.entries(GAPS).map(([code, g]) => [code, [g.result, g.forward]]))).toEqual(table);
-    // every gap that can be a result has a line, and is in the order the line is chosen by
-    expect(Object.entries(GAPS).filter(([, g]) => g.result).map(([code]) => code).sort()).toEqual([...GAP_LINE_ORDER].sort());
-    for (const [code, g] of Object.entries(GAPS)) expect(g.line === null, code).toBe(!g.result);
+    // every gap with a line is in the order the line is chosen by; the gaps with no line are these, by name
+    expect(Object.entries(GAPS).filter(([, g]) => g.line !== null).map(([code]) => code).sort()).toEqual([...GAP_LINE_ORDER].sort());
+    expect(Object.entries(GAPS).filter(([, g]) => g.line === null).map(([code]) => code).sort())
+      .toEqual(['calendar_short', 'earnings_unknown', 'moves_not_stored', 'price_level_unset', 'price_missing_day', 'price_not_trusted', 'price_split_no_ratio', 'price_splits_unknown']);
+    // nothing that is not a result is ever brought forward
+    for (const [code, g] of Object.entries(GAPS)) if (!g.result) expect(g.forward, code).toBe(false);
   });
-  it('a gap that can heal brings the next check forward, and the run counts up', () => {
-    expect(gapsRuledOf([{ code: 'figures_not_out', symbol: 'DE' }], { gapRun: 0 })).toEqual({
-      gaps: [{ code: 'figures_not_out', symbol: 'DE', result: true, forward: true, standing: false }], isGapResult: true, forward: true, gapRun: 1, lineGap: { code: 'figures_not_out', symbol: 'DE', result: true, forward: true, standing: false },
+  const DE_FIGURES = { code: 'figures_not_out', symbol: 'DE', reportId: 'DE|2027-01-31|2027-02-11' };
+  const CNH_FIGURES = { code: 'figures_not_out', symbol: 'CNH', reportId: 'CNH|2026-12-31|2027-02-16' };
+  it('each gap is named by its code, its symbol and its report', () => {
+    expect(gapKeyOf(DE_FIGURES)).toBe('figures_not_out|DE|DE|2027-01-31|2027-02-11');
+    expect(gapKeyOf({ code: 'news_not_read', symbol: 'DE' })).toBe('news_not_read|DE|');
+    expect(gapKeyOf({ code: 'reading_not_finished' })).toBe('reading_not_finished||');
+  });
+  it('a gap that can heal brings the next check forward, and its own count goes up', () => {
+    const ruledGap = { ...DE_FIGURES, result: true, forward: true, standing: false, run: 1 };
+    expect(gapsRuledOf([DE_FIGURES], { gapRuns: {} })).toEqual({
+      gaps: [ruledGap], isGapResult: true, forward: true, gapRuns: { 'figures_not_out|DE|DE|2027-01-31|2027-02-11': 1 }, lineGap: ruledGap, resultGap: ruledGap,
     });
-    expect(gapsRuledOf([{ code: 'news_not_read' }], { gapRun: 2 })).toMatchObject({ forward: true, gapRun: 3, isGapResult: true });
+    expect(gapsRuledOf([{ code: 'news_not_read', symbol: 'DE' }], { gapRuns: { 'news_not_read|DE|': 2 } })).toMatchObject({ forward: true, gapRuns: { 'news_not_read|DE|': 3 }, isGapResult: true });
   });
-  it('after three in a row nothing is brought forward; figures that never came stand, a failed read is still the result', () => {
-    const spent = gapsRuledOf([{ code: 'figures_not_out' }, { code: 'news_not_read' }], { gapRun: 3 });
-    expect(spent.gaps.map((g) => [g.code, g.result, g.forward, g.standing])).toEqual([['figures_not_out', false, false, true], ['news_not_read', true, false, false]]);
-    expect([spent.forward, spent.gapRun, spent.isGapResult, spent.lineGap.code]).toEqual([false, 3, true, 'news_not_read']);
-    expect(gapsRuledOf([{ code: 'figures_not_out' }], { gapRun: 3 })).toMatchObject({ forward: false, gapRun: 3, isGapResult: false, lineGap: null });
-    expect(gapsRuledOf([{ code: 'figures_not_out' }], { gapRun: 7 })).toMatchObject({ forward: false, gapRun: 7 });
+  it('after three in a row a gap brings nothing forward; figures that never came stand, a failed read is still the result', () => {
+    const runs = { [gapKeyOf(DE_FIGURES)]: 3, 'news_not_read|DE|': 3 };
+    const spent = gapsRuledOf([DE_FIGURES, { code: 'news_not_read', symbol: 'DE' }], { gapRuns: runs });
+    expect(spent.gaps.map((g) => [g.code, g.result, g.forward, g.standing, g.run])).toEqual([['figures_not_out', false, false, true, 3], ['news_not_read', true, false, false, 3]]);
+    expect([spent.forward, spent.gapRuns, spent.isGapResult, spent.lineGap.code]).toEqual([false, runs, true, 'news_not_read']);
+    expect(gapsRuledOf([DE_FIGURES], { gapRuns: runs })).toMatchObject({ forward: false, isGapResult: false, lineGap: null, resultGap: null });
+    expect(gapsRuledOf([DE_FIGURES], { gapRuns: { [gapKeyOf(DE_FIGURES)]: 7 } })).toMatchObject({ forward: false, gapRuns: { [gapKeyOf(DE_FIGURES)]: 7 } });
   });
-  it('with no gap that can heal the run starts again; a standing gap is never the result and never moves the schedule', () => {
-    expect(gapsRuledOf([], { gapRun: 3 })).toEqual({ gaps: [], isGapResult: false, forward: false, gapRun: 0, lineGap: null });
-    expect(gapsRuledOf([{ code: 'budget' }], { gapRun: 2 })).toMatchObject({ isGapResult: true, forward: false, gapRun: 0, lineGap: { code: 'budget' } });
-    expect(gapsRuledOf([{ code: 'earnings_unknown' }, { code: 'price_split_no_ratio' }])).toMatchObject({ isGapResult: false, forward: false, gapRun: 0, lineGap: null, gaps: [{ standing: true }, { standing: true }] });
+  it('each gap has its own three: one report whose figures never came does not use up the checks owed to another', () => {
+    const both = gapsRuledOf([DE_FIGURES, CNH_FIGURES], { gapRuns: { [gapKeyOf(DE_FIGURES)]: 3 } });
+    expect(both.gaps.map((g) => [g.symbol, g.result, g.forward, g.run])).toEqual([['DE', false, false, 3], ['CNH', true, true, 1]]);
+    expect([both.forward, both.isGapResult, both.lineGap.symbol]).toEqual([true, true, 'CNH']);
+    expect(both.gapRuns).toEqual({ [gapKeyOf(DE_FIGURES)]: 3, [gapKeyOf(CNH_FIGURES)]: 1 });
+    // a different gap on the same stock is its own gap too
+    expect(gapsRuledOf([{ code: 'news_not_read', symbol: 'DE' }], { gapRuns: { [gapKeyOf(DE_FIGURES)]: 3 } })).toMatchObject({ forward: true, gapRuns: { 'news_not_read|DE|': 1 } });
+  });
+  it('a gap that is gone starts again from none; a gap that cannot heal never moves the schedule and keeps no count', () => {
+    expect(gapsRuledOf([], { gapRuns: { 'news_not_read|DE|': 3 } })).toEqual({ gaps: [], isGapResult: false, forward: false, gapRuns: {}, lineGap: null, resultGap: null });
+    expect(gapsRuledOf([{ code: 'budget' }], { gapRuns: { 'news_not_read|DE|': 2 } })).toMatchObject({ isGapResult: true, forward: false, gapRuns: {}, lineGap: { code: 'budget', run: null } });
+    expect(gapsRuledOf([{ code: 'earnings_unknown' }, { code: 'price_missing_day' }])).toMatchObject({ isGapResult: false, forward: false, gapRuns: {}, lineGap: null, resultGap: null, gaps: [{ standing: true }, { standing: true }] });
+  });
+  it('a price test that cannot run is the result, with no line of its own; a gap that has a line is the one said', () => {
+    for (const code of ['price_split_no_ratio', 'price_splits_unknown', 'price_not_trusted', 'price_level_unset', 'calendar_short']) {
+      expect(gapsRuledOf([{ code, symbol: 'DE' }]), code).toMatchObject({ isGapResult: true, forward: false, lineGap: null, resultGap: { code }, gaps: [{ result: true, forward: false, standing: false }] });
+    }
+    expect(gapsRuledOf([{ code: 'price_split_no_ratio', symbol: 'DE' }, { code: 'news_not_read', symbol: 'DE' }])).toMatchObject({ isGapResult: true, forward: true, lineGap: { code: 'news_not_read' }, resultGap: { code: 'news_not_read' } });
   });
   it('when two gaps could be the line, the earlier in the order is said', () => {
     expect(gapsRuledOf([{ code: 'reading_not_finished' }, { code: 'budget' }, { code: 'prices_not_in' }, { code: 'figures_not_out' }]).lineGap.code).toBe('figures_not_out');
     expect(gapsRuledOf([{ code: 'paused' }, { code: 'budget' }]).lineGap.code).toBe('budget');
-    expect(GAP_LINE_ORDER).toEqual(['news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'earnings_not_read', 'reading_not_finished']);
+    expect(GAP_LINE_ORDER).toEqual(['news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished']);
   });
   it('a count that is not one reads as none', () => {
-    for (const gapRun of [undefined, null, -2, 1.5, '3']) expect(gapsRuledOf([{ code: 'news_not_read' }], { gapRun })).toMatchObject({ forward: true, gapRun: 1 });
+    for (const n of [undefined, null, -2, 1.5, '3']) expect(gapsRuledOf([{ code: 'news_not_read' }], { gapRuns: { 'news_not_read||': n } })).toMatchObject({ forward: true, gapRuns: { 'news_not_read||': 1 } });
+    for (const gapRuns of [undefined, null, 3, 'x', []]) expect(gapsRuledOf([{ code: 'news_not_read' }], { gapRuns })).toMatchObject({ forward: true, gapRuns: { 'news_not_read||': 1 } });
   });
 });

@@ -31,7 +31,7 @@ import { keptLinesOf } from '../sharedResearch/form.js';
 import { quoteIn, underRule } from '../explore/matchRule.js';
 import { publicationNameOf } from '../evidence/publicationNames.js';
 import {
-  LINE_MAX_CHARS, QUOTE_MAX_CHARS, STEP_ONE_MAX_BYTES, STEP_ONE_OUTPUT_TOKENS, STEP_TWO_MAX_BYTES, STEP_TWO_MAX_ITEMS,
+  LINE_MAX_CHARS, QUOTE_MAX_CHARS, QUOTE_MIN_CHARS, STEP_ONE_MAX_BYTES, STEP_ONE_OUTPUT_TOKENS, STEP_TWO_MAX_BYTES, STEP_TWO_MAX_ITEMS,
   STEP_TWO_OUTPUT_TOKENS, hasText, isObject, removedOf, sha256,
 } from './model.js';
 
@@ -58,8 +58,10 @@ export const STEP_TWO_SYSTEM = [
   '- strained: an item goes against the reason.',
   '- wrong_if_claim: an item reports that the wrong-if has happened. Use it only when the plan says the wrong-if may be claimed.',
   'Name the one item your verdict rests on, by its number.',
-  `Give one quote from that item, copied word for word, at most ${QUOTE_MAX_CHARS} characters, that shows it.`,
-  `Write one plain sentence, at most ${LINE_MAX_CHARS} characters, that says what the item reports. No advice, no forecast, no price target, no date, no ticker other than the plan's own symbols, and no number that is not in the item.`,
+  `Give one quote from that item, copied word for word, at least ${QUOTE_MIN_CHARS} and at most ${QUOTE_MAX_CHARS} characters, that shows it.`,
+  `Write one plain sentence, at most ${LINE_MAX_CHARS} characters, that says what the item reports. One sentence only. No advice, no forecast, no price target, no date, no ticker other than the plan's own symbols, and no number that is not in the item.`,
+  'The sentence is about the item only. Do not mention the plan, the wrong-if or the player, and do not say that anything has ended, was met or was confirmed.',
+  'When the item is reported figures, the sentence names them as earnings per share.',
   'When the verdict is none, the item, the quote and the sentence are null.',
   'Do not judge whether a price level was reached or a date has passed. Code checks those.',
 ].join('\n');
@@ -189,15 +191,32 @@ export function stepTwoRequestOf({ block, things, symbol }) {
 }
 
 /**
- * The model's one sentence, held to the form's word rules. Kept only when every unit of it passes and it is one line;
- * else `{ text: null, removed }` with why, the length and a hash of each removed unit, never its words.
+ * What the model's sentence may not speak of: the plan, its wrong-if and the player. Whether a plan has ended, and
+ * whether a wrong-if was met, are code's alone to say (rule 7); the sentence is about the item.
  */
-export function lineCheckOf(line, { universe, itemText, itemDate = null }) {
+const PLAN_WORDS = /\bwrong[\s-]?ifs?\b|\byou(?:rs?)?\b|\b(?:this|the|that) plan\b|\bplan (?:has|is|was|will)\b/i;
+/** More than one sentence: an end mark with more words after it. (An abbreviation's full stop reads the same; then code's line is used.) */
+const SECOND_SENTENCE = /[.!?]["')\]]*\s+\S/;
+/** A sentence about reported figures names them (ruling 5: every line that uses the figures says so). */
+export const FIGURES_WORDS = /\bearnings per share\b/i;
+
+/**
+ * The model's one sentence, held to this task's own three rules and then to the form's word rules. Kept only when it
+ * is one sentence, speaks of the item and not of the plan, names reported figures as earnings per share (`figures`),
+ * and every unit of it passes the form's rules; else `{ text: null, removed }` with why, the length and a hash,
+ * never its words.
+ */
+export function lineCheckOf(line, { universe, itemText, itemDate = null, figures = false }) {
   if (!hasText(line)) return { text: null, removed: [removedOf('no_line', '')] };
   const held = [{ fact: itemText, ...(itemDate ? { at: `${itemDate}T12:00:00.000Z` } : {}) }];
   const kept = keptLinesOf(line, { scan: { universe }, held, max: LINE_MAX_CHARS, noDates: true });
-  if (kept.removed.length === 0 && hasText(kept.text)) return { text: kept.text, removed: [] };
-  return { text: null, removed: kept.removedText.map((r) => removedOf(r.code, r.text)) };
+  if (!(kept.removed.length === 0 && hasText(kept.text))) return { text: null, removed: kept.removedText.map((r) => removedOf(r.code, r.text)) };
+  // the form's rules passed; now this task's own three
+  const own = line.trim();
+  if (PLAN_WORDS.test(own)) return { text: null, removed: [removedOf('plan_words', own)] };
+  if (SECOND_SENTENCE.test(own)) return { text: null, removed: [removedOf('more_than_one_sentence', own)] };
+  if (figures === true && !FIGURES_WORDS.test(own)) return { text: null, removed: [removedOf('figures_not_named', own)] };
+  return { text: kept.text, removed: [] };
 }
 
 /**
@@ -206,7 +225,7 @@ export function lineCheckOf(line, { universe, itemText, itemDate = null }) {
  * @param {{ handed: object[], wrongIfKind: string|null, universe: { has: Function } }} p
  * @returns {{ ok: true, verdict: 'none' }
  *   | { ok: true, verdict: string, n: number, thing: object, quote: string, line: string|null, removed: object[] }
- *   | { ok: false, code: 'unreadable'|'item_not_handed'|'quote_not_in_item'|'quote_too_long'|'wrong_if_not_the_models' }}
+ *   | { ok: false, code: 'unreadable'|'item_not_handed'|'quote_not_in_item'|'quote_too_long'|'quote_too_short'|'wrong_if_not_the_models' }}
  */
 export function checkStepTwo(output, { handed, wrongIfKind, universe }) {
   if (!isObject(output) || !STEP_TWO_VERDICTS.includes(output.verdict)) return { ok: false, code: 'unreadable' };
@@ -217,7 +236,8 @@ export function checkStepTwo(output, { handed, wrongIfKind, universe }) {
   if (!hasText(output.quote)) return { ok: false, code: 'quote_not_in_item' };
   const quote = output.quote.trim();
   if (quote.length > QUOTE_MAX_CHARS) return { ok: false, code: 'quote_too_long' };
+  if (quote.length < QUOTE_MIN_CHARS) return { ok: false, code: 'quote_too_short' };
   if (!quoteIn(underRule(h.text), quote)) return { ok: false, code: 'quote_not_in_item' };
-  const line = lineCheckOf(output.line, { universe, itemText: h.text, itemDate: h.thing.publishedDate ?? h.thing.date ?? h.thing.day ?? null });
+  const line = lineCheckOf(output.line, { universe, itemText: h.text, itemDate: h.thing.publishedDate ?? h.thing.date ?? h.thing.day ?? null, figures: h.thing.kind === 'report' });
   return { ok: true, verdict: output.verdict, n: h.n, thing: h.thing, quote, line: line.text, removed: line.removed };
 }
