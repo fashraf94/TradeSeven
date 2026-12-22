@@ -48,6 +48,7 @@ import {
   PIT_STOP_STATUS,
 } from '../_utils/seasonConfig.js';
 import { FORGE_RULE_TEMPLATES } from '../../src/data/forgeKnowledgeBase.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // Built once per cold start — pure transform, no I/O, cached for the
 // lifetime of the serverless instance.
@@ -67,9 +68,7 @@ function getEtMinutes(now) {
 
 export default async function handler(req, res) {
   // ─── CRON_SECRET guard ───────────────────────────────────────
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

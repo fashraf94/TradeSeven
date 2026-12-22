@@ -85,7 +85,8 @@ describe('the boundary: only this task\'s files import the library or its cron',
   it('the scan read the repo (api, src, scripts, test) and resolved imports', () => {
     expect(FILES.length).toBeGreaterThan(1000);
     for (const top of ['api/', 'src/', 'scripts/', 'test/']) expect(FILES.some((f) => f.path.startsWith(top)), top).toBe(true);
-    expect(importsOf(FILES.find((f) => f.path === 'api/cron/daily-bars.js'))).toEqual(['api/_utils/firebaseAdmin.js', 'api/_utils/dailyBars/gate.js', 'api/_utils/dailyBars/run.js']);
+    // The scheduler guard (row F, Dec 2026) added the one guard's module to the cron's imports.
+    expect(importsOf(FILES.find((f) => f.path === 'api/cron/daily-bars.js'))).toEqual(['api/_utils/firebaseAdmin.js', 'api/_utils/dailyBars/gate.js', 'api/_utils/dailyBars/run.js', 'api/_utils/cronSecretAuth.js']);
   });
   it('no file outside the task imports them', () => {
     expect(offendersIn(FILES)).toEqual([]);

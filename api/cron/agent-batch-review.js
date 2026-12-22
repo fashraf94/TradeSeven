@@ -64,6 +64,7 @@ import { resolveAttributionAgentId } from '../_utils/casualClone.js';
 // agentBattles update allowlist); they are read through type-checking
 // readers, and the text they put into this review's prompt is capped.
 import { battleLedgerOf, dailyGradesOf, dailyGradeEntryOf, gradedTradesOf } from '../_utils/playerFieldReaders.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 /**
  * Owner-written text in the review prompt: its string form (what a template
@@ -496,9 +497,7 @@ ${directiveLines}`;
 
 export default async function handler(req, res) {
   // ---- 1. Auth ----
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

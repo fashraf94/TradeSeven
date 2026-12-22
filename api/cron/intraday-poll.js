@@ -22,13 +22,12 @@ import { INTRADAY_COLLECT_ENABLED } from '../../src/config/featureFlags.js';
 import { getSessionForDate, getPreviousSessionDate } from '../_utils/marketSchedule.js';
 import { findActiveAgentBattles } from '../_utils/agentBattleService.js';
 import { runPoll } from '../_utils/intraday/pollRunner.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!INTRADAY_COLLECT_ENABLED) {

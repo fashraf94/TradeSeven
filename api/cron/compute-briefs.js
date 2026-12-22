@@ -18,6 +18,7 @@ import {
   getNonTier1Stocks,
   generateBrief,
 } from '../_utils/briefGenerator.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // Vercel serverless config: allow up to 5 minutes
 export const config = { maxDuration: 300 };
@@ -68,12 +69,10 @@ function sleep(ms) {
 }
 
 export default async function handler(req, res) {
-  // Auth: Vercel cron header or Bearer token
+  // Auth: `Bearer CRON_SECRET` only, the one scheduler guard (api/_utils/cronSecretAuth.js)
   // Open paid routes fix, row E (17 Dec 2026): the check runs on every method. It used to run on GET
   // only, so a POST did the whole job with no check at all.
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

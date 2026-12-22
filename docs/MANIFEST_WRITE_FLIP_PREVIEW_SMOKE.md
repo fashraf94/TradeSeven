@@ -51,8 +51,8 @@ after the founder confirms merge + deploy).
   user-driven and fully preview-smokable. The **tournament** creation path
   (`api/_utils/tournamentOrchestrator.js` Monday prescribed deploy →
   `createAgentBattle`) rides a cron; verify it on the first flag-on **production**
-  Monday tick, or drive the orchestrator handler by hand on preview with the
-  `CRON_SECRET` / `x-vercel-cron` pattern.
+  Monday tick, or drive the orchestrator handler by hand on preview with
+  `Authorization: Bearer <CRON_SECRET>` only (the one scheduler guard).
 
 ## 1. The core expectation — a manifest appears at battle creation
 

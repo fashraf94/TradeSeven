@@ -77,6 +77,7 @@ import { runActivationObserver } from '../_utils/activationEvidence/tenant.js';
 // after the observer; with SETUP_MENU_LABELS_ENABLED false (or an empty
 // allowlist) it returns before any read and the response carries no new key.
 import { runSetupMenuAcquisition } from '../_utils/setupMenuLabels/tenant.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // P-OUT-1: 60 → 120 s. The tenants' budget (TIME_BUDGET_MS) is unchanged; the
 // ceiling is raised so the rare consolidation path — a reflection at its full
@@ -105,9 +106,7 @@ export const REFLECTION_LEASE_MS = 150_000;
 
 export default async function handler(req, res) {
   // ---- 1. Auth (matches agent-batch-review.js pattern) ----
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

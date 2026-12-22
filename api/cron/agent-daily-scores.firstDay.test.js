@@ -22,6 +22,10 @@ process.env.TZ = 'UTC';
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { etWallClockToMs } from '../../src/utils/marketCalendar.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 const state = vi.hoisted(() => ({ battles: [], updates: [], checkpoints: [], measured: new Set() }));
 
@@ -75,7 +79,7 @@ async function runNight(battles, at, measured = []) {
   state.measured = new Set(measured);
   vi.setSystemTime(new Date(at));
   const res = { statusCode: null, body: null, status(c) { this.statusCode = c; return this; }, json(b) { this.body = b; return this; } };
-  await handler({ headers: { 'x-vercel-cron': '1' } }, res);
+  await handler({ headers: cronHeaders() }, res);
   expect(res.statusCode).toBe(200);
   return res.body;
 }

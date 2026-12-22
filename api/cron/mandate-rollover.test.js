@@ -7,8 +7,12 @@ import { describe, it, expect, vi } from 'vitest';
 import handler, { runRolloverSweep } from './mandate-rollover.js';
 import { makeMandateFakeDb } from '../_utils/__testsupport__/mandateFakeFirestore.js';
 import { buildNewMandateDoc, buildDailyRow, deriveManagerAgentId } from '../_utils/mandateSchema.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
-function fakeReqRes(headers = { 'x-vercel-cron': '1' }) {
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
+
+function fakeReqRes(headers = cronHeaders()) {
   const req = { headers, method: 'POST' };
   const captured = {};
   const res = { status(c) { captured.code = c; return this; }, json(b) { captured.body = b; return this; } };

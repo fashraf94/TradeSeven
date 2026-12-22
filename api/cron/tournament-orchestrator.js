@@ -1,7 +1,7 @@
 // api/cron/tournament-orchestrator.js
 //
 // P3b — the tournament orchestrator's cron handler (Spec §1.3, one cron
-// slot; founder Ruling A). Transport only: cron auth per the house pattern,
+// slot; founder Ruling A). Transport only: the one scheduler guard,
 // the Anthropic client singleton (the decide.js pattern — Monday board
 // production needs it), and one runOrchestratorTick on the real clock. All
 // routing, duties, idempotency, and budget logic live in
@@ -23,6 +23,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { runOrchestratorTick } from '../_utils/tournamentOrchestrator.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 // Ruled: the duty budget defers remainder at ~270s of this 300s ceiling.
 export const config = { maxDuration: 300 };
@@ -36,10 +37,8 @@ function getAnthropicClient() {
 }
 
 export default async function handler(req, res) {
-  // Cron auth — house pattern (agent-evaluate.js:100-102).
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  // Cron auth — the one scheduler guard (api/_utils/cronSecretAuth.js).
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

@@ -18,6 +18,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { FieldValue } from 'firebase-admin/firestore';
 import { makeMockDb } from '../_utils/__fixtures__/masteryMockDb.js';
+import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 
 const marketState = { state: 'OPEN' };
 vi.mock('../_utils/marketSchedule.js', async (importOriginal) => {
@@ -51,7 +52,7 @@ vi.mock('../_utils/wireCalendar.js', async (importOriginal) => {
 const handler = (await import('./voice-layer-cache.js')).default;
 
 // ── Fixtures ───────────────────────────────────────────────────────────────
-vi.stubEnv('CRON_SECRET', 'test-cron-secret');
+vi.stubEnv('CRON_SECRET', CRON_TEST_SECRET);
 vi.stubEnv('EODHD_API_KEY', 'test-eodhd-key');
 
 const PRICE_ROWS = [
@@ -131,7 +132,7 @@ function makeRes() {
   };
 }
 
-const cronReq = () => ({ method: 'GET', headers: { 'x-vercel-cron': '1' } });
+const cronReq = () => ({ method: 'GET', headers: cronHeaders() });
 
 /** Field-wise view of a cache doc EXCLUDING the serverTimestamp() sentinel —
  *  the V1.3 byte-identity convention (naive object equality cannot work).

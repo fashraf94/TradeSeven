@@ -41,6 +41,7 @@ import { logDailyRegimeBrief } from '../_utils/shadowLogger.js';
 import { isHuddleLive } from '../_utils/huddle/gate.js';
 import { etDateOfMs } from '../_utils/huddle/records.js';
 import { markRun, runEnqueueStage, drainQueue } from '../_utils/huddle/worker.js';
+import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 export const config = { maxDuration: 60 };
 
@@ -219,9 +220,7 @@ export function readBriefAnswer(response) {
 // ---------------------------------------------------------------------------
 
 export default async function handler(req, res) {
-  const isVercelCron = req.headers['x-vercel-cron'] === '1';
-  const authHeader = req.headers.authorization;
-  if (!isVercelCron && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronSecretValid(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
 

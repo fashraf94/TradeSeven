@@ -15,6 +15,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { makeCallsFirestore } from '../_utils/__fixtures__/callsFirestore.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
+
+// The scheduler guard admits only the bearer (row F): the made-up test secret for this file.
+withCronTestSecret();
 
 const state = vi.hoisted(() => ({ labelsOn: false, activationOn: false, slice2Impl: null, slice2Calls: [], order: [] }));
 vi.mock('../../src/config/setupMenuLabelsFlags.js', () => ({ get SETUP_MENU_LABELS_ENABLED() { return state.labelsOn; } }));
@@ -51,7 +55,7 @@ const GOLDEN = {
   empty: '{"processed":0,"succeeded":0,"failed":0,"skipped":0,"message":"No pending reflections","wireSweep":null,"duration":0}',
 };
 
-const cronReq = () => ({ headers: { 'x-vercel-cron': '1' }, method: 'GET' });
+const cronReq = () => ({ headers: cronHeaders(), method: 'GET' });
 function makeRes() {
   const o = { statusCode: null, body: null };
   o.status = (code) => ({ json: (payload) => { o.statusCode = code; o.body = payload; return o; } });
