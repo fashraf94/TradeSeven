@@ -20,10 +20,16 @@
 import { createHash } from 'node:crypto';
 import { getSessionForDate, getPreviousSessionDate } from '../../../src/utils/marketCalendar.js';
 import { sessionAfter } from '../sharedResearch/formSchedule.js';
+import { etDateOf } from '../sharedResearch/session.js';
 
 /** The rules' version, on every decision and every document they write, so a later change never rewrites an old night. */
 export const PLAN_WAKE_RULE_VERSION = 'plan-wake/1';
 export const PLAN_WAKE_SCHEMA_ID = 'fantasytrades.planWake/1';
+
+/** The three stores (ruling R-10), each server-only: firestore.rules denies every client, the owner included. */
+export const IDEA_WAKES_COLLECTION = 'ideaWakes';
+export const IDEA_WAKE_NIGHTS_COLLECTION = 'ideaWakeNights';
+export const IDEA_CHECK_REQUESTS_COLLECTION = 'ideaCheckRequests';
 
 /** The reasons a plan wakes, by code. `unusual_move` is reserved by name and refused (ruling R-12). */
 export const WAKE_REASONS = Object.freeze(['check_date', 'earnings_own', 'earnings_peer', 'request', 'unusual_move']);
@@ -127,6 +133,51 @@ export function nightRefusalOf(night) {
   if (s === null) return 'calendar_missing';
   if (s.isTradingDay !== true) return 'night_not_a_session';
   return null;
+}
+
+/**
+ * How far behind the clock a session's close must be for its night to be decided: 8 hours (midnight in New York after a
+ * full session, 9 PM after a half day). A run started by hand sooner would close the night before its reports after the
+ * close are on the vendor's calendar. The scheduled runs come 14 hours or more after the close.
+ */
+export const NIGHT_FINAL_AFTER_MS = 8 * 3_600_000;
+/** The job's schedule (vercel.json, `45 11,12 * * 2-6`), UTC: the minute, the hours, the days of the week. */
+export const RUN_SCHEDULE = Object.freeze({ minute: 45, hours: Object.freeze([11, 12]), days: Object.freeze([2, 3, 4, 5, 6]) });
+
+/**
+ * The night a run at `nowMs` decides: the latest session whose close is at least NIGHT_FINAL_AFTER_MS behind the clock
+ * (R-5: a missed night is not written later, so this is the only night a run ever decides). `{ ok: true, night }`, or
+ * `{ ok: false, code }` for a time that is not one, or one the calendar does not hold (rule 7).
+ */
+export function latestNightOf(nowMs) {
+  if (!Number.isFinite(nowMs)) return { ok: false, code: 'night_unreadable' };
+  let d = etDateOf(new Date(nowMs).toISOString());
+  if (d === null || getSessionForDate(d) === null) return { ok: false, code: 'calendar_missing' };
+  for (; d !== null; d = getPreviousSessionDate(d)) {
+    const s = getSessionForDate(d);
+    if (s?.isTradingDay === true && s.closeMs + NIGHT_FINAL_AFTER_MS <= nowMs) return { ok: true, night: d };
+  }
+  return { ok: false, code: 'calendar_missing' };
+}
+
+/**
+ * Will a scheduled run after `nowMs` still decide this night? Two runs a morning decide the session before, and a night
+ * before a holiday has a second morning: the runs of Friday 25 and Saturday 26 Dec 2026 both decide Thursday the 24th.
+ */
+export function runLeftFor(night, nowMs) {
+  if (!Number.isFinite(nowMs)) return false;
+  const DAY = 86_400_000;
+  const today = Math.floor(nowMs / DAY);
+  for (let day = today; day <= today + 7; day += 1) {
+    if (!RUN_SCHEDULE.days.includes(new Date(day * DAY).getUTCDay())) continue;
+    for (const hour of RUN_SCHEDULE.hours) {
+      const at = day * DAY + hour * 3_600_000 + RUN_SCHEDULE.minute * 60_000;
+      if (at <= nowMs) continue;
+      const next = latestNightOf(at);
+      return next.ok && next.night === night;
+    }
+  }
+  return false;
 }
 
 /** The night's close as an exact time (ISO): 4 PM ET, or 1 PM ET on a half day. For task 3.2's `check_ran` entry (R-14). */

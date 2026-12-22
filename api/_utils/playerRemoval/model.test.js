@@ -26,6 +26,8 @@ describe('the stores: Q10\'s list, found by the uid, in the order they are delet
       ['ops', 'playerSpend/{uid}/ops', FIND.UNDER_LEDGER, 'uid'],
       ['ledger', 'playerSpend', FIND.BY_ID, 'uid'],
       ['quota', 'sharedResearchQuota', FIND.BY_ID, null],
+      ['wakes', 'ideaWakes', FIND.BY_OWNER, 'userId'],
+      ['checkRequests', 'ideaCheckRequests', FIND.BY_OWNER, 'userId'],
       ['plans', 'ideaPlans', FIND.BY_OWNER, 'userId'],
       ['planIndex', 'ideaPlanIndex', FIND.BY_ID, 'userId'],
       ['records', 'researchWork', FIND.BY_OWNER, 'userId'],
@@ -35,9 +37,11 @@ describe('the stores: Q10\'s list, found by the uid, in the order they are delet
     expect(LEDGER_COLLECTION).toBe('playerSpend');
     expect(storeOf('ops').collection).toBe('ops');
   });
-  it('a parent after its children: the ops before the ledger, the plans before their index; the sessions and the events (which date the shadow log) last', () => {
+  it('a parent after its children: the ops before the ledger, the wakes and the requests before the plans they name, the plans before their index; the sessions and the events (which date the shadow log) last', () => {
     const at = (k) => STORES.findIndex((s) => s.key === k);
     expect(at('ops')).toBeLessThan(at('ledger'));
+    expect(at('wakes')).toBeLessThan(at('plans'));
+    expect(at('checkRequests')).toBeLessThan(at('plans'));
     expect(at('plans')).toBeLessThan(at('planIndex'));
     expect(STORES.slice(-2).map((s) => s.key)).toEqual(['events', 'sessions']);
   });

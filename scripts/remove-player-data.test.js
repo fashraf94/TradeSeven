@@ -189,7 +189,7 @@ describe('the plan: it reads, prints a row per store and the shadow log, writes 
     const t = w.text();
     expect(t).toContain('player removal: PLAN (nothing is deleted)');
     for (const s of STORES) expect(t).toMatch(new RegExp(`^${s.label.replace(/[{}/]/g, '\\$&')}\\s+\\d+$`, 'm'));
-    expect(t).toMatch(/^total\s+16$/m);
+    expect(t).toMatch(/^total\s+19$/m);
     expect(t).not.toContain('NOTHING FOUND');
     expect(t).toContain(`activity    first 2026-12-19T09:30:00.000Z, last 2026-12-19T16:00:00.000Z (from ${FROM_DB})`);
     expect(t).toContain(`shadow log  1 file(s) on 1 day(s), ${DAYS}`);

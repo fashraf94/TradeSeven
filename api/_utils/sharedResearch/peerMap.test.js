@@ -5,8 +5,9 @@
 // never hidden; a peer off the session's list returned apart, with the reason; a quote shown only under its own file's
 // word (never one file's word for the other's); no company twice, the other links' ids kept; a customer link from the
 // seller's side for a channel; its sentence written with the names the form shows (the founder's answer 5b), the stored
-// one byte for byte when there are none. And who reads the map: only the form's route, inside its form action, after the
-// model's turn.
+// one byte for byte when there are none. And who reads the map: the form's route, inside its form action, after the
+// model's turn; and, by the founder's ruling of 21 Dec 2026, the nightly job of "what wakes research", which reads link
+// ids and the ids of the links due, and nothing else.
 
 import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -14,13 +15,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from '@babel/parser';
 import { describe, it, expect } from 'vitest';
-import { peerMapPeersOf, peerMapSymbolsOf, peerMapLinksDueOf, OFF_LIST_REASON } from './peerMap.js';
+import { peerMapPeersOf, peerMapSymbolsOf, peerMapLinksDueOf, peerMapLinkIdsOf, OFF_LIST_REASON } from './peerMap.js';
 import { PEER_MAP_LINKS, PEER_MAP_META } from './peerMapData.js';
 import { gameUniverse } from './companies.js';
 import { RESEARCH_SESSION_UNIVERSE } from './sessionUniverse.js';
 import { companyOf, displayNameOf, isCalendarDay, PEER_OFF_LIST } from './form.js';
 import { customerSentenceOf } from './mapLinkWords.js';
 import { SOURCES, ALIASES } from '../../../scripts/peer-map/build-peer-map.mjs';
+import { importSpecifiersOf, opaqueImportsOf, resolveImport, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
 
 const TODAY = '2026-12-12';
 const game = (symbol, today = TODAY) => peerMapPeersOf(symbol, { universe: gameUniverse, todayEt: today });
@@ -478,7 +480,109 @@ describe('who reads the map: the scanner catches every way of importing it (plan
   });
 });
 
-describe('who reads the map: only the form\'s route, in its form action, after the model\'s turn (rules 1 and 4)', () => {
+// THE SECOND NAMED READER (the founder's ruling of 21 Dec 2026 on beta task 3.1, session 1's question 11): the nightly job
+// that decides which plans are checked tonight must know which of a plan's map peers still have a live link. Its terms, a
+// row each: this file only; no model call is reachable from it; it reads the link ids on the record and the ids of the
+// links due on the night, and nothing else of the map; and api/_utils/planWakes/ imports nothing of the map.
+const WAKE_JOB = 'api/cron/plan-wake.js';
+
+describe('the nightly wake job, the map\'s second named reader, on its terms', () => {
+  const src = readFileSync(path.join(ROOT, WAKE_JOB), 'utf8');
+  /** Every use of the map's reader in a job's text: the imported names, and the expression each is used in. */
+  const mapUsesOf = (text) => {
+    const THE_MAP = /\/peerMap(?:\.js)?$/i;
+    const ast = parse(text, { sourceType: 'module' });
+    const imports = ast.program.body.filter((n) => n.type === 'ImportDeclaration' && THE_MAP.test(n.source.value));
+    const bound = new Map(imports.flatMap((n) => n.specifiers.map((s) => [s.local.name, s.type === 'ImportSpecifier' ? s.imported.name : s.type])));
+    const uses = [];
+    const visit = (n, ancestors) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { for (const x of n) visit(x, ancestors); return; }
+      if (n.type === 'ImportDeclaration') return;
+      // the module named anywhere but in an import line: passed on (`export … from`), or loaded while the job runs
+      if ((n.type === 'StringLiteral' && THE_MAP.test(n.value)) || (n.type === 'TemplateElement' && THE_MAP.test(n.value.raw))) uses.push(`named outside an import: ${text.slice(n.start, n.end)}`);
+      if (n.type === 'Identifier' && bound.has(n.name)) {
+        // the whole expression the map's answer is used in: the outermost call or member chain that starts at this name
+        const chain = [...ancestors].reverse();
+        let end = n;
+        for (const a of chain) { if ((a.type === 'CallExpression' && a.callee === end) || (a.type === 'MemberExpression' && a.object === end)) end = a; else break; }
+        uses.push(text.slice(end.start, end.end));
+      }
+      for (const k of Object.keys(n)) if (k !== 'loc' && k !== 'start' && k !== 'end') visit(n[k], n.type ? [...ancestors, n] : ancestors);
+    };
+    visit(ast.program, []);
+    return { names: [...bound.values()].sort(), uses };
+  };
+  /** Every module the job reaches, by static import, re-export, dynamic import or require: repo paths, and packages by name. */
+  const reachedFrom = (start) => {
+    const seen = new Set([start]);
+    const packages = new Set();
+    const opaque = [];
+    for (const file of seen) {
+      if (!/\.(?:[cm]?js|jsx)$/.test(file)) continue;
+      const text = readFileSync(path.join(ROOT, file), 'utf8');
+      opaque.push(...opaqueImportsOf(text, file).map((o) => `${file}: ${JSON.stringify(o)}`));
+      for (const spec of importSpecifiersOf(text, file)) {
+        if (!spec.startsWith('.')) { packages.add(spec); continue; }
+        const to = resolveImport(path.join(ROOT, file), spec, ROOT); // null: data (a .json), which calls nothing
+        if (to !== null) seen.add(path.relative(ROOT, to).split(path.sep).join('/'));
+      }
+    }
+    return { files: [...seen], packages: [...packages].sort(), opaque };
+  };
+
+  it('it reads the link ids and the ids of the links due on the night, and nothing else of the map', () => {
+    expect(mapUsesOf(src)).toEqual({ names: ['peerMapLinkIdsOf', 'peerMapLinksDueOf'], uses: ['peerMapLinkIdsOf()', 'peerMapLinksDueOf(night).map((l) => l.linkId)'] });
+    expect(src).not.toMatch(/import\s*\(\s*['"\x60][^'"\x60]*peerMap/i);
+  });
+  it.each([
+    ['a peer read', "import { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = peerMapPeersOf('DE', {});"],
+    ['a due link kept whole', "import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = (night) => [peerMapLinkIdsOf(), peerMapLinksDueOf(night)];"],
+    ['a due link\'s quote', "import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = (night) => [peerMapLinkIdsOf(), peerMapLinksDueOf(night).map((l) => l.named.quote)];"],
+    ['the reader handed on', "import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';\nexport const x = { peerMapLinkIdsOf, peerMapLinksDueOf };"],
+    ['the whole module', "import * as map from '../_utils/sharedResearch/peerMap.js';\nexport const x = map.peerMapLinkIdsOf();"],
+    // each beside the job's own two uses, unchanged (the fresh review, F-5)
+    ['a reader passed on in one line', `${src}\nexport { peerMapPeersOf } from '../_utils/sharedResearch/peerMap.js';`],
+    ['the whole map passed on', `${src}\nexport * from '../_utils/sharedResearch/peerMap.js';`],
+    ['the map loaded while it runs', `${src}\nexport const x = () => import(/* later */ '../_utils/sharedResearch/peerMap.js');`],
+    ['the map loaded by require', `${src}\nexport const x = (require) => require('../_utils/sharedResearch/peerMap.js');`],
+  ])('planted, and caught: %s', (_, text) => {
+    expect(mapUsesOf(text)).not.toEqual(mapUsesOf(src));
+  });
+  it('no model call and no search is reachable from it: of every module it reaches, one names a host to ask (the earnings reader, EODHD), the request itself is the job\'s own fetch handed down, and no package but node\'s and firebase-admin is among them', () => {
+    const { files, packages, opaque } = reachedFrom(WAKE_JOB);
+    expect(opaque).toEqual([]);
+    expect(files).toContain('api/_utils/sharedResearch/peerMapData.js');
+    expect(files.length).toBeGreaterThan(40);
+    expect(packages).toEqual(['firebase-admin/app', 'firebase-admin/auth', 'firebase-admin/firestore', 'node:crypto']);
+    const MODEL = /modelTurn|retrieval|claude|anthropic|gemini|gemma|openai|exa|elevenlabs|llm|sonar|perplexity|openrouter/i;
+    expect(files.filter((f) => MODEL.test(path.posix.basename(f)))).toEqual([]);
+    // what may be asked is a list, not a list of what may not (review C-1): every host an address in the code names, and
+    // every place a request is made. The map's record (its links' sources) and the site's own origins ask nothing.
+    const NO_HOST_ASKED = ['api/_utils/sharedResearch/peerMapData.js', 'api/_utils/security.js'];
+    const code = files.filter((f) => /\.(?:[cm]?js|jsx)$/.test(f)).map((f) => [f, stripComments(readFileSync(path.join(ROOT, f), 'utf8'), f)]);
+    expect(code.filter(([f]) => !NO_HOST_ASKED.includes(f)).flatMap(([f, c]) => [...c.matchAll(/https?:\/\/([^/\s'"\x60]+)/gi)].map((m) => [f, m[1]]))).toEqual([['api/_utils/sharedResearch/formMarket.js', 'eodhd.com']]);
+    expect(code.flatMap(([f, c]) => [...c.matchAll(/\bfetch\w*\s*\(/gi)].map((m) => `${f} ${m[0]}`)).sort()).toEqual(['api/_utils/planWakes/run.js fetchImpl(', 'api/_utils/sharedResearch/formMarket.js fetchImpl(', 'api/_utils/sharedResearch/formMarket.js fetchImpl(', `${WAKE_JOB} fetch(`]);
+    // the control: the same walk from the form's route does reach the model's turn and the search
+    const route = reachedFrom('api/forge/shared-research.js').files.filter((f) => MODEL.test(path.posix.basename(f)));
+    expect(route).toEqual(expect.arrayContaining(['api/_utils/sharedResearch/modelTurn.js', 'api/_utils/sharedResearch/retrieval.js']));
+  });
+  it('planWakes/ imports nothing of the map, and names none of its readers in code: the ids are handed in', () => {
+    const wakes = walk('api/_utils/planWakes', []).filter((f) => !isTest(f) && !f.includes('/__fixtures__/'));
+    expect(wakes.length).toBeGreaterThanOrEqual(11);
+    for (const f of wakes) expect(importSpecifiersOf(readFileSync(path.join(ROOT, f), 'utf8'), f).filter((s) => /peer-?map/i.test(s)), f).toEqual([]);
+  });
+  it('peerMapLinkIdsOf: every link\'s id on the record, in its order, and nothing but ids', () => {
+    expect(peerMapLinkIdsOf()).toEqual(PEER_MAP_LINKS.map((l) => l.linkId));
+    expect(new Set(peerMapLinkIdsOf()).size).toBe(PEER_MAP_LINKS.length);
+    expect(peerMapLinkIdsOf().every((x) => typeof x === 'string' && x.length > 0)).toBe(true);
+    expect(peerMapLinkIdsOf({ links: [{ linkId: 'L-1', expiresOn: '2020-01-01' }, { linkId: 'L-2' }] })).toEqual(['L-1', 'L-2']);
+    // the due links are always among them
+    for (const l of peerMapLinksDueOf('2027-06-30')) expect(peerMapLinkIdsOf()).toContain(l.linkId);
+  });
+});
+
+describe('who reads the map: the form\'s route, in its form action, after the model\'s turn (rules 1 and 4), and the job above', () => {
   const paths = walk('', []);
   // read once at collection time, outside any row's timeout (some 4,400 files)
   const files = paths.map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') })).filter((f) => MIGHT_NAME_THE_MAP.test(f.text));
@@ -496,8 +600,8 @@ describe('who reads the map: only the form\'s route, in its form action, after t
   it('the record itself is named only by the reader, the build script and the module it writes (and tests): imported or read from disk', () => {
     expect(importersIn(files, NAMES_RECORD_FILE).filter((f) => !isTest(f))).toEqual(['api/_utils/sharedResearch/peerMap.js', 'api/_utils/sharedResearch/peerMapData.js', 'scripts/peer-map/build-peer-map.mjs']);
   });
-  it('peerMap.js is imported by the route alone (and tests); never by the prompts, the form\'s rules or anything in src/', () => {
-    expect(importersIn(files, NAMES_READER).filter((f) => !isTest(f))).toEqual(['api/forge/shared-research.js']);
+  it('peerMap.js is imported by the route and the nightly wake job alone (and tests); never by the prompts, the form\'s rules or anything in src/', () => {
+    expect(importersIn(files, NAMES_READER).filter((f) => !isTest(f))).toEqual([WAKE_JOB, 'api/forge/shared-research.js']);
   });
   it('in the route, every use of the reader is a call inside the form action, after the model\'s turn; no namespace, no alias', () => {
     const src = readFileSync(path.join(ROOT, 'api/forge/shared-research.js'), 'utf8');

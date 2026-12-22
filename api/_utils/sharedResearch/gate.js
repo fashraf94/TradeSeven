@@ -176,7 +176,7 @@ export function sharedResearchOnFor(uid) {
  * reaches the plan only with the form's switch on for them (sharedResearchFormOnFor; otherwise the route answers as an
  * unknown action and never tries the invited path); a player the owner's admission does not admit, by the invited list
  * (invitedPlayerOnFor). The invited path's notice is a database read and is not checked here (R-11: the nightly wake does
- * not read it). Task 3.1's nightly job (its session 2) is to call it once per owner; the route does not call it.
+ * not read it). Task 3.1's nightly job (api/cron/plan-wake.js) calls it once per owner; the route does not call it.
  * @returns {'owner'|'invited'|null}  never throws
  */
 export function researchFormAdmissionOf(uid) {
