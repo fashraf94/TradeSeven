@@ -74,6 +74,13 @@ describe('the case on its signal night', () => {
     const near = newCase(rowFor(keptBars(S, { patch: (b) => { b[2].low = 97.51; } })));
     expect([near.closeCheck.failed, near.followed, stateOf(near)]).toEqual([['under_1_to_1'], false, 'not_followed']);
   });
+  it('a plan at exactly 1 to 1 that floating point would turn away is eligible, counts and waits for its fill', () => {
+    // low 40, range 0.4, so the stop is 39.9; close 42.2, target 44.5: both sides 2.3
+    const c = newCase({ ...setup(), levels: { ...setup().levels, close: 42.2, low: 40, atr: 0.4, high: 44.5, stop: 39.9, risk: 42.2 - 39.9, target: 44.5, reward: 44.5 - 42.2, ratio: (44.5 - 42.2) / (42.2 - 39.9) } });
+    expect(c.levels.ratio).toBeLessThan(1);
+    expect(c.closeCheck).toEqual({ passed: true, failed: [], tie: { at: ['one_to_one'], agrees: false } });
+    expect([c.independence.eligible, c.independence.counts, c.followed, c.notFollowedWhy]).toEqual([true, true, null, null]);
+  });
   it('the earnings fields: null, each with why; a live night\'s loss is said', () => {
     expect(newCase().earnings).toEqual({ scheduled_as_of: null, scheduled_why: 'unknown_for_past_nights', actual_release: null, actual_why: 'not_read' });
     expect(newCase(setup(S, { reconstruction: false })).earnings).toMatchObject({ scheduled_as_of: null, scheduled_why: 'not_read_and_lost_for_good' });

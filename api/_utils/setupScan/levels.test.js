@@ -35,15 +35,25 @@ describe('the check at a price: S < P < T and reward at least risk', () => {
     expect(checkAt(102, none)).toEqual({ passed: false, failed: ['no_target'], tie: null });
     expect(checkAt(90, none).failed).toEqual(['at_or_below_stop', 'no_target']);
   });
-  it('a plan at exactly 1 to 1: a tie is always said; the own-number answer stands, and whether exact decimals agree is said too', () => {
+  it('a plan at exactly 1 to 1 qualifies, whatever floating point says: the tie is said, and whether floating point agrees', () => {
     // stop 39.9, target 42.1, price 41: both sides 1.1, and floating point says so
     expect(checkAt(41, levelsOf({ low: 40, atr: 0.4, target: 42.1, close: 41 }))).toEqual({ passed: true, failed: [], tie: { at: ['one_to_one'], agrees: true } });
     // stop 39.9, target 44.5, price 42.2: both sides 2.3, and floating point is one digit short
-    expect(44.5 - 42.2 < 42.2 - (40 - 0.25 * 0.4)).toBe(true);
-    expect(checkAt(42.2, levelsOf({ low: 40, atr: 0.4, target: 44.5, close: 42.2 }))).toEqual({ passed: false, failed: ['under_1_to_1'], tie: { at: ['one_to_one'], agrees: false } });
+    const short = levelsOf({ low: 40, atr: 0.4, target: 44.5, close: 42.2 });
+    expect(44.5 - 42.2 < 42.2 - short.stop).toBe(true);
+    expect(short.ratio).toBeLessThan(1); // the number kept beside the answer: never compared again
+    expect(checkAt(42.2, short)).toEqual({ passed: true, failed: [], tie: { at: ['one_to_one'], agrees: false } });
+    // a ten-thousandth either side of it is no tie, and floating point agrees
+    expect(checkAt(42.1999, short)).toEqual({ passed: true, failed: [], tie: null });
+    expect(checkAt(42.2001, short)).toEqual({ passed: false, failed: ['under_1_to_1'], tie: null });
   });
-  it('a price exactly at the stop fails, and is a tie', () => {
+  it('a price exactly at the stop fails, whatever floating point says, and is a tie', () => {
     expect(checkAt(39.9, levelsOf({ low: 40, atr: 0.4, target: 44.5, close: 42.2 }))).toEqual({ passed: false, failed: ['at_or_below_stop'], tie: { at: ['stop'], agrees: true } });
+    // stop 40.27, which floating point holds one digit under it: that would have let the price through
+    const under = levelsOf({ low: 40.37, atr: 0.4, target: 60.37, close: 42.37 });
+    expect(under.stop).toBe(40.269999999999996);
+    expect(checkAt(40.27, under)).toEqual({ passed: false, failed: ['at_or_below_stop'], tie: { at: ['stop'], agrees: false } });
+    expect(checkAt(40.2701, under)).toEqual({ passed: true, failed: [], tie: null });
   });
 });
 
@@ -84,10 +94,12 @@ describe('the stop band: (close − stop) ÷ close against the short slot\'s own
     expect(at(100, stop).side).toBe(side);
   });
   it('the distance is a share of the signal close', () => { expect(stopBandOf(L).distance).toBeCloseTo(3.6541 / 100.4, 12); });
-  it('exactly on a bound is a tie, said, with whether exact decimals agree', () => {
+  it('exactly on a bound is inside, whatever floating point says: the tie is said, and whether floating point agrees', () => {
     expect(at(20, 19.4)).toMatchObject({ side: 'inside', tie: { at: ['band_min'], agrees: true } });
-    expect(at(21, 20.37)).toMatchObject({ side: 'below', tie: { at: ['band_min'], agrees: false } });
-    expect(at(20, 18.4)).toMatchObject({ side: 'above', tie: { at: ['band_max'], agrees: false } });
+    expect(at(21, 20.37)).toMatchObject({ side: 'inside', tie: { at: ['band_min'], agrees: false } });
+    expect(at(21, 20.37).distance).toBeLessThan(0.03); // for show: never compared again
+    expect(at(20, 18.4)).toMatchObject({ side: 'inside', tie: { at: ['band_max'], agrees: false } });
+    expect(at(20, 18.4).distance).toBeGreaterThan(0.08);
     expect(at(21, 19.32)).toMatchObject({ side: 'inside', tie: { at: ['band_max'], agrees: true } });
     expect(at(25, 23)).toMatchObject({ side: 'inside', distance: 0.08, tie: { at: ['band_max'], agrees: true } });
     expect(at(100, 95).tie).toBe(null);
