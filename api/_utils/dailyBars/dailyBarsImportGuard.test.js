@@ -50,6 +50,8 @@ const ALLOWED_OUTSIDE = new Set([
   // Beta task 5.2 (the setup scan, pure): its one door to this library, and the row reader's own proof on the fake database.
   'api/_utils/setupScan/source.js',
   'api/_utils/setupScan/rows.test.js',
+  // Beta task 3.2 (the check on a followed plan, pure): its one door to this library (the plan thread's ruling 15, 22 Dec 2026).
+  'api/_utils/planChecks/source.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];

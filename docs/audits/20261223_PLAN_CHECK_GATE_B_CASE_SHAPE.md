@@ -127,13 +127,17 @@ Here `n1` was seen at the last check, so only `n2` is new.
 | A report | It is for the stock or a counted peer, its date is after `plan.followedOn` and not after `night`, and it is not in `lastCheck.seenReports` (a report is named by symbol, period and date, so a report moved to a new date is new again). |
 | A move | A market day after the last check (or after `followedOn` on a first check) whose `unusual` is `true`. |
 
-**What goes to step one.** Every new headline (the 20 newest if there are more), every new report whose figures are out, and every unusual move, as one numbered list. Headlines go as title, source and date. A report goes as one code-written sentence with its two figures. A move goes as one code-written sentence with the stock's, the fund's and the market's move that day.
+**What goes to step one.** Every new headline (the 20 newest if there are more) and every new report whose figures are out, as one numbered list. When at least one of those is new, every unusual move joins the same list. Headlines go as title, source and date. A report goes as one code-written sentence with its two figures. A move goes as one code-written sentence with the stock's, the fund's and the market's move that day.
+
+**A move with nothing else new** is not handed to step one by itself (changed on 22 Dec, in the build): there is nothing to read beside it. In the nightly job, one search is made and step two reads what it found. In the sitting there is no search, so nothing is paid and the result is `quiet`, with code's line "{SYMBOL} moved {x}% on {date}. Its sector fund moved {y}% and the market {z}%."
 
 **When step one is not run at all.**
 
 - Nothing is new. The result is decided by code.
 - The price wrong-if was hit. The plan ends by code and nothing is paid.
 - A strained plan's rest night (section f).
+- The only new thing is an unusual move (above).
+- The night already has its check: a second wake for the same night is closed under that check and nothing runs.
 - The ledger refuses the reservation (`budget`).
 
 **Step two** runs only when step one flags something. It reads the three newest flagged things: a headline with its body, a report or a move with its code-written sentence.
