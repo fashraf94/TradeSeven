@@ -32,7 +32,7 @@ import { splitAnswerAt } from './source.js';
 import { assertOutcomeAllowed } from './fence.js';
 import { checkAt, closedBelowStop, reachedHalfway } from './levels.js';
 import { exactSplitsIn } from './rows.js';
-import { scheduleOf } from './schedule.js';
+import { onItsSchedule, scheduleOf } from './schedule.js';
 
 const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
@@ -70,8 +70,7 @@ function guard(kase, args) {
   if (args.history.symbol !== kase.symbol || (args.fundHistory && args.fundHistory.symbol !== kase.sectorFund)) throw new TypeError(`setupScan ending: ${kase.id} was handed another symbol's bars`);
   assertOutcomeAllowed(kase.signalSession, datesOf(args));
   // the fence reads the signal's date, so the dates the case is followed on must be that signal's own
-  const s = scheduleOf(kase.signalSession);
-  if (!s || s.entrySession !== kase.entrySession || s.dueSession !== kase.dueSession || s.saleSessionIfDue !== kase.saleSessionIfDue) throw new TypeError(`setupScan ending: the dates of ${kase.id} are not its schedule's`);
+  if (!onItsSchedule(kase)) throw new TypeError(`setupScan ending: the dates of ${kase.id} are not its schedule's`);
 }
 
 /**

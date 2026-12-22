@@ -58,12 +58,13 @@ export function barsAfter(session, list) {
 export const historyFrom = (symbol, bars, splits = []) => historyOf({ symbol, bars, splits });
 
 const HELD = Object.freeze({ held: true, rejected: [], splits: [] });
+const STORED = Object.freeze({ status: 'complete' });
 /**
  * The nights' documents: every session from 2 Jan to `to` with its splits file held and naming nothing, so each answer is
- * `none`; `over` replaces some (null: a night with no splits answer, `unknown`).
+ * `none`, and its facts stored; `over` replaces some splits answers (null: a night with none, `unknown`).
  */
 export function nightsTo(to, over = {}) {
-  return new Map(SESSIONS.filter((d) => d <= to).map((d) => [d, Object.hasOwn(over, d) ? (over[d] === null ? null : { status: 'complete', splits: over[d] }) : { status: 'complete', splits: HELD }]));
+  return new Map(SESSIONS.filter((d) => d <= to).map((d) => [d, Object.hasOwn(over, d) ? (over[d] === null ? null : { status: 'complete', splits: over[d], facts: STORED }) : { status: 'complete', splits: HELD, facts: STORED }]));
 }
 /** A night whose splits file held a row for `symbol` that could not be read: a split with no ratio. */
 export const indicatedFor = (symbol) => ({ held: true, rejected: [symbol], splits: [] });

@@ -12,8 +12,9 @@
 //                 on, so a later setup written as data can read them without computing them again. One that cannot be
 //                 trusted is null with why, never a number. The evaluator's numbers (tf1/…) are on raw prices, so across a
 //                 split or a listed date they are withheld. Task 5.1's (facts/…) are its own, restated by it where a split
-//                 has a stored ratio: such a one says so (`restated`, each split's date and ratio), and one on a listed
-//                 date is withheld
+//                 has a stored ratio: such a one says so (`restated`, each split's date and ratio). One on a listed date is
+//                 withheld, and so is one across a stored split of the stock's that 5.1 did not restate (a split dated on
+//                 a day with no session)
 //   reserved      named and null: the market and sector stamp (task 5.5), the report inside the hold, with why
 //
 // FROZEN AS COMPUTED (rule 7): the row is a function of what it is handed, the time included, and night.js never makes one
@@ -25,7 +26,7 @@ import { LEVELS_RULE } from '../../../src/components/Research/ChartRead/setupLev
 import { NOT_TRUSTED_VERSION, notTrustedIn } from '../corporateActionsNotTrusted.js';
 import { COLLECTIONS, kindOf, LIST_VERSION, sectorFundOf, sectorIdOf } from './source.js';
 import { EARNINGS_WHY, FAMILY, SCAN_VERSION, SCHEMA_VERSION } from './constants.js';
-import { evidenceFor } from './rows.js';
+import { evidenceFor, exactSplitsIn } from './rows.js';
 import { gateOf } from './gate.js';
 import { levelsFor } from './levels.js';
 
@@ -91,7 +92,7 @@ const FACT_READINGS = Object.freeze([
   ['facts/sector_fund_move', 'sectorFund', 'move'],
 ]);
 
-function readingsOf({ session, entry, gate, facts }) {
+function readingsOf({ session, history, entry, gate, facts }) {
   const out = {};
   const put = (name, value, window, why, restated = []) => {
     const w = { from: window?.from ?? null, to: window?.to ?? null };
@@ -103,9 +104,11 @@ function readingsOf({ session, entry, gate, facts }) {
   for (const [name, value, window] of evaluatorNumbersOf(entry)) {
     put(name, value, window === null ? { from: session, to: session } : entry.evidence.windows[window], withheld);
   }
+  const missed = (f) => exactSplitsIn(history, f.window.from, f.window.to).some((s) => !(f.restated ?? []).some((r) => r.date === s.date));
+  const doubt = (fact, f) => (facts.notTrusted.includes(fact) ? 'not_trusted' : fact !== 'sectorFund' && missed(f) ? 'split_in_window' : null);
   for (const [name, fact, field] of FACT_READINGS) {
     const f = facts[fact];
-    put(name, f.ok ? f[field] : null, f.window, f.ok ? (facts.notTrusted.includes(fact) ? 'not_trusted' : null) : f.reason, f.restated);
+    put(name, f.ok ? f[field] : null, f.window, f.ok ? doubt(fact, f) : f.reason, f.restated);
   }
   return out;
 }
@@ -140,7 +143,7 @@ export function rowOf({ session, symbol, history, nights, facts = null, factsSou
     entry,
     ...levelsFor({ answer: gate.answer, entry, session, symbol }),
     facts: factsCopy,
-    readings: readingsOf({ session, entry, gate, facts: factsCopy }),
+    readings: readingsOf({ session, history, entry, gate, facts: factsCopy }),
     reserved: { marketStamp: null, sectorStamp: null, reportInHold: null, reportInHoldWhy: reconstruction ? EARNINGS_WHY.past : EARNINGS_WHY.live },
     computedAt,
     reconstruction,

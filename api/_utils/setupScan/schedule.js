@@ -33,3 +33,9 @@ export function scheduleOf(signalSession) {
   }
   return CACHE.get(signalSession);
 }
+
+/** Are the case's kept dates the ones the calendar gives its signal night today? A calendar corrected since would part them. */
+export function onItsSchedule(kase) {
+  const s = scheduleOf(kase.signalSession);
+  return s !== null && s.entrySession === kase.entrySession && s.dueSession === kase.dueSession && s.saleSessionIfDue === kase.saleSessionIfDue;
+}

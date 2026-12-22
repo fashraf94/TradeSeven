@@ -6,15 +6,19 @@
 //
 // What is written is never written again, so nothing is planned from a night that could still change:
 //   A NIGHT WAITS until it and every night of its 55-session window are complete, with their split answers (Phase 0,
-//   question 8). A bar or a split answer that is only late would otherwise be frozen as "could not be judged" or as a
-//   broken case. Waiting says which nights, and plans nothing.
+//   question 8), and until task 5.1's facts for it are stored when the rows copy those. A bar, a split answer or a fact that
+//   is only late would otherwise be frozen as "could not be judged", as a broken case or as missing. Waiting says for
+//   what, and plans nothing.
 //   THE NIGHTS ARE TAKEN IN ORDER, none skipped: the independence mark rests on the cases before it. The caller says the
 //   last night it finished, rows and cases both, and a night beyond the next one is refused.
 //
 // A NIGHT COMPUTED TWICE CHANGES NOTHING (rule 7): a row or case already held is never made again, a fill check or an
 // ending already there is never offered again. A row held whose case was not (a run that died between the two) gets its
-// case from the HELD row, never from a new computation. Should a later case of the stock be held already, its mark would be
-// wrong: that one case is refused and named, and the other stocks go on.
+// case from the HELD row, never from a new computation.
+//
+// ONE CASE NEVER STOPS A NIGHT. A case that cannot be made or followed rightly is refused, named with why, and tried again the
+// next time; the other stocks go on: a later case of the stock is held already (its mark would be wrong), the case's kept
+// dates are no longer its schedule's (a calendar corrected since), or its sector fund's prices were not handed in.
 //
 // `outcomes: true` is for live nights (setups found after 18 Dec 2026): the date fence (fence.js) throws for a held case of
 // any earlier night. The measurement's outcomes are stageB.js's.
@@ -23,9 +27,10 @@ import { MIN_COMPLETED_BARS } from '../setupEvaluator/thresholds.js';
 import { sessionAfter } from '../practiceField/windows.js';
 import { caseOf, stateOf, withEnding, withFillCheck } from './case.js';
 import { endingOf, fillCheckOf } from './ending.js';
+import { assertOutcomeAllowed } from './fence.js';
 import { idOf, rowOf } from './row.js';
 import { dailyPricesOf } from './priceSources.js';
-import { scheduleOf } from './schedule.js';
+import { onItsSchedule, scheduleOf } from './schedule.js';
 import { sessionsBack } from './source.js';
 import { ANSWERS } from './constants.js';
 
@@ -47,27 +52,32 @@ export function nightsWaitedFor(session, nights) {
  * @param {object} a
  * @param {string} a.session the completed session; nothing dated after it is read
  * @param {string|null} a.lastFinished the last session whose rows and cases are all held; null for a series' first night
- * @param {Array<{ symbol: string, history: object, fundHistory: object|null, facts: object|null, factsSource: string|null }>} a.stocks
- * @param {Map<string, object>} a.nights session → the night's document, with its `status` and `splits`
+ * @param {Array<{ symbol: string, history: object, fundHistory: object|null, facts: object|null }>} a.stocks
+ * @param {'stored'|'computed'} a.factsSource where their facts come from (R-8): stored ones are waited for
+ * @param {Map<string, object>} a.nights session → the night's document, with its `status`, `splits` and `facts`
  * @param {{ rows: Map<string, object>, cases: Map<string, object> }} a.held by id: the night's rows, and the stocks' cases
  * @param {boolean} a.outcomes false: rows and cases only (the measurement's counts); true: the held cases are followed too
  * @param {string} a.computedAt
  * @param {boolean} a.reconstruction
  * @param {Function} [a.priceSource]
- * @returns {{ waitingFor: string[], rows: object[], cases: object[], refused: object[], fillChecks: object[], endings: object[], notHanded: string[] }}
- *   `waitingFor` not empty: nothing is planned. `refused`: `{ id, why }`, a case not made. `fillChecks`:
+ * @returns {{ waitingFor: string[], waitingForFacts: boolean, rows: object[], cases: object[], refused: object[], fillChecks: object[], endings: object[], notHanded: string[] }}
+ *   `waitingFor` not empty, or `waitingForFacts`: nothing is planned. `refused`: `{ id, why }`, a case not made or not
+ *   followed this time. `fillChecks`:
  *   `{ id, followed, notFollowedWhy, fillCheck }`; `endings`: `{ id, ending }`. `notHanded`: held cases still to be followed
  *   whose stock was not among `stocks`
  */
-export function planNight({ session, lastFinished, stocks, nights, held, outcomes, computedAt, reconstruction, priceSource = dailyPricesOf }) {
+export function planNight({ session, lastFinished, stocks, factsSource, nights, held, outcomes, computedAt, reconstruction, priceSource = dailyPricesOf }) {
   if (typeof outcomes !== 'boolean') throw new TypeError('setupScan night: `outcomes` is the caller\'s to say');
+  if (factsSource !== 'stored' && factsSource !== 'computed') throw new TypeError('setupScan night: `factsSource` is the caller\'s to say, stored or computed');
   if (lastFinished === undefined) throw new TypeError('setupScan night: `lastFinished` is the caller\'s to say (null for the first night)');
   if (lastFinished !== null && !(session <= sessionAfter(lastFinished, 1))) throw new Error(`setupScan night: the night after ${lastFinished} is not finished, so ${session} is out of turn`);
+  if (lastFinished === null && [...held.cases.values()].some((c) => c.signalSession < session)) throw new Error(`setupScan night: ${session} is not the first night, a case of an earlier one is held`);
   const symbols = new Set(stocks.map((s) => s.symbol));
   if (symbols.size !== stocks.length) throw new TypeError('setupScan night: a stock was handed in twice');
 
-  const out = { waitingFor: nightsWaitedFor(session, nights), rows: [], cases: [], refused: [], fillChecks: [], endings: [], notHanded: [] };
-  if (out.waitingFor.length > 0) return out;
+  const waitingForFacts = factsSource === 'stored' && nights.get(session)?.facts?.status !== 'complete';
+  const out = { waitingFor: nightsWaitedFor(session, nights), waitingForFacts, rows: [], cases: [], refused: [], fillChecks: [], endings: [], notHanded: [] };
+  if (out.waitingFor.length > 0 || waitingForFacts) return out;
 
   const toFollow = (c) => (stateOf(c) === 'awaiting_fill_check' || stateOf(c) === 'open') && c.entrySession <= session;
   const casesOf = new Map();
@@ -76,7 +86,7 @@ export function planNight({ session, lastFinished, stocks, nights, held, outcome
     if (outcomes && toFollow(c) && !symbols.has(c.symbol)) out.notHanded.push(c.id);
   }
 
-  for (const { symbol, history, fundHistory, facts, factsSource } of stocks) {
+  for (const { symbol, history, fundHistory, facts } of stocks) {
     const mine = (casesOf.get(symbol) ?? []).sort((a, b) => (a.signalSession < b.signalSession ? -1 : 1));
     const id = idOf(session, symbol);
     let row = held.rows.get(id);
@@ -91,6 +101,9 @@ export function planNight({ session, lastFinished, stocks, nights, held, outcome
     if (!outcomes) continue;
 
     for (const kase of mine.filter(toFollow)) {
+      assertOutcomeAllowed(kase.signalSession, [session]);
+      const refusal = !onItsSchedule(kase) ? 'dates_not_its_schedule' : !fundHistory ? 'fund_not_handed' : null;
+      if (refusal) { out.refused.push({ id: kase.id, why: refusal }); continue; }
       const sessions = [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue].filter((d) => d <= session);
       const args = { history, fundHistory, nights, prices: priceSource({ history, fundHistory, sessions }), readThrough: session, computedAt };
       let current = kase;

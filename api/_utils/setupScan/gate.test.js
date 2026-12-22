@@ -244,6 +244,12 @@ describe('the copied facts (R-8) and the readings', () => {
     expect(r.readings['facts/liquidity_tier']).not.toHaveProperty('restated');
     expect(r.readings['tf1/sma20']).toMatchObject({ value: null, why: 'split_in_window' });
   });
+  it('a fact across a split of the stock\'s that 5.1 did not restate is withheld (a split dated on a Saturday); the fund\'s is not the stock\'s', () => {
+    const r = row({ splits: [exact('2026-06-13', 2)] });
+    for (const name of ['swing14', 'swing_rank', 'dollar_volume20', 'liquidity_tier']) expect(r.readings[`facts/${name}`], name).toMatchObject({ value: null, why: 'split_in_window' });
+    expect(r.readings['facts/sector_fund_move'].value).not.toBe(null);
+    expect(row({ splits: [exact('2026-05-30', 2)] }).readings['facts/swing_rank'].value).toBe(61.3); // before the fact's window
+  });
   it('another night\'s facts are refused: a row reads nothing after its night, and names the document it copied', () => {
     expect(() => row({ facts: factsOf(sessionsAfter(S, 2)[1]) })).toThrow(`AAPL's swingRank is ${sessionsAfter(S, 2)[1]}'s, not ${S}'s`);
     expect(() => row({ facts: { ...factsOf(S), sectorFund: factsOf(at(1)).sectorFund } })).toThrow('sectorFund');
