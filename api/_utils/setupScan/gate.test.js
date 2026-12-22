@@ -3,6 +3,9 @@
 // Beta task 5.2, session 1 — THE GATE AND THE ROW (rulings R-1, R-2, R-6 to R-8, R-10): every answer, every "could not be
 // judged" reason on its own fixture, the ruled order, the levels, the copied facts, the readings, and that a night
 // computed twice is one row.
+//
+// Importing row.js here unmocked, in Node, is the dependency-surface guard for the src/ module it reads the levels rule's name
+// from (docs/BUILD_RULES.md §4).
 
 import { describe, it, expect } from 'vitest';
 import { ADAPTER_REFUSALS, buildDailyEvidence } from '../setupEvaluator/dailyBarsAdapter.js';
@@ -136,7 +139,7 @@ describe('the ruled order: the first that holds', () => {
     expect(r.entry.evidence.adjustment.metadata).toBe('absent');
     expect(r.why).toBe('split_in_window');
   });
-  it.each([['the window\'s second-oldest session', 53, 'split_in_window'], ['its oldest: nothing inside is restated', 54, null]])('a split dated %s', (_n, i, why) => {
+  it.each([['tonight', 0, 'split_in_window'], ['the window\'s second-oldest session', 53, 'split_in_window'], ['its oldest: nothing inside is restated', 54, null]])('a split dated %s', (_n, i, why) => {
     expect(row({ splits: [exact(at(i), 1.03)] }).why).toBe(why);
     expect(row({ nights: nightsTo(S, { [at(i)]: null }) }).why).toBe(why === null ? null : 'splits_unknown');
   });

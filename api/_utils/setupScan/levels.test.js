@@ -52,11 +52,12 @@ describe('the stop\'s trigger: a close strictly below S', () => {
     expect([96.75, 96.746, 96.7458, 90].map((c) => closedBelowStop(c, L).below)).toEqual([false, false, true, true]);
     expect(closedBelowStop(96.75, L).tie).toBe(null);
   });
-  it('exactly at S is no stop; where floating point is a digit off, the tie says the exact answer differs', () => {
+  it('exactly at S is no stop, even where floating point is a digit off and would have said so: the tie says the two differ', () => {
     expect(closedBelowStop(39.9, levelsOf({ low: 40, atr: 0.4, target: 44.5, close: 42.2 }))).toEqual({ below: false, tie: { at: ['stop'], agrees: true } });
     const off = levelsOf({ low: 40.74, atr: 3.04, target: 50, close: 43 });
     expect(off.stop).toBe(39.980000000000004); // 39.98 by hand
-    expect(closedBelowStop(39.98, off)).toEqual({ below: true, tie: { at: ['stop'], agrees: false } });
+    expect(closedBelowStop(39.98, off)).toEqual({ below: false, tie: { at: ['stop'], agrees: false } });
+    expect(closedBelowStop(39.97, off)).toEqual({ below: true, tie: null });
   });
 });
 

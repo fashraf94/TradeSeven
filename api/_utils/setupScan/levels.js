@@ -11,12 +11,14 @@
 // their own; levels.test.js imports this file unmocked in Node, and that import is the guard.
 //
 // THE CHECK AT A PRICE P (the base cards' "Trigger and expiry"): S < P < T and reward at least risk, at the signal close
-// and again at the entry price. It is made on setupLevelsOf's own numbers, which are plain floating point.
+// and again at the entry price, on setupLevelsOf's own numbers, which are plain floating point (Phase 0, question 6).
 //
-// TIES ARE COUNTED, NOT HIDDEN. December's measurements compared in exact decimals, where a plan sitting exactly at 1 to 1
-// passes and a close exactly at S does not stop. Floating point can miss that by the last digit. So every comparison here
-// also says when the exact decimals are equal (`tie`), and whether they give the same answer (`agrees`). The answer used is
-// always the own-number one; the tie only counts how often the two could matter.
+// THE STOP'S TRIGGER is December's: a close strictly below S, compared in exact decimals, so a close exactly at S never
+// stops (scripts/experiments/base-cards-ten-session-replay/follow.mjs, "THE STOP"). So is the halfway mark.
+//
+// TIES ARE COUNTED, NOT HIDDEN. Floating point can miss an equality by the last digit. The check, the stop's trigger and
+// the band each say when the exact decimals are equal (`tie`), and whether floating point gives the same answer there
+// (`agrees`): the check and the band answer by floating point, the stop's trigger by the exact decimals.
 
 import { levelsApply, setupLevelsOf, STOP_ATR_FRACTION } from '../../../src/components/Research/ChartRead/setupLevels.js';
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
@@ -36,10 +38,10 @@ export function levelsFor({ answer, entry, session, symbol }) {
   return levels ? { levels, levelsWhy: null } : { levels: null, levelsWhy: LEVELS_WHY.none };
 }
 
-/** The stop as an exact decimal of the levels' own low and range, by the rule's own fraction: for the tie counts only. */
+/** The stop as an exact decimal of the levels' own low and range, by the rule's own fraction. */
 const exactStopOf = (levels) => subtractDecimal(D(levels.low), multiplyDecimal(D(STOP_ATR_FRACTION), D(levels.atr)));
 
-/** A tie's record: where the exact decimals are equal, and whether they give the own-number answer. Null when neither matters. */
+/** A tie's record: where the exact decimals are equal, and whether floating point answers the same. Null when neither matters. */
 const tieOf = (at, agrees) => (at.length > 0 || !agrees ? { at, agrees } : null);
 
 /**
@@ -66,11 +68,11 @@ export function checkAt(price, levels) {
   return { passed: failed.length === 0, failed, tie: tieOf(at, exactPasses === (failed.length === 0)) };
 }
 
-/** Is `close` strictly below the stop: the stop's trigger. A close exactly at S does not stop. */
+/** Is `close` strictly below the stop, exactly: the stop's trigger. A close exactly at S does not stop. */
 export function closedBelowStop(close, levels) {
-  const below = close < levels.stop;
   const exact = compareDecimal(D(close), exactStopOf(levels));
-  return { below, tie: tieOf(exact === 0 ? ['stop'] : [], below === (exact < 0)) };
+  const below = exact < 0;
+  return { below, tie: tieOf(exact === 0 ? ['stop'] : [], below === (close < levels.stop)) };
 }
 
 /** Did `close` reach the halfway mark, fill + (T − fill) ÷ 2? Exact: twice the close against fill + T. */

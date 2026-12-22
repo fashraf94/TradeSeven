@@ -55,6 +55,15 @@ describe('the fill check, once the entry session is in', () => {
   ])('cannot be judged: %s', (_n, o, why) => {
     expect(check(o)).toEqual({ session: '2026-06-25', result: 'not_judged', price: null, source: null, fund: null, failed: [], why, tie: null, computedAt: COMPUTED_AT });
   });
+  it('cannot be judged: an exact split stored for the weekend between the signal and the entry', () => {
+    const friday = '2026-06-26';
+    const { entrySession } = scheduleOf(friday);
+    const history = historyFrom('AAPL', [...barsAfter(friday, [[100.65, 101.2]]), ...pullbackBars(friday)], [{ date: '2026-06-27', ratio: 1.03, split: '103/100' }]);
+    const nights = nightsTo(entrySession);
+    const kase = caseOf({ row: rowOf({ session: friday, symbol: 'AAPL', history, nights, computedAt: COMPUTED_AT, reconstruction: true }), prior: null });
+    const prices = dailyPricesOf({ history, fundHistory: null, sessions: [entrySession] });
+    expect(fillCheckOf({ kase, history, fundHistory: null, nights, prices, readThrough: entrySession, computedAt: COMPUTED_AT })).toMatchObject({ session: '2026-06-29', result: 'not_judged', why: 'split' });
+  });
   it('is not made before the entry session is in', () => {
     const { kase, args } = world({ readThrough: S });
     expect(fillCheckOf({ kase, ...args })).toBe(null);
@@ -198,6 +207,15 @@ describe('the entry is measured once', () => {
     const { ending } = endingOf({ kase: followed, ...args, prices: other });
     expect(ending.sale.fund.from).toEqual({ price: 50.2, source: 'daily_open_proxy' });
     expect(ending).toEqual(endingOf({ kase: followed, ...args }).ending);
+  });
+});
+
+describe('a break that is known only after the fill check', () => {
+  it('a split on the entry session, stored later: broken on the entry session, the fill check left as it was', () => {
+    const { kase, args } = world();
+    const followed = withFillCheck(kase, fillCheckOf({ kase, ...args }));
+    const later = world({ splits: [{ date: holding[0], ratio: 2, split: '2/1' }] });
+    expect(endingOf({ kase: followed, ...later.args }).ending).toMatchObject({ kind: 'broken', session: holding[0], holdSessions: 0, why: 'split', sale: null });
   });
 });
 

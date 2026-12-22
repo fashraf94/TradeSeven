@@ -23,8 +23,8 @@ const FILES = ['api', 'src', 'scripts', 'test'].flatMap((top) => readdirSync(joi
   .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }));
 /** Every module a file loads, resolved against the file. */
 const importsOf = ({ path, text }) => importSpecifiersOf(text, path).map((s) => (s.startsWith('.') ? posix.normalize(posix.join(posix.dirname(path), s)) : s));
-/** The files outside the folder that name `word` at all: only those are parsed. */
-const outsideNaming = (word) => FILES.filter((f) => !f.path.startsWith(LIB) && f.text.includes(word));
+/** The files outside the folder that name `word` (lower case) at all, in any case: only those are parsed. */
+const outsideNaming = (word) => FILES.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes(word));
 const isTest = (p) => /\.test\.\w+$/.test(p) || p.includes('/__fixtures__/');
 const code = (text) => stripComments(text, 'a file of the scan');
 const lib = FILES.filter((f) => f.path.startsWith(LIB));
@@ -57,27 +57,30 @@ describe('the setup scan\'s boundary', () => {
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it in this session', () => {
-    expect(outsideNaming('setupScan').filter((f) => importsOf(f).some((p) => p.startsWith(LIB))).map((f) => f.path)).toEqual([]);
+  it('nothing outside the folder uses it in this session, however the path is written', () => {
+    expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path)).toEqual([]);
   });
   it('the "not trusted" list imports nothing and only the scan reads it', () => {
     expect(importsOf(FILES.find((f) => f.path === LIST))).toEqual([]);
-    expect(outsideNaming('corporateActionsNotTrusted').filter((f) => importsOf(f).includes(LIST)).map((f) => f.path)).toEqual([]);
+    const stem = LIST.slice(0, -'.js'.length).toLowerCase();
+    expect(outsideNaming('corporateactionsnottrusted').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(stem))).map((f) => f.path)).toEqual([]);
   });
   it('no store, network, clock, model, environment, log or timer in the product files', () => {
-    const banned = /firebase|firestore|getAdminDb|\bfetch\s*\(|https?:|process\.|import\.meta|Date\.now|new Date\(\s*\)|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.runTransaction/i;
+    const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.runTransaction/i;
     expect([...product, FILES.find((f) => f.path === LIST)].filter((f) => banned.test(code(f.text))).map((f) => f.path)).toEqual([]);
-    for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X']) expect(banned.test(planted)).toBe(true);
+    for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X', 'ref.create(row)', "db.doc('x').set(row)", 'db.batch()', 'const f = globalThis.fetch;', 'const d = new Date;', 'const s = Date();', "process['env']"]) expect(banned.test(planted)).toBe(true);
   });
   it('the vendor\'s adjusted close is never read: the field is named only in comments', () => {
     expect(product.filter((f) => /adjustedClose\b|adjusted_close/.test(code(f.text))).map((f) => f.path)).toEqual([]);
   });
-  it('the rules are called, never copied: no threshold, stop fraction, band or slot length is written here', () => {
-    // 0.25 the stop's fraction, 1.5 the volume multiple, 0.03 and 0.08 the band, 55 the bars, 20/50/14 the windows
-    const literal = /(?<![\w.'/-])(?:0?\.25|1\.5|0?\.03|0?\.08|55|50|20|14)(?![\w.'/%-])/;
-    expect(product.flatMap((f) => code(f.text).split('\n').filter((l) => literal.test(l)).map((l) => `${f.path}: ${l.trim()}`))).toEqual([]);
+  it('the rules are called, never copied: no threshold, stop fraction, band or slot length is written here (what the levels are is held by levelsImported.test.js)', () => {
+    // 0.25 the stop's fraction (or a quarter), 1.5 the volume multiple, 0.03 and 0.08 the band, 55 the bars, 20/50/14 the windows,
+    // 0.1 the split check, 10 the slot's sessions (a date cut from a time, `.slice(0, 10)`, is none of these)
+    const literal = /(?<![\w.'/-])(?:0?\.250*|1\.50*|0?\.030*|0?\.080*|0?\.10*|55|54|50|20|14|10)(?![\w.'/%-])|\/\s*4\b/;
+    expect(product.flatMap((f) => code(f.text).replaceAll('.slice(0, 10)', '').split('\n').filter((l) => literal.test(l)).map((l) => `${f.path}: ${l.trim()}`))).toEqual([]);
     expect(literal.test('const s = low - 0.25 * atr;')).toBe(true);
     expect(literal.test('if (bars.length < 55) return;')).toBe(true);
+    expect(['low - atr / 4', '0.250 * atr', 'length < 54', 'step > 0.1', 'const SLOT_LENGTH = 10;'].every((t) => literal.test(t))).toBe(true);
     // and the one place each comes from is called
     const names = (file, name) => code(FILES.find((f) => f.path === `${LIB}${file}`).text).includes(name);
     expect([names('levels.js', 'setupLevelsOf(read)'), names('levels.js', 'levelsApply(read)'), names('rows.js', 'evaluateTfEntry(evidence)'), names('rows.js', 'MIN_COMPLETED_BARS'), names('schedule.js', 'slotSessions(SLOT)')]).toEqual([true, true, true, true, true]);

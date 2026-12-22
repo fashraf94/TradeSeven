@@ -24,15 +24,15 @@ export const CORPORATE_ACTIONS_NOT_TRUSTED = Object.freeze([
   }),
   entry({
     symbol: 'CMCSA', kind: 'spin_off', from: '2026-01-05', to: '2026-01-05', vendorDate: '2026-01-05', ratio: '1067/1000',
-    note: 'A spin-off value ratio, stored as an exact split.',
+    note: 'A ratio like a spin-off\'s value adjustment (not confirmed), which the vendor states as a share split.',
   }),
   entry({
     symbol: 'HON', kind: 'spin_off', from: '2026-06-29', to: '2026-06-29', vendorDate: '2026-06-29', ratio: '1907/2000',
-    note: 'A spin-off value ratio, stored as an exact split.',
+    note: 'A ratio like a spin-off\'s value adjustment (not confirmed), which the vendor states as a share split.',
   }),
   entry({
     symbol: 'SPGI', kind: 'spin_off', from: '2026-07-01', to: '2026-07-01', vendorDate: '2026-07-01', ratio: '1057/1000',
-    note: 'A spin-off value ratio, stored as an exact split.',
+    note: 'A ratio like a spin-off\'s value adjustment (not confirmed), which the vendor states as a share split.',
   }),
   entry({
     symbol: 'ENHA', kind: 'reverse_split', from: '2026-10-26', to: '2026-10-29', vendorDate: '2026-10-29', ratio: '1/10',

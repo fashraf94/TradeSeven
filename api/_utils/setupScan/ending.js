@@ -46,7 +46,7 @@ function priceIn(table, session) {
 
 const tablesOf = (prices) => [prices.entry, prices.stopSale, prices.settlementSale, prices.dueClose].flatMap((t) => [t?.stock, t?.fund]);
 
-/** Every date this call was handed, for the fence. */
+/** The date of every bar and price this call was handed, and the last session it may read, for the fence. */
 function* datesOf({ history, fundHistory, prices, readThrough }) {
   yield readThrough;
   yield* history.byDate.keys();
