@@ -56,6 +56,7 @@ describe('the fill check, once the entry session is in', () => {
     ['an exact split that morning', { splits: [{ date: '2026-06-25', ratio: 1.03, split: '103/100' }] }, 'split'],
     ['a split flagged with no ratio', { over: { '2026-06-25': indicatedFor('AAPL') } }, 'split_unverified'],
     ['no split answer', { over: { '2026-06-25': null } }, 'splits_unknown'],
+    ['a split and no bar: the split is why', { after: at(quiet(), 0, null), splits: [{ date: '2026-06-25', ratio: 2, split: '2/1' }] }, 'split'],
   ])('cannot be judged: %s', (_n, o, why) => {
     expect(check(o)).toEqual({ session: '2026-06-25', result: 'not_judged', price: null, source: null, fund: null, failed: [], why, tie: null, computedAt: COMPUTED_AT });
   });
@@ -215,6 +216,14 @@ describe('the entry is measured once', () => {
   });
 });
 
+describe('the ties of an ending are the walk\'s own', () => {
+  it('a tie at the fill stays with the fill check', () => {
+    const { kase, args } = world();
+    const tie = { at: ['one_to_one'], agrees: true };
+    expect(endingOf({ kase: withFillCheck(kase, { ...fillCheckOf({ kase, ...args }), tie }), ...args }).ending.ties).toEqual([]);
+  });
+});
+
 describe('a break that is known only after the fill check', () => {
   it('a split on the entry session, stored later: broken on the entry session, the fill check left as it was', () => {
     const { kase, args } = world();
@@ -230,6 +239,7 @@ describe('an ending is given once its last price is in, and is then the same whe
     expect(walk({ after: stops, readThrough: '2026-06-26' })).toEqual({ ending: null, readThrough: '2026-06-26', stopTriggeredOn: null });
     expect(walk({ after: stops, readThrough: '2026-06-29' })).toEqual({ ending: null, readThrough: '2026-06-29', stopTriggeredOn: '2026-06-29' });
     expect(walk({ readThrough: DUE })).toEqual({ ending: null, readThrough: DUE, stopTriggeredOn: null });
+    expect(walk({ after: at(quiet(), 10, [97, 96.5]), readThrough: DUE }).stopTriggeredOn).toBe(null); // on the due session the date wins
   });
   it('the night of the sale and weeks after: the same ending', () => {
     expect(walk({ after: stops, readThrough: '2026-06-30' }).ending).toEqual(walk({ after: stops }).ending);
@@ -255,6 +265,17 @@ describe('the walk chooses no price of its own (R-4)', () => {
     expect(ending.sale).toMatchObject({ price: 103, source: 'ten_am', fund: { from: { price: 50.3, source: 'ten_am' }, to: { price: 51, source: 'ten_am' } } });
     expect(ending.dueClose).toMatchObject({ price: 102.9, source: 'other_close', fund: { to: { price: 51.4, source: 'other_close' } } });
     expect(ending.dueClose.perRisk).toBeCloseTo((102.9 - 100.8) / (100.8 - 96.7459), 9);
+  });
+  it('a stop\'s sale takes the stop\'s table, for the stock and the fund; a moment the source gives as null has no price', () => {
+    const stopped = { after: at(quiet(), 2, [98, 96.7]) };
+    const own = (a) => ({ ...a, prices: { ...a.prices, stopSale: { stock: label(a.prices.entry.stock, 95, 'own_stop'), fund: label(a.prices.entry.fund, 49, 'own_stop') } } });
+    expect(walk(stopped, own).ending.sale).toMatchObject({ at: 'stop_sale', price: 95, source: 'own_stop', fund: { to: { price: 49, source: 'own_stop' } } });
+    const gone = (a) => ({ ...a, prices: { ...a.prices, settlementSale: { stock: { [SALE]: null }, fund: {} } } });
+    expect(walk({}, gone).ending).toMatchObject({ kind: 'time_limit', sale: { price: null, why: 'no_price' } });
+  });
+  it('a fund that did not move is a number, not a missing one', () => {
+    const { ending } = walk({ fundAfter: at(FUND_AFTER(), 11, [50.2, 50.8]) });
+    expect([ending.sale.fund.move, ending.sale.relative]).toEqual([0, ending.sale.move]);
   });
   it('a price with no label, or a label with no price, is refused', () => {
     for (const bad of [{ price: 100.65 }, { price: 100.65, source: '' }, { price: null, source: 'x' }, { price: 0, source: 'x' }, { price: '100', source: 'x' }]) {

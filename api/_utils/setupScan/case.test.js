@@ -41,7 +41,9 @@ describe('the case on its signal night', () => {
       'entrySession', 'dueSession', 'saleSessionIfDue', 'closeCheck', 'stopBand', 'independence', 'earnings', 'createdAt', 'reconstruction',
       'followed', 'notFollowedWhy', 'fillCheck', 'ending',
     ]);
-    expect([c.id, c.group, c.signalSession]).toEqual([row.id, S, S]);
+    expect([c.schemaVersion, c.id, c.group, c.signalSession, c.createdAt, c.reconstruction]).toEqual([1, row.id, S, S, row.computedAt, row.reconstruction]);
+    expect(row.computedAt).not.toBe(S);
+    for (const reconstruction of [true, false]) expect(newCase(setup(S, { reconstruction })).reconstruction).toBe(reconstruction);
     expect(c.levels).toEqual(row.levels);
     expect(c.checks).toEqual(row.entry.checks);
     expect(c.scan).toEqual(row.scan);

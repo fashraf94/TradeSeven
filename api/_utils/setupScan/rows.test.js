@@ -82,6 +82,12 @@ describe('what the store keeps and what it does not', () => {
     for (const field of ['open', 'high', 'low', 'close']) expect(barOfRow({ ...raw, [field]: 0 }, 'f')).toBe(null);
     expect(barOfRow({ ...raw, volume: 0 }, 'f')).toMatchObject({ close: 100, volume: 0 });
   });
+  it('the lookback holds its own first day and the night, and nothing outside', () => {
+    const bars = keptBars(SESSION, { n: 120 });
+    const history = { symbol: 'AAPL', byDate: new Map(bars.map((b) => [b.date, b])), exact: new Map(), steps: new Map(), first: bars.at(-1).date, heldBefore: false };
+    const dates = adapterRowsOf({ history, nights: null, from: bars[70].date, to: bars[2].date }).rows.map((r) => r.date);
+    expect([dates[0], dates.at(-1), dates.length]).toEqual([bars[2].date, bars[70].date, 69]);
+  });
   it('the exact splits of a span, by their stored dates: after the first day, through the last, oldest first', () => {
     const history = { exact: new Map([['2026-06-13', { date: '2026-06-13', ratio: 2 }], ['2026-06-10', { date: '2026-06-10', ratio: 3 }], ['2026-06-09', { date: '2026-06-09', ratio: 4 }], ['2026-06-16', { date: '2026-06-16', ratio: 5 }]]) };
     expect(exactSplitsIn(history, '2026-06-09', '2026-06-15')).toEqual([{ date: '2026-06-10', ratio: 3 }, { date: '2026-06-13', ratio: 2 }]);

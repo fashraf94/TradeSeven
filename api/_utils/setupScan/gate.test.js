@@ -17,6 +17,7 @@ import { setupLevelsOf } from '../../../src/components/Research/ChartRead/setupL
 import { GATE_REASONS, UPTREND_CHECKS } from './constants.js';
 import { gateOf } from './gate.js';
 import { rowOf } from './row.js';
+import { evidenceFor } from './rows.js';
 import {
   barsAfter, breakoutBars, COMPUTED_AT, factsOf, historyFrom, indicatedFor, keptBars, nightsTo, notStorable, PULLBACK, pullbackBars, sessionsAfter,
 } from './__fixtures__/scanBars.js';
@@ -225,6 +226,8 @@ describe('the copied facts (R-8) and the readings', () => {
     expect(none.facts).toMatchObject({ source: null, storedAs: null, swingRank: { ok: false, reason: 'facts_not_held' } });
     expect(none.readings['facts/swing_rank']).toMatchObject({ value: null, why: 'facts_not_held' });
     expect(() => row({ factsSource: null })).toThrow('handed in with their source');
+    expect(() => row({ factsSource: 'other' })).toThrow('handed in with their source');
+    expect(row({ facts: null, factsSource: 'stored' }).facts).toMatchObject({ source: null, storedAs: null }); // nothing held names no document
   });
   it('a stored fact resting on a listed date is named, and its readings are withheld', () => {
     const session = '2026-07-15';
@@ -249,6 +252,16 @@ describe('the copied facts (R-8) and the readings', () => {
     for (const name of ['swing14', 'swing_rank', 'dollar_volume20', 'liquidity_tier']) expect(r.readings[`facts/${name}`], name).toMatchObject({ value: null, why: 'split_in_window' });
     expect(r.readings['facts/sector_fund_move'].value).not.toBe(null);
     expect(row({ splits: [exact('2026-05-30', 2)] }).readings['facts/swing_rank'].value).toBe(61.3); // before the fact's window
+    const facts = factsOf(S); // one split restated, the other not: still withheld
+    facts.swingRank.restated = [{ date: at(5), ratio: 1.03, split: '103/100', source: 's' }];
+    expect(row({ facts, splits: [exact(at(5), 1.03), exact('2026-06-13', 2)] }).readings['facts/swing_rank']).toMatchObject({ value: null, why: 'split_in_window' });
+  });
+  it('a fact 5.1 could not give keeps 5.1\'s own reason, and is never called "not trusted"', () => {
+    const window = { from: '2026-06-23', to: '2026-07-01', sessions: 6, required: 15 };
+    const facts = { ...factsOf('2026-07-01', { from: '2026-06-23' }), swingRank: { ok: false, reason: 'gap_in_window', window } };
+    const r = row({ symbol: 'HON', session: '2026-07-01', facts });
+    expect(r.readings['facts/swing_rank']).toEqual({ value: null, from: '2026-06-23', to: '2026-07-01', why: 'gap_in_window' });
+    expect(r.facts.notTrusted).toEqual(['liquidityTier']);
   });
   it('the whole stored document handed in for its facts is refused, not read as "no facts held"', () => {
     expect(() => row({ facts: { session: S, symbol: 'AAPL', facts: factsOf(S) } })).toThrow('not as the document that holds them');
@@ -284,14 +297,34 @@ describe('the copied facts (R-8) and the readings', () => {
   it('a reading across a split is withheld, though the evaluator\'s record keeps the number', () => {
     const r = row({ splits: [exact(at(10), 1.03)] });
     expect(r.entry.factsUsed.SMA_fast.value).toBe(97.55);
-    const mine = Object.entries(r.readings).filter(([n]) => n.startsWith('tf1/'));
-    expect(mine).toHaveLength(12);
-    expect(mine.every(([, x]) => x.value === null && x.why === 'split_in_window')).toBe(true);
+    const numbersOf = (x) => Object.entries(x.readings).filter(([n]) => n.startsWith('tf1/')).map(([, v]) => [v.value, v.why]);
+    expect(numbersOf(r)).toEqual(Array(12).fill([null, 'split_in_window']));
+    expect(numbersOf(row({ symbol: 'HON', session: '2026-07-15' }))).toEqual(Array(12).fill([null, 'not_trusted']));
+    expect(numbersOf(row({ bars: pullbackBars(S).slice(0, 30) })).every(([v, why]) => v === null && why === 'insufficient_history')).toBe(true);
   });
   it('one fact missing leaves the others: a null volume takes its own readings and no more', () => {
     const { readings } = row({ bars: breakoutBars(S, { patch: (b) => { b[0].volume = 0; } }) });
     expect(readings['tf1/volume']).toEqual({ value: null, from: S, to: S, why: 'missing_fact' });
     expect(readings['tf1/close'].value).toBe(102);
+  });
+});
+
+describe('the evaluator\'s record says where tonight\'s bar came from', () => {
+  it('tonight\'s own source and fetch time, not the oldest bar\'s; none when there is no bar tonight', () => {
+    const own = row({ bars: pullbackBars(S, { patch: (b) => { Object.assign(b[0], { source: 'tonight', fetchedAt: '2026-06-25T00:10:00.000Z' }); } }) }).entry;
+    expect([own.source, own.sourceMeta.fetchedAt]).toEqual(['tonight', '2026-06-25T00:10:00.000Z']);
+    const none = row({ bars: pullbackBars(S).slice(1) }).entry;
+    expect([none.source, none.sourceMeta.fetchedAt]).toEqual([null, null]);
+  });
+});
+
+describe('an answer this scan does not know', () => {
+  it('a verdict or a reason the evaluator does not give today is refused, never written as one of the three', () => {
+    const { evidence, entry, answers: given } = evidenceFor({ symbol: 'AAPL', session: S, history: historyFrom('AAPL', pullbackBars(S)), nights: nightsTo(S) });
+    const gate = (patch) => gateOf({ symbol: 'AAPL', history: historyFrom('AAPL', []), evidence, entry: { ...entry, ...patch }, answers: given });
+    expect(gate({}).answer).toBe('setup');
+    expect(() => gate({ verdict: 'maybe' })).toThrow('a verdict this scan does not know');
+    expect(() => gate({ verdict: 'invalid', reason: 'new' })).toThrow('a reason this scan does not know');
   });
 });
 
@@ -302,7 +335,7 @@ describe('the row', () => {
       'schemaVersion', 'id', 'session', 'symbol', 'sectorId', 'sectorFund', 'scan', 'answer', 'pattern', 'patternsSatisfied', 'failed', 'failedChecks', 'why', 'whyBy', 'whyDetail', 'missing',
       'entry', 'levels', 'levelsWhy', 'facts', 'readings', 'reserved', 'computedAt', 'reconstruction',
     ].sort((a, b) => Object.keys(r).indexOf(a) - Object.keys(r).indexOf(b)));
-    expect([r.id, r.sectorId, r.sectorFund]).toEqual([`${S}_AAPL_tf1`, 'XLK', 'XLK']);
+    expect([r.schemaVersion, r.id, r.sectorId, r.sectorFund, r.computedAt, r.reconstruction]).toEqual([1, `${S}_AAPL_tf1`, 'XLK', 'XLK', COMPUTED_AT, true]);
     expect(r.scan).toEqual({
       version: 'setup-scan/v1', ruleSet: r.entry.ruleSet, levelsRule: 'pullback-resume-levels/v0.1', listVersion: 'b30e8feb106b', notTrustedVersion: 'not-trusted/1',
     });

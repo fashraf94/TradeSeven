@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { nightsWaitedFor, planNight } from './night.js';
+import { dailyPricesOf } from './priceSources.js';
 import { scheduleOf } from './schedule.js';
 import { barsAfter, COMPUTED_AT, factsOf, historyFrom, keptBars, indicatedFor, nightsTo, notStorable, pullbackBars, sessionsAfter } from './__fixtures__/scanBars.js';
 
@@ -41,6 +42,7 @@ describe('the nights in order', () => {
   it('the signal night makes the rows and the cases, with nothing about the next session', () => {
     const p = plan(S, empty());
     expect(counts(p)).toEqual([2, 2, 0, 0]);
+    for (const reconstruction of [true, false]) expect([...plan(S, empty(), { reconstruction }).rows, ...plan(S, empty(), { reconstruction }).cases].map((x) => x.reconstruction)).toEqual(Array(4).fill(reconstruction));
     expect(p.cases.map((c) => [c.id, c.followed, c.fillCheck])).toEqual([['2026-12-21_AAPL_tf1', null, null], ['2026-12-21_MSFT_tf1', null, null]]);
     expect([p.rows, p.cases].flatMap((x) => notStorable(x))).toEqual([]);
   });
@@ -54,6 +56,16 @@ describe('the nights in order', () => {
     expect(by[SALE][1]).toContainEqual(['2026-12-21_MSFT_tf1', 'time_limit']);
     expect(held.rows.size).toBe(2 * NIGHTS.length); // every stock, every night, whatever its answer
     expect([...held.rows.values()].filter((r) => r.answer === 'nothing_yet').length).toBeGreaterThan(0);
+  });
+  it('each addition says when it was made and what it decided; prices are asked for no later than the night', () => {
+    const held = runTo(S);
+    const asked = [];
+    const high = stocksOn(holding[0], (b) => b.map((x) => (x.date === holding[0] ? { ...x, open: 103.2, high: 104 } : x)));
+    const p = plan(holding[0], held, { stocks: high, priceSource: (a) => { asked.push(...a.sessions); return dailyPricesOf(a); } });
+    expect(p.fillChecks.map((f) => [f.followed, f.notFollowedWhy, f.fillCheck.computedAt])).toEqual(Array(2).fill([false, 'fill_check', `${holding[0]}T12:00:00.000Z`]));
+    expect(asked).toEqual([holding[0], holding[0]]);
+    const end = plan(holding[3], runTo(holding[2])).endings.find((e) => e.id === `${S}_AAPL_tf1`);
+    expect(end.ending.computedAt).toBe(`${holding[3]}T12:00:00.000Z`);
   });
   it('the independence mark follows the nights: the later cases of a stock rest on its first', () => {
     const mine = [...runTo(SALE).cases.values()].filter((c) => c.symbol === 'MSFT').sort((a, b) => (a.signalSession < b.signalSession ? -1 : 1));
@@ -148,7 +160,9 @@ describe('the nights are taken in order, none skipped: the independence mark res
     moved.cases.get(AAPL).dueSession = '2027-01-06';
     const p = plan(holding[0], moved);
     expect([p.refused, p.rows, p.fillChecks]).toEqual([[{ id: AAPL, why: 'dates_not_its_schedule' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
-    const q = plan(holding[0], runTo(S), { stocks: stocksOn(holding[0]).map((x) => (x.symbol === 'AAPL' ? { ...x, fundHistory: null } : x)) });
+    const noFund = { stocks: stocksOn(holding[0]).map((x) => (x.symbol === 'AAPL' ? { ...x, fundHistory: null } : x)) };
+    expect(plan(holding[0], moved, noFund).refused).toEqual([{ id: AAPL, why: 'dates_not_its_schedule' }]); // the first that holds
+    const q = plan(holding[0], runTo(S), noFund);
     expect([q.refused, q.rows, q.fillChecks]).toEqual([[{ id: AAPL, why: 'fund_not_handed' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
     expect(good.refused).toEqual([]);
   });
@@ -161,6 +175,7 @@ describe('the nights are taken in order, none skipped: the independence mark res
     const held = asIf(runTo(S));
     const ends = [];
     for (const d of NIGHTS.filter((n) => n > S && n <= holding[3])) { const p = plan(d, held, { stocks: gone(d) }); expect(p.rows.map((r) => r.symbol)).toEqual(['MSFT']); ends.push(...p.endings.map((e) => [e.id, e.ending.kind])); write(held, p); }
+    expect(counts(plan(holding[3], held, { stocks: gone(holding[3]) }))).toEqual([0, 0, 0, 0]); // the same night again, its case now ended: nothing, and no refusal
     expect(ends).toEqual([[`${S}_ZZGONE_tf1`, 'stop']]);
     expect(() => plan(S, empty(), { stocks: gone(S) })).toThrow('ZZGONE is not a stock of the list');
   });

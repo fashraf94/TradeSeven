@@ -22,7 +22,8 @@
 // next time; the other stocks go on: a later case of the stock is held already (its mark would be wrong), the case's kept
 // dates are no longer its schedule's (a calendar corrected since), or its sector fund's prices were not handed in.
 //
-// A STOCK THAT LEFT THE LIST gets no row, and its cases already open are followed to their ends all the same.
+// A STOCK THAT LEFT THE LIST gets no row, and its cases already open are followed to their ends all the same. An unlisted
+// name with no case held is refused.
 //
 // `outcomes: true` is for live nights (setups found after 18 Dec 2026): the date fence (fence.js) throws for a held case of
 // any earlier night. The measurement's outcomes are stageB.js's.
@@ -93,7 +94,7 @@ export function planNight({ session, lastFinished, stocks, factsSource, nights, 
   for (const { symbol, history, fundHistory, facts } of stocks) {
     const mine = (casesOf.get(symbol) ?? []).sort((a, b) => (a.signalSession < b.signalSession ? -1 : 1));
     const id = idOf(session, symbol);
-    const left = kindOf(symbol) !== 'stock' && mine.some(toFollow);
+    const left = kindOf(symbol) !== 'stock' && mine.length > 0;
     let row = held.rows.get(id) ?? null;
     if (row === null && !left) {
       row = rowOf({ session, symbol, history, nights, facts, factsSource, computedAt, reconstruction });
