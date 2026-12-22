@@ -44,6 +44,10 @@ const ALLOWED_OUTSIDE = new Set([
   'scripts/census-activation-evidence.mjs', // the read-only census: key.js, sessionAt.js, field-masked reads of both collections
   'scripts/census-activation-evidence.test.js', // the census's import pin names the store's modules
   'test/rules/activationObserver.rules.mjs', // the observer against the emulator, with the real store underneath
+  // Beta task 5.2, session 2: the 2026 measurement's one door, hand-run. It names the collection for one masked, read-only
+  // read of stored records, and takes the document id from key.js. Never the store, never the claims. Each by exact filename.
+  'scripts/experiments/setup-scan-2026/source.mjs',
+  'scripts/experiments/setup-scan-2026/setupScan2026.test.js', // pins the collection the run stop names, by value
   // Measured Trend Evidence Slice 2 (docs/audits/20261107_BUILD_SETUP_MENU_LABELS.md): the setup-label reader and
   // acquisition tenant, behind SETUP_MENU_LABELS_ENABLED and the cockpit allowlist, their fixture and tests — each by
   // exact filename. The census (scripts/census-setup-menu-labels.mjs) names neither the library nor its collections.

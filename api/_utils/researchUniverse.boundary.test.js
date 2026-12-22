@@ -148,6 +148,7 @@ const DAILY_LIST_NAMERS = new Set([
   'scripts/daily-bars-backfill.mjs', // session 2's backfill: hand-run once, at run stop 2
   'scripts/daily-bars-count.mjs', // session 2's morning count: hand-run, read-only
   'scripts/experiments/card-coverage-count/source.mjs',
+  'scripts/experiments/setup-scan-2026/source.mjs', // beta task 5.2, session 2: the 2026 measurement's one door (hand-run, read-only)
   'api/_utils/setupScan/source.js', // beta task 5.2: the setup scan's one door to the nightly prices (each stock's sector and fund, the list's version)
   'api/_utils/researchUniverse.boundary.test.js', // this file
 ]);

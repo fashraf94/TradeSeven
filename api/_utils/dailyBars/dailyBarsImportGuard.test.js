@@ -50,6 +50,8 @@ const ALLOWED_OUTSIDE = new Set([
   // Beta task 5.2 (the setup scan, pure): its one door to this library, and the row reader's own proof on the fake database.
   'api/_utils/setupScan/source.js',
   'api/_utils/setupScan/rows.test.js',
+  // Beta task 5.2, session 2: the 2026 measurement's one door (hand-run, read-only, from a local file after one read).
+  'scripts/experiments/setup-scan-2026/source.mjs',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];
@@ -103,6 +105,7 @@ describe('the boundary: only this task\'s files import the library or its cron',
       'api/_utils/setupScan/source.js',
       'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',
       'scripts/experiments/card-coverage-count/source.mjs',
+      'scripts/experiments/setup-scan-2026/source.mjs',
     ]);
     // planted: a new library file importing its sibling by a bare path, with no "dailyBars" anywhere in its text
     const planted = { path: `${LIB}zzFeed.js`, text: "import { LIST_STOCKS } from './list.js';\nexport const n = LIST_STOCKS.length;\n" };
