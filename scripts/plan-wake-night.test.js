@@ -60,13 +60,18 @@ describe('the night\'s summary', () => {
       'LOOK AT     the earnings read is failed: a report was not guessed; check dates were still woken',
     ]);
   });
+  it('a night the morning\'s last run left partial is not said to be finished later that morning (review A-9)', () => {
+    const at = (updatedAt) => linesOf({ night: NIGHT, state: 'partial', partialWhy: ['earnings_not_read'], earnings: { state: 'partial' }, updatedAt }).find((l) => l.includes('not finished'));
+    expect(at('2026-12-16T12:44:59.000Z')).toContain('the morning\'s second run finishes it');
+    expect(at('2026-12-16T12:45:00.000Z')).toContain('no run is left for it');
+  });
   it('every count that needs a person is on its own line', () => {
     const lines = linesOf({
       night: NIGHT, state: 'partial', partialWhy: ['writes_not_applied'], earnings: { state: 'complete' }, notApplied: { rev_moved: 2 }, wakesUnreadable: { state_unknown: 1 },
-      plans: { notJudged: { peers_unreadable: 3 }, unreadable: 4 }, requestsUnreadable: 5, missed: { count: 2, nights: ['2026-12-11', '2026-12-14'] },
+      plans: { notJudged: { peers_unreadable: 3 }, unreadable: 4, wakesOfPlansNotRead: 6 }, requestsUnreadable: 5, requestsUnused: { plan_missing: 7 }, missed: { count: 2, nights: ['2026-12-11', '2026-12-14'] },
     }).filter((l) => l.startsWith('LOOK AT'));
-    expect(lines).toHaveLength(7);
-    for (const want of ['writes_not_applied', 'rev_moved 2', 'state_unknown 1', 'peers_unreadable 3', 'cannot be read: 4', 'requests that cannot be read: 5', '2026-12-11, 2026-12-14']) expect(lines.join('\n')).toContain(want);
+    expect(lines).toHaveLength(9);
+    for (const want of ['writes_not_applied', 'rev_moved 2', 'state_unknown 1', 'peers_unreadable 3', 'cannot be read: 4', 'requests that cannot be read: 5', 'document is gone: 6', 'plan_missing 7', '2026-12-11, 2026-12-14']) expect(lines.join('\n')).toContain(want);
   });
   it('writes nothing and reads only the nights\' documents', async () => {
     const db = await decided();
