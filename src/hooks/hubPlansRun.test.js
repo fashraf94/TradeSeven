@@ -529,7 +529,7 @@ describe('never backwards', () => {
     expect(asked.at(-1)).toMatchObject({ what: 'advance', runId: 'run-2' });
   });
 
-  it('asked of a light read, the next one waits as long; a shorter wait never takes the place of a longer one', async () => {
+  it('asked of a light read, the next one waits as long', async () => {
     const { loop, asked, names } = loopOf();
     loop.sync(run(), loop.mark());
     await pass(RUN_WAIT_MS);
@@ -538,11 +538,18 @@ describe('never backwards', () => {
     expect(names()).toEqual(['advance', 'read']);
     await pass(1);
     expect(names()).toEqual(['advance', 'read', 'read']);
-    await asked[0].answer({ ok: false, waitMs: 30_000 });
-    loop.begin(run());
-    await asked.at(-1).answer(ok(run(), { busy: true }));
-    await pass(29_999);
-    expect(names()).toEqual(['advance', 'read', 'read']);
+  });
+
+  it('a shorter wait never takes the place of a longer one: forty seconds asked of a read, then "busy"', async () => {
+    const { loop, asked, count } = loopOf();
+    loop.sync(run(), loop.mark());
+    loop.again();
+    await asked[1].answer({ ok: false, waitMs: 40_000 });
+    await asked[0].answer(ok(run(), { busy: true }));
+    await pass(39_999);
+    expect(count('advance')).toBe(1);
+    await pass(1);
+    expect(count('advance')).toBe(2);
   });
 
   it('a clock set back does not stretch the wait', async () => {
@@ -623,6 +630,17 @@ describe('never backwards', () => {
     await pass(RUN_WAIT_MS);
     const [advance, light] = asked;
     await advance.answer(ok(run({ message: 'Research is paused for today.' })));
+    await light.answer(ok(run()));
+    expect(log.took.map(([r]) => r.message)).toEqual(['Research is paused for today.']);
+  });
+
+  it('nor a light read that a read made on the return has overtaken, with the next advance out', async () => {
+    const { loop, asked, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await pass(RUN_WAIT_MS);
+    loop.again();
+    const [, light, read] = asked;
+    await read.answer(ok(run({ message: 'Research is paused for today.' })));
     await light.answer(ok(run()));
     expect(log.took.map(([r]) => r.message)).toEqual(['Research is paused for today.']);
   });

@@ -721,8 +721,10 @@ describe('the run, as the hub follows it', () => {
     await settle();
     await land(1, PLANS_REQUESTS.cut);
     expect(names()).toEqual(['start', 'run']);
+    const { jump } = seen.run;
     await answerTo('run', step({}));
-    expect(names()).toEqual(['start', 'run', 'advance']);
+    // It is the read of the return now: nothing of it is played.
+    expect([names(), seen.run.jump]).toEqual([['start', 'run', 'advance'], jump + 1]);
   });
 
   it('the hub opened again between two advances, and its own read fails: the run is moved all the same', async () => {

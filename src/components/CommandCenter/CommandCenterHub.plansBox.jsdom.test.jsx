@@ -197,6 +197,16 @@ describe.each(SITES)('the direction box, %s', (site) => {
     expect(document.activeElement).toBe(panel());
   });
 
+  it('a start taken from a tap that left the focus nowhere, as on an iPhone: it is on the panel too', async () => {
+    f.route.on.start = good({ run: runOf({ state: 'reading', forms: [] }) });
+    await open(site, A.empty);
+    await type(DIRECTION);
+    f.route.on.list = good(A.runRead);
+    document.activeElement.blur();
+    await tap(find());
+    expect(document.activeElement).toBe(panel());
+  });
+
   it('state 14, a second start from another tab: the server\'s line, and the run it sends is followed', async () => {
     const { status, body } = server(3);
     f.route.on.start = refused(status, body);
