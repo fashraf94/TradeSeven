@@ -1,8 +1,8 @@
 // api/cron/setup-scan.test.js
 //
 // Beta task 5.2, session 3 — the nightly job's file, with the switch mocked on: the one guard, the switch, the wiring, its
-// schedule, and that no failure's message reaches the answer or the log. The run is run.test.js's; the switch off on the
-// real graph is the dark test's. The last block runs the real run through the handler, on the in-memory database.
+// schedule, and that no failure's message reaches the answer or the log. The run is run.test.js's; the switch as shipped, on
+// the real graph, is the dark test's. The last block runs the real run through the handler, on the in-memory database.
 
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
