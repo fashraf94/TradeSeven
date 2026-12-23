@@ -115,6 +115,17 @@ function keepRun(key, run) {
 const finishedIn = (run) => (run?.forms ?? []).filter((form) => form.state === 'finished').map((form) => form.sessionId);
 /** The plans the rows hold, by the same id: a plan's id is its session's. */
 const idsOf = (rows) => rows.map((row) => row.sessionId ?? row.planId);
+/**
+ * Did a plan finish while the server made this read? It reads the rows first and the run after, so the answer can say that the run is over and
+ * have no row for its last plan. That plan is on no board yet: it stays in the run, and the tab is read once more. Not for a plan known to be
+ * finished when the read was asked for (`ids`), nor for a run whose end was known before: its row has left the list since.
+ */
+function isTorn({ run, rows }, { ids, held, last }) {
+  if (!runOver(run)) return false;
+  const goingOn = (held?.runId === run.runId && !runOver(held)) || (last?.view.run?.runId === run.runId && last.endOf !== run.runId);
+  const known = [...idsOf(rows), ...ids];
+  return goingOn && finishedIn(run).some((id) => !known.includes(id));
+}
 /** Served before the read drawn now, though asked for after it: a plan that one had on the board is still in the making here, with no row. */
 const isBehind = ({ run, rows }, landed) => (run?.forms ?? []).some((form) => form.state !== 'finished' && landed.includes(form.sessionId) && !idsOf(rows).includes(form.sessionId));
 
@@ -196,7 +207,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   }, [key]);
 
   /** `returned`: made on coming back to the app, so what it brings is drawn at once and nothing is played (`jump`). */
-  const load = useCallback(async ({ returned = false } = {}) => {
+  const load = useCallback(async function readTab({ returned = false } = {}) {
     if (!key) return;
     if (NOT_ADMITTED.has(uid)) {
       refused();
@@ -208,7 +219,8 @@ export default function useHubPlans({ noBook = null } = {}) {
     const at = loopRef.current?.mark();
     lastRef.current = Date.now();
     outRef.current = seq;
-    askedRef.current = { ...NOT_ASKED, ids: finishedIn(loopRef.current?.held()) };
+    const ids = finishedIn(loopRef.current?.held());
+    askedRef.current = { ...NOT_ASKED, ids };
     const out = await readDirectionPlans();
     if (outRef.current === seq) outRef.current = 0;
     if (mine() && seq <= landedRef.current) return;
@@ -228,18 +240,20 @@ export default function useHubPlans({ noBook = null } = {}) {
         return;
       }
       landedRef.current = seq;
+      const torn = isTorn(out.view, { ids, held: loopRef.current.held(), last: LAST_GOOD.get(key) });
       const next = {
         key,
         status: 'ready',
         view: { ...out.view, run: loopRef.current.sync(out.view.run, at, { returned }) },
         error: null,
-        endOf: runOver(out.view.run) ? out.view.run.runId : null,
+        endOf: runOver(out.view.run) && !torn ? out.view.run.runId : null,
         // One that leaves the list later never goes back into its run.
         landed: [...new Set([...landed, ...idsOf(out.view.rows)])],
       };
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
       setRead(next);
+      if (torn && seq === seqRef.current) readTab();
       // A line about the run ("this is the last update we have") goes once the run is over, or is another one.
       const { stopped } = loopRef.current;
       setRun((prev) => (returned || (prev.error && !stopped()) ? { ...prev, key, error: stopped() ? prev.error : null, jump: prev.jump + (returned ? 1 : 0) } : prev));

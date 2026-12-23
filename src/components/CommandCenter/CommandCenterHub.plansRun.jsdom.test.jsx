@@ -455,6 +455,24 @@ describe.each(SITES)('the ticks, %s', (site) => {
     expect([boxes(), rowIds()]).toEqual([{ 'run-form-3': 'xx...' }, ['run-form-1', 'run-form-2']]);
   });
 
+  it('the last plan finishes while the server reads the tab: "done", with no row for it yet. It stays in its box until its row is there', async () => {
+    const view = (run, n) => good({ ...A.runThree[0], run, rows: A.runDone.rows.slice(0, n), counts: { toChoose: n, following: 0, max: 5 } });
+    const done = step(3, { ...A.runDone.run, forms: at(5, 5, 5) });
+    f.route.on.advance = held(good({ run: step(1, { forms: at(5, 5, 4) }) }));
+    await open(site, { ...A.runThree[0], run: step(0, { forms: at(5, 4, 4) }), rows: A.runDone.rows.slice(0, 1), counts: { toChoose: 1, following: 0, max: 5 } });
+    const early = held(view(done, 2));
+    f.route.on.list = early;
+    const first = f.route.on.advance;
+    f.route.on.advance = NEVER;
+    await first.land();
+    const later = held(view(done, 3));
+    f.route.on.list = later;
+    await early.land();
+    expect([boxes(), rowIds()]).toEqual([{ 'run-form-3': 'xxxxx' }, ['run-form-1', 'run-form-2']]);
+    await later.land();
+    expect([boxes(), rowIds()]).toEqual([{}, ['run-form-1', 'run-form-2', 'run-form-3']]);
+  });
+
   it('a return to the app in the middle of a run: where it is now, at once', async () => {
     f.reduced = false;
     let hidden = false;

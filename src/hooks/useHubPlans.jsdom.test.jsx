@@ -1058,6 +1058,58 @@ describe('a plan that finishes goes to the board at once', () => {
     expect(rows()).toEqual(['run-form-2', 'run-form-3']);
   });
 
+  it('the last plan finishes while the server reads the tab, which reads the rows before the run: "done", and no row for it yet. It stays in the run, and the tab is read once more', async () => {
+    await openOn(at('m1', 5, 4, 4));
+    await tick(5_000);
+    await answerTo('run', { ok: true, run: at('m2', 5, 5, 4) });
+    expect(r.reads).toHaveLength(2);
+    const done = { ...at('m3', 5, 5, 5), state: 'done', finished: 3 };
+    await land(1, tab(done, ['run-form-1', 'run-form-2']));
+    expect([seen.read.view.run.state, seen.read.endOf, rows(), r.reads.length]).toEqual(['done', null, ['run-form-1', 'run-form-2'], 3]);
+    // The step answers too, and says nothing new.
+    await answerTo('advance', { ok: true, run: done });
+    expect(r.reads).toHaveLength(3);
+    await land(2, tab(done));
+    expect([seen.read.endOf, rows(), r.reads.length]).toEqual([done.runId, ['run-form-1', 'run-form-2', 'run-form-3'], 3]);
+  });
+
+  it('two such reads out at once: the first asks for nothing more, because the second is on its way; the second does', async () => {
+    await openOn(at('m1', 5, 4, 4));
+    await tick(5_000);
+    await answerTo('run', { ok: true, run: at('m2', 5, 5, 4) });
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[1]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    const done = { ...at('m3', 5, 5, 5), state: 'done', finished: 3 };
+    await land(1, tab(done, ['run-form-1', 'run-form-2']));
+    expect([seen.read.endOf, r.reads.length]).toEqual([null, 3]);
+    await land(2, tab(done, ['run-form-1', 'run-form-2']));
+    expect([seen.read.endOf, r.reads.length]).toEqual([null, 4]);
+    await land(3, tab(done));
+    expect([seen.read.endOf, rows().length, r.reads.length]).toEqual([done.runId, 3, 4]);
+  });
+
+  it('a run that ended before this hub was opened, with a plan that has left the list since: read once, and its box does not come back', async () => {
+    const done = { ...at('m3', 5, 5, 5), state: 'done', finished: 3 };
+    mountProbe();
+    await land(0, tab(done, ['run-form-1', 'run-form-2']));
+    expect([seen.read.endOf, r.reads.length]).toEqual([done.runId, 1]);
+  });
+
+  it('a finished plan that never gets a row: the tab is read once more, not again and again', async () => {
+    await openOn(at('m1', 5, 5, 4));
+    const done = { ...at('m3', 5, 5, 5), state: 'done', finished: 3 };
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[1]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    await land(1, tab(done, ['run-form-1', 'run-form-2']));
+    await land(2, tab(done, ['run-form-1', 'run-form-2']));
+    await tick(60_000);
+    expect([seen.read.endOf, r.reads.length]).toEqual([done.runId, 3]);
+  });
+
   it('three reads of the tab out at once: the last is dropped as older, and the one before it still counts', async () => {
     await openOn(at('m1', 4, 4, 0));
     await answerTo('advance', { ok: true, run: at('m2', 5, 4, 0) });
