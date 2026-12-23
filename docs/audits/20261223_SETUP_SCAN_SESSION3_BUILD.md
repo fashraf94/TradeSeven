@@ -26,10 +26,11 @@ this project was in it.
 | The full suite (Linux, Node 20, UTC, 8 workers) | **49,070 passed, 0 failed,** 231 skipped; exit 0. Run once, on `063b74caf`. After it one comment and one test row changed; the seven test files that concern them were run again: 291 of 291 |
 | The emulator suite (`npm run test:rules`, Linux) | 1,065 of 1,065 passed, exit 0, on `063b74caf`; 23 of them are this task's |
 | Lint, and the app's build | `lint:gate` exit 0; `vite build` exit 0 for main and for the branch |
-| **Not checked** | Anything on the live database or on Vercel. The job's time and memory there are not known: section 7 |
+| **Not checked** | Anything on the live database or on Vercel. The job's time and memory there have never been seen; offline, both are settled since pull request 1215: section 7 |
 
-**One thing to settle before the switch goes on: the job's memory.** Planning a night took 1.3 to 2.6 GB from one run to the next,
-nearly all of it one habit of the game's calendar that this task may not edit. Section 7, and question 1 of section 11.
+**The one thing that was left to settle before the switch, the job's memory, is settled.** When this was built, planning a night took 1.3 to 2.6 GB from one run to the next,
+nearly all of it one habit of the game's calendar that this task may not edit. Pull request 1215, merged on 22 Dec 2026, settled it (section 11, "Follow-up A, as built"):
+**the whole job now takes about 2 to 3 s and 0.47 GB, and 0.58 GB with two yearly documents a stock, against Vercel's 2 GB.** Section 7 keeps the old numbers as history.
 
 ## 2. What was built
 
@@ -223,7 +224,21 @@ next run did the fifth. At 100 seconds a night it would be two a run, so four a 
 
 The 898 cases equal what session 1's `caseOf` makes of those rows, and every setup has one.
 
-## 7. Time and memory: what must be settled first
+## 7. Time and memory: what had to be settled first, and what settled it
+
+**Settled on 22 Dec 2026, by pull request 1215** (section 11, "Follow-up A, as built"). The daily-bars adapter now remembers what the calendar said of a date, and the calendar's
+own file is not changed. Measured offline, on Linux with Node 20:
+
+| The whole job (read, plan, write), one night | Time | Memory at its highest |
+|---|---|---|
+| Before pull request 1215 | 26.0 to 26.1 s | 2,676 to 2,830 MB |
+| **Now** | **2.1 to 3.1 s** | **449 to 474 MB** |
+| **Now, with two yearly price documents a stock,** as from January to mid-May | **2.4 to 2.5 s** | **562 to 581 MB** |
+
+Vercel gives a function 2 GB, so about 1.4 GB is left over. These figures include the practice's own copy of the database, and leave out the database library and the network.
+**They have never been seen on Vercel:** the first real run is the first look.
+
+**The rest of this section is as it stood before that change, kept as history.**
 
 **The cause.** To say whether a day is a session, the game's calendar (`src/utils/marketCalendar.js`) makes two date formatters every
 time it is asked, and a night asks it a great many times. Session 1 found this (F-1). It costs time, and it
@@ -244,14 +259,15 @@ by itself.
 Memory climbs in the first few parts and then mostly stays there. In the catch-up run it stayed level at about 1.5 GB over five nights, of which about 0.3 GB is the
 practice's own copy of the database.
 
-**On Vercel.** Its pages give a function 2 GB and one processor by default, and say the size is a project setting, not one of
+**On Vercel, as it was judged then.** Its pages give a function 2 GB and one processor by default, and say the size is a project setting, not one of
 `vercel.json`. The 1.3 GB does not count the database library, or the bars before they are cut to what a night needs. From
-January that second part doubles, for each stock then has two yearly documents. **I do not know that it fits.** If it does not, the
-platform kills the run; because a night is written in parts, what was done is kept and the next run goes on, so a night would
+January that second part doubles, for each stock then has two yearly documents. **It was not known then whether it would fit.** If a run does not fit, the
+platform kills it; because a night is written in parts, what was done is kept and the next run goes on, so a night would
 come in pieces and not be lost. Nothing in the job's log would say why.
 
-**What would settle it:** about ten lines in `marketCalendar.js`, keeping its two formatters. It is about seven times faster and
-takes a gigabyte less. The file is outside this task and the whole game uses it, so it was not touched: question 1, and what came of it in section 11.
+**What was proposed then:** about ten lines in `marketCalendar.js`, keeping its two formatters: about seven times faster, and
+a gigabyte less. The file is outside this task and the whole game uses it, so it was not touched. It may not be changed at all, and the fix went into the adapter instead:
+question 1 of section 11, and what came of it.
 
 ## 8. The guard edits, whole
 
@@ -573,25 +589,31 @@ frozen copy of the three facts the adapter reads (`isTradingDay`, `closeMs`, `pr
 
 ## 12. Going live: the founder's steps, in order
 
-Merging changes nothing by itself: the switch is off. This order is the plan thread's of 22 Dec 2026, evening.
+This order is the plan thread's of 22 Dec 2026, evening. Steps 1 to 5 are done. **Merging step 6 turns the job on;** step 7 is the look at it the next morning.
 
 1. **Merge pull request 1212.** Done, 22 Dec 2026.
-2. **Merge follow-up A,** the fix for the job's memory: the pull request of the branch `claude/adapter-remembers-dates`, which this text is part of. Steps 4 and 5 can be done
-   before it. **Step 6 cannot.**
+2. **Merge follow-up A,** the fix for the job's memory: pull request 1215. Done, 22 Dec 2026.
 3. **Merge follow-up B,** the indexes nothing uses: pull request 1214. Done, 22 Dec 2026.
 4. **Check the nightly prices.** They must hold 21 Dec 2026 as complete, with its facts: `node scripts/daily-bars-count.mjs 2026-12-21`
-   prints that one night. It should say `complete`, and how many stocks have their facts.
-5. **Deploy the rules, then the indexes,** from an up-to-date `main`. Do both before the switch, so that nothing is indexed that must be removed later. The next heading has the
-   index step in full.
-   - `firebase deploy --only firestore:rules --project tradeseven`
-   - `firebase firestore:indexes --project tradeseven`. This only reads. **Bring its text to the plan thread, and wait for the answer.** The rules above need no waiting; only the index deploy does.
-   - Only after that answer: `firebase deploy --only firestore:indexes --project tradeseven`
-6. **Only when step 2 is merged: turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
+   prints that one night. Done, 22 Dec 2026, on the founder's go: `complete`; 2,452 of 2,469 stocks and 16 of 16 funds kept; its facts computed, 2,417 stocks with every fact and 52 short of at least one.
+5. **Deploy the indexes,** from an up-to-date `main`, before the switch, so that nothing is indexed that must be removed later. The next heading has the step in full.
+   - The listing, `firebase firestore:indexes --project tradeseven`, which only reads. Done, 22 Dec 2026.
+   - The plan thread's comparison of it with the file. Done, 22 Dec 2026.
+   - The deploy, `firebase deploy --only firestore:indexes --project tradeseven`. Done, 22 Dec 2026, by the founder's word: asked, as the condition for step 6,
+     whether it was done with the two counts below at 23 and 34, the founder answered "Deploy done, go". The session that wrote this did not look at the live settings itself.
+
+   **A deploy of the rules is not part of this, and the scan does not need one.** `firestore.rules` ends in a rule that denies everything it does not name, so the four collections are closed to every
+   client already. The rules on `main` also carry older changes to other parts of the app: deploying them is a separate step, with the plan thread.
+6. **Turn the switch on,** in a pull request of its own: the one of the branch `claude/setup-scan-on`, which this text is part of. `SETUP_SCAN_ENABLED` to `true`, with the tests its comment
+   names. The founder's merge of it is the go for the nightly job.
 7. **The next morning after 6:40 AM Central** (7:40 in summer), Tuesday to Saturday: `node scripts/setup-scan-night.mjs`. The project's name comes first. A stuck
    night would come next. Then the counts: about 2,469 rows, and 100 to 370 setups. The nights since 21 Dec come in over the first
    morning or two, the late ones marked as such.
 
 ### The index deploy, step by step
+
+**Done, 22 Dec 2026** (step 5). Kept as the steps that were followed, and for the next time: a new pattern's own index settings are deployed before the pull request that adds it is merged, for once the
+switch is on, that pattern is live from its merge.
 
 **First, the listing.** Run `firebase firestore:indexes --project tradeseven`. It only reads, and prints what is live now. **Bring its text to the plan thread.** The plan thread compares the 25 older settings with the
 file, because the file's version would replace a hand-changed one without asking. **No index deploy before it answers.** Keep the text: it is also the way back.
