@@ -50,6 +50,8 @@ const ALLOWED_OUTSIDE = new Set([
   // Beta task 5.2 (the setup scan, pure): its one door to this library, and the row reader's own proof on the fake database.
   'api/_utils/setupScan/source.js',
   'api/_utils/setupScan/rows.test.js',
+  // Beta task 3.2 (the check on a followed plan, pure): its one door to this library (the plan thread's ruling 15, 22 Dec 2026).
+  'api/_utils/planChecks/source.js',
   // Beta task 5.2, session 2: the 2026 measurement's one door (hand-run, read-only, from a local file after one read).
   'scripts/experiments/setup-scan-2026/source.mjs',
   // Beta task 5.2, session 3: the scan's store (the nightly job's reads of the stored bars, nights and facts).

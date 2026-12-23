@@ -1,0 +1,97 @@
+// api/_utils/planChecks/model.js
+//
+// Beta task 3.2, session 1 (the plan thread's rulings of 22 Dec 2026) — THE CHECK ON A FOLLOWED PLAN: its names, its
+// limits and its ids. Pure: no clock, no store, no network. The check itself is check.js; what code decides without a
+// model is free.js; what a paid step is handed and what is checked on its answer is paid.js; the lines a player can
+// read are lines.js.
+//
+// A check answers the open wakes of one plan on one night (planWakes/). It ends in one of five results, the names the
+// event record already reserves for `check_ran` (ideaEvents/model.js; model.test.js holds the two lists equal):
+//
+//   quiet         nothing new bears on the plan's reason or its wrong-if
+//   read_through  a new item bears on the reason and does not go against it
+//   strained      a new item goes against the reason; or the model believes a `news` or `figure` wrong-if was met; or
+//                 the day of a `date` wrong-if has passed (code says that once)
+//   wrong_if      code found the `price` wrong-if met: the only result that ends a plan
+//   data_gap      something the check needed could not be read, and nothing stronger was found
+//
+// When more than one applies the first of CHECK_RESULT_ORDER wins (ruling 7); every gap is listed whatever the result.
+//
+// The plan's health (ruling 14): `not_checked` until a first check, then `holding`, `strained` or `broken`. The plan
+// model takes this list in session 2 (ruling 18); until then it lives here and nothing writes it to a plan.
+
+import { createHash } from 'node:crypto';
+
+export const PLAN_CHECK_RULE_VERSION = 'plan-check/1';
+export const CHECK_SCHEMA_ID = 'fantasytrades.check/1';
+export const UPDATE_SCHEMA_ID = 'fantasytrades.update/1';
+
+export const CHECK_RESULTS = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
+/** The strongest first: a check that finds two keeps the earlier one (ruling 7). */
+export const CHECK_RESULT_ORDER = Object.freeze(['wrong_if', 'strained', 'data_gap', 'read_through', 'quiet']);
+export const PLAN_HEALTH_STATES = Object.freeze(['not_checked', 'holding', 'strained', 'broken']);
+/** Who ends a plan here, and why (ruling 14): code, on the price wrong-if. Nothing else in this folder ends a plan. */
+export const ENDED_BY_CODE = 'code';
+export const ENDED_REASON_PRICE = 'wrong_if_price';
+
+/** Checks in a row with no new strained result that return a strained plan to `holding` (ruling 2). */
+export const CALM_CHECKS_TO_HOLDING = 5;
+/** A strained plan's first checks that may all pay; after them the paid step runs on every second check (21 Dec). */
+export const STRAINED_PAID_EVERY_CHECK = 3;
+/** Checks in a row that a gap may bring forward to the next session; after them the plan's own schedule (ruling 8). */
+export const GAP_FORWARD_MAX = 3;
+
+/** The most new things step one is handed (the newest), and the most flagged things step two reads (the newest). */
+export const STEP_ONE_MAX_ITEMS = 20;
+export const STEP_TWO_MAX_ITEMS = 3;
+/** An item's body: under the least it is read as no text; past the most it is cut at a word break. */
+export const BODY_MIN_CHARS = 200;
+export const BODY_MAX_CHARS = 8000;
+export const TITLE_MAX_CHARS = 300;
+/** One quote an item, at most this long, stored or shown (ruling 4). */
+export const QUOTE_MAX_CHARS = 200;
+/** A quote shorter than this shows nothing (a single letter is "in the text" of anything): it is refused. */
+export const QUOTE_MIN_CHARS = 10;
+/** The model's one sentence for the player. */
+export const LINE_MAX_CHARS = 240;
+/** `monitor` entries a plan's "what we know" keeps (ruling 11); the oldest leaves when one more joins. */
+export const KNOWN_MONITOR_MAX = 12;
+/** Items an update shows when the check could not read them (ruling 7's addition): the newest. */
+export const UPDATE_ITEMS_MAX = 5;
+export const SEEN_NEWS_MAX = 300;
+export const SEEN_REPORTS_MAX = 60;
+/** The market, for the three moves side by side (addition 2). */
+export const MARKET_SYMBOL = 'SPY';
+/** The largest request a paid step may send, in bytes (the reservation's input ceiling is set from it, session 2). */
+export const STEP_ONE_MAX_BYTES = 8_000;
+export const STEP_TWO_MAX_BYTES = 30_000;
+export const STEP_ONE_OUTPUT_TOKENS = 300;
+export const STEP_TWO_OUTPUT_TOKENS = 600;
+
+/** The wake reasons a check may be handed. `unusual_move` is task 3.1's reserved reason, lifted by rule plan-wake/2. */
+export const WAKE_REASONS = Object.freeze(['check_date', 'earnings_own', 'earnings_peer', 'request', 'unusual_move']);
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const isIsoDay = (s) => typeof s === 'string' && ISO_DAY.test(s) && Number.isFinite(Date.parse(`${s}T12:00:00.000Z`));
+export const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
+export const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+export const isPos = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
+export const sha256 = (text) => createHash('sha256').update(String(text), 'utf8').digest('hex');
+
+/** One plan and one night have one check: its id is made from the two, so a check run twice is the same check. */
+export function checkIdOf({ planId, night }) {
+  if (!hasText(planId) || !isIsoDay(night)) throw new TypeError('checkIdOf needs the plan\'s id and the night');
+  return sha256(JSON.stringify([CHECK_SCHEMA_ID, planId, night]));
+}
+
+/** The player's update of a check: one a check at most, its id made from the check's. */
+export function updateIdOf(checkId) {
+  if (!hasText(checkId)) throw new TypeError('updateIdOf needs the check\'s id');
+  return sha256(JSON.stringify([UPDATE_SCHEMA_ID, checkId]));
+}
+
+/** A report's name: its symbol, its period and its date. A report moved to a new date is a new report (F-1's duty). */
+export const reportIdOf = ({ symbol, period, date }) => `${symbol}|${isIsoDay(period) ? period : ''}|${date}`;
+
+/** What a removed sentence leaves behind (ruling 10): why, how long, and a hash. Never the text. */
+export const removedOf = (code, text) => ({ code, length: String(text ?? '').length, hash: sha256(String(text ?? '')) });

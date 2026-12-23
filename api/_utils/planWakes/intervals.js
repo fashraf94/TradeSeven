@@ -9,6 +9,10 @@
 // (5): the form's stored `reviewSessions` (10) is no longer the rule. The rule version stamps every answer, so the table
 // can change later without rewriting what an old night decided. How many strained checks may follow one another is
 // task 3.2's question.
+//
+// Task 3.2 (the plan thread's ruling 8 of 22 Dec 2026) adds ONE input, `atNextSession`: a check that met a gap which
+// can heal by the next market day asks for its next check there, whatever the plan's health. Only `true` asks; left
+// out, every answer is exactly as before. How many checks in a row may ask is task 3.2's rule (planChecks/free.js).
 
 import { sessionAfter, earningsWithinOf } from '../sharedResearch/formSchedule.js';
 import { PLAN_WAKE_RULE_VERSION, isIsoDay } from './model.js';
@@ -18,10 +22,13 @@ import { earningsUnknownReasonOf } from './earnings.js';
 export const CHECK_INTERVAL_SESSIONS = Object.freeze({ follow: 5, hold: 5, trade: 5 });
 /** Sessions to the next check while the plan's `health.state` is `strained` (R-8): the next completed session. */
 export const STRAINED_INTERVAL_SESSIONS = 1;
+/** Sessions to the next check when the check asks for the next market day (task 3.2, ruling 8). */
+export const NEXT_SESSION_INTERVAL_SESSIONS = 1;
 
-/** The interval for an option and a health state; null for an option the table does not hold. */
-export function intervalSessionsOf({ option, healthState }) {
+/** The interval for an option and a health state; null for an option the table does not hold. `atNextSession: true` asks for the next session. */
+export function intervalSessionsOf({ option, healthState, atNextSession = false }) {
   if (typeof option !== 'string' || !Object.hasOwn(CHECK_INTERVAL_SESSIONS, option)) return null;
+  if (atNextSession === true) return NEXT_SESSION_INTERVAL_SESSIONS;
   return healthState === 'strained' ? STRAINED_INTERVAL_SESSIONS : CHECK_INTERVAL_SESSIONS[option];
 }
 
@@ -38,13 +45,14 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
  * (earnings.js earningsBySymbolOf: `{ bySymbol: { [symbol]: { state: 'read', reports } | { state, reason } } }`).
  * Only a symbol READ gives a date: a symbol that failed, was not read, or is unknown (R-3's list, whatever the answer
  * says) is never "no report"; it is named in `notRead`, and `earningsRead` says `partial` (some read) or `failed` (none).
+ * `atNextSession` (task 3.2): only `true` makes the interval one session; a report date is still read, and cannot be earlier.
  * @returns {{ ok: true, date: string|null, rule: 'earnings'|'interval'|null, earningsSymbol: string|null,
  *   intervalSessions: number, earningsRead: 'ok'|'partial'|'failed', notRead: object[], reason: string|null,
  *   ruleVersion: string } | { ok: false, code: 'option_unknown'|'night_unreadable'|'symbols_unreadable', ruleVersion: string }}
  */
-export function nextCheckAfterCheck({ night, option, healthState, symbols, earnings }) {
+export function nextCheckAfterCheck({ night, option, healthState, symbols, earnings, atNextSession = false }) {
   if (!isIsoDay(night)) return { ok: false, code: 'night_unreadable', ruleVersion: PLAN_WAKE_RULE_VERSION };
-  const intervalSessions = intervalSessionsOf({ option, healthState });
+  const intervalSessions = intervalSessionsOf({ option, healthState, atNextSession });
   if (intervalSessions === null) return { ok: false, code: 'option_unknown', ruleVersion: PLAN_WAKE_RULE_VERSION };
   const entries = Array.isArray(symbols) ? symbols.map((s) => (hasText(s) ? s : isObject(s) && hasText(s.symbol) ? s.symbol : null)) : [];
   if (entries.length === 0 || entries.includes(null)) return { ok: false, code: 'symbols_unreadable', ruleVersion: PLAN_WAKE_RULE_VERSION };

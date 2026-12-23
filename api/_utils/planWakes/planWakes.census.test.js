@@ -47,7 +47,10 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     ['requestStore.js', []],
     ['gate.js', ['api/cron/plan-wake.js']],
     ['model.js', ['api/_utils/playerRemoval/model.js', 'scripts/plan-wake-night.mjs']],
-    ['rules.js', []], ['requests.js', []], ['peers.js', []], ['earnings.js', []], ['intervals.js', []],
+    ['rules.js', []], ['requests.js', []], ['peers.js', []],
+    // Beta task 3.2 (the check on a followed plan, the plan thread's ruling 16 of 22 Dec 2026): the pure check asks which
+    // symbols the earnings calendar does not know, and moves the next check through the wakes' own function.
+    ['earnings.js', ['api/_utils/planChecks/free.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
   ])('%s', (module, importers) => {
     expect(importersOf(module)).toEqual(importers);
   });
