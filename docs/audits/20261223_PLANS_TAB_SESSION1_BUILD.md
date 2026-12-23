@@ -14,7 +14,7 @@
 | 4. The five tabs, measured | Every word whole at 320, 360, 390, 768, 1024 and 1440 px, with and without the count. Section 6 |
 | 5. The notice | Not ready, due and accepted are tested. Accepting sends one request, and it never starts a run |
 | 6. Planted bugs | 104 planted one at a time on the final code: 104 caught, 0 not caught. The review record has the reviewers' own |
-| The full suite, once, in WSL | Not run yet at this commit. The next one fills this line in |
+| The full suite, once, in WSL | 1,942 test files passed and none failed: 49,846 tests passed, 231 skipped as always here. Run on commit `51fc265cd`; only this record changed after it |
 | The band's two browser files (PH-116) | 9 of 9 rows pass, on the page with the switch off and on the page with it on |
 
 **What is not here yet:** the direction box, the run, the board and the plan page are session 2. So once a pilot player accepts the note, the tab holds one line: "No plans yet. Give your agents a direction to start." There is nothing on the page yet to give a direction with. The switch must stay off until session 2 has merged.
@@ -55,7 +55,7 @@ The spec file is not edited (records are locked). These readings of the other ru
 
 ## 4. How it is built
 
-- **The decision** is one pure function, `hub/hubState.js`: `book`, `pilot` or `today`. A pilot player's shell still gets `layout: 'book'` plus a separate `pilot` marker, so the 43 places that ask "is this the book layout?" are untouched.
+- **The decision** is one pure function, `hub/hubState.js`: `book`, `pilot` or `today`. A pilot player's shell still gets `layout: 'book'` plus a separate `pilot` marker, so the 43 places that ask "is this the book layout?" still ask exactly that.
 - **The fork** is one line in `HubBookScope.jsx`. With the switch on, `HubPlansScope.jsx` makes the one read and hands the decision down.
 - **The read** is `src/hooks/useHubPlans.js`, over a small client, `src/services/directionPlansService.js`. The last good answer, the 404s, "this player has no book" and an acceptance on its way are kept while the app is loaded, because the Command Center is taken down and put up again as a player moves about. A player who leaves in the middle of accepting comes back to the same request, never a second one. The client reads the answer field by field, so a cost, a code or an id the contract does not name cannot reach a screen. An evidence level with no counts is dropped whole.
 - **The switch** is read as a plain comparison at each place it is used (36 places in 5 files), so with it off the build folds every new line away.
