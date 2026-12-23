@@ -33,8 +33,8 @@ import { etDateOf, isStaleRunning, RUNNING_STALE_MS } from '../sharedResearch/se
 import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import {
-  RUN_STOPPED_MONTH, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
-  RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
+  RUN_STOPPED_MONTH, RUN_STOPPED_MONTH_NO_PLAN, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
+  RUN_NONE_LINES, RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
   PLAN_PART_MISSING, PLAN_FAILED_TWICE, PLAN_STOPPED_MONTH, PLAN_STOPPED_WEEK, PLAN_GAVE_UP, PLAN_CLOSED, RUN_CLOSED,
 } from './lines.js';
 
@@ -64,6 +64,8 @@ export const RUN_WAITS = Object.freeze(['day', 'paused', 'month']);
 export const RUN_OFFERS = Object.freeze({});
 /** An offer's words, or null for an id the catalogue does not hold. */
 export const runOfferOf = (id) => (typeof id === 'string' && Object.hasOwn(RUN_OFFERS, id) ? RUN_OFFERS[id] : null);
+/** The offers as the tab's read lists them (session 2): each `{ id, text }`. An empty list until the catalogue exists. */
+export const runOffersOf = () => Object.entries(RUN_OFFERS).map(([id, text]) => ({ id, text }));
 
 // ── the ids the server makes ────────────────────────────────────────────────
 
@@ -98,11 +100,15 @@ export const newRunOf = ({ id, nowIso }) => ({
   id,
   index: 0,
   open: true,
+  // the Eastern day it ended, written when it is closed (closedRunOf): the tab's read finds a player's recent runs by
+  // it, on equalities alone (session 2). An open run has none: the tab finds it by `open`, and a day here would bring
+  // it a second time (one more document on a read of the tab, whenever another run ended in the days asked for)
+  day: null,
   startedAt: nowIso,
   movedAt: nowIso,
   movedBy: 'screen',
   idleTries: 0,
-  tries: {}, // by form session: { n, seen, at }: the tries in a row that could not run its step, the dead step counted last, and when the last try was counted
+  tries: {}, // by form session: { n, seen, at, step }: the tries in a row that could not run its step, the dead step counted last, when the last try was counted, and the step they tried
   endedAt: null,
   forms: null, // the session ids of its forms once they are opened, the first session first
   found: null, // how many companies the research found, when the forms were opened
@@ -136,10 +142,19 @@ export const inFlight = (s, nowMs) => s?.lastStep?.status === 'running' && !isSt
 /** A step that began and never ended: it died, or its request threw (ruling 3.7). It can be taken again. */
 export const diedStep = (s, nowMs) => s?.lastStep?.status === 'running' && isStaleRunning(s.lastStep, nowMs);
 
-/** The tries in a row that could not run the step of the form session `id`. */
-export const runTriesOf = (run, id) => (Number.isInteger(run?.tries?.[id]?.n) ? run.tries[id].n : 0);
+/**
+ * The tries in a row that could not run the step the form session `s` stands at. A count belongs to that step (`step`,
+ * runStepIdOf): once the form stands at another one it has none, whoever moved it and whether or not the request that
+ * moved it lived to say so (the fresh read of session 1's late fixes, 23 Dec 2026). An entry counted before counts
+ * named their step has none, and stands.
+ */
+export function runTriesOf(run, s) {
+  const t = run?.tries?.[s?.sessionId];
+  if (!Number.isInteger(t?.n)) return 0;
+  return t.step === undefined || t.step === runStepIdOf(s) ? t.n : 0;
+}
 /** A form the run gave up: its step could not be run RUN_STUCK_TRIES times in a row. */
-export const gaveUpOn = (run, s) => runTriesOf(run, s?.sessionId) >= RUN_STUCK_TRIES;
+export const gaveUpOn = (run, s) => runTriesOf(run, s) >= RUN_STUCK_TRIES;
 /** Whether a try of this form was counted less than RUN_TRY_GAP_MS ago: the next failing request is the same try. */
 export const triedLately = (run, id, nowMs) => Date.parse(run?.tries?.[id]?.at) > nowMs - RUN_TRY_GAP_MS;
 /** A form session the run can still move: it has a step to take, and the run did not give it up. */
@@ -192,10 +207,15 @@ export function runStandingOf({ origin, siblings = [], nowMs }) {
   return { phase, forms, finished, state, stop, over: state === 'done' || state === 'stopped' };
 }
 
-/** The run's block once closed: no longer open, when it ended, why it stopped (or null) and how many plans finished. */
-export const closedRunOf = (run, standing, nowIso) => ({
-  ...run, open: false, endedAt: run.endedAt ?? standing.stop?.at ?? nowIso, stop: standing.stop ?? null, wait: null, finished: standing.finished,
-});
+/**
+ * The run's block once closed: no longer open, when it ended, why it stopped (or null) and how many plans finished. Its
+ * `day` is the Eastern day it ended, so the tab's read finds the last run that ended however long that run took (the
+ * fresh read of the review's fixes, 23 Dec 2026).
+ */
+export const closedRunOf = (run, standing, nowIso) => {
+  const endedAt = run.endedAt ?? standing.stop?.at ?? nowIso;
+  return { ...run, open: false, day: etDateOf(endedAt), endedAt, stop: standing.stop ?? null, wait: null, finished: standing.finished };
+};
 
 /**
  * A run that is over with no finished plan: the one a day gives back (rulings answer 7). Read from its sessions as they
@@ -246,7 +266,9 @@ function formViewOf(s, at, run) {
 /** The line of a run that ended with no form. A `none` form shows its own fixed line (formRoute.js), never the model's. */
 function noFormLineOf(origin) {
   const form = origin.form;
-  if (form?.blocked === 'not_researchable') return typeof form.route?.shown === 'string' && form.route.shown ? form.route.shown : RUN_NOTHING_FOUND;
+  // words nothing can be researched for: the run's own line for the read's kind (rulings of 23 Dec, section 3), never the
+  // form's stored line, which says "I" (formWords.js FORM_NONE_LINES), and never the model's
+  if (form?.blocked === 'not_researchable') return Object.hasOwn(RUN_NONE_LINES, form.route?.noneKind) ? RUN_NONE_LINES[form.route.noneKind] : RUN_NOTHING_FOUND;
   if (form?.blocked === 'no_listed_company') return isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID;
   if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return RUN_FIRST_LOOK_FAILED;
   // its first look was still running: the player closed it, or the run gave its step up
@@ -257,7 +279,13 @@ function noFormLineOf(origin) {
 
 function messageOf({ origin, at, forms, nowMs, givenBack }) {
   const run = origin.run;
-  if (at.state === 'stopped') return at.stop.code === 'month' ? RUN_STOPPED_MONTH : RUN_STOPPED_WEEK;
+  // "for a month that covers no plan when the plans would open" (rulings of 23 Dec, section 3): that stop alone writes how
+  // many companies were found on a run with no forms (store.js openRunForms). The month stopping a run anywhere else,
+  // its first look included, keeps the line of 22 Dec ("The month ends a run").
+  if (at.state === 'stopped') {
+    if (at.stop.code !== 'month') return RUN_STOPPED_WEEK;
+    return !Array.isArray(run.forms) && Number.isInteger(run.found) ? RUN_STOPPED_MONTH_NO_PLAN : RUN_STOPPED_MONTH;
+  }
   if (at.state === 'done') {
     if (forms.length === 0) return noFormLineOf(origin);
     if (at.finished === 0) return givenBack === true ? RUN_NONE_FINISHED_GIVEN_BACK : RUN_NONE_FINISHED;
@@ -301,4 +329,36 @@ export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack
     finished: at.finished,
     message: note ?? messageOf({ origin, at, forms, nowMs, givenBack }),
   };
+}
+
+// ── the run in the server's log (session 2) ─────────────────────────────────
+
+/** How every log line of a run operation starts: the words to search the log for. */
+export const RUN_LOG_PREFIX = '[direction-plans] run';
+
+/**
+ * One line for the server's log at each run operation (the go of 23 Dec 2026, section 4, point 6: the founder's first
+ * live run is checked by these lines). Ids, codes and counts only: never a word the player typed, a company, or a
+ * line a player reads.
+ *   op                 'start' or 'advance'
+ *   view               the run as the screens read it (runViewOf)
+ *   origin, siblings   the run's sessions, for what the view does not say: the forms the run gave up, and why it stopped
+ *   steps              an advance's step endings, by code (advance.js: moved, stuck, busy, day, paused, month)
+ */
+export function runLogLineOf({ op, view, origin, siblings = [], steps = [], busy = false, replay = false }) {
+  return `${RUN_LOG_PREFIX} ${JSON.stringify({
+    op,
+    runId: view.runId,
+    state: view.state,
+    forms: view.forms.length,
+    finished: view.finished,
+    notFinished: view.forms.filter((f) => f.state === 'not_finished').length,
+    leftOut: view.leftOut.length,
+    gaveUp: [origin, ...siblings].filter((s) => gaveUpOn(origin?.run, s)).length,
+    stop: origin?.run?.stop?.code ?? null,
+    closed: view.endedAt !== null,
+    steps,
+    busy,
+    replay,
+  })}`;
 }

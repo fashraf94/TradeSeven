@@ -19,7 +19,9 @@
 // failure never stops the others: each step's ending is read apart.
 //
 // HOW A STEP ENDED, AS THE RUN READS IT:
-//   moved    the form changed: a step ran, or failed and was written down as failed
+//   moved    the step answered as run: it ran, or it failed and said so. Whether the form changed is read from the form
+//            itself when the run is settled (store.js settleRun): a failure whose note could not be written answers as
+//            a failure all the same, and counts as a try
 //   busy     the step is in flight in another request, or this request read the form a moment too early (the step was
 //            already done): nothing ran and nothing was charged (ruling 3.6)
 //   month    the month had no room for the step's reservation
@@ -137,6 +139,7 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }
   const settled = await settleRun(db, {
     uid, runId, nowIso: new Date().toISOString(), nowMs: Date.now(), by, moved, idle: !moved && !busy, wait, monthStop,
     movedIds: idsOf('moved'), stuckIds: idsOf('stuck'),
+    asked: moves.kind === 'step' ? Object.fromEntries(moves.sessions.map((s) => [s.sessionId, runStepIdOf(s)])) : {},
   });
   return { read: settled, busy, endings };
 }

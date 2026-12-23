@@ -12,6 +12,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
+import { makeMaskedDb } from '../_utils/directionPlans/__fixtures__/maskedFirestore.js';
 
 const state = vi.hoisted(() => ({
   mode: 'on', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', allowlisted: true, user: { uid: 'u1' }, db: null,
@@ -313,18 +314,37 @@ describe('a malformed request, and a player off the allowlist', () => {
     expect(named).not.toEqual(unknown);
     expect(wrapped).toEqual(named);
   });
-  it.each([['allowlist'], ['off']])("the switch '%s': no GET reads a plan (a GET naming one answers, reads and writes as a bare GET does)", async (form) => {
+  // Plans from a direction, session 2 (the screens' addition of 23 Dec 2026, point 1: "Address `GET
+  // /api/forge/shared-research?list=plans`"): with the switch admitting the player, `?list=plans` is now the Plans tab's
+  // one read, so it is held apart below. It still reads no plan whole: the plans' light fields by name, never the copy
+  // of the research. With the switch off it answers as a bare GET does, as before.
+  it.each([['allowlist'], ['off']])("the switch '%s': no GET reads a plan whole (a GET naming one answers, reads and writes as a bare GET does; the Plans tab's own list apart)", async (form) => {
     const { sessionId } = await completedForm();
     await plan('save', { sessionId });
     state.form = form;
     const get = async (query) => { resetUidRateLimits(); const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return { status: r.statusCode, body: r.body }; };
     const bare = await touched(() => get({}));
     expect(bare.out).toEqual({ status: 400, body: { error: 'invalid_request', message: SR_SERVER_COPY.invalid_request } });
-    for (const query of [{ planId: sessionId }, { list: 'plans' }, { plan: sessionId }, { op: 'read', planId: sessionId }]) {
+    for (const query of [{ planId: sessionId }, ...(form === 'off' ? [{ list: 'plans' }] : []), { plan: sessionId }, { op: 'read', planId: sessionId }]) {
       const t = await touched(() => get(query));
       expect([t.out, t.reads, t.writes], JSON.stringify(query)).toEqual([bare.out, bare.reads, []]);
     }
     expect(JSON.stringify(await get({ sessionId }))).not.toContain('fantasytrades.plan/1');
+    if (form === 'allowlist') {
+      const masked = makeMaskedDb(env.db);
+      state.db = masked.db;
+      const t = await touched(() => get({ list: 'plans' }));
+      state.db = env.db;
+      expect(t.out.status, JSON.stringify(t.out.body)).toBe(200);
+      expect(t.out.body.rows.map((r) => [r.kind, r.planId])).toEqual([['followed', sessionId]]);
+      expect(t.writes).toEqual([]);
+      expect(JSON.stringify(t.out.body)).not.toContain('fantasytrades.plan/1');
+      // the plans are read once, by a query that names its fields: never `research`, never `known`
+      const planReads = masked.costs.filter((c) => c.path.includes('ideaPlans'));
+      expect(planReads.map((c) => c.kind)).toEqual(['query']);
+      expect(planReads[0].fields).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'createdAt', 'updatedAt']);
+      expect(Object.keys(env.doc(`ideaPlans/${sessionId}`))).toEqual(expect.arrayContaining(['research', 'known']));
+    }
   });
   it('the switch on, a player off the allowlist: every op answers as an unknown action, with no read', async () => {
     const { sessionId } = await completedForm();

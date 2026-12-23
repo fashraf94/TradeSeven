@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   NOTICE_VERSION, NOTICE_TITLE, NOTICE_BUTTON, NOTICE_CONTACT, NOTICE_CONTACT_PLACEHOLDER, PLAYER_NOTICES_COLLECTION,
-  noticeParagraphsOf, noticeReady, noticeAcceptedBy, readNotice, assertNoticeAccepted, acceptNotice,
+  noticeParagraphsOf, noticeReady, noticeAcceptedBy, readNotice, assertNoticeAccepted, acceptNotice, noticeViewOf,
 } from './notice.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -83,6 +83,38 @@ describe('the notice must not be shown while its contact is the placeholder (the
     ['an address', 'removals@example.test', true],
   ])('ready for a contact that is %s: %s', (_, contact, ready) => {
     expect(noticeReady(contact)).toBe(ready);
+  });
+});
+
+// Plans from a direction, session 2 (the screens' addition of 23 Dec 2026, point 3): "The note: `version`, `accepted`,
+// `ready`, and `title`, `paragraphs` (a list of plain text) and `button` only when it is ready."
+describe('the notice as the Plans tab\'s read carries it', () => {
+  const CONTACT = 'removals@example.test';
+  it('ready: the version, whether it was accepted, and the approved words', () => {
+    expect(noticeViewOf({ version: 1, accepted: false }, CONTACT)).toEqual({
+      version: 1, accepted: false, ready: true, title: 'Before you start', paragraphs: [...noticeParagraphsOf(CONTACT)], button: 'I understand',
+    });
+    expect(noticeViewOf({ version: 1, accepted: true }, CONTACT)).toMatchObject({ accepted: true, ready: true, title: NOTICE_TITLE, button: NOTICE_BUTTON });
+    expect(noticeViewOf({ version: 1, accepted: false }, CONTACT).paragraphs).toHaveLength(5);
+  });
+  it('the paragraphs are a plain list of text, the caller\'s own copy', () => {
+    const view = noticeViewOf({ version: 1, accepted: false }, CONTACT);
+    expect(Array.isArray(view.paragraphs) && view.paragraphs.every((p) => typeof p === 'string')).toBe(true);
+    expect(Object.isFrozen(view.paragraphs)).toBe(false);
+    view.paragraphs.push('x');
+    expect(noticeViewOf({ version: 1, accepted: false }, CONTACT).paragraphs).toHaveLength(5);
+  });
+  it.each([[NOTICE_CONTACT_PLACEHOLDER], [''], ['   '], ['write to [someone]'], [null], [42]])('not ready (the contact is %j): no title, no paragraph, no button, so the placeholder never reaches a screen', (contact) => {
+    const view = noticeViewOf({ version: 1, accepted: false }, contact);
+    expect(view).toEqual({ version: 1, accepted: false, ready: false });
+    expect(JSON.stringify(view)).not.toContain('[');
+  });
+  it('the contact as it stands in the repository', () => {
+    expect(noticeViewOf({ version: NOTICE_VERSION, accepted: false }).ready).toBe(noticeReady());
+    expect(Object.hasOwn(noticeViewOf({ version: NOTICE_VERSION, accepted: false }), 'title')).toBe(noticeReady(NOTICE_CONTACT));
+  });
+  it('accepted is true only for true', () => {
+    for (const v of [1, 'true', null, undefined, {}]) expect(noticeViewOf({ version: 1, accepted: v }, CONTACT).accepted).toBe(false);
   });
 });
 

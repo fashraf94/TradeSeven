@@ -76,9 +76,14 @@ describe('a field added later never reaches a player until it is named', () => {
     });
   });
   it('no name in the view is one of ours', () => {
-    const names = [];
-    const walk = (shape) => { if (shape === true) return; if (Array.isArray(shape)) { walk(shape[0]); return; } for (const [k, v] of Object.entries(shape)) { names.push(k); walk(v); } };
+    const named = [];
+    const walk = (shape, at = '') => { if (shape === true) return; if (Array.isArray(shape)) { walk(shape[0], at); return; } for (const [k, v] of Object.entries(shape)) { named.push([k, `${at}${k}`]); walk(v, `${at}${k}.`); } };
     walk(PLAYER_ANSWER);
+    // Plans from a direction, session 2: the screens' contract v1.1 names one field `word`, a board row's risk word
+    // ("Calm", "Jumpy": a line of ours, drawn as sent). It is the only `word` in the view, held here by its place: the
+    // word a player typed is still named nowhere (the ruling of 18 Dec 2026: no `word`, no `reason`).
+    expect(named.filter(([k]) => k === 'word').map(([, at]) => at)).toEqual(['rows.risk.word']);
+    const names = named.filter(([, at]) => at !== 'rows.risk.word').map(([k]) => k);
     expect(names.filter((k) => /cost|usd|dollar|token|usage|elapsed|^calls$|^searched$|^searches$|model|said$|overrode|^failed$|userId|researchWorkId|findingId|linkId|spend|eventGaps|attribution|requestId|^query$|method|retrieval|telemetry|schema|wordsVersion|marks|sellsRemoved|forcedBy|recordId|recordKind|statusReason|^word$/i.test(k))).toEqual([]);
     expect(Object.keys(PLAYER_ANSWER)).not.toContain('reason');
   });
@@ -97,7 +102,8 @@ describe('a field added later never reaches a player until it is named', () => {
     expect(Object.fromEntries(Object.entries(PLAYER_ANSWER).map(([k, v]) => [k, shapeText(v)]))).toEqual({
       error: '',
       message: '',
-      notice: '{version,accepted}',
+      // session 2: the notice's words, sent by the Plans tab's read only, and only when the notice may be shown
+      notice: '{version,accepted,ready,title,paragraphs[],button}',
       session: '{sessionId,status,lastError{code,at},exchanges[{who,kind,text,at,stepId}],stepsUsed,stepBudget,lastStep{stepId,status,error},createdAt,updatedAt,universe,question{text,by,at}}',
       record: `{question,state,terminalReason,endedAt,createdAt,lastTurnAt,summary{text,at},answerStale,findings[${FINDING}],nextAction${FINDING},age}`,
       companies: '{supported[{symbol,name,role,relationship,eligibility,openQuestion{fact},claim{fact}}],leads[{name,symbol,status}]}',
@@ -115,7 +121,72 @@ describe('a field added later never reaches a player until it is named', () => {
       // plans from a direction, session 1: the run, the screens' contract v1.1 section 2, field by field
       run: '{runId,direction,state,startedAt,endedAt,movedAt,finishesAlone,forms[{sessionId,symbol,name,state,parts[{key,state}],line}],leftOut[{symbol,name,line}],finished,message}',
       busy: '',
+      // plans from a direction, session 2: the Plans tab's one read, the screens' contract v1.1 sections 1 and 3, field
+      // by field (`path` is cut from this build, so it is not named)
+      plansTab: '',
+      pilot: '',
+      runs: '{usedToday,perDay}',
+      directionMax: '',
+      offers: '[{id,text,why}]',
+      rows: '[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,'
+        + 'archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended}]',
+      counts: '{toChoose,following,max}',
+      blocked: '{code,message}',
     });
+  });
+});
+
+// Plans from a direction, session 2 (the rulings of 22 Dec 2026, section 7): "every contract field present in an invited
+// player's answer (a field missing from `PLAYER_ANSWER` must redden a test)". The answer below holds every field the
+// contract v1.1 names for the tab's read (sections 1 and 3, with the screens' addition of 23 Dec 2026), each with a
+// value; the view must hand back every one of them. (The route's own answer is held the same way in the invited
+// players' route test.)
+describe('the Plans tab\'s read, through the view', () => {
+  const choose = {
+    kind: 'choose', lead: 'research', sessionId: 's-1', symbol: 'ETN', name: 'Eaton', idea: 'Eaton sells switchgear to data center builders.', direction: 'Data centers are short of power.',
+    evidence: { level: 'well', words: 'Well supported', counts: '4 sources, 2 from the last 30 days, 1 peer' },
+    span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
+    risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
+    test: { line: 'The close falls 12 percent below the last close.', percent: 12 },
+    answerBy: 'Next check Wed Dec 30', archetype: { name: 'Value', words: 'Reads the plan as a value investor would.' },
+    leaves: 'Dec 30', isNew: true, ended: 'It ended on Dec 22',
+  };
+  const followed = {
+    ...choose, kind: 'followed', planId: 's-2', rev: 3, sessionId: undefined,
+    health: { state: 'not_checked', words: 'Not checked yet' }, lastLine: { day: 'Dec 21', text: 'You started following Eaton (ETN).' },
+  };
+  delete followed.sessionId;
+  const tab = {
+    plansTab: true, pilot: true,
+    notice: { version: 1, accepted: true, ready: true, title: 'Before you start', paragraphs: ['One.', 'Two.'], button: 'I understand' },
+    runs: { usedToday: 1, perDay: 2 }, directionMax: 500, offers: [{ id: 'o-1', text: 'An offered direction.', why: 'Why it is offered.' }],
+    run: { runId: 'r-1', direction: 'Data centers are short of power.', state: 'done', startedAt: 'a', endedAt: 'b', movedAt: 'c', finishesAlone: false, forms: [], leftOut: [], finished: 0, message: null },
+    rows: [choose, followed], counts: { toChoose: 1, following: 1, max: 5 }, blocked: { code: 'daily_limit', message: 'A line.' },
+  };
+  it('every field the contract names for the tab is handed back, at every depth', () => {
+    expect(playerAnswerOf(tab)).toEqual(tab);
+    // the answer above holds every name the view keeps for the tab: none is named and never sent
+    const keysAt = (v) => (Array.isArray(v) ? [...new Set(v.flatMap(keysAt))] : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keysAt(x).map((y) => `${k}.${y}`)]) : []);
+    const shapeAt = (s) => (s === true ? [] : Array.isArray(s) ? shapeAt(s[0]) : Object.entries(s).flatMap(([k, x]) => [k, ...shapeAt(x).map((y) => `${k}.${y}`)]));
+    for (const top of ['plansTab', 'pilot', 'notice', 'runs', 'directionMax', 'offers', 'rows', 'counts', 'blocked']) {
+      expect(keysAt({ [top]: tab[top] }).sort(), top).toEqual(shapeAt({ [top]: PLAYER_ANSWER[top] }).sort());
+    }
+  });
+  it('before the notice is accepted: the four fields, the notice with its words', () => {
+    const early = { plansTab: true, pilot: true, notice: tab.notice, runs: tab.runs };
+    expect(playerAnswerOf(early)).toEqual(early);
+  });
+  it('a stored row\'s own facts never reach a player: its counts, its night, its liquidity, why it is thin', () => {
+    const planted = { liquidityTier: 'deep', night: '2026-12-22', reasons: ['few_sources'], sources: 4, within90: 2, version: 'x', rank: 71.4, swing: 0.0184, userId: 'u', planRow: {}, costUsd: 0.2 };
+    const out = playerAnswerOf({
+      ...tab, ...planted,
+      rows: [{ ...choose, ...planted, evidence: { ...choose.evidence, ...planted }, risk: { ...choose.risk, ...planted }, span: { ...choose.span, end: '2027-01-12', days: 20 }, test: { ...choose.test, check: 'price' } }],
+      counts: { ...tab.counts, ...planted }, runs: { ...tab.runs, opened: 3 }, blocked: { ...tab.blocked, reason: 'x' },
+    });
+    expect(out).toEqual({ ...tab, rows: [choose] });
+  });
+  it('`path` is not named: this build sends none', () => {
+    expect(playerAnswerOf({ rows: [{ kind: 'choose', path: [1, 2, 3] }] })).toEqual({ rows: [{ kind: 'choose' }] });
   });
 });
 

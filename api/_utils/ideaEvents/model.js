@@ -6,7 +6,8 @@
 // nothing here reads a clock, a store, the network or a model. Session 2 writes what the builders return, each entry
 // inside the transaction that already records the thing it records (the six writers: openOwnWords, recordRead,
 // recordStep, failStep, savePlan, stopPlan, through store.js appendEventsIn); the route hands each writer its builder,
-// on the form's admitted actions only.
+// on the form's admitted actions only. Plans from a direction (session 2, the founder's answer 10 of 22 Dec 2026) adds a
+// seventh writer, the run's fan-out (directionPlans/store.js openRunForms), and one kind for it, `forms_opened`.
 //
 // The entry, schema `fantasytrades.event/1`, at ideaEvents/{entryId}, one document per entry (Phase 0 Q4):
 //   identity      schema; entryId, DERIVED from (sessionId, kind, stepId, attempt) — never minted, so a retried
@@ -54,7 +55,7 @@ import {
 export const EVENT_SCHEMA_ID = 'fantasytrades.event/1';
 export const IDEA_EVENTS_COLLECTION = 'ideaEvents';
 /** The kinds this task writes. */
-export const EVENT_KINDS = Object.freeze(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped']);
+export const EVENT_KINDS = Object.freeze(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened']);
 /** Who made it happen: the player, the research (a model call) or code. */
 export const EVENT_BY = Object.freeze(['player', 'research', 'code']);
 /** Named for later stages, never written in this task. */
@@ -73,7 +74,7 @@ const deepFreeze = (o) => {
 /**
  * Each kind's `detail`: its fields, exactly, and what each may hold — a list of the values allowed, or 'text' (a
  * non-empty string), 'id' (a document id, researchRecords isHostId), 'boolean', 'code_or_null' (a non-empty string or
- * null), 'form_fields' (a list of the form's field names, FORM_FIELDS).
+ * null), 'form_fields' (a list of the form's field names, FORM_FIELDS), 'count' (a whole number, zero or more).
  */
 export const EVENT_DETAIL_SHAPES = deepFreeze({
   form_opened: { input: ['words', 'ticker'] },
@@ -85,6 +86,10 @@ export const EVENT_DETAIL_SHAPES = deepFreeze({
   form_ended: { end: ['complete', 'incomplete', 'stopped'], reason: [null, 'not_researchable', 'steps_failed', 'searches_spent'], open: 'form_fields' },
   plan_followed: { planId: 'id' },
   plan_stopped: { planId: 'id' },
+  // plans from a direction (session 2): a direction's run opened its plans. On each form's own session: this form's
+  // place among the companies found (`index`, from 0), how many were found, how many plans were opened, how many the
+  // month left out, and this form's stock. No word a player typed.
+  forms_opened: { index: 'count', found: 'count', opened: 'count', leftOut: 'count', symbol: 'text' },
 });
 /** The nightly check's five results (build prompt section 3.2). */
 const CHECK_OUTCOMES = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
@@ -131,6 +136,7 @@ export function detailFits(shape, detail) {
     if (rule === 'boolean') return typeof v === 'boolean';
     if (rule === 'code_or_null') return v === null || hasText(v);
     if (rule === 'form_fields') return Array.isArray(v) && v.every((x) => FORM_FIELDS.includes(x)) && new Set(v).size === v.length;
+    if (rule === 'count') return Number.isSafeInteger(v) && v >= 0;
     return false;
   });
 }
@@ -444,6 +450,41 @@ export function failedStepEventsOf({
     removed: removedOf(checked?.removedSentences), work: workOf({ query, links: checked?.linkChecks }),
   });
   return inOrder({ base, before, after: form }, [step, choiceEntryOf, endEntryOf]);
+}
+
+// ── a run's forms (plans from a direction, session 2) ───────────────────────
+
+/**
+ * openRunForms, a direction: forms_opened, by code, one entry on each form's own session (the founder's answer 10 of 22
+ * Dec 2026): how many plans the direction opened and how many the month left out, with this form's place and its stock.
+ * No stock_chosen is written for these forms: nobody tapped, and this entry carries the stock. `session` is the form's
+ * session as the fan-out writes it (its choice made); `index` its place among the companies found, from 0. `summary` is
+ * the run's own fixed line for the counts, handed by the writer (directionPlans/lines.js formsOpenedLineOf: the run's
+ * lines live in the run's one lines file, and this module imports none of them).
+ */
+export function formsOpenedEventOf({ userId, session, at, index, found, opened, leftOut, summary }) {
+  const symbol = session?.form?.choice?.symbol;
+  if (!hasText(symbol)) throw new TypeError('formsOpenedEventOf needs the form with its chosen stock');
+  const base = baseOf({ userId, session, at });
+  return entryOf({ ...base, kind: 'forms_opened', rank: 0, by: 'code', detail: { index, found, opened, leftOut, symbol }, summary });
+}
+
+/**
+ * openRunForms, an idea a run moves: the agent chooses with no tap, so "You went with the research's first candidate"
+ * would be untrue. The entry is the research's own and reads "The research chose {label}, the first company it found."
+ * (answer 10). `session` is the run's first session as the fan-out writes it, its choice the agent's. `lineOf` is the
+ * run's own line for a label, handed by the writer (directionPlans/lines.js researchChoseLineOf); like every line with
+ * a label, it takes the symbol in the label's place past SUMMARY_MAX.
+ */
+export function researchChoiceEventOf({ userId, session, at, lineOf }) {
+  const choice = session?.form?.choice;
+  if (!hasText(choice?.symbol) || choice.by !== 'agent') throw new TypeError('researchChoiceEventOf needs the form with the agent\'s choice');
+  if (typeof lineOf !== 'function') throw new TypeError('researchChoiceEventOf needs the line for the choice');
+  const base = baseOf({ userId, session, at });
+  return entryOf({
+    ...base, kind: 'stock_chosen', rank: 0, by: 'research', detail: { symbol: choice.symbol, by: 'agent', fromContext: false },
+    summary: summaryWithLabelOf(lineOf, choice),
+  });
 }
 
 /**
