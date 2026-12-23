@@ -58,6 +58,11 @@ export const PLAN_STORY_CODES = Object.freeze(['started', 'stopped', 'ended_by_c
  * first check, then what the nightly check leaves. planChecks/model.js holds the same list (a test holds the two equal).
  */
 export const PLAN_HEALTH_STATES = Object.freeze(['not_checked', 'holding', 'strained', 'broken']);
+/**
+ * The results a nightly check can leave on a plan (`lastCheck.result`). planChecks/model.js holds the same list (a test
+ * holds the two equal): a check's result is one of these codes, never free text.
+ */
+export const PLAN_CHECK_RESULTS = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
 /** Who can end a plan: the player (a stop), or code (the nightly check, on the price wrong-if code tested; ruling 14). */
 export const PLAN_ENDED_BY = Object.freeze(['player', 'code']);
 /** The fields a later task fills, written as null by name (rule 9). */
@@ -199,6 +204,8 @@ const countOf = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
  *
  *   health      { state, reason, strainedChecks, calmChecks } as the check decided it. Stored with `at`: THE NIGHT'S CLOSE
  *               (not the check's own time, which is the next morning), so the day the health was set for is the night.
+ *               A check whose result is a gap leaves the health as it was; for a plan never checked before that is still
+ *               `not_checked`, now with the gap's reason and the night (its `lastCheck` says a check ran).
  *   nextCheck   { date, rule, earningsSymbol } when the check moved the date, else null (the date stays as it is: a plan
  *               ended by code, or a date the calendar could not give). Stored with `setOn`: the night it was set for.
  *               `what` (the form's own line) is kept.
@@ -215,8 +222,11 @@ export function checkedPlanOf(plan, { nowIso, night, nightCloseIso, checkId, res
   const day = typeof nowIso === 'string' ? etDateOf(nowIso) : null;
   if (!day) throw new TypeError('checkedPlanOf needs the check\'s time (ISO)');
   if (!isCalendarDay(night) || etDateOf(nightCloseIso) !== night) throw new TypeError('checkedPlanOf needs the night and its close');
-  if (!hasText(checkId) || !hasText(result)) throw new TypeError('checkedPlanOf needs the check\'s id and its result');
-  if (!PLAN_HEALTH_STATES.includes(health?.state) || health.state === 'not_checked') throw new TypeError('checkedPlanOf: a check leaves a plan holding, strained or broken');
+  if (!hasText(checkId) || !PLAN_CHECK_RESULTS.includes(result)) throw new TypeError('checkedPlanOf needs the check\'s id and its result, by code');
+  if (!PLAN_HEALTH_STATES.includes(health?.state)) throw new TypeError('checkedPlanOf: a check leaves a plan holding, strained or broken, or as it was');
+  // a first check that could not finish its reading learned nothing of the plan: it stays not checked, with the reason.
+  // No check puts a plan that has a health back to not checked.
+  if (health.state === 'not_checked' && (plan.health?.state ?? 'not_checked') !== 'not_checked') throw new TypeError('checkedPlanOf: a check never puts a plan back to not checked');
   if (ends !== null && (ends?.by !== 'code' || !hasText(ends.reason) || !hasText(ends.storyLine))) throw new TypeError('checkedPlanOf: only code ends a plan, with its reason and its story line');
   if ((ends !== null) !== (health.state === 'broken')) throw new TypeError('checkedPlanOf: a plan is broken when code ends it, and only then');
   if (nextCheck !== null && !isCalendarDay(nextCheck?.date)) throw new TypeError('checkedPlanOf: a moved check date is a calendar day');

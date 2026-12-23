@@ -55,6 +55,8 @@
 //               `{ day, move, fundSymbol, fundMove, marketSymbol, marketMove }`, a part the wake says is not known as
 //               null. For a day a wake carries, this is the only move the check states: the sessions' own figure for
 //               that day is never read, `nightMoveOf` is never reached, and the shorter "moved" lines say what is left.
+//               The wake's two sessions and closes come with it (`from`, `close`, `priorClose`, and the fund's and the
+//               market's): when the three moves side by side span exactly that day, they are the wake's numbers too.
 //               Two move wakes answered by one check (the first night was not answered before the second): one check,
 //               one update; the line states the newest, the update's items name each night, and both are on the record
 //               and the update as `wokenMoves`. The replay hands in no move, so nothing of it changes there.
@@ -196,6 +198,33 @@ function wakeMoveOf(m) {
   };
 }
 
+/** The two sessions a wake's move runs over, with each side's two closes as the wake holds them; null when it names none. */
+function wakeSpanOf(m) {
+  if (!isObject(m) || !isIsoDay(m.day) || !isIsoDay(m.from) || !(m.from < m.day)) return null;
+  const pos = (x) => (Number.isFinite(x) && x > 0 ? x : null);
+  return {
+    from: m.from, to: m.day,
+    stock: { from: pos(m.priorClose), to: pos(m.close) }, fund: { from: pos(m.fundPriorClose), to: pos(m.fundClose) }, market: { from: pos(m.marketPriorClose), to: pos(m.marketClose) },
+  };
+}
+
+/**
+ * The three moves side by side when their span IS a day a wake carries (the last check answered the session before):
+ * the wake's own numbers and closes, whole, so no second figure is ever shown for that day (the go of 23 Dec 2026,
+ * section 3 point 2). A part the wake says is not known is not said here either.
+ */
+function threeOfRecordOf({ symbol, three, move, span }) {
+  const side = (sym, value, closes, was) => (Number.isFinite(value)
+    ? { symbol: sym ?? was?.symbol ?? null, fromClose: closes.from, toClose: closes.to, move: value }
+    : { symbol: sym ?? was?.symbol ?? null, fromClose: null, toClose: null, move: null, reason: 'not_known_on_the_wake' });
+  return {
+    from: three.from, to: three.to, ofRecord: true,
+    stock: { symbol, fromClose: span.stock.from, toClose: span.stock.to, move: move.move },
+    fund: side(move.fundSymbol, move.fundMove, span.fund, three.fund),
+    market: side(move.marketSymbol, move.marketMove, span.market, three.market),
+  };
+}
+
 /** The gap a paid step that did not answer leaves: the budget, the pause, or a reading that did not finish. */
 function paidGapOf(answer) {
   if (hasText(answer?.refused)) {
@@ -287,15 +316,25 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // The moves of record the wakes carry, the newest first, one a day. For a day a wake carries, the wake's move is the
   // one stated: the sessions' own figure for that day is left out here, so no second number can be shown beside it.
   const wakeMoves = [];
+  const wakeSpans = new Map();
   for (const w of answered) {
     const m = wakeMoveOf(w.move);
-    if (m !== null && m.day <= night && !wakeMoves.some((x) => x.day === m.day)) wakeMoves.push(m);
+    if (m === null || m.day > night || wakeMoves.some((x) => x.day === m.day)) continue;
+    wakeMoves.push(m);
+    const span = wakeSpanOf(w.move);
+    if (span !== null) wakeSpans.set(m.day, span);
   }
   wakeMoves.sort((a, b) => (a.day < b.day ? 1 : -1));
   const wakeMoveDays = new Set(wakeMoves.map((m) => m.day));
   const sessionMoves = movesOf({ sessions, sinceDay: movesSince, night, seen: first ? [] : last.seen?.moves ?? [] });
   const movesAll = wakeMoves.length === 0 ? sessionMoves : [...wakeMoves, ...sessionMoves.filter((m) => !wakeMoveDays.has(m.day))].sort((a, b) => (a.day < b.day ? 1 : -1));
-  const three =threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, night });
+  const threeFromCloses = threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, night });
+  // a span that is exactly the night's own move of record is stated in the wake's numbers, never in a second figure
+  const nightOfRecord = wakeMoves.find((m) => m.day === night) ?? null;
+  const nightSpan = nightOfRecord === null ? null : wakeSpans.get(night) ?? null;
+  const three = nightSpan !== null && threeFromCloses.from === nightSpan.from
+    ? threeOfRecordOf({ symbol, three: threeFromCloses, move: nightOfRecord, span: nightSpan })
+    : threeFromCloses;
 
   // a reading that failed READING_FAILED_MAX times on a thing is not paid for again on it (ruling 11 on session 1):
   // the thing is given up here, before anything is handed to a paid step

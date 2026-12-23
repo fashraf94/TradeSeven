@@ -75,6 +75,15 @@ export function wakeForCheckOf(wake) {
       fundMove: m.sectorFund?.move ?? null,
       marketSymbol: m.market?.symbol ?? null,
       marketMove: m.market?.move ?? null,
+      // also on the wake (section 9): the session the move starts from, and each side's two closes. The check uses
+      // them only when its three moves side by side span this same day, so that day has one set of numbers.
+      from: m.closes?.from ?? null,
+      close: m.stock?.close ?? null,
+      priorClose: m.stock?.priorClose ?? null,
+      fundClose: m.sectorFund?.close ?? null,
+      fundPriorClose: m.sectorFund?.priorClose ?? null,
+      marketClose: m.market?.close ?? null,
+      marketPriorClose: m.market?.priorClose ?? null,
     };
   }
   return out;

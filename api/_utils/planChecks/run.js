@@ -9,7 +9,8 @@
 //      function, planWakes/model.js latestNightOf), so the wake job and the check answer the same night.
 //   2. The checks an earlier run left unfinished (store.js readRunningChecks, claims older than CLAIM_STALE_MS) are
 //      finished first, each as its own night's check: a paid call lost in a crash is never made again (ruling 9), it is
-//      settled at the amount set aside, and that check's result is a gap.
+//      settled at the amount set aside, and that check's result is a gap. A plan whose earlier check is still unfinished
+//      after that is not started tonight (two checks would answer the same wakes, and both could pay): counted.
 //   3. Tonight's woken plans (planWakes/reader.js readWokenPlans), in the reader's order, four at a time. A check is
 //      started only while the run has CHECK_START_RESERVE_MS left; a plan not reached keeps its wakes open, so the next
 //      run (five minutes later, or the next morning) finds it: never lost, never paid twice, and counted.
@@ -39,9 +40,8 @@ import {
 import { claimCheck, closeLateWakes, finishCheck, readAppliedCheck, readCheckDoc, readRunningChecks, reserveStep, settleStep } from './store.js';
 import { CHECK_STEPS, CLAIM_STALE_MS, checkIdOf, hasText, isIsoDay, isObject } from './model.js';
 
-// The job's schedule (vercel.json), UTC: every five minutes of the 13:00 hour, Tuesday to Saturday: twelve runs, from
-// 7:00 to 7:55 AM Central standard time (8:00 to 8:55 AM in daylight time), after the wake job's last run.
-export const RUN_SCHEDULE = Object.freeze({ everyMinutes: 5, hour: 13, days: Object.freeze([2, 3, 4, 5, 6]), runs: 12 });
+// The job's schedule is night.js CHECK_RUN_SCHEDULE: twelve runs a morning, from 7:00 to 7:55 AM Central standard time
+// (8:00 to 8:55 AM in daylight time), after the wake job's last run.
 /** How long one run may work (the function is stopped at 300 seconds). */
 export const RUN_BUDGET_MS = 270_000;
 /** A check is started only with this much of the run left: its two paid steps, its one search and its writes fit. */
@@ -312,53 +312,84 @@ export async function runPlanChecks({ db, now, handlerStartMs, runId, admissionO
   const night = latest.night;
   const ctx = { db, now, runId, admissionOf, apiKey, fetchImpl, turn, search: typeof search === 'function' ? search : null, deadlineAt: handlerStartMs + RUN_BUDGET_MS, shared: new Map() };
 
-  const woken = await readWokenPlans(db, { night });
+  let woken = await readWokenPlans(db, { night });
   if (!woken.ok) return { ok: false, code: woken.code };
-  // the checks an earlier run left unfinished come first, each as its own night's check; a claim still young is a run at work
   const running = await readRunningChecks(db);
   const stale = running.filter((c) => !Number.isFinite(Date.parse(c.claimAt)) || startedMs - Date.parse(c.claimAt) >= CLAIM_STALE_MS);
   const tonight = new Set(woken.plans.map((p) => p.planId));
-  const unfinished = stale.filter((c) => c.night < night || (c.night === night && !tonight.has(c.planId))).sort((a, b) => (a.night !== b.night ? (a.night < b.night ? -1 : 1) : a.checkId < b.checkId ? -1 : 1));
-  const work = [
-    ...unfinished.map((c) => ({ planId: c.planId, userId: c.userId, night: c.night, unfinished: true })),
-    ...woken.plans.map((p) => ({ planId: p.planId, userId: p.userId, night, unfinished: false })),
-  ];
+  // the checks an earlier run left unfinished: an earlier night's, or tonight's for a plan no longer woken. A claim
+  // still young is a run at work, and is left to it.
+  const unfinished = stale.filter((c) => c.night < night || (c.night === night && !tonight.has(c.planId)));
 
   const outcomes = {};
   const results = {};
   const notApplied = {};
-  const totals = { started: 0, notReached: 0, unfinishedTaken: 0, paidSteps: 0, lostCalls: 0, lateWakesClosed: 0, lateMoveWakesClosed: 0, plansEnded: 0, updatesWritten: 0, wakesUnreadable: woken.unreadable.length };
+  const totals = { started: 0, notReached: 0, unfinishedTaken: 0, behindUnfinished: 0, paidSteps: 0, lostCalls: 0, lateWakesClosed: 0, lateMoveWakesClosed: 0, plansEnded: 0, updatesWritten: 0, wakesUnreadable: woken.unreadable.length };
   const bump = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
-  let next = 0;
-  const lane = async () => {
-    for (;;) {
-      const i = next;
-      next += 1;
-      if (i >= work.length) return;
-      // a check is started only while the run has room to finish it; a plan not reached keeps its wakes open
-      if (ctx.deadlineAt - now() < CHECK_START_RESERVE_MS) { totals.notReached += 1; continue; }
-      totals.started += 1;
-      if (work[i].unfinished) totals.unfinishedTaken += 1;
-      let one;
-      try {
-        one = await checkOne(ctx, work[i]);
-      } catch (err) {
-        // the name and a numeric code only: a message can carry a request address, and an address can carry the key
-        log.error('[planCheck] a check failed', JSON.stringify({ name: nameOf(err), code: Number.isInteger(err?.code) ? err.code : null }));
-        one = { outcome: 'failed' };
-      }
-      bump(outcomes, one.outcome);
-      if (hasText(one.result)) bump(results, one.result);
-      if (hasText(one.notApplied)) bump(notApplied, one.notApplied);
-      totals.paidSteps += one.paidSteps ?? 0;
-      totals.lostCalls += one.lostCalls ?? 0;
-      totals.lateWakesClosed += one.late ?? 0;
-      totals.lateMoveWakesClosed += one.lateMoves ?? 0;
-      if (one.planEnded === true) totals.plansEnded += 1;
-      if (one.updateWritten === true) totals.updatesWritten += 1;
+  /** One check, counted. False when the run has no room left to start it: the plan keeps its wakes, and the next run finds it. */
+  const one = async (item) => {
+    if (ctx.deadlineAt - now() < CHECK_START_RESERVE_MS) { totals.notReached += 1; return false; }
+    totals.started += 1;
+    let answer;
+    try {
+      answer = await checkOne(ctx, item);
+    } catch (err) {
+      // the name and a numeric code only: a message can carry a request address, and an address can carry the key
+      log.error('[planCheck] a check failed', JSON.stringify({ name: nameOf(err), code: Number.isInteger(err?.code) ? err.code : null }));
+      answer = { outcome: 'failed' };
     }
+    bump(outcomes, answer.outcome);
+    if (hasText(answer.result)) bump(results, answer.result);
+    if (hasText(answer.notApplied)) bump(notApplied, answer.notApplied);
+    totals.paidSteps += answer.paidSteps ?? 0;
+    totals.lostCalls += answer.lostCalls ?? 0;
+    totals.lateWakesClosed += answer.late ?? 0;
+    totals.lateMoveWakesClosed += answer.lateMoves ?? 0;
+    if (answer.planEnded === true) totals.plansEnded += 1;
+    if (answer.updateWritten === true) totals.updatesWritten += 1;
+    return true;
   };
-  await Promise.all(Array.from({ length: Math.min(CHECKS_AT_ONCE, Math.max(work.length, 1)) }, lane));
+  /** CHECKS_AT_ONCE lanes over a list; each lane takes the next item until none is left. */
+  const inLanes = async (items, work) => {
+    let next = 0;
+    const lane = async () => {
+      for (;;) {
+        const i = next;
+        next += 1;
+        if (i >= items.length) return;
+        await work(items[i]);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CHECKS_AT_ONCE, items.length) }, lane));
+  };
+
+  // ── first, the unfinished checks: each as its own night's check, a plan's own in the order of their nights ──────
+  if (unfinished.length > 0) {
+    const byPlan = new Map();
+    for (const c of [...unfinished].sort((a, b) => (a.night !== b.night ? (a.night < b.night ? -1 : 1) : a.checkId < b.checkId ? -1 : 1))) {
+      if (!byPlan.has(c.planId)) byPlan.set(c.planId, []);
+      byPlan.get(c.planId).push(c);
+    }
+    await inLanes([...byPlan.values()], async (list) => {
+      for (const c of list) {
+        totals.unfinishedTaken += 1;
+        if (!(await one({ planId: c.planId, userId: c.userId, night: c.night }))) totals.unfinishedTaken -= 1;
+      }
+    });
+    // they closed wakes: tonight's list is read again
+    woken = await readWokenPlans(db, { night });
+    if (!woken.ok) return { ok: false, code: woken.code };
+  }
+  // A plan with an earlier night's check still unfinished (it failed again, or another run is at work on it) is not
+  // started tonight: two checks would answer the same wakes, and both could pay. It keeps its wakes, and is counted.
+  const still = running.length > 0 ? await readRunningChecks(db) : [];
+  const held = new Set(still.filter((c) => c.night < night).map((c) => c.planId));
+
+  // ── then tonight's woken plans ─────────────────────────────────────────────
+  await inLanes(woken.plans, async (p) => {
+    if (held.has(p.planId)) { totals.behindUnfinished += 1; return; }
+    await one({ planId: p.planId, userId: p.userId, night });
+  });
   return {
     ok: true, night, nightState: woken.nightState, woken: woken.plans.length, unfinished: unfinished.length, runningElsewhere: running.length - stale.length,
     ...totals, outcomes, results, notApplied, elapsedMs: now() - startedMs,

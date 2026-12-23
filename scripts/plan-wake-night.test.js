@@ -2,6 +2,7 @@
 //
 // The night's summary (scripts/plan-wake-night.mjs), run with doubles only: the script itself is never executed here. It
 // reads one night's document and writes nothing; its lines say the night's state, the counts, and what to look at.
+// Since beta task 3.2, session 2 it also reads the night's stored checks (one query) and prints one line of them.
 
 import { describe, it, expect, vi } from 'vitest';
 
@@ -15,6 +16,7 @@ import { runPlanWake } from '../api/_utils/planWakes/run.js';
 import { makeWakeDb } from '../api/_utils/planWakes/__fixtures__/wakeDb.js';
 import { stockDoc, downDoc, quietDoc, marketDoc, missingDoc, RESTATED } from '../api/_utils/planWakes/__fixtures__/moveFacts.js';
 import { importSpecifiersOf, stripComments } from '../api/_utils/filmRoom/__fixtures__/jsSource.js';
+import { NIGHT as CHECK_NIGHT, MORNING as CHECK_MORNING, UID as CHECK_UID, PLAN_ID as CHECK_PLAN, checkDbOf, runAt } from '../api/_utils/planChecks/__fixtures__/checkNight.js';
 
 const NIGHT = '2026-12-15';
 const MORNING = Date.parse('2026-12-16T11:45:00.000Z');
@@ -48,7 +50,8 @@ describe('the night\'s summary', () => {
       'plans       read 3: woken 1, not due 1, owner not admitted 1, ended 0, not judged 0',
       'woken by    check_date 1 (a plan with two reasons counts under each)',
       'earnings    complete: symbols read 1, failed 0, unknown 0; vendor requests 1; not woken for a report: none',
-      'changed     (by the runs that recorded the night) wakes made 1 (open 1), opened 0, reinstated 0, withdrawn none; requests answered 0, closed with their plan 0, waiting 0',
+      'changed     (by the runs that recorded the night) wakes made 1 (open 1), opened 0, reinstated 0, only dates added 0, withdrawn none; requests answered 0, closed with their plan 0, waiting 0',
+      `checks      none stored for the night (the check's own summary: node scripts/plan-check-night.mjs ${NIGHT})`,
       'LOOK AT     nothing',
     ]);
     expect((await go(db, [NIGHT])).printed).toEqual(printed);
@@ -108,8 +111,8 @@ describe('the night\'s summary', () => {
         'moves       followed plans 5, a move asked for 5 of them: woken by a move 2 (up 1, down 1), quiet 1, not known 2 (gap_in_window 1, split_restated 1), a move from before the plan was made 0; move wakes on the session after the plan\'s own report 0',
         'move facts  read: followed stocks a move was asked for 5, with a stored price fact 5, with no document 0; not known though the stored fact showed a move beyond the line: split_restated 1; the market\'s move known',
       ]);
-      // the two lines sit between the earnings and what changed
-      expect(printed.map((l) => l.split(' ')[0])).toEqual(['what', 'runs', 'plans', 'woken', 'earnings', 'moves', 'move', 'changed', 'LOOK']);
+      // the two lines sit between the earnings and what changed; the checks' line comes after what changed
+      expect(printed.map((l) => l.split(' ')[0])).toEqual(['what', 'runs', 'plans', 'woken', 'earnings', 'moves', 'move', 'changed', 'checks', 'LOOK']);
       expect(looks(printed)).toEqual(['LOOK AT     nothing']);
     });
     it('some followed stocks have no stored price fact: how many, and that the next run reads again; after the last run, that none is made up', async () => {
@@ -189,7 +192,75 @@ describe('the night\'s summary', () => {
       expect(lines).toHaveLength(7);
     });
   });
-  it('writes nothing and reads only the nights\' documents', async () => {
+  describe('the line of the night\'s checks, and the dates-only count (beta task 3.2, session 2)', () => {
+    const checksLine = (printed) => printed.filter((l) => l.startsWith('checks'));
+    const noneStored = (night) => `checks      none stored for the night (the check's own summary: node scripts/plan-check-night.mjs ${night})`;
+    it('no check stored for the night: it says so, names the checks\' own script, and sits between what changed and LOOK AT', async () => {
+      const { printed } = await go(await decided());
+      expect(checksLine(printed)).toEqual([noneStored(NIGHT)]);
+      expect(printed.map((l) => l.split(' ')[0])).toEqual(['what', 'runs', 'plans', 'woken', 'earnings', 'changed', 'checks', 'LOOK']);
+    });
+    it('a night with a stored check: the line counts it, by result, and how many paid nothing; nothing of the player is printed', async () => {
+      // the check is a real one: the job, run with the doubles of planChecks/__fixtures__/checkNight.js
+      const db = checkDbOf();
+      const before = (await go(db, [CHECK_NIGHT], { now: () => new Date(CHECK_MORNING) })).printed;
+      await runAt(db);
+      const stored = Object.values(db.all('ideaChecks'));
+      expect(stored).toHaveLength(1);
+      expect(stored[0]).toMatchObject({ night: CHECK_NIGHT, userId: CHECK_UID, planId: CHECK_PLAN, symbol: 'DE', state: 'done', applied: true, result: 'quiet', paidSteps: 0 });
+      const { code, printed } = await go(db, [CHECK_NIGHT], { now: () => new Date(CHECK_MORNING) });
+      expect(code).toBe(EXIT.OK);
+      expect(checksLine(printed)).toEqual([`checks      stored 1: applied 1 (quiet 1), not applied 0, still running 0; paid nothing 1 of 1; more: node scripts/plan-check-night.mjs ${CHECK_NIGHT}`]);
+      // the latest night at that hour is the same night
+      expect((await go(db, [], { now: () => new Date(CHECK_MORNING) })).printed).toEqual(printed);
+      // planted: before the check ran, the same night's line said none was stored, and no other line differs
+      expect(checksLine(before)).toEqual([noneStored(CHECK_NIGHT)]);
+      expect(printed.filter((l) => !l.startsWith('checks'))).toEqual(before.filter((l) => !l.startsWith('checks')));
+      // counts and codes only: no player, no plan, no stock, no id, no line a player reads
+      const all = printed.join('\n');
+      expect(stored[0].record.line.text.length).toBeGreaterThan(10);
+      for (const never of [CHECK_UID, CHECK_PLAN, stored[0].checkId, stored[0].updateId, stored[0].claim.runId, stored[0].record.line.text]) expect(all).not.toContain(never);
+      expect(all).not.toMatch(/\bDE\b/);
+    });
+    it('the read of the checks throws: the line says "not read", the rest of the night is printed all the same, and the error is never printed', async () => {
+      const db = await decided();
+      const good = (await go(db)).printed;
+      const broken = { ...db, collection: (name) => { if (name === 'ideaChecks') throw new Error('secret in here'); return db.collection(name); } };
+      const { code, printed } = await go(broken);
+      expect(code).toBe(EXIT.OK);
+      expect(checksLine(printed)).toEqual(['checks      not read']);
+      expect(printed.filter((l) => !l.startsWith('checks'))).toEqual(good.filter((l) => !l.startsWith('checks')));
+      expect(printed.join('\n')).not.toContain('secret');
+      // planted: the same double with the checks readable prints the counted line
+      expect(checksLine(good)).toEqual([noneStored(NIGHT)]);
+    });
+    it('linesOf prints no line of checks unless one is handed in; one handed in is printed as it is, after what changed', () => {
+      const doc = { night: NIGHT, state: 'complete', partialWhy: [], earnings: { state: 'complete' } };
+      const bare = linesOf(doc, MORNING);
+      expect(bare.some((l) => l.startsWith('checks'))).toBe(false);
+      expect(linesOf(doc, MORNING, null)).toEqual(bare);
+      const withLine = linesOf(doc, MORNING, 'checks      a line');
+      expect(withLine).toHaveLength(bare.length + 1);
+      expect(withLine.filter((l) => l !== 'checks      a line')).toEqual(bare);
+      expect(withLine.map((l) => l.split(' ')[0]).slice(-3)).toEqual(['changed', 'checks', 'LOOK']);
+    });
+    it('the `changed` line says how many wakes only had dates added', () => {
+      const changed = (changes) => linesOf({ night: NIGHT, state: 'complete', partialWhy: [], earnings: { state: 'complete' }, changes }, MORNING).find((l) => l.startsWith('changed'));
+      expect(changed({ created: { open: 2 }, opened: 1, reinstated: 0, noted: 3, withdrawn: {} })).toContain('wakes made 2 (open 2), opened 1, reinstated 0, only dates added 3, withdrawn none;');
+      expect(changed({ created: { open: 2 }, opened: 1, reinstated: 4, noted: 0, withdrawn: {} })).toContain('reinstated 4, only dates added 0, withdrawn none;');
+      // a night recorded before the count existed says it is not known, never zero
+      expect(changed({ created: { open: 2 }, opened: 1, reinstated: 0, withdrawn: {} })).toContain('reinstated 0, only dates added ?, withdrawn none;');
+    });
+    it('a night no run decided: it says so, and the checks are never read', async () => {
+      const db = makeWakeDb();
+      const queries = db.log.queries.length;
+      const { code, printed } = await go(db, ['2026-12-14']);
+      expect(code).toBe(EXIT.NO_NIGHT);
+      expect(checksLine(printed)).toEqual([]);
+      expect(db.log.queries.slice(queries).map((q) => q.collection)).toEqual(['ideaWakeNights']);
+    });
+  });
+  it('writes nothing and reads only the night\'s document and the night\'s checks', async () => {
     const db = await decided();
     const before = db.everything();
     const commits = db.log.commits.length;
@@ -197,7 +268,19 @@ describe('the night\'s summary', () => {
     await go(db);
     expect(db.everything()).toEqual(before);
     expect(db.log.commits.length).toBe(commits);
-    expect(db.log.queries.slice(queries).map((q) => q.collection)).toEqual(['ideaWakeNights']);
+    const asked = db.log.queries.slice(queries);
+    expect(asked.map((q) => q.collection)).toEqual(['ideaWakeNights', 'ideaChecks']);
+    // the checks: one equality on the night, no ordering, so no index of its own
+    expect(asked[1]).toEqual({ collection: 'ideaChecks', where: [['night', '==', NIGHT]], orderBy: null, limit: null, select: null });
+  });
+  it('a night with a stored check: the script still writes nothing', async () => {
+    const db = checkDbOf();
+    await runAt(db);
+    const before = db.everything();
+    const commits = db.log.commits.length;
+    await go(db, [CHECK_NIGHT], { now: () => new Date(CHECK_MORNING) });
+    expect(db.everything()).toEqual(before);
+    expect(db.log.commits.length).toBe(commits);
   });
   it.each([[['yesterday']], [['2026-12-25']], [['2026-12-19']], [[NIGHT, NIGHT]], [['--all']]])('refused arguments %j: nothing is loaded and no database is opened', async (argv) => {
     const { code, deps, printed } = await go(null, argv);
@@ -217,7 +300,8 @@ describe('the night\'s summary', () => {
   it('the script never writes, asks a vendor, or reads a key: by its own text and imports', () => {
     const file = path.join(path.dirname(fileURLToPath(import.meta.url)), 'plan-wake-night.mjs');
     const text = readFileSync(file, 'utf8');
-    expect(importSpecifiersOf(text, file).sort()).toEqual(['../api/_utils/firebaseAdmin.js', '../api/_utils/planWakes/model.js', '../api/_utils/planWakes/store.js', './loadLocalEnv.js', './loadLocalEnv.js', 'node:path', 'node:process', 'node:url']);
+    // the two planChecks modules are pure counting (night.js) and one read (reader.js): neither writes
+    expect(importSpecifiersOf(text, file).sort()).toEqual(['../api/_utils/firebaseAdmin.js', '../api/_utils/planChecks/night.js', '../api/_utils/planChecks/reader.js', '../api/_utils/planWakes/model.js', '../api/_utils/planWakes/store.js', './loadLocalEnv.js', './loadLocalEnv.js', 'node:path', 'node:process', 'node:url']);
     expect(stripComments(text, file)).not.toMatch(/\.(?:set|update|create|delete|add|commit)\s*\(|runTransaction|fetch\s*\(|EODHD|process\.env/);
   });
 });

@@ -79,6 +79,16 @@ export function storableProblemOf(value, path = '') {
   return null;
 }
 
+/**
+ * The fact sheet as the check's document keeps it: whole. A sheet the database cannot keep is stored as that refusal,
+ * and the check goes on (the sheet is a record of what the check acted on, never a reason to lose the check).
+ */
+export function storedSheetOf(sheet) {
+  if (sheet === null || sheet === undefined) return null;
+  const kept = storableOf(sheet);
+  return storableProblemOf(kept, 'sheet') !== null ? { ok: false, code: 'not_storable' } : kept;
+}
+
 /** Is this stored check this plan's and this night's, at its own id? */
 const isCheckOf = (doc, { checkId, planId, userId, night }) => isObject(doc) && doc.schema === CHECK_RUN_SCHEMA_ID
   && doc.checkId === checkId && doc.planId === planId && doc.userId === userId && doc.night === night;
@@ -241,8 +251,7 @@ export async function finishCheck(db, { checkId, runId, nowIso, planId, userId, 
   const record = out === null ? null : storableOf(out.record);
   const recordProblem = record === null ? null : storableProblemOf(record, 'record');
   if (recordProblem !== null) throw new TypeError(`finishCheck: the record cannot be stored (${recordProblem})`);
-  const sheetKept = sheet === null ? null : storableOf(sheet);
-  const sheetStored = sheetKept !== null && storableProblemOf(sheetKept, 'sheet') !== null ? { ok: false, code: 'not_storable' } : sheetKept;
+  const sheetStored = storedSheetOf(sheet);
   const ref = checkRefOf(db, checkId);
   const planRef = planRefOf(db, planId);
   return db.runTransaction(async (tx) => {
@@ -355,11 +364,4 @@ export async function readRunningChecks(db) {
   const snap = await db.collection(IDEA_CHECKS_COLLECTION).where('state', '==', 'running').get();
   return snap.docs.map((d) => d.data()).filter((c) => isObject(c) && c.schema === CHECK_RUN_SCHEMA_ID && hasText(c.checkId) && hasText(c.planId) && hasText(c.userId) && isIsoDay(c.night))
     .map((c) => ({ checkId: c.checkId, planId: c.planId, userId: c.userId, night: c.night, claimAt: c.claim?.at ?? null }));
-}
-
-/** One night's checks, every player's, whole: one equality query, for the night script. */
-export async function readNightChecks(db, { night }) {
-  if (!isIsoDay(night)) throw new TypeError('readNightChecks needs the night');
-  const snap = await db.collection(IDEA_CHECKS_COLLECTION).where('night', '==', night).get();
-  return snap.docs.map((d) => d.data());
 }

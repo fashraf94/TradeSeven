@@ -14,10 +14,9 @@
 // same cent as the true ratio would.
 
 import { restateBars } from '../dailyBars/splits.js';
-import { sessionsBack, splitAnswerAt } from '../dailyBars/facts.js';
+import { sessionsBack, splitAnswerAt, sectorFundFactOf } from '../dailyBars/facts.js';
 import { readHistories, readNightAnswers } from '../dailyBars/factsRun.js';
 import { readFacts } from '../dailyBars/factsReader.js';
-import { SECTOR_FUNDS, sectorFundOf } from '../dailyBars/list.js';
 import { notTrustedIn } from '../corporateActionsNotTrusted.js';
 import { MOVE_MARKET_SYMBOL, moveAnswerOf } from '../planWakes/moves.js';
 import { toDecimal, multiplyDecimal, compareDecimal } from '../setupEvaluator/evidenceValues.js';
@@ -60,8 +59,12 @@ const isPos = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 /** The market, by its fund (the wake's own name for it: one name for the two). */
 export const MARKET_FUND = MOVE_MARKET_SYMBOL;
-/** A stock's sector fund, or null: the nightly prices' own answer. */
-export const sectorFundOfStock = (symbol) => sectorFundOf(symbol);
+/**
+ * A stock's sector fund, or null: the nightly prices' own answer (facts.js names the fund even when it is handed no
+ * bar). This file does not import the nightly list: that module's importers are the nightly prices' own files, named
+ * one by one.
+ */
+export const sectorFundOfStock = (symbol) => sectorFundFactOf(symbol, null, null, null).fund ?? null;
 
 /**
  * The repo's "not trusted" list, asked for one stock: the function the price test is handed (free.js priceTestOf).
@@ -71,13 +74,15 @@ export const notTrustedOf = (symbol) => (from, to) => notTrustedIn(symbol, from,
 
 /**
  * What every check of a night shares: the sessions up to the night (newest first), the nights' split answers, and the
- * market's and the sector funds' histories. Read once a run. The fact sheet's reader reads the same three the same way
- * (factSheet/reader.js readNightShared); the job hands that answer in here when it has it, so nothing is read twice.
+ * market's history. Read once a run. The fact sheet's reader reads the same the same way, with every sector fund's
+ * history beside (factSheet/reader.js readNightShared); the job hands that answer in here when it has it, so nothing is
+ * read twice. This one is the job's fallback for a night the fact sheet will not answer: a stock's own sector fund is
+ * then read with the stock (readCheckPrices).
  */
 export async function readCheckShared(db, night) {
   const sessions = sessionsBack(night, Infinity);
   const nights = await readNightAnswers(db, sessions);
-  const funds = await readHistories(db, [MARKET_FUND, ...SECTOR_FUNDS], sessions);
+  const funds = await readHistories(db, [MARKET_FUND], sessions);
   return { night, sessions, nights, funds };
 }
 
@@ -115,9 +120,12 @@ export async function readCheckPrices(db, { symbol, night, closesAfter, splitsAf
   const all = shared.sessions; // newest first, ending at the night
   const earliest = [closesAfter, splitsAfter, movesAfter, ...(isIsoDay(startDay) ? [startDay] : [])].sort()[0];
   const span = all.filter((d) => d >= earliest && d <= night);
-  const history = (await readHistories(db, [symbol], span.length > 0 ? span : [night])).get(symbol);
-  const fund = sectorFundOf(symbol);
-  const fundHistory = fund ? shared.funds.get(fund) ?? null : null;
+  const fund = sectorFundOfStock(symbol);
+  // the fund's history is the run's shared one when the run holds it; else it is read here, beside the stock's
+  const fundShared = fund !== null && shared.funds.has(fund);
+  const read = await readHistories(db, fund === null || fundShared ? [symbol] : [symbol, fund], span.length > 0 ? span : [night]);
+  const history = read.get(symbol);
+  const fundHistory = fund === null ? null : fundShared ? shared.funds.get(fund) ?? null : read.get(fund) ?? null;
   const marketHistory = shared.funds.get(MARKET_FUND) ?? null;
   const closeOf = (h, d) => (isPos(h?.byDate.get(d)?.close) ? h.byDate.get(d).close : null);
 
