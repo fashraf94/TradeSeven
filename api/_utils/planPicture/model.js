@@ -55,7 +55,6 @@ export const REFUSALS = Object.freeze({
 export const WHY = Object.freeze({
   // a step
   afterAStep: 'after_a_step_that_does_not_hold',
-  notFollowed: 'plan_not_followed_yet',
   coverNotKnown: 'cover_not_known', // the archetype read's own reason: another followed plan's sector could not be read
   splitInWindow: 'split_in_window',
   // a level

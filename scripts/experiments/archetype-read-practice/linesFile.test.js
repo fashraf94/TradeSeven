@@ -36,9 +36,15 @@ function withLine(starts, change, section = null) {
   return lines.filter((l) => l !== null).join('\n');
 }
 
+/** The one sentence added since the approval: the plan thread's, under section 12, ruling 1. It changes no line's words. */
+const ADDED = '\n   Changed by the plan thread on Dec 23, 2026: the step is judged on a finished form as on a followed plan, because the archetype\'s read makes the join with the player\'s other followed plans for both.';
+
 describe('the lines in code against the founder\'s lines file', () => {
-  it('the file kept in docs is the one the founder approved: version 2, 23 Dec 2026', () => {
-    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([18800, 'fd9586404c19d5d85984894e789a983d96d93d2f56e134a7c7cd7b9d6ba48d76']);
+  it('the file kept in docs is the one the founder approved (version 2, 23 Dec 2026) and one dated sentence of the plan thread\'s, and nothing else', () => {
+    expect(TEXT.split(ADDED)).toHaveLength(2);
+    expect(TEXT.split(ADDED)[0].split('\n').at(-1)).toMatch(/^1\. Card 5 keeps the step .*\*\*"Not known until you follow this plan\."\*\*$/);
+    const approved = TEXT.replace(ADDED, '');
+    expect([Buffer.byteLength(approved, 'utf8'), createHash('sha256').update(approved, 'utf8').digest('hex')]).toEqual([18800, 'fd9586404c19d5d85984894e789a983d96d93d2f56e134a7c7cd7b9d6ba48d76']);
   });
   it('says the same, letter for letter, in both directions: 20 read lines and 21 steps of the file, 35 texts in their own places, 133 texts of the code', () => {
     const { wrong, compared } = compareWith(TEXT);

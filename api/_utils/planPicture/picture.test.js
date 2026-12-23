@@ -22,7 +22,7 @@ async function inputsOf(name, over = {}, more = {}) {
   const fundSymbol = sectorFundOf(symbol);
   const read = await readOfWorld(w);
   return {
-    read, door: { state: 'computed', night: S, row: w.docs[rowPathOf(w.docs)] }, follows: true, marksFrom: marksSourceOf({ plan: w.plan }),
+    read, door: { state: 'computed', night: S, row: w.docs[rowPathOf(w.docs)] }, marksFrom: marksSourceOf({ plan: w.plan }),
     stock: { history: historyFrom(symbol, bars, splits), facts: w.docs[`dailyRiskFacts/${S}_${symbol}`] },
     fund: { symbol: fundSymbol, history: historyFrom(fundSymbol, fund, fundSplits), facts: w.docs[`dailyRiskFacts/${S}_${fundSymbol}`] },
     cases: { night: S, open: [], notFollowed: [], finished: [] },
@@ -99,7 +99,7 @@ describe('the states', () => {
   });
 
   it('not computed yet, each of the three ways: the one approved line, its night when one is finished, and nothing drawn', async () => {
-    const at = async (docs) => pictureOf({ read: await readOfWorld(worldOf('T1', { docs })), follows: true, marksFrom: marksSourceOf({ plan: planOn('AAPL') }) });
+    const at = async (docs) => pictureOf({ read: await readOfWorld(worldOf('T1', { docs })), marksFrom: marksSourceOf({ plan: planOn('AAPL') }) });
     const docs = docsOf(MADE_OF.T1);
     const row = docs[rowPathOf(docs)];
     const state = { family: 'tf1', floor: S, lastFinished: null, lastFinishedAt: null };
@@ -123,9 +123,9 @@ describe('the states', () => {
   });
   it('an archetype with no pattern of its own on main: no picture, its reason, no night, and still "Look only"', async () => {
     const read = await readOfWorld(worldOf('T1', { archetype: 'contrarian' }));
-    expect(pictureOf({ read, follows: true, marksFrom: marksSourceOf({}) })).toEqual({ state: 'not_available', reason: NO_PICTURE.noFamily, night: null, labels: ['Look only'] });
+    expect(pictureOf({ read, marksFrom: marksSourceOf({}) })).toEqual({ state: 'not_available', reason: NO_PICTURE.noFamily, night: null, labels: ['Look only'] });
     const none = await readOfWorld(worldOf('T1', { docs: { 'agents/agent-1': { ownerId: 'player-9', archetype: 'momentum_chaser' } } }));
-    expect(pictureOf({ read: none, follows: true, marksFrom: marksSourceOf({}) }).reason).toBe(NO_PICTURE.noArchetype);
+    expect(pictureOf({ read: none, marksFrom: marksSourceOf({}) }).reason).toBe(NO_PICTURE.noArchetype);
   });
   it('a "not trusted" day that is older than the drawn days and inside the averages\': no picture; one older than both is no matter', () => {
     // SPGI is on the list for 1 Jul 2026: 60 sessions before 30 Oct begin in August, and 109 in May

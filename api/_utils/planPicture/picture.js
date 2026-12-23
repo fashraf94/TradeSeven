@@ -109,7 +109,6 @@ function levelsOf({ drawn, family, judged, last }) {
  * @param {object} a
  * @param {object} a.read       archetypeRead/reader.js readArchetypeRead's `read`, for this plan
  * @param {object|null} a.door  the scan's read door's answer for the plan's stock (setupScan/reader.js readRow)
- * @param {boolean} a.follows   is this a plan the player follows? False: a finished form not followed yet
  * @param {object} a.marksFrom  plan.js marksSourceOf's
  * @param {{ history: object, facts: object|null }|null} a.stock  its stored bars and splits, and its stored facts of the night
  * @param {{ symbol: string|null, history: object|null, facts: object|null }|null} a.fund  its symbol null when it has none
@@ -117,7 +116,7 @@ function levelsOf({ drawn, family, judged, last }) {
  *   Without a computed answer (no family, not computed yet) nothing is read of the last four, and each may be left out.
  * @returns {object} frozen
  */
-export function pictureOf({ read, door = null, follows, marksFrom, stock = null, fund = null, cases = null }) {
+export function pictureOf({ read, door = null, marksFrom, stock = null, fund = null, cases = null }) {
   const view = playerViewOf(read);
   if (read.state !== STATES.read) return notAvailable(view, read.why);
   const [said, shown] = [read.stocks[0], view.stocks[0]];
@@ -138,7 +137,7 @@ export function pictureOf({ read, door = null, follows, marksFrom, stock = null,
 
   const { pattern, through } = playsOf(said);
   const played = pattern === null ? null : stepsOf({
-    pattern, said, row, family: read.family, follows, cover: read.cover, low3: drawn.counts.low3, moves: beside.moves, days: { tonight: night, yesterday: drawn.yesterdaysDate },
+    pattern, said, row, family: read.family, cover: read.cover, low3: drawn.counts.low3, moves: beside.moves, days: { tonight: night, yesterday: drawn.yesterdaysDate },
   });
   if (played !== null && !played.ok) return notAvailable(shown, NO_PICTURE.rowNotUnderstood, night);
 

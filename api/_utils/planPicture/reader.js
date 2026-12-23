@@ -104,7 +104,7 @@ export async function readPlanPicture(getDb, { uid, plan = null, session = null 
   if (!answer.ok) return { ok: false, code: follows ? REFUSALS.planUnreadable : REFUSALS.formUnreadable };
   const { read } = answer;
   const said = read.state === STATES.read ? read.stocks[0] : null;
-  if (said === null || said.answer === ANSWERS.notComputedYet) return { ok: true, picture: pictureOf({ read, follows, marksFrom }) };
+  if (said === null || said.answer === ANSWERS.notComputedYet) return { ok: true, picture: pictureOf({ read, marksFrom }) };
 
   const { night, symbol, sectorFund } = said;
   const oldest = sessionsBack(night, WINDOW_SESSIONS).at(-1);
@@ -123,5 +123,5 @@ export async function readPlanPicture(getDb, { uid, plan = null, session = null 
     sectorFund === null ? null : readHistory(db, sectorFund, { from: sessionsBack(night, FUND_SESSIONS).at(-1), to: night }),
     sectorFund === null ? null : readFacts(db, night, sectorFund),
   ]);
-  return { ok: true, picture: pictureOf({ read, door, follows, marksFrom, stock: { history, facts }, fund: { symbol: sectorFund, history: fundHistory, facts: fundFacts }, cases }) };
+  return { ok: true, picture: pictureOf({ read, door, marksFrom, stock: { history, facts }, fund: { symbol: sectorFund, history: fundHistory, facts: fundFacts }, cases }) };
 }

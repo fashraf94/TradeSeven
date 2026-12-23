@@ -160,6 +160,7 @@ This pattern has no waiting state. A night that stops at step 2 or 3 plays that 
 ## 12. Three rulings from the plan thread (22 Dec, late evening), and two more shared lines
 
 1. Card 5 keeps the step "It adds a sector you do not cover". The screen takes a list of any length. The step comes from the join with the player's followed plans, so on a row that is not followed yet it is not known, never held. Its line then: **"Not known until you follow this plan."**
+   Changed by the plan thread on Dec 23, 2026: the step is judged on a finished form as on a followed plan, because the archetype's read makes the join with the player's other followed plans for both.
 2. The 20-day against the 50-day comparison is made on the server in the plan page's read, from the two stored numbers, and handed to the screen as a step like the others. The screen counts nothing.
 3. The new placeholders are required fields of the read. Two are counted by the read from the stored bars and said to be so: the day of the three-session low, and the stock's and the fund's own 20-session moves. When a split falls in the window they are withheld, and the step's line is: **"Not available: a stock split falls inside the price window."**
 

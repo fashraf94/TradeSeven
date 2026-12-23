@@ -131,6 +131,8 @@ export const PLAY_THE_PATTERN = Object.freeze({
   shared: Object.freeze({
     afterAStepThatFails: 'Comes after the step before it.',
     notSet: 'Not set.',
+    // for a sector step with no join behind it. The plan page's picture no longer says it (the plan thread, 23 Dec 2026):
+    // the read makes the join for a finished form too, so the step is judged there as on a followed plan
     notKnownUntilFollowed: 'Not known until you follow this plan.',
     splitInWindow: 'Not available: a stock split falls inside the price window.',
     // section 14: the last step of a found setup whose row holds no levels (T9, D8), and a stock with no read yet

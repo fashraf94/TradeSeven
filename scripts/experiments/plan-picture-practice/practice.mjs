@@ -20,7 +20,7 @@
 //   5  every number in every step's sentence, read off the sentence, against the row; whether every judged step holds,
 //      against this file's own comparison of the row's numbers; and the stop and target drawn, against the row's
 //   6  the split answers: the one stored check against all 109 nights' own answers, for every stock and fund, the reasons too
-//   7  the join (the Diversifier): nothing covered, its own sector covered, another plan's sector not known, not followed
+//   7  the join (the Diversifier): nothing covered, its own sector covered, another plan's sector not known, each as a followed plan and as a form
 //   8  sameness: made twice, and with the bars and every list in the opposite order, byte for byte
 //   Controls: a wrong number planted in each comparison must be found.
 // It ends with exit code 1 when 3, 4, 5, 6, 7, 8 or a control does not hold.
@@ -31,6 +31,7 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { FAMILIES } from '../../../api/_utils/archetypeRead/families.js';
 import { planReadOf } from '../../../api/_utils/archetypeRead/read.js';
+import { PLAN_SCHEMA_ID } from '../../../api/_utils/ideaPlans/model.js';
 import { pictureOf } from '../../../api/_utils/planPicture/picture.js';
 import { marksSourceOf } from '../../../api/_utils/planPicture/plan.js';
 import { historyOf, notTrustedIn, sessionsBack, windowOf } from '../../../api/_utils/planPicture/source.js';
@@ -82,15 +83,17 @@ const loadedMs = Math.round(performance.now() - started);
 
 const NOTHING_COVERED = Object.freeze({ funds: Object.freeze([]), plans: 0, unknown: Object.freeze([]) });
 const marksFrom = marksSourceOf({ plan: {} });
+/** What the reader hands the archetype's read for a finished form that is not followed yet (planPicture/reader.js formAsked). */
+const FORM_ASKED = (symbol) => ({ schema: PLAN_SCHEMA_ID, planId: 'practice', userId: 'practice', status: null, choice: { symbol }, research: null });
 /** One stock's picture, from the same things the reader gathers. `turned`: every list handed in the opposite order. */
-function pictureFor(symbol, { cover = NOTHING_COVERED, follows = true, turned = false } = {}) {
+function pictureFor(symbol, { cover = NOTHING_COVERED, form = false, turned = false } = {}) {
   const row = rows.get(symbol);
   const door = { state: 'computed', night: NIGHT, row };
-  const read = planReadOf({ archetype, plan: { planId: 'practice', choice: { symbol } }, doors: new Map([[symbol, door]]), cover: FAMILIES[family].needsCover ? cover : null });
+  const read = planReadOf({ archetype, plan: form ? FORM_ASKED(symbol) : { planId: 'practice', choice: { symbol } }, doors: new Map([[symbol, door]]), cover: FAMILIES[family].needsCover ? cover : null });
   const fundSymbol = read.stocks[0].sectorFund;
   const handed = (s) => { const h = histories.get(s); return turned ? historyOf({ symbol: s, bars: [...h.byDate.values()].reverse(), splits: [...h.exact.values()].reverse() }) : h; };
   return pictureOf({
-    read: turned ? { ...read, stocks: [{ ...read.stocks[0], checks: [...read.stocks[0].checks].reverse() }] } : read, door, follows, marksFrom,
+    read: turned ? { ...read, stocks: [{ ...read.stocks[0], checks: [...read.stocks[0].checks].reverse() }] } : read, door, marksFrom,
     stock: { history: handed(symbol), facts: factsOf.get(symbol) ?? null },
     fund: { symbol: fundSymbol, history: fundSymbol === null ? null : handed(fundSymbol), facts: fundSymbol === null ? null : factsOf.get(fundSymbol) ?? null },
     cases: { night: NIGHT, open: [], notFollowed: [], finished: [] },
@@ -252,7 +255,7 @@ const listed = STOCKS.filter((s) => notTrustedIn(s, sessionsBack(NIGHT, BACK).at
 // 7: the join
 let join7 = null;
 if (FAMILIES[family].needsCover) {
-  join7 = { found: 0, ownSectorCovered: 0, sectorNotKnown: 0, notFollowed: 0, others: 0 };
+  join7 = { found: 0, ownSectorCovered: 0, sectorNotKnown: 0, theSameAsAForm: 0, others: 0 };
   const lastTwo = (p) => p.steps.slice(-2).map((s) => [s.holds, s.line]);
   const NOT_SET = [null, 'Not set.'];
   for (const [symbol, p] of pictures) {
@@ -260,12 +263,17 @@ if (FAMILIES[family].needsCover) {
     join7.found += 1;
     const fund = p.fund.symbol;
     const name = STOCK_UNIVERSE[rows.get(symbol).sectorId].name;
-    const [a, b, c] = [pictureFor(symbol, { cover: { funds: [fund], plans: 1, unknown: [] } }), pictureFor(symbol, { cover: { funds: [], plans: 1, unknown: ['NOROW'] } }), pictureFor(symbol, { follows: false })];
+    const covers = [{ funds: [fund], plans: 1, unknown: [] }, { funds: [], plans: 1, unknown: ['NOROW'] }];
+    const [a, b] = covers.map((cover) => pictureFor(symbol, { cover }));
+    const forms = [...covers, NOTHING_COVERED].map((cover) => pictureFor(symbol, { cover, form: true }));
     const first3 = JSON.stringify(p.steps.slice(0, 3));
-    if (![a, b, c].every((x) => JSON.stringify(x.steps.slice(0, 3)) === first3 && x.levels.stop.value === null && x.levels.target.value === null)) join7.others += 1;
+    if (![a, b].every((x) => JSON.stringify(x.steps.slice(0, 3)) === first3 && x.levels.stop.value === null && x.levels.target.value === null)) join7.others += 1;
     if (a.state === 'nothing_yet' && a.through === 4 && JSON.stringify(lastTwo(a)) === JSON.stringify([[false, `Your plans already cover ${name}.`], NOT_SET])) join7.ownSectorCovered += 1;
     if (b.state === 'not_judged' && b.through === 4 && JSON.stringify(lastTwo(b)) === JSON.stringify([[null, null], NOT_SET])) join7.sectorNotKnown += 1;
-    if (JSON.stringify(lastTwo(c)) === JSON.stringify([[null, 'Not known until you follow this plan.'], NOT_SET])) join7.notFollowed += 1;
+    // a form is judged as the plan it would make: covered, not known, and found through to the row's own levels or to none
+    const [step4, step5] = forms[2].steps.slice(-2);
+    const through = forms[2].state === 'found' && step4.line === `Your plans do not cover ${name}.` && step5.holds === (rows.get(symbol).levels !== null) && numbersApart(forms[2], rows.get(symbol)).length === 0 && verdictsApart(forms[2], rows.get(symbol)).length === 0;
+    if (through && JSON.stringify(forms) === JSON.stringify([a, b, p])) join7.theSameAsAForm += 1;
   }
 }
 
@@ -299,7 +307,7 @@ const controls = {
 const holds = {
   noDrawnLineDiffersFromTheRow: apart.row.length === 0 && !noPicture.differs_from_the_row, noRowIsNotUnderstood: !noPicture.row_not_understood, theDrawnNumbersWorkOutAgain: apart.drawn.length === 0,
   everyNumberIsTheRows: apart.numbers.length === 0, everyVerdictIsTheRowsNumbers: apart.verdicts.length === 0, thePatternPlaysToItsFirstStepNotHolding: apart.through.length === 0, theSplitCheckAgrees: splitCheck.differ.length === 0,
-  theJoin: join7 === null || (join7.found > 0 && join7.others === 0 && [join7.ownSectorCovered, join7.sectorNotKnown, join7.notFollowed].every((n) => n === join7.found)),
+  theJoin: join7 === null || (join7.found > 0 && join7.others === 0 && [join7.ownSectorCovered, join7.sectorNotKnown, join7.theSameAsAForm].every((n) => n === join7.found)),
   sameness: again === digest && turned === digest, controls: Object.values(controls).every(Boolean),
 };
 const summary = {

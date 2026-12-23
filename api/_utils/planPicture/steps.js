@@ -7,8 +7,8 @@
 // TWO THINGS ARE DECIDED HERE, as the lines file says they are: the 20-day average against the 50-day (section 12, ruling
 // 2: the row holds both numbers and not the comparison), and the sector step, from the archetype read's own join.
 //
-//   holds   true | false | null. Null is "not judged": `why` says whether an earlier step failed, the plan is not followed
-//           yet, another plan's sector could not be read, or a split hides the count
+//   holds   true | false | null. Null is "not judged": `why` says whether an earlier step failed, another plan's sector
+//           could not be read, or a split hides the count
 //
 // A STEP AFTER ONE THAT DOES NOT HOLD is not judged and shows the shared line. The last step is always the stop and
 // target, and is set only when every step before it holds.
@@ -120,11 +120,17 @@ function heldOf(spec, { row, said }) {
   return typeof check?.holds === 'boolean' ? check.holds : null;
 }
 
-/** The sector step (section 12, ruling 1; the addition's ruling 2): not known is never held. */
-function coverStep({ follows, cover, said }) {
-  if (!follows) return { holds: null, why: WHY.notFollowed, line: shared.notKnownUntilFollowed };
+/**
+ * The sector step (section 12, ruling 1, as changed on 23 Dec 2026; the addition's ruling 2): not known is never held.
+ *
+ * A FINISHED FORM IS JUDGED AS A FOLLOWED PLAN IS. The archetype's read makes its join with the player's other followed
+ * plans for both, and the picture never says less than the read it rests on. So the shared line "Not known until you
+ * follow this plan." is said by nothing here: it waits in lines.js for a read that hands on no join, and there is none (a
+ * Diversifier's read made without its join throws).
+ */
+function coverStep({ cover, said }) {
   if (cover.funds.includes(said.sectorFund)) return { holds: false, why: null };
-  // no approved words say this of a followed plan: the step is named, and says nothing (the record's open question)
+  // no approved words say this yet: the step is named, and says nothing (the two lines come with the route)
   if (cover.unknown.length > 0) return { holds: null, why: WHY.coverNotKnown, line: null };
   return { holds: true, why: null };
 }
@@ -153,7 +159,6 @@ const namesIn = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
  * @param {object} a.said      the archetype read's answer for the plan's stock, with its checks
  * @param {object} a.row       the stored row that answer was read from
  * @param {string} a.family
- * @param {boolean} a.follows  false for a finished form that is not followed yet
  * @param {{ funds: string[], unknown: string[] }|null} a.cover   the archetype read's join
  * @param {{ value: number|null, day: string|null, why: string|null }} a.low3   window.js: the lowest of the last three lows
  * @param {{ why: string|null }} a.moves   window.js: both moves over 20 sessions
@@ -161,7 +166,7 @@ const namesIn = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
  * @returns {{ ok: true, steps: object[], levels: { stop: number|null, target: number|null, stopWhy: string|null, targetWhy: string|null } } | { ok: false }}
  *   `ok: false`: the row lacks a check or a number a step needs. A step is never half said
  */
-export function stepsOf({ pattern, said, row, family, follows, cover, low3, moves, days }) {
+export function stepsOf({ pattern, said, row, family, cover, low3, moves, days }) {
   const words = WORDS[pattern];
   const steps = [];
   let before = true;
@@ -188,7 +193,7 @@ export function stepsOf({ pattern, said, row, family, follows, cover, low3, move
       before = false;
       continue;
     }
-    const judged = spec.check === COVER ? coverStep({ follows, cover, said }) : { holds: heldOf(spec, { row, said }), why: null };
+    const judged = spec.check === COVER ? coverStep({ cover, said }) : { holds: heldOf(spec, { row, said }), why: null };
     if (judged.why !== null) {
       steps.push({ ...base, holds: null, why: judged.why, day: null, numbers: {}, line: judged.line });
       before = false;

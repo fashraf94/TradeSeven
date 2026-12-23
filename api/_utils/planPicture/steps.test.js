@@ -180,12 +180,40 @@ describe('the player\'s other plans', () => {
     const p = await pictureFor('D1', { docs: { ...covered.docs, ...otherPlan('plan-3', 'ORCL') } });
     expect([p.state, p.through, p.steps[3].holds, p.steps[3].line, p.steps[3].why]).toEqual(['nothing_yet', 4, false, 'Your plans already cover Technology.', null]);
   });
-  it('a form not followed yet: the sector step says so, and nothing after it is set, whatever the player\'s plans cover', async () => {
-    for (const more of [{}, covered, unread]) {
-      const w = worldOf('D1', more);
-      const { picture: p } = await readPlanPicture(() => w.db, { uid: PLAYER, session: w.session });
-      expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [null, 'Not known until you follow this plan.'], [null, 'Not set.']]);
-      expect([p.steps[3].why, p.levels.stop.value, p.levels.target.value]).toEqual([WHY.notFollowed, null, null]);
+  /** A world asked as a finished form that is not followed yet, beside the same world asked as the plan it would make. */
+  const asForm = async (name, more) => {
+    const w = worldOf(name, more);
+    const { picture } = await readPlanPicture(() => w.db, { uid: PLAYER, session: w.session });
+    expect(picture).toEqual(await pictureFor(name, more));
+    return picture;
+  };
+  it('a form not followed yet, found with levels: the sector step is judged, and it plays through to its stop and target', async () => {
+    const p = await asForm('D1');
+    expect([p.state, p.pattern, p.through]).toEqual(['found', 'first_close_above_average', 5]);
+    expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [true, 'Your plans do not cover Technology.'], [true, 'Stop $91.65: the average less one usual day\'s range. Target $104.00: the 20-session high.']]);
+    expect([p.levels.stop.text, p.levels.target.text]).toEqual(['$91.65', '$104.00']);
+  });
+  it('a form not followed yet, found without levels: the last step says tonight\'s numbers give none', async () => {
+    const p = await asForm('D8');
+    expect([p.state, p.through]).toEqual(['found', 5]);
+    expect(p.steps.slice(3).map((s) => [s.holds, s.line])).toEqual([[true, 'Your plans do not cover Technology.'], [false, 'Not set. Tonight\'s numbers give no stop and target.']]);
+    expect([p.levels.stop, p.levels.target]).toEqual([{ value: null, text: null, why: LEVELS_WHY.none }, { value: null, text: null, why: LEVELS_WHY.none }]);
+  });
+  it('a form not followed yet, its sector covered by another plan: it stops at the sector step, with that step\'s ordinary line', async () => {
+    const p = await asForm('D1', covered);
+    expect([p.state, p.pattern, p.through]).toEqual(['nothing_yet', 'first_close_above_average', 4]);
+    expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [false, 'Your plans already cover Technology.'], [null, 'Not set.']]);
+    expect([p.levels.stop.why, p.levels.target.why]).toEqual([WHY.stepBefore, WHY.stepBefore]);
+  });
+  it('a form not followed yet, another plan\'s sector unread: "not judged", and the sector step is not known, never "holds"', async () => {
+    const p = await asForm('D1', unread);
+    expect([p.state, p.through, p.line]).toEqual(['not_judged', 4, 'Not judged tonight. A reading is missing: the sector of another plan you follow.']);
+    expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [null, null], [null, 'Not set.']]);
+    expect([p.steps[3].why, p.levels.stop.value, p.levels.target.value]).toEqual([WHY.coverNotKnown, null, null]);
+  });
+  it('no answer says "Not known until you follow this plan.", as a plan or as a form', async () => {
+    for (const name of Object.keys(MADE_OF).filter((n) => MADE_OF[n].family === 'dv1')) {
+      for (const more of [{}, covered, unread]) expect([name, JSON.stringify(await asForm(name, more))]).toEqual([name, expect.not.stringContaining('until you follow')]);
     }
   });
   it('a form not followed yet of a Trend Follower: every step is judged, for none asks about the player\'s plans', async () => {
@@ -205,7 +233,7 @@ async function pureOf(name, { said: saidOver = {}, row: rowOver = {}, checks = {
   const said = { ...structuredClone(read.stocks[0]), ...saidOver };
   said.checks = said.checks.map((c) => (Object.hasOwn(checks, c.id) ? { ...c, holds: checks[c.id] } : c));
   return {
-    pattern: said.pattern, said, row, family: read.family, follows: true, cover: read.cover, low3: { value: 97.51, day: '2026-12-17', why: null }, moves: { why: null }, days: { tonight: S, yesterday: '2026-12-18' }, ...over,
+    pattern: said.pattern, said, row, family: read.family, cover: read.cover, low3: { value: 97.51, day: '2026-12-17', why: null }, moves: { why: null }, days: { tonight: S, yesterday: '2026-12-18' }, ...over,
   };
 }
 const linesOf = (r) => r.steps.map((s) => [s.holds, s.line]);
