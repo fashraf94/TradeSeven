@@ -153,12 +153,24 @@ describe('rule 1: no model call is reachable from the folder', () => {
     expect(all).toContain(SERIES);
     const called = withLine(SERIES, "export const askModel = (p) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body: p });");
     expect(matching(CALLS_OUT, reachedFrom(starts, called), called)).toEqual([SERIES]);
+    // the same in the plans' model, which the reader reaches and no other guard reads for a call out (refuter 3)
+    const PLANS_MODEL = 'api/_utils/ideaPlans/model.js';
+    expect(all).toContain(PLANS_MODEL);
+    const far = withLine(PLANS_MODEL, "export const askModel = (p) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body: p });");
+    expect(matching(CALLS_OUT, reachedFrom(starts, far), far)).toEqual([PLANS_MODEL]);
     const client = withLine(SERIES, "import '../../helpers/sonar.js';");
     expect(matching(CALLS_OUT, reachedFrom(starts, client), client)).toContain('api/helpers/sonar.js');
     expect(["u.protocol === 'https:'", "const u = 'https://eodhd.com/api';", 'new WebSocket(u)', 'await fetch(u)', "axios.get(u)"].map((s) => CALLS_OUT.test(s))).toEqual([false, true, true, true, true]);
   });
   it('no pure file reaches anything that takes a database, however far down (the review\'s T-4)', () => {
     const fromPure = reachedFrom(PURE);
+    // What the pure files reach is exactly this: themselves, four modules of constants and exact arithmetic, and
+    // node:crypto. An import added anywhere down the walk changes the list, and is looked at before it is added here.
+    expect(fromPure).toEqual([
+      ...PURE,
+      'api/_utils/rankingConfig.js', 'api/_utils/setupEvaluator/evidenceValues.js', 'api/_utils/setupEvaluator/thresholds.js', 'api/_utils/setupScan/constants.js',
+      'node:crypto',
+    ]);
     expect(matching(TAKES_A_DATABASE, fromPure)).toEqual([]);
     expect(fromPure.filter((p) => p === READER || p.endsWith('/reader.js') || p.endsWith('/store.js'))).toEqual([]);
     // the control: the reader's own walk does take one, here and at the scan's read door
@@ -168,6 +180,9 @@ describe('rule 1: no model call is reachable from the folder', () => {
     expect(fromPure).toContain(THRESHOLDS);
     const planted = withLine(THRESHOLDS, "import '../setupScan/reader.js';");
     expect(matching(TAKES_A_DATABASE, reachedFrom(PURE, planted), planted)).toContain('api/_utils/setupScan/reader.js');
+    // and any other module one of them comes to import is a new name in the list above, whatever it holds (refuter 3)
+    expect(reachedFrom(PURE, withLine('api/_utils/setupEvaluator/evidenceValues.js', "import '../teamPitch.js';"))).toContain('api/_utils/teamPitch.js');
+    expect(reachedFrom(PURE, withLine('api/_utils/rankingConfig.js', "import './teamPitch.js';"))).toContain('api/_utils/teamPitch.js');
   });
   it('no file of the folder names a model, a network call or a key', () => {
     const named = /anthropic|gemini|gemma|openai|claude|\bllm\b|genai|api[_-]?key|\bfetch\b|https?:|XMLHttpRequest|WebSocket/i;
