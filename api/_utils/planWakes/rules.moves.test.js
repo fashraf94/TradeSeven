@@ -247,6 +247,9 @@ describe('ruling 5: not known is no wake, counted with its reason', () => {
       expect(again.summary.moves.plans, state).toEqual({ ...QUIET_COUNTS, notKnown: { wake_unusable: 1 }, withheld: { wake_unusable: 1 } });
       expect(decide({ wakes: stored, moves: { read: false } }).summary.moves.plans, state).toEqual({ ...QUIET_COUNTS, notKnown: { facts_not_read: 1 } });
     }
+    // and a document at the id that names another plan is not this plan's wake, whatever its state
+    expect(decide({ wakes: [{ ...own, planId: 'p9' }], moves: hardNight() }).summary.moves.plans).toEqual({ ...QUIET_COUNTS, notKnown: { wake_unusable: 1 }, withheld: { wake_unusable: 1 } });
+    expect(decide({ wakes: [{ ...own, planId: 'p9' }], moves: { read: false } }).summary.moves.plans).toEqual({ ...QUIET_COUNTS, notKnown: { facts_not_read: 1 } });
     // the controls: with nothing stored the wake is made, and the plan's own wake counts while it is open or closed
     expect(decide({ moves: hardNight() }).summary.moves.plans).toEqual({ ...QUIET_COUNTS, woken: 1, up: 1 });
     expect(decide({ wakes: [own], moves: hardNight() }).summary.moves.plans).toEqual({ ...QUIET_COUNTS, woken: 1, up: 1 });
