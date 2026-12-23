@@ -1,0 +1,610 @@
+// api/_utils/archetypeRead/read.test.js
+//
+// Beta task 6.5 — THE READ, row by row (the build prompt's section 3): every line code from a stored row to its sentence
+// letter for letter; every number in every sentence against the row; the five answers kept apart; a row the folder cannot
+// read says nothing; the same row gives the same bytes, whatever order anything arrives in. The rows are the scan's own
+// (__fixtures__/rows.js): its header has each one's arithmetic.
+
+import { describe, it, expect } from 'vitest';
+import { NO_NIGHT, NO_ROW, ROWS, S, altered, doorOf, sectorFundOf } from './__fixtures__/rows.js';
+import { FAMILIES } from './families.js';
+import { priceText } from './format.js';
+import { ANSWER_WORDS, NOT_JUDGED_WHY, READ_LINES } from './lines.js';
+import { ANSWERS, ROW_NOT_UNDERSTOOD } from './model.js';
+import { coverOf, coverStocksOf, planReadOf, readOf, stocksOfPlan } from './read.js';
+import { STOCK_UNIVERSE } from './source.js';
+
+const NOT_COVERED = Object.freeze({ funds: [] });
+const TECHNOLOGY = Object.freeze({ funds: ['XLK'] });
+const familyOf = (row) => row.id.slice(row.id.lastIndexOf('_') + 1);
+const coverFor = (family, cover) => (FAMILIES[family].needsCover ? cover ?? NOT_COVERED : null);
+/** The read of a row, by its own family. */
+const read = (row, cover = null) => readOf({ family: familyOf(row), symbol: row.symbol, door: doorOf(row), cover: coverFor(familyOf(row), cover) });
+
+// fixture, the join (dv1), answer, code, reason, the pattern that plays and its last step, the sentence
+const SAID = [
+  ['T1', null, 'found', 'T1', 'pullback_resume', 'pullback_resume', 6, 'Setup today. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.'],
+  ['T2', null, 'found', 'T2', 'pullback_resume_no_target', 'pullback_resume', 6, 'Setup today. It is in an uptrend and dipped to its 20-day average ($97.63) in the last three sessions. It already closed at or above its 20-session high ($101.60), so there is no target.'],
+  ['T2b', null, 'found', 'T2', 'pullback_resume_no_target', 'pullback_resume', 6, 'Setup today and a breakout on the same day. It is in an uptrend and dipped to its 20-day average ($97.63) in the last three sessions. It already closed at or above its 20-session high ($101.60), so there is no target.'],
+  ['T3', null, 'found', 'T3', 'breakout', 'breakout', 6, 'Setup today: a breakout. It closed at $102.00, at or above its 20-session high ($101.60), on 2.0 times its usual volume. This pattern has no stop and target rule yet.'],
+  ['T3at', null, 'found', 'T3', 'breakout', 'breakout', 6, 'Setup today: a breakout. It closed at $102.00, at or above its 20-session high ($101.60), on 1.5 times its usual volume. This pattern has no stop and target rule yet.'],
+  ['T4', null, 'waiting', 'T4', 'no_dip_to_the_average', 'pullback_resume', 3, 'Waiting. It is in an uptrend but has not come back to its 20-day average ($97.55) in the last three sessions. I am looking for a dip to that average that closes back above it, or a close at or above $101.60 on at least 1.5 times its usual volume.'],
+  ['T5', null, 'waiting', 'T5', 'breakout_volume_short', 'breakout', 4, 'Waiting. It closed at $102.00, at or above its 20-session high ($101.60), but on 1.4 times its usual volume. A breakout needs at least 1.5.'],
+  ['T5a', null, 'waiting', 'T5', 'breakout_volume_short', 'breakout', 4, 'Waiting. It closed at $102.00, at or above its 20-session high ($101.60), but on 1.4 times its usual volume. A breakout needs at least 1.5.'],
+  ['T5b', null, 'waiting', 'T5', 'breakout_volume_short', 'breakout', 4, 'Waiting. It closed at $102.00, at or above its 20-session high ($101.60), but on 1.4 times its usual volume. A breakout needs at least 1.5.'],
+  ['T6', null, 'waiting', 'T6', 'extended', 'breakout', 5, 'Waiting. The pattern is there but the price is stretched: it closed at $106.00, above my limit of $104.30. I do not chase. I am waiting for it to come back under that.'],
+  ['T6p', null, 'waiting', 'T6', 'extended', 'pullback_resume', 5, 'Waiting. The pattern is there but the price is stretched: it closed at $105.00, above my limit of $104.22. I do not chase. I am waiting for it to come back under that.'],
+  ['T7', null, 'nothing_yet', 'T7', 'no_trend', null, null, 'Nothing yet. It is not in an uptrend, and I only join one: price above its 20-day average ($100.00), that above its 50-day ($100.00), and the 50-day rising.'],
+  ['T8', null, 'nothing_yet', 'T8', 'downtrend', null, null, 'Nothing yet. It is in a downtrend, and I only join strength.'],
+  ['T9', null, 'found', 'T9', 'pullback_resume_no_levels', 'pullback_resume', 6, 'Setup today. It is in an uptrend, dipped to its 20-day average ($2.91) in the last three sessions and closed back above at $3.00. Tonight\'s numbers give no stop and target.'],
+
+  ['D1', NOT_COVERED, 'found', 'D1', 'first_close_above_average', 'first_close_above_average', 5, 'Setup today. It closed at $97.30, back above its 50-day average ($95.05) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add Technology, which your plans do not cover. The stop would sit at $91.65 and the target at $104.00.'],
+  ['D2', NOT_COVERED, 'found', 'D2', 'first_close_above_average_no_target', 'first_close_above_average', 5, 'Setup today. It closed back above its 50-day average ($95.05) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ($95.50), so there is no target.'],
+  ['D1', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
+  ['D2', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
+  ['D8', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
+  ['D4', NOT_COVERED, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
+  ['D4', TECHNOLOGY, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
+  ['D5', NOT_COVERED, 'nothing_yet', 'D5', 'below_average_lagging', null, null, 'Nothing yet. It is under its 50-day average ($95.00) and has lagged its sector fund over the last 20 sessions.'],
+  ['D6', NOT_COVERED, 'nothing_yet', 'D6', 'already_above', null, null, 'Nothing yet. It is already above its 50-day average ($93.05). My setup is the first close back above it, and that day has passed.'],
+  ['D7', NOT_COVERED, 'nothing_yet', 'D7', 'lagging_sector', null, null, 'Nothing yet. It closed back above its 50-day average ($95.05) today, but it has lagged its sector fund over the last 20 sessions.'],
+  ['D8', NOT_COVERED, 'found', 'D8', 'first_close_above_average_no_levels', 'first_close_above_average', 5, 'Setup today. It closed at $2.60, back above its 50-day average ($2.50) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add Technology, which your plans do not cover. Tonight\'s numbers give no stop and target.'],
+
+  ['short', null, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],
+  ['dvShort', NOT_COVERED, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],
+  ['split', null, 'not_judged', 'N2', 'split_in_window', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
+  ['dvSplit', TECHNOLOGY, 'not_judged', 'N2', 'split_in_window', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
+  ['bigSplit', null, 'not_judged', 'N2', 'basis_discontinuity', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
+  ['listed', null, 'not_judged', 'N2', 'not_trusted', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
+  ['gap', null, 'not_judged', 'N3', 'missing_bar', null, null, 'Not judged tonight. A reading is missing: a session\'s price.'],
+  ['zero', null, 'not_judged', 'N3', 'missing_fact', null, null, 'Not judged tonight. A reading is missing: a price or a volume inside the window.'],
+  ['unverified', null, 'not_judged', 'N3', 'split_unverified', null, null, 'Not judged tonight. A reading is missing: the ratio of a possible stock split.'],
+  ['unknown', null, 'not_judged', 'N3', 'splits_unknown', null, null, 'Not judged tonight. A reading is missing: the split check for a session.'],
+  ['fundNotHeld', NOT_COVERED, 'not_judged', 'N3', 'fund_not_held', null, null, 'Not judged tonight. A reading is missing: its sector fund\'s prices.'],
+  ['fundGap', NOT_COVERED, 'not_judged', 'N3', 'fund_missing_bar', null, null, 'Not judged tonight. A reading is missing: its sector fund\'s prices.'],
+  ['fundSplit', TECHNOLOGY, 'not_judged', 'N3', 'fund_split_in_window', null, null, 'Not judged tonight. A reading is missing: its sector fund\'s prices.'],
+];
+
+describe('every line code, from its stored row to its sentence, letter for letter', () => {
+  it.each(SAID)('%s (the join: %j) is %s, line %s, because %s', (name, cover, answer, code, reason, pattern, lastStep, line) => {
+    const said = read(ROWS[name], cover);
+    expect({ answer: said.answer, code: said.code, reason: said.reason, pattern: said.pattern, lastStep: said.lastStep }).toEqual({ answer, code, reason, pattern, lastStep });
+    expect(said.line).toBe(line);
+    expect(said.word).toBe(ANSWER_WORDS[answer]);
+    expect([said.symbol, said.night, said.rowId]).toEqual([ROWS[name].symbol, S, ROWS[name].id]);
+  });
+
+  it('every code of the lines file is reached by one of those rows, and every reason N3 can give', () => {
+    expect([...new Set(SAID.map((s) => s[3]))].sort()).toEqual(Object.keys(READ_LINES).sort());
+    const others = ['calendar_missing', 'asOf_not_a_session', 'unordered_bars', 'a_reason_added_later'].map((why) => read(altered(ROWS.gap, { why })));
+    for (const said of others) expect([said.answer, said.code, said.line]).toEqual(['not_judged', 'N3', 'Not judged tonight. A reading is missing: the price window.']);
+    const noFund = read(altered(ROWS.fundNotHeld, { why: 'no_sector_fund' }), NOT_COVERED);
+    expect(noFund.line).toBe('Not judged tonight. A reading is missing: its sector fund\'s prices.');
+    const whys = [...SAID.filter((s) => s[3] === 'N3').map((s) => read(ROWS[s[0]], s[1])), ...others, noFund].map((said) => said.facts.why.value);
+    expect([...new Set(whys)].sort()).toEqual(Object.keys(NOT_JUDGED_WHY).sort());
+  });
+
+  it('a row the scan cannot make today, both patterns with a target, still gets T1 with the same-day words (the lines file, section 2)', () => {
+    const said = read(altered(ROWS.T1, { pattern: 'breakout', patternsSatisfied: ['breakout', 'pullback_resume'] }));
+    expect(said.line).toBe('Setup today and a breakout on the same day. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.');
+    expect([said.code, said.pattern, said.lastStep]).toEqual(['T1', 'pullback_resume', 6]);
+    // and T9, when a night with both gives no levels
+    expect(read(altered(ROWS.T9, { pattern: 'breakout', patternsSatisfied: ['breakout', 'pullback_resume'] })).line).toMatch(/^Setup today and a breakout on the same day\. It is in an uptrend, dipped /);
+  });
+
+  it('a stretched night with both patterns plays Pullback and Resume, as a found night does', () => {
+    const said = read(altered(ROWS.T6p, { patternsSatisfied: ['breakout', 'pullback_resume'] }));
+    expect([said.code, said.pattern, said.lastStep]).toEqual(['T6', 'pullback_resume', 5]);
+  });
+});
+
+// ── rule 4: every number in a line is a stored number ───────────────────────
+
+/** Where each price of a line stands on the row: this test's own table, not the mapping's. */
+const ON_ROW = {
+  tf1: { close: 'tf1/close', sma20: 'tf1/sma20', sma50: 'tf1/sma50', high20: 'tf1/high20_prior', extension_limit: 'tf1/extension_guard' },
+  dv1: { close: 'dv1/close', sma50: 'dv1/sma50', high20: 'dv1/high20_prior' },
+};
+const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** What a sentence says against its row: every text that stands where a placeholder stood, each compared. Returns what differs. */
+function numbersApart(row, code, sentence) {
+  const family = familyOf(row);
+  const template = READ_LINES[code];
+  const names = [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+  const shape = new RegExp(`^${template.split(/\{\w+\}/).map(literal).join('(.+?)')}$`);
+  const found = shape.exec(sentence.replace('Setup today and a breakout on the same day.', 'Setup today.'));
+  if (!found) return ['the sentence is not its line with the placeholders filled'];
+  const apart = [];
+  names.forEach((name, i) => {
+    const text = found[i + 1];
+    if (name === 'sector') { if (text !== STOCK_UNIVERSE[row.sectorId].name) apart.push(`${name}: ${text}`); return; }
+    if (name === 'why') { if (!Object.values(NOT_JUDGED_WHY).includes(text)) apart.push(`${name}: ${text}`); return; }
+    if (name === 'volume_floor') {
+      // the multiple the row was made with: its stored floor over its stored usual volume. Held to one part in a billion
+      // and not to the last digit: on real rows the floating-point product can miss the stored floor by that digit (the
+      // practice run met 14 such rows), and another multiple is parts in a hundred away.
+      const [usual, floor] = [row.readings['tf1/volume_avg20_prior'].value, row.readings['tf1/volume_floor'].value];
+      if (!/^\d+\.\d$/.test(text) || !(Math.abs(Number(text) * usual - floor) <= floor * 1e-9)) apart.push(`${name}: ${text}`);
+      return;
+    }
+    if (name === 'volume_multiple') {
+      // cut to one decimal: the text's tenths are the whole tenths of volume over usual volume
+      const [volume, usual] = [row.readings['tf1/volume'].value, row.readings['tf1/volume_avg20_prior'].value];
+      const tenths = Math.round(Number(text) * 10);
+      if (!/^\d+\.\d$/.test(text) || !(tenths * usual <= 10 * volume && 10 * volume < (tenths + 1) * usual)) apart.push(`${name}: ${text}`);
+      return;
+    }
+    const stored = name === 'stop' || name === 'target' ? row.levels[name] : row.readings[ON_ROW[family][name]].value;
+    const shown = Number(text.replace(/[$,]/g, ''));
+    if (!/^\$[\d,]+\.\d\d$/.test(text) || typeof stored !== 'number' || Math.abs(shown - stored) > 0.005 + 1e-9 || text !== priceText(stored)) apart.push(`${name}: ${text} against ${stored}`);
+  });
+  return apart;
+}
+
+describe('every number in every sentence is a stored number of its row (rule 4)', () => {
+  it('each sentence above, placeholder by placeholder, against the row it was read from', () => {
+    let compared = 0;
+    for (const [name, , , code, , , , line] of SAID) {
+      expect(numbersApart(ROWS[name], code, line), `${name} ${code}`).toEqual([]);
+      compared += [...READ_LINES[code].matchAll(/\{(\w+)\}/g)].length;
+    }
+    expect(compared).toBe(64);
+  });
+  it('planted: one cent, one tenth, another sector or another number in a sentence is caught', () => {
+    const t1 = SAID[0][7];
+    const d1 = SAID.find((s) => s[3] === 'D1')[7];
+    const t5 = SAID.find((s) => s[0] === 'T5a')[7];
+    expect(numbersApart(ROWS.T1, 'T1', t1)).toEqual([]);
+    for (const [was, planted] of [['$96.75', '$96.76'], ['$96.75', '$96.74'], ['$97.55', '$97.56'], ['$108.40', '$108.41'], ['$100.40', '$100.4'], ['$100.40', '100.40']]) expect(numbersApart(ROWS.T1, 'T1', t1.replace(was, planted)), planted).toHaveLength(1);
+    expect(numbersApart(ROWS.D1, 'D1', d1.replace('Technology', 'Financials'))).toHaveLength(1);
+    expect(numbersApart(ROWS.D1, 'D1', d1.replace('$91.65', '$91.64'))).toHaveLength(1);
+    // 1.46 times is 1.4: the rounded 1.5 is caught, and so is a floor that is not the row's
+    expect(numbersApart(ROWS.T5a, 'T5', t5.replace('on 1.4 times', 'on 1.5 times'))).toHaveLength(1);
+    expect(numbersApart(ROWS.T5a, 'T5', t5.replace('at least 1.5.', 'at least 1.4.'))).toHaveLength(1);
+    expect(numbersApart(ROWS.T1, 'T1', `${t1} It also rose 4%.`)).toHaveLength(1);
+    expect(numbersApart(ROWS.T1, 'T1', `It rose 4%. ${t1}`)).toEqual(['the sentence is not its line with the placeholders filled']);
+  });
+  it('each fact of the answer is the row\'s own number, and says where on the row it was read', () => {
+    let facts = 0;
+    for (const [name, cover] of SAID) {
+      const row = ROWS[name];
+      for (const [placeholder, fact] of Object.entries(read(row, cover).facts)) {
+        facts += 1;
+        if (fact.from.length === 1 && fact.from[0].startsWith('readings.')) expect(fact.value, `${name} ${placeholder}`).toBe(row.readings[fact.from[0].slice('readings.'.length)].value);
+        else if (fact.from[0].startsWith('levels.')) expect(fact.value, `${name} ${placeholder}`).toBe(row.levels[fact.from[0].slice('levels.'.length)]);
+        else if (placeholder === 'sector') expect([fact.value, fact.from]).toEqual([STOCK_UNIVERSE[row.sectorId].name, ['sectorId', 'code:api/_utils/rankingConfig.js']]);
+        else if (placeholder === 'why') expect(fact.from).toEqual(['why']);
+        else expect([placeholder, fact.from, typeof fact.how]).toEqual([placeholder, expect.arrayContaining(['readings.tf1/volume_avg20_prior']), 'string']);
+        expect(typeof fact.text).toBe('string');
+      }
+    }
+    expect(facts).toBe(64);
+  });
+  it('the stop and the target of a found setup are the row\'s own levels: the line and the drawing read one stored number', () => {
+    for (const [name, cover, answer, code] of SAID) {
+      const row = ROWS[name];
+      const said = read(row, cover);
+      if (['T1', 'T2', 'D1', 'D2'].includes(code)) {
+        expect(answer).toBe('found');
+        expect(said.levels).toEqual({ rule: row.levels.rule, stop: row.levels.stop, target: row.levels.target });
+        if (said.facts.stop) expect([said.facts.stop.value, said.facts.target.value]).toEqual([said.levels.stop, said.levels.target]);
+        else expect([said.levels.target, said.notKnown]).toEqual([null, [{ what: 'target', why: 'prior_high_not_above_close' }]]);
+      } else expect(said.levels, `${name} ${code}`).toBe(null);
+    }
+    expect(read(ROWS.T1).levels).toEqual({ rule: 'pullback-resume-levels/v0.1', stop: 96.7459, target: 108.4 });
+    expect(read(ROWS.D1, NOT_COVERED).levels).toEqual({ rule: 'first-close-above-levels/v0.1', stop: 91.646, target: 104 });
+    // a found setup with no levels says why, and one of a covered sector draws nothing
+    expect([read(ROWS.T3).notKnown, read(ROWS.T9).notKnown, read(ROWS.D8, NOT_COVERED).notKnown]).toEqual([[{ what: 'levels', why: 'no_levels_rule_for_breakout' }], [{ what: 'levels', why: 'no_levels' }], [{ what: 'levels', why: 'no_levels' }]]);
+  });
+});
+
+describe('the volume multiple never says what the row\'s own check did not (docs/BUILD_RULES.md §9)', () => {
+  it('under the line it is cut, never rounded up to it; at the line it is the line', () => {
+    expect([read(ROWS.T5).facts.volume_multiple, read(ROWS.T5a).facts.volume_multiple.text, read(ROWS.T5b).facts.volume_multiple.text]).toEqual([
+      { value: 1.4, text: '1.4', from: ['readings.tf1/volume', 'readings.tf1/volume_avg20_prior'], how: 'cut_to_one_decimal' }, '1.4', '1.4',
+    ]);
+    expect(read(ROWS.T3at).facts.volume_multiple).toEqual({ value: 1.5, text: '1.5', from: ['readings.tf1/volume', 'readings.tf1/volume_avg20_prior'], how: 'cut_to_one_decimal' });
+    expect(read(ROWS.T4).facts.volume_floor).toEqual({ value: 1.5, text: '1.5', from: ['readings.tf1/volume_floor', 'readings.tf1/volume_avg20_prior'], how: 'the_rules_multiple' });
+  });
+  it('a row whose check and whose two stored numbers part by a last digit is written by its check', () => {
+    const volumeOf = (row, value) => altered(row, { readings: { ...row.readings, 'tf1/volume': { ...row.readings['tf1/volume'], value } } });
+    // the row found the volume short, and the two numbers divide to 1.5 exactly
+    const short = read(volumeOf(ROWS.T5, 1_500_000));
+    expect([short.code, short.facts.volume_multiple.text, short.facts.volume_multiple.how]).toEqual(['T5', '1.4', 'held_to_the_rows_check']);
+    expect(short.line).toContain('but on 1.4 times its usual volume. A breakout needs at least 1.5.');
+    // the row found a breakout, and the two numbers divide to 1.49
+    const enough = read(volumeOf(ROWS.T3, 1_490_000));
+    expect([enough.code, enough.facts.volume_multiple.text, enough.facts.volume_multiple.how]).toEqual(['T3', '1.5', 'held_to_the_rows_check']);
+  });
+});
+
+// ── rule 3: five answers, never merged ──────────────────────────────────────
+
+describe('the five answers are never merged (rule 3)', () => {
+  const all = SAID.map(([name, cover]) => [ROWS[name], read(ROWS[name], cover)]);
+
+  it('found is the row\'s setup; waiting and nothing yet are a judged row; not judged is the row that could not be judged', () => {
+    for (const [row, said] of all) {
+      if (said.answer === 'found') expect(row.answer).toBe('setup');
+      if (said.answer === 'waiting') expect(row.answer).toBe('nothing_yet');
+      if (said.answer === 'nothing_yet') expect(['nothing_yet', 'setup']).toContain(row.answer);
+      expect(said.answer === 'not_judged').toBe(row.answer === 'not_judged');
+    }
+    expect(new Set(all.map(([, said]) => said.answer))).toEqual(new Set(['found', 'waiting', 'nothing_yet', 'not_judged']));
+  });
+  it('not judged is never shown as nothing yet: its word and its line say so, with no pattern and no levels', () => {
+    const notJudged = all.filter(([row]) => row.answer === 'not_judged');
+    expect(notJudged).toHaveLength(13);
+    for (const [, said] of notJudged) {
+      expect([said.word, said.pattern, said.lastStep, said.levels]).toEqual(['Not judged', null, null, null]);
+      expect(said.line.startsWith('Not judged')).toBe(true);
+      expect(said.line).not.toMatch(/Nothing yet|Waiting|Setup/);
+      expect(said.notKnown[0]).toEqual({ what: 'setup', why: said.reason });
+    }
+    // and no sentence of the other answers opens with its words
+    for (const [, said] of all.filter(([row]) => row.answer !== 'not_judged')) expect(said.line.startsWith('Not judged')).toBe(false);
+  });
+  it('waiting is made here: only T4, T5, T6 and D4, and the row keeps its own answer', () => {
+    expect([...new Set(all.filter(([, said]) => said.answer === 'waiting').map(([, said]) => said.code))].sort()).toEqual(['D4', 'T4', 'T5', 'T6']);
+    for (const name of ['T4', 'T5', 'T6', 'D4']) {
+      const before = JSON.stringify(ROWS[name]);
+      read(ROWS[name], NOT_COVERED);
+      expect(JSON.stringify(ROWS[name])).toBe(before);
+      expect(ROWS[name].answer).toBe('nothing_yet');
+    }
+  });
+  it('not computed yet is its own answer, with no word and no line: no finished night, and a night with no row for the stock', () => {
+    const none = readOf({ family: 'tf1', symbol: 'AAPL', door: NO_NIGHT });
+    expect(none).toEqual({
+      family: 'tf1', symbol: 'AAPL', night: null, rowId: null, answer: 'not_computed_yet', word: null, code: null, reason: 'no_finished_night', line: null, facts: {},
+      notKnown: [{ what: 'row', why: 'no_finished_night' }], levels: null, labels: ['Look only'], pattern: null, lastStep: null, versions: { read: 'archetype-read/1', lines: 'archetype-read-lines/1', scan: null },
+    });
+    const noRow = readOf({ family: 'dv1', symbol: 'CSCO', door: NO_ROW, cover: NOT_COVERED });
+    expect([noRow.answer, noRow.reason, noRow.night, noRow.line, noRow.word, noRow.labels]).toEqual(['not_computed_yet', 'no_row_that_night', S, null, null, ['Look only', 'No finished cases yet']]);
+  });
+  it('a row made by another version of the scan or of the family\'s rules is not read: not computed yet, never a line', () => {
+    const scanOf = (row, patch) => altered(row, { scan: { ...structuredClone(row.scan), ...patch } });
+    const others = [
+      read(scanOf(ROWS.T1, { version: 'setup-scan/v2' })),
+      read(scanOf(ROWS.T1, { ruleSet: { ...ROWS.T1.scan.ruleSet, thresholdsHash: '000000000000' } })),
+      read(scanOf(ROWS.T1, { ruleSet: { ...ROWS.T1.scan.ruleSet, setupVersion: 'tf-setup-v2' } })),
+      read(scanOf(ROWS.T1, { ruleSet: { ...ROWS.T1.scan.ruleSet, added: 1 } })),
+      read(scanOf(ROWS.D1, { ruleSet: { setupVersion: 'dv-setup-v1', windows: { average: 60, high: 20, range: 14, strength: 20 } } }), NOT_COVERED),
+      read(scanOf(ROWS.D1, { ruleSet: { setupVersion: 'dv-setup-v2', windows: { average: 50, high: 20, range: 14, strength: 20 } } }), NOT_COVERED),
+      read(scanOf(ROWS.D1, { ruleSet: ROWS.T1.scan.ruleSet }), NOT_COVERED),
+      read(altered(ROWS.T1, { scan: null })),
+      read(scanOf(ROWS.short, { version: 'setup-scan/v2' })),
+    ];
+    for (const said of others) expect([said.answer, said.reason, said.code, said.line, said.word, said.levels]).toEqual(['not_computed_yet', 'rule_version_unknown', null, null, null, null]);
+    // the levels' rule and the two lists may move without the lines changing: such a row is still read
+    expect(read(scanOf(ROWS.T1, { listVersion: 'another', notTrustedVersion: 'not-trusted/2' })).code).toBe('T1');
+    // and the rule set in another key order is the same rule set
+    expect(read(scanOf(ROWS.D1, { ruleSet: { windows: { strength: 20, range: 14, high: 20, average: 50 }, setupVersion: 'dv-setup-v1' } }), NOT_COVERED).code).toBe('D1');
+  });
+});
+
+// ── a row the folder cannot read says nothing ───────────────────────────────
+
+describe('a row this folder does not understand says nothing: not judged, with no code and no line', () => {
+  const nothingSaid = (said) => expect([said.answer, said.code, said.line, said.reason, said.levels, said.pattern, said.lastStep, said.facts]).toEqual(['not_judged', null, null, ROW_NOT_UNDERSTOOD, null, null, null, {}]);
+  const readingsOf = (row, name, reading) => altered(row, { readings: { ...row.readings, [name]: reading } });
+
+  it('a row of another stock, night or family, or no row at all behind a "computed"', () => {
+    nothingSaid(readOf({ family: 'tf1', symbol: 'MSFT', door: doorOf(ROWS.T1) }));
+    nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: '2026-12-22', row: ROWS.T1 } }));
+    nothingSaid(readOf({ family: 'dv1', symbol: 'AAPL', door: doorOf(ROWS.T1), cover: NOT_COVERED }));
+    nothingSaid(readOf({ family: 'tf1', symbol: 'CSCO', door: doorOf(ROWS.D1) }));
+    nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: S, row: null } }));
+    nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: null, row: ROWS.T1 } }));
+    nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: doorOf(altered(ROWS.T1, { id: `${S}_AAPL_tf2` })) }));
+  });
+  it.each([
+    ['an answer the scan does not give', altered(ROWS.T1, { answer: 'maybe' })],
+    ['a setup of a pattern with no line', altered(ROWS.T3, { pattern: 'gap_and_go', patternsSatisfied: ['gap_and_go'] })],
+    ['a setup with no pattern held', altered(ROWS.T1, { patternsSatisfied: [] })],
+    ['a breakout with levels', altered(ROWS.T3, { levels: ROWS.T1.levels, levelsWhy: null })],
+    ['a breakout whose levels are missing for another reason', altered(ROWS.T3, { levelsWhy: 'no_levels' })],
+    ['a pullback with no levels and no reason', altered(ROWS.T1, { levels: null, levelsWhy: null })],
+    ['a pullback with no levels for the breakout\'s reason', altered(ROWS.T1, { levels: null, levelsWhy: 'no_levels_rule_for_breakout' })],
+    ['a kind of "nothing yet" the Trend Follower has no line for', altered(ROWS.T4, { failed: 'too_quiet' })],
+    ['no setup, with neither breakout check failed', altered(ROWS.T4, { failedChecks: [{ id: 'pullback_touch', pattern: 'pullback_resume' }] })],
+    ['no setup, the close under the high and the average touched', altered(ROWS.T4, { failedChecks: [{ id: 'breakout_close', pattern: 'breakout' }, { id: 'pullback_close', pattern: 'pullback_resume' }] })],
+    ['a regime the evaluator does not name', altered(ROWS.T7, { entry: { ...ROWS.T7.entry, regime: 'sideways' } })],
+    ['a regime failure in an uptrend', altered(ROWS.T7, { entry: { ...ROWS.T7.entry, regime: 'uptrend' } })],
+    ['stretched, with no pattern held', altered(ROWS.T6, { patternsSatisfied: [] })],
+    ['the failed checks not a list', altered(ROWS.T4, { failedChecks: null })],
+  ])('tf1: %s', (_what, row) => {
+    nothingSaid(read(row));
+  });
+  it.each([
+    ['a setup of another pattern', altered(ROWS.D1, { pattern: 'pullback_resume' })],
+    ['a setup with a failed check', altered(ROWS.D1, { failedChecks: [{ id: 'ahead_of_sector_fund', pattern: 'first_close_above_average' }] })],
+    ['a setup with no sector fund', altered(ROWS.D1, { sectorFund: null })],
+    ['a setup with no levels and no reason', altered(ROWS.D1, { levels: null, levelsWhy: null })],
+    ['a kind the Diversifier has no line for', altered(ROWS.D4, { failed: 'too_quiet' })],
+    ['a kind its checks do not make: waiting by name, behind its fund by its checks', altered(ROWS.D4, { failedChecks: ROWS.D5.failedChecks })],
+    ['a kind its checks do not make: already above by name, under the average by its checks', altered(ROWS.D6, { failedChecks: ROWS.D4.failedChecks })],
+    ['a kind its checks do not make: behind by name, ahead by its checks', altered(ROWS.D7, { failedChecks: ROWS.D6.failedChecks })],
+    ['nothing yet, with no check failed', altered(ROWS.D5, { failedChecks: [] })],
+    ['an answer the scan does not give', altered(ROWS.D1, { answer: 'found' })],
+  ])('dv1: %s', (_what, row) => {
+    nothingSaid(read(row, NOT_COVERED));
+    nothingSaid(read(row, TECHNOLOGY));
+  });
+  it('a line whose number is not on the row is not said, and the answer names what was missing', () => {
+    const cases = [
+      [readingsOf(ROWS.T1, 'tf1/sma20', { value: null, from: null, to: null, why: 'missing_fact' }), ['sma20']],
+      [readingsOf(ROWS.T1, 'tf1/close', { value: 100.4, from: S, to: S, why: 'not_trusted' }), ['close']],
+      [readingsOf(ROWS.T1, 'tf1/close', { value: '100.40', from: S, to: S }), ['close']],
+      [readingsOf(ROWS.T1, 'tf1/close', undefined), ['close']],
+      [altered(ROWS.T1, { readings: {} }), ['sma20', 'close']],
+      [altered(ROWS.T1, { readings: null }), ['sma20', 'close']],
+      [altered(ROWS.T1, { levels: { ...ROWS.T1.levels, stop: null } }), ['stop']],
+      [altered(ROWS.T1, { levels: { ...ROWS.T1.levels, target: Number.NaN } }), ['target']],
+      [readingsOf(ROWS.T3, 'tf1/volume_avg20_prior', { value: 0, from: S, to: S }), ['volume_multiple']],
+      [readingsOf(ROWS.T3, 'tf1/volume', { value: null, from: S, to: S, why: 'missing_fact' }), ['volume_multiple']],
+      // a row made with another multiple: its stored floor is not 1.5 times its usual volume
+      [readingsOf(ROWS.T4, 'tf1/volume_floor', { value: 2_000_000, from: S, to: S }), ['volume_floor']],
+      [readingsOf(ROWS.T5, 'tf1/volume_floor', { value: 1_500_000.5, from: S, to: S }), ['volume_floor']],
+      [readingsOf(ROWS.T6, 'tf1/extension_guard', { value: null, from: null, to: null, why: 'missing_fact' }), ['extension_limit']],
+      [readingsOf(ROWS.T7, 'tf1/sma50', { value: Number.POSITIVE_INFINITY, from: S, to: S }), ['sma50']],
+    ];
+    for (const [row, missing] of cases) {
+      const said = read(row);
+      nothingSaid(said);
+      expect(said.notKnown).toEqual(missing.map((what) => ({ what, why: ROW_NOT_UNDERSTOOD })));
+    }
+    const dv = [
+      [altered(ROWS.D1, { sectorId: 'XL?' }), NOT_COVERED, ['sector']],
+      [altered(ROWS.D1, { sectorId: 'toString' }), NOT_COVERED, ['sector']],
+      [altered(ROWS.D1, { sectorId: null }), TECHNOLOGY, ['sector']],
+      [readingsOf(ROWS.D4, 'dv1/sma50', { value: null, from: null, to: null, why: 'missing_fact' }), NOT_COVERED, ['sma50']],
+      [readingsOf(ROWS.D2, 'dv1/high20_prior', { value: null, from: null, to: null, why: 'missing_fact' }), NOT_COVERED, ['high20']],
+    ];
+    for (const [row, cover, missing] of dv) expect(read(row, cover).notKnown).toEqual(missing.map((what) => ({ what, why: ROW_NOT_UNDERSTOOD })));
+  });
+  it('levels that are not the row\'s own shape are not drawn and nothing is said', () => {
+    nothingSaid(read(altered(ROWS.T2, { levels: { ...ROWS.T2.levels, stop: 'low' } })));
+    nothingSaid(read(altered(ROWS.T2, { levels: { ...ROWS.T2.levels, rule: null } })));
+    nothingSaid(read(altered(ROWS.D2, { levels: { ...ROWS.D2.levels, stop: null } }), NOT_COVERED));
+    nothingSaid(read(altered(ROWS.T1, { levels: 'none' })));
+  });
+  it('a row that could not be judged and gives no reason says nothing either', () => {
+    nothingSaid(read(altered(ROWS.gap, { why: null })));
+    nothingSaid(read(altered(ROWS.gap, { why: '' })));
+  });
+  it('what the caller hands in wrongly is the caller\'s error, never an answer', () => {
+    expect(() => readOf({ family: 'cn1', symbol: 'AAPL', door: doorOf(ROWS.T1) })).toThrow(/no family with a mapping/);
+    expect(() => readOf({ family: 'toString', symbol: 'AAPL', door: doorOf(ROWS.T1) })).toThrow(/no family with a mapping/);
+    expect(() => readOf({ family: 'tf1', symbol: '', door: doorOf(ROWS.T1) })).toThrow(/one symbol/);
+    expect(() => readOf({ family: 'tf1', symbol: 'AAPL', door: null })).toThrow(/read door/);
+    expect(() => readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'found', night: S, row: ROWS.T1 } })).toThrow(/read door/);
+    expect(() => readOf({ family: 'dv1', symbol: 'CSCO', door: doorOf(ROWS.D1) })).toThrow(/takes the join/);
+    expect(() => readOf({ family: 'dv1', symbol: 'CSCO', door: doorOf(ROWS.D1), cover: { funds: 'XLK' } })).toThrow(/takes the join/);
+  });
+});
+
+// ── rule 11: the answer's shape; sameness ───────────────────────────────────
+
+/** A copy with every map's keys in the opposite order, as another store might hand a document back. */
+const reversed = (v) => (Array.isArray(v) ? v.map(reversed) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, reversed(x)])) : v);
+const deepFrozen = (v) => { if (v !== null && typeof v === 'object') { Object.values(v).forEach(deepFrozen); Object.freeze(v); } return v; };
+
+describe('the structured answer (rule 11)', () => {
+  it('holds these fields in this order, and nothing else, whatever the answer', () => {
+    const fields = ['family', 'symbol', 'night', 'rowId', 'answer', 'word', 'code', 'reason', 'line', 'facts', 'notKnown', 'levels', 'labels', 'pattern', 'lastStep', 'versions'];
+    for (const [name, cover] of SAID) expect(Object.keys(read(ROWS[name], cover))).toEqual(fields);
+    expect(Object.keys(readOf({ family: 'tf1', symbol: 'AAPL', door: NO_NIGHT }))).toEqual(fields);
+    expect(Object.keys(read(altered(ROWS.T1, { answer: 'maybe' })))).toEqual(fields);
+  });
+  it('names the night, the family and the versions it was made by: this folder\'s two, and the row\'s own', () => {
+    expect(read(ROWS.T1).versions).toEqual({ read: 'archetype-read/1', lines: 'archetype-read-lines/1', scan: ROWS.T1.scan });
+    expect(read(ROWS.D1, NOT_COVERED).versions.scan).toEqual({ version: 'setup-scan/v1', ruleSet: { setupVersion: 'dv-setup-v1', windows: { average: 50, high: 20, range: 14, strength: 20 } }, levelsRule: 'first-close-above-levels/v0.1', listVersion: ROWS.D1.scan.listVersion, notTrustedVersion: 'not-trusted/1' });
+    expect([read(ROWS.T1).family, read(ROWS.D1, NOT_COVERED).family, read(ROWS.T1).night]).toEqual(['tf1', 'dv1', S]);
+  });
+  it('carries "Look only" on every answer, and "No finished cases yet" beside the Diversifier\'s', () => {
+    for (const [name, cover] of SAID) expect(read(ROWS[name], cover).labels).toEqual(familyOf(ROWS[name]) === 'tf1' ? ['Look only'] : ['Look only', 'No finished cases yet']);
+  });
+  it('is frozen all the way down, and shares nothing with the row', () => {
+    const row = structuredClone(ROWS.T1);
+    const said = read(row);
+    const thawed = (v) => v !== null && typeof v === 'object' && (!Object.isFrozen(v) || Object.values(v).some(thawed));
+    expect(thawed(said)).toBe(false);
+    expect(Object.isFrozen(row)).toBe(false);
+    expect(Object.isFrozen(row.scan)).toBe(false);
+    expect(Object.isFrozen(row.levels)).toBe(false);
+  });
+  it('can be rebuilt from the stored row alone: the row as JSON, read again, gives the same answer', () => {
+    for (const [name, cover] of SAID) expect(read(JSON.parse(JSON.stringify(ROWS[name])), cover)).toEqual(read(ROWS[name], cover));
+  });
+});
+
+describe('the same stored row gives the same answer and the same sentence, every time (the prompt\'s proof 3)', () => {
+  it('twice, and as bytes', () => {
+    for (const [name, cover] of SAID) expect(JSON.stringify(read(ROWS[name], cover))).toBe(JSON.stringify(read(ROWS[name], cover)));
+  });
+  it('with every map of the row in the opposite key order', () => {
+    for (const [name, cover] of SAID) {
+      const turned = reversed(ROWS[name]);
+      expect(Object.keys(turned)[0]).not.toBe(Object.keys(ROWS[name])[0]);
+      expect(JSON.stringify(read(turned, cover))).toBe(JSON.stringify(read(ROWS[name], cover)));
+    }
+  });
+  it('with the row frozen: nothing is written to it', () => {
+    for (const [name, cover] of SAID) {
+      const row = deepFrozen(structuredClone(ROWS[name]));
+      expect(JSON.stringify(read(row, cover))).toBe(JSON.stringify(read(ROWS[name], cover)));
+    }
+  });
+  it('with the join\'s funds in any order, and with funds of other sectors beside them', () => {
+    const one = JSON.stringify(read(ROWS.D1, { funds: ['XLE', 'XLF', 'XLK'] }));
+    expect(JSON.stringify(read(ROWS.D1, { funds: ['XLK', 'XLF', 'XLE'] }))).toBe(one);
+    expect(JSON.stringify(read(ROWS.D1, { funds: ['XLK'] }))).toBe(one);
+    expect(JSON.stringify(read(ROWS.D1, { funds: ['XLF', 'XLE'] }))).toBe(JSON.stringify(read(ROWS.D1, NOT_COVERED)));
+  });
+});
+
+// ── a plan's stocks, the join, the whole read (rules 7, 9 and 10) ────────────
+
+/** A fixture row as another stock's: for the plan's rows, where which stock it is matters and its prices do not. */
+const as = (row, symbol) => altered(row, { symbol, id: `${row.session}_${symbol}_${familyOf(row)}` });
+const PLAN = Object.freeze({
+  planId: 'plan-1', userId: 'player-1', status: 'following', health: 'on_track',
+  choice: { symbol: 'AAPL', name: 'Apple' },
+  research: { candidates: [{ symbol: 'AAPL' }, { symbol: 'MSFT' }, { symbol: 'NVDA' }], fields: { peers: { items: [{ symbol: 'MSFT' }, { symbol: 'ORCL' }, { symbol: 'AAPL' }] } } },
+});
+const TF_DOORS = () => new Map([['AAPL', doorOf(ROWS.T1)], ['MSFT', doorOf(as(ROWS.T4, 'MSFT'))], ['NVDA', NO_ROW], ['ORCL', doorOf(as(ROWS.gap, 'ORCL'))]]);
+const DV_DOORS = () => new Map([['AAPL', doorOf(as(ROWS.D1, 'AAPL'))], ['MSFT', doorOf(as(ROWS.D4, 'MSFT'))], ['NVDA', doorOf(as(ROWS.D2, 'NVDA'))], ['ORCL', doorOf(as(ROWS.fundGap, 'ORCL'))]]);
+
+describe('a plan\'s stocks', () => {
+  it('the plan\'s stock, research\'s other candidates, then the peers, each once and in that order', () => {
+    expect(stocksOfPlan(PLAN)).toEqual([{ symbol: 'AAPL', as: 'stock' }, { symbol: 'MSFT', as: 'candidate' }, { symbol: 'NVDA', as: 'candidate' }, { symbol: 'ORCL', as: 'peer' }]);
+  });
+  it('a plan with no research names its stock alone; one that names no stock names nothing', () => {
+    expect(stocksOfPlan({ choice: { symbol: 'KO' } })).toEqual([{ symbol: 'KO', as: 'stock' }]);
+    expect(stocksOfPlan({ choice: { symbol: 'KO' }, research: { candidates: 'KO', fields: { peers: { items: [null, {}, { symbol: '' }, { symbol: 7 }, { symbol: 'PEP' }] } } } })).toEqual([{ symbol: 'KO', as: 'stock' }, { symbol: 'PEP', as: 'peer' }]);
+    for (const plan of [null, undefined, {}, { choice: {} }, { choice: { symbol: '' } }, { choice: { symbol: 5 } }]) expect(stocksOfPlan(plan)).toBe(null);
+  });
+});
+
+describe('the join: "covered" (rule 9)', () => {
+  const plans = [
+    { planId: 'plan-1', symbol: 'CSCO', status: 'following' }, // the plan being read
+    { planId: 'plan-2', symbol: 'JPM', status: 'following' },
+    { planId: 'plan-3', symbol: 'XOM', status: 'ended' },
+    { planId: 'plan-4', symbol: 'GS', status: 'following' },
+    { planId: 'plan-5', symbol: null, status: 'following' },
+    { planId: 'plan-6', symbol: 'NOROW', status: 'following' },
+    { planId: 'plan-7', symbol: 'JPM', status: 'following' }, // a second plan on one stock
+  ];
+  /** A fixture row as `symbol`'s, in the sector of `fund`: what the join reads of a row is whose it is and its fund. */
+  const rowIn = (row, symbol, fund) => altered(row, { symbol, id: `${row.session}_${symbol}_dv1`, sectorFund: fund, sectorId: fund });
+  const doors = (over = {}) => new Map(Object.entries({ JPM: doorOf(rowIn(ROWS.D5, 'JPM', 'XLF')), GS: doorOf(ROWS.D7), NOROW: NO_ROW, ...over }));
+  const me = { planId: 'plan-1' };
+
+  it('the stocks it reads are those of the player\'s other followed plans, each once', () => {
+    expect(coverStocksOf({ plan: me, plans })).toEqual(['GS', 'JPM', 'NOROW']);
+    expect(coverStocksOf({ plan: { planId: 'plan-2' }, plans })).toEqual(['CSCO', 'GS', 'JPM', 'NOROW']); // plan-7 is another plan on JPM
+    expect(coverStocksOf({ plan: me, plans: [plans[0]] })).toEqual([]);
+  });
+  it('a sector is covered when another of the player\'s followed plans is in it, by the sector fund on the scan\'s own row of its stock', () => {
+    expect([ROWS.D7.symbol, ROWS.D7.sectorFund, sectorFundOf('GS'), sectorFundOf('JPM'), sectorFundOf('CSCO')]).toEqual(['GS', 'XLF', 'XLF', 'XLF', 'XLK']);
+    expect(coverOf({ plan: me, plans, doors: doors() })).toEqual({ funds: ['XLF'], plans: 4, unknown: ['NOROW'] });
+    // and the found setup of a stock in that sector reads D3, of another sector D1
+    const cover = coverOf({ plan: me, plans, doors: doors() });
+    expect([read(rowIn(ROWS.D1, 'BAC', 'XLF'), cover).code, read(ROWS.D1, cover).code]).toEqual(['D3', 'D1']);
+  });
+  it('a row carries its sector fund whatever its answer: a plan whose stock was not judged tonight still covers its sector', () => {
+    for (const row of [ROWS.dvShort, ROWS.dvSplit, ROWS.fundGap, ROWS.D1, ROWS.D4, ROWS.D6]) {
+      expect(coverOf({ plan: me, plans, doors: doors({ JPM: doorOf(rowIn(row, 'JPM', 'XLE')), GS: doorOf(rowIn(row, 'GS', 'XLE')) }) })).toEqual({ funds: ['XLE'], plans: 4, unknown: ['NOROW'] });
+    }
+    for (const name of ['dvShort', 'dvSplit', 'fundNotHeld', 'fundGap', 'fundSplit']) expect([ROWS[name].answer, ROWS[name].sectorFund]).toEqual(['not_judged', 'XLK']);
+  });
+  it('a plan whose stock has no row the join can read covers nothing, and is named as not known', () => {
+    const none = [NO_ROW, NO_NIGHT, { state: 'computed', night: S, row: null }, doorOf(ROWS.D7), doorOf(altered(rowIn(ROWS.D5, 'JPM', 'XLF'), { sectorFund: null })), doorOf(altered(rowIn(ROWS.D5, 'JPM', 'XLF'), { sectorFund: '' })), null, undefined];
+    for (const door of none) expect(coverOf({ plan: me, plans, doors: doors({ JPM: door }) })).toEqual({ funds: ['XLF'], plans: 4, unknown: ['JPM', 'NOROW'] });
+    expect(coverOf({ plan: me, plans, doors: doors({ JPM: NO_ROW, GS: NO_ROW }) })).toEqual({ funds: [], plans: 4, unknown: ['GS', 'JPM', 'NOROW'] });
+  });
+  it('the plan itself covers nothing, an ended plan covers nothing, and with one plan and no others nothing is covered', () => {
+    const all = doors({ CSCO: doorOf(ROWS.D1), XOM: doorOf(rowIn(ROWS.D5, 'XOM', 'XLE')) });
+    expect(coverOf({ plan: me, plans: [plans[0]], doors: all })).toEqual({ funds: [], plans: 0, unknown: [] });
+    expect(coverOf({ plan: me, plans: [plans[0], plans[2]], doors: all })).toEqual({ funds: [], plans: 0, unknown: [] });
+    expect(coverOf({ plan: me, plans: [], doors: new Map() })).toEqual({ funds: [], plans: 0, unknown: [] });
+    // read from another plan, the first one covers its sector
+    expect(coverOf({ plan: { planId: 'plan-2' }, plans, doors: all }).funds).toEqual(['XLF', 'XLK']);
+  });
+  it('the same whatever order the plans and the rows come in, and a fund is named once', () => {
+    const one = coverOf({ plan: me, plans, doors: doors() });
+    expect(coverOf({ plan: me, plans: [...plans].reverse(), doors: new Map([...doors()].reverse()) })).toEqual(one);
+    expect(one.funds).toEqual(['XLF']);
+  });
+  it('the caller hands in the plan, the plans and the read door\'s answer for each of those stocks', () => {
+    expect(() => coverOf({ plan: {}, plans, doors: doors() })).toThrow(/the join takes the plan/);
+    expect(() => coverOf({ plan: me, plans: null, doors: doors() })).toThrow(/the join takes the plan/);
+    expect(() => coverOf({ plan: me, plans })).toThrow(/the join takes the read door's answers/);
+    expect(() => coverOf({ plan: me, plans, doors: { JPM: NO_ROW } })).toThrow(/the join takes the read door's answers/);
+    expect(() => coverOf({ plan: me, plans, doors: new Map([['JPM', NO_ROW]]) })).toThrow(/no read door answer was handed in for GS/);
+    expect(() => coverStocksOf({ plan: {}, plans })).toThrow(/the join takes the plan/);
+  });
+  it('a found answer says when the join could not read a followed plan\'s sector; its line does not change, and no other answer says it', () => {
+    const unknown = { funds: [], plans: 1, unknown: ['NOROW'] };
+    const note = { what: 'cover', why: 'a_followed_plan_has_no_row' };
+    expect(read(ROWS.D1, unknown).notKnown).toEqual([note]);
+    expect(read(ROWS.D2, unknown).notKnown).toEqual([{ what: 'target', why: 'prior_high_not_above_close' }, note]);
+    expect(read(ROWS.D8, unknown).notKnown).toEqual([{ what: 'levels', why: 'no_levels' }, note]);
+    for (const name of ['D1', 'D2', 'D8']) expect({ ...read(ROWS[name], unknown), notKnown: null }).toEqual({ ...read(ROWS[name], NOT_COVERED), notKnown: null });
+    // covered by another plan, the answer is D3 whatever else was not known; a row that is no setup never rested on the join
+    expect(read(ROWS.D1, { funds: ['XLK'], plans: 2, unknown: ['NOROW'] }).notKnown).toEqual([]);
+    for (const name of ['D4', 'D5', 'D6', 'D7', 'dvShort', 'fundGap']) expect(read(ROWS[name], unknown)).toEqual(read(ROWS[name], NOT_COVERED));
+    expect(read(ROWS.D1, { funds: [], unknown: [] }).notKnown).toEqual([]);
+  });
+});
+
+describe('the archetype\'s read for a plan', () => {
+  it('a Trend Follower gets the Trend Follower\'s read of each stock, and each says what it is to the plan', () => {
+    const read1 = planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: TF_DOORS() });
+    expect({ ...read1, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/1', planId: 'plan-1', state: 'read', why: null, archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], cover: null, stocks: null });
+    expect(read1.stocks.map((s) => [s.as, s.symbol, s.family, s.answer, s.code])).toEqual([
+      ['stock', 'AAPL', 'tf1', 'found', 'T1'], ['candidate', 'MSFT', 'tf1', 'waiting', 'T4'], ['candidate', 'NVDA', 'tf1', 'not_computed_yet', null], ['peer', 'ORCL', 'tf1', 'not_judged', 'N3'],
+    ]);
+    expect(Object.keys(read1.stocks[0])[0]).toBe('as');
+    expect(read1.stocks[0]).toEqual({ as: 'stock', ...readOf({ family: 'tf1', symbol: 'AAPL', door: doorOf(ROWS.T1) }) });
+  });
+  it('a Diversifier gets the Diversifier\'s, with the join: with no other plan nothing is covered and D3 never shows, for a peer in the plan\'s own sector either', () => {
+    const alone = planReadOf({ archetype: 'diversifier', plan: PLAN, doors: DV_DOORS(), cover: NOT_COVERED });
+    expect([alone.family, alone.labels, alone.cover]).toEqual(['dv1', ['Look only', 'No finished cases yet'], { funds: [], plans: null, unknown: [] }]);
+    expect(alone.stocks.map((s) => [s.as, s.symbol, s.code])).toEqual([['stock', 'AAPL', 'D1'], ['candidate', 'MSFT', 'D4'], ['candidate', 'NVDA', 'D2'], ['peer', 'ORCL', 'N3']]);
+    const covered = planReadOf({ archetype: 'diversifier', plan: PLAN, doors: DV_DOORS(), cover: { funds: ['XLK'], plans: 2, unknown: ['NOROW'] } });
+    expect(covered.cover).toEqual({ funds: ['XLK'], plans: 2, unknown: ['NOROW'] });
+    expect(covered.stocks.map((s) => [s.symbol, s.answer, s.code])).toEqual([['AAPL', 'nothing_yet', 'D3'], ['MSFT', 'waiting', 'D4'], ['NVDA', 'nothing_yet', 'D3'], ['ORCL', 'not_judged', 'N3']]);
+    expect(() => planReadOf({ archetype: 'diversifier', plan: PLAN, doors: DV_DOORS() })).toThrow(/takes the join/);
+  });
+  it('one player, one archetype: a player is never read another family\'s rows (rule 7)', () => {
+    // a Trend Follower handed the Diversifier's rows is told nothing of them, and the other way round
+    const tf = planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: DV_DOORS() });
+    expect(tf.stocks.map((s) => [s.family, s.code, s.line, s.reason])).toEqual(Array.from({ length: 4 }, () => ['tf1', null, null, 'row_not_understood']));
+    const dv = planReadOf({ archetype: 'diversifier', plan: PLAN, doors: TF_DOORS(), cover: TECHNOLOGY });
+    expect(dv.stocks.filter((s) => s.code !== null)).toEqual([]);
+    expect(JSON.stringify(tf)).not.toMatch(/"D\d"|50-day average|No finished cases yet/);
+  });
+  it.each([
+    ['analyst', 'archetype_has_no_family'], ['contrarian', 'archetype_has_no_family'], ['degen', 'archetype_has_no_family'], ['guardian', 'archetype_has_no_family'],
+    ['Diversifier', 'archetype_has_no_family'], ['tf1', 'archetype_has_no_family'], ['toString', 'archetype_has_no_family'], ['', 'no_archetype'], ['  ', 'no_archetype'], [null, 'no_archetype'], [undefined, 'no_archetype'], [42, 'no_archetype'],
+  ])('an archetype with no family on main (%j) answers `no_family` with no line at all', (archetype, why) => {
+    const none = planReadOf({ archetype, plan: PLAN, doors: TF_DOORS(), cover: TECHNOLOGY });
+    expect(none).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/1', planId: 'plan-1', state: 'no_family', why, archetype: typeof archetype === 'string' && archetype.trim() ? archetype : null, family: null, labels: [], cover: null, stocks: [] });
+    // and it asks for no row: the doors are not needed
+    expect(planReadOf({ archetype, plan: PLAN })).toEqual(none);
+  });
+  it('the plan\'s health and state change no answer: an ended plan gets the same plain lines (rule 10)', () => {
+    const base = JSON.stringify(planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: TF_DOORS() }));
+    const dvBase = JSON.stringify(planReadOf({ archetype: 'diversifier', plan: PLAN, doors: DV_DOORS(), cover: TECHNOLOGY }));
+    for (const patch of [{ status: 'ended' }, { health: 'broken' }, { health: null, status: 'ended', endedAt: '2026-12-20T00:00:00.000Z' }, { health: 'needs_a_check', nextCheck: { date: '2026-12-24' }, story: [{ code: 'stopped' }] }]) {
+      expect(JSON.stringify(planReadOf({ archetype: 'momentum_chaser', plan: { ...PLAN, ...patch }, doors: TF_DOORS() }))).toBe(base);
+      expect(JSON.stringify(planReadOf({ archetype: 'diversifier', plan: { ...PLAN, ...patch }, doors: DV_DOORS(), cover: TECHNOLOGY }))).toBe(dvBase);
+    }
+  });
+  it('each stock\'s answer is the same whatever order research listed the stocks in, and whatever order the rows arrived in', () => {
+    const turned = { ...PLAN, research: { candidates: [...PLAN.research.candidates].reverse(), fields: { peers: { items: [...PLAN.research.fields.peers.items].reverse() } } } };
+    const bySymbol = (r) => Object.fromEntries(r.stocks.map((s) => [s.symbol, JSON.stringify({ ...s, as: null })]));
+    const one = planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: TF_DOORS() });
+    expect(bySymbol(planReadOf({ archetype: 'momentum_chaser', plan: turned, doors: new Map([...TF_DOORS()].reverse()) }))).toEqual(bySymbol(one));
+    expect(JSON.stringify(planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: new Map([...TF_DOORS()].reverse()) }))).toBe(JSON.stringify(one));
+  });
+  it('is frozen, and refuses a plan with no id or stock, and a stock with no door answer', () => {
+    expect(Object.isFrozen(planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: TF_DOORS() }).stocks)).toBe(true);
+    expect(() => planReadOf({ archetype: 'momentum_chaser', plan: { ...PLAN, planId: '' }, doors: TF_DOORS() })).toThrow(/no id or names no stock/);
+    expect(() => planReadOf({ archetype: 'momentum_chaser', plan: { ...PLAN, choice: {} }, doors: TF_DOORS() })).toThrow(/no id or names no stock/);
+    expect(() => planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: new Map([['AAPL', doorOf(ROWS.T1)]]) })).toThrow(/no read door answer was handed in for MSFT/);
+    expect(() => planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: { AAPL: doorOf(ROWS.T1) } })).toThrow(/read door's answers/);
+  });
+});
+
+describe('the answers are the model\'s names', () => {
+  it('every answer a read gives is one of the five', () => {
+    const five = Object.values(ANSWERS);
+    expect(five).toEqual(['found', 'waiting', 'nothing_yet', 'not_judged', 'not_computed_yet']);
+    for (const [name, cover] of SAID) expect(five).toContain(read(ROWS[name], cover).answer);
+  });
+});

@@ -1,0 +1,96 @@
+// api/_utils/archetypeRead/lines.test.js
+//
+// Beta task 6.5 — THE LINES FILE'S OWN ROWS (rules 5 and 6): the words that appear nowhere, what no line mentions, the
+// placeholders, and that the texts are still the ones compared letter for letter with the founder's lines file.
+
+import { describe, it, expect } from 'vitest';
+import { createHash } from 'node:crypto';
+import * as LINES from './lines.js';
+
+const { ANSWER_WORDS, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT } = LINES;
+
+/** Every text of a value, with where it is. */
+function textsOf(value, at) {
+  if (typeof value === 'string') return [[at, value]];
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([k, v]) => textsOf(v, `${at}.${k}`));
+}
+/** Every text a player could be shown, of every export of the file but its version and its notes on formats. */
+const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
+const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
+
+// rule 6, each word in the forms a sentence could carry it
+const NOWHERE = /\b(?:buy(?:s|ing|er|ers)?|sell(?:s|ing|er|ers)?|enter(?:s|ed|ing)?|entry|entries|bought|sold|usually|tends? to|trad(?:e|es|ed|er|ers|ing)|positions?|portfolios?|menus?)\b/i;
+// "no line mentions paper money, a size or the stop band"
+const NOT_MENTIONED = /\bpaper\b|\bmoney\b|\bcash\b|\bsiz(?:e|es|ed|ing)\b|\bband\b|\bshares?\b|\bdollars?\b/i;
+
+describe('the lines file', () => {
+  it('reads every text of the file (the rows below are about something)', () => {
+    expect(SHOWN.length).toBeGreaterThan(120);
+    expect(SHOWN.map(([at]) => at)).toEqual(expect.arrayContaining(['READ_LINES.T1', 'READ_LINES.D8', 'READ_LINES.N3', 'NOT_JUDGED_WHY.the_sector_fund', 'LABELS.lookOnly', 'ANSWER_WORDS.waiting', 'SAME_DAY_BREAKOUT.add', 'PLAY_THE_PATTERN.shared.notSet', 'PLAY_THE_PATTERN.patterns.breakout.steps.3.not', 'PLAY_THE_PATTERN.patterns.failed_breakdown_reclaim.noTarget']));
+  });
+
+  it('the words that appear nowhere appear nowhere (rule 6), in Part 2 and in the words still waiting for approval too', () => {
+    expect(SHOWN.filter(([, text]) => NOWHERE.test(text))).toEqual([]);
+  });
+  it.each(['buy', 'sell', 'enter', 'bought', 'sold', 'usually', 'tends to', 'trade', 'position', 'portfolio', 'menu'])('planted: "%s" in a line is caught', (word) => {
+    expect(NOWHERE.test(`Setup today. I would ${word} here.`)).toBe(true);
+    expect(NOWHERE.test(`${word[0].toUpperCase()}${word.slice(1)} now.`)).toBe(true);
+  });
+  it('planted: the forms of those words are caught, and words that only hold their letters are not', () => {
+    for (const planted of ['It tends to rise.', 'Two trades.', 'I am buying.', 'It entered an uptrend.', 'The entry night.', 'My positions.', 'A seller.']) expect(NOWHERE.test(planted), planted).toBe(true);
+    for (const clean of ['the center of the range', 'It closed at $1.00', 'a stock split', 'it has beaten its sector fund', 'on active volume']) expect(NOWHERE.test(clean), clean).toBe(false);
+  });
+
+  it('no line mentions paper money, a size or the stop band (rule 6)', () => {
+    expect(SHOWN.filter(([, text]) => NOT_MENTIONED.test(text))).toEqual([]);
+    for (const planted of ['with paper money', 'a size of 10', 'inside the stop band', '100 shares', 'sized for you', '500 dollars']) expect(NOT_MENTIONED.test(planted), planted).toBe(true);
+  });
+
+  it('every read carries "Look only": the label is there, and each answer has its word', () => {
+    expect(LABELS).toEqual({ lookOnly: 'Look only', noFinishedCases: 'No finished cases yet' });
+    expect(ANSWER_WORDS).toEqual({ found: 'Found', waiting: 'Waiting', nothing_yet: 'Nothing yet', not_judged: 'Not judged' });
+  });
+
+  it('every placeholder a line names has its format, and no format is of a placeholder no line names', () => {
+    const named = new Set(SHOWN.flatMap(([, text]) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
+    expect([...named].sort()).toEqual(Object.keys(PLACEHOLDER_FORMATS).sort());
+    expect(Object.values(PLACEHOLDER_FORMATS).filter((f) => !Object.hasOwn(FORMATS, f))).toEqual([]);
+    // Part 1's are the lines file's section 5, each in the format it gives
+    const part1 = new Set(Object.values(READ_LINES).flatMap((text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
+    expect(Object.fromEntries([...part1].sort().map((p) => [p, PLACEHOLDER_FORMATS[p]]))).toEqual({
+      close: 'price', extension_limit: 'price', high20: 'price', sector: 'name', sma20: 'price', sma50: 'price', stop: 'price', target: 'price', volume_floor: 'times', volume_multiple: 'times', why: 'reason',
+    });
+  });
+
+  it('the lines the same-day breakout is added to open with the words it is added after', () => {
+    expect(SAME_DAY_BREAKOUT).toEqual({ after: 'Setup today', add: ' and a breakout on the same day' });
+    expect(SAME_DAY_BREAKOUT.add.trim()).toBe(PLAY_THE_PATTERN.sameDayBreakout);
+    for (const code of ['T1', 'T2', 'T9']) expect(READ_LINES[code].startsWith('Setup today. ')).toBe(true);
+  });
+
+  it('names what is not in the founder\'s lines file: two lines and the reasons N3 gives, and nothing else', () => {
+    expect(NOT_APPROVED_YET).toEqual({ lines: ['T9', 'D8'], why: Object.keys(NOT_JUDGED_WHY) });
+    expect(Object.keys(READ_LINES)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'N1', 'N2', 'N3']);
+    // each of the two is its family's found line with the last sentence replaced, word for word
+    const head = (text, tail) => { expect(text.endsWith(tail)).toBe(true); return text.slice(0, -tail.length); };
+    expect(head(READ_LINES.T9, 'Tonight\'s numbers give no stop and target.')).toBe(head(READ_LINES.T1, 'The stop would sit at {stop} and the target at {target}.'));
+    expect(head(READ_LINES.D8, 'Tonight\'s numbers give no stop and target.')).toBe(head(READ_LINES.D1, 'The stop would sit at {stop} and the target at {target}.'));
+  });
+
+  // The texts were compared letter for letter, in both directions, with the lines file attached to the build prompt
+  // (SHA-256 92b975c65c2129dd74d14e0b1fc353373a0270ebda8ccba0c42e9127d3881650; scripts/experiments/archetype-read-practice/
+  // linesFile.mjs). A wording change is made in lines.js alone, raises LINES_VERSION, and moves the hash here with it.
+  it('Part 1 and Part 2 are still the texts compared with the lines file, under the version they were compared at', () => {
+    const approved = Object.fromEntries(Object.entries(READ_LINES).filter(([code]) => !NOT_APPROVED_YET.lines.includes(code)));
+    expect(LINES_VERSION).toBe('archetype-read-lines/1');
+    expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: approved, sameDay: SAME_DAY_BREAKOUT })).toBe('06302f1dafa38ecd3f014371fa5cc694d44e126c7007393416d5166349156e30');
+    expect(sha(PLAY_THE_PATTERN)).toBe('8bd3bb282c755e11571064071d65191f87450289fb07cb711b6f3e3d0bde0e0b');
+  });
+
+  it('Part 2 holds every pattern\'s steps, and is frozen data all the way down', () => {
+    expect(Object.fromEntries(Object.entries(PLAY_THE_PATTERN.patterns).map(([name, p]) => [name, p.steps.length]))).toEqual({ pullback_resume: 6, breakout: 6, first_close_above_average: 5, failed_breakdown_reclaim: 4 });
+    const thawed = (v, at) => (v === null || typeof v !== 'object' ? [] : [...(Object.isFrozen(v) ? [] : [at]), ...Object.entries(v).flatMap(([k, x]) => thawed(x, `${at}.${k}`))]);
+    expect(Object.entries(LINES).flatMap(([name, v]) => thawed(v, name))).toEqual([]);
+  });
+});

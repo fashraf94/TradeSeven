@@ -1,0 +1,130 @@
+// api/_utils/archetypeRead/__fixtures__/rows.js
+//
+// Beta task 6.5 — A STORED ROW FOR EVERY LINE, each made by the setup scan's own row builder (row.js rowOf) from the scan's
+// own fixture bars, so no row here is written by hand: a fixture this folder can read is a row the nightly job can write.
+// The arithmetic of the bars is in the scan's fixtures (setupScan/__fixtures__/scanBars.js and dv1World.js); every price
+// is made up. S is a real session, Monday 21 Dec 2026.
+//
+// THE ONE DOOR OF THIS FOLDER'S TESTS TO THE SCAN: every row and every name of the scan a test here needs is passed on by
+// this file, so the scan's import guard names one fixture file.
+//
+// THE TREND FOLLOWER'S (`tf1`; AAPL, a stock of Technology). The plain bars close 100.4 − 0.3·i, i = 0 the session, with
+// the high and the low 1.5 either side and a volume of 1,000,000:
+//   T1    the scan's pullback: bar 2's low 97.51 touches the 20-day average 97.55; stop 96.7459, target 108.4
+//   T2    the same touch, and a close of 102 over the 20-session high 101.6 on plain volume: levels, and no target
+//   T2b   T2 on twice the volume: both patterns hold on one night
+//   T3    the scan's breakout: 102 over 101.6 on twice the volume, and no touch
+//   T3at  T3 on exactly 1.5 times the volume: the least a breakout takes
+//   T4    the plain bars: an uptrend, no touch, 100.4 under 101.6
+//   T5    T3's close on 1.4 times the volume
+//   T5a   on 1.46 times: cut to 1.4, never rounded up to the 1.5 it did not reach
+//   T5b   on 1.499999 times: the same
+//   T6    T3 with a close of 106: a breakout, above the limit
+//   T6p   T1 with a close of 105: Pullback and Resume, above the limit
+//   T7    flat at 100: no trend
+//   T8    100 + 0.3·i: a downtrend
+//   T9    a cheap stock with wide days: 3 − 0.01·i, lows 0.5 under, highs 10 over. Pullback and Resume is found, and a
+//         stop under the low less a quarter of that range would be under zero: no levels at all
+//
+// THE DIVERSIFIER'S (`dv1`). The fall and the turn: 90 + 0.2·i before the session, 97.3 on it; average 95.046, yesterday
+// 90.2 under 95.1; the fund flat at 50 and 50.1 on the session, or 47 and 48.9 for one the stock is behind:
+//   D1    CSCO (Technology): the turn, ahead of its fund; stop 91.646, target 104
+//   D2    the same with no high put above the close: levels, and no target
+//   D4    a close of 94.9, under the average, ahead of its fund
+//   D5    BAC (Financials): the same close, behind its fund
+//   D6    MSFT: the plain bars, above the average for weeks
+//   D7    GS (Financials): the turn, behind its fund
+//   D8    a cheap stock with wide days: 2 + 0.02·i and 2.6 on the session, highs 3 over. The setup is found, and the
+//         average less one day's range would be under zero: no levels at all
+//   D3 is D1's row read with Technology covered: the row is the same, the join differs.
+//
+// NOT JUDGED, the reasons the scan gives:
+//   short           40 sessions of history
+//   split           a small stored split inside the window        bigSplit   a 2-for-1 split: the adapter's own refusal
+//   listed          CBSH, on the "not trusted" list for 1 Dec 2026
+//   gap             no bar on 2 Dec                               zero       a high of zero inside the window
+//   unverified      a split with no ratio on 8 Dec                unknown    no split answer for 8 Dec
+//   fundNotHeld     dv1: the fund's bars are not at hand          fundGap    dv1: the fund has no bar on 2 Dec
+//   fundSplit       dv1: a stored split of the fund in its window
+
+import { PATTERN_CHECKS, PATTERN_ORDER } from '../../setupEvaluator/tfSetupV1.js';
+import { COMPUTED_AT, breakoutBars, historyFrom, indicatedFor, keptBars, nightsTo, pullbackBars } from '../../setupScan/__fixtures__/scanBars.js';
+import { fundBars, turnBars } from '../../setupScan/__fixtures__/dv1World.js';
+import { makeScanDb } from '../../setupScan/__fixtures__/scanDb.js';
+import { S } from '../../setupScan/__fixtures__/scanWorld.js';
+import { DV1, DV1_PATTERN, dv1RuleSet } from '../../setupScan/dv1.js';
+import { FAMILIES as SCAN_FAMILIES } from '../../setupScan/families.js';
+import { readRow } from '../../setupScan/reader.js';
+import { rowOf, scanVersions } from '../../setupScan/row.js';
+import { sectorFundOf } from '../../setupScan/source.js';
+
+export { DV1_PATTERN, PATTERN_CHECKS, PATTERN_ORDER, S, SCAN_FAMILIES, dv1RuleSet, makeScanDb, readRow, scanVersions, sectorFundOf };
+
+const SMALL_SPLIT = Object.freeze({ date: '2026-12-08', ratio: 1.05, split: '21.000000/20.000000' });
+const TWO_FOR_ONE = Object.freeze({ date: '2026-12-08', ratio: 2, split: '2.000000/1.000000' });
+
+/** A row of `tf1` for S, by the scan's own builder. */
+export function tf1Row(symbol, bars, { splits = [], nights = nightsTo(S) } = {}) {
+  return rowOf({ session: S, symbol, history: historyFrom(symbol, bars, splits), nights, computedAt: COMPUTED_AT, reconstruction: true });
+}
+/** A row of `dv1` for S; `fund` its sector fund's bars, or null when they are not at hand. */
+export function dv1Row(symbol, bars, fund, { splits = [], fundSplits = [], nights = nightsTo(S) } = {}) {
+  const fundHistory = fund === null ? null : historyFrom(sectorFundOf(symbol), fund, fundSplits);
+  return rowOf({ session: S, symbol, history: historyFrom(symbol, bars, splits), fundHistory, nights, computedAt: COMPUTED_AT, reconstruction: true, rules: DV1 });
+}
+
+const on = (bar) => (b) => { Object.assign(b[0], bar); };
+const volume = (v) => on({ volume: v });
+const cheap = (closeAt, over) => keptBars(S, { closeAt, range: 0.5, patch: (b) => { for (const bar of b) bar.high = Number((bar.close + over).toFixed(2)); } });
+
+const AHEAD = () => fundBars(S);
+const BEHIND = () => fundBars(S, { today: 48.9, then: 47 });
+
+/** Every fixture row, by the name its header gives it. Built once: a row is data, and no test changes one. */
+export const ROWS = Object.freeze({
+  T1: tf1Row('AAPL', pullbackBars(S)),
+  T2: tf1Row('AAPL', keptBars(S, { patch: (b) => { b[2].low = 97.51; Object.assign(b[0], { open: 101, close: 102, high: 102.4, low: 100.6 }); } })),
+  T2b: tf1Row('AAPL', keptBars(S, { patch: (b) => { b[2].low = 97.51; Object.assign(b[0], { open: 101, close: 102, high: 102.4, low: 100.6, volume: 2_000_000 }); } })),
+  T3: tf1Row('AAPL', breakoutBars(S)),
+  T3at: tf1Row('AAPL', breakoutBars(S, { patch: volume(1_500_000) })),
+  T4: tf1Row('AAPL', keptBars(S)),
+  T5: tf1Row('AAPL', breakoutBars(S, { patch: volume(1_400_000) })),
+  T5a: tf1Row('AAPL', breakoutBars(S, { patch: volume(1_460_000) })),
+  T5b: tf1Row('AAPL', breakoutBars(S, { patch: volume(1_499_999) })),
+  T6: tf1Row('AAPL', breakoutBars(S, { patch: on({ close: 106, high: 106.4 }) })),
+  T6p: tf1Row('AAPL', pullbackBars(S, { patch: on({ open: 101, close: 105, high: 105.4, low: 100.6 }) })),
+  T7: tf1Row('AAPL', keptBars(S, { closeAt: () => 100 })),
+  T8: tf1Row('AAPL', keptBars(S, { closeAt: (i) => 100 + 0.3 * i })),
+  T9: tf1Row('AAPL', cheap((i) => 3 - 0.01 * i, 10)),
+
+  D1: dv1Row('CSCO', turnBars(S), AHEAD()),
+  D2: dv1Row('CSCO', turnBars(S, { high: null }), AHEAD()),
+  D4: dv1Row('CSCO', turnBars(S, { today: 94.9 }), AHEAD()),
+  D5: dv1Row('BAC', turnBars(S, { today: 94.9 }), BEHIND()),
+  D6: dv1Row('MSFT', keptBars(S), AHEAD()),
+  D7: dv1Row('GS', turnBars(S), BEHIND()),
+  D8: dv1Row('CSCO', cheap((i) => (i === 0 ? 2.6 : 2 + 0.02 * i), 3), AHEAD()),
+
+  short: tf1Row('AAPL', keptBars(S, { n: 40 })),
+  split: tf1Row('AAPL', pullbackBars(S), { splits: [SMALL_SPLIT] }),
+  bigSplit: tf1Row('AAPL', pullbackBars(S), { splits: [TWO_FOR_ONE] }),
+  listed: tf1Row('CBSH', pullbackBars(S)),
+  gap: tf1Row('AAPL', pullbackBars(S).filter((b) => b.date !== '2026-12-02')),
+  zero: tf1Row('AAPL', pullbackBars(S, { patch: (b) => { b[8].high = 0; } })),
+  unverified: tf1Row('AAPL', pullbackBars(S), { nights: nightsTo(S, { '2026-12-08': indicatedFor('AAPL') }) }),
+  unknown: tf1Row('AAPL', pullbackBars(S), { nights: nightsTo(S, { '2026-12-08': null }) }),
+  fundNotHeld: dv1Row('CSCO', turnBars(S), null),
+  fundGap: dv1Row('CSCO', turnBars(S), AHEAD().filter((b) => b.date !== '2026-12-02')),
+  fundSplit: dv1Row('CSCO', turnBars(S), AHEAD(), { fundSplits: [SMALL_SPLIT] }),
+  dvShort: dv1Row('CSCO', turnBars(S, { n: 40 }), AHEAD()),
+  dvSplit: dv1Row('CSCO', turnBars(S), AHEAD(), { splits: [SMALL_SPLIT] }),
+});
+
+/** The read door's answer for a row, as setupScan/reader.js readRow gives it. */
+export const doorOf = (row) => ({ state: 'computed', night: row.session, row });
+/** The door's two answers with no row: no night finished yet, and a finished night that holds no row for the stock. */
+export const NO_NIGHT = Object.freeze({ state: 'not_computed_yet', night: null, row: null });
+export const NO_ROW = Object.freeze({ state: 'not_computed_yet', night: S, row: null });
+
+/** A copy of a row with some fields replaced: for the rows the scan cannot make today, and for planted damage. */
+export const altered = (row, patch) => ({ ...structuredClone(row), ...patch });
