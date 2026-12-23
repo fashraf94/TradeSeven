@@ -122,7 +122,7 @@ function Lane({ lane, onOpen, arriveRow, reducedMotion }) {
 
 /**
  * @param {object[]} p.rows      every row the server sent
- * @param {string[]} p.held      those not drawn yet: their last ticks are still lighting in the run. A half that holds one is not empty
+ * @param {string[]} p.held      those not drawn yet: their plans are still in their boxes in the run. A half that holds one is not empty
  * @param {{ half: string|null, sort: string }} p.shown   what the player picked; no half picked: the plans to choose from, unless there are none
  * @param {Function} p.arrive     and `arriveRow`: the refs of the board and of each row, for the focus on the way back (PlansTab.jsx)
  */

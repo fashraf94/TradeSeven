@@ -390,6 +390,44 @@ describe.each(SITES)('the ticks, %s', (site) => {
     expect([boxes(), rowIds().length, result()]).toEqual([{}, 3, '3 plans are ready from "Power for data centers".']);
   }, 15000);
 
+  it('one plan finishes first: once its last tick is lit it is on the board, while the others go on; in one place on every drawing', async () => {
+    f.reduced = false;
+    const now = step(1, { forms: at(5, 3, 2) });
+    const ask = held(good({ run: now }));
+    f.route.on.advance = ask;
+    await open(site, { ...A.runThree[0], run: step(0, { forms: at(3, 3, 2) }) });
+    f.route.on.advance = NEVER;
+    f.route.on.list = good({ ...A.runThree[0], run: now, rows: [A.runDone.rows[0]], counts: { toChoose: 1, following: 0, max: 5 } });
+    await ask.land();
+    const places = [];
+    for (let i = 0; i < 200 && rowIds().length === 0; i += 1) {
+      expect(Object.keys(boxes())).toEqual(['run-form-1', 'run-form-2', 'run-form-3']);
+      places.push(boxes()['run-form-1']);
+      await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
+    }
+    expect([places[0], new Set(places).size, boxes(), rowIds()]).toEqual(['xxxx.', 2, { 'run-form-2': 'xxx..', 'run-form-3': 'xx...' }, ['run-form-1']]);
+    // The run is still one in flight: its line, its figure, and no result yet.
+    expect([stage(), moves(), result(), f.route.named('list').length]).toEqual([PLANS.run.stages.filling, true, null, 2]);
+  }, 15000);
+
+  it('the tab\'s read is ahead of the run: the row of a plan still in its box is held back until the run says so too', async () => {
+    const view = (run) => ({ ...A.runThree[0], run, rows: A.runDone.rows.slice(0, 2), counts: { toChoose: 2, following: 0, max: 5 } });
+    const [one, two] = [held(good({ run: step(1, { forms: at(5, 3, 2) }) })), held(good({ run: step(2, { forms: at(5, 4, 2) }) }))];
+    f.route.on.advance = one;
+    await open(site, { ...A.runThree[0], run: step(0, { forms: at(4, 3, 2) }) });
+    const tab = held(good(view(step(3, { forms: at(5, 5, 2) }))));
+    f.route.on.list = tab;
+    f.route.on.advance = two;
+    await one.land();
+    f.route.on.advance = held(good({ run: step(3, { forms: at(5, 5, 2) }) }));
+    // The next step lands before the read asked for ahead of it, which already holds the second plan's row.
+    await two.land();
+    await tab.land();
+    expect([boxes(), rowIds()]).toEqual([{ 'run-form-2': 'xxxx.', 'run-form-3': 'xx...' }, ['run-form-1']]);
+    await f.route.on.advance.land();
+    expect([boxes(), rowIds()]).toEqual([{ 'run-form-3': 'xx...' }, ['run-form-1', 'run-form-2']]);
+  });
+
   it('a return to the app in the middle of a run: where it is now, at once', async () => {
     f.reduced = false;
     let hidden = false;

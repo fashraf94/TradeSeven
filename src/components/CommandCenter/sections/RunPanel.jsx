@@ -6,7 +6,7 @@
 //     the connection is cut and once it is over. The equipped archetype stands beside it, still: it takes no part in a run of this build;
 //   - a tick lights only when the server says its part is filled (hub/useRunTicks.js), one after another, and with reduced motion together;
 //   - no percent, no bar and no countdown: no run's length is known;
-//   - a finished plan's box moves to its row on the board (one `layoutId` for the two) once its last tick is lit.
+//   - a finished plan's box moves to its row on the board (one `layoutId` for the two) once its last tick is lit, while the others go on.
 // Every reason, count and result is the server's line, drawn as sent.
 // No effect, timer, listener or observer.
 
@@ -119,11 +119,11 @@ function Figure({ working, archetype = null, paused, reducedMotion }) {
  * waits for them too.
  */
 export default function RunPanel({ plans, queue, lit, paused = false, reducedMotion }) {
-  const { view, endOf } = plans.read;
+  const { view, endOf, landed } = plans.read;
   const { run, rows } = view;
   const archetype = pilotArchetypeOf(use(PerGameLoadoutContext)?.agent);
   const over = runIsOver(run);
-  const boxes = runBoxesOf(run, { rows, queue, endOf });
+  const boxes = runBoxesOf(run, { rows, queue, endOf, landed });
   // The result waits for the last tick: "3 plans are ready" is not said over a box still filling.
   const settled = over && queue.length === 0;
   const ready = settled ? runReadyOf(run, rows) : null;

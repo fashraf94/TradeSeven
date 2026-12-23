@@ -7,8 +7,9 @@
 //     queue is `litQueueOf`; hub/useRunTicks.js walks it.
 //   - A PART IS DRAWN FAILED only once its plan has ended, and its last tick is lit. Until then a part not filled is only "not yet": the
 //     server's word for the two is the same.
-//   - A FINISHED PLAN STAYS in the run until its last tick is lit and a read of the tab holds its row; then it is on the board. The two
-//     are never both drawn (`landedIn`, `rowsHeldBack`).
+//   - A FINISHED PLAN GOES TO THE BOARD AT ONCE, whatever the others do: as soon as its last tick is lit and a read of the tab holds its
+//     row. Every plan of the run is in one place, never in both: the board holds back the row of each box still drawn (`landedIn`,
+//     `rowsHeldBack`), also when that read is ahead of the run's own state.
 //   - Once a run is over its result is the server's `message`; with none, how many plans are ready, while they are still there to choose.
 // Reads only its arguments. No clock, no I/O.
 
@@ -35,15 +36,17 @@ export function litQueueOf(run, lit) {
 
 const waits = (form, queue) => RUN_PARTS.some((part) => queue.includes(tickOf(form, part)));
 
-/** Is this plan on the board already? Its row is in the tab's rows, or the tab was read since the run ended. */
-function landedIn(form, { run, rows, queue, endOf }) {
+/** Is this plan on the board already? Its row is in the tab's rows, or was (`landed`), or the tab was read since the run ended. */
+function landedIn(form, run, { rows = [], queue = [], endOf = null, landed = [] }) {
   if (form.state !== 'finished' || waits(form, queue)) return false;
-  return rows.some((r) => (r.sessionId ?? r.planId) === form.sessionId) || (runIsOver(run) && endOf === run.runId);
+  return landed.includes(form.sessionId) || rows.some((r) => (r.sessionId ?? r.planId) === form.sessionId) || (runIsOver(run) && endOf === run.runId);
 }
+const stillIn = (run, at) => (run?.forms ?? []).filter((form) => !landedIn(form, run, at));
 
 /** The run's boxes: every plan of it that is not on the board, each part with its mark. `lighting`: the part whose tick lights now. */
-export function runBoxesOf(run, { rows = [], queue = [], endOf = null } = {}) {
-  return (run?.forms ?? []).filter((form) => !landedIn(form, { run, rows, queue, endOf })).map((form) => {
+export function runBoxesOf(run, at = {}) {
+  const { queue = [] } = at;
+  return stillIn(run, at).map((form) => {
     const waiting = waits(form, queue);
     const over = form.state !== 'running' && !waiting;
     return {
@@ -63,9 +66,9 @@ export function runBoxesOf(run, { rows = [], queue = [], endOf = null } = {}) {
   });
 }
 
-/** The rows the board holds back: a plan of the run whose ticks are still lighting has not left its box. */
-export function rowsHeldBack(run, queue) {
-  return (run?.forms ?? []).filter((form) => waits(form, queue)).map((form) => form.sessionId);
+/** The rows the board holds back: those of the plans still in their box, by the same rule. */
+export function rowsHeldBack(run, at = {}) {
+  return stillIn(run, at).map((form) => form.sessionId);
 }
 
 /** How many plans of a run that is over are still on the list to choose from, when that is all it finished; else null (a line with a count would

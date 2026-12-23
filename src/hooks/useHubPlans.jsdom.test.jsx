@@ -146,7 +146,7 @@ describe('a 404 is settled: not asked again until the app is loaded again', () =
   it('not on a return, not on Try again, not when the hub is opened again; a fresh load asks', async () => {
     const x = mountProbe();
     await land(0, PLANS_REQUESTS.notAdmitted);
-    expect(seen.read).toEqual({ key: 'uid-A:1', status: 'off', view: null, error: null, endOf: null });
+    expect(seen.read).toEqual({ key: 'uid-A:1', status: 'off', view: null, error: null, endOf: null, landed: [] });
     later(60_000);
     comeBack();
     await act(async () => { await seen.refresh(); });
@@ -847,6 +847,129 @@ describe('the run, as the hub follows it', () => {
     await answerTo('start', step({ runId: 'run-new' }));
     await land(1, ok(PLANS_ANSWERS.runDone));
     expect([seen.read.view.run.runId, asked('advance').at(-1).args.runId]).toEqual(['run-new', 'run-new']);
+  });
+});
+
+describe('a plan that finishes goes to the board at once', () => {
+  const [first] = PLANS_ANSWERS.runThree;
+  /** The run with so many parts filled in each of its three plans; and a read of the tab that holds it, with the rows of those finished. */
+  const at = (movedAt, ...filled) => ({
+    ...first.run,
+    movedAt,
+    forms: first.run.forms.map((form, i) => ({ ...form, state: filled[i] === 5 ? 'finished' : 'running', parts: form.parts.map((p, k) => ({ ...p, state: k < filled[i] ? 'filled' : 'not_verified' })) })),
+  });
+  const tab = (run, rows = run.forms.filter((form) => form.state === 'finished').map((form) => form.sessionId)) => ok({
+    ...first, run, rows: PLANS_ANSWERS.runDone.rows.filter((row) => rows.includes(row.sessionId)), counts: { toChoose: rows.length, following: 0, max: 5 },
+  });
+  const rows = () => seen.read.view.rows.map((row) => row.sessionId);
+  const openOn = async (run) => { mountProbe(); await land(0, tab(run)); };
+
+  it('one read of the whole tab as each finishes, whatever the others do; none for a step that finishes nothing; and the end has its own', async () => {
+    await openOn(at('m1', 4, 1, 0));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 2, 0) });
+    expect([r.reads.length, seen.read.view.run.state, rows()]).toEqual([2, 'filling', []]);
+    await land(1, tab(at('m2', 5, 2, 0)));
+    expect([rows(), seen.read.landed]).toEqual([['run-form-1'], ['run-form-1']]);
+    await answerTo('advance', { ok: true, run: at('m3', 5, 4, 2) });
+    expect(r.reads).toHaveLength(2);
+    await answerTo('advance', { ok: true, run: at('m4', 5, 5, 4) });
+    expect(r.reads).toHaveLength(3);
+    await land(2, tab(at('m4', 5, 5, 4)));
+    // The last one finishes with the run: one read for the two.
+    await answerTo('advance', { ok: true, run: { ...PLANS_ANSWERS.runDone.run, movedAt: 'm5' } });
+    expect([rows(), r.reads.length]).toEqual([['run-form-1', 'run-form-2'], 4]);
+    await land(3, ok(PLANS_ANSWERS.runDone));
+    await tick(120_000);
+    expect([rows().length, r.reads.length, names()]).toEqual([3, 4, ['advance', 'advance', 'advance', 'advance']]);
+  });
+
+  it('also when a light read says so, while the slowest is still out; the same state read again asks for nothing more', async () => {
+    await openOn(at('m1', 4, 1, 0));
+    await tick(5_000);
+    await answerTo('run', { ok: true, run: at('m2', 5, 1, 0) });
+    expect([names(), r.reads.length]).toEqual([['advance', 'run'], 2]);
+    for (let i = 0; i < 3; i += 1) {
+      await tick(5_000);
+      await answerTo('run', { ok: true, run: at('m2', 5, 1, 0) });
+    }
+    expect([names().filter((x) => x === 'run').length, r.reads.length]).toEqual([4, 2]);
+    // Two that finish while that read is out: it was not asked with the second, so there is one more.
+    await tick(5_000);
+    await answerTo('run', { ok: true, run: at('m3', 5, 5, 0) });
+    expect(r.reads).toHaveLength(3);
+  });
+
+  it('a row the server never sends is asked for once, not on every answer, and its plan stays in the run', async () => {
+    await openOn(at('m1', 4, 1, 0));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 1, 0) });
+    await land(1, tab(at('m2', 5, 1, 0), []));
+    for (const [movedAt, n] of [['m3', 2], ['m4', 3], ['m5', 4]]) await answerTo('advance', { ok: true, run: at(movedAt, 5, n, 0) });
+    expect([r.reads.length, seen.read.landed]).toEqual([2, []]);
+  });
+
+  it('that read fails: the line, the run goes on, and it is asked for again at the run\'s next move, not before', async () => {
+    await openOn(at('m1', 4, 1, 0));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 1, 0) });
+    await land(1, { ok: false, message: 'Something went wrong with the research.' });
+    expect([seen.read.error.message, rows(), asked('advance').length]).toEqual(['Something went wrong with the research.', [], 2]);
+    await tick(5_000);
+    await answerTo('run', { ok: true, run: at('m2', 5, 1, 0) });
+    expect(r.reads).toHaveLength(2);
+    await answerTo('advance', { ok: true, run: at('m3', 5, 2, 0) });
+    expect(r.reads).toHaveLength(3);
+    await land(2, tab(at('m3', 5, 2, 0)));
+    expect([seen.read.error, rows()]).toEqual([null, ['run-form-1']]);
+  });
+
+  it('while the app is hidden nothing is asked; on the return the whole tab once, and not the run as well', async () => {
+    await openOn(at('m1', 4, 1, 0));
+    hide(true);
+    await answerTo('advance', { ok: true, run: at('m2', 5, 1, 0) });
+    await tick(300_000);
+    expect([names(), r.reads.length]).toEqual([['advance'], 1]);
+    hide(false);
+    await settle();
+    expect([names(), r.reads.length]).toEqual([['advance'], 2]);
+    await land(1, tab(at('m2', 5, 1, 0)));
+    expect([rows(), names(), r.reads.length]).toEqual([['run-form-1'], ['advance', 'advance'], 2]);
+  });
+
+  it('a plan that finished as the player looked away, with an advance still out: what comes after the return is played, not taken as missed', async () => {
+    await openOn(at('m1', 4, 1, 0));
+    await tick(5_000);
+    hide(true);
+    await answerTo('run', { ok: true, run: at('m2', 5, 1, 0) });
+    hide(false);
+    await settle();
+    await land(1, tab(at('m2', 5, 1, 0)));
+    const { jump } = seen.run;
+    await answerTo('advance', { ok: true, run: at('m3', 5, 3, 0) });
+    expect([seen.read.view.run.movedAt, seen.run.jump]).toEqual(['m3', jump]);
+  });
+
+  it('a refused start that names a run with a finished plan: one read, not two', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.empty));
+    await press();
+    await answerTo('start', { ok: false, message: 'Your agents are still working on your last direction.', code: 'run_in_flight', run: at('m2', 5, 1, 0) });
+    expect([r.reads.length, seen.starting.error.inFlight]).toEqual([2, true]);
+  });
+
+  it('once on the board it is off the run for good: also when its row leaves the list, and when the hub is opened again; another run starts with none', async () => {
+    await openOn(at('m1', 5, 1, 0));
+    expect(seen.read.landed).toEqual(['run-form-1']);
+    // Away for a while, and its row has gone by then.
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[0]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+    await land(1, tab(at('m1', 5, 1, 0), []));
+    expect([rows(), seen.read.landed]).toEqual([[], ['run-form-1']]);
+    roots[0].unmount();
+    mountProbe();
+    expect(seen.read.landed).toEqual(['run-form-1']);
+    await land(2, tab({ ...at('m1', 0, 0, 0), runId: 'run-2', forms: at('m1', 0, 0, 0).forms.map((form) => ({ ...form, sessionId: `next-${form.sessionId}` })) }));
+    expect(seen.read.landed).toEqual([]);
   });
 });
 

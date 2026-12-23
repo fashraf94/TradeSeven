@@ -86,7 +86,7 @@ const BOARD_AT_FIRST = /* @__PURE__ */ Object.freeze({ half: null, sort: 'confid
 
 /** The box, the run and the board; or one plan's page in their place. */
 function PlansWork({ plans, sheet, reducedMotion }) {
-  const { view } = plans.read;
+  const { view, endOf, landed } = plans.read;
   const { page } = plans;
   // Kept by the hook, so another tab does not lose what they picked.
   const [shown, setShown] = useState(() => plans.board.current ?? BOARD_AT_FIRST);
@@ -129,7 +129,7 @@ function PlansWork({ plans, sheet, reducedMotion }) {
     };
     return <PlanPage arrive={arrivePage} page={page} row={row} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
   }
-  const held = rowsHeldBack(view.run, queue);
+  const held = rowsHeldBack(view.run, { rows: view.rows, queue, endOf, landed });
   return (
     <>
       <DirectionBox plans={plans} />

@@ -254,23 +254,24 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
       idle = next.message !== null;
       if (ADVANCING.has(key)) follow(ADVANCING.get(key));
     },
-    /** A run just started here, or named by a refused start. True when it had ended already, and `ended` has just said so. */
+    /** A run just started here, or named by a refused start. */
     begin(next) {
-      const said = endSaid;
       mark += 1;
       stuck = false;
       idle = false;
       if (take(next)) go();
-      return endSaid !== said;
     },
+    /** The run as it is held now, or null. */
+    held: () => run,
     /** What `sync` needs to tell an old read of the tab from a new one: call it as the read is sent. */
     mark: () => mark,
     /**
      * The run as a read of the whole tab holds it, asked for at `at`. Resolves what the tab should draw: the read's own run, or the
-     * newer one this loop already has.
+     * newer one this loop already has. `returned`: read on coming back, so an advance still out has nothing left that was missed.
      */
-    sync(next, at) {
+    sync(next, at, { returned = false } = {}) {
       if (at !== mark && run !== null) return run;
+      if (returned && ADVANCING.has(key)) ADVANCING.get(key).missed = false;
       if (next === null) {
         rest();
         working(false);

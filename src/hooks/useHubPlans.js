@@ -7,9 +7,10 @@
 //
 // THE WHOLE TAB IS READ ON THESE TRIGGERS ONLY: mount and a change of owner; `refresh()` (Try again); the app coming back to the front
 // with no run in flight (one focus and one visibility listener, removed on unmount; one read for the two together); after the notice is
-// accepted, or refused by the server; once a start is answered (the day's count changed); when a run ends (its plans are on the board
-// now); and after Follow or Stop (the counts and the rows are the server's). Nothing is asked for while the app is hidden: a read that
-// falls then is owed, and made on the return.
+// accepted, or refused by the server; once a start is answered (the day's count changed); when a plan of the run finishes (it goes to the
+// board at once and waits for no other; once for each, and again at the run's next move if that read failed); when a run ends; and after
+// Follow or Stop (the counts and the rows are the server's). Nothing is asked for while the app is hidden: a read that falls then is owed,
+// and made on the return.
 //   - A 404 is "not for you", settled: that player is not asked again until the app is loaded again, whatever they open or
 //     close. It is remembered outside the component, by uid, because the hub is unmounted and mounted again as a player
 //     moves about the app; so a 404 counts even when the hub that asked has gone, and an open one takes it at
@@ -52,9 +53,11 @@ import { createRunLoop, forgetRunLoopForTests } from './hubPlansRun';
 /** A focus and a visibility change arrive together on a return: one read for both. */
 export const PLANS_REFOCUS_QUIET_MS = 2000;
 
-const IDLE = Object.freeze({ key: null, status: 'idle', view: null, error: null, endOf: null });
+const NONE = Object.freeze([]);
+const IDLE = Object.freeze({ key: null, status: 'idle', view: null, error: null, endOf: null, landed: NONE });
 const NOT_ASKING = Object.freeze({ key: null, busy: false, error: null });
 const NO_RUN = Object.freeze({ key: null, working: false, error: null, jump: 0 });
+const NOT_ASKED = Object.freeze({ ids: NONE, failed: false, at: null });
 
 /** The players the server answered 404 to since the app was loaded, by uid. */
 const NOT_ADMITTED = /* @__PURE__ */ new Set();
@@ -108,6 +111,16 @@ function keepRun(key, run) {
   if (LAST_GOOD.has(key)) LAST_GOOD.set(key, withRun(LAST_GOOD.get(key), run));
 }
 
+/** The plans of a run that are finished, by id. */
+const finishedIn = (run) => (run?.forms ?? []).filter((form) => form.state === 'finished').map((form) => form.sessionId);
+/** The plans the rows hold, by the same id: a plan's id is its session's. */
+const idsOf = (rows) => rows.map((row) => row.sessionId ?? row.planId);
+/** The run's plans whose row a read of the tab has held. One that leaves the list later never goes back into the run. */
+function landedOf({ run, rows }, before) {
+  const here = [...idsOf(rows), ...before];
+  return (run?.forms ?? []).map((form) => form.sessionId).filter((id) => here.includes(id));
+}
+
 /** What a failed request says: the server's own line when it sent one, and whether the connection was cut. */
 const errorOf = (out) => ({ network: out.network === true, message: out.message ?? null });
 
@@ -126,7 +139,7 @@ function startOf(uid, key) {
  * @param {{ noBook?: boolean|null }} p   what the book's read says now: no book (true), a book (false), or not known (null)
  * An error is `{ network: boolean, message: string|null }`, or null.
  * @returns {{
- *   read: { status: 'idle'|'loading'|'ready'|'off'|'error', view: object|null, error: object|null, endOf: string|null },
+ *   read: { status: 'idle'|'loading'|'ready'|'off'|'error', view: object|null, error: object|null, endOf: string|null, landed: string[] },
  *   hadNoBook: boolean,
  *   refresh: () => void,
  *   accept: (version: number) => void,
@@ -138,7 +151,8 @@ function startOf(uid, key) {
  *   board: { current: object|null },   what the player last picked on the board
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null }|null,
  *   openPage: (row: object) => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone
- * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows
+ * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: the plans of the
+ *     run whose row a read has held
  */
 export default function useHubPlans({ noBook = null } = {}) {
   const identity = useAuthIdentity();
@@ -160,6 +174,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const owedRef = useRef(false);
   // The newest read of the tab, by its number, while it is out: a run in flight goes on from it, whatever it says.
   const outRef = useRef(0);
+  // The finished plans the newest read of the tab was asked with; `failed`: it did not come, and `at` is when the run had last moved then.
+  const askedRef = useRef(NOT_ASKED);
   // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; and the
   // page that is open.
   const loopRef = useRef(null);
@@ -195,6 +211,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     const at = loopRef.current?.mark();
     lastRef.current = Date.now();
     outRef.current = seq;
+    askedRef.current = { ...NOT_ASKED, ids: finishedIn(loopRef.current?.held()) };
     const out = await readDirectionPlans();
     if (outRef.current === seq) outRef.current = 0;
     if (mine() && seq <= landedRef.current) return;
@@ -204,12 +221,14 @@ export default function useHubPlans({ noBook = null } = {}) {
       refused();
     } else if (out.ok) {
       landedRef.current = seq;
+      const view = { ...out.view, run: loopRef.current.sync(out.view.run, at, { returned }) };
       const next = {
         key,
         status: 'ready',
-        view: { ...out.view, run: loopRef.current.sync(out.view.run, at) },
+        view,
         error: null,
         endOf: runOver(out.view.run) ? out.view.run.runId : null,
+        landed: landedOf(view, LAST_GOOD.get(key)?.landed ?? NONE),
       };
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
@@ -231,9 +250,17 @@ export default function useHubPlans({ noBook = null } = {}) {
       setRead((prev) => (prev.key === key && prev.status === 'ready' ? { ...prev, error: errorOf(out) } : { ...IDLE, key, status: 'error', error: errorOf(out) }));
       // The run does not wait for the tab: nothing else would move it on.
       const loop = loopRef.current;
+      askedRef.current = { ...askedRef.current, failed: true, at: loop.held()?.movedAt ?? null };
       if (loop.inFlight() && !loop.moving() && !loop.stopped()) loop.again({ returned });
     }
   }, [key, uid, mine, refused, clearDraft]);
+
+  /** Has a plan of the run finished whose row the tab does not hold, and was not asked for? After a read that failed, from the run's next move. */
+  const owesRow = useCallback((next) => {
+    const { ids, failed, at } = askedRef.current;
+    const known = [...idsOf(LAST_GOOD.get(key)?.view.rows ?? NONE), ...(failed && next.movedAt !== at ? NONE : ids)];
+    return finishedIn(next).some((id) => !known.includes(id));
+  }, [key]);
 
   const refresh = useCallback(() => {
     const loop = loopRef.current;
@@ -293,9 +320,10 @@ export default function useHubPlans({ noBook = null } = {}) {
     }
     if (out.ok) clearDraft();
     // Started here, or the one already in flight that the refusal names: that run is the one to follow.
-    const endedNow = out.run ? loopRef.current.begin(out.run) : false;
-    // A run that ended in its first answer has had the tab read by its end.
-    if (!endedNow && (out.ok || START_CHANGED.includes(out.code))) load();
+    const reads = seqRef.current;
+    if (out.run) loopRef.current.begin(out.run);
+    // A run that comes with a finished plan, or ended, has had the tab read just now.
+    if (seqRef.current === reads && (out.ok || START_CHANGED.includes(out.code))) load();
     return out.ok;
   }, [key, load, mine, refused, clearDraft]);
 
@@ -393,6 +421,8 @@ export default function useHubPlans({ noBook = null } = {}) {
         keepRun(key, next);
         setRead((prev) => (prev.key === key ? withRun(prev, next) : prev));
         setRun((prev) => ({ ...prev, key, error: null, jump: prev.jump + (returned ? 1 : 0) }));
+        // A run that is over has the tab read by its end.
+        if (!runOver(next) && owesRow(next)) load();
       },
       ended: () => {
         // "Your agents are still working on your last direction" is not true any more.
@@ -413,6 +443,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     loopRef.current = loop;
     awayRef.current = false;
     outRef.current = 0;
+    askedRef.current = NOT_ASKED;
     draft.current = NO_DRAFT;
     board.current = null;
     turn(null);
@@ -455,7 +486,7 @@ export default function useHubPlans({ noBook = null } = {}) {
       window.removeEventListener('focus', again);
       document.removeEventListener('visibilitychange', again);
     };
-  }, [key, uid, load, followAccept, followStart, refused, turn]);
+  }, [key, uid, load, owesRow, followAccept, followStart, refused, turn]);
 
   useEffect(() => {
     if (!key || noBook === null) return;
