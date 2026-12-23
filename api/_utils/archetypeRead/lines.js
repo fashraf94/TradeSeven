@@ -2,24 +2,24 @@
 //
 // Beta task 6.5 — EVERY LINE THE ARCHETYPE SAYS ABOUT A STOCK, and nothing else (the build prompt of 22 Dec 2026, rule 5).
 // The words are the founder's lines file, "The archetype's read in the pilot: fixed lines for the Trend Follower and the
-// Diversifier, v1" (22 Dec 2026; Part 2 the same evening; sections 12 and 13 through 23 Dec), letter for letter. This file
-// is data: it imports nothing, decides nothing and names no rule, so a wording change is one edit here and touches no rule
-// and no rule version.
+// Diversifier, v1" (22 Dec 2026; Part 2 the same evening; sections 12 to 14 through 23 Dec), letter for letter. Its copy
+// in docs/ is the copy of record. This file is data: it imports nothing, decides nothing and names no rule, so a wording
+// change is one edit here and one there, together, and touches no rule and no rule version.
 //
 //   PART 1   the read's lines, by code (READ_LINES), with the answers' words, the labels and the placeholders' formats.
 //            families.js picks a code from a stored row; read.js fills the placeholders from the row's own numbers.
-//   PART 2   the step lines of "Play the pattern" (PLAY_THE_PATTERN), sections 7 to 12 of the lines file. NOTHING USES
-//            THEM YET: a later task (the plan page's read) builds the steps and imports these texts. A test holds that.
+//   PART 2   the step lines of "Play the pattern" (PLAY_THE_PATTERN), sections 7 to 12 and 14 of the lines file. The plan
+//            page's read (api/_utils/planPicture/) builds the steps and is the only user of these texts. A test holds that.
 //
-// NOT IN THE LINES FILE, and so waiting for the founder's approval (NOT_APPROVED_YET names them): the two lines for a
-// setup whose stop cannot be worked out (T9, D8), and the words N3's {why} takes.
+// VERSION 2 (approved by the founder as written, 23 Dec 2026): T9, D8 and the words N3's {why} takes are in the lines file;
+// D4 and D5 say "at or under", which is the rule; two lines for the plan's page are added. NOT_APPROVED_YET is empty.
 
 /** The lines' version. A wording change raises it; no rule version moves with it. */
-export const LINES_VERSION = 'archetype-read-lines/1';
+export const LINES_VERSION = 'archetype-read-lines/2';
 
 // ── Part 1: the read ────────────────────────────────────────────────────────
 
-/** The answers' own words (the lines file, section 1). "Not computed yet" has no word and no line in the file. */
+/** The answers' own words (the lines file, section 1). "Not computed yet" has no word; its line is PLAY_THE_PATTERN.shared.noReadYet. */
 export const ANSWER_WORDS = Object.freeze({
   found: 'Found',
   waiting: 'Waiting',
@@ -43,17 +43,17 @@ export const READ_LINES = Object.freeze({
   T6: 'Waiting. The pattern is there but the price is stretched: it closed at {close}, above my limit of {extension_limit}. I do not chase. I am waiting for it to come back under that.',
   T7: 'Nothing yet. It is not in an uptrend, and I only join one: price above its 20-day average ({sma20}), that above its 50-day ({sma50}), and the 50-day rising.',
   T8: 'Nothing yet. It is in a downtrend, and I only join strength.',
-  // not in the lines file (NOT_APPROVED_YET): Pullback and Resume is found and the row holds no levels at all
+  // Pullback and Resume is found and the row holds no levels at all
   T9: 'Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. Tonight\'s numbers give no stop and target.',
 
   D1: 'Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The stop would sit at {stop} and the target at {target}.',
   D2: 'Setup today. It closed back above its 50-day average ({sma50}) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ({high20}), so there is no target.',
   D3: 'The price setup is there today, but your plans already cover {sector}. I add what is missing, so this one is not for me.',
-  D4: 'Waiting. It closed at {close}, under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.',
-  D5: 'Nothing yet. It is under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions.',
+  D4: 'Waiting. It closed at {close}, at or under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.',
+  D5: 'Nothing yet. It is at or under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions.',
   D6: 'Nothing yet. It is already above its 50-day average ({sma50}). My setup is the first close back above it, and that day has passed.',
   D7: 'Nothing yet. It closed back above its 50-day average ({sma50}) today, but it has lagged its sector fund over the last 20 sessions.',
-  // not in the lines file (NOT_APPROVED_YET): the setup is found, the sector is not covered, and the row holds no levels
+  // the setup is found, the sector is not covered, and the row holds no levels
   D8: 'Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. Tonight\'s numbers give no stop and target.',
 
   N1: 'Not judged. It has too little price history for this read.',
@@ -65,8 +65,8 @@ export const READ_LINES = Object.freeze({
 export const SAME_DAY_BREAKOUT = Object.freeze({ after: 'Setup today', add: ' and a breakout on the same day' });
 
 /**
- * What N3's {why} says, by a fixed name: "a short plain reason from a fixed list" (section 5). The lines file names the
- * list and not its words, so these are waiting for approval (NOT_APPROVED_YET).
+ * What N3's {why} says, by a fixed name: "a short plain reason from a fixed list" (section 5, which holds the list since
+ * version 2), in the file's order.
  */
 export const NOT_JUDGED_WHY = Object.freeze({
   a_session_price: 'a session\'s price',
@@ -79,11 +79,8 @@ export const NOT_JUDGED_WHY = Object.freeze({
   another_plans_sector: 'the sector of another plan you follow',
 });
 
-/** What is here and not in the lines file: the founder has not read these words yet. */
-export const NOT_APPROVED_YET = Object.freeze({
-  lines: Object.freeze(['T9', 'D8']),
-  why: Object.freeze(Object.keys(NOT_JUDGED_WHY)),
-});
+/** What is here and not in the lines file: words the founder has not read yet. Empty since version 2; a new text goes here first. */
+export const NOT_APPROVED_YET = Object.freeze({ lines: Object.freeze([]), why: Object.freeze([]) });
 
 /** How a placeholder's value is written (section 5, and section 11 for Part 2's). */
 export const FORMATS = Object.freeze({
@@ -108,7 +105,7 @@ export const PLACEHOLDER_FORMATS = Object.freeze({
   low: 'price', floor: 'price', average_20: 'price',
 });
 
-// ── Part 2: "Play the pattern", a fixed line for each step. Used by nothing yet. ──
+// ── Part 2: "Play the pattern", a fixed line for each step. ──
 
 const TREND_IS_UP = Object.freeze({
   heading: 'The trend is up',
@@ -130,12 +127,15 @@ const NOT_STRETCHED = Object.freeze({
 });
 
 export const PLAY_THE_PATTERN = Object.freeze({
-  /** The lines every pattern shares (the three rules, and section 12's two more). */
+  /** The lines every pattern shares (the three rules, section 12's two more), and section 14's two. */
   shared: Object.freeze({
     afterAStepThatFails: 'Comes after the step before it.',
     notSet: 'Not set.',
     notKnownUntilFollowed: 'Not known until you follow this plan.',
     splitInWindow: 'Not available: a stock split falls inside the price window.',
+    // section 14: the last step of a found setup whose row holds no levels (T9, D8), and a stock with no read yet
+    notSetNoLevels: 'Not set. Tonight\'s numbers give no stop and target.',
+    noReadYet: 'No read yet for this stock.',
   }),
   /** Section 8: a found night with both trend patterns plays Pullback and Resume, with these words. */
   sameDayBreakout: 'and a breakout on the same day',

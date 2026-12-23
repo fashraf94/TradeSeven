@@ -1,7 +1,8 @@
 // scripts/experiments/archetype-read-practice/linesFile.test.js
 //
-// Beta task 6.5 — THE LINES, LETTER FOR LETTER (rule 5). The founder's lines file, as attached to the build prompt on
-// 22 Dec 2026, is kept at docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md, byte for byte. This holds
+// Beta task 6.5 — THE LINES, LETTER FOR LETTER (rule 5). The founder's lines file was attached to the build prompt on
+// 22 Dec 2026; docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md is the copy of record, at version 2
+// since the approval of 23 Dec 2026 (its section 14 says what changed). This holds
 // api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows the comparison finds a changed
 // letter, a missing row and an added one. When the founder approves a new line, the file and the constants change
 // together, and this row is what says they did.
@@ -36,17 +37,17 @@ function withLine(starts, change, section = null) {
 }
 
 describe('the lines in code against the founder\'s lines file', () => {
-  it('the file kept in docs is the one attached to the build prompt', () => {
-    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([17170, '92b975c65c2129dd74d14e0b1fc353373a0270ebda8ccba0c42e9127d3881650']);
+  it('the file kept in docs is the one the founder approved: version 2, 23 Dec 2026', () => {
+    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([18800, 'fd9586404c19d5d85984894e789a983d96d93d2f56e134a7c7cd7b9d6ba48d76']);
   });
-  it('says the same, letter for letter, in both directions: 18 read lines and 21 steps of the file, 32 texts in their own places, 122 texts of the code', () => {
+  it('says the same, letter for letter, in both directions: 20 read lines and 21 steps of the file, 35 texts in their own places, 133 texts of the code', () => {
     const { wrong, compared } = compareWith(TEXT);
-    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 18, steps: 21, texts: 122, places: 32 } });
+    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 20, steps: 21, texts: 133, places: 35 } });
   });
   it('reads each line\'s answer off the file: sections 2 and 3 give it in a column, section 4 in its heading', () => {
     expect(compareWith(TEXT).answers).toEqual({
-      T1: 'Found', T2: 'Found', T3: 'Found', T4: 'Waiting', T5: 'Waiting', T6: 'Waiting', T7: 'Nothing yet', T8: 'Nothing yet',
-      D1: 'Found', D2: 'Found', D3: 'Nothing yet', D4: 'Waiting', D5: 'Nothing yet', D6: 'Nothing yet', D7: 'Nothing yet',
+      T1: 'Found', T2: 'Found', T3: 'Found', T4: 'Waiting', T5: 'Waiting', T6: 'Waiting', T7: 'Nothing yet', T8: 'Nothing yet', T9: 'Found',
+      D1: 'Found', D2: 'Found', D3: 'Nothing yet', D4: 'Waiting', D5: 'Nothing yet', D6: 'Nothing yet', D7: 'Nothing yet', D8: 'Found',
       N1: 'Not judged', N2: 'Not judged', N3: 'Not judged',
     });
   });
@@ -118,7 +119,11 @@ describe('each text outside a table is held to its own place in the file', () =>
     ['a price written as a multiple', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, close: 'times' } }, /^\{close\}'s format: the code holds "times", the file "price"$/],
     ['a multiple written as a price', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, volume_floor: 'price' } }, /^\{volume_floor\}'s format: /],
     ['the same-day words without their space', { ...CONSTANTS, SAME_DAY_BREAKOUT: { ...CONSTANTS.SAME_DAY_BREAKOUT, add: CONSTANTS.SAME_DAY_BREAKOUT.add.trim() } }, /^the same-day breakout words and the words they are added after \(section 2\): /],
-    ['a fifth shared line', shared({ extra: P.shared.notSet }), /^the shared lines differ: /],
+    ['a seventh shared line', shared({ extra: P.shared.notSet }), /^the shared lines differ: /],
+    ['version 2\'s two lines changing places', shared({ noReadYet: P.shared.notSetNoLevels, notSetNoLevels: P.shared.noReadYet }), /^the shared line noReadYet: /],
+    ['two of the reasons changing places', { ...CONSTANTS, NOT_JUDGED_WHY: { ...CONSTANTS.NOT_JUDGED_WHY, a_split_ratio: CONSTANTS.NOT_JUDGED_WHY.a_split_check, a_split_check: CONSTANTS.NOT_JUDGED_WHY.a_split_ratio } }, /^the reasons N3 gives, in section 5's order: /],
+    ['a reason dropped', { ...CONSTANTS, NOT_JUDGED_WHY: { a_session_price: CONSTANTS.NOT_JUDGED_WHY.a_session_price } }, /^the reasons N3 gives, in section 5's order: /],
+    ['the wording of version 1', { ...CONSTANTS, READ_LINES: { ...CONSTANTS.READ_LINES, D5: CONSTANTS.READ_LINES.D5.replace('at or under', 'under') } }, /^D5: the code holds /],
   ])('planted: %s is found', (_what, constants, first) => {
     const { wrong } = compareWith(TEXT, constants);
     expect(wrong.length).toBeGreaterThan(0);

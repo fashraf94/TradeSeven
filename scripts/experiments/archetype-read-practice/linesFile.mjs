@@ -15,8 +15,9 @@
 // last paragraph; the same-day breakout words are the two quoted phrases under section 2's table, and Part 2's the one in
 // section 8's "Which trend pattern plays"; a pattern's title is its section's heading; its line with no target is its
 // section's "Step N with no target", N its last step, and a pattern with none has no such line; the shared lines are the
-// bold quoted line of the three rules and of section 12's rulings 1 and 3, and "Not set." is the last step's cell of
-// every pattern; a placeholder's format is the one sections 5 and 11 give it.
+// bold quoted line of the three rules, of section 12's rulings 1 and 3 and of section 14's two bullets, and "Not set." is
+// the last step's cell of every pattern; the reasons {why} takes are section 5's numbered list, in order; a placeholder's
+// format is the one sections 5 and 11 give it.
 //
 // FROM THE CODE TO THE FILE: every text of lines.js is in the file as a table cell, a quoted or a bold phrase or a
 // heading, but the texts lines.js itself lists as not in the file (NOT_APPROVED_YET) and its own notes on formats.
@@ -39,7 +40,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function placesOf(text) {
   const file = {
     phrases: new Set(), rows: [], stepRows: [], answerWords: [], answers: {}, labels: null, sameDay: null, sameDayPart2: null,
-    titles: {}, noTarget: {}, lastNot: {}, shared: {}, formats: {},
+    titles: {}, noTarget: {}, lastNot: {}, shared: {}, formats: {}, reasons: [],
   };
   let section = null;
   let title = null;
@@ -66,6 +67,12 @@ function placesOf(text) {
     if (followed) file.shared.notKnownUntilFollowed = followed[1];
     const split = section === 12 ? /^3\. .*the step's line is: \*\*"([^"]+)"\*\*$/.exec(line) : null;
     if (split) file.shared.splitInWindow = split[1];
+    const noRead = section === 14 ? /^ {2}- A stock with no read yet, .*: \*\*"([^"]+)"\*\*$/.exec(line) : null;
+    if (noRead) file.shared.noReadYet = noRead[1];
+    const noLevels = section === 14 ? /^ {2}- The last step of "Play the pattern" for T9 and D8: \*\*"([^"]+)"\*\*$/.exec(line) : null;
+    if (noLevels) file.shared.notSetNoLevels = noLevels[1];
+    const listed = section === 5 ? /^\d+\. "([^"]+)"$/.exec(line) : null;
+    if (listed) file.reasons.push(listed[1]);
     if (section === 5) {
       const price = /^Prices with a dollar sign and two decimals: ([^.]+)\. /.exec(line);
       const times = /Bare numbers with one decimal, the sentence supplies "times": ([^(]+)\(/.exec(line);
@@ -101,7 +108,7 @@ function placesOf(text) {
  * @param {object} [lines]  the constants to hold to it: api/_utils/archetypeRead/lines.js, unless a test hands in a copy
  */
 export function compareWith(text, lines = LINES) {
-  const { ANSWER_WORDS, LABELS, NOT_APPROVED_YET, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT } = lines;
+  const { ANSWER_WORDS, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT } = lines;
   const file = placesOf(text);
   const wrong = [];
   let places = 0;
@@ -142,8 +149,11 @@ export function compareWith(text, lines = LINES) {
     place(`${name}'s line with no target`, p.noTarget === null ? null : { step: p.steps.length, text: p.noTarget }, file.noTarget[name] ?? null);
     place(`${name}'s last step, not set`, PLAY_THE_PATTERN.shared.notSet, file.lastNot[name]);
   }
-  for (const k of ['afterAStepThatFails', 'notKnownUntilFollowed', 'splitInWindow']) place(`the shared line ${k}`, PLAY_THE_PATTERN.shared[k], file.shared[k]);
-  if (!same(Object.keys(PLAY_THE_PATTERN.shared).sort(), ['afterAStepThatFails', 'notKnownUntilFollowed', 'notSet', 'splitInWindow'])) wrong.push(`the shared lines differ: the code has ${Object.keys(PLAY_THE_PATTERN.shared).join(' ')}`);
+  const shared = ['afterAStepThatFails', 'noReadYet', 'notKnownUntilFollowed', 'notSetNoLevels', 'splitInWindow'];
+  for (const k of shared) place(`the shared line ${k}`, PLAY_THE_PATTERN.shared[k], file.shared[k]);
+  if (!same(Object.keys(PLAY_THE_PATTERN.shared).sort(), [...shared, 'notSet'].sort())) wrong.push(`the shared lines differ: the code has ${Object.keys(PLAY_THE_PATTERN.shared).join(' ')}`);
+  const reasons = Object.entries(NOT_JUDGED_WHY).filter(([k]) => !NOT_APPROVED_YET.why.includes(k));
+  place('the reasons N3 gives, in section 5\'s order', reasons.map(([, v]) => v), file.reasons);
   // a placeholder's format: the one sections 5 and 11 give it, and every placeholder a read's line uses has one there
   for (const format of ['price', 'times', 'name', 'reason', 'percent']) {
     if (!Array.isArray(file.formats[format]) || file.formats[format].length === 0) { wrong.push(`the file no longer says which placeholders are a ${format}`); continue; }
@@ -157,6 +167,7 @@ export function compareWith(text, lines = LINES) {
     ...Object.entries(ANSWER_WORDS).map(([k, v]) => [`the word for ${k}`, v]),
     ...Object.entries(LABELS).map(([k, v]) => [`the label ${k}`, v]),
     ...codes.map((c) => [c, READ_LINES[c]]),
+    ...reasons.map(([k, v]) => [`the reason ${k}`, v]),
     ['the opening words a same-day breakout is added after', SAME_DAY_BREAKOUT.after], ['the same-day breakout words', SAME_DAY_BREAKOUT.add.trim()],
     ['the same-day breakout words, Part 2', PLAY_THE_PATTERN.sameDayBreakout],
     ...Object.entries(PLAY_THE_PATTERN.shared).map(([k, v]) => [`the shared line ${k}`, v]),

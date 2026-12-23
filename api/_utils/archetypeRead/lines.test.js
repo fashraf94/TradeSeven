@@ -30,7 +30,7 @@ describe('the lines file', () => {
     expect(SHOWN.map(([at]) => at)).toEqual(expect.arrayContaining(['READ_LINES.T1', 'READ_LINES.D8', 'READ_LINES.N3', 'NOT_JUDGED_WHY.the_sector_fund', 'LABELS.lookOnly', 'ANSWER_WORDS.waiting', 'SAME_DAY_BREAKOUT.add', 'PLAY_THE_PATTERN.shared.notSet', 'PLAY_THE_PATTERN.patterns.breakout.steps.3.not', 'PLAY_THE_PATTERN.patterns.failed_breakdown_reclaim.noTarget']));
   });
 
-  it('the words that appear nowhere appear nowhere (rule 6), in Part 2 and in the words still waiting for approval too', () => {
+  it('the words that appear nowhere appear nowhere (rule 6), in Part 2 too', () => {
     expect(SHOWN.filter(([, text]) => NOWHERE.test(text))).toEqual([]);
   });
   it.each(['buy', 'sell', 'enter', 'bought', 'sold', 'usually', 'tends to', 'trade', 'position', 'portfolio', 'menu'])('planted: "%s" in a line is caught', (word) => {
@@ -80,8 +80,8 @@ describe('the lines file', () => {
     for (const code of ['T1', 'T2', 'T9']) expect(READ_LINES[code].startsWith('Setup today. ')).toBe(true);
   });
 
-  it('names what is not in the founder\'s lines file: two lines and the reasons N3 gives, and nothing else', () => {
-    expect(NOT_APPROVED_YET).toEqual({ lines: ['T9', 'D8'], why: Object.keys(NOT_JUDGED_WHY) });
+  it('nothing waits for the founder\'s approval since version 2: the two lines with no stop and target and the reasons N3 gives, by value', () => {
+    expect(NOT_APPROVED_YET).toEqual({ lines: [], why: [] });
     expect(NOT_JUDGED_WHY).toEqual({
       a_session_price: 'a session\'s price', a_price_or_volume: 'a price or a volume inside the window', a_split_ratio: 'the ratio of a possible stock split',
       a_split_check: 'the split check for a session', the_sector_fund: 'its sector fund\'s prices', the_price_window: 'the price window',
@@ -96,14 +96,24 @@ describe('the lines file', () => {
     expect(head(READ_LINES.D8, 'Tonight\'s numbers give no stop and target.')).toBe(head(READ_LINES.D1, 'The stop would sit at {stop} and the target at {target}.'));
   });
 
-  // The texts were compared letter for letter, in both directions, with the lines file attached to the build prompt
-  // (SHA-256 92b975c65c2129dd74d14e0b1fc353373a0270ebda8ccba0c42e9127d3881650; scripts/experiments/archetype-read-practice/
-  // linesFile.mjs). A wording change is made in lines.js alone, raises LINES_VERSION, and moves the hash here with it.
+  // The texts were compared letter for letter, in both directions, with the copy of record in docs/ (SHA-256
+  // fd9586404c19d5d85984894e789a983d96d93d2f56e134a7c7cd7b9d6ba48d76; scripts/experiments/archetype-read-practice/
+  // linesFile.mjs). A wording change is made in both together, raises LINES_VERSION, and moves the hashes here with it.
   it('Part 1 and Part 2 are still the texts compared with the lines file, under the version they were compared at', () => {
-    const approved = Object.fromEntries(Object.entries(READ_LINES).filter(([code]) => !NOT_APPROVED_YET.lines.includes(code)));
-    expect(LINES_VERSION).toBe('archetype-read-lines/1');
-    expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: approved, sameDay: SAME_DAY_BREAKOUT })).toBe('06302f1dafa38ecd3f014371fa5cc694d44e126c7007393416d5166349156e30');
-    expect(sha(PLAY_THE_PATTERN)).toBe('8bd3bb282c755e11571064071d65191f87450289fb07cb711b6f3e3d0bde0e0b');
+    expect(LINES_VERSION).toBe('archetype-read-lines/2');
+    expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: READ_LINES, sameDay: SAME_DAY_BREAKOUT, why: NOT_JUDGED_WHY })).toBe('178fc8cd0830633152626c3206bf14dd862af84e4db31fcda33bfd90b8d4bf1a');
+    expect(sha(PLAY_THE_PATTERN)).toBe('87c23f8e2f9133d4a9ccbeffefadbff456732fed529d276e24d733655ba69cb3');
+  });
+
+  it('version 2: "at or under" where the rule is at or under, and the two lines for the plan\'s page, by value', () => {
+    expect(READ_LINES.D4).toBe('Waiting. It closed at {close}, at or under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.');
+    expect(READ_LINES.D5).toBe('Nothing yet. It is at or under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions.');
+    expect(PLAY_THE_PATTERN.shared).toEqual({
+      afterAStepThatFails: 'Comes after the step before it.', notSet: 'Not set.', notKnownUntilFollowed: 'Not known until you follow this plan.',
+      splitInWindow: 'Not available: a stock split falls inside the price window.', notSetNoLevels: 'Not set. Tonight\'s numbers give no stop and target.', noReadYet: 'No read yet for this stock.',
+    });
+    // no line says "under" of the 50-day average on its own: the check it stands on is "at or under"
+    expect(Object.entries(READ_LINES).filter(([, text]) => /(?<!at or )under its 50-day/.test(text))).toEqual([]);
   });
 
   it('Part 2 holds every pattern\'s steps, and is frozen data all the way down', () => {
