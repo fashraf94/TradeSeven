@@ -44,23 +44,21 @@
 // Amendment J PH-108 (Practice Field B7's slot names, "Short-term", "Medium-term", "Long-term"): KeptParts draws a server line that holds a
 // slot word in its parts between its " · " separators, each part one inline block kept whole, for the hub's sheets and tabs; Whole is
 // shared with them for the hub's own role words ("short-term slot").
-// The Plans tab, session 1: for a pilot player (no book), BandRest hands over to PilotBand.jsx, which draws the same parts from its own
-// model; behind the form switch's literal, so with it off that line folds away.
+// The Plans tab, session 1: for a pilot player (no book) the stages draw PilotBand.jsx in BandRest's place, from the same parts; they are
+// exported for it, and nothing else here changes.
 
 import React, { use, useState } from 'react';
 import AgentForm from '../AgentForm/AgentForm';
 import { formForArchetype, hasWebGL } from '../AgentForm/agentFormSpec';
 import { getAgentGrowth } from '../AgentForm/agentGrowth';
 import { HubAgentFormContext } from './HubAgentForm';
-import { BookBandOpenContext, HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
+import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
 import { BAND_SHAPES, LINE_PART_SEP, bandArchetypeRate, bandBeatOf, bandHalfAreasOf, bandKeepWhole, bandNameSizeOf, bandOf, bandOpensOf, bandSizesOf, linePartsOf } from './hub/bandModel';
 import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { BAND_ARCHETYPE_PHONE } from './hub/hubFlags';
 import { C, HAIR, HAIR_2, MONO, tint } from './hub/hubStyle';
 import { Icon } from './HubParts';
 import BandPulse from './BandPulse';
-import { SHARED_RESEARCH_FORM_MODE } from '../../config/sharedResearchFlags';
-import { PilotBandRest } from './PilotBand';
 
 /**
  * Slice 4: the band's two open handlers, `{ agent, archetype }`, or null: the scope the shell provides around its stage (it lives in
@@ -72,7 +70,7 @@ export { BookBandOpenContext };
  * A press on a half, shown at once: the token's scrim over the half while it is held, with no motion (the parts' press, review S3F-4).
  * A plain string beside the band, never the hub's shared style.
  */
-const BAND_PRESS_CSS = '[data-hub-band-open]:active { background: rgba(var(--ft-scrim-rgb), 0.06) !important; }';
+export const BAND_PRESS_CSS = '[data-hub-band-open]:active { background: rgba(var(--ft-scrim-rgb), 0.06) !important; }';
 
 
 /** The band's two halves and its grid's areas (keys, never shown). */
@@ -399,7 +397,6 @@ export function BandAgentText({ shape }) {
  * half and the split bar, as grid items of the stage's section (the phone) or row (the wide compositions). `phone` is the phone's stage.
  */
 export function BandRest({ shape, phone = false, paused = false, reducedMotion = false, live = null }) {
-  if (SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot) return <PilotBandRest shape={shape} phone={phone} paused={paused} reducedMotion={reducedMotion} live={live} press={BAND_PRESS_CSS} />;
   const band = useBandModel();
   // Slice 4: the halves' buttons, when the shell hands their handlers; each half's drawn words are then read once, in its button's name.
   // The pulse slice: the same scope carries the hub's width (the desktop's figure step, ST-4), the render's market read (the beat) and

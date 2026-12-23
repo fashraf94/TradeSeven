@@ -502,9 +502,8 @@ const FORM_FILES = Object.freeze([
   [SCOPE, ['default'], 1],
   [HUB, ['default'], 2],
   ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 23],
-  ['src/components/CommandCenter/BookBand.jsx', ['BandAgentText', 'BandRest', 'BookBandOpenContext', 'KeptParts', 'Whole', 'bandBoxStyle', 'bandFigureCellStyle', 'bandRowStyle', 'bandSectionStyle'], 1],
   ['src/components/CommandCenter/BookSheets.jsx', ['BookAgentSheet', 'BookArchetypeSheet', 'BookResultSheet'], 2],
-  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 6],
+  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 8],
 ]);
 const FORM_MODULES = Object.freeze(['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubState.js', 'hub/pilotBand.js', 'hub/plansTabs.js', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx']
   .map((name) => `src/components/CommandCenter/${name}`).concat(['src/hooks/useHubPlans.js', 'src/services/directionPlansService.js']));

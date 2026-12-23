@@ -33,9 +33,11 @@ import { fileURLToPath } from 'node:url';
 import { Parser } from 'acorn';
 import acornJsx from 'acorn-jsx';
 import { describe, expect, it } from 'vitest';
-import { ARMORY_COPY, HUB_COPY, PORTFOLIO_HUB_COPY } from './hub/hubCopy';
+import { ARMORY_COPY, HUB_COPY, PLANS_HUB_COPY, PORTFOLIO_HUB_COPY } from './hub/hubCopy';
 import { HUB_GATE_COPY } from './hubGateCopy';
 import { LOADOUT_COPY } from '../../constants/loadoutCopy';
+import { NO_FINISHED_IDEAS } from '../../../api/_utils/practiceField/bookViewCopy.js';
+import { copyFor } from '../../../api/_utils/sharedResearch/copy.js';
 
 const JsxParser = Parser.extend(acornJsx());
 /** Parse a module, JSX included. A file that does not parse fails its row; none is skipped. */
@@ -1026,5 +1028,36 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
     expect(useTextReads('const i = <span>{BOOK.prefix} {part.use.text}</span>;')).toEqual(['JSX child beside others']);
     expect(useTextReads('const j = <span>{part.use.text} in use</span>;')).toEqual(['JSX child beside others']);
     expect(useTextReads('const t = part.use.text;')).toEqual(['VariableDeclarator']);
+  });
+});
+
+// The Plans tab, session 1 (the go of 22 Dec 2026, ruling 10): the founder has these as drafts and may reword any, so a reword is a change
+// to these rows and to nothing else. The counts are filled in, so no new number is written.
+describe('the Plans tab: its lines, exactly', () => {
+  it('every line of the table, and none beside them', () => {
+    const { pilot: { following, ...pilot }, ...rest } = PLANS_HUB_COPY;
+    expect({ ...rest, pilot }).toEqual({
+      tab: 'Plans',
+      nothingBought: 'Nothing has been bought',
+      noPlansYet: 'No plans yet. Give your agents a direction to start.',
+      dropped: 'The connection dropped. This is the last update we have.',
+      failed: 'Something went wrong with the research. Try again.',
+      retry: 'Try again',
+      notice: { due: 'There is a short note to read before your first direction.', read: 'Read the note', notReady: 'Plans are not open for you yet.' },
+      pilot: {
+        lead: 'Your agents research plans, and you choose which to follow.',
+        noneFollowed: 'You are not following any plans yet.',
+        openPlans: 'Open Plans',
+        noFinishedIdeas: 'No finished ideas yet.',
+        noSetups: 'No setups yet.',
+      },
+      updates: { label: 'Updates', none: 'No updates yet.' },
+    });
+    expect([1, 2, 5].map(following)).toEqual(['Following 1 plan', 'Following 2 plans', 'Following 5 plans']);
+  });
+
+  it('the two that repeat the server\'s are the server\'s', () => {
+    expect(PLANS_HUB_COPY.pilot.noFinishedIdeas).toBe(NO_FINISHED_IDEAS);
+    expect(PLANS_HUB_COPY.failed).toBe(copyFor('server_error'));
   });
 });

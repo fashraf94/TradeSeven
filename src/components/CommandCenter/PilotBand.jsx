@@ -5,11 +5,11 @@
 //   - the archetype's half shows the one they equipped, with no role line and no status; with none equipped there is no archetype half,
 //     no button for it, no column, and no pulse (it is a beat from both agents);
 //   - "Nothing has been bought" stands where the split bar would.
-// Reached only behind the form switch's literal (BookBand.jsx BandRest, ShadowStage.jsx). No effect, timer, listener or observer.
+// Reached only behind the form switch's literal (ShadowStage.jsx, where today's band is drawn). No effect, timer, listener or observer.
 
 import React, { use } from 'react';
 import { HubAgentFormContext } from './HubAgentForm';
-import { AREA, BandArchetypeFigure, BandHalfButton, BandLive, BandName, BandStatus, HALF, bandSheetCss } from './BookBand';
+import { AREA, BAND_PRESS_CSS, BandArchetypeFigure, BandHalfButton, BandLive, BandName, BandStatus, HALF, bandSheetCss } from './BookBand';
 import BandPulse from './BandPulse';
 import { BookBandOpenContext, HubPlansContext } from './hub/hubBookRead';
 import { BAND_SHAPES, bandArchetypeRate, bandBeatOf, bandHalfAreasOf, bandOpensOf, bandSizesOf } from './hub/bandModel';
@@ -18,14 +18,6 @@ import { BAND_ARCHETYPE_PHONE } from './hub/hubFlags';
 import { C } from './hub/hubStyle';
 import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
 import { pilotBandOf } from './hub/pilotBand';
-
-/**
- * The pilot's band, from the plans scope, the hub's agent read and its own agent document. The agent form's read is handed on with no
- * archetype (Armory.jsx armoryHeroRead: Shadow is bare outside a game), so the equipped one comes from the loadout scope's agent.
- */
-export function usePilotBand() {
-  return pilotBandOf({ agentRead: use(HubAgentFormContext), agent: use(PerGameLoadoutContext)?.agent ?? null, view: use(HubPlansContext)?.read?.view ?? null });
-}
 
 /** The pulse's ticks run from the band's edge to the split bar; there is none here. */
 const NO_BAR_CSS = '[data-hub-stage] [data-hub-band-tick^="bar-"] { display: none; }';
@@ -42,8 +34,8 @@ function NothingBought({ desk }) {
 }
 
 /** Everything the band draws beside the agent's figure for a pilot player; the props are BookBand.jsx BandRest's. */
-export function PilotBandRest({ shape, phone = false, paused = false, reducedMotion = false, live = null, press }) {
-  const band = usePilotBand();
+export function PilotBandRest({ shape, phone = false, paused = false, reducedMotion = false, live = null }) {
+  const band = pilotBandOf(use(HubAgentFormContext), use(PerGameLoadoutContext), use(HubPlansContext));
   const open = use(BookBandOpenContext);
   const s = bandSizesOf(shape, open?.width ?? null);
   const asButtons = bandOpensOf(open);
@@ -53,7 +45,7 @@ export function PilotBandRest({ shape, phone = false, paused = false, reducedMot
   const status = <BandStatus shape={shape} who={HALF.AGENT} area={desk ? undefined : AREA.ASTAT} text={agent.status} tone={C.teal} hidden={asButtons} />;
   return (
     <>
-      {asButtons ? <style data-hub-band-press="">{press}</style> : null}
+      {asButtons ? <style data-hub-band-press="">{BAND_PRESS_CSS}</style> : null}
       {asButtons ? <BandHalfButton who={HALF.AGENT} area={areas.agent} label={BOOK.band.openHalf(agent.name, agent.role, agent.status)} onOpen={open.agent} /> : null}
       {/* The phone's agent name sits in the hero's box (BookBand.jsx BandAgentText), as it does for a book owner. */}
       {phone ? null : <BandName shape={shape} who={HALF.AGENT} area={AREA.ATEXT} name={agent.name} role={agent.role} hidden={asButtons}>{desk ? status : null}</BandName>}

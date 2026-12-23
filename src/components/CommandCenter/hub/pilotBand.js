@@ -27,10 +27,15 @@ export function pilotStatusOf(view) {
   return Number.isInteger(n) && n > 0 ? PLANS.pilot.following(n) : null;
 }
 
-export function pilotBandOf({ agentRead = null, agent = null, view = null } = {}) {
+/**
+ * The pilot's band, from three of the hub's scopes: its agent read (HubAgentFormContext), the per-game loadout scope and the plans scope.
+ * The agent read is handed on with no archetype (Armory.jsx armoryHeroRead: Shadow is bare outside a game), so the equipped one comes from
+ * the loadout scope's own agent.
+ */
+export function pilotBandOf(agentRead = null, loadout = null, plans = null) {
   return {
-    agent: { name: bandAgentNameFor(null, bandAgentNameOf(agentRead)) ?? BOOK.band.agentFallback, role: BOOK.band.agentRole, status: pilotStatusOf(view) },
-    archetype: pilotArchetypeOf(agent),
+    agent: { name: bandAgentNameFor(null, bandAgentNameOf(agentRead)) ?? BOOK.band.agentFallback, role: BOOK.band.agentRole, status: pilotStatusOf(plans?.read?.view) },
+    archetype: pilotArchetypeOf(loadout?.agent),
   };
 }
 
