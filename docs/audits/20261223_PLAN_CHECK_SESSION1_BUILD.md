@@ -1,8 +1,9 @@
 # Beta task 3.2, the check on a followed plan: session 1's build record (the pure check and its replay)
 
 Date: 22 Dec 2026, US Central. Branch `claude/plan-check`, cut from main at `9a221274c` (the merge of pull request
-1209, the wake job), with main at `cd752dfe3` (pull request 1210, the setup scan's measurement) merged in before the
-final checks. The founder's page "Task 3.2, the check on a followed plan: rulings on Phase 0, and the go for session
+1209, the wake job), with main merged in twice: at `cd752dfe3` (pull request 1210, the setup scan's measurement) before
+the review's last change, and at `55f07672e` (pull request 1212, the setup scan's job) when the founder asked for the
+branch to be brought up to date. The full suite and the lint gate were run again on that second merge. The founder's page "Task 3.2, the check on a followed plan: rulings on Phase 0, and the go for session
 1" (22 Dec 2026) is the go; the build prompt of the same day and its rules stand under it. The review of this build is
 `20261223_PLAN_CHECK_SESSION1_REVIEW.md`.
 
@@ -14,12 +15,12 @@ paid step is a function the caller hands in, and every test hands in one whose a
 | Check | Result |
 |---|---|
 | Session 1 built | Yes: the case shape file (pushed first), the pure check, the one input to `intervals.js`, the replay with its 30 cases |
-| The full suite (Linux, Node 20, UTC, 8 workers) | Exit 0 at `c88281ca5`, run once, started 6:20 PM Central on 22 Dec. The `Test Files` line: 1918 passed, 16 skipped (1934). Tests: 49,244 passed, 231 skipped. The commit after it changes only three pages under `docs/audits/` |
-| Lint | `lint:gate` exit 0 on the whole repository, on Linux, at the same commit |
+| The full suite (Linux, Node 20, UTC, 8 workers) | Exit 0 on the merged tree, commit `9ce84113d` (the branch with main at `55f07672e` in it), started 9:59 PM Central on 22 Dec. The `Test Files` line: 1928 passed, 16 skipped (1944). Tests: 49,372 passed, 231 skipped. Before that merge: exit 0 at `c88281ca5`, started 6:20 PM Central, 1918 passed, 16 skipped (1934). The one commit after the last run changes only this page |
+| Lint | `lint:gate` exit 0 on the whole repository, on Linux, at `9ce84113d` (and at `c88281ca5` before the merge) |
 | "Only code ends a plan" | VERIFIED three ways: every wrong-if kind against eleven model answers and three healths never ends a plan (`check.test.js`); the source has one statement that makes an ending, read from the price test's hit and nothing else (`planChecks.guards.test.js`); the planted bugs that let a model's answer end a plan, break its health or pay after the ending are all caught (section 11). The fresh review looked for an input that lets a model end a plan and found none |
 | Allowlist, rules, schedule | Not touched: session 1 has no store, no job and no write. They are session 2's |
 | Guard lists changed | Two, each named by a ruling, each shown whole in section 10: the nightly prices' import guard (ruling 15) and the wakes' census (ruling 16). A third guard, the setup scan's on the "not trusted" list, was **not** changed: section 4, question 5 |
-| Planted bugs | 126 planted one at a time on a copy of the final commit (`c88281ca5`): **126 caught, 0 not caught, 0 crashed.** They include the fresh reviewer's eight that the first tests missed |
+| Planted bugs | 126 planted one at a time on a copy of the final commit (`c88281ca5`): **126 caught, 0 not caught, 0 crashed.** They include the fresh reviewer's eight that the first tests missed. Not run again after the second merge of main: that merge changed no file in the folder and no file the folder imports, and the folder's tests are green on it |
 | The fresh review, on another model | 23 findings, no blocker. A second reader tried to refute each: 13 confirmed, 6 confirmed in part, 4 refuted. Every confirmed finding is fixed or is a question below; three of the four refuted ones were changed anyway. The review record has each one |
 | Fenced files | None edited, none needed |
 | The pull request | Draft, on Hold: https://github.com/fashraf94/TradeSeven/pull/1211. The founder reads CI, marks ready and merges |
@@ -504,7 +505,7 @@ The rule version is not raised: with the input left out, every answer is exactly
  ]);
 ```
 
-(Main has since added its own entry below this one, for the setup scan's measurement. The merge kept both.)
+(Main has since added its own entries below this one, for the setup scan's measurement and its store. Both merges kept every entry, the second with no conflict.)
 
 ### `api/_utils/planWakes/planWakes.census.test.js` (ruling 16: who imports the wakes' modules)
 
