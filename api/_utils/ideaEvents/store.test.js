@@ -664,20 +664,25 @@ describe('the censuses', () => {
   it('the route hands a builder on the form\'s own actions only: openForm, stepForm, readStep, handlePlan', () => {
     const src = sourceOf('api/forge/shared-research.js');
     expect(propertiesIn(src, 'events').sort()).toEqual(['handlePlan', 'handlePlan', 'openForm', 'readStep', 'readStep', 'stepForm', 'stepForm', 'stepForm']);
-    // those four are reached only through the form's two actions, admitted only on the form's switch
-    expect(src).toContain('const FORM_ACTIONS = { form: handleForm, plan: handlePlan };');
+    // those four are reached only through the form's actions, admitted only on the form's switch. Plans from a direction
+    // (session 1, rulings 3.1 and 3.3 of 22 Dec 2026): `run` is a third action on that switch; its start opens through
+    // openForm and its advance runs the route's own step (stepFormClosing), so there is one open and one step.
+    expect(src).toContain('const FORM_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun };');
     expect(src).toContain('(sharedResearchFormOnFor(ctx.uid) ? FORM_ACTIONS[body.action] : null)');
     // beta task 2.3, session 2 (review SA-1): handleForm reaches stepForm through stepFormClosing, which closes the step's
     // reservation when the request throws (it hands no builder)
     expect(src).toMatch(/async function handleForm\(body, res, ctx\) \{\n\s+if \(body\.op === 'open'\) return openForm\(body, res, ctx\);\n\s+if \(body\.op === 'step'\) return stepFormClosing\(body, res, ctx\);/);
-    expect(src.match(/\bopenForm\(/g)).toHaveLength(1 + 1); // its declaration and handleForm's call
-    expect(src.match(/\bstepFormClosing\(/g)).toHaveLength(1 + 1); // its declaration and handleForm's call
+    expect(src.match(/\bopenForm\(/g)).toHaveLength(1 + 2); // its declaration, handleForm's call and the run's start
+    expect(src.match(/\bstepFormClosing\(/g)).toHaveLength(1 + 2); // its declaration, handleForm's call and the run's advance
+    expect(src.match(/\bstartRun\(/g)).toHaveLength(1 + 1); // its declaration and handleRun's call
+    expect(src.match(/\badvanceRunOp\(/g)).toHaveLength(1 + 1); // its declaration and handleRun's call
+    expect(src.match(/\bhandleRun\b/g)).toHaveLength(3); // its declaration, FORM_ACTIONS and INVITED_ACTIONS: on the form's switch only
     expect(src.match(/\bstepForm\(/g)).toHaveLength(1 + 1); // its declaration and stepFormClosing's call
     expect(src.match(/\breadStep\(/g)).toHaveLength(1 + 1); // its declaration and stepForm's call
     // its declaration, FORM_ACTIONS, and (beta task 2.4) INVITED_ACTIONS: the invited players' actions, reached only when
     // the gate admitted the caller from the invited list, which it does only on the form's switch (gate.js)
     expect(src.match(/\bhandlePlan\b/g)).toHaveLength(3);
-    expect(src).toContain('const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, notice: handleNotice };');
+    expect(src).toContain('const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, notice: handleNotice };');
     expect(src.match(/\bINVITED_ACTIONS\b/g)).toHaveLength(3); // its declaration and handleInvited's two reads
     expect(src).toContain('if (gated.invited === true) return handleInvited(req, res, gated);');
     expect(src.match(/\bhandleInvited\(/g)).toHaveLength(1 + 1); // its declaration and the handler's call

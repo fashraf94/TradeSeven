@@ -114,6 +114,17 @@ const PLAN_ROW = Object.freeze({ planId: P, symbol: P, name: P, status: P, healt
 /** One row of the open list (listOpen). */
 const OPEN_ROW = Object.freeze({ sessionId: P, question: P, state: P, lastTurnAt: P, findingsCount: P });
 
+/**
+ * A run (plans from a direction, session 1; directionPlans/run.js runViewOf): the screens' contract v1.1, section 2,
+ * field by field. A field of the run that is not named here never reaches an invited player.
+ */
+const RUN = Object.freeze({
+  runId: P, direction: P, state: P, startedAt: P, endedAt: P, movedAt: P, finishesAlone: P,
+  forms: [{ sessionId: P, symbol: P, name: P, state: P, parts: [{ key: P, state: P }], line: P }],
+  leftOut: [{ symbol: P, name: P, line: P }],
+  finished: P, message: P,
+});
+
 /** Every top-level key an invited player's answer may carry. */
 export const PLAYER_ANSWER = Object.freeze({
   error: P,
@@ -132,6 +143,8 @@ export const PLAYER_ANSWER = Object.freeze({
   following: P,
   max: P,
   open: [OPEN_ROW],
+  run: RUN,
+  busy: P,
 });
 
 const DROP = Symbol('drop');

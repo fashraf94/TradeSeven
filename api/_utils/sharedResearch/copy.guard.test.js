@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { SR_SERVER_COPY, SR_FORM_STEP_COPY, copyFor, formStepCopyFor } from './copy.js';
+import * as RUN_LINES from '../directionPlans/lines.js';
 
 const BANNED = [
   /\blearn/i, /\bimprov/i, /\bintelligen/i, /\bsmart(er)?\b/i, /\bearned\b/i, /\btier\b/i, /getting better/i,
@@ -54,5 +55,26 @@ describe('the form\'s step lines (beta task 2.4)', () => {
   });
   it('the notice\'s refusal line', () => {
     expect(SR_SERVER_COPY.notice_needed).toBe('Before you start, read the note on what we keep and choose "I understand".');
+  });
+});
+
+// Plans from a direction (session 1, 23 Dec 2026): the run's lines live in directionPlans/lines.js, one file the founder
+// can reword. They are a player's to read as the server copy is, so the same banned list holds them. A line that takes a
+// count or a label is read with made-up ones.
+describe('the run\'s lines (plans from a direction)', () => {
+  const ARGS = [
+    { found: 3, opened: 2, leftOut: 1, finished: 2, of: 3, label: 'Nvidia (NVDA)', word: 'ZZZZ' },
+    { found: 2, opened: 1, leftOut: 1, finished: 1, of: 2, label: 'Deere (DE)', word: 'ZZZZ' },
+    { found: 3, opened: 3, leftOut: 0, finished: 1, of: 3, label: 'Eaton (ETN)', word: 'ZZZZ' },
+  ];
+  const lines = Object.entries(RUN_LINES).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]]
+    : k === 'runRefusalLineOf' ? [] : ARGS.map((a) => [k, v(a)])));
+  it('there are lines to read, each a sentence', () => {
+    expect(lines.length).toBeGreaterThan(30);
+    for (const [k, s] of lines) expect(typeof s === 'string' && s.length > 10, k).toBe(true);
+  });
+  it('no line matches a banned claim', () => {
+    const hits = lines.flatMap(([k, s]) => BANNED.filter((re) => re.test(s)).map((re) => `${k}: ${re.source}`));
+    expect(hits).toEqual([]);
   });
 });

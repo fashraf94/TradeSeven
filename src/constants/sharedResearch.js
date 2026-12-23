@@ -312,3 +312,12 @@ export const FORM_AREA_WORDS_MAX = 80;
 export const FORM_FIELD_STATES = Object.freeze(['filled', 'not_verified']);
 export const FORM_STATES = Object.freeze(['running', 'complete', 'incomplete']);
 export const FORM_FIELDS = Object.freeze(['question', 'fact', 'wrongIf', 'peers', 'nextCheck']);
+/**
+ * Plans from a direction (the rulings of 22 Dec 2026, answer 7): the research form's own day. A player starts two a day,
+ * by a run or by the older form's open; one more is let in when an earlier run that day ended with no finished plan (the
+ * give-back, worked out from the day's runs, never stored); and a day holds 42 step calls on the form's path. The older
+ * investigation flow keeps PER_DAY and STEP_CALLS_PER_DAY.
+ */
+export const FORM_PER_DAY = 2;
+export const FORM_GIVE_BACK_MAX = 1;
+export const FORM_STEP_CALLS_PER_DAY = 42;

@@ -76,7 +76,7 @@ import { RESEARCH_STAMP, universeOf } from './sessionUniverse.js';
 import { EXPLORE_RECORD_KIND } from '../../../src/constants/sharedResearch.js';
 import { FORM_SHAPE, FORM_STEP_MAX } from '../../../src/constants/sharedResearch.js';
 import { appendEventsIn, eventGapPatchOf } from '../ideaEvents/store.js';
-import { reservePlayerSpend, settlePlayerSpend, releasePlayerSpend } from '../playerSpend/store.js';
+import { reservePlayerSpend, settlePlayerSpend, releasePlayerSpend, readPlayerSpendRoom } from '../playerSpend/store.js';
 import { FORM_SPEND_LINE, formReservationOf, formSpendOpIdOf, settlementOf, failureCloseOf, thrownCloseOf, formSpendRefusalOf } from './formSpend.js';
 import {
   EXPLORE_OPEN_READ, EXPLORE_ENDED_READ, EXPLORE_RECORDS_READ, sessionsToReadOf, sessionsByIdOf, livePerStoryOf, lastPerStoryOf, exploreItemsOf,
@@ -457,8 +457,11 @@ export async function noteFrameFailure(db, { uid, sessionId, reason, nowIso }) {
 
 // ── open ─────────────────────────────────────────────────────────────────────
 
-/** The record a new investigation is minted as: question at mint, no subject, the opening's findings appended in order. */
-function mintRecord({ sessionId, uid, question, findings, nowIso }) {
+/**
+ * The record a new investigation is minted as: question at mint, no subject, the opening's findings appended in order.
+ * Exported for the run's other forms (directionPlans/store.js), whose records are minted here and nowhere else.
+ */
+export function mintRecord({ sessionId, uid, question, findings, nowIso }) {
   let record = buildRecord({
     researchWorkId: researchWorkIdFor({ collection: SESSIONS_COLLECTION, id: sessionId }),
     userId: uid, origin: 'shared_research', host: { collection: SESSIONS_COLLECTION, id: sessionId }, createdAt: nowIso,
@@ -598,7 +601,7 @@ export async function openFromFraming(db, { uid, sessionId, question, direction,
  * returns first, so a replay never reserves. Null: no ledger read and no ledger write, exactly as before.
  * @returns {Promise<{ replay: boolean, session, record, prior }>}  prior: the lastStep before this one
  */
-export async function beginStep(db, { uid, sessionId, stepId, intent, directionExchange = null, nowIso, nowMs = Date.parse(nowIso), admit = null, shape = null, spend = null }) {
+export async function beginStep(db, { uid, sessionId, stepId, intent, directionExchange = null, nowIso, nowMs = Date.parse(nowIso), admit = null, shape = null, spend = null, stepCallsPerDay = STEP_CALLS_PER_DAY }) {
   const ref = sessionRefOf(db, sessionId);
   const etDate = etDateOf(nowIso);
   const seen = { failed: null }; // a store error the reservation threw (a read that failed), on this transaction's last attempt
@@ -620,7 +623,7 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
     const ceiling = globalStepCeiling();
     if (g.steps >= ceiling || g.stepCalls >= ceiling * GLOBAL_STEP_CALLS_FACTOR) throw refuse(503, 'budget_paused');
     const day = playerDayOf(dataOf(quotaSnap), etDate);
-    if (day.stepCalls >= STEP_CALLS_PER_DAY) throw refuse(429, 'step_limit');
+    if (day.stepCalls >= stepCallsPerDay) throw refuse(429, 'step_limit');
     const exchanges = Array.isArray(s.exchanges) ? s.exchanges : [];
     const already = exchanges.some((e) => e.stepId === stepId && e.kind === 'direction');
     const patch = {
@@ -646,6 +649,14 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
     throw err;
   });
 }
+
+/**
+ * What the month has room for on the research form's line (plans from a direction, session 1): the ledger's own answer
+ * (playerSpend/store.js readPlayerSpendRoom), read and never written. `reader` is the caller's transaction (then this is
+ * that transaction's one ledger call) or anything with `get(ref)`. Each ask is `{ model, searches, times, plusUsd }`.
+ * @returns {Promise<{ ok: true, month: string, covers: boolean[] } | { ok: false, code: string }>}
+ */
+export const readFormRoom = (reader, db, { uid, nowIso, asks }) => readPlayerSpendRoom(reader, db, { uid, line: FORM_SPEND_LINE, nowIso, asks });
 
 /** A refused reservation as the route answers it, its ledger code kept apart (never sent): only the route counts it. */
 const spendRefusalOf = (ledgerCode) => {
@@ -1204,8 +1215,12 @@ export async function adoptThesis(db, { uid, sessionId, rev, statement = null, c
  * `events(session)` (beta task 2.2, session 2): a research form's opening entries, built from the session this open
  * writes; read before the first write and created with the session (ideaEvents/store.js). A retry finds its session and
  * writes nothing, entries included. A builder that throws leaves the open as it is, its session's gap count at one.
+ * `start(tx, { day })` (plans from a direction, session 1): the research form's own start rules, asked after the replay
+ * (a retry finds its session first) and before the day's count. It only reads; it may refuse; it answers `perDay` (the
+ * day's count for this start), `session` (fields the new session also holds: a run's block) and `write(tx)` (its own
+ * writes, made among this transaction's). Null (every builder open, every older caller): PER_DAY, exactly as before.
  */
-export async function openOwnWords(db, { uid, requestId, sessionId, entry, exchanges, findings, nowIso, method, thesis, universe = null, form = null, events = null }) {
+export async function openOwnWords(db, { uid, requestId, sessionId, entry, exchanges, findings, nowIso, method, thesis, universe = null, form = null, events = null, start = null }) {
   const etDate = etDateOf(nowIso);
   const shape = form ? FORM_SHAPE : 'builder';
   return db.runTransaction(async (tx) => {
@@ -1217,13 +1232,15 @@ export async function openOwnWords(db, { uid, requestId, sessionId, entry, excha
       const record = prior.researchWorkId ? dataOf(await tx.get(researchWorkRefOf(db, prior.researchWorkId))) : null;
       return { session: prior, record, day, existing: false, replay: true, previous: null };
     }
-    if (day.investigationsOpened >= PER_DAY) throw refuse(429, 'daily_limit');
+    const started = start ? await start(tx, { day }) : null;
+    if (day.investigationsOpened >= (started?.perDay ?? PER_DAY)) throw refuse(429, 'daily_limit');
     const attribution = await attributionIn(tx, db, uid, nowIso);
     const record = mintRecord({ sessionId, uid, question: entry.question, findings, nowIso });
     const session = {
       ...openSessionOf({ sessionId, userId: uid, requestId, entry, exchanges, attribution, researchWorkId: record.researchWorkId, nowIso, method }),
       ...(form ? { shape: FORM_SHAPE, form, stepBudget: FORM_STEP_MAX } : { shape: 'builder', thesis }),
       ...(universe === RESEARCH_STAMP ? { universe: RESEARCH_STAMP } : {}),
+      ...(started?.session ?? {}),
     };
     const appended = events ? await appendEventsIn(tx, db, () => events(session), { uid, sessionId, kind: 'form_opened' }) : null;
     const written = appended?.gap ? { ...session, ...eventGapPatchOf(session) } : session;
@@ -1232,6 +1249,7 @@ export async function openOwnWords(db, { uid, requestId, sessionId, entry, excha
     const after = { ...day, investigationsOpened: day.investigationsOpened + 1 };
     tx.set(quotaRefOf(db, uid), { ...after, updatedAt: nowIso });
     appended?.write();
+    started?.write?.(tx);
     return { session: written, record, day: after, existing: false, replay: false, previous: null };
   });
 }
