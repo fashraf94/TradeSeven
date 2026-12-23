@@ -9,7 +9,7 @@ import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { CHECK_REQUEST_RECENT_MAX, checkRequestOf, requestClosedRecordOf } from '../planWakes/requests.js';
 import { PLAN_WAKE_SCHEMA_ID, wakeIdOf } from '../planWakes/model.js';
 import { factsOf } from './model.js';
-import { buildSheet, sectorFundOn } from './build.js';
+import { buildSheet, sectorFundOn, wakeIdsOf } from './build.js';
 import { readFactSheet, readNightShared } from './reader.js';
 import { FOLLOWED_AT, LATER, NIGHT, followedPlan, priceDocs, sessionsThrough, wakeDocsAfter } from './__fixtures__/stored.js';
 
@@ -38,6 +38,7 @@ describe('the plan', () => {
     const docs = priceDocs();
     const p = await planPart(followedPlan({ createdAt: '2026-12-12T16:00:00.000Z' }), docs);
     const monday = docs['dailyBars/DE_2026'].bars['2026-12-14'].close;
+    expect(p.followed.session).toMatchObject({ asOf: '2026-12-12', sessionsOld: 5 }); // the session was settled the day it was followed
     expect([p.followed.day.value, p.followed.session.value, p.followed.close]).toEqual(['2026-12-12', '2026-12-14', { value: monday, asOf: '2026-12-14', sessionsOld: 4, from: ['dailyBars/DE_2026'] }]);
     expect([p.moves.stock.window.from, p.moves.stock.value]).toEqual(['2026-12-14', 490.02 / monday - 1]);
   });
@@ -60,6 +61,10 @@ describe('the plan', () => {
     const p = await planPart(plan);
     expect(p.health.state).toMatchObject({ value: 'quiet', asOf: '2026-12-15', sessionsOld: 3 });
     expect([p.nextCheck.date, p.nextCheck.waitsOn]).toEqual([{ value: LATER, asOf: '2026-12-16', sessionsOld: 2, from: ['ideaPlans/plan-1'] }, no('waits_on_no_report')]);
+  });
+  it('a health state dated the night itself is the night\'s; and a plan with no next check waits on nothing that is known', async () => {
+    const p = await planPart({ ...followedPlan(), nextCheck: null, health: { state: 'quiet', at: NIGHT, reason: null } });
+    expect([p.health.state, ...Object.values(p.nextCheck)]).toEqual([{ value: 'quiet', asOf: NIGHT, from: ['ideaPlans/plan-1'] }, ...Array(3).fill(no('not_on_the_plan'))]);
   });
   it('the plan part is built only when a plan is handed in, and the stock part is the same with it, without it and for every player', async () => {
     const db = makeWakeDb(priceDocs());
@@ -183,6 +188,25 @@ describe('is a check owed', () => {
     expect((await owed(cut(recent.slice(1)), { plan: peer })).value).toBe(false);
     expect((await owed(cut([...recent.slice(1), { requestId: 'r-0', wakeId: null, night: NIGHT }]), { plan: peer })).value).toBe(false);
   });
+  it('two open wakes for one reason: the reason once', async () => {
+    const p = followedPlan({ form: { date: '2026-12-29' } });
+    p.research.fields.peers.items = [{ symbol: 'CAT', from: 'research' }, { symbol: 'PCAR', from: 'research' }];
+    const dates = { CAT: ['2026-12-17'], PCAR: ['2026-12-17'] };
+    const docs = wakeDocsAfter(p, [{ night: '2026-12-17', dates }, { night: NIGHT, dates }], priceDocs());
+    expect(Object.values(docs).filter((d) => d.state === 'open').length).toBe(2);
+    expect((await owed(docs, { plan: p })).reasons).toEqual(['earnings_peer']);
+  });
+  it('a full request record: an open wake that is found does not hide one that may be lost, and a broken one is said first', async () => {
+    const full = { 'ideaCheckRequests/plan-1': { planId: 'plan-1', recent: Array.from({ length: CHECK_REQUEST_RECENT_MAX }, () => ({ requestId: 'r-9', wakeId: null, night: LATER })) } };
+    expect(await owed({ ...wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs()), ...full })).toEqual(no('changed_after_the_night'));
+    const broken = { 'ideaWakes/abc': { wakeId: 'abc', planId: 'plan-1', userId: 'player-one', state: 'open', reason: 'check_date', opened: null } };
+    expect(await owed({ ...priceDocs(), ...full, ...broken })).toEqual(no('wake_unreadable'));
+  });
+  it('a request answered with no wake, or with an id that is none, is never looked for', () => {
+    const recent = [{ wakeId: null }, {}, null, { wakeId: 'a/b' }, { wakeId: 'c'.repeat(64) }];
+    const ids = wakeIdsOf({ plan, night: NIGHT, requests: { recent } });
+    expect([ids.every((id) => /^[0-9a-f]{64}$/.test(id)), ids.at(-1)]).toEqual([true, 'c'.repeat(64)]);
+  });
   it('a peer only the plan\'s known entries name: its report\'s wake, closed since, is found', async () => {
     const p = followedPlan({ form: { date: '2026-12-29' } });
     p.research.fields.peers.items = [];
@@ -230,6 +254,9 @@ describe('is a check owed', () => {
   it('a wake withdrawn after the night and made again since: its first opening is not kept, so it is not known', async () => {
     const docs = later(wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs()));
     docs[`ideaWakes/${ID}`] = { ...docs[`ideaWakes/${ID}`], opened: { night: '2026-12-23' }, reinstated: { night: '2026-12-23', after: { night: LATER, why: 'plan_ended' } } };
+    expect(await owed(docs)).toEqual(no('changed_after_the_night'));
+    // withdrawn by the night's own run (after the night: the job runs the next morning): the same
+    docs[`ideaWakes/${ID}`].reinstated.after.night = NIGHT;
     expect(await owed(docs)).toEqual(no('changed_after_the_night'));
     // withdrawn by the night, and made again after it: it was not open on the night
     docs[`ideaWakes/${ID}`].reinstated.after.night = '2026-12-17';
@@ -368,8 +395,14 @@ describe('a plan the night does not know', () => {
     const docs = wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs());
     expect(await planPart(stoppedPlanOf(plan, { nowIso: `${LATER}T15:00:00.000Z` }), docs)).toEqual(await planPart(plan, docs));
   });
-  it('followed on the night: no move yet, and the close on that session is the night\'s', async () => {
+  it('followed on the weekend before the night: its first session is the night, so there is no move yet', async () => {
+    const p = await planPart(followedPlan({ createdAt: '2026-12-12T16:00:00.000Z' }), priceDocs(), { night: '2026-12-14' });
+    expect([p.followed.session.value, ...Object.values(p.moves)]).toEqual(['2026-12-14', ...Array(3).fill(no('followed_this_night'))]);
+  });
+  it('followed on the night: no move yet, the close on that session is the night\'s, and the next check and health are of the night', async () => {
     const p = await planPart(followedPlan({ createdAt: `${NIGHT}T18:00:00.000Z` }));
+    const from = ['ideaPlans/plan-1'];
+    expect([p.nextCheck.date, p.nextCheck.rule, p.nextCheck.waitsOn, p.health.state]).toEqual([{ value: NIGHT, asOf: NIGHT, from }, { value: 'first_check', asOf: NIGHT, from }, no('waits_on_no_report'), { value: 'not_checked', asOf: NIGHT, from }]);
     expect([p.moves, p.followed.close.value]).toEqual([{ stock: no('followed_this_night'), sectorFund: no('followed_this_night'), spy: no('followed_this_night') }, 490.02]);
   });
   it('written again after the night: what its next check and health were is not kept, and the later values are not shown', async () => {

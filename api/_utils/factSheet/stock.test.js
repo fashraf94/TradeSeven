@@ -128,12 +128,14 @@ describe('the stock part, fact by fact', () => {
     docs['dailyBars/DE_2026'].splits = { [NIGHT]: { date: NIGHT, ratio: 2, split: '2/1', source: 'file' } };
     docs[`dailyRiskFacts/${NIGHT}_DE`] = await riskFactsDoc(docs, 'DE');
     const { stock } = await sheetOf(docs);
-    expect(stock.moves.lastSession.stock).toEqual({ value: null, why: 'split_in_window' });
+    expect([stock.moves.lastSession.stock, stock.range.highestClose, stock.range.lowestClose]).toEqual(Array(3).fill({ value: null, why: 'split_in_window' }));
     expect(stock.risk.move.stored.restated).toEqual([{ date: NIGHT, ratio: 2, split: '2/1', source: 'file' }]);
   });
   it('what could not be trusted: a clean stock has empty lists, which is an answer and not "not known"', async () => {
     const { notTrusted } = (await sheetOf(priceDocs())).stock;
     expect(Object.values(notTrusted).map((f) => [f.value, f.asOf])).toEqual(Array(4).fill([[], NIGHT]));
+    const answers = ['dailyBars/DE_2026', 'dailyBarNights', 'dailySplitFiles'];
+    expect([notTrusted.splits.from, notTrusted.splitAnswersUnknown.from, notTrusted.sessionsMissing.from, notTrusted.datesNotTrusted.from]).toEqual([answers, answers, answers.slice(0, 1), [FROM_CODE.notTrusted]]);
   });
   it('what could not be trusted: a split with its ratio, one with none, an unanswered session and a missing one', async () => {
     const docs = priceDocs();
@@ -238,6 +240,14 @@ describe('splits and dates not trusted (rule 7)', () => {
     };
     for (const night of ['2026-12-01', '2026-12-02']) expect(await at(night), night).toEqual(['not_trusted', 'not_trusted', 'known', 'known']);
     for (const night of ['2026-11-30', '2026-12-03']) expect(await at(night), night).toEqual(Array(4).fill('known'));
+  });
+  it('the first session kept has no move into it: no answer for it is asked, so none is missing', async () => {
+    for (const splits of [null, { held: true, splits: [], rejected: ['DE'] }]) {
+      const docs = priceDocs();
+      docs['dailyBarNights/2026-01-02'].splits = splits;
+      const { range, notTrusted } = (await sheetOf(docs)).stock;
+      expect([notTrusted.splitAnswersUnknown.value, notTrusted.splits.value, range.highestClose.value]).toEqual([[], [], 512.4]);
+    }
   });
   it('a split on the first session kept changes no close that is kept', async () => {
     const docs = priceDocs();

@@ -148,9 +148,9 @@ describe('the same documents, the same sheet (rule 4)', () => {
   it('the versions on it are the stored documents\' own, not this code\'s', async () => {
     const docs = await stored();
     docs[`dailyBarNights/${NIGHT}`].schemaVersion = 7;
-    docs[`ideaWakeNights/${NIGHT}`].ruleVersion = 'plan-wake/9';
-    const { read } = JSON.parse(await textOf(docs));
-    expect([read.stock.prices, read.plan.wakeNight.ruleVersion]).toEqual([7, 'plan-wake/9']);
+    Object.assign(docs[`ideaWakeNights/${NIGHT}`], { ruleVersion: 'plan-wake/9', schema: 'night/9' });
+    const { read } = JSON.parse(await textOf(docs, { plan: { ...plan, schema: 'plan/9' } }));
+    expect([read.stock.prices, read.plan]).toEqual([7, { schema: 'plan/9', wakeNight: { schema: 'night/9', ruleVersion: 'plan-wake/9' } }]);
     delete docs[`ideaWakeNights/${NIGHT}`];
     expect(JSON.parse(await textOf(docs)).read.plan.wakeNight).toBe(null);
   });
