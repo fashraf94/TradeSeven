@@ -7,7 +7,7 @@
 // project's id first; then a stuck night before anything else; then the night's counts and what to look at.
 //
 // THE FAMILIES ARE READ APART (session 5, rule 9): when a family's own documents cannot be read, that is said in its place,
-// by the error's name and numeric code and never its message, and the other families are said as they are. Each document
+// by the error's name and numeric code and never its message, and each other family is still read and has its own lines. Each document
 // is read apart too: a series that was read is said, and a stuck night with it, whatever its two summaries do. The error is
 // this hand-run read's own (the credentials, the network, the database, from this machine): the job's log knows nothing of it.
 //

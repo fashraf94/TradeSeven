@@ -39,8 +39,8 @@
 // reads together is not a family's. The nights' documents are read once for all, after each family's series and before
 // any family's night: a failure there still stops the run, and nothing is written. The bars are read once, by the first
 // night that comes to read them: a failure there fails that family at the step `read`, and so each family after it whose
-// night comes to read them too, none of them reading again. A family whose night waits, or that the run's time leaves no
-// night for, never reads them and is answered as ever (`waiting`, `out_of_time`).
+// night comes to read them too, none of them reading again. A family that comes to no such read, because its
+// night waits or the run's time leaves it no night, is answered as ever (`waiting`, `out_of_time`).
 
 import { sessionAfter } from '../practiceField/windows.js';
 import { stateOf } from './case.js';

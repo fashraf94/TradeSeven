@@ -203,6 +203,13 @@ describe('the count line', () => {
     expect([whole.code, whole.printed]).toEqual([EXIT.NO_NIGHT, ['project     a-made-up-project', `series      tf1: no summary for the night of ${asked}`]]);
     expect([code, printed]).toEqual([EXIT.FAILED, [...whole.printed, `waiting     the night of ${NIGHTS[1]} was first found waiting Dec 23, 5:35 AM Central and last Dec 23, 5:35 AM Central, on 1 morning, for a reason that COULD NOT BE READ (Error, code ${AWAY.code})`]]);
   });
+  it('and when that family is stuck, the wait that could not be read is said once, in its STUCK line, and not again under the night asked for', async () => {
+    const db = worldTo(S);
+    for (const day of [1, 2, 3]) await run(db, new Date(morningAfter(NIGHTS[1]).getTime() + day * 86_400_000));
+    const asked = '2026-12-18';
+    const { code, printed } = await go(unreadable(db, 'setupScanNights', `${NIGHTS[1]}_tf1`), [asked]);
+    expect([code, printed.length, printed[1].startsWith('STUCK       tf1: '), printed[1].includes(`, for a reason that COULD NOT BE READ (Error, code ${AWAY.code}). The repair`), printed[2]]).toEqual([EXIT.FAILED, 3, true, true, `series      tf1: no summary for the night of ${asked}`]);
+  });
   it('a night asked for by its date whose summary cannot be read: said under that family\'s series, the other two as they are, with exit code 1 and not the code of a night that has no summary', async () => {
     const db = worldTo(NIGHTS[2]);
     await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES });

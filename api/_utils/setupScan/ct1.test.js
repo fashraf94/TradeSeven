@@ -117,7 +117,8 @@ describe('exact at a tie', () => {
     expect([121.19999999999999 >= 1.2 * 101, under.entry.checks[2].result, under.failed]).toEqual([true, false, 'quiet_volume']);
   });
   it('where the exact product is no double at all, the volume is still held against the product itself: one equal to the stored floor is under it', () => {
-    // twenty volumes of 3866823.5100000002: 1.2 times their average is 4640188.21200000024, and the nearest double, 4640188.212, is under that
+    // twenty volumes of 3866823.5100000002. In decimals as they print, which is how the family compares, 1.2 times their average is
+    // 4640188.21200000024, and the nearest double prints as 4640188.212, under that
     const each = 3866823.5100000002;
     const thin = (volume) => dip({ volume }, (b) => { for (let i = 1; i < b.length; i += 1) b[i].volume = each; });
     const nextUp = (x) => { const f = new Float64Array([x]); new BigUint64Array(f.buffer)[0] += 1n; return f[0]; };
