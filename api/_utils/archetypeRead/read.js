@@ -10,6 +10,9 @@
 //   answer, word         one of model.js ANSWERS, and its word in the lines file (null for `not_computed_yet`)
 //   code, reason, line   the line's code in lines.js, why, and the sentence; code and line are null where nothing is said
 //   facts                each placeholder of the line: { value, text, from }, `from` naming where on the row it was read
+//   checks               the row's own stored checks, each { id, holds, lhs, op, rhs }: what the row decided on, as the scan
+//                        stored it. Empty where the row was not judged or not read (its checks then mean nothing)
+//   sectorFund           the row's sector fund, the one the join compares (null where no row was read)
 //   notKnown             what could not be said: { what, why }
 //   levels               { rule, stop, target } for a found setup with levels, the row's own: the two numbers the chart draws
 //   labels               "Look only", and "No finished cases yet" where the family carries it
@@ -38,6 +41,11 @@ import { ROW_ANSWERS, SCAN_VERSION, STOCK_UNIVERSE, multiplyDecimal, toDecimal, 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+/**
+ * A symbol a row can be read for. A row's id is `{night}_{symbol}_{family}`: a slash, a space or an underscore in the
+ * symbol would name another document or none (the review's C-3). The plans' own resolver stores no other shape.
+ */
+const isSymbol = (s) => typeof s === 'string' && /^[A-Z0-9][A-Z0-9.-]{0,11}$/.test(s);
 
 /** The same data, whatever order a store gave its maps in. */
 function sameData(a, b) {
@@ -78,11 +86,12 @@ const readingOf = (row, name) => {
 function valueOf(row, name, source) {
   if (source.kind === 'reading') {
     const v = readingOf(row, source.name);
-    return v === null || PLACEHOLDER_FORMATS[name] !== 'price' ? null : known(v, priceText(v), [`readings.${source.name}`]);
+    // a price is above zero: the scan stores no other, and one at or under zero is a damaged row (the review's B-4)
+    return v === null || !(v > 0) || PLACEHOLDER_FORMATS[name] !== 'price' ? null : known(v, priceText(v), [`readings.${source.name}`]);
   }
   if (source.kind === 'level') {
     const v = row.levels?.[source.which];
-    return isNumber(v) && PLACEHOLDER_FORMATS[name] === 'price' ? known(v, priceText(v), [`levels.${source.which}`]) : null;
+    return isNumber(v) && v > 0 && PLACEHOLDER_FORMATS[name] === 'price' ? known(v, priceText(v), [`levels.${source.which}`]) : null;
   }
   if (source.kind === 'sector') {
     const sector = hasText(row.sectorId) && Object.hasOwn(STOCK_UNIVERSE, row.sectorId) ? STOCK_UNIVERSE[row.sectorId].name : null;
@@ -94,6 +103,9 @@ function valueOf(row, name, source) {
     const floor = unitsOf(source.floor, 1);
     // the row's own check decided, on exact numbers; what is written never says otherwise
     const tenths = source.holds ? (cut < floor ? floor : cut) : (cut >= floor ? floor - 1n : cut);
+    // The check and the two stored numbers can part only by the rounding of the stored floor, which is one tenth at the
+    // line. A row whose volume says more than that against its own check contradicts itself: nothing is said (B-3).
+    if (tenths - cut > 1n || cut - tenths > 1n) return null;
     return known(Number(tenthsText(tenths)), tenthsText(tenths), [`readings.${source.of}`, `readings.${source.over}`], tenths === cut ? 'cut_to_one_decimal' : 'held_to_the_rows_check');
   }
   if (source.kind === 'rule_multiple') {
@@ -102,6 +114,9 @@ function valueOf(row, name, source) {
     // the row was made with this very multiple: its stored floor is the multiple times its stored average, exactly
     if (toNumber(multiplyDecimal(toDecimal(source.value), toDecimal(over))) !== stored) return null;
     return known(source.value, tenthsText(unitsOf(source.value, 1)), [`readings.${source.stored}`, `readings.${source.over}`], 'the_rules_multiple');
+  }
+  if (source.kind === 'why') {
+    return Object.hasOwn(NOT_JUDGED_WHY, source.key) ? known(source.key, NOT_JUDGED_WHY[source.key], [source.from]) : null;
   }
   throw new Error(`archetypeRead: a value of an unknown kind (${String(source.kind)})`);
 }
@@ -112,6 +127,19 @@ function filled(text, facts) {
     if (!Object.hasOwn(facts, name)) throw new Error(`archetypeRead: the line names {${name}} and the mapping hands in no value for it`);
     return facts[name].text;
   });
+}
+
+// ── the row's own checks ────────────────────────────────────────────────────
+
+const plainSide = (v) => (isNumber(v) ? v : Array.isArray(v) && v.every(isNumber) ? [...v] : null);
+/**
+ * The checks the scan stored on the row (`entry.checks`), copied field by named field. They are carried, never judged
+ * again: a row with none, or with one this cannot read, loses that entry and no line.
+ */
+function checksOf(row) {
+  const list = Array.isArray(row.entry?.checks) ? row.entry.checks : [];
+  return list.filter((c) => isObject(c) && hasText(c.id) && typeof c.result === 'boolean')
+    .map((c) => ({ id: c.id, holds: c.result, lhs: plainSide(c.lhs), op: hasText(c.op) ? c.op : null, rhs: plainSide(c.rhs) }));
 }
 
 // ── not judged (the lines file, section 4): the same three lines for every family ──
@@ -152,12 +180,14 @@ export function readOf({ family, symbol, door, cover = null }) {
   if (rules.needsCover && !(isObject(cover) && Array.isArray(cover.funds))) throw new TypeError(`archetypeRead: ${family} takes the join with the player's other plans, and the caller hands it in`);
 
   const row = door.state === 'computed' && isObject(door.row) ? door.row : null;
-  const answer = ({ said, code = null, reason, line = null, facts = {}, notKnown = [], levels = null, pattern = null, lastStep = null }) => frozen({
+  const answer = ({ said, code = null, reason, line = null, facts = {}, checks = [], notKnown = [], levels = null, pattern = null, lastStep = null }) => frozen({
     family, symbol,
     night: hasText(door.night) ? door.night : null,
     rowId: row && hasText(row.id) ? row.id : null,
     answer: said, word: ANSWER_WORDS[said] ?? null,
-    code, reason, line, facts, notKnown, levels,
+    code, reason, line, facts, checks,
+    sectorFund: row && hasText(row.sectorFund) ? row.sectorFund : null,
+    notKnown, levels,
     labels: [...rules.labels],
     pattern, lastStep,
     versions: { read: READ_VERSION, lines: LINES_VERSION, scan: row && isObject(row.scan) ? settled(row.scan) : null },
@@ -189,7 +219,7 @@ export function readOf({ family, symbol, door, cover = null }) {
   if (m.showLevels && !(isObject(drawn) && hasText(drawn.rule) && isNumber(drawn.stop) && (drawn.target === null || isNumber(drawn.target)))) return notUnderstood('levels');
   const text = m.sameDayBreakout ? `${SAME_DAY_BREAKOUT.after}${SAME_DAY_BREAKOUT.add}${READ_LINES[m.code].slice(SAME_DAY_BREAKOUT.after.length)}` : READ_LINES[m.code];
   return answer({
-    said: m.answer, code: m.code, reason: m.reason, line: filled(text, facts), facts,
+    said: m.answer, code: m.code, reason: m.reason, line: filled(text, facts), facts, checks: checksOf(row),
     notKnown: m.notKnown.map((n) => ({ ...n })),
     levels: drawn ? { rule: drawn.rule, stop: drawn.stop, target: drawn.target } : null,
     pattern: m.pattern, lastStep: m.lastStep,
@@ -200,17 +230,18 @@ export function readOf({ family, symbol, door, cover = null }) {
 
 /**
  * The stocks the archetype reads for a plan, each once and in this order: the plan's stock, research's other candidates,
- * then the peers the form kept. Null when the plan names no stock. A candidate or peer with no symbol is left out.
+ * then the peers the form kept. Null when the plan names no stock a row can be read for. A candidate or peer with no
+ * such symbol is left out.
  * @param {object} plan  the stored plan (ideaPlans/model.js)
  * @returns {Array<{ symbol: string, as: 'stock'|'candidate'|'peer' }>|null}
  */
 export function stocksOfPlan(plan) {
   const stock = plan?.choice?.symbol;
-  if (!hasText(stock)) return null;
+  if (!isSymbol(stock)) return null;
   const out = [{ symbol: stock, as: ROLES.stock }];
   const add = (list, as) => {
     for (const item of Array.isArray(list) ? list : []) {
-      if (hasText(item?.symbol) && !out.some((s) => s.symbol === item.symbol)) out.push({ symbol: item.symbol, as });
+      if (isSymbol(item?.symbol) && !out.some((s) => s.symbol === item.symbol)) out.push({ symbol: item.symbol, as });
     }
   };
   add(plan.research?.candidates, ROLES.candidate);
@@ -225,14 +256,15 @@ function otherFollowed(plan, plans) {
 }
 
 /**
- * The stocks whose rows the join reads: the stock of each of the player's other followed plans, each once, in order.
+ * The stocks whose rows the join reads: the stock of each of the player's other followed plans, each once, in order. A
+ * plan whose symbol no row can be read for is not in it: coverOf names that plan as not known.
  * @param {object} a
  * @param {object} a.plan  the plan the read is for
  * @param {Array<{ planId: string, symbol: string, status: string }>} a.plans  the player's plans
  * @returns {string[]}
  */
 export function coverStocksOf({ plan, plans }) {
-  return [...new Set(otherFollowed(plan, plans).map((p) => p.symbol))].sort();
+  return [...new Set(otherFollowed(plan, plans).map((p) => p.symbol))].filter(isSymbol).sort();
 }
 
 /**
@@ -241,8 +273,9 @@ export function coverStocksOf({ plan, plans }) {
  *
  * Each plan's sector fund is read from the scan's own row of its stock (`sectorFund`, which the scan writes on every row,
  * judged or not), through the same read door as the plan's stocks: the same sector fund the scan uses, with nothing of
- * the scan's list imported here. A plan whose stock has no row on the latest night covers nothing, and is named in
- * `unknown`.
+ * the scan's list imported here. A plan whose stock has no row on the latest night, or whose symbol no row can be read
+ * for, covers nothing the join knows of, and is named in `unknown`: a Diversifier's setup row in a sector no known plan
+ * covers is then not judged (families.js).
  * @param {object} a
  * @param {object} a.plan  the plan the read is for: it never covers its own stocks
  * @param {Array<{ planId: string, symbol: string, status: string }>} a.plans  the player's plans
@@ -253,14 +286,14 @@ export function coverOf({ plan, plans, doors }) {
   const others = otherFollowed(plan, plans);
   if (!(doors instanceof Map)) throw new TypeError('archetypeRead: the join takes the read door\'s answers for the other plans\' stocks');
   const funds = new Set();
-  const unknown = [];
+  const unknown = [...new Set(others.map((p) => p.symbol))].filter((s) => !isSymbol(s)).sort();
   for (const symbol of coverStocksOf({ plan, plans })) {
     if (!doors.has(symbol)) throw new TypeError(`archetypeRead: no read door answer was handed in for ${symbol}`);
     const row = doors.get(symbol)?.row;
     if (isObject(row) && row.symbol === symbol && hasText(row.sectorFund)) funds.add(row.sectorFund);
     else unknown.push(symbol);
   }
-  return { funds: [...funds].sort(), plans: others.length, unknown };
+  return { funds: [...funds].sort(), plans: others.length, unknown: unknown.sort() };
 }
 
 /**

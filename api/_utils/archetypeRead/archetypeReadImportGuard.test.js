@@ -6,7 +6,8 @@
 //   rule 2   it writes nothing: one file takes a database, its calls on it are two queries, and no file names a call that
 //            writes. No rule, index, route or job names the folder
 //   rule 5   Part 2 of the lines (the steps of "Play the pattern") is used by nothing yet
-//   dark     nothing the app runs imports the folder: outside it, only the practice run's two scripts do
+//   dark     nothing the app runs imports the folder: outside it, only the practice run's two scripts do. The census
+//            walks every top folder of the repository that holds code, and the files at its root
 // The task that wires the read to the plan's page adds its own file to the two lists it then breaks, in one line each.
 
 import { describe, it, expect, vi } from 'vitest';
@@ -25,7 +26,9 @@ const LIB = 'api/_utils/archetypeRead/';
 const PRACTICE = 'scripts/experiments/archetype-read-practice/';
 const slash = (p) => p.replaceAll('\\', '/');
 
-const FILES = ['api', 'src', 'scripts', 'test'].flatMap((top) => readdirSync(join(ROOT, top), { recursive: true })
+/** Every top folder that can hold code the app or a job runs: all of them but the installed packages, the documents and what a build writes. */
+const TOPS = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !['node_modules', 'docs', 'dist', 'coverage'].includes(d.name)).map((d) => d.name).sort();
+const FILES = TOPS.flatMap((top) => readdirSync(join(ROOT, top), { recursive: true })
   .map((f) => slash(join(top, String(f))))
   .filter((f) => /\.(?:js|jsx|mjs|cjs|ts|tsx)$/.test(f) && !f.includes('node_modules/') && statSync(join(ROOT, f)).isFile()))
   .map((path) => ({ path, text: readFileSync(join(ROOT, path), 'utf8') }));
@@ -67,6 +70,8 @@ describe('the folder as the guard reads it', () => {
     ]);
     expect(FILES.length).toBeGreaterThan(1500);
     for (const top of ['api/', 'src/', 'scripts/', 'test/']) expect(FILES.some((f) => f.path.startsWith(top)), top).toBe(true);
+    expect(TOPS).toEqual(expect.arrayContaining(['api', 'public', 'scripts', 'src', 'test']));
+    expect(TOPS.filter((t) => ['node_modules', 'docs'].includes(t))).toEqual([]);
   });
   it('each file imports exactly these, and none by a path no static reading can follow', () => {
     expect(product.flatMap((f) => opaqueImportsOf(f.text, f.path))).toEqual([]);
@@ -129,6 +134,41 @@ describe('rule 1: no model call is reachable from the folder', () => {
     // and none of it is the model's turn, a model's client or the price vendor's
     expect(all.filter((p) => /anthropic|gemini|gemma|openai|genai|llm|modelturn|modelclient|eodhd|finnhub|firebaseadmin/i.test(p))).toEqual([]);
   });
+  /** A call out of the process, by its name or by a URL written in the code. A URL's scheme compared in code is no call. */
+  const CALLS_OUT = /\bfetch\b|https?:\/\/|XMLHttpRequest|WebSocket|\baxios\b/;
+  const TAKES_A_DATABASE = /\bdb\b|\.collection\s*\(|firebase|firestore|getAdminDb/i;
+  const onDisk = (p) => readFileSync(join(ROOT, p), 'utf8');
+  /** The code files among what was reached whose text, comments apart, matches. */
+  const matching = (pattern, reached, read = onDisk) => reached.filter((p) => /\.(?:js|jsx|mjs|cjs)$/.test(p) && existsSync(join(ROOT, p)) && pattern.test(stripComments(read(p), p)));
+  /** The repository as it is, with one line added at the end of one file. */
+  const withLine = (file, line) => (p) => (p === file ? `${onDisk(p)}\n${line}\n` : onDisk(p));
+
+  it('no file reached from the folder calls out of the process: none names fetch, a socket or a URL (the review\'s T-1)', () => {
+    // The row above ends at packages: a model can also be called with no package, by fetch from a file far down the walk.
+    const starts = product.map((f) => f.path);
+    const all = reachedFrom(starts);
+    expect(matching(CALLS_OUT, all)).toEqual([]);
+    // planted: a file of another folder that the reader reaches gains a model call, or imports a client that makes one
+    const SERIES = 'api/_utils/setupScan/series.js';
+    expect(all).toContain(SERIES);
+    const called = withLine(SERIES, "export const askModel = (p) => fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body: p });");
+    expect(matching(CALLS_OUT, reachedFrom(starts, called), called)).toEqual([SERIES]);
+    const client = withLine(SERIES, "import '../../helpers/sonar.js';");
+    expect(matching(CALLS_OUT, reachedFrom(starts, client), client)).toContain('api/helpers/sonar.js');
+    expect(["u.protocol === 'https:'", "const u = 'https://eodhd.com/api';", 'new WebSocket(u)', 'await fetch(u)', "axios.get(u)"].map((s) => CALLS_OUT.test(s))).toEqual([false, true, true, true, true]);
+  });
+  it('no pure file reaches anything that takes a database, however far down (the review\'s T-4)', () => {
+    const fromPure = reachedFrom(PURE);
+    expect(matching(TAKES_A_DATABASE, fromPure)).toEqual([]);
+    expect(fromPure.filter((p) => p === READER || p.endsWith('/reader.js') || p.endsWith('/store.js'))).toEqual([]);
+    // the control: the reader's own walk does take one, here and at the scan's read door
+    expect(matching(TAKES_A_DATABASE, reachedFrom([READER]))).toEqual(expect.arrayContaining([READER, 'api/_utils/setupScan/reader.js']));
+    // planted: a module the pure files take their constants from comes to import the scan's read door
+    const THRESHOLDS = 'api/_utils/setupEvaluator/thresholds.js';
+    expect(fromPure).toContain(THRESHOLDS);
+    const planted = withLine(THRESHOLDS, "import '../setupScan/reader.js';");
+    expect(matching(TAKES_A_DATABASE, reachedFrom(PURE, planted), planted)).toContain('api/_utils/setupScan/reader.js');
+  });
   it('no file of the folder names a model, a network call or a key', () => {
     const named = /anthropic|gemini|gemma|openai|claude|\bllm\b|genai|api[_-]?key|\bfetch\b|https?:|XMLHttpRequest|WebSocket/i;
     expect(product.filter((f) => named.test(code(f))).map((f) => f.path)).toEqual([]);
@@ -178,6 +218,15 @@ describe('rule 2: it writes nothing', () => {
       expect(existsSync(join(ROOT, name)), name).toBe(true);
       expect(/archetype-?_?read/i.test(readFileSync(join(ROOT, name), 'utf8')), name).toBe(false);
     }
+    // nor does any file at the repository's root (the page the app loads from, the build's and the tests' settings), nor
+    // any file the site serves as it is (the review's T-7: an import written into index.html is in no folder the census walks)
+    const names = (text) => /archetype-?_?read/i.test(text);
+    const atRoot = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isFile() && /\.(?:js|mjs|cjs|ts|json|html|rules)$/.test(d.name) && d.name !== 'package-lock.json').map((d) => d.name);
+    expect(atRoot).toEqual(expect.arrayContaining(['index.html', 'vite.config.js', 'vercel.json', 'package.json']));
+    expect(atRoot.filter((name) => names(readFileSync(join(ROOT, name), 'utf8')))).toEqual([]);
+    const served = readdirSync(join(ROOT, 'public'), { recursive: true }).map((f) => slash(join('public', String(f)))).filter((f) => statSync(join(ROOT, f)).isFile() && /\.(?:js|mjs|json|html|txt|webmanifest)$/.test(f));
+    expect(served.filter((f) => names(readFileSync(join(ROOT, f), 'utf8')))).toEqual([]);
+    expect(['<script type="module">import "/api/_utils/archetypeRead/lines.js"</script>', "import('./api/_utils/archetype-read/x.js')", '{ "path": "/api/archetype_read" }'].map(names)).toEqual([true, true, true]);
     // and no file under api/ or src/ outside the folder names it at all, but the scan's guard, which lists who uses the scan
     expect(FILES.filter((f) => /^(?:api|src)\//.test(f.path) && !f.path.startsWith(LIB) && /archetype-?_?read(?![a-z])/i.test(f.text)).map((f) => f.path).sort()).toEqual([
       'api/_utils/setupScan/setupScanImportGuard.test.js',
@@ -223,7 +272,7 @@ describe('rule 5: Part 2 of the lines is used by nothing yet', () => {
 
   it('the steps of "Play the pattern" are named by the constants file, its tests and the comparison with the lines file, and by nothing else', () => {
     expect(naming('PLAY_THE_PATTERN').filter((p) => !isTest(p))).toEqual([`${LIB}lines.js`, `${PRACTICE}linesFile.mjs`]);
-    expect(naming('PLAY_THE_PATTERN').filter(isTest)).toEqual([`${LIB}archetypeReadImportGuard.test.js`, `${LIB}families.test.js`, `${LIB}lines.test.js`]);
+    expect(naming('PLAY_THE_PATTERN').filter(isTest)).toEqual([`${LIB}archetypeReadImportGuard.test.js`, `${LIB}families.test.js`, `${LIB}lines.test.js`, `${PRACTICE}linesFile.test.js`]);
   });
   it('no file of the folder takes the constants file whole, so none can reach Part 2 by another name', () => {
     const takers = product.filter((f) => importsOf(f).includes(`${LIB}lines.js`));

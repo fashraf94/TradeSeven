@@ -75,6 +75,8 @@ export const NOT_JUDGED_WHY = Object.freeze({
   a_split_check: 'the split check for a session',
   the_sector_fund: 'its sector fund\'s prices',
   the_price_window: 'the price window',
+  // the Diversifier's join could not read the sector of another followed plan (model.js COVER_NOT_KNOWN)
+  another_plans_sector: 'the sector of another plan you follow',
 });
 
 /** What is here and not in the lines file: the founder has not read these words yet. */

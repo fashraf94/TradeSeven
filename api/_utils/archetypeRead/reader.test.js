@@ -73,14 +73,38 @@ describe('the archetype\'s read for a plan, from the database', () => {
     ['another player\'s plan in the sector', planDoc('plan-2', 'player-2', 'AAPL'), { funds: [], plans: 0, unknown: [] }],
     ['a document of theirs that is no plan of this schema', planDoc('plan-2', 'player-1', 'AAPL', 'following', { schema: 'fantasytrades.plan/0' }), { funds: [], plans: 0, unknown: [] }],
     ['a plan of theirs that names no stock', planDoc('plan-2', 'player-1', null), { funds: [], plans: 0, unknown: [] }],
-    ['a plan of theirs on a stock with no row that night', planDoc('plan-2', 'player-1', 'NOROW'), { funds: [], plans: 1, unknown: ['NOROW'] }],
   ])('%s covers nothing', async (_what, doc, cover) => {
     // the rows of Apple and JPMorgan are there each time: a plan that should not count would cover Technology if it did
     const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), doc, AAPL_ROW, JPM_ROW);
     const { read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
     expect(codes(read)[0]).toEqual(['stock', 'CSCO', 'found', 'D1']);
     expect(read.cover).toEqual(cover);
-    expect(read.stocks[0].notKnown).toEqual(cover.unknown.length > 0 ? [{ what: 'cover', why: 'a_followed_plan_has_no_row' }] : []);
+    expect(read.stocks[0].notKnown).toEqual([]);
+  });
+  it('a plan of theirs on a stock with no row that night: its sector is not known, so the found setups are not judged and no player is told "your plans do not cover"', async () => {
+    const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-1', 'NOROW'), AAPL_ROW, JPM_ROW);
+    const { read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
+    expect(read.cover).toEqual({ funds: [], plans: 1, unknown: ['NOROW'] });
+    expect(codes(read)).toEqual([['stock', 'CSCO', 'not_judged', 'N3'], ['candidate', 'MSFT', 'waiting', 'D4'], ['peer', 'ORCL', 'not_judged', 'N3']]);
+    expect(read.stocks[0].line).toBe('Not judged tonight. A reading is missing: the sector of another plan you follow.');
+    expect(read.stocks[0].notKnown).toEqual([{ what: 'cover', why: 'a_followed_plan_has_no_row' }]);
+    const view = playerViewOf(read);
+    expect(JSON.stringify(view)).not.toMatch(/do not cover|Setup today/);
+    expect(view.stocks.map((s) => [s.answer, s.word, s.levels, s.pattern])).toEqual([['not_judged', 'Not judged', null, null], ['waiting', 'Waiting', null, 'first_close_above_average'], ['not_judged', 'Not judged', null, null]]);
+    // with a plan the join did read in the sector, the answer is D3: that much is known
+    const covered = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-1', 'NOROW'), planDoc('plan-3', 'player-1', 'AAPL'), AAPL_ROW);
+    expect(codes((await readArchetypeRead(covered, { uid: 'player-1', plan: PLAN })).read)[0]).toEqual(['stock', 'CSCO', 'nothing_yet', 'D3']);
+  });
+  it('a plan of theirs whose symbol no row can be read for takes down nothing: it is not read, and its sector is not known (the review\'s C-3)', async () => {
+    const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-1', 'A/B'), planDoc('plan-3', 'player-1', 'JPM'), JPM_ROW);
+    const { ok, read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
+    expect([ok, read.cover]).toEqual([true, { funds: ['XLF'], plans: 2, unknown: ['A/B'] }]);
+    expect(db.log.order.filter((o) => o.includes('A/B'))).toEqual([]);
+    expect(codes(read)).toEqual([['stock', 'CSCO', 'not_judged', 'N3'], ['candidate', 'MSFT', 'waiting', 'D4'], ['peer', 'ORCL', 'not_judged', 'N3']]);
+    // and a candidate of this plan with such a symbol is left out; the Trend Follower's read of the others stands
+    const tf = dbOf(agentDoc('agent-1', 'player-1', 'momentum_chaser'));
+    const odd = { ...PLAN, research: { candidates: [{ symbol: 'A/B' }, { symbol: 'MSFT' }], fields: { peers: { items: [{ symbol: 'X_Y' }] } } } };
+    expect(codes((await readArchetypeRead(tf, { uid: 'player-1', plan: odd })).read)).toEqual([['stock', 'CSCO', 'found', 'T1'], ['candidate', 'MSFT', 'waiting', 'T4']]);
   });
   it('another plan whose stock is already one of this plan\'s stocks is not read twice, and covers its sector', async () => {
     const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-1', 'MSFT'), planDoc('plan-3', 'player-1', 'JPM'), JPM_ROW);
@@ -130,7 +154,12 @@ describe('the archetype\'s read for a plan, from the database', () => {
   it('refuses a plan that is another player\'s or cannot be read, before any read is made', async () => {
     const db = dbOf(agentDoc('agent-1', 'player-1', 'momentum_chaser'));
     expect(await readArchetypeRead(db, { uid: 'player-2', plan: PLAN })).toEqual({ ok: false, code: 'plan_not_the_players' });
-    for (const plan of [null, undefined, {}, { ...PLAN, planId: '' }, { ...PLAN, userId: null }, { ...PLAN, choice: {} }, { ...PLAN, choice: { symbol: '' } }]) expect(await readArchetypeRead(db, { uid: 'player-1', plan })).toEqual({ ok: false, code: 'plan_unreadable' });
+    const unreadable = [
+      null, undefined, {}, { ...PLAN, planId: '' }, { ...PLAN, userId: null }, { ...PLAN, choice: {} }, { ...PLAN, choice: { symbol: '' } },
+      // no plan of this schema, and a stock no row can be read for (the review's C-3)
+      { ...PLAN, schema: 'fantasytrades.plan/0' }, { ...PLAN, schema: undefined }, { ...PLAN, choice: { symbol: 'A/B' } }, { ...PLAN, choice: { symbol: 'CSCO_tf1' } },
+    ];
+    for (const plan of unreadable) expect(await readArchetypeRead(db, { uid: 'player-1', plan })).toEqual({ ok: false, code: 'plan_unreadable' });
     expect([db.log.reads, db.log.writes]).toEqual([0, 0]);
     await expect(readArchetypeRead(db, { uid: '', plan: PLAN })).rejects.toThrow(/signed-in player's id/);
     await expect(readArchetypeRead(db, { plan: PLAN })).rejects.toThrow(/signed-in player's id/);

@@ -68,6 +68,28 @@ describe('the read as a player may be sent it', () => {
     // anything that is not a read is sent as no read
     expect(playerViewOf({ version: 'archetype-read/1', state: 'something_else', labels: ['Look only'], stocks: [{ line: 'x' }] })).toEqual({ version: 'archetype-read/1', state: 'no_family', labels: [], stocks: [] });
   });
+  it('sends a named field only as the plain text or number it is: an object put where one belongs is not passed on (the review\'s G4)', () => {
+    const read = tfRead();
+    const odd = {
+      ...read, labels: ['Look only', { secret: 2 }],
+      stocks: [
+        { ...read.stocks[0], symbol: { secret: 1 }, as: null, answer: 7, word: ['secret'], line: { toString: () => 'secret' }, labels: [{ secret: 3 }, 'Look only'], night: 20261221, levels: { stop: '96.75', target: { secret: 4 } }, pattern: { secret: 5 }, lastStep: '6' },
+        null, 'secret',
+      ],
+    };
+    const view = playerViewOf(odd);
+    expect(view.labels).toEqual(['Look only']);
+    expect(view.stocks).toEqual([{ symbol: null, as: null, answer: null, word: null, line: null, labels: ['Look only'], night: null, levels: { stop: null, target: null }, pattern: null, lastStep: null }]);
+    expect(JSON.stringify(view)).not.toMatch(/secret/);
+    // a read as read.js makes it loses nothing by this: every named field of it is a text, a number or null already
+    for (const r of [tfRead(), dvRead()]) {
+      for (const [i, s] of r.stocks.entries()) {
+        const sent = playerViewOf(r).stocks[i];
+        expect([sent.symbol, sent.as, sent.answer, sent.word, sent.line, sent.night, sent.pattern, sent.lastStep, sent.labels]).toEqual([s.symbol, s.as, s.answer, s.word, s.line, s.night, s.pattern, s.lastStep, s.labels]);
+        expect(sent.levels).toEqual(s.levels === null ? null : { stop: s.levels.stop, target: s.levels.target });
+      }
+    }
+  });
   it('is frozen, and is the same bytes for the same read', () => {
     const view = playerViewOf(tfRead());
     expect([Object.isFrozen(view), Object.isFrozen(view.stocks), Object.isFrozen(view.stocks[0]), Object.isFrozen(view.stocks[0].levels), Object.isFrozen(view.stocks[0].labels), Object.isFrozen(view.labels)]).toEqual([true, true, true, true, true, true]);

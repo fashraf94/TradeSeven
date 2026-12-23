@@ -15,17 +15,22 @@
 
 import { READ_VERSION, STATES } from './model.js';
 
+// A named field is sent as the plain value it is, a text or a number, or as null: never an object by reference (G4).
+const text = (v) => (typeof v === 'string' ? v : null);
+const number = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const texts = (list) => Object.freeze((Array.isArray(list) ? list : []).filter((v) => typeof v === 'string'));
+
 const stockViewOf = (s) => Object.freeze({
-  symbol: s.symbol,
-  as: s.as,
-  answer: s.answer,
-  word: s.word,
-  line: s.line,
-  labels: Object.freeze([...s.labels]),
-  night: s.night,
-  levels: s.levels === null ? null : Object.freeze({ stop: s.levels.stop, target: s.levels.target }),
-  pattern: s.pattern,
-  lastStep: s.lastStep,
+  symbol: text(s.symbol),
+  as: text(s.as),
+  answer: text(s.answer),
+  word: text(s.word),
+  line: text(s.line),
+  labels: texts(s.labels),
+  night: text(s.night),
+  levels: s.levels !== null && typeof s.levels === 'object' ? Object.freeze({ stop: number(s.levels.stop), target: number(s.levels.target) }) : null,
+  pattern: text(s.pattern),
+  lastStep: number(s.lastStep),
 });
 
 /**
@@ -35,5 +40,5 @@ const stockViewOf = (s) => Object.freeze({
 export function playerViewOf(read) {
   // anything that is not a read is sent as no read: nothing of it is passed on
   if (read?.state !== STATES.read) return Object.freeze({ version: READ_VERSION, state: STATES.noFamily, labels: Object.freeze([]), stocks: Object.freeze([]) });
-  return Object.freeze({ version: READ_VERSION, state: STATES.read, labels: Object.freeze([...read.labels]), stocks: Object.freeze(read.stocks.map(stockViewOf)) });
+  return Object.freeze({ version: READ_VERSION, state: STATES.read, labels: texts(read.labels), stocks: Object.freeze((Array.isArray(read.stocks) ? read.stocks : []).filter((s) => s !== null && typeof s === 'object').map(stockViewOf)) });
 }

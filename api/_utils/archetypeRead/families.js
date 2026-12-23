@@ -11,7 +11,8 @@
 // A MAPPING READS WHAT THE ROW ALREADY SAYS and classifies nothing a second time: `answer`, `patternsSatisfied`, `failed`,
 // `failedChecks`, `levels` and, for the Trend Follower's "no trend" against "downtrend", the evaluator's own `regime`.
 // "Waiting" is made here (the lines file, section 6): the row keeps `nothing_yet` with its reason, and T4, T5, T6 and D4
-// are shown as waiting.
+// are shown as waiting. One more answer is made here and not by the row: a Diversifier's setup row is not judged when the
+// join could not read the sector of another followed plan (model.js COVER_NOT_KNOWN).
 //
 // A mapping returns null for a row it does not understand. read.js then says nothing about that row (model.js,
 // ROW_NOT_UNDERSTOOD): a wrong sentence is never the fallback.
@@ -26,7 +27,7 @@
 //   notKnown                 what the line had to leave out, each with the scan's own reason
 
 import { LABELS } from './lines.js';
-import { ANSWERS, COVER_NOT_KNOWN } from './model.js';
+import { ANSWERS, COVER_NOT_KNOWN, COVER_NOT_KNOWN_REASON } from './model.js';
 import { DV1_FAMILY, LEVELS_WHY, NO_TARGET_WHY, ROW_ANSWERS, TF1_FAMILY, TF_SETUP_V1_THRESHOLDS, describeRuleSet } from './source.js';
 
 /** The patterns, by the scan's own names for them (a test holds these equal to the evaluator's and the scan's). */
@@ -40,6 +41,8 @@ const reading = (name) => Object.freeze({ kind: 'reading', name });
 const level = (which) => Object.freeze({ kind: 'level', which });
 /** The display name of the row's sector. */
 const SECTOR = Object.freeze({ kind: 'sector' });
+/** One of the fixed reasons N3 names (lines.js NOT_JUDGED_WHY), and what it was read from. */
+const why = (key, from) => Object.freeze({ kind: 'why', key, from });
 /** Tonight's volume over the usual volume, cut to one decimal; `holds` is what the row's own volume check found. */
 const volumeMultiple = (holds) => Object.freeze({ kind: 'multiple', of: 'tf1/volume', over: 'tf1/volume_avg20_prior', floor: TF_SETUP_V1_THRESHOLDS.breakoutVolumeMultiple, holds });
 /** The multiple a breakout needs: the rule's own number, which the row's stored floor over its stored average must equal. */
@@ -151,9 +154,13 @@ function dv1Of(row, cover) {
     if (found === null) return null;
     // "Covered" (section 3): another of the player's followed plans is in the sector, by the scan's own sector fund
     if (cover.funds.includes(row.sectorFund)) return said(ANSWERS.nothingYet, 'D3', 'sector_covered', { pattern: PATTERNS.firstCloseAbove, lastStep: DV_STEPS.sector }, { sector: SECTOR });
-    // a followed plan whose sector the join could not read covers nothing: the found answer says that was not known
-    const unknown = Array.isArray(cover.unknown) && cover.unknown.length > 0;
-    return unknown ? Object.freeze({ ...found, notKnown: Object.freeze([...found.notKnown, COVER_UNKNOWN]) }) : found;
+    // The setup is "in a sector the player does not already cover" (section 3). When the join could not read the sector
+    // of another followed plan, that is not known, and "not known, never held" (section 12, ruling 1): the row is not
+    // read as found and no line says "which your plans do not cover". It is not judged, and N3 names what is missing.
+    if (Array.isArray(cover.unknown) && cover.unknown.length > 0) {
+      return said(ANSWERS.notJudged, 'N3', COVER_NOT_KNOWN_REASON, NOTHING_PLAYS, { why: why('another_plans_sector', 'cover.unknown') }, { notKnown: Object.freeze([COVER_UNKNOWN]) });
+    }
+    return found;
   }
   if (row.answer !== ROW_ANSWERS.nothingYet) return null;
   // the three stored checks tell the lines apart (section 13), and the row's own word for its kind must say the same

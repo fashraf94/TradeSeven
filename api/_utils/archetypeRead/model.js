@@ -43,10 +43,14 @@ export const NOT_COMPUTED_WHY = Object.freeze({
 export const ROW_NOT_UNDERSTOOD = 'row_not_understood';
 
 /**
- * Why a line's "your plans do not cover" may not hold: another followed plan's stock has no row on the latest night, so
- * the join could not read its sector, and that plan covers nothing. Said in the answer's `notKnown`, never in a line.
+ * The join could not read the sector of another followed plan: its stock has no row on the latest night, or its symbol is
+ * not one a row can be read for. That plan covers nothing the join knows of, so whether the sector is covered is not
+ * known. "Not known, never held" (the lines file, section 12, ruling 1): a Diversifier's setup row whose sector no known
+ * plan covers is then not judged, with this reason, and never read as found (the review's finding A-3).
  */
 export const COVER_NOT_KNOWN = 'a_followed_plan_has_no_row';
+/** The reason code of that answer. */
+export const COVER_NOT_KNOWN_REASON = 'cover_not_known';
 
 /** A plan's stocks, by what each is to the plan. */
 export const ROLES = Object.freeze({ stock: 'stock', candidate: 'candidate', peer: 'peer' });

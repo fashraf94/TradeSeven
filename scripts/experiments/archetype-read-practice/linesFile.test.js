@@ -5,13 +5,16 @@
 // api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows the comparison finds a changed
 // letter, a missing row and an added one. When the founder approves a new line, the file and the constants change
 // together, and this row is what says they did.
+//
+// A text outside a table is held to its own place in the file (the review's finding A-4): the rows at the end hand the
+// comparison a copy of the constants with one text standing where another belongs.
 
 import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compareWith } from './linesFile.mjs';
+import { CONSTANTS, compareWith } from './linesFile.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 // a checkout may write the file's line ends as CR LF: the attached file has none, and it is compared as it was attached
@@ -36,8 +39,16 @@ describe('the lines in code against the founder\'s lines file', () => {
   it('the file kept in docs is the one attached to the build prompt', () => {
     expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([17170, '92b975c65c2129dd74d14e0b1fc353373a0270ebda8ccba0c42e9127d3881650']);
   });
-  it('says the same, letter for letter, in both directions: 18 read lines and 21 steps of the file, 122 texts of the code', () => {
-    expect(compareWith(TEXT)).toEqual({ wrong: [], compared: { codes: 18, steps: 21, texts: 122 } });
+  it('says the same, letter for letter, in both directions: 18 read lines and 21 steps of the file, 32 texts in their own places, 122 texts of the code', () => {
+    const { wrong, compared } = compareWith(TEXT);
+    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 18, steps: 21, texts: 122, places: 32 } });
+  });
+  it('reads each line\'s answer off the file: sections 2 and 3 give it in a column, section 4 in its heading', () => {
+    expect(compareWith(TEXT).answers).toEqual({
+      T1: 'Found', T2: 'Found', T3: 'Found', T4: 'Waiting', T5: 'Waiting', T6: 'Waiting', T7: 'Nothing yet', T8: 'Nothing yet',
+      D1: 'Found', D2: 'Found', D3: 'Nothing yet', D4: 'Waiting', D5: 'Nothing yet', D6: 'Nothing yet', D7: 'Nothing yet',
+      N1: 'Not judged', N2: 'Not judged', N3: 'Not judged',
+    });
   });
   it('the same with the line ends a Windows checkout writes', () => {
     expect(compareWith(TEXT.replace(/\n/g, '\r\n')).wrong).toEqual([]);
@@ -70,11 +81,54 @@ describe('the comparison finds what differs', () => {
     expect(compareWith(withLine('| 2 |', cell(5, longer), 9)).wrong[0]).toMatch(/^first_close_above_average step 2 from: the code holds /);
     // a step taken "as step N above" is section 7's: a change there is a change in every pattern that takes it
     const shared = compareWith(withLine('| 1 |', cell(3, longer), 7)).wrong;
-    expect(shared.filter((w) => / step 1 holds: the code holds /.test(w)).map((w) => w.split(' ')[0]).sort()).toEqual(expect.arrayContaining(['pullback_resume']));
+    expect(shared.filter((w) => / step 1 holds: the code holds /.test(w)).map((w) => w.split(' ')[0]).sort()).toEqual(['breakout', 'pullback_resume']);
+    // and the code's own step of the pattern that takes it is held to the file's section 7, not to itself (the review's T-8)
+    const P = CONSTANTS.PLAY_THE_PATTERN;
+    const steps = P.patterns.breakout.steps.map((s, i) => (i === 0 ? { ...s, holds: `${s.holds} Still.` } : i === 4 ? { ...s, not: 'Not yet.' } : s));
+    const own = compareWith(TEXT, { ...CONSTANTS, PLAY_THE_PATTERN: { ...P, patterns: { ...P.patterns, breakout: { ...P.patterns.breakout, steps } } } }).wrong;
+    expect(own.filter((w) => /^breakout step \d (?:holds|not): the code holds /.test(w)).map((w) => w.split(':')[0])).toEqual(['breakout step 1 holds', 'breakout step 5 not']);
+    // a section that points at a step section 7 does not have is a difference, never a pass
+    expect(compareWith(TEXT.replace('| 5 | It is not stretched | as step 5 above | as step 5 above |', '| 5 | It is not stretched | as step 9 above | as step 5 above |')).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^breakout step 5 holds: the code holds ".*", the file undefined$/)]));
     expect(compareWith(withLine('| 6 |', () => null, 7)).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^the steps differ: the file has 20, the code 21$/)]));
   });
   it('a label or an answer\'s word the file no longer says', () => {
     expect(compareWith(TEXT.replaceAll('Look only', 'Look, only')).wrong).toEqual(expect.arrayContaining(['the label lookOnly is not in the file: "Look only"']));
     expect(compareWith(TEXT.replaceAll('No finished cases yet', 'No finished cases')).wrong).toEqual(expect.arrayContaining(['the label noFinishedCases is not in the file: "No finished cases yet"']));
+  });
+});
+
+describe('each text outside a table is held to its own place in the file', () => {
+  const P = CONSTANTS.PLAY_THE_PATTERN;
+  const pattern = (name, change) => ({ ...CONSTANTS, PLAY_THE_PATTERN: { ...P, patterns: { ...P.patterns, [name]: { ...P.patterns[name], ...change } } } });
+  const shared = (change) => ({ ...CONSTANTS, PLAY_THE_PATTERN: { ...P, shared: { ...P.shared, ...change } } });
+
+  it('the constants as they are say the same (the rows below start from a copy that agrees)', () => {
+    expect(compareWith(TEXT, { ...CONSTANTS }).wrong).toEqual([]);
+  });
+  // each copy holds only texts the file does say somewhere: before A-4's fix the comparison passed every one of them
+  it.each([
+    ['one answer\'s word standing for another', { ...CONSTANTS, ANSWER_WORDS: { ...CONSTANTS.ANSWER_WORDS, waiting: 'Nothing yet' } }, /^the answers' words, in section 1's order: /],
+    ['the two labels changing places', { ...CONSTANTS, LABELS: { lookOnly: CONSTANTS.LABELS.noFinishedCases, noFinishedCases: CONSTANTS.LABELS.lookOnly } }, /^the labels, in section 1's order: /],
+    ['a pattern\'s title standing for another\'s', pattern('breakout', { title: P.patterns.pullback_resume.title }), /^breakout's title: /],
+    ['a line with no target dropped', pattern('first_close_above_average', { noTarget: null }), /^first_close_above_average's line with no target: the code holds null, /],
+    ['a line with no target given to the pattern that has none', pattern('breakout', { noTarget: P.patterns.pullback_resume.noTarget }), /^breakout's line with no target: /],
+    ['one pattern\'s line with no target standing for another\'s', pattern('first_close_above_average', { noTarget: P.patterns.pullback_resume.noTarget }), /^first_close_above_average's line with no target: /],
+    ['one shared line standing for another', shared({ notSet: P.shared.afterAStepThatFails }), /^pullback_resume's last step, not set: /],
+    ['the two rulings\' lines changing places', shared({ notKnownUntilFollowed: P.shared.splitInWindow, splitInWindow: P.shared.notKnownUntilFollowed }), /^the shared line notKnownUntilFollowed: /],
+    ['a price written as a multiple', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, close: 'times' } }, /^\{close\}'s format: the code holds "times", the file "price"$/],
+    ['a multiple written as a price', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, volume_floor: 'price' } }, /^\{volume_floor\}'s format: /],
+    ['the same-day words without their space', { ...CONSTANTS, SAME_DAY_BREAKOUT: { ...CONSTANTS.SAME_DAY_BREAKOUT, add: CONSTANTS.SAME_DAY_BREAKOUT.add.trim() } }, /^the same-day breakout words and the words they are added after \(section 2\): /],
+    ['a fifth shared line', shared({ extra: P.shared.notSet }), /^the shared lines differ: /],
+  ])('planted: %s is found', (_what, constants, first) => {
+    const { wrong } = compareWith(TEXT, constants);
+    expect(wrong.length).toBeGreaterThan(0);
+    expect(wrong.some((w) => first.test(w)), wrong.join(' | ')).toBe(true);
+  });
+  it('and a change in the file\'s own place is found too: a bullet, a heading, a ruling\'s line, a format', () => {
+    expect(compareWith(TEXT.replace('- **Waiting:**', '- **Wait:**')).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^the answers' words, in section 1's order: /)]));
+    expect(compareWith(TEXT.replace('## 8. Trend Follower, Breakout', '## 8. Trend Follower, the Breakout')).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^breakout's title: /)]));
+    expect(compareWith(TEXT.replace('**"Not known until you follow this plan."**', '**"Not known until you follow it."**')).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^the shared line notKnownUntilFollowed: /)]));
+    expect(compareWith(TEXT.replace('{close}, {sma20}, {sma50}, {high20}, {stop}', '{sma20}, {sma50}, {high20}, {stop}')).wrong).toEqual(expect.arrayContaining(['{close} is in a read\'s line and section 5 gives it no format']));
+    expect(compareWith(TEXT.replace('Step 6 with no target:', 'Step 5 with no target:')).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^pullback_resume's line with no target: /)]));
   });
 });

@@ -58,7 +58,7 @@ export async function readFollowedPlans(db, uid) {
 export async function readArchetypeRead(db, { uid, plan }) {
   if (!hasText(uid)) throw new TypeError('readArchetypeRead needs the signed-in player\'s id');
   const stocks = stocksOfPlan(plan);
-  if (!hasText(plan?.planId) || !hasText(plan?.userId) || stocks === null) return { ok: false, code: 'plan_unreadable' };
+  if (!hasText(plan?.planId) || !hasText(plan?.userId) || plan.schema !== PLAN_SCHEMA_ID || stocks === null) return { ok: false, code: 'plan_unreadable' };
   if (plan.userId !== uid) return { ok: false, code: 'plan_not_the_players' };
 
   const archetype = await readArchetypeOf(db, uid);

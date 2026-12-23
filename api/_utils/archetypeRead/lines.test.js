@@ -61,6 +61,17 @@ describe('the lines file', () => {
     expect(Object.fromEntries([...part1].sort().map((p) => [p, PLACEHOLDER_FORMATS[p]]))).toEqual({
       close: 'price', extension_limit: 'price', high20: 'price', sector: 'name', sma20: 'price', sma50: 'price', stop: 'price', target: 'price', volume_floor: 'times', volume_multiple: 'times', why: 'reason',
     });
+    // and every one by value, Part 2's too: section 11's, with the Contrarian's three of section 10 (the review's T-6)
+    expect(PLACEHOLDER_FORMATS).toEqual({
+      close: 'price', sma20: 'price', sma50: 'price', high20: 'price', stop: 'price', target: 'price', extension_limit: 'price',
+      volume_multiple: 'times', volume_floor: 'times', sector: 'name', why: 'reason',
+      sma50_5ago: 'price', low3: 'price', low3_day: 'day', close_prev: 'price', sma50_prev: 'price', stock_move_20: 'percent', sector_move_20: 'percent',
+      low: 'price', floor: 'price', average_20: 'price',
+    });
+    expect(FORMATS).toEqual({
+      price: 'a dollar sign and two decimals', times: 'a bare number with one decimal; the sentence supplies "times"', percent: 'a percent with a sign',
+      day: 'a session\'s date', name: 'the sector\'s display name', reason: 'a short plain reason from a fixed list',
+    });
   });
 
   it('the lines the same-day breakout is added to open with the words it is added after', () => {
@@ -71,6 +82,13 @@ describe('the lines file', () => {
 
   it('names what is not in the founder\'s lines file: two lines and the reasons N3 gives, and nothing else', () => {
     expect(NOT_APPROVED_YET).toEqual({ lines: ['T9', 'D8'], why: Object.keys(NOT_JUDGED_WHY) });
+    expect(NOT_JUDGED_WHY).toEqual({
+      a_session_price: 'a session\'s price', a_price_or_volume: 'a price or a volume inside the window', a_split_ratio: 'the ratio of a possible stock split',
+      a_split_check: 'the split check for a session', the_sector_fund: 'its sector fund\'s prices', the_price_window: 'the price window',
+      another_plans_sector: 'the sector of another plan you follow',
+    });
+    // each reads on after N3's own words
+    for (const why of Object.values(NOT_JUDGED_WHY)) expect(READ_LINES.N3.replace('{why}', why)).toMatch(/^Not judged tonight\. A reading is missing: [a-z][a-z' ]+\.$/);
     expect(Object.keys(READ_LINES)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'N1', 'N2', 'N3']);
     // each of the two is its family's found line with the last sentence replaced, word for word
     const head = (text, tail) => { expect(text.endsWith(tail)).toBe(true); return text.slice(0, -tail.length); };
