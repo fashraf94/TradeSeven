@@ -68,8 +68,11 @@ describe('the setup scan\'s boundary', () => {
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it but the nightly job, the count line (session 3) and the 2026 measurement\'s one door (session 2), however the path is written', () => {
+  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2) and the archetype\'s read (beta task 6.5), however the path is written', () => {
     expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort()).toEqual([
+      // Beta task 6.5 (the archetype's read on a followed plan): its reader calls the read door, its one door for the pure
+      // files takes the scan's constants, and its fixture makes rows with the scan's own functions. Nothing in the app imports it.
+      'api/_utils/archetypeRead/__fixtures__/rows.js', 'api/_utils/archetypeRead/reader.js', 'api/_utils/archetypeRead/source.js',
       'api/cron/setup-scan.js', 'api/cron/setup-scan.test.js', 'scripts/experiments/setup-scan-2026/source.mjs',
       'scripts/setup-scan-night.mjs', 'scripts/setup-scan-night.test.js', 'test/rules/setupScanStore.rules.mjs',
     ]);
