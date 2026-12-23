@@ -23,7 +23,8 @@ import { FAMILIES } from '../../api/_utils/setupScan/families.js';
 import { readCases, readLatestNight, readRow } from '../../api/_utils/setupScan/reader.js';
 import { runSetupScan } from '../../api/_utils/setupScan/run.js';
 import { storeOf } from '../../api/_utils/setupScan/store.js';
-import { MINE, run as runOnDouble, stored as storedOnDouble, worldTo } from '../../api/_utils/setupScan/__fixtures__/scanRun.js';
+import { DV1_STOCKS, DV1_WORLD } from '../../api/_utils/setupScan/__fixtures__/dv1World.js';
+import { MINE, run as oneFamilyOnDouble, stored as storedOnDouble, worldTo } from '../../api/_utils/setupScan/__fixtures__/scanRun.js';
 import { keptThrough, morningAfter, NIGHTS, S, STOCKS } from '../../api/_utils/setupScan/__fixtures__/scanWorld.js';
 import { EXIT, runCount } from '../../scripts/setup-scan-night.mjs';
 
@@ -46,10 +47,12 @@ async function clearMine() {
 const all = async (c) => Object.fromEntries((await db.collection(c).get()).docs.map((d) => [d.id, d.data()]));
 /** Everything the job stored here, as the double's own text of the same. */
 const stored = async () => { const docs = {}; for (const c of MINE) docs[c] = await all(c); return storedOnDouble({ all: (c) => docs[c] }); };
-const keep = async (night) => { for (const [p, data] of Object.entries(keptThrough(night))) await db.doc(p).set(data); };
-const run = async (at, extra = {}) => {
+const keep = async (night, world) => { for (const [p, data] of Object.entries(keptThrough(night, world))) await db.doc(p).set(data); };
+/** The register whole, as the job has it (session 4: two families), on both sides. */
+const runOnDouble = (double, at, extra = {}) => oneFamilyOnDouble(double, at, { families: FAMILIES, ...extra });
+const run = async (at, { stocks = STOCKS, ...extra } = {}) => {
   const reports = [];
-  const answer = await runSetupScan({ store: storeOf(db, { stocks: STOCKS }), now: () => at, clockMs: () => 0, handlerStartMs: 0, report: (...a) => reports.push(a), ...extra });
+  const answer = await runSetupScan({ store: storeOf(db, { stocks }), now: () => at, clockMs: () => 0, handlerStartMs: 0, report: (...a) => reports.push(a), ...extra });
   return { answer, reports, tf1: answer.families[0] };
 };
 
@@ -78,14 +81,26 @@ describe('whole nights on the real SDK', () => {
     expect(here === storedOnDouble(double)).toBe(true);
     expect((await run(at)).tf1).toEqual({ family: 'tf1', status: 'up_to_date', finished: [], next: null });
     expect((await stored()) === here).toBe(true);
-    expect(await readLatestNight(db, 'tf1')).toEqual(await readLatestNight(double, 'tf1'));
-    for (const s of STOCKS) {
-      expect(await readRow(db, 'tf1', s)).toEqual(await readRow(double, 'tf1', s));
-      expect(await readCases(db, 'tf1', s)).toEqual(await readCases(double, 'tf1', s));
+    for (const { family } of FAMILIES) {
+      expect(await readLatestNight(db, family)).toEqual(await readLatestNight(double, family));
+      for (const s of STOCKS) {
+        expect(await readRow(db, family, s)).toEqual(await readRow(double, family, s));
+        expect(await readCases(db, family, s)).toEqual(await readCases(double, family, s));
+      }
     }
     const lines = [];
     expect(await runCount({ argv: [], loadEnv: async () => {}, env: () => ({ FIREBASE_PROJECT_ID: 'demo' }), getDb: async () => db, print: (l) => lines.push(l), now: () => at })).toBe(EXIT.OK);
     expect(lines[2]).toMatch(new RegExp(`^night {7}${NIGHTS[4]}: finished`));
+  });
+  it('the second family\'s own world (session 4): each kind of row, a case with no target, a stop and its sale, stored and given back the same', { timeout: 90_000 }, async () => {
+    await keep(NIGHTS[4], DV1_WORLD);
+    const at = morningAfter(NIGHTS[4]);
+    const { answer, reports } = await run(at, { stocks: DV1_STOCKS });
+    expect([answer.families, reports]).toEqual([FAMILIES.map(({ family }) => ({ family, status: 'up_to_date', finished: NIGHTS.slice(0, 5), next: null })), []]);
+    const double = worldTo(NIGHTS[4], DV1_WORLD);
+    await runOnDouble(double, at, { stocks: DV1_STOCKS });
+    expect((await stored()) === storedOnDouble(double)).toBe(true);
+    expect([(await readRow(db, 'dv1', 'ORCL')).row.failed, (await readCases(db, 'dv1', 'IBM')).notFollowed.length, (await readCases(db, 'dv1', 'CSCO')).finished[0].ending.kind]).toEqual(['below_average', 1, 'stop']);
   });
   it('a night half written by a run that stopped is finished by the next, and is what one run writes', { timeout: 90_000 }, async () => {
     await keep(NIGHTS[1]);
