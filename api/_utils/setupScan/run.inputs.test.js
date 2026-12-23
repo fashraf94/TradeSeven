@@ -58,8 +58,9 @@ describe('what the run asks for and hands on', () => {
 
 describe('how the run divides its time', () => {
   it('its time is counted from the handler\'s start, not from its own', async () => {
-    const { tf1 } = await run(worldTo(S), morningAfter(S), { clockMs: () => 250_000, handlerStartMs: 0 });
-    expect([tf1.status, tf1.finished]).toEqual(['out_of_time', []]);
+    const at = (handlerStartMs) => run(worldTo(S), morningAfter(S), { clockMs: () => 350_000, handlerStartMs });
+    const [late, soon] = [await at(100_000), await at(100_001)];
+    expect([late.tf1.status, late.answer.tookMs, soon.tf1.status, soon.answer.tookMs]).toEqual(['out_of_time', 250_000, 'up_to_date', 249_999]);
   });
   it('the run\'s first night is begun however little time is left: it has nothing better to do with it', async () => {
     expect((await run(worldTo(S), morningAfter(S), { clockMs: () => 200_000 })).tf1.finished).toEqual([S]);

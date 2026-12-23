@@ -288,8 +288,8 @@ describe('another run in between', () => {
     const db = worldTo(S);
     const theirs = { family: 'tf1', lastFinished: S, lastFinishedAt: 'theirs' };
     db.hooks.beforeCommit = async (paths) => { if (paths.includes('setupScanState/tf1') && !db.peek('setupScanState/tf1')) db.put('setupScanState/tf1', theirs); };
-    const { tf1, answer } = await run(db, morningAfter(S));
-    expect([answer.ok, tf1.status, db.peek('setupScanState/tf1'), db.peek(`setupScanNights/${S}_tf1`)]).toEqual([true, 'finished_by_another', theirs, undefined]);
+    const { tf1, answer, reports } = await run(db, morningAfter(S));
+    expect([answer.ok, tf1.status, reports, db.peek('setupScanState/tf1'), db.peek(`setupScanNights/${S}_tf1`)]).toEqual([true, 'finished_by_another', [], theirs, undefined]);
   });
 });
 
