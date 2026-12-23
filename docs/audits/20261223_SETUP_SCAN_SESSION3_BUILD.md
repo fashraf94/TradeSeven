@@ -491,34 +491,115 @@ Every answer stands as of a finished night, and names it.
 
 1. Yes, as a task of its own before the switch goes on (follow-up A). **It cannot be built as ruled.** The approved stock-threshold policy names
    `marketCalendar.js` by the hash of its text (`docs/specs/BAGGERBOMB_STOCK_THRESHOLDS_POLICY_V2_20261015.json:28`), a test locks that text
-   (`src/utils/stockThresholdModel.test.js:81`), and the policy's own hash is stamped on the live battles. Any change of the file, a comment included, turns the test red. The
-   choice is back with the plan thread. 99 of every 100 formatters of a night come from one line, `api/_utils/setupEvaluator/dailyBarsAdapter.js:201`,
-   which asks the calendar about the same dates again for every stock.
+   (`src/utils/stockThresholdModel.test.js:81`), and the policy's own hash is stamped on the live battles. Any change of the file, a comment included, turns the test red. **Ruled again the same
+   evening: the calendar's file is not to be changed, and the fix goes into the daily-bars adapter instead;** see "Follow-up A, as built" below. 99 of every 100 formatters of a night came from one line, `api/_utils/setupEvaluator/dailyBarsAdapter.js:201`,
+   which asked the calendar about the same dates again for every stock.
 2. Yes, before the switch goes on (follow-up B): sections 9 and 12.
 3. Build nothing. A named limit, section 9.
 
+### Follow-up A, as built: the daily-bars adapter remembers the calendar's dates
+
+**The result.** One night of 2,469 stocks, Linux, Node 20, nothing else running, the engine's memory not capped:
+
+| | Time | Memory at its highest |
+|---|---|---|
+| Planning, before | 23 to 29 s | 1,303 to 2,613 MB |
+| **Planning, after** | **1.4 to 1.5 s** | **309 to 318 MB** |
+| Planning, two yearly price documents a stock, before | 23.1 s | 2,062 MB |
+| **Planning, two yearly price documents a stock, after** | **1.4 to 1.6 s** | **309 to 310 MB** |
+| The whole job (read, plan, write), before | 26.0 to 26.1 s | 2,676 to 2,830 MB |
+| **The whole job, after** | **2.1 to 3.1 s** | **449 to 474 MB** |
+| The whole job, two yearly price documents a stock, before | 24.8 s | 1,930 MB |
+| **The whole job, two yearly price documents a stock, after** | **2.4 to 2.5 s** | **562 to 581 MB** |
+
+**The margin under Vercel's 2 GB: about 1.4 GB** (2,048 less 581 MB). The highest memory was read while the job ran; the system's own count of it, taken for five of these runs, was the same to within 1 MB. The whole job's figures include the practice's own copy of the database, and leave out the database
+library and the network, which are not measured. Before the change the whole job went past 2 GB on this computer.
+
+The two-document case is a made-up one: the night of 10 May 2027, the last that looks back into 2026, with 4,960 documents read. Its 2027 prices are each stock's 2026 prices over again. It measures size, not setups.
+
+**What changed.** `api/_utils/setupEvaluator/dailyBarsAdapter.js` asked the calendar's `getSessionForDate` in two places, `:93` and `:201`. (Its one other question, for the trading day before, at `:215`, makes no
+formatter and is left as it was.) Both now ask `sessionOn`, at the end of the file. It keeps a
+frozen copy of the three facts the adapter reads (`isTradingDay`, `closeMs`, `previousEtDate`), or "no answer", under the exact date text.
+
+- Only a text of the form YYYY-MM-DD is remembered. Anything else goes to the calendar, as before.
+- It holds 4,000 dates at most, about eleven years of days; the calendar answers for two. When it is full it forgets them all and starts again.
+- It reads no clock. Nothing it keeps is handed to a caller.
+- It stands at the end of the file, so that the line numbers other documents cite stay right.
+
+**The calendar's answer for a date depends on the date alone,** by reading `src/utils/marketCalendar.js`:
+
+- `getSessionForDate` (`:117-144`) reads its argument, the file's own tables (`:24-69`) and its own constants (`:15-21`).
+- Its two helpers, `etWallClockToMs` (`:87-101`) and `getPreviousSessionDate` (`:151-166`), do the same. Every `new Date` is made from the date asked about; none reads the clock.
+- The formatters name their language and time zone outright (`:89-91`, `:123`), so the computer's own zone plays no part. The rules of the New York zone come with Node itself and do not change while a program runs.
+- The file has no import and reads no setting or environment value. `api/_utils/marketSchedule.js:29` hands the function on unchanged.
+- The list of years (`:69`) is exported and could be written to. Nothing in the repository does.
+
+**Who uses the adapter, and what was run for each.** All on Linux, all passed:
+
+| Importer | What it uses | What was run |
+|---|---|---|
+| `api/_utils/dailyBars/facts.js:51`, the nightly prices' facts | the evidence | `api/_utils/dailyBars` and the nightly job's tests: 293 |
+| `api/_utils/dailyBars/file.js:25`, `reader.js:40`, the nightly prices | the adjusted close only, not touched | the same 293 |
+| `api/_utils/setupEvidence/acquire.js:32`, `index.js:22`, the game's setup evidence for the 228, and through it the evidence sweep, the setup menu labels, the activation evidence and the setup read | the evidence, and the expected session | those folders and `api/research`: 1,207 |
+| `api/_utils/setupScan/rows.js:12`, the setup scan | the evidence | the scan's folder and job: 454; and the five nights below |
+| `scripts/bench/nightly-save/night.mjs:17`, the bench | the expected session, the adjusted close | its folder: 40 |
+| `scripts/experiments/agent-workspace/experiment.mjs:3`, `prepare-pilot.mjs:8` | the evidence, the expected session | its folder: 22 |
+| `scripts/experiments/setup-scan-2026/source.mjs:18` | one constant | its folder: 96 |
+| `scripts/experiments/tf-setup-corpus-replay.mjs:74` | the evidence | its tests: 48 |
+| `scripts/experiments/setup-frequency/storeReplay.mjs:24` | the evidence | **It has no test, and the script was not run.** It calls the same functions as the others |
+
+**The proofs.**
+
+1. **The same answers, day by day.** Every day of 2026 and 2027 (730), and of the year either side: equal to the calendar's own answer, asked once, asked again, and in a shuffled order. The adapter's three facts
+   are read off its public answers one millisecond before each day's close and at it.
+2. **The same evidence.** The adapter's test file as it was, 104 rows, passes unchanged. All 182 calls it makes were made again on a fresh module and on the code before the change: strictly equal, all of
+   them. Seven rows were added to the file; one of them compares a warm memory with a fresh module for all nine refusals and seven kinds of good window.
+3. **The same scan.** The five practice nights, on the code before and after, with the clock held still so that the time a row was made is the same:
+
+   | | Rows (12,345) | Cases (898) |
+   |---|---|---|
+   | Five live mornings, before and after | `84d4e56f5c57d1c346711e22c62d6ded` | `dab13b61b7f18652c3b51d06500cf2ee` |
+   | One catch-up run, before and after | `ab15b430fb3db2a2fca928dab4e01fc9` | `f3431227c2626ecbc50ac6b8e8a54ee6` |
+
+   **Session 3 kept no hash of its run, and its files were deleted,** so there was none to compare with. The code before the change was run again in its place. Its catch-up run has the same size to the byte as session
+   3's: 75,328,050 bytes of rows and 2,046,844 of cases. The night's own document is the same too, but for the timings it notes (compared for 14 Dec). No file of the scan, but for one new test, has changed since session 3.
+4. **Planted bugs.** 21, one at a time. **20 were caught,** the three the ruling names among them: the answer of the date before, kept under the month, a badly formed date remembered. One was not: leaving out the freeze
+   turns nothing red, for nothing kept is ever handed out, so there is nothing to see. With the freeze left out and a kept answer handed to the caller, the tests turn red.
+5. **The one failing test** of the first try: `scripts/experiments/agent-workspace/workspace.test.js`, "writes unique local outputs and verifies a saved record with network disabled". It asks git which commit it runs on, and my scratch copies
+   had no git folder. Without one it fails the same way on `origin/main` and on the change ("Command failed: git rev-parse HEAD"). In a real checkout it passes on both, 18 of 18. GitHub runs it, in a real checkout.
+6. **The full suite,** once, in WSL, on `2e479723d`: exit 0; Test Files 1,929 passed, 16 skipped; Tests 49,389 passed, 231 skipped. After it only the adapter's test file and this record changed, for the review.
+7. **The review.** One fresh Sonnet 5.6 reviewer, read-only: nothing serious; one moderate and four minor points, all five fixed. The fixes were not reviewed again. It put 900 questions of its own to the adapter before and after the change, and
+   found no difference.
+
 ## 12. Going live: the founder's steps, in order
 
-Merging changes nothing by itself: the switch is off. This order is the plan thread's of 22 Dec 2026.
+Merging changes nothing by itself: the switch is off. This order is the plan thread's of 22 Dec 2026, evening.
 
 1. **Merge pull request 1212.** Done, 22 Dec 2026.
-2. **Merge follow-up A,** the fix for the job's memory. **Not built yet:** it waits for the plan thread's decision (section 11, ruling 1). Steps 3, 4 and 5 can be done
+2. **Merge follow-up A,** the fix for the job's memory: the pull request of the branch `claude/adapter-remembers-dates`, which this text is part of. Steps 4 and 5 can be done
    before it. **Step 6 cannot.**
-3. **Merge follow-up B,** the indexes nothing uses.
+3. **Merge follow-up B,** the indexes nothing uses: pull request 1214. Done, 22 Dec 2026.
 4. **Check the nightly prices.** They must hold 21 Dec 2026 as complete, with its facts: `node scripts/daily-bars-count.mjs 2026-12-21`
    prints that one night. It should say `complete`, and how many stocks have their facts.
 5. **Deploy the rules, then the indexes,** from an up-to-date `main`. Do both before the switch, so that nothing is indexed that must be removed later. The next heading has the
    index step in full.
    - `firebase deploy --only firestore:rules --project tradeseven`
-   - `firebase deploy --only firestore:indexes --project tradeseven`
-6. **Only when the memory is settled** (step 2 merged, or the plan thread has said in writing that the job may run without it): **turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
+   - `firebase firestore:indexes --project tradeseven`. This only reads. **Bring its text to the plan thread, and wait for the answer.** The rules above need no waiting; only the index deploy does.
+   - Only after that answer: `firebase deploy --only firestore:indexes --project tradeseven`
+6. **Only when step 2 is merged: turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
 7. **The next morning after 6:40 AM Central** (7:40 in summer), Tuesday to Saturday: `node scripts/setup-scan-night.mjs`. The project's name comes first. A stuck
    night would come next. Then the counts: about 2,469 rows, and 100 to 370 setups. The nights since 21 Dec come in over the first
    morning or two, the late ones marked as such.
 
 ### The index deploy, step by step
 
-`firebase deploy --only firestore:indexes --project tradeseven`
+**First, the listing.** Run `firebase firestore:indexes --project tradeseven`. It only reads, and prints what is live now. **Bring its text to the plan thread.** The plan thread compares the 25 older settings with the
+file, because the file's version would replace a hand-changed one without asking. **No index deploy before it answers.** Keep the text: it is also the way back.
+
+Bring the text whatever it shows; the plan thread does the comparing. One of the 25 may be missing from it, for one of two reasons: the tool asks for the first page of the live list only, or the setting was never deployed.
+The Firebase console shows which (Firestore, Indexes, the single-field exemptions). If it is not live, that is no problem: the deploy adds it.
+
+**Then the deploy:** `firebase deploy --only firestore:indexes --project tradeseven`
 
 **Never add `--force`.** With it the tool deletes without asking.
 
@@ -535,15 +616,14 @@ stop. Do not run it again to answer Yes, and do not tidy up the ones it listed: 
 
 **What it changes.** The 57 new settings are for two stores that are still empty, so for them nothing is removed and nothing has to be rebuilt.
 But the tool sends the whole file, not only these lines. An index the file lists and the live database lacks is made. And if one of the 25 older settings was changed by hand in the
-console, **the file's version replaces it without asking**: the two questions are only about what the file does not list. Nobody has checked whether one was.
-To see it first, this only reads, and prints what is live now: `firebase firestore:indexes --project tradeseven`. Keep that text; it is also the way back.
+console, **the file's version replaces it without asking**: the two questions are only about what the file does not list. That is what the listing is for.
 
 **If it stops with an error,** nothing is broken: what was applied stays, and a second run skips it. Copy the message to the plan thread before running it
 again. In May 2026 a badly shaped entry made it stop; no entry of that shape is in the file now. The cleanup note of that month also says to make new indexes by hand
 in the console. That was for as long as the deploy failed; it is not needed here unless this one fails too.
 
-**The limit on such settings.** Firestore allows a limited number of them for one database, about 200 as far as I remember; that number was not looked up. The file has 82, and the live
-database holds at least one more. Near the limit the tool would stop with an error that says so.
+**The limit on such settings.** Firestore's quotas page (https://firebase.google.com/docs/firestore/quotas, read on 22 Dec 2026, "Maximum number of single-field configurations for a database") allows **1,000 when billing is
+on for the project, and 200 when it is not.** The file has 82, and the live database holds at least one more. Whether billing is on was not looked up here; 82 is under both.
 
 **To check:** these two only read, and count. They must say **23** and **34**. It can take some minutes.
 
