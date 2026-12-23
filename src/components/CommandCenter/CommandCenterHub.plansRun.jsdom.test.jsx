@@ -410,6 +410,26 @@ describe.each(SITES)('the ticks, %s', (site) => {
     expect([stage(), moves(), result(), f.route.named('list').length]).toEqual([PLANS.run.stages.filling, true, null, 2]);
   }, 15000);
 
+  it('only plans followed until now: their half stays until the first plan of the run lands, and is never empty meanwhile', async () => {
+    f.reduced = false;
+    const followed = A.boardFollowing.rows;
+    const now = step(1, { forms: at(5, 3, 2) });
+    const ask = held(good({ run: now }));
+    f.route.on.advance = ask;
+    await open(site, { ...A.runThree[0], run: step(0, { forms: at(4, 3, 2) }), rows: followed, counts: { toChoose: 0, following: followed.length, max: 5 } });
+    const mine = rowIds();
+    expect(mine).toHaveLength(followed.length);
+    f.route.on.advance = NEVER;
+    f.route.on.list = good({ ...A.runThree[0], run: now, rows: [...followed, A.runDone.rows[0]], counts: { toChoose: 1, following: followed.length, max: 5 } });
+    await ask.land();
+    const drawn = [];
+    for (let i = 0; i < 200 && !rowIds().includes('run-form-1'); i += 1) {
+      drawn.push(JSON.stringify([rowIds(), 'run-form-1' in boxes()]));
+      await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
+    }
+    expect([[...new Set(drawn)], rowIds()]).toEqual([[JSON.stringify([mine, true])], ['run-form-1']]);
+  }, 15000);
+
   it('the tab\'s read is ahead of the run: the row of a plan still in its box is held back until the run says so too', async () => {
     const view = (run) => ({ ...A.runThree[0], run, rows: A.runDone.rows.slice(0, 2), counts: { toChoose: 2, following: 0, max: 5 } });
     const [one, two] = [held(good({ run: step(1, { forms: at(5, 3, 2) }) })), held(good({ run: step(2, { forms: at(5, 4, 2) }) }))];

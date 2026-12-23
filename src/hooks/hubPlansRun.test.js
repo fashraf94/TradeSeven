@@ -178,7 +178,10 @@ describe('the minute\'s limit', () => {
     let n = 0;
     const answerAll = async () => { while (asked[n]) { const x = asked[n]; n += 1; await x.answer(ok(run({ movedAt: `m${n}` }))); } };
     await answerAll();
-    expect([count('advance'), log.working.at(-1)]).toEqual([RUN_ADVANCES.most, true]);
+    // Most of a minute with nothing out: no step is running, so nothing is said to be.
+    expect([count('advance'), log.working.at(-1)]).toEqual([RUN_ADVANCES.most, false]);
+    await pass(RUN_ADVANCES.inMs);
+    expect([count('advance'), log.working.at(-1)]).toEqual([RUN_ADVANCES.most + 1, true]);
     for (let s = 0; s < 240; s += 1) { await pass(1000); await answerAll(); }
     const sent = asked.filter((x) => x.what === 'advance').map((x) => x.at);
     for (const t of sent) expect(sent.filter((x) => x >= t && x < t + RUN_ADVANCES.inMs).length).toBeLessThanOrEqual(RUN_ADVANCES.most);
@@ -654,6 +657,33 @@ describe('never backwards', () => {
     loop.sync(run(), loop.mark(), how);
     await asked[0].answer(ok(run({ movedAt: 'm1' })));
     expect(log.took.at(-1)).toEqual([run({ movedAt: 'm1' }), { returned: missed }]);
+  });
+
+  it.each([['too many requests, to an advance', false], ['too many requests, to the read of the return', true]])('%s: no step is running while it waits, and the next one that goes is work', async (_what, onReturn) => {
+    const { loop, last, log, names } = loopOf();
+    loop.sync(run(), loop.mark());
+    if (onReturn) {
+      await last().answer(ok(run({ movedAt: 'm1' }), { busy: true }));
+      loop.again({ returned: true });
+    }
+    expect(log.working.at(-1)).toBe(true);
+    await last().answer({ ok: false, waitMs: 20_000 });
+    expect(log.working.at(-1)).toBe(false);
+    await pass(20_000);
+    if (onReturn) await last().answer(ok(run({ movedAt: 'm2' })));
+    await pass(RUN_WAIT_MS);
+    expect([names().filter((x) => x === 'advance').length, log.working.at(-1)]).toEqual([2, true]);
+  });
+
+  it.each(['finished', 'not_finished'])('a plan that is %s never goes back to running: such a state of the same moment, with the same parts, is older', async (state) => {
+    const { loop, asked, log } = loopOf();
+    const now = run({ forms: [{ ...built(5), state }] });
+    loop.sync(run({ forms: [{ ...built(5), state: 'running' }] }), loop.mark());
+    await pass(RUN_WAIT_MS);
+    await asked[1].answer(ok(now));
+    await pass(RUN_WAIT_MS);
+    await asked[2].answer(ok(run({ forms: [{ ...built(5), state: 'running' }] })));
+    expect(log.took.map(([r]) => r.forms[0].state)).toEqual([state]);
   });
 
   it('a new run waits for the advance of an older one, then goes', async () => {

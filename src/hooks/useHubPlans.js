@@ -113,9 +113,10 @@ function keepRun(key, run) {
 
 /** The plans of a run that are finished, by id. */
 const finishedIn = (run) => (run?.forms ?? []).filter((form) => form.state === 'finished').map((form) => form.sessionId);
-/** The plans whose row a read of the tab has held, with those before: one that leaves the list later never goes back into its run. By the same
- *  id, because a plan's id is its session's. */
-const landedOf = (rows, before) => [...new Set([...before, ...rows.map((row) => row.sessionId ?? row.planId)])];
+/** The plans the rows hold, by the same id: a plan's id is its session's. */
+const idsOf = (rows) => rows.map((row) => row.sessionId ?? row.planId);
+/** Served before the read drawn now, though asked for after it: a plan that one had on the board is still in the making here, with no row. */
+const isBehind = ({ run, rows }, landed) => (run?.forms ?? []).some((form) => form.state !== 'finished' && landed.includes(form.sessionId) && !idsOf(rows).includes(form.sessionId));
 
 /** What a failed request says: the server's own line when it sent one, and whether the connection was cut. */
 const errorOf = (out) => ({ network: out.network === true, message: out.message ?? null });
@@ -217,13 +218,16 @@ export default function useHubPlans({ noBook = null } = {}) {
       refused();
     } else if (out.ok) {
       landedRef.current = seq;
+      const landed = LAST_GOOD.get(key)?.landed ?? NONE;
+      if (isBehind(out.view, landed)) return;
       const next = {
         key,
         status: 'ready',
         view: { ...out.view, run: loopRef.current.sync(out.view.run, at, { returned }) },
         error: null,
         endOf: runOver(out.view.run) ? out.view.run.runId : null,
-        landed: landedOf(out.view.rows, LAST_GOOD.get(key)?.landed ?? NONE),
+        // One that leaves the list later never goes back into its run.
+        landed: [...new Set([...landed, ...idsOf(out.view.rows)])],
       };
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
@@ -246,14 +250,14 @@ export default function useHubPlans({ noBook = null } = {}) {
       // The run does not wait for the tab: nothing else would move it on.
       const loop = loopRef.current;
       askedRef.current = { ...askedRef.current, failed: true, at: loop.held()?.movedAt ?? null };
-      if (loop.inFlight() && !loop.moving() && !loop.stopped()) loop.again({ returned });
+      if (loop.inFlight() && !loop.stopped() && (returned || !loop.moving())) loop.again({ returned });
     }
   }, [key, uid, mine, refused, clearDraft]);
 
-  /** Has a plan of the run finished whose row no read has held, and none was asked for? After a read that failed, from the run's next move. */
+  /** Has a plan of the run finished whose row the tab does not hold, and was not asked for? After a read that failed, from the run's next move. */
   const owesRow = useCallback((next) => {
     const { ids, failed, at } = askedRef.current;
-    const known = [...(LAST_GOOD.get(key)?.landed ?? NONE), ...(failed && next.movedAt !== at ? NONE : ids)];
+    const known = [...idsOf(LAST_GOOD.get(key)?.view.rows ?? NONE), ...(failed && next.movedAt !== at ? NONE : ids)];
     return finishedIn(next).some((id) => !known.includes(id));
   }, [key]);
 

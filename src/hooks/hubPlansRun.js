@@ -25,7 +25,7 @@
 //   was hidden is no such failure when it is lost: the read made on the return says where the run is.
 //
 // NEVER BACKWARDS. When an advance lands, every read asked for before it is out of date and dropped (`mark`). A state the server moved
-// earlier than the one held is dropped too, whichever read brought it, and so is one of the same moment with fewer parts filled: the
+// earlier than the one held is dropped too, whichever read brought it, and so is one of the same moment that has come less far: the
 // server saves the parts of a step before it dates the run. A run that is over never goes back to being in flight.
 
 import { runOver } from '../services/directionPlansService';
@@ -56,12 +56,13 @@ export function forgetRunLoopForTests() {
   for (const kept of [ADVANCING, SENT, HELD]) kept.clear();
 }
 
-const filledOf = (run) => run.forms.reduce((n, form) => n + form.parts.filter((part) => part.state === 'filled').length, 0);
-/** Is this state of a run older than the one held? The server says when it last moved, and a part once filled stays so. An end is never old. */
+/** How far a run has come: its parts that are filled, and its plans that have ended. */
+const doneOf = (run) => run.forms.reduce((n, form) => n + form.parts.filter((part) => part.state === 'filled').length + (form.state === 'finished' || form.state === 'not_finished' ? 1 : 0), 0);
+/** Is this state of a run older than the one held? The server says when it last moved; a part once filled stays so, and a plan that ended. An end is never old. */
 function isOlder(next, held) {
   if (runOver(next)) return false;
   if (next.movedAt !== null && held.movedAt !== null && next.movedAt !== held.movedAt) return next.movedAt < held.movedAt;
-  return filledOf(next) < filledOf(held);
+  return doneOf(next) < doneOf(held);
 }
 
 /** How long until another advance may go. */
@@ -79,8 +80,9 @@ function capWaitOf(key, now) {
  * @param {(run: object, at: { returned: boolean }) => void} p.took   a newer state of the run; `returned`: read on coming back
  * @param {(run: object) => void} p.ended     the run is over, said once for each run
  * @param {(answer: object, run: object) => void} p.failed
- * @param {(on: boolean) => void} p.working   the agents are at work on it: false once an advance moved nothing, a failure stopped it or it
- *                                             ended; true again when one moves, is busy or takes longer than the first wait
+ * @param {(on: boolean) => void} p.working   the agents are at work on it: false once an advance moved nothing, a failure stopped it, it waits
+ *                                             for the minute's limit or it ended; true again when one moves, is busy or takes longer than
+ *                                             the first wait
  */
 export function createRunLoop({ key, advance, read, clock, inView, took, ended, failed, working }) {
   let run = null;
@@ -207,6 +209,8 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
     }
     const wait = Math.max(capWaitOf(key, clock.now()), heldFor(key, run.runId, clock.now()));
     if (wait > 0) {
+      // After "busy" a step is running somewhere, and five seconds is its wait. A longer one is for the minute's limit: no step is running.
+      if (wait > RUN_WAIT_MS) working(false);
       later(wait, go);
       return;
     }
@@ -242,6 +246,7 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
       if (take(answer.run, returned)) go();
     } else if (answer.waitMs) {
       hold(answer.waitMs);
+      working(false);
       later(answer.waitMs, () => again({ returned }));
     } else stop(answer);
   }

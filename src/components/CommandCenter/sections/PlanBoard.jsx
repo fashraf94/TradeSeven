@@ -124,11 +124,12 @@ function Lane({ lane, onOpen, arriveRow, reducedMotion }) {
  * @param {object[]} p.rows      every row the server sent
  * @param {string[]} p.held      those not drawn yet: their plans are still in their boxes in the run. A half that holds one is not empty
  * @param {{ half: string|null, sort: string }} p.shown   what the player picked; no half picked: the plans to choose from, unless there are none
+ *                                             to draw and some are followed
  * @param {Function} p.arrive     and `arriveRow`: the refs of the board and of each row, for the focus on the way back (PlansTab.jsx)
  */
 export default function PlanBoard({ rows, held, counts, shown, onShow, onOpen, arrive, arriveRow, reducedMotion }) {
   const inHalf = (half) => rows.filter((row) => row.kind === half);
-  const half = shown.half ?? (inHalf(BOARD_HALVES.CHOOSE).length === 0 && inHalf(BOARD_HALVES.FOLLOWED).length > 0 ? BOARD_HALVES.FOLLOWED : BOARD_HALVES.CHOOSE);
+  const half = shown.half ?? (inHalf(BOARD_HALVES.CHOOSE).every((row) => held.includes(rowIdOf(row))) && inHalf(BOARD_HALVES.FOLLOWED).length > 0 ? BOARD_HALVES.FOLLOWED : BOARD_HALVES.CHOOSE);
   const mine = inHalf(half).filter((row) => !held.includes(rowIdOf(row)));
   const empty = inHalf(half).length === 0;
   const choosing = half === BOARD_HALVES.CHOOSE;

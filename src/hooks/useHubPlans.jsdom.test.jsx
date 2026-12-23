@@ -621,6 +621,11 @@ describe('a start', () => {
 });
 
 describe('the run, as the hub follows it', () => {
+  const openPlan = async () => {
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[0]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+  };
+
   it('is moved from the first read that holds one, and each answer is drawn', async () => {
     mountProbe();
     await land(0, ok(PLANS_ANSWERS.runTwo[1]));
@@ -725,6 +730,69 @@ describe('the run, as the hub follows it', () => {
     await answerTo('run', step({}));
     // It is the read of the return now: nothing of it is played.
     expect([names(), seen.run.jump]).toEqual([['start', 'run', 'advance'], jump + 1]);
+  });
+
+  it('the read owed on the return fails while an advance is still out: the run is read then, and every five seconds again', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await openPlan();
+    act(() => { seen.follow(); });
+    hide(true);
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+    hide(false);
+    await settle();
+    expect([names().filter((x) => x === 'run').length, r.reads.length]).toEqual([0, 2]);
+    await land(1, { ok: false, message: 'Something went wrong with the research.' });
+    expect(names().filter((x) => x === 'run')).toHaveLength(1);
+    await answerTo('run', step({}));
+    await tick(5_000);
+    expect([names().filter((x) => x === 'run').length, asked('advance').length]).toEqual([2, 1]);
+  });
+
+  it('back in the app, the run\'s own requests are cut before the tab\'s read lands: the run stays stopped, and says so', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await openPlan();
+    act(() => { seen.follow(); });
+    hide(true);
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+    hide(false);
+    await settle();
+    await answerTo('advance', PLANS_REQUESTS.cut);
+    await answerTo('run', PLANS_REQUESTS.cut);
+    expect(seen.run.error?.network).toBe(true);
+    await land(1, ok(PLANS_ANSWERS.runTwo[1]));
+    const before = names().length;
+    await tick(60_000);
+    expect([seen.run.error?.network, names().length - before]).toEqual([true, 0]);
+  });
+
+  it('the run stopped by a failure keeps its line when the tab is read; the line goes when the tab holds no run any more', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await answerTo('advance', PLANS_REQUESTS.cut);
+    for (const [i, view, kept] of [[1, PLANS_ANSWERS.runTwo[1], true], [2, PLANS_ANSWERS.empty, false]]) {
+      await openPlan();
+      act(() => { seen.follow(); });
+      await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+      await land(i, ok(view));
+      expect([seen.run.error?.network ?? null, names().filter((x) => x === 'advance').length]).toEqual([kept ? true : null, 1]);
+    }
+  });
+
+  it('a focus while the newest read of the tab is still out asks nothing, though an older one has come back', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await answerTo('advance', { ...step(PLANS_ANSWERS.runTwo[1].run), busy: true });
+    roots[0].unmount();
+    mountProbe();
+    await openPlan();
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+    expect(r.reads).toHaveLength(3);
+    await land(1, PLANS_REQUESTS.cut);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    expect(names().filter((x) => x === 'run')).toHaveLength(0);
   });
 
   it('the hub opened again between two advances, and its own read fails: the run is moved all the same', async () => {
@@ -972,6 +1040,20 @@ describe('a plan that finishes goes to the board at once', () => {
     roots[1].rerender();
     await land(3, ok(PLANS_ANSWERS.empty));
     expect(seen.read.landed).toEqual([]);
+  });
+
+  it('two reads of the tab served in the other order: the one that was served before the first plan landed changes nothing', async () => {
+    await openOn(at('m1', 4, 4, 0));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 4, 0) });
+    await answerTo('advance', { ok: true, run: at('m3', 5, 5, 0) });
+    expect(r.reads).toHaveLength(3);
+    await land(1, tab(at('m3', 5, 5, 0)));
+    await land(2, tab(at('m2', 5, 4, 0)));
+    expect([rows(), seen.read.view.run.movedAt, seen.read.landed]).toEqual([['run-form-1', 'run-form-2'], 'm3', ['run-form-1', 'run-form-2']]);
+    // A later one counts again, with one plan fewer on the list.
+    await answerTo('advance', { ok: true, run: at('m4', 5, 5, 5) });
+    await land(3, tab(at('m4', 5, 5, 5), ['run-form-2', 'run-form-3']));
+    expect(rows()).toEqual(['run-form-2', 'run-form-3']);
   });
 
   it('a read that already holds more than it was asked for: when the run says so too, nothing more is asked; a row already followed counts as well', async () => {
