@@ -68,7 +68,7 @@ describe('the setup scan\'s boundary', () => {
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2), the archetype\'s read (beta task 6.5) and the plan page\'s picture (pilot build S3), however the path is written', () => {
+  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2), the archetype\'s read (beta task 6.5), the plan page\'s picture (pilot build S3) and the offline setup lab\'s one door, however the path is written', () => {
     expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort()).toEqual([
       // Beta task 6.5 (the archetype's read on a followed plan): its reader calls the read door, its one door for the pure
       // files takes the scan's constants, and its fixture makes rows with the scan's own functions. Nothing in the app imports it.
@@ -76,7 +76,11 @@ describe('the setup scan\'s boundary', () => {
       // Pilot build S3 (the plan page's picture): its reader calls the read door, its one door for the pure files takes the
       // scan's own functions for the drawn lines, and its fixture makes rows and cases with them. Nothing in the app imports it.
       'api/_utils/planPicture/__fixtures__/worlds.js', 'api/_utils/planPicture/reader.js', 'api/_utils/planPicture/source.js',
-      'api/cron/setup-scan.js', 'api/cron/setup-scan.test.js', 'scripts/experiments/setup-scan-2026/source.mjs',
+      'api/cron/setup-scan.js', 'api/cron/setup-scan.test.js',
+      // The offline setup lab (the plan thread's prompt of 22 Dec 2026): its one door. A hand-run workbench that reads the
+      // measurement's saved file and takes the scan's gate, levels, schedule, case and row as they are. Nothing in the app imports it.
+      'scripts/experiments/setup-lab/source.mjs',
+      'scripts/experiments/setup-scan-2026/source.mjs',
       'scripts/setup-scan-night.mjs', 'scripts/setup-scan-night.test.js', 'test/rules/setupScanStore.rules.mjs',
     ]);
   });
