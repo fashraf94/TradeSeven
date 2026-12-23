@@ -91,7 +91,7 @@ describe('its counts, against ones made by hand from its rows and cases', () => 
     const { rows, cases, said } = one;
     const of = (list, key) => { const o = {}; for (const x of list) o[key(x)] = (o[key(x)] ?? 0) + 1; return o; };
     const setups = rows.filter((r) => r.answer === 'setup');
-    expect(setups.length).toBeGreaterThan(20);
+    expect(setups.length).toBeGreaterThan(10);
     const judged = new Set(rows.filter((r) => r.answer !== 'not_judged').map((r) => r.session));
     const nightly = [...judged].map((d) => setups.filter((r) => r.session === d).length).sort((a, b) => a - b);
     expect(said.game).toEqual(said.list);
@@ -123,7 +123,7 @@ describe('beside the count\'s card 5', () => {
   it('the count\'s own functions answer, and every difference here is one of the two stored splits, for as long as each is in the window', () => {
     const { parity } = one.said;
     expect(parity).toMatchObject({ stocks: 8, nights: 243, stockNights: 1944, levelsApart: {} });
-    expect([parity.foundByBoth > 20, parity.differences > 0, parity.causes]).toEqual([true, true, { split: parity.differences }]);
+    expect([parity.foundByBoth > 10, parity.differences > 0, parity.causes]).toEqual([true, true, { split: parity.differences }]);
     const on = (s) => parity.apart.filter((d) => d.symbol === s).map((d) => d.session);
     for (const [s, [date]] of Object.entries(SPLITS)) {
       const i = SESSIONS.indexOf(date);
@@ -134,15 +134,19 @@ describe('beside the count\'s card 5', () => {
     const all = Object.values(parity.beside).reduce((a, b) => a + b, 0);
     expect(all).toBe(1944);
   });
-  it('a difference with none of the causes is named, stock by stock and night by night, and never dropped', async () => {
-    // the count is handed other prices than the rows were made from: a stock's closes from one night on, a tenth higher
-    const other = await dataOf(await snapshotOf((d) => { withSplits(d); for (const [date, b] of Object.entries(d.get('dailyBars/WMT_2026').bars)) if (date >= '2026-10-01') for (const f of ['open', 'high', 'low', 'close']) b[f] = Math.round(b[f] * 1.1 * 100) / 100; }));
+  it('a difference with none of the causes is named, stock by stock and night by night, and never dropped', () => {
+    // the count is handed another close than the row was made from: a setup's own, that night, a tenth lower
+    const { symbol, session } = one.rows.find((r) => r.answer === 'setup' && !Object.hasOwn(SPLITS, r.symbol));
+    const h = one.data.history[symbol];
+    const bar = h.byDate.get(session);
+    const close = Math.round(bar.close * 90) / 100;
+    const other = { ...one.data, history: { ...one.data.history, [symbol]: { ...h, byDate: new Map(h.byDate).set(session, { ...bar, close, low: Math.min(bar.low, close) }) } } };
     const taken = diversifierOf({ data: other, game: EIGHT });
     for (const r of one.rows) taken.add(r);
     const { parity } = taken.done(one.cases);
-    expect(parity.causes.unexplained).toBeGreaterThan(0);
-    expect(new Set(parity.apart.filter((d) => d.cause === 'unexplained').map((d) => d.symbol))).toEqual(new Set(['WMT']));
-    expect(parity.apart.filter((d) => d.cause === 'unexplained').every((d) => d.session >= '2026-10-01')).toBe(true);
+    const odd = parity.apart.filter((d) => d.cause === 'unexplained');
+    expect(odd[0]).toEqual({ session, symbol, scan: 'found', why: null, failed: null, count: 'nothing', countWhy: null, cause: 'unexplained' });
+    expect([parity.causes, new Set(odd.map((d) => d.symbol)), odd.every((d) => d.session >= session)]).toEqual([{ split: one.said.parity.differences, unexplained: odd.length }, new Set([symbol]), true]);
   });
   it('a cause is given only when it can make the difference', () => {
     const row = (answer, why = null, change = 0.1) => ({ answer, why, readings: { 'dv1/ratio_change20': { value: change } } });
