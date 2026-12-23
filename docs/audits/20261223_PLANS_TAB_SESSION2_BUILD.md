@@ -168,7 +168,7 @@ The plan thread accepted this session with four small changes. The sections abov
 | 1. `RunPanel.jsx` on the list of files that draw the agent's figure | Added to `AgentForm.s1.jsdom.test.jsx`, at zero requests for a framing, with one comment line. That list and nothing else in that test. The one red test of section 1 passes now |
 | 2. A plan that finishes goes to the board at once | Built. The whole tab is read once more each time a plan of the run finishes, so the first choice in section 7 and the "three whole reads" in section 9 no longer hold: a run of three plans reads it five times (on opening, after the start, and as each plan finishes) |
 | 3. Stop asks first | **Built and tested, and not on this branch.** The step has three texts. Two are known: "Keep following" and "Stop following". The third, the sentence above them, is on a page that is not on this PC (`LINES_FOR_FLASH_PLANS_TAB_SESSION_2_DEC23_2026.md`), and I did not make one up. On this branch Stop still stops at the first press, as accepted |
-| 4. One fresh reviewer on another model | Sonnet 5.6. Eight findings, all fixed with tests. Section 8 of the review record |
+| 4. One fresh reviewer on another model | Sonnet 5.6. Eight findings. Five are fixed on this branch, with tests. The other three are about the step of change 3 and are fixed in it, so they wait with it. Section 8 of the review record |
 
 **The lines of section 6 are approved by the founder as written**, and marked so in the copy's comments. The choices of section 7 are accepted as built, but for the first, which change 2 replaced.
 
@@ -181,6 +181,7 @@ The picture page (section 9) has the new run in both recordings, and one new sta
 - One rule, `stillIn` in `planRunModel.js`, says whether a plan is still in the run. The run's boxes and the board's rows both ask it, so a plan is in exactly one place, also when the tab's read is ahead of the run or behind it.
 - A plan leaves its box when its row has been read and its last tick is lit. If that read is slow, the plan waits in its box, all five ticks lit, until the answer comes.
 - A read that fails is asked again at the run's next move, not in between.
+- While the run waits for the server's limit on requests in a minute, the agent's figure rests, because no step is running. The line that asks the player to keep the page open stays.
 - When only followed plans were on the board, their half stays in view until the first new plan is there to draw. Then the board turns to "To choose from".
 - The counts are the server's and are drawn as they come, so "To choose from" rises about a quarter of a second before the plan's last tick is lit and its row is drawn.
 - When the player has picked "Following" themselves, the board stays on it. A plan that lands then shows in the count of "To choose from", and its row is in the half they are not looking at.
@@ -189,7 +190,7 @@ The picture page (section 9) has the new run in both recordings, and one new sta
 
 | What | Result |
 |---|---|
-| Runs drawn frame by frame | Six on this code: phone and wide, twice each, reduced motion, and a tab read slowed to 1.7 seconds |
+| Runs drawn frame by frame | Eight: phone and wide, three times each, reduced motion, and a tab read slowed to 1.7 seconds. The last two on the final code |
 | Frames with a plan in the run and on the board at once, or in neither | None |
 | When the plans land | One by one, with the others still in the run. With the slow read, two came together |
 | Whole reads of the tab in one run of three | Five |
@@ -201,9 +202,9 @@ The picture page (section 9) has the new run in both recordings, and one new sta
 
 | Check | Result |
 |---|---|
-| The tab's tests, and every guard this round touched | 1,700 tests in 17 files, all pass, on an export of the commit itself. The step of change 3 has its own rows, run on this PC: they pass too |
+| The tab's tests, and every guard this round touched | 1,709 tests in 17 files, all pass, on an export of this branch without the step of change 3. Only these records changed after it. The step has its own rows, run on this PC: they pass too |
 | The full suite | Not run again, as asked. It ran once on this session's code before the acceptance (section 1) |
-| Planted bugs | 182 on the final code, 182 caught: this round's, and the earlier ones that touch the same files. By whom: section 8 of the review record |
+| Planted bugs | 192, all caught: this round's, and the earlier ones that touch the same files. The 122 that aim at the hook, the loop and the run's panel were planted again after the last change to those three. They were planted in this branch's code with the step of change 3 on top, and 17 of them aim at that step. By whom: section 8 of the review record |
 | `npm run lint:gate` | Clean |
 | With the switch off, against a build of `main` (`c267a74da`) | 66 files each, all 66 the same byte for byte |
 

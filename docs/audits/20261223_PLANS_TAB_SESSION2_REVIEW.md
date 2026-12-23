@@ -106,7 +106,7 @@ I checked each finding against the code before changing anything. No second revi
 
 The plan thread asked for one fresh reviewer on another model, to read what no reviewer had read: the fixes made after the fourth review, and the three changes that followed the acceptance. It was Sonnet 5.6, on a scratch copy, read-only for this repository, with the diff since the commit the fourth reviewer read.
 
-**Nothing in the code on this branch blocks.** One finding would block if a sentence that is still missing turned out to be short. All eight are fixed, each with a test but for the first, which only a real browser can show.
+**Nothing in the code on this branch blocks.** One finding would block if a sentence that is still missing turned out to be short. All eight are fixed with tests; the first also needed a real browser to show it. Findings 1, 2 and 8 are fixed in the step that is not on this branch yet, the other five on it.
 
 | # | Finding | How serious | What was done |
 |---|---|---|---|
@@ -121,6 +121,18 @@ The plan thread asked for one fresh reviewer on another model, to read what no r
 
 Findings 1, 2 and 8 are about "Stop asks first", which is not on this branch until its sentence is here (section 11 of the build record).
 
+**A second look.** The fixes were new code that only their author had read, so the same reviewer read them too. Nothing blocks and nothing is a "should fix". Three small findings, all fixed with tests:
+
+| Finding | What was done |
+|---|---|
+| The fix of finding 6 took away the line that asks the player to keep the page open, for as long as the run waited | The figure rests and the line stays |
+| The same fix let the figure rest while a step was still running, when only the read of the run was told to wait | It rests only when no step is out |
+| A dropped read of the tab also cancelled older reads still on their way | It cancels none |
+
+One more came from my own check after the push: a dropped read on the return could leave the run still until the next focus, if the server ever answered with an older state than one it had already given. The run is read then, as after a failed read.
+
+**These last fixes have been read by no reviewer.** They are held by their tests and by planted bugs.
+
 **Asked as a question, and left as it is:** when the player has picked "Following", a plan that lands shows only in the count of "To choose from". The board does not leave the half the player chose.
 
 ### Planted bugs
@@ -128,7 +140,8 @@ Findings 1, 2 and 8 are about "Stop asks first", which is not on this branch unt
 | Whose | Planted | Caught at first | After |
 |---|---|---|---|
 | The fifth reviewer's | 31 | 25 | Four of the six missed had no test. They have one now, and are caught. The other two change nothing a player could see |
-| Mine, against this round's code | 54 | 46 | Six had no test and have one now, and are caught. The other two change nothing a player could see |
-| The earlier ones that touch the same files, again on the final code | 130 | 130 | Nine of them aimed at lines this round rewrote, and were fitted to the new ones |
+| The fifth reviewer's, in the second look | 18 | 14 | The four missed had no test. They have one now, and are caught |
+| Mine, against this round's code | 65 | 55 | Seven had no test and have one now, and are caught. The other three change nothing a player could see |
+| The earlier ones that touch the same files, again | 130 | 130 | Nine of them aimed at lines this round rewrote, and were fitted to the new ones |
 
-The reviewer also ran 6,000 random orders of answers, failures and hidden spells against the loop and the hook: no plan in both places or in neither, no request while hidden, no stall and no runaway reads, as long as the reads are served in the order asked. The other order is finding 4.
+The reviewer also ran 6,000 random orders of answers, failures and hidden spells against the loop and the hook: no plan in both places or in neither, no request while hidden, no stall and no runaway reads, as long as the reads are served in the order asked. The other order is finding 4. In the second look they ran 6,000 more in each order, with failed plans, waits, cut connections and the hub closed and opened again: no plan in both places or in neither. One board was left out of date until the next read, after a Follow that was answered once the hub had been closed and opened again; that is older than this round, and the next read puts it right.
