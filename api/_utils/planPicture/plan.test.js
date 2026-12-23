@@ -72,6 +72,8 @@ describe('the dates', () => {
     // a check left standing after its day: that report has passed, so it is not the next
     for (const date of ['2026-12-01', S]) expect(marks({}, { plan: { nextCheck: { date, rule: 'earnings', what: 'x', earningsSymbol: 'MSFT' } } }).nextReport).toEqual({ date: null, symbol: null, why: WHY.noReportStored });
     expect(marks({}, { plan: { nextCheck: { date: '2026-12-22', rule: 'earnings', what: 'x', earningsSymbol: 'MSFT' } } }).nextReport.date).toBe('2026-12-22');
+    // a check that waits on no report is no report's date, whatever company it still names
+    expect(marks({}, { plan: { nextCheck: { date: '2027-01-28', rule: 'fallback', what: 'x', earningsSymbol: 'MSFT' } } }).nextReport).toEqual({ date: null, symbol: null, why: WHY.noReportStored });
     // with no company it is not said whose it is, so it is not said
     expect(marks({}, { plan: { nextCheck: { date: '2027-01-28', rule: 'earnings', what: 'x', earningsSymbol: null } } }).nextReport.why).toBe(WHY.noReportStored);
   });

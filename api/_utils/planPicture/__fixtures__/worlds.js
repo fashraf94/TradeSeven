@@ -40,11 +40,8 @@ const XLK_PLAIN = keptBars(S, { ...N, closeAt: (i) => 50 + 0.1 * i, range: 0.4 }
 const tf = (bars, more = {}) => ({ family: 'tf1', symbol: 'AAPL', bars, fund: XLK_PLAIN, ...more });
 const dv = (symbol, bars, fund = AHEAD, more = {}) => ({ family: 'dv1', symbol, bars, fund, ...more });
 
-/** 5.1's stored splits, by what they do. */
-export const SPLITS = Object.freeze({
-  twoForOne: (date) => ({ date, ratio: 2, split: '2.000000/1.000000' }),
-  small: (date) => ({ date, ratio: 1.05, split: '21.000000/20.000000' }),
-});
+/** 5.1's stored split, two for one. */
+export const SPLITS = Object.freeze({ twoForOne: (date) => ({ date, ratio: 2, split: '2.000000/1.000000' }) });
 /** A day of the drawn window that is older than both patterns' own windows (60 and 51 sessions), and its oldest. */
 export const OLD_DAY = '2026-08-12';
 /** Bars as they were kept before a stored split: every one older than its day times the ratio. */
@@ -89,6 +86,8 @@ export const MADE_OF = Object.freeze({
   splitInLows: tf(keptBefore(pullbackBars(S, N), SPLITS.twoForOne('2026-12-18')), { splits: [SPLITS.twoForOne('2026-12-18')] }),
   // a split of the sector fund alone, which the Trend Follower's row never reads
   fundSplit: tf(pullbackBars(S, N), { fund: keptBefore(XLK_PLAIN, SPLITS.twoForOne('2026-12-08')), fundSplits: [SPLITS.twoForOne('2026-12-08')] }),
+  // and of a Diversifier's, which its row does read: the scan does not judge the stock
+  D1fundSplit: dv('CSCO', turn(), keptBefore(AHEAD, SPLITS.twoForOne('2026-12-08')), { fundSplits: [SPLITS.twoForOne('2026-12-08')] }),
   // the fund has no bar for one of the twenty days
   fundGap: tf(pullbackBars(S, N), { fund: XLK_PLAIN.filter((b) => b.date !== '2026-12-02') }),
 

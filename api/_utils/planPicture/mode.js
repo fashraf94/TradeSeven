@@ -7,5 +7,8 @@
 
 export const PLAN_PICTURE_MODE = 'off';
 
+/** Any value but 'on' is off, a misspelt one included. */
+export const isOn = (mode) => mode === 'on';
+
 /** Is the picture on? The route may ask this before it reads the player's plan. */
-export const planPictureIsOn = () => PLAN_PICTURE_MODE === 'on';
+export const planPictureIsOn = () => isOn(PLAN_PICTURE_MODE);

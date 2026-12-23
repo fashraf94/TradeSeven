@@ -4,7 +4,7 @@
 // takes a database handle, and before it looks at what it was handed.
 
 import { describe, it, expect } from 'vitest';
-import { PLAN_PICTURE_MODE, planPictureIsOn } from './mode.js';
+import { PLAN_PICTURE_MODE, isOn, planPictureIsOn } from './mode.js';
 import { readPlanPicture } from './reader.js';
 import { planOn, sessionOn } from './__fixtures__/worlds.js';
 
@@ -22,6 +22,9 @@ describe('the picture ships off', () => {
   // The change that turns it on edits this row and says so: it is the one row that reads the shipped value.
   it('the switch is off', () => {
     expect([PLAN_PICTURE_MODE, planPictureIsOn()]).toEqual(['off', false]);
+  });
+  it('only "on" is on', () => {
+    expect(['on', 'off', 'On', 'ON', ' on', 'true', '', true, 1, null, undefined].filter(isOn)).toEqual(['on']);
   });
   it('off: "off", with no database taken, whatever is asked', async () => {
     const { thing, touched } = untouchable();

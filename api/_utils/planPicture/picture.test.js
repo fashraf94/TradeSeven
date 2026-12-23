@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
-  MADE_OF, OLD_DAY, PLAYER, S, caseDoc, docsOf, historyFrom, indicatedFor, nightsTo, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, unusualMoveOf, worldOf,
+  MADE_OF, OLD_DAY, PLAYER, S, caseDoc, docsOf, historyFrom, indicatedFor, keptBars, nightsTo, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, unusualMoveOf, worldOf,
 } from './__fixtures__/worlds.js';
 import { marksSourceOf } from './plan.js';
 import { differencesOf, pictureOf } from './picture.js';
@@ -75,10 +75,18 @@ describe('what an answer holds: named fields and nothing else', () => {
 });
 
 describe('the states', () => {
-  const found = { T1: 'found', T2: 'found', T3: 'found', T9: 'found', D1: 'found', D8: 'found', T4: 'waiting', T5: 'waiting', T6: 'waiting', D4: 'waiting', T7: 'nothing_yet', T8: 'nothing_yet', D5: 'nothing_yet', D6: 'nothing_yet', D7: 'nothing_yet', splitInside: 'not_judged' };
+  const found = { T1: 'found', T2: 'found', T3: 'found', T9: 'found', D1: 'found', D8: 'found', T4: 'waiting', T5: 'waiting', T6: 'waiting', D4: 'waiting', T7: 'nothing_yet', T8: 'nothing_yet', D5: 'nothing_yet', D6: 'nothing_yet', D7: 'nothing_yet', splitInside: 'not_judged', D1fundSplit: 'not_judged' };
   it.each(Object.entries(found))('%s is %s, on its night', async (name, state) => {
     const p = await drawn(name);
     expect([p.state, p.night, p.reason, p.family]).toEqual([state, S, null, MADE_OF[name].family]);
+  });
+  it('the versions it rests on, each by name, and another rule\'s is said as it is', async () => {
+    const all = (over) => ({ picture: 'plan-picture/1', read: 'archetype-read/1', lines: 'archetype-read-lines/2', scan: 'setup-scan/v1', notTrusted: 'not-trusted/1', ...over });
+    expect((await drawn('T1')).versions).toEqual(all({ setup: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.1' }));
+    expect((await drawn('D1')).versions).toEqual(all({ setup: 'dv-setup-v1', levelsRule: 'first-close-above-levels/v0.1' }));
+    const base = await inputsOf('T1');
+    const row = { ...base.door.row, scan: { ...base.door.row.scan, levelsRule: 'pullback-resume-levels/v0.2' } };
+    expect(pictureOf({ ...base, door: { ...base.door, row } }).versions).toEqual(all({ setup: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.2' }));
   });
   it.each([
     ['T7', /^Nothing yet\. It is not in an uptrend/], ['T8', /^Nothing yet\. It is in a downtrend/], ['D5', /^Nothing yet\. It is at or under its 50-day average/], ['D6', /^Nothing yet\. It is already above/], ['D7', /^Nothing yet\. It closed back above/],
@@ -118,6 +126,19 @@ describe('the states', () => {
     expect(pictureOf({ read, follows: true, marksFrom: marksSourceOf({}) })).toEqual({ state: 'not_available', reason: NO_PICTURE.noFamily, night: null, labels: ['Look only'] });
     const none = await readOfWorld(worldOf('T1', { docs: { 'agents/agent-1': { ownerId: 'player-9', archetype: 'momentum_chaser' } } }));
     expect(pictureOf({ read: none, follows: true, marksFrom: marksSourceOf({}) }).reason).toBe(NO_PICTURE.noArchetype);
+  });
+  it('a "not trusted" day that is older than the drawn days and inside the averages\': no picture; one older than both is no matter', () => {
+    // SPGI is on the list for 1 Jul 2026: 60 sessions before 30 Oct begin in August, and 109 in May
+    const night = '2026-10-30';
+    const at = (symbol, on = night) => {
+      const history = historyFrom(symbol, keptBars(on, { n: 130 }));
+      return continuousWindowOf({ symbol, history, facts: { session: on, symbol, facts: { unusualMove: unusualMoveOf(history, on, nightsTo(on)) } }, night: on, size: WINDOW_SESSIONS });
+    };
+    const w = at('SPGI');
+    expect(w).toEqual({ ok: false, reason: NO_PICTURE.notTrusted });
+    const control = at('AAPL');
+    expect([control.ok, control.bars[59].date > '2026-07-01', control.bars.at(-1).date < '2026-07-01']).toEqual([true, true, true]);
+    expect(at('SPGI', S).ok).toBe(true);
   });
   it('a stored split check that is not there, is another night\'s or another stock\'s: no picture', async () => {
     const { stock } = await inputsOf('T1');
@@ -258,6 +279,19 @@ describe('a split is never drawn as a move', () => {
     a.fund.closes.forEach((c, i) => expect(c.close).toBeCloseTo(b.fund.closes[i].close, 6));
     expect({ ...a, fund: null }).toEqual({ ...b, fund: null });
   });
+  it('a stock\'s split on the day both moves start from is not across them: that close is already after it. The next session\'s is', async () => {
+    const { stock, fund } = await inputsOf('D1');
+    const w = continuousWindowOf({ symbol: 'CSCO', history: stock.history, facts: stock.facts, night: S, size: WINDOW_SESSIONS });
+    const movesWith = (date) => fundOf({ ...fund, night: S, stock: { ...w, splits: [{ date, ratio: 2 }] } }).moves;
+    expect(w.bars[FUND_DAYS].date).toBe('2026-11-20');
+    expect([movesWith('2026-11-20').why, movesWith('2026-11-20').stock.text]).toEqual([null, '+3.51%']);
+    expect(movesWith('2026-11-23')).toEqual({ from: null, to: null, stock: null, fund: null, why: WHY.splitInWindow });
+  });
+  it('a split of a Diversifier\'s sector fund inside its 20 sessions stays "Not judged" (the addition\'s ruling 5), with the chart drawn', async () => {
+    const p = await drawn('D1fundSplit');
+    expect([p.state, p.pattern, p.steps, p.candles.days.length, p.candles.restated, p.fund.restated, p.fund.moves.why]).toEqual(['not_judged', null, [], CANDLE_DAYS, false, true, WHY.splitInWindow]);
+    expect(p.line).toMatch(/^Not judged/);
+  });
   it('a fund that cannot be drawn is left out by name and takes nothing with it', async () => {
     const [a, b] = [await drawn('fundGap'), await drawn('T1')];
     expect(a.fund).toEqual({ symbol: 'XLK', closes: [], base: null, restated: false, moves: { from: null, to: null, stock: null, fund: null, why: NO_PICTURE.missingBar }, why: NO_PICTURE.missingBar });
@@ -271,13 +305,13 @@ describe('a split is never drawn as a move', () => {
     const other = historyFrom('AAPL', MADE_OF.T1split.bars, [{ ...MADE_OF.T1split.splits[0], ratio: 3 }]);
     expect(pictureOf({ ...base, stock: { ...base.stock, history: other } }).reason).toBe(NO_PICTURE.splitsUnknown);
   });
-  it('a split dated on a day with no session is restated like any other', async () => {
+  it.each([['two for one', 2, '2.000000/1.000000'], ['21 for 20', 1.05, '21.000000/20.000000'], ['one for two', 0.5, '1.000000/2.000000']])('a split dated on a day with no session is restated like any other: %s', async (_what, ratio, text) => {
     const saturday = '2026-08-15';
-    const split = { date: saturday, ratio: 2, split: '2.000000/1.000000' };
+    const split = { date: saturday, ratio, split: text };
     const base = await inputsOf('T1');
-    const kept = MADE_OF.T1.bars.map((b) => (b.date < saturday ? { ...b, open: b.open * 2, high: b.high * 2, low: b.low * 2, close: b.close * 2, volume: b.volume / 2 } : b));
+    const kept = MADE_OF.T1.bars.map((b) => (b.date < saturday ? { ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume / ratio } : b));
     const p = pictureOf({ ...base, stock: { ...base.stock, history: historyFrom('AAPL', kept, [split]) } });
-    expect([p.candles.restated, p.candles.splits]).toEqual([true, [{ date: saturday, ratio: 2 }]]);
+    expect([p.candles.restated, p.candles.splits]).toEqual([true, [{ date: saturday, ratio }]]);
     const plain = pictureOf(base);
     p.averages.forEach((a, i) => expect(a.sma50).toBeCloseTo(plain.averages[i].sma50, 8));
   });
@@ -359,6 +393,10 @@ describe('a setup the scan is following on this stock', () => {
     const stuck = moved(caseDoc('T1'), '2026-12-10');
     for (const open of [[stuck, second], [second, stuck]]) expect(await at(open)).toEqual({ foundOn: '2026-12-16', filled: true, daysRun: 3 });
     for (const open of [[stuck, tonight], [tonight, stuck]]) expect((await at(open)).foundOn).toBe('2026-12-10');
+  });
+  it('one that has ended, or was not followed, is not being followed', async () => {
+    const [ended, not] = [moved(caseDoc('T1', { stage: 'ended' }), '2026-12-14'), { ...moved(caseDoc('T1'), '2026-12-14'), followed: false, notFollowedWhy: 'gap_open' }];
+    expect((await drawn('T1', { cases: { night: S, open: [], notFollowed: [not], finished: [ended] } })).case).toBeNull();
   });
   it('one found after the night is not there', async () => {
     expect(await at([moved(caseDoc('T1'), '2026-12-22')])).toBeNull();

@@ -13,7 +13,7 @@ vi.setConfig({ testTimeout: 20_000 });
 import { PLAYER, S, MADE_OF, docsOf, otherPlan, otherRow, readOfWorld, rowPathOf, worldOf } from './__fixtures__/worlds.js';
 import { readPlanPicture } from './reader.js';
 import { LEVELS_WORDS_WRITTEN_FOR, PATTERNS_BUILT, playsOf, stepsOf } from './steps.js';
-import { PATTERNS, PLAY_THE_PATTERN, filled } from './source.js';
+import { LEVELS_WHY, NO_TARGET_WHY, PATTERNS, PLAY_THE_PATTERN, filled } from './source.js';
 import { FROM, WHY } from './model.js';
 
 const pictureFor = async (name, more) => { const w = worldOf(name, more); return (await readPlanPicture(() => w.db, { uid: PLAYER, plan: w.plan })).picture; };
@@ -52,6 +52,12 @@ const EXPECTED = {
   D4a: ['first_close_above_average', 3, [[false, 'Not now. Yesterday it closed at $96.20, already above the average ($95.22).'], [null, AFTER], [null, AFTER], [null, AFTER], [null, 'Not set.']]],
   D8: ['first_close_above_average', 5, [[true, 'Yesterday it closed at $2.02, at or under the average ($2.51).'], [true, 'Over 20 sessions it moved +8.33%. Its sector fund moved +0.20%.'],
     [true, 'It closed at $2.60, above the average ($2.50).'], ADDS, [false, 'Not set. Tonight\'s numbers give no stop and target.']]],
+};
+/** world → the stop and the target drawn, or why each is not there. */
+const NEITHER = (why) => [why, why];
+const DRAWN_LEVELS = {
+  T1: ['$96.75', '$108.40'], T2: ['$96.76', NO_TARGET_WHY], T3: NEITHER(LEVELS_WHY.breakout), T4: NEITHER(WHY.stepBefore), T5: NEITHER(WHY.stepBefore), T6: NEITHER(WHY.stepBefore), T6p: NEITHER(WHY.stepBefore), T6b: NEITHER(WHY.stepBefore),
+  T9: NEITHER(LEVELS_WHY.none), D1: ['$91.65', '$104.00'], D2: ['$91.65', NO_TARGET_WHY], D4: NEITHER(WHY.stepBefore), D4a: NEITHER(WHY.stepBefore), D8: NEITHER(LEVELS_WHY.none),
 };
 const HEADINGS = {
   pullback_resume: ['The trend is up', 'The 50-day is rising', 'It dipped to its 20-day average', 'It closed back above', 'It is not stretched', 'That sets the stop and the target'],
@@ -93,6 +99,29 @@ describe('each step, from its stored world to its sentence', () => {
       const said = (await readOfWorld(w)).stocks[0].line ?? '';
       expect([name, (picture.sameDayBreakout ?? null) !== null]).toEqual([name, said.includes('and a breakout on the same day')]);
     }
+  });
+});
+
+describe('the stop and the target drawn, and why a step says what it says', () => {
+  it.each(Object.keys(EXPECTED))('%s', async (name) => {
+    const p = await pictureFor(name);
+    const docs = docsOf(MADE_OF[name]);
+    const { levels: stored } = docs[rowPathOf(docs)];
+    for (const [i, k] of ['stop', 'target'].entries()) {
+      const want = DRAWN_LEVELS[name][i];
+      const drawn = want.startsWith('$');
+      // a number is the row's own of that name; without one the reason stands alone
+      expect([k, p.levels[k]]).toEqual([k, drawn ? { value: stored[k], text: want, why: null } : { value: null, text: null, why: want }]);
+    }
+    const last = p.steps.at(-1);
+    for (const s of p.steps) {
+      const why = s.holds === true ? null : s === last ? p.levels.stop.why : s.holds === false ? null : WHY.afterAStep;
+      // a judged step names its day whether it holds or not; one not judged, and a stop and target not set, name none
+      expect([s.number, s.why, s.day !== null]).toEqual([s.number, why, s.holds === true || (s.holds === false && s !== last)]);
+    }
+  });
+  it('the reasons are five different names', () => {
+    expect(new Set([LEVELS_WHY.breakout, LEVELS_WHY.none, NO_TARGET_WHY, WHY.stepBefore, WHY.afterAStep]).size).toBe(5);
   });
 });
 
@@ -146,6 +175,10 @@ describe('the player\'s other plans', () => {
     expect(p.steps.map((s) => [s.holds, s.why])).toEqual([[true, null], [true, null], [true, null], [null, WHY.coverNotKnown], [null, WHY.stepBefore]]);
     expect(p.steps[3]).toMatchObject({ line: null, numbers: {}, day: null });
     expect([p.levels.stop.value, p.levels.target.value]).toEqual([null, null]);
+  });
+  it('a sector one plan covers is covered, though another plan\'s could not be read', async () => {
+    const p = await pictureFor('D1', { docs: { ...covered.docs, ...otherPlan('plan-3', 'ORCL') } });
+    expect([p.state, p.through, p.steps[3].holds, p.steps[3].line, p.steps[3].why]).toEqual(['nothing_yet', 4, false, 'Your plans already cover Technology.', null]);
   });
   it('a form not followed yet: the sector step says so, and nothing after it is set, whatever the player\'s plans cover', async () => {
     for (const more of [{}, covered, unread]) {
