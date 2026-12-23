@@ -68,19 +68,22 @@ describe('the setup scan\'s boundary', () => {
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2) and the archetype\'s read (beta task 6.5), however the path is written', () => {
+  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2), the archetype\'s read (beta task 6.5) and the plan page\'s picture (pilot build S3), however the path is written', () => {
     expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort()).toEqual([
       // Beta task 6.5 (the archetype's read on a followed plan): its reader calls the read door, its one door for the pure
       // files takes the scan's constants, and its fixture makes rows with the scan's own functions. Nothing in the app imports it.
       'api/_utils/archetypeRead/__fixtures__/rows.js', 'api/_utils/archetypeRead/reader.js', 'api/_utils/archetypeRead/source.js',
+      // Pilot build S3 (the plan page's picture): its reader calls the read door, its one door for the pure files takes the
+      // scan's own functions for the drawn lines, and its fixture makes rows and cases with them. Nothing in the app imports it.
+      'api/_utils/planPicture/__fixtures__/worlds.js', 'api/_utils/planPicture/reader.js', 'api/_utils/planPicture/source.js',
       'api/cron/setup-scan.js', 'api/cron/setup-scan.test.js', 'scripts/experiments/setup-scan-2026/source.mjs',
       'scripts/setup-scan-night.mjs', 'scripts/setup-scan-night.test.js', 'test/rules/setupScanStore.rules.mjs',
     ]);
   });
-  it('the "not trusted" list imports nothing, and only the scan and the fact sheet (beta task 5.3) read it', () => {
+  it('the "not trusted" list imports nothing, and only the scan, the fact sheet (beta task 5.3) and the plan page\'s picture (pilot build S3) read it', () => {
     expect(importsOf(FILES.find((f) => f.path === LIST))).toEqual([]);
     const stem = LIST.slice(0, -'.js'.length).toLowerCase();
-    expect(outsideNaming('corporateactionsnottrusted').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(stem))).map((f) => f.path)).toEqual(['api/_utils/factSheet/source.js']);
+    expect(outsideNaming('corporateactionsnottrusted').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(stem))).map((f) => f.path)).toEqual(['api/_utils/factSheet/source.js', 'api/_utils/planPicture/source.js']);
   });
   it('no store, network, clock, model, environment, log or timer in the product files; the store and the read door touch the database they are handed, and nothing else of these', () => {
     const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\s*\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|\bDate\s*\[|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.update\s*\(|\.runTransaction/i;

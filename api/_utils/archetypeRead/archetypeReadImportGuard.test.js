@@ -5,8 +5,8 @@
 //            file of this repository or `node:crypto`. No package at all: no model's, no vendor's, no database's
 //   rule 2   it writes nothing: one file takes a database, its calls on it are two queries, and no file names a call that
 //            writes. No rule, index, route or job names the folder
-//   rule 5   Part 2 of the lines (the steps of "Play the pattern") is used by nothing yet
-//   dark     nothing the app runs imports the folder: outside it, only the practice run's two scripts do. The census
+//   rule 5   Part 2 of the lines (the steps of "Play the pattern") is used by the plan page's picture alone (pilot build S3)
+//   dark     nothing the app runs imports the folder: outside it, only that picture, dark itself, and the practice run do. The census
 //            walks every top folder of the repository that holds code, and the files at its root
 // The task that wires the read to the plan's page adds its own file to the two lists it then breaks, in one line each.
 
@@ -25,6 +25,8 @@ const ROOT = join(HERE, '..', '..', '..');
 const LIB = 'api/_utils/archetypeRead/';
 const PRACTICE = 'scripts/experiments/archetype-read-practice/';
 const slash = (p) => p.replaceAll('\\', '/');
+/** The files of the plan page's picture (pilot build S3) that name this folder, in code or in a comment. */
+const PICTURE = ['__fixtures__/worlds.js', 'model.js', 'picture.js', 'planPictureImportGuard.test.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
 
 /** Every top folder that can hold code the app or a job runs: all of them but the installed packages, the documents and what a build writes. */
 const TOPS = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !['node_modules', 'docs', 'dist', 'coverage'].includes(d.name)).map((d) => d.name).sort();
@@ -242,8 +244,11 @@ describe('rule 2: it writes nothing', () => {
     const served = readdirSync(join(ROOT, 'public'), { recursive: true }).map((f) => slash(join('public', String(f)))).filter((f) => statSync(join(ROOT, f)).isFile() && /\.(?:js|mjs|json|html|txt|webmanifest)$/.test(f));
     expect(served.filter((f) => names(readFileSync(join(ROOT, f), 'utf8')))).toEqual([]);
     expect(['<script type="module">import "/api/_utils/archetypeRead/lines.js"</script>', "import('./api/_utils/archetype-read/x.js')", '{ "path": "/api/archetype_read" }'].map(names)).toEqual([true, true, true]);
-    // and no file under api/ or src/ outside the folder names it at all, but the scan's guard, which lists who uses the scan
+    // and no file under api/ or src/ outside the folder names it at all, but the scan's guard, which lists who uses the scan, and
+    // the plan page's picture
     expect(FILES.filter((f) => /^(?:api|src)\//.test(f.path) && !f.path.startsWith(LIB) && /archetype-?_?read(?![a-z])/i.test(f.text)).map((f) => f.path).sort()).toEqual([
+      // Pilot build S3 (the plan page's picture): its reader, its one door for the pure files, their tests and its fixture. Nothing in the app imports it.
+      ...PICTURE,
       'api/_utils/setupScan/setupScanImportGuard.test.js',
     ]);
   });
@@ -255,9 +260,11 @@ describe('dark: nothing the app runs imports the folder', () => {
   /** Only a file that names the folder can import it by a written path; only those are parsed. */
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('archetyperead') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
 
-  it('outside the folder, only the practice run\'s two scripts import it', () => {
-    expect(importersIn(FILES)).toEqual([`${PRACTICE}linesFile.mjs`, `${PRACTICE}practice.mjs`]);
-    expect(importersIn(FILES).filter((p) => /^(?:api|src)\//.test(p))).toEqual([]);
+  it('outside the folder, only the plan page\'s picture, which is off, and the two practice runs\' scripts import it', () => {
+    // Pilot build S3 (the plan page's picture): its reader calls readArchetypeRead; its one door takes the lines, the view and the value rules.
+    const picture = ['__fixtures__/worlds.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
+    expect(importersIn(FILES)).toEqual([...picture, `${PRACTICE}linesFile.mjs`, `${PRACTICE}practice.mjs`, 'scripts/experiments/plan-picture-practice/practice.mjs']);
+    expect(importersIn(FILES).filter((p) => /^(?:api|src)\//.test(p))).toEqual(picture);
   });
   it.each([
     ['a route importing the reader', 'api/plans/read.js', "import { readArchetypeRead } from '../_utils/archetypeRead/reader.js';"],
@@ -282,12 +289,14 @@ describe('dark: nothing the app runs imports the folder', () => {
   });
 });
 
-describe('rule 5: Part 2 of the lines is used by nothing yet', () => {
+describe('rule 5: Part 2 of the lines is used by the plan page\'s picture alone', () => {
   const naming = (word) => FILES.filter((f) => f.text.includes(word) && code(f).includes(word)).map((f) => f.path).sort();
 
-  it('the steps of "Play the pattern" are named by the constants file, its tests and the comparison with the lines file, and by nothing else', () => {
-    expect(naming('PLAY_THE_PATTERN').filter((p) => !isTest(p))).toEqual([`${LIB}lines.js`, `${PRACTICE}linesFile.mjs`]);
-    expect(naming('PLAY_THE_PATTERN').filter(isTest)).toEqual([`${LIB}archetypeReadImportGuard.test.js`, `${LIB}families.test.js`, `${LIB}lines.test.js`, `${PRACTICE}linesFile.test.js`]);
+  it('the steps of "Play the pattern" are named by the constants file, its tests, the comparison with the lines file and the plan page\'s picture, and by nothing else', () => {
+    // Pilot build S3 (the plan page's picture) fills the steps: its one door, its steps and its answer, and the tests that hold them.
+    const picture = (...names) => names.map((n) => `api/_utils/planPicture/${n}`);
+    expect(naming('PLAY_THE_PATTERN').filter((p) => !isTest(p))).toEqual([`${LIB}lines.js`, ...picture('picture.js', 'source.js', 'steps.js'), `${PRACTICE}linesFile.mjs`]);
+    expect(naming('PLAY_THE_PATTERN').filter(isTest)).toEqual([`${LIB}archetypeReadImportGuard.test.js`, `${LIB}families.test.js`, `${LIB}lines.test.js`, ...picture('planPictureImportGuard.test.js', 'steps.test.js'), `${PRACTICE}linesFile.test.js`]);
   });
   it('no file of the folder takes the constants file whole, so none can reach Part 2 by another name', () => {
     const takers = product.filter((f) => importsOf(f).includes(`${LIB}lines.js`));

@@ -1,0 +1,259 @@
+// api/_utils/planPicture/steps.test.js
+//
+// Pilot build S3 — THE STEPS, letter for letter. Each world of __fixtures__/worlds.js runs the whole way, database to
+// answer, and its steps are held against sentences typed here; the bars' arithmetic is in the fixtures' headers. Then the
+// steps no stored row can reach are held on the pure function, from a real row with one thing changed.
+
+import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('./mode.js', () => ({ PLAN_PICTURE_MODE: 'on', planPictureIsOn: () => true }));
+// Some rows draw every world: near the default 5 seconds on a busy machine.
+vi.setConfig({ testTimeout: 20_000 });
+
+import { PLAYER, S, MADE_OF, docsOf, otherPlan, otherRow, readOfWorld, rowPathOf, worldOf } from './__fixtures__/worlds.js';
+import { readPlanPicture } from './reader.js';
+import { LEVELS_WORDS_WRITTEN_FOR, PATTERNS_BUILT, playsOf, stepsOf } from './steps.js';
+import { PATTERNS, PLAY_THE_PATTERN, filled } from './source.js';
+import { FROM, WHY } from './model.js';
+
+const pictureFor = async (name, more) => { const w = worldOf(name, more); return (await readPlanPicture(() => w.db, { uid: PLAYER, plan: w.plan })).picture; };
+const AFTER = 'Comes after the step before it.';
+const trend = (sma20, sma50) => [true, `Its 20-day average (${sma20}) is above its 50-day average (${sma50}).`];
+const rising = (sma50) => [true, `The 50-day average is ${sma50}, up from $91.55 five sessions ago.`];
+const T = [trend('$97.55', '$93.05'), rising('$93.05')];
+const OVER = [trend('$97.63', '$93.08'), rising('$93.08')];
+const DIP = (average) => [true, `On December 17 its low was $97.51, at or under the average (${average}).`];
+const UNDER = [true, 'Yesterday it closed at $90.20, at or under the average ($95.10).'];
+const BEATS = [true, 'Over 20 sessions it moved +3.51%. Its sector fund moved +0.20%.'];
+const TURNED = [true, 'It closed at $97.30, above the average ($95.05).'];
+const ADDS = [true, 'Your plans do not cover Technology.'];
+
+/** world → the pattern that plays, the last step to show, and each step's `holds` and sentence. */
+const EXPECTED = {
+  T1: ['pullback_resume', 6, [...T, DIP('$97.55'), [true, 'It closed at $100.40, above the average ($97.55).'], [true, 'The close ($100.40) is at or under my limit of $103.66.'],
+    [true, 'Stop $96.75: just under the dip\'s low. Target $108.40: the 20-session high.']]],
+  T2: ['pullback_resume', 6, [...OVER, DIP('$97.63'), [true, 'It closed at $102.00, above the average ($97.63).'], [true, 'The close ($102.00) is at or under my limit of $103.64.'],
+    [true, 'Stop $96.76: just under the dip\'s low. No target: it already closed at or above its 20-session high ($101.60).']]],
+  T3: ['breakout', 6, [...OVER, [true, 'It closed at $102.00, at or above its 20-session high ($101.60).'], [true, 'Volume was 2.0 times its usual. A breakout needs at least 1.5.'],
+    [true, 'The close ($102.00) is at or under my limit of $103.53.'], [null, 'This pattern has no stop and target rule yet.']]],
+  T4: ['pullback_resume', 3, [...T, [false, 'Not yet. Its lowest low of the last three sessions is $98.30, above the average ($97.55).'], [null, AFTER], [null, AFTER], [null, 'Not set.']]],
+  T5: ['breakout', 4, [...OVER, [true, 'It closed at $102.00, at or above its 20-session high ($101.60).'], [false, 'Not yet. Volume was 1.4 times its usual. A breakout needs at least 1.5.'], [null, AFTER], [null, 'Not set.']]],
+  T6: ['breakout', 5, [trend('$97.83', '$93.16'), rising('$93.16'), [true, 'It closed at $106.00, at or above its 20-session high ($101.60).'], [true, 'Volume was 2.0 times its usual. A breakout needs at least 1.5.'],
+    [false, 'Not yet. The close ($106.00) is above my limit of $104.30. I do not chase.'], [null, 'Not set.']]],
+  T6p: ['pullback_resume', 5, [trend('$97.78', '$93.14'), rising('$93.14'), DIP('$97.78'), [true, 'It closed at $105.00, above the average ($97.78).'],
+    [false, 'Not yet. The close ($105.00) is above my limit of $104.22. I do not chase.'], [null, 'Not set.']]],
+  T6b: ['pullback_resume', 5, [trend('$97.83', '$93.16'), rising('$93.16'), DIP('$97.83'), [true, 'It closed at $106.00, above the average ($97.83).'],
+    [false, 'Not yet. The close ($106.00) is above my limit of $104.41. I do not chase.'], [null, 'Not set.']]],
+  T9: ['pullback_resume', 6, [trend('$2.91', '$2.76'), [true, 'The 50-day average is $2.76, up from $2.71 five sessions ago.'], [true, 'On December 17 its low was $2.48, at or under the average ($2.91).'],
+    [true, 'It closed at $3.00, above the average ($2.91).'], [true, 'The close ($3.00) is at or under my limit of $23.91.'], [false, 'Not set. Tonight\'s numbers give no stop and target.']]],
+  D1: ['first_close_above_average', 5, [UNDER, BEATS, TURNED, ADDS, [true, 'Stop $91.65: the average less one usual day\'s range. Target $104.00: the 20-session high.']]],
+  D2: ['first_close_above_average', 5, [UNDER, BEATS, TURNED, ADDS, [true, 'Stop $91.65: the average less one usual day\'s range. No target: it already closed at or above its 20-session high ($95.50).']]],
+  D4: ['first_close_above_average', 3, [UNDER, [true, 'Over 20 sessions it moved +0.96%. Its sector fund moved +0.20%.'], [false, 'Not yet. It closed at $94.90, at or under the average ($95.00).'], [null, AFTER], [null, 'Not set.']]],
+  D4a: ['first_close_above_average', 3, [[false, 'Not now. Yesterday it closed at $96.20, already above the average ($95.22).'], [null, AFTER], [null, AFTER], [null, AFTER], [null, 'Not set.']]],
+  D8: ['first_close_above_average', 5, [[true, 'Yesterday it closed at $2.02, at or under the average ($2.51).'], [true, 'Over 20 sessions it moved +8.33%. Its sector fund moved +0.20%.'],
+    [true, 'It closed at $2.60, above the average ($2.50).'], ADDS, [false, 'Not set. Tonight\'s numbers give no stop and target.']]],
+};
+const HEADINGS = {
+  pullback_resume: ['The trend is up', 'The 50-day is rising', 'It dipped to its 20-day average', 'It closed back above', 'It is not stretched', 'That sets the stop and the target'],
+  breakout: ['The trend is up', 'The 50-day is rising', 'It closed at a 20-session high', 'On active volume', 'It is not stretched', 'Stop and target'],
+  first_close_above_average: ['It was under its 50-day average', 'It beats its sector', 'Today it closed back above', 'It adds a sector you do not cover', 'That sets the stop and the target'],
+};
+const CHECKS = {
+  pullback_resume: ['regime_stack', 'slow_rising', 'pullback_touch', 'pullback_close', 'extension', 'levels'],
+  breakout: ['regime_stack', 'slow_rising', 'breakout_close', 'breakout_volume', 'extension', 'levels'],
+  first_close_above_average: ['prior_close_at_or_under_average', 'ahead_of_sector_fund', 'close_above_average', 'cover', 'levels'],
+};
+
+/** What a line says that its numbers do not: every digit left once each number's text is taken out, and the template's own. */
+const digitsLeft = (line, numbers) => Object.values(numbers).map((n) => n.text).sort((a, b) => b.length - a.length).reduce((t, x) => t.split(x).join(''), line).match(/\d+/g) ?? [];
+
+describe('each step, from its stored world to its sentence', () => {
+  it.each(Object.keys(EXPECTED))('%s', async (name) => {
+    const p = await pictureFor(name);
+    const [pattern, through, steps] = EXPECTED[name];
+    expect([p.pattern, p.through]).toEqual([pattern, through]);
+    expect(p.steps.map((s) => [s.holds, s.line])).toEqual(steps);
+    expect(p.steps.map((s) => s.heading)).toEqual(HEADINGS[pattern]);
+    expect(p.steps.map((s) => s.check)).toEqual(CHECKS[pattern]);
+    expect(p.steps.map((s) => s.number)).toEqual(steps.map((_, i) => i + 1));
+    // the steps speak, so the archetype's sentence is not said beside them
+    expect(p.line).toBeNull();
+    // the archetype's last step is the first that does not hold, or the last of all (D4a: an earlier one does not hold)
+    const stops = p.steps.findIndex((s) => s.holds !== true) + 1;
+    expect(name === 'D4a' ? [stops, through] : [stops === 0 ? p.steps.length : stops, through]).toEqual(name === 'D4a' ? [1, 3] : [through, through]);
+  });
+  it('two patterns on one found night: Pullback and Resume plays, as T2 does, with "and a breakout on the same day"; no other night says it', async () => {
+    const [a, b] = [await pictureFor('T2b'), await pictureFor('T2')];
+    expect([a.pattern, a.through, a.steps]).toEqual([b.pattern, b.through, b.steps]);
+    expect(a.sameDayBreakout).toBe('and a breakout on the same day');
+    for (const name of Object.keys(MADE_OF)) {
+      const w = worldOf(name);
+      const { picture } = await readPlanPicture(() => w.db, { uid: PLAYER, plan: w.plan });
+      // the archetype read's own sentence is the control: it says the same words on the same nights
+      const said = (await readOfWorld(w)).stocks[0].line ?? '';
+      expect([name, (picture.sameDayBreakout ?? null) !== null]).toEqual([name, said.includes('and a breakout on the same day')]);
+    }
+  });
+});
+
+describe('every number in a line is in the answer beside it, and is the stored row\'s', () => {
+  it.each(Object.keys(EXPECTED))('%s', async (name) => {
+    const p = await pictureFor(name);
+    const docs = docsOf(MADE_OF[name]);
+    const row = docs[rowPathOf(docs)];
+    const f = p.family;
+    const stored = {
+      close: row.readings[`${f}/close`].value, sma20: row.readings['tf1/sma20']?.value, sma50: row.readings[`${f}/sma50`].value, sma50_5ago: row.readings['tf1/sma50_5ago']?.value,
+      low3: row.readings['tf1/low3_min']?.value, high20: row.readings[`${f}/high20_prior`].value, extension_limit: row.readings['tf1/extension_guard']?.value,
+      close_prev: row.readings['dv1/close_prior']?.value, sma50_prev: row.readings['dv1/sma50_prior']?.value, stock_move_20: row.readings['dv1/move20']?.value, sector_move_20: row.readings['dv1/fund_move20']?.value,
+      stop: row.levels?.stop, target: row.levels?.target, low3_day: '2026-12-17', sector: 'Technology', volume_floor: 1.5,
+      volume_multiple: f === 'tf1' ? row.readings['tf1/volume'].value / row.readings['tf1/volume_avg20_prior'].value : undefined,
+    };
+    let compared = 0;
+    for (const s of p.steps) {
+      for (const [n, { value, text, from }] of Object.entries(s.numbers)) {
+        if (n === 'volume_multiple') expect(value).toBeCloseTo(stored[n], 10); else expect([n, value]).toEqual([n, stored[n]]);
+        expect(s.line).toContain(text);
+        expect(from).toBe(n === 'low3_day' ? FROM.bars : FROM.row);
+        compared += 1;
+      }
+      // what is left of the line's digits is its own words' ("20-day", "50-day", "20 sessions")
+      expect(digitsLeft(s.line, s.numbers).filter((d) => !['20', '50'].includes(d))).toEqual([]);
+      // a step not judged says no number, and one that is judged names the day it rests on
+      if (s.holds === null) expect([s.numbers, s.day]).toEqual([{}, null]);
+    }
+    expect(compared).toBeGreaterThan(name === 'D4a' ? 1 : 5);
+  });
+  it('the day a step rests on: tonight, the dip\'s own day, or yesterday', async () => {
+    expect((await pictureFor('T1')).steps.map((s) => s.day)).toEqual([S, S, '2026-12-17', S, S, S]);
+    expect((await pictureFor('D1')).steps.map((s) => s.day)).toEqual(['2026-12-18', S, S, S, S]);
+    expect((await pictureFor('T9')).steps.at(-1).day).toBeNull();
+  });
+});
+
+describe('the player\'s other plans', () => {
+  const covered = { docs: { ...otherPlan('plan-2', 'AAPL'), ...otherRow('AAPL') } };
+  const unread = { docs: otherPlan('plan-2', 'ORCL') };
+  it('a sector another followed plan covers (D3): the pattern plays as far as the sector step, which does not hold', async () => {
+    const p = await pictureFor('D1', covered);
+    expect([p.state, p.pattern, p.through]).toEqual(['nothing_yet', 'first_close_above_average', 4]);
+    expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [false, 'Your plans already cover Technology.'], [null, 'Not set.']]);
+    expect([p.levels.stop.why, p.levels.target.why]).toEqual([WHY.stepBefore, WHY.stepBefore]);
+  });
+  it('another followed plan whose sector could not be read: "not judged", and the sector step is not known, never "holds"', async () => {
+    const p = await pictureFor('D1', unread);
+    expect([p.state, p.pattern, p.through, p.line]).toEqual(['not_judged', 'first_close_above_average', 4, 'Not judged tonight. A reading is missing: the sector of another plan you follow.']);
+    expect(p.steps.map((s) => [s.holds, s.why])).toEqual([[true, null], [true, null], [true, null], [null, WHY.coverNotKnown], [null, WHY.stepBefore]]);
+    expect(p.steps[3]).toMatchObject({ line: null, numbers: {}, day: null });
+    expect([p.levels.stop.value, p.levels.target.value]).toEqual([null, null]);
+  });
+  it('a form not followed yet: the sector step says so, and nothing after it is set, whatever the player\'s plans cover', async () => {
+    for (const more of [{}, covered, unread]) {
+      const w = worldOf('D1', more);
+      const { picture: p } = await readPlanPicture(() => w.db, { uid: PLAYER, session: w.session });
+      expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [null, 'Not known until you follow this plan.'], [null, 'Not set.']]);
+      expect([p.steps[3].why, p.levels.stop.value, p.levels.target.value]).toEqual([WHY.notFollowed, null, null]);
+    }
+  });
+  it('a form not followed yet of a Trend Follower: every step is judged, for none asks about the player\'s plans', async () => {
+    const w = worldOf('T1');
+    const { picture: p } = await readPlanPicture(() => w.db, { uid: PLAYER, session: w.session });
+    expect(p.steps.map((s) => [s.holds, s.line])).toEqual(EXPECTED.T1[2]);
+  });
+});
+
+/** stepsOf's inputs for a world's real row, with parts replaced. */
+async function pureOf(name, { said: saidOver = {}, row: rowOver = {}, checks = {}, readings = {}, ...over } = {}) {
+  const w = worldOf(name);
+  const read = await readOfWorld(w);
+  const row = structuredClone(w.docs[rowPathOf(w.docs)]);
+  Object.assign(row, rowOver);
+  for (const [n, value] of Object.entries(readings)) row.readings[n] = { ...row.readings[n], value };
+  const said = { ...structuredClone(read.stocks[0]), ...saidOver };
+  said.checks = said.checks.map((c) => (Object.hasOwn(checks, c.id) ? { ...c, holds: checks[c.id] } : c));
+  return {
+    pattern: said.pattern, said, row, family: read.family, follows: true, cover: read.cover, low3: { value: 97.51, day: '2026-12-17', why: null }, moves: { why: null }, days: { tonight: S, yesterday: '2026-12-18' }, ...over,
+  };
+}
+const linesOf = (r) => r.steps.map((s) => [s.holds, s.line]);
+
+describe('the steps no stored row can reach today, on the pure function', () => {
+  it.each([
+    ['the averages the other way round', 'T1', { readings: { 'tf1/sma20': 92.98 } }, 0, 'Not now. Its 20-day average ($92.98) is at or under its 50-day ($93.05).'],
+    ['the averages equal: at, so not above', 'T1', { readings: { 'tf1/sma20': 93.05 } }, 0, 'Not now. Its 20-day average ($93.05) is at or under its 50-day ($93.05).'],
+    ['the 50-day not rising', 'T1', { checks: { slow_rising: false }, readings: { 'tf1/sma50_5ago': 94.4 } }, 1, 'Not now. The 50-day average is $93.05, against $94.40 five sessions ago.'],
+    ['no close back above', 'T1', { checks: { pullback_close: false }, readings: { 'tf1/close': 97.4 } }, 3, 'Not yet. It closed at $97.40, at or under the average ($97.55).'],
+    ['no 20-session high', 'T3', { checks: { breakout_close: false }, readings: { 'tf1/close': 101.3 } }, 2, 'Not yet. It closed at $101.30, under its 20-session high ($101.60).'],
+    ['behind its sector', 'D1', { checks: { ahead_of_sector_fund: false }, readings: { 'dv1/move20': -0.0321, 'dv1/fund_move20': 0.0157 } }, 1, 'Not yet. Over 20 sessions it moved -3.21%. Its sector fund moved +1.57%.'],
+  ])('%s', async (_what, name, over, at, line) => {
+    const r = stepsOf(await pureOf(name, over));
+    expect(r.steps[at]).toMatchObject({ holds: false, line, why: null });
+    expect(linesOf(r).slice(at + 1)).toEqual([...r.steps.slice(at + 1, -1).map(() => [null, AFTER]), [null, 'Not set.']]);
+    expect(r.levels).toEqual({ stop: null, target: null, stopWhy: WHY.stepBefore, targetWhy: WHY.stepBefore });
+  });
+  it('between them, these rows and the worlds say every line of the three patterns that are built, and every shared one but the read\'s own', async () => {
+    const templates = PATTERNS_BUILT.flatMap((p) => [...PLAY_THE_PATTERN.patterns[p].steps.flatMap((s) => [s.holds, s.not]), PLAY_THE_PATTERN.patterns[p].noTarget]).filter(Boolean);
+    const said = [...Object.values(EXPECTED).flatMap(([, , steps]) => steps.map(([, line]) => line)), 'Your plans already cover Technology.',
+      'Not now. Its 20-day average ($92.98) is at or under its 50-day ($93.05).', 'Not now. The 50-day average is $93.05, against $94.40 five sessions ago.', 'Not yet. It closed at $97.40, at or under the average ($97.55).',
+      'Not yet. It closed at $101.30, under its 20-session high ($101.60).', 'Not yet. Over 20 sessions it moved -3.21%. Its sector fund moved +1.57%.'];
+    const asRegex = (t) => new RegExp(`^${t.split(/\{\w+\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+?')}$`);
+    expect(templates.length).toBeGreaterThan(30);
+    expect(templates.filter((t) => !said.some((l) => asRegex(t).test(l)))).toEqual([]);
+  });
+  it('a split across the last three lows: that step says so, and what follows is not judged', async () => {
+    const r = stepsOf(await pureOf('T1', { low3: { value: null, day: null, why: WHY.splitInWindow } }));
+    expect(r.steps[2]).toEqual({ number: 3, check: 'pullback_touch', heading: 'It dipped to its 20-day average', holds: null, why: WHY.splitInWindow, day: null, numbers: {}, line: PLAY_THE_PATTERN.shared.splitInWindow });
+    expect(r.steps[2].line).toBe('Not available: a stock split falls inside the price window.');
+    expect(linesOf(r).slice(3)).toEqual([[null, AFTER], [null, AFTER], [null, 'Not set.']]);
+    expect([r.levels.stop, r.levels.target]).toEqual([null, null]);
+  });
+  it('a split across either\'s 20 sessions: the sector fund step says so', async () => {
+    const r = stepsOf(await pureOf('D1', { moves: { why: WHY.splitInWindow } }));
+    expect(linesOf(r)).toEqual([UNDER, [null, 'Not available: a stock split falls inside the price window.'], [null, AFTER], [null, AFTER], [null, 'Not set.']]);
+    // a fund not drawn for another reason hides nothing: the row's two moves stand
+    expect(linesOf(stepsOf(await pureOf('D1', { moves: { why: 'missing_bar' } })))[1]).toEqual(BEATS);
+  });
+  it('a row that lacks what a step needs is never half said', async () => {
+    expect(stepsOf(await pureOf('T1', { readings: { 'tf1/sma50_5ago': null } }))).toEqual({ ok: false });
+    expect(stepsOf(await pureOf('T1', { readings: { 'tf1/sma20': null } }))).toEqual({ ok: false });
+    expect(stepsOf(await pureOf('T1', { checks: { slow_rising: undefined } }))).toEqual({ ok: false });
+    expect(stepsOf(await pureOf('D1', { readings: { 'dv1/move20': null } }))).toEqual({ ok: false });
+    expect(stepsOf(await pureOf('T3', { readings: { 'tf1/volume_avg20_prior': null } }))).toEqual({ ok: false });
+    expect(stepsOf(await pureOf('T2', { readings: { 'tf1/high20_prior': null } }))).toEqual({ ok: false });
+  });
+});
+
+describe('the levels rule is pinned', () => {
+  it('the words were written for the two rules the scan stores today', async () => {
+    const rows = ['T1', 'D1'].map((n) => { const d = docsOf(MADE_OF[n]); return d[rowPathOf(d)]; });
+    expect(LEVELS_WORDS_WRITTEN_FOR).toEqual({ tf1: 'pullback-resume-levels/v0.1', dv1: 'first-close-above-levels/v0.1' });
+    expect(rows.map((r) => [r.scan.levelsRule, r.levels.rule])).toEqual([['pullback-resume-levels/v0.1', 'pullback-resume-levels/v0.1'], ['first-close-above-levels/v0.1', 'first-close-above-levels/v0.1']]);
+  });
+  it.each([['T1', 'pullback-resume-levels/v0.2'], ['D1', 'first-close-above-levels/v0.2'], ['T9', 'pullback-resume-levels/v0.2'], ['T4', 'pullback-resume-levels/v0.2']])('%s on %s: the last step is not available, by name, and no stop or target is handed on', async (name, rule) => {
+    const pure = await pureOf(name);
+    const scan = { ...pure.row.scan, levelsRule: rule };
+    const before = linesOf(stepsOf(pure)).slice(0, -1);
+    for (const row of [{ ...pure.row, scan }, ...(pure.row.levels ? [{ ...pure.row, levels: { ...pure.row.levels, rule } }, { ...pure.row, scan, levels: { ...pure.row.levels, rule } }] : [])]) {
+      const r = stepsOf({ ...pure, row });
+      expect(r.steps.at(-1)).toMatchObject({ holds: null, why: WHY.levelsRuleNotKnown, line: null, numbers: {}, day: null });
+      expect(r.levels).toEqual({ stop: null, target: null, stopWhy: WHY.levelsRuleNotKnown, targetWhy: WHY.levelsRuleNotKnown });
+      expect(linesOf(r).slice(0, -1)).toEqual(before);
+    }
+  });
+});
+
+describe('which pattern plays', () => {
+  it('is the archetype read\'s own; the one "not judged" that plays is the sector that could not be read', () => {
+    const said = (over) => ({ pattern: null, lastStep: null, reason: null, ...over });
+    expect(playsOf(said({ pattern: 'breakout', lastStep: 4 }))).toEqual({ pattern: 'breakout', through: 4 });
+    expect(playsOf(said({ reason: 'cover_not_known' }))).toEqual({ pattern: 'first_close_above_average', through: 4 });
+    for (const reason of ['regime', 'split_in_window', 'row_not_understood', null]) expect(playsOf(said({ reason }))).toEqual({ pattern: null, through: null });
+  });
+  it('the Contrarian\'s pattern is not built: its words are there, its steps are not, because its family is not on main', () => {
+    expect(PATTERNS_BUILT).toEqual([PATTERNS.pullback, PATTERNS.breakout, PATTERNS.firstCloseAbove]);
+    expect(Object.keys(PLAY_THE_PATTERN.patterns).filter((p) => !PATTERNS_BUILT.includes(p))).toHaveLength(1);
+  });
+  it('a line whose placeholder no step hands in is refused, never printed with a hole', () => {
+    expect(() => filled('A {nothing} here.', {})).toThrow();
+  });
+});
