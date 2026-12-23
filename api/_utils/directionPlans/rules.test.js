@@ -362,6 +362,8 @@ describe('where a run stands', () => {
     const idle = sessionOf(atChoice(2));
     const week = closedRunOf(idle.run, runStandingOf({ origin: idle, siblings: [], nowMs: NOW_MS + 2 * RUN_IDLE_MS }), new Date(NOW_MS + 2 * RUN_IDLE_MS).toISOString());
     expect(week).toMatchObject({ open: false, stop: { code: 'week' }, endedAt: new Date(NOW_MS + RUN_IDLE_MS).toISOString(), finished: 0 });
+    // and its day is the day it ended (Dec 24), not the day the close was written a week later (Dec 31)
+    expect(week.day).toBe('2026-12-24');
   });
 
   it('what an advance does next: a step of the first session, opening the forms, a step of each form that can move, or nothing', () => {

@@ -1296,6 +1296,24 @@ describe('how an advance reads its steps (advance.js, the steps handed in)', () 
       expect((await readRun(runId)).body.run.forms.map((f) => f.line)[1]).toBe(L.PLAN_GAVE_UP);
     });
 
+    it('a dead step already counted, then the form moved on and its next step died too: the new death is counted, and counted once', async () => {
+      const { runId, ids } = await allRunning();
+      const s = sessionDoc(ids[1]);
+      env.store.set(`sharedResearchSessions/${ids[1]}`, { ...s, lastStep: { stepId: runStepIdOf(s), status: 'running', startedAt: NOW } });
+      const refused = async ({ sessionId }) => (sessionId === ids[1] ? ENDS.day : ENDS.busy);
+      const go = async (ms) => { vi.setSystemTime(NOW_MS + ms); await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: refused }); return sessionDoc(runId).run.tries[ids[1]] ?? null; };
+      expect(await go(36_000)).toMatchObject({ n: 1, seen: NOW, step: runStepIdOf(s) });
+      // another hand retakes the dead step and it runs: the form moves on. Its next step begins a minute in, and dies
+      moveForm(ids[1]);
+      const moved = sessionDoc(ids[1]);
+      const later = new Date(NOW_MS + 60_000).toISOString();
+      env.store.set(`sharedResearchSessions/${ids[1]}`, { ...moved, lastStep: { stepId: runStepIdOf(moved), status: 'running', startedAt: later } });
+      // found dead: it is another death than the one the count had seen, so it is the new step's first try
+      expect(await go(100_000)).toEqual({ n: 1, seen: later, at: new Date(NOW_MS + 100_000).toISOString(), step: runStepIdOf(moved) });
+      // and the same death is not counted again by the next look
+      expect(await go(105_000)).toEqual({ n: 1, seen: later, at: new Date(NOW_MS + 100_000).toISOString(), step: runStepIdOf(moved) });
+    });
+
     it('a form moved by another hand a moment after a try was counted: its first failure at the new step is counted at once, not swallowed by the old step\'s time', async () => {
       const { runId, ids } = await allRunning();
       const stuck = async () => ENDS.stuck;
@@ -2185,6 +2203,34 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     expect((await tab()).body.run?.runId).toBe(runId);
     vi.setSystemTime(NOW_MS + 21 * DAY);
     expect((await tab()).body.run).toBeNull();
+  });
+
+  // A close moves a run from the lookup by its open mark to the lookup by the day it ended, in one write. The tab makes
+  // the two lookups one after the other, the open one first, so a close that lands while the tab is being read cannot
+  // hide the run from both (the fresh read of the last fixes, 23 Dec 2026).
+  it('a run closed while the tab is being read is still the tab\'s run, whichever lookup the close lands before', async () => {
+    state.answer = three();
+    const runId = (await start(DIRECTION)).body.run.runId;
+    let run = (await advance(runId)).body.run;
+    for (let i = 0; i < 8 && run.state !== 'done'; i += 1) run = (await advance(runId)).body.run;
+    expect(run).toMatchObject({ state: 'done', finished: 3 });
+    const path = `sharedResearchSessions/${runId}`;
+    const closed = sessionDoc(runId);
+    expect([closed.run.open, closed.run.day, closed.run.finished]).toEqual([false, TODAY, 3]);
+    const own = (await readRun(runId)).body.run;
+    // the same run a moment earlier: its plans have finished, and the close is not written yet
+    const stillOpen = { ...closed, run: { ...closed.run, open: true, day: null, endedAt: null, finished: null } };
+    for (const field of ['run.open', 'run.day']) {
+      env.store.set(path, structuredClone(stillOpen));
+      let landed = 0;
+      // the close lands a moment after that lookup is sent and before it reads: a lookup sent beside it has read by then
+      env.masked.before.set(field, async () => { await null; landed += 1; env.store.set(path, structuredClone(closed)); });
+      const r = await tab();
+      env.masked.before.delete(field);
+      expect(landed, field).toBe(1);
+      expect(r.body.run, `the close lands just before the lookup on ${field}`).toEqual(own);
+      expect(r.body.runs.usedToday).toBe(1);
+    }
   });
 
   // The rulings of 23 Dec, section 3: the new line is "for a month that covers no plan when the plans would open". The

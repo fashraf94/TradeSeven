@@ -13,6 +13,9 @@
 // query it has no index for (code 9, FAILED_PRECONDITION).
 // `fails` (a Map, collection name → error): every read of that collection outside a transaction rejects with the
 // error WHEN IT IS SENT (at `.get()`), as a store that is down does; building the reference never throws.
+// `before` (a Map, field path → function): a query that filters on that field calls the function just before it reads
+// the store, so a test can land a write between two reads of one request. A query with no such function reads the
+// store at the moment it is sent, as before.
 // Test code only.
 
 const maskOf = (data, fields) => {
@@ -29,11 +32,15 @@ const maskOf = (data, fields) => {
   return out;
 };
 
-/** Wrap a double's `db`. Returns `{ db, costs, needsIndex, fails, charged }`. */
+/** Wrap a double's `db`. Returns `{ db, costs, needsIndex, fails, before, charged }`. */
 export function makeMaskedDb(inner) {
   const costs = [];
   const needsIndex = new Set();
   const fails = new Map();
+  const before = new Map();
+  // only a query with a function waits: every other read stays at the instant it was sent
+  const arrive = async (filters) => { for (const f of filters) if (before.has(f.field)) await before.get(f.field)(); };
+  const hooked = (filters) => filters.some((f) => before.has(f.field));
   const noIndex = (field) => Object.assign(new Error(`9 FAILED_PRECONDITION: The query requires an index on ${field}.`), { code: 9 });
   const collectionOf = (path) => String(path).split('/')[0];
   const sent = (path, filters = []) => {
@@ -49,6 +56,7 @@ export function makeMaskedDb(inner) {
     limit: (n) => wrapQuery(q.limit(n), filters),
     get: async () => {
       sent(q.path, filters);
+      if (hooked(filters)) await arrive(filters);
       const snap = await q.get();
       costs.push({ kind: 'query', path: q.path, fields: null, docs: snap.docs.length });
       return snap;
@@ -56,6 +64,7 @@ export function makeMaskedDb(inner) {
     select: (...fields) => ({
       get: async () => {
         sent(q.path, filters);
+        if (hooked(filters)) await arrive(filters);
         const snap = await q.get();
         const docs = snap.docs.map((d) => ({ ...d, data: () => maskOf(d.data(), fields) }));
         costs.push({ kind: 'query', path: q.path, fields: [...fields], docs: docs.length });
@@ -91,5 +100,5 @@ export function makeMaskedDb(inner) {
   };
   /** What the store charges for the reads listed: one per document read, and one for a query that found none. */
   const charged = (list = costs) => list.reduce((n, c) => n + (c.kind === 'query' ? Math.max(1, c.docs) : c.docs), 0);
-  return { db, costs, needsIndex, fails, charged };
+  return { db, costs, needsIndex, fails, before, charged };
 }

@@ -14,9 +14,9 @@
 //                    ones already followed
 //   followed rows    the player's plans (their light fields), each with its form's stored row read by id (the plan's id
 //                    is its form session's id), also after seven days; an ended plan stays seven days after it ended
-//   the run          the player's runs that ended in those same days (`run.day`, on a run's first session only: the
-//                    day a run ended, null while it is open) and the one still open whatever day it began
-//                    (`run.open`): the one in flight, else the last one that ended
+//   the run          the one still open whatever day it began (`run.open`), and then the player's runs that ended in
+//                    those same days (`run.day`, on a run's first session only: the day a run ended, null while it
+//                    is open), one lookup after the other: the one in flight, else the last one that ended
 //   the day          the player's day counts and the app's; today's runs that ended with no finished plan give one back
 //   the month        the ledger's own answer for a start (sharedResearch/store.js readFormRoom), read and never written
 //
@@ -76,6 +76,19 @@ async function sessionsWhere(db, { uid, field, op, value, fields }) {
     console.error(`[direction-plans] the tab's read was asked for an index on ${field}: reading the player's sessions by owner alone instead`);
     return (await mine.select(...fields).get()).docs.map((d) => d.data()).filter(holds);
   }
+}
+
+/**
+ * The player's runs' first sessions: the run still open, whatever day it began (a run stays open until seven days
+ * after it last moved, so it can have begun before `days`), and the runs that ended in `days`. One lookup AFTER the
+ * other, the open one first. A close moves a run from the first lookup to the second in one write, so, sent side by
+ * side, a close landing between the two could hide the run from both (the fresh read of the last fixes, 23 Dec 2026).
+ * In this order it is in at least one of them; where it is in both, the later read stands.
+ */
+async function runSessionsOf(db, { uid, days }) {
+  const open = await sessionsWhere(db, { uid, field: 'run.open', op: '==', value: true, fields: RUN_FIELDS });
+  const ended = await sessionsWhere(db, { uid, field: 'run.day', op: 'in', value: days, fields: RUN_FIELDS });
+  return [...open, ...ended];
 }
 
 /** Sessions by id, with `fields` only, in the order asked; a missing one is null. */
@@ -140,7 +153,7 @@ export async function readPlansTab(db, { uid, nowMs }) {
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
 
-  const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions, openSessions] = await Promise.all([
+  const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions] = await Promise.all([
     quotaRefOf(db, uid).get(),
     quotaRefOf(db, GLOBAL_QUOTA_ID).get(),
     // a ledger whose read throws: a start would not be let in either (it answers the server's error line), so the tab
@@ -151,10 +164,8 @@ export async function readPlansTab(db, { uid, nowMs }) {
     }),
     sessionsWhere(db, { uid, field: 'planRow.day', op: 'in', value: days, fields: ROW_FIELDS }),
     db.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).select(...PLAN_FIELDS).get(),
-    sessionsWhere(db, { uid, field: 'run.day', op: 'in', value: days, fields: RUN_FIELDS }),
-    // the run in flight, as a start finds it: by its open mark, whatever day it began (a run stays open until seven
-    // days after it last moved, so it can have begun before the days asked for above)
-    sessionsWhere(db, { uid, field: 'run.open', op: '==', value: true, fields: RUN_FIELDS }),
+    // the run in flight, as a start finds it (by its open mark), and then the runs that ended in the days asked for
+    runSessionsOf(db, { uid, days }),
   ]);
   const playerDay = playerDayOf(dataOf(playerSnap), todayEt);
   const appDay = globalDayOf(dataOf(appSnap), todayEt);
@@ -176,7 +187,7 @@ export async function readPlansTab(db, { uid, nowMs }) {
   // ── the run, and today's give-back ──
   // the runs of the days asked for and the open one, each once; newest first (two runs of one player never start at
   // one instant; the id only keeps the order fixed if they did)
-  const runsById = new Map([...runSessions, ...openSessions].filter((s) => isOwnedSession(s, uid) && isRunOrigin(s)).map((s) => [s.sessionId, s]));
+  const runsById = new Map(runSessions.filter((s) => isOwnedSession(s, uid) && isRunOrigin(s)).map((s) => [s.sessionId, s]));
   const origins = [...runsById.values()].sort((a, b) => byNewest((s) => s.run.startedAt)(a, b) || (a.sessionId < b.sessionId ? -1 : 1));
   const today = origins.filter((s) => etDateOf(s.run.startedAt) === todayEt);
   // only a day with an open in it can give one back; only the runs that could matter are read with their forms
