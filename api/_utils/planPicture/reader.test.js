@@ -142,7 +142,23 @@ describe('what one answer reads', () => {
     const docs = docsOf(MADE_OF.T1);
     const withSplit = (date) => { const d = structuredClone(docs['dailyBars/AAPL_2026']); d.splits[date] = { ratio: split.ratio, split: split.split }; return { 'dailyBars/AAPL_2026': d }; };
     const at = async (closeDate, date) => (await ask(worldOf('T1', { docs: withSplit(date), plan: { fields: { wrongIf: priceWrongIf({ closeDate }) } } }))).picture.plan.wrongIf.why;
-    expect([await at('2026-03-06', '2026-03-09'), await at('2026-03-10', '2026-03-09'), await at('2026-12-23', '2026-12-22'), await at('2026-12-11', '2026-12-22')]).toEqual(['split_since_it_was_set', null, 'split_since_it_was_set', 'split_since_it_was_set']);
+    expect([await at('2026-03-06', '2026-03-09'), await at('2026-03-10', '2026-03-09'), await at('2026-12-23', '2026-12-22'), await at('2026-12-11', '2026-12-28')]).toEqual(['split_since_it_was_set', null, 'split_since_it_was_set', 'split_since_it_was_set']);
+    // and in the year after the night's: that year's document is read for it
+    const inYear = (date) => ({ [`dailyBars/AAPL_${date.slice(0, 4)}`]: { ...structuredClone(docs['dailyBars/AAPL_2026']), year: Number(date.slice(0, 4)), bars: {}, splits: { [date]: { ratio: split.ratio, split: split.split } } } });
+    const across = async (closeDate, date) => {
+      const w = worldOf('T1', { docs: date ? inYear(date) : {}, plan: { fields: { wrongIf: priceWrongIf({ closeDate }) } } });
+      const { picture } = await ask(w);
+      return [picture.plan.wrongIf.why, picture.candles.restated, w.db.log.order.filter((o) => o.includes('dailyBars/AAPL')).length];
+    };
+    expect([await across('2027-01-05', '2027-01-04'), await across('2027-01-05', null)]).toEqual([['split_since_it_was_set', false, 2], [null, false, 2]]);
+    // and in the year before: by July the window no longer reaches into it, and the level's day still does
+    const july = async (date) => {
+      const w = januaryWorld('2027-07-01', { wrongIf: priceWrongIf() });
+      const db = makeScanDb({ ...w.docs, ...inYear(date) });
+      const { picture } = await readPlanPicture(() => db, { uid: PLAYER, plan: w.plan });
+      return [picture.night, picture.candles.days[0].date > '2027-01-01', picture.plan.wrongIf.why, picture.candles.restated, db.log.order.filter((o) => o.includes('dailyBars/AAPL')).length];
+    };
+    expect([await july('2026-12-22'), await july('2026-12-10')]).toEqual([['2027-07-01', true, 'split_since_it_was_set', false, 2], ['2027-07-01', true, null, false, 2]]);
   });
 });
 

@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
-  MADE_OF, OLD_DAY, PLAYER, S, caseDoc, docsOf, historyFrom, indicatedFor, keptBars, nightsTo, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, unusualMoveOf, worldOf,
+  MADE_OF, OLD_DAY, PLAYER, S, SPLITS, caseDoc, docsOf, historyFrom, indicatedFor, keptBars, keptBefore, nightsTo, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, unusualMoveOf, worldOf,
 } from './__fixtures__/worlds.js';
 import { marksSourceOf } from './plan.js';
 import { differencesOf, pictureOf } from './picture.js';
@@ -149,8 +149,8 @@ describe('the states', () => {
   it('what the stored check stopped on is older than the window: that is the reason, and not a missing bar or a split of the picture\'s own', async () => {
     const { bars } = MADE_OF.T1;
     const reasonFor = async (at, what) => {
-      const { date } = bars[at];
-      const [kept, nights] = [what === 'gap' ? bars.filter((b) => b.date !== date) : bars, nightsTo(S, what === 'gap' ? {} : { [date]: what === 'indicated' ? indicatedFor('AAPL') : null })];
+      const dates = [at].flat().map((i) => bars[i].date);
+      const [kept, nights] = [what === 'gap' ? bars.filter((b) => !dates.includes(b.date)) : bars, nightsTo(S, what === 'gap' ? {} : Object.fromEntries(dates.map((d) => [d, what === 'indicated' ? indicatedFor('AAPL') : null])))];
       const facts = { session: S, symbol: 'AAPL', facts: { unusualMove: unusualMoveOf(historyFrom('AAPL', kept), S, nights) } };
       return (await drawn('T1', { stock: { history: historyFrom('AAPL', kept), facts } })).reason;
     };
@@ -158,6 +158,8 @@ describe('the states', () => {
     expect([await reasonFor(108, 'gap'), await reasonFor(109, 'gap'), await reasonFor(121, 'gap'), await reasonFor(122, 'gap')]).toEqual([NO_PICTURE.missingBar, NO_PICTURE.splitCheckTooShort, NO_PICTURE.splitCheckTooShort, null]);
     expect([await reasonFor(107, 'indicated'), await reasonFor(108, 'indicated'), await reasonFor(115, 'indicated')]).toEqual([NO_PICTURE.splitNoRatio, NO_PICTURE.splitCheckTooShort, NO_PICTURE.splitCheckTooShort]);
     expect([await reasonFor(107, 'unknown'), await reasonFor(108, 'unknown')]).toEqual([NO_PICTURE.splitsUnknown, NO_PICTURE.splitCheckTooShort]);
+    // one inside it and one older: the picture's own is named
+    expect([await reasonFor([50, 115], 'gap'), await reasonFor([50, 115], 'indicated')]).toEqual([NO_PICTURE.missingBar, NO_PICTURE.splitNoRatio]);
   });
   it('a row this read cannot understand: no picture, by name', async () => {
     const base = await inputsOf('T1');
@@ -224,6 +226,15 @@ describe('the drawn numbers', () => {
     // flat: every close is at its average, and at is not under. Three equal lows: the latest day
     expect((await drawn('T7')).counts).toEqual({ closesUnderSma50: { count: 0, of: 60 }, low3: { value: 98.5, text: '$98.50', day: S, why: null } });
   });
+  it('a close between its two averages is not under the 50-day; one under both is', () => {
+    const countWith = (less) => {
+      const bars = keptBars(S, { n: 130, patch: (b) => { const close = b[30].close - less; Object.assign(b[30], { close, low: close - 0.5 }); } });
+      const d = drawnOf(continuousWindowOf({ symbol: 'AAPL', history: historyFrom('AAPL', bars), facts: docsOf({ ...MADE_OF.T4, bars })[`dailyRiskFacts/${S}_AAPL`], night: S, size: WINDOW_SESSIONS }));
+      const [day, average] = [d.candles.days.at(-31), d.averages.at(-31)];
+      return [day.close < average.sma20, day.close < average.sma50, d.counts.closesUnderSma50.count];
+    };
+    expect([countWith(0), countWith(5), countWith(9)]).toEqual([[false, false, 0], [true, false, 0], [true, true, 1]]);
+  });
   it('the sector fund: its last twenty closes, the close before them, and both moves from there', async () => {
     const { fund } = await drawn('D1');
     expect([fund.symbol, fund.closes.length, fund.closes.at(-1), fund.base, fund.why]).toEqual(['XLK', FUND_DAYS, { date: S, close: 50.1 }, { date: '2026-11-20', close: 50 }, null]);
@@ -286,6 +297,19 @@ describe('a split is never drawn as a move', () => {
     expect(w.bars[FUND_DAYS].date).toBe('2026-11-20');
     expect([movesWith('2026-11-20').why, movesWith('2026-11-20').stock.text]).toEqual([null, '+3.51%']);
     expect(movesWith('2026-11-23')).toEqual({ from: null, to: null, stock: null, fund: null, why: WHY.splitInWindow });
+  });
+  it('and a fund\'s split on that day is not across them either: its first close is already after it, and nothing drawn is restated', async () => {
+    const { stock, fund } = await inputsOf('T1');
+    const w = continuousWindowOf({ symbol: 'AAPL', history: stock.history, facts: stock.facts, night: S, size: WINDOW_SESSIONS });
+    const fundWith = (date) => {
+      const split = SPLITS.twoForOne(date);
+      const made = { ...MADE_OF.T1, fund: keptBefore(MADE_OF.T1.fund, split), fundSplits: [split] };
+      return fundOf({ symbol: 'XLK', history: historyFrom('XLK', made.fund, made.fundSplits), facts: docsOf(made)[`dailyRiskFacts/${S}_XLK`], night: S, stock: w });
+    };
+    const on = fundWith('2026-11-20');
+    expect([on.why, on.restated, on.moves.why, on]).toEqual([null, false, null, fundOf({ ...fund, night: S, stock: w })]);
+    const next = fundWith('2026-11-23');
+    expect([next.why, next.restated, next.moves.why]).toEqual([null, true, WHY.splitInWindow]);
   });
   it('a split of a Diversifier\'s sector fund inside its 20 sessions stays "Not judged" (the addition\'s ruling 5), with the chart drawn', async () => {
     const p = await drawn('D1fundSplit');
