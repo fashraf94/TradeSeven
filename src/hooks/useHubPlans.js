@@ -164,7 +164,6 @@ export default function useHubPlans({ noBook = null } = {}) {
     load();
     if (ACCEPTING.has(key)) follow(ACCEPTING.get(key));
     const again = () => {
-      if (document.visibilityState === 'hidden') return;
       if (!owedRef.current && Date.now() - lastRef.current < PLANS_REFOCUS_QUIET_MS) return;
       load();
     };
