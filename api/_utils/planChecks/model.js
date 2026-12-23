@@ -40,6 +40,11 @@ export const CALM_CHECKS_TO_HOLDING = 5;
 export const STRAINED_PAID_EVERY_CHECK = 3;
 /** Checks in a row that a gap may bring forward to the next session; after them the plan's own schedule (ruling 8). */
 export const GAP_FORWARD_MAX = 3;
+/**
+ * Paid readings in a row that may fail on the same new thing; after them the thing is not handed to a paid step again
+ * (ruling 11 on session 1). The same three as a gap's brought-forward checks: a reading that fails is tried on each.
+ */
+export const READING_FAILED_MAX = GAP_FORWARD_MAX;
 
 /** The most new things step one is handed (the newest), and the most flagged things step two reads (the newest). */
 export const STEP_ONE_MAX_ITEMS = 20;
@@ -60,6 +65,11 @@ export const KNOWN_MONITOR_MAX = 12;
 export const UPDATE_ITEMS_MAX = 5;
 export const SEEN_NEWS_MAX = 300;
 export const SEEN_REPORTS_MAX = 60;
+export const SEEN_MOVES_MAX = 60;
+/** The most things one check gives up reading (ruling 11 on session 1): each is shown as an item, so no more than an update shows. */
+export const GIVEN_UP_SHOWN_MAX = UPDATE_ITEMS_MAX;
+/** The most things whose failed readings are counted from one check to the next; past it the oldest counts go first. */
+export const UNREAD_MAX = 60;
 /** The market, for the three moves side by side (addition 2). */
 export const MARKET_SYMBOL = 'SPY';
 /** The largest request a paid step may send, in bytes (the reservation's input ceiling is set from it, session 2). */

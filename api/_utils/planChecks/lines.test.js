@@ -3,9 +3,14 @@
 // The lines a player can read (lines.js, beta task 3.2): each one word for word as the plan thread approved it on
 // 22 Dec 2026 (section 4 of the go). The text on the right of every row below is copied from that page, with its
 // blanks filled in by hand. A changed word here is a changed approved line: it needs the founder's yes.
+// The second table is the plan thread's rulings on session 1 (22 Dec 2026, section 3), copied the same way.
 
 import { describe, it, expect } from 'vitest';
-import { LINES, LINE_CODES, LINES_PROMISING_NEXT_DAY, CHECK_RAN_LINE, KNOWN_ENTRY_ADDED_LINE, PLAN_CHECK_WORDS_VERSION, codeLineOf, storyEndedLineOf, percentWordsOf, dollarsOf, dayWordsOf, periodWordsOf } from './lines.js';
+import {
+  LINES, LINE_CODES, LINES_PROMISING_NEXT_DAY, LINE_WITHOUT_PROMISE, MOVED_LINES, CHECK_RAN_LINE, KNOWN_ENTRY_ADDED_LINE, PLAN_CHECK_WORDS_VERSION,
+  codeLineOf, fallbackLineCodeOf, movedLineCodeOf, storyEndedLineOf, percentWordsOf, dollarsOf, dayWordsOf, periodWordsOf,
+} from './lines.js';
+import { CALM_CHECKS_TO_HOLDING } from './model.js';
 
 const night = '2027-02-12';
 const item = { title: 'Deere dealers report cancelled spring orders', source: 'finance.example.com', publishedDate: '2027-02-11' };
@@ -31,6 +36,68 @@ describe('the approved lines, word for word', () => {
     expect(codeLineOf(code, facts)).toEqual({ text, by: 'code', code });
   });
 
+  // the rulings on session 1, section 3: the fifteen lines of its table, and the three shorter "moved" lines followed
+  // by "We found no public cause." under the same rule as the long one
+  const report = { symbol: 'CNH', day: '2027-02-10', night };
+  it.each([
+    ['gap_news_short', { symbol: 'DE' }, 'We could not read the news on DE for this check.'],
+    ['gap_prices_short', { symbol: 'DE' }, 'The latest prices for DE are not in yet.'],
+    ['gap_reading_short', {}, 'This check could not finish its reading.'],
+    ['price_test_stopped', { symbol: 'DE' }, 'We can no longer test your price wrong-if on DE. A change to its shares means we cannot restate your level exactly.'],
+    ['price_test_not_run', { symbol: 'DE' }, 'We could not test your price wrong-if on DE at this check.'],
+    ['quiet_moved_no_reading_market', moved, 'DE moved -9.4% on Thursday, February 11. The market moved +0.4%.'],
+    ['quiet_moved_no_reading_fund', moved, 'DE moved -9.4% on Thursday, February 11. Its sector fund moved -1.2%.'],
+    ['quiet_moved_no_reading_alone', moved, 'DE moved -9.4% on Thursday, February 11.'],
+    ['quiet_moved_nothing_found_market', moved, 'DE moved -9.4% on Thursday, February 11. The market moved +0.4%. We found no public cause.'],
+    ['quiet_moved_nothing_found_fund', moved, 'DE moved -9.4% on Thursday, February 11. Its sector fund moved -1.2%. We found no public cause.'],
+    ['quiet_moved_nothing_found_alone', moved, 'DE moved -9.4% on Thursday, February 11. We found no public cause.'],
+    ['read_through_report', report, 'A new report may relate to your reason: CNH\'s earnings per share, reported Wednesday, February 10.'],
+    ['strained_report', report, 'A new report may go against your reason: CNH\'s earnings per share, reported Wednesday, February 10.'],
+    ['strained_wrong_if_report', report, 'A new report may match your wrong-if. It is not confirmed: CNH\'s earnings per share, reported Wednesday, February 10.'],
+    ['read_through_move', moved, 'A price move may relate to your reason: DE moved -9.4% on Thursday, February 11.'],
+    ['strained_move', moved, 'A price move may go against your reason: DE moved -9.4% on Thursday, February 11.'],
+    ['strained_wrong_if_move', moved, 'A price move may match your wrong-if. It is not confirmed: DE moved -9.4% on Thursday, February 11.'],
+    ['back_to_holding', { symbol: 'DE' }, 'Nothing new has gone against your reason on DE for five checks in a row.'],
+  ])('the rulings on session 1: %s', (code, facts, text) => {
+    expect(codeLineOf(code, facts)).toEqual({ text, by: 'code', code });
+  });
+
+  it('the "back to holding" line says five, and five is the count that returns a strained plan to holding', () => {
+    expect(CALM_CHECKS_TO_HOLDING).toBe(5);
+    expect(codeLineOf('back_to_holding', { symbol: 'DE' }).text).toContain('for five checks in a row');
+  });
+
+  it('a gap\'s line without its last sentence is the same line, less "We will check again on the next market day."; a late report has none', () => {
+    expect(LINE_WITHOUT_PROMISE).toEqual({ gap_news: 'gap_news_short', gap_prices: 'gap_prices_short', gap_reading: 'gap_reading_short' });
+    for (const [long, short] of Object.entries(LINE_WITHOUT_PROMISE)) {
+      expect(`${LINES[short]({ symbol: 'DE' })} We will check again on the next market day.`, long).toBe(LINES[long]({ symbol: 'DE' }));
+    }
+  });
+
+  it('the "moved" line by the parts that are stored, and a finding\'s fallback line by its thing: each key written by hand', () => {
+    const movedKeys = [
+      [true, true, true, 'quiet_moved_nothing_found'], [true, false, true, 'quiet_moved_nothing_found_market'], [true, true, false, 'quiet_moved_nothing_found_fund'], [true, false, false, 'quiet_moved_nothing_found_alone'],
+      [false, true, true, 'quiet_moved_no_reading'], [false, false, true, 'quiet_moved_no_reading_market'], [false, true, false, 'quiet_moved_no_reading_fund'], [false, false, false, 'quiet_moved_no_reading_alone'],
+    ];
+    for (const [found, fundStored, marketStored, code] of movedKeys) expect(movedLineCodeOf({ found, fundStored, marketStored }), code).toBe(code);
+    expect([...MOVED_LINES].sort()).toEqual(movedKeys.map((k) => k[3]).sort());
+    const fallbackKeys = [
+      ['read_through', 'headline', 'read_through_item'], ['read_through', 'found', 'read_through_item'], ['read_through', 'report', 'read_through_report'], ['read_through', 'move', 'read_through_move'],
+      ['strained', 'headline', 'strained_item'], ['strained', 'found', 'strained_item'], ['strained', 'report', 'strained_report'], ['strained', 'move', 'strained_move'],
+      ['wrong_if_claim', 'headline', 'strained_wrong_if_item'], ['wrong_if_claim', 'found', 'strained_wrong_if_item'], ['wrong_if_claim', 'report', 'strained_wrong_if_report'], ['wrong_if_claim', 'move', 'strained_wrong_if_move'],
+    ];
+    for (const [verdict, kind, code] of fallbackKeys) expect(fallbackLineCodeOf({ verdict, kind }), `${verdict} ${kind}`).toBe(code);
+    // every key these two can give is a line
+    for (const code of [...movedKeys.map((k) => k[3]), ...fallbackKeys.map((k) => k[2])]) expect(Object.hasOwn(LINES, code), code).toBe(true);
+  });
+
+  it('no filler words: a report\'s line and a move\'s line hold no title and no publication', () => {
+    for (const code of ['read_through_report', 'strained_report', 'strained_wrong_if_report', 'read_through_move', 'strained_move', 'strained_wrong_if_move']) {
+      const text = LINES[code]({ ...moved, item: { title: 'TITLE-WORDS', source: 'PUBLICATION-WORDS', publishedDate: '2027-02-11' } });
+      expect(text, code).not.toMatch(/TITLE-WORDS|PUBLICATION-WORDS|earnings calendar|stored prices|price move,/);
+    }
+  });
+
   it('the price wrong-if\'s line says below, above or at, with both amounts to the cent', () => {
     const facts = { symbol: 'DE', close: 435.54, day: '2027-02-11', level: 435.54, night };
     expect(codeLineOf('wrong_if_price', { ...facts, side: 'at' }).text).toBe('DE closed at $435.54 on Thursday, February 11, at your wrong-if level of $435.54. This plan has ended.');
@@ -46,10 +113,12 @@ describe('the approved lines, word for word', () => {
 
   it('the list holds every line once, and a key that is not on it is refused', () => {
     expect([...LINE_CODES].sort()).toEqual(Object.keys(LINES).sort());
-    expect(LINE_CODES).toHaveLength(15);
+    expect(LINE_CODES).toHaveLength(33);
+    expect(new Set(LINE_CODES).size).toBe(33);
     expect(() => codeLineOf('quiet_maybe', {})).toThrow(TypeError);
     expect(() => codeLineOf('toString', {})).toThrow(TypeError);
-    expect(PLAN_CHECK_WORDS_VERSION).toBe(1);
+    // raised with the rulings on session 1
+    expect(PLAN_CHECK_WORDS_VERSION).toBe(2);
   });
 
   it('"session" and "tonight" are not player words: no line holds either', () => {

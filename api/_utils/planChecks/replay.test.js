@@ -3,14 +3,15 @@
 // THE REPLAY (beta task 3.2, session 1; the build prompt's section 3.2): made-up plans, nights and readings, the
 // model's answers canned, and the expected result of each written out by hand in __fixtures__/replayCases.js. This
 // file only walks the cases and compares; it computes no expectation. Case 30 (the wake job's second run meeting a
-// check) is wakeRunMeets.test.js, on the wake store's own fixture.
+// check) is wakeRunMeets.test.js, on the wake store's own fixture. Cases 31 to 34 were added by hand after the
+// rulings on session 1 (22 Dec 2026), and cases 10 and 21 rewritten by hand for them.
 //
 // The two numbers the replay prints for the report are held here against the hand count, and this file prints the
 // line that says them each time it runs.
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { REPLAY_CASES, EXPECTED_SUMMARY } from './__fixtures__/replayCases.js';
-import { runChain, summaryOf, summaryLineOf, lineOfCase, inputsOfCase, cannedPaidStepOf, runCase } from './replay.js';
+import { REPLAY_CASES, EXPECTED_SUMMARY, SESSION_1_SUMMARY } from './__fixtures__/replayCases.js';
+import { runChain, summaryOf, summaryLineOf, lineOfCase, inputsOfCase, cannedPaidStepOf, runCase, lastOfCase, lastCheckCarriedOf } from './replay.js';
 import { LINES } from './lines.js';
 
 /** What a check answered, in the fixture's own words. */
@@ -22,17 +23,36 @@ const saidOf = (out, e) => (out.ran
     gaps: out.record.gaps.map((g) => g.code), known: out.known.add !== null, update: out.update !== null,
     // which headlines a finished reading has seen: a set, so its order is not part of the claim
     ...(e.seenNews === undefined ? {} : { seenNews: [...out.carry.seen.news].sort() }),
+    // the flag that says whether the price test is running, and the items shown, where a case states them
+    ...(e.priceTest === undefined ? {} : { priceTest: out.priceTest }),
+    ...(e.items === undefined ? {} : { items: out.items.map((i) => i.id) }),
   }
   : { ran: false, why: out.why, ...(e.checkId === undefined ? {} : { checkId: out.checkId }) });
 
 const rowsByCase = new Map();
+// a chain that stops (a paid step asked for with no canned answer) is named by a row of its own, and the other cases still run
+const chainsStopped = [];
 beforeAll(async () => {
-  for (const def of REPLAY_CASES) rowsByCase.set(def.id, await runChain(def));
+  for (const def of REPLAY_CASES) {
+    try {
+      rowsByCase.set(def.id, await runChain(def));
+    } catch (e) {
+      chainsStopped.push({ id: def.id, why: String(e?.message ?? e).slice(0, 120) });
+      rowsByCase.set(def.id, []);
+    }
+  }
+});
+
+describe('the replay runs every case to its end', () => {
+  it('no chain stops part of the way: every night of every case ran or was refused by the check itself', () => {
+    expect(chainsStopped).toEqual([]);
+    expect(REPLAY_CASES.map((def) => [def.id, rowsByCase.get(def.id).length])).toEqual(REPLAY_CASES.map((def) => [def.id, def.nights.length]));
+  });
 });
 
 describe('the replay: each case, each night, against the result written by hand', () => {
-  it('holds the 29 cases of the pure check, each with a title and an expectation for every night', () => {
-    expect(REPLAY_CASES.map((c) => c.id)).toEqual(Array.from({ length: 29 }, (_, k) => String(k + 1).padStart(2, '0')));
+  it('holds the 29 cases of session 1 and the four added after its rulings, each with a title and an expectation for every night', () => {
+    expect(REPLAY_CASES.map((c) => c.id)).toEqual([...Array.from({ length: 29 }, (_, k) => String(k + 1).padStart(2, '0')), '31', '32', '33', '34']);
     for (const def of REPLAY_CASES) {
       expect(def.title.length, def.id).toBeGreaterThan(10);
       expect(def.nights.length, def.id).toBeGreaterThan(0);
@@ -69,7 +89,7 @@ describe('what holds on every replayed check', () => {
     }
     // and wherever a model answered "strained" or "the wrong-if was met", the plan goes on
     const claimed = ran().filter((r) => r.out.record.paid.some((p) => ['strained', 'wrong_if_claim'].includes(p.verdict)));
-    expect(claimed.map((r) => r.def.id).sort()).toEqual(['04', '12', '15', '19']);
+    expect(claimed.map((r) => r.def.id).sort()).toEqual(['04', '12', '15', '19', '33']);
     for (const r of claimed) expect([r.out.ends, r.out.result, r.out.health.after.state]).toEqual([null, 'strained', 'strained']);
   });
 
@@ -83,13 +103,15 @@ describe('what holds on every replayed check', () => {
 
   it('words a check removed are nowhere in what it returns: not in the record, the update, the line or a known entry', () => {
     const withAbsent = all().filter((r) => Array.isArray(r.n.absent));
-    expect(withAbsent.map((r) => r.def.id)).toEqual(['15']);
+    // why each was removed, written by hand: advice words; a report's figures not named as earnings per share
+    const removedAs = { 15: 'forbidden', 33: 'figures_not_named' };
+    expect(withAbsent.map((r) => r.def.id)).toEqual(['15', '33']);
     for (const r of withAbsent) {
       const text = JSON.stringify(r.out);
       for (const words of r.n.absent) expect(text.includes(words), words).toBe(false);
       // what is kept of it: why, how long, and a hash
       const removed = r.out.record.paid.find((p) => p.step === 'two').removed;
-      expect(removed).toEqual([{ code: 'forbidden', length: expect.any(Number), hash: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+      expect(removed, r.def.id).toEqual([{ code: removedAs[r.def.id], length: expect.any(Number), hash: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
     }
     // and a refused claim's quote and sentence are kept nowhere either
     for (const id of ['13', '14']) {
@@ -134,12 +156,18 @@ describe('what holds on every replayed check', () => {
   it('the update a player gets carries the three moves side by side, and none when the plan stays strained with nothing to say', () => {
     for (const r of ran()) {
       if (r.out.update === null) {
-        // no update: a strained plan's quiet check, or a check with no line that fits it and no item to show
-        if (r.out.line !== null) expect([r.out.result, r.out.health.after.state], r.def.id).toEqual(['quiet', 'strained']);
-        else expect(r.out.items, r.def.id).toEqual([]);
+        // no update in the replay: only a strained plan's quiet check with no move to state, and the record names it
+        expect([r.out.result, r.out.health.after.state, r.out.record.updateNotSent], `${r.def.id} ${r.n.night}`).toEqual(['quiet', 'strained', 'strained_quiet']);
         continue;
       }
-      expect(r.out.update).toMatchObject({ schema: 'fantasytrades.update/1', checkId: r.out.checkId, result: r.out.result, line: r.out.line === null ? null : { text: r.out.line.text, by: r.out.line.by } });
+      // every update has a line (ruling 8 on session 1), and the record of a check that sent one says so
+      expect(r.out.line, `${r.def.id} ${r.n.night}`).not.toBe(null);
+      expect(r.out.record.updateNotSent, `${r.def.id} ${r.n.night}`).toBe(null);
+      expect(r.out.update).toMatchObject({ schema: 'fantasytrades.update/1', checkId: r.out.checkId, result: r.out.result, line: { text: r.out.line.text, by: r.out.line.by, code: r.out.line.code } });
+      expect(r.out.update.line.text.length, `${r.def.id} ${r.n.night}`).toBeGreaterThan(0);
+      // the flag that the price test is or is not running is on every update of a plan with a price wrong-if, and on no other
+      expect(r.out.update.priceTest === null, `${r.def.id} ${r.n.night}`).toBe(r.def.plan.wrongIf.check !== 'price');
+      expect(r.out.record.priceTest, `${r.def.id} ${r.n.night}`).toEqual(r.out.update.priceTest);
       expect(Object.keys(r.out.update.moves).sort()).toEqual(['from', 'fund', 'market', 'stock', 'to']);
       // no difference between the three is computed, and no cause is written
       expect(JSON.stringify(r.out.update.moves)).not.toMatch(/diff|excess|relative|because|cause/i);
@@ -153,6 +181,35 @@ describe('what holds on every replayed check', () => {
       expect(out.update.items.map((i) => i.kind), id).toEqual(['headline']);
       expect(out.update.items[0]).toMatchObject({ title: expect.any(String), url: expect.stringMatching(/^https:/), publication: 'finance.example.com', publishedDate: '2027-02-11' });
     }
+  });
+
+  it('a reading given up after three failures: the fourth check asks for nothing and shows the headline by its title, publication, date and link, with no quote (ruling 11 on session 1)', () => {
+    const rows = rowsByCase.get('34');
+    expect(rows.map((r) => r.calls.map((c) => c.step))).toEqual([['one', 'two'], ['one'], ['one'], []]);
+    const { out } = rows[3];
+    expect(out.update.items).toEqual([{ kind: 'headline', id: 'u1', title: 'Deere (DE) dealers report cancelled spring tractor orders', url: 'https://finance.example.com/made-up/u1', source: 'finance.example.com', publication: 'finance.example.com', publishedDate: '2027-02-11' }]);
+    expect(out.update.line).toEqual({ text: 'This check could not finish its reading.', by: 'code', code: 'gap_reading_short' });
+    // named in the record as not read, and why: three failed readings, the last a failed turn
+    expect(out.record.gaps).toEqual([{ code: 'reading_given_up', things: [{ id: 'u1', kind: 'headline', failed: 3, why: 'timeout' }], result: true, forward: false, standing: false, run: null }]);
+    // what each failed check left for the next: the count on the headline, and why it failed last
+    expect(rows.map((r) => r.out.carry.unread)).toEqual([{ u1: { failed: 1, why: 'claim_refused' } }, { u1: { failed: 2, why: 'answer_unreadable' } }, { u1: { failed: 3, why: 'timeout' } }, {}]);
+    // the printed line names the thing given up by itself, and not among the new ones
+    expect(rows.map((r) => lineOfCase(r.c, r.out, { pass: 1 })).map((l) => [l.newItemIds, l.givenUpItemIds])).toEqual([[['u1'], []], [['u1'], []], [['u1'], []], [[], ['u1']]]);
+  });
+
+  it('a price test that cannot run is said by one check only; every later check records it as standing (ruling 2 on session 1)', () => {
+    const rows = rowsByCase.get('31');
+    expect(rows.map((r) => r.out.line.code)).toEqual(['price_test_stopped', null, 'quiet']);
+    expect(rows.map((r) => r.out.record.gaps.map((g) => [g.code, g.result, g.standing]))).toEqual([[['price_split_no_ratio', true, false]], [['price_split_no_ratio', false, true]], [['price_split_no_ratio', false, true]]]);
+    expect(rows.map((r) => r.out.carry.priceStopped)).toEqual(Array.from({ length: 3 }, () => ({ why: 'price_split_no_ratio', since: '2027-02-10' })));
+    // the read-through on the later check returns the strained plan to holding, and its update says both
+    expect(rows[1].out.update).toMatchObject({ result: 'read_through', health: { before: 'strained', after: 'holding' }, priceTest: { running: false, why: 'price_split_no_ratio', since: '2027-02-10' } });
+  });
+
+  it('the check that returns a strained plan to holding sends its update once, with the health change on it (ruling 10 on session 1)', () => {
+    const rows = rowsByCase.get('21');
+    expect(rows.map((r) => r.out.update === null)).toEqual([true, true, true, true, false]);
+    expect(rows[4].out.update).toMatchObject({ result: 'quiet', health: { before: 'strained', after: 'holding' }, line: { by: 'code', code: 'back_to_holding' } });
   });
 
   it('a lost call is settled at what was set aside, marked as cost unknown, and no second call is asked for', () => {
@@ -175,15 +232,20 @@ describe('the two numbers the replay prints', () => {
     const outs = REPLAY_CASES.flatMap((def) => rowsByCase.get(def.id).map((r) => r.out));
     const s = summaryOf(outs);
     expect({ checks: s.checks, notRun: s.notRun, paidNothing: s.paidNothing, paidSteps: s.paidSteps }).toEqual(EXPECTED_SUMMARY);
-    // 28 of 42, and 23 over 42
-    expect(s.shareThatPaidNothing).toBeCloseTo(0.6667, 4);
-    expect(s.paidStepsPerCheck).toBeCloseTo(0.5476, 4);
+    // 32 of 51, and 31 over 51
+    expect(s.shareThatPaidNothing).toBeCloseTo(0.6275, 4);
+    expect(s.paidStepsPerCheck).toBeCloseTo(0.6078, 4);
     expect(summaryOf([])).toMatchObject({ checks: 0, shareThatPaidNothing: null, paidStepsPerCheck: null });
     // the line the replay prints for the report
-    expect(summaryLineOf(s)).toBe('42 checks ran. 28 paid nothing: 66.7% of them. 23 paid steps in all: 0.55 a check.');
+    expect(summaryLineOf(s)).toBe('51 checks ran. 32 paid nothing: 62.7% of them. 31 paid steps in all: 0.61 a check.');
     expect(summaryLineOf(summaryOf([]))).toBe('No check ran.');
+    // the 29 cases of session 1 alone: the rulings on session 1 did not move their two numbers (28 of 42, 23 over 42)
+    const first = summaryOf(REPLAY_CASES.filter((def) => Number(def.id) <= 29).flatMap((def) => rowsByCase.get(def.id).map((r) => r.out)));
+    expect({ checks: first.checks, notRun: first.notRun, paidNothing: first.paidNothing, paidSteps: first.paidSteps }).toEqual(SESSION_1_SUMMARY);
+    expect(summaryLineOf(first)).toBe('42 checks ran. 28 paid nothing: 66.7% of them. 23 paid steps in all: 0.55 a check.');
     // printed for the report (the build prompt's section 3.2)
     console.log(`plan-check replay: ${summaryLineOf(s)}`);
+    console.log(`plan-check replay, the 29 cases of session 1 alone: ${summaryLineOf(first)}`);
   });
 });
 
@@ -195,14 +257,44 @@ describe('the case runner itself (the Gate B sitting uses the same path)', () =>
     const out = await runCase(c, paidStep);
     const line = lineOfCase(c, out, { pass: 2 });
     expect(Object.keys(line).sort()).toEqual([
-      'caseId', 'costUsd', 'elapsedMs', 'flaggedItemIds', 'gaps', 'healthAfter', 'healthBefore', 'itemId', 'knownAdded', 'line', 'lineBy', 'model',
-      'newItemIds', 'nextCheck', 'paidSteps', 'pass', 'planEnded', 'quote', 'ran', 'reason', 'refused', 'result', 'verdict',
+      'caseId', 'costUsd', 'elapsedMs', 'flaggedItemIds', 'gaps', 'givenUpItemIds', 'healthAfter', 'healthBefore', 'itemId', 'knownAdded', 'line', 'lineBy', 'model',
+      'newItemIds', 'nextCheck', 'paidSteps', 'pass', 'planEnded', 'priceTest', 'quote', 'ran', 'reason', 'refused', 'result', 'updateNotSent', 'updateSent', 'verdict',
     ]);
     expect(line).toMatchObject({
       caseId: 'k3-91c0', pass: 2, model: 'canned', result: 'strained', reason: 'model_strained', paidSteps: 2,
       newItemIds: ['report:DE:2027-01-31:2027-02-11', 'e1'], flaggedItemIds: ['report:DE:2027-01-31:2027-02-11', 'e1'], verdict: 'strained', itemId: 'e1',
-      refused: null, lineBy: 'model', planEnded: false, nextCheck: '2027-02-12', knownAdded: true,
+      refused: null, lineBy: 'model', planEnded: false, nextCheck: '2027-02-12', knownAdded: true, priceTest: null, updateSent: true, updateNotSent: null,
     });
+  });
+  it('the printed line of a case whose price test cannot run carries the flag, and one of a check that sends nothing says why', async () => {
+    const stopped = REPLAY_CASES.find((x) => x.id === '10');
+    const s = { caseId: 'k3-10aa', symbols: [], ...stopped.nights[0], plan: stopped.plan, lastCheck: stopped.lastCheck };
+    expect(lineOfCase(s, await runCase(s, cannedPaidStepOf({ canned: {} }).paidStep))).toMatchObject({ result: 'data_gap', lineBy: 'code', priceTest: { running: false, why: 'price_split_no_ratio', since: '2027-02-12' }, updateSent: true, updateNotSent: null });
+    // a strained plan's quiet check: night 3 of case 11, from what night 2 left
+    const rows = rowsByCase.get('11');
+    expect(lineOfCase(rows[2].c, rows[2].out)).toMatchObject({ result: 'quiet', priceTest: null, updateSent: false, updateNotSent: 'strained_quiet' });
+  });
+  it('what a case states of the last check reaches the check, and a chain hands on what the check left: the price stop, the unread counts, the moves given up', async () => {
+    const stated = { night: '2027-02-10', seenMoves: ['move:2027-02-09'], priceStopped: { why: 'price_split_no_ratio', since: '2027-02-09' }, unread: { n2: { failed: 2, why: 'timeout' } } };
+    const last = lastOfCase(stated, 'DE');
+    expect([last.seen.moves, last.priceStopped, last.unread]).toEqual([['move:2027-02-09'], { why: 'price_split_no_ratio', since: '2027-02-09' }, { n2: { failed: 2, why: 'timeout' } }]);
+    // what the check is handed is a copy: the case is not changed through it
+    last.unread.n2.failed = 9;
+    last.priceStopped.why = 'changed';
+    last.seen.moves.push('move:2027-02-10');
+    expect(stated).toEqual({ night: '2027-02-10', seenMoves: ['move:2027-02-09'], priceStopped: { why: 'price_split_no_ratio', since: '2027-02-09' }, unread: { n2: { failed: 2, why: 'timeout' } } });
+    // left out of a case: none
+    const bare = lastOfCase({ night: '2027-02-10' }, 'DE');
+    expect([bare.seen.moves, bare.priceStopped, bare.unread]).toEqual([[], null, {}]);
+    // a chain's next night is handed exactly what the check left
+    const carry = { night: '2027-02-11', checkId: 'c', seen: { news: ['a'], reports: [], moves: ['move:2027-02-11'] }, closes: null, priceTestedTo: null, dateReached: false, gapRuns: {}, rested: false, movesSince: '2027-02-11', moveSaid: null, priceStopped: { why: 'price_not_trusted', since: '2027-02-11' }, unread: { a: { failed: 1, why: 'timeout' } } };
+    const next = lastOfCase(lastCheckCarriedOf({ ran: true, carry }, null), 'DE');
+    expect([next.seen.moves, next.priceStopped, next.unread]).toEqual([['move:2027-02-11'], { why: 'price_not_trusted', since: '2027-02-11' }, { a: { failed: 1, why: 'timeout' } }]);
+    // a case that states a move as given up: the move is not new, and nothing is said of it
+    const moved = REPLAY_CASES.find((x) => x.id === '25');
+    const given = { caseId: 'k3-25aa', symbols: [], ...moved.nights[0], plan: moved.plan, lastCheck: { ...moved.lastCheck, seenMoves: ['move:2027-02-11'] } };
+    const out = await runCase(given, cannedPaidStepOf({ canned: {} }).paidStep);
+    expect([out.result, out.reason, out.line.code]).toEqual(['quiet', 'nothing_new', 'quiet']);
   });
   it('a headline the news reader\'s own filter drops never reaches the check', () => {
     const other = REPLAY_CASES.find((x) => x.id === '02');

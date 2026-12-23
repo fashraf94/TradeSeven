@@ -58,10 +58,13 @@ export function lastOfCase(lastCheck, symbol) {
     seen: {
       news: Array.isArray(lastCheck.seenItemIds) ? [...lastCheck.seenItemIds] : [],
       reports: (Array.isArray(lastCheck.seenReports) ? lastCheck.seenReports : []).map((r) => (hasText(r) ? r : reportIdOf({ symbol: r.symbol ?? symbol, period: r.period ?? null, date: r.date }))),
+      moves: Array.isArray(lastCheck.seenMoves) ? [...lastCheck.seenMoves] : [],
     },
     closes: lastCheck.closes ?? null, priceTestedTo: lastCheck.priceTestedTo ?? null, dateReached: lastCheck.dateReached === true,
     gapRuns: isObject(lastCheck.gapRuns) ? { ...lastCheck.gapRuns } : {}, rested: lastCheck.rested === true,
     movesSince: lastCheck.movesSince ?? null, moveSaid: lastCheck.moveSaid ?? null,
+    priceStopped: isObject(lastCheck.priceStopped) ? { ...lastCheck.priceStopped } : null,
+    unread: isObject(lastCheck.unread) ? structuredClone(lastCheck.unread) : {},
   };
 }
 
@@ -156,16 +159,20 @@ export function lineOfCase(c, out, { pass = 1, model = null } = {}) {
   const one = out.record.paid.find((p) => p.step === 'one') ?? null;
   const two = out.record.paid.find((p) => p.step === 'two') ?? null;
   const idOf = (id) => String(id).replace(/^([^|]+)\|([^|]*)\|(.+)$/, 'report:$1:$2:$3');
+  // the things this check gave up reading (ruling 11 on session 1): printed by themselves, and not among the new ones
+  const givenUp = (out.record.decisions.find((d) => d.step === 'given_up')?.facts.things ?? []).map((t) => t.id);
   return {
     caseId: c.caseId, pass, model: model ?? two?.model ?? one?.model ?? null, ran: true,
     result: out.result, reason: out.reason, paidSteps: out.paidSteps,
-    newItemIds: (one ? one.handed.map((h) => h.id) : out.record.decisions.filter((d) => ['reports', 'news'].includes(d.step)).flatMap((d) => d.facts.fresh).concat(out.record.decisions.find((d) => d.step === 'moves').facts.days.map((d) => `move:${d}`))).map(idOf),
+    newItemIds: (one ? one.handed.map((h) => h.id) : out.record.decisions.filter((d) => ['reports', 'news'].includes(d.step)).flatMap((d) => d.facts.fresh).concat(out.record.decisions.find((d) => d.step === 'moves').facts.days.map((d) => `move:${d}`)).filter((id) => !givenUp.includes(id))).map(idOf),
+    givenUpItemIds: givenUp.map(idOf),
     flaggedItemIds: one ? one.flagged.map(idOf) : [],
     verdict: two?.verdict ?? null, itemId: two?.itemId ? idOf(two.itemId) : null, quote: two?.quote ?? null,
     refused: out.record.refusedClaim, line: out.line?.text ?? null, lineBy: out.line?.by ?? null,
     healthBefore: out.health.before, healthAfter: { state: out.health.after.state, strainedChecks: out.health.after.strainedChecks, calmChecks: out.health.after.calmChecks },
     planEnded: out.ends !== null, nextCheck: out.nextCheck?.ok ? out.nextCheck.date : null,
     gaps: out.record.gaps.map((g) => ({ code: g.code, ...(g.symbol ? { symbol: g.symbol } : {}), standing: g.standing })),
+    priceTest: out.priceTest, updateSent: out.update !== null, updateNotSent: out.record.updateNotSent,
     knownAdded: out.known.add !== null, costUsd: out.costUsd, elapsedMs: out.record.paid.reduce((s, p) => s + (p.elapsedMs ?? 0), 0),
   };
 }
@@ -211,6 +218,7 @@ export const lastCheckCarriedOf = (out, before) => (out.ran !== true ? before : 
   night: out.carry.night, checkId: out.carry.checkId, seenItemIds: out.carry.seen.news, seenReports: out.carry.seen.reports,
   closes: out.carry.closes, priceTestedTo: out.carry.priceTestedTo, dateReached: out.carry.dateReached,
   gapRuns: out.carry.gapRuns, rested: out.carry.rested, movesSince: out.carry.movesSince, moveSaid: out.carry.moveSaid,
+  seenMoves: out.carry.seen.moves, priceStopped: out.carry.priceStopped, unread: out.carry.unread,
 });
 
 /**

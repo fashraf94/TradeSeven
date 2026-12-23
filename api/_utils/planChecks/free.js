@@ -76,23 +76,50 @@ export const GAPS = Object.freeze({
   budget_busy: Object.freeze({ result: true, forward: true, line: 'gap_reading' }),
   earnings_not_read: Object.freeze({ result: true, forward: true, line: 'gap_reading' }),
   reading_not_finished: Object.freeze({ result: true, forward: true, line: 'gap_reading' }),
+  // a reading that failed three times on the same new things is not paid for a fourth time (ruling 11 on session 1):
+  // the check that gives them up shows them as items under the reading's short line, once
+  reading_given_up: Object.freeze({ result: true, forward: false, line: 'gap_reading_short' }),
   earnings_unknown: Object.freeze({ result: false, forward: false, line: null }),
-  // the price test cannot run at all: the result is a gap (Phase 0's default 3 and the go's ruling 3), and it cannot
-  // heal by the next market day. No line is approved for these, so the check has none.
-  price_level_unset: Object.freeze({ result: true, forward: false, line: null }),
-  price_not_trusted: Object.freeze({ result: true, forward: false, line: null }),
-  price_split_no_ratio: Object.freeze({ result: true, forward: false, line: null }),
-  price_splits_unknown: Object.freeze({ result: true, forward: false, line: null }),
-  calendar_short: Object.freeze({ result: true, forward: false, line: null }),
-  // an unusual move whose sector fund's or the market's move is not stored cannot be said side by side: missing input
-  // is a gap that says what was missing, never "nothing new". No line is approved for it.
-  moves_not_stored: Object.freeze({ result: true, forward: false, line: null }),
+  // the price test cannot run at all (ruling 2 on session 1). It is SAID ONCE: the first check that meets the cause
+  // has the result `data_gap` and the cause's line; from the next check on, while the same cause lasts, the gap is
+  // recorded on every check and is no longer the result (check.js hands it in as `said`). A cause that lasts (a split
+  // with no exact ratio, a listed "not trusted" span) has the "can no longer test" line; any other, "could not test
+  // at this check" (gapLineCodeOf).
+  price_level_unset: Object.freeze({ result: true, forward: false, line: 'price_test_not_run' }),
+  price_not_trusted: Object.freeze({ result: true, forward: false, line: 'price_test_stopped' }),
+  price_split_no_ratio: Object.freeze({ result: true, forward: false, line: 'price_test_stopped' }),
+  price_splits_unknown: Object.freeze({ result: true, forward: false, line: 'price_test_not_run' }),
+  calendar_short: Object.freeze({ result: true, forward: false, line: 'price_test_not_run' }),
+  // an unusual move whose sector fund's or the market's move is not stored: the "moved" line states the parts that
+  // are stored, the gap is recorded, and it is never the result (ruling 2 on session 1)
+  moves_not_stored: Object.freeze({ result: false, forward: false, line: null }),
   // one market day with no stored price, with tested days after it: named, the other days are still tested, and the
   // day itself is tested by a later check if its price comes in
   price_missing_day: Object.freeze({ result: false, forward: false, line: null }),
 });
-/** When two gaps could be the result's line, the earlier of this order is said (the founder's table's order). */
-export const GAP_LINE_ORDER = Object.freeze(['news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished']);
+/** The gaps of a price test that cannot run at all (ruling 2 on session 1): each is said once, then standing. */
+export const PRICE_TEST_STOPS = Object.freeze(['price_split_no_ratio', 'price_not_trusted', 'price_splits_unknown', 'price_level_unset', 'calendar_short']);
+/**
+ * When two gaps could be the result's line, the earlier of this order is said. The two that are said once come first,
+ * so each is said on the check that meets it: a price test that cannot run, then a reading given up (its things are
+ * shown by that check only). Then the founder's table's order.
+ */
+export const GAP_LINE_ORDER = Object.freeze([...PRICE_TEST_STOPS, 'reading_given_up', 'news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished']);
+
+/** The cause "the 'not trusted' list was not read", as a check leaves it for the next. */
+export const PRICE_LIST_NOT_READ = 'price_not_trusted:list_not_read';
+/** One price-test stop's cause, as the next check compares it: the gap's code, and for the list whether it was read. */
+export const priceStopCauseOf = (g) => (g.code === 'price_not_trusted' && g.kind === 'list_not_read' ? PRICE_LIST_NOT_READ : g.code);
+/** The step of the price test each stop is met at, in the order `priceTestOf` takes them. */
+const PRICE_STOP_STEP = Object.freeze({ price_level_unset: 0, price_not_trusted: 1, calendar_short: 2, price_splits_unknown: 3, price_split_no_ratio: 3 });
+const stopStepOf = (cause) => PRICE_STOP_STEP[String(cause).split(':')[0]] ?? -1;
+/**
+ * Whether a night stopped by the cause `met` could not tell if the earlier cause `before` still lasts: its test never
+ * reached that step. A list that was not read hides a listed span too. The same cause hides nothing: it is the same.
+ */
+export const priceStopHides = (met, before) => met !== before && (met === PRICE_LIST_NOT_READ ? stopStepOf(before) >= 1 : stopStepOf(before) > stopStepOf(met));
+/** The line a gap is said with (lines.js), or null. The "not trusted" list that was not read is not a lasting cause. */
+export const gapLineCodeOf = (g) => (g.code === 'price_not_trusted' && g.kind === 'list_not_read' ? 'price_test_not_run' : GAPS[g.code].line);
 
 const gapOf = (code, facts = {}) => {
   if (!Object.hasOwn(GAPS, code)) throw new TypeError(`planChecks: no gap ${code}`);
@@ -106,7 +133,8 @@ export const gapKeyOf = (g) => `${g.code}|${g.symbol ?? ''}|${g.reportId ?? ''}`
  * The gaps as ruled for this check (ruling 8). `gapRuns`: for each gap that can heal, by its own name, the checks in a
  * row it has already brought forward. Each gap brings at most GAP_FORWARD_MAX checks forward; after that it does not,
  * and a report whose figures never came is standing. The count is each gap's own, so one report that never gets its
- * figures does not use up the checks owed to another report (F-1's duty).
+ * figures does not use up the checks owed to another report (F-1's duty). A gap handed in with `said: true` (a price
+ * test that cannot run, already said by an earlier check for the same cause) is standing too: recorded, not the result.
  * @returns {{ gaps: object[], isGapResult: boolean, forward: boolean, gapRuns: object, lineGap: object|null, resultGap: object|null }}
  *   each gap gains `result`, `forward`, `standing` and `run`; `lineGap` is the gap the result's line would say;
  *   `resultGap` is the gap the result is named for (the line's, else the first that makes the result a gap)
@@ -117,7 +145,7 @@ export function gapsRuledOf(gaps, { gapRuns = null } = {}) {
   const ruled = gaps.map((g) => {
     const rule = GAPS[g.code];
     const spent = rule.forward && beforeOf(g) >= GAP_FORWARD_MAX;
-    const result = rule.result && !(spent && g.code === 'figures_not_out');
+    const result = rule.result && !(spent && g.code === 'figures_not_out') && g.said !== true;
     const forward = rule.forward && !spent;
     return { ...g, result, forward, standing: !result && !forward, run: rule.forward ? (forward ? beforeOf(g) + 1 : beforeOf(g)) : null };
   });
@@ -301,10 +329,14 @@ const moveOfSession = (s) => ({
   marketSymbol: hasText(s.market?.symbol) ? s.market.symbol : null, marketMove: Number.isFinite(s.market?.move) ? s.market.move : null,
 });
 
-/** The unusual moves after `sinceDay`, up to the night, the newest first: the days whose stored fact says so. */
-export function movesOf({ sessions, sinceDay, night }) {
+/**
+ * The unusual moves after `sinceDay`, up to the night, the newest first: the days whose stored fact says so. `seen`:
+ * the ids of the moves an earlier check gave up reading (ruling 11 on session 1); they are not new again.
+ */
+export function movesOf({ sessions, sinceDay, night, seen = [] }) {
+  const seenIds = new Set(seen);
   return (Array.isArray(sessions) ? sessions : [])
-    .filter((s) => isIsoDay(s?.date) && s.date > sinceDay && s.date <= night && s.unusual === true && Number.isFinite(s.move))
+    .filter((s) => isIsoDay(s?.date) && s.date > sinceDay && s.date <= night && s.unusual === true && Number.isFinite(s.move) && !seenIds.has(`move:${s.date}`))
     .map(moveOfSession)
     .sort((a, b) => (a.day < b.day ? 1 : -1));
 }
