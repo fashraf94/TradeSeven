@@ -30,6 +30,7 @@ Precondition: an uptrend (price above its 20-day average, that above its 50-day,
 | T6 | nothing_yet / extended | Waiting | Waiting. The pattern is there but the price is stretched: it closed at {close}, above my limit of {extension_limit}. I do not chase. I am waiting for it to come back under that. |
 | T7 | nothing_yet / regime, no trend | Nothing yet | Nothing yet. It is not in an uptrend, and I only join one: price above its 20-day average ({sma20}), that above its 50-day ({sma50}), and the 50-day rising. |
 | T8 | nothing_yet / regime, downtrend | Nothing yet | Nothing yet. It is in a downtrend, and I only join strength. |
+| T9 | setup, Pullback and Resume, no stop and no target on the row | Found | Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. Tonight's numbers give no stop and target. |
 
 When both patterns hold on one night, T1 or T2 is shown with "and a breakout on the same day" added after "Setup today".
 
@@ -42,10 +43,11 @@ The setup: the first close back above the 50-day average, by a stock that has be
 | D1 | setup, target present, sector not covered | Found | Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The stop would sit at {stop} and the target at {target}. |
 | D2 | setup, no target | Found | Setup today. It closed back above its 50-day average ({sma50}) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ({high20}), so there is no target. |
 | D3 | price setup on, sector already covered (`sector_covered`) | Nothing yet | The price setup is there today, but your plans already cover {sector}. I add what is missing, so this one is not for me. |
-| D4 | close at or under the 50-day, ahead of its sector fund (`below_average`) | Waiting | Waiting. It closed at {close}, under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average. |
-| D5 | close at or under the 50-day, behind its sector fund (`below_average_lagging`) | Nothing yet | Nothing yet. It is under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions. |
+| D4 | close at or under the 50-day, ahead of its sector fund (`below_average`) | Waiting | Waiting. It closed at {close}, at or under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average. |
+| D5 | close at or under the 50-day, behind its sector fund (`below_average_lagging`) | Nothing yet | Nothing yet. It is at or under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions. |
 | D6 | above the 50-day today and yesterday (`already_above`) | Nothing yet | Nothing yet. It is already above its 50-day average ({sma50}). My setup is the first close back above it, and that day has passed. |
 | D7 | first close above today, behind its sector fund (`lagging_sector`) | Nothing yet | Nothing yet. It closed back above its 50-day average ({sma50}) today, but it has lagged its sector fund over the last 20 sessions. |
+| D8 | setup, no stop and no target on the row, sector not covered | Found | Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. Tonight's numbers give no stop and target. |
 
 **"Covered" in the pilot (decided with the plan thread, 22 Dec):** a sector is covered when another of the player's followed plans is in it, by the same sector fund the scan uses for the stock. The scan's row stays book-free, one row per stock. The join with the player's plans happens in task 6.5, which is where the paper book joins once paper opens (covered then means a plan with money on). With one plan and no others, nothing is covered and D3 never shows.
 
@@ -60,6 +62,16 @@ The setup: the first close back above the 50-day average, by a stock that has be
 ## 5. Placeholders
 
 Prices with a dollar sign and two decimals: {close}, {sma20}, {sma50}, {high20}, {stop}, {target}, {extension_limit}. Bare numbers with one decimal, the sentence supplies "times": {volume_multiple}, {volume_floor} (1.5 for the trend breakout). {sector} is the sector's display name. {why} is a short plain reason from a fixed list.
+
+The fixed list for {why}, in full:
+
+1. "a session's price"
+2. "a price or a volume inside the window"
+3. "the ratio of a possible stock split"
+4. "the split check for a session"
+5. "its sector fund's prices"
+6. "the price window"
+7. "the sector of another plan you follow"
 
 ## 6. Notes for the build
 
@@ -148,6 +160,7 @@ This pattern has no waiting state. A night that stops at step 2 or 3 plays that 
 ## 12. Three rulings from the plan thread (22 Dec, late evening), and two more shared lines
 
 1. Card 5 keeps the step "It adds a sector you do not cover". The screen takes a list of any length. The step comes from the join with the player's followed plans, so on a row that is not followed yet it is not known, never held. Its line then: **"Not known until you follow this plan."**
+   Changed by the plan thread on Dec 23, 2026: the step is judged on a finished form as on a followed plan, because the archetype's read makes the join with the player's other followed plans for both.
 2. The 20-day against the 50-day comparison is made on the server in the plan page's read, from the two stored numbers, and handed to the screen as a step like the others. The screen counts nothing.
 3. The new placeholders are required fields of the read. Two are counted by the read from the stored bars and said to be so: the day of the three-session low, and the stock's and the fund's own 20-session moves. When a split falls in the window they are withheld, and the step's line is: **"Not available: a stock split falls inside the price window."**
 
@@ -164,3 +177,13 @@ The family is built as `dv1` (PR 1218, build record `docs/audits/20261224_SETUP_
 | D7 Nothing yet | true | true | false |
 
 Placeholders to readings: {close} = `dv1/close`, {sma50} = `dv1/sma50`, {high20} = `dv1/high20_prior`, {stock_move_20} = `dv1/move20`, {sector_move_20} = `dv1/fund_move20`. The two moves are on the row after all, so Part 2's step 2 needs no extra count for this family. D3 and step 4 of section 9 come from task 6.5's join on `row.sectorId`, not from the scan.
+
+## 14. Version 2 (approved by Flash as written, 23 Dec 2026)
+
+This copy is the copy of record. A wording change edits it and `api/_utils/archetypeRead/lines.js` together, and a test holds the two equal. Version 2 is the lines' version `archetype-read-lines/2`; no rule version moves with it.
+
+- Added: T9 (section 2), D8 (section 3), and the seven reasons {why} takes (section 5).
+- Changed: D4 and D5 (section 3) say "at or under", which is the rule. They said "under".
+- Two lines for the plan's page:
+  - A stock with no read yet, because the scan has not finished a night or its rules changed that day: **"No read yet for this stock."**
+  - The last step of "Play the pattern" for T9 and D8: **"Not set. Tonight's numbers give no stop and target."**

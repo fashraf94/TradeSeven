@@ -67,6 +67,10 @@ const ALLOWED_OUTSIDE = new Set([
   // wake's pure decision on a fact made by this library's own function. No product file of the wake imports this library:
   // the job reads the stored documents by their id (planWakes.census.test.js holds that).
   'api/_utils/planWakes/moves.stored.test.js',
+  // Pilot build S3 (the plan page's picture): its one door for the pure files, its one reader, and its stored fixture.
+  'api/_utils/planPicture/source.js',
+  'api/_utils/planPicture/reader.js',
+  'api/_utils/planPicture/__fixtures__/worlds.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];
