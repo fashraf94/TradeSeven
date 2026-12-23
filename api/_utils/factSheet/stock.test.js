@@ -137,15 +137,15 @@ describe('the stock part, fact by fact', () => {
     const answers = ['dailyBars/DE_2026', 'dailyBarNights', 'dailySplitFiles'];
     expect([notTrusted.splits.from, notTrusted.splitAnswersUnknown.from, notTrusted.sessionsMissing.from, notTrusted.datesNotTrusted.from]).toEqual([answers, answers, answers.slice(0, 1), [FROM_CODE.notTrusted]]);
   });
-  it('what could not be trusted: a split with its ratio, one with none, an unanswered session and a missing one', async () => {
+  it('what could not be trusted: a split with its ratio, one with none, and every session unanswered or missing', async () => {
     const docs = priceDocs();
     docs['dailyBars/DE_2026'].splits = { '2026-04-06': { date: '2026-04-06', ratio: 1.5, split: '3/2' } };
     docs['dailyBarNights/2026-05-05'].splits.rejected = ['DE'];
-    docs['dailyBarNights/2026-06-02'].splits = null;
-    delete docs['dailyBars/DE_2026'].bars['2026-07-07'];
+    for (const d of ['2026-06-02', '2026-06-03']) docs[`dailyBarNights/${d}`].splits = null;
+    for (const d of ['2026-07-07', '2026-07-08']) delete docs['dailyBars/DE_2026'].bars[d];
     const { notTrusted } = (await sheetOf(docs)).stock;
     expect([notTrusted.splits.value, notTrusted.splitAnswersUnknown.value, notTrusted.sessionsMissing.value]).toEqual([
-      [{ date: '2026-04-06', ratio: 1.5 }, { date: '2026-05-05', ratio: null }], ['2026-06-02'], ['2026-07-07'],
+      [{ date: '2026-04-06', ratio: 1.5 }, { date: '2026-05-05', ratio: null }], ['2026-06-02', '2026-06-03'], ['2026-07-07', '2026-07-08'],
     ]);
   });
   it('sessions before a stock\'s first price are not missing sessions', async () => {
