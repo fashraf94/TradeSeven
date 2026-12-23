@@ -32,7 +32,7 @@ its own copy; none could touch the branch.
 | C | The fences, the switch, privacy, the older behaviour, the guard lists | 3,673 of 3,673 | 23 |
 
 One thing two of them saw and that is not this build's: under load, one row of the invited players' route test
-("GET ?sessionId=: A's finished form…") went red once and passed on every rerun. It is watched in the full suite.
+("GET ?sessionId=: A's finished form…") went red once and passed on every rerun. It passed in the full suite.
 
 ## 3. The findings, and what was done
 

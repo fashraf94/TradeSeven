@@ -30,7 +30,7 @@ the line in commit `307d97cd5`, the last one that changed anything but these two
 | `finishesAlone` | `false` in every answer: the job is session 3 | Section 4 |
 | Dark behind `SHARED_RESEARCH_FORM_MODE` | Holds. VERIFIED | Section 8 |
 | **Built without a ruling:** a plan whose next step cannot be run three times in a row (each try at least 35 seconds after the last) is given up | Built after the review, to stop a charge without end. **The founder's to confirm** | Sections 5 and 11 |
-| The full suite, once, in WSL | Runs on this commit. Its result is written here by the next commit, which changes these two records and nothing else | Section 13 |
+| The full suite, once, in WSL | **Green** on `a87977fe9`, the commit before the one that wrote this line (which changes these two records only): 1,938 test files passed and 16 were skipped, of 1,954; 49,739 tests passed and 231 were skipped, of 49,970; exit 0 | Section 13 |
 | No request to the live site, no paid call, no deploy, no switch turned on | Kept. Model calls ran in tests with fakes only | Section 13 |
 
 ## 2. What was built
@@ -395,7 +395,7 @@ banned list reads the file too, `api/_utils/sharedResearch/copy.guard.test.js:64
   directions", and the form can take the day's step calls past the older flow's 30. That sharing is as it was before
   this build for the form's open; the run inherits it.
 - Under load, one row of the invited players' route test ("GET ?sessionId=: A's finished form…") went red once for two
-  reviewers and passed on every rerun.
+  reviewers and passed on every rerun. It passed in the full suite.
 - A run's closing write is the last thing an advance does. If the function is killed just before it, the run's block
   still says open; the truth is in the plans, and the next advance, read or start reads it from them.
 
@@ -409,10 +409,10 @@ banned list reads the file too, `api/_utils/sharedResearch/copy.guard.test.js:64
 | The six examined files against `origin/main` | The same blob, each of the six |
 | The replay of the 304 saved forms, main against the final code | 304 of 304 stored forms the same |
 | Planted bugs on the final code | 131 planted, 131 killed, 0 survived |
-| The full suite, once, in WSL (Node 20, `TZ=UTC`, 8 workers) | Runs on this commit. Its result is written here by the next commit, which changes these two records and nothing else |
-| `lint:gate` in WSL | Runs on this commit, with the suite |
+| The full suite, once, in WSL (Node 20, `TZ=UTC`, 8 workers) | **Green** on `a87977fe9`, the commit before the one that wrote this line (which changes these two records only): 1,938 test files passed and 16 were skipped, of 1,954; 49,739 tests passed and 231 were skipped, of 49,970; exit 0 |
+| `lint:gate` in WSL | Exit 0 on `a87977fe9`, the whole repo |
 | `test:rules` | Not run: no security rule changed |
-| Main | At `88e7d8da7`, the commit this branch was cut from, when these checks ran: nothing to merge |
+| Main | Still at `88e7d8da7`, the commit this branch was cut from, when the suite ended: nothing to merge |
 
 Files that were read again in this session after they had been read once: the conversation was compacted several times
 and the exact code was lost each time, so the lines needed for an edit were read again where they were needed. The
