@@ -263,6 +263,8 @@ describe("at 'on', \"ANET\" and \"Arista Networks\" resolve to Arista Networks f
   it('the form, ticker-first: the whole input "ANET" or "Arista Networks" opens on Arista Networks as the choice', async () => {
     state.universe = 'on';
     for (const [text, n] of [['ANET', 1], ['Arista Networks', 2], ['$ANET', 3]]) {
+      // the form's day holds two opens (rulings of 22 Dec 2026, answer 7): the third input is read on a cleared count
+      if (n === 3) await state.db.collection('sharedResearchQuota').doc(state.user.uid).delete();
       const o = await openForm(text, `req-t-${n}`);
       expect(o.statusCode, `${text}: ${JSON.stringify(o.body)}`).toBe(200);
       expect(o.body.form.input, text).toEqual({ text, read: 'ticker', symbol: 'ANET' });

@@ -121,6 +121,11 @@ import { fitPrompt } from '../_utils/sharedResearch/promptBudget.js';
 import { runTurn } from '../_utils/sharedResearch/modelTurn.js';
 import { retrieve, queryOf } from '../_utils/sharedResearch/retrieval.js';
 import { BASELINE, selectMethod, effectiveMethodFor, citedSourceOf, methodRefOf } from '../_utils/sharedResearch/method.js';
+import { FORM_STEP_CALLS_PER_DAY } from '../../src/constants/sharedResearch.js';
+import { isRunOrigin, runOfferOf } from '../_utils/directionPlans/run.js';
+import { readRun, runAnswerOf, runStartOf, formDayStartOf } from '../_utils/directionPlans/store.js';
+import { advanceRun } from '../_utils/directionPlans/advance.js';
+import { runRefusalLineOf } from '../_utils/directionPlans/lines.js';
 
 export const config = { maxDuration: 30 };
 
@@ -261,6 +266,10 @@ const answer = async (res, status, body, pending = null, deadlineAt = null) => {
 async function handleGet(req, res, { db, uid, frame = false, invited = false }) {
   const t0 = Date.now();
   const nowIso = new Date(t0).toISOString();
+  // plans from a direction (session 1): the run's own light read, only for a caller the form's switch admits and only
+  // when no list is asked for (off, or with a list: the request goes on below exactly as before). It is read often, so
+  // it does not read the day's counts. An invited player reads it only once the notice is accepted.
+  if (typeof req.query?.runId === 'string' && req.query?.list === undefined && (invited || sharedResearchFormOnFor(uid))) return readRunOp(req, res, { db, uid, invited, nowMs: t0 });
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
@@ -1157,9 +1166,15 @@ function countSpendRefusal(db, uid, err, nowIso) {
   }
 }
 
-/** Open: the player's words read as a ticker or a sentence (a ticker off the session's list stops here, at no cost). */
-async function openForm(body, res, { db, uid }) {
-  const nowIso = new Date().toISOString();
+/**
+ * Open: the player's words read as a ticker or a sentence (a ticker off the session's list stops here, at no cost).
+ * Its day is the form's two (rulings answer 7). `run` (plans from a direction, session 1): a run's start opens through
+ * here too, so the words are read, the record minted and the day counted in one place; it hands its own session id, its
+ * clock and its start rules (the run in flight, the month, the run's block), and takes the opened session back instead
+ * of the form's answer. Null (the older `open`): the answer is as it was.
+ */
+async function openForm(body, res, { db, uid }, run = null) {
+  const nowIso = run?.nowIso ?? new Date().toISOString();
   const text = cleanPlayerText(body.text, OBSERVATION_MAX);
   if (!text) throw refuse(400, 'invalid_observation');
   if (!isValidForgeId(body.requestId)) throw refuse(400, 'invalid_request');
@@ -1174,13 +1189,15 @@ async function openForm(body, res, { db, uid }) {
   }).filter((f) => f.kind !== 'next_action'), nowIso);
   const names = await namesFor(db, input.symbol ? [input.symbol] : [], { universe: stamp });
   const opened = await openOwnWords(db, {
-    uid, requestId: body.requestId, sessionId: randomUUID(),
+    uid, requestId: body.requestId, sessionId: run?.sessionId ?? randomUUID(),
     entry: { kind: 'observation', itemRef: null, question: normalizeQuestion(builderQuestionOf(text)), direction: null, observation: text, topic: null, names: [] },
     exchanges: [playerExchange], findings, nowIso, method: selected.stamp, thesis: null, universe: stamp,
     // beta task 1.5: a sentence's first step is its read (a ticker skips it, at no cost)
     form: awaitingReadOf(openingFormOf({ text, input, universe, names, nowIso })),
     events: (session) => openedEventsOf({ userId: uid, session, at: nowIso }),
+    start: run?.start ?? formDayStartOf(db, { uid, nowIso }),
   });
+  if (run) return opened;
   return formAnswer(res, db, { session: opened.session, record: opened.record, day: opened.day, replay: opened.replay === true });
 }
 
@@ -1200,6 +1217,9 @@ function formForStep(session, choice) {
   return form;
 }
 
+/** The route's own step takes no turn: its work runs at once. */
+const alone = (work) => work();
+
 /**
  * Beta task 2.3, session 2 (review SA-1, SB-2): a form step whose reservation is closed when its request throws after
  * beginStep and before a writer takes the step (a store read that fails, before or after the call), by what the step
@@ -1214,14 +1234,22 @@ async function stepFormClosing(body, res, ctx) {
   } catch (err) {
     const b = spent.begun;
     if (b && !b.replay && !spent.handed) {
-      await closeThrownFormStep(ctx.db, { uid: ctx.uid, sessionId: b.sessionId, stepId: b.stepId, attempt: b.attempt, nowIso: new Date().toISOString(), spend: spent });
+      await (ctx.inTurn ?? alone)(() => closeThrownFormStep(ctx.db, { uid: ctx.uid, sessionId: b.sessionId, stepId: b.stepId, attempt: b.attempt, nowIso: new Date().toISOString(), spend: spent }));
     }
     throw err;
   }
 }
 
-async function stepForm(body, res, { db, uid }, spent) {
-  const t0 = Date.now();
+/**
+ * Plans from a direction (session 1, ruling 3.3): the one step the route's `form` operation and a run's advance both
+ * run. An advance hands three things, each absent on the route's own step, which then runs exactly as before:
+ *   t0        the request's own start, so every deadline of every form's step counts from it
+ *   inTurn    the request's turnstile: the reservation is taken, and the result written, one form after another
+ *   stepIdOf  the server's id for the step a session can take now: a session that moved on since the request read
+ *             it is refused as in flight, before anything is counted (ruling 3.6)
+ */
+async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, stepIdOf = null }, spent) {
+  const t0 = began ?? Date.now();
   const settleBy = t0 + SETTLE_DEADLINE_MS;
   const { sessionId, stepId } = body;
   if (!isHostId(sessionId) || !isUuid(stepId)) throw refuse(400, 'invalid_request');
@@ -1229,16 +1257,19 @@ async function stepForm(body, res, { db, uid }, spent) {
   if (choice !== null && !(isPlainObject(choice) && (choice.agent === true || typeof choice.symbol === 'string'))) throw refuse(400, 'invalid_request');
   const nowIso = new Date(t0).toISOString();
   let form = null;
-  const begun = await beginStep(db, {
+  const begun = await inTurn(() => beginStep(db, {
     uid, sessionId, stepId, intent: FORM_INTENT, nowIso, nowMs: t0, shape: FORM_SHAPE,
+    // plans from a direction (rulings answer 7): the form's own day of step calls
+    stepCallsPerDay: FORM_STEP_CALLS_PER_DAY,
     admit: (s) => {
+      if (stepIdOf && stepIdOf(s) !== stepId) throw refuse(409, 'step_in_flight');
       // beta task 1.5: the read's step id belongs to the read (its form keeps it): it never runs as a later step
       if (s?.form?.route?.stepId === stepId) throw refuse(400, 'invalid_intent', { reason: 'read_done' });
       form = formForStep(s, choice);
     },
     // beta task 2.3, session 2: the step's maximum, reserved by its kind once admit has chosen the form it runs on
     spend: { kindOf: () => formStepKindOf(form) },
-  }).catch((err) => {
+  })).catch((err) => {
     countSpendRefusal(db, uid, err, nowIso);
     // beta task 2.4 (the go's item 6): a refusal of the form's step answers the form's own line for its code
     if (err?.sharedResearch) err.formStep = true;
@@ -1256,7 +1287,7 @@ async function stepForm(body, res, { db, uid }, spent) {
   const universe = universeOf(session);
   const kind = formStepKindOf(form);
   const observation = session.entry?.observation ?? form.input.text;
-  if (kind === 'read') return readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation, attempt, spent });
+  if (kind === 'read') return readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation, attempt, spent, inTurn });
   // a failed attempt's search and cost stay on the form (ruling R1: a re-run never gets a free search)
   const formFailedOf = (reason, turn, retrievalTally, atIso) => (f) => failedFormStep(f, {
     step: {
@@ -1270,14 +1301,14 @@ async function stepForm(body, res, { db, uid }, spent) {
     spent.handed = true; // failStep closes the reservation from here, or leaves it open when it fails
     const atIso = new Date().toISOString();
     const elapsedMs = Date.now() - t0;
-    await failStep(db, {
+    await inTurn(() => failStep(db, {
       uid, sessionId, stepId, reason, nowIso: atIso, refundCall, formFailed: formFailedOf(reason, turn, retrievalTally, atIso),
       events: (s, after) => failedStepEventsOf({
         userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: atIso, reason, turn, retrieval: retrievalTally, universe, elapsedMs, query, checked,
       }),
       // every call of failed() comes after the search below, so `r` is the step's search (or null: none was made)
       spend: { turn, search: r, attempt },
-    });
+    }));
     if (turn) {
       await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
     }
@@ -1320,13 +1351,13 @@ async function stepForm(body, res, { db, uid }, spent) {
     spent.handed = true;
     const atIso = new Date().toISOString();
     const elapsedMs = Date.now() - t0;
-    await failStep(db, {
+    await inTurn(() => failStep(db, {
       uid, sessionId, stepId, reason: 'prompt_too_large', nowIso: atIso, refundCall: true, formFailed: formFailedOf('prompt_too_large', null, retrievalTally, atIso),
       events: (s, after) => failedStepEventsOf({
         userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: atIso, reason: 'prompt_too_large', retrieval: retrievalTally, universe, elapsedMs, query,
       }),
       spend: { turn: null, search: r, attempt },
-    });
+    }));
     if (retrievalTally.calls) await settle(captureLog(modelCallRecord({ uid, session, stepId, intent: FORM_INTENT, turn: null, retrieval: retrievalTally, outcome: 'failure', failureReason: 'prompt_too_large' })), settleBy);
     // the form's own line (the founder's answer 1 of 17 Dec 2026); the reason the records keep is still prompt_too_large
     throw refuse(400, 'form_step_too_large');
@@ -1425,7 +1456,7 @@ async function stepForm(body, res, { db, uid }, spent) {
   let saved;
   spent.handed = true; // recordStep settles the reservation; if it throws, failStep closes it
   try {
-    saved = await recordStep(db, {
+    saved = await inTurn(() => recordStep(db, {
       uid, sessionId, stepId, findings: checked.findings, summary: null, expectedRev: (record.summaryRevisions ?? []).length,
       turn: { elapsedMs: turn.elapsedMs, usage: turn.usage }, partnerExchange, retrieval: retrievalTally, query, nowIso: persistIso,
       formUpdate: () => nextForm,
@@ -1433,7 +1464,7 @@ async function stepForm(body, res, { db, uid }, spent) {
         userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: persistIso, turn, retrieval: retrievalTally, universe, elapsedMs: step.elapsedMs, query, checked,
       }),
       spend: { turn, search: r, attempt },
-    });
+    }));
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
     const cancellation = code === 'summary_conflict' || err?.extra?.cancellation === true;
@@ -1453,7 +1484,7 @@ async function stepForm(body, res, { db, uid }, spent) {
  * recordRead, which leaves the form's and the session's step counts as they are; the call counts on the player's day
  * as any call (Q-G), and is given back when none was made. A `none` form's fixed line is its only partner exchange.
  */
-async function readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation, attempt, spent }) {
+async function readStep(res, { db, uid, sessionId, stepId, session, record, form, day, t0, settleBy, universe, observation, attempt, spent, inTurn = alone }) {
   const budgetMs = Math.min(FORM_READ_MODEL_MS, DEADLINE_MS - (Date.now() - t0));
   let turn = null;
   if (budgetMs > 0) {
@@ -1502,12 +1533,12 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
   let saved;
   spent.handed = true; // recordRead settles or releases the reservation; if it throws, failStep closes it
   try {
-    saved = await recordRead(db, {
+    saved = await inTurn(() => recordRead(db, {
       uid, sessionId, stepId, turn: turn ? { ok: turn.ok === true, elapsedMs: turn.elapsedMs, usage: turn.usage } : null, partnerExchange,
       refundCall: turn === null, nowIso: persistIso, formUpdate: () => nextForm,
       events: (s, after) => readEventsOf({ userId: uid, session: s, after, stepId, attempt: attemptOf(s), at: persistIso, turn, elapsedMs: route.elapsedMs }),
       spend: { turn, attempt },
-    });
+    }));
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
     const cancellation = code === 'summary_conflict' || err?.extra?.cancellation === true;
@@ -1518,11 +1549,11 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
     const lostCost = Number.isFinite(turn?.costUsd) ? turn.costUsd : 0;
     const keepCost = lostCost > 0 ? (f) => ({ ...f, costUsd: Math.round((f.costUsd + lostCost) * 1e6) / 1e6 }) : null;
     const elapsedMs = Date.now() - t0;
-    await failStep(db, {
+    await inTurn(() => failStep(db, {
       uid, sessionId, stepId, reason, nowIso: atIso, refundCall: turn === null, formFailed: keepCost,
       events: (s, after) => failedStepEventsOf({ userId: uid, session: s, after, kind: 'read', stepId, attempt: attemptOf(s), at: atIso, reason, turn, elapsedMs }),
       spend: { turn, search: null, attempt },
-    });
+    }));
     if (turn) {
       await recordTurnOutcome(db, { researchWorkId: session.researchWorkId, uid, kind: 'failure', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso, label: 'shared-research' });
     }
@@ -1566,11 +1597,102 @@ async function handlePlan(body, res, { db, uid }) {
   throw refuse(400, 'invalid_request');
 }
 
+// ── plans from a direction (session 1): the run ──────────────────────────────
+//
+// A run is one start: a direction (up to three forms), an idea or one company (one form), or words nothing can be
+// researched for (no form, and a message). Three operations, each on the form's switch (FORM_ACTIONS below; the switch
+// off, each answers as an unknown action or an unknown read does today): `run` `start`, `run` `advance`, and the read
+// `GET ?runId=`. The rules are api/_utils/directionPlans (run.js, fanOut.js, store.js, advance.js); every line a
+// player reads is in directionPlans/lines.js. The older `form` operations answer as they did: the run's fields are on
+// the run, never on them.
+
+/** A response that keeps what a handler answers instead of sending it: how an advance reads its steps' endings. */
+function heldResponse() {
+  const held = { status: 200, body: null };
+  const res = {
+    status(code) { held.status = code; return res; },
+    setHeader() { return res; },
+    json(body) { held.body = body; return res; },
+  };
+  return { res, held };
+}
+
+/** A refusal of a run's operation carries the run's own line for its code (lines.js), unless it already holds one. */
+function runRefusalOf(err) {
+  if (!err?.sharedResearch || typeof err.extra?.message === 'string') return err;
+  const line = runRefusalLineOf(err.code, err.extra);
+  if (line) err.extra = { ...err.extra, message: line };
+  return err;
+}
+
+/**
+ * Start: one POST with the player's text, or an offer's id, and a requestId. The same requestId again answers the same
+ * run and charges nothing more. An offer's id is unknown until the catalogue exists (run.js RUN_OFFERS, the one place).
+ */
+async function startRun(body, res, { db, uid }) {
+  const t0 = Date.now();
+  const nowIso = new Date(t0).toISOString();
+  const offered = Object.hasOwn(body, 'offerId');
+  const text = offered ? runOfferOf(body.offerId) : body.text;
+  if (offered && text === null) throw refuse(400, 'invalid_request', { reason: 'offer_unknown' });
+  const sessionId = randomUUID();
+  const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0 });
+  const opened = await openForm({ ...body, text }, null, { db, uid }, { sessionId, nowIso, start: rules.start });
+  // a requestId that an older form open made names no run
+  if (!isRunOrigin(opened.session)) throw refuse(400, 'invalid_request');
+  const replay = opened.replay === true;
+  const read = replay ? await readRun(db, { uid, runId: opened.session.sessionId }) : null;
+  const run = await runAnswerOf(db, { uid, origin: read?.origin ?? opened.session, siblings: read?.siblings ?? [], nowMs: t0, note: replay ? null : rules.out.note });
+  return answer(res, 200, { run, ...(replay ? { replay: true } : {}) });
+}
+
+/**
+ * Advance: one POST with the runId. The server decides what comes next and moves every form that can move, each by the
+ * route's own form step (stepFormClosing), answering into a held response. A request that finds a step in flight, or
+ * that read the run a moment too early, answers `busy` with the run as it is, and charges nothing.
+ */
+async function advanceRunOp(body, res, { db, uid }) {
+  const t0 = Date.now();
+  if (!isHostId(body.runId)) throw refuse(400, 'invalid_request');
+  const step = async (stepBody, stepCtx) => {
+    const { res: into, held } = heldResponse();
+    await stepFormClosing(stepBody, into, stepCtx);
+    return held;
+  };
+  const moved = await advanceRun({ db, uid, runId: body.runId, t0 }, { step });
+  const run = await runAnswerOf(db, { uid, origin: moved.read.origin, siblings: moved.read.siblings, nowMs: Date.now() });
+  return answer(res, 200, { run, ...(moved.busy ? { busy: true } : {}) });
+}
+
+async function handleRun(body, res, ctx) {
+  try {
+    if (body.op === 'start') return await startRun(body, res, ctx);
+    if (body.op === 'advance') return await advanceRunOp(body, res, ctx);
+    throw refuse(400, 'invalid_request');
+  } catch (err) {
+    throw runRefusalOf(err);
+  }
+}
+
+/** The run's own read: its sessions by id, the run as the screens read it, and no write. */
+async function readRunOp(req, res, { db, uid, invited, nowMs }) {
+  try {
+    if (invited) await assertNoticeAccepted(db, { uid });
+    const runId = invited ? invitedIdOf(req.query.runId) : req.query.runId;
+    if (!isHostId(runId)) throw refuse(400, 'invalid_request');
+    const read = await readRun(db, { uid, runId });
+    if (!read) throw refuse(404, 'run_not_found');
+    return res.status(200).json({ run: await runAnswerOf(db, { uid, origin: read.origin, siblings: read.siblings, nowMs }) });
+  } catch (err) {
+    throw runRefusalOf(err);
+  }
+}
+
 // ── the handler ───────────────────────────────────────────────────────────────
 
 const ACTIONS = { frame: handleFrame, open: handleOpen, step: handleStep, close: handleClose, adopt: handleAdopt, card: handleCard, question: handleQuestion };
 // beta tasks 1.2 and 2.1: the research form's actions, each admitted only on the form's switch (never in ACTIONS)
-const FORM_ACTIONS = { form: handleForm, plan: handlePlan };
+const FORM_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun };
 
 // ── invited players (beta task 2.4) ──────────────────────────────────────────
 //
@@ -1583,7 +1705,7 @@ const FORM_ACTIONS = { form: handleForm, plan: handlePlan };
 // The player's id is the gate's verified uid; no body field is read as one. The founder's path is the handler below it,
 // unchanged.
 
-const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, notice: handleNotice };
+const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, notice: handleNotice };
 /** An id that is never minted (sessions and plans are named by UUIDs): reading it is reading a missing one. */
 const MISSING_ID = 'none';
 /** The ids Firestore keeps for itself. */
@@ -1592,7 +1714,7 @@ const RESERVED_ID = /^__.*__$/;
 const invitedIdOf = (id) => (typeof id === 'string' && (!isHostId(id) || RESERVED_ID.test(id)) ? MISSING_ID : id);
 const invitedBodyOf = (body) => {
   const out = { ...body };
-  for (const key of ['sessionId', 'planId']) if (Object.hasOwn(out, key)) out[key] = invitedIdOf(out[key]);
+  for (const key of ['sessionId', 'planId', 'runId']) if (Object.hasOwn(out, key)) out[key] = invitedIdOf(out[key]);
   return out;
 };
 

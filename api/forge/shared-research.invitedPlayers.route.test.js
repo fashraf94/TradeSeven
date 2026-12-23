@@ -95,7 +95,7 @@ const { NOTICE_VERSION } = await import('../_utils/invitedPlayers/notice.js');
 const { reservePlayerSpend } = await import('../_utils/playerSpend/store.js');
 const { OPEN_MAX } = await import('../_utils/playerSpend/limits.js');
 const { ledgerWith, lineLimit, reserveLimit, argsOf } = await import('../_utils/playerSpend/__fixtures__/spendFixtures.js');
-const { STEP_CALLS_PER_DAY, GLOBAL_STEPS_PER_DAY_DEFAULT, FORM_STEP_MAX } = await import('../../src/constants/sharedResearch.js');
+const { FORM_STEP_CALLS_PER_DAY, GLOBAL_STEPS_PER_DAY_DEFAULT, FORM_STEP_MAX } = await import('../../src/constants/sharedResearch.js');
 
 const NOW = '2026-12-18T15:00:00.000Z';
 const TODAY = '2026-12-18'; // the ET day of NOW
@@ -361,6 +361,10 @@ describe('the notice (ruling R6; the go\'s item 1)', () => {
     ['plan save', { action: 'plan', op: 'save', sessionId: MISSING }],
     ['plan read', { action: 'plan', op: 'read', planId: MISSING }],
     ['plan stop', { action: 'plan', op: 'stop', planId: MISSING, rev: 1 }],
+    // plans from a direction, session 1 (ruling 3.1): the run's operations stand behind the notice as the form's do
+    ['run start', { action: 'run', op: 'start', requestId: 'req-r', text: 'DE' }],
+    ['run advance', { action: 'run', op: 'advance', runId: MISSING }],
+    ['run, no op', { action: 'run' }],
   ])('not accepted: %s is refused 403 notice_needed; the one read is the notice\'s own; nothing written, no transaction', async (_, body) => {
     const [r0, w0, t0] = [reads(), writes(), state.txs.length];
     const r = await post(A, body);
@@ -630,7 +634,7 @@ describe('a new account starts, leaves and resumes (the build prompt\'s section 
 describe('the form\'s three lines (the go\'s item 6), for every player', () => {
   /** A form open for `uid`, then the store set so its next step is refused with `code`. */
   const SETUPS = {
-    step_limit: [429, (uid) => state.env.store.set(`sharedResearchQuota/${uid}`, { etDate: TODAY, investigationsOpened: 1, framingsRun: 0, stepCalls: STEP_CALLS_PER_DAY })],
+    step_limit: [429, (uid) => state.env.store.set(`sharedResearchQuota/${uid}`, { etDate: TODAY, investigationsOpened: 1, framingsRun: 0, stepCalls: FORM_STEP_CALLS_PER_DAY })], // the form's own day of step calls (rulings of 22 Dec 2026, answer 7)
     budget_paused: [503, () => state.env.store.set('sharedResearchQuota/_global', { etDate: TODAY, steps: GLOBAL_STEPS_PER_DAY_DEFAULT, framings: 0, stepCalls: 0 })],
     budget_spent: [409, (uid, id) => { state.env.store.get(`sharedResearchSessions/${id}`).stepsUsed = FORM_STEP_MAX; }],
   };
@@ -812,6 +816,67 @@ describe('what the cut keeps is the value it names (the review\'s IPC-4 and IPC-
     expect([invited.status, invited.body]).toEqual([400, { error: 'invalid_request', message: SR_SERVER_COPY.invalid_request }]);
     const founder = await post(FOUNDER, { action: 'form', op: 'open', requestId: 'req-off', text: 'TSM' });
     expect([founder.status, founder.body]).toEqual([400, { error: 'invalid_request', message: SR_SERVER_COPY.invalid_request, reason: 'not_on_list', word: 'TSM' }]);
+  });
+});
+
+// Plans from a direction, session 1 (the rulings of 22 Dec 2026, 3.1 and 3.8; the screens' contract, section 2).
+describe('the run, for an invited player', () => {
+  const NEEDED = { error: 'notice_needed', message: SR_SERVER_COPY.notice_needed, notice: { version: NOTICE_VERSION, accepted: false } };
+  it('the read of a run, the notice not accepted: 403 notice_needed; the one read is the notice\'s own', async () => {
+    const [r0, w0] = [reads(), writes()];
+    const r = await get(A, { runId: MISSING });
+    expect([r.status, r.body]).toEqual([403, NEEDED]);
+    expect(state.env.reads.slice(r0)).toEqual([['get', `playerNotices/${A}`]]);
+    expect(state.env.writes.slice(w0)).toEqual([]);
+  });
+  it('accepted: start, advance and the read answer with the run, every field one the player\'s view names (the scan reads each answer); a second start is refused with the run', async () => {
+    accept(A);
+    const started = await post(A, { action: 'run', op: 'start', requestId: 'req-run', text: 'DE' });
+    expect(started.status, JSON.stringify(started.body)).toBe(200);
+    expect(Object.keys(started.body)).toEqual(['run']);
+    const { runId } = started.body.run;
+    expect(started.body.run).toMatchObject({ state: 'filling', finishesAlone: false, forms: [{ sessionId: runId, symbol: 'DE', state: 'running' }] });
+    const second = await post(A, { action: 'run', op: 'start', requestId: 'req-run-2', text: 'CAT' });
+    expect([second.status, second.body.error, second.body.run.runId]).toEqual([409, 'run_in_flight', runId]);
+    expect(Object.keys(second.body).sort()).toEqual(['error', 'message', 'run']);
+    searched();
+    state.turnQueue.push(FILL());
+    const advanced = await post(A, { action: 'run', op: 'advance', runId });
+    expect(advanced.status, JSON.stringify(advanced.body)).toBe(200);
+    expect(Object.keys(advanced.body)).toEqual(['run']);
+    expect(advanced.body.run).toMatchObject({ state: 'done', finished: 1, message: null });
+    const read = await get(A, { runId });
+    expect([read.status, read.body]).toEqual([200, { run: advanced.body.run }]);
+    // the run's form is the player's own form: it opens by the form's own read
+    expect((await get(A, { sessionId: runId })).status).toBe(200);
+  });
+  it('B cannot see A\'s run: its read and its advance answer exactly as a missing run does, and so does a malformed id', async () => {
+    accept(A);
+    accept(B);
+    const { runId } = (await post(A, { action: 'run', op: 'start', requestId: 'req-run', text: 'DE' })).body.run;
+    const missing = await get(B, { runId: MISSING });
+    expect(missing.status).toBe(404);
+    expect(missing.body.error).toBe('run_not_found');
+    expect(await get(B, { runId })).toEqual(missing);
+    const missingAdvance = await post(B, { action: 'run', op: 'advance', runId: MISSING });
+    expect(missingAdvance.status).toBe(404);
+    expect(await post(B, { action: 'run', op: 'advance', runId })).toEqual(missingAdvance);
+    expect(state.turns).toEqual([]);
+    expect(await post(B, { action: 'run', op: 'advance', runId: MALFORMED })).toEqual(missingAdvance);
+    expect(await get(B, { runId: MALFORMED })).toEqual(missing);
+    // a player id in the body is never read: B naming A starts B's own run
+    const own = await post(B, { action: 'run', op: 'start', requestId: 'req-run', text: 'DE', uid: A, userId: A });
+    expect(own.status, JSON.stringify(own.body)).toBe(200);
+    expect(own.body.run.runId).not.toBe(runId);
+    expect(state.env.doc(`sharedResearchSessions/${own.body.run.runId}`).userId).toBe(B);
+  });
+  it('the founder\'s run answers are the same fields: nothing of the run is kept from an invited player, and nothing more is sent to the founder', async () => {
+    accept(A);
+    const invited = await post(A, { action: 'run', op: 'start', requestId: 'req-run', text: 'DE' });
+    const founder = await post(FOUNDER, { action: 'run', op: 'start', requestId: 'req-run', text: 'DE' });
+    expect(founder.status, JSON.stringify(founder.body)).toBe(200);
+    const shapeOf = (v) => (Array.isArray(v) ? v.map(shapeOf) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).map((k) => [k, shapeOf(v[k])])) : typeof v);
+    expect(shapeOf(invited.body)).toEqual(shapeOf(founder.body));
   });
 });
 

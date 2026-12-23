@@ -112,6 +112,9 @@ describe('a field added later never reaches a player until it is named', () => {
       following: '',
       max: '',
       open: '[{sessionId,question,state,lastTurnAt,findingsCount}]',
+      // plans from a direction, session 1: the run, the screens' contract v1.1 section 2, field by field
+      run: '{runId,direction,state,startedAt,endedAt,movedAt,finishesAlone,forms[{sessionId,symbol,name,state,parts[{key,state}],line}],leftOut[{symbol,name,line}],finished,message}',
+      busy: '',
     });
   });
 });

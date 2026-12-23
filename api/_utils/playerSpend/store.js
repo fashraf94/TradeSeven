@@ -18,6 +18,8 @@
 //   settlePlayerSpend    reads the ledger and the operation; then ONE tx.update of the operation and ONE tx.set of the
 //                        ledger. Never gated by the switch: what a call cost is always recorded.
 //   releasePlayerSpend   the same, at no charge, only for a step that made no model call and no search.
+//   readPlayerSpendRoom  reads the master switch and the ledger and answers what the month has room for; it writes
+//                        nothing (plans from a direction, session 1).
 //   readPlayerSpendMonth one player's month, by line, for us (server only; never sent to a player). Three reads outside
 //                        any transaction (the ledger, the month's operations, the refusal counts), so a figure may be
 //                        one write behind another; it writes nothing.
@@ -33,7 +35,7 @@ import { PLAYER_SPEND_LIMITS } from './limits.js';
 import { readPaidCallsSwitch } from './switch.js';
 import {
   PLAYER_SPEND_COLLECTION, PLAYER_SPEND_OPS_COLLECTION, CHARGE_ABOVE_RESERVATION, isUid, staleOpenIdsOf,
-  planReserve, planSettle, planRelease, monthViewOf,
+  planReserve, planSettle, planRelease, planRoom, monthViewOf,
 } from './ledger.js';
 import { OP_ID } from './money.js';
 import { refusalCountRefOf, refusalCountsOf } from './refusals.js';
@@ -131,6 +133,24 @@ export async function releasePlayerSpend(tx, db, args) {
   tx.update(opRefOf(db, uid, opId), plan.opPatch);
   tx.set(ledgerRefOf(db, uid), plan.ledger);
   return plan.result;
+}
+
+/**
+ * What the month has room for, READ AND NEVER WRITTEN (plans from a direction, session 1): the master switch and the
+ * ledger, then the ledger's own answer (ledger.js planRoom: the room and the admission rule a reservation uses). In a
+ * caller's transaction it is that transaction's one ledger call (`reader` is the transaction); outside any, `reader` is
+ * anything with `get(ref)`. It reads no operation: a stale open reservation already holds the maximum the sweep charges.
+ * A refusal (the switch stopped, a ledger not as written) is logged as every refusal is, and answered, never thrown.
+ * @param {{ get: Function }} reader  the caller's transaction, or `{ get: (ref) => ref.get() }`
+ * @param {{ uid, line, nowIso, asks: Array<{ model, searches, times, plusUsd }> }} args
+ * @returns {Promise<{ ok: true, month: string, covers: boolean[] } | { ok: false, code: string }>} no dollar figure
+ */
+export async function readPlayerSpendRoom(reader, db, args, { limits = PLAYER_SPEND_LIMITS } = {}) {
+  if (!isUid(args?.uid)) throw new Error('readPlayerSpendRoom: uid must be a player\'s id (1 to 128 characters, no slash); the caller takes it from the signed-in request');
+  const [switchState, ledgerSnap] = await Promise.all([readPaidCallsSwitch(reader, db), readOf(reader, ledgerRefOf(db, args.uid))]);
+  const result = planRoom({ ledger: dataOf(ledgerSnap), switchState }, args, limits);
+  if (!result.ok) logRefusal('readPlayerSpendRoom', args.uid, 'room', result);
+  return result;
 }
 
 /**

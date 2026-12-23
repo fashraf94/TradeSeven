@@ -504,6 +504,95 @@ function checkedReleaseArgs(args) {
 
 // ── the plans ────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The most one reservation can cost: every attempt at the model's ceilings, every search at its set-aside. A model the
+ * price table does not price, or a use it cannot price (a 1-hour cache write, a server tool, as in spend.js), is refused,
+ * never reserved. The one arithmetic planReserve reserves by and planRoom answers by.
+ */
+function maxChargeOf(a) {
+  const attemptMicros = maxCallChargeMicros({ modelId: a.model.id, maxInputTokens: a.model.maxInputTokens, maxOutputTokens: a.model.maxOutputTokens });
+  if (attemptMicros === null) return { ok: false, code: 'model_unpriced', extra: { modelId: a.model.id, priceTableVersion: MODEL_PRICE_TABLE_VERSION } };
+  // What the price table cannot price is not reserved, as in spend.js: a 1-hour cache write, a server tool.
+  const unsupported = [...(PRICED_CACHE_TTLS.includes(a.model.cacheTtl) ? [] : ['cache_write_1h']), ...(a.model.serverTools.length > 0 ? ['server_tools'] : [])];
+  if (unsupported.length > 0) return { ok: false, code: 'pricing_unsupported', extra: { unsupported, modelId: a.model.id, priceTableVersion: MODEL_PRICE_TABLE_VERSION } };
+  const attemptNanos = attemptMicros * NANOS_PER_MICRO;
+  const setAsideNanos = nanosOf(SEARCH_SET_ASIDE_USD);
+  return { ok: true, attemptNanos, setAsideNanos, maxCharge: a.model.attempts * attemptNanos + a.searches * setAsideNanos };
+}
+
+/**
+ * The ledger as a call at `nowIso` finds it: refused when the stored ledger is not as written, or holds a month ahead
+ * of the clock; else its month, and its state rolled to that month (stateAt).
+ */
+function ledgerAt(ledger, a, set) {
+  const month = spendMonthOf(a.nowIso);
+  if (ledger !== null && ledger !== undefined) {
+    const problem = ledgerProblem(ledger, a.uid);
+    if (problem) return { ok: false, code: 'spend_state_invalid', extra: { why: problem } };
+    if (month < ledger.current.month) return { ok: false, code: 'clock_behind_spend_month', extra: { month, storedMonth: ledger.current.month } };
+  }
+  return { ok: true, month, state: stateAt(ledger ?? null, month, set) };
+}
+
+/**
+ * Does the month admit one more reservation of `maxCharge` nano-dollars, on a line with this room (roomOf)? The line's
+ * own amount pays first, then the reserve, never past the month's total. The one rule planReserve admits by and planRoom
+ * answers by.
+ */
+function admissionOf(room, maxCharge) {
+  if (room.total < maxCharge) return { ok: false, why: 'total' };
+  const fromLine = minNanos(maxCharge, maxNanos(0, room.line));
+  const fromReserve = maxCharge - fromLine;
+  if (fromReserve > maxNanos(0, room.reserve)) return { ok: false, why: 'line' };
+  return { ok: true, fromLine, fromReserve };
+}
+
+/** The most amounts one room read may ask about, and the most reservations one amount may count. */
+export const ROOM_ASKS_MAX = 6;
+export const ROOM_TIMES_MAX = 10;
+
+function checkedRoomArgs(args, set) {
+  const a = args ?? {};
+  if (!Array.isArray(a.asks) || a.asks.length < 1 || a.asks.length > ROOM_ASKS_MAX) throw new Error(`readPlayerSpendRoom: asks must be 1 to ${ROOM_ASKS_MAX} amounts`);
+  const asks = a.asks.map((ask) => {
+    const k = ask ?? {};
+    // each amount's reservation is checked exactly as one that is made (the player, the line, the model, the searches)
+    const r = checkedReserveArgs({ uid: a.uid, opId: 'room', line: a.line, purpose: 'room', sessionId: null, model: k.model, searches: k.searches, nowIso: a.nowIso }, set);
+    if (!Number.isSafeInteger(k.times) || k.times < 1 || k.times > ROOM_TIMES_MAX) throw new Error(`readPlayerSpendRoom: times must be 1 to ${ROOM_TIMES_MAX}`);
+    if (!isWholeUsd(k.plusUsd)) throw new Error('readPlayerSpendRoom: plusUsd must be a USD figure of whole nano-dollars, 0 for none');
+    return { model: r.model, searches: r.searches, times: k.times, plus: nanosOf(k.plusUsd) };
+  });
+  return { uid: a.uid, line: a.line, nowIso: a.nowIso, asks };
+}
+
+/**
+ * What the month has room for NOW on one line: an answer only, nothing is planned to be written. Pure.
+ * Each ask is an amount: `times` reservations of `{ model, searches }`, each with `plusUsd` more beside it (an allowance
+ * the caller names, in USD). An amount is covered when planReserve would admit ONE reservation of the whole of it: the
+ * same month and state (ledgerAt), the same room (roomOf), the same maximum (maxChargeOf) and the same rule
+ * (admissionOf), so a reservation and this answer can never disagree. An open reservation old enough for the sweep
+ * already holds its maximum, which is what the sweep charges, so the sweep a reservation makes first changes no room.
+ * A full open list (OPEN_MAX) is not money and is not answered here.
+ * @param {{ ledger: object|null, switchState: { running: boolean, state: string } }} read
+ * @param {{ uid, line, nowIso, asks: Array<{ model, searches, times, plusUsd }> }} args
+ * @returns {{ ok: true, month: string, covers: boolean[] } | { ok: false, code: string }}  no dollar figure either way
+ */
+export function planRoom({ ledger, switchState }, args, set = PLAYER_SPEND_LIMITS) {
+  checkedSet(set);
+  const a = checkedRoomArgs(args, set);
+  if (!switchState || switchState.running !== true) return { ok: false, code: 'paid_calls_stopped', switch: switchState?.state ?? 'malformed' };
+  const found = ledgerAt(ledger, a, set);
+  if (!found.ok) return { ok: false, code: found.code, ...found.extra };
+  const room = roomOf(found.state.current, set, a.line);
+  const covers = [];
+  for (const ask of a.asks) {
+    const priced = maxChargeOf(ask);
+    if (!priced.ok) return { ok: false, code: priced.code, ...priced.extra };
+    covers.push(admissionOf(room, ask.times * (priced.maxCharge + ask.plus)).ok);
+  }
+  return { ok: true, month: found.month, covers };
+}
+
 /** The open reservations old enough to be settled in full by this reservation: the operations it must read first. */
 export function staleOpenIdsOf(ledger, nowIso) {
   if (!isPlainObject(ledger) || !isPlainObject(ledger.open) || !isInstant(nowIso)) return [];
@@ -532,21 +621,13 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
     if (op.state !== 'reserved') return refuse('op_already_closed');
     return { result: { ok: true, idempotentReplay: true, opId: a.opId, month: op.month, line: op.line }, ledger: null, opDoc: null, stalePatches: {} };
   }
-  const attemptMicros = maxCallChargeMicros({ modelId: a.model.id, maxInputTokens: a.model.maxInputTokens, maxOutputTokens: a.model.maxOutputTokens });
-  if (attemptMicros === null) return refuse('model_unpriced', { modelId: a.model.id, priceTableVersion: MODEL_PRICE_TABLE_VERSION });
-  // What the price table cannot price is not reserved, as in spend.js: a 1-hour cache write, a server tool.
-  const unsupported = [...(PRICED_CACHE_TTLS.includes(a.model.cacheTtl) ? [] : ['cache_write_1h']), ...(a.model.serverTools.length > 0 ? ['server_tools'] : [])];
-  if (unsupported.length > 0) return refuse('pricing_unsupported', { unsupported, modelId: a.model.id, priceTableVersion: MODEL_PRICE_TABLE_VERSION });
-  const attemptNanos = attemptMicros * NANOS_PER_MICRO;
-  const setAsideNanos = nanosOf(SEARCH_SET_ASIDE_USD);
-  const maxCharge = a.model.attempts * attemptNanos + a.searches * setAsideNanos;
-  const month = spendMonthOf(a.nowIso);
-  if (ledger !== null && ledger !== undefined) {
-    const problem = ledgerProblem(ledger, a.uid);
-    if (problem) return refuse('spend_state_invalid', { why: problem });
-    if (month < ledger.current.month) return refuse('clock_behind_spend_month', { month, storedMonth: ledger.current.month });
-  }
-  let state = stateAt(ledger ?? null, month, set);
+  const priced = maxChargeOf(a);
+  if (!priced.ok) return refuse(priced.code, priced.extra);
+  const { attemptNanos, setAsideNanos, maxCharge } = priced;
+  const found = ledgerAt(ledger, a, set);
+  if (!found.ok) return refuse(found.code, found.extra);
+  const { month } = found;
+  let { state } = found;
 
   // A settlement that never came: each open reservation STALE_AFTER_MS old is settled at its maximum first.
   const stalePatches = {};
@@ -566,11 +647,9 @@ export function planReserve({ ledger, op, staleOps = {}, switchState }, args, se
   // Still full after the sweep: refused, never admitted.
   if (Object.keys(state.open).length >= OPEN_MAX) return refuse('open_full');
 
-  const room = roomOf(state.current, set, a.line);
-  if (room.total < maxCharge) return refuse('month_limit', { why: 'total' });
-  const fromLine = minNanos(maxCharge, maxNanos(0, room.line));
-  const fromReserve = maxCharge - fromLine;
-  if (fromReserve > maxNanos(0, room.reserve)) return refuse('month_limit', { why: 'line' });
+  const admitted = admissionOf(roomOf(state.current, set, a.line), maxCharge);
+  if (!admitted.ok) return refuse('month_limit', { why: admitted.why });
+  const { fromLine, fromReserve } = admitted;
 
   const rows = state.current.lines[a.line];
   const current = {
