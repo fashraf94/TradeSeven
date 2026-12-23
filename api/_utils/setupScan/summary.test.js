@@ -5,7 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { FAMILY } from './constants.js';
-import { FAMILIES, casesFrom, TF1_FIRST_NIGHT } from './families.js';
+import { DV1 } from './dv1.js';
+import { DV1_FIRST_NIGHT, FAMILIES, casesFrom, TF1_FIRST_NIGHT } from './families.js';
 import { planNight } from './night.js';
 import { ROW_FACTS, scanVersions } from './row.js';
 import { lookbackFrom } from './rows.js';
@@ -121,10 +122,20 @@ describe('the series\' rules', () => {
 });
 
 describe('the list of families', () => {
-  it('holds `tf1` alone, whole: its floor is the first live night, its outcomes are followed, and its plan is night.js\'s', () => {
-    expect(FAMILIES.map(({ calendarReaches: _c, ...f }) => f)).toEqual([{ family: 'tf1', firstNight: '2026-12-21', outcomes: true, facts: ROW_FACTS, barsFrom: lookbackFrom, casesFrom, plan: planNight, versions: scanVersions }]);
-    expect([FAMILY, TF1_FIRST_NIGHT, sessionOf(TF1_FIRST_NIGHT).isTradingDay, Object.isFrozen(FAMILIES), Object.isFrozen(FAMILIES[0])]).toEqual(['tf1', S, true, true, true]);
-    expect([FAMILIES[0].calendarReaches('2027-12-14'), FAMILIES[0].calendarReaches('2027-12-15')]).toEqual([true, false]);
+  it('holds `tf1` first, whole: its floor is the first live night, its outcomes are followed, and its plan is night.js\'s', () => {
+    const { calendarReaches: _c, ...tf1 } = FAMILIES[0];
+    expect(tf1).toEqual({ family: 'tf1', firstNight: '2026-12-21', outcomes: true, facts: ROW_FACTS, barsFrom: lookbackFrom, casesFrom, plan: planNight, versions: scanVersions });
+    expect([FAMILY, TF1_FIRST_NIGHT, sessionOf(TF1_FIRST_NIGHT).isTradingDay]).toEqual(['tf1', S, true]);
+  });
+  it('and `dv1` second (session 4), from the same first night, followed the same way: the same entry but for its name, its plan and its versions', () => {
+    expect(FAMILIES.map((f) => f.family)).toEqual(['tf1', 'dv1']);
+    const { family, plan, calendarReaches: _c, versions, ...rest } = FAMILIES[1];
+    expect([family, rest]).toEqual(['dv1', { firstNight: DV1_FIRST_NIGHT, outcomes: true, facts: ROW_FACTS, barsFrom: lookbackFrom, casesFrom }]);
+    expect([DV1_FIRST_NIGHT, versions(), typeof plan]).toEqual([S, DV1.versions(), 'function']);
+  });
+  it('each is frozen, and none plans a night the calendar cannot follow a setup from', () => {
+    expect([Object.isFrozen(FAMILIES), FAMILIES.every((f) => Object.isFrozen(f))]).toEqual([true, true]);
+    for (const f of FAMILIES) expect([f.calendarReaches('2027-12-14'), f.calendarReaches('2027-12-15')]).toEqual([true, false]);
   });
   it('no family\'s name holds an underscore, and each is there once (a name is the id\'s last part)', () => {
     expect(FAMILIES.filter((f) => !/^[a-z0-9]+$/.test(f.family))).toEqual([]);

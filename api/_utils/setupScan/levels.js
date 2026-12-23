@@ -24,18 +24,30 @@
 // TIES ARE COUNTED, NOT HIDDEN. Floating point can miss an equality by the last digit. The check, the stop's trigger and
 // the band each say when the exact decimals are equal (`tie`), and whether floating point would have answered the same
 // (`agrees`).
+//
+// A SECOND RULE (session 4): `first-close-above-levels/v0.1`, the levels of `dv1`, card 5 of the card coverage count.
+// Stop = today's 50-day average less one 14-day range; target = the high of the 20 sessions before today when it is above
+// the close, else none, said by name in the levels (`targetWhy`). Everything checked against a stop and a target below is the
+// same for both rules. A case's stop is worked out by the rule its levels name.
 
 import { LEVELS_RULE, levelsApply, setupLevelsOf, STOP_ATR_FRACTION } from '../../../src/components/Research/ChartRead/setupLevels.js';
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { projectSetupRecord, RECORD_SCHEMA_VERSION } from '../setupRead/projection.js';
-import { compareDecimal, multiplyDecimal, subtractDecimal, toDecimal } from '../setupEvaluator/evidenceValues.js';
-import { ANSWERS, LEVELS_WHY, SLOT } from './constants.js';
+import { compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
+import { ANSWERS, LEVELS_WHY, NO_TARGET_WHY, SLOT } from './constants.js';
+
+/** The rule of `dv1`'s levels (see the header). */
+export const AVERAGE_LEVELS_RULE = 'first-close-above-levels/v0.1';
 
 const D = toDecimal;
 
-/** The levels of a row's answer, or null with why there are none. */
+/** Why an answer that is no setup has no levels; null for a setup. */
+const noLevelsFor = (answer) => (answer === ANSWERS.setup ? null : { levels: null, levelsWhy: answer === ANSWERS.notJudged ? LEVELS_WHY.notJudged : LEVELS_WHY.nothingYet });
+
+/** The levels of a `tf1` row's answer, or null with why there are none. */
 export function levelsFor({ answer, entry, session, symbol }) {
-  if (answer !== ANSWERS.setup) return { levels: null, levelsWhy: answer === ANSWERS.notJudged ? LEVELS_WHY.notJudged : LEVELS_WHY.nothingYet };
+  const none = noLevelsFor(answer);
+  if (none) return none;
   const record = { schemaVersion: RECORD_SCHEMA_VERSION, key: { session, symbol, ruleSet: entry.ruleSet }, status: 'ok', entry };
   const read = projectSetupRecord(record, { session, symbol, behind: false });
   if (!levelsApply(read)) return { levels: null, levelsWhy: LEVELS_WHY.breakout };
@@ -43,14 +55,40 @@ export function levelsFor({ answer, entry, session, symbol }) {
   return levels ? { levels, levelsWhy: null } : { levels: null, levelsWhy: LEVELS_WHY.none };
 }
 
-/**
- * Are these levels the rule's of today? A held case's stop is compared by the rule's own fraction (exactStopOf), so a case
- * of an earlier rule is not followed by a later one.
- */
-export const ofThisRule = (levels) => levels.rule === LEVELS_RULE;
+const positive = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+/** `dv1`'s stop as an exact decimal: the average less one range. */
+const averageStopOf = ({ average, atr }) => subtractDecimal(D(average), D(atr));
 
-/** The stop as an exact decimal of the levels' own low and range, by the rule's own fraction. */
-const exactStopOf = (levels) => subtractDecimal(D(levels.low), multiplyDecimal(D(STOP_ATR_FRACTION), D(levels.atr)));
+/**
+ * The levels of a `dv1` row's answer, or null with why there are none (no range, or a stop that is no price). `facts` of the
+ * record: C the close, SMA_slow the average, ATR the range, swingHigh the prior high.
+ */
+export function averageLevelsFor({ answer, entry }) {
+  const none = noLevelsFor(answer);
+  if (none) return none;
+  const { C: close, SMA_slow: average, ATR: atr, swingHigh: high } = entry.facts;
+  const exact = positive(atr) ? averageStopOf({ average, atr }) : null;
+  if (exact === null || compareDecimal(exact, D(0)) <= 0) return { levels: null, levelsWhy: LEVELS_WHY.none };
+  const stop = toNumber(exact);
+  const risk = toNumber(subtractDecimal(D(close), exact));
+  const target = compareDecimal(D(high), D(close)) > 0 ? high : null;
+  const reward = target === null ? null : toNumber(subtractDecimal(D(target), D(close)));
+  return {
+    levels: { rule: AVERAGE_LEVELS_RULE, close, average, atr, high, stop, risk, target, reward, ratio: target === null ? null : reward / risk, targetWhy: target === null ? NO_TARGET_WHY : null },
+    levelsWhy: null,
+  };
+}
+
+/**
+ * Are these levels the rule's of today, `rule` being the family's own? A held case's stop is worked out by its rule
+ * (exactStopOf), so a case of an earlier rule is not followed by a later one.
+ */
+export const ofThisRule = (levels, rule = LEVELS_RULE) => levels.rule === rule;
+/** Are these levels of a rule this file can work out a stop by? */
+export const ofAKnownRule = (levels) => ofThisRule(levels) || ofThisRule(levels, AVERAGE_LEVELS_RULE);
+
+/** The stop as an exact decimal of the levels' own numbers, by the rule they name: `tf1`'s is its low less the rule's own fraction of the range. */
+const exactStopOf = (levels) => (ofThisRule(levels, AVERAGE_LEVELS_RULE) ? averageStopOf(levels) : subtractDecimal(D(levels.low), multiplyDecimal(D(STOP_ATR_FRACTION), D(levels.atr))));
 
 /** A tie's record: where the exact decimals are equal, and whether floating point would answer the same. Null when neither matters. */
 const tieOf = (at, agrees) => (at.length > 0 || !agrees ? { at, agrees } : null);

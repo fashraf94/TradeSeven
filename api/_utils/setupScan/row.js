@@ -19,24 +19,39 @@
 //
 // FROZEN AS COMPUTED (rule 7): the row is a function of what it is handed, the time included, and night.js never makes one
 // for an id already held.
+//
+// EVERY FAMILY'S ROW IS THIS ROW (session 4). What a family says for itself is its rules, one object: TF1 below, DV1 in
+// dv1.js. The rest, the gate and its order, the facts, the readings' withholding and the shape, is the same for all.
+//   family          the suffix of the ids
+//   sessions        how many sessions its window holds: the nights a night waits for
+//   levelsRule      the rule its levels name
+//   judge           { symbol, session, history, fundHistory, nights } → { evidence, entry, answers }: the stock's window through
+//                   the adapter, and the family's record of it. A record has checks, verdict ('valid', 'invalid', 'unknown'),
+//                   reason, missing, pattern, patternsSatisfied and evidence.windows, on a refusal too
+//   failedChecksOf  the record's failed checks, for its reason
+//   levelsFor       the levels of the answer, or null with why
+//   numbersOf       the record's numbers for the readings: [name, value, its window's name (null: the session alone), why it is
+//                   missing (optional)]
+//   versions        what its rows and cases were made by
 
 import { copyData } from '../setupEvaluator/evidenceValues.js';
 import { describeRuleSet } from '../setupEvaluator/thresholds.js';
+import { MIN_COMPLETED_BARS } from '../setupEvaluator/thresholds.js';
 import { LEVELS_RULE } from '../../../src/components/Research/ChartRead/setupLevels.js';
 import { NOT_TRUSTED_VERSION, notTrustedIn } from '../corporateActionsNotTrusted.js';
 import { COLLECTIONS, kindOf, LIST_VERSION, sectorFundOf, sectorIdOf } from './source.js';
 import { EARNINGS_WHY, FAMILY, SCAN_VERSION, SCHEMA_VERSION } from './constants.js';
 import { evidenceFor, exactSplitsIn } from './rows.js';
-import { gateOf } from './gate.js';
+import { gateOf, tf1FailedChecksOf } from './gate.js';
 import { levelsFor } from './levels.js';
 
 /** The id of a stock's row for a night, and of its case when the row is a setup. */
-export const idOf = (session, symbol) => `${session}_${symbol}_${FAMILY}`;
+export const idOf = (session, symbol, family = FAMILY) => `${session}_${symbol}_${family}`;
 
-/** The versions every row and case carries: a rule change is a new version beside the old rows. */
-export function scanVersions() {
-  return { version: SCAN_VERSION, ruleSet: { ...describeRuleSet() }, levelsRule: LEVELS_RULE, listVersion: LIST_VERSION, notTrustedVersion: NOT_TRUSTED_VERSION };
-}
+/** The versions every row and case of a family carries: a rule change is a new version beside the old rows. */
+export const versionsOf = ({ ruleSet, levelsRule }) => ({ version: SCAN_VERSION, ruleSet, levelsRule, listVersion: LIST_VERSION, notTrustedVersion: NOT_TRUSTED_VERSION });
+/** `tf1`'s. */
+export const scanVersions = () => versionsOf({ ruleSet: { ...describeRuleSet() }, levelsRule: LEVELS_RULE });
 
 const FACT_SOURCES = Object.freeze(['stored', 'computed']);
 /** The facts of task 5.1 a row copies (its own names). */
@@ -64,7 +79,7 @@ function factsCopyOf({ facts, source, session, symbol }) {
   };
 }
 
-/** The evaluator's numbers by name: [name, the value, the name of the window it was computed on (null: the session alone)]. */
+/** `tf1`'s numbers by name: [name, the value, the name of the window it was computed on (null: the session alone)]. */
 function evaluatorNumbersOf(entry) {
   const fact = (n) => entry.factsUsed[n].value;
   const side = (id, which) => entry.checks.find((c) => c.id === id)[which];
@@ -84,6 +99,12 @@ function evaluatorNumbersOf(entry) {
   ];
 }
 
+/** The Trend Follower's rules (see the header): the evaluator's and the Chart view's own, called. */
+export const TF1 = Object.freeze({
+  family: FAMILY, sessions: MIN_COMPLETED_BARS, levelsRule: LEVELS_RULE,
+  judge: evidenceFor, failedChecksOf: tf1FailedChecksOf, levelsFor, numbersOf: evaluatorNumbersOf, versions: scanVersions,
+});
+
 /** The copied facts' numbers by name: [name, the fact, the field that holds the number]. */
 const FACT_READINGS = Object.freeze([
   ['facts/swing14', 'swingRank', 'swing'],
@@ -93,7 +114,7 @@ const FACT_READINGS = Object.freeze([
   ['facts/sector_fund_move', 'sectorFund', 'move'],
 ]);
 
-function readingsOf({ session, history, fundHistory, entry, gate, facts }) {
+function readingsOf({ session, history, fundHistory, entry, gate, facts, rules }) {
   const out = {};
   const put = (name, value, window, why, restated = []) => {
     const w = { from: window?.from ?? null, to: window?.to ?? null };
@@ -102,8 +123,8 @@ function readingsOf({ session, history, fundHistory, entry, gate, facts }) {
   };
   // the evaluator's own unknown keeps the numbers it has; any other "could not be judged" withholds them all
   const withheld = gate.whyBy && gate.whyBy !== 'evaluator' ? gate.why : null;
-  for (const [name, value, window] of evaluatorNumbersOf(entry)) {
-    put(name, value, window === null ? { from: session, to: session } : entry.evidence.windows[window], withheld);
+  for (const [name, value, window, why = null] of rules.numbersOf(entry)) {
+    put(name, value, window === null ? { from: session, to: session } : entry.evidence.windows[window], withheld ?? why);
   }
   const missed = (h, f) => h !== null && exactSplitsIn(h, f.window.from, f.window.to).some((s) => !(f.restated ?? []).some((r) => r.date === s.date));
   const doubt = (fact, f) => (facts.notTrusted.includes(fact) ? 'not_trusted' : missed(fact === 'sectorFund' ? fundHistory : history, f) ? 'split_in_window' : null);
@@ -126,27 +147,28 @@ function readingsOf({ session, history, fundHistory, entry, gate, facts }) {
  * @param {'stored'|'computed'|null} a.factsSource where they came from
  * @param {string} a.computedAt when the caller computes it (ISO): no clock is read here
  * @param {boolean} a.reconstruction true for a past night computed later
+ * @param {object} [a.rules] the family's (see the header)
  */
-export function rowOf({ session, symbol, history, fundHistory = null, nights, facts = null, factsSource = null, computedAt, reconstruction }) {
+export function rowOf({ session, symbol, history, fundHistory = null, nights, facts = null, factsSource = null, computedAt, reconstruction, rules = TF1 }) {
   if (kindOf(symbol) !== 'stock') throw new TypeError(`setupScan row: ${symbol} is not a stock of the list`);
   if (typeof computedAt !== 'string' || typeof reconstruction !== 'boolean') throw new TypeError('setupScan row: `computedAt` and `reconstruction` are the caller\'s to say');
   if (fundHistory && fundHistory.symbol !== sectorFundOf(symbol)) throw new TypeError(`setupScan row: ${symbol} was handed another fund's bars`);
-  const { evidence, entry, answers } = evidenceFor({ symbol, session, history, nights });
-  const gate = gateOf({ symbol, history, evidence, entry, answers });
+  const { evidence, entry, answers } = rules.judge({ symbol, session, history, fundHistory, nights });
+  const gate = gateOf({ symbol, history, evidence, entry, answers, failedChecksOf: rules.failedChecksOf });
   const factsCopy = factsCopyOf({ facts, source: factsSource, session, symbol });
   return {
     schemaVersion: SCHEMA_VERSION,
-    id: idOf(session, symbol),
+    id: idOf(session, symbol, rules.family),
     session,
     symbol,
     sectorId: sectorIdOf(symbol),
     sectorFund: sectorFundOf(symbol),
-    scan: scanVersions(),
+    scan: rules.versions(),
     ...gate,
     entry,
-    ...levelsFor({ answer: gate.answer, entry, session, symbol }),
+    ...rules.levelsFor({ answer: gate.answer, entry, session, symbol }),
     facts: factsCopy,
-    readings: readingsOf({ session, history, fundHistory, entry, gate, facts: factsCopy }),
+    readings: readingsOf({ session, history, fundHistory, entry, gate, facts: factsCopy, rules }),
     reserved: { marketStamp: null, sectorStamp: null, reportInHold: null, reportInHoldWhy: reconstruction ? EARNINGS_WHY.past : EARNINGS_WHY.live },
     computedAt,
     reconstruction,

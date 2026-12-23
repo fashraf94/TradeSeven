@@ -1,8 +1,10 @@
 // api/_utils/setupScan/families.js
 //
 // Beta task 5.2, session 3 — THE FAMILIES THE NIGHTLY JOB RUNS, the one list. Each is its own series: its own first night,
-// its own last finished night, its own rows and cases beside the others'. A new family (session 4) is one more entry here,
-// and nothing else changes: not the store, the rules or the job. Pure.
+// its own last finished night, its own rows and cases beside the others'. A new family is one more entry here, over its own
+// rules (row.js says what those are), and nothing else changes: not the store, the rules or the job. Pure.
+//   tf1   the Trend Follower's patterns (row.js TF1), session 3
+//   dv1   the Diversifier's: the first close back above the 50-day average, ahead of its sector fund (dv1.js), session 4
 //
 // AN ENTRY:
 //   family           the suffix of every id of the series; no underscore in it (series.js)
@@ -15,7 +17,8 @@
 //   plan             every decision about a night: night.js planNight's contract
 //   versions         what its rows and cases were made by
 
-import { FAMILY } from './constants.js';
+import { DV1_FAMILY, FAMILY } from './constants.js';
+import { DV1 } from './dv1.js';
 import { planNight } from './night.js';
 import { ROW_FACTS, scanVersions } from './row.js';
 import { lookbackFrom } from './rows.js';
@@ -24,6 +27,8 @@ import { sessionsBack } from './source.js';
 
 /** The first live night of the nightly prices, and so the first night of `tf1` (ruling 5 of 22 Dec 2026). */
 export const TF1_FIRST_NIGHT = '2026-12-21';
+/** `dv1` starts on the same night (the prompt of 22 Dec 2026, rule 6): the job catches the family up by itself. */
+export const DV1_FIRST_NIGHT = TF1_FIRST_NIGHT;
 
 /** More sessions than any case's life: the walk back below ends long before. */
 const FAR_BACK = 60;
@@ -46,5 +51,9 @@ export const FAMILIES = Object.freeze([
   Object.freeze({
     family: FAMILY, firstNight: TF1_FIRST_NIGHT, outcomes: true, facts: ROW_FACTS,
     barsFrom: lookbackFrom, casesFrom, calendarReaches: (night) => scheduleOf(night) !== null, plan: planNight, versions: scanVersions,
+  }),
+  Object.freeze({
+    family: DV1_FAMILY, firstNight: DV1_FIRST_NIGHT, outcomes: true, facts: ROW_FACTS,
+    barsFrom: lookbackFrom, casesFrom, calendarReaches: (night) => scheduleOf(night) !== null, plan: (a) => planNight({ ...a, rules: DV1 }), versions: DV1.versions,
   }),
 ]);

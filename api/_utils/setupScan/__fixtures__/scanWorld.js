@@ -53,13 +53,16 @@ export function yearlyDocs(symbol, bars, splits, through) {
   return out;
 }
 
+/** This file's world. Another (dv1World.js) is handed to keptThrough in the same shape. */
+export const WORLD = Object.freeze({ stocks: STOCKS, bars: BARS, splits: SPLITS });
+
 /** What the nightly prices hold by the morning after `through`: path → document. */
-export function keptThrough(through) {
+export function keptThrough(through, { stocks, bars: all, splits } = WORLD) {
   const docs = {};
-  for (const [symbol, bars] of Object.entries(BARS)) Object.assign(docs, yearlyDocs(symbol, bars, SPLITS[symbol] ?? [], through));
+  for (const [symbol, bars] of Object.entries(all)) Object.assign(docs, yearlyDocs(symbol, bars, splits[symbol] ?? [], through));
   for (const [night, doc] of nightsTo(through)) docs[`dailyBarNights/${night}`] = doc;
   for (const night of NIGHTS.filter((n) => n <= through)) {
-    for (const symbol of STOCKS) docs[`dailyRiskFacts/${night}_${symbol}`] = { session: night, symbol, facts: factsOf(night, { fund: sectorFundOf(symbol) }) };
+    for (const symbol of stocks) docs[`dailyRiskFacts/${night}_${symbol}`] = { session: night, symbol, facts: factsOf(night, { fund: sectorFundOf(symbol) }) };
   }
   return docs;
 }
