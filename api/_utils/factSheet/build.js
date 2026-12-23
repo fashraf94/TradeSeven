@@ -209,11 +209,17 @@ function rangeOf({ symbol, history, nights, held, known }) {
   return { highestClose: known(closeOn(high), last, from, { on: high }), lowestClose: known(closeOn(low), last, from, { on: low }), historyStart };
 }
 
-/** Which number of a stored risk fact is its `value` here; the whole stored fact goes beside it, as it is. */
+/** Which number of a stored risk fact is its `value` here; the stored fact goes beside it, as it is but for LISTS_LEFT_OUT. */
 const HEADLINE = Object.freeze({
   swing: 'value', swingRank: 'value', move: 'value', moveOverSwing: 'value', unusualMove: 'smaller', overnightDrops: 'worst',
   dollarVolume: 'value', liquidityTier: 'tier', sectorFund: 'move',
 });
+
+/**
+ * The two lists of 120 past moves task 5.1 keeps, which the sheet leaves out (ruled 22 Dec 2026). Every number made from
+ * them stays, and the fact's `from` names the document that holds the list.
+ */
+const LISTS_LEFT_OUT = Object.freeze({ unusualMove: 'priorMoves', overnightDrops: 'moves' });
 
 /**
  * Task 5.1's stored facts for the night, copied (never computed). One whose own window touches a "not trusted" date is
@@ -227,9 +233,9 @@ function riskOf({ symbol, night, riskFacts, known }) {
     const fact = stored?.[name];
     if (!isObject(fact)) return [name, notKnown('risk_facts_not_stored')];
     if (fact.ok !== true) return [name, notKnown(fact.reason)];
-    const { ok: _ok, ...whole } = fact;
+    const { ok: _ok, [LISTS_LEFT_OUT[name]]: _list, ...copied } = fact;
     if (notTrustedOf(name === 'sectorFund' ? fact.fund : symbol, fact.window.from, fact.window.to).length > 0) return [name, notKnown('not_trusted')];
-    return [name, known(fact[HEADLINE[name]], night, [`dailyRiskFacts/${night}_${symbol}`], { stored: whole })];
+    return [name, known(fact[HEADLINE[name]], night, [`dailyRiskFacts/${night}_${symbol}`], { stored: copied })];
   }));
 }
 
@@ -463,7 +469,7 @@ export function buildSheet({ symbol, night, nights, histories, riskFacts = null,
     plan: plan === null ? null : { ...planPartOf({ ...at, plan, wakes }), later: slotsOf('plan') },
   };
   const paths = factsOf(sheet).map(([p]) => p);
-  const marked = Object.keys(FACT_READERS).filter((p) => plan !== null || !p.startsWith('plan.')).sort();
-  if (paths.join() !== marked.join()) throw new Error('factSheet: the sheet\'s facts are not the facts that are marked');
+  const named = [...Object.keys(FACT_READERS), ...Object.keys(EMPTY_SLOTS)].filter((p) => plan !== null || !p.startsWith('plan.')).sort();
+  if (paths.join() !== named.join()) throw new Error('factSheet: the sheet\'s facts are not the facts with a ruling and the empty slots');
   return { ok: true, sheet: canonicalOf(sheet) };
 }

@@ -27,8 +27,8 @@
 //   not known  { value: null, why }         why    one of REASONS, and nothing else
 // So "not known" is never a zero, a "no" or an empty list: those are known.
 //
-// WHO MAY READ WHAT (rule 8) is FACT_READERS below: one entry for each fact, by its path. A ruling that changes a mark
-// changes this constant and its test, and nothing else.
+// WHO MAY READ WHAT (rule 8) is FACT_READERS below: one entry for each fact that has a ruling, by its path. A ruling that
+// changes a mark changes this constant and its test, and nothing else. A fact with no entry reaches no reader.
 
 export const FACT_SHEET_VERSION = 'fact-sheet/1';
 
@@ -87,12 +87,17 @@ export const REFUSALS = Object.freeze({
 
 const ALL = READERS;
 const RESEARCH_AND_PLAYER = Object.freeze(['research', 'player']);
+/** For code, which reads the whole sheet: on no cut sheet (ruled 22 Dec 2026). */
+const CODE_ONLY = Object.freeze([]);
 
 const each = (paths, readers) => paths.map((p) => [p, readers]);
 /** A window's three moves, side by side: the stock's, its sector fund's and SPY's. */
 const sideBySide = (path) => ['stock', 'sectorFund', 'spy'].map((who) => `${path}.${who}`);
 
-/** The empty slots, by path, and the task that fills each. Each is null with `not_built_yet` until then. */
+/**
+ * The empty slots, by path, and the task that fills each. Each is null with `not_built_yet` until then. None has an entry
+ * in FACT_READERS, so none is on a cut sheet: the task that fills one rules on its readers when it does.
+ */
 export const EMPTY_SLOTS = Object.freeze({
   'stock.later.setupRead': '5.2 and 6.5: the night\'s setup read for the stock',
   'stock.later.setupLevels': '5.2 and 6.5: that setup\'s levels',
@@ -104,13 +109,15 @@ export const EMPTY_SLOTS = Object.freeze({
   'plan.later.researchSinceCheck': '3.2: what research found since the last check, with its date',
 });
 
-/** Every fact of the sheet by its path, and who may read it (the prompt's section 2). */
+/** Every fact of the sheet but the empty slots, by its path, and who may read it (the prompt's section 2 and the rulings). */
 export const FACT_READERS = Object.freeze(Object.fromEntries([
   ...each(['symbol', 'name', 'sector', 'sectorFund', 'inGame'].map((n) => `stock.who.${n}`), ALL),
   ...each(['close', 'open', 'high', 'low', 'volume', 'priorClose'].map((n) => `stock.price.${n}`), ALL),
   ...each(['lastSession', 'overnight', 'fiveSessions', 'twentySessions'].flatMap((n) => sideBySide(`stock.moves.${n}`)), ALL),
   ...each(['highestClose', 'lowestClose', 'historyStart'].map((n) => `stock.range.${n}`), ALL),
-  ...each(['swing', 'swingRank', 'move', 'moveOverSwing', 'unusualMove', 'overnightDrops', 'dollarVolume', 'liquidityTier', 'sectorFund'].map((n) => `stock.risk.${n}`), ALL),
+  ...each(['swing', 'swingRank', 'move', 'moveOverSwing', 'unusualMove', 'overnightDrops', 'dollarVolume', 'sectorFund'].map((n) => `stock.risk.${n}`), ALL),
+  // a printed label has become a model's decision before; the dollar volume it is made from stays for all three
+  ...each(['stock.risk.liquidityTier'], CODE_ONLY),
   ...each(['splits', 'splitAnswersUnknown', 'datesNotTrusted', 'sessionsMissing'].map((n) => `stock.notTrusted.${n}`), ALL),
 
   ...each(['day', 'session', 'close'].map((n) => `plan.followed.${n}`), ALL),
@@ -119,8 +126,6 @@ export const FACT_READERS = Object.freeze(Object.fromEntries([
   ...each(['date', 'rule', 'waitsOn'].map((n) => `plan.nextCheck.${n}`), RESEARCH_AND_PLAYER),
   ...each(['plan.check.owed'], ALL),
   ...each(['plan.report.nextDate'], ALL),
-
-  ...each(Object.keys(EMPTY_SLOTS), ALL),
 ]));
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

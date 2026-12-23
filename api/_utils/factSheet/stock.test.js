@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import { FACT_NAMES, FACT_REASONS } from '../dailyBars/constants.js';
 import { historyOf, moveOf as moveOfNightly } from '../dailyBars/facts.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
-import { FACT_READERS, REASONS, REFUSALS, factsOf } from './model.js';
+import { EMPTY_SLOTS, FACT_READERS, REASONS, REFUSALS, factsOf } from './model.js';
 import { ALL_TICKERS, FROM_CODE, GAME_LIST_ON, GAME_NAMES_ON, listRecord } from './source.js';
 import { readFactSheet, readNightShared } from './reader.js';
 import { NIGHT, barsOf, followedPlan, nightDocOf, priceDocs, riskFactsDoc, sessionsThrough } from './__fixtures__/stored.js';
@@ -97,7 +97,7 @@ describe('the stock part, fact by fact', () => {
     const { range } = (await sheetOf(docs)).stock;
     expect([range.highestClose.on, range.lowestClose.on]).toEqual(['2026-05-06', '2026-08-20']);
   });
-  it('risk facts: task 5.1\'s stored document, copied whole, with one number of each named as its value', async () => {
+  it('risk facts: task 5.1\'s stored document, copied but for its two lists of 120 moves, with one number of each named as its value', async () => {
     const docs = priceDocs();
     const stored = await riskFactsDoc(docs, 'DE');
     docs[`dailyRiskFacts/${NIGHT}_DE`] = stored;
@@ -107,7 +107,9 @@ describe('the stock part, fact by fact', () => {
       const { ok, ...whole } = stored.facts[name];
       expect(ok, name).toBe(true);
       expect(risk[name], name).toMatchObject({ asOf: NIGHT, from: [`dailyRiskFacts/${NIGHT}_DE`] });
-      expect(risk[name].stored, name).toEqual(whole);
+      const { priorMoves, moves, ...rest } = whole;
+      expect([priorMoves?.length, moves?.length], name).toEqual([name === 'unusualMove' ? 120 : undefined, name === 'overnightDrops' ? 120 : undefined]);
+      expect(risk[name].stored, name).toEqual(rest);
     }
     const f = stored.facts;
     expect(Object.fromEntries(FACT_NAMES.map((n) => [n, risk[n].value]))).toEqual({
@@ -115,6 +117,20 @@ describe('the stock part, fact by fact', () => {
       overnightDrops: f.overnightDrops.worst, dollarVolume: f.dollarVolume.value, liquidityTier: 'deep', sectorFund: 165.98 / 163.64 - 1,
     });
     expect(read.stock.riskFacts).toEqual({ schemaVersion: 1, reconstruction: false, complete: true, short: [], windows: stored.windows, cutoffs: stored.cutoffs });
+  });
+  it('the two lists of 120 moves are not on it: every number made from them is, and `from` names the document that holds them', async () => {
+    const docs = priceDocs();
+    docs[`dailyRiskFacts/${NIGHT}_DE`] = await riskFactsDoc(docs, 'DE');
+    const sheet = await sheetOf(docs);
+    const { unusualMove, overnightDrops } = sheet.stock.risk;
+    expect([Object.keys(unusualMove.stored), Object.keys(overnightDrops.stored)]).toEqual([
+      ['beyond', 'line', 'lineRank', 'of', 'restated', 'size', 'smaller', 'tonight', 'window'], ['held', 'restated', 'window', 'worst'],
+    ]);
+    expect([unusualMove.stored.of, unusualMove.stored.lineRank, overnightDrops.stored.held, overnightDrops.stored.worst.length]).toEqual([120, 3, 120, 3]);
+    const at = (fact) => docs[fact.from[0]].facts;
+    expect([unusualMove.from.length, at(unusualMove).unusualMove.priorMoves.length, overnightDrops.from.length, at(overnightDrops).overnightDrops.moves.length]).toEqual([1, 120, 1, 120]);
+    const longest = (v) => (v === null || typeof v !== 'object' ? 0 : Math.max(Array.isArray(v) ? v.length : 0, ...Object.values(v).map(longest)));
+    expect(longest(sheet)).toBe(20); // the dollar volume's twenty days
   });
   it('risk facts are never computed here: a wrong number stored is the number shown', async () => {
     const docs = priceDocs();
@@ -374,7 +390,7 @@ describe('facts only (rules 1 and 2)', () => {
   });
   it('every fact is either known, with its date and source, or null with a reason on the list, and nothing else', async () => {
     const sheet = await sheetOf(priceDocs());
-    expect(factsOf(sheet).map(([p]) => p)).toEqual(Object.keys(FACT_READERS).filter((p) => p.startsWith('stock.')).sort());
+    expect(factsOf(sheet).map(([p]) => p)).toEqual([...Object.keys(FACT_READERS), ...Object.keys(EMPTY_SLOTS)].filter((p) => p.startsWith('stock.')).sort());
     for (const [path, f] of factsOf(sheet)) {
       if (f.value === null) expect([Object.keys(f), Object.hasOwn(REASONS, f.why)], path).toEqual([['value', 'why'], true]);
       else expect([typeof f.asOf, Array.isArray(f.from) && f.from.length > 0], path).toEqual(['string', true]);
