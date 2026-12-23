@@ -44,7 +44,23 @@
 //   request        an open request whose session is on or before the night (requests.js). On a night the plan wakes
 //                  anyway it joins that wake: one check answers it. A plan that ended with a request open: the request
 //                  is closed `plan_ended` and no wake is opened (R-9).
-//   unusual_move   reserved and refused (R-12): wakeIdOf throws for it, and nothing here makes one.
+//   unusual_move   rule version 2 (the founder's rulings of 22 Dec 2026 and the go of 23 Dec), behind its own switch: the
+//                  caller hands in `moves` only while PLAN_WAKE_MOVES_ENABLED is on. The plan's own stock and no other
+//                  symbol: on a night its stored fact says the move was beyond the line, up or down (moves.js, from the
+//                  nightly prices' stored facts; nothing is worked out here), one wake is made `open`, keyed by the stock
+//                  and the night, the move recorded as facts on it (`facts.move`). On a night the plan wakes anyway it is
+//                  one more reason of the same wake: one check answers them all. Not known is no wake, counted by its
+//                  reason in the night's `moves`. Nights in a row are each their own wake; the session after the plan's
+//                  own report wakes too, and is counted (`afterOwnReport`). A plan made on a later session than the
+//                  night is not woken by that night's move (D-10's rule, for a move), nor is one whose `createdAt`
+//                  cannot be read. The session a plan was made is its Eastern day's: one made on the night's own day,
+//                  after the close included, IS woken; one made after midnight Eastern, or on a closed day after the
+//                  night, is not. It is never a heads-up, never late, and withdrawn only with its plan (`plan_ended`).
+//                  A run whose read of the stored facts failed knows no stock's move, and still counts the wake an
+//                  earlier run of the night stored (the plan's own, open or closed by its check). A move beyond the line
+//                  whose wake's own place holds a stored document that cannot be used makes no wake over it, and is
+//                  counted as not known (`wake_unusable`). Without `moves` nothing of it is asked, and every night is
+//                  decided exactly as rule version 1 decided it.
 // Not woken, and nothing written: `not_due` (with the next date it could be), `not_admitted` (rule 9, its owner is no
 // longer admitted to the research form: nothing at all is written for the plan, ended or not). Not judged (R-10's
 // addition): written once as a `not_judged` document, never opened, never paid; that night it gets no other write but the
@@ -64,6 +80,10 @@
 //             asked for weeks ago can have run last night. Parts 2 and 3 may
 //             be read through the field mask WAKE_FIELDS_READ; a wake in part 1 is taken whole. The decision reads
 //             nothing else, so a fuller store decides the same.
+//   moves     only while the price-move wake's switch is on, else nothing: `{ read: true, facts, market }`, the stored
+//             fact document for the night of each followed plan's own stock (`facts[SYMBOL]`; null where there is none)
+//             and of the market's fund (`market`), each through the field mask moves.js MOVE_FACT_FIELDS_READ; or
+//             `{ read: false }` when that read failed: then no move is known (`facts_not_read`).
 // HOW THE CALLER APPLIES THE WRITES: in their order (a request's wake is created before its record is closed). Each
 // write names the plan and the `rev` it was decided on (`planId`, `planRev`): a plan whose rev changed since the read
 // (the player stopped it, or task 3.2 moved its date) gets none of its writes that run, and the next run decides it
@@ -79,6 +99,7 @@ import { sessionAfter } from '../sharedResearch/formSchedule.js';
 import { countedSymbolsOf, peerMapOf } from './peers.js';
 import { earningsWindowOf, HEADS_UP_SESSIONS } from './earnings.js';
 import { openRequestDueOn, requestClosedRecordOf, requestSessionOf } from './requests.js';
+import { MOVE_REASON, moveAnswerOf, marketMoveOf } from './moves.js';
 
 /**
  * How far back the stored history of wakes is read and used (opened or withdrawn in it), in sessions: a fiscal
@@ -101,6 +122,14 @@ export const SUPPRESSED_CODES = Object.freeze(['earnings_already_checked', 'earn
  * them.
  */
 export const BEFORE_PLAN_CODES = Object.freeze(['earnings_before_plan', 'plan_made_unreadable']);
+/**
+ * Why a move that is known and beyond the line makes no wake for a plan (D-10's rule, for a move): the night is before
+ * the session the plan was made (`move_before_plan`: the plan was made on a later Eastern day than the night, so after
+ * midnight Eastern or on a closed day after it; a plan made on the night's own day, after the close included, is woken),
+ * or when the plan was made cannot be read (`plan_made_unreadable`). Counted in the night's `moves.plans.beforePlan`;
+ * nothing is stored. The founder's pages for the price-move wake do not rule this: it is asked of them in the build record.
+ */
+export const MOVE_BEFORE_PLAN_CODES = Object.freeze(['move_before_plan', 'plan_made_unreadable']);
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -192,10 +221,19 @@ const requestRecordFits = (r) => isObject(r) && hasText(r.planId)
  *              the check that answers its open wakes (`wakeIds`), whenever each of them opened
  *   writes     { op: 'create', planId, planRev, wakeId, doc } | { op: 'update', planId, planRev, wakeId, from, patch } |
  *              { op: 'request', planId, planRev, from, record }: the wake documents and request records to write
- *   summary    the night's counts (no player id, no plan id); `changes` holds this run's own writes
+ *   summary    the night's counts (no player id, no plan id); `changes` holds this run's own writes. With `moves` handed
+ *              in (the price-move wake's switch on) it also holds `wokenBy.unusual_move` and `moves`: was the read made;
+ *              the followed plans (`plans.followed`) and those of them a move was asked for (`plans.of`: their owner
+ *              admitted, and able to be judged);
+ *              how many it woke (`woken`, `up`, `down`), how many were quiet, not known by reason (`notKnown`;
+ *              `withheld`: those of them the stored fact says were beyond the line) and not woken for when the plan
+ *              was made (`beforePlan`); move wakes on the session after the plan's own report (`afterOwnReport`); the
+ *              stocks asked for, with and without a stored document (`stocks`); and the market's move, known or why
+ *              not (`market`). Without `moves` it holds no `moves`, and `wokenBy` names a move only for a plan still
+ *              owed the check of a move wake stored while the switch was on.
  *   consulted  every wake id the decision looked up (the read contract's first part)
  */
-export function decideNight({ night, nowIso, plans, admission, earnings, requests, peerMap, wakes, ruleVersion = PLAN_WAKE_RULE_VERSION }) {
+export function decideNight({ night, nowIso, plans, admission, earnings, requests, peerMap, wakes, moves = null, ruleVersion = PLAN_WAKE_RULE_VERSION }) {
   const refused = nightRefusalOf(night);
   if (refused) return { ok: false, code: refused, ruleVersion };
   const window = earningsWindowOf(night);
@@ -221,14 +259,40 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
   const requestList = Array.isArray(requests) ? requests : [];
   const requestOf = new Map(requestList.filter(requestRecordFits).map((r) => [r.planId, r]));
 
+  // the price-move wake (rule version 2): `moves` is handed in only while its switch is on. Without it nothing below is
+  // asked, and the night is decided as rule version 1 decided it. Each stock is asked once, whatever plans follow it.
+  const movesOn = isObject(moves);
+  const movesRead = movesOn && moves.read === true && isObject(moves.facts);
+  const marketDoc = movesRead ? moves.market ?? null : null;
+  const marketMove = movesRead ? marketMoveOf({ night, doc: marketDoc }) : { ok: false, reason: 'facts_not_read' };
+  const moveAnswers = new Map();
+  const moveOf = (symbol) => {
+    if (!moveAnswers.has(symbol)) {
+      moveAnswers.set(symbol, movesRead
+        ? moveAnswerOf({ night, symbol, doc: Object.hasOwn(moves.facts, symbol) ? moves.facts[symbol] : null, market: marketDoc })
+        : { known: false, reason: 'facts_not_read', beyond: null, tonight: null });
+    }
+    return moveAnswers.get(symbol);
+  };
+  const sessionBeforeNight = movesOn ? sessionBefore(night, 1) : null;
+
   const writes = [];
   const answers = [];
   const { ordered, duplicates, unreadable } = plansOnceOf(plans);
   const summary = {
     night, ruleVersion,
     plans: { read: ordered.length, duplicates, unreadable, considered: 0, ended: 0, woken: 0, notWoken: { not_due: 0, not_admitted: 0 }, notJudged: {} },
-    wokenBy: { check_date: 0, earnings_own: 0, earnings_peer: 0, request: 0 },
+    wokenBy: { check_date: 0, earnings_own: 0, earnings_peer: 0, request: 0, ...(movesOn ? { [MOVE_REASON]: 0 } : {}) },
     openWakes: 0,
+    ...(movesOn ? {
+      moves: {
+        read: movesRead,
+        plans: { followed: 0, of: 0, woken: 0, up: 0, down: 0, quiet: 0, notKnown: {}, withheld: {}, beforePlan: {} },
+        afterOwnReport: 0,
+        stocks: { asked: 0, stored: 0, notStored: 0 },
+        market: marketMove.ok ? { known: true } : { known: false, reason: marketMove.reason },
+      },
+    } : {}),
     earnings: { state: typeof earnings?.state === 'string' ? earnings.state : 'failed', ...(isObject(earnings?.counts) ? { counts: { ...earnings.counts } } : {}), suppressed: {} },
     peersLeftOut: { link_gone: 0, link_due: 0 },
     requestsWaiting: 0,
@@ -298,6 +362,9 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
     const date = plan.nextCheck?.date;
     const checkReadable = isIsoDay(date);
     const dueS = checkReadable ? dueSessionOf(date) : null;
+    // the go's decision E: the night says how many plans are followed, whoever owns them and whether or not they can be judged
+    // (a plan that cannot be read at all has no status to go by: it is counted `plans.unreadable`, and is not among them)
+    if (movesOn && plan.status === 'following') summary.moves.plans.followed += 1;
     if (admitted !== 'owner' && admitted !== 'invited') {
       summary.plans.notWoken.not_admitted += 1;
       if (ownRecord?.open) summary.requestsWaiting += 1;
@@ -571,7 +638,54 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
       writes.push({ op: 'request', planId: plan.planId, planRev, from: dueRequest.requestId, record: requestClosedRecordOf(ownRecord, { night, outcome: 'woken', wakeId: id, nowIso: nowIso ?? null, ruleVersion }) });
     }
 
-    // (4) the dates read, on every earnings wake the steps above left as it was
+    // (4) the stock's own unusual move (rule version 2, behind its own switch): the stored fact's answer (moves.js), never
+    // a number worked out here. Made open on the night of the move, once: a later run of the night finds it stored. On a
+    // night the plan wakes anyway it is one more reason of the same wake, and no second check.
+    if (movesOn) {
+      const stock = symbols.counted[0].symbol;
+      const answer = moveOf(stock);
+      const counts = summary.moves.plans;
+      counts.of += 1;
+      const key = { symbol: stock, date: night };
+      const storedMove = () => lookup(wakeIdOf({ planId: plan.planId, reason: MOVE_REASON, key }));
+      /** What is stored at the move wake's id is this plan's move wake, and it stands: open, or closed by its check. */
+      const stands = (w) => w !== null && w.planId === plan.planId && (w.state === 'open' || w.state === 'closed');
+      /** The plan is woken by the night's move: by the wake this run makes, or the one a run of the night already stored. */
+      const woken = (move) => {
+        counts.woken += 1;
+        if (move > 0) counts.up += 1;
+        else if (move < 0) counts.down += 1;
+        // the echo after a report (the go's decision D): the stock's own report fell due on the session before the night
+        const reportedBefore = sessionBeforeNight !== null && ([...(listed.get(stock)?.keys() ?? [])].some((d) => dueSessionOf(d) === sessionBeforeNight)
+          || [...mine.values()].some((w) => w.reason === 'earnings_own' && w.key?.symbol === stock && w.dueSession === sessionBeforeNight && w.state !== 'withdrawn'));
+        if (reportedBefore) summary.moves.afterOwnReport += 1;
+      };
+      // D-10's rule, for a move: a plan made on a later session than the night is not woken by the night's move
+      const beforePlan = madeSession === null ? 'plan_made_unreadable' : night < madeSession ? 'move_before_plan' : null;
+      // a run whose read of the stored facts failed knows no stock's move; the wake an earlier run of the night stored
+      // stands, and the night's count says so (the review of this build, MV-6). A document there that is not the plan's
+      // standing wake counts for nothing: one the run could not use is handed in as a place that is taken (MV-12).
+      const earlier = !answer.known && answer.reason === 'facts_not_read' ? storedMove() : null;
+      if (earlier !== null && stands(earlier)) woken(earlier.facts?.move?.stock?.move);
+      else if (!answer.known) {
+        countUp(counts.notKnown, answer.reason);
+        if (answer.beyond === true) countUp(counts.withheld, answer.reason);
+      } else if (!answer.beyond) counts.quiet += 1;
+      else if (beforePlan) countUp(counts.beforePlan, beforePlan);
+      else {
+        const there = storedMove();
+        if (there === null) create({ reason: MOVE_REASON, key, state: 'open', dueSession: night, facts: { ...facts, move: answer.move } });
+        if (there === null || stands(there)) woken(answer.tonight);
+        else {
+          // the wake's own place holds a document that cannot be used: nothing is made over it, and the plan is not woken
+          // by the move. Counted as not known, and as a move beyond the line that made no wake.
+          countUp(counts.notKnown, 'wake_unusable');
+          countUp(counts.withheld, 'wake_unusable');
+        }
+      }
+    }
+
+    // (5) the dates read, on every earnings wake the steps above left as it was
     keepDates();
 
     // the plan's answer: one wake a night, every reason that applies (its open documents together)
@@ -603,6 +717,11 @@ export function decideNight({ night, nowIso, plans, admission, earnings, request
 
   // open and scheduled wakes of plans not handed in: left as they are, counted
   summary.plans.wakesOfPlansNotRead = [...activeOf.keys()].filter((id) => !handedIn.has(id)).length;
+  if (movesOn) {
+    const asked = [...moveAnswers.values()];
+    const notStored = asked.filter((a) => !a.known && a.reason === 'facts_not_stored').length;
+    summary.moves.stocks = { asked: asked.length, stored: movesRead ? asked.length - notStored : 0, notStored };
+  }
   summary.changes = changesOf(writes);
   return { ok: true, night, ruleVersion, nightCloseIso, window: summary.window, plans: answers, writes, summary, consulted: [...consulted].sort() };
 }

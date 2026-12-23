@@ -228,7 +228,7 @@ describe('applyPlanWrites: one plan\'s writes, all of them or none, only over wh
 });
 
 describe('recordNight: a past night is never rewritten (R-5)', () => {
-  const summary = { night: NIGHT, ruleVersion: 'plan-wake/1', plans: { woken: 1 }, wokenBy: { check_date: 1 }, changes: { writes: 99 }, window: { from: 'x' } };
+  const summary = { night: NIGHT, ruleVersion: 'plan-wake/2', plans: { woken: 1 }, wokenBy: { check_date: 1 }, changes: { writes: 99 }, window: { from: 'x' } };
   const run = (patch = {}) => ({ night: NIGHT, nowIso: NOW, summary, changes: { created: { open: 1 }, writes: 1 }, vendorRequests: 2, notApplied: {}, wakesUnreadable: {}, requestsUnused: {}, partialWhy: [], pending: null, ...patch });
   const pending = { answers: '{}' };
 
@@ -238,7 +238,7 @@ describe('recordNight: a past night is never rewritten (R-5)', () => {
     expect(written).toBe(true);
     expect(db.peek(`ideaWakeNights/${NIGHT}`)).toEqual(record);
     expect(record).toEqual({
-      schema: 'fantasytrades.planWakeNight/1', night: NIGHT, nightCloseIso: '2026-12-15T21:00:00.000Z', state: 'complete', partialWhy: [], ruleVersion: 'plan-wake/1',
+      schema: 'fantasytrades.planWakeNight/1', night: NIGHT, nightCloseIso: '2026-12-15T21:00:00.000Z', state: 'complete', partialWhy: [], ruleVersion: 'plan-wake/2',
       plans: { woken: 1 }, wokenBy: { check_date: 1 }, window: { from: 'x' }, notApplied: {}, wakesUnreadable: {}, requestsUnused: {},
       changes: { created: { open: 1 }, writes: 1 }, vendorRequests: 2, missed: { count: 0, nights: [] }, pending: null, runs: 1, createdAt: NOW, updatedAt: NOW,
     });
@@ -275,7 +275,7 @@ describe('recordNight: a past night is never rewritten (R-5)', () => {
     await recordNight(db, run());
     const done = db.everything();
     const next = '2026-12-16T12:45:00.000Z'; // another run, at its own time
-    expect(await recordNight(db, run({ nowIso: next, summary: { ...summary, ruleVersion: 'plan-wake/2' } }))).toEqual({ written: false, why: 'already_complete' });
+    expect(await recordNight(db, run({ nowIso: next, summary: { ...summary, ruleVersion: 'plan-wake/3' } }))).toEqual({ written: false, why: 'already_complete' });
     expect(await recordNight(db, run({ night: '2026-12-14' }))).toEqual({ written: false, why: 'past_night' });
     expect(db.everything()).toEqual(done);
     const part = makeWakeDb();

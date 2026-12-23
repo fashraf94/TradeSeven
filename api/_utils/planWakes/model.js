@@ -11,7 +11,8 @@
 //   earnings_peer  key { symbol, date }      a counted peer reports    condition: the key stays these two)
 //   request        key { requestId, session } the player asked ("check now"); the session too, so an id sent again
 //                                            on another session is a new request, never an old wake
-//   unusual_move   reserved by name and refused (ruling R-12)
+//   unusual_move   key { symbol, date }      the chosen stock made an unusual move on the night (rule version 2: the
+//                                            stock and the night; moves.js decides it from the stored fact)
 //   not_judged     key { code }              a plan the job cannot judge, written once (ruling R-10's addition)
 // Its states: `scheduled` (an earnings heads-up, free), `open` (a paid check is due: task 3.2 answers it), `closed` (by
 // task 3.2), `withdrawn` (with a trace), and `not_judged` (never opened, never paid). A plan's wake on a night is all its
@@ -22,8 +23,15 @@ import { getSessionForDate, getPreviousSessionDate } from '../../../src/utils/ma
 import { sessionAfter } from '../sharedResearch/formSchedule.js';
 import { etDateOf } from '../sharedResearch/session.js';
 
-/** The rules' version, on every decision and every document they write, so a later change never rewrites an old night. */
-export const PLAN_WAKE_RULE_VERSION = 'plan-wake/1';
+/**
+ * The rules' version, on every decision and every document they write, so a later change never rewrites an old night.
+ *   plan-wake/1   beta task 3.1: the check date, earnings, the player's request
+ *   plan-wake/2   the price-move wake (the founder's rulings of 22 Dec 2026 and the go of 23 Dec): the reason
+ *                 `unusual_move`, behind its own switch (PLAN_WAKE_MOVES_ENABLED). With that switch off every night is
+ *                 decided exactly as version 1 decided it; only this stamp differs. A version 1 wake stays readable: an
+ *                 id never holds the version, and no stored wake is rewritten for it.
+ */
+export const PLAN_WAKE_RULE_VERSION = 'plan-wake/2';
 export const PLAN_WAKE_SCHEMA_ID = 'fantasytrades.planWake/1';
 
 /** The three stores (ruling R-10), each server-only: firestore.rules denies every client, the owner included. */
@@ -31,9 +39,10 @@ export const IDEA_WAKES_COLLECTION = 'ideaWakes';
 export const IDEA_WAKE_NIGHTS_COLLECTION = 'ideaWakeNights';
 export const IDEA_CHECK_REQUESTS_COLLECTION = 'ideaCheckRequests';
 
-/** The reasons a plan wakes, by code. `unusual_move` is reserved by name and refused (ruling R-12). */
+/** The reasons a plan wakes, by code. */
 export const WAKE_REASONS = Object.freeze(['check_date', 'earnings_own', 'earnings_peer', 'request', 'unusual_move']);
-export const RESERVED_WAKE_REASONS = Object.freeze(['unusual_move']);
+/** Reasons kept by name and refused: none since rule version 2 lifted `unusual_move` (ruling R-12 reserved it in version 1). */
+export const RESERVED_WAKE_REASONS = Object.freeze([]);
 export const EARNINGS_REASONS = Object.freeze(['earnings_own', 'earnings_peer']);
 /** The documents' reason for a plan the job cannot judge (its key is the code). */
 export const NOT_JUDGED_REASON = 'not_judged';
@@ -70,6 +79,8 @@ function keyPartsOf(reason, key) {
   if (!key || typeof key !== 'object' || Array.isArray(key)) return null;
   if (reason === 'check_date') return isIsoDay(key.date) && Object.keys(key).length === 1 ? [key.date] : null;
   if (EARNINGS_REASONS.includes(reason)) return hasText(key.symbol) && isIsoDay(key.date) && Object.keys(key).length === 2 ? [key.symbol, key.date] : null;
+  // the stock and the night of its move: one wake a plan a night, whatever run made it
+  if (reason === 'unusual_move') return hasText(key.symbol) && isIsoDay(key.date) && Object.keys(key).length === 2 ? [key.symbol, key.date] : null;
   if (reason === 'request') return hasText(key.requestId) && isIsoDay(key.session) && Object.keys(key).length === 2 ? [key.requestId, key.session] : null;
   if (reason === NOT_JUDGED_REASON) return NOT_JUDGED_CODES.includes(key.code) && Object.keys(key).length === 1 ? [key.code] : null;
   return null;

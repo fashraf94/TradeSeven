@@ -9,8 +9,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 import { getSessionForDate } from '../../src/utils/marketCalendar.js';
 
-const state = vi.hoisted(() => ({ on: true, handles: 0, db: { made: 'up' }, runs: [], answer: null, throws: null, real: false }));
-vi.mock('../../src/config/planWakeFlags.js', () => ({ get PLAN_WAKE_ENABLED() { return state.on; } }));
+const state = vi.hoisted(() => ({ on: true, moves: false, handles: 0, db: { made: 'up' }, runs: [], answer: null, throws: null, real: false }));
+vi.mock('../../src/config/planWakeFlags.js', () => ({ get PLAN_WAKE_ENABLED() { return state.on; }, get PLAN_WAKE_MOVES_ENABLED() { return state.moves; } }));
 vi.mock('../../src/config/sharedResearchFlags.js', async (importOriginal) => ({ ...(await importOriginal()), SHARED_RESEARCH_MODE: 'allowlist', SHARED_RESEARCH_FORM_MODE: 'allowlist' }));
 vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => { state.handles += 1; return state.db; } }));
 vi.mock('../_utils/planWakes/run.js', async (importOriginal) => {
@@ -35,7 +35,7 @@ async function call(headers = cronHeaders()) {
   return r;
 }
 beforeEach(() => {
-  Object.assign(state, { on: true, handles: 0, db: { made: 'up' }, runs: [], answer: { ok: true, night: '2026-12-15', state: 'complete' }, throws: null, real: false });
+  Object.assign(state, { on: true, moves: false, handles: 0, db: { made: 'up' }, runs: [], answer: { ok: true, night: '2026-12-15', state: 'complete' }, throws: null, real: false });
   vi.stubEnv('CRON_SECRET', CRON_TEST_SECRET);
   vi.stubEnv('EODHD_API_KEY', KEY);
   printed = ['log', 'error', 'warn', 'info'].map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
@@ -53,6 +53,17 @@ describe('auth and the switch', () => {
     expect([r.statusCode, r.body, state.handles, state.runs]).toEqual([200, { skipped: true }, 0, []]);
   });
   it('up to 300 seconds', () => expect(config).toEqual({ maxDuration: 300 }));
+  it('the price-move wake\'s switch on while the job\'s own is off runs nothing: exactly { skipped: true }, no handle, no run', async () => {
+    Object.assign(state, { on: false, moves: true });
+    const r = await call();
+    expect([r.statusCode, r.body, state.handles, state.runs]).toEqual([200, { skipped: true }, 0, []]);
+  });
+  it.each([[false, false], [true, true], ['true', false], [1, false], [undefined, false]])('the price-move wake\'s switch %j is handed to the run as movesOn %j: only a literal true is on', async (flag, movesOn) => {
+    state.moves = flag;
+    expect((await call()).statusCode).toBe(200);
+    expect(state.runs).toHaveLength(1);
+    expect(state.runs[0].movesOn).toBe(movesOn);
+  });
 });
 
 describe('the wiring', () => {
@@ -138,6 +149,31 @@ describe('the whole job through its handler: the real run, gate and peer map on 
     expect(asked).toHaveBeenCalledTimes(1);
     expect(JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body, state.db.everything()])).not.toContain(KEY);
     // the answer and the log name no player and no plan
+    expect(JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body])).not.toMatch(/InvitedPlayer|SomeoneElse|p-1|p-2/);
+    // the price-move wake's switch is off: the stored price facts are never read, and the answer holds nothing of a move
+    expect(state.db.log.getAlls.flatMap((g) => g.paths).filter((p) => p.startsWith('dailyRiskFacts/'))).toEqual([]);
+    expect('moves' in r.body).toBe(false);
+    expect(Object.keys(r.body.wokenBy).sort()).toEqual(['check_date', 'earnings_own', 'earnings_peer', 'request']);
+  });
+  it('with the price-move wake\'s switch on: one read of the stored facts, by id, for the admitted player\'s stock and the market; a hard night adds its reason to the one woken plan', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-16T11:45:00.000Z'), toFake: ['Date'] });
+    vi.stubEnv('INVITED_PLAYER_UIDS', 'InvitedPlayerAaaaaaaaaaaaaa1');
+    const asked = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ earnings: [] }) }));
+    vi.stubGlobal('fetch', asked);
+    const { stockDoc, marketDoc } = await import('../_utils/planWakes/__fixtures__/moveFacts.js');
+    Object.assign(state, { real: true, moves: true });
+    state.db = makeWakeDb({
+      'ideaPlans/p-1': plan('p-1', 'InvitedPlayerAaaaaaaaaaaaaa1'), 'ideaPlans/p-2': plan('p-2', 'SomeoneElseBbbbbbbbbbbbbbbb2'),
+      'dailyRiskFacts/2026-12-15_DE': stockDoc({ night: '2026-12-15', symbol: 'DE' }), 'dailyRiskFacts/2026-12-15_SPY': marketDoc({ night: '2026-12-15' }),
+    });
+    const r = await call();
+    expect([r.statusCode, r.body.state, r.body.plans.woken]).toEqual([200, 'complete', 1]);
+    expect(r.body.wokenBy).toEqual({ check_date: 1, earnings_own: 0, earnings_peer: 0, request: 0, unusual_move: 1 });
+    expect(r.body.moves).toMatchObject({ read: true, plans: { of: 1, woken: 1, up: 1 }, stocks: { asked: 1, stored: 1, notStored: 0 }, market: { known: true } });
+    expect(state.db.log.getAlls.filter((g) => g.paths.some((p) => p.startsWith('dailyRiskFacts/'))).map((g) => g.paths)).toEqual([['dailyRiskFacts/2026-12-15_DE', 'dailyRiskFacts/2026-12-15_SPY']]);
+    expect(Object.values(state.db.all('ideaWakes')).map((w) => [w.planId, w.reason]).sort()).toEqual([['p-1', 'check_date'], ['p-1', 'unusual_move']]);
+    // the vendor is asked what it was asked before, and nothing for the move
+    expect(asked).toHaveBeenCalledTimes(1);
     expect(JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body])).not.toMatch(/InvitedPlayer|SomeoneElse|p-1|p-2/);
   });
 });
