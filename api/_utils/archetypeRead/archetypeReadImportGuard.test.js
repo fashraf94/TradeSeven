@@ -26,7 +26,7 @@ const LIB = 'api/_utils/archetypeRead/';
 const PRACTICE = 'scripts/experiments/archetype-read-practice/';
 const slash = (p) => p.replaceAll('\\', '/');
 /** The files of the plan page's picture (pilot build S3) that name this folder, in code or in a comment. */
-const PICTURE = ['__fixtures__/worlds.js', 'model.js', 'picture.js', 'planPictureImportGuard.test.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
+const PICTURE = ['__fixtures__/worlds.js', 'model.js', 'picture.js', 'picture.test.js', 'planPictureImportGuard.test.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
 
 /** Every top folder that can hold code the app or a job runs: all of them but the installed packages, the documents and what a build writes. */
 const TOPS = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !['node_modules', 'docs', 'dist', 'coverage'].includes(d.name)).map((d) => d.name).sort();
