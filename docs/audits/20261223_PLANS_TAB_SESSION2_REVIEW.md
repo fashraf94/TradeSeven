@@ -131,6 +131,8 @@ Findings 1, 2 and 8 are about "Stop asks first", which is not on this branch unt
 
 One more came from my own check after the push: a dropped read on the return could leave the run still until the next focus, if the server ever answered with an older state than one it had already given. The run is read then, as after a failed read.
 
+And one from reading the server's own code, once it was on `main`: it reads the rows before the run, so a plan that finished in between was in neither place until the player came back. It was reproduced first. Now it stays in the run and the tab is read once more (section 11 of the build record).
+
 **These last fixes have been read by no reviewer.** They are held by their tests and by planted bugs.
 
 **Asked as a question, and left as it is:** when the player has picked "Following", a plan that lands shows only in the count of "To choose from". The board does not leave the half the player chose.
@@ -141,7 +143,7 @@ One more came from my own check after the push: a dropped read on the return cou
 |---|---|---|---|
 | The fifth reviewer's | 31 | 25 | Four of the six missed had no test. They have one now, and are caught. The other two change nothing a player could see |
 | The fifth reviewer's, in the second look | 18 | 14 | The four missed had no test. They have one now, and are caught |
-| Mine, against this round's code | 65 | 55 | Seven had no test and have one now, and are caught. The other three change nothing a player could see |
-| The earlier ones that touch the same files, again | 130 | 130 | Nine of them aimed at lines this round rewrote, and were fitted to the new ones |
+| Mine, against this round's code | 72 | 59 | Nine had no test and have one now, and are caught. The other four change nothing a player could see; two of those showed a line that did nothing, and it is gone |
+| The earlier ones that touch the same files, again | 130 | 130 | Some of them aimed at lines this round rewrote, and were fitted to the new ones |
 
 The reviewer also ran 6,000 random orders of answers, failures and hidden spells against the loop and the hook: no plan in both places or in neither, no request while hidden, no stall and no runaway reads, as long as the reads are served in the order asked. The other order is finding 4. In the second look they ran 6,000 more in each order, with failed plans, waits, cut connections and the hub closed and opened again: no plan in both places or in neither. One board was left out of date until the next read, after a Follow that was answered once the hub had been closed and opened again; that is older than this round, and the next read puts it right.

@@ -180,6 +180,7 @@ The picture page (section 9) has the new run in both recordings, and one new sta
 
 - One rule, `stillIn` in `planRunModel.js`, says whether a plan is still in the run. The run's boxes and the board's rows both ask it, so a plan is in exactly one place, also when the tab's read is ahead of the run or behind it.
 - A plan leaves its box when its row has been read and its last tick is lit. If that read is slow, the plan waits in its box, all five ticks lit, until the answer comes.
+- **The server reads the rows first and the run after** (`api/_utils/directionPlans/tab.js`, `readPlansTab`). If the last plan finishes between the two, the answer says the run is done and has no row for that plan. The plan then stays in the run and the tab is read once more. Its row is saved in the same write as its finish (`api/_utils/sharedResearch/store.js:784`), so the next read has it.
 - A read that fails is asked again at the run's next move, not in between.
 - While the run waits for the server's limit on requests in a minute, the agent's figure rests, because no step is running. The line that asks the player to keep the page open stays.
 - When only followed plans were on the board, their half stays in view until the first new plan is there to draw. Then the board turns to "To choose from".
@@ -190,7 +191,7 @@ The picture page (section 9) has the new run in both recordings, and one new sta
 
 | What | Result |
 |---|---|
-| Runs drawn frame by frame | Eight: phone and wide, three times each, reduced motion, and a tab read slowed to 1.7 seconds. The last two on the final code |
+| Runs drawn frame by frame | Eleven: phone and wide, four times each, reduced motion, and twice with the tab's read slowed to 1.7 seconds. The last three on the final code |
 | Frames with a plan in the run and on the board at once, or in neither | None |
 | When the plans land | One by one, with the others still in the run. With the slow read, two came together |
 | Whole reads of the tab in one run of three | Five |
@@ -202,9 +203,9 @@ The picture page (section 9) has the new run in both recordings, and one new sta
 
 | Check | Result |
 |---|---|
-| The tab's tests, and every guard this round touched | 1,709 tests in 17 files, all pass, on an export of this branch with `main` (`4dbcb463f`) merged in and without the step of change 3. Only these records changed after it. The step has its own rows, run on this PC: they pass too |
+| The tab's tests, and every guard this round touched | 1,715 tests in 17 files, all pass, on an export of this branch with `main` (`4dbcb463f`) merged in and without the step of change 3. Only these records changed after it. The step has its own rows, run on this PC: they pass too |
 | The full suite | Not run again, as asked. It ran once on this session's code before the acceptance (section 1) |
-| Planted bugs | 192, all caught: this round's, and the earlier ones that touch the same files. The 122 that aim at the hook, the loop and the run's panel were planted again after the last change to those three. They were planted in this branch's code with the step of change 3 on top, and 17 of them aim at that step. By whom: section 8 of the review record |
+| Planted bugs | 198, all caught: this round's, and the earlier ones that touch the same files. The 128 that aim at the hook, the loop and the run's panel were planted again after the last change to each. They were planted in this branch's code with the step of change 3 on top, and 17 of them aim at that step. By whom: section 8 of the review record |
 | `npm run lint:gate` | Clean |
 | With the switch off, against a build of `main` (`4dbcb463f`) | 66 files each, all 66 the same byte for byte |
 
@@ -215,14 +216,14 @@ The server's second session reached `main` (`4dbcb463f`) while this round was be
 | What | Result |
 |---|---|
 | The names of section 5 | All as assumed. Nothing to change in `directionPlansService.js` |
-| 65 answers of the server, with 74 rows and 43 runs | All 3,429 values in them come through. Every row finds one group in each arrangement. No plan is in the run and on the board at once |
+| 65 answers of the server, with 74 rows and 43 runs | All 3,429 values in them come through. Every row finds one group in each arrangement. No plan is in the run and on the board at once. 60 finished plans have their row; the 7 without one had left the list, in old runs |
 | The notice for an invited player | Not in those answers. Its shape was compared by reading (`api/_utils/invitedPlayers/notice.js:58`): the same |
 
 Three things to know from the server's read:
 
 | Point | What it means here |
 |---|---|
-| **A second limiter, by internet address, counts reads and writes together** (`api/_utils/rateLimit.js`; section 14 of the server's build record). The limit by player counts them apart, ten writes and thirty reads (`api/_utils/sharedResearch/gate.js:51-54`) | At this screen's fastest rhythm, a read every five seconds and eight steps a minute, the server chat's test had 4 of 8 steps refused. A run whose steps take longer sends fewer. The screen waits as long as it is told and goes on, so a run gets slower and does not break. The reads added by change 2 count there too. It was on `main` long before this work, and the server chat has asked the founder about it |
+| **A second limiter, by internet address, counts reads and writes together** (`api/_utils/rateLimit.js`; section 14 of the server's build record). The limit by player counts them apart, ten writes and thirty reads (`api/_utils/sharedResearch/gate.js:51-54`) | At this screen's fastest rhythm, a read every five seconds and eight steps a minute, the server chat's test had 4 of 8 steps refused. A run whose steps take longer sends fewer. The screen waits as long as it is told and goes on, so a run gets slower and does not break. Follow, Stop and a start are single presses: one that is refused says "Too many requests. Please try again in … seconds.", the limiter's own line, and the player presses again. Plans now land while a run goes on, so a Follow can meet this. The reads added by change 2 count there too. It was on `main` long before this work, and the server chat has asked the founder about it |
 | An ended run is sent until a newer one starts, or through the eighth day after it ended | Its last line ("3 plans are ready…", or why it stopped) stays above the board for as long. The first is drawn only while those plans are still there to choose |
 | With no end date the server's words already name the next check, and so does the line under the test | A card can say the next check twice: "No end date yet. The next check is Dec 24." and "Next check Thu Dec 24". Both are drawn as sent |
 
