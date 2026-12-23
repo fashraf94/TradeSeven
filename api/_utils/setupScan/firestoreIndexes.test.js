@@ -36,6 +36,15 @@ const answers = (overrides, name) => {
   const o = ruling(overrides, collection, path.join('.'));
   return o === null || o.indexes.some((i) => i.order === 'ASCENDING' && i.queryScope === 'COLLECTION');
 };
+/** Every filter and order written in a file's text, by collection and field: straight on a collection, or on a name given to one. */
+function writtenIn(text) {
+  const named = Object.fromEntries([...text.matchAll(/const (\w+) = db\.collection\('(\w+)'\);/g)].map((m) => [m[1], m[2]]));
+  const chains = [...text.matchAll(/(?:collection\('(\w+)'\)|\b(\w+))((?:\s*\.(?:where|orderBy)\([^()]*\))+)/g)];
+  const found = chains.flatMap(([, collection, name, chain]) => [...chain.matchAll(/\.(?:where|orderBy)\(\s*([^,)]+)/g)].map((m) => `${collection ?? named[name] ?? `?${name}`}.${m[1].trim().replace(/^'(.*)'$/, '$1')}`));
+  // one this cannot read is counted, never passed over
+  const unread = [...text.matchAll(/\.(?:where|orderBy)\(/g)].length - found.length;
+  return unread === 0 ? found : [...found, `${unread} not read`];
+}
 /** Every field path of a document, the maps themselves included, an array as one field. */
 const pathsOf = (doc, above = '') => Object.entries(doc).flatMap(([k, v]) => [`${above}${k}`, ...(v !== null && typeof v === 'object' && !Array.isArray(v) ? pathsOf(v, `${above}${k}.`) : [])]);
 
@@ -59,10 +68,17 @@ describe('the indexes of the scan\'s two stores', () => {
     const named = [...new Set(db.log.queries.filter((q) => STORES.includes(q.collection)).flatMap((q) => q.where.map(([field]) => `${q.collection}.${field}`)))].sort();
     expect(named).toEqual(QUERIED);
     expect(named.filter((n) => !answers(FILE.fieldOverrides, n))).toEqual([]);
-    // and by the text of the two files that query: a filter or an order this world never reached would be named here
-    const text = ['reader.js', 'store.js'].map((f) => readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')).join('\n');
-    const written = [...text.matchAll(/\.(?:where|orderBy)\(\s*([^,)]+)/g)].map((m) => m[1].trim());
-    expect([...new Set(written)].sort()).toEqual([...new Set(QUERIED.map((n) => `'${n.split('.')[1]}'`))].sort());
+    // and by the text of the two files that query: a filter or an order this world never reached is named here, with its store
+    const written = ['reader.js', 'store.js'].flatMap((f) => writtenIn(readFileSync(new URL(`./${f}`, import.meta.url), 'utf8')));
+    expect([...new Set(written)].sort()).toEqual(QUERIED);
+  });
+  it('the reading of the text tells the two stores apart, and says when it cannot read one', () => {
+    const cases = "const cases = db.collection('setupScanCases');\n";
+    expect(writtenIn(`${cases}cases.where('session', '==', a)`)).toEqual(['setupScanCases.session']);
+    expect(writtenIn("db.collection('setupScanRows').where('session', '==', a).where('symbol', '==', b).get()")).toEqual(['setupScanRows.session', 'setupScanRows.symbol']);
+    expect(writtenIn(`${cases}cases.where('symbol', '==', a).orderBy('createdAt')`)).toEqual(['setupScanCases.symbol', 'setupScanCases.createdAt']);
+    expect(writtenIn("rows.where(field, '==', a)")).toEqual(['?rows.field']);
+    expect(writtenIn("db.collection(name).where('answer', '==', a)")).toEqual(['1 not read']);
   });
   it('and nothing else is: every other field either store holds is exempt', () => {
     const kept = STORES.flatMap((c) => [...new Set(docs(c).flatMap((d) => pathsOf(d)))].filter((p) => ruling(FILE.fieldOverrides, c, p)?.indexes.length !== 0).map((p) => `${c}.${p}`)).sort();

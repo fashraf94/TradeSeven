@@ -28,7 +28,7 @@ this project was in it.
 | Lint, and the app's build | `lint:gate` exit 0; `vite build` exit 0 for main and for the branch |
 | **Not checked** | Anything on the live database or on Vercel. The job's time and memory there are not known: section 7 |
 
-**One thing to settle before the switch goes on: the job's memory.** Planning a night took about 1.3 GB in the practice run,
+**One thing to settle before the switch goes on: the job's memory.** Planning a night took 1.3 to 2.6 GB from one run to the next,
 nearly all of it one habit of the game's calendar that this task may not edit. Section 7, and question 1 of section 11.
 
 ## 2. What was built
@@ -502,7 +502,8 @@ Every answer stands as of a finished night, and names it.
 Merging changes nothing by itself: the switch is off. This order is the plan thread's of 22 Dec 2026.
 
 1. **Merge pull request 1212.** Done, 22 Dec 2026.
-2. **Merge follow-up A,** the fix for the job's memory. Not built yet: section 11, ruling 1.
+2. **Merge follow-up A,** the fix for the job's memory. **Not built yet:** it waits for the plan thread's decision (section 11, ruling 1). Steps 3, 4 and 5 can be done
+   before it. **Step 6 cannot.**
 3. **Merge follow-up B,** the indexes nothing uses.
 4. **Check the nightly prices.** They must hold 21 Dec 2026 as complete, with its facts: `node scripts/daily-bars-count.mjs 2026-12-21`
    prints that one night. It should say `complete`, and how many stocks have their facts.
@@ -510,7 +511,7 @@ Merging changes nothing by itself: the switch is off. This order is the plan thr
    index step in full.
    - `firebase deploy --only firestore:rules --project tradeseven`
    - `firebase deploy --only firestore:indexes --project tradeseven`
-6. **Turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
+6. **Only when the memory is settled** (step 2 merged, or the plan thread has said in writing that the job may run without it): **turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
 7. **The next morning after 6:40 AM Central** (7:40 in summer), Tuesday to Saturday: `node scripts/setup-scan-night.mjs`. The project's name comes first. A stuck
    night would come next. Then the counts: about 2,469 rows, and 100 to 370 setups. The nights since 21 Dec come in over the first
    morning or two, the late ones marked as such.
@@ -532,13 +533,16 @@ may depend on them. The tool names them, then asks:
 No is what the tool takes if you only press Enter. After a No it goes on by itself and applies the file: **let it finish, or the new settings are not made.** Then
 stop. Do not run it again to answer Yes, and do not tidy up the ones it listed: that is a task of its own.
 
-**What it changes.** It sends the whole file, not only these lines. The 57 new settings are for two stores that are still empty, so nothing is
-removed and nothing has to be rebuilt. If the live database lacks another index the file lists, that one is made too.
+**What it changes.** The 57 new settings are for two stores that are still empty, so for them nothing is removed and nothing has to be rebuilt.
+But the tool sends the whole file, not only these lines. An index the file lists and the live database lacks is made. And if one of the 25 older settings was changed by hand in the
+console, **the file's version replaces it without asking**: the two questions are only about what the file does not list. Nobody has checked whether one was.
+To see it first, this only reads, and prints what is live now: `firebase firestore:indexes --project tradeseven`. Keep that text; it is also the way back.
 
 **If it stops with an error,** nothing is broken: what was applied stays, and a second run skips it. Copy the message to the plan thread before running it
 again. In May 2026 a badly shaped entry made it stop; no entry of that shape is in the file now.
 
-**To check:** in the Firebase console, Firestore, Indexes, the single-field exemptions should list `setupScanRows` and `setupScanCases`. It can take some minutes.
+**To check:** run `firebase firestore:indexes --project tradeseven` again, or look in the Firebase console under Firestore, Indexes, at the single-field exemptions. There must be
+**23 for `setupScanRows` and 34 for `setupScanCases`.** Fewer means the deploy stopped part way: the settings go in one at a time. It can take some minutes.
 This is the only proof there is: no test can see the live database.
 
 The words above are from the tool's own code, versions 15.1.0 (installed on the founder's PC) and 15.24.0 (this repository's).
