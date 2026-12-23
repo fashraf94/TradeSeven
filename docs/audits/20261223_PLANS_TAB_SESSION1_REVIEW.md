@@ -50,7 +50,7 @@ One more was of the same kind as R4-1 and went with it: a "not admitted" answer 
 - A test that proves the book's parts are real accepted any part of the book. It is strict now.
 - Three comments said slightly more than the code does.
 
-**Left, for the founder's words** (build record, section 9): a new version of the note still says "before your first direction"; the error line and its link both say "Try again"; a screen reader hears "Plans 3".
+**Left, for the founder's words** (build record, section 9): six small ones.
 
 **Left, and why:**
 

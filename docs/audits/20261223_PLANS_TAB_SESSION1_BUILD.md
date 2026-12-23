@@ -1,6 +1,6 @@
 # Build record: the Plans tab in the Command Center, session 1 of 2
 
-**Date:** 23 Dec 2026. **Branch:** `claude/plans-tab`, cut from `main` at `88e7d8da7`. **Switch:** `SHARED_RESEARCH_FORM_MODE`, still `'off'`. **Status:** draft pull request on Hold. The founder merges.
+**Date:** 23 Dec 2026. **Branch:** `claude/plans-tab`, cut from `main` at `88e7d8da7`. **Switch:** `SHARED_RESEARCH_FORM_MODE`, still `'off'`. **Status:** draft pull request on Hold (PR 1219). The founder merges.
 
 **V** = I ran it or read the named line. **A** = I assume it.
 
@@ -14,7 +14,7 @@
 | 4. The five tabs, measured | Every word whole at 320, 360, 390, 768, 1024 and 1440 px, with and without the count. Section 6 |
 | 5. The notice | Not ready, due and accepted are tested. Accepting sends one request, and it never starts a run |
 | 6. Planted bugs | 104 planted one at a time on the final code: 104 caught, 0 not caught. The review record has the reviewers' own |
-| The full suite, once, in WSL | 1,942 test files passed and none failed: 49,846 tests passed, 231 skipped as always here. Run on commit `51fc265cd`; only this record changed after it |
+| The full suite, once, in WSL | 1,942 test files passed and none failed: 49,846 tests passed, 231 skipped (rows that need a browser or an emulator, for the most part; none is in the 26 test files this branch adds or changes). Run on commit `51fc265cd`; only this record changed after it |
 | The band's two browser files (PH-116) | 9 of 9 rows pass, on the page with the switch off and on the page with it on |
 
 **What is not here yet:** the direction box, the run, the board and the plan page are session 2. So once a pilot player accepts the note, the tab holds one line: "No plans yet. Give your agents a direction to start." There is nothing on the page yet to give a direction with. The switch must stay off until session 2 has merged.
@@ -76,7 +76,7 @@ Exactly those of section 10, each a named addition. No check is loosened.
 | `commandCenterHub.mount.guard.test.js` | The new hook as a permitted module, its name, and the switch's name |
 | `commandCenterHub.activity.guard.test.js` | The new hook's exact activity: two effects, two listeners for the return to the app, and no timer. Session 2 adds the polling timer the report spoke of |
 | `hubCopy.guard.test.js` | Every new line pinned word for word. The two that repeat a server line are held equal to the server's |
-| `portfolioHub.flagOffBundle.test.js` | Rows for this switch |
+| `portfolioHub.flagOffBundle.test.js` | Rows for this switch. To serve them, two of the file's own helpers (`bundle` and `withoutSwitch`) take one more optional argument. Without it they do what they did, so the older rows are unchanged |
 | 13 existing hub test files | The third name, `SHARED_RESEARCH_FORM_MODE: 'off'`, in the stand-in for the switch's file. No expectation changes |
 
 ## 6. The five tabs, measured in the build
@@ -129,11 +129,13 @@ The screen reads the contract as accepted, with these four things to confirm:
 - **A new version of the note:** the card says to read it "before your first direction", also to a player who already follows plans.
 - **"Following 1 plan"** (one, not several) was not in the report's list of lines. It is built as the plain singular.
 - **The tab is read out as "Plans 3"** by a screen reader, with no word for what the 3 counts. Under 360 px the number is not read out at all.
+- **The error line can read "… Try again. Try again":** the server's own line ends with "Try again.", and the link beside it says the same. Both are approved lines. One could be shorter.
+- **A cut connection while accepting the note** says "The connection dropped. This is the last update we have." That line was approved for the tab. In the note it is close, not exact.
+- **Right after the note is accepted the panel is blank** until the next answer comes: usually a moment, and up to 35 seconds on a bad connection. There is no approved line for it.
 
 **Other:**
 
 - **The Deploy card says "Unknown"** as the archetype's name for an agent with none equipped. That is today's card, on every layout. **V** by picture.
-- **The error line can read "… Try again. Try again":** the server's own line ends with "Try again.", and the link beside it says the same. Both are approved lines. The founder may want to shorten one.
 
 ## 10. Never done
 
