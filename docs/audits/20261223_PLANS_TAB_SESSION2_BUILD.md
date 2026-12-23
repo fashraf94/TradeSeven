@@ -202,10 +202,28 @@ The picture page (section 9) has the new run in both recordings, and one new sta
 
 | Check | Result |
 |---|---|
-| The tab's tests, and every guard this round touched | 1,709 tests in 17 files, all pass, on an export of this branch without the step of change 3. Only these records changed after it. The step has its own rows, run on this PC: they pass too |
+| The tab's tests, and every guard this round touched | 1,709 tests in 17 files, all pass, on an export of this branch with `main` (`4dbcb463f`) merged in and without the step of change 3. Only these records changed after it. The step has its own rows, run on this PC: they pass too |
 | The full suite | Not run again, as asked. It ran once on this session's code before the acceptance (section 1) |
 | Planted bugs | 192, all caught: this round's, and the earlier ones that touch the same files. The 122 that aim at the hook, the loop and the run's panel were planted again after the last change to those three. They were planted in this branch's code with the step of change 3 on top, and 17 of them aim at that step. By whom: section 8 of the review record |
 | `npm run lint:gate` | Clean |
-| With the switch off, against a build of `main` (`c267a74da`) | 66 files each, all 66 the same byte for byte |
+| With the switch off, against a build of `main` (`4dbcb463f`) | 66 files each, all 66 the same byte for byte |
 
-**Not checked:** the server's own read of the tab, which does not exist yet; a real phone and a real screen reader; any browser but Edge; and whether Follow, Stop and the run's requests together can pass the server's ten a minute. The extra reads of the tab do not count toward that ten: the server counts reads apart, thirty a minute (`api/_utils/sharedResearch/gate.js:50-53`), and a run makes about twelve light reads a minute at most, plus these.
+### The server's own read, now on `main`
+
+The server's second session reached `main` (`4dbcb463f`) while this round was being finished, and is merged into this branch. So the names of section 5 could be checked against the real thing. In a scratch copy, never committed, I ran the server's own route tests, kept every answer of the tab's read, and passed each through this branch's reader, its board and its run.
+
+| What | Result |
+|---|---|
+| The names of section 5 | All as assumed. Nothing to change in `directionPlansService.js` |
+| 65 answers of the server, with 74 rows and 43 runs | All 3,429 values in them come through. Every row finds one group in each arrangement. No plan is in the run and on the board at once |
+| The notice for an invited player | Not in those answers. Its shape was compared by reading (`api/_utils/invitedPlayers/notice.js:58`): the same |
+
+Three things to know from the server's read:
+
+| Point | What it means here |
+|---|---|
+| **A second limiter, by internet address, counts reads and writes together** (`api/_utils/rateLimit.js`; section 14 of the server's build record). The limit by player counts them apart, ten writes and thirty reads (`api/_utils/sharedResearch/gate.js:51-54`) | At this screen's fastest rhythm, a read every five seconds and eight steps a minute, the server chat's test had 4 of 8 steps refused. A run whose steps take longer sends fewer. The screen waits as long as it is told and goes on, so a run gets slower and does not break. The reads added by change 2 count there too. It was on `main` long before this work, and the server chat has asked the founder about it |
+| An ended run is sent until a newer one starts, or through the eighth day after it ended | Its last line ("3 plans are ready…", or why it stopped) stays above the board for as long. The first is drawn only while those plans are still there to choose |
+| With no end date the server's words already name the next check, and so does the line under the test | A card can say the next check twice: "No end date yet. The next check is Dec 24." and "Next check Thu Dec 24". Both are drawn as sent |
+
+**Not checked:** the screen and the server's read together in one running app, with real data; a real phone and a real screen reader; any browser but Edge; and the limiter by address with this screen in front of it (the figure above is the server chat's own test).
