@@ -5,8 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  GAPS, GAP_LINE_ORDER, closesOf, dateTestOf, gapKeyOf, gapsRuledOf, headlineOf, marketDayOnOrAfter, marketDaysAfter, movesOf, newsOf, nightMoveOf, paidTurnOf,
-  priceTestOf, reportsOf, threeMovesOf,
+  GAPS, GAP_LINE_ORDER, PRICE_TEST_STOPS, closesOf, dateTestOf, gapKeyOf, gapLineCodeOf, gapsRuledOf, headlineOf, marketDayOnOrAfter, marketDaysAfter, movesOf, newsOf, nightMoveOf, paidTurnOf,
+  priceStopCauseOf, priceTestOf, reportsOf, threeMovesOf,
 } from './free.js';
 import { splitFactorsOf, levelCentsAt, compareCloseToCents, restatedTo } from './source.js';
 
@@ -421,17 +421,27 @@ describe('the gaps as ruled (ruling 8)', () => {
       budget: [true, false], paused: [true, false],
       // too many reservations open at once: the budget's, but it clears in minutes, so the check is tried again
       budget_busy: [true, true],
-      // an unusual move whose fund's or market's move is not stored: a gap by name, with no line approved for it
-      moves_not_stored: [true, false],
-      // the price test cannot run: the result is a gap, nothing is brought forward, and no line is approved for it
+      // an unusual move whose fund's or market's move is not stored: recorded, never the result (ruling 2 on session 1)
+      moves_not_stored: [false, false],
+      // the price test cannot run: the result is a gap (said once, check.js), nothing is brought forward
       price_level_unset: [true, false], price_not_trusted: [true, false], price_split_no_ratio: [true, false], price_splits_unknown: [true, false], calendar_short: [true, false],
+      // a reading given up after three failures on the same things (ruling 11 on session 1): shown once, never brought forward
+      reading_given_up: [true, false],
       earnings_unknown: [false, false], price_missing_day: [false, false],
     };
     expect(Object.fromEntries(Object.entries(GAPS).map(([code, g]) => [code, [g.result, g.forward]]))).toEqual(table);
     // every gap with a line is in the order the line is chosen by; the gaps with no line are these, by name
     expect(Object.entries(GAPS).filter(([, g]) => g.line !== null).map(([code]) => code).sort()).toEqual([...GAP_LINE_ORDER].sort());
-    expect(Object.entries(GAPS).filter(([, g]) => g.line === null).map(([code]) => code).sort())
-      .toEqual(['calendar_short', 'earnings_unknown', 'moves_not_stored', 'price_level_unset', 'price_missing_day', 'price_not_trusted', 'price_split_no_ratio', 'price_splits_unknown']);
+    expect(Object.entries(GAPS).filter(([, g]) => g.line === null).map(([code]) => code).sort()).toEqual(['earnings_unknown', 'moves_not_stored', 'price_missing_day']);
+    // every gap that can be the result has a line: no update is ever without one (ruling 8 on session 1)
+    for (const [code, g] of Object.entries(GAPS)) if (g.result) expect(g.line, code).not.toBe(null);
+    // each gap's line, written by hand
+    expect(Object.fromEntries(Object.entries(GAPS).filter(([, g]) => g.line !== null).map(([code, g]) => [code, g.line]))).toEqual({
+      news_not_read: 'gap_news', figures_not_out: 'gap_figures', prices_not_in: 'gap_prices', budget: 'gap_budget', paused: 'gap_paused',
+      budget_busy: 'gap_reading', earnings_not_read: 'gap_reading', reading_not_finished: 'gap_reading', reading_given_up: 'gap_reading_short',
+      price_split_no_ratio: 'price_test_stopped', price_not_trusted: 'price_test_stopped',
+      price_splits_unknown: 'price_test_not_run', price_level_unset: 'price_test_not_run', calendar_short: 'price_test_not_run',
+    });
     // nothing that is not a result is ever brought forward
     for (const [code, g] of Object.entries(GAPS)) if (!g.result) expect(g.forward, code).toBe(false);
   });
@@ -470,16 +480,48 @@ describe('the gaps as ruled (ruling 8)', () => {
     expect(gapsRuledOf([{ code: 'budget' }], { gapRuns: { 'news_not_read|DE|': 2 } })).toMatchObject({ isGapResult: true, forward: false, gapRuns: {}, lineGap: { code: 'budget', run: null } });
     expect(gapsRuledOf([{ code: 'earnings_unknown' }, { code: 'price_missing_day' }])).toMatchObject({ isGapResult: false, forward: false, gapRuns: {}, lineGap: null, resultGap: null, gaps: [{ standing: true }, { standing: true }] });
   });
-  it('a price test that cannot run is the result, with no line of its own; a gap that has a line is the one said', () => {
-    for (const code of ['price_split_no_ratio', 'price_splits_unknown', 'price_not_trusted', 'price_level_unset', 'calendar_short']) {
-      expect(gapsRuledOf([{ code, symbol: 'DE' }]), code).toMatchObject({ isGapResult: true, forward: false, lineGap: null, resultGap: { code }, gaps: [{ result: true, forward: false, standing: false }] });
+  it('a price test that cannot run is the result and has the line, ahead of any other gap, until it has been said; once said it is standing (ruling 2 on session 1)', () => {
+    expect(PRICE_TEST_STOPS).toEqual(['price_split_no_ratio', 'price_not_trusted', 'price_splits_unknown', 'price_level_unset', 'calendar_short']);
+    for (const code of PRICE_TEST_STOPS) {
+      expect(gapsRuledOf([{ code, symbol: 'DE' }]), code).toMatchObject({ isGapResult: true, forward: false, lineGap: { code }, resultGap: { code }, gaps: [{ result: true, forward: false, standing: false }] });
+      // said by an earlier check for the same cause: recorded, not the result, no line
+      expect(gapsRuledOf([{ code, symbol: 'DE', said: true }]), code).toMatchObject({ isGapResult: false, forward: false, lineGap: null, resultGap: null, gaps: [{ code, result: false, forward: false, standing: true }] });
     }
-    expect(gapsRuledOf([{ code: 'price_split_no_ratio', symbol: 'DE' }, { code: 'news_not_read', symbol: 'DE' }])).toMatchObject({ isGapResult: true, forward: true, lineGap: { code: 'news_not_read' }, resultGap: { code: 'news_not_read' } });
+    // it is said on the first check that meets it, whatever else is a gap that night; the other gap still brings the check forward
+    expect(gapsRuledOf([{ code: 'news_not_read', symbol: 'DE' }, { code: 'price_split_no_ratio', symbol: 'DE' }])).toMatchObject({ isGapResult: true, forward: true, lineGap: { code: 'price_split_no_ratio' }, resultGap: { code: 'price_split_no_ratio' } });
+    // once said, the other gap is the result and has the line
+    expect(gapsRuledOf([{ code: 'price_split_no_ratio', symbol: 'DE', said: true }, { code: 'news_not_read', symbol: 'DE' }])).toMatchObject({ isGapResult: true, forward: true, lineGap: { code: 'news_not_read' }, resultGap: { code: 'news_not_read' } });
+    // `said` is the price test's alone to hand in: on a gap that is never the result it changes nothing
+    expect(gapsRuledOf([{ code: 'earnings_unknown', said: true }])).toMatchObject({ isGapResult: false, gaps: [{ standing: true }] });
+  });
+  it('the line a gap is said with: a cause that lasts, any other cause; the list that was not read is not a lasting cause', () => {
+    expect(gapLineCodeOf({ code: 'price_split_no_ratio' })).toBe('price_test_stopped');
+    expect(gapLineCodeOf({ code: 'price_not_trusted', kind: 'stock_dividend_likely' })).toBe('price_test_stopped');
+    expect(gapLineCodeOf({ code: 'price_not_trusted', kind: null })).toBe('price_test_stopped');
+    expect(gapLineCodeOf({ code: 'price_not_trusted', kind: 'list_not_read' })).toBe('price_test_not_run');
+    for (const code of ['price_splits_unknown', 'price_level_unset', 'calendar_short']) expect(gapLineCodeOf({ code }), code).toBe('price_test_not_run');
+    expect([gapLineCodeOf({ code: 'news_not_read' }), gapLineCodeOf({ code: 'reading_given_up' }), gapLineCodeOf({ code: 'moves_not_stored' })]).toEqual(['gap_news', 'gap_reading_short', null]);
+    // the cause the next check compares: the gap's code, and for the list whether it was read
+    expect([priceStopCauseOf({ code: 'price_split_no_ratio' }), priceStopCauseOf({ code: 'price_not_trusted', kind: 'stock_dividend_likely' }), priceStopCauseOf({ code: 'price_not_trusted', kind: 'list_not_read' })])
+      .toEqual(['price_split_no_ratio', 'price_not_trusted', 'price_not_trusted:list_not_read']);
+  });
+  it('a move with a part that is not stored is never the result', () => {
+    expect(gapsRuledOf([{ code: 'moves_not_stored', symbol: 'DE' }])).toMatchObject({ isGapResult: false, forward: false, lineGap: null, resultGap: null, gaps: [{ result: false, forward: false, standing: true, run: null }] });
   });
   it('when two gaps could be the line, the earlier in the order is said', () => {
     expect(gapsRuledOf([{ code: 'reading_not_finished' }, { code: 'budget' }, { code: 'prices_not_in' }, { code: 'figures_not_out' }]).lineGap.code).toBe('figures_not_out');
     expect(gapsRuledOf([{ code: 'paused' }, { code: 'budget' }]).lineGap.code).toBe('budget');
-    expect(GAP_LINE_ORDER).toEqual(['news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished']);
+    expect(gapsRuledOf([{ code: 'reading_given_up' }, { code: 'reading_not_finished' }]).lineGap.code).toBe('reading_not_finished');
+    expect(GAP_LINE_ORDER).toEqual([
+      'price_split_no_ratio', 'price_not_trusted', 'price_splits_unknown', 'price_level_unset', 'calendar_short',
+      'news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished', 'reading_given_up',
+    ]);
+  });
+  it('an unusual move an earlier check gave up reading is not new again', () => {
+    const sessions = [{ date: '2027-02-10', close: 500, move: 0.08, unusual: true }, { date: '2027-02-11', close: 460, move: -0.08, unusual: true }];
+    expect(movesOf({ sessions, sinceDay: '2027-02-09', night: '2027-02-11' }).map((m) => m.id)).toEqual(['move:2027-02-11', 'move:2027-02-10']);
+    expect(movesOf({ sessions, sinceDay: '2027-02-09', night: '2027-02-11', seen: ['move:2027-02-10'] }).map((m) => m.id)).toEqual(['move:2027-02-11']);
+    expect(movesOf({ sessions, sinceDay: '2027-02-09', night: '2027-02-11', seen: [] }).map((m) => m.id)).toEqual(['move:2027-02-11', 'move:2027-02-10']);
   });
   it('a count that is not one reads as none', () => {
     for (const n of [undefined, null, -2, 1.5, '3']) expect(gapsRuledOf([{ code: 'news_not_read' }], { gapRuns: { 'news_not_read||': n } })).toMatchObject({ forward: true, gapRuns: { 'news_not_read||': 1 } });

@@ -19,7 +19,14 @@
 //   line: the one line, word for word (null when the check has none),  lineBy: 'code' | 'model' | null,
 //   gaps: each gap's code, in the order found,  known: whether an entry joins "what we know",
 //   update: whether the player gets an update,  seenNews (optional): the headlines a finished reading has seen,
-//   as a set (their order is not part of the claim).
+//   as a set (their order is not part of the claim),
+//   priceTest (optional): the flag every update and record of a plan with a price wrong-if carries,
+//   items (optional): the ids of the items the check shows, in order.
+//
+// THE RULINGS ON SESSION 1 (22 Dec 2026) changed two cases, rewritten by hand: case 10 now has a line, and case 21's
+// last night now says the plan is back to holding. Cases 31 to 34 were added by hand for them (30 is the wake job's
+// second run, in wakeRunMeets.test.js): the price test said once and then standing, a move with a part not stored,
+// a report's fallback line, and a reading given up after three failures.
 
 const DAYS = Object.freeze([
   '2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05', '2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12',
@@ -78,6 +85,10 @@ const L_PLANT = 'Deere said it would add a second shift at its Waterloo plant.';
 const NOTHING_SINCE = (day) => `Nothing new on DE since the last check on ${day}.`;
 const GAP_FIGURES = (due) => `DE's report for the period ending Sunday, January 31 was due ${due}. Its figures are not out yet. We will check again on the next market day.`;
 const GAP_READING = 'This check could not finish its reading. We will check again on the next market day.';
+// the rulings on session 1, section 3, copied word for word
+const GAP_READING_SHORT = 'This check could not finish its reading.';
+const PRICE_TEST_STOPPED = 'We can no longer test your price wrong-if on DE. A change to its shares means we cannot restate your level exactly.';
+const BACK_TO_HOLDING = 'Nothing new has gone against your reason on DE for five checks in a row.';
 
 export const REPLAY_CASES = Object.freeze([
   {
@@ -154,7 +165,7 @@ export const REPLAY_CASES = Object.freeze([
       night: '2027-02-16', wokenBy: ['check_date'],
       prices: { sessions: [S('2027-02-09', 470.2, -0.076), S('2027-02-10', 451.3, -0.04), S('2027-02-11', 435.55, -0.035), S('2027-02-12', 441, 0.013), S('2027-02-16', 444.4, 0.008)], splits: [] },
       reports: [], items: [],
-      expect: { result: 'quiet', reason: 'nothing_new', paidSteps: 0, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-23', line: NOTHING_SINCE('Monday, February 8'), lineBy: 'code', gaps: [], known: false, update: true },
+      expect: { result: 'quiet', reason: 'nothing_new', paidSteps: 0, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-23', line: NOTHING_SINCE('Monday, February 8'), lineBy: 'code', gaps: [], known: false, update: true, priceTest: { running: true, why: null, since: null } },
     }],
   },
   {
@@ -180,9 +191,13 @@ export const REPLAY_CASES = Object.freeze([
       // the closes after the split are far under $435.54 as written, and are not judged against it
       prices: { start: START, sessions: [...flat('2027-02-01', '2027-02-09', 500.6), S('2027-02-10', 250.3), S('2027-02-11', 249.9, -0.002), S('2027-02-12', 217.77, -0.129)], splits: [{ date: '2027-02-10', kind: 'indicated' }] },
       reports: [], items: [],
-      // the result is the gap, by name (Phase 0's default 3). No line is approved for it, so the check has none and
-      // the player gets no update; a gap leaves the health as it was, and the schedule is the plan's own
-      expect: { result: 'data_gap', reason: 'price_split_no_ratio', paidSteps: 0, health: ['not_checked', 0, 0], ended: false, nextCheck: '2027-02-22', line: null, lineBy: null, gaps: ['price_split_no_ratio'], known: false, update: false },
+      // the result is the gap, by name (Phase 0's default 3). REWRITTEN AFTER THE RULINGS ON SESSION 1 (ruling 2): the
+      // first check that meets it says the "can no longer test" line, and the player gets the update with the flag
+      // that the price test is not running and why; a gap leaves the health as it was, and the schedule is the plan's own
+      expect: {
+        result: 'data_gap', reason: 'price_split_no_ratio', paidSteps: 0, health: ['not_checked', 0, 0], ended: false, nextCheck: '2027-02-22', line: PRICE_TEST_STOPPED, lineBy: 'code',
+        gaps: ['price_split_no_ratio'], known: false, update: true, priceTest: { running: false, why: 'price_split_no_ratio', since: '2027-02-12' },
+      },
     }],
   },
   {
@@ -322,15 +337,16 @@ export const REPLAY_CASES = Object.freeze([
   {
     id: '21', title: 'five market days in a row with no new strain return the plan to holding', plan: PLAN({ health: { state: 'strained', strainedChecks: 1, calmChecks: 0 } }), lastCheck: LAST('2027-02-08'),
     nights: [
-      ['2027-02-09', '2027-02-08', ['strained', 2, 1], '2027-02-10', 'Monday, February 8', false],
-      ['2027-02-10', '2027-02-09', ['strained', 3, 2], '2027-02-11', 'Tuesday, February 9', false],
-      ['2027-02-11', '2027-02-10', ['strained', 4, 3], '2027-02-12', 'Wednesday, February 10', false],
-      ['2027-02-12', '2027-02-11', ['strained', 5, 4], '2027-02-16', 'Thursday, February 11', false],
-      // the fifth: holding again, the player is told, and the next check is five market days on
-      ['2027-02-16', '2027-02-12', ['holding', 0, 0], '2027-02-23', 'Friday, February 12', true],
-    ].map(([night, after, health, nextCheck, lastDay, update]) => ({
+      ['2027-02-09', '2027-02-08', ['strained', 2, 1], '2027-02-10', NOTHING_SINCE('Monday, February 8'), false],
+      ['2027-02-10', '2027-02-09', ['strained', 3, 2], '2027-02-11', NOTHING_SINCE('Tuesday, February 9'), false],
+      ['2027-02-11', '2027-02-10', ['strained', 4, 3], '2027-02-12', NOTHING_SINCE('Wednesday, February 10'), false],
+      ['2027-02-12', '2027-02-11', ['strained', 5, 4], '2027-02-16', NOTHING_SINCE('Thursday, February 11'), false],
+      // the fifth: holding again, and the next check is five market days on. REWRITTEN AFTER THE RULINGS ON SESSION 1
+      // (ruling 10): the update says so in the "back to holding" line, once
+      ['2027-02-16', '2027-02-12', ['holding', 0, 0], '2027-02-23', BACK_TO_HOLDING, true],
+    ].map(([night, after, health, nextCheck, line, update]) => ({
       night, wokenBy: ['check_date'], prices: { sessions: flat(after, night), splits: [] }, reports: [], items: [],
-      expect: { result: 'quiet', reason: 'nothing_new', paidSteps: 0, health, ended: false, nextCheck, line: NOTHING_SINCE(lastDay), lineBy: 'code', gaps: [], known: false, update },
+      expect: { result: 'quiet', reason: 'nothing_new', paidSteps: 0, health, ended: false, nextCheck, line, lineBy: 'code', gaps: [], known: false, update },
     })),
   },
   {
@@ -419,14 +435,124 @@ export const REPLAY_CASES = Object.freeze([
       expect: { result: 'quiet', reason: 'moved_nothing_found', paidSteps: 1, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-22', line: 'DE moved -9.4% on Friday, February 12. Its sector fund moved -1.2% and the market +0.4%. We found no public cause.', lineBy: 'code', gaps: [], known: false, update: true },
     }],
   },
+  // ---- added by hand after the rulings on session 1 (case 30 is the wake job's second run, wakeRunMeets.test.js) ----
+  {
+    id: '31', title: 'a price test that cannot run is said once, then stands: a read-through on the later check is a read-through, and returns the strained plan to holding',
+    plan: PLAN({ wrongIf: PRICE_WRONG_IF, health: { state: 'strained', strainedChecks: 1, calmChecks: 0 } }), lastCheck: LAST('2027-02-08', { priceTestedTo: '2027-02-08' }),
+    nights: [
+      {
+        // a split on 10 February with no exact ratio: from that day the level cannot be restated. Said once, here.
+        // A gap leaves the health as it was, and a strained plan is checked the next market day.
+        night: '2027-02-10', wokenBy: ['check_date'], prices: { sessions: [S('2027-02-09', 509.1), S('2027-02-10', 254.6)], splits: [{ date: '2027-02-10', kind: 'indicated' }] }, reports: [], items: [],
+        expect: {
+          result: 'data_gap', reason: 'price_split_no_ratio', paidSteps: 0, health: ['strained', 1, 0], ended: false, nextCheck: '2027-02-11', line: PRICE_TEST_STOPPED, lineBy: 'code',
+          gaps: ['price_split_no_ratio'], known: false, update: true, priceTest: { running: false, why: 'price_split_no_ratio', since: '2027-02-10' },
+        },
+      },
+      {
+        // the next check: the gap is recorded and is not the result. The headline is read, and the read-through returns
+        // the plan to holding at once. The update still carries the flag.
+        night: '2027-02-11', wokenBy: ['check_date'], prices: { sessions: [S('2027-02-11', 254.9)], splits: [{ date: '2027-02-10', kind: 'indicated' }] }, reports: [],
+        items: [H('v1', T_PLANT, '2027-02-11T14:00:00Z', BODY_PLANT)],
+        canned: { one: { flagged: [1] }, two: { verdict: 'read_through', item: 1, quote: Q_PLANT, line: L_PLANT } },
+        expect: {
+          result: 'read_through', reason: 'model_read_through', paidSteps: 2, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-19', line: L_PLANT, lineBy: 'model',
+          gaps: ['price_split_no_ratio'], known: true, update: true, seenNews: ['v1'], priceTest: { running: false, why: 'price_split_no_ratio', since: '2027-02-10' },
+        },
+      },
+      {
+        // five market days on, with nothing new: an ordinary quiet check. The gap is on the record and has no line.
+        night: '2027-02-19', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-11', '2027-02-19', 254.9), splits: [{ date: '2027-02-10', kind: 'indicated' }] }, reports: [],
+        items: [H('v1', T_PLANT, '2027-02-11T14:00:00Z', BODY_PLANT)],
+        expect: {
+          result: 'quiet', reason: 'nothing_new', paidSteps: 0, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-26', line: NOTHING_SINCE('Thursday, February 11'), lineBy: 'code',
+          gaps: ['price_split_no_ratio'], known: false, update: true, priceTest: { running: false, why: 'price_split_no_ratio', since: '2027-02-10' },
+        },
+      },
+    ],
+  },
+  {
+    id: '32', title: 'an unusual move whose sector fund\'s move is not stored: never the result; the line states the parts that are stored', plan: PLAN(), lastCheck: LAST('2027-02-08'),
+    nights: [{
+      night: '2027-02-12', wokenBy: ['check_date'],
+      prices: {
+        sessions: [
+          ...flat('2027-02-08', '2027-02-10'),
+          // the fund's close is stored and its one-day move is not
+          { ...S('2027-02-11', 461.2, -0.094, { unusual: true, marketClose: 704.9, marketMove: 0.004 }), fund: { symbol: 'XLI', close: 139.6, move: null } },
+          S('2027-02-12', 462.0, 0.002, { fundClose: 139.7, marketClose: 705.1 }),
+        ],
+        splits: [],
+      },
+      reports: [], items: [],
+      expect: {
+        result: 'quiet', reason: 'moved_no_reading', paidSteps: 0, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-22', line: 'DE moved -9.4% on Thursday, February 11. The market moved +0.4%.', lineBy: 'code',
+        gaps: ['moves_not_stored'], known: false, update: true, items: ['move:2027-02-11'],
+      },
+    }],
+  },
+  {
+    id: '33', title: 'a model\'s line about a peer\'s report fails the word rules: code\'s line is the report\'s own, and names the peer', plan: PLAN(), lastCheck: LAST('2027-02-08'),
+    nights: [{
+      night: '2027-02-10', wokenBy: ['earnings_peer'], prices: { sessions: flat('2027-02-08', '2027-02-10'), splits: [] },
+      reports: [{ symbol: 'CNH', date: '2027-02-10', period: '2026-12-31', timing: 'BeforeMarket', epsActual: 0.31, epsEstimate: 0.36 }], items: [],
+      // the sentence does not name the figures as earnings per share, so it is removed
+      canned: { one: { flagged: [1] }, two: { verdict: 'strained', item: 1, quote: 'CNH reported earnings per share of 0.31', line: 'CNH came in at 0.31 against an expected 0.36.' } },
+      absent: ['came in at', 'against an expected'],
+      expect: {
+        result: 'strained', reason: 'model_strained', paidSteps: 2, health: ['strained', 1, 0], ended: false, nextCheck: '2027-02-11', line: 'A new report may go against your reason: CNH\'s earnings per share, reported Wednesday, February 10.', lineBy: 'code',
+        gaps: [], known: false, update: true, items: ['CNH|2026-12-31|2027-02-10'],
+      },
+    }],
+  },
+  {
+    id: '34', title: 'a reading that failed three checks in a row is not paid for a fourth time: the headline is shown as an item under the short line', plan: PLAN(), lastCheck: LAST('2027-02-10'),
+    nights: [
+      {
+        // the first failure: a claim tied to an item that was not handed in is refused
+        night: '2027-02-11', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-10', '2027-02-11'), splits: [] }, reports: [],
+        items: [H('u1', T_DEALERS, '2027-02-11T13:40:00Z', BODY_DEALERS)],
+        canned: { one: { flagged: [1] }, two: { verdict: 'strained', item: 7, quote: Q_DEALERS, line: L_DEALERS } },
+        expect: { result: 'data_gap', reason: 'reading_not_finished', refused: 'item_not_handed', paidSteps: 2, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-12', line: GAP_READING, lineBy: 'code', gaps: ['reading_not_finished'], known: false, update: true, seenNews: [], items: ['u1'] },
+      },
+      {
+        // the second: step one's answer cannot be read
+        night: '2027-02-12', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-11', '2027-02-12'), splits: [] }, reports: [],
+        items: [H('u1', T_DEALERS, '2027-02-11T13:40:00Z', BODY_DEALERS)],
+        canned: { one: { picked: [1] } },
+        expect: { result: 'data_gap', reason: 'reading_not_finished', paidSteps: 1, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-16', line: GAP_READING, lineBy: 'code', gaps: ['reading_not_finished'], known: false, update: true, seenNews: [], items: ['u1'] },
+      },
+      {
+        // the third: the turn fails. It is the last check this gap brings forward.
+        night: '2027-02-16', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-12', '2027-02-16'), splits: [] }, reports: [],
+        items: [H('u1', T_DEALERS, '2027-02-11T13:40:00Z', BODY_DEALERS)],
+        canned: { one: { fail: 'timeout' } },
+        expect: { result: 'data_gap', reason: 'reading_not_finished', paidSteps: 1, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-17', line: GAP_READING, lineBy: 'code', gaps: ['reading_not_finished'], known: false, update: true, seenNews: [], items: ['u1'] },
+      },
+      {
+        // the fourth: no paid step is asked for (no canned answer, so one would throw). The headline is marked as seen,
+        // named in the record as not read, and shown as an item under the short line. The schedule is the plan's own.
+        night: '2027-02-17', wokenBy: ['check_date'], prices: { sessions: flat('2027-02-16', '2027-02-17'), splits: [] }, reports: [],
+        items: [H('u1', T_DEALERS, '2027-02-11T13:40:00Z', BODY_DEALERS)],
+        expect: { result: 'data_gap', reason: 'reading_given_up', paidSteps: 0, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-24', line: GAP_READING_SHORT, lineBy: 'code', gaps: ['reading_given_up'], known: false, update: true, seenNews: ['u1'], items: ['u1'] },
+      },
+    ],
+  },
 ]);
 
 /**
  * The replay's two numbers, counted by hand from the cases above (case 30, the wake job's second run, is a store row
- * in replay.test.js and makes no check of its own here).
+ * in wakeRunMeets.test.js and makes no check of its own here).
+ *   The 29 cases of session 1 (the two rewritten ones, 10 and 21, pay nothing before and after):
  *   checks that ran: 01-05 five, 06 four, 07-10 four, 11 three, 12-15 four, 16-18 three, 19 five, 20 two, 21 five,
  *     22 three, 25 one, 27 one, 28 one, 29 one = 42. Not run: 23, 24, 26 = 3.
  *   paid steps: 03, 04, 12, 13, 14, 15 two each = 12; 19: 2+1+1+0+1 = 5; 20: 2; 22: 2; 28: 1; 29: 1 = 23.
  *   checks that paid something: 03, 04, 12, 13, 14, 15 (6), four of 19, one of 20, one of 22, 28, 29 = 14; nothing: 28.
+ *   The four cases added after the rulings on session 1:
+ *   31: three checks, paid steps 0+2+0 = 2, two paid nothing.   32: one check, none paid.
+ *   33: one check, two paid steps.   34: four checks, paid steps 2+1+1+0 = 4, one paid nothing.
+ *   Together: 9 checks, 8 paid steps, 4 paid nothing.
+ *   All 33 cases: 42+9 = 51 checks; 28+4 = 32 paid nothing; 23+8 = 31 paid steps.
  */
-export const EXPECTED_SUMMARY = Object.freeze({ checks: 42, notRun: 3, paidNothing: 28, paidSteps: 23 });
+export const SESSION_1_SUMMARY = Object.freeze({ checks: 42, notRun: 3, paidNothing: 28, paidSteps: 23 });
+export const EXPECTED_SUMMARY = Object.freeze({ checks: 51, notRun: 3, paidNothing: 32, paidSteps: 31 });

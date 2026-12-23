@@ -18,7 +18,11 @@
 import { planDateWordsOf } from '../ideaPlans/words.js';
 import { publicationNameOf } from '../evidence/publicationNames.js';
 
-export const PLAN_CHECK_WORDS_VERSION = 1;
+// Version 2 (the plan thread's rulings on session 1, 22 Dec 2026, section 3): a gap's line without its last sentence
+// for a gap that is no longer brought forward; the two lines of a price test that cannot run; the "moved" lines that
+// state only the parts that are stored; a report's and a move's own fallback lines (no filler words: {title} and
+// {publication} are filled only from a headline or a found page); and the line of a plan that returns to holding.
+export const PLAN_CHECK_WORDS_VERSION = 2;
 
 /** A day in words against the check's own day; the day itself when it is not a date (never an empty blank). */
 export const dayWordsOf = (day, night) => planDateWordsOf(day, night) ?? String(day ?? '');
@@ -36,7 +40,18 @@ export const LINE_CODES = Object.freeze([
   'quiet', 'quiet_first', 'quiet_moved_nothing_found', 'quiet_moved_no_reading',
   'read_through_item', 'strained_item', 'strained_wrong_if_item', 'strained_date_passed', 'wrong_if_price',
   'gap_news', 'gap_figures', 'gap_prices', 'gap_budget', 'gap_paused', 'gap_reading',
+  // the rulings on session 1, section 3, in its table's order
+  'gap_news_short', 'gap_prices_short', 'gap_reading_short', 'price_test_stopped', 'price_test_not_run',
+  'quiet_moved_no_reading_market', 'quiet_moved_no_reading_fund', 'quiet_moved_no_reading_alone',
+  'quiet_moved_nothing_found_market', 'quiet_moved_nothing_found_fund', 'quiet_moved_nothing_found_alone',
+  'read_through_report', 'strained_report', 'strained_wrong_if_report',
+  'read_through_move', 'strained_move', 'strained_wrong_if_move',
+  'back_to_holding',
 ]);
+
+const movedOf = ({ symbol, move, day, night }) => `${symbol} moved ${percentWordsOf(move)}% on ${dayWordsOf(day, night)}.`;
+const reportWordsOf = ({ symbol, day, night }) => `${symbol}'s earnings per share, reported ${dayWordsOf(day, night)}.`;
+const NO_CAUSE = 'We found no public cause.';
 
 export const LINES = Object.freeze({
   quiet: ({ symbol, lastCheckDay, night }) => `Nothing new on ${symbol} since the last check on ${dayWordsOf(lastCheckDay, night)}.`,
@@ -54,13 +69,58 @@ export const LINES = Object.freeze({
   gap_budget: () => 'This month\'s research budget is used up. This check read prices and dates only.',
   gap_paused: () => 'Checks that read the news are paused. This check read prices and dates only.',
   gap_reading: () => 'This check could not finish its reading. We will check again on the next market day.',
+  // a gap past its three brought-forward checks: its line without the last sentence (ruling 1 on session 1)
+  gap_news_short: ({ symbol }) => `We could not read the news on ${symbol} for this check.`,
+  gap_prices_short: ({ symbol }) => `The latest prices for ${symbol} are not in yet.`,
+  gap_reading_short: () => 'This check could not finish its reading.',
+  // the price test that cannot run, said once (ruling 2): a cause that lasts, and any other cause
+  price_test_stopped: ({ symbol }) => `We can no longer test your price wrong-if on ${symbol}. A change to its shares means we cannot restate your level exactly.`,
+  price_test_not_run: ({ symbol }) => `We could not test your price wrong-if on ${symbol} at this check.`,
+  // a move with a part that is not stored: the line states the parts that are (ruling 2). `_market`: the fund's move
+  // is not stored; `_fund`: the market's is not; `_alone`: neither is
+  quiet_moved_no_reading_market: ({ symbol, move, marketMove, day, night }) => `${movedOf({ symbol, move, day, night })} The market moved ${percentWordsOf(marketMove)}%.`,
+  quiet_moved_no_reading_fund: ({ symbol, move, fundMove, day, night }) => `${movedOf({ symbol, move, day, night })} Its sector fund moved ${percentWordsOf(fundMove)}%.`,
+  quiet_moved_no_reading_alone: ({ symbol, move, day, night }) => movedOf({ symbol, move, day, night }),
+  quiet_moved_nothing_found_market: ({ symbol, move, marketMove, day, night }) => `${movedOf({ symbol, move, day, night })} The market moved ${percentWordsOf(marketMove)}%. ${NO_CAUSE}`,
+  quiet_moved_nothing_found_fund: ({ symbol, move, fundMove, day, night }) => `${movedOf({ symbol, move, day, night })} Its sector fund moved ${percentWordsOf(fundMove)}%. ${NO_CAUSE}`,
+  quiet_moved_nothing_found_alone: ({ symbol, move, day, night }) => `${movedOf({ symbol, move, day, night })} ${NO_CAUSE}`,
+  // a report's and a move's own fallback lines (ruling 3): {SYMBOL} in a report's line is the report's own symbol
+  read_through_report: ({ symbol, day, night }) => `A new report may relate to your reason: ${reportWordsOf({ symbol, day, night })}`,
+  strained_report: ({ symbol, day, night }) => `A new report may go against your reason: ${reportWordsOf({ symbol, day, night })}`,
+  strained_wrong_if_report: ({ symbol, day, night }) => `A new report may match your wrong-if. It is not confirmed: ${reportWordsOf({ symbol, day, night })}`,
+  read_through_move: ({ symbol, move, day, night }) => `A price move may relate to your reason: ${movedOf({ symbol, move, day, night })}`,
+  strained_move: ({ symbol, move, day, night }) => `A price move may go against your reason: ${movedOf({ symbol, move, day, night })}`,
+  strained_wrong_if_move: ({ symbol, move, day, night }) => `A price move may match your wrong-if. It is not confirmed: ${movedOf({ symbol, move, day, night })}`,
+  // the check that returns a strained plan to holding after its calm checks (ruling 10). The line says "five": the
+  // count is model.js CALM_CHECKS_TO_HOLDING, and lines.test.js holds the two together
+  back_to_holding: ({ symbol }) => `Nothing new has gone against your reason on ${symbol} for five checks in a row.`,
 });
 
 /**
- * The lines that end "We will check again on the next market day." Each is said only by a check whose next check IS
- * on the next market day; a check that cannot keep that promise has no approved line (check.js).
+ * The lines that end "We will check again on the next market day." Each is said only for a gap that is still brought
+ * forward, by a check whose next check IS on the next market day. Past its three checks a gap keeps its line without
+ * that sentence (LINE_WITHOUT_PROMISE); a late report has no such line, because after its three checks it is standing
+ * and no longer the result.
  */
 export const LINES_PROMISING_NEXT_DAY = Object.freeze(['gap_news', 'gap_figures', 'gap_prices', 'gap_reading']);
+export const LINE_WITHOUT_PROMISE = Object.freeze({ gap_news: 'gap_news_short', gap_prices: 'gap_prices_short', gap_reading: 'gap_reading_short' });
+
+/** The "moved" lines: every key that states a move after a quiet check, so a check can tell its line is one. */
+export const MOVED_LINES = Object.freeze([
+  'quiet_moved_nothing_found', 'quiet_moved_no_reading',
+  'quiet_moved_no_reading_market', 'quiet_moved_no_reading_fund', 'quiet_moved_no_reading_alone',
+  'quiet_moved_nothing_found_market', 'quiet_moved_nothing_found_fund', 'quiet_moved_nothing_found_alone',
+]);
+/** The "moved" line for the parts that are stored: all three, the market only, the fund only, or the stock alone. */
+export const movedLineCodeOf = ({ found, fundStored, marketStored }) => {
+  const head = found ? 'quiet_moved_nothing_found' : 'quiet_moved_no_reading';
+  return fundStored && marketStored ? head : marketStored ? `${head}_market` : fundStored ? `${head}_fund` : `${head}_alone`;
+};
+/** A finding's fallback line: by the finding (a read-through, a strained reading, a wrong-if claim) and by its thing. */
+export const fallbackLineCodeOf = ({ verdict, kind }) => {
+  const head = verdict === 'wrong_if_claim' ? 'strained_wrong_if' : verdict === 'strained' ? 'strained' : 'read_through';
+  return `${head}_${kind === 'report' ? 'report' : kind === 'move' ? 'move' : 'item'}`;
+};
 
 /** The story line of a plan code ended, on the day of the close that met its wrong-if. */
 export const storyEndedLineOf = ({ day, night }) => `Ended by its wrong-if on ${dayWordsOf(day, night)}.`;

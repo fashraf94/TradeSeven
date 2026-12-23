@@ -58,10 +58,13 @@ export function lastOfCase(lastCheck, symbol) {
     seen: {
       news: Array.isArray(lastCheck.seenItemIds) ? [...lastCheck.seenItemIds] : [],
       reports: (Array.isArray(lastCheck.seenReports) ? lastCheck.seenReports : []).map((r) => (hasText(r) ? r : reportIdOf({ symbol: r.symbol ?? symbol, period: r.period ?? null, date: r.date }))),
+      moves: Array.isArray(lastCheck.seenMoves) ? [...lastCheck.seenMoves] : [],
     },
     closes: lastCheck.closes ?? null, priceTestedTo: lastCheck.priceTestedTo ?? null, dateReached: lastCheck.dateReached === true,
     gapRuns: isObject(lastCheck.gapRuns) ? { ...lastCheck.gapRuns } : {}, rested: lastCheck.rested === true,
     movesSince: lastCheck.movesSince ?? null, moveSaid: lastCheck.moveSaid ?? null,
+    priceStopped: isObject(lastCheck.priceStopped) ? { ...lastCheck.priceStopped } : null,
+    unread: isObject(lastCheck.unread) ? structuredClone(lastCheck.unread) : {},
   };
 }
 
@@ -166,6 +169,7 @@ export function lineOfCase(c, out, { pass = 1, model = null } = {}) {
     healthBefore: out.health.before, healthAfter: { state: out.health.after.state, strainedChecks: out.health.after.strainedChecks, calmChecks: out.health.after.calmChecks },
     planEnded: out.ends !== null, nextCheck: out.nextCheck?.ok ? out.nextCheck.date : null,
     gaps: out.record.gaps.map((g) => ({ code: g.code, ...(g.symbol ? { symbol: g.symbol } : {}), standing: g.standing })),
+    priceTest: out.priceTest, updateSent: out.update !== null, updateNotSent: out.record.updateNotSent,
     knownAdded: out.known.add !== null, costUsd: out.costUsd, elapsedMs: out.record.paid.reduce((s, p) => s + (p.elapsedMs ?? 0), 0),
   };
 }
@@ -211,6 +215,7 @@ export const lastCheckCarriedOf = (out, before) => (out.ran !== true ? before : 
   night: out.carry.night, checkId: out.carry.checkId, seenItemIds: out.carry.seen.news, seenReports: out.carry.seen.reports,
   closes: out.carry.closes, priceTestedTo: out.carry.priceTestedTo, dateReached: out.carry.dateReached,
   gapRuns: out.carry.gapRuns, rested: out.carry.rested, movesSince: out.carry.movesSince, moveSaid: out.carry.moveSaid,
+  seenMoves: out.carry.seen.moves, priceStopped: out.carry.priceStopped, unread: out.carry.unread,
 });
 
 /**
