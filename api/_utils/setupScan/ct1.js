@@ -27,12 +27,14 @@
 // EXACT AT A TIE (the founder's ruling of 22 Dec 2026): each check compares decimals. A close exactly at the floor is no
 // reclaim; a volume exactly at 1.2 × its average holds. The volume is compared with the exact product, and the floor kept
 // beside it is that product's nearest double: read the answer, never compare the two numbers again. The 20-session average
-// the target is, and the range in the stop, are the evaluator's, to four decimals. For prices in whole cents that is the
-// average itself; for a price with finer decimals the fifth is rounded away, here as in the count, in `tf1` and in `dv1`: an
-// average above the close by less than half a ten-thousandth is then no target.
+// the target is, and the range in the stop, are the evaluator's, rounded to four decimals, here as in the count, in `tf1`
+// and in `dv1`. For prices in whole cents the average is exact at four decimals. For finer prices it is the rounded average
+// that is compared with the close: a true average just above the close can round down to it, and then there is no target;
+// and against a close finer than four decimals the rounded average can come out above a close the true one is not above.
 //
 // THE NAME `unusable_volume` is the prompt's and the count's (its gap name for a volume it cannot use). A stored `tf1` row
-// says `missing_fact` for the same thing: a reader of both families must not expect one word.
+// whose breakout needs a volume that cannot be used says `missing_fact`, not this name (a `tf1` row that does not need the
+// volume is judged without it): a reader of both families must not expect one word.
 //
 // THE PART THIS SCAN DOES NOT BUILD: the multi-day reclaim (closed below the floor, back above it within three sessions). It
 // is a later candidate. Here the dip and the close back are one session's.

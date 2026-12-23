@@ -7,12 +7,14 @@
 // project's id first; then a stuck night before anything else; then the night's counts and what to look at.
 //
 // THE FAMILIES ARE READ APART (session 5, rule 9): when a family's own documents cannot be read, that is said in its place,
-// by the error's name and numeric code and never its message, and the other families are said as they are.
+// by the error's name and numeric code and never its message, and the other families are said as they are. Each document
+// is read apart too: a series that was read is said, and a stuck night with it, whatever its two summaries do. The error is
+// this hand-run read's own (the credentials, the network, the database, from this machine): the job's log knows nothing of it.
 //
 // Usage:
 //   node scripts/setup-scan-night.mjs                  each family's latest finished night
 //   node scripts/setup-scan-night.mjs YYYY-MM-DD       that night
-// Exit codes: 0 done; 1 a failure: one it could not report, or a family whose documents could not be read (said in its
+// Exit codes: 0 done; 1 a failure: one it could not report, or a document of a family that could not be read (said in its
 // place); 2 bad arguments; 3 no night is finished or was found waiting yet, or no summary for the night asked for; 4 no
 // database.
 
@@ -45,21 +47,29 @@ function waitsInWords(w) {
   const named = (list, what) => (list?.length > 0 ? [`${what} of ${n(list.length)} night${list.length === 1 ? '' : 's'} (${list.slice(0, 3).join(', ')}${list.length > 3 ? ', …' : ''})`] : []);
   return [...named(w?.nightsNotComplete, 'the prices'), ...named(w?.splitAnswersMissing, 'the split answers'), ...(w?.facts ? ['its own risk facts'] : [])].join('; ') || '?';
 }
-const waited = (series, summary) => `the night of ${series.waiting.night} was first found waiting ${centralOf(series.waiting.since)} and last ${centralOf(series.updatedAt)}, on ${n(series.waiting.mornings)} morning${series.waiting.mornings === 1 ? '' : 's'}, for ${waitsInWords(summary?.waitingFor)}`;
+/** A read's error as it is kept, and as it is said: its name and its numeric code, never its message. */
+const errorOf = (err) => ({ name: String(err?.name ?? 'Error').slice(0, 40), code: Number.isInteger(err?.code) ? err.code : null });
+const saidOf = (e) => `${e.name}${e.code === null ? '' : `, code ${e.code}`}`;
+const AGAIN = 'Run this again: the name and code are those of the read that failed from this machine';
+const waited = (series, summary, unread = null) => `the night of ${series.waiting.night} was first found waiting ${centralOf(series.waiting.since)} and last ${centralOf(series.updatedAt)}, on ${n(series.waiting.mornings)} morning${series.waiting.mornings === 1 ? '' : 's'}, for ${unread ? `a reason that COULD NOT BE READ (${saidOf(unread)})` : waitsInWords(summary?.waitingFor)}`;
 const isStuck = (series) => series?.waiting?.mornings >= STUCK_MORNINGS;
 
-/** The line of a stuck series, or none (pure). `waiting`: the waiting night's summary. */
-export function stuckLinesOf(family, series, waiting) {
-  return isStuck(series) ? [`STUCK       ${family}: ${waited(series, waiting)}. The repair is the nightly prices' own backfill; once repaired, the next scheduled run goes on by itself. The job never skips a night`] : [];
+/** The line of a stuck series, or none (pure). `waiting`: the waiting night's summary; `unread`: the error of its read, when it could not be read. */
+export function stuckLinesOf(family, series, waiting, unread = null) {
+  return isStuck(series) ? [`STUCK       ${family}: ${waited(series, waiting, unread)}. The repair is the nightly prices' own backfill; once repaired, the next scheduled run goes on by itself. The job never skips a night`] : [];
 }
 
-/** One family's lines (pure). `night`: the summary asked for; `latest`: the latest session whose prices are due, or null. */
-export function linesOf({ family, series, waiting, night, latest }) {
+/**
+ * One family's lines (pure). `night`: the summary asked for; `latest`: the latest session whose prices are due, or null.
+ * `waitingUnread`, `nightUnread`: the error of a summary's read when it could not be read (`nightUnread` with its `night`).
+ */
+export function linesOf({ family, series, waiting, night, latest, waitingUnread = null, nightUnread = null }) {
   const head = [
     `series      ${family}: from ${series.floor}; last finished night ${series.lastFinished ?? 'none'}${series.lastFinished ? ` (${centralOf(series.lastFinishedAt)})` : ''}; last changed ${centralOf(series.updatedAt)}`,
-    ...(series.waiting && !isStuck(series) ? [`waiting     ${waited(series, waiting)}`] : []),
+    ...(series.waiting && !isStuck(series) ? [`waiting     ${waited(series, waiting, waitingUnread)}`] : []),
   ];
   const behind = latest !== null && (series.lastFinished === null || series.lastFinished < latest) ? [`nights are due and not finished, through ${latest}: the next scheduled run begins with ${series.waiting ? series.waiting.night : series.lastFinished ? `the night after ${series.lastFinished}` : series.floor}. If this line says the same tomorrow, the job's log says why`] : [];
+  if (nightUnread) return [...head, `night       ${nightUnread.night}: ITS SUMMARY COULD NOT BE READ (${saidOf(nightUnread)}). The series above was read; this night's counts are not known here. ${AGAIN}`, ...behind.map((l) => `LOOK AT     ${l}`)];
   if (!night || night.status !== 'finished') {
     const why = night ? [`night       ${night.night}: not finished; last found waiting ${centralOf(night.at)}`] : [];
     return [...head, ...why, ...(behind.length > 0 ? behind : ['no finished night to count']).map((l) => `LOOK AT     ${l}`)];
@@ -104,27 +114,32 @@ export async function runCount({ argv, loadEnv, env, getDb, print, now, families
   const latest = storeOf(db).latestNight(now());
   const found = [];
   for (const { family } of families) {
+    // each document is read apart: a series that was read is said, and a stuck night with it, whatever its summaries do
+    let series;
     try {
-      const series = await readSeries(db, family);
-      const waiting = series?.waiting ? await readNight(db, family, series.waiting.night) : null;
-      const wanted = asked ?? series?.lastFinished ?? null;
-      const night = series && wanted ? await readNight(db, family, wanted) : null;
-      found.push({ family, series, waiting, night, wanted, unread: null });
+      series = await readSeries(db, family);
     } catch (err) {
-      // this family's own documents could not be read: it is said in its place, and the others are still read
-      found.push({ family, unread: { name: String(err?.name ?? 'Error').slice(0, 40), code: Number.isInteger(err?.code) ? err.code : null } });
+      // this family's series could not be read: it is said in its place, and the others are still read
+      found.push({ family, unread: errorOf(err) });
+      continue;
     }
+    const nightOf = async (night) => { try { return [await readNight(db, family, night), null]; } catch (err) { return [null, { night, ...errorOf(err) }]; } };
+    const wanted = asked ?? series?.lastFinished ?? null;
+    const [waiting, waitingUnread] = series?.waiting ? await nightOf(series.waiting.night) : [null, null];
+    const [night, nightUnread] = series && wanted ? await nightOf(wanted) : [null, null];
+    found.push({ family, series, waiting, waitingUnread, night, nightUnread, wanted, unread: null });
   }
-  for (const f of found) if (!f.unread) for (const line of stuckLinesOf(f.family, f.series, f.waiting)) print(line);
+  for (const f of found) if (!f.unread) for (const line of stuckLinesOf(f.family, f.series, f.waiting, f.waitingUnread)) print(line);
   let code = EXIT.OK;
-  const unread = found.filter((f) => f.unread);
+  let failed = false;
   for (const f of found) {
-    if (f.unread) { print(`series      ${f.family}: COULD NOT BE READ (${f.unread.name}${f.unread.code === null ? '' : `, code ${f.unread.code}`}). Nothing is known of this family here; the other families are said as they are. Run this again: if it says the same, the job's log says why`); continue; }
+    if (f.unread) { print(`series      ${f.family}: COULD NOT BE READ (${saidOf(f.unread)}). Nothing is known of this family here; the other families are said as they are. ${AGAIN}`); failed = true; continue; }
     if (!f.series) { print(`series      ${f.family}: no night is finished or was found waiting yet. Either the job has not run, or its first night is begun and not finished: the job's log says which`); code = EXIT.NO_NIGHT; continue; }
-    if (asked !== undefined && !f.night) { print(`series      ${f.family}: no summary for the night of ${asked}`); code = EXIT.NO_NIGHT; continue; }
+    if (f.waitingUnread || f.nightUnread) failed = true;
+    if (asked !== undefined && !f.night && !f.nightUnread) { print(`series      ${f.family}: no summary for the night of ${asked}`); code = EXIT.NO_NIGHT; continue; }
     for (const line of linesOf({ ...f, latest: latest.ok ? latest.session : null })) print(line);
   }
-  return unread.length > 0 ? EXIT.FAILED : code;
+  return failed ? EXIT.FAILED : code;
 }
 
 /** Is this module the entry point? The full resolved paths, compared (Windows writes a drive letter either way). */
