@@ -2,8 +2,9 @@
 //
 // Beta task 5.2, session 4, THE DIVERSIFIER'S ROWS COUNTED (`dv1`), and compared with card 5 of the card coverage count of 21 Dec
 // 2026. From the run's own row and case files and the snapshot they were made from. FREQUENCY ONLY: how often, how many, of
-// which kind. The one thing said of an outcome is how many cases of the scan's own fenced stage ended by which kind, and
-// after how many sessions, for setups found through 20 Aug; no price of an ending is read here.
+// which kind. Of outcomes, only what the first family's own summary counts of its endings (summary.mjs endingsOf), for setups
+// found through 20 Aug: how many were followed, and why not; how many ended by which kind, and after how many sessions. No
+// price and no result of an ending is said.
 //
 // THE COMPARISON. The count's own functions answer for each of the game's stocks on each night (source.mjs cardFiveOn), and
 // each answer is put beside the row's: found, judged and not found, or not judged. A difference is given its cause from the
@@ -12,8 +13,8 @@
 // figures of its own record again (source.mjs CARD_FIVE), or the run stops: a comparison with another count proves nothing.
 //
 // THE CAUSES THERE CAN BE:
-//   split          a stored split inside the stock's or the fund's window, looked for on the stock's own document and not taken
-//                  from the row's word: the scan refuses to judge, the count restates the prices
+//   split          a stored split inside the window the row's reason is about, the stock's or its fund's: the scan refuses to
+//                  judge, the count restates the prices. The split is looked for on that symbol's own stored document
 //   rounding       the count rounds the ratio's change to a thousandth of a percent before it asks whether it is above zero
 //   oldest_split   the count also asks for the split answer of its strength window's oldest session, on which nothing rests
 

@@ -122,6 +122,8 @@ describe('its counts, against ones made by hand from its rows and cases', () => 
     const counting = early.filter((c) => c.independence.counts);
     expect([said.endings.throughSignalsOf, early.some((c) => c.ending), late.length > 0, counting.length < early.length]).toEqual(['2026-08-20', true, true, true]);
     for (const [name, list] of [['all', early], ['independent', counting]]) {
+      // counts and reasons are all there is: no price of an ending, and no result
+      expect(Object.keys(said.endings[name])).toEqual(['cases', 'notFollowed', 'fillCheckFailed', 'fillCheckNotJudged', 'followed', 'endings', 'holdSessions', 'stopsBySession', 'brokenWhy', 'brokenAfterStopClose', 'timeLimitSaleMissing', 'timeLimitDueCloseBelowStop']);
       expect([said.endings[name].cases, Object.values(said.endings[name].endings)]).toEqual([list.length, kinds(list)]);
       const held = list.filter((c) => c.ending?.kind === 'stop').map((c) => c.ending.holdSessions);
       expect([said.endings[name].holdSessions.stop.n, said.endings[name].holdSessions.stop.min, said.endings[name].holdSessions.stop.max]).toEqual([held.length, held.length ? Math.min(...held) : null, held.length ? Math.max(...held) : null]);
