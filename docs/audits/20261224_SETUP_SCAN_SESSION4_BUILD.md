@@ -16,10 +16,11 @@ indexes. The job's switch is as it is on main: off. Pull request 1217, a draft o
 | Fenced files, the market calendar | None edited, none called anew |
 | **`tf1` is untouched** | **VERIFIED.** Its five practice nights are byte for byte main's (12,345 rows, 898 cases, live and catch-up). So is its whole 2026 year: 599,967 rows, the same three hashes session 2 recorded |
 | **Parity with the count's card 5,** the game's 228 stocks | **992 of the count's 1,002 fires, stock by stock and night by night.** The other 10 are on stocks with a stock split inside the window, which the scan refuses to judge and the count restates. All 300 differences have that one cause; none is unexplained. Every level of the 992 is the same number |
-| The same over the whole list (not asked for) | 9,693 of 9,728 fires. All 1,796 differences are stored splits; none is unexplained |
+| The same over the whole list (not asked for) | 9,693 of 9,728 fires. All 1,796 differences are stored splits; none is unexplained. Made with a scratch script that calls the same functions; the runner in the repository compares the 228 |
 | The 2026 rows for the archetype's exam | Written: `run-diversifier/rows.ndjson`, 2,621,322,210 bytes, SHA-256 `9f8370aa3603d4d95aba89e54c22102caaee856464a95ce640d7a2f75b86abcc` (section 5) |
 | How often, the game's stocks | A median of **4 setups a night** (0 to 31); 1 a night that counts as independent |
 | The job with two families | **4.6 to 5.2 s** for one night (one family: 2.5 s), **21 to 22 s** for a catch-up of five (one family: 9 to 10 s), on this computer. Highest memory 879 MB and 1,338 to 1,513 MB, the practice's own copy of the database included (section 6) |
+| Sameness | The same night twice, and with the stocks in three different orders, gives the same bytes (`dv1.run.test.js:92`, on the made-up market). The whole 2026 run, made twice, too |
 | Held-back dates (R8) | No outcome of any setup found after 20 Aug 2026 was computed, printed or stored |
 | Planted bugs | 64 planted one at a time, **64 caught** |
 | Reviews | Four fresh reviewers in two rounds. **No blocker.** One thing that should be fixed, and it is |
@@ -255,13 +256,13 @@ The five `facts/…` readings every row has are there too. The fund is `row.sect
 
 1. **A stock split leaves the stock unjudged for 50 sessions,** as it does for `tf1` (54). It cost 10 of 1,002 fires on the game's stocks in 2026.
 2. **Most setups have no plan that passes.** Of the game's 992, 212 have no target at all: the stock is already above its 20-day high. Another 416 have a target nearer than the stop. They are found and stored, and not followed.
-3. **The average is the evaluator's, to four decimals.** With prices finer than a cent the rounding could decide a check. In 2026's prices, 474,595 windows, it decided none.
+3. **The average is the evaluator's, to four decimals.** With prices finer than a cent the rounding could decide a check. In 2026's prices, 474,595 windows, it decided none (a scratch script, not kept in the repository).
 4. **The fund's split is refused, never restated.** The day a sector fund splits, every stock of its sector goes unjudged for `dv1` for 20 sessions, by name. None did in 2026.
 5. **The count rounds the ratio's change to a thousandth of a percent; the scan does not.** A stock ahead by less than that would be found here and not there. There was no such night.
 6. **One family can stop the other at the very start of a run.** Before the first night the job reads each family's state and held rows. If the database fails on `dv1`'s, the run ends there and `tf1`'s night is not written; the second run of the
    morning tries again. The night's prices are read once for both, so a failure there also stops both. After that a family that fails stops only itself. The code (`run.js`) is session 3's and was not changed; section 9 asks whether it should be.
 7. **More is read.** Each family's held rows and cases come back with the other's and are sorted out afterwards, and the stored facts are read once for each family. Section 6 has the numbers.
-8. **Until `dv1`'s first night is finished,** the founder's count line says so for it and ends with exit code 3, though `tf1` is well.
+8. **Until `dv1`'s first night is finished,** the founder's count line says so for it and ends with exit code 3, though `tf1` is well. After that it counts about 2,469 rows a night for `dv1`. In 2026 the whole list gave 3 to 304 setups a night, a median of 42.
 9. **One comment is a little behind:** `api/cron/setup-scan.js:11` says that a run with nothing to do reads one document. It is now one for each family. The prompt keeps the handler as it is.
 
 ## 9. A question, later candidates, and what is not here
