@@ -837,24 +837,84 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
 });
 
 /**
- * The Plans tab, session 1: the lines the founder has as drafts (the go of 22 Dec 2026, ruling 10: "Build with them. The founder has them and
- * may reword any; only the words change then"), and the two the empty tabs repeat. A table of its own, as the ones above are, so with the
- * form switch off nothing reads it. Everything about a plan, the notice's own words and every count are the server's.
+ * The Plans tab: the lines the founder has as drafts (the go of 22 Dec 2026, ruling 10: "Build with them. The founder has them and may
+ * reword any; only the words change then"), those approved word for word on 23 Dec 2026 (session 2's go, section 3), those approved as
+ * written the same day (session 2's acceptance: every line of the build record's section 6), and the two the empty tabs repeat. A table of its own, as the ones above are, so with the form switch off nothing reads it. Everything about a plan, the
+ * notice's own words, every reason and every count are the server's.
  *   - `noFinishedIdeas` is the server's own line (api/_utils/practiceField/bookViewCopy.js NO_FINISHED_IDEAS), written here because a pilot
- *     player has no book to take it from; `failed` the route's own (api/_utils/sharedResearch/copy.js server_error), for an answer with no
- *     line of its own. A test holds each equal to the server's (hubCopy.guard.test.js).
+ *     player has no book to take it from. A test holds the two equal (hubCopy.guard.test.js).
+ *   - `failed` is the screen's own, for an answer with no line of its own. "Try again" is the link beside it.
  */
 export const PLANS_HUB_COPY = Object.freeze({
   tab: 'Plans',
   nothingBought: 'Nothing has been bought',
   noPlansYet: 'No plans yet. Give your agents a direction to start.',
   dropped: 'The connection dropped. This is the last update we have.',
-  failed: 'Something went wrong with the research. Try again.',
+  failed: 'Something went wrong with the research.',
   retry: 'Try again',
+  loading: 'Loading your plans.',
+  /** After the tab's word, for a screen reader: "Plans, 3 to choose from". */
+  countSpoken: (n) => `, ${n} to choose from`,
   notice: Object.freeze({
-    due: 'There is a short note to read before your first direction.',
+    due: 'There is a short note to read before you give a direction.',
     read: 'Read the note',
     notReady: 'Plans are not open for you yet.',
+    dropped: 'The connection dropped. Try again.',
+  }),
+  direction: Object.freeze({
+    title: 'Give your agents a direction',
+    example: 'For example: power for data centers',
+    find: 'Find plans',
+    used: (used, perDay) => `${used} of ${perDay} today`,
+    offers: 'Or pick one',
+    bothUsed: 'You used both directions today. You can give another tomorrow.',
+  }),
+  run: Object.freeze({
+    label: 'Your agents at work',
+    stages: Object.freeze({ reading: 'Reading your direction', finding: 'Looking for companies', filling: 'Building the plans' }),
+    minutes: 'This can take a few minutes.',
+    leave: 'You can leave. It will be here when you come back.',
+    stay: 'Keep this page open while your agents work. If you leave, they pick up where they stopped when you come back.',
+    parts: Object.freeze({
+      question: 'The question',
+      fact: 'A dated fact',
+      wrongIf: 'What would prove it wrong',
+      peers: 'Related companies',
+      nextCheck: 'The next check',
+    }),
+    /** What a tick says to a screen reader. */
+    marks: Object.freeze({ done: 'done', open: 'not yet', failed: 'not finished' }),
+    notFinished: 'Not finished',
+    ready: (n, direction) => `${n === 1 ? '1 plan is' : `${n} plans are`} ready from "${direction}".`,
+  }),
+  board: Object.freeze({
+    toChoose: (n) => (n === null ? 'To choose from' : `To choose from · ${n}`),
+    following: (n) => (n === null ? 'Following' : `Following · ${n}`),
+    which: 'Which plans',
+    arrange: 'Arrange by',
+    sorts: Object.freeze({ confidence: 'Confidence', span: 'Time span', risk: 'Risk' }),
+    confidence: 'Confidence is how much research is behind a plan. It is not the odds of a profit.',
+    span: 'Time span runs to the date in the plan\'s test, or to the company\'s next report.',
+    risk: 'Risk is how much the stock usually moves in a day, next to the rest of the list.',
+    spans: Object.freeze({ short: 'Short', medium: 'Medium', longer: 'Longer', none: 'No end date yet' }),
+    fromArchetype: 'Your archetype',
+    notKnown: 'Not known yet',
+    isNew: 'New',
+    wrongIf: (line) => `Wrong if ${line}`,
+    leaves: (date) => `Leaves this list ${date}`,
+    foot: 'Plans you do not follow leave this list after seven days.',
+    noneFollowed: 'You are not following any plans yet.',
+    noneToChoose: 'No plans to choose from right now.',
+  }),
+  page: Object.freeze({
+    back: 'Back to plans',
+    follow: 'Follow this plan',
+    stop: 'Stop following',
+    /** Before a stop: the question, and the way out of it (approved by the founder, Dec 23, 2026). `stop` is said again on the control that does it. */
+    stopAsks: 'Stop following this plan? You cannot follow it again.',
+    keep: 'Keep following',
+    nothingIsBought: 'Nothing is bought.',
+    loading: 'Loading this plan.',
   }),
   pilot: Object.freeze({
     following: (n) => (n === 1 ? `Following ${n} plan` : `Following ${n} plans`),
