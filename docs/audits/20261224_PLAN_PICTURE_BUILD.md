@@ -427,9 +427,9 @@ answered under it.
 | Practice run, both families | Every comparison holds and every control is noticed. The digest of all 2,469 pictures is the same as before the change, as it must be: they are asked as followed plans. §6 has the join |
 | Planted bugs | 14 on the changed step and the form's path, on the final code: all 14 caught |
 | Fresh reviewer | One session on Sonnet 5.6, read-only, on this change and on the last two fixes no reviewer had read. No wrong behaviour found. 8 findings: the review record's last section |
-| Merge of `main` | `main` at @@MAIN@@, with pull requests 1224 and 1225. Only @@TOUCHED@@ |
-| Linux, after the merge | @@LINUX@@ |
-| Production build and lint gate, after the merge | @@BUILD@@ |
+| Merge of `main` | `main` at `4dbcb463f`, with pull requests 1224 and 1225, merged at `792bdc38e`. Only the two guard files conflicted (the nightly prices' and the setup scan's). Every build's lines are kept, each with its comment, and the "not trusted" row's title names all four readers |
+| Linux, after the merge | At `792bdc38e`, Node 20.20.2: the folder, the archetype's read, the lines file's test and the three import guards, 17 test files, 670 passed, none failed. Beside them the other test files that read the repository's tree, with the price-move wake's and the direction plans' own: 136 files, 8,137 passed, 2 skipped, none failed |
+| Production build and lint gate, after the merge | The production build is identical to `main`'s, file for file. The lint gate is clean |
 
 The full suite was not run again, as the plan thread asked. The guards' entries in §4 are this build's own and did not change;
 the merge put them beside the other builds' lines.
