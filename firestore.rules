@@ -1515,6 +1515,30 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 5.2, the setup scan (session 3's build prompt of Dec 22, 2026;
+    // build record docs/audits/20261223_SETUP_SCAN_SESSION3_BUILD.md):
+    // setupScanRows/{night_symbol_family} is one stock's answer on one night,
+    // setupScanCases/{night_symbol_family} one setup followed to its end,
+    // setupScanNights/{night_family} one night's counts, setupScanState/{family}
+    // how far a family's nights go. Prices and rules only: no player is named.
+    // All four are written only by the nightly job through the Admin SDK.
+    // SERVER-ONLY: nobody reads or writes any of them from a client, an admin
+    // claim included. These blocks equal the default deny below, so deploying
+    // them changes nothing live. Proven by
+    // test/rules/setupScanDenials.rules.mjs (npm run test:rules).
+    match /setupScanRows/{rowId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /setupScanCases/{caseId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /setupScanNights/{nightId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /setupScanState/{family} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // Beta task 2.3, the player's monthly limit (session 1; build record
     // docs/audits/20261217_SPEND_CAP_SESSION1_BUILD.md): playerSpend/{uid} is one
     // player's monthly ledger, playerSpend/{uid}/ops/{opId} its reservations, and

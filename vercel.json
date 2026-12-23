@@ -236,6 +236,10 @@
     {
       "path": "/api/cron/plan-wake",
       "schedule": "45 11,12 * * 2-6"
+    },
+    {
+      "path": "/api/cron/setup-scan",
+      "schedule": "35 11,12 * * 2-6"
     }
   ]
 }

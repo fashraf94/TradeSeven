@@ -190,7 +190,8 @@ describe('F1 — the schedule: after agent-daily-scores, the same ET evening, bo
     // 46 → 47: the Film Room agent's words (/api/cron/film-room-debrief — spec FILM_ROOM_BUILD_D2_WORDS_SPEC_V1 §7, DW-7; BUILD_RULES §6).
     // 47 → 48: the nightly prices (/api/cron/daily-bars — beta task 5.1, founder ruling Q-8 of Dec 16, 2026; BUILD_RULES §6).
     // 48 → 49: what wakes research (/api/cron/plan-wake — beta task 3.1, ruling R-5 of Dec 21, 2026; BUILD_RULES §6).
-    expect(VERCEL.crons).toHaveLength(49);
+    // 49 → 50: the setup scan (/api/cron/setup-scan — beta task 5.2, the session 3 build prompt of Dec 22, 2026; BUILD_RULES §6).
+    expect(VERCEL.crons).toHaveLength(50);
   });
 
   it.each([...EDT_WEEK, ...EST_WEEK])('a battle created %s 10:00 ET settles that ET evening, after daily-scores and before the tape close', (day) => {

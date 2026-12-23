@@ -54,6 +54,8 @@ const ALLOWED_OUTSIDE = new Set([
   'api/_utils/planChecks/source.js',
   // Beta task 5.2, session 2: the 2026 measurement's one door (hand-run, read-only, from a local file after one read).
   'scripts/experiments/setup-scan-2026/source.mjs',
+  // Beta task 5.2, session 3: the scan's store (the nightly job's reads of the stored bars, nights and facts).
+  'api/_utils/setupScan/store.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];
@@ -105,6 +107,7 @@ describe('the boundary: only this task\'s files import the library or its cron',
       `${LIB}__fixtures__/bulkFile.js`, `${LIB}facts.js`, `${LIB}factsReader.js`, `${LIB}factsRun.js`, `${LIB}file.js`, `${LIB}file.test.js`,
       `${LIB}list.test.js`, `${LIB}reader.js`, `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`,
       'api/_utils/setupScan/source.js',
+      'api/_utils/setupScan/store.js',
       'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',
       'scripts/experiments/card-coverage-count/source.mjs',
       'scripts/experiments/setup-scan-2026/source.mjs',
