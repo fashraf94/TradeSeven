@@ -163,17 +163,23 @@ export const movableIn = (run, s) => canMove(s) && !gaveUpOn(run, s);
 export const RUN_LOST_SAVE = 'persist_failed';
 /**
  * A step whose result could not be saved (the founder's ruling of 23 Dec 2026, question 7: "such a plan's step does not
- * run again until 35 seconds after the failed save"). The step ran, the store did not take its result, and the failure
- * was written down with that reason: the session's last step says so, and when. Whatever step the form stands at now
- * (the same one, after a lost read; its next try, after a lost step of a plan or of the first look), an advance does
- * not ask this form for a step until RUN_TRY_GAP_MS after that failure was written (advance.js). The form can still
- * move: it reads as running, and the run is not over for it.
+ * run again until 35 seconds after the failed save"). The step ran and its result was not kept; the failure was written
+ * down, and when. The store tells it in two ways, and either holds the form:
+ *   - the failure was written with the lost-save reason. A plan's step, and the first look's, is noted on its form when
+ *     its save is lost, so the form stands at its NEXT try: that try is the one held;
+ *   - the form still stands at the step that failed, whatever reason was written: nothing was kept and nothing noted, so
+ *     the very same step would run again. That is a lost READ, which leaves the form waiting for its read (also when
+ *     the store refused the read's save by a rule of its own: a conflict, a cancellation).
+ * An advance does not ask a held form for a step until RUN_TRY_GAP_MS after the failure was written (advance.js). The
+ * form can still move: it reads as running, and the run is not over for it.
  *
- * Not held: a step that failed for another reason (it gets its next try at once, as before), a save the store refused
- * by a rule of its own (a conflict or a cancellation: another reason is written), and a step whose failure could not
- * be written down either (it stays written as running, and waits by ruling 3.7's own 35 seconds, counted from its start).
+ * Not held: a step that failed for another reason and was noted on its form (the model's answer; on a plan's step, a
+ * save the store refused by a rule of its own): its next try comes at the next advance, as before, and two failures end
+ * the plan. And a step whose failure could not be written down either: it stays written as running, and waits by ruling
+ * 3.7's own 35 seconds, counted from its start.
  */
-export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed' && s.lastStep.error === RUN_LOST_SAVE
+export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed'
+  && (s.lastStep.error === RUN_LOST_SAVE || s.lastStep.stepId === runStepIdOf(s))
   && nowMs < Date.parse(s.lastStep.endedAt) + RUN_TRY_GAP_MS;
 
 /**

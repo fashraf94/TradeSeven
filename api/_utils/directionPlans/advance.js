@@ -38,9 +38,9 @@
 // A STEP THAT BEGAN AND NEVER ENDED (ruling 3.7) is taken again once it is 35 seconds old. Before it is, the try is
 // counted on the run (store.js settleRun, run.js RUN_STUCK_TRIES): after three in a row the run gives the form up.
 //
-// A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and the store did not
-// take its result; the failure was written down with that reason. That form is not asked for a step again until 35
-// seconds after the failure was written (run.js heldAfterLostSave): its next try, or the same step when the form stood
+// A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and its result was not
+// kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
+// written (run.js heldAfterLostSave says which failures those are): its next try, or the same step when the form stood
 // where it was (a lost read). Inside those 35 seconds its ending here is `busy`: nothing ran and nothing was charged.
 // So the run's other forms take their steps as always; the month never stops a run while a form is held (a held form is
 // "left for the next advance", as above); and when the held form is the only one that can move, the request answers

@@ -1256,19 +1256,45 @@ describe('how an advance reads its steps (advance.js, the steps handed in)', () 
       expect(sessionDoc(runId).run).toMatchObject({ idleTries: 0, movedAt: new Date(NOW_MS + 35_000).toISOString() });
     });
 
-    // The reason is what holds, not the failure: a step written down as failed for any other reason is asked again at once.
-    it.each([['invalid_json'], ['summary_conflict'], [undefined]])('a form whose last step failed for another reason (%s) is asked again at the next advance: nothing is held', async (error) => {
+    // Which failures hold (run.js heldAfterLostSave), at the advance. `stood`: the failure left the form at the step that
+    // failed (a lost read). Otherwise the form stands at another step than the one that failed (a failure noted on it).
+    const failingStep = (ids, { error, stood }, count) => async ({ sessionId, stepId }) => {
+      if (sessionId !== ids[1]) return ENDS.busy;
+      count.ran += 1;
+      const at = new Date().toISOString();
+      const s = sessionDoc(sessionId);
+      env.store.set(`sharedResearchSessions/${sessionId}`, {
+        ...s, form: stood ? s.form : { ...s.form, stepsUsed: (s.form.stepsUsed ?? 0) + 1 }, lastStep: { stepId, status: 'failed', startedAt: at, endedAt: at, ...(error ? { error } : {}) },
+      });
+      return ENDS.failed;
+    };
+    const walkOf = async (kind, moments) => {
       const { runId, ids } = await allRunning();
-      let ran = 0;
-      const step = async ({ sessionId, stepId }) => {
-        if (sessionId !== ids[1]) return ENDS.busy;
-        ran += 1;
-        const at = new Date().toISOString();
-        env.store.set(`sharedResearchSessions/${sessionId}`, { ...sessionDoc(sessionId), lastStep: { stepId, status: 'failed', startedAt: at, endedAt: at, ...(error ? { error } : {}) } });
-        return ENDS.failed;
-      };
-      const go = async (ms) => { vi.setSystemTime(NOW_MS + ms); const out = await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step }); return [out.endings.join(' '), ran]; };
-      expect([await go(0), await go(1), await go(5_000)]).toEqual([['busy moved busy', 1], ['busy moved busy', 2], ['busy moved busy', 3]]);
+      const count = { ran: 0 };
+      const step = failingStep(ids, kind, count);
+      const out = [];
+      for (const ms of moments) {
+        vi.setSystemTime(NOW_MS + ms);
+        const r = await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step });
+        out.push([ms, r.endings.join(' '), count.ran]);
+      }
+      return out;
+    };
+    const HELD = [[0, 'busy moved busy', 1], [1, 'busy busy busy', 1], [34_999, 'busy busy busy', 1], [35_000, 'busy moved busy', 2]];
+    const AT_ONCE = [[0, 'busy moved busy', 1], [1, 'busy moved busy', 2], [34_999, 'busy moved busy', 3], [35_000, 'busy moved busy', 4]];
+    it.each([
+      // the lost-save reason holds wherever the form stands
+      ['the lost-save reason, the form at its next try', { error: 'persist_failed', stood: false }, HELD],
+      ['the lost-save reason, the form where it stood', { error: 'persist_failed', stood: true }, HELD],
+      // a form left where it stood is held whatever reason was written: the very same step would run again
+      ['a conflict, the form where it stood', { error: 'summary_conflict', stood: true }, HELD],
+      ['no reason written, the form where it stood', { error: undefined, stood: true }, HELD],
+      // another reason, noted on the form: its next try is asked for at the next advance, as before
+      ['the model\'s answer, the form at its next try', { error: 'invalid_json', stood: false }, AT_ONCE],
+      ['a conflict, the form at its next try', { error: 'summary_conflict', stood: false }, AT_ONCE],
+      ['no reason written, the form at its next try', { error: undefined, stood: false }, AT_ONCE],
+    ])('a failed step, %s', async (_what, kind, expected) => {
+      expect(await walkOf(kind, [0, 1, 34_999, 35_000])).toEqual(expected);
     });
 
     it('a dead step already counted, then every retake refused before it begins: counted 36 seconds apart, and the form is given up (it never stays at one for ever)', async () => {
@@ -1708,6 +1734,50 @@ describe('a step that keeps failing to run (ruling 3.7, and what it costs)', () 
     expect([sessionDoc(runId).lastStep.error, (sessionDoc(runId).form.failedSteps ?? []).length]).toEqual(['persist_failed', 1]);
     for (const ms of [1_000, 34_999, 35_000]) seen.push(await at(ms));
     expect(seen).toEqual([[0, false, 'finding', 1], [1_000, true, 'finding', 1], [34_999, true, 'finding', 1], [35_000, false, 'finding', 2]]);
+  });
+
+  it('a plan\'s step that failed on the model\'s answer gets its next try at the next advance, as before: only a failed save waits', async () => {
+    const { runId, ids } = await toTheForms();
+    let failing = true;
+    state.answer = answers({
+      read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']),
+      fill: (s) => (failing ? turnFailed() : fillOf(s)), retry: (s) => fillOf(s),
+    });
+    expect(await walk(runId, [0])).toEqual([[0, false, 'filling', 'running running running', 3]]);
+    failing = false;
+    expect(ids.map((id) => [sessionDoc(id).lastStep.status, sessionDoc(id).lastStep.error])).toEqual(Array(3).fill(['failed', 'invalid_json']));
+    expect(await walk(runId, [1_000])).toEqual([[1_000, false, 'done', 'finished finished finished', 6]]);
+  });
+
+  it('a read whose save the store refuses by a rule of its own (a conflict), every time: held like a lost read, run and paid three times, 35 seconds apart, then the first look is given up', async () => {
+    const runId = (await start(DIRECTION)).body.run.runId;
+    const inner = state.db;
+    const refusing = (tx) => ({
+      ...tx,
+      update: (ref, data) => {
+        if (ref.path.startsWith('sharedResearchSessions/') && data?.lastStep?.status === 'completed') throw Object.assign(new Error('test: the store refuses the save'), { code: 'summary_conflict' });
+        return tx.update(ref, data);
+      },
+    });
+    state.db = { ...inner, runTransaction: (fn, options) => inner.runTransaction((tx) => fn(refusing(tx)), options) };
+    const seen = [];
+    for (const ms of [0, 1_000, 34_999, 35_000, 69_999, 70_000, 140_000]) {
+      const body = await advanceAt(runId, ms);
+      seen.push([ms, body.busy === true, body.run.state, state.turns.length, sessionDoc(runId).run.tries?.[runId]?.n ?? 0]);
+    }
+    // [milliseconds, busy, the run's state, model calls made so far, tries counted]
+    expect(seen).toEqual([
+      [0, false, 'reading', 1, 1],
+      [1_000, true, 'reading', 1, 1],
+      [34_999, true, 'reading', 1, 1],
+      [35_000, false, 'reading', 2, 2],
+      [69_999, true, 'reading', 2, 2],
+      [70_000, false, 'done', 3, 3],
+      [140_000, false, 'done', 3, 3],
+    ]);
+    // the failure is written with the store's own reason, not the lost-save one, and the form was left waiting for its read
+    expect([sessionDoc(runId).lastStep.status, sessionDoc(runId).lastStep.error, sessionDoc(runId).form.route.state, sessionDoc(runId).form.failedSteps ?? []]).toEqual(['failed', 'summary_conflict', 'unread', []]);
+    expect(quotaDoc().stepCalls).toBe(RUN_STUCK_TRIES);
   });
 
   it('a step the store refuses for a reason the run does not know: three tries that charge nothing, then the form is given up and the run is done', async () => {

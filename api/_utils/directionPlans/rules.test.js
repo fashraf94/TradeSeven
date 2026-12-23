@@ -341,23 +341,30 @@ describe('where a run stands', () => {
     const noted = { ...lostOn(form1), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: 'persist_failed' }] } };
     expect(runStepIdOf(noted)).not.toBe(noted.lastStep.stepId);
     expect([heldAfterLostSave(noted, NOW_MS + 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS - 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS)]).toEqual([true, true, false]);
-    // a read: the form stands where it stood, waiting for its read. The read is held the same way
+    // a read: the form stands where it stood, waiting for its read. It is held whatever reason was written (the store
+    // did not take the read, or refused it by a rule of its own): the very same step would run again
     const reading = lostOn(sessionOf(unread()));
     expect(runStepIdOf(reading)).toBe(reading.lastStep.stepId);
-    expect([heldAfterLostSave(reading, NOW_MS + 1), heldAfterLostSave(reading, NOW_MS + RUN_TRY_GAP_MS)]).toEqual([true, false]);
-    // not held: no last step; a step that was saved; a step still written as running (it waits by its own 35 seconds);
-    // a step that failed for another reason (the model's answer, a conflict, a cancellation, no reason written); a
-    // failure with no end time that can be read; no session
+    for (const error of [RUN_LOST_SAVE, 'summary_conflict', 'record_refused', undefined, null]) {
+      const stood = lostOn(sessionOf(unread()), { error });
+      expect([heldAfterLostSave(stood, NOW_MS + 1), heldAfterLostSave(stood, NOW_MS + RUN_TRY_GAP_MS - 1), heldAfterLostSave(stood, NOW_MS + RUN_TRY_GAP_MS)], String(error)).toEqual([true, true, false]);
+    }
+    // a failure of another kind that was noted on the form (the model's answer could not be read; on a plan's step, a
+    // save the store refused by a rule of its own) moved the form to its next try: that try is asked for at once, as before
+    const notedAs = (error) => ({ ...lostOn(form1, { error }), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: error ?? 'unknown' }] } });
+    for (const error of ['invalid_json', 'model_error_529', 'summary_conflict', 'persist_failed_too', 'PERSIST_FAILED', '', undefined, null]) {
+      expect(runStepIdOf(notedAs(error))).not.toBe(notedAs(error).lastStep.stepId);
+      expect(heldAfterLostSave(notedAs(error), NOW_MS + 1), String(error)).toBe(false);
+    }
+    // not held either way: no last step; a step that was saved; a step still written as running (it waits by its own 35
+    // seconds); a failure with no end time that can be read; no session
+    const saved = notedAs(RUN_LOST_SAVE);
     const free = [
       { ...form1, lastStep: null }, { ...form1, lastStep: undefined }, lostOn(form1, { status: 'completed' }), lostOn(form1, { status: 'running' }),
-      lostOn(form1, { error: 'invalid_json' }), lostOn(form1, { error: 'model_error_529' }), lostOn(form1, { error: 'summary_conflict' }), lostOn(form1, { error: 'persist_failed_too' }),
-      lostOn(form1, { error: undefined }), lostOn(form1, { error: null }),
+      { ...saved, lastStep: { ...saved.lastStep, status: 'completed' } }, { ...saved, lastStep: { ...saved.lastStep, status: 'running' } },
       lostOn(form1, { endedAt: null }), lostOn(form1, { endedAt: 'not a time' }), lostOn(form1, { endedAt: undefined }), null, undefined,
     ];
     for (const s of free) expect(heldAfterLostSave(s, NOW_MS + 1), JSON.stringify(s?.lastStep ?? null)).toBe(false);
-    // a noted failure of another kind (the model's answer could not be read) moved the form to its next try: asked at once
-    const other = { ...lostOn(form1, { error: 'invalid_json' }), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: 'invalid_json' }] } };
-    expect(heldAfterLostSave(other, NOW_MS + 1)).toBe(false);
     // The rule changes nothing about where the run stands or which forms an advance would step: a held form can still
     // move, is not given up, reads as running with no line, and the run is not over. The advance alone leaves it be.
     const one = { origin: base.origin, siblings: [lostOn(form1), base.siblings[1]] };
