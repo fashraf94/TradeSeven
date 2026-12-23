@@ -52,6 +52,13 @@ export const RATE_LIMITS = Object.freeze({
   POST: Object.freeze({ limit: 10, windowMs: 60_000 }),
   GET: Object.freeze({ limit: 30, windowMs: 60_000 }),
 });
+/**
+ * The address limiter's counts for this route (the founder's ruling of 23 Dec 2026, on the screens' point 4): an
+ * internet address's reads and its writes each keep their own, so the screen's light reads of a run never use up the
+ * writes that move it. The figures are RATE_LIMITS's, unchanged: ten writes and thirty reads a minute. Only this gate
+ * names these two counts; every other route's requests are counted as before (api/_utils/rateLimit.js).
+ */
+export const ADDRESS_COUNTS = Object.freeze({ POST: 'shared-research-writes', GET: 'shared-research-reads' });
 export const DISABLED_BODY = Object.freeze({ error: 'disabled' });
 
 // ── the per-uid, per-method limiter (spec §16 FQ-8) ──────────────────────────
@@ -206,7 +213,8 @@ export function isPlansRequest(req) {
  * already answered (middleware, disabled, auth or method).
  */
 export async function gateSharedResearchRoute(req, res, { methods = ['GET', 'POST'] } = {}) {
-  const rateLimit = req?.method === 'GET' ? RATE_LIMITS.GET : RATE_LIMITS.POST;
+  const m = methodOf(req?.method);
+  const rateLimit = { ...RATE_LIMITS[m], bucket: ADDRESS_COUNTS[m] };
   if (applySecurityMiddleware(req, res, { rateLimit })) return null;
   res.setHeader('Cache-Control', 'no-store');
   if (sharedResearchMode() === OFF) {

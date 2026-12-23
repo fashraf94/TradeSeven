@@ -37,6 +37,11 @@
 //
 // A STEP THAT BEGAN AND NEVER ENDED (ruling 3.7) is taken again once it is 35 seconds old. Before it is, the try is
 // counted on the run (store.js settleRun, run.js RUN_STUCK_TRIES): after three in a row the run gives the form up.
+//
+// A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, was paid for, and left
+// its form where it stood, with the failure written down. It is not asked for again until 35 seconds after that failure
+// (run.js heldAfterLostSave, in runMovesOf): an advance inside those 35 seconds steps the run's other forms, or, when
+// the held form is the only one that can move, takes no step, charges nothing and answers the run as it is.
 
 import { refuse } from '../sharedResearch/session.js';
 import { runMovesOf, runStepIdOf, inFlight, diedStep } from './run.js';

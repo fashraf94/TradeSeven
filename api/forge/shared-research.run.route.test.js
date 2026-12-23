@@ -1191,24 +1191,45 @@ describe('how an advance reads its steps (advance.js, the steps handed in)', () 
       expect((await readRun(runId)).body.run.forms.map((f) => [f.state, f.line])[1]).toEqual(['not_finished', L.PLAN_GAVE_UP]);
     });
 
-    it('a step written down as failed that left the form where it stood (a read whose save was lost): a burst is one try, three tries 36 seconds apart give the form up', async () => {
+    // The founder's ruling of 23 Dec 2026, question 7: "such a plan's step does not run again until 35 seconds after the
+    // failed save." Each pair below is [the tries counted, the times the step was run].
+    it('a step written down as failed that left the form where it stood (a read whose save was lost): it is not run again until 35 seconds after, each run is one try, and three tries give the form up', async () => {
       const { runId, ids } = await allRunning();
-      let asked = 0;
+      let ran = 0;
       const step = async ({ sessionId, stepId }) => {
         if (sessionId !== ids[1]) return ENDS.busy;
-        asked += 1;
+        ran += 1;
         const at = new Date().toISOString();
         env.store.set(`sharedResearchSessions/${sessionId}`, { ...sessionDoc(sessionId), lastStep: { stepId, status: 'failed', startedAt: at, endedAt: at, error: 'persist_failed' } });
         return ENDS.failed;
       };
-      const go = async (ms) => { vi.setSystemTime(NOW_MS + ms); await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step }); return triesOf(runId, ids)[1]; };
-      expect([await go(0), await go(5_000), await go(34_000)]).toEqual([1, 1, 1]);
-      expect([await go(36_000), await go(40_000)]).toEqual([2, 2]);
-      expect(await go(72_000)).toBe(3);
-      const before = asked;
-      expect(await go(108_000)).toBe(3);
-      expect(asked).toBe(before);
+      const go = async (ms) => { vi.setSystemTime(NOW_MS + ms); await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step }); return [triesOf(runId, ids)[1], ran]; };
+      // it ran once and its save was lost: one try. No advance inside the next 35 seconds runs it again
+      expect([await go(0), await go(1), await go(5_000), await go(34_999)]).toEqual([[1, 1], [1, 1], [1, 1], [1, 1]]);
+      // 35 seconds after the failure was written it runs again: the second try, and again nothing for 35 seconds
+      expect([await go(35_000), await go(36_000), await go(69_999)]).toEqual([[2, 2], [2, 2], [2, 2]]);
+      // the third try gives the form up: it is never run again
+      expect([await go(70_000), await go(105_000), await go(300_000)]).toEqual([[3, 3], [3, 3], [3, 3]]);
       expect((await readRun(runId)).body.run.forms.map((f) => f.line)[1]).toBe(L.PLAN_GAVE_UP);
+    });
+
+    it('a form held after a lost save holds only itself: the run\'s other forms take their steps, and the held form reads running with no line', async () => {
+      const { runId, ids } = await allRunning();
+      const ranFor = [];
+      const step = async ({ sessionId, stepId }) => {
+        ranFor.push(sessionId);
+        if (sessionId !== ids[1]) return ENDS.busy;
+        const at = new Date().toISOString();
+        env.store.set(`sharedResearchSessions/${sessionId}`, { ...sessionDoc(sessionId), lastStep: { stepId, status: 'failed', startedAt: at, endedAt: at, error: 'persist_failed' } });
+        return ENDS.failed;
+      };
+      const go = async (ms) => { vi.setSystemTime(NOW_MS + ms); ranFor.length = 0; const out = await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step }); return [[...ranFor].sort(), out.endings.length]; };
+      expect(await go(0)).toEqual([[...ids].sort(), 3]);
+      // ten seconds on: the two others are asked, the held one is not
+      expect(await go(10_000)).toEqual([[ids[0], ids[2]].sort(), 2]);
+      const view = (await readRun(runId)).body.run;
+      expect([view.state, view.forms.map((f) => [f.state, f.line])]).toEqual(['filling', Array(3).fill(['running', null])]);
+      expect(await go(35_000)).toEqual([[...ids].sort(), 3]);
     });
 
     it('a dead step already counted, then every retake refused before it begins: counted 36 seconds apart, and the form is given up (it never stays at one for ever)', async () => {
@@ -1441,6 +1462,52 @@ describe('a step that keeps failing to run (ruling 3.7, and what it costs)', () 
     expect(run).toMatchObject({ state: 'done', finished: 0 });
     expect(run.forms.map((f) => [f.state, f.line])).toEqual([['not_finished', L.PLAN_GAVE_UP]]);
     expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: null });
+  });
+
+  // The founder's ruling of 23 Dec 2026, question 7, through the route itself. The read's model call is made and paid;
+  // the write that saves it is lost; the failure IS written down, and the form is left waiting for its read. Before the
+  // ruling every advance ran that read, and paid for it, again.
+  it('a read whose save is lost, every time: the read is run and paid three times, 35 seconds apart, however many advances ask in between; then the first look is given up', async () => {
+    const runId = (await start(DIRECTION)).body.run.runId;
+    const inner = state.db;
+    const losing = (tx) => ({
+      ...tx,
+      update: (ref, data) => {
+        if (ref.path.startsWith('sharedResearchSessions/') && data?.lastStep?.status === 'completed') throw new Error('test: the write that saves a step is lost');
+        return tx.update(ref, data);
+      },
+    });
+    state.db = { ...inner, runTransaction: (fn, options) => inner.runTransaction((tx) => fn(losing(tx)), options) };
+    const seen = await quietly(async () => {
+      const out = [];
+      for (const ms of [0, 1_000, 8_500, 16_000, 34_999, 35_000, 42_500, 69_999, 70_000, 77_500, 140_000]) {
+        vi.setSystemTime(NOW_MS + ms);
+        const r = await advance(runId);
+        out.push([ms, r.statusCode, r.body.busy === true, r.body.run.state, state.turns.length, sessionDoc(runId).run.tries?.[runId]?.n ?? 0]);
+      }
+      return out;
+    });
+    // [milliseconds, status, busy, the run's state, model calls made so far, tries counted]
+    expect(seen).toEqual([
+      [0, 200, false, 'reading', 1, 1],
+      [1_000, 200, false, 'reading', 1, 1],
+      [8_500, 200, false, 'reading', 1, 1],
+      [16_000, 200, false, 'reading', 1, 1],
+      [34_999, 200, false, 'reading', 1, 1],
+      [35_000, 200, false, 'reading', 2, 2],
+      [42_500, 200, false, 'reading', 2, 2],
+      [69_999, 200, false, 'reading', 2, 2],
+      [70_000, 200, false, 'done', 3, 3],
+      [77_500, 200, false, 'done', 3, 3],
+      [140_000, 200, false, 'done', 3, 3],
+    ]);
+    // the form was left where it stood each time: waiting for its read, with no failed step noted
+    expect([sessionDoc(runId).lastStep.status, sessionDoc(runId).form.route.state, sessionDoc(runId).form.failedSteps ?? []]).toEqual(['failed', 'unread', []]);
+    // what it cost the player: three calls of the day's steps, never one for each advance
+    expect(quotaDoc().stepCalls).toBe(RUN_STUCK_TRIES);
+    const run = (await readRun(runId)).body.run;
+    expect(run).toMatchObject({ state: 'done', forms: [], finished: 0, message: L.RUN_FIRST_LOOK_FAILED });
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: null, tries: { [runId]: { n: RUN_STUCK_TRIES } } });
   });
 
   it('a step the store refuses for a reason the run does not know: three tries that charge nothing, then the form is given up and the run is done', async () => {
@@ -2163,22 +2230,84 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     expect((await start('What about the companies that build power plants?', 'req-run-3')).statusCode).toBe(200);
   });
 
-  it('the last run that ended stays the tab\'s run through the eighth day after it ended, and is gone on the ninth', async () => {
+  // The founder's ruling of 23 Dec 2026, question 10: "A run that reads as stopped because nobody advanced it for a week
+  // counts its 24 hours from the moment the week ran out, so the tab stops sending it then even though the store closes
+  // it only at the player's next start."
+  it('a run nobody advanced for a week: the tab sends it, stopped, for 24 hours from the moment the week ran out, then no longer, while the store still holds it open', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']), fill: () => turnFailed() });
+    const runId = (await start(DIRECTION)).body.run.runId;
+    await advance(runId);
+    const DAY = 24 * 3_600_000;
+    const weekOut = Date.parse(sessionDoc(runId).run.movedAt) + 7 * DAY;
+    // the last moment of the week: still in flight
+    vi.setSystemTime(weekOut - 1);
+    expect((await tab()).body.run).toMatchObject({ runId, state: 'finding', endedAt: null });
+    // from the moment the week ran out: stopped, and its end is that moment
+    for (const ms of [weekOut, weekOut + 12 * 3_600_000, weekOut + DAY - 1]) {
+      vi.setSystemTime(ms);
+      expect((await tab()).body.run, String(ms - weekOut)).toMatchObject({ runId, state: 'stopped', endedAt: new Date(weekOut).toISOString(), message: L.RUN_STOPPED_WEEK });
+    }
+    // 24 hours after that moment the tab sends no run. Nothing wrote the stop down: the store still holds the run open
+    vi.setSystemTime(weekOut + DAY);
+    const t = await billed(tab);
+    expect(t.r.body.run).toBeNull();
+    expect(t.writes).toBe(0);
+    expect(sessionDoc(runId).run).toMatchObject({ open: true, stop: null, endedAt: null, day: null });
+    // the run's own read still answers it, and a start is let in and closes it
+    expect((await readRun(runId)).body.run).toMatchObject({ runId, state: 'stopped' });
+    expect((await start('What about the companies that build power plants?', 'req-run-2')).statusCode).toBe(200);
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: { code: 'week', at: new Date(weekOut).toISOString() }, endedAt: new Date(weekOut).toISOString() });
+  });
+
+  it('the last run that ended is the tab\'s run until 24 hours after it ended, to the millisecond; the rows of its plans stay on the board by their own rule', async () => {
     state.answer = three();
     const { run } = await drive(DIRECTION);
-    const began = Date.parse(sessionDoc(run.runId).run.startedAt);
-    const DAY = 24 * 3_600_000;
-    for (const d of [1, 2, 5, 8]) {
-      vi.setSystemTime(began + d * DAY);
-      expect((await tab()).body.run?.runId, `day ${d}`).toBe(run.runId);
+    expect(run).toMatchObject({ state: 'done', finished: 3 });
+    const ended = Date.parse(run.endedAt);
+    expect(ended).toBe(NOW_MS);
+    const HOUR = 3_600_000;
+    for (const ms of [1, HOUR, 12 * HOUR, 24 * HOUR - 1]) {
+      vi.setSystemTime(ended + ms);
+      expect((await tab()).body.run, `${ms} ms after it ended`).toEqual(run);
     }
-    vi.setSystemTime(began + 9 * DAY);
+    for (const ms of [24 * HOUR, 25 * HOUR, 3 * 24 * HOUR, 8 * 24 * HOUR]) {
+      vi.setSystemTime(ended + ms);
+      expect((await tab()).body.run, `${ms} ms after it ended`).toBeNull();
+    }
+    // a day after it ended its three plans are still rows to choose, and its own read still answers it
+    vi.setSystemTime(ended + 24 * HOUR);
+    const t = (await tab()).body;
+    expect(t.rows.map((x) => [x.kind, x.symbol]).sort()).toEqual([['choose', 'AVGO'], ['choose', 'MSFT'], ['choose', 'NVDA']]);
+    expect(t.counts.toChoose).toBe(3);
+    expect((await readRun(run.runId)).body.run).toMatchObject({ runId: run.runId, state: 'done', finished: 3 });
+  });
+
+  it('a newer run takes the ended one\'s place at once, and when the newer one is gone the older one does not come back', async () => {
+    state.answer = three();
+    const { run: first } = await drive(DIRECTION);
+    const HOUR = 3_600_000;
+    // an hour later a second direction starts: it is the tab's run from its first moment, in flight
+    vi.setSystemTime(NOW_MS + HOUR);
+    state.answer = answers({ read: readTurn('none', { noneKind: 'market_view', plain: 'A market view.' }) });
+    const second = (await start('The market will go up.', 'req-run-2')).body.run;
+    expect((await tab()).body.run).toMatchObject({ runId: second.runId, state: 'reading' });
+    const ended = (await advance(second.runId)).body.run;
+    expect(ended).toMatchObject({ runId: second.runId, state: 'done', forms: [] });
+    // 23 hours after the FIRST run ended (22 after the second): the second
+    vi.setSystemTime(NOW_MS + 23 * HOUR);
+    expect((await tab()).body.run?.runId).toBe(second.runId);
+    // 24 hours and a half after the first ended, 23 and a half after the second: still the second
+    vi.setSystemTime(NOW_MS + 24.5 * HOUR);
+    expect((await tab()).body.run?.runId).toBe(second.runId);
+    // 24 hours after the second ended: none. The first run ended inside the days asked for and is not sent in its place
+    vi.setSystemTime(NOW_MS + 25 * HOUR);
     expect((await tab()).body.run).toBeNull();
+    expect(first.runId).not.toBe(second.runId);
   });
 
   // The fresh read of the review's fixes. The screen reads the whole tab when a run ends: a run that took longer than the
   // days the tab asks for must be there at that moment. A closed run is found by the day it ended.
-  it('a run that began twelve days ago and ends today is the tab\'s run when it ends, and for eight days after', async () => {
+  it('a run that began twelve days ago and ends today is the tab\'s run when it ends, and for 24 hours after', async () => {
     state.answer = three();
     const runId = (await start(DIRECTION)).body.run.runId;
     const DAY = 24 * 3_600_000;
@@ -2199,9 +2328,9 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     expect(said(costs).filter((c) => c.startsWith('query sharedResearchSessions'))).toEqual([
       'query sharedResearchSessions (fields): 0', 'query sharedResearchSessions (fields): 1', 'query sharedResearchSessions (fields): 3',
     ]);
-    vi.setSystemTime(NOW_MS + 20 * DAY);
+    vi.setSystemTime(NOW_MS + 13 * DAY - 1);
     expect((await tab()).body.run?.runId).toBe(runId);
-    vi.setSystemTime(NOW_MS + 21 * DAY);
+    vi.setSystemTime(NOW_MS + 13 * DAY);
     expect((await tab()).body.run).toBeNull();
   });
 
@@ -2233,16 +2362,35 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     }
   });
 
-  // The rulings of 23 Dec, section 3: the new line is "for a month that covers no plan when the plans would open". The
-  // month stopping the first look is not that case, so it keeps the line of 22 Dec ("The month ends a run").
-  it('the month stopping the first look keeps the line of 22 Dec; only the plans that would open have the new one', async () => {
+  // The founder's ruling of 23 Dec 2026, question 2: "whenever the month stops a run and no plan of that run has
+  // finished, the run says "This month's research is used up, so your agents stopped before a plan was made." That
+  // covers the first look. With at least one plan finished it keeps the Dec 22 line."
+  it('the month stopping the first look: no plan had finished, so the run says it stopped before a plan was made', async () => {
     state.answer = three();
     const runId = (await start(DIRECTION)).body.run.runId;
     setRoom(0);
     const r = await advance(runId);
-    expect(r.body.run).toMatchObject({ state: 'stopped', forms: [], finished: 0, message: L.RUN_STOPPED_MONTH });
+    expect(r.body.run).toMatchObject({ state: 'stopped', forms: [], finished: 0, message: L.RUN_STOPPED_MONTH_NO_PLAN });
     expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: { code: 'month' }, found: null });
     expect((await tab()).body.run).toEqual((await readRun(runId)).body.run);
+  });
+
+  // (With one plan finished the line of 22 Dec stands: the row "halfway: the month cannot pay the next step…" above.)
+  it('the month stopping a run whose plans are open and none finished: it says it stopped before a plan was made, and each plan says the month', async () => {
+    // three plans open, each one's first step failed so each needs another, and the month has no room for one: none has finished
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']), fill: () => turnFailed(), retry: (s) => fillOf(s) });
+    const runId = (await start(DIRECTION)).body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    const opened = (await advance(runId)).body.run;
+    expect([opened.state, opened.forms.map((f) => f.state)]).toEqual(['filling', ['running', 'running', 'running']]);
+    setRoom(0);
+    const none = (await advance(runId)).body.run;
+    expect(none).toMatchObject({ state: 'stopped', finished: 0, message: L.RUN_STOPPED_MONTH_NO_PLAN });
+    expect(none.forms.map((f) => [f.state, f.line])).toEqual(Array(3).fill(['not_finished', L.PLAN_STOPPED_MONTH]));
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: { code: 'month' }, finished: 0 });
+    expect((await tab()).body.run).toEqual(none);
+    expect((await readRun(runId)).body.run).toEqual(none);
   });
 
   it('a run the month stopped before a plan was made: the tab\'s run says so, as its own read does', async () => {

@@ -11,14 +11,30 @@
 const rateLimitMap = new Map();
 
 /**
+ * Counts kept apart from the one above, by name (`options.bucket`). A caller that names a bucket has its requests
+ * counted there, per client, and nowhere else; a caller that names none is counted in `rateLimitMap`, exactly as
+ * before buckets existed. The research route names two, so an address's reads and its writes each keep their own
+ * count (the founder's ruling of 23 Dec 2026). Names come from code, never from a request.
+ */
+const bucketMaps = new Map();
+
+/** The map a request is counted in: the shared one, or the named bucket's own. */
+function countsOf(bucket) {
+  if (typeof bucket !== 'string' || bucket.length === 0) return rateLimitMap;
+  if (!bucketMaps.has(bucket)) bucketMaps.set(bucket, new Map());
+  return bucketMaps.get(bucket);
+}
+
+/**
  * Check if request should be rate limited
  * @param {Request} req - The incoming request
  * @param {Object} options - Configuration options
  * @param {number} options.limit - Max requests per window (default: 60)
  * @param {number} options.windowMs - Time window in ms (default: 60000 = 1 minute)
+ * @param {string} [options.bucket] - A count of its own for this caller, by name (default: none, the shared count)
  * @returns {Object} { allowed, remaining, resetAt, clientIP }
  */
-export function rateLimit(req, { limit = 60, windowMs = 60000 } = {}) {
+export function rateLimit(req, { limit = 60, windowMs = 60000, bucket } = {}) {
   // Get client identifier from various headers
   const clientIP =
     req.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
@@ -28,21 +44,22 @@ export function rateLimit(req, { limit = 60, windowMs = 60000 } = {}) {
 
   const now = Date.now();
   const windowStart = now - windowMs;
+  const counts = countsOf(bucket);
 
   // Get or create client record
-  let record = rateLimitMap.get(clientIP);
+  let record = counts.get(clientIP);
   if (!record || record.windowStart < windowStart) {
     record = { windowStart: now, count: 0 };
   }
 
   record.count++;
-  rateLimitMap.set(clientIP, record);
+  counts.set(clientIP, record);
 
   // Periodic cleanup (1% chance each request to avoid memory leaks)
   if (Math.random() < 0.01) {
-    for (const [ip, rec] of rateLimitMap.entries()) {
+    for (const [ip, rec] of counts.entries()) {
       if (rec.windowStart < windowStart) {
-        rateLimitMap.delete(ip);
+        counts.delete(ip);
       }
     }
   }
@@ -61,11 +78,12 @@ export function rateLimit(req, { limit = 60, windowMs = 60000 } = {}) {
  * @param {Object} options - Rate limit configuration
  * @param {number} options.limit - Max requests per window (default: 60)
  * @param {number} options.windowMs - Time window in ms (default: 60000)
+ * @param {string} [options.bucket] - A count of its own for this caller, by name (default: none, the shared count)
  * @returns {boolean} True if request was blocked (caller should return), false if allowed
  */
 export function applyRateLimit(req, res, options = {}) {
-  const { limit = 60, windowMs = 60000 } = options;
-  const result = rateLimit(req, { limit, windowMs });
+  const { limit = 60, windowMs = 60000, bucket } = options;
+  const result = rateLimit(req, { limit, windowMs, bucket });
 
   // Add rate limit headers to all responses
   res.setHeader('X-RateLimit-Limit', limit);

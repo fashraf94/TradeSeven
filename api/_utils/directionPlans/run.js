@@ -159,6 +159,14 @@ export const gaveUpOn = (run, s) => runTriesOf(run, s) >= RUN_STUCK_TRIES;
 export const triedLately = (run, id, nowMs) => Date.parse(run?.tries?.[id]?.at) > nowMs - RUN_TRY_GAP_MS;
 /** A form session the run can still move: it has a step to take, and the run did not give it up. */
 export const movableIn = (run, s) => canMove(s) && !gaveUpOn(run, s);
+/**
+ * A step whose result could not be saved: it ran, it was written down as failed, and it left the form where it stood,
+ * so the session's last step is that failure and the form still stands at the step it was for. Run again, it is paid
+ * again. The run does not ask for it until RUN_TRY_GAP_MS after that failure was written (the founder's ruling of 23 Dec
+ * 2026, question 7). The form can still move: it is running, and the run is not over for it.
+ */
+export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed' && s.lastStep.stepId === runStepIdOf(s)
+  && nowMs < Date.parse(s.lastStep.endedAt) + RUN_TRY_GAP_MS;
 
 /**
  * The part of its work the first session is in:
@@ -229,13 +237,15 @@ export function ranEmpty({ origin, siblings = [], nowMs }) {
 
 /**
  * What an advance does next (ruling 3.2: the server decides): nothing (the run is over), open the forms (the first look
- * ended with a company; no model call), or one step of each form that can move.
+ * ended with a company; no model call), or one step of each form that can move. A form whose last step's result could
+ * not be saved less than RUN_TRY_GAP_MS ago takes none yet (heldAfterLostSave): with every form of the run held so, the
+ * advance takes no step, charges nothing and answers the run as it is.
  */
 export function runMovesOf({ origin, siblings = [], nowMs }) {
   const at = runStandingOf({ origin, siblings, nowMs });
   if (at.over) return { kind: 'none', at, sessions: [] };
   if (at.phase === 'choose') return { kind: 'open', at, sessions: [] };
-  return { kind: 'step', at, sessions: (at.phase === 'forms' ? at.forms : [origin]).filter((s) => movableIn(origin.run, s)) };
+  return { kind: 'step', at, sessions: (at.phase === 'forms' ? at.forms : [origin]).filter((s) => movableIn(origin.run, s) && !heldAfterLostSave(s, nowMs)) };
 }
 
 // ── what the player is sent (the contract, section 2) ───────────────────────
@@ -279,12 +289,13 @@ function noFormLineOf(origin) {
 
 function messageOf({ origin, at, forms, nowMs, givenBack }) {
   const run = origin.run;
-  // "for a month that covers no plan when the plans would open" (rulings of 23 Dec, section 3): that stop alone writes how
-  // many companies were found on a run with no forms (store.js openRunForms). The month stopping a run anywhere else,
-  // its first look included, keeps the line of 22 Dec ("The month ends a run").
+  // The month stops a run with one of two lines, by whether a plan of that run has finished (the founder's ruling of
+  // 23 Dec 2026, question 2): with none finished, wherever the month stopped it (its first look, the opening of its
+  // plans, a plan's own step), "What they finished is kept" would be untrue, so it says the run stopped before a plan
+  // was made; with at least one finished it keeps the line of 22 Dec.
   if (at.state === 'stopped') {
     if (at.stop.code !== 'month') return RUN_STOPPED_WEEK;
-    return !Array.isArray(run.forms) && Number.isInteger(run.found) ? RUN_STOPPED_MONTH_NO_PLAN : RUN_STOPPED_MONTH;
+    return at.finished === 0 ? RUN_STOPPED_MONTH_NO_PLAN : RUN_STOPPED_MONTH;
   }
   if (at.state === 'done') {
     if (forms.length === 0) return noFormLineOf(origin);

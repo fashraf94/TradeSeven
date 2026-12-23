@@ -121,13 +121,19 @@ const SEED = {
 };
 
 // ── planted figures the deep scan looks for (none may reach an invited player) ──
+//
+// The four whole numbers are thirteen digits long (the founder's ruling of 23 Dec 2026, question 9). The scan fails when
+// a planted figure appears ANYWHERE in an answer, and an answer carries random ids: a version-4 id is groups of 8, 4, 4,
+// 4 and 12 hexadecimal characters, and digits are hexadecimal characters, so a short figure can turn up inside one by
+// chance ("9177" did, in a session id, on 23 Dec 2026). No group of such an id is longer than twelve characters, so no
+// id can hold a figure of thirteen. None starts with 1, so none can be a time in milliseconds either.
 const COST = 0.0271828;
 const SEARCH_COST = 0.0031415;
 const STEP_COST = '0.030324'; // the two together, as the form's step stores it (rounded to the millionth)
-const TOKENS_IN = 81_233;
-const TOKENS_OUT = 9_177;
-const ELAPSED = 98_765;
-const SEARCH_ELAPSED = 43_210;
+const TOKENS_IN = 8_123_340_562_917;
+const TOKENS_OUT = 9_177_402_655_318;
+const ELAPSED = 9_876_512_340_671;
+const SEARCH_ELAPSED = 4_321_098_765_123;
 const MODEL = 'claude-sonnet-5-5';
 const PLANTED_TEXT = ['0.0271828', '0.0031415', STEP_COST, String(TOKENS_IN), String(TOKENS_OUT), String(ELAPSED), String(SEARCH_ELAPSED)];
 /** A key that is ours wherever it stands (a reason code at the top level is checked apart: `reason` is a plain line below it). */
