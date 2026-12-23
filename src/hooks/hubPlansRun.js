@@ -25,7 +25,8 @@
 //   was hidden is no such failure when it is lost: the read made on the return says where the run is.
 //
 // NEVER BACKWARDS. When an advance lands, every read asked for before it is out of date and dropped (`mark`). A state the server moved
-// earlier than the one held is dropped too, whichever read brought it. A run that is over never goes back to being in flight.
+// earlier than the one held is dropped too, whichever read brought it, and so is one of the same moment with fewer parts filled: the
+// server saves the parts of a step before it dates the run. A run that is over never goes back to being in flight.
 
 import { runOver } from '../services/directionPlansService';
 
@@ -34,18 +35,18 @@ export const RUN_WAIT_MS = 5_000;
 /** The most advances in any minute, out of the server's ten. */
 export const RUN_ADVANCES = /* @__PURE__ */ Object.freeze({ most: 8, inMs: 60_000 });
 
-/** The advance in flight, by key: `{ runId, movedAt, left, answer }`, `movedAt` as it was when it was sent, `left` once the app was hidden
- *  while it was out. */
+/** The advance in flight, by key: `{ runId, movedAt, left, missed, answer }`, `movedAt` as it was when it was sent, `left` once the app was
+ *  hidden while it was out, `missed` until a read made on the return has landed. */
 const ADVANCING = /* @__PURE__ */ new Map();
 /** When the last advances were sent, by key. */
 const SENT = /* @__PURE__ */ new Map();
 
-/** A wait: `{ runId, at, ms }`, after "busy", after a step that moved nothing, or when the server asked for a wait. Whatever else asks
- *  for the next step meanwhile (a read of the tab, the hub opened again) finds it here. */
+/** A wait: `{ runId, at, ms }`, after "busy" or a step that moved nothing; `runId` null when the server asked the player for a wait,
+ *  whatever the run. Whatever else asks for the next step meanwhile (a read of the tab, the hub opened again) finds it here. */
 const HELD = /* @__PURE__ */ new Map();
 function heldFor(key, runId, now) {
   const held = HELD.get(key);
-  const passed = held?.runId === runId ? now - held.at : -1;
+  const passed = held && (held.runId === null || held.runId === runId) ? now - held.at : -1;
   // A clock set back meanwhile ends the wait.
   return passed >= 0 && passed < held.ms ? held.ms - passed : 0;
 }
@@ -55,8 +56,13 @@ export function forgetRunLoopForTests() {
   for (const kept of [ADVANCING, SENT, HELD]) kept.clear();
 }
 
-/** Is this state of a run older than the one held? The server says when it last moved. An end is never old. */
-const isOlder = (next, held) => !runOver(next) && next.movedAt !== null && held.movedAt !== null && next.movedAt < held.movedAt;
+const filledOf = (run) => run.forms.reduce((n, form) => n + form.parts.filter((part) => part.state === 'filled').length, 0);
+/** Is this state of a run older than the one held? The server says when it last moved, and a part once filled stays so. An end is never old. */
+function isOlder(next, held) {
+  if (runOver(next)) return false;
+  if (next.movedAt !== null && held.movedAt !== null && next.movedAt !== held.movedAt) return next.movedAt < held.movedAt;
+  return filledOf(next) < filledOf(held);
+}
 
 /** How long until another advance may go. */
 function capWaitOf(key, now) {
@@ -85,8 +91,9 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
   let endSaid = null;
   // Where a failure left it: nothing goes on by itself until the player asks.
   let stuck = false;
-  // The read of the run that is out, by its mark: `again`'s.
+  // `again`'s read, while it is out: `{ at, runId }`. It counts only as long as its answer would be taken.
   let asking = null;
+  const isAsking = () => asking !== null && asking.at === mark && asking.runId === run?.runId;
   // The last advance moved nothing (a paused run is asked every five seconds): the next is no work until it moves or takes its time.
   let idle = false;
 
@@ -129,18 +136,23 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
     return false;
   }
 
-  const hold = (ms) => HELD.set(key, { runId: run.runId, at: clock.now(), ms });
+  /** Not before `ms` from now: this run, or any (`runId` null). A longer wait already asked for stands. */
+  function hold(ms, runId = null) {
+    const now = clock.now();
+    if (heldFor(key, runId, now) < ms) HELD.set(key, { runId, at: now, ms });
+  }
 
-  /** While an advance is out: the light read, every five seconds. */
-  function watch() {
-    later(RUN_WAIT_MS, async () => {
+  /** While an advance is out: the light read, every five seconds, or later when the server asked for that. */
+  function watch(ms = RUN_WAIT_MS) {
+    later(Math.max(ms, RUN_WAIT_MS), async () => {
       idle = false;
       working(true);
       const at = mark;
-      const answer = await read(run.runId);
-      if (!here || at !== mark || following === null) return;
+      const { runId } = run;
+      const answer = await read(runId);
+      if (!here || at !== mark || following === null || run?.runId !== runId) return;
       if (answer.ok && !take(answer.run)) return;
-      watch();
+      watch(answer.waitMs);
     });
   }
 
@@ -158,7 +170,8 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
     if (!here) return;
     rest();
     if (run?.runId !== out.runId) {
-      // It moved another run (one that ended here meanwhile): it only held the next one back.
+      // It moved another run (one that ended here meanwhile): it only held the next one back. A wait the server asked for is the player's.
+      if (answer.waitMs) hold(answer.waitMs);
       go();
       return;
     }
@@ -166,21 +179,21 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
       // Every read asked for before this answer is older than it.
       mark += 1;
       stuck = false;
-      if (!take(answer.run)) return;
+      if (!take(answer.run, out.missed)) return;
       const moved = answer.run.movedAt !== out.movedAt;
       idle = !moved && !answer.busy;
       working(!idle);
-      if (answer.busy || !moved) hold(RUN_WAIT_MS);
+      if (answer.busy || !moved) hold(RUN_WAIT_MS, run.runId);
       go();
     } else if (runOver(run)) {
       // A light read has already said how it ended.
     } else if (answer.waitMs) {
       hold(answer.waitMs);
       go();
-    } else if (answer.network && (asking !== null || out.left)) {
+    } else if (answer.network && (isAsking() || out.left)) {
       // Cut while the app was away (a phone drops what a sleeping page had asked), or with a newer read already out: that read says where
       // the run is, and whether there is a connection at all.
-      if (asking === null) again();
+      if (!isAsking()) again({ returned: out.missed });
     } else stop(answer);
   }
 
@@ -198,7 +211,7 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
       return;
     }
     SENT.get(key).push(clock.now());
-    const sent = { runId: run.runId, movedAt: run.movedAt, left: false, answer: null };
+    const sent = { runId: run.runId, movedAt: run.movedAt, left: false, missed: false, answer: null };
     ADVANCING.set(key, sent);
     sent.answer = advance(run.runId).then((answer) => {
       ADVANCING.delete(key);
@@ -213,18 +226,24 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
     rest();
     stuck = false;
     mark += 1;
-    const at = mark;
-    asking = at;
-    const answer = await read(run.runId);
-    if (asking === at) asking = null;
-    // An advance landed meanwhile: its answer is the newer one, and has gone on already.
-    if (!here || at !== mark) return;
+    const { runId } = run;
+    const mine = { at: mark, runId };
+    asking = mine;
+    const answer = await read(runId);
+    const stands = here && isAsking() && asking === mine;
+    if (asking === mine) asking = null;
+    // Not when an advance landed meanwhile, or the tab holds another run by now: that is the newer word, and has gone on already.
+    if (!stands) return;
     if (answer.ok) {
+      const out = ADVANCING.get(key);
+      if (out && returned) out.missed = false;
       // Also when the advance that was out failed meanwhile: this is the newer word.
       stuck = false;
       if (take(answer.run, returned)) go();
-    } else if (answer.waitMs) later(answer.waitMs, () => again({ returned }));
-    else stop(answer);
+    } else if (answer.waitMs) {
+      hold(answer.waitMs);
+      later(answer.waitMs, () => again({ returned }));
+    } else stop(answer);
   }
 
   return {
@@ -255,6 +274,7 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
       if (next === null) {
         rest();
         working(false);
+        stuck = false;
         run = null;
         return null;
       }
@@ -274,6 +294,7 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
         // The tab was read with the end already in it: nothing more to ask for.
         rest();
         working(false);
+        stuck = false;
         endSaid = next.runId;
       } else go();
       return next;
@@ -283,7 +304,7 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
     /** Is there a run this loop is to keep moving? */
     inFlight: () => run !== null && !runOver(run),
     /** Is anything on its way or timed? If not, a run in flight needs somebody to ask: it was come upon while the app was hidden, say. */
-    moving: () => timer !== null || following !== null || asking !== null,
+    moving: () => timer !== null || following !== null || isAsking(),
     /** Did a failure stop it? And: let the next read of the tab set it going again. */
     stopped: () => stuck,
     free() { stuck = false; },
@@ -291,7 +312,7 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
     hide() {
       rest();
       const out = ADVANCING.get(key);
-      if (out) out.left = true;
+      if (out) out.left = out.missed = true;
     },
     /** The hub is gone. An advance that is out is still kept, and followed by the next hub. */
     leave() {

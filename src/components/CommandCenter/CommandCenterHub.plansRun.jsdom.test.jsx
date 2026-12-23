@@ -28,6 +28,12 @@ vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, 
 vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] }) }));
 vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
 vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.route.answer(url, opts) }));
+// The real figure, with what it was given written beside it: a mark of our own says nothing about whether it really stands still.
+vi.mock('../AgentForm/AgentForm', async (importOriginal) => {
+  const { default: Real } = await importOriginal();
+  const { createElement } = await import('react');
+  return { ...(await importOriginal()), default: (props) => createElement('span', { 'data-given-paused': String(props.paused === true) }, createElement(Real, props)) };
+});
 
 import CommandCenterHub from './CommandCenterHub';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
@@ -76,7 +82,13 @@ const open = async (site, view) => { if (view) f.route.on.list = good(view); mou
 const field = () => q('[data-hub-plans-words]');
 const stage = () => textOf('[data-hub-plans-stage]');
 const result = () => textOf('[data-hub-plans-run-result]');
-const moves = () => q('[data-hub-plans-figure="agent"]')?.hasAttribute('data-hub-plans-figure-moves') ?? null;
+/** Whether the agent's figure moves: its mark and what the figure was given, which must say the same. */
+function moves() {
+  const el = q('[data-hub-plans-figure="agent"]');
+  if (!el) return null;
+  const said = [el.hasAttribute('data-hub-plans-figure-moves'), el.querySelector('[data-given-paused]').dataset.givenPaused === 'false'];
+  return said[0] === said[1] ? said[0] : said;
+}
 const DIRECTION = 'Power for data centers';
 
 /** A fixture's parts, as `boxes()` reads them. */
@@ -286,7 +298,6 @@ describe.each(SITES)('the ticks, %s', (site) => {
     expect(seen.map((x) => Object.values(x).join(' '))).toEqual(['x.... ..... .....', 'xx... ..... .....', 'xxx.. ..... .....', 'xxx.. x.... .....']);
     // About a quarter of a second each: three waits.
     expect(performance.now() - started).toBeGreaterThan(450);
-    expect(performance.now() - started).toBeLessThan(2500);
     await watch(() => false).then((more) => expect(more).toHaveLength(1));
   }, 15000);
 

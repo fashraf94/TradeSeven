@@ -302,6 +302,25 @@ describe.each(SITES)('the direction box, %s', (site) => {
     expect(ids[1]).not.toBe(ids[0]);
   });
 
+  it.each([
+    ['a run is there already', { error: 'run_in_flight', message: 'Your agents are still working on your last direction.', run: A.runTwo[1].run }, A.empty],
+    ['the month is used', { error: 'month_limit', message: A.monthUsed.blocked.message }, { ...A.empty, blocked: A.monthUsed.blocked }],
+  ])('refused because %s, from the keyboard: the box is off, and the focus is on the panel, not lost', async (_what, body, after) => {
+    f.route.on.start = refused(409, body);
+    await open(site, A.empty);
+    await type(DIRECTION);
+    field().focus();
+    f.route.on.list = good(body.run ? { ...after, run: body.run } : after);
+    await press(field(), 'Enter');
+    await settle();
+    expect([field().disabled, document.activeElement === panel()]).toEqual([true, true]);
+  });
+
+  it('a box that is off as the tab opens takes no focus from where it was', async () => {
+    await open(site, A.monthUsed);
+    expect([field().disabled, document.activeElement === panel()]).toEqual([true, false]);
+  });
+
   it('refused because the month is used, and the tab then says so: one line, not two', async () => {
     f.route.on.start = refused(429, { error: 'month_limit', message: A.monthUsed.blocked.message });
     await open(site, A.empty);

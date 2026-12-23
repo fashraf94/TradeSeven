@@ -12,7 +12,7 @@
 // While the start is out the button and the box keep the focus; once the run is there the focus goes to the panel, which stays.
 // No effect, timer, listener or observer.
 
-import React, { useId, useRef, useState } from 'react';
+import React, { useCallback, useId, useRef, useState } from 'react';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR_2, MONO, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { runIsOn } from '../hub/planRunModel';
@@ -58,11 +58,17 @@ export default function DirectionBox({ plans }) {
     setKept(now);
   }
   const { text: words, offer: picked } = now;
-  const form = useRef(null);
   const field = useId();
   const closed = closedLineOf(view);
   const off = closed !== null || runIsOn(view.run);
   const ready = !off && !busy && words.trim() !== '';
+  const form = useRef(null);
+  // The box goes off while the focus is in it: a start refused because a run is there already, the day's last one used. An element that is
+  // off drops the focus, so the panel takes it, once, as it happens.
+  const holdForm = useCallback((el) => {
+    form.current = el;
+    if (el && off && el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
+  }, [off]);
 
   const write = (text, offer = null) => {
     plans.draft.current = { text, offer };
@@ -73,10 +79,8 @@ export default function DirectionBox({ plans }) {
     if (!ready) return;
     const panel = form.current?.closest('[role="tabpanel"]');
     const taken = await plans.start({ text: words, offerId: picked?.id ?? null });
-    if (!taken) return;
-    // The box is off now, and an element that is off drops the focus: the panel keeps it.
-    const { activeElement } = document;
-    if (activeElement === document.body || form.current?.contains(activeElement)) panel?.focus({ preventScroll: true });
+    // A tap may have left the focus nowhere at all: once the run is there, it is on the panel.
+    if (taken && document.activeElement === document.body) panel?.focus({ preventScroll: true });
   };
   // The link goes as it is pressed, so it hands the focus to the button first.
   const retry = (event) => {
@@ -88,7 +92,7 @@ export default function DirectionBox({ plans }) {
 
   return (
     <form
-      ref={form}
+      ref={holdForm}
       onSubmit={send}
       data-hub-plans-box={closed ? 'closed' : off ? 'run' : busy ? 'busy' : 'open'}
       style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, margin: 0, padding: '14px 14px 12px', borderRadius: 16, background: C.surface, border: `1px solid ${tint('teal', off ? 0.14 : 0.34)}` }}

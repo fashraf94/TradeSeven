@@ -158,6 +158,8 @@ export default function useHubPlans({ noBook = null } = {}) {
   const landedRef = useRef(0);
   const lastRef = useRef(0);
   const owedRef = useRef(false);
+  // The newest read of the tab, by its number, while it is out: a run in flight goes on from it, whatever it says.
+  const outRef = useRef(0);
   // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; and the
   // page that is open.
   const loopRef = useRef(null);
@@ -180,7 +182,8 @@ export default function useHubPlans({ noBook = null } = {}) {
     setRead((prev) => (prev.key === key && prev.status === 'off' ? prev : { ...IDLE, key, status: 'off' }));
   }, [key]);
 
-  const load = useCallback(async () => {
+  /** `returned`: made on coming back to the app, so what it brings is drawn at once and nothing is played (`jump`). */
+  const load = useCallback(async ({ returned = false } = {}) => {
     if (!key) return;
     if (NOT_ADMITTED.has(uid)) {
       refused();
@@ -191,7 +194,9 @@ export default function useHubPlans({ noBook = null } = {}) {
     const seq = ++seqRef.current;
     const at = loopRef.current?.mark();
     lastRef.current = Date.now();
+    outRef.current = seq;
     const out = await readDirectionPlans();
+    if (outRef.current === seq) outRef.current = 0;
     if (mine() && seq <= landedRef.current) return;
     if (out.off) NOT_ADMITTED.add(uid);
     if (!mine()) return;
@@ -209,6 +214,9 @@ export default function useHubPlans({ noBook = null } = {}) {
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
       setRead(next);
+      // A line about the run ("this is the last update we have") goes once the run is over, or is another one.
+      const { stopped } = loopRef.current;
+      setRun((prev) => (returned || (prev.error && !stopped()) ? { ...prev, key, error: stopped() ? prev.error : null, jump: prev.jump + (returned ? 1 : 0) } : prev));
       // A press whose answer never came was taken after all: its run is here. The next press is a new one, and its words are done with.
       const press = STARTING.has(key) ? null : UNANSWERED.get(key);
       const taken = wasTaken(press, next.view.run);
@@ -223,7 +231,7 @@ export default function useHubPlans({ noBook = null } = {}) {
       setRead((prev) => (prev.key === key && prev.status === 'ready' ? { ...prev, error: errorOf(out) } : { ...IDLE, key, status: 'error', error: errorOf(out) }));
       // The run does not wait for the tab: nothing else would move it on.
       const loop = loopRef.current;
-      if (loop.inFlight() && !loop.moving() && !loop.stopped()) loop.again();
+      if (loop.inFlight() && !loop.moving() && !loop.stopped()) loop.again({ returned });
     }
   }, [key, uid, mine, refused, clearDraft]);
 
@@ -404,6 +412,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     });
     loopRef.current = loop;
     awayRef.current = false;
+    outRef.current = 0;
     draft.current = NO_DRAFT;
     board.current = null;
     turn(null);
@@ -430,14 +439,14 @@ export default function useHubPlans({ noBook = null } = {}) {
       awayRef.current = false;
       if (away) setRun((prev) => ({ ...prev, key, jump: prev.jump + 1 }));
       if (loop.inFlight() && !owedRef.current) {
-        // In view all along, and moving: nothing was missed.
-        if (!away && loop.moving()) return;
+        // In view all along, and moving, or a read of the tab is out to move it: nothing was missed.
+        if (!away && (loop.moving() || outRef.current > 0)) return;
         loop.again({ returned: true });
         return;
       }
       if (!owedRef.current && Date.now() - lastRef.current < PLANS_REFOCUS_QUIET_MS) return;
       loop.free();
-      load();
+      load({ returned: true });
     };
     window.addEventListener('focus', again);
     document.addEventListener('visibilitychange', again);

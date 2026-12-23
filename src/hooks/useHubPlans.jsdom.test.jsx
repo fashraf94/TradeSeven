@@ -658,6 +658,46 @@ describe('the run, as the hub follows it', () => {
     expect([seen.run.jump, names()]).toEqual([2, ['advance', 'run', 'run']]);
   });
 
+  it('come back, and the advance that was out lands before the read of the return: still nothing is played back', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    hide(true);
+    hide(false);
+    await settle();
+    await answerTo('advance', step({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' }));
+    expect([seen.read.view.run.movedAt, seen.run.jump]).toEqual(['m3', 2]);
+  });
+
+  it('what a read of the whole tab brings on the return is drawn at once too', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.empty));
+    await press();
+    hide(true);
+    await answerTo('start', step({}));
+    hide(false);
+    await settle();
+    // One read, though the browser says twice that the app is back; it is the one that moves the run.
+    expect([names(), r.reads.length]).toEqual([['start'], 2]);
+    const { jump } = seen.run;
+    await land(1, ok({ ...PLANS_ANSWERS.runTwo[3], run: { ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'z' } }));
+    expect([seen.read.view.run.movedAt, seen.run.jump, names()]).toEqual(['z', jump + 1, ['start', 'advance']]);
+  });
+
+  it('cut, and then a read of the tab finds the run over: its line goes with it', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await answerTo('advance', PLANS_REQUESTS.cut);
+    expect(seen.run.error.network).toBe(true);
+    // As after a Follow: the whole tab, not the run alone.
+    later(60_000);
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[0]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [] } });
+    await land(1, ok(PLANS_ANSWERS.runDone));
+    expect([seen.read.view.run.state, seen.run.error]).toEqual(['done', null]);
+  });
+
   it('the tab\'s first read lands while the app is hidden: on the return the run is read once, and moved from there', async () => {
     mountProbe();
     hide(true);
@@ -776,6 +816,16 @@ describe('the run, as the hub follows it', () => {
     expect(names()).toEqual(['advance']);
     mountProbe();
     expect(seen.read.view.run.movedAt).toBe('m3');
+  });
+
+  it('another owner finds neither the words nor what was picked on the board', async () => {
+    const x = mountProbe();
+    await land(0, ok(PLANS_ANSWERS.boardBoth));
+    seen.draft.current = { text: 'Clean water', offer: null };
+    seen.board.current = { half: 'followed', sort: 'risk' };
+    r.identity = who('uid-B');
+    x.rerender();
+    expect([seen.draft.current, seen.board.current]).toEqual([{ text: '', offer: null }, null]);
   });
 
   it('another owner never sees it, and their hub moves nothing of it', async () => {

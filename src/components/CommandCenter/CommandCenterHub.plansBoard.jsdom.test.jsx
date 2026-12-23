@@ -287,6 +287,21 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([pressed()[0], rowIds(), document.activeElement === row('form-northline')]).toEqual(['half:followed', ['form-northline'], true]);
   });
 
+  it('Follow, and Back before the tab has been read again: the half is the plan\'s own by now; and an answer takes no focus from a player who has moved on', async () => {
+    const saved = held(good({ plan: planOf({ planId: 'form-northline' }) }));
+    Object.assign(f.route.on, { readSession: good(P.free), follow: saved });
+    await open(site, A.boardChoose);
+    await openRow('form-northline');
+    q('[data-hub-plan-action="follow"]').focus();
+    await tap('[data-hub-plan-action="follow"]');
+    q('[data-hub-plan-back]').focus();
+    f.route.on.list = NEVER;
+    await saved.land();
+    expect([page().dataset.hubPlanPage, document.activeElement === q('[data-hub-plan-back]')]).toEqual(['followed', true]);
+    await tap('[data-hub-plan-back]');
+    expect(pressed()[0]).toBe('half:followed');
+  });
+
   it('state 27, at five plans: Follow is refused with the server\'s line, and the plan stays one to choose', async () => {
     Object.assign(f.route.on, { readSession: good(P.free), follow: refused(409, P.full) });
     await open(site, A.boardFull);
@@ -357,6 +372,11 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     await settle();
     await tap('[data-hub-plan-back]');
     expect([rowIds(), document.activeElement === choice('half:choose')]).toEqual([['form-coppervale', 'form-halden'], true]);
+    // It comes back with a later read: the focus stays where it is.
+    f.route.on.list = good(A.boardChoose);
+    act(() => { vi.setSystemTime(NOW + 5_400_000); window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect([rowIds().length, document.activeElement === choice('half:choose')]).toEqual([3, true]);
     await openRow('form-coppervale');
     f.route.on.list = good({ ...A.boardChoose, rows: [], counts: { toChoose: 0, following: 0, max: 5 } });
     act(() => { vi.setSystemTime(NOW + 7_200_000); window.dispatchEvent(new Event('focus')); });
