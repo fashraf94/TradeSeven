@@ -237,7 +237,11 @@ Planning 2,469 stocks for one night, nothing else in the process (Linux, Node 20
 | In one block | 27.7 s | 1,478 MB |
 | As built, if the calendar kept its two formatters | 4.0 s | 283 MB |
 
-Memory climbs to about 1.3 GB in the first few parts and then stays there. In the catch-up run it stayed level at about 1.5 GB over five nights, of which about 0.3 GB is the
+**Corrected on 22 Dec, after the merge: 1.3 GB is the low end.** The same measurement was run three times more on the same code, and its highest
+memory was 1,773, 1,853 and 2,613 MB, in 27 to 29 s. It depends on when the engine happens to clean up. So a night can pass Vercel's 2 GB
+by itself.
+
+Memory climbs in the first few parts and then mostly stays there. In the catch-up run it stayed level at about 1.5 GB over five nights, of which about 0.3 GB is the
 practice's own copy of the database.
 
 **On Vercel.** Its pages give a function 2 GB and one processor by default, and say the size is a project setting, not one of
@@ -247,7 +251,7 @@ platform kills the run; because a night is written in parts, what was done is ke
 come in pieces and not be lost. Nothing in the job's log would say why.
 
 **What would settle it:** about ten lines in `marketCalendar.js`, keeping its two formatters. It is about seven times faster and
-takes a gigabyte less. The file is outside this task and the whole game uses it, so it was not touched: question 1.
+takes a gigabyte less. The file is outside this task and the whole game uses it, so it was not touched: question 1, and what came of it in section 11.
 
 ## 8. The guard edits, whole
 
@@ -422,10 +426,26 @@ fill check, 37% to an ending, about 805 cases open at once; 252 nights a year).
 worked out from its published sizes, not measured. The job and the read door need five of those fields. Turning the rest off is a change to
 `firestore.indexes.json`, which this task does not name, and the founder deploys it: question 2.
 
+**After follow-up B (22 Dec 2026), once its indexes are deployed.** Worked out the same way, with the file's exemptions applied:
+
+| | Before | After |
+|---|---|---|
+| Index entries a row | 541, about 82 KB | 2, about 0.2 KB |
+| Index entries a case | 130, about 17 KB | 8, about 0.8 KB; 1.6 KB once it has ended |
+| Stored a night, indexes | about 210 MB | about 0.75 MB |
+| **Stored a year, indexes** | **about 53 GB** | **about 0.19 GB** |
+| Stored a year, rows and cases with their indexes | about 56 GB | about 3.5 GB |
+
+The file had 25 field overrides and has 82: 23 for a row's fields, 34 for a case's. Only the five queried fields stay indexed: a row's `session`; a
+case's `symbol`, `signalSession`, `followed` and `ending`. `ending` is a map and is queried itself, so its twelve parts are exempt one by one; every other
+map is exempt whole. `api/_utils/setupScan/firestoreIndexes.test.js` holds both sides: a queried field exempted, or a new field left indexed, turns it red.
+**Neither the emulator nor a test can prove that an index exists, or is gone, in the live database.**
+
 Known limits:
 
+- **A change of the list must look at the open cases first** (ruled 22 Dec 2026). Whoever changes it deals with the open setups of the stocks that leave.
 - **A stock that leaves the list.** The nightly prices collect today's list only (`api/_utils/dailyBars/run.js`), so its bars stop that day, and its
-  open case ends as `broken`, reason `gap`. The job does what ruling 8 says; the bars are what is missing. Question 3.
+  open case ends as `broken`, reason `gap`: counted apart, with no result. The job does what ruling 8 says; the bars are what is missing. Kept as it is (question 3).
 - **A run killed by the platform logs nothing.** The count line shows it: nights are due and not finished.
 - **A night that waits stops everything after it,** as ruled. If one cannot be repaired, it comes to the plan thread.
 - **A case refused for four months or more and then taken again** would be judged from bars that are no longer read. No case is
@@ -467,16 +487,58 @@ Every answer stands as of a finished night, and names it.
 3. **Should the nightly prices keep collecting a stock that left the list while a setup of it is open?** Not built here. Without it such
    a setup ends as broken. It matters only when the list changes.
 
+**The plan thread's rulings, 22 Dec 2026:**
+
+1. Yes, as a task of its own before the switch goes on (follow-up A). **It cannot be built as ruled.** The approved stock-threshold policy names
+   `marketCalendar.js` by the hash of its text (`docs/specs/BAGGERBOMB_STOCK_THRESHOLDS_POLICY_V2_20261015.json:28`), a test locks that text
+   (`src/utils/stockThresholdModel.test.js:81`), and the policy's own hash is stamped on the live battles. Any change of the file, a comment included, turns the test red. The
+   choice is back with the plan thread. 99 of every 100 formatters of a night come from one line, `api/_utils/setupEvaluator/dailyBarsAdapter.js:201`,
+   which asks the calendar about the same dates again for every stock.
+2. Yes, before the switch goes on (follow-up B): sections 9 and 12.
+3. Build nothing. A named limit, section 9.
+
 ## 12. Going live: the founder's steps, in order
 
-Merging changes nothing by itself: the switch is off.
+Merging changes nothing by itself: the switch is off. This order is the plan thread's of 22 Dec 2026.
 
-1. **Merge** this pull request when it is marked ready.
-2. **Check the nightly prices.** They must hold 21 Dec 2026 as complete, with its facts: `node scripts/daily-bars-count.mjs 2026-12-21`
+1. **Merge pull request 1212.** Done, 22 Dec 2026.
+2. **Merge follow-up A,** the fix for the job's memory. Not built yet: section 11, ruling 1.
+3. **Merge follow-up B,** the indexes nothing uses.
+4. **Check the nightly prices.** They must hold 21 Dec 2026 as complete, with its facts: `node scripts/daily-bars-count.mjs 2026-12-21`
    prints that one night. It should say `complete`, and how many stocks have their facts.
-3. **Settle the memory:** question 1, or see in Vercel (Project, Settings, Functions) that a function gets at least 2 GB.
-4. **Deploy the rules:** `firebase deploy --only firestore:rules`. They change nothing for anyone; they say in writing what the default already does.
-5. **Turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
-6. **The next morning after 6:40 AM Central** (7:40 in summer), Tuesday to Saturday: `node scripts/setup-scan-night.mjs`. The project's name comes first. A stuck
+5. **Deploy the rules, then the indexes,** from an up-to-date `main`. Do both before the switch, so that nothing is indexed that must be removed later. The next heading has the
+   index step in full.
+   - `firebase deploy --only firestore:rules --project tradeseven`
+   - `firebase deploy --only firestore:indexes --project tradeseven`
+6. **Turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
+7. **The next morning after 6:40 AM Central** (7:40 in summer), Tuesday to Saturday: `node scripts/setup-scan-night.mjs`. The project's name comes first. A stuck
    night would come next. Then the counts: about 2,469 rows, and 100 to 370 setups. The nights since 21 Dec come in over the first
    morning or two, the late ones marked as such.
+
+### The index deploy, step by step
+
+`firebase deploy --only firestore:indexes --project tradeseven`
+
+**Never add `--force`.** With it the tool deletes without asking.
+
+**It will probably ask up to two questions.** The live database holds indexes that this file does not list (`FIRESTORE_INDEX_DRIFT_CLEANUP.md`), and real screens
+may depend on them. The tool names them, then asks:
+
+| It asks | Answer |
+|---|---|
+| "Would you like to delete these indexes? Selecting no will continue the rest of the deployment." | **No** |
+| "Would you like to delete these field overrides? Selecting no will continue the rest of the deployment." | **No** |
+
+No is what the tool takes if you only press Enter. After a No it goes on by itself and applies the file: **let it finish, or the new settings are not made.** Then
+stop. Do not run it again to answer Yes, and do not tidy up the ones it listed: that is a task of its own.
+
+**What it changes.** It sends the whole file, not only these lines. The 57 new settings are for two stores that are still empty, so nothing is
+removed and nothing has to be rebuilt. If the live database lacks another index the file lists, that one is made too.
+
+**If it stops with an error,** nothing is broken: what was applied stays, and a second run skips it. Copy the message to the plan thread before running it
+again. In May 2026 a badly shaped entry made it stop; no entry of that shape is in the file now.
+
+**To check:** in the Firebase console, Firestore, Indexes, the single-field exemptions should list `setupScanRows` and `setupScanCases`. It can take some minutes.
+This is the only proof there is: no test can see the live database.
+
+The words above are from the tool's own code, versions 15.1.0 (installed on the founder's PC) and 15.24.0 (this repository's).
