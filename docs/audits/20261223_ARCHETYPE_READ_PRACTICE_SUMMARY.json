@@ -1,0 +1,272 @@
+{
+  "night": "2026-12-18",
+  "stocks": 2469,
+  "file": {
+    "documents": null
+  },
+  "loadedMs": 1135,
+  "families": {
+    "tf1": {
+      "archetype": "momentum_chaser",
+      "rows": 2469,
+      "answers": {
+        "found": 260,
+        "nothing_yet": 2003,
+        "waiting": 166,
+        "not_judged": 40
+      },
+      "codes": {
+        "T1": {
+          "rows": 248,
+          "reasons": {
+            "pullback_resume": 248
+          }
+        },
+        "T2": {
+          "rows": 10,
+          "reasons": {
+            "pullback_resume_no_target": 10
+          }
+        },
+        "T3": {
+          "rows": 2,
+          "reasons": {
+            "breakout": 2
+          }
+        },
+        "T4": {
+          "rows": 117,
+          "reasons": {
+            "no_dip_to_the_average": 117
+          }
+        },
+        "T5": {
+          "rows": 13,
+          "reasons": {
+            "breakout_volume_short": 13
+          }
+        },
+        "T6": {
+          "rows": 36,
+          "reasons": {
+            "extended": 36
+          }
+        },
+        "T7": {
+          "rows": 1214,
+          "reasons": {
+            "no_trend": 1214
+          }
+        },
+        "T8": {
+          "rows": 789,
+          "reasons": {
+            "downtrend": 789
+          }
+        },
+        "T9": {
+          "rows": 0,
+          "reasons": {}
+        },
+        "N1": {
+          "rows": 5,
+          "reasons": {
+            "insufficient_history": 5
+          }
+        },
+        "N2": {
+          "rows": 8,
+          "reasons": {
+            "not_trusted": 3,
+            "basis_discontinuity": 5
+          }
+        },
+        "N3": {
+          "rows": 27,
+          "reasons": {
+            "missing_bar": 23,
+            "split_unverified": 3,
+            "missing_fact": 1
+          }
+        }
+      },
+      "noCode": [],
+      "numbersCompared": 3948,
+      "numbersApart": [],
+      "controls": {
+        "priceTwoCentsOff": true,
+        "rowMovedTwoCents": true,
+        "readFromAnotherReading": true,
+        "multipleThreeTenthsOff": true,
+        "calledHeldWithoutTheCheck": true
+      },
+      "printTheSame": {},
+      "sameDayBreakout": {
+        "T2": 8
+      },
+      "volumeMultipleHeldToTheRowsCheck": [],
+      "covered": null,
+      "sameness": {
+        "rowsMadeTwice": true,
+        "readTwice": true,
+        "readInAnotherOrder": true,
+        "controlTellsApart": true
+      },
+      "digests": {
+        "rows": "40a0c0e41b59c630670aa7a0081969c8b55505857ccffef50c1d357a15c8b26b",
+        "rowsInOrder": "40a0c0e41b59c630670aa7a0081969c8b55505857ccffef50c1d357a15c8b26b",
+        "reads": "e12d580ff4b9db4c4d1477d7ad4ae70fbbfdda0d52a24667b89bb24814fbae46"
+      },
+      "madeMs": 1172,
+      "readMicrosecondsEach": 16
+    },
+    "dv1": {
+      "archetype": "diversifier",
+      "rows": 2469,
+      "answers": {
+        "nothing_yet": 1987,
+        "waiting": 353,
+        "found": 90,
+        "not_judged": 39
+      },
+      "codes": {
+        "D1": {
+          "rows": 79,
+          "reasons": {
+            "first_close_above_average": 79
+          }
+        },
+        "D2": {
+          "rows": 11,
+          "reasons": {
+            "first_close_above_average_no_target": 11
+          }
+        },
+        "D3": {
+          "rows": 90,
+          "reasons": {
+            "sector_covered": 90
+          },
+          "note": "only with the row's own sector covered; with nothing covered these rows are the found ones above"
+        },
+        "D4": {
+          "rows": 353,
+          "reasons": {
+            "below_average": 353
+          }
+        },
+        "D5": {
+          "rows": 1158,
+          "reasons": {
+            "below_average_lagging": 1158
+          }
+        },
+        "D6": {
+          "rows": 777,
+          "reasons": {
+            "already_above": 777
+          }
+        },
+        "D7": {
+          "rows": 52,
+          "reasons": {
+            "lagging_sector": 52
+          }
+        },
+        "D8": {
+          "rows": 0,
+          "reasons": {}
+        },
+        "N1": {
+          "rows": 4,
+          "reasons": {
+            "insufficient_history": 4
+          }
+        },
+        "N2": {
+          "rows": 8,
+          "reasons": {
+            "not_trusted": 3,
+            "basis_discontinuity": 5
+          }
+        },
+        "N3": {
+          "rows": 27,
+          "reasons": {
+            "missing_bar": 24,
+            "split_unverified": 3
+          }
+        }
+      },
+      "noCode": [],
+      "numbersCompared": 3227,
+      "numbersApart": [],
+      "controls": {
+        "priceTwoCentsOff": true,
+        "rowMovedTwoCents": true,
+        "readFromAnotherReading": true,
+        "multipleThreeTenthsOff": null,
+        "calledHeldWithoutTheCheck": null
+      },
+      "printTheSame": {
+        "D4": {
+          "rows": 1,
+          "which": [
+            "INVH $27.08"
+          ]
+        }
+      },
+      "sameDayBreakout": {},
+      "exactTies": {
+        "D4_close_at_the_average": 0,
+        "D5_close_at_the_average": 0
+      },
+      "volumeMultipleHeldToTheRowsCheck": [],
+      "covered": {
+        "found": 90,
+        "becameD3": 90,
+        "othersChanged": 0,
+        "bySector": {
+          "XLK": 20,
+          "XLRE": 1,
+          "XLE": 10,
+          "XLI": 18,
+          "XLF": 10,
+          "XLV": 11,
+          "XLB": 5,
+          "XLY": 9,
+          "XLP": 4,
+          "XLU": 2
+        },
+        "sectorNotKnown": {
+          "becameNotJudged": 90,
+          "othersChanged": 0
+        }
+      },
+      "sameness": {
+        "rowsMadeTwice": true,
+        "readTwice": true,
+        "readInAnotherOrder": true,
+        "controlTellsApart": true
+      },
+      "digests": {
+        "rows": "1f6f9287a3c69312750762d39cd2dee84081d1264c99347951023c954dda4242",
+        "rowsInOrder": "1f6f9287a3c69312750762d39cd2dee84081d1264c99347951023c954dda4242",
+        "reads": "381fdd1658cdbf29631adbd7c7233c6f1661e9534c7bbf047bf50f5fdd32e960"
+      },
+      "madeMs": 2538,
+      "readMicrosecondsEach": 13
+    }
+  },
+  "holds": {
+    "everyRowReachesACode": true,
+    "everyNumberIsTheRows": true,
+    "controlsTellApart": true,
+    "join": true,
+    "sameness": true
+  },
+  "codesNoRowReached": [
+    "T9",
+    "D8"
+  ]
+}
