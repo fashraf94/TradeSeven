@@ -14,7 +14,7 @@ import { mintRecord } from '../sharedResearch/store.js';
 import {
   RUN_SCHEMA, RUN_IDLE_MS, RUN_OFFERS, runOfferOf, runFormIdOf, runStepIdOf, newRunOf, runFormBlockOf, isRunOrigin, isRunFormOf,
   runPhaseOf, runStandingOf, runMovesOf, runViewOf, closedRunOf, ranEmpty, RUN_STUCK_TRIES, RUN_TRY_GAP_MS, inFlight, diedStep, gaveUpOn, movableIn, runTriesOf, triedLately,
-  heldAfterLostSave,
+  heldAfterLostSave, RUN_LOST_SAVE,
 } from './run.js';
 import { agentChoiceOf, formsWantedOf, fanOutOf, leftOutOf } from './fanOut.js';
 import { turnsOf, stepEndingOf, TURN_HOLD_MAX_MS } from './advance.js';
@@ -319,51 +319,58 @@ describe('where a run stands', () => {
     expect(triedLately(run(NOW), 'another', NOW_MS)).toBe(false);
   });
 
-  // The founder's ruling of 23 Dec 2026, question 7: a step whose result could not be saved is not run again, and so
-  // not paid again, until 35 seconds after the failure was written.
-  it('a step written down as failed that left the form where it stood is not asked for again until 35 seconds after; the form is held, never given up, and the run is not over', () => {
+  // The founder's ruling of 23 Dec 2026, question 7: "such a plan's step does not run again until 35 seconds after the
+  // failed save." The rule itself is here; advance.js applies it, and the route's rows hold that through the real step
+  // (shared-research.run.route.test.js). The fresh review of the follow-up (FU-1) found the first cut held a lost READ
+  // only, by asking that the form still stood at the failed step: a plan's own step is noted on its form, so the form
+  // stands at its next try. The rule now reads the reason the failure was written with, not where the form stands.
+  it('a form whose last step\'s result could not be saved is held until 35 seconds after that failure was written, whatever step it stands at now; it is held, never given up, and the run is not over', () => {
     const f = atChoice(3);
     const ids = [RUN_ID, runFormIdOf(RUN_ID, 1), runFormIdOf(RUN_ID, 2)];
     const base = withForms([chosen(f, 0), chosen(f, 1), complete(f, 2)]);
-    const lostOn = (s, last = {}) => ({ ...s, lastStep: { stepId: runStepIdOf(s), status: 'failed', startedAt: NOW, endedAt: NOW, error: 'persist_failed', ...last } });
+    const lostOn = (s, last = {}) => ({ ...s, lastStep: { stepId: runStepIdOf(s), status: 'failed', startedAt: NOW, endedAt: NOW, error: RUN_LOST_SAVE, ...last } });
     const form1 = base.siblings[0];
-    // held to the millisecond, counted from the moment the failure was written
+    expect([RUN_LOST_SAVE, RUN_TRY_GAP_MS]).toEqual(['persist_failed', 35_000]);
+    // held to the millisecond, counted from the moment the failure was written, never from the step's start
     expect(heldAfterLostSave(lostOn(form1), NOW_MS)).toBe(true);
     expect(heldAfterLostSave(lostOn(form1), NOW_MS + RUN_TRY_GAP_MS - 1)).toBe(true);
     expect(heldAfterLostSave(lostOn(form1), NOW_MS + RUN_TRY_GAP_MS)).toBe(false);
     expect(heldAfterLostSave(lostOn(form1, { startedAt: '2026-12-17T14:00:00.000Z' }), NOW_MS + RUN_TRY_GAP_MS - 1)).toBe(true);
-    expect(RUN_TRY_GAP_MS).toBe(35_000);
+    expect(heldAfterLostSave(lostOn(form1, { startedAt: '2026-12-17T14:00:00.000Z', endedAt: new Date(NOW_MS + 20_000).toISOString() }), NOW_MS + RUN_TRY_GAP_MS + 19_999)).toBe(true);
+    // a plan's step: the failure was noted on the form, so the form stands at its NEXT try. That try is the one held
+    const noted = { ...lostOn(form1), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: 'persist_failed' }] } };
+    expect(runStepIdOf(noted)).not.toBe(noted.lastStep.stepId);
+    expect([heldAfterLostSave(noted, NOW_MS + 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS - 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS)]).toEqual([true, true, false]);
+    // a read: the form stands where it stood, waiting for its read. The read is held the same way
+    const reading = lostOn(sessionOf(unread()));
+    expect(runStepIdOf(reading)).toBe(reading.lastStep.stepId);
+    expect([heldAfterLostSave(reading, NOW_MS + 1), heldAfterLostSave(reading, NOW_MS + RUN_TRY_GAP_MS)]).toEqual([true, false]);
     // not held: no last step; a step that was saved; a step still written as running (it waits by its own 35 seconds);
-    // a failure of another step; a failure with no end time that can be read; no session
+    // a step that failed for another reason (the model's answer, a conflict, a cancellation, no reason written); a
+    // failure with no end time that can be read; no session
     const free = [
-      { ...form1, lastStep: null }, lostOn(form1, { status: 'completed' }), lostOn(form1, { status: 'running' }), lostOn(form1, { stepId: 'another-step' }),
-      lostOn(form1, { endedAt: null }), lostOn(form1, { endedAt: 'not a time' }), null,
+      { ...form1, lastStep: null }, { ...form1, lastStep: undefined }, lostOn(form1, { status: 'completed' }), lostOn(form1, { status: 'running' }),
+      lostOn(form1, { error: 'invalid_json' }), lostOn(form1, { error: 'model_error_529' }), lostOn(form1, { error: 'summary_conflict' }), lostOn(form1, { error: 'persist_failed_too' }),
+      lostOn(form1, { error: undefined }), lostOn(form1, { error: null }),
+      lostOn(form1, { endedAt: null }), lostOn(form1, { endedAt: 'not a time' }), lostOn(form1, { endedAt: undefined }), null, undefined,
     ];
     for (const s of free) expect(heldAfterLostSave(s, NOW_MS + 1), JSON.stringify(s?.lastStep ?? null)).toBe(false);
-    // a failure whose note WAS written moved the form to its next step: that step is asked for at once
-    const noted = { ...lostOn(form1), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: 'model_error' }] } };
-    expect(runStepIdOf(noted)).not.toBe(runStepIdOf(form1));
-    expect(heldAfterLostSave(noted, NOW_MS + 1)).toBe(false);
-    // the advance leaves the held form out and steps the other one; after 35 seconds it steps both
+    // a noted failure of another kind (the model's answer could not be read) moved the form to its next try: asked at once
+    const other = { ...lostOn(form1, { error: 'invalid_json' }), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: 'invalid_json' }] } };
+    expect(heldAfterLostSave(other, NOW_MS + 1)).toBe(false);
+    // The rule changes nothing about where the run stands or which forms an advance would step: a held form can still
+    // move, is not given up, reads as running with no line, and the run is not over. The advance alone leaves it be.
     const one = { origin: base.origin, siblings: [lostOn(form1), base.siblings[1]] };
     const moves = (run, nowMs) => { const m = runMovesOf({ ...run, nowMs }); return [m.kind, m.sessions.map((s) => s.sessionId)]; };
-    expect(moves(one, NOW_MS + 1)).toEqual(['step', [ids[0]]]);
-    expect(moves(one, NOW_MS + RUN_TRY_GAP_MS - 1)).toEqual(['step', [ids[0]]]);
-    expect(moves(one, NOW_MS + RUN_TRY_GAP_MS)).toEqual(['step', [ids[0], ids[1]]]);
-    // held is not given up and not over: the form reads running, with no line
+    expect(moves(one, NOW_MS + 1)).toEqual(['step', [ids[0], ids[1]]]);
+    expect(moves(one, NOW_MS + 1)).toEqual(moves(base, NOW_MS + 1));
     expect(runStandingOf({ ...one, nowMs: NOW_MS + 1 })).toMatchObject({ state: 'filling', over: false, stop: null });
     expect(runViewOf({ ...one, nowMs: NOW_MS + 1 }).forms.map((x) => [x.state, x.line])).toEqual([['running', null], ['running', null], ['finished', null]]);
     expect([gaveUpOn(one.origin.run, one.siblings[0]), movableIn(one.origin.run, one.siblings[0])]).toEqual([false, true]);
-    // every form that can move is held: the advance takes no step, and the run is still in flight
+    // every form that can move held, and a lost read: the run is still in flight
     const all = { origin: lostOn(base.origin), siblings: [lostOn(form1), base.siblings[1]] };
-    expect(moves(all, NOW_MS + 1)).toEqual(['step', []]);
     expect(runStandingOf({ ...all, nowMs: NOW_MS + 1 })).toMatchObject({ state: 'filling', over: false });
-    expect(moves(all, NOW_MS + RUN_TRY_GAP_MS)).toEqual(['step', [ids[0], ids[1]]]);
-    // the first look: a read whose save was lost leaves the form waiting for its read, and the read is held the same way
-    const reading = { origin: lostOn(sessionOf(unread())), siblings: [] };
-    expect(moves(reading, NOW_MS + 1)).toEqual(['step', []]);
-    expect(runStandingOf({ ...reading, nowMs: NOW_MS + 1 })).toMatchObject({ state: 'reading', over: false });
-    expect(moves(reading, NOW_MS + RUN_TRY_GAP_MS)).toEqual(['step', [RUN_ID]]);
+    expect(runStandingOf({ origin: reading, siblings: [], nowMs: NOW_MS + 1 })).toMatchObject({ state: 'reading', over: false });
   });
 
   it('the first look given up: the run is done with no form, and says its first look could not be finished', () => {

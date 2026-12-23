@@ -159,13 +159,21 @@ export const gaveUpOn = (run, s) => runTriesOf(run, s) >= RUN_STUCK_TRIES;
 export const triedLately = (run, id, nowMs) => Date.parse(run?.tries?.[id]?.at) > nowMs - RUN_TRY_GAP_MS;
 /** A form session the run can still move: it has a step to take, and the run did not give it up. */
 export const movableIn = (run, s) => canMove(s) && !gaveUpOn(run, s);
+/** The reason the form's route writes on a step whose result the store did not take (api/forge/shared-research.js). */
+export const RUN_LOST_SAVE = 'persist_failed';
 /**
- * A step whose result could not be saved: it ran, it was written down as failed, and it left the form where it stood,
- * so the session's last step is that failure and the form still stands at the step it was for. Run again, it is paid
- * again. The run does not ask for it until RUN_TRY_GAP_MS after that failure was written (the founder's ruling of 23 Dec
- * 2026, question 7). The form can still move: it is running, and the run is not over for it.
+ * A step whose result could not be saved (the founder's ruling of 23 Dec 2026, question 7: "such a plan's step does not
+ * run again until 35 seconds after the failed save"). The step ran, the store did not take its result, and the failure
+ * was written down with that reason: the session's last step says so, and when. Whatever step the form stands at now
+ * (the same one, after a lost read; its next try, after a lost step of a plan or of the first look), an advance does
+ * not ask this form for a step until RUN_TRY_GAP_MS after that failure was written (advance.js). The form can still
+ * move: it reads as running, and the run is not over for it.
+ *
+ * Not held: a step that failed for another reason (it gets its next try at once, as before), a save the store refused
+ * by a rule of its own (a conflict or a cancellation: another reason is written), and a step whose failure could not
+ * be written down either (it stays written as running, and waits by ruling 3.7's own 35 seconds, counted from its start).
  */
-export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed' && s.lastStep.stepId === runStepIdOf(s)
+export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed' && s.lastStep.error === RUN_LOST_SAVE
   && nowMs < Date.parse(s.lastStep.endedAt) + RUN_TRY_GAP_MS;
 
 /**
@@ -237,15 +245,13 @@ export function ranEmpty({ origin, siblings = [], nowMs }) {
 
 /**
  * What an advance does next (ruling 3.2: the server decides): nothing (the run is over), open the forms (the first look
- * ended with a company; no model call), or one step of each form that can move. A form whose last step's result could
- * not be saved less than RUN_TRY_GAP_MS ago takes none yet (heldAfterLostSave): with every form of the run held so, the
- * advance takes no step, charges nothing and answers the run as it is.
+ * ended with a company; no model call), or one step of each form that can move.
  */
 export function runMovesOf({ origin, siblings = [], nowMs }) {
   const at = runStandingOf({ origin, siblings, nowMs });
   if (at.over) return { kind: 'none', at, sessions: [] };
   if (at.phase === 'choose') return { kind: 'open', at, sessions: [] };
-  return { kind: 'step', at, sessions: (at.phase === 'forms' ? at.forms : [origin]).filter((s) => movableIn(origin.run, s) && !heldAfterLostSave(s, nowMs)) };
+  return { kind: 'step', at, sessions: (at.phase === 'forms' ? at.forms : [origin]).filter((s) => movableIn(origin.run, s)) };
 }
 
 // ── what the player is sent (the contract, section 2) ───────────────────────

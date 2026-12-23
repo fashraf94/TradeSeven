@@ -127,6 +127,9 @@ const SEED = {
 // 4 and 12 hexadecimal characters, and digits are hexadecimal characters, so a short figure can turn up inside one by
 // chance ("9177" did, in a session id, on 23 Dec 2026). No group of such an id is longer than twelve characters, so no
 // id can hold a figure of thirteen. None starts with 1, so none can be a time in milliseconds either.
+// What the length costs: the spend ledger cannot price token counts this large, so it charges each call of this file
+// its attempt's maximum, as usage it could not read. A call priced from its counts, as every call here was on `main`,
+// is kept in one row near the end ("the long planted token counts and the ledger").
 const COST = 0.0271828;
 const SEARCH_COST = 0.0031415;
 const STEP_COST = '0.030324'; // the two together, as the form's step stores it (rounded to the millionth)
@@ -1086,6 +1089,60 @@ describe('the Plans tab\'s read, for an invited player', () => {
     const older = await get(A, { list: 'open' });
     if (broken === 'playerNotices') expect([older.status, older.body.message]).toEqual([500, SR_SERVER_COPY.server_error]);
     state.db = real;
+  });
+});
+
+// The fresh review of the follow-up (FU-3). The planted token counts are now thirteen digits long, and the spend ledger
+// cannot price counts that large: it charges such a call its attempt's maximum, as usage it could not read
+// (playerSpend/ledger.js attemptChargeOf). So every call the rows above settle is settled that way, where on `main` each
+// was priced from its counts. This row keeps the priced settlement in this file: the same step with the counts `main`
+// planted. They are not planted here, so no id can make the scan fail on them by chance; the row looks for them as
+// values instead (a whole number, or a string that is exactly the number), which an id can never be.
+describe('the long planted token counts and the ledger (the review of the follow-up, FU-3)', () => {
+  const COUNTS_ON_MAIN = { input: 81_233, output: 9_177 };
+  const docs = () => [...state.env.store.keys()].map((path) => [path, state.env.doc(path)]);
+  const settledOf = (uid) => docs().filter(([path, d]) => path.startsWith(`playerSpend/${uid}/ops/`) && d.state === 'settled').map(([, d]) => d);
+  const leavesOf = (v, out = []) => {
+    if (Array.isArray(v)) for (const x of v) leavesOf(x, out);
+    else if (v && typeof v === 'object') for (const x of Object.values(v)) leavesOf(x, out);
+    else out.push(v);
+    return out;
+  };
+  /** One invited player opens a form, takes its step, saves the plan and reads the tab: every answer, and the calls settled. */
+  const walk = async (uid, usage) => {
+    accept(uid);
+    const id = await openTicker(uid);
+    searched();
+    state.turnQueue.push({ ...FILL(), ...(usage ? { usage } : {}) });
+    const answers = [
+      await post(uid, { action: 'form', op: 'step', sessionId: id, stepId: uuid(1) }),
+      await post(uid, { action: 'plan', op: 'save', sessionId: id }),
+      await get(uid, { list: 'plans' }),
+    ];
+    expect(answers.map((r) => r.status), JSON.stringify(answers.map((r) => r.body?.error ?? null))).toEqual([200, 200, 200]);
+    return { id, answers, settled: settledOf(uid) };
+  };
+
+  it('a step with the planted counts is settled as a call the ledger could not price; the same step with the counts `main` planted is priced, its counts are in the store, and no answer to the invited player holds them', async () => {
+    const before = state.scanned.length;
+    const planted = await walk(A, null);
+    const priced = await walk(B, COUNTS_ON_MAIN);
+    // every answer of both players went through the scan (send() scans each answer to an invited player)
+    expect(state.scanned.length - before).toBe(4 + 4);
+    // the planted counts: one model call, not priced. The counts of `main`: the same call, priced
+    expect(planted.settled.map((o) => [o.purpose, o.attemptsMade, o.unknownParts])).toEqual([['form_fill', 1, 1]]);
+    expect(priced.settled.map((o) => [o.purpose, o.attemptsMade, o.unknownParts])).toEqual([['form_fill', 1, 0]]);
+    expect(priced.settled[0].modelChargeUsd).not.toBe(planted.settled[0].modelChargeUsd);
+    // the priced call's counts are in the store, so there is something the cut must keep back
+    const held = docs().filter(([path]) => path.includes(priced.id) || path.startsWith(`playerSpend/${B}`) || path.startsWith('ideaEvents/')).map(([, d]) => leavesOf(d));
+    for (const n of Object.values(COUNTS_ON_MAIN)) expect(held.some((leaves) => leaves.includes(n)), String(n)).toBe(true);
+    // and no answer holds them, as a number or as a string that is the number
+    for (const r of priced.answers) {
+      const leaves = leavesOf(r.body);
+      for (const n of Object.values(COUNTS_ON_MAIN)) expect(leaves.filter((x) => x === n || x === String(n)), String(n)).toEqual([]);
+    }
+    // the two players are answered with the same fields: what the ledger charged changes nothing an invited player reads
+    expect(priced.answers.map((r) => keysOf(r.body).sort())).toEqual(planted.answers.map((r) => keysOf(r.body).sort()));
   });
 });
 

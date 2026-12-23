@@ -38,13 +38,16 @@
 // A STEP THAT BEGAN AND NEVER ENDED (ruling 3.7) is taken again once it is 35 seconds old. Before it is, the try is
 // counted on the run (store.js settleRun, run.js RUN_STUCK_TRIES): after three in a row the run gives the form up.
 //
-// A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, was paid for, and left
-// its form where it stood, with the failure written down. It is not asked for again until 35 seconds after that failure
-// (run.js heldAfterLostSave, in runMovesOf): an advance inside those 35 seconds steps the run's other forms, or, when
-// the held form is the only one that can move, takes no step, charges nothing and answers the run as it is.
+// A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and the store did not
+// take its result; the failure was written down with that reason. That form is not asked for a step again until 35
+// seconds after the failure was written (run.js heldAfterLostSave): its next try, or the same step when the form stood
+// where it was (a lost read). Inside those 35 seconds its ending here is `busy`: nothing ran and nothing was charged.
+// So the run's other forms take their steps as always; the month never stops a run while a form is held (a held form is
+// "left for the next advance", as above); and when the held form is the only one that can move, the request answers
+// busy with the run as it is, and writes nothing.
 
 import { refuse } from '../sharedResearch/session.js';
-import { runMovesOf, runStepIdOf, inFlight, diedStep } from './run.js';
+import { runMovesOf, runStepIdOf, inFlight, diedStep, heldAfterLostSave } from './run.js';
 import { readRun, openRunForms, settleRun } from './store.js';
 
 /** The longest one holder keeps the turnstile before the next goes ahead anyway: a stalled write never stalls the rest. */
@@ -101,7 +104,7 @@ async function endingOf(step, body, ctx) {
  * Advance a run once. `t0` is the request's start; `by` who moves it ('screen', or 'job' from session 3).
  * @returns {Promise<{ read: { origin: object, siblings: object[] }, busy: boolean, endings: string[] }>}
  *   `read`: the run's sessions as this advance leaves them; `busy`: a step was in flight, or nothing moved and a step
- *   was already done, so the screen waits and reads.
+ *   was already done or is held after a lost save, so the screen waits and reads.
  */
 export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }) {
   const nowIso = new Date(t0).toISOString();
@@ -131,7 +134,8 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }
   const ends = moves.kind === 'step'
     ? await Promise.all(moves.sessions.map(async (s) => ({
       id: s.sessionId,
-      ending: await endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: runStepIdOf }),
+      // a form whose last step's result could not be saved less than 35 seconds ago is not asked yet (question 7)
+      ending: heldAfterLostSave(s, t0) ? 'busy' : await endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: runStepIdOf }),
     })))
     : [];
   const endings = ends.map((e) => e.ending);
