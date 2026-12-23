@@ -83,7 +83,7 @@ const readingOf = (row, name) => {
 };
 
 /** One placeholder's value from the row, or null when the row does not hold it as a number this line can say. */
-function valueOf(row, name, source) {
+export function valueOf(row, name, source) {
   if (source.kind === 'reading') {
     const v = readingOf(row, source.name);
     // a price is above zero: the scan stores no other, and one at or under zero is a damaged row (the review's B-4)
@@ -121,8 +121,8 @@ function valueOf(row, name, source) {
   throw new Error(`archetypeRead: a value of an unknown kind (${String(source.kind)})`);
 }
 
-/** The line with each placeholder written. A placeholder with no value is this folder's own fault, never a row's. */
-function filled(text, facts) {
+/** The line with each placeholder written. A placeholder with no value is the caller's own fault, never a row's. */
+export function filled(text, facts) {
   return text.replace(/\{(\w+)\}/g, (_, name) => {
     if (!Object.hasOwn(facts, name)) throw new Error(`archetypeRead: the line names {${name}} and the mapping hands in no value for it`);
     return facts[name].text;

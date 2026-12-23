@@ -33,20 +33,21 @@ import { DV1_FAMILY, LEVELS_WHY, NO_TARGET_WHY, ROW_ANSWERS, TF1_FAMILY, TF_SETU
 /** The patterns, by the scan's own names for them (a test holds these equal to the evaluator's and the scan's). */
 export const PATTERNS = Object.freeze({ pullback: 'pullback_resume', breakout: 'breakout', firstCloseAbove: 'first_close_above_average' });
 
-// ── where a placeholder's value is read ─────────────────────────────────────
+// ── where a placeholder's value is read (read.js valueOf reads it) ──────────
+// Exported for the plan page's steps (api/_utils/planPicture/), which fill Part 2's placeholders by these same rules.
 
 /** One of the row's readings, by its fixed name. */
-const reading = (name) => Object.freeze({ kind: 'reading', name });
+export const reading = (name) => Object.freeze({ kind: 'reading', name });
 /** One of the row's own levels: the same number the chart draws. */
-const level = (which) => Object.freeze({ kind: 'level', which });
+export const level = (which) => Object.freeze({ kind: 'level', which });
 /** The display name of the row's sector. */
-const SECTOR = Object.freeze({ kind: 'sector' });
+export const SECTOR = Object.freeze({ kind: 'sector' });
 /** One of the fixed reasons N3 names (lines.js NOT_JUDGED_WHY), and what it was read from. */
 const why = (key, from) => Object.freeze({ kind: 'why', key, from });
 /** Tonight's volume over the usual volume, cut to one decimal; `holds` is what the row's own volume check found. */
-const volumeMultiple = (holds) => Object.freeze({ kind: 'multiple', of: 'tf1/volume', over: 'tf1/volume_avg20_prior', floor: TF_SETUP_V1_THRESHOLDS.breakoutVolumeMultiple, holds });
+export const volumeMultiple = (holds) => Object.freeze({ kind: 'multiple', of: 'tf1/volume', over: 'tf1/volume_avg20_prior', floor: TF_SETUP_V1_THRESHOLDS.breakoutVolumeMultiple, holds });
 /** The multiple a breakout needs: the rule's own number, which the row's stored floor over its stored average must equal. */
-const VOLUME_FLOOR = Object.freeze({ kind: 'rule_multiple', value: TF_SETUP_V1_THRESHOLDS.breakoutVolumeMultiple, stored: 'tf1/volume_floor', over: 'tf1/volume_avg20_prior' });
+export const VOLUME_FLOOR = Object.freeze({ kind: 'rule_multiple', value: TF_SETUP_V1_THRESHOLDS.breakoutVolumeMultiple, stored: 'tf1/volume_floor', over: 'tf1/volume_avg20_prior' });
 
 const NOTHING_PLAYS = Object.freeze({ pattern: null, lastStep: null });
 const said = (answer, code, reason, plays, uses, extra = {}) => Object.freeze({
