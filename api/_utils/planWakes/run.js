@@ -8,6 +8,9 @@
 //   2. the reads of rules.js's read contract (store.js), and each owner's admission, once per owner
 //   3. the earnings of the symbols that count, for followed plans of admitted owners only, in batches (earnings.js) through
 //      formMarket.js readEarningsDates. The second run of a partial night asks only for the symbols the first did not read
+//   3b. only while the price-move wake's switch is on (`movesOn`, handed in by the job file): the stored fact of each such
+//      plan's own stock and of the market's fund for the night, in one read by id (store.js readMoveFacts). With the switch
+//      off this read is not made, and nothing of a move is handed to the rules
 //   4. the decision (rules.js decideNight), which writes nothing
 //   5. each plan's writes, in a transaction of its own (store.js applyPlanWrites)
 //   6. the night's document (store.js recordNight), last: a run cut off before it leaves no night, and the next run
@@ -20,6 +23,11 @@
 // plan or wake; a symbol is not written out, but anyone who can read the document could work one out from its hash. The
 // last run scheduled for the night (model.js runLeftFor) keeps none, whatever state it leaves the night in: after it,
 // counts only. If that last run never comes, or fails, the answers stay: a past night is never rewritten.
+//
+// A STORED FACT THAT IS NOT THERE YET (the founder's go of 23 Dec 2026). A followed stock with no document for the night
+// gets no move wake. While a run is left for the night it is `partial` for that reason (`move_facts_not_stored`), so the
+// next run reads again; the last run does not wait: the stock is counted `facts_not_stored`, and no later night makes the
+// wake up. A document that is there and says "not known" never makes a night partial.
 
 import { createHash } from 'node:crypto';
 import { latestNightOf, nightRefusalOf, runLeftFor, wakeIdOf, isIsoDay } from './model.js';
@@ -28,7 +36,7 @@ import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf } from './earni
 import { decideNight, wakeIdsToReadOf, changesOf } from './rules.js';
 import {
   readNight, readFollowedPlans, readPlansByIds, readActiveWakes, readWakeHistory, readUnknownStates, readOpenRequests,
-  readWakesByIds, wakeProblemOf, applyPlanWrites, recordNight,
+  readWakesByIds, readMoveFacts, wakeProblemOf, applyPlanWrites, recordNight,
 } from './store.js';
 import { readEarningsDates } from '../sharedResearch/formMarket.js';
 
@@ -90,14 +98,25 @@ async function readEarnings({ night, symbols, pending, apiKey, fetchImpl, now })
   return { ...earningsBySymbolOf({ symbols, batches }), requests };
 }
 
+/** The night's stored move facts, as the rules take them; a read that fails is said (`read: false`), never an empty night. */
+async function readMoves(db, night, stocks, log) {
+  try {
+    return { read: true, ...await readMoveFacts(db, night, stocks) };
+  } catch (err) {
+    log.error('[planWake] the stored move facts could not be read', JSON.stringify({ night, name: String(err?.name ?? 'Error').slice(0, 40), code: err?.code ?? null }));
+    return { read: false };
+  }
+}
+
 /**
  * Decide the latest completed session's night. `now()` answers the time in ms; `peerMapOn(night)` answers `{ linkIds,
- * dueLinkIds }`; `admissionOf(uid)` answers 'owner', 'invited' or null. Resolves counts only, no player and no plan:
+ * dueLinkIds }`; `admissionOf(uid)` answers 'owner', 'invited' or null; `movesOn` is the price-move wake's switch as the
+ * job file read it (anything but `true` is off). Resolves counts only, no player and no plan:
  *   { ok: true, night, state: 'partial'|'complete', … }  this run decided the night
  *   { ok: true, night, already: 'complete'|'past' }      nothing to do: no request and no write was made
  *   { ok: false, code, night? }                          the night is refused, with its reason (rule 7)
  */
-export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, admissionOf, peerMapOn, log = console }) {
+export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, admissionOf, peerMapOn, movesOn = false, log = console }) {
   const nowIso = new Date(now()).toISOString();
   const latest = latestNightOf(Date.parse(nowIso));
   if (!latest.ok) return latest;
@@ -131,13 +150,16 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   }
 
   // the symbols that count tonight: followed plans of admitted owners, and no other
-  const symbols = [...new Set(plans.filter((p) => p.status === 'following' && admission[p.userId]).flatMap((p) => {
-    const c = countedSymbolsOf(p, { peerMap });
-    return c.ok ? c.counted.map((x) => x.symbol) : [];
-  }))].sort();
+  const counted = plans.filter((p) => p.status === 'following' && admission[p.userId]).map((p) => countedSymbolsOf(p, { peerMap })).filter((c) => c.ok);
+  const symbols = [...new Set(counted.flatMap((c) => c.counted.map((x) => x.symbol)))].sort();
   const earnings = await readEarnings({ night, symbols, pending: stored?.pending ?? null, apiKey, fetchImpl, now });
 
-  const input = { night, nowIso, plans, admission, earnings, requests, peerMap };
+  // the price-move wake, only while its switch is on: the stored fact of each of those plans' own stock, and the market's.
+  // Off: no read is made, and the rules are handed nothing of a move (`null`), so they decide as rule version 1 did.
+  const stocks = [...new Set(counted.map((c) => c.counted[0].symbol))].sort();
+  const moves = movesOn === true ? await readMoves(db, night, stocks, log) : null;
+
+  const input = { night, nowIso, plans, admission, earnings, requests, peerMap, moves };
   const whole = await readWakesByIds(db, wakeIdsToReadOf(input));
   // each wake once; one read whole wins over the same one read through the mask
   const wakes = new Map([...active, ...history, ...unknown, ...whole].map((w) => [w.id, w.wake]));
@@ -192,19 +214,26 @@ export async function runPlanWake({ db, now, handlerStartMs, apiKey, fetchImpl, 
   closed = true;
   if (waiting.size > 0) notApplied.not_reached = waiting.size;
 
+  // a stock a move was asked for whose fact is not there yet, or whose read failed: the night waits for the run that is
+  // left, and no longer. The rules' own count decides it: a stock read for a plan the rules then could not judge was never
+  // asked for a move, and holds no night; nor does a failed read on a night no stock was asked for one (the review, MV-13).
+  const runLeft = runLeftFor(night, Date.parse(nowIso));
+  const movesWaiting = moves !== null && decided.summary.moves.stocks.asked > 0 && (moves.read !== true || decided.summary.moves.stocks.notStored > 0);
   const partialWhy = [
     ...(earnings.state === 'complete' ? [] : ['earnings_not_read']),
     ...(Object.keys(notApplied).length === 0 ? [] : ['writes_not_applied']),
+    ...(movesWaiting && runLeft ? ['move_facts_not_stored'] : []),
   ];
   const changes = changesOf(applied);
   const saved = await recordNight(db, {
     night, nowIso, summary: decided.summary, changes, vendorRequests: earnings.requests, notApplied, wakesUnreadable, requestsUnused,
-    partialWhy, pending: partialWhy.length > 0 && runLeftFor(night, Date.parse(nowIso)) ? pendingOf(night, symbols, earnings.bySymbol) : null,
+    partialWhy, pending: partialWhy.length > 0 && runLeft ? pendingOf(night, symbols, earnings.bySymbol) : null,
   });
   if (!saved.written) return { ok: true, night, already: saved.why === 'past_night' ? 'past' : 'complete', changes };
   const { record } = saved;
   return {
     ok: true, night, state: record.state, partialWhy, runs: record.runs, plans: record.plans, wokenBy: record.wokenBy,
     earnings: { state: record.earnings.state, counts: record.earnings.counts, requests: earnings.requests }, changes, notApplied, wakesUnreadable, requestsUnused, missed: record.missed,
+    ...(record.moves ? { moves: record.moves } : {}),
   };
 }

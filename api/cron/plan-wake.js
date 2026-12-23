@@ -15,13 +15,18 @@
 // handed to the run alone: never printed, logged, stored or answered. With no key the earnings read is stored as failed
 // (`no_key`), and check dates and requests still wake their plans. Crons do not run on a Vercel preview (BUILD_RULES §6).
 //
+// THE PRICE-MOVE WAKE (rule version plan-wake/2) has its own switch, PLAN_WAKE_MOVES_ENABLED, read here once the job's own
+// switch is on and handed to the run as `movesOn`. Off: the run makes no read of the nightly prices' stored facts and the
+// rules decide as version 1 did. On: one read by id of dailyRiskFacts, for the followed stocks and the market; no import
+// of the nightly prices, no vendor call for it, no new schedule, no new collection.
+//
 // THE PEER MAP (the founder's ruling of 21 Dec 2026 on session 1's question 11): this file is the map's second named
 // reader, after the form's route. Its terms, held by sharedResearch/peerMap.test.js: this file only; no model call is
 // reachable from it; it reads the link ids on the record and the ids of the links due on the night, and nothing else.
 
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
-import { planWakeFlagOn } from '../_utils/planWakes/gate.js';
+import { planWakeFlagOn, planWakeMovesFlagOn } from '../_utils/planWakes/gate.js';
 import { runPlanWake } from '../_utils/planWakes/run.js';
 import { researchFormAdmissionOf } from '../_utils/sharedResearch/gate.js';
 import { peerMapLinkIdsOf, peerMapLinksDueOf } from '../_utils/sharedResearch/peerMap.js';
@@ -43,6 +48,7 @@ export default async function handler(req, res) {
       fetchImpl: (url, opts) => globalThis.fetch(url, opts),
       admissionOf: researchFormAdmissionOf,
       peerMapOn: (night) => ({ linkIds: peerMapLinkIdsOf(), dueLinkIds: peerMapLinksDueOf(night).map((l) => l.linkId) }),
+      movesOn: planWakeMovesFlagOn(),
     });
     if (!answer.ok) console.error('[planWake] the night was refused', JSON.stringify(answer));
     else console.log('[planWake] run', JSON.stringify(answer));

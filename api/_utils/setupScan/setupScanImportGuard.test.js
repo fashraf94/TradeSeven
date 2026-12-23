@@ -74,10 +74,11 @@ describe('the setup scan\'s boundary', () => {
       'scripts/setup-scan-night.mjs', 'scripts/setup-scan-night.test.js', 'test/rules/setupScanStore.rules.mjs',
     ]);
   });
-  it('the "not trusted" list imports nothing, and only the scan and the fact sheet (beta task 5.3) read it', () => {
+  it('the "not trusted" list imports nothing, and only the scan, the fact sheet (beta task 5.3) and the price-move wake\'s decision (rule version plan-wake/2) read it', () => {
     expect(importsOf(FILES.find((f) => f.path === LIST))).toEqual([]);
     const stem = LIST.slice(0, -'.js'.length).toLowerCase();
-    expect(outsideNaming('corporateactionsnottrusted').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(stem))).map((f) => f.path)).toEqual(['api/_utils/factSheet/source.js']);
+    // the wake reads the list itself and says "not known" (the founder's go of 23 Dec 2026, decision B): its third reader
+    expect(outsideNaming('corporateactionsnottrusted').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(stem))).map((f) => f.path).sort()).toEqual(['api/_utils/factSheet/source.js', 'api/_utils/planWakes/moves.js']);
   });
   it('no store, network, clock, model, environment, log or timer in the product files; the store and the read door touch the database they are handed, and nothing else of these', () => {
     const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\s*\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|\bDate\s*\[|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.update\s*\(|\.runTransaction/i;

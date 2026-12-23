@@ -6,6 +6,10 @@
 // api/. And what the server's modules here may import: nothing of the event record's writers (rule 5: a plan is never
 // changed and no event is written), nothing of the nightly prices (the founder's boundary of 21 Dec 2026), no model or
 // search client. A new importer is added here by name. Out of scope by design: a path assembled at run time.
+//
+// THE PRICE-MOVE WAKE (rule version plan-wake/2; the founder's go of 23 Dec 2026, decision A). The boundary row stands as it
+// was: the job still imports nothing of the nightly prices. One row is added: the job reads their stored documents of ONE
+// collection, dailyRiskFacts, by id, and names no other collection of theirs.
 
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -49,6 +53,8 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     ['gate.js', ['api/cron/plan-wake.js']],
     ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-wake-night.mjs']],
     ['rules.js', ['api/_utils/factSheet/source.js']], ['requests.js', ['api/_utils/factSheet/source.js']], ['peers.js', []],
+    // The price-move wake's pure decision (rule version plan-wake/2): the hand-run count of Phase 0 adds up its answers.
+    ['moves.js', ['scripts/experiments/plan-wake-moves/count.mjs']],
     // Beta task 3.2 (the check on a followed plan, the plan thread's ruling 16 of 22 Dec 2026): the pure check asks which
     // symbols the earnings calendar does not know, and moves the next check through the wakes' own function.
     ['earnings.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/free.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
@@ -91,6 +97,28 @@ describe('no route reaches them: only the nightly job does', () => {
     expect(seen.filter((f) => /ideaEvents\/|ideaPlans\/store|sharedResearch\/store|playerSpend\/|dailyBars\//.test(f))).toEqual([]);
     expect(seen).toContain('api/_utils/ideaPlans/model.js');
   });
+  it('the job reads dailyRiskFacts and nothing else of the nightly prices: one collection, named in one file, read by id in one place (the go of 23 Dec 2026, decision A)', () => {
+    // the nightly prices' collections, by name, from their own constants file as text: nothing of theirs is imported here
+    const block = /export const COLLECTIONS = Object\.freeze\(\{([^}]*)\}\);/.exec(TEXT.get('api/_utils/dailyBars/constants.js'))[1];
+    const theirs = [...block.matchAll(/'([^']+)'/g)].map((m) => m[1]).sort();
+    expect(theirs).toEqual(['dailyBarFiles', 'dailyBarNights', 'dailyBars', 'dailyRiskFacts', 'dailySplitFiles']);
+    const NAMES = new RegExp(`\\b(?:${theirs.join('|')})\\b`, 'g');
+    const namedIn = (texts) => [...texts].filter(([, t]) => new RegExp(NAMES.source).test(t)).map(([f, t]) => [f, [...new Set(stripComments(t, f).match(NAMES) ?? [])].sort()]).filter(([, names]) => names.length > 0).sort();
+    const job = [...closureOf('api/cron/plan-wake.js')].filter((f) => !isTest(f));
+    expect(namedIn(job.map((f) => [f, TEXT.get(f)]))).toEqual([[`${LIB}/moves.js`, ['dailyRiskFacts']]]);
+    // the name is held in one constant, and only the store uses it: once, for a document's id handed to one batched read
+    const users = [...TEXT].filter(([f, t]) => !isTest(f) && /\bMOVE_FACTS_COLLECTION\b/.test(t) && /\bMOVE_FACTS_COLLECTION\b/.test(stripComments(t, f))).map(([f]) => f).sort();
+    expect(users).toEqual([`${LIB}/moves.js`, `${LIB}/store.js`]);
+    const store = stripComments(TEXT.get(`${LIB}/store.js`), 'store.js');
+    expect(store.match(/\bMOVE_FACTS_COLLECTION\b/g)).toHaveLength(2); // its import, and the one use
+    expect(store).toContain('db.collection(MOVE_FACTS_COLLECTION).doc(moveFactsIdOf(night, s))');
+    expect(store).toMatch(/db\.getAll\(\.\.\.refs\.slice\(i, i \+ READ_BY_ID_MAX\), \{ fieldMask: \[\.\.\.MOVE_FACT_FIELDS_READ\] \}\)/);
+    // only the run calls that read, and only the job file hands the run the switch
+    const callers = [...TEXT].filter(([f, t]) => !isTest(f) && /\breadMoveFacts\b/.test(t) && /\breadMoveFacts\b/.test(stripComments(t, f))).map(([f]) => f).sort();
+    expect(callers).toEqual([`${LIB}/run.js`, `${LIB}/store.js`]);
+    // planted: a module of the job that names another of their collections, or reads one by a query, is caught
+    expect(namedIn([['api/_utils/planWakes/x.js', "const bars = await db.collection('dailyBars').where('session', '==', night).get();"], ['api/_utils/planWakes/y.js', '// dailyBars\nconst a = 1;']])).toEqual([['api/_utils/planWakes/x.js', ['dailyBars']]]);
+  });
 });
 
 describe('the three collections are named, by name or by constant, in these shipped files and no other (review C-2)', () => {
@@ -116,7 +144,7 @@ describe('the server\'s modules here', () => {
       'reader.js': ['./model.js', './store.js'],
       'requestStore.js': ['../idValidation.js', '../ideaPlans/model.js', './gate.js', './model.js', './requests.js'],
       'run.js': ['../sharedResearch/formMarket.js', './earnings.js', './model.js', './peers.js', './rules.js', './store.js', 'node:crypto'],
-      'store.js': ['../ideaPlans/model.js', './model.js', './rules.js'],
+      'store.js': ['../ideaPlans/model.js', './model.js', './moves.js', './rules.js'],
     };
     for (const f of SERVER) {
       expect(opaqueImportsOf(TEXT.get(`${LIB}/${f}`), f)).toEqual([]);

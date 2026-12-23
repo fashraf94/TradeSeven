@@ -13,7 +13,10 @@
 //                    applied only while the plan's `rev` is the one they were decided on, each new wake's document does
 //                    not exist, and each changed document is in the state the decision read (`from`). Otherwise nothing
 //                    is written for that plan, with the reason, and the next run decides it again. Tonight's dates
-//                    (`datesRead`) are added to the list as it is stored, so none another run added is written over.
+//                    (`datesRead`) are added to the list as it is stored, so none another run added is written over:
+//                    a stored date is never removed or changed. Two runs of one night that read different dates leave
+//                    both, whichever wrote first (the later writer's last), also when the plan's writes hold a wake the
+//                    other run already made or opened (the founder's ruling 10 of 22 Dec 2026).
 //   recordNight      the job: the night's document. A night is `partial` until every symbol was read and every plan's
 //                    writes were applied, then `complete`. A complete night is never written again, and neither is a
 //                    night older than the newest one on record (R-5: a past night is never rewritten).
@@ -24,12 +27,18 @@
 // them and no composite index is deployed. `readUnknownStates` finds every stored wake in a state the rules do not know
 // (review N-3): no other read by state would ever return one. It cannot see a wake with no state at all, or a null one:
 // the database answers `not-in` only for documents that have the field. Nothing here writes such a wake.
+//
+// THE PRICE-MOVE WAKE'S ONE READ (rule version 2; made only while its switch is on: run.js). readMoveFacts reads, by id, the
+// nightly prices' stored fact document of each followed stock and of the market's fund for the night,
+// dailyRiskFacts/{night}_{SYMBOL}, through the mask of what moves.js reads. Nothing of the nightly prices is imported, no
+// other collection of theirs is read, and nothing is written there (the founder's go of 23 Dec 2026, decision A).
 
 import {
   IDEA_WAKES_COLLECTION, IDEA_WAKE_NIGHTS_COLLECTION, IDEA_CHECK_REQUESTS_COLLECTION, WAKE_STATES,
   isIsoDay, nightCloseIsoOf, nightRefusalOf, sessionBefore,
 } from './model.js';
 import { PLAN_FIELDS_READ, WAKE_FIELDS_READ, WAKE_HISTORY_SESSIONS, holdsDatesRead } from './rules.js';
+import { MOVE_FACTS_COLLECTION, MOVE_FACT_FIELDS_READ, MOVE_MARKET_SYMBOL, moveFactsIdOf } from './moves.js';
 import { IDEA_PLANS_COLLECTION } from '../ideaPlans/model.js';
 
 export const WAKE_NIGHT_SCHEMA_ID = 'fantasytrades.planWakeNight/1';
@@ -134,6 +143,21 @@ export async function readNight(db, night) {
 }
 const newestNightQuery = (db) => db.collection(IDEA_WAKE_NIGHTS_COLLECTION).orderBy('night', 'desc').limit(1).select('night');
 
+/**
+ * The price-move wake's one read: the stored fact document for `night` of each of these stocks and of the market's fund,
+ * by id, in one request (of at most READ_BY_ID_MAX documents; a longer list takes the next), through the field mask
+ * MOVE_FACT_FIELDS_READ. `{ facts: { SYMBOL: document | null }, market: document | null }`: null where there is no
+ * document (a symbol that cannot be part of a document's id has none). Only the night's own documents are named.
+ */
+export async function readMoveFacts(db, night, symbols) {
+  const asked = [...new Set([...symbols, MOVE_MARKET_SYMBOL])].filter((s) => typeof s === 'string' && canBeDocId(moveFactsIdOf(night, s)));
+  const refs = asked.map((s) => db.collection(MOVE_FACTS_COLLECTION).doc(moveFactsIdOf(night, s)));
+  const snaps = [];
+  for (let i = 0; i < refs.length; i += READ_BY_ID_MAX) snaps.push(...await db.getAll(...refs.slice(i, i + READ_BY_ID_MAX), { fieldMask: [...MOVE_FACT_FIELDS_READ] }));
+  const docOf = (symbol) => { const at = asked.indexOf(symbol); return at >= 0 && snaps[at].exists ? snaps[at].data() : null; };
+  return { facts: Object.fromEntries(symbols.map((s) => [s, docOf(s)])), market: docOf(MOVE_MARKET_SYMBOL) };
+}
+
 // ── the job's writes ────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Everything the transaction checks before it writes, of a plan, a wake and a request record alike. */
@@ -141,7 +165,9 @@ const CHECKED_FIELDS = ['rev', 'state', 'open.requestId', 'planRev', 'createdNig
 
 /**
  * The dates read as this write leaves them on the wake as stored: its own list when tonight's entry is there, else with it
- * added. Null: the write carries none.
+ * added. Null: the write carries none. Every entry held stays, in its place, and the new one goes last: of two reads of a
+ * night the later is the last (the fact sheet reads it so: factSheet/build.js). So two runs that read different dates leave
+ * the same entries whichever wrote first, the later writer's last.
  */
 const datesWith = (w, held) => {
   const entry = (w.op === 'create' ? w.doc : w.patch).datesRead?.at(-1);
@@ -149,20 +175,37 @@ const datesWith = (w, held) => {
   return holdsDatesRead(held.datesRead, entry) ? held.datesRead : [...(held.datesRead ?? []), entry];
 };
 
-/** Is what this write would leave there already: the same wake, made or changed on the same night of the same `rev`? */
-const isThere = (w, held) => (w.op === 'create'
+/** Does this write make a wake or change its state? The other kind only adds the night's dates to a wake left as it was. */
+const changesState = (w) => w.op === 'create' || Boolean(w.patch.state);
+
+/**
+ * Is what this write would leave there already: the same wake, made or changed on the same night of the same `rev`?
+ * A change that only adds the night's dates leaves the state as it was. Alone (`besideChange` false: none of the plan's
+ * writes makes or changes a wake or a request) it is there once its dates are. Beside one that does, its dates are not
+ * asked: when another run left that one there, this run's dates are added beside that run's, never refused (ruling 10).
+ */
+const isThere = (w, held, besideChange) => (w.op === 'create'
   ? held !== null && (held.planRev ?? null) === w.planRev && held.createdNight === w.doc.createdNight && held.state === w.doc.state
-  // a change that only adds the night's dates leaves the state as it was: it is there once they are
   : held?.state === (w.patch.state ?? w.from) && ['opened', 'withdrawn', 'reinstated'].every((k) => !w.patch[k] || held[k]?.night === w.patch[k].night)
-    && (Boolean(w.patch.state) || datesWith(w, held) === held.datesRead));
+    && (Boolean(w.patch.state) || besideChange || datesWith(w, held) === held.datesRead));
 
 /**
  * One plan's writes, as decideNight listed them, in one transaction: all of them or none. Resolves 'applied'; 'already'
  * when another run of the night left these there (the schedule can deliver a run twice), so nothing is missing: when that
- * run read other dates, this one's are added beside them (the fresh review, F-4); or the NOT_APPLIED_CODES code that
- * stopped them. The database can save a commit and lose its answer, and then runs this again: a wake made at this run's own
+ * run read other dates, this one's are added beside them (the fresh review, F-4), on every wake of the list, one that only
+ * had its dates added included (ruling 10); or the NOT_APPLIED_CODES code that stopped them. The database can save a commit and lose its answer, and then runs this again: a wake made at this run's own
  * time is its own, and the answer is 'applied'. It throws for a list that is not one plan's, decided on one `rev`, each wake
  * written once: that is a bug in the caller, and nothing is written.
+ *
+ * A KNOWN LIMIT, PINNED (the review of the price-move wake, MV-1 and MV-11). Ruling 10's repair holds when the two runs
+ * list the same wakes and differ in the dates they read. When they also list DIFFERENT wakes (the later read holds a date
+ * the other did not, and makes a wake for it), the list is still all or none: written second, the longer list is refused
+ * whole with its code, its dates and its new wake with it; written first, both runs are kept. So in that one order the
+ * dates that run read are not stored, and the result follows the order. The refusing run counts the refusal in its own
+ * record of the night (run.js, `notApplied`), but recordNight keeps one run's record: once the other run's record has
+ * completed the night, the count is in no document, and the night decides nothing again. A later night makes the wake
+ * if the schedule still holds the date. Writing only the missing part of a list would undo "all of them or none" (task
+ * 3.1's review, B-2), so it waits for the founder's ruling. Rows: store.moves.test.js.
  */
 export async function applyPlanWrites(db, writes) {
   const { planId, planRev } = writes[0] ?? {};
@@ -177,7 +220,8 @@ export async function applyPlanWrites(db, writes) {
     if (!plan.exists) return 'plan_gone';
     if ((plan.data().rev ?? null) !== planRev) return 'rev_moved';
     const held = stored.map((s) => (s.exists ? s.data() : null));
-    const there = wakes.every((w, i) => isThere(w, held[i])) && requests.every((r) => (request.data()?.recent ?? []).some((x) => x.requestId === r.from && x.night === r.record.recent[0].night));
+    const besideChange = wakes.some(changesState) || requests.length > 0;
+    const there = wakes.every((w, i) => isThere(w, held[i], besideChange)) && requests.every((r) => (request.data()?.recent ?? []).some((x) => x.requestId === r.from && x.night === r.record.recent[0].night));
     for (const [i, w] of there ? [] : wakes.entries()) {
       if (w.op === 'create' && held[i] !== null) return 'wake_exists';
       if (w.op === 'update' && held[i]?.state !== w.from) return 'wake_moved';
