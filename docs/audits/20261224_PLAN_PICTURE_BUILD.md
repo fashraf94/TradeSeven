@@ -17,7 +17,7 @@ a library only: nothing calls it, it ships off, and it writes nothing.
 | Dark | Nothing the app runs imports the folder. With the switch off no database is taken |
 | Planted bugs | 161 planted one at a time: 155 caught. The 6 that got through were gaps in the tests; rows were added and all 6 are caught now |
 | Review | Five fresh reviewers on Sonnet 5.6 found all 10 defects planted in their copies. A sixth tried to refute the 15 findings about the code: 5 confirmed, 9 notes, 1 refuted in part. All 5 are fixed |
-| Full suite, Linux, 8 workers | @@SUITE@@ |
+| Full suite, Linux, 8 workers | One run, exit code 0: 1,963 test files and 50,781 tests passed, 231 skipped, none failed (Node 20.20.2, `TZ=UTC`, 562 s), at `28e4be75d`. Only documents changed after it. The folder's 309 rows are among them |
 | Lint gate, production build | Both pass. All 129 files of the production build are identical to `main`'s |
 | The game untouched | No fenced file is edited, imported or called |
 | Allowlist and rules diffs | None: no `vercel.json`, no `firestore.rules`, no index, no flag in `src/` |
@@ -94,10 +94,14 @@ The addition's rulings:
 | Not computed yet | 3 |
 | An archetype with no pattern of its own | 1 |
 
-The doors: `archetypeRead/reader.js`, `setupScan/reader.js`, `dailyBars/reader.js` and `dailyBars/factsReader.js`. The
-nightly job already asks each of 122 nights whether the stock split, and stores what it found in one document. That one
-document is read here in place of 109 nightly ones; the practice run shows the two agree for all 2,479 symbols it covers. The guard
-entries are in §4.
+The doors: `archetypeRead/reader.js`, `setupScan/reader.js`, `dailyBars/reader.js` and `dailyBars/factsReader.js`. One read
+goes through no door: for a form, `reader.js` asks for `ideaPlans/{the form's id}` itself, only to learn whether a plan is
+there. The plans' own store (`ideaPlans/store.js`) also holds the calls that follow and stop a plan, and this folder's guard
+keeps every file that writes out of it. The archetype's read asks for the plans itself for the same reason.
+
+The nightly job already asks each of 122 nights whether the stock split, and stores what it found in one document. That one
+document is read here in place of 109 nightly ones; the practice run shows the two agree for all 2,479 symbols it covers. The
+guard entries are in §4.
 
 **2. The older level detector runs on the server unchanged.** `src/services/levelDetection.js` imports nothing and touches
 no page and no network. It is loaded by a test with nothing mocked, on 109 bars. Its bands are handed on as `{ low, high }`
@@ -390,3 +394,5 @@ Questions:
    all the page can say of it. Is that what the page should show?
 4. **An ended plan is refused,** because rule 8 says "a plan the caller follows". Should an ended plan keep its picture?
 5. **The day is written "December 18"**, with no year and no weekday. The lines file gives no format for it.
+6. **Which setup is shown when the scan follows several on one stock.** A stock found three nights running has three. The
+   prompt does not say, so the one that has run longest is shown. That is this build's choice.
