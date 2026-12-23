@@ -167,7 +167,7 @@ The plan thread accepted this session with four small changes. The sections abov
 |---|---|
 | 1. `RunPanel.jsx` on the list of files that draw the agent's figure | Added to `AgentForm.s1.jsdom.test.jsx`, at zero requests for a framing, with one comment line. That list and nothing else in that test. The one red test of section 1 passes now |
 | 2. A plan that finishes goes to the board at once | Built. The whole tab is read once more each time a plan of the run finishes, so the first choice in section 7 and the "three whole reads" in section 9 no longer hold: a run of three plans reads it five times (on opening, after the start, and as each plan finishes) |
-| 3. Stop asks first | **Built and tested, and not on this branch.** The step has three texts. Two are known: "Keep following" and "Stop following". The third, the sentence above them, is on a page that is not on this PC (`LINES_FOR_FLASH_PLANS_TAB_SESSION_2_DEC23_2026.md`), and I did not make one up. On this branch Stop still stops at the first press, as accepted |
+| 3. Stop asks first | *Since the evening of 23 Dec it is on the branch, with its sentence: section 12.* As it stood before: **built and tested, and not on this branch.** The step has three texts. Two are known: "Keep following" and "Stop following". The third, the sentence above them, is on a page that is not on this PC (`LINES_FOR_FLASH_PLANS_TAB_SESSION_2_DEC23_2026.md`), and I did not make one up. On this branch Stop still stops at the first press, as accepted |
 | 4. One fresh reviewer on another model | Sonnet 5.6. Eight findings. Five are fixed on this branch, with tests. The other three are about the step of change 3 and are fixed in it, so they wait with it. Section 8 of the review record |
 
 **The lines of section 6 are approved by the founder as written**, and marked so in the copy's comments. The choices of section 7 are accepted as built, but for the first, which change 2 replaced.
@@ -228,3 +228,28 @@ Three things to know from the server's read:
 | With no end date the server's words already name the next check, and so does the line under the test | A card can say the next check twice: "No end date yet. The next check is Dec 24." and "Next check Thu Dec 24". Both are drawn as sent |
 
 **Not checked:** the screen and the server's read together in one running app, with real data; a real phone and a real screen reader; any browser but Edge; and the limiter by address with this screen in front of it (the figure above is the server chat's own test).
+
+## 12. "Stop asks first" is on the branch, 23 Dec 2026
+
+The founder approved section 2 of the lines page on 23 Dec at 12:58 PM CT, and the plan thread passed its three texts on. They are in `hub/hubCopy.js` word for word:
+
+| Where | Text |
+|---|---|
+| The question | Stop following this plan? You cannot follow it again. |
+| The first button, where the keyboard lands | Keep following |
+| The second button | Stop following |
+
+The first press of Stop sends nothing. It opens this step where Stop was. Only "Stop following" in the step asks the server. The step's code is what section 11 describes; the question is the only thing that was missing. `hubCopy.guard.test.js` now pins all three texts, so a changed word fails a test.
+
+`main` (`0ec1d9b00`, the plan page's picture) was merged in after it. It changes nothing under `src/`.
+
+| Check | Result |
+|---|---|
+| The tab's tests, and every guard this task touched | 1,723 tests in 17 files, all pass, on an export of this branch with that `main` in it. Only these records changed after it |
+| Planted bugs | The 59 that aim at a plan's page, the board, the tab and its lines, planted again on this code, and five new ones for the three texts: 64 of 64 caught |
+| Stop in Edge, with the real question, at 11 widths from 320 to 1440 | A double click, and Enter twice, stop nothing. The question fits. "Keep following" has the keyboard, and Tab goes to "Stop following". That one sends one stop. A refusal or a cut connection says so and leaves the plan followed. Nothing was asked of anything outside this PC |
+| `npm run lint:gate` | Clean |
+| With the switch off, against a build of that `main` | 66 files each, all 66 the same byte for byte |
+| The full suite | Not run on this PC, as asked. GitHub's checks run it on the pushed head |
+
+The picture page has the step now, as "Stop asks first", at four sizes. What section 11 lists as not checked is still not checked.

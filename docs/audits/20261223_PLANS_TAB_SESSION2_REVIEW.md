@@ -119,7 +119,7 @@ The plan thread asked for one fresh reviewer on another model, to read what no r
 | 7 | After a failed read on the return, with a step still out, the light reads did not start again until that step answered | Small | The run is read at once, and every five seconds again |
 | 8 | A test's title said "or another tab" and never changed tab, which is how finding 2 got past | Small | The test does both now |
 
-Findings 1, 2 and 8 are about "Stop asks first", which is not on this branch until its sentence is here (section 11 of the build record).
+Findings 1, 2 and 8 are about "Stop asks first", which is not on this branch until its sentence is here (section 11 of the build record). *Later on 23 Dec: the sentence came and the step is on the branch, with the three fixes in it (section 12 of the build record).*
 
 **A second look.** The fixes were new code that only their author had read, so the same reviewer read them too. Nothing blocks and nothing is a "should fix". Three small findings, all fixed with tests:
 
