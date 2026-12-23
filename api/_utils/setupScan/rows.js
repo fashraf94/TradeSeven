@@ -43,14 +43,14 @@ export function exactSplitsIn(history, after, through) {
 }
 
 /**
- * The evidence and the evaluator's record for one stock and one completed session.
+ * The adapter's evidence for one symbol, a stock or a fund, and one completed session: a window of `minBars` sessions.
  * The adapter's clock is the session's own close, so the session is complete and nothing depends on when this runs. The
  * bars' class is the 228's own rule: contemporaneous when tonight's bar was fetched while the session was still the last
  * completed one.
  *
- * @returns {{ evidence: object, entry: object, answers: Map<string, object> }}
+ * @returns {{ evidence: object, answers: Map<string, object> }}
  */
-export function evidenceFor({ symbol, session, history, nights }) {
+export function windowEvidenceFor({ symbol, session, history, nights, minBars }) {
   const calendar = sessionOf(session);
   if (!calendar || !calendar.isTradingDay) throw new TypeError(`setupScan: ${session} is not a session of the calendar`);
   const from = lookbackFrom(session);
@@ -60,11 +60,20 @@ export function evidenceFor({ symbol, session, history, nights }) {
     rows,
     asOf: session,
     now: new Date(calendar.closeMs),
-    minBars: MIN_COMPLETED_BARS,
+    minBars,
     source: tonight?.source ?? null,
     sourceMeta: { fetchedAt: tonight?.fetchedAt ?? null, from, to: session, adjustedCloseFrom },
     barsClass: tonight && basisOf(tonight.fetchedAt) === session ? 'contemporaneous' : 'later_reconstruction',
     symbol,
   });
+  return { evidence, answers };
+}
+
+/**
+ * The evidence and the evaluator's record for one stock and one completed session.
+ * @returns {{ evidence: object, entry: object, answers: Map<string, object> }}
+ */
+export function evidenceFor({ symbol, session, history, nights }) {
+  const { evidence, answers } = windowEvidenceFor({ symbol, session, history, nights, minBars: MIN_COMPLETED_BARS });
   return { evidence, entry: evaluateTfEntry(evidence), answers };
 }

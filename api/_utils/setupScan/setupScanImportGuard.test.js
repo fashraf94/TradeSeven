@@ -39,7 +39,7 @@ const product = lib.filter((f) => !isTest(f.path));
 describe('the setup scan\'s boundary', () => {
   it('reads the folder and the repository (the guard itself is running)', () => {
     expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual([
-      'case.js', 'constants.js', 'ending.js', 'families.js', 'fence.js', 'gate.js', 'levels.js', 'night.js', 'priceSources.js', 'reader.js', 'row.js', 'rows.js', 'run.js', 'schedule.js', 'series.js', 'source.js', 'stageB.js', 'store.js', 'summary.js', 'switch.js',
+      'case.js', 'constants.js', 'dv1.js', 'ending.js', 'families.js', 'fence.js', 'gate.js', 'levels.js', 'night.js', 'priceSources.js', 'reader.js', 'row.js', 'rows.js', 'run.js', 'schedule.js', 'series.js', 'source.js', 'stageB.js', 'store.js', 'summary.js', 'switch.js',
     ]);
     expect(FILES.length).toBeGreaterThan(1500);
   });
@@ -104,6 +104,15 @@ describe('the setup scan\'s boundary', () => {
     // and the one place each comes from is called
     const names = (file, name) => code(FILES.find((f) => f.path === `${LIB}${file}`).text).includes(name);
     expect([names('levels.js', 'setupLevelsOf(read)'), names('levels.js', 'levelsApply(read)'), names('rows.js', 'evaluateTfEntry(evidence)'), names('rows.js', 'MIN_COMPLETED_BARS'), names('schedule.js', 'slotSessions(SLOT)')]).toEqual([true, true, true, true, true]);
+  });
+  it('the second family takes its averages, range and prior high from the evaluator, its windows from its rule set, and its refusals from the one gate (session 4)', () => {
+    const dv1 = code(FILES.find((f) => f.path === `${LIB}dv1.js`).text);
+    expect(['computeTfFacts({ bars: bars ?? [] })', 'bars.slice(1) })', 'T.smaSlowLength', 'T.swingLookbackBars', 'T.atrLength', 'windowRefusalOf({', 'windowEvidenceFor({', 'averageLevelsFor'].filter((t) => !dv1.includes(t))).toEqual([]);
+    const having = (re) => product.filter((f) => re.test(code(f.text))).map((f) => f.path.slice(LIB.length));
+    expect(having(/calculateSMA|calculateATR|\.reduce\(/)).toEqual([]); // no average is worked out anywhere
+    expect(having(/Math\.max/)).toEqual(['run.js']); // the run's clock, and no highest price
+    // where a listed date is asked for: the gate for a window, the row for 5.1's facts, the ending for a hold
+    expect(having(/notTrustedIn\(/)).toEqual(['ending.js', 'gate.js', 'row.js']);
   });
   it('uses nothing that restates a price: no split-restating function is named', () => {
     expect(product.filter((f) => /restateBars|\.ratio\s*\*|\/\s*\w*\.ratio|\*\s*\w*\.ratio/.test(code(f.text))).map((f) => f.path)).toEqual([]);

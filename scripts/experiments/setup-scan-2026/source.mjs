@@ -21,6 +21,8 @@ import { describeRuleSet, MIN_COMPLETED_BARS } from '../../../api/_utils/setupEv
 import { evaluateTfEntry } from '../../../api/_utils/setupEvaluator/tfSetupV1.js';
 import { ruleKeyOf, snapshotIdOf } from '../../../api/_utils/setupEvidence/key.js';
 import { stateOf } from '../../../api/_utils/setupScan/case.js';
+import { DV1_FUND_SESSIONS, DV1_SESSIONS } from '../../../api/_utils/setupScan/dv1.js';
+import { FAMILIES } from '../../../api/_utils/setupScan/families.js';
 import { MEASUREMENT_LAST_NIGHT, OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf } from '../../../api/_utils/setupScan/fence.js';
 import { gateOf } from '../../../api/_utils/setupScan/gate.js';
 import { planNight } from '../../../api/_utils/setupScan/night.js';
@@ -28,14 +30,18 @@ import { DAILY_OPEN_PROXY } from '../../../api/_utils/setupScan/priceSources.js'
 import { ROW_FACTS } from '../../../api/_utils/setupScan/row.js';
 import { evidenceFor } from '../../../api/_utils/setupScan/rows.js';
 import { stageB } from '../../../api/_utils/setupScan/stageB.js';
-import { trendOf } from '../card-coverage-count/cards.mjs';
-import { checkedWindow } from '../card-coverage-count/windows.mjs';
+import { evaluateCards, trendOf } from '../card-coverage-count/cards.mjs';
+import { checkedWindow, fundAt, readerAt } from '../card-coverage-count/windows.mjs';
 
 export {
-  computeNightFacts, readHistories, readNightAnswers, sectorFundOf, evaluateTfEntry, stateOf, MEASUREMENT_LAST_NIGHT,
+  computeNightFacts, DV1_FUND_SESSIONS, DV1_SESSIONS, readHistories, readNightAnswers, sectorFundOf, evaluateTfEntry, stateOf, MEASUREMENT_LAST_NIGHT,
   OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf, gateOf, planNight, DAILY_OPEN_PROXY, ROW_FACTS, evidenceFor, stageB, SPLIT_RATIO_JUMP, COLLECTIONS,
   compareDecimal, multiplyDecimal, subtractDecimal, toDecimal,
 };
+
+/** The register's families by name (session 4), and each one's own plan of a night: `tf1`'s is planNight itself. */
+export const FAMILY_NAMES = Object.freeze(FAMILIES.map((f) => f.family));
+export const planOfFamily = (family) => FAMILIES.find((f) => f.family === family).plan;
 
 /** The sessions an evaluator's window holds. */
 export const WINDOW_SESSIONS = MIN_COMPLETED_BARS;
@@ -56,6 +62,8 @@ export const CREDENTIAL_NAMES = Object.freeze([PROJECT.variable, 'FIREBASE_CLIEN
 
 /** What the card count of 21 Dec 2026 found on the same nights (docs/audits/20261221_CARD_COVERAGE_COUNT.md). */
 export const CARD_COUNT = Object.freeze({ stockNights: 599_967, readable: 457_930, valid: 45_356 });
+/** Its card 5, the Diversifier's pattern, on the game's stocks: stock-nights it could read, fires, median a night. */
+export const CARD_FIVE = Object.freeze({ readable: 43_900, found: 1_002, median: 4 });
 
 const EXPECTED = Object.freeze({ sessions: 243, stocks: 2_469, kept: 2_485, game: 228, list: 'b30e8feb106b', ruleKey: 'tf-setup-v1.26f3f411b566.tf-setup-v1~sem-1', paritySessions: 24 });
 
@@ -95,4 +103,20 @@ export function cardCountOf(history, session, nights) {
   const w = checkedWindow(history, session, MIN_COMPLETED_BARS, nights);
   const { entry } = trendOf(w);
   return { readable: w.ok, verdict: entry.verdict, why: w.ok ? null : w.reason };
+}
+
+/**
+ * The card count's card 5 for one night: symbol → its own answer, by its own functions, called. `data` is the count's own
+ * shape: `{ sessions, history, nights }`. No rank is handed in: the cards that need one say so, and card 5 does not.
+ * @returns {(symbol: string) => { missing: string }|{ fire: false }|{ fire: true, valid: boolean, ordered: boolean, qualifies: boolean, stop: number, target: number|null, test: object }}
+ */
+export function cardFiveOn(data, session) {
+  const i = data.sessions.indexOf(session);
+  const funds = new Map();
+  const fundOf = (symbol) => {
+    const f = sectorFundOf(symbol);
+    if (!funds.has(f)) funds.set(f, fundAt(readerAt(data, f, i)));
+    return funds.get(f);
+  };
+  return (symbol) => evaluateCards(readerAt(data, symbol, i), { fund: fundOf(symbol) }).out['5'];
 }

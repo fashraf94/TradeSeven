@@ -19,9 +19,10 @@ vi.setConfig({ testTimeout: 30_000 });
 const NONE = (family) => `series      ${family}: no night is finished or was found waiting yet. Either the job has not run, or its first night is begun and not finished: the job's log says which`;
 const DUE = (through, next) => `LOOK AT     nights are due and not finished, through ${through}: the next scheduled run begins with ${next}. If this line says the same tomorrow, the job's log says why`;
 
+/** Of one family, as the runs these rows read are (scanRun.js). `{ families: undefined }` is the register whole, as the script has it. */
 async function go(db, argv = [], over = {}) {
   const printed = [];
-  const deps = { argv, loadEnv: vi.fn(async () => {}), env: () => ({ FIREBASE_PROJECT_ID: 'a-made-up-project', FIREBASE_PRIVATE_KEY: 'a planted key' }), getDb: vi.fn(async () => db), print: (l) => printed.push(l), now: () => morningAfter(NIGHTS[2]), ...over };
+  const deps = { argv, families: FAMILIES.slice(0, 1), loadEnv: vi.fn(async () => {}), env: () => ({ FIREBASE_PROJECT_ID: 'a-made-up-project', FIREBASE_PRIVATE_KEY: 'a planted key' }), getDb: vi.fn(async () => db), print: (l) => printed.push(l), now: () => morningAfter(NIGHTS[2]), ...over };
   return { code: await runCount(deps), printed, deps };
 }
 
@@ -51,7 +52,7 @@ describe('the count line', () => {
   it('a stuck night is the first thing after the project, before a family\'s counts and before one that is not stuck', async () => {
     const db = worldTo(S);
     for (const day of [1, 2, 3]) await run(db, new Date(morningAfter(NIGHTS[1]).getTime() + day * 86_400_000));
-    const { code, printed } = await go(db, [], { families: [{ family: 'zz' }, ...FAMILIES] });
+    const { code, printed } = await go(db, [], { families: [{ family: 'zz' }, FAMILIES[0]] });
     expect(code).toBe(EXIT.NO_NIGHT); // `zz` was never begun
     expect(printed.slice(0, 3)).toEqual([
       'project     a-made-up-project',
@@ -117,6 +118,16 @@ describe('the count line', () => {
       'LOOK AT     stocks with something unfinished that were not handed in: 2',
       'LOOK AT     second writes that were refused (another run was writing): rows 3',
     ]);
+  });
+  it('unless told otherwise it says every family of the register, in its order, each with its own night, counts and rules', async () => {
+    const db = worldTo(NIGHTS[2]);
+    await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES });
+    const { code, printed } = await go(db, [], { families: undefined });
+    expect([code, printed.filter((l) => l.startsWith('series ')).map((l) => l.slice(0, 50))]).toEqual([EXIT.OK, ['tf1', 'dv1'].map((f) => `series      ${f}: from 2026-12-21; last finished night `.slice(0, 50))]);
+    const second = printed.slice(printed.findIndex((l) => l.startsWith('series      dv1')));
+    const { rows } = db.peek(`setupScanNights/${NIGHTS[2]}_dv1`);
+    expect(second[2]).toBe(`rows        6 of 6 stocks handed in (0 left the list): setup ${rows.setup}, nothing yet ${rows.nothing_yet}, could not be judged ${rows.not_judged}`);
+    expect(second.find((l) => l.startsWith('rules '))).toMatch(/^rules {7}setup-scan\/v1, dv-setup-v1[^,]*, first-close-above-levels\/v0\.1, list [0-9a-f]{12}$/);
   });
   it('it writes nothing', async () => {
     const db = worldTo(S);

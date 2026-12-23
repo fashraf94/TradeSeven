@@ -74,7 +74,7 @@ const ended = (c, kind) => c.ending?.kind === kind;
 const KINDS = Object.freeze(['stop', 'time_limit', 'broken']);
 
 /** How a set of cases found through 20 Aug ended. */
-function endingsOf(cases) {
+export function endingsOf(cases) {
   const followed = cases.filter((c) => c.followed === true);
   if (followed.some((c) => stateOf(c) !== 'ended')) throw new Error('setup-scan-2026: a followed case has no ending');
   const of = (kind) => followed.filter((c) => ended(c, kind));

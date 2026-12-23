@@ -24,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 import { hashOf, writeAll } from './files.mjs';
 import { loadFile, offlineDb } from './offline.mjs';
 import {
-  cardCountOf, computeNightFacts, FUNDS, MEASUREMENT_LAST_NIGHT, planNight, readHistories, readNightAnswers, ROW_FACTS, sectorFundOf, stageB, stageBInputOf,
+  cardCountOf, computeNightFacts, FUNDS, MEASUREMENT_LAST_NIGHT, planOfFamily, readHistories, readNightAnswers, ROW_FACTS, sectorFundOf, stageB, stageBInputOf,
 } from './source.mjs';
 
 export const OUTPUT = Object.freeze({ rows: 'rows.ndjson', briefs: 'briefs.ndjson', cases: 'cases.ndjson', manifest: 'manifest.json' });
@@ -61,8 +61,14 @@ export function briefOf(row, card) {
   };
 }
 
-/** The part files of one shard: every night's rows and briefs, one after another, and where each night's part begins. */
-export async function rowsOfStocks({ snapshot, dir, part, nightSessions, sessions, stocks, computedAt }) {
+/**
+ * The part files of one shard: every night's rows and briefs, one after another, and where each night's part begins.
+ * `family`: whose plan of a night is run (session 4). What the card count said beside a row is of the Trend Follower's setups,
+ * so another family's brief has none: diversifier.mjs asks the count for card 5.
+ */
+export async function rowsOfStocks({ snapshot, dir, part, nightSessions, sessions, stocks, computedAt, family = 'tf1' }) {
+  const plan1 = planOfFamily(family);
+  const cardOf = family === 'tf1' ? cardCountOf : () => null;
   const mine = new Set([...stocks, ...FUNDS]);
   const db = openSnapshot(snapshot, (c, id) => c !== 'dailyBars' || mine.has(id.slice(0, id.lastIndexOf('_'))));
   const nights = await readNightAnswers(db, nightSessions);
@@ -78,14 +84,14 @@ export async function rowsOfStocks({ snapshot, dir, part, nightSessions, session
   let lastFinished = null;
   for (const session of sessions) {
     const facts = JSON.parse(readFileSync(nightFile(dir, session), 'utf8'));
-    const plan = planNight({
+    const plan = plan1({
       session, lastFinished, factsSource: 'computed', nights, held, outcomes: false, computedAt, reconstruction: true,
       stocks: stocks.map((symbol) => ({ symbol, history: histories.get(symbol), fundHistory: histories.get(sectorFundOf(symbol)) ?? null, facts: facts[symbol] ?? null })),
     });
     const left = { waitingFor: plan.waitingFor, refused: plan.refused, notHanded: plan.notHanded, fillChecks: plan.fillChecks, endings: plan.endings };
     if (plan.waitingForFacts || plan.rows.length !== stocks.length || Object.values(left).some((l) => l.length > 0)) throw new Error(`setup-scan-2026: ${session} was not planned whole: ${JSON.stringify(left).slice(0, 400)}`);
     put('rows', plan.rows);
-    put('briefs', plan.rows.map((row) => briefOf(row, cardCountOf(histories.get(row.symbol), session, nights))));
+    put('briefs', plan.rows.map((row) => briefOf(row, cardOf(histories.get(row.symbol), session, nights))));
     for (const c of plan.cases) held.cases.set(c.id, c);
     lastFinished = session;
   }
@@ -175,7 +181,7 @@ export function marksOf({ cases, histories }) {
  * Both stages, over `sessions` (planned in order) and `stocks`, into `out`. `nightSessions`: every night the snapshot keeps.
  * @returns {Promise<object>} the manifest: each file's size and SHA-256, and what they were made from
  */
-export async function compute({ snapshot, out, nightSessions, sessions, stocks, computedAt, processes, say = () => {} }) {
+export async function compute({ snapshot, out, nightSessions, sessions, stocks, computedAt, processes, family = 'tf1', say = () => {} }) {
   const dir = path.join(out, 'parts');
   mkdirSync(path.dirname(out), { recursive: true });
   mkdirSync(out); // throws on one that is there: no run is written over
@@ -189,7 +195,7 @@ export async function compute({ snapshot, out, nightSessions, sessions, stocks, 
 
   say(`rows: ${stocks.length} stocks in ${processes} process${processes === 1 ? '' : 'es'}`);
   const byStock = slicesOf(stocks, processes);
-  await runAll(byStock.map((mine, part) => ({ kind: 'rows', ...shared, part, sessions, stocks: mine, computedAt })), dir);
+  await runAll(byStock.map((mine, part) => ({ kind: 'rows', ...shared, part, sessions, stocks: mine, computedAt, family })), dir);
 
   say('the parts, put together');
   const parts = byStock.map((_, i) => i);
@@ -211,7 +217,7 @@ export async function compute({ snapshot, out, nightSessions, sessions, stocks, 
   rmdirSync(dir);
 
   const manifest = {
-    computedAt, sessions: sessions.length, stocks: stocks.length, lastNight: MEASUREMENT_LAST_NIGHT, marks: marksOf({ cases, histories }),
+    ...(family === 'tf1' ? {} : { family }), computedAt, sessions: sessions.length, stocks: stocks.length, lastNight: MEASUREMENT_LAST_NIGHT, marks: marksOf({ cases, histories }),
     files: { snapshot: source, rows, briefs, cases: await hashOf(path.join(out, OUTPUT.cases)) },
   };
   writeFileSync(path.join(out, OUTPUT.manifest), `${JSON.stringify(manifest, null, 2)}\n`, { flag: 'wx' });

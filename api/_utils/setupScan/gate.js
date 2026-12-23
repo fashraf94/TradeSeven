@@ -16,6 +16,10 @@
 //
 // "Could not be judged" and "judged, nothing yet" are two answers, never one (rule 8): a stock this file cannot judge
 // never says which check failed, and a judged one never says why it could not be.
+//
+// THE SAME GATE FOR EVERY FAMILY (session 4). Steps 1 to 3 ask about a symbol's window and nothing about a pattern
+// (windowRefusalOf): a family that reads a fund's closes too puts the fund's window through them. Step 4 reads the family's
+// own record; only which checks failed, for its own reasons, is the family's to say.
 
 import { PATTERN_CHECKS, PATTERN_ORDER } from '../setupEvaluator/tfSetupV1.js';
 import { notTrustedIn } from '../corporateActionsNotTrusted.js';
@@ -42,8 +46,8 @@ function splitsIn(bars, answers, history) {
   return { why, detail: { exact, indicated, unknown } };
 }
 
-/** The checks that failed, for the evaluator's own reason, each with the pattern it belongs to (null for the regime and extension). */
-function failedChecksOf(entry) {
+/** `tf1`: the checks that failed, for the evaluator's own reason, each with the pattern it belongs to (null for the regime and extension). */
+export function tf1FailedChecksOf(entry) {
   const failing = (ids, pattern) => ids.filter((id) => entry.checks.find((c) => c.id === id)?.result === false).map((id) => ({ id, pattern }));
   if (entry.reason === 'regime') return failing(UPTREND_CHECKS, null);
   if (entry.reason === 'no_setup') return PATTERN_ORDER.flatMap((p) => failing(PATTERN_CHECKS[p], p));
@@ -51,22 +55,28 @@ function failedChecksOf(entry) {
   throw new Error(`setupScan gate: the evaluator gave a reason this scan does not know: ${entry.reason}`);
 }
 
+/** Steps 1 to 3 for one symbol's window (rows.js windowEvidenceFor's result): why it cannot be judged, or null. */
+export function windowRefusalOf({ symbol, history, evidence, answers }) {
+  if (!evidence.ok) return { why: evidence.reason, whyBy: 'adapter', whyDetail: null };
+  const bars = evidence.bars;
+  const listed = notTrustedIn(symbol, bars[bars.length - 1].date, bars[0].date);
+  if (listed) return { why: 'not_trusted', whyBy: 'not_trusted', whyDetail: { kind: listed.kind, from: listed.from, to: listed.to } };
+  const splits = splitsIn(bars, answers, history);
+  return splits ? { why: splits.why, whyBy: 'splits', whyDetail: splits.detail } : null;
+}
+
 /**
  * The row's answer (see the header).
- * @param {{ symbol: string, history: object, evidence: object, entry: object, answers: Map<string, object> }} a the stock's
- *   history and rows.js evidenceFor's result
+ * @param {{ symbol: string, history: object, evidence: object, entry: object, answers: Map<string, object>, failedChecksOf: Function }} a
+ *   the stock's history, rows.js evidenceFor's result (or another family's judge's), and the family's failed checks
  * @returns {{ answer: 'setup'|'nothing_yet'|'not_judged', pattern: string|null, patternsSatisfied: string[],
  *   failed: string|null, failedChecks: Array<{ id: string, pattern: string|null }>, why: string|null,
  *   whyBy: 'adapter'|'not_trusted'|'splits'|'evaluator'|null, whyDetail: object|null, missing: string[] }}
  */
-export function gateOf({ symbol, history, evidence, entry, answers }) {
-  if (!evidence.ok) return notJudged(evidence.reason, 'adapter');
-  const bars = evidence.bars;
-  const listed = notTrustedIn(symbol, bars[bars.length - 1].date, bars[0].date);
-  if (listed) return notJudged('not_trusted', 'not_trusted', { kind: listed.kind, from: listed.from, to: listed.to });
-  const splits = splitsIn(bars, answers, history);
-  if (splits) return notJudged(splits.why, 'splits', splits.detail);
-  if (entry.verdict === 'unknown') return notJudged(entry.reason, 'evaluator', null, [...entry.missing]);
+export function gateOf({ symbol, history, evidence, entry, answers, failedChecksOf = tf1FailedChecksOf }) {
+  const refusal = windowRefusalOf({ symbol, history, evidence, answers });
+  if (refusal) return notJudged(refusal.why, refusal.whyBy, refusal.whyDetail);
+  if (entry.verdict === 'unknown') return notJudged(entry.reason, 'evaluator', entry.whyDetail ?? null, [...entry.missing]);
   if (entry.verdict === 'valid') return answerOf({ answer: ANSWERS.setup, pattern: entry.pattern, patternsSatisfied: [...entry.patternsSatisfied] });
   if (entry.verdict === 'invalid') {
     return answerOf({ answer: ANSWERS.nothingYet, failed: entry.reason, failedChecks: failedChecksOf(entry), patternsSatisfied: [...entry.patternsSatisfied] });

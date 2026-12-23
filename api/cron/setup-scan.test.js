@@ -103,8 +103,9 @@ describe('the real run through the handler', () => {
     vi.useFakeTimers({ now: morningAfter(S), toFake: ['Date'] });
     Object.assign(state, { real: true, db: worldTo(S) });
     const r = await call();
-    expect([r.statusCode, r.body]).toEqual([200, { ok: true, target: S, families: [{ family: 'tf1', status: 'up_to_date', finished: [S], next: null }], tookMs: 0 }]);
-    expect(Object.keys(state.db.all('setupScanRows'))).toHaveLength(STOCKS.length);
+    const done = (family) => ({ family, status: 'up_to_date', finished: [S], next: null });
+    expect([r.statusCode, r.body]).toEqual([200, { ok: true, target: S, families: [done('tf1'), done('dv1')], tookMs: 0 }]);
+    expect(Object.keys(state.db.all('setupScanRows')).sort()).toEqual(STOCKS.flatMap((s) => [`${S}_${s}_dv1`, `${S}_${s}_tf1`]).sort());
     expect(f).not.toHaveBeenCalled();
     expect(Object.values(printed).flat()).toEqual([['[setupScan] run', JSON.stringify(r.body)]]);
   }, 30_000);
@@ -113,8 +114,9 @@ describe('the real run through the handler', () => {
     Object.assign(state, { real: true, db: worldTo(S) });
     state.db.hooks.beforeWrite = () => { throw Object.assign(new Error(SECRET), { code: 14 }); };
     const r = await call();
-    expect([r.statusCode, r.body.families]).toEqual([500, [{ family: 'tf1', status: 'failed', night: S, step: 'write', name: 'Error', code: 14 }]]);
-    expect(printed.error.map((l) => l[0])).toEqual(['[setupScan] night failed', '[setupScan] run']);
+    const failed = (family) => ({ family, status: 'failed', night: S, step: 'write', name: 'Error', code: 14 });
+    expect([r.statusCode, r.body.families]).toEqual([500, [failed('tf1'), failed('dv1')]]);
+    expect(printed.error.map((l) => l[0])).toEqual(['[setupScan] night failed', '[setupScan] night failed', '[setupScan] run']);
     expect(JSON.stringify([r.body, printed])).not.toContain(SECRET);
   }, 30_000);
 });

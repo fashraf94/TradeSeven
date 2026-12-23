@@ -12,7 +12,9 @@
 
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { FAMILIES } from './families.js';
 import { readCases, readLatestNight, readNight, readRow, readSeries } from './reader.js';
+import { DV1_STOCKS, DV1_WORLD } from './__fixtures__/dv1World.js';
 import { run, worldTo } from './__fixtures__/scanRun.js';
 import { morningAfter, NIGHTS, S, STOCKS } from './__fixtures__/scanWorld.js';
 
@@ -48,24 +50,33 @@ function writtenIn(text) {
 /** Every field path of a document, the maps themselves included, an array as one field. */
 const pathsOf = (doc, above = '') => Object.entries(doc).flatMap(([k, v]) => [`${above}${k}`, ...(v !== null && typeof v === 'object' && !Array.isArray(v) ? pathsOf(v, `${above}${k}.`) : [])]);
 
-let db;
-const docs = (c) => Object.values(db.all(c));
+let dbs;
+const docs = (c) => dbs.flatMap((db) => Object.values(db.all(c)));
 beforeAll(async () => {
-  // fourteen nights of the small world: setups, cases, fill checks and endings; then every question the read door takes
-  db = worldTo(NIGHTS.at(-1));
-  while ((await run(db, morningAfter(NIGHTS.at(-1)))).tf1.finished.length > 0);
-  for (const symbol of STOCKS) { await readRow(db, 'tf1', symbol); await readCases(db, 'tf1', symbol); }
-  await readLatestNight(db, 'tf1'); await readNight(db, 'tf1', S); await readSeries(db, 'tf1');
+  // fourteen nights of the two small worlds, every family of the register on each: setups, cases, fill checks and endings; then
+  // every question the read door takes
+  dbs = [];
+  for (const [stocks, world] of [[STOCKS, undefined], [DV1_STOCKS, DV1_WORLD]]) {
+    const db = worldTo(NIGHTS.at(-1), world);
+    dbs.push(db);
+    while ((await run(db, morningAfter(NIGHTS.at(-1)), { stocks, families: FAMILIES })).answer.families.some((f) => f.finished.length > 0));
+    for (const { family } of FAMILIES) {
+      for (const symbol of stocks) { await readRow(db, family, symbol); await readCases(db, family, symbol); }
+      await readLatestNight(db, family); await readNight(db, family, S); await readSeries(db, family);
+    }
+  }
 });
 
 describe('the indexes of the scan\'s two stores', () => {
-  it('the world has every kind of document this reads: rows of each answer, a case followed, one not, and endings', () => {
-    expect([...new Set(docs('setupScanRows').map((d) => d.answer))].sort()).toEqual(['not_judged', 'nothing_yet', 'setup']);
-    const cases = docs('setupScanCases');
-    expect([cases.some((c) => c.followed === false), cases.some((c) => c.fillCheck !== null), cases.some((c) => c.ending?.sale), cases.some((c) => c.followed && c.ending === null)]).toEqual([true, true, true, true]);
+  it.each(FAMILIES.map((f) => f.family))('the worlds have every kind of document this reads, of %s: rows of each answer, a case followed, one not, and endings', (family) => {
+    const of = (c) => docs(c).filter((d) => d.id.endsWith(`_${family}`));
+    expect([...new Set(of('setupScanRows').map((d) => d.answer))].sort()).toEqual(['not_judged', 'nothing_yet', 'setup']);
+    const cases = of('setupScanCases');
+    expect([cases.some((c) => c.followed === false), cases.some((c) => c.fillCheck !== null), cases.some((c) => c.ending?.sale), cases.some((c) => c.ending?.kind === 'time_limit')]).toEqual([true, true, true, true]);
   });
+  it('and a case that is still open', () => { expect(docs('setupScanCases').some((c) => c.followed && c.ending === null)).toBe(true); });
   it('every field a query of the job or the read door names is indexed', () => {
-    const named = [...new Set(db.log.queries.filter((q) => STORES.includes(q.collection)).flatMap((q) => q.where.map(([field]) => `${q.collection}.${field}`)))].sort();
+    const named = [...new Set(dbs.flatMap((db) => db.log.queries).filter((q) => STORES.includes(q.collection)).flatMap((q) => q.where.map(([field]) => `${q.collection}.${field}`)))].sort();
     expect(named).toEqual(QUERIED);
     expect(named.filter((n) => !answers(FILE.fieldOverrides, n))).toEqual([]);
     // and by the text of the two files that query: a filter or an order this world never reached is named here, with its store

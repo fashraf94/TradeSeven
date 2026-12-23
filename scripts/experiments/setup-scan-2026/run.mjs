@@ -8,6 +8,10 @@
 //   node scripts/experiments/setup-scan-2026/run.mjs [--in=<folder>] --again     the counts and tables once more, from the finished
 //     rows and cases, which must still be the files the run wrote (the closes on a mark stay as the run counted them)
 //
+//   node scripts/experiments/setup-scan-2026/run.mjs --family=dv1 [...]     the Diversifier's rows and cases (session 4), into
+//     `run-diversifier/`: the same rows.ndjson, briefs.ndjson, cases.ndjson and manifest.json, with diversifier.json, its counts and
+//     its comparison with card 5 of the card count (diversifier.mjs), in place of the summary, the tables and the parity count
+//
 // It writes into `run/`, beside the files it read: rows.ndjson (every stock and night, whole), briefs.ndjson, cases.ndjson and
 // manifest.json; then summary.json with tables.md, and parity.json with parity.md. summary.json holds counts and spreads: it
 // ties no stock to a setup's result. The stocks it names are those on the "not trusted" list and those whose vendor's close stepped with
@@ -21,23 +25,28 @@ import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { compute, openSnapshot, OUTPUT } from './compute.mjs';
+import { diversifierOf } from './diversifier.mjs';
 import { hashOf } from './files.mjs';
 import { reuseFormatters } from './formatters.mjs';
 import { loadFile } from './offline.mjs';
 import { compareOne, parityOf } from './parity.mjs';
 import { DEFAULT_OUT, FILES } from './read.mjs';
 import { parityTables, renderTables } from './render.mjs';
-import { checkScope, COLLECTIONS, docsOf, GAME_STOCKS, MEASUREMENT_LAST_NIGHT, PARITY_PLAN, PARITY_SESSIONS, parityIdOf, readHistories, readNightAnswers, SESSIONS, SNAPSHOT_PLAN, STOCKS } from './source.mjs';
+import { checkScope, COLLECTIONS, docsOf, FAMILY_NAMES, FUNDS, GAME_STOCKS, MEASUREMENT_LAST_NIGHT, PARITY_PLAN, PARITY_SESSIONS, parityIdOf, readHistories, readNightAnswers, SESSIONS, SNAPSHOT_PLAN, STOCKS } from './source.mjs';
 import { stepReachOf } from './steps.mjs';
 import { summaryOf } from './summary.mjs';
 
+/** Each family's own folder beside the snapshot: one family's run is never written over another's. */
+export const RUN_FOLDERS = Object.freeze({ tf1: 'run', dv1: 'run-diversifier' });
+
 export function parseArgs(argv) {
-  const out = { in: DEFAULT_OUT, processes: 8, computedAt: null, again: false };
+  const out = { in: DEFAULT_OUT, processes: 8, computedAt: null, again: false, family: 'tf1' };
   if (argv.includes('--again') && argv.some((a) => a.startsWith('--processes') || a.startsWith('--computed-at'))) return { ok: false, error: '--again computes no row: it takes neither --processes nor --computed-at' };
   for (const [i, a] of argv.entries()) {
     if (a === '--again') { out.again = true; continue; }
-    const [, name, value] = /^--(in|processes|computed-at)=(.+)$/.exec(a) ?? [];
+    const [, name, value] = /^--(in|processes|computed-at|family)=(.+)$/.exec(a) ?? [];
     if (name === 'in') out.in = path.resolve(value);
+    else if (name === 'family' && FAMILY_NAMES.includes(value) && Object.hasOwn(RUN_FOLDERS, value)) out.family = value;
     else if (name === 'processes' && /^([1-9]|1[0-6])$/.test(value)) out.processes = Number(value);
     else if (name === 'computed-at' && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value) out.computedAt = value;
     else return { ok: false, error: `unknown or malformed argument (argument ${i + 1})` };
@@ -53,15 +62,16 @@ const listOf = async (file) => { const out = []; for await (const x of linesOf(f
 
 /**
  * The row file read back whole: every stock and night there once, in order, and its answers the briefs'. The summary is
- * made from the briefs, so this is what ties it to the full file.
+ * made from the briefs, so this is what ties it to the full file. `each` is handed every row on the way.
  */
-export async function checkRows({ file, briefs, sessions, stocks }) {
+export async function checkRows({ file, briefs, sessions, stocks, family = 'tf1', each = () => {} }) {
   let i = 0;
   for await (const row of linesOf(file)) {
     const b = briefs[i];
     const session = sessions[Math.floor(i / stocks.length)];
     const symbol = stocks[i % stocks.length];
-    if (row.id !== `${session}_${symbol}_tf1` || b?.session !== session || b.symbol !== symbol || row.answer !== b.answer || row.why !== b.why || row.whyBy !== b.whyBy) throw new Error(`setup-scan-2026: line ${i + 1} of the row file is not ${session} ${symbol}, or not what its brief says`);
+    if (row.id !== `${session}_${symbol}_${family}` || b?.session !== session || b.symbol !== symbol || row.answer !== b.answer || row.why !== b.why || row.whyBy !== b.whyBy) throw new Error(`setup-scan-2026: line ${i + 1} of the row file is not ${session} ${symbol}, or not what its brief says`);
+    each(row);
     i += 1;
   }
   if (i !== sessions.length * stocks.length || briefs.length !== i) throw new Error(`setup-scan-2026: the row file holds ${i} rows`);
@@ -88,14 +98,15 @@ export async function parityCount({ snapshot, records, nightSessions, sessions, 
 
 /**
  * The run's own files, from the ones it read: the rows and cases unless `again`, then the counts, the tables and the parity
- * count. `scope`: { nightSessions, sessions, stocks, paritySessions, parityStocks }.
+ * count. `scope`: { nightSessions, sessions, stocks, paritySessions, parityStocks }. `family`: `tf1`, or `dv1`, whose counts
+ * and comparison are diversifier.mjs's, over `parityStocks` on every night.
  * @returns {Promise<{ rows: number, manifest: object }>}
  */
-export async function measure({ snapshot, records, out, scope, computedAt, processes, again = false, timed = () => {} }) {
+export async function measure({ snapshot, records, out, scope, computedAt, processes, family = 'tf1', again = false, timed = () => {} }) {
   const { nightSessions, sessions, stocks } = scope;
   const at = (name) => path.join(out, name);
   const write = (name, text) => writeFileSync(at(name), text);
-  if (!again) await compute({ snapshot, out, nightSessions, sessions, stocks, computedAt, processes, say: timed });
+  if (!again) await compute({ snapshot, out, nightSessions, sessions, stocks, computedAt, processes, family, say: timed });
   const manifest = JSON.parse(readFileSync(at(OUTPUT.manifest), 'utf8'));
   if (again) {
     timed('the finished files, against the run\'s own hashes');
@@ -105,6 +116,14 @@ export async function measure({ snapshot, records, out, scope, computedAt, proce
   }
   timed('the row file, read back');
   const briefs = await listOf(at(OUTPUT.briefs));
+  if (family === 'dv1') {
+    const db = openSnapshot(snapshot);
+    const data = { sessions: nightSessions, history: Object.fromEntries(await readHistories(db, [...stocks, ...FUNDS], nightSessions)), nights: await readNightAnswers(db, nightSessions) };
+    const taken = diversifierOf({ data, game: scope.parityStocks });
+    const rows = await checkRows({ file: at(OUTPUT.rows), briefs, sessions, stocks, family, each: taken.add });
+    write('diversifier.json', `${JSON.stringify({ manifest, ...taken.done(await listOf(at(OUTPUT.cases))) }, null, 1)}\n`);
+    return { rows, manifest };
+  }
   const rows = await checkRows({ file: at(OUTPUT.rows), briefs, sessions, stocks });
 
   timed('the summary and its ranges');
@@ -139,7 +158,7 @@ export async function main({ argv, now, say }) {
   if (!args.ok) { say(args.error); return 2; }
   checkScope();
   const snapshot = path.join(args.in, FILES.snapshot);
-  const out = path.join(args.in, 'run');
+  const out = path.join(args.in, RUN_FOLDERS[args.family]);
   if (!existsSync(snapshot)) { say(`no snapshot at ${snapshot}: the read has not been made`); return 2; }
   if (args.again && !existsSync(path.join(out, OUTPUT.manifest))) { say(`there is no finished run in ${out}`); return 2; }
   if (!args.again && existsSync(out)) { say(`${out} is there already, and is never written over: remove it by hand first, or say --again for its counts and tables`); return 2; }
@@ -148,7 +167,7 @@ export async function main({ argv, now, say }) {
 
   const timed = (line) => say(`${now().toISOString().slice(11, 19)} ${line}`);
   const { rows, manifest } = await measure({
-    snapshot, records: path.join(args.in, FILES.parity), out, again: args.again, processes: args.processes, computedAt: args.computedAt ?? now().toISOString(), timed,
+    snapshot, records: path.join(args.in, FILES.parity), out, family: args.family, again: args.again, processes: args.processes, computedAt: args.computedAt ?? now().toISOString(), timed,
     scope: { nightSessions: SESSIONS, sessions: SESSIONS, stocks: STOCKS, paritySessions: PARITY_SESSIONS, parityStocks: GAME_STOCKS },
   });
   timed(`done: ${rows.toLocaleString('en-US')} rows`);
