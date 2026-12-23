@@ -20,7 +20,10 @@
 //   5  every number in every step's sentence, read off the sentence, against the row; whether every judged step holds,
 //      against this file's own comparison of the row's numbers; and the stop and target drawn, against the row's
 //   6  the split answers: the one stored check against all 109 nights' own answers, for every stock and fund, the reasons too
-//   7  the join (the Diversifier): nothing covered, its own sector covered, another plan's sector not known, each as a followed plan and as a form
+//   7  the join (the Diversifier), made by the archetype read's own coverOf from made-up plans: no other plan, one on another
+//      stock of its sector, one on the same stock, one whose stock has no row. Each is asked as a followed plan and as a form
+//      not followed yet, and each answer is held to what this file says it must be. (The database reads round the join are
+//      not made here: steps.test.js holds them.)
 //   8  sameness: made twice, and with the bars and every list in the opposite order, byte for byte
 //   Controls: a wrong number planted in each comparison must be found.
 // It ends with exit code 1 when 3, 4, 5, 6, 7, 8 or a control does not hold.
@@ -30,7 +33,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { FAMILIES } from '../../../api/_utils/archetypeRead/families.js';
-import { planReadOf } from '../../../api/_utils/archetypeRead/read.js';
+import { coverOf, coverStocksOf, planReadOf } from '../../../api/_utils/archetypeRead/read.js';
 import { PLAN_SCHEMA_ID } from '../../../api/_utils/ideaPlans/model.js';
 import { pictureOf } from '../../../api/_utils/planPicture/picture.js';
 import { marksSourceOf } from '../../../api/_utils/planPicture/plan.js';
@@ -81,15 +84,20 @@ const rows = new Map(planOfFamily(family)({
 if (rows.size !== STOCKS.length) throw new Error(`plan-picture-practice: ${rows.size} rows for ${STOCKS.length} stocks`);
 const loadedMs = Math.round(performance.now() - started);
 
-const NOTHING_COVERED = Object.freeze({ funds: Object.freeze([]), plans: 0, unknown: Object.freeze([]) });
 const marksFrom = marksSourceOf({ plan: {} });
-/** What the reader hands the archetype's read for a finished form that is not followed yet (planPicture/reader.js formAsked). */
-const FORM_ASKED = (symbol) => ({ schema: PLAN_SCHEMA_ID, planId: 'practice', userId: 'practice', status: null, choice: { symbol }, research: null });
-/** One stock's picture, from the same things the reader gathers. `turned`: every list handed in the opposite order. */
-function pictureFor(symbol, { cover = NOTHING_COVERED, form = false, turned = false } = {}) {
-  const row = rows.get(symbol);
-  const door = { state: 'computed', night: NIGHT, row };
-  const read = planReadOf({ archetype, plan: form ? FORM_ASKED(symbol) : { planId: 'practice', choice: { symbol } }, doors: new Map([[symbol, door]]), cover: FAMILIES[family].needsCover ? cover : null });
+const doorOf = (symbol) => ({ state: 'computed', night: NIGHT, row: rows.get(symbol) ?? null });
+/** What the reader hands the archetype's read: a followed plan, or a finished form not followed yet (planPicture/reader.js). */
+const ASKED = 'practice';
+const PLAN_ASKED = (symbol) => ({ schema: PLAN_SCHEMA_ID, planId: ASKED, userId: 'player', status: 'following', choice: { symbol }, research: null });
+const FORM_ASKED = (symbol) => ({ ...PLAN_ASKED(symbol), status: null });
+const following = (planId, symbol) => ({ planId, symbol, status: 'following' });
+/** One stock's picture, from the same things the reader gathers. `others`: the player's other followed plans. `turned`: every list handed in the opposite order. */
+function pictureFor(symbol, { others = [], form = false, turned = false } = {}) {
+  const door = doorOf(symbol);
+  const plan = form ? FORM_ASKED(symbol) : PLAN_ASKED(symbol);
+  const plans = form ? others : [following(ASKED, symbol), ...others]; // a followed plan is among the player's plans; a form is not
+  const cover = FAMILIES[family].needsCover ? coverOf({ plan, plans, doors: new Map(coverStocksOf({ plan, plans }).map((s) => [s, doorOf(s)])) }) : null;
+  const read = planReadOf({ archetype, plan, doors: new Map([[symbol, door]]), cover });
   const fundSymbol = read.stocks[0].sectorFund;
   const handed = (s) => { const h = histories.get(s); return turned ? historyOf({ symbol: s, bars: [...h.byDate.values()].reverse(), splits: [...h.exact.values()].reverse() }) : h; };
   return pictureOf({
@@ -255,25 +263,37 @@ const listed = STOCKS.filter((s) => notTrustedIn(s, sessionsBack(NIGHT, BACK).at
 // 7: the join
 let join7 = null;
 if (FAMILIES[family].needsCover) {
-  join7 = { found: 0, ownSectorCovered: 0, sectorNotKnown: 0, theSameAsAForm: 0, others: 0 };
-  const lastTwo = (p) => p.steps.slice(-2).map((s) => [s.holds, s.line]);
   const NOT_SET = [null, 'Not set.'];
+  const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** What the last two steps and the state must be, by this file's own words. */
+  const must = {
+    notCovered: (x, name, row) => x.state === 'found' && x.through === 5 && x.steps[3].holds === true && x.steps[3].line === `Your plans do not cover ${name}.` && x.steps[4].holds === (row.levels !== null) && numbersApart(x, row).length === 0 && verdictsApart(x, row).length === 0,
+    covered: (x, name) => x.state === 'nothing_yet' && x.through === 4 && alike(lastTwo(x), [[false, `Your plans already cover ${name}.`], NOT_SET]),
+    notKnown: (x) => x.state === 'not_judged' && x.through === 4 && x.steps[3].why === 'cover_not_known' && alike(lastTwo(x), [[null, null], NOT_SET]),
+  };
+  const lastTwo = (x) => x.steps.slice(-2).map((s) => [s.holds, s.line]);
+  const ways = { noOtherPlan: 'notCovered', anotherStockOfItsSector: 'covered', theSameStock: 'covered', aStockWithNoRow: 'notKnown' };
+  const oldLine = (x) => { const y = structuredClone(x); y.steps[3].line = 'Not known until you follow this plan.'; return y; };
+  join7 = { found: 0, asAPlan: Object.fromEntries(Object.keys(ways).map((w) => [w, 0])), asAForm: Object.fromEntries(Object.keys(ways).map((w) => [w, 0])), others: 0, theJoinLeftOutIsTold: 0, anotherLineIsTold: 0 };
   for (const [symbol, p] of pictures) {
     if (p.state !== 'found') continue;
     join7.found += 1;
-    const fund = p.fund.symbol;
-    const name = STOCK_UNIVERSE[rows.get(symbol).sectorId].name;
-    const covers = [{ funds: [fund], plans: 1, unknown: [] }, { funds: [], plans: 1, unknown: ['NOROW'] }];
-    const [a, b] = covers.map((cover) => pictureFor(symbol, { cover }));
-    const forms = [...covers, NOTHING_COVERED].map((cover) => pictureFor(symbol, { cover, form: true }));
-    const first3 = JSON.stringify(p.steps.slice(0, 3));
-    if (![a, b].every((x) => JSON.stringify(x.steps.slice(0, 3)) === first3 && x.levels.stop.value === null && x.levels.target.value === null)) join7.others += 1;
-    if (a.state === 'nothing_yet' && a.through === 4 && JSON.stringify(lastTwo(a)) === JSON.stringify([[false, `Your plans already cover ${name}.`], NOT_SET])) join7.ownSectorCovered += 1;
-    if (b.state === 'not_judged' && b.through === 4 && JSON.stringify(lastTwo(b)) === JSON.stringify([[null, null], NOT_SET])) join7.sectorNotKnown += 1;
-    // a form is judged as the plan it would make: covered, not known, and found through to the row's own levels or to none
-    const [step4, step5] = forms[2].steps.slice(-2);
-    const through = forms[2].state === 'found' && step4.line === `Your plans do not cover ${name}.` && step5.holds === (rows.get(symbol).levels !== null) && numbersApart(forms[2], rows.get(symbol)).length === 0 && verdictsApart(forms[2], rows.get(symbol)).length === 0;
-    if (through && JSON.stringify(forms) === JSON.stringify([a, b, p])) join7.theSameAsAForm += 1;
+    const row = rows.get(symbol);
+    const name = STOCK_UNIVERSE[row.sectorId].name;
+    const sameSector = STOCKS.find((s) => s !== symbol && rows.get(s).sectorFund === row.sectorFund);
+    const others = { noOtherPlan: [], anotherStockOfItsSector: [following('other', sameSector)], theSameStock: [following('other', symbol)], aStockWithNoRow: [following('other', 'NOROW')] };
+    for (const [as, form] of [['asAPlan', false], ['asAForm', true]]) {
+      for (const [way, want] of Object.entries(ways)) {
+        const x = pictureFor(symbol, { others: others[way], form });
+        if (must[want](x, name, row)) join7[as][way] += 1;
+        if (!alike(x.steps.slice(0, 3), p.steps.slice(0, 3)) || (want !== 'notCovered' && (x.levels.stop.value !== null || x.levels.target.value !== null))) join7.others += 1;
+      }
+    }
+    // the controls: a form whose join was left out is not taken for one that is covered, or for one not known; nor is a
+    // sector step with the old sentence taken for any of the three
+    const without = pictureFor(symbol, { form: true });
+    if (!must.covered(without, name) && !must.notKnown(without)) join7.theJoinLeftOutIsTold += 1;
+    if (Object.entries(ways).every(([way, want]) => !must[want](oldLine(pictureFor(symbol, { others: others[way], form: true })), name, row))) join7.anotherLineIsTold += 1;
   }
 }
 
@@ -307,7 +327,7 @@ const controls = {
 const holds = {
   noDrawnLineDiffersFromTheRow: apart.row.length === 0 && !noPicture.differs_from_the_row, noRowIsNotUnderstood: !noPicture.row_not_understood, theDrawnNumbersWorkOutAgain: apart.drawn.length === 0,
   everyNumberIsTheRows: apart.numbers.length === 0, everyVerdictIsTheRowsNumbers: apart.verdicts.length === 0, thePatternPlaysToItsFirstStepNotHolding: apart.through.length === 0, theSplitCheckAgrees: splitCheck.differ.length === 0,
-  theJoin: join7 === null || (join7.found > 0 && join7.others === 0 && [join7.ownSectorCovered, join7.sectorNotKnown, join7.theSameAsAForm].every((n) => n === join7.found)),
+  theJoin: join7 === null || (join7.found > 0 && join7.others === 0 && [...Object.values(join7.asAPlan), ...Object.values(join7.asAForm), join7.theJoinLeftOutIsTold, join7.anotherLineIsTold].every((n) => n === join7.found)),
   sameness: again === digest && turned === digest, controls: Object.values(controls).every(Boolean),
 };
 const summary = {

@@ -14,7 +14,7 @@
 //                                              Diversifier also the player's plans, and a row for each other followed
 //                                              plan's stock (archetypeRead/reader.js)
 //   the stock's and its sector fund's bars     one document a year each: two in the first months of a year (the stock), or in
-//                                              its first 21 sessions (the fund), and for the stock on a year's last night
+//                                              its first 20 sessions (the fund), and for the stock on a year's last night
 //   the stored facts of both for the night     where the nightly job kept its split check
 //   the stock's cases                          one document for each case the stock has ever had
 //

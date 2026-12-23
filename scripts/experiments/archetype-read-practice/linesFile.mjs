@@ -2,8 +2,9 @@
 // scripts/experiments/archetype-read-practice/linesFile.mjs
 //
 // Beta task 6.5 — THE LINES, LETTER FOR LETTER. The founder's lines file was attached to the build prompt; a copy is kept
-// in docs/, byte for byte. This compares api/_utils/archetypeRead/lines.js with it in both directions and prints the
-// file's SHA-256, which the build record keeps. It reads the two files and writes nothing.
+// in docs/, byte for byte but for one dated sentence of the plan thread's (linesFile.test.js holds both). This compares
+// api/_utils/archetypeRead/lines.js with it in both directions and prints the file's SHA-256, which the build record
+// keeps. It reads the two files and writes nothing.
 //
 //   node scripts/experiments/archetype-read-practice/linesFile.mjs <the lines file>
 //

@@ -96,9 +96,9 @@ describe('the lines file', () => {
     expect(head(READ_LINES.D8, 'Tonight\'s numbers give no stop and target.')).toBe(head(READ_LINES.D1, 'The stop would sit at {stop} and the target at {target}.'));
   });
 
-  // The texts were compared letter for letter, in both directions, with the copy of record in docs/ (SHA-256
-  // fd9586404c19d5d85984894e789a983d96d93d2f56e134a7c7cd7b9d6ba48d76; scripts/experiments/archetype-read-practice/
-  // linesFile.mjs). A wording change is made in both together, raises LINES_VERSION, and moves the hashes here with it.
+  // The texts were compared letter for letter, in both directions, with the copy of record in docs/, at the founder's approved
+  // bytes (SHA-256 fd9586404c19d5d85984894e789a983d96d93d2f56e134a7c7cd7b9d6ba48d76; the one sentence added since changes no
+  // line: scripts/experiments/archetype-read-practice/linesFile.test.js). A wording change is made in both together, raises LINES_VERSION, and moves the hashes here with it.
   it('Part 1 and Part 2 are still the texts compared with the lines file, under the version they were compared at', () => {
     expect(LINES_VERSION).toBe('archetype-read-lines/2');
     expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: READ_LINES, sameDay: SAME_DAY_BREAKOUT, why: NOT_JUDGED_WHY })).toBe('178fc8cd0830633152626c3206bf14dd862af84e4db31fcda33bfd90b8d4bf1a');

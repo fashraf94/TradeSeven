@@ -4,6 +4,9 @@ Date: Wednesday 23 Dec 2026, US Central. Branch `claude/plan-picture`, cut from 
 `docs/audits/20261224_PLAN_PICTURE_REVIEW.md`. The prompt is the build prompt of 22 Dec with its addition of 23 Dec; the
 founder's lines file of 23 Dec says APPROVED, so the lines part is built too.
 
+**Accepted by the plan thread on 23 Dec 2026 at `e671cd686`, with one change, made since: §10.** The table below is of that
+accepted commit; §10 has the checks made after it.
+
 The picture is everything "Play the pattern" draws on a plan's page, for the plan's stock on one finished night: the
 candles, the lines, the levels, the steps with their sentences, and the plan's own marks. The screen counts nothing. It is
 a library only: nothing calls it, it ships off, and it writes nothing.
@@ -317,8 +320,11 @@ for the split check, 3 are on the "not trusted" list, 3 have a split with no exa
 - **The run can tell:** 12 wrong things were put in by hand (a candle moved, a verdict turned, a split left raw, and so on),
   and each was noticed.
 - **17 stocks are drawn restated across a split** (for example IP on 7 Dec, 1.118 for 1, and SNDK on 20 Nov, 8 for 1).
-- **The Diversifier's join:** for all 89 found stocks, its own sector covered stops at step 4, another plan's sector unread is
-  not judged, and not followed says so. The first three steps never change.
+- **The Diversifier's join** (made again on 23 Dec, after §10's change), by the archetype read's own function from made-up
+  plans, for all 89 found stocks, each asked as a followed plan and as a form not followed yet. No other plan: the sector is
+  not covered, and it plays through to the row's own stop and target. Another plan on a stock of its sector, or on the same
+  stock: it stops at step 4. Another plan whose stock has no row: not judged. The first three steps never change. A copy of
+  the run with a form's join left out ends with exit code 1.
 - **Sameness:** made twice, and with every list the other way round, the answers are the same byte for byte.
 - Two stocks have the same printed move as their fund to two decimals, so step 2 reads as a tie there. The step goes by the
   full numbers.
@@ -364,6 +370,13 @@ const answer = await readPlanPicture(getDb, { uid, session });         // a fini
 7. `bands` are background. Never name one, and never call one a level of the plan.
 8. `candles.restated` true means earlier prices were restated for a split. Say so on the chart.
 9. The labels are always shown.
+10. **A finished form not followed yet plays exactly as the plan it would make.** Changed on 23 Dec 2026 by the plan thread. A
+    Diversifier's sector step is judged on a form too, because the archetype's read makes its join with the player's other
+    followed plans for both (`archetypeRead/reader.js`, the read called at `planPicture/reader.js`). A found form shows its stop
+    and target; one whose sector another plan covers stops at the sector step, with that step's ordinary line; one where another
+    plan's sector could not be read is not judged there. The picture no longer says "Not known until you follow this plan.": the
+    line stays in `lines.js` for a read with no join behind it, and there is none today. `LINES_VERSION` did not move. The
+    reason `plan_not_followed_yet` is gone from the answer.
 
 ## 9. Known limits, and questions for the plan thread
 
@@ -381,18 +394,42 @@ Limits:
 - The shared split line cannot be reached through a stored row today: the scan does not judge a stock with a split inside
   its own window, so no pattern plays. It is held on the pure function, for the day a rule changes.
 - The level detector has not been examined. Its bands are only as good as it is.
+- The market calendar holds 2026 and 2027. On its very last night, 31 Dec 2027, the next session is not known, so a split in
+  January 2028 would not withhold the wrong-if's level. It ends when 2028 is put in the calendar, which the scan needs too.
+- A followed plan that names no stock is left out of the join (as the archetype's read was built and accepted), so it does not
+  make a sector "not known". No such plan can be made today.
 
-Questions:
+The six questions, as the plan thread answered them on 23 Dec 2026:
 
-1. **Whose report the next report is.** The prompt asks for it, and rule 9 withholds what the invited view withholds. The
-   invited view does not name the plan's `earningsSymbol`. It is in the answer; the route's owner decides for invited
-   players.
-2. **Two steps have no approved words:** the sector step of a followed plan when another plan's sector could not be read,
-   and the last step on another levels rule. Both are named by a reason and say nothing. Two lines are needed.
-3. **A form not followed yet** of a Diversifier always stops at "Not known until you follow this plan." with no stop or
-   target, even when `state` is `found`. When another plan covers its sector, `state` is `nothing_yet` and that same line is
-   all the page can say of it. Is that what the page should show?
-4. **An ended plan is refused,** because rule 8 says "a plan the caller follows". Should an ended plan keep its picture?
-5. **The day is written "December 18"**, with no year and no weekday. The lines file gives no format for it.
-6. **Which setup is shown when the scan follows several on one stock.** A stock found three nights running has three. The
-   prompt does not say, so the one that has run longest is shown. That is this build's choice.
+1. **Whose report the next report is: an invited player may see it.** It is the plan's own stock or a peer the player already
+   reads on the plan. Nothing changes here. The task that builds the route adds the picture's fields, this one included, to the
+   invited view's list.
+2. **The two steps with no approved words stay silent for now,** named by their reason: the sector step when another plan's
+   sector could not be read, and the last step on another levels rule. Two lines go to the founder with the plan page's own
+   lines and arrive with the route's task.
+3. **A form not followed yet is judged as a followed plan is.** This was changed: §8, point 10.
+4. **An ended plan stays refused.** Its page shows its research and its story without the picture.
+5. **The day is written "December 18"** inside a sentence. That is right.
+6. **With several setups open on one stock, the one that has run longest is shown.** It is where the setup began.
+
+## 10. After the acceptance (23 Dec 2026)
+
+**The one change:** the Diversifier's sector step is judged on a finished form as on a followed plan (§8, point 10). In
+`steps.js` the branch for a form is gone, and with it the one thing the picture was told about a form: `pictureOf` and
+`stepsOf` take no `follows` any more. The reader still knows a form from a plan, to refuse one already followed and to name
+its refusals. The docs copy of the lines file has the one dated sentence under section 12, ruling 1; its row still holds the
+founder's approved bytes with that sentence taken out. No line's words changed. `plan-picture/1` stays: nothing was ever
+answered under it.
+
+| Check | Result |
+|---|---|
+| The worlds of a form | Found with levels, found without, covered by another stock's plan, covered by a plan on the same stock, another plan's sector unread, covered and unread together. Each through the real reader, each sentence held by hand, and each the same as the plan it would make |
+| Practice run, both families | Every comparison holds and every control is noticed. The digest of all 2,469 pictures is the same as before the change, as it must be: they are asked as followed plans. §6 has the join |
+| Planted bugs | 14 on the changed step and the form's path, on the final code: all 14 caught |
+| Fresh reviewer | One session on Sonnet 5.6, read-only, on this change and on the last two fixes no reviewer had read. No wrong behaviour found. 8 findings: the review record's last section |
+| Merge of `main` | `main` at @@MAIN@@, with pull requests 1224 and 1225. Only @@TOUCHED@@ |
+| Linux, after the merge | @@LINUX@@ |
+| Production build and lint gate, after the merge | @@BUILD@@ |
+
+The full suite was not run again, as the plan thread asked. The guards' entries in §4 are this build's own and did not change;
+the merge put them beside the other builds' lines.

@@ -211,6 +211,14 @@ describe('the player\'s other plans', () => {
     expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [null, null], [null, 'Not set.']]);
     expect([p.steps[3].why, p.levels.stop.value, p.levels.target.value]).toEqual([WHY.coverNotKnown, null, null]);
   });
+  it('a form on a stock the player already follows a plan on: that plan covers its sector', async () => {
+    const p = await asForm('D1', { docs: otherPlan('plan-2', MADE_OF.D1.symbol) });
+    expect([p.state, p.through, p.steps[3].holds, p.steps[3].line]).toEqual(['nothing_yet', 4, false, 'Your plans already cover Technology.']);
+  });
+  it('a form whose sector one plan covers, while another plan\'s could not be read: covered', async () => {
+    const p = await asForm('D1', { docs: { ...covered.docs, ...otherPlan('plan-3', 'ORCL') } });
+    expect([p.state, p.through, p.steps[3].holds, p.steps[3].line, p.steps[3].why]).toEqual(['nothing_yet', 4, false, 'Your plans already cover Technology.', null]);
+  });
   it('no answer says "Not known until you follow this plan.", as a plan or as a form', async () => {
     for (const name of Object.keys(MADE_OF).filter((n) => MADE_OF[n].family === 'dv1')) {
       for (const more of [{}, covered, unread]) expect([name, JSON.stringify(await asForm(name, more))]).toEqual([name, expect.not.stringContaining('until you follow')]);
@@ -252,7 +260,7 @@ describe('the steps no stored row can reach today, on the pure function', () => 
     expect(linesOf(r).slice(at + 1)).toEqual([...r.steps.slice(at + 1, -1).map(() => [null, AFTER]), [null, 'Not set.']]);
     expect(r.levels).toEqual({ stop: null, target: null, stopWhy: WHY.stepBefore, targetWhy: WHY.stepBefore });
   });
-  it('between them, these rows and the worlds say every line of the three patterns that are built, and every shared one but the read\'s own', async () => {
+  it('between them, these rows and the worlds say every line of the three patterns that are built', async () => {
     const templates = PATTERNS_BUILT.flatMap((p) => [...PLAY_THE_PATTERN.patterns[p].steps.flatMap((s) => [s.holds, s.not]), PLAY_THE_PATTERN.patterns[p].noTarget]).filter(Boolean);
     const said = [...Object.values(EXPECTED).flatMap(([, , steps]) => steps.map(([, line]) => line)), 'Your plans already cover Technology.',
       'Not now. Its 20-day average ($92.98) is at or under its 50-day ($93.05).', 'Not now. The 50-day average is $93.05, against $94.40 five sessions ago.', 'Not yet. It closed at $97.40, at or under the average ($97.55).',

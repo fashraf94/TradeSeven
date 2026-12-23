@@ -128,7 +128,29 @@ One more red row was found by hand, on a trial merge with the Contrarian's open 
 file that names that folder, and the new row on the versions does. It is on the list now, and all 131 files of tests that read
 the repository's tree, with this change's own, pass on Linux.
 
-## What was not reviewed by a second model
+## The seventh session: the change after the acceptance, and the last two fixes
 
-The last two fixes (`1bd93c667`), made after the sixth session's report, were checked by their own test rows, the practice run
-and the planted bugs. No fresh reviewer read them.
+The plan thread accepted the build on 23 Dec 2026 with one change (the build record, §10) and asked for one fresh reviewer on
+another model, to read that change and the last two fixes (`1bd93c667`), which no reviewer had read. One session on Sonnet 5.6,
+read-only on a full copy of `12d9af37a`, with the ruling word for word and the two diffs. It ran the folder's tests and its own
+probes through the real reader. **It found no wrong behaviour in either.**
+
+| | Finding | Weight | What was done |
+|---|---|---|---|
+| N-1 | the practice run's comparison of a form with a plan could not fail: both were handed the same made-up join | a gap, confirmed | The run now makes the join with the archetype read's own function, from made-up plans, and holds each answer to its own words. Two controls were added, and a copy with a form's join left out ends with exit code 1 |
+| N-2 | two comments still say the docs copy is the founder's file byte for byte | stale words | Both say what is held now |
+| N-3 | a test's title claims the shared lines too, and the row does not check them | stale words | The title says what the row holds |
+| N-4 | a comment says the fund needs two documents in a year's first 21 sessions: it is 20 | stale words | Corrected |
+| N-5 | no row for a form on a stock already followed, nor for covered and unread together on a form | a gap; the code was right | A row for each, and a planted bug for each, caught |
+| N-6 | a followed plan that names no stock is left out of the join and not called unknown | a note, older than this build | Kept, as the archetype's read was accepted. A known limit |
+| N-7 | on the calendar's very last night (31 Dec 2027) the next year's splits are not read | a note | Kept. A known limit |
+| N-8 | `plan-picture/1` did not move with the rule | a note | Kept: nothing was ever answered under it |
+
+What it checked and found right in the last two fixes: splits on 1, 4 and 5 Jan 2027 seen from 31 Dec 2026, with the level set
+before, on and after the night; a price stored after the night is not drawn; the half-day of 24 Dec; leap years, all twelve
+months' lengths and odd inputs for a day.
+
+While fixing N-1 the builder's first version compared the last two steps with a helper that always said yes. It was found
+before it was committed, and the control on the sentence was added for it.
+
+The fixes to N-1 to N-5 change tests, comments and the practice script only. No product code changed after this session read it.
