@@ -123,7 +123,7 @@ export default function RunPanel({ plans, queue, lit, paused = false, reducedMot
   const { run, rows } = view;
   const archetype = pilotArchetypeOf(use(PerGameLoadoutContext)?.agent);
   const over = runIsOver(run);
-  const boxes = runBoxesOf(run, { rows, queue, endOf, landed });
+  const boxes = runBoxesOf(run, { queue, endOf, landed });
   // The result waits for the last tick: "3 plans are ready" is not said over a box still filling.
   const settled = over && queue.length === 0;
   const ready = settled ? runReadyOf(run, rows) : null;

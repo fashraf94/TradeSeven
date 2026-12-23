@@ -955,7 +955,7 @@ describe('a plan that finishes goes to the board at once', () => {
     expect([r.reads.length, seen.starting.error.inFlight]).toEqual([2, true]);
   });
 
-  it('once on the board it is off the run for good: also when its row leaves the list, and when the hub is opened again; another run starts with none', async () => {
+  it('once on the board it is off the run for good: also when its row leaves the list, and when the hub is opened again; another owner starts with none', async () => {
     await openOn(at('m1', 5, 1, 0));
     expect(seen.read.landed).toEqual(['run-form-1']);
     // Away for a while, and its row has gone by then.
@@ -968,8 +968,21 @@ describe('a plan that finishes goes to the board at once', () => {
     roots[0].unmount();
     mountProbe();
     expect(seen.read.landed).toEqual(['run-form-1']);
-    await land(2, tab({ ...at('m1', 0, 0, 0), runId: 'run-2', forms: at('m1', 0, 0, 0).forms.map((form) => ({ ...form, sessionId: `next-${form.sessionId}` })) }));
+    r.identity = who('uid-B');
+    roots[1].rerender();
+    await land(3, ok(PLANS_ANSWERS.empty));
     expect(seen.read.landed).toEqual([]);
+  });
+
+  it('a read that already holds more than it was asked for: when the run says so too, nothing more is asked; a row already followed counts as well', async () => {
+    await openOn(at('m1', 4, 4, 0));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 4, 0) });
+    const both = tab(at('m3', 5, 5, 0));
+    both.view.rows = [both.view.rows[0], { ...both.view.rows[1], kind: 'followed', sessionId: null, planId: 'run-form-2' }];
+    await land(1, both);
+    expect(seen.read.landed).toEqual(['run-form-1', 'run-form-2']);
+    await answerTo('advance', { ok: true, run: at('m4', 5, 5, 1) });
+    expect(r.reads).toHaveLength(2);
   });
 });
 

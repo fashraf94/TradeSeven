@@ -645,6 +645,17 @@ describe('never backwards', () => {
     expect(log.took.map(([r]) => r.message)).toEqual(['Research is paused for today.']);
   });
 
+  it.each([['made on the return', { returned: true }, false], ['made before it', {}, true]])('an advance out while the app was hidden, then a read of the tab %s: is what the advance brings still taken as missed?', async (_what, how, missed) => {
+    const { loop, asked, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    seen = false;
+    loop.hide();
+    seen = true;
+    loop.sync(run(), loop.mark(), how);
+    await asked[0].answer(ok(run({ movedAt: 'm1' })));
+    expect(log.took.at(-1)).toEqual([run({ movedAt: 'm1' }), { returned: missed }]);
+  });
+
   it('a new run waits for the advance of an older one, then goes', async () => {
     const { loop, asked, names } = loopOf();
     loop.sync(run(), loop.mark());

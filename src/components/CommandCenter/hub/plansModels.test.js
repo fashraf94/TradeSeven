@@ -32,28 +32,27 @@ describe('the run', () => {
     const ended = { ...A.runOneFails.run };
     const [one, two] = runBoxesOf(ended, { queue: ['run-form-1:nextCheck', 'run-form-2:question', 'run-form-2:fact'] });
     expect([one.over, one.finished, two.over, two.failed, two.line, two.parts.map((p) => p.mark)]).toEqual([false, false, false, false, null, ['open', 'open', 'open', 'open', 'open']]);
-    // Neither has left its box, so neither row is drawn, whatever the tab's rows hold.
-    const rows = [{ kind: 'choose', sessionId: 'run-form-1' }];
-    expect([rowsHeldBack(ended, { rows, queue: ['run-form-1:nextCheck'] }), rowsHeldBack(ended, { rows }), rowsHeldBack(null)]).toEqual([['run-form-1', 'run-form-2'], ['run-form-2'], []]);
+    // Neither has left its box, so neither row is drawn.
+    const landed = ['run-form-1'];
+    expect([rowsHeldBack(ended, { landed, queue: ['run-form-1:nextCheck'] }), rowsHeldBack(ended, { landed }), rowsHeldBack(null)]).toEqual([['run-form-1', 'run-form-2'], ['run-form-2'], []]);
   });
 
-  it('a finished plan leaves the run when the tab holds its row, followed or not, or was read since the run ended', () => {
+  it('a finished plan leaves the run when a read of the tab has held its row, or was made since the run ended', () => {
     const done = A.runDone.run;
     const ids = (more) => runBoxesOf(done, more).map((b) => b.id);
     expect(ids({})).toEqual(['run-form-1', 'run-form-2', 'run-form-3']);
-    expect(ids({ rows: [{ kind: 'choose', sessionId: 'run-form-1' }, { kind: 'followed', planId: 'run-form-2' }] })).toEqual(['run-form-3']);
+    expect(ids({ landed: ['run-form-1', 'run-form-2', 'another'] })).toEqual(['run-form-3']);
     expect(ids({ endOf: done.runId })).toEqual([]);
     expect(ids({ endOf: 'another-run' })).toHaveLength(3);
     // A run still in flight: the tab's last read may be older than the plan.
     expect(runBoxesOf({ ...done, state: 'filling' }, { endOf: done.runId })).toHaveLength(3);
   });
 
-  it('a plan of a run still in flight leaves it as its row comes; a row that comes before the run says it finished is held back; a row that left does not bring its box back', () => {
+  it('a plan of a run still in flight leaves it as its row comes; a row that comes before the run says it finished is held back, and its box stays', () => {
     const run = { ...A.runDone.run, state: 'filling', forms: A.runDone.run.forms.map((form, i) => (i === 1 ? { ...form, state: 'running' } : form)) };
     const places = (at) => [runBoxesOf(run, at).map((b) => b.id), rowsHeldBack(run, at)];
-    const rows = A.runDone.rows.slice(0, 2);
-    expect(places({ rows })).toEqual([['run-form-2', 'run-form-3'], ['run-form-2', 'run-form-3']]);
-    expect(places({ rows: [], landed: ['run-form-1', 'run-form-2'] })).toEqual([['run-form-2', 'run-form-3'], ['run-form-2', 'run-form-3']]);
+    expect(places({ landed: ['run-form-1', 'run-form-2'] })).toEqual([['run-form-2', 'run-form-3'], ['run-form-2', 'run-form-3']]);
+    expect(places({})).toEqual([['run-form-1', 'run-form-2', 'run-form-3'], ['run-form-1', 'run-form-2', 'run-form-3']]);
   });
 
   it('the count line only over a run that is over, with no line of the server\'s, while all it finished are still to choose', () => {

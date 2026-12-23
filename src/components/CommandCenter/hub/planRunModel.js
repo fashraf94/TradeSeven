@@ -36,10 +36,10 @@ export function litQueueOf(run, lit) {
 
 const waits = (form, queue) => RUN_PARTS.some((part) => queue.includes(tickOf(form, part)));
 
-/** Is this plan on the board already? Its row is in the tab's rows, or was (`landed`), or the tab was read since the run ended. */
-function landedIn(form, run, { rows = [], queue = [], endOf = null, landed = [] }) {
+/** Is this plan on the board already? A read of the tab has held its row (`landed`), or was made since the run ended (`endOf`). */
+function landedIn(form, run, { queue = [], endOf = null, landed = [] }) {
   if (form.state !== 'finished' || waits(form, queue)) return false;
-  return landed.includes(form.sessionId) || rows.some((r) => (r.sessionId ?? r.planId) === form.sessionId) || (runIsOver(run) && endOf === run.runId);
+  return landed.includes(form.sessionId) || (runIsOver(run) && endOf === run.runId);
 }
 const stillIn = (run, at) => (run?.forms ?? []).filter((form) => !landedIn(form, run, at));
 

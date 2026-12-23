@@ -113,13 +113,9 @@ function keepRun(key, run) {
 
 /** The plans of a run that are finished, by id. */
 const finishedIn = (run) => (run?.forms ?? []).filter((form) => form.state === 'finished').map((form) => form.sessionId);
-/** The plans the rows hold, by the same id: a plan's id is its session's. */
-const idsOf = (rows) => rows.map((row) => row.sessionId ?? row.planId);
-/** The run's plans whose row a read of the tab has held. One that leaves the list later never goes back into the run. */
-function landedOf({ run, rows }, before) {
-  const here = [...idsOf(rows), ...before];
-  return (run?.forms ?? []).map((form) => form.sessionId).filter((id) => here.includes(id));
-}
+/** The plans whose row a read of the tab has held, with those before: one that leaves the list later never goes back into its run. By the same
+ *  id, because a plan's id is its session's. */
+const landedOf = (rows, before) => [...new Set([...before, ...rows.map((row) => row.sessionId ?? row.planId)])];
 
 /** What a failed request says: the server's own line when it sent one, and whether the connection was cut. */
 const errorOf = (out) => ({ network: out.network === true, message: out.message ?? null });
@@ -151,8 +147,8 @@ function startOf(uid, key) {
  *   board: { current: object|null },   what the player last picked on the board
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null }|null,
  *   openPage: (row: object) => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone
- * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: the plans of the
- *     run whose row a read has held
+ * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: every plan whose
+ *     row a read of the tab has held
  */
 export default function useHubPlans({ noBook = null } = {}) {
   const identity = useAuthIdentity();
@@ -221,14 +217,13 @@ export default function useHubPlans({ noBook = null } = {}) {
       refused();
     } else if (out.ok) {
       landedRef.current = seq;
-      const view = { ...out.view, run: loopRef.current.sync(out.view.run, at, { returned }) };
       const next = {
         key,
         status: 'ready',
-        view,
+        view: { ...out.view, run: loopRef.current.sync(out.view.run, at, { returned }) },
         error: null,
         endOf: runOver(out.view.run) ? out.view.run.runId : null,
-        landed: landedOf(view, LAST_GOOD.get(key)?.landed ?? NONE),
+        landed: landedOf(out.view.rows, LAST_GOOD.get(key)?.landed ?? NONE),
       };
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
@@ -255,10 +250,10 @@ export default function useHubPlans({ noBook = null } = {}) {
     }
   }, [key, uid, mine, refused, clearDraft]);
 
-  /** Has a plan of the run finished whose row the tab does not hold, and was not asked for? After a read that failed, from the run's next move. */
+  /** Has a plan of the run finished whose row no read has held, and none was asked for? After a read that failed, from the run's next move. */
   const owesRow = useCallback((next) => {
     const { ids, failed, at } = askedRef.current;
-    const known = [...idsOf(LAST_GOOD.get(key)?.view.rows ?? NONE), ...(failed && next.movedAt !== at ? NONE : ids)];
+    const known = [...(LAST_GOOD.get(key)?.landed ?? NONE), ...(failed && next.movedAt !== at ? NONE : ids)];
     return finishedIn(next).some((id) => !known.includes(id));
   }, [key]);
 
@@ -443,7 +438,6 @@ export default function useHubPlans({ noBook = null } = {}) {
     loopRef.current = loop;
     awayRef.current = false;
     outRef.current = 0;
-    askedRef.current = NOT_ASKED;
     draft.current = NO_DRAFT;
     board.current = null;
     turn(null);

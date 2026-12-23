@@ -129,7 +129,7 @@ function PlansWork({ plans, sheet, reducedMotion }) {
     };
     return <PlanPage arrive={arrivePage} page={page} row={row} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
   }
-  const held = rowsHeldBack(view.run, { rows: view.rows, queue, endOf, landed });
+  const held = rowsHeldBack(view.run, { queue, endOf, landed });
   return (
     <>
       <DirectionBox plans={plans} />
