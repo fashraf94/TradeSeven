@@ -1148,6 +1148,8 @@ describe('a reading that failed three times on the same new things is not paid f
     const move = await runCheck(on(NIGHT, { news: [], sessions: [moved], canSearch: true, last: { ...LAST, unread: { 'move:2027-02-11': { failed: 3, why: 'timeout' } } }, paidStep: never }));
     expect([move.result, move.reason, move.line, move.items]).toEqual(['data_gap', 'reading_given_up', SHORT, [{ kind: 'move', id: 'move:2027-02-11', symbol: 'DE', day: NIGHT, move: -0.094, fundSymbol: 'XLI', fundMove: -0.012, marketSymbol: 'SPY', marketMove: 0.004 }]]);
     expect([move.carry.seen.moves, move.carry.unread]).toEqual([['move:2027-02-11'], {}]);
+    // the record does not count it among the night's unusual moves to read: it is named as given up, and only there
+    expect([move.record.decisions.find((d) => d.step === 'moves'), move.record.decisions.find((d) => d.step === 'given_up').facts.things.map((t) => t.id)]).toMatchObject([{ code: 'none_unusual', facts: { days: [] } }, ['move:2027-02-11']]);
     // the next check, with the day still in the span it reads moves from: the move is not new, and nothing is said of it
     const next = await runCheck(on('2027-02-12', { news: [], sessions: [moved, session('2027-02-12')], canSearch: true, last: { ...move.carry, movesSince: '2027-02-10' }, paidStep: never }));
     expect([next.result, next.reason, next.line.code]).toEqual(['quiet', 'nothing_new', 'quiet']);
