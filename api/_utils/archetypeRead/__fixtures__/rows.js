@@ -33,6 +33,7 @@
 //   D4    a close of 94.9, under the average, ahead of its fund
 //   D5    BAC (Financials): the same close, behind its fund
 //   D6    MSFT: the plain bars, above the average for weeks
+//   D6l   the same, behind a fund that ran from 47 to 55: two checks fail, and it is still "already above"
 //   D7    GS (Financials): the turn, behind its fund
 //   D8    a cheap stock with wide days: 2 + 0.02·i and 2.6 on the session, highs 3 over. The setup is found, and the
 //         average less one day's range would be under zero: no levels at all
@@ -79,6 +80,7 @@ const cheap = (closeAt, over) => keptBars(S, { closeAt, range: 0.5, patch: (b) =
 
 const AHEAD = () => fundBars(S);
 const BEHIND = () => fundBars(S, { today: 48.9, then: 47 });
+const RAN = () => fundBars(S, { today: 55, then: 47 });
 
 /** Every fixture row, by the name its header gives it. Built once: a row is data, and no test changes one. */
 export const ROWS = Object.freeze({
@@ -102,6 +104,7 @@ export const ROWS = Object.freeze({
   D4: dv1Row('CSCO', turnBars(S, { today: 94.9 }), AHEAD()),
   D5: dv1Row('BAC', turnBars(S, { today: 94.9 }), BEHIND()),
   D6: dv1Row('MSFT', keptBars(S), AHEAD()),
+  D6l: dv1Row('MSFT', keptBars(S), RAN()),
   D7: dv1Row('GS', turnBars(S), BEHIND()),
   D8: dv1Row('CSCO', cheap((i) => (i === 0 ? 2.6 : 2 + 0.02 * i), 3), AHEAD()),
 

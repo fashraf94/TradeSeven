@@ -105,10 +105,12 @@ describe('the patterns, the checks and the steps are the scan\'s and the lines f
     expect(ROWS.T5.failedChecks.map((c) => c.id)).toEqual(['breakout_volume', 'pullback_touch']);
     expect(ROWS.D1.entry.checks.map((c) => c.id)).toEqual([DV_CHECKS.above, DV_CHECKS.first, DV_CHECKS.ahead]);
     // the lines file's section 13, row by row: which of the three failed
-    expect(Object.fromEntries(['D4', 'D5', 'D6', 'D7'].map((name) => [name, [ROWS[name].failed, ROWS[name].failedChecks.map((c) => c.id)]]))).toEqual({
+    expect(Object.fromEntries(['D4', 'D5', 'D6', 'D6l', 'D7'].map((name) => [name, [ROWS[name].failed, ROWS[name].failedChecks.map((c) => c.id)]]))).toEqual({
       D4: ['below_average', ['close_above_average']],
       D5: ['below_average_lagging', ['close_above_average', 'ahead_of_sector_fund']],
       D6: ['already_above', ['prior_close_at_or_under_average']],
+      // above for weeks and behind its fund: two checks fail, and the scan's word is still "already above"
+      D6l: ['already_above', ['prior_close_at_or_under_average', 'ahead_of_sector_fund']],
       D7: ['lagging_sector', ['ahead_of_sector_fund']],
     });
   });

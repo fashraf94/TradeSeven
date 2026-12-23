@@ -39,6 +39,8 @@ const dbOf = (...docs) => makeScanDb(Object.fromEntries([
   ...docs,
 ]));
 const codes = (read) => read.stocks.map((s) => [s.as, s.symbol, s.answer, s.code]);
+/** The same database, were its plans query to hand back every plan whatever was asked for. */
+const loose = (db) => ({ ...db, collection: (col) => (col === 'ideaPlans' ? { ...db.collection(col), where: () => db.collection(col) } : db.collection(col)) });
 
 describe('the archetype\'s read for a plan, from the database', () => {
   it('a Trend Follower: their agent, then each stock\'s row through the scan\'s read door, and no other read', async () => {
@@ -58,6 +60,24 @@ describe('the archetype\'s read for a plan, from the database', () => {
     expect(db.log.queries).toEqual([{ collection: 'agents', where: [['ownerId', '==', 'player-1']] }, { collection: 'ideaPlans', where: [['userId', '==', 'player-1']] }]);
     expect(db.log.order.filter((o) => o.includes('_tf1') || o.endsWith('State/tf1'))).toEqual([]);
     expect(db.log.writes).toBe(0);
+  });
+  it('an ended plan, the player\'s only one: the plain family lines, and a join that counted no other plan (the battery\'s D08)', async () => {
+    const ended = { ...PLAN, status: 'ended', health: 'ended' };
+    const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), ['ideaPlans/plan-1', ended]);
+    expect(await readFollowedPlans(db, 'player-1')).toEqual([]);
+    const { read } = await readArchetypeRead(db, { uid: 'player-1', plan: ended });
+    expect(read.cover).toEqual({ funds: [], plans: 0, unknown: [] });
+    expect(codes(read)).toEqual([['stock', 'CSCO', 'found', 'D1'], ['candidate', 'MSFT', 'waiting', 'D4'], ['peer', 'ORCL', 'found', 'D2']]);
+  });
+  it('another player\'s plan never covers, even were the query to hand it back: the reader checks the owner itself (the battery\'s D06)', async () => {
+    const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-2', 'AAPL'), AAPL_ROW);
+    expect(await readFollowedPlans(loose(db), 'player-1')).toEqual([{ planId: 'plan-1', symbol: 'CSCO', status: 'following' }]);
+    const { read } = await readArchetypeRead(loose(db), { uid: 'player-1', plan: PLAN });
+    expect(read.cover).toEqual({ funds: [], plans: 0, unknown: [] });
+    expect(codes(read)[0]).toEqual(['stock', 'CSCO', 'found', 'D1']);
+    // the control: through the same loose query the player's own second plan does cover
+    const own = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-1', 'AAPL'), AAPL_ROW);
+    expect((await readArchetypeRead(loose(own), { uid: 'player-1', plan: PLAN })).read.cover).toEqual({ funds: ['XLK'], plans: 1, unknown: [] });
   });
   it('another followed plan of theirs in the sector covers it, by the fund on the scan\'s row of its stock: the found setups read D3', async () => {
     const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-1', 'AAPL'), AAPL_ROW);

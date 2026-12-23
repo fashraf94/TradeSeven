@@ -53,6 +53,8 @@ const SAID = [
   ['D4', TECHNOLOGY, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
   ['D5', NOT_COVERED, 'nothing_yet', 'D5', 'below_average_lagging', null, null, 'Nothing yet. It is under its 50-day average ($95.00) and has lagged its sector fund over the last 20 sessions.'],
   ['D6', NOT_COVERED, 'nothing_yet', 'D6', 'already_above', null, null, 'Nothing yet. It is already above its 50-day average ($93.05). My setup is the first close back above it, and that day has passed.'],
+  // above for weeks and behind its fund too: the scan calls it "already above" whatever the third check says, and so does the line
+  ['D6l', NOT_COVERED, 'nothing_yet', 'D6', 'already_above', null, null, 'Nothing yet. It is already above its 50-day average ($93.05). My setup is the first close back above it, and that day has passed.'],
   ['D7', NOT_COVERED, 'nothing_yet', 'D7', 'lagging_sector', null, null, 'Nothing yet. It closed back above its 50-day average ($95.05) today, but it has lagged its sector fund over the last 20 sessions.'],
   ['D8', NOT_COVERED, 'found', 'D8', 'first_close_above_average_no_levels', 'first_close_above_average', 5, 'Setup today. It closed at $2.60, back above its 50-day average ($2.50) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add Technology, which your plans do not cover. Tonight\'s numbers give no stop and target.'],
   // the join could not read another followed plan's sector: a setup row is not judged, never found (the review's A-3)
@@ -178,7 +180,7 @@ describe('every number in every sentence is a stored number of its row (rule 4)'
       expect(numbersApart(ROWS[name], code, line), `${name} ${code}`).toEqual([]);
       compared += [...READ_LINES[code].matchAll(/\{(\w+)\}/g)].length;
     }
-    expect(compared).toBe(70);
+    expect(compared).toBe(71);
   });
   it('planted: one cent, one tenth, another sector or another number in a sentence is caught', () => {
     const t1 = SAID[0][7];
@@ -208,7 +210,7 @@ describe('every number in every sentence is a stored number of its row (rule 4)'
         expect(typeof fact.text).toBe('string');
       }
     }
-    expect(facts).toBe(70);
+    expect(facts).toBe(71);
   });
   it('the stop and the target of a found setup are the row\'s own levels: the line and the drawing read one stored number', () => {
     for (const [name, cover, answer, code] of SAID) {
@@ -222,6 +224,16 @@ describe('every number in every sentence is a stored number of its row (rule 4)'
       } else expect(said.levels, `${name} ${code}`).toBe(null);
     }
     expect(read(ROWS.T1).levels).toEqual({ rule: 'pullback-resume-levels/v0.1', stop: 96.7459, target: 108.4 });
+    // Each is read from the row's levels and from nowhere else. On the scan's rows the target equals the 20-session high
+    // reading, so a row whose levels differ from every reading tells the two apart (the battery's F23)
+    for (const [name, cover] of [['T1', null], ['D1', NOT_COVERED]]) {
+      const row = ROWS[name];
+      const plain = read(row, cover);
+      expect([plain.facts.stop.from, plain.facts.target.from], name).toEqual([['levels.stop'], ['levels.target']]);
+      const moved = read(altered(row, { levels: { ...row.levels, stop: 77.77, target: 111.11 } }), cover);
+      expect(moved.line.endsWith('The stop would sit at $77.77 and the target at $111.11.'), name).toBe(true);
+      expect([moved.levels.stop, moved.levels.target, moved.facts.stop.value, moved.facts.target.value], name).toEqual([77.77, 111.11, 77.77, 111.11]);
+    }
     expect(read(ROWS.D1, NOT_COVERED).levels).toEqual({ rule: 'first-close-above-levels/v0.1', stop: 91.646, target: 104 });
     // a found setup with no levels says why, and one of a covered sector draws nothing
     expect([read(ROWS.T3).notKnown, read(ROWS.T9).notKnown, read(ROWS.D8, NOT_COVERED).notKnown]).toEqual([[{ what: 'levels', why: 'no_levels_rule_for_breakout' }], [{ what: 'levels', why: 'no_levels' }], [{ what: 'levels', why: 'no_levels' }]]);
@@ -337,6 +349,10 @@ describe('a row this folder does not understand says nothing: not judged, with n
     nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: S, row: null } }));
     nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: null, row: ROWS.T1 } }));
     nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: doorOf(altered(ROWS.T1, { id: `${S}_AAPL_tf2` })) }));
+    // each of the three says so alone: a row whose id is right and whose own symbol, or own session, is another's (the battery's R09, R10)
+    nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: doorOf(altered(ROWS.T1, { symbol: 'MSFT' })) }));
+    nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: S, row: altered(ROWS.T1, { session: '2026-12-18' }) } }));
+    nothingSaid(readOf({ family: 'dv1', symbol: 'CSCO', door: doorOf(altered(ROWS.D1, { symbol: 'MSFT' })), cover: NOT_COVERED }));
   });
   it.each([
     ['an answer the scan does not give', altered(ROWS.T1, { answer: 'maybe' })],
@@ -595,6 +611,14 @@ describe('the join: "covered" (rule 9)', () => {
     const none = [NO_ROW, NO_NIGHT, { state: 'computed', night: S, row: null }, doorOf(ROWS.D7), doorOf(altered(rowIn(ROWS.D5, 'JPM', 'XLF'), { sectorFund: null })), doorOf(altered(rowIn(ROWS.D5, 'JPM', 'XLF'), { sectorFund: '' })), null, undefined];
     for (const door of none) expect(coverOf({ plan: me, plans, doors: doors({ JPM: door }) })).toEqual({ funds: ['XLF'], plans: 4, unknown: ['JPM', 'NOROW'] });
     expect(coverOf({ plan: me, plans, doors: doors({ JPM: NO_ROW, GS: NO_ROW }) })).toEqual({ funds: [], plans: 4, unknown: ['GS', 'JPM', 'NOROW'] });
+  });
+  it('covered is by the row\'s sector fund, the one the scan uses, and not by the sector\'s id (the battery\'s F14)', () => {
+    // on today's list a sector's id and its fund are spelled alike; were Technology's fund another, the fund decides
+    const moved = altered(ROWS.D1, { sectorFund: 'VGT' });
+    expect([ROWS.D1.sectorId, ROWS.D1.sectorFund, moved.sectorId]).toEqual(['XLK', 'XLK', 'XLK']);
+    expect([read(moved, { funds: ['VGT'] }).code, read(moved, { funds: ['XLK'] }).code, read(ROWS.D1, { funds: ['XLK'] }).code, read(ROWS.D1, { funds: ['VGT'] }).code]).toEqual(['D3', 'D1', 'D3', 'D1']);
+    expect(read(moved, { funds: ['VGT'] }).line).toBe('The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.');
+    expect(read(moved, { funds: ['VGT'] }).sectorFund).toBe('VGT');
   });
   it('a followed plan whose symbol no row can be read for is not read, and is named as not known (the review\'s C-3)', () => {
     const odd = [...plans, { planId: 'plan-8', symbol: 'A/B', status: 'following' }, { planId: 'plan-9', symbol: 'x y', status: 'following' }, { planId: 'plan-10', symbol: 'A/B', status: 'following' }];
