@@ -21,6 +21,7 @@ describe('the requests', () => {
     net.next = answer(200, PLANS_ANSWERS.empty);
     expect(await readDirectionPlans()).toEqual({ ok: true, view: plansViewOf(PLANS_ANSWERS.empty) });
     expect(net.calls.map((c) => [c.url, c.method, c.body])).toEqual([[DIRECTION_PLANS_READ, 'GET', undefined]]);
+    expect(DIRECTION_PLANS_READ).toBe('/api/forge/shared-research?list=plans');
   });
 
   it('accepting sends the notice action and the version shown, and nothing that could start a run', async () => {

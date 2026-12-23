@@ -336,6 +336,8 @@ describe.each(SITES)('the fifth tab, %s', (site) => {
     expect(tabs()[2].getAttribute('aria-controls')).toBe(panel().id);
     expect(panel().getAttribute('aria-labelledby')).toBe(tabs()[2].id);
     expect(tabs()[2].getAttribute('aria-label')).toBeNull();
+    // Five columns sized to their words on a phone (measured in a browser); the wide row is as long as its words.
+    if (site === 'mobile') expect(q('[data-hub-book-tabs]').style.gridTemplateColumns).toBe('repeat(5, minmax(0, auto))');
   });
 
   it('no count at none', async () => {
@@ -499,6 +501,14 @@ describe.each(SITES)('the notice, %s', (site) => {
     expect(q('[data-hub-plans-notice-card]')).not.toBeNull();
     // With no line of its own, the server's general one.
     net.post = async () => { throw new TypeError('Failed to fetch'); };
+    click(q('[data-hub-plans-notice-accept]'));
+    await flush();
+    expect(q('[data-hub-plans-notice-error]').textContent).toBe(PLANS.failed);
+    // Closed and opened again, the note is as it was at first: the last refusal is not said a second time, and a new one is.
+    click(q('[data-hub-sheet-close]'));
+    await flush();
+    click(q('[data-hub-plans-notice-read]'));
+    expect(q('[data-hub-plans-notice-error]').textContent).toBe('');
     click(q('[data-hub-plans-notice-accept]'));
     await flush();
     expect(q('[data-hub-plans-notice-error]').textContent).toBe(PLANS.failed);
