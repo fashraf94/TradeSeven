@@ -2447,6 +2447,23 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     expect(JSON.stringify(row)).not.toContain(sessionDoc(id).planRow.idea);
   });
 
+  // a run's other plans are read by the ids its first session lists; each must be the player's own too
+  it('a run\'s other plan whose session is not the player\'s own is not in the tab\'s run', async () => {
+    useEnv(seed({ ...night('NVDA', 20, 0.0091) }));
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    const before = (await tab()).body.run;
+    expect(before.forms.map((f) => f.symbol)).toEqual(['NVDA', 'AVGO', 'MSFT']);
+    // AVGO's session now belongs to someone else (it cannot, by the app's own writes: a planted fault)
+    const id = run.forms.find((f) => f.symbol === 'AVGO').sessionId;
+    env.store.set(`sharedResearchSessions/${id}`, { ...sessionDoc(id), userId: 'u2' });
+    const t = (await tab()).body;
+    expect(t.run.forms.map((f) => f.symbol)).toEqual(['NVDA', 'MSFT']);
+    expect(t.rows.map((x) => x.symbol).sort()).toEqual(['MSFT', 'NVDA']);
+    expect(JSON.stringify(t)).not.toContain(id);
+    expect(JSON.stringify(t)).not.toContain('AVGO');
+  });
+
   it('another player\'s finished plans, followed plans and runs are never on the board', async () => {
     useEnv(seed({ ...night('NVDA', 20, 0.0091) }));
     state.answer = three();
