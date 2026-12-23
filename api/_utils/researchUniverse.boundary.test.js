@@ -154,6 +154,7 @@ const DAILY_LIST_NAMERS = new Set([
   'scripts/experiments/setup-scan-2026/source.mjs', // beta task 5.2, session 2: the 2026 measurement's one door (hand-run, read-only)
   'api/_utils/setupScan/source.js', // beta task 5.2: the setup scan's one door to the nightly prices (each stock's sector and fund, the list's version)
   'api/_utils/factSheet/source.js', // beta task 5.3: the fact sheet's one door (what is listed, each stock's sector fund, the list's version)
+  'api/_utils/setupScan/store.js', // beta task 5.2, session 3: the nightly job's list of stocks
   'api/_utils/researchUniverse.boundary.test.js', // this file
 ]);
 const dailyListOffendersIn = (files) => files.filter((f) => (DAILY_LIST_NAMES.test(f.path) || DAILY_LIST_NAMES.test(f.text)) && !DAILY_LIST_NAMERS.has(f.path)).map((f) => f.path);

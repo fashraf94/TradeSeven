@@ -177,6 +177,39 @@ describe('the nights are taken in order, none skipped: the independence mark res
     expect([q.refused, q.rows, q.fillChecks]).toEqual([[{ id: AAPL, why: 'fund_not_handed' }], good.rows, good.fillChecks.filter((f) => f.id !== AAPL)]);
     expect(good.refused).toEqual([]);
   });
+  it('a stock the list moved to another sector (session 3, ruling 7): the row uses today\'s fund, and the case is followed with its own, from its fill check to its ending', () => {
+    const AAPL = `${S}_AAPL_tf1`;
+    // XLF moves otherwise than XLK over the same days, so a case measured with the wrong one of the two shows
+    const xlf = historyFrom('XLF', [...barsAfter(S, Array.from({ length: 12 }, (_, i) => [30 + 0.1 * i, 30.07 + 0.1 * i])), ...keptBars(S, { closeAt: (i) => 30 - 0.02 * i, range: 0.3 })]);
+    const run = (funds, move) => {
+      const held = runTo(S);
+      if (move) held.cases.get(AAPL).sectorFund = 'XLF'; // as it was kept, before the list moved the stock to XLK
+      const seen = [];
+      for (const d of NIGHTS.filter((n) => n > S && n <= holding[3])) { const p = plan(d, held, funds === undefined ? {} : { funds }); seen.push(...p.refused); write(held, p); }
+      return { held, seen, kase: held.cases.get(AAPL) };
+    };
+    const funds = new Map([['XLK', fund], ['XLF', xlf]]);
+    const [stayed, moved] = [run(funds, false), run(funds, true)];
+    expect([stayed.seen, moved.seen]).toEqual([[], []]);
+    expect([...moved.held.rows.values()]).toEqual([...stayed.held.rows.values()]); // the rows use today's fund
+    expect(moved.kase.fillCheck.fund).toEqual({ symbol: 'XLF', price: 30, source: stayed.kase.fillCheck.fund.source, why: null });
+    expect(stayed.kase.fillCheck.fund).toMatchObject({ symbol: 'XLK', price: 50.2 });
+    // the stop's sale is the open of the fourth session: XLF 30.3 against 30, XLK 50.2 against 50.2
+    expect([moved.kase.ending.kind, moved.kase.ending.sale.fund.symbol, moved.kase.ending.sale.fund.move]).toEqual(['stop', 'XLF', 30.3 / 30 - 1]);
+    expect([stayed.kase.ending.sale.fund.symbol, stayed.kase.ending.sale.fund.move]).toEqual(['XLK', 0]);
+    // the stock's own side of the ending is the same: only the comparison is another fund's
+    const own = ({ fund: _f, relative: _r, ...rest }) => rest;
+    expect(own(moved.kase.ending.sale)).toEqual(own(stayed.kase.ending.sale));
+    // and the option changes nothing for a stock that did not move, whether it is handed in or not
+    expect(run(undefined, false).held).toEqual(stayed.held);
+    // a history under another fund's name is not that fund's: refused, as with none at all
+    const refused = [{ id: AAPL, why: 'fund_not_handed' }];
+    const first = (over) => { const held = runTo(S); held.cases.get(AAPL).sectorFund = 'XLF'; return plan(holding[0], held, over).refused; };
+    expect([first({ funds: new Map([['XLF', fund]]) }), first({ funds: new Map([['XLK', fund]]) }), first({ funds: null }), first({})]).toEqual([refused, refused, refused, refused]);
+    // a stock handed in with no fund at all today still follows its case with its own
+    const bare = { stocks: stocksOn(holding[0]).map((x) => ({ ...x, fundHistory: null })), funds };
+    expect(plan(holding[0], runTo(S), bare).fillChecks).toEqual(plan(holding[0], runTo(S)).fillChecks);
+  });
   it('a stock that left the list: no row, and its open case is followed to its end; an unlisted name with nothing to follow is refused', () => {
     const asIf = (held) => { // the store as it would be had AAPL been called ZZGONE and left the list after the signal night
       const kase = { ...held.cases.get(`${S}_AAPL_tf1`), id: `${S}_ZZGONE_tf1`, symbol: 'ZZGONE' };
