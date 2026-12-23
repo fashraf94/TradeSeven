@@ -339,6 +339,10 @@ describe('where a run stands', () => {
   it('closing a run keeps what it was, and writes when it ended, why it stopped and how many plans finished; a run over with none finished is the day\'s to give back, read from its forms as they stand', () => {
     const f = atChoice(2);
     const done = withForms([complete(f, 0), incomplete(f, 1)]);
+    // a run that began days before it closes: its `day` moves to the Eastern day it ended (10:30 at night Eastern on
+    // the 26th is the 27th in London), so the tab's read finds the last run that ended by it
+    const long = closedRunOf({ ...done.origin.run, day: '2026-12-05' }, runStandingOf({ ...done, nowMs: NOW_MS }), '2026-12-27T03:30:00.000Z');
+    expect([long.open, long.day, long.endedAt]).toEqual([false, '2026-12-26', '2026-12-27T03:30:00.000Z']);
     const closed = closedRunOf(done.origin.run, runStandingOf({ ...done, nowMs: NOW_MS }), '2026-12-17T16:00:00.000Z');
     expect(closed).toMatchObject({ open: false, endedAt: '2026-12-17T16:00:00.000Z', stop: null, wait: null, finished: 1, forms: done.origin.run.forms, startedAt: NOW });
     expect(ranEmpty({ ...done, nowMs: NOW_MS })).toBe(false);

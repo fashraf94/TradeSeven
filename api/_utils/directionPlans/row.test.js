@@ -157,6 +157,18 @@ describe('whether a report falls inside the span (ruling 9)', () => {
     // a yes needs no further read: a span that runs far past what was read still holds the report that is listed
     expect(fact(withTest('2027-06-01', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }))).toEqual({ inSpan: true, why: null });
   });
+  it('a report on the very day the form finished is inside the span, though it is no end date; one before that day is not', () => {
+    const today = withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: TODAY }] });
+    expect(spanOf(today, TODAY)).toMatchObject({ end: '2027-01-12', from: 'wrong_if_date' });
+    expect(fact(today)).toEqual({ inSpan: true, why: null });
+    // with no dated test the same report gives no end date, so nothing is known
+    const noTest = formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [{ symbol: 'ETN', date: TODAY }] } }) });
+    expect(spanOf(noTest, TODAY).group).toBe('none');
+    expect(fact(noTest)).toEqual({ inSpan: null, why: 'no_end_date' });
+    // a report listed before the day the form finished (the form finished days after its dates were read) has passed
+    expect(fact(withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2026-12-22' }] }))).toEqual({ inSpan: false, why: null });
+    expect(fact(withTest('2027-06-01', { earningsWithin15: [{ symbol: 'ETN', date: '2026-12-22' }] }))).toEqual({ inSpan: null, why: 'past_what_was_read' });
+  });
   it('no: the span ends inside what was read, and none of its own is listed; a peer\'s report is not its own', () => {
     expect(fact(withTest('2027-01-12'))).toEqual({ inSpan: false, why: null });
     expect(fact(withTest(READ_TO))).toEqual({ inSpan: false, why: null });
@@ -503,6 +515,19 @@ describe('a followed plan\'s row', () => {
     expect(planLeavesMsOf(ended)).toBe(Date.parse('2026-12-22T16:00:00.000Z') + ROW_KEEP_MS);
     expect(planLeavesMsOf(plan())).toBeNull();
     expect(followed(plan({ status: 'ended', ended: { at: '2026-12-22T16:00:00.000Z', by: 'code' } })).ended).toBe('It ended on Dec 22');
+  });
+  it('an ended plan is checked no more: its row names no next check, and keeps its test\'s date and its own report', () => {
+    const over = { status: 'ended', ended: { at: '2026-12-22T16:00:00.000Z', by: 'player', reason: null }, nextCheck: { date: '2026-12-30' } };
+    expect(followed(plan(over))).toMatchObject({ answerBy: null, span: { group: 'none', words: 'No end date yet.' } });
+    // the same plan while it is followed names it
+    expect(followed(plan({ nextCheck: { date: '2026-12-30' } }))).toMatchObject({ answerBy: 'Next check Wed Dec 30', span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' } });
+    // an ended plan with no check of its own: the stored row's is not said either
+    expect(followed(plan({ ...over, nextCheck: undefined }))).toMatchObject({ answerBy: null, span: { words: 'No end date yet.' } });
+    // a test with its own date, and the company's own report: facts of the plan, which stay
+    const dated = stored({ fields: fieldsWith({ wrongIf: { state: 'filled', text: 'A test.', check: 'date', value: { date: '2027-01-19' } } }) });
+    expect(followed(plan(over), dated)).toMatchObject({ answerBy: 'Answer by Tue Jan 19', span: { group: 'medium', words: 'Up to three months' } });
+    const reported = stored({ choice: { symbol: 'ETN', name: 'Eaton' }, fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [{ symbol: 'ETN', date: '2027-01-12' }] } }) });
+    expect(followed(plan(over), reported)).toMatchObject({ answerBy: 'Next report Tue Jan 12', span: { group: 'medium' } });
   });
   it('the day it ended and the day it leaves are Eastern days: 10:30 at night is not yet the next day', () => {
     // 10:30 PM Eastern on Dec 22 is the 23rd in London; seven days on is 10:30 PM Eastern on the 29th, the 30th in London

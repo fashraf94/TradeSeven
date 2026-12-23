@@ -265,7 +265,9 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *     once, by the start it stored, when it is found dead;
  *   - a form that stands where it stood, with no step running, counts one more try, unless a try of that form was
  *     counted less than RUN_TRY_GAP_MS ago (a burst of failing requests is one try);
- *   - a dead step already counted, whose step was asked for again and refused before it began, counts the same way.
+ *   - a dead step already counted, whose step was asked for again and refused before it began, counts the same way;
+ *   - a dead step is counted once, also when the form is moved with no step taken while it is still the session's last
+ *     step (the research's own choice; the player's pick): it is not counted again against a step that never ran.
  * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more).
  * Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
@@ -288,7 +290,11 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
       // the form stands at another step than the one its tries were counted at: it moved, so it starts again. (A count
       // from before counts named their step is set back as it was then: by the request that moved the form.)
       const had = tries[id];
-      if (had && (had.step !== undefined ? had.step !== step : movedIds.includes(id) && asked[id] !== step)) delete tries[id];
+      if (had && (had.step !== undefined ? had.step !== step : movedIds.includes(id) && asked[id] !== step)) {
+        // the count is gone; a dead step it had counted, still the session's last step, stays counted
+        if (diedStep(s, nowMs) && had.seen === s.lastStep.startedAt) tries[id] = { n: 0, seen: had.seen, at: null, step };
+        else delete tries[id];
+      }
       const n = runTriesOf({ tries }, s);
       // this request asked for the form's step, and the form still stands at it. An answer that says the step ran
       // counts as a try only when the step asked for is known and is still the form's own.

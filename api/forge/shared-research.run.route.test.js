@@ -1225,7 +1225,10 @@ describe('how an advance reads its steps (advance.js, the steps handed in)', () 
       // found dead: counted once by its start; the retake's refusal a moment later is the same try
       expect([await go(36_000), await go(41_000)]).toEqual([1, 1]);
       expect(await go(72_000)).toBe(2);
+      // the death is counted once: the entry still names it, so the third try is the third refused retake, asked for
+      expect(sessionDoc(runId).run.tries[ids[1]].seen).toBe(NOW);
       expect(await go(108_000)).toBe(3);
+      expect(asked).toBe(4);
       const before = asked;
       expect(await go(144_000)).toBe(3);
       expect(asked).toBe(before);
@@ -1266,6 +1269,70 @@ describe('how an advance reads its steps (advance.js, the steps handed in)', () 
       await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: stuck });
       expect(triesOf(runId, ids)).toEqual([3, 1, 3]);
       expect((await readRun(runId)).body.run.forms.map((f) => f.state)).toEqual(['not_finished', 'running', 'not_finished']);
+    });
+
+    it('a dead step already counted, then the form moved with no step taken: the same death is not counted again against the step that never ran', async () => {
+      const { runId, ids } = await allRunning();
+      const s = sessionDoc(ids[1]);
+      env.store.set(`sharedResearchSessions/${ids[1]}`, { ...s, lastStep: { stepId: runStepIdOf(s), status: 'running', startedAt: NOW } });
+      const refused = (end) => async ({ sessionId }) => (sessionId === ids[1] ? ENDS[end] : ENDS.busy);
+      const go = async (ms, end) => { vi.setSystemTime(NOW_MS + ms); await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: refused(end) }); return sessionDoc(runId).run.tries[ids[1]] ?? null; };
+      // found dead and counted; its retake is refused for the day before it begins, so the dead step stays the last one
+      expect(await go(36_000, 'day')).toMatchObject({ n: 1, seen: NOW, step: runStepIdOf(s) });
+      // another hand moves the form (the research's own choice, the player's pick): no step is taken
+      moveForm(ids[1]);
+      const next = runStepIdOf(sessionDoc(ids[1]));
+      expect(next).not.toBe(runStepIdOf(s));
+      // waiting out the day uses none of the three tries: the death was counted against the step the form has left
+      expect(await go(41_000, 'day')).toEqual({ n: 0, seen: NOW, at: null, step: next });
+      expect(await go(43_000, 'paused')).toEqual({ n: 0, seen: NOW, at: null, step: next });
+      expect(triesOf(runId, ids)).toEqual([0, 0, 0]);
+      // a retake refused as one the run does not know is a try of the new step: its first, counted at once (the time
+      // of the old step's count, nine seconds before, does not hold it back)
+      expect(await go(45_000, 'stuck')).toMatchObject({ n: 1, seen: NOW, step: next, at: new Date(NOW_MS + 45_000).toISOString() });
+      expect(await go(60_000, 'stuck')).toMatchObject({ n: 1 });
+      expect(await go(81_000, 'stuck')).toMatchObject({ n: 2 });
+      expect(await go(117_000, 'stuck')).toMatchObject({ n: RUN_STUCK_TRIES });
+      expect((await readRun(runId)).body.run.forms.map((f) => f.line)[1]).toBe(L.PLAN_GAVE_UP);
+    });
+
+    it('a form moved by another hand a moment after a try was counted: its first failure at the new step is counted at once, not swallowed by the old step\'s time', async () => {
+      const { runId, ids } = await allRunning();
+      const stuck = async () => ENDS.stuck;
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: stuck });
+      expect(triesOf(runId, ids)).toEqual([1, 1, 1]);
+      moveForm(ids[1]);
+      vi.setSystemTime(NOW_MS + 10_000);
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: stuck });
+      // the two that did not move are in the same burst; the one that moved has a first try of its own, stamped now
+      expect(triesOf(runId, ids)).toEqual([1, 1, 1]);
+      expect(sessionDoc(runId).run.tries[ids[1]]).toMatchObject({ n: 1, step: runStepIdOf(sessionDoc(ids[1])), at: new Date(NOW_MS + 10_000).toISOString() });
+      expect(sessionDoc(runId).run.tries[ids[0]].at).not.toBe(sessionDoc(runId).run.tries[ids[1]].at);
+    });
+
+    it('a try is stamped when its step ended, not when the request began: the 35 seconds run from the end of a long step', async () => {
+      const { runId, ids } = await allRunning();
+      // each step takes twenty seconds of the clock before it is refused
+      const slow = async () => { vi.setSystemTime(Date.now() + 20_000); return ENDS.stuck; };
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: slow });
+      const first = sessionDoc(runId).run;
+      expect(first.tries[ids[0]].n).toBe(1);
+      expect(Date.parse(first.tries[ids[0]].at)).toBeGreaterThanOrEqual(NOW_MS + 20_000);
+      // thirty-six seconds after the request began is inside the 35 seconds of the try: the same try
+      vi.setSystemTime(NOW_MS + 36_000);
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: async () => ENDS.stuck });
+      expect(triesOf(runId, ids)).toEqual([1, 1, 1]);
+    });
+
+    it('a count from before counts named their step is kept by an answer that left the form where it stood: the next try is its third', async () => {
+      const { runId, ids } = await allRunning();
+      const run = sessionDoc(runId).run;
+      env.store.set(`sharedResearchSessions/${runId}`, { ...sessionDoc(runId), run: { ...run, tries: { [ids[1]]: { n: 2, seen: null, at: NOW } } } });
+      vi.setSystemTime(NOW_MS + 36_000);
+      // the step answers as failed and the form does not move (its failure note was never written)
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: async ({ sessionId }) => (sessionId === ids[1] ? ENDS.failed : ENDS.busy) });
+      expect(sessionDoc(runId).run.tries[ids[1]]).toMatchObject({ n: RUN_STUCK_TRIES, step: runStepIdOf(sessionDoc(ids[1])) });
+      expect((await readRun(runId)).body.run.forms.map((f) => f.line)[1]).toBe(L.PLAN_GAVE_UP);
     });
 
     it('a count from before counts named their step: a form given up stays given up; a count is set back by the request that moved the form', async () => {
@@ -1893,8 +1960,12 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     // a followed row carries the same evidence, span, risk, idea and direction as it had before it was followed
     for (const row of [nvda, avgo]) {
       const was = before.rows.find((x) => x.symbol === row.symbol);
-      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(was[k]);
+      // but for the next check on a plan that ended: it is checked no more, so its row names none
+      const ended = row.symbol === 'AVGO';
+      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(ended && k === 'span' ? { group: 'none', words: 'No end date yet.' } : ended && k === 'answerBy' ? null : was[k]);
     }
+    expect(nvda.span.words).toBe(`No end date yet. The next check is ${ROW.dayOf(checkDay('NVDA'), TODAY)}.`);
+    expect(nvda.answerBy).toBe(`Next check ${ROW.weekdayOf(checkDay('NVDA'), TODAY)}`);
     // the run: the last one that ended, exactly as its own read says it
     expect(r.body.run).toEqual((await readRun(run.runId)).body.run);
     expectContract(r.body.run);
@@ -2066,7 +2137,7 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     expect((await start('What about the companies that build power plants?', 'req-run-3')).statusCode).toBe(200);
   });
 
-  it('the last run that ended stays the tab\'s run through the eighth day after it began, and is gone on the ninth', async () => {
+  it('the last run that ended stays the tab\'s run through the eighth day after it ended, and is gone on the ninth', async () => {
     state.answer = three();
     const { run } = await drive(DIRECTION);
     const began = Date.parse(sessionDoc(run.runId).run.startedAt);
@@ -2076,6 +2147,35 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
       expect((await tab()).body.run?.runId, `day ${d}`).toBe(run.runId);
     }
     vi.setSystemTime(began + 9 * DAY);
+    expect((await tab()).body.run).toBeNull();
+  });
+
+  // The fresh read of the review's fixes. The screen reads the whole tab when a run ends: a run that took longer than the
+  // days the tab asks for must be there at that moment. A closed run is found by the day it ended.
+  it('a run that began twelve days ago and ends today is the tab\'s run when it ends, and for eight days after', async () => {
+    state.answer = three();
+    const runId = (await start(DIRECTION)).body.run.runId;
+    const DAY = 24 * 3_600_000;
+    // it is moved every six days, so it is never left for a week; it ends on its thirteenth day
+    vi.setSystemTime(NOW_MS + 6 * DAY);
+    await advance(runId);
+    vi.setSystemTime(NOW_MS + 12 * DAY);
+    let run = (await advance(runId)).body.run;
+    for (let i = 0; i < 6 && run.state !== 'done'; i += 1) run = (await advance(runId)).body.run;
+    expect(run).toMatchObject({ state: 'done', finished: 3 });
+    const stored = sessionDoc(runId).run;
+    // it began on Dec 17 and ended on Dec 29 (10:00 in the morning Eastern, both)
+    expect([stored.open, stored.day, stored.startedAt.slice(0, 10)]).toEqual([false, '2026-12-29', '2026-12-17']);
+    const { r, costs } = await billed(tab);
+    expect(r.body.run).toEqual((await readRun(runId)).body.run);
+    expect(r.body.run).toMatchObject({ runId, state: 'done', finished: 3 });
+    // it is closed, so the open mark does not find it: the day it ended does
+    expect(said(costs).filter((c) => c.startsWith('query sharedResearchSessions'))).toEqual([
+      'query sharedResearchSessions (fields): 0', 'query sharedResearchSessions (fields): 1', 'query sharedResearchSessions (fields): 3',
+    ]);
+    vi.setSystemTime(NOW_MS + 20 * DAY);
+    expect((await tab()).body.run?.runId).toBe(runId);
+    vi.setSystemTime(NOW_MS + 21 * DAY);
     expect((await tab()).body.run).toBeNull();
   });
 

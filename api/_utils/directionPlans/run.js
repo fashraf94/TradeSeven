@@ -100,7 +100,8 @@ export const newRunOf = ({ id, nowIso }) => ({
   id,
   index: 0,
   open: true,
-  // the Eastern day it started (session 2): the tab's read finds a player's recent runs by it, on equalities alone
+  // the Eastern day it started and, once it is closed, the day it ended (closedRunOf): the tab's read finds a player's
+  // recent runs by it, on equalities alone (session 2)
   day: etDateOf(nowIso),
   startedAt: nowIso,
   movedAt: nowIso,
@@ -205,10 +206,15 @@ export function runStandingOf({ origin, siblings = [], nowMs }) {
   return { phase, forms, finished, state, stop, over: state === 'done' || state === 'stopped' };
 }
 
-/** The run's block once closed: no longer open, when it ended, why it stopped (or null) and how many plans finished. */
-export const closedRunOf = (run, standing, nowIso) => ({
-  ...run, open: false, endedAt: run.endedAt ?? standing.stop?.at ?? nowIso, stop: standing.stop ?? null, wait: null, finished: standing.finished,
-});
+/**
+ * The run's block once closed: no longer open, when it ended, why it stopped (or null) and how many plans finished. Its
+ * `day` moves from the Eastern day it started to the Eastern day it ended, so the tab's read finds the last run that
+ * ended however long that run took (the fresh read of the review's fixes, 23 Dec 2026).
+ */
+export const closedRunOf = (run, standing, nowIso) => {
+  const endedAt = run.endedAt ?? standing.stop?.at ?? nowIso;
+  return { ...run, open: false, day: etDateOf(endedAt), endedAt, stop: standing.stop ?? null, wait: null, finished: standing.finished };
+};
 
 /**
  * A run that is over with no finished plan: the one a day gives back (rulings answer 7). Read from its sessions as they

@@ -58,12 +58,11 @@ const testDateOf = (form, day) => {
   const w = form?.fields?.wrongIf;
   return w?.check === 'date' && isDay(w.value?.date) && isDay(day) && w.value.date > day ? w.value.date : null;
 };
-/** The chosen stock's own next report after `day` among the dates the form read (never a peer's, never the next check's date). */
-function ownReportOf(form, day) {
-  const list = Array.isArray(form?.fields?.nextCheck?.earningsWithin15) ? form.fields.nextCheck.earningsWithin15 : [];
-  const own = list.filter((e) => e?.symbol === form?.choice?.symbol && isDay(e.date) && isDay(day) && e.date > day).map((e) => e.date).sort();
-  return own[0] ?? null;
-}
+/** The chosen stock's own report days among the dates the form read (never a peer's), the earliest first. */
+const ownReportsOf = (form) => (Array.isArray(form?.fields?.nextCheck?.earningsWithin15) ? form.fields.nextCheck.earningsWithin15 : [])
+  .filter((e) => e?.symbol === form?.choice?.symbol && isDay(e.date)).map((e) => e.date).sort();
+/** The chosen stock's own next report after `day` (never a peer's, never the next check's date), or null. */
+const ownReportOf = (form, day) => (isDay(day) ? ownReportsOf(form).find((d) => d > day) ?? null : null);
 
 /**
  * The span (rulings answer 12): to the date in the test, else to the chosen stock's own next report when it is known,
@@ -89,7 +88,8 @@ export function answerByOf(form, day) {
 
 /**
  * Whether a report of the chosen stock falls inside the span (the build prompt's ruling 9, as the Phase 0 report's
- * section 8 worked it out): yes when one is listed on or before the span's end; no when the span ends inside the
+ * section 8 worked it out): yes when one is listed from the day the form finished (that day included: a report that
+ * very day is inside the span, though it is no end date) to the span's end; no when the span ends inside the
  * sessions the form read ahead and none is listed; otherwise not known, with why: the plan has no end date
  * (`no_end_date`), the report dates could not be read (`read_failed`), or the span runs past what was read
  * (`past_what_was_read`). For code: no line of this build says it.
@@ -97,8 +97,7 @@ export function answerByOf(form, day) {
  */
 export function reportInSpanOf(form, span, day) {
   if (!isDay(span?.end) || !isDay(day)) return { inSpan: null, why: 'no_end_date' };
-  const own = ownReportOf(form, day);
-  if (own !== null && own <= span.end) return { inSpan: true, why: null };
+  if (ownReportsOf(form).some((d) => d >= day && d <= span.end)) return { inSpan: true, why: null };
   if (form?.fields?.nextCheck?.earningsRead !== 'ok') return { inSpan: null, why: 'read_failed' };
   const readTo = sessionAfter(day, FORM_EARNINGS_LOOKAHEAD_SESSIONS);
   return readTo !== null && span.end <= readTo ? { inSpan: false, why: null } : { inSpan: null, why: 'past_what_was_read' };
@@ -255,14 +254,16 @@ export const planLeavesMsOf = (plan) => (plan?.status === 'ended' && Number.isFi
  * A followed plan's row: the plan's own id, revision, health and newest story line, and from its form's stored row the
  * same evidence, span, risk, idea and direction it had before it was followed. `row` null (a plan followed before rows
  * were stored): those fields are null, and its risk reads "Not known yet". The next check it names is the plan's own
- * (`plan.nextCheck.date`), which moves as the plan is checked; the stored row's is the day the form set.
+ * (`plan.nextCheck.date`), which moves as the plan is checked; the stored row's is the day the form set. An ended plan
+ * is checked no more, so its row names no next check; its test's own date and the company's own report still stand.
  */
 export function followedRowOf({ plan, row, nowMs, todayEt }) {
   const last = Array.isArray(plan.story) && plan.story.length > 0 ? plan.story.at(-1) : null;
   const state = hasText(plan.health?.state) && Object.hasOwn(ROW.health, plan.health.state) ? plan.health.state : null;
   const leavesMs = planLeavesMsOf(plan);
   const endedDay = plan.status === 'ended' && typeof plan.ended?.at === 'string' ? ROW.dayOf(etDateOf(plan.ended.at), todayEt) : null;
-  const stored = row ? rowViewOf(row, { todayEt, check: isDay(plan.nextCheck?.date) ? plan.nextCheck.date : row.nextCheck }) : {
+  const check = plan.status === 'ended' ? null : isDay(plan.nextCheck?.date) ? plan.nextCheck.date : row?.nextCheck ?? null;
+  const stored = row ? rowViewOf(row, { todayEt, check }) : {
     lead: ROW_LEAD, symbol: plan.choice?.symbol ?? null, name: hasText(plan.choice?.name) ? plan.choice.name : null,
     idea: null, direction: null, evidence: null, span: null, risk: riskViewOf(null), test: null, answerBy: null, archetype: null,
   };
