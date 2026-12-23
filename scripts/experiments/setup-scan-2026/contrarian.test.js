@@ -117,7 +117,8 @@ describe('its counts, against ones made by hand from its rows and cases', () => 
     // a later reader tells the three kinds apart from the row alone: by its reason, and by every check that failed
     expect(Object.keys(said.nothingYet)).toEqual(['no_reclaim', 'no_undercut', 'quiet_volume']);
     expect(said.nothingYetByChecks).toEqual(Object.fromEntries(Object.entries(of(rows.filter((r) => r.answer === 'nothing_yet'), (r) => r.failedChecks.map((c) => c.id).join('+'))).sort(([a], [b]) => (a < b ? -1 : 1))));
-    expect(Object.keys(said.nothingYetByChecks)).toEqual(['reclaim', 'reclaim+volume_floor', 'undercut', 'undercut+volume_floor', 'volume_floor']); // never both price checks: a low at or over the floor has its close over it
+    // both price checks fail together only when the low, the close and the floor are one price: none is here
+    expect(Object.keys(said.nothingYetByChecks)).toEqual(['reclaim', 'reclaim+volume_floor', 'undercut', 'undercut+volume_floor', 'volume_floor']);
     const share = (r) => (r.levels.close - r.levels.stop) / r.levels.close;
     const sides = (list) => ({ below: list.filter((r) => share(r) < 0.03).length, inside: list.filter((r) => share(r) >= 0.03 && share(r) <= 0.08).length, above: list.filter((r) => share(r) > 0.08).length });
     expect([said.stopBand, said.stopBandOfThose, said.rewardAndStopInside]).toEqual([sides(setups), sides(setups.filter(reward)), sides(setups.filter(reward)).inside]);
@@ -293,5 +294,11 @@ describe('beside the count\'s card 17', () => {
     expect(levelsApartOf({ ...kase, levels: { ...kase.levels, target: null } }, card(kase))).toEqual(['target', 'ordered']);
     expect(levelsApartOf({ ...kase, closeCheck: { passed: false } }, card(kase))).toEqual(['reward']);
     expect(levelsApartOf({ ...kase, stopBand: { side: kase.stopBand.side === 'inside' ? 'above' : 'inside' } }, card(kase))).toEqual(['band']);
+    // and the run compares every setup both found: one stop and one target moved in the case file are counted, each by its name
+    const [first, second] = both;
+    const moved = cases.map((c) => (c === first ? { ...c, levels: { ...c.levels, stop: c.levels.stop - 0.01 } } : c === second ? { ...c, levels: { ...c.levels, target: null } } : c));
+    const taken = contrarianOf({ data, game: EIGHT });
+    for (const r of one.rows) taken.add(r);
+    expect(taken.done(moved).parity).toMatchObject({ levelsCompared: both.length, levelsApart: second.levels.target === null ? { stop: 1 } : { ordered: 1, stop: 1, target: 1 } });
   });
 });

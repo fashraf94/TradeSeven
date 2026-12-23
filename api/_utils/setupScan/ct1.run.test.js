@@ -205,6 +205,22 @@ describe('the families fail apart (rule 9)', () => {
     expect((await run(db, morningAfter(S), all)).answer.ok).toBe(true);
     expect(stored(db) === stored(clean)).toBe(true);
   });
+  it.each(NAMES.flatMap((f) => [[f, 'createRows'], [f, 'finishNight']]))('the writes of %s fail (%s): its night is left failed at the step `write` or `finish`, the other two are written, and the next run ends with what one clean run writes', async (broken, write) => {
+    const db = worldTo(S, CT1_WORLD);
+    const real = storeFailingFor(db, 'none', { stocks: CT1_STOCKS });
+    const away = () => { throw Object.assign(new Error(AWAY.message), { code: AWAY.code }); };
+    const failing = { createRows: async (rows) => (rows.some((r) => r.id.endsWith(`_${broken}`)) ? away() : real.createRows(rows)), finishNight: async (a) => (a.family === broken ? away() : real.finishNight(a)) };
+    const { answer, reports } = await run(db, morningAfter(S), { ...all, store: { ...real, [write]: failing[write] } });
+    const mine = answer.families.find((f) => f.family === broken);
+    expect(answer.families.map((f) => [f.family, f.status])).toEqual(NAMES.map((f) => [f, f === broken ? 'failed' : 'up_to_date']));
+    expect([mine.night, mine.name, mine.code, mine.step, answer.ok, reports.map((r) => [r[0], r[1].family])]).toEqual([S, 'Error', AWAY.code, { createRows: 'write', finishNight: 'finish' }[write], false, [['night failed', broken]]]);
+    expect(JSON.stringify([answer, reports])).not.toContain(AWAY.message);
+    expect(NAMES.map((f) => db.peek(`setupScanState/${f}`)?.lastFinished ?? null)).toEqual(NAMES.map((f) => (f === broken ? null : S)));
+    const clean = worldTo(S, CT1_WORLD);
+    await run(clean, morningAfter(S), all);
+    expect((await run(db, morningAfter(S), all)).answer.families).toEqual(NAMES.map((f) => UP(f, f === broken ? [S] : [])));
+    expect(stored(db) === stored(clean)).toBe(true);
+  });
   it('on a later morning too: the family that failed stays where it was, is behind by that night, and catches up when the store is back', async () => {
     const db = worldTo(NIGHTS[2], CT1_WORLD);
     await run(db, morningAfter(S), all);
