@@ -17,7 +17,7 @@ import { formatHubMarketDate } from '../hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, tint } from '../hub/hubStyle';
 import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono } from '../HubParts';
-import { EvidenceWords, PlanRing, quoted } from './PlanParts';
+import { EvidenceWords, PlanRing, joined, quoted } from './PlanParts';
 
 /** The two wide compositions while a page is open: this layout's own three places (BookLayout.jsx bookWideGrid) in one column, Deploy under
  *  the page. The stacked composition and the phone have one column already. */
@@ -69,7 +69,7 @@ function SavedParts({ saved }) {
         <Part name="peers">
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
             {peers.map((peer) => (
-              <li key={peer.symbol}>
+              <li key={`${peer.symbol} ${peer.name}`}>
                 <strong style={{ fontWeight: 600 }}>{peer.name}</strong> <Mono style={{ fontSize: 12, color: C.ink2 }}>{peer.symbol}</Mono>
                 {peer.why ? <span style={{ display: 'block', fontSize: 13, color: C.ink2 }}>{peer.why}</span> : null}
               </li>
@@ -111,9 +111,9 @@ function PlanAction({ page, onFollow, onStop }) {
 export default function PlanPage({ page, row, onBack, onRetry, onFollow, onStop }) {
   const { facts } = page;
   const story = facts?.story ?? [];
-  const lines = [row.span?.words, row.risk ? `${row.risk.word} · ${row.risk.usualMove}` : null, row.answerBy, row.health?.words].filter(Boolean);
+  const lines = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy, row.health?.words].filter(Boolean);
   return (
-    <article ref={arrive} tabIndex={-1} aria-label={`${row.name}, ${row.symbol}`} data-hub-plan-page={page.kind} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: 64 }}>
+    <article ref={arrive} tabIndex={-1} aria-label={row.name ? `${row.name}, ${row.symbol}` : row.symbol} data-hub-plan-page={page.kind} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: 64 }}>
       <style data-hub-plan-wide="">{FULL_WIDTH_CSS}</style>
       <div>
         <HubButton kind="ghost" small onPress={onBack} data-hub-plan-back="" style={{ padding: '0 8px 0 0' }}>
@@ -149,7 +149,7 @@ export default function PlanPage({ page, row, onBack, onRetry, onFollow, onStop 
       {facts ? <SavedParts saved={facts.saved} /> : null}
       {story.length > 0 ? (
         <ul data-hub-plan-story="" style={{ listStyle: 'none', margin: 0, padding: '12px 0 0', borderTop: `1px solid ${HAIR}`, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: C.ink2 }}>
-          {story.map((line) => <li key={`${line.day} ${line.text}`} style={{ overflowWrap: 'anywhere' }}>{line.day ? <><Label size={12.5} weight={600} style={{ color: C.ink }}>{formatHubMarketDate(line.day)}</Label>{' · '}</> : null}{line.text}</li>)}
+          {story.map((line, at) => <li key={`${at} ${line.text}`} style={{ overflowWrap: 'anywhere' }}>{line.day ? <><Label size={12.5} weight={600} style={{ color: C.ink }}>{formatHubMarketDate(line.day)}</Label>{' · '}</> : null}{line.text}</li>)}
         </ul>
       ) : null}
     </article>

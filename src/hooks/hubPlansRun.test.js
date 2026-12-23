@@ -52,6 +52,8 @@ function loopOf(over = {}) {
 
 beforeEach(() => { at = 1_000_000; timers = []; seen = true; forgetRunLoopForTests(); });
 
+it('the wait is five seconds, the go\'s own number', () => { expect(RUN_WAIT_MS).toBe(5000); });
+
 describe('one advance at a time', () => {
   it('a run in flight is advanced at once, and the next goes only when the answer is back', async () => {
     const { loop, names, last } = loopOf();

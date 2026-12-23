@@ -85,6 +85,17 @@ export async function type(words) {
   });
   await settle();
 }
+/** The same answer with each fact of it left out in turn, by its path; `keep` holds the paths a thing cannot be drawn without. */
+export function eachLeftOut(value, keep, at = []) {
+  if (value === null || typeof value !== 'object') return [];
+  return Object.keys(value).flatMap((key) => {
+    const path = [...at, key].join('.');
+    if (keep.includes(path)) return [];
+    return [[path, { ...value, [key]: null }], ...eachLeftOut(value[key], keep, [...at, key]).map(([p, v]) => [p, { ...value, [key]: v }])];
+  });
+}
+/** What a fact that was not sent must never leave behind: a printed "null", an empty pair of quotes, a dot with nothing on one side of it. */
+export const holesIn = (root) => [...root.querySelectorAll('*')].map((el) => el.textContent.trim()).filter((t) => /\bnull\b|undefined|NaN|\[object|""|^·|·$|· ·/.test(t));
 /** The boxes of the run as drawn: `{ id: 'x..!.' }`, a letter a part: x lit, . not yet, ! not finished. */
 export const boxes = () => Object.fromEntries(all('[data-hub-plans-run-box]').map((box) => [
   box.dataset.hubPlansRunBox, [...box.querySelectorAll('[data-hub-plans-tick]')].map((t) => ({ done: 'x', open: '.', failed: '!' })[t.dataset.hubPlansTick.split(':')[1]]).join(''),

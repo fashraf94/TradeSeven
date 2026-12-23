@@ -33,7 +33,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, PLANS_REQUESTS } from './__fixtures__/plansFixtures';
-import { CUT, NEVER, NOW, SITES, all, good, held, lanes, openHub, panel, plansRoute, q, readsOf, refused, rowIds, tap, textOf } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openHub, panel, plansRoute, q, readsOf, refused, rowIds, tap, textOf } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -137,6 +137,32 @@ describe.each(SITES)('the board, %s', (site) => {
     if (sort !== 'confidence') await tap(choice(`sort:${sort}`));
     expect(lanes()).toEqual(expected);
   });
+
+  it('any fact the server did not send is not drawn, on the row and on its page: no "null", no empty quotes, no dot beside nothing', async () => {
+    const whole = [{ ...A.boardArchetypeLed.rows[0], leaves: 'Dec 27' }, { ...TIDEWATER, lead: 'research' }];
+    const cases = whole.flatMap((r) => [['nothing', r], ...eachLeftOut(r, ['kind', 'symbol', 'sessionId', 'planId', 'rev', 'path'])])
+      .filter(([path]) => !/^path/.test(path)).map(([path, r], i) => [path, { ...r, ...(r.kind === 'choose' ? { sessionId: `form-${i}` } : { planId: `plan-${i}` }) }]);
+    expect(cases.length).toBeGreaterThan(40);
+    f.route.on.readSession = good(P.free);
+    f.route.on.readPlan = (body) => good({ plan: { ...P.followed.plan, planId: body.planId } });
+    await open(site, { ...A.boardBoth, rows: cases.map(([, r]) => r) });
+    let drawn = 0;
+    for (const half of ['half:choose', 'half:followed']) {
+      await tap(choice(half));
+      for (const sort of ['confidence', 'span', 'risk']) {
+        await tap(choice(`sort:${sort}`));
+        expect([sort, holesIn(panel())]).toEqual([sort, []]);
+      }
+      drawn += rowIds().length;
+      // The page is the same at both sites: its sweep runs at one.
+      for (const id of site === 'desktop' ? rowIds().filter((x) => cases[Number(x.split('-')[1])][0] !== 'nothing') : []) {
+        await openRow(id);
+        expect([cases[Number(id.split('-')[1])][0], holesIn(page()), page().getAttribute('aria-label')]).toEqual([expect.any(String), [], expect.not.stringContaining('null')]);
+        await tap('[data-hub-plan-back]');
+      }
+    }
+    expect(drawn).toBe(cases.length);
+  }, 60000);
 
   it('state 31, the percent only on a row that has one', async () => {
     await open(site, A.boardChoose);

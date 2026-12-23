@@ -36,7 +36,7 @@ import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
 import SERVER from './__fixtures__/plansRunAnswers.json';
-import { NEVER, NOW, SITES, all, boxes, good, held, openHub, plansRoute, q, readsOf, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { NEVER, NOW, SITES, all, boxes, eachLeftOut, good, held, holesIn, openHub, plansRoute, q, readsOf, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -190,6 +190,20 @@ describe.each(SITES)('the run, %s', (site) => {
     expect([result(), rowIds().length]).toEqual([message, 3]);
     expect(q('[data-hub-plans-run]').textContent).not.toContain('are ready');
   });
+
+  it.each([['in flight', () => A.runLeftOut.run], ['left out', () => ({ ...A.runLeftOut.run, state: 'filling' })], ['one failed', () => A.runOneFails.run], ['done', () => A.runDone.run]])('a run, %s: any fact the server did not send is not drawn, and nothing is left in its place', async (_what, runOf) => {
+    const cases = eachLeftOut(runOf(), ['runId', 'state', 'forms', 'leftOut']);
+    const forms = runOf().forms.flatMap((form, i) => eachLeftOut(form, ['sessionId', 'symbol', 'state', 'parts']).map(([path, x]) => [`forms.${i}.${path}`, { ...runOf(), forms: runOf().forms.map((y, k) => (k === i ? x : y)) }]));
+    const out = runOf().leftOut.flatMap((left, i) => ['name', 'symbol', 'line'].map((key) => [`leftOut.${i}.${key}`, { ...runOf(), leftOut: [{ ...left, [key]: null }] }]));
+    for (const [path, run] of [...cases, ...forms, ...out]) {
+      forgetHubPlansForTests();
+      forgetRunLoopForTests();
+      await open(site, { ...A.runDone, run });
+      expect([path, holesIn(q('[data-hub-book-panel]'))]).toEqual([path, []]);
+      mounted.unmount();
+      mounted = null;
+    }
+  }, 30000);
 
   it('the count line is not said once it would be untrue: a plan of the run was followed, or left the list', async () => {
     const [first, ...rest] = A.runDone.rows;

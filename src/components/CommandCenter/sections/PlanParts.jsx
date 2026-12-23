@@ -10,7 +10,7 @@
 // No effect, timer, listener or observer.
 
 import React from 'react';
-import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
+import { HUB_COPY, PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, tint } from '../hub/hubStyle';
 import { ringLitOf } from '../hub/planBoardModel';
 
@@ -24,8 +24,13 @@ export function Unseen({ children }) {
   return <span style={{ position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, border: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>{children}</span>;
 }
 
-/** The player's own words, or the direction a plan came from, in quotes. Text only. */
-export const quoted = (words) => `"${words}"`;
+/** The player's own words, or the direction a plan came from, in quotes. Text only; none sent, none drawn. */
+export const quoted = (words) => (words ? `"${words}"` : null);
+
+/** Facts on one line, each only when the server sent it. */
+export const joined = (...facts) => facts.filter(Boolean).join(HUB_COPY.sep);
+/** What follows a name on its line, or nothing. */
+export const after = (fact) => (fact ? `${HUB_COPY.sep}${fact}` : null);
 
 /** A run's box and the row it becomes are one thing to the motion library. None with reduced motion: nothing travels. */
 export const planLayoutId = (id, reducedMotion) => (reducedMotion ? undefined : `hub-plan-${id}`);
@@ -39,8 +44,8 @@ export function EvidenceWords({ row }) {
   const { evidence, archetype } = row;
   return (
     <span data-hub-plan-evidence="" style={{ display: 'block', fontSize: 12.5, lineHeight: 1.45, color: C.ink2, overflowWrap: 'anywhere', textWrap: 'pretty' }}>
-      {evidence ? <><strong style={{ color: C.ink, fontWeight: 600 }}>{evidence.words}</strong>{` · ${evidence.counts}`}</> : PLANS.board.notKnown}
-      {archetype ? <span style={{ display: 'block' }}><strong style={{ color: C.gold, fontWeight: 600 }}>{archetype.name}</strong>{` · ${archetype.words}`}</span> : null}
+      {evidence ? <><strong style={{ color: C.ink, fontWeight: 600 }}>{evidence.words}</strong>{after(evidence.counts)}</> : PLANS.board.notKnown}
+      {archetype ? <span style={{ display: 'block' }}><strong style={{ color: C.gold, fontWeight: 600 }}>{archetype.name}</strong>{after(archetype.words)}</span> : null}
     </span>
   );
 }

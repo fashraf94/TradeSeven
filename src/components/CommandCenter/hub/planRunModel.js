@@ -68,9 +68,10 @@ export function rowsHeldBack(run, queue) {
   return (run?.forms ?? []).filter((form) => waits(form, queue)).map((form) => form.sessionId);
 }
 
-/** How many plans of a run that is over are still on the list to choose from, when that is all it finished; else null (a line with a count would be untrue). */
+/** How many plans of a run that is over are still on the list to choose from, when that is all it finished; else null (a line with a count would
+ *  be untrue). Null too for a run whose direction was not sent: the line names it. */
 export function runReadyOf(run, rows) {
-  if (!runIsOver(run) || run.message !== null || !(run.finished > 0)) return null;
+  if (!runIsOver(run) || run.message !== null || run.direction === null || !(run.finished > 0)) return null;
   const ids = run.forms.filter((f) => f.state === 'finished').map((f) => f.sessionId);
   const here = rows.filter((r) => r.kind === 'choose' && ids.includes(r.sessionId)).length;
   return here === run.finished ? here : null;

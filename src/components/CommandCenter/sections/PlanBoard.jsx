@@ -18,7 +18,7 @@ import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { BOARD_HALVES, BOARD_SORTS, chartLineOf, lanesOf, measuresOf, rowIdOf } from '../hub/planBoardModel';
 import { Label, Tag, useHubComposition } from '../HubParts';
-import { EvidenceWords, PlanRing, planLayoutId, planLayoutOf, quoted } from './PlanParts';
+import { EvidenceWords, PlanRing, joined, planLayoutId, planLayoutOf, quoted } from './PlanParts';
 
 /** A line of a row. Spans, not blocks: they sit in a button. */
 function Line({ children, style, ...rest }) {
@@ -39,7 +39,7 @@ function PlanChart({ path }) {
 
 function PlanRow({ row, onOpen, arrive, reducedMotion }) {
   const id = rowIdOf(row);
-  const facts = [row.span?.words, row.risk ? `${row.risk.word} · ${row.risk.usualMove}` : null, row.answerBy].filter(Boolean);
+  const facts = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy].filter(Boolean);
   return (
     <motion.li
       layout={planLayoutOf(reducedMotion)}
@@ -79,7 +79,7 @@ function PlanRow({ row, onOpen, arrive, reducedMotion }) {
             {row.test.percent === null ? null : <span data-hub-plan-percent="" style={{ fontSize: 12.5, fontWeight: 600, color: C.neg, whiteSpace: 'nowrap' }}>{`${row.test.percent}%`}</span>}
           </span>
         ) : null}
-        {row.lastLine ? <Line data-hub-plan-last="" style={{ marginTop: 7 }}>{`${row.lastLine.day} · ${row.lastLine.text}`}</Line> : null}
+        {row.lastLine ? <Line data-hub-plan-last="" style={{ marginTop: 7 }}>{joined(row.lastLine.day, row.lastLine.text)}</Line> : null}
         {row.direction ? <Line data-hub-plan-direction="" style={{ marginTop: 7 }}>{quoted(row.direction)}</Line> : null}
         {row.leaves ? <Line data-hub-plan-leaves="" style={{ marginTop: 7, color: C.ink }}>{PLANS.board.leaves(row.leaves)}</Line> : null}
       </button>

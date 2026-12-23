@@ -20,7 +20,7 @@ import { C, HAIR, HAIR_2, tint } from '../hub/hubStyle';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 import { pilotArchetypeOf } from '../hub/pilotBand';
 import { RUN_MARKS, runBoxesOf, runIsOver, runReadyOf } from '../hub/planRunModel';
-import { PlansLine, Unseen, planLayoutId, planLayoutOf, quoted } from './PlanParts';
+import { PlansLine, Unseen, after, planLayoutId, planLayoutOf, quoted } from './PlanParts';
 
 /** One part's mark. The one lighting now tells `onLit` when its movement has ended, so the next can begin. */
 function Mark({ mark, lighting, tick, onLit, reducedMotion }) {
@@ -79,7 +79,7 @@ function LeftOut({ list }) {
   if (list.length === 0) return null;
   return (
     <ul data-hub-plans-left-out="" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, lineHeight: 1.45, color: C.ink2 }}>
-      {list.map((x) => <li key={x.symbol} style={{ overflowWrap: 'anywhere', textWrap: 'pretty' }}><strong style={{ color: C.ink, fontWeight: 600 }}>{x.name}</strong>{` · ${x.line}`}</li>)}
+      {list.map((x) => <li key={`${x.symbol} ${x.name}`} style={{ overflowWrap: 'anywhere', textWrap: 'pretty' }}><strong style={{ color: C.ink, fontWeight: 600 }}>{x.name ?? x.symbol}</strong>{after(x.line)}</li>)}
     </ul>
   );
 }
