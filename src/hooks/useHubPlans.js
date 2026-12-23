@@ -121,12 +121,11 @@ export default function useHubPlans() {
       return false;
     }
     setAccepting(NOT_ACCEPTING);
-    // A read asked for before the acceptance would still say "not accepted": it is dropped.
-    seqRef.current += 1;
     const kept = LAST_GOOD.get(key);
     if (kept?.view.notice?.version === out.notice.version) {
       settle({ ...kept, view: { ...kept.view, notice: { ...kept.view.notice, accepted: true } } });
     }
+    // Asked for now, so a read asked for before the acceptance, which would still say "not accepted", is the older one and is dropped.
     load();
     return true;
   }, [key, load, settle]);

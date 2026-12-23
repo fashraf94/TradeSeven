@@ -177,6 +177,18 @@ describe('one owner\'s answer is never another\'s', () => {
   });
 });
 
+it('an answer that lands after its owner signed out is not kept for anyone', async () => {
+  mountProbe();
+  r.identity = null;
+  roots[0].rerender();
+  expect(seen.read.status).toBe('idle');
+  await land(0, ok(PLANS_ANSWERS.boardFollowing));
+  expect(seen.read.status).toBe('idle');
+  r.identity = who('uid-A');
+  roots[0].rerender();
+  expect([seen.read.status, seen.read.view]).toEqual(['loading', null]);
+});
+
 describe('accepting the notice', () => {
   const due = async () => { mountProbe(); await land(0, ok(PLANS_ANSWERS.noticeDue)); };
   const settle = async (i, out) => { await act(async () => { r.accepts[i].resolve(out); await Promise.resolve(); await Promise.resolve(); }); };
@@ -221,10 +233,10 @@ describe('accepting the notice', () => {
     roots[0].rerender();
     expect(seen.accepting).toEqual({ key: null, busy: false, error: null });
     await land(1, ok(PLANS_ANSWERS.noticeDue));
-    await settle(0, { ok: true, notice: { version: 1 } });
-    expect(seen.read.view.notice.accepted).toBe(false);
-    // and the next owner can still accept their own.
+    // The next owner is accepting their own as the first one's answer lands: theirs stays in flight, and nothing is read for the first.
     act(() => { seen.accept(1); });
     expect(r.accepts).toHaveLength(2);
+    await settle(0, { ok: true, notice: { version: 1 } });
+    expect([seen.read.view.notice.accepted, seen.accepting.busy, r.reads.length]).toEqual([false, true, 2]);
   });
 });
