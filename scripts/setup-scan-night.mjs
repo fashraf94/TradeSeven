@@ -6,11 +6,15 @@
 // summary (setupScanNights), writes nothing and makes no request but those reads. It names no stock. It prints the database
 // project's id first; then a stuck night before anything else; then the night's counts and what to look at.
 //
+// THE FAMILIES ARE READ APART (session 5, rule 9): when a family's own documents cannot be read, that is said in its place,
+// by the error's name and numeric code and never its message, and the other families are said as they are.
+//
 // Usage:
 //   node scripts/setup-scan-night.mjs                  each family's latest finished night
 //   node scripts/setup-scan-night.mjs YYYY-MM-DD       that night
-// Exit codes: 0 done; 1 a failure it could not report; 2 bad arguments; 3 no night is finished or was found waiting
-// yet, or no summary for the night asked for; 4 no database.
+// Exit codes: 0 done; 1 a failure: one it could not report, or a family whose documents could not be read (said in its
+// place); 2 bad arguments; 3 no night is finished or was found waiting yet, or no summary for the night asked for; 4 no
+// database.
 
 import path from 'node:path';
 import process from 'node:process';
@@ -100,20 +104,27 @@ export async function runCount({ argv, loadEnv, env, getDb, print, now, families
   const latest = storeOf(db).latestNight(now());
   const found = [];
   for (const { family } of families) {
-    const series = await readSeries(db, family);
-    const waiting = series?.waiting ? await readNight(db, family, series.waiting.night) : null;
-    const wanted = asked ?? series?.lastFinished ?? null;
-    const night = series && wanted ? await readNight(db, family, wanted) : null;
-    found.push({ family, series, waiting, night, wanted });
+    try {
+      const series = await readSeries(db, family);
+      const waiting = series?.waiting ? await readNight(db, family, series.waiting.night) : null;
+      const wanted = asked ?? series?.lastFinished ?? null;
+      const night = series && wanted ? await readNight(db, family, wanted) : null;
+      found.push({ family, series, waiting, night, wanted, unread: null });
+    } catch (err) {
+      // this family's own documents could not be read: it is said in its place, and the others are still read
+      found.push({ family, unread: { name: String(err?.name ?? 'Error').slice(0, 40), code: Number.isInteger(err?.code) ? err.code : null } });
+    }
   }
-  for (const f of found) for (const line of stuckLinesOf(f.family, f.series, f.waiting)) print(line);
+  for (const f of found) if (!f.unread) for (const line of stuckLinesOf(f.family, f.series, f.waiting)) print(line);
   let code = EXIT.OK;
+  const unread = found.filter((f) => f.unread);
   for (const f of found) {
+    if (f.unread) { print(`series      ${f.family}: COULD NOT BE READ (${f.unread.name}${f.unread.code === null ? '' : `, code ${f.unread.code}`}). Nothing is known of this family here; the other families are said as they are. Run this again: if it says the same, the job's log says why`); continue; }
     if (!f.series) { print(`series      ${f.family}: no night is finished or was found waiting yet. Either the job has not run, or its first night is begun and not finished: the job's log says which`); code = EXIT.NO_NIGHT; continue; }
     if (asked !== undefined && !f.night) { print(`series      ${f.family}: no summary for the night of ${asked}`); code = EXIT.NO_NIGHT; continue; }
     for (const line of linesOf({ ...f, latest: latest.ok ? latest.session : null })) print(line);
   }
-  return code;
+  return unread.length > 0 ? EXIT.FAILED : code;
 }
 
 /** Is this module the entry point? The full resolved paths, compared (Windows writes a drive letter either way). */

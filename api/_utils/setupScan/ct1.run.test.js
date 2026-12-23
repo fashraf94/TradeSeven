@@ -222,8 +222,6 @@ describe('the families fail apart (rule 9)', () => {
     expect(stored(db) === stored(clean)).toBe(true);
   });
   it('on a later morning too: the family that failed stays where it was, is behind by that night, and catches up when the store is back', async () => {
-    const db = worldTo(NIGHTS[2], CT1_WORLD);
-    await run(db, morningAfter(S), all);
     for (const [i, broken] of NAMES.entries()) {
       const night = NIGHTS[1];
       const copy = worldTo(NIGHTS[2], CT1_WORLD);
@@ -232,8 +230,10 @@ describe('the families fail apart (rule 9)', () => {
       expect(answer.families.map((f) => [f.family, f.status])).toEqual(NAMES.map((f, k) => [f, k === i ? 'failed' : 'up_to_date']));
       expect(NAMES.map((f) => copy.peek(`setupScanState/${f}`).lastFinished)).toEqual(NAMES.map((f) => (f === broken ? S : night)));
       expect((await run(copy, morningAfter(NIGHTS[2]), all)).answer.families).toEqual(NAMES.map((f) => UP(f, f === broken ? [night, NIGHTS[2]] : [NIGHTS[2]])));
+      // and then all three stand at the same night, with a row for every stock on each of the three nights
+      expect(NAMES.map((f) => copy.peek(`setupScanState/${f}`).lastFinished)).toEqual(NAMES.map(() => NIGHTS[2]));
+      expect(Object.keys(copy.all('setupScanRows')).filter((id) => id.endsWith(`_${broken}`)).length).toBe(3 * CT1_STOCKS.length);
     }
-    expect(db.peek('setupScanState/ct1').lastFinished).toBe(S);
   });
   it('two families away at once: the third still writes its night', async () => {
     const db = worldTo(S, CT1_WORLD);
@@ -247,6 +247,15 @@ describe('the families fail apart (rule 9)', () => {
     const real = storeFailingFor(db, 'none', { stocks: CT1_STOCKS });
     await expect(run(db, morningAfter(S), { ...all, store: { ...real, readNights: async () => { throw new Error(AWAY.message); } } })).rejects.toThrow(AWAY.message);
     expect(db.log.writes).toBe(0);
+  });
+  it('and with the prices away, read once for all: every family is answered failed at the step `read`, by name, and they are not read again', async () => {
+    const db = worldTo(S, CT1_WORLD);
+    const real = storeFailingFor(db, 'none', { stocks: CT1_STOCKS });
+    const readHistories = vi.fn(async () => { throw Object.assign(new Error(AWAY.message), { code: AWAY.code }); });
+    const { answer, reports } = await run(db, morningAfter(S), { ...all, store: { ...real, readHistories } });
+    expect(answer.families).toEqual(NAMES.map((f) => failed(f, S, 'read')));
+    expect([answer.ok, readHistories.mock.calls.length, reports.map((r) => [r[0], r[1].family]), db.log.writes]).toEqual([false, 1, NAMES.map((f) => ['night failed', f]), 0]);
+    expect(JSON.stringify([answer, reports])).not.toContain(AWAY.message);
   });
 });
 

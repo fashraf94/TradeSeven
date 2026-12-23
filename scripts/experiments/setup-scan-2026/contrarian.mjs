@@ -13,18 +13,21 @@
 //
 // THE CAUSES OF A DIFFERENCE. The count reads 21 sessions and this family reads `tf1`'s 55. So for every difference the scan's
 // own rule is asked once more on the count's 21 sessions and nothing else changed: its own window reader, its own gate, the
-// family's own record (scanOnCountWindow). Then:
-//   window   on 21 sessions the scan says what the count says: the difference comes from the window alone. What the longer
-//            window held is the row's own reason (too few sessions kept, a gap, a split or a "not trusted" day further back)
+// family's own record and its own levels (scanOnCountWindow). Then:
+//   window   on 21 sessions the scan says what the count says, and where that is a setup, with the count's own stop and
+//            target: the difference comes from the window alone. What the longer window held is the row's own reason (too
+//            few sessions kept, a gap, a split or a "not trusted" day further back)
 //   split    on 21 sessions the scan still refuses for a stored split, and one is stored inside those 21 on the stock's own
 //            document: the scan works on raw prices and refuses, the count restates them
 //   anything else is listed as `unexplained`, never dropped.
+// A LEVEL THAT DIFFERS on a setup both found has no cause that could be named: each one is listed by its stock and night with
+// both numbers (`levelsApartAt`), and counted by what differs (`levelsApart`).
 //
 // THE CONTROLS, with nothing chosen. `17v` is card 17 with no volume check; `17l` is the card's first wording, the volume at
 // or UNDER 1.2 times its average. Both are the count's own answers, beside the card's. And beside those, from the scan's own
 // rows: how often the two price checks held, by what the volume check then said.
 
-import { CARD_SEVENTEEN, CARD_SEVENTEEN_SESSIONS, cardSeventeenOn, compareDecimal, CT1_SESSIONS, evaluateCt1Entry, GAME_STOCKS, gateOf, multiplyDecimal, toDecimal, windowEvidenceFor } from './source.mjs';
+import { CARD_SEVENTEEN, CARD_SEVENTEEN_SESSIONS, cardSeventeenOn, compareDecimal, CT1_SESSIONS, ct1LevelsFor, evaluateCt1Entry, GAME_STOCKS, gateOf, multiplyDecimal, toDecimal, windowEvidenceFor } from './source.mjs';
 import { addTo, cardSaid, countsOf, endingsThroughAug, levelsApartOf, splitStoredIn, viewOf } from './diversifier.mjs';
 import { spreadOf } from './ranges.mjs';
 import { assertFenced } from './summary.mjs';
@@ -37,27 +40,36 @@ const CONTROLS = Object.freeze({ card: '17', loose: '17v', literal: '17l' });
 const NO_VOLUME = 'unusable_volume';
 
 const bump = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
+const bump2 = (map, k) => { map.set(k, (map.get(k) ?? 0) + 1); };
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
 
 /**
  * The scan's own answer for one stock and night when its window is the count's 21 sessions and nothing else is changed: the
- * scan's window reader, the family's record of that window, the scan's one gate. Every one is called.
+ * scan's window reader, the family's record of that window, the scan's one gate, and the family's levels of that answer
+ * (`levels`: null where it is no setup). Every one is called.
  */
 export function scanOnCountWindow({ symbol, session, history, nights }) {
   const { evidence, answers } = windowEvidenceFor({ symbol, session, history, nights, minBars: CARD_SEVENTEEN_SESSIONS });
-  return gateOf({ symbol, history, evidence, entry: evaluateCt1Entry({ evidence }), answers, failedChecksOf: () => [] });
+  const entry = evaluateCt1Entry({ evidence });
+  const gate = gateOf({ symbol, history, evidence, entry, answers, failedChecksOf: () => [] });
+  return { ...gate, levels: ct1LevelsFor({ answer: gate.answer, entry }).levels };
 }
+
+/** The stop and the target of the scan's levels on the count's sessions against the card's: the names of what differs. */
+export const shortLevelsApartOf = (levels, card) => ['stop', 'target'].filter((k) => (levels?.[k] ?? null) !== card[k]);
 
 /**
  * Why a row and the count part, or null when neither named cause can make it. Only a row the scan refused for its window (the
  * adapter, the "not trusted" days, the splits) can part for the window's sake: one it judged, or refused for a reading, has
- * every number it reads inside the count's 21 sessions too.
- * @param {{ row: object, count: string, short: object, splitStored: boolean }} a the row, what the count said, the scan's
- *   answer on the count's 21 sessions, and whether a split is stored inside those 21 on the stock's own document
+ * every number it reads inside the count's 21 sessions too. And the window alone explains a fire only when the scan's levels
+ * on those 21 sessions are the count's.
+ * @param {{ row: object, count: string, short: object, splitStored: boolean, levelsApart?: string[]|null }} a the row, what
+ *   the count said, the scan's answer on the count's 21 sessions, whether a split is stored inside those 21 on the stock's
+ *   own document, and for a setup found there by both, which of its stop and target differ from the count's
  */
-export function causeOf({ row, count, short, splitStored }) {
+export function causeOf({ row, count, short, splitStored, levelsApart = null }) {
   if (row.answer !== 'not_judged' || row.whyBy === 'evaluator') return null;
-  if (SAID[short.answer] === count) return 'window';
+  if (SAID[short.answer] === count) return levelsApart !== null && levelsApart.length > 0 ? null : 'window';
   return short.answer === 'not_judged' && count !== 'not_judged' && SPLIT_WHYS.includes(short.why) && splitStored ? 'split' : null;
 }
 
@@ -74,7 +86,7 @@ function volumeAtTheFloor(row) {
 }
 
 const trendOf = (row) => row.readings['ct1/trend'].value ?? 'unknown';
-const trendCounts = () => ({ judged: 0, priceChecksHold: 0, setups: 0, independent: 0, withTarget: 0, rewardAtLeastRisk: 0, stopInside: 0, rewardAndStopInside: 0 });
+const trendCounts = () => ({ judged: 0, priceChecksHold: 0, setups: 0, nightly: new Map(), independent: 0, withTarget: 0, rewardAtLeastRisk: 0, stopInside: 0, rewardAndStopInside: 0 });
 
 function moreOf() {
   return { byTrend: {}, byChecks: {}, hold: { total: 0, volumeAtOrAbove: 0, volumeExactlyAt: 0, volumeBelow: 0, volumeUnusable: 0 } };
@@ -93,7 +105,7 @@ function addMore(more, row, trendById) {
   more.byTrend[trend] = more.byTrend[trend] ?? trendCounts();
   more.byTrend[trend].judged += 1;
   if (holds) more.byTrend[trend].priceChecksHold += 1;
-  if (row.answer === 'setup') { more.byTrend[trend].setups += 1; trendById.set(row.id, trend); }
+  if (row.answer === 'setup') { more.byTrend[trend].setups += 1; bump2(more.byTrend[trend].nightly, row.session); trendById.set(row.id, trend); }
   else bump(more.byChecks, row.failedChecks.map((c) => c.id).join('+'));
 }
 /** One list's counts: every family's (diversifier.mjs countsOf), then this family's own. */
@@ -108,7 +120,10 @@ function countsWithMore(view, more, cases, trendById) {
     if (reward && inside) t.rewardAndStopInside += 1;
   }
   const counts = countsOf(view, cases);
-  return { ...counts, rewardAndStopInside: counts.stopBandOfThose.inside, byTrend: sorted(more.byTrend), nothingYetByChecks: sorted(more.byChecks), priceChecksHold: more.hold };
+  // a state's setups a night, over the nights the list was judged on: a night with none of that state counts as 0
+  const judgedNights = [...view.nights].filter(([, n]) => n.judged > 0).map(([d]) => d);
+  const byTrend = Object.fromEntries(Object.entries(sorted(more.byTrend)).map(([state, { nightly, ...t }]) => [state, { ...t, aNight: spreadOf(judgedNights.map((d) => nightly.get(d) ?? 0)) }]));
+  return { ...counts, rewardAndStopInside: counts.stopBandOfThose.inside, byTrend, nothingYetByChecks: sorted(more.byChecks), priceChecksHold: more.hold };
 }
 
 const controlOf = () => ({ readable: 0, found: 0, nights: new Map(), usableStop: 0, withTarget: 0, rewardAtLeastRisk: 0, stopBand: { tight: 0, inside: 0, wide: 0 }, rewardAndStopInside: 0 });
@@ -127,14 +142,18 @@ function addControl(c, session, said) {
 }
 const controlSaid = ({ nights, ...c }) => ({ ...c, nights: nights.size, aNight: spreadOf([...nights.values()]) });
 
+/** Are these the game's own stocks: each of them once, and no other? */
+const isTheGame = (game) => game.length === GAME_STOCKS.length && new Set(game).size === game.length && game.every((s) => GAME_STOCKS.includes(s));
+
 /**
  * The counts and the comparison, taken while the row file is read once: `add` each row in the file's order, night by night,
  * then `done` with the cases.
  * @param {{ data: { sessions: string[], history: object, nights: Map }, game?: readonly string[], recorded?: object|null }} a
  *   the snapshot's histories and nights in the count's shape, and the stocks the count's card 17 is asked about. `recorded`:
- *   what its own record says of them over the whole year, when they are the game's
+ *   what its own record says of them over the whole year, when they are the game's (the same stocks, in any order and
+ *   whether or not it is the same list in memory)
  */
-export function contrarianOf({ data, game = GAME_STOCKS, recorded = game === GAME_STOCKS ? CARD_SEVENTEEN : null }) {
+export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(game) ? CARD_SEVENTEEN : null }) {
   const inGame = new Set(game);
   const [list, mine] = [viewOf(), viewOf()];
   const [listMore, mineMore] = [moreOf(), moreOf()];
@@ -162,9 +181,11 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = game === GAM
       const history = data.history[row.symbol];
       const short = scanOnCountWindow({ symbol: row.symbol, session: night, history, nights: data.nights });
       const splitStored = splitStoredIn({ history, sessions: data.sessions, session: night, n: CARD_SEVENTEEN_SESSIONS });
+      // a fire the scan finds too on the count's sessions: are its stop and target the count's? (null: not found there by both)
+      const levelsApart = short.answer === 'setup' && count === 'found' ? shortLevelsApartOf(short.levels, said.card) : null;
       apart.push({
         session: night, symbol: row.symbol, scan, why: row.why, failed: row.failed, count, countWhy: said.card.missing ?? null,
-        onCountWindow: SAID[short.answer], onCountWindowWhy: short.why ?? short.failed, cause: causeOf({ row, count, short, splitStored }) ?? 'unexplained',
+        onCountWindow: SAID[short.answer], onCountWindowWhy: short.why ?? short.failed, levelsOnCountWindow: levelsApart, cause: causeOf({ row, count, short, splitStored, levelsApart }) ?? 'unexplained',
       });
     },
     done(cases) {
@@ -172,13 +193,22 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = game === GAM
       const levels = {};
       const compared = cases.filter((c) => both.has(c.id));
       if (compared.length !== both.size) throw new Error(`setup-scan-2026: ${both.size} setups were found by both, and ${compared.length} of them have a case`);
-      for (const c of compared) for (const k of levelsApartOf(c, both.get(c.id))) bump(levels, k);
+      const levelsAt = [];
+      for (const c of compared) {
+        const card = both.get(c.id);
+        const fields = levelsApartOf(c, card);
+        for (const k of fields) bump(levels, k);
+        if (fields.length > 0) levelsAt.push({ session: c.signalSession, symbol: c.symbol, apart: fields, scan: { stop: c.levels?.stop ?? null, target: c.levels?.target ?? null }, count: { stop: card.stop, target: card.target }, cause: 'unexplained' });
+      }
       const [causes, causesBeside, windowBy] = [{}, {}, {}];
+      const windowFires = { fires: 0, levelsCompared: 0 };
       for (const d of apart) {
         bump(causes, d.cause);
         causesBeside[d.cause] = causesBeside[d.cause] ?? {};
         bump(causesBeside[d.cause], `${d.scan} | ${d.count}`);
-        if (d.cause === 'window') bump(windowBy, d.why ?? d.failed ?? 'judged');
+        if (d.cause !== 'window') continue;
+        bump(windowBy, d.why ?? d.failed ?? 'judged');
+        if (d.count === 'found') { windowFires.fires += 1; if (d.levelsOnCountWindow !== null) windowFires.levelsCompared += 1; }
       }
       const said = Object.fromEntries(Object.entries(CONTROLS).map(([k, name]) => [name, controlSaid(controls[k])]));
       const card = said[CONTROLS.card];
@@ -190,9 +220,10 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = game === GAM
           stocks: game.length, nights: mine.nights.size, stockNights: mine.stockNights, recorded,
           count: { sessions: CARD_SEVENTEEN_SESSIONS, readable: card.readable, found: card.found, aNight: card.aNight },
           scan: { sessions: CT1_SESSIONS, judged: mine.judged, found: total((k) => k.startsWith('found |')) },
-          beside: sorted(beside), foundByBoth: both.size, levelsCompared: compared.length, levelsApart: sorted(levels),
+          beside: sorted(beside), foundByBoth: both.size, levelsCompared: compared.length, levelsApart: sorted(levels), levelsApartAt: levelsAt,
           differences: apart.length, causes: sorted(causes), causesBeside: Object.fromEntries(Object.entries(causesBeside).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)])),
-          windowAlone: { differences: causes.window ?? 0, byTheRowsReason: sorted(windowBy) }, apart,
+          // `fires`: the count's fires among them. Each was found by the scan's own rule on the count's sessions, with the count's own stop and target
+          windowAlone: { differences: causes.window ?? 0, ...windowFires, byTheRowsReason: sorted(windowBy) }, apart,
         },
         controls: { count: said, scan: { game: mineMore.hold, list: listMore.hold } },
         game: countsWithMore(mine, mineMore, cases.filter((c) => inGame.has(c.symbol)), trendById),

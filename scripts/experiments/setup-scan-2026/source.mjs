@@ -21,7 +21,7 @@ import { describeRuleSet, MIN_COMPLETED_BARS } from '../../../api/_utils/setupEv
 import { evaluateTfEntry } from '../../../api/_utils/setupEvaluator/tfSetupV1.js';
 import { ruleKeyOf, snapshotIdOf } from '../../../api/_utils/setupEvidence/key.js';
 import { stateOf } from '../../../api/_utils/setupScan/case.js';
-import { CT1_SESSIONS, evaluateCt1Entry } from '../../../api/_utils/setupScan/ct1.js';
+import { CT1, CT1_SESSIONS, evaluateCt1Entry } from '../../../api/_utils/setupScan/ct1.js';
 import { DV1_FUND_SESSIONS, DV1_SESSIONS } from '../../../api/_utils/setupScan/dv1.js';
 import { FAMILIES } from '../../../api/_utils/setupScan/families.js';
 import { MEASUREMENT_LAST_NIGHT, OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf } from '../../../api/_utils/setupScan/fence.js';
@@ -128,6 +128,9 @@ export function cardFiveOn(data, session) {
   };
   return (symbol) => evaluateCards(readerAt(data, symbol, i), { fund: fundOf(symbol) }).out['5'];
 }
+
+/** The third family's own levels of an answer and its record (levels.js, through the family's rules): called, never worked out here. */
+export const ct1LevelsFor = (a) => CT1.levelsFor(a);
 
 /**
  * The card count's card 17 and its two controls for one night: symbol → the count's own three answers, by its own functions,

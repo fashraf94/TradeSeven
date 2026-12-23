@@ -36,7 +36,9 @@
 // held rows and cases, is read for that family alone: when that read fails, the family is answered `failed` with the step
 // (`read state`, `read held`), its error line is written, nothing of it is written, and the other families' nights are
 // still written in the same run. A failure inside a family's own nights was already its own (below). What every family
-// reads together, the nights' documents and the bars, is not a family's: a failure there still stops the run.
+// reads together is not a family's. The nights' documents are read before any family: a failure there still stops the run,
+// and nothing is written. The bars are read once, by the first night that needs them: a failure there fails that family
+// and every one after it that needs them, each answered `failed` at the step `read`, and none of them reads again.
 
 import { sessionAfter } from '../practiceField/windows.js';
 import { stateOf } from './case.js';

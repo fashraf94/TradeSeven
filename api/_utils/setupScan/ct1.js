@@ -26,10 +26,16 @@
 //
 // EXACT AT A TIE (the founder's ruling of 22 Dec 2026): each check compares decimals. A close exactly at the floor is no
 // reclaim; a volume exactly at 1.2 × its average holds. The volume is compared with the exact product, and the floor kept
-// beside it is that product's nearest double: read the answer, never compare the two numbers again.
+// beside it is that product's nearest double: read the answer, never compare the two numbers again. The 20-session average
+// the target is, and the range in the stop, are the evaluator's, to four decimals. For prices in whole cents that is the
+// average itself; for a price with finer decimals the fifth is rounded away, here as in the count, in `tf1` and in `dv1`: an
+// average above the close by less than half a ten-thousandth is then no target.
 //
-// THE PART THIS SCAN DOES NOT BUILD: a reclaim over several days (a close under the floor, and a close back above it one or
-// more sessions later). It is a later candidate. Here the dip and the close back are one session's.
+// THE NAME `unusable_volume` is the prompt's and the count's (its gap name for a volume it cannot use). A stored `tf1` row
+// says `missing_fact` for the same thing: a reader of both families must not expect one word.
+//
+// THE PART THIS SCAN DOES NOT BUILD: the multi-day reclaim (closed below the floor, back above it within three sessions). It
+// is a later candidate. Here the dip and the close back are one session's.
 
 import { compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
 import { computeTfFacts, deriveRegime, entryChecks } from '../setupEvaluator/tfSetupV1.js';

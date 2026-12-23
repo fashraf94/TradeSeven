@@ -10,11 +10,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { databaseOf, marketOf, planOf } from './__fixtures__/syntheticMarket.mjs';
 import { openSnapshot } from './compute.mjs';
-import { causeOf, contrarianOf, scanOnCountWindow } from './contrarian.mjs';
+import { causeOf, contrarianOf, scanOnCountWindow, shortLevelsApartOf } from './contrarian.mjs';
 import { levelsApartOf } from './diversifier.mjs';
 import { readerOf, saveRead } from './live.mjs';
 import { checkRows, main as runMain, measure, parseArgs, RUN_FOLDERS } from './run.mjs';
-import { CARD_SEVENTEEN, CARD_SEVENTEEN_SESSIONS, cardSeventeenOn, CT1_SESSIONS, FAMILY_NAMES, FUNDS, MEASUREMENT_LAST_NIGHT, OUTCOME_LAST_SIGNAL, planOfFamily, readHistories, readNightAnswers, SESSIONS, SNAPSHOT_PLAN } from './source.mjs';
+import { CARD_SEVENTEEN, CARD_SEVENTEEN_SESSIONS, cardSeventeenOn, CT1_SESSIONS, FAMILY_NAMES, FUNDS, GAME_STOCKS, MEASUREMENT_LAST_NIGHT, OUTCOME_LAST_SIGNAL, planOfFamily, readHistories, readNightAnswers, SESSIONS, SNAPSHOT_PLAN } from './source.mjs';
 
 // It starts real processes and reads the calendar for thousands of rows: far over the default 5 seconds on a busy machine.
 vi.setConfig({ testTimeout: 60_000, hookTimeout: 120_000 });
@@ -46,6 +46,9 @@ async function snapshotOf(change) {
 const scope = { nightSessions: SESSIONS, sessions: SESSIONS, stocks: LIST, paritySessions: [], parityStocks: EIGHT };
 const dataOf = async (file) => { const db = openSnapshot(file); return { sessions: SESSIONS, history: Object.fromEntries(await readHistories(db, [...LIST, ...FUNDS], SESSIONS)), nights: await readNightAnswers(db, SESSIONS) }; };
 const of = (list, key) => { const o = {}; for (const x of list) { const k = key(x); o[k] = (o[k] ?? 0) + 1; } return o; };
+/** A night's counts as the run must say them, made here from the counts themselves: how many nights, the middle one (the lower of two), the ends and the sum. */
+const aNightOf = (counts) => { const s = [...counts].sort((a, b) => a - b); return { n: s.length, median: s[Math.ceil(s.length / 2) - 1], min: s[0], max: s.at(-1), sum: s.reduce((a, b) => a + b, 0) }; };
+const saidANight = ({ n, median, min, max, mean }) => ({ n, median, min, max, sum: Math.round(mean * n) });
 
 const one = {};
 beforeAll(async () => {
@@ -132,8 +135,11 @@ describe('its counts, against ones made by hand from its rows and cases', () => 
     const inside = (r) => { const s = (r.levels.close - r.levels.stop) / r.levels.close; return s >= 0.03 && s <= 0.08; };
     const independent = new Set(one.cases.filter((c) => c.independence.counts).map((c) => c.id));
     expect(Object.keys(said.byTrend)).toEqual(['downtrend', 'no_trend', 'uptrend']);
-    for (const [state, counts] of Object.entries(said.byTrend)) {
+    const judgedNights = [...new Set(judged.map((r) => r.session))];
+    for (const [state, { aNight, ...counts }] of Object.entries(said.byTrend)) {
       const [all, found] = [judged.filter((r) => trend(r) === state), judged.filter((r) => trend(r) === state && r.answer === 'setup')];
+      // a state's setups a night, over every night the list was judged on: a night with none of that state is a 0
+      expect(saidANight(aNight), state).toEqual(aNightOf(judgedNights.map((d) => found.filter((r) => r.session === d).length)));
       expect(counts, state).toEqual({
         judged: all.length, priceChecksHold: all.filter(holds).length, setups: found.length, independent: found.filter((r) => independent.has(r.id)).length,
         withTarget: found.filter((r) => r.levels.target !== null).length, rewardAtLeastRisk: found.filter(reward).length, stopInside: found.filter(inside).length, rewardAndStopInside: found.filter((r) => reward(r) && inside(r)).length,
@@ -178,7 +184,7 @@ describe('beside the count\'s card 17', () => {
   it('the count\'s own functions answer, on 21 sessions where the scan reads 55', () => {
     const { parity } = one.said;
     expect([CARD_SEVENTEEN_SESSIONS, CT1_SESSIONS]).toEqual([21, 55]);
-    expect(parity).toMatchObject({ stocks: 8, nights: 243, stockNights: 1944, recorded: null, levelsApart: {}, levelsCompared: parity.foundByBoth, count: { sessions: 21 }, scan: { sessions: 55 } });
+    expect(parity).toMatchObject({ stocks: 8, nights: 243, stockNights: 1944, recorded: null, levelsApart: {}, levelsApartAt: [], levelsCompared: parity.foundByBoth, count: { sessions: 21 }, scan: { sessions: 55 } });
     // the count's own totals, and the scan's, asked again here one stock and night at a time
     const mine = one.rows.filter((r) => EIGHT.includes(r.symbol));
     const said = SESSIONS.flatMap((d) => { const card = cardSeventeenOn(one.data, d); return EIGHT.map((s) => ({ d, ...card(s).card })); });
@@ -210,13 +216,34 @@ describe('beside the count\'s card 17', () => {
     // each one says what the scan's own rule answers on the count's 21 sessions: the count's word for the window alone, its refusal for a split
     expect(parity.apart.every((d) => (d.cause === 'window' ? d.onCountWindow === d.count : d.onCountWindow === 'not_judged' && ['split_in_window', 'basis_discontinuity'].includes(d.onCountWindowWhy)))).toBe(true);
     expect(at(SPLITS.KO[0], 20)).toBe(on('KO', 'window').find((d) => d >= SPLITS.KO[0]));
+    // the count's fires among those the window alone explains: the scan's own rule finds each on the count's 21 sessions, and
+    // its stop and target there were compared with the count's, each one, and are the same
+    const fires = parity.apart.filter((d) => d.cause === 'window' && d.count === 'found');
+    expect([fires.length > 3, parity.windowAlone.fires, parity.windowAlone.levelsCompared, fires.every((d) => d.onCountWindow === 'found' && d.levelsOnCountWindow.length === 0)]).toEqual([true, fires.length, fires.length, true]);
+    expect(parity.apart.filter((d) => !(d.onCountWindow === 'found' && d.count === 'found')).every((d) => d.levelsOnCountWindow === null)).toBe(true);
+    for (const d of fires) {
+      const short = scanOnCountWindow({ symbol: d.symbol, session: d.session, history: one.data.history[d.symbol], nights: one.data.nights });
+      const card = cardSeventeenOn(one.data, d.session)(d.symbol).card;
+      expect([short.levels.stop, short.levels.target], `${d.symbol} ${d.session}`).toEqual([card.stop, card.target]);
+    }
+  });
+  it('a stop or a target that differs on the count\'s sessions is no window\'s doing: the comparison, one level at a time', () => {
+    const card = { stop: 47.25, target: 50.5 };
+    expect([shortLevelsApartOf({ stop: 47.25, target: 50.5 }, card), shortLevelsApartOf({ stop: 47.2501, target: 50.5 }, card), shortLevelsApartOf({ stop: 47.25, target: null }, card), shortLevelsApartOf(null, card)]).toEqual([[], ['stop'], ['target'], ['stop', 'target']]);
+    expect(shortLevelsApartOf({ stop: 47.25, target: null }, { stop: 47.25, target: null })).toEqual([]);
+    const a = { row: { answer: 'not_judged', why: 'insufficient_history', whyBy: 'adapter' }, count: 'found', short: { answer: 'setup', why: null }, splitStored: false };
+    expect([causeOf({ ...a, levelsApart: [] }), causeOf({ ...a, levelsApart: null }), causeOf({ ...a, levelsApart: ['stop'] }), causeOf({ ...a, levelsApart: ['target'] })]).toEqual(['window', 'window', null, null]);
   });
   it('the two controls are the count\'s own answers, beside the card\'s and with nothing chosen: `17v` with no volume check, `17l` with the volume at or under the floor', () => {
     const { count } = one.said.controls;
     expect(Object.keys(count)).toEqual(['17', '17v', '17l']);
-    const said = SESSIONS.flatMap((d) => { const card = cardSeventeenOn(one.data, d); return EIGHT.map((s) => card(s)); });
+    const said = SESSIONS.flatMap((d) => { const card = cardSeventeenOn(one.data, d); return EIGHT.map((s) => ({ d, ...card(s) })); });
     for (const [name, key] of [['17', 'card'], ['17v', 'loose'], ['17l', 'literal']]) {
       const fires = said.map((c) => c[key]).filter((c) => c.fire);
+      // its fires a night, over the nights it could read: asked again here one stock and night at a time
+      const readable = said.filter((c) => !c[key].missing);
+      const nights = [...new Set(readable.map((c) => c.d))];
+      expect([count[name].nights, saidANight(count[name].aNight)], name).toEqual([nights.length, aNightOf(nights.map((d) => readable.filter((c) => c.d === d && c[key].fire).length))]);
       expect(count[name], name).toMatchObject({
         readable: said.filter((c) => !c[key].missing).length, found: fires.length, usableStop: fires.filter((c) => c.valid).length, withTarget: fires.filter((c) => c.ordered).length,
         rewardAtLeastRisk: fires.filter((c) => c.qualifies).length, rewardAndStopInside: fires.filter((c) => c.qualifies && c.test.short === 'inside').length,
@@ -239,7 +266,7 @@ describe('beside the count\'s card 17', () => {
     const { parity } = taken.done(one.cases);
     const odd = parity.apart.filter((d) => d.cause === 'unexplained');
     // the scan's own rule on the count's 21 sessions agrees with the count there, and it is still no window's doing: the row was judged
-    expect(odd[0]).toEqual({ session, symbol, scan: 'found', why: null, failed: null, count: 'nothing', countWhy: null, onCountWindow: 'nothing', onCountWindowWhy: 'no_reclaim', cause: 'unexplained' });
+    expect(odd[0]).toEqual({ session, symbol, scan: 'found', why: null, failed: null, count: 'nothing', countWhy: null, onCountWindow: 'nothing', onCountWindowWhy: 'no_reclaim', levelsOnCountWindow: null, cause: 'unexplained' });
     expect([parity.causes.unexplained, parity.causes.split, new Set(odd.map((d) => d.symbol)), odd.every((d) => d.session >= session)]).toEqual([odd.length, 40, new Set([symbol]), true]);
   });
   it('the count must give its own record again, and every setup both found must have its levels compared: else the run stops', () => {
@@ -252,6 +279,10 @@ describe('beside the count\'s card 17', () => {
     // over the game's own stocks the record is asked for without being told
     expect(CARD_SEVENTEEN).toEqual({ readable: 50_800, found: 900, median: 2, '17v': 2_696, '17l': 1_796 });
     expect(() => contrarianOf({ data: one.data }).done([])).toThrow(/for \{"readable":50800,"found":900,"median":2,"17v":2696,"17l":1796\}/);
+    // by what the list holds, not by which list it is in memory: a copy of the game's stocks, in another order, is held to the record too
+    expect(() => contrarianOf({ data: one.data, game: [...GAME_STOCKS].reverse() }).done([])).toThrow('does not give its own record again');
+    // and a list that is not the game's is not: one stock fewer, or one of them twice in place of another
+    for (const other of [GAME_STOCKS.slice(1), [GAME_STOCKS[1], ...GAME_STOCKS.slice(1)]]) expect(contrarianOf({ data: one.data, game: other }).done([]).parity.recorded).toBe(null);
   });
   it('a cause is given only when it can make the difference', () => {
     const refused = (why, whyBy = 'adapter') => ({ answer: 'not_judged', why, whyBy });
@@ -294,11 +325,22 @@ describe('beside the count\'s card 17', () => {
     expect(levelsApartOf({ ...kase, levels: { ...kase.levels, target: null } }, card(kase))).toEqual(['target', 'ordered']);
     expect(levelsApartOf({ ...kase, closeCheck: { passed: false } }, card(kase))).toEqual(['reward']);
     expect(levelsApartOf({ ...kase, stopBand: { side: kase.stopBand.side === 'inside' ? 'above' : 'inside' } }, card(kase))).toEqual(['band']);
-    // and the run compares every setup both found: one stop and one target moved in the case file are counted, each by its name
-    const [first, second] = both;
-    const moved = cases.map((c) => (c === first ? { ...c, levels: { ...c.levels, stop: c.levels.stop - 0.01 } } : c === second ? { ...c, levels: { ...c.levels, target: null } } : c));
+    // and the run compares every setup both found, the last of them too: a stop moved on the last and a target taken from one in
+    // the middle are counted, each by its name, and each is named with its stock, its night and both numbers
+    const withTarget = both.filter((c) => c.levels.target !== null);
+    const middle = withTarget[Math.floor(withTarget.length / 2)];
+    const last = both.at(-1) === middle ? both.at(-2) : both.at(-1);
+    const moved = cases.map((c) => (c === last ? { ...c, levels: { ...c.levels, stop: c.levels.stop - 0.01 } } : c === middle ? { ...c, levels: { ...c.levels, target: null } } : c));
     const taken = contrarianOf({ data, game: EIGHT });
     for (const r of one.rows) taken.add(r);
-    expect(taken.done(moved).parity).toMatchObject({ levelsCompared: both.length, levelsApart: second.levels.target === null ? { stop: 1 } : { ordered: 1, stop: 1, target: 1 } });
+    const { parity } = taken.done(moved);
+    expect([both.length > 10, cases.indexOf(last) > cases.indexOf(middle)]).toEqual([true, true]);
+    expect(parity).toMatchObject({ levelsCompared: both.length, levelsApart: { ordered: 1, stop: 1, target: 1 } });
+    expect(parity.levelsApartAt).toEqual([
+      { session: middle.signalSession, symbol: middle.symbol, apart: ['target', 'ordered'], scan: { stop: middle.levels.stop, target: null }, count: { stop: card(middle).stop, target: card(middle).target }, cause: 'unexplained' },
+      { session: last.signalSession, symbol: last.symbol, apart: ['stop'], scan: { stop: last.levels.stop - 0.01, target: last.levels.target }, count: { stop: card(last).stop, target: card(last).target }, cause: 'unexplained' },
+    ]);
+    // the differences of the answers are as they were: a level that differs is told beside them, never among them
+    expect([parity.differences, parity.causes]).toEqual([one.said.parity.differences, one.said.parity.causes]);
   });
 });
