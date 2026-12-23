@@ -6,19 +6,22 @@
 // for the next: the read is judged against the current key in render, before any effect runs.
 //
 // IT READS ON THESE TRIGGERS ONLY: mount and a change of owner; `refresh()` (Try again); the app coming back to the front (one
-// focus and one visibility listener, removed on unmount; one read for the two together; none while the app is hidden); and
-// after the notice is accepted. There is no timer and no poll here.
+// focus and one visibility listener, removed on unmount; one read for the two together); and after the notice is accepted. There
+// is no timer and no poll here. Nothing is asked for while the app is hidden: a read that falls then is owed, and made on the return.
 //   - A 404 is "not for you", settled: that player is not asked again until the app is loaded again, whatever they open or
 //     close. It is remembered outside the component, by uid, because the hub is unmounted and mounted again as a player
-//     moves about the app.
+//     moves about the app; so a 404 counts even when the hub that asked has gone.
 //   - A failed read keeps the last good answer and says so (`error`). With no good answer yet the status is `error`, and the
-//     next return to the app asks again.
+//     next return to the app asks again. Try again takes the line away while it asks, so a second failure is seen and heard.
 //   - The last good answer is kept outside the component too, for the current owner only, so a hub that is opened again draws
-//     the same layout at once and reads behind it.
+//     the same layout at once and reads behind it. With it is kept that this owner had no book (`noBook`, from the book's own read,
+//     which is not kept when it is a 404), so a pilot player's hub does not start as today's each time it is opened.
+//   - An answer asked for by a hub that has gone, or for another owner, changes nothing but the 404s above.
 //
-// ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time. When the server takes it, the
-// answer is put on the read at once, so a failed read afterwards never shows the note a second time, and then the tab is read
-// again. It starts nothing: no run, no direction.
+// ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time for that player: a hub opened
+// again while it is out follows the same request and never sends a second. When the server takes it, the answer is put on the last
+// good read at once, so a failed read afterwards never shows the note a second time, and then the tab is read again. It starts
+// nothing: no run, no direction.
 //
 // It is mounted only behind the form switch's literal (SHARED_RESEARCH_FORM_MODE), so with the switch off no request is made.
 
@@ -37,10 +40,21 @@ const NOT_ADMITTED = /* @__PURE__ */ new Set();
 /** The current owner's last good answer, by key; another owner's clears it. */
 const LAST_GOOD = /* @__PURE__ */ new Map();
 
+/** The current owner, by key, when their book read last said there is no book. */
+const NO_BOOK = /* @__PURE__ */ new Set();
+/** The acceptance in flight, by key: the request outlives the hub that sent it. */
+const ACCEPTING = /* @__PURE__ */ new Map();
+
 /** Tests only: what a fresh load of the app starts with. */
 export function forgetHubPlansForTests() {
-  NOT_ADMITTED.clear();
-  LAST_GOOD.clear();
+  for (const kept of [NOT_ADMITTED, LAST_GOOD, NO_BOOK, ACCEPTING]) kept.clear();
+}
+
+/** The server's yes, put on the last good answer; never on a note of another version, nor on another owner's. */
+function markAccepted(key, version) {
+  const kept = LAST_GOOD.get(key);
+  if (kept?.view.notice?.version !== version) return;
+  LAST_GOOD.set(key, { ...kept, view: { ...kept.view, notice: { ...kept.view.notice, accepted: true } } });
 }
 
 /** What a failed request says: the server's own line when it sent one, and whether the connection was cut. */
@@ -53,14 +67,16 @@ function startOf(uid, key) {
 }
 
 /**
+ * @param {{ noBook?: boolean|null }} p   what the book's read says now: no book (true), a book (false), or not known (null)
  * @returns {{
  *   read: { status: 'idle'|'loading'|'ready'|'off'|'error', view: object|null, error: { network: boolean, message: string|null }|null },
+ *   hadNoBook: boolean,
  *   refresh: () => Promise<void>,
- *   accept: (version: number) => Promise<boolean>,
+ *   accept: (version: number) => void,
  *   accepting: { busy: boolean, error: { network: boolean, message: string|null }|null },
  * }}
  */
-export default function useHubPlans() {
+export default function useHubPlans({ noBook = null } = {}) {
   const identity = useAuthIdentity();
   const uid = identity?.resolved === true && typeof identity.uid === 'string' ? identity.uid : null;
   const key = uid ? `${uid}:${identity.authEpoch ?? ''}` : null;
@@ -68,69 +84,111 @@ export default function useHubPlans() {
   const [accepting, setAccepting] = useState(NOT_ACCEPTING);
   const keyRef = useRef(key);
   keyRef.current = key;
-  // Each read is numbered: an older one landing after a newer one, or after the notice was accepted, is dropped.
+  // Whether this hub is still there, and its reads by number: how many it asked for, and the newest whose answer stands.
+  const hereRef = useRef(false);
   const seqRef = useRef(0);
+  const landedRef = useRef(0);
   const lastRef = useRef(0);
-  const acceptRef = useRef(null);
+  const owedRef = useRef(false);
 
-  const settle = useCallback((next) => {
+  const refused = useCallback(() => {
+    landedRef.current = seqRef.current;
     LAST_GOOD.clear();
-    if (next.status === 'ready') LAST_GOOD.set(next.key, next);
-    if (next.status === 'off') NOT_ADMITTED.add(next.key.slice(0, next.key.lastIndexOf(':')));
-    setRead(next);
-  }, []);
+    setRead({ key, status: 'off', view: null, error: null });
+  }, [key]);
 
   const load = useCallback(async () => {
     if (!key || NOT_ADMITTED.has(uid)) return;
+    owedRef.current = document.visibilityState === 'hidden';
+    if (owedRef.current) return;
     const seq = ++seqRef.current;
     lastRef.current = Date.now();
     const out = await readDirectionPlans();
-    if (keyRef.current !== key || seq !== seqRef.current) return;
-    if (out.ok) settle({ key, status: 'ready', view: out.view, error: null });
-    else if (out.off) settle({ key, status: 'off', view: null, error: null });
-    else setRead((prev) => (prev.key === key && prev.status === 'ready' ? { ...prev, error: errorOf(out) } : { key, status: 'error', view: null, error: errorOf(out) }));
-  }, [key, uid, settle]);
+    const mine = hereRef.current && keyRef.current === key;
+    if (mine && seq <= landedRef.current) return;
+    if (out.off) NOT_ADMITTED.add(uid);
+    if (!mine) return;
+    if (out.off) {
+      refused();
+    } else if (out.ok) {
+      landedRef.current = seq;
+      const next = { key, status: 'ready', view: out.view, error: null };
+      LAST_GOOD.clear();
+      LAST_GOOD.set(key, next);
+      setRead(next);
+    } else if (seq === seqRef.current) {
+      setRead((prev) => (prev.key === key && prev.status === 'ready' ? { ...prev, error: errorOf(out) } : { key, status: 'error', view: null, error: errorOf(out) }));
+    }
+  }, [key, uid, refused]);
+
+  const refresh = useCallback(() => {
+    setRead((prev) => (prev.key === key && prev.status === 'ready' && prev.error ? { ...prev, error: null } : prev));
+    return load();
+  }, [key, load]);
+
+  const follow = useCallback(async (request) => {
+    setAccepting({ key, busy: true, error: null });
+    const out = await request;
+    if (!hereRef.current || keyRef.current !== key) return;
+    setAccepting(out.ok || out.off ? NOT_ACCEPTING : { key, busy: false, error: errorOf(out) });
+    if (out.off) {
+      refused();
+      return;
+    }
+    if (out.ok) {
+      // A read asked for before the acceptance would still say "not accepted": none of those out now counts.
+      landedRef.current = seqRef.current;
+      setRead((prev) => LAST_GOOD.get(key) ?? prev);
+    }
+    // After a refusal too: the version may be the reason (a new note since this read). A cut connection says nothing about it.
+    if (!out.network) load();
+  }, [key, load, refused]);
+
+  const accept = useCallback((version) => {
+    if (!key || ACCEPTING.has(key)) return;
+    const request = acceptPlansNotice({ version }).then((out) => {
+      ACCEPTING.delete(key);
+      if (out.off) NOT_ADMITTED.add(uid);
+      if (out.ok) markAccepted(key, out.notice.version);
+      return out;
+    });
+    ACCEPTING.set(key, request);
+    follow(request);
+  }, [key, uid, follow]);
 
   useEffect(() => {
+    hereRef.current = true;
+    const gone = () => { hereRef.current = false; };
     setRead(startOf(uid, key));
-    if (!key || NOT_ADMITTED.has(uid)) return undefined;
+    if (!key || NOT_ADMITTED.has(uid)) return gone;
     load();
+    if (ACCEPTING.has(key)) follow(ACCEPTING.get(key));
     const again = () => {
-      if (document.visibilityState === 'hidden' || Date.now() - lastRef.current < PLANS_REFOCUS_QUIET_MS) return;
+      if (document.visibilityState === 'hidden') return;
+      if (!owedRef.current && Date.now() - lastRef.current < PLANS_REFOCUS_QUIET_MS) return;
       load();
     };
     window.addEventListener('focus', again);
     document.addEventListener('visibilitychange', again);
     return () => {
+      gone();
       window.removeEventListener('focus', again);
       document.removeEventListener('visibilitychange', again);
     };
-  }, [key, uid, load]);
+  }, [key, uid, load, follow]);
 
-  const accept = useCallback(async (version) => {
-    if (!key || acceptRef.current === key) return false;
-    acceptRef.current = key;
-    setAccepting({ key, busy: true, error: null });
-    const out = await acceptPlansNotice({ version });
-    if (acceptRef.current === key) acceptRef.current = null;
-    if (keyRef.current !== key) return false;
-    if (!out.ok) {
-      setAccepting({ key, busy: false, error: errorOf(out) });
-      // The version may be the reason (a new note since this read), so the read is asked again behind the line.
-      if (!out.network) load();
-      return false;
-    }
-    setAccepting(NOT_ACCEPTING);
-    const kept = LAST_GOOD.get(key);
-    if (kept?.view.notice?.version === out.notice.version) {
-      settle({ ...kept, view: { ...kept.view, notice: { ...kept.view.notice, accepted: true } } });
-    }
-    // Asked for now, so a read asked for before the acceptance, which would still say "not accepted", is the older one and is dropped.
-    load();
-    return true;
-  }, [key, load, settle]);
+  useEffect(() => {
+    if (!key || noBook === null) return;
+    NO_BOOK.clear();
+    if (noBook) NO_BOOK.add(key);
+  }, [key, noBook]);
 
-  const mine = accepting.key === key ? accepting : NOT_ACCEPTING;
-  // A read of another key is never drawn, not even for the one frame before the effect runs.
-  return { read: read.key === key ? read : startOf(uid, key), refresh: load, accept, accepting: mine };
+  return {
+    // A read of another key is never drawn, not even for the one frame before the effect runs.
+    read: read.key === key ? read : startOf(uid, key),
+    hadNoBook: key !== null && NO_BOOK.has(key),
+    refresh,
+    accept,
+    accepting: accepting.key === key ? accepting : NOT_ACCEPTING,
+  };
 }

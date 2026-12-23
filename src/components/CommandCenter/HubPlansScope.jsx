@@ -13,11 +13,11 @@
 import React, { useMemo } from 'react';
 import useHubPlans from '../../hooks/useHubPlans';
 import { HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
-import { hubStateOf } from './hub/hubState';
+import { hubStateOf, noBookOf } from './hub/hubState';
 
 export default function HubPlansScope({ read, refresh, loadoutCarry, children }) {
-  const { read: plansRead, refresh: refreshPlans, accept, accepting } = useHubPlans();
-  const { state, layout, pilot, plansTab, undecided } = hubStateOf({ book: read, plans: plansRead });
+  const { read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting } = useHubPlans({ noBook: noBookOf(read) });
+  const { state, layout, pilot, plansTab, undecided } = hubStateOf({ book: read, plans: plansRead, hadNoBook });
   const book = useMemo(() => ({ read, refresh, layout, loadoutCarry, undecided }), [read, refresh, layout, loadoutCarry, undecided]);
   const plans = useMemo(
     () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting }),

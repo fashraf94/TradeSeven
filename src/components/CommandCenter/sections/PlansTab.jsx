@@ -19,7 +19,7 @@ import { motionToken } from '../../../theme/motion';
 import { HubPlansContext } from '../hub/hubBookRead';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, MONO, tint } from '../hub/hubStyle';
-import { NOTICE_STATES, PLANS_SHEETS, PLANS_TAB, noticeStateOf, stripAsideCss } from '../hub/plansTabs';
+import { NOTICE_STATES, PLANS_SHEETS, PLANS_TAB, noticeStateOf, plansNoneYet, stripAsideCss } from '../hub/plansTabs';
 import { Card, HubButton, HubLink } from '../HubParts';
 import NoticeSheet from '../NoticeSheet';
 import { PilotPanel } from './PilotSections';
@@ -46,8 +46,8 @@ export function PlansLine({ children, ...rest }) {
 }
 
 /**
- * The last read failed: its line, and Try again. The region stays in the page, so the line is heard when it arrives. A read that works
- * takes the button away, so the press hands the focus to the panel first.
+ * The last read failed: its line, and Try again. The region stays in the page, so the line is heard when it arrives. The press takes the
+ * line away while it asks (src/hooks/useHubPlans.js refresh), and the button with it, so it hands the focus to the panel first.
  */
 function ReadError({ error, onRetry }) {
   const retry = (event) => {
@@ -80,7 +80,7 @@ function PlansBody({ plans, sheet }) {
       {notice === NOTICE_STATES.NOT_READY ? <PlansLine data-hub-plans-not-ready="">{PLANS.notice.notReady}</PlansLine> : null}
       {notice === NOTICE_STATES.DUE ? <NoticeCard onRead={sheet.open(PLANS_SHEETS.NOTICE)} /> : null}
       {/* Session 2 draws the direction box above this, and the run and the rows in its place. */}
-      {notice === NOTICE_STATES.DONE && view.run === null && view.rows.length === 0 ? <PlansLine data-hub-plans-empty="">{PLANS.noPlansYet}</PlansLine> : null}
+      {notice === NOTICE_STATES.DONE && plansNoneYet(view) ? <PlansLine data-hub-plans-empty="">{PLANS.noPlansYet}</PlansLine> : null}
     </div>
   );
 }

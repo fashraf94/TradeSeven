@@ -51,6 +51,14 @@ export function noticeStateOf(view) {
   return notice.ready === true ? NOTICE_STATES.DUE : NOTICE_STATES.NOT_READY;
 }
 
+/**
+ * No plans yet: the server's own numbers say none, and there is no run. An answer without those numbers (the one before the notice, still
+ * shown while the tab is read again after it) says nothing about plans.
+ */
+export function plansNoneYet(view) {
+  return view?.run === null && view.rows.length === 0 && view.counts.toChoose === 0 && view.counts.following === 0;
+}
+
 export const PLANS_SHEETS = /* @__PURE__ */ Object.freeze({ NOTICE: 'plansNotice' });
 
 /** The notice's sheet has nothing left to ask (it was accepted, or this player's read changed): the shell closes it as it renders. */

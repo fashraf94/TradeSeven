@@ -14,6 +14,8 @@
 // A pilot player is only ever told so by the server, and only once BOTH reads have answered: the book's with "none" (a 404, or no
 // book), the plans' with `pilot: true`. A book read that failed is not "none": "Nothing has been bought" cannot be said without an
 // answer. While one of them is still out the player sees today's hub, so the page changes once (`undecided` says it still may).
+// "None" stands for as long as the app stays loaded (`hadNoBook`): a hub opened again is the pilot player's from the start, and a book
+// read that fails then does not take it away, as a failed refresh takes nothing away (PH-23). A book, when one comes, always wins.
 //
 // Pure: it reads only its arguments and the layout decision's switch.
 
@@ -21,17 +23,24 @@ import { HUB_LAYOUTS, hubLayoutOf } from './hubLayout';
 
 export const HUB_STATES = /* @__PURE__ */ Object.freeze({ BOOK: 'book', PILOT: 'pilot', TODAY: 'today' });
 
+/** What the book's read says: no book (true: a 404, or none yet), a book (false), or not known (null: out, or failed). */
+export function noBookOf(book) {
+  if (book?.status === 'off') return true;
+  return book?.status === 'ready' ? (book.book ?? null) === null : null;
+}
+
 /**
  * @param {{ status: string, book: object|null }|null} p.book    the idea book's read (PracticeField/useIdeaBook.js)
  * @param {{ status: string, view: object|null }|null} p.plans   the Plans tab's read (src/hooks/useHubPlans.js)
+ * @param {boolean} p.hadNoBook   this owner's book read last answered "none", since the app was loaded
  * @returns {{ state: 'book'|'pilot'|'today', layout: 'book'|'today', pilot: boolean, plansTab: boolean, undecided: boolean }}
  */
-export function hubStateOf({ book = null, plans = null } = {}) {
+export function hubStateOf({ book = null, plans = null, hadNoBook = false } = {}) {
   const admitted = plans?.status === 'ready' && plans.view?.plansTab === true;
   if (hubLayoutOf({ read: book }) === HUB_LAYOUTS.BOOK) {
     return { state: HUB_STATES.BOOK, layout: HUB_LAYOUTS.BOOK, pilot: false, plansTab: admitted, undecided: false };
   }
-  const noBook = book?.status === 'off' || (book?.status === 'ready' && (book.book ?? null) === null);
+  const noBook = noBookOf(book) ?? hadNoBook;
   if (noBook && admitted && plans.view.pilot === true) {
     return { state: HUB_STATES.PILOT, layout: HUB_LAYOUTS.BOOK, pilot: true, plansTab: true, undecided: false };
   }

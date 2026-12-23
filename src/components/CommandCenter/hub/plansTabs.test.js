@@ -12,7 +12,7 @@ vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => { th
 
 import { BOOK_TAB_ORDER } from './bookTabs';
 import { DEPLOY_DISPLAY_STATES } from './deployDisplay';
-import { NOTICE_STATES, PLANS_SHEETS, STRIP_STAYS, hubTabOrderOf, noticeStateOf, openingTabOf, plansCountOf, plansSheetLapsed, shownTabOf, stripAsideCss } from './plansTabs';
+import { NOTICE_STATES, PLANS_SHEETS, STRIP_STAYS, hubTabOrderOf, noticeStateOf, openingTabOf, plansCountOf, plansNoneYet, plansSheetLapsed, shownTabOf, stripAsideCss } from './plansTabs';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { PLANS_ANSWERS, asOwner } from '../__fixtures__/plansFixtures';
 
@@ -47,6 +47,16 @@ describe('the tabs', () => {
     // Never counted here: rows with no count beside them give none.
     expect(plansCountOf(scope({ ...PLANS_ANSWERS.boardChoose, counts: null }))).toBeNull();
   });
+});
+
+it('"No plans yet" is the server\'s own: its numbers say none, and there is no run', () => {
+  const none = (body) => plansNoneYet(plansViewOf(body));
+  expect(none(PLANS_ANSWERS.empty)).toBe(true);
+  // The answer before the notice has no numbers: marked accepted while the tab is read again, it says nothing about plans.
+  expect(none({ ...PLANS_ANSWERS.noticeDue, notice: { ...PLANS_ANSWERS.noticeDue.notice, accepted: true } })).toBe(false);
+  for (const body of [PLANS_ANSWERS.boardBoth, PLANS_ANSWERS.runFind, PLANS_ANSWERS.runNoneFound]) expect(none(body)).toBe(false);
+  for (const counts of [null, { toChoose: 1, following: 0, max: 5 }, { toChoose: 0, following: 1, max: 5 }, { toChoose: 0, following: null, max: 5 }]) expect(none({ ...PLANS_ANSWERS.empty, counts })).toBe(false);
+  expect(plansNoneYet(null)).toBe(false);
 });
 
 describe('the notice', () => {

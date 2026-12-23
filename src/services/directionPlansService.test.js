@@ -45,6 +45,17 @@ describe('the requests', () => {
     expect(await acceptPlansNotice({ version: 1 })).toEqual(expected);
   });
 
+  it('a request that never answers is given up after its own time, as a cut connection', async () => {
+    vi.useFakeTimers();
+    try {
+      net.next = () => new Promise((_resolve, reject) => { net.calls.at(-1).signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))); });
+      const out = readDirectionPlans();
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(await out).toEqual({ ok: false, network: true });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
   it('an acceptance the server did not confirm is not one', async () => {
     for (const body of [{}, { notice: null }, { notice: { version: 1 } }, { notice: { version: 1, accepted: 'yes' } }, { notice: { accepted: true } }]) {
       net.next = answer(200, body);
@@ -80,7 +91,7 @@ describe('the answer, read field by field', () => {
 
   it('a notice is ready only with every word the sheet needs', () => {
     expect(plansViewOf({ notice: NOTICE_DUE }).notice).toEqual({ version: 1, accepted: false, ready: true, title: NOTICE_DUE.title, paragraphs: NOTICE_DUE.paragraphs, button: NOTICE_DUE.button });
-    for (const cut of [{ title: '' }, { paragraphs: [] }, { paragraphs: null }, { button: null }, { ready: 'true' }]) {
+    for (const cut of [{ title: '' }, { paragraphs: [] }, { paragraphs: null }, { paragraphs: ['one', { text: 'two' }, 'three'] }, { paragraphs: ['one', '  '] }, { button: null }, { ready: 'true' }]) {
       expect(plansViewOf({ notice: { ...NOTICE_DUE, ...cut } }).notice.ready, JSON.stringify(cut)).toBe(false);
     }
     expect(plansViewOf({ notice: { ...NOTICE_DUE, version: null } }).notice).toBeNull();

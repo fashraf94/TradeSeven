@@ -27,7 +27,7 @@ export default function NoticeSheet({ plans, phone = false, onClose, opener, fal
         ))}
         {/* Always in the page, so a screen reader hears the line when it arrives. */}
         <div role="status" data-hub-plans-notice-error="" style={{ fontSize: 13, lineHeight: 1.45, color: C.ink2 }}>
-          {error && error !== before ? error.message ?? PLANS.failed : null}
+          {error && error !== before ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null}
         </div>
         <HubButton kind="primary" full onPress={() => plans.accept(notice.version)} aria-busy={busy} data-hub-plans-notice-accept="" style={{ opacity: busy ? 0.6 : 1 }}>{notice.button}</HubButton>
       </div>

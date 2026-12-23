@@ -46,12 +46,13 @@ const PART_STATES = ['filled', 'not_verified'];
 function noticeOf(v) {
   const version = isObject(v) ? whole(v.version) : null;
   if (version === null) return null;
-  const words = { title: text(v.title), paragraphs: listOf(v.paragraphs, text), button: text(v.button) };
+  const paragraphs = listOf(v.paragraphs, text);
+  const words = { title: text(v.title), paragraphs, button: text(v.button) };
   return {
     version,
     accepted: v.accepted === true,
     // Ready only with every word the sheet needs: a notice is never shown half written.
-    ready: v.ready === true && words.title !== null && words.paragraphs.length > 0 && words.button !== null,
+    ready: v.ready === true && words.title !== null && paragraphs.length > 0 && paragraphs.length === v.paragraphs.length && words.button !== null,
     ...words,
   };
 }

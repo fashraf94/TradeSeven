@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => { throw new Error('no request here'); } }));
 
-import { HUB_STATES, hubStateOf } from './hubState';
+import { HUB_STATES, hubStateOf, noBookOf } from './hubState';
 import { HUB_LAYOUTS } from './hubLayout';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { PLANS_ANSWERS, asOwner } from '../__fixtures__/plansFixtures';
@@ -55,6 +55,16 @@ describe('who gets what (the accepted table, one row each)', () => {
     ['anyone else: 404, a book', BOOK, P_OFF, book(false)],
   ])('%s', (_who, bookRead, plansRead, expected) => {
     expect(hubStateOf({ book: bookRead, plans: plansRead })).toEqual(expected);
+  });
+
+  it('"no book" is known only from an answer, and stands while the app stays loaded; a book always wins', () => {
+    expect([OFF, NO_BOOK, BOOK, LOADING, FAILED, { status: 'idle', book: null }, null].map(noBookOf)).toEqual([true, true, false, null, null, null, null]);
+    for (const read of [LOADING, FAILED, { status: 'idle', book: null }]) {
+      expect(hubStateOf({ book: read, plans: PILOT, hadNoBook: true }), read.status).toEqual(pilot);
+      expect(hubStateOf({ book: read, plans: PILOT, hadNoBook: false }), read.status).toEqual(today());
+      expect(hubStateOf({ book: read, plans: OWNER, hadNoBook: true }), read.status).toEqual(today());
+    }
+    expect(hubStateOf({ book: BOOK, plans: PILOT, hadNoBook: true })).toEqual(book(true));
   });
 
   it('a pilot marker with no tab beside it, or a tab with no marker, makes nobody a pilot player', () => {

@@ -29,7 +29,9 @@ const who = (uid, authEpoch = 1) => ({ resolved: true, uid, authEpoch });
 let seen;
 let roots;
 let hidden;
-function Probe() { seen = useHubPlans(); return null; }
+let frames;
+let noBook;
+function Probe() { seen = useHubPlans({ noBook }); frames.push([r.identity?.uid ?? null, seen.read.status, seen.read.view]); return null; }
 function mountProbe() {
   const host = document.createElement('div');
   const root = createRoot(host);
@@ -49,6 +51,8 @@ beforeEach(() => {
   Object.assign(r, { identity: who('uid-A'), reads: [], accepts: [] });
   roots = [];
   hidden = false;
+  frames = [];
+  noBook = null;
   vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
 });
 afterEach(() => { for (const x of roots) x.unmount(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -77,6 +81,31 @@ describe('when it asks', () => {
     hidden = true;
     comeBack();
     expect(r.reads).toHaveLength(1);
+    hidden = false;
+    comeBack();
+    expect(r.reads).toHaveLength(2);
+  });
+
+  it('opened while the app is hidden: nothing until the return, then one read at once', async () => {
+    hidden = true;
+    mountProbe();
+    expect([seen.read.status, r.reads.length]).toEqual(['loading', 0]);
+    act(() => { seen.refresh(); });
+    expect(r.reads).toHaveLength(0);
+    hidden = false;
+    comeBack();
+    expect(r.reads).toHaveLength(1);
+    await land(0, ok(PLANS_ANSWERS.empty));
+    expect(seen.read.status).toBe('ready');
+  });
+
+  it('a read that falls due while hidden (the note taken just as the player looks away) is made on the return, however soon that is', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.noticeDue));
+    act(() => { seen.accept(1); });
+    hidden = true;
+    await act(async () => { r.accepts[0].resolve({ ok: true, notice: { version: 1 } }); await Promise.resolve(); await Promise.resolve(); });
+    expect([seen.read.view.notice.accepted, r.reads.length]).toEqual([true, 1]);
     hidden = false;
     comeBack();
     expect(r.reads).toHaveLength(2);
@@ -128,6 +157,39 @@ describe('a 404 is settled: not asked again until the app is loaded again', () =
   });
 });
 
+describe('a 404, wherever it lands, is remembered', () => {
+  it('to an older read while a newer one is out: settled, and the newer answer changes nothing', async () => {
+    mountProbe();
+    later(60_000);
+    comeBack();
+    await land(0, PLANS_REQUESTS.notAdmitted);
+    expect(seen.read.status).toBe('off');
+    await land(1, PLANS_REQUESTS.cut);
+    expect(seen.read.status).toBe('off');
+    later(60_000);
+    comeBack();
+    expect(r.reads).toHaveLength(2);
+  });
+
+  it('to a hub that has gone: the next one does not ask', async () => {
+    mountProbe().unmount();
+    await land(0, PLANS_REQUESTS.notAdmitted);
+    mountProbe();
+    expect([seen.read.status, r.reads.length]).toEqual(['off', 1]);
+  });
+
+  it('to the acceptance: the tab goes, and nothing is asked again', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.noticeDue));
+    act(() => { seen.accept(1); });
+    await act(async () => { r.accepts[0].resolve({ ok: false, off: true }); await Promise.resolve(); await Promise.resolve(); });
+    expect([seen.read.status, seen.accepting.busy, seen.accepting.error]).toEqual(['off', false, null]);
+    later(60_000);
+    comeBack();
+    expect(r.reads).toHaveLength(1);
+  });
+});
+
 describe('a read that fails', () => {
   it('the first: an error with no view, and the next return asks again', async () => {
     mountProbe();
@@ -148,6 +210,38 @@ describe('a read that fails', () => {
     act(() => { seen.refresh(); });
     await land(2, ok(PLANS_ANSWERS.empty));
     expect([seen.read.view.counts.following, seen.read.error]).toEqual([0, null]);
+  });
+
+  it('Try again takes the line away while it asks, so a second failure is seen again', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.empty));
+    act(() => { seen.refresh(); });
+    await land(1, PLANS_REQUESTS.error);
+    expect(seen.read.error).not.toBeNull();
+    act(() => { seen.refresh(); });
+    expect([seen.read.status, seen.read.error]).toEqual(['ready', null]);
+    await land(2, PLANS_REQUESTS.error);
+    expect(seen.read.error).toEqual({ network: false, message: PLANS_REQUESTS.error.message });
+  });
+
+  it('a good answer counts though a newer read is out, and stays when that one is cut', async () => {
+    mountProbe();
+    later(60_000);
+    comeBack();
+    await land(0, ok(PLANS_ANSWERS.boardFollowing));
+    expect([seen.read.status, seen.read.view.counts.following]).toEqual(['ready', 2]);
+    await land(1, PLANS_REQUESTS.cut);
+    expect([seen.read.status, seen.read.view.counts.following, seen.read.error.network]).toEqual(['ready', 2, true]);
+  });
+
+  it('an older failure says nothing while a newer read is out', async () => {
+    mountProbe();
+    later(60_000);
+    comeBack();
+    await land(0, PLANS_REQUESTS.cut);
+    expect(seen.read.status).toBe('loading');
+    await land(1, ok(PLANS_ANSWERS.empty));
+    expect([seen.read.status, seen.read.error]).toEqual(['ready', null]);
   });
 
   it('an older answer never replaces a newer one', async () => {
@@ -175,6 +269,60 @@ describe('one owner\'s answer is never another\'s', () => {
     await land(2, ok(PLANS_ANSWERS.noticeDue));
     expect(seen.read.view.notice.accepted).toBe(false);
   });
+});
+
+it('no frame, not even the first after a change of owner, holds the last one\'s answer', async () => {
+  mountProbe();
+  await land(0, ok(PLANS_ANSWERS.boardFollowing));
+  frames = [];
+  r.identity = who('uid-B');
+  roots[0].rerender();
+  expect(frames.length).toBeGreaterThan(0);
+  expect(frames.filter(([, status, view]) => status !== 'loading' || view !== null)).toEqual([]);
+});
+
+it('a hub that has gone: its late answer neither replaces what a newer hub holds nor empties the next owner\'s', async () => {
+  const x = mountProbe();
+  await land(0, ok(PLANS_ANSWERS.noticeDue));
+  act(() => { seen.refresh(); });
+  x.unmount();
+  const y = mountProbe();
+  await land(2, ok(PLANS_ANSWERS.boardFollowing));
+  await land(1, ok(PLANS_ANSWERS.noticeDue));
+  y.unmount();
+  const z = mountProbe();
+  expect([seen.read.status, seen.read.view.counts.following]).toEqual(['ready', 2]);
+  // The same with the owner changed in between.
+  z.unmount();
+  r.identity = who('uid-B');
+  const b = mountProbe();
+  await land(4, ok(PLANS_ANSWERS.boardFollowing));
+  await land(3, ok(PLANS_ANSWERS.noticeDue));
+  b.unmount();
+  mountProbe();
+  expect([seen.read.status, seen.read.view.counts.following]).toEqual(['ready', 2]);
+});
+
+it('"no book" is kept for this owner while the app is loaded: a hub opened again knows it at once; a book, or another owner, ends it', () => {
+  noBook = true;
+  mountProbe().unmount();
+  noBook = null;
+  mountProbe().unmount();
+  expect(seen.hadNoBook).toBe(true);
+  r.identity = who('uid-B');
+  mountProbe().unmount();
+  expect(seen.hadNoBook).toBe(false);
+  r.identity = who('uid-A');
+  noBook = false;
+  mountProbe().unmount();
+  noBook = null;
+  mountProbe();
+  expect(seen.hadNoBook).toBe(false);
+  // Nobody signed in has none to keep.
+  r.identity = null;
+  noBook = true;
+  mountProbe();
+  expect(seen.hadNoBook).toBe(false);
 });
 
 it('an answer that lands after its owner signed out is not kept for anyone', async () => {
@@ -224,6 +372,43 @@ describe('accepting the notice', () => {
     expect(seen.accepting.error).toBeNull();
     await settle(1, { ok: false, network: true });
     expect([seen.accepting.error, seen.read.view.notice.accepted, r.reads.length]).toEqual([{ network: true, message: null }, false, 2]);
+  });
+
+  it('a hub opened again while it is out follows the same request: never a second one, and the yes is drawn there', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.noticeDue));
+    act(() => { seen.accept(1); });
+    roots[0].unmount();
+    mountProbe();
+    expect([seen.accepting.busy, seen.read.view.notice.accepted]).toEqual([true, false]);
+    act(() => { seen.accept(1); });
+    expect(r.accepts).toHaveLength(1);
+    await settle(0, { ok: true, notice: { version: 1 } });
+    expect([seen.read.view.notice.accepted, seen.accepting.busy]).toEqual([true, false]);
+    // The reads: the first hub's, the second's as it opened, and the second's after the yes. The hub that had gone asks for nothing.
+    expect(r.reads).toHaveLength(3);
+    await land(1, ok(PLANS_ANSWERS.noticeDue));
+    expect(seen.read.view.notice.accepted).toBe(true);
+  });
+
+  it('answered with no hub open: the next one starts with it accepted, and nothing was asked meanwhile', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.noticeDue));
+    act(() => { seen.accept(1); });
+    roots[0].unmount();
+    await settle(0, { ok: true, notice: { version: 1 } });
+    expect(r.reads).toHaveLength(1);
+    mountProbe();
+    expect([seen.read.view.notice.accepted, seen.accepting.busy]).toEqual([true, false]);
+  });
+
+  it('a yes to one version never accepts another that came meanwhile', async () => {
+    await due();
+    act(() => { seen.accept(1); });
+    act(() => { seen.refresh(); });
+    await land(1, ok({ ...PLANS_ANSWERS.noticeDue, notice: { ...PLANS_ANSWERS.noticeDue.notice, version: 2 } }));
+    await settle(0, { ok: true, notice: { version: 1 } });
+    expect(seen.read.view.notice).toMatchObject({ version: 2, accepted: false });
   });
 
   it('an acceptance answered after the owner changed touches nothing of the next one', async () => {

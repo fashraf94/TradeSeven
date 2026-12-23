@@ -325,12 +325,13 @@ const HUB_PLANS = [
   "document.addEventListener 'visibilitychange'",
   "document.removeEventListener 'visibilitychange'",
   'useEffect',
+  'useEffect',
   "window.addEventListener 'focus'",
   "window.removeEventListener 'focus'",
 ];
 
 describe('the Plans tab: its one read holds exactly the activity it was allowed, and the scope and its panels none', () => {
-  it('useHubPlans: one effect, one focus and one visibility listener, each removed; no timer, no poll', () => {
+  it('useHubPlans: two effects (its reads; and that this owner has no book, kept while the app is loaded), one focus and one visibility listener, each removed; no timer, no poll', () => {
     expect(activityOf(readSrc('hooks/useHubPlans.js'))).toEqual(HUB_PLANS);
   });
 

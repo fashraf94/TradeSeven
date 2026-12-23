@@ -180,6 +180,22 @@ describe.each(SITES)('who gets what, %s (the accepted table)', (site) => {
     expect([state(), q('[data-hub-state]').getAttribute('data-hub-layout'), tabNames(), chosen()]).toEqual(['pilot', 'book', FIVE, 'Plans']);
   });
 
+  it.each([['a 404', NONE], ['no book yet', good({ book: null })]])('invited (%s), the hub opened again: theirs from the first frame, whatever the book\'s read does then', async (_what, none) => {
+    net.book = none;
+    await render(site);
+    expect(state()).toBe('pilot');
+    for (const [book, expected] of [[NEVER, 'pilot'], [{ status: 500, body: { error: 'read_failed' } }, 'pilot'], [good({ book: BOOK }), 'book']]) {
+      for (const x of mounted) x.unmount();
+      mounted = [];
+      net.book = book;
+      layout.state.hubWidth = site === 'mobile' ? 390 : 1216;
+      mounted.push(mount(<CommandCenterHub site={site} hub={hubOf()} />));
+      expect([state(), chosen()]).toEqual(['pilot', 'Plans']);
+      await flush();
+      expect(state()).toBe(expected);
+    }
+  });
+
   it('invited, the book read failed: today\'s hub, exactly', async () => {
     net.book = { status: 500, body: { error: 'read_failed' } };
     const x = await render(site);
@@ -318,6 +334,17 @@ describe.each(SITES)('a pilot player\'s panels, %s: each part that needs a book 
     expect([chosen(), document.activeElement]).toEqual([expect.stringMatching(/^Plans/), tabs()[2]]);
   });
 
+  it('the Overview keeps "Needs you", as for a book owner, above the plans they follow', async () => {
+    const at = new Date(NOW - 3 * 86400_000).toISOString();
+    const battle = { id: 'done_01', ownerId: UID, agentId: `casual-agent-${UID}`, status: 'completed', activatedAt: at, completedAt: at, scoreState: { currentScore: 11, opponentScore: 5, lastScoredAt: at }, statusFeed: [{ action: 'battle_complete' }] };
+    r.window = { ...windowOf(), battles: [battle], reviews: { done_01: { state: 'ready', result: { ready: true, target: 'filmRoom', availability: 'ready' }, nextAt: null } } };
+    await render(site);
+    pick('Overview');
+    const needs = panel().querySelector('[data-hub-needs-you]');
+    expect(needs.getAttribute('data-hub-needs-you')).toBe('review');
+    expect(needs.compareDocumentPosition(panel().querySelector('[data-hub-pilot-followed]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('before the note is accepted no count has come, so the Overview says nothing of how many they follow', async () => {
     net.plans = good(A.noticeDue);
     await render(site);
@@ -338,6 +365,21 @@ describe.each(SITES)('the fifth tab, %s', (site) => {
     expect(tabs()[2].getAttribute('aria-label')).toBeNull();
     // Five columns sized to their words on a phone (measured in a browser); the wide row is as long as its words.
     if (site === 'mobile') expect(q('[data-hub-book-tabs]').style.gridTemplateColumns).toBe('repeat(5, minmax(0, auto))');
+  });
+
+  it('the count gives way under 360 px, where the five words fill the row; its style is in the page with it', async () => {
+    net.plans = good(A.boardBoth);
+    await render(site);
+    expect(tabs()[2].querySelector('style').textContent).toBe('@media (max-width: 359px) { [data-hub-plans-count] { display: none !important; } }');
+  });
+
+  it('the failed read\'s line has a live region that is there before it', async () => {
+    await render(site);
+    const region = panel().querySelector('[role="status"]');
+    expect(region.textContent).toBe('');
+    net.plans = BROKEN;
+    await again();
+    expect([panel().querySelector('[role="status"]'), region.textContent]).toEqual([region, `${BROKEN.body.message}${PLANS.retry}`]);
   });
 
   it('no count at none', async () => {
@@ -403,6 +445,19 @@ describe.each(SITES)('the band and its sheets for a pilot player, %s', (site) =>
     expect(document.body.textContent).not.toMatch(/short-term slot|Shadow/);
   });
 
+  it('the pulse draws no ticks to a split bar that is not there, and the agent\'s figure is drawn at its archetype\'s size', async () => {
+    const size = () => q('[data-hub-stage] [data-hub-agent-form]').style.width;
+    await render(site);
+    expect(q('[data-hub-band-no-bar]').textContent).toBe('[data-hub-stage] [data-hub-band-tick^="bar-"] { display: none; }');
+    const diversifier = size();
+    for (const x of mounted) x.unmount();
+    mounted = [];
+    r.agent = agentReady({ archetype: 'degen' });
+    await render(site);
+    // hub/bandModel.js BAND_AGENT_FILL: 1.45 of the figure's box for this one, 1.6 for the other.
+    expect(parseFloat(size()) / parseFloat(diversifier)).toBeCloseTo(1.45 / 1.6, 2);
+  });
+
   it.each([['none', undefined], ['one the app does not know', 'made_up']])('no archetype half with %s equipped: no name, figure, button or column', async (_what, archetype) => {
     r.agent = agentReady({ archetype });
     await render(site);
@@ -417,6 +472,8 @@ describe.each(SITES)('the band and its sheets for a pilot player, %s', (site) =>
     pick('Setups');
     const dialog = openHalf('agent');
     expect(dialog.querySelector('[data-hub-pilot-sheet="agent"]')).not.toBeNull();
+    // Whose sheet it is: the agent's own name over the title.
+    expect(dialog.textContent.replace(/\u200b/g, '')).toMatch(/^Atlas/);
     expect(dialog.querySelector('[data-hub-plans-updates]').textContent).toBe(`${PLANS.updates.label}${PLANS.updates.none}`);
     expect(dialog.textContent).not.toMatch(new RegExp(`${BOOK_COPY.agentSheet.desk}|${BOOK_COPY.agentSheet.openIdeas}`));
     click(dialog.querySelector('[data-hub-pilot-door="plans"]').closest('button'));
@@ -491,6 +548,23 @@ describe.each(SITES)('the notice, %s', (site) => {
     expect(net.calls.filter((c) => c.url.includes('shared-research')).map((c) => c.body?.action ?? 'read')).toEqual(['read', 'notice', 'read']);
   });
 
+  it('accepted, and the read behind it slow, then failed: nothing is said about plans until the server has said it', async () => {
+    net.plans = good(A.noticeDue);
+    await render(site);
+    click(q('[data-hub-plans-notice-read]'));
+    const ask = held(BROKEN);
+    net.plans = ask;
+    click(q('[data-hub-plans-notice-accept]'));
+    await flush();
+    expect([q('[role="dialog"]'), q('[data-hub-plans-notice-card]'), panel().textContent]).toEqual([null, null, '']);
+    await ask.land();
+    expect([q('[data-hub-plans-empty]'), q('[data-hub-plans-error]').textContent]).toEqual([null, `${BROKEN.body.message}${PLANS.retry}`]);
+    net.plans = good(A.empty);
+    click(byRole(panel(), 'button', PLANS.retry)[0]);
+    await flush();
+    expect(q('[data-hub-plans-empty]').textContent).toBe(PLANS.noPlansYet);
+  });
+
   it('refused: the server\'s line in the sheet, which stays open, and the note is still due', async () => {
     Object.assign(net, { plans: good(A.noticeDue), post: { status: 409, body: { error: 'x', message: 'This note has changed. Please read it again.' } } });
     await render(site);
@@ -499,11 +573,13 @@ describe.each(SITES)('the notice, %s', (site) => {
     await flush();
     expect(q('[data-hub-plans-notice-error]').textContent).toBe('This note has changed. Please read it again.');
     expect(q('[data-hub-plans-notice-card]')).not.toBeNull();
-    // With no line of its own, the server's general one.
-    net.post = async () => { throw new TypeError('Failed to fetch'); };
-    click(q('[data-hub-plans-notice-accept]'));
-    await flush();
-    expect(q('[data-hub-plans-notice-error]').textContent).toBe(PLANS.failed);
+    // A cut connection says so; an answer with no line of its own, the server's general one.
+    for (const [post, line] of [[async () => { throw new TypeError('Failed to fetch'); }, PLANS.dropped], [{ status: 500, body: {} }, PLANS.failed]]) {
+      net.post = post;
+      click(q('[data-hub-plans-notice-accept]'));
+      await flush();
+      expect(q('[data-hub-plans-notice-error]').textContent).toBe(line);
+    }
     // Closed and opened again, the note is as it was at first: the last refusal is not said a second time, and a new one is.
     click(q('[data-hub-sheet-close]'));
     await flush();
