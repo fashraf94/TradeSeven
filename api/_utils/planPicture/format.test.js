@@ -21,9 +21,9 @@ describe('a percent, with a sign and two decimals', () => {
 });
 
 describe('a day, as a line writes it', () => {
-  it.each([['2026-12-08', 'December 8'], ['2027-01-15', 'January 15'], ['2026-02-28', 'February 28'], ['2026-10-01', 'October 1']])('%s is %s', (d, text) => { expect(dayText(d)).toBe(text); });
+  it.each([['2026-12-08', 'December 8'], ['2027-01-15', 'January 15'], ['2026-02-28', 'February 28'], ['2026-10-01', 'October 1'], ['2028-02-29', 'February 29'], ['2026-04-30', 'April 30']])('%s is %s', (d, text) => { expect(dayText(d)).toBe(text); });
   it('what is no day has none', () => {
-    for (const d of [null, undefined, '', '2026-13-01', '2026-00-10', '2026-12-00', '2026-12-32', '2026-12-8', 20261208, '2026-12-08T00:00:00Z']) expect(dayText(d)).toBeNull();
+    for (const d of [null, undefined, '', '2026-13-01', '2026-00-10', '2026-12-00', '2026-12-32', '2026-02-29', '2026-02-31', '2026-04-31', '2026-12-8', 20261208, '2026-12-08T00:00:00Z']) expect(dayText(d)).toBeNull();
   });
 });
 

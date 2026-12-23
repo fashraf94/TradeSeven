@@ -17,9 +17,13 @@ export function percentText(x) {
 
 const MONTHS = Object.freeze(['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']);
 
-/** A session's date as a line writes it: 2026-12-08 → `December 8`. Null when it is not a date. */
+/** The days of a month, 1 to 12. */
+const daysIn = (year, month) => (month === 2 ? (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31);
+
+/** A session's date as a line writes it: 2026-12-08 → `December 8`. Null when it is not a day of the calendar. */
 export function dayText(date) {
-  const m = typeof date === 'string' ? /^\d{4}-(\d{2})-(\d{2})$/.exec(date) : null;
-  const month = m ? MONTHS[Number(m[1]) - 1] : undefined;
-  return month === undefined || Number(m[2]) < 1 || Number(m[2]) > 31 ? null : `${month} ${Number(m[2])}`;
+  const m = typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  if (month === undefined) return null;
+  return Number(m[3]) < 1 || Number(m[3]) > daysIn(Number(m[1]), Number(m[2])) ? null : `${month} ${Number(m[3])}`;
 }

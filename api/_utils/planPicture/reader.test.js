@@ -125,6 +125,18 @@ describe('what one answer reads', () => {
     expect([picture.night, picture.fund.closes.length, picture.fund.why, picture.fund.moves.why]).toEqual(['2027-03-03', 20, null, null]);
     expect(w.db.log.order.filter((o) => o.includes('dailyBars/')).sort()).toEqual(['read dailyBars/AAPL_2026', 'read dailyBars/AAPL_2027', 'read dailyBars/XLK_2027']);
   });
+  it('on the last night of a year the next year\'s document is asked for too: a split stored there is after the level\'s day', async () => {
+    const at = async (night, split) => {
+      const w = januaryWorld(night, { wrongIf: priceWrongIf() });
+      if (split) w.docs['dailyBars/AAPL_2027'] = { ...structuredClone(w.docs['dailyBars/AAPL_2026']), year: 2027, bars: {}, splits: { [split]: { ratio: 2, split: '2.000000/1.000000' } } };
+      const db = makeScanDb(w.docs);
+      const { picture } = await readPlanPicture(() => db, { uid: PLAYER, plan: w.plan });
+      return [picture.night, picture.plan.wrongIf.why, picture.candles.restated, db.log.order.includes('read dailyBars/AAPL_2027')];
+    };
+    expect(await at('2026-12-31', '2027-01-04')).toEqual(['2026-12-31', 'split_since_it_was_set', false, true]);
+    expect(await at('2026-12-31', null)).toEqual(['2026-12-31', null, false, true]);
+    expect(await at('2026-12-30', null)).toEqual(['2026-12-30', null, false, false]);
+  });
   it('a wrong-if set before the window, or after the night, has its splits read back to it', async () => {
     const split = { date: '2026-03-09', ratio: 2, split: '2.000000/1.000000' };
     const docs = docsOf(MADE_OF.T1);
@@ -135,7 +147,10 @@ describe('what one answer reads', () => {
 });
 
 /** AAPL's plain slope ending on a January night, stored as the jobs would store it. */
-const januaryWorld = (night) => ({ db: makeScanDb(docsOf({ family: 'tf1', symbol: 'AAPL', bars: keptBars(night, { n: 130 }), fund: fundBars(night, { n: 130 }), night })), plan: planOn('AAPL') });
+function januaryWorld(night, fields = {}) {
+  const docs = { ...docsOf({ family: 'tf1', symbol: 'AAPL', bars: keptBars(night, { n: 130 }), fund: fundBars(night, { n: 130 }), night }) };
+  return { docs, db: makeScanDb(docs), plan: planOn('AAPL', { fields }) };
+}
 
 describe('one night in one picture', () => {
   it('a night that finishes while the answer is made: the whole picture stays on the night it began with', async () => {

@@ -14,7 +14,7 @@
 //                                              Diversifier also the player's plans, and a row for each other followed
 //                                              plan's stock (archetypeRead/reader.js)
 //   the stock's and its sector fund's bars     one document a year each: two in the first months of a year (the stock), or in
-//                                              January (the fund)
+//                                              its first 21 sessions (the fund), and for the stock on a year's last night
 //   the stored facts of both for the night     where the nightly job kept its split check
 //   the stock's cases                          one document for each case the stock has ever had
 //
@@ -34,7 +34,7 @@ import { IDEA_PLANS_COLLECTION, PLAN_SCHEMA_ID, planRefusalOf } from '../ideaPla
 import { readCases, readRow } from '../setupScan/reader.js';
 import { planPictureIsOn } from './mode.js';
 import { REFUSALS } from './model.js';
-import { ANSWERS, STATES, historyOf, sessionsBack } from './source.js';
+import { ANSWERS, STATES, historyOf, scheduleOf, sessionsBack } from './source.js';
 import { levelSetOn, marksSourceOf } from './plan.js';
 import { FUND_SESSIONS, WINDOW_SESSIONS } from './window.js';
 import { pictureOf } from './picture.js';
@@ -110,8 +110,10 @@ export async function readPlanPicture(getDb, { uid, plan = null, session = null 
   const oldest = sessionsBack(night, WINDOW_SESSIONS).at(-1);
   const setOn = levelSetOn(marksFrom, night);
   // the level may have been set before the window or after the night, and a split after either withholds it: the splits are
-  // needed from its day to the end of the year, which is the same document. Nothing after the night is drawn (window.js)
-  const last = setOn !== null && setOn > night ? setOn : night;
+  // needed from its day to the end of the year of the session after the night, which on every night but the year's last is
+  // the same document. Nothing after the night is drawn (window.js)
+  const next = scheduleOf(night)?.entrySession ?? night;
+  const last = setOn !== null && setOn > next ? setOn : next;
   const span = { from: setOn !== null && setOn < oldest ? setOn : oldest, to: `${last.slice(0, 4)}-12-31` };
   const [door, cases, history, facts, fundHistory, fundFacts] = await Promise.all([
     readRow(scan, read.family, symbol),

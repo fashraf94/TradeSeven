@@ -47,7 +47,7 @@ describe('the wrong-if\'s price level', () => {
     expect([on({ wrongIf: priceWrongIf() }), on({ wrongIf: dateWrongIf() }), on({}), on({ wrongIf: priceWrongIf({ closeDate: null }) })]).toEqual(['2026-12-11', null, null, null]);
   });
   it('a damaged day is no day: the level is not shown, and no year is read for it', () => {
-    for (const closeDate of ['2026-99-99', '2026-00-10', '9999-12-31', '2028-01-03', 20261211, '2026-12-11T21:00:00Z']) {
+    for (const closeDate of ['2026-99-99', '2026-02-31', '2026-00-10', '9999-12-31', '2028-01-03', 20261211, '2026-12-11T21:00:00Z']) {
       const from = marksSourceOf({ plan: planOn('AAPL', { fields: { wrongIf: priceWrongIf({ closeDate }) } }) });
       expect([closeDate, levelSetOn(from, S), marksOf(from, { history: withSplits(), night: S }).wrongIf.why]).toEqual([closeDate, null, WHY.notStored]);
     }
