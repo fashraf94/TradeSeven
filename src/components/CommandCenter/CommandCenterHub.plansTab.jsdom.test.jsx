@@ -11,6 +11,8 @@
 // The network is fetchWithAuth's stand-in, for the idea book's route and the Plans tab's; every other request answers 404. What layout and
 // paint do (the tabs' widths, the strip stepping aside) is measured in a browser: docs/audits/20261223_PLANS_TAB_SESSION1_BUILD.md.
 
+import fs from 'node:fs';
+import path from 'node:path';
 import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -281,7 +283,20 @@ describe.each(SITES)('who gets what, %s (the accepted table)', (site) => {
     await again();
     expect(net.calls.filter((c) => c.url.includes('shared-research'))).toEqual([]);
     expect(q('[data-hub-state]')).toBeNull();
-    expect(x.host.innerHTML).not.toMatch(/data-hub-plans|data-hub-pilot|Nothing has been bought/);
+    expect(x.host.innerHTML).not.toMatch(/data-hub-plans|data-hub-pilot/);
+    // None of the new lines either, whichever file would draw it.
+    const lines = (v) => (typeof v === 'string' ? [v] : typeof v === 'function' ? [v(1), v(2)] : Object.values(v).flatMap(lines));
+    const text = x.host.textContent;
+    // "Try again" and "Updates" are words today's hub may use for itself.
+    expect(lines(PLANS).filter((line) => ![PLANS.retry, PLANS.updates.label].includes(line) && text.includes(line))).toEqual([]);
+  });
+
+  it('the switch off, a book: the tab row is today\'s, four names in four equal columns (the wide one 4 px apart)', async () => {
+    f.form = 'off';
+    net.book = good({ book: BOOK });
+    await render(site);
+    const { style } = q('[data-hub-book-tabs]');
+    expect([tabNames(), style.display, site === 'mobile' ? style.gridTemplateColumns : style.gap]).toEqual([FOUR, ...(site === 'mobile' ? ['grid', 'repeat(4, minmax(0, 1fr))'] : ['flex', '4px'])]);
   });
 
   it('the one read is one address, asked once on mount', async () => {
@@ -314,7 +329,7 @@ describe.each(SITES)('a pilot player\'s panels, %s: each part that needs a book 
   it('the parts\' marks are real: a book owner\'s panels hold them', async () => {
     Object.assign(net, { book: good({ book: BOOK }), plans: good(asOwner(A.empty)) });
     await render(site);
-    for (const [part, tab, mark] of PARTS) { pick(tab); expect(panel().querySelector(`${mark}, [data-ib]`), part).not.toBeNull(); }
+    for (const [part, tab, mark] of PARTS) { pick(tab); expect(panel().querySelector(mark), part).not.toBeNull(); }
   });
 
   it('the band\'s split bar: "Nothing has been bought" in its place', async () => {
@@ -611,4 +626,12 @@ describe.each(SITES)('the League door\'s loadout intent, %s', (site) => {
     expect(state()).toBe('pilot');
     expect(q('[role="dialog"]')).not.toBeNull();
   });
+});
+
+it('the tab\'s words and its scope are read by these files only: the ones behind the switch, and the five that hold its literal', () => {
+  const root = path.resolve(process.cwd(), 'src');
+  const files = fs.readdirSync(root, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
+  const readers = (word) => files.filter((name) => fs.readFileSync(path.join(root, name), 'utf8').includes(word)).map((name) => name.replace('components/CommandCenter/', '')).sort();
+  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/pilotBand.js', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx']);
+  expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js']);
 });
