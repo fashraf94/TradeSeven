@@ -9,7 +9,8 @@
 //   - Follow and Stop are taps and nothing else. What the server refuses (at five plans; a plan changed elsewhere) is its own line, and the
 //     page then shows the plan as the server says it is.
 //   - "Nothing has been bought" is on it always, and beside a level what confidence is not.
-// Opened, it takes the focus at its top; closed, the row takes it back (sections/PlanBoard.jsx).
+// Opened by a tap it takes the focus at its top; closed, the row takes it back (both given by sections/PlansTab.jsx). A control that goes as
+// it is pressed hands the focus to the page, never to the control that comes in its place: Follow becomes Stop, and a stop is for good.
 // No effect, timer, listener or observer.
 
 import React from 'react';
@@ -17,18 +18,14 @@ import { formatHubMarketDate } from '../hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, tint } from '../hub/hubStyle';
 import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono } from '../HubParts';
-import { EvidenceWords, PlanRing, joined, quoted } from './PlanParts';
+import { EvidenceWords, PlanRing, Unseen, joined, quoted } from './PlanParts';
 
 /** The two wide compositions while a page is open: this layout's own three places (BookLayout.jsx bookWideGrid) in one column, Deploy under
  *  the page. The stacked composition and the phone have one column already. */
 const FULL_WIDTH_CSS = '[data-hub-body="desktop"], [data-hub-body="tablet"] { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "stage" "panel" "side" !important; }';
 
-/** The page as it opens: the focus at its top, in view under the phone's tab row. */
-function arrive(el) {
-  if (!el) return;
-  el.focus({ preventScroll: true });
-  el.scrollIntoView?.({ block: 'start' });
-}
+/** The page an element is on. */
+const pageOf = (el) => el.closest('[data-hub-plan-page]');
 
 /** A source's site, as a player knows it. */
 const siteOf = (link) => new URL(link).hostname.replace(/^www\./, '');
@@ -92,9 +89,14 @@ function PlanAction({ page, onFollow, onStop }) {
   const { facts, busy, error } = page;
   const ready = page.status === 'ready';
   const line = error && ready ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null;
+  const press = (act) => async (event) => {
+    const pressed = event.currentTarget;
+    const top = pageOf(pressed);
+    if (await act() && [document.body, pressed].includes(document.activeElement)) top.focus({ preventScroll: true });
+  };
   const button = (kind, words, onPress, mark) => (
     // It stays a button while the answer is out, so it keeps the focus; the hook sends one request for it.
-    <HubButton kind={kind} onPress={ready ? onPress : undefined} aria-busy={busy !== null} aria-disabled={busy !== null ? true : undefined} data-hub-plan-action={mark} style={busy !== null ? { opacity: 0.6 } : undefined}>{words}</HubButton>
+    <HubButton kind={kind} onPress={ready ? press(onPress) : undefined} aria-busy={busy !== null} aria-disabled={busy !== null ? true : undefined} data-hub-plan-action={mark} style={busy !== null ? { opacity: 0.6 } : undefined}>{words}</HubButton>
   );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
@@ -102,15 +104,23 @@ function PlanAction({ page, onFollow, onStop }) {
         {page.kind === 'choose' ? <>{button('primary', PLANS.page.follow, onFollow, 'follow')}<span style={{ fontSize: 13, color: C.ink2 }}>{PLANS.page.nothingIsBought}</span></> : null}
         {page.kind === 'followed' && facts?.following ? button('secondary', PLANS.page.stop, onStop, 'stop') : null}
       </div>
-      <div role="status" data-hub-plan-action-error={line ? '' : undefined} style={line ? { fontSize: 13.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' } : { position: 'absolute' }}>{line}</div>
+      <div role="status" data-hub-plan-action-error={line ? '' : undefined} style={line ? { fontSize: 13.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' } : { position: 'absolute' }}>
+        {line}
+        {/* What it did, for a screen reader: the server's line, drawn in the plan's story below. */}
+        {!line && page.said ? <Unseen>{page.said}</Unseen> : null}
+      </div>
     </div>
   );
 }
 
-/** @param {object} p.row  the plan's row as the board holds it now, or as it was when the page opened */
-export default function PlanPage({ page, row, onBack, onRetry, onFollow, onStop }) {
+/**
+ * @param {object} p.row       the plan's row as the board holds it now, or as it was when the page opened
+ * @param {Function} p.arrive  the page's ref: the focus, as it opens
+ */
+export default function PlanPage({ page, row, arrive, onBack, onRetry, onFollow, onStop }) {
   const { facts } = page;
   const story = facts?.story ?? [];
+  const broken = page.status === 'error';
   const lines = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy, row.health?.words].filter(Boolean);
   return (
     <article ref={arrive} tabIndex={-1} aria-label={row.name ? `${row.name}, ${row.symbol}` : row.symbol} data-hub-plan-page={page.kind} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: 64 }}>
@@ -139,13 +149,12 @@ export default function PlanPage({ page, row, onBack, onRetry, onFollow, onStop 
         </div>
       </div>
       <p data-hub-plans-nothing-bought="" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.ink }}>{PLANS.nothingBought}</p>
-      {page.status === 'loading' ? <LoadingLine>{PLANS.page.loading}</LoadingLine> : null}
-      {page.status === 'error' ? (
-        <div role="status" data-hub-plan-error="" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, fontSize: 14, lineHeight: 1.45, color: C.ink }}>
-          <span style={{ minWidth: 0 }}>{page.error.message ?? (page.error.network ? PLANS.notice.dropped : PLANS.failed)}</span>
-          <HubLink onPress={onRetry}>{PLANS.retry}</HubLink>
-        </div>
-      ) : null}
+      {/* Always in the page, so a screen reader hears its line when it comes. */}
+      <div role="status" data-hub-plan-error={broken ? '' : undefined} style={page.status === 'ready' ? { position: 'absolute' } : { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, fontSize: 14, lineHeight: 1.45, color: C.ink }}>
+        {page.status === 'loading' ? <LoadingLine>{PLANS.page.loading}</LoadingLine> : null}
+        {broken ? <span style={{ minWidth: 0 }}>{page.error.message ?? (page.error.network ? PLANS.dropped : PLANS.failed)}</span> : null}
+        {broken ? <HubLink onPress={(event) => { pageOf(event.currentTarget).focus({ preventScroll: true }); onRetry(); }}>{PLANS.retry}</HubLink> : null}
+      </div>
       {facts ? <SavedParts saved={facts.saved} /> : null}
       {story.length > 0 ? (
         <ul data-hub-plan-story="" style={{ listStyle: 'none', margin: 0, padding: '12px 0 0', borderTop: `1px solid ${HAIR}`, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: C.ink2 }}>

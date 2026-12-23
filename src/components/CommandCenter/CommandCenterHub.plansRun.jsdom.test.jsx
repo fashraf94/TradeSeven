@@ -119,7 +119,29 @@ describe.each(SITES)('the run, %s', (site) => {
   it('state 21, one ends not finished: its box stays with the server\'s reason, and only the finished one is on the board', async () => {
     await open(site, A.runOneFails);
     expect([boxes(), textOf('[data-hub-plans-run-box-line]'), rowIds()]).toEqual([{ 'run-form-2': 'xx!!!' }, 'Not finishedNo dated fact was found for it.', ['run-form-1']]);
+    expect(result()).toBe('1 of 2 plans is finished. The other could not be finished.');
+  });
+
+  it('one plan alone, finished: the count line, said of one', async () => {
+    const [form] = A.runDone.run.forms;
+    await open(site, { ...A.runDone, run: { ...A.runDone.run, forms: [form], finished: 1 }, rows: [A.runDone.rows[0]] });
     expect(result()).toBe('1 plan is ready from "Power for data centers".');
+  });
+
+  it('a sheet over the tab stops the figure; closed, it moves again', async () => {
+    f.reduced = false;
+    await open(site, A.runTwo[1]);
+    expect(moves()).toBe(true);
+    await tap('[data-hub-band-open="agent"]');
+    expect([q('[role="dialog"]') !== null, moves()]).toEqual([true, false]);
+    await tap('[data-hub-sheet-close]');
+    expect(moves()).toBe(true);
+  });
+
+  it('come upon paused, before anything has answered: the line, a figure at rest, and never "Keep this page open"', async () => {
+    f.reduced = false;
+    await open(site, A.runPaused);
+    expect([f.route.named('advance').length, textOf('[data-hub-plans-run-message]'), moves(), q('[data-hub-plans-run-wait]')]).toEqual([1, A.runPaused.run.message, false, null]);
   });
 
   it('a part not filled is only "not yet" while its plan is running: it is never drawn failed before the plan has ended', async () => {
@@ -234,7 +256,7 @@ describe.each(SITES)('the run, %s', (site) => {
   });
 });
 
-describe('the ticks', () => {
+describe.each(SITES)('the ticks, %s', (site) => {
   const step = (n, over = {}) => ({ ...A.runThree[0].run, movedAt: `2026-12-22T15:02:0${n}.000Z`, ...over });
   const part = (form, filled) => ({ ...form, state: filled === 5 ? 'finished' : 'running', parts: form.parts.map((p, i) => ({ ...p, state: i < filled ? 'filled' : 'not_verified' })) });
   const at = (...filled) => A.runThree[0].run.forms.map((form, i) => part(form, filled[i]));
@@ -254,7 +276,7 @@ describe('the ticks', () => {
     f.reduced = false;
     const ask = held(good({ run: step(1, { forms: at(3, 1, 0) }) }));
     f.route.on.advance = ask;
-    await open('desktop', A.runThree[0]);
+    await open(site, A.runThree[0]);
     expect(lit()).toBe(0);
     f.route.on.advance = NEVER;
     await ask.land();
@@ -264,17 +286,58 @@ describe('the ticks', () => {
     expect(seen.map((x) => Object.values(x).join(' '))).toEqual(['x.... ..... .....', 'xx... ..... .....', 'xxx.. ..... .....', 'xxx.. x.... .....']);
     // About a quarter of a second each: three waits.
     expect(performance.now() - started).toBeGreaterThan(450);
+    expect(performance.now() - started).toBeLessThan(2500);
     await watch(() => false).then((more) => expect(more).toHaveLength(1));
   }, 15000);
 
   it('reduced motion: the same answer lights them together', async () => {
     const ask = held(good({ run: step(1, { forms: at(3, 1, 0) }) }));
     f.route.on.advance = ask;
-    await open('desktop', A.runThree[0]);
+    await open(site, A.runThree[0]);
     f.route.on.advance = NEVER;
     await ask.land();
     expect(boxes()).toEqual({ 'run-form-1': 'xxx..', 'run-form-2': 'x....', 'run-form-3': '.....' });
     expect(moves()).toBe(false);
+  });
+
+  it('a run that ended while the app was hidden: on the return, how it ended at once, with nothing played', async () => {
+    f.reduced = false;
+    let hidden = false;
+    const spy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
+    const show = (on) => { hidden = !on; act(() => { document.dispatchEvent(new Event('visibilitychange')); }); };
+    const run = step(6, { state: 'done', endedAt: '2026-12-22T15:03:00.000Z', forms: at(5, 5, 5), finished: 3 });
+    const ask = held(good({ run }));
+    f.route.on.advance = ask;
+    await open(site, A.runThree[1]);
+    show(false);
+    await ask.land();
+    f.route.on.list = good({ ...A.runDone, run });
+    show(true);
+    await settle();
+    expect([boxes(), rowIds().length, result()]).toEqual([{}, 3, '3 plans are ready from "Power for data centers".']);
+    spy.mockRestore();
+  });
+
+  it('the run ends: a box that stays is the same one, not one that comes in again, and its last line is said in a region that was there before', async () => {
+    const forms = [{ ...at(5)[0] }, { ...at(0, 2)[1], state: 'not_finished', line: 'No dated fact was found for it.' }];
+    const ask = held(good({ run: { ...A.runOneFails.run, forms } }));
+    f.route.on.advance = ask;
+    await open(site, { ...A.runTwo[2], run: { ...A.runTwo[2].run, forms: [at(4)[0], forms[1]] } });
+    const kept = () => [q('[data-hub-plans-run-box="run-form-2"]'), q('[data-hub-plans-run] > [role="status"]')];
+    const before = kept();
+    f.route.on.list = good({ ...A.runOneFails, run: { ...A.runOneFails.run, forms } });
+    await ask.land();
+    expect([result(), before.every(Boolean), kept().map((el, i) => el === before[i])]).toEqual([A.runOneFails.run.message, true, [true, true]]);
+  });
+
+  it('a tick that is lighting never goes dark again: a part filled since, that comes before it, waits', () => {
+    const seen = [];
+    const Probe = ({ run }) => { seen.push(useRunTicks(run).queue); return null; };
+    const root = createRoot(document.createElement('div'));
+    for (const run of [step(0, { forms: at(1, 0, 0) }), step(1, { forms: at(1, 1, 0) }), step(2, { forms: at(2, 1, 0) })]) act(() => root.render(<Probe run={run} />));
+    act(() => root.unmount());
+    const [lighting] = seen.find((queue) => queue.length === 1);
+    expect([seen.at(-1).length, seen.at(-1)[0]]).toEqual([2, lighting]);
   });
 
   it('with reduced motion no part ever waits its turn, not for a single drawing', () => {
@@ -296,7 +359,7 @@ describe('the ticks', () => {
     f.reduced = false;
     const ask = held(good({ run: step(1, { state: 'done', endedAt: '2026-12-22T15:03:00.000Z', forms: at(5, 5, 5), finished: 3 }) }));
     f.route.on.advance = ask;
-    await open('desktop', { ...A.runThree[4] });
+    await open(site, { ...A.runThree[4] });
     expect(lit()).toBe(12);
     f.route.on.list = good({ ...A.runDone, run: step(1, { state: 'done', endedAt: '2026-12-22T15:03:00.000Z', forms: at(5, 5, 5), finished: 3 }) });
     await ask.land();
@@ -306,6 +369,8 @@ describe('the ticks', () => {
       expect([...inBox, ...onBoard].sort()).toEqual(['run-form-1', 'run-form-2', 'run-form-3']);
       for (const id of onBoard) expect(inBox).not.toContain(id);
       if (inBox.length) expect(result()).toBeNull();
+      // The server already counts them: the board never says there are none.
+      expect(q('[data-hub-plans-half-empty]')).toBeNull();
       if (places.at(-1) !== onBoard.length) places.push(onBoard.length);
       await act(async () => { await new Promise((r) => { setTimeout(r, 10); }); });
     }
@@ -318,7 +383,7 @@ describe('the ticks', () => {
     f.reduced = false;
     let hidden = false;
     const spy = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => (hidden ? 'hidden' : 'visible'));
-    await open('desktop', A.runThree[1]);
+    await open(site, A.runThree[1]);
     hidden = true;
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     f.route.on.readRun = good({ run: step(4, { forms: at(4, 3, 2) }) });

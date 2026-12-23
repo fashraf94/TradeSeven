@@ -670,7 +670,7 @@ const PERMITTED_TERMINALS = Object.freeze({
   'src/selectors/storySelection.js': 'selectStories — the story selector, pure: five eligible types, the required fields, newest first, five at most, the beat\'s question (Amendment E §2.2)',
   // The Plans tab (the go of 22 Dec 2026, ruling 9): the tab's one read, called once in the shell's plans scope (HubPlansScope.jsx),
   // which is reached only behind the form switch's literal. It imports its service's requests and, since session 2 (the go of 23 Dec 2026,
-  // section 4), the loop that moves a run (src/hooks/hubPlansRun.js, imported by nothing else). The activity of both, the run's one
+  // section 4), the loop that moves a run (src/hooks/hubPlansRun.js). The activity of both, the run's one
   // timer included, is pinned call by call in commandCenterHub.activity.guard.test.js.
   'src/hooks/useHubPlans.js': 'the Plans tab\'s one read, keyed by owner and epoch: on mount and on a return to the app, Try again, no poll; the notice\'s acceptance; and, for session 2, a run\'s start and its steps (one at a time, one timer) and one plan\'s read, Follow and Stop',
   // Practice Field build B3 (B3 §4): the idea book's entry card — the hub's ONE import of it, rendered at ONE site

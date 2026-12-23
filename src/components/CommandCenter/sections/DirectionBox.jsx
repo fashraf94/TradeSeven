@@ -1,15 +1,14 @@
 // src/components/CommandCenter/sections/DirectionBox.jsx
 //
 // The Plans tab, session 2 — WHERE THE PLAYER GIVES A DIRECTION (the go of 23 Dec 2026, section 4). Their words, or one of the server's
-// offered directions; nothing starts but by "Find plans".
+// offered directions; nothing starts but by "Find plans", the return key in the box, or "Try again".
 //   - A tap on an offer only picks it: its words fill the box, and the quiet line under the offers says why it is offered. Typing, or
 //     another pick, takes that line away; the words are then the player's own.
 //   - The box is off while a start is out, while a run is in flight, when today's are used and when the server says it is closed
 //     (`blocked`, its own line). The count beside the button is the server's: "1 of 2 today".
-//   - The words stay in the box after a refusal or a cut connection, and through a change of tab (`draft`, the hook's). They go once the
-//     server has taken them. They are only ever drawn as text, and only ever sent in a request's body.
+//   - The words, and the offer they came from, stay after a refusal or a cut connection, and through a change of tab (`draft`, the
+//     hook's). They go once the server has taken them, wherever the player was then (`cleared`, the hook's). They are only ever drawn as text, and only ever sent in a request's body.
 //   - "Try again" sends the same press again: its hook gives it the same request id, so it cannot be paid for twice.
-// The tab draws a new box as a run begins and as it ends (its key), so words taken while the player was on another tab are gone too.
 // While the start is out the button and the box keep the focus; once the run is there the focus goes to the panel, which stays.
 // No effect, timer, listener or observer.
 
@@ -50,18 +49,24 @@ function Offer({ offer, picked, off, onPick }) {
 export default function DirectionBox({ plans }) {
   const { view } = plans.read;
   const { busy, error } = plans.starting;
-  const [words, setWords] = useState(() => plans.draft.current);
-  const [picked, setPicked] = useState(null);
+  const { cleared } = plans;
+  const [kept, setKept] = useState(() => ({ ...plans.draft.current, cleared }));
+  let now = kept;
+  // The hook took the words out: the server has them. Set while it renders, the hub's own pattern.
+  if (kept.cleared !== cleared) {
+    now = { ...plans.draft.current, cleared };
+    setKept(now);
+  }
+  const { text: words, offer: picked } = now;
   const form = useRef(null);
   const field = useId();
   const closed = closedLineOf(view);
   const off = closed !== null || runIsOn(view.run);
   const ready = !off && !busy && words.trim() !== '';
 
-  const write = (next, offer = null) => {
-    plans.draft.current = next;
-    setWords(next);
-    setPicked(offer);
+  const write = (text, offer = null) => {
+    plans.draft.current = { text, offer };
+    setKept({ text, offer, cleared });
   };
   const send = async (event) => {
     event?.preventDefault?.();
@@ -69,13 +74,17 @@ export default function DirectionBox({ plans }) {
     const panel = form.current?.closest('[role="tabpanel"]');
     const taken = await plans.start({ text: words, offerId: picked?.id ?? null });
     if (!taken) return;
-    setWords('');
-    setPicked(null);
     // The box is off now, and an element that is off drops the focus: the panel keeps it.
     const { activeElement } = document;
     if (activeElement === document.body || form.current?.contains(activeElement)) panel?.focus({ preventScroll: true });
   };
-  const line = error ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null;
+  // The link goes as it is pressed, so it hands the focus to the button first.
+  const retry = (event) => {
+    form.current?.querySelector('[data-hub-plans-find]')?.focus();
+    send(event);
+  };
+  // One line for one fact: a box that is closed says why above, and the refusal that told of it goes.
+  const line = error && closed === null ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null;
 
   return (
     <form
@@ -108,7 +117,7 @@ export default function DirectionBox({ plans }) {
       {/* Always in the page, so a screen reader hears the line when it arrives. */}
       <div role="status" data-hub-plans-start-error={line ? '' : undefined} style={line ? { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, fontSize: 13, lineHeight: 1.45, color: C.ink } : { position: 'absolute' }}>
         {line ? <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{line}</span> : null}
-        {line && error.unanswered && ready ? <HubLink onPress={send}>{PLANS.retry}</HubLink> : null}
+        {line && error.unanswered && ready ? <HubLink onPress={retry}>{PLANS.retry}</HubLink> : null}
       </div>
       {view.offers.length > 0 && closed === null ? (
         <div data-hub-plans-offers="" style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>

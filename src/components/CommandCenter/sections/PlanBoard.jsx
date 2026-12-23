@@ -108,37 +108,32 @@ function Choices({ label, value, options, onChoose, name }) {
   );
 }
 
-function Lane({ lane, onOpen, returnTo, arrive, reducedMotion }) {
+function Lane({ lane, onOpen, arriveRow, reducedMotion }) {
   const id = useId();
   return (
     <section aria-labelledby={id} data-hub-plans-lane={lane.key} style={{ minWidth: 0, borderRadius: 16, padding: '12px 10px 10px', background: tint('scrim', 0.025), border: `1px solid ${HAIR}` }}>
       <h3 id={id} style={{ margin: 0, padding: '0 4px 10px', fontSize: 14.5, fontWeight: 700, lineHeight: 1.3, color: C.ink, overflowWrap: 'anywhere' }}>{lane.title}</h3>
       <ul style={{ margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 230px), 1fr))', gap: 10, alignItems: 'start' }}>
-        {lane.rows.map((row) => <PlanRow key={rowIdOf(row)} row={row} onOpen={onOpen} arrive={rowIdOf(row) === returnTo ? arrive : undefined} reducedMotion={reducedMotion} />)}
+        {lane.rows.map((row) => <PlanRow key={rowIdOf(row)} row={row} onOpen={onOpen} arrive={arriveRow} reducedMotion={reducedMotion} />)}
       </ul>
     </section>
   );
 }
 
-/** Coming back from a plan's page: its row takes the focus, in view. */
-function takeFocus(el) {
-  if (!el) return;
-  el.focus({ preventScroll: true });
-  el.scrollIntoView?.({ block: 'center' });
-}
-
 /**
- * @param {object[]} p.rows      the rows to draw (those a run still holds are left out by the tab)
+ * @param {object[]} p.rows      every row the server sent
+ * @param {string[]} p.held      those not drawn yet: their last ticks are still lighting in the run. A half that holds one is not empty
  * @param {{ half: string|null, sort: string }} p.shown   what the player picked; no half picked: the plans to choose from, unless there are none
- * @param {string|null} p.returnTo   the plan whose page was just closed
+ * @param {Function} p.arrive     and `arriveRow`: the refs of the board and of each row, for the focus on the way back (PlansTab.jsx)
  */
-export default function PlanBoard({ rows, counts, shown, onShow, onOpen, returnTo = null, reducedMotion }) {
+export default function PlanBoard({ rows, held, counts, shown, onShow, onOpen, arrive, arriveRow, reducedMotion }) {
   const inHalf = (half) => rows.filter((row) => row.kind === half);
   const half = shown.half ?? (inHalf(BOARD_HALVES.CHOOSE).length === 0 && inHalf(BOARD_HALVES.FOLLOWED).length > 0 ? BOARD_HALVES.FOLLOWED : BOARD_HALVES.CHOOSE);
-  const mine = inHalf(half);
+  const mine = inHalf(half).filter((row) => !held.includes(rowIdOf(row)));
+  const empty = inHalf(half).length === 0;
   const choosing = half === BOARD_HALVES.CHOOSE;
   return (
-    <div data-hub-plans-board={half} data-hub-plans-sort={shown.sort} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
+    <div ref={arrive} data-hub-plans-board={half} data-hub-plans-sort={shown.sort} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px 18px' }}>
         <Choices
           label={PLANS.board.which}
@@ -160,9 +155,10 @@ export default function PlanBoard({ rows, counts, shown, onShow, onOpen, returnT
       </p>
       {mine.length > 0 ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 12, alignItems: 'start' }}>
-          {lanesOf(mine, shown.sort).map((lane) => <Lane key={lane.key} lane={lane} onOpen={onOpen} returnTo={returnTo} arrive={takeFocus} reducedMotion={reducedMotion} />)}
+          {lanesOf(mine, shown.sort).map((lane) => <Lane key={lane.key} lane={lane} onOpen={onOpen} arriveRow={arriveRow} reducedMotion={reducedMotion} />)}
         </div>
-      ) : <p data-hub-plans-half-empty="" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: C.ink }}>{choosing ? PLANS.board.noneToChoose : PLANS.board.noneFollowed}</p>}
+      ) : null}
+      {empty ? <p data-hub-plans-half-empty="" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, color: C.ink }}>{choosing ? PLANS.board.noneToChoose : PLANS.board.noneFollowed}</p> : null}
       {choosing && mine.length > 0 ? <p data-hub-plans-foot="" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty' }}>{PLANS.board.foot}</p> : null}
     </div>
   );

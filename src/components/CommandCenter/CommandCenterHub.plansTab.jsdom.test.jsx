@@ -285,11 +285,10 @@ describe.each(SITES)('who gets what, %s (the accepted table)', (site) => {
     expect(q('[data-hub-state]')).toBeNull();
     expect(x.host.innerHTML).not.toMatch(/data-hub-plans|data-hub-pilot/);
     // None of the new lines either, whichever file would draw it.
-    const lines = (v) => (typeof v === 'string' ? [v] : typeof v === 'function' ? [v(1), v(2)] : Object.values(v).flatMap(lines));
+    const lines = (v) => (typeof v === 'string' ? [v] : typeof v === 'function' ? [v(1, 2), v(2, 2), v(null)] : Object.values(v).flatMap(lines));
     const text = x.host.textContent;
-    // Words today's hub may use for itself, alone or inside another ("Short-term").
-    const { spans, fromArchetype, isNew, sorts } = PLANS.board;
-    const shared = [PLANS.retry, PLANS.updates.label, ...Object.values(PLANS.run.marks), spans.short, spans.medium, spans.longer, fromArchetype, isNew, sorts.risk, PLANS.board.following(null)];
+    // Words today's hub uses for itself: "Short-term", "Medium-term", "Your archetype". Only these, so no other line can hide.
+    const shared = [PLANS.retry, PLANS.updates.label, PLANS.board.spans.short, PLANS.board.spans.medium, PLANS.board.fromArchetype];
     expect(lines(PLANS).filter((line) => !shared.includes(line) && text.includes(line))).toEqual([]);
   });
 
@@ -376,6 +375,8 @@ describe.each(SITES)('the fifth tab, %s', (site) => {
     net.plans = good(A.boardBoth);
     await render(site);
     expect(tabs()[2].textContent).toMatch(/^Plans, 3 to choose from\s/);
+    // Heard once: the number itself is only drawn.
+    expect(tabs()[2].querySelector('[data-hub-plans-count]').getAttribute('aria-hidden')).toBe('true');
     expect(q('[data-hub-plans-count]').textContent).toBe('3');
     expect(tabs()[2].getAttribute('aria-controls')).toBe(panel().id);
     expect(panel().getAttribute('aria-labelledby')).toBe(tabs()[2].id);

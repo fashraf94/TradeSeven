@@ -7,7 +7,7 @@
 // halves, what is never drawn (a price, a number in the ring, a level without its counts), and that a plan is followed only by a tap.
 // What layout and paint do is measured in a browser: docs/audits/20261223_PLANS_TAB_SESSION2_BUILD.md.
 
-import React from 'react';
+import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null }));
@@ -33,7 +33,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, PLANS_REQUESTS } from './__fixtures__/plansFixtures';
-import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openHub, panel, plansRoute, q, readsOf, refused, rowIds, tap, textOf } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openHub, panel, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -200,6 +200,12 @@ describe.each(SITES)('the board, %s', (site) => {
     await open(site, A.boardArchetypeLed);
     const led = row('form-coppervale');
     expect([ring(led), led.querySelectorAll('[data-hub-plan-ring] path').length, led.querySelector('[data-hub-plan-evidence]').textContent]).toEqual([['two', 0], 4, 'Not known yetDiversifier · A setup is forming']);
+    // Both known: each half has its own, and neither changes the other.
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await open(site, { ...A.boardArchetypeLed, rows: A.boardArchetypeLed.rows.map((r) => ({ ...r, evidence: NORTHLINE.evidence })) });
+    const [research, right] = [[...row('form-coppervale').querySelectorAll('[data-hub-plan-ring] path')].slice(0, 3), row('form-coppervale').querySelectorAll('[data-hub-plan-ring] path')[3]];
+    expect([ring(row('form-coppervale')), new Set(research.map((p) => p.style.stroke)).size, right.style.stroke === research[0].style.stroke]).toEqual([['two', 3], 1, false]);
   });
 
   it('a level never without its counts, and no price anywhere on the board', async () => {
@@ -235,6 +241,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([link.href, link.target, link.rel]).toEqual(['https://news.example.com/northline-orders', '_blank', 'noopener noreferrer']);
     expect([q('[data-hub-plan-action="follow"]').textContent, q('[data-hub-plan-action="stop"]'), textOf('[data-hub-plan-page] [data-hub-plans-nothing-bought]')]).toEqual(['Follow this plan', null, 'Nothing has been bought']);
     expect(textOf('[data-hub-plan-confidence]')).toBe(NOT_ODDS);
+    for (const fact of ['About three months', 'Average · Usually moves 1.8% in a day', 'Answer by Thu Mar 18', '"Power for data centers"', NORTHLINE.idea]) expect(page().querySelector('header').textContent).toContain(fact);
     expect(page().textContent).not.toMatch(/secret|187\.2|171\.4|0\.42|earnings|\$/);
     // It takes the whole width while it is open, and Deploy stays on the page.
     expect(page().querySelector('[data-hub-plan-wide]').textContent).toContain('"stage" "panel" "side"');
@@ -250,8 +257,10 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     await ask.land();
     expect([textOf('[data-hub-plan-error] span'), q('[data-hub-plan-saved]')]).toEqual(['Something went wrong with the research.', null]);
     f.route.on.readSession = CUT;
+    q('[data-hub-plan-error] button').focus();
     await tap(q('[data-hub-plan-error] button'));
-    expect(textOf('[data-hub-plan-error] span')).toBe('The connection dropped. Try again.');
+    // The whole of it, with the link: "Try again" is said once. The link went as it was pressed, and the page has the focus.
+    expect([textOf('[data-hub-plan-error]'), document.activeElement === page()]).toEqual(['The connection dropped. This is the last update we have.Try again', true]);
     f.route.on.readSession = good(P.free);
     await tap(q('[data-hub-plan-error] button'));
     expect([q('[data-hub-plan-error]'), all('[data-hub-plan-part]').length]).toEqual([null, 5]);
@@ -272,6 +281,8 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     await saved.land();
     expect([page().dataset.hubPlanPage, q('[data-hub-plan-action]').textContent, textOf('[data-hub-plans-nothing-bought]')]).toEqual(['followed', 'Stop following', 'Nothing has been bought']);
     expect(textOf('[data-hub-plan-story]')).toBe('Tue Dec 22 · You started following NRTL. Its next check is Feb 18.');
+    // Heard too; and the focus is on the page, never on the Stop that came where Follow was.
+    expect([textOf('[data-hub-plan-page] header [role="status"]'), document.activeElement === page()]).toEqual(['You started following NRTL. Its next check is Feb 18.', true]);
     await tap('[data-hub-plan-back]');
     expect([pressed()[0], rowIds(), document.activeElement === row('form-northline')]).toEqual(['half:followed', ['form-northline'], true]);
   });
@@ -280,8 +291,9 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     Object.assign(f.route.on, { readSession: good(P.free), follow: refused(409, P.full) });
     await open(site, A.boardFull);
     await openRow('form-northline');
+    q('[data-hub-plan-action="follow"]').focus();
     await tap('[data-hub-plan-action="follow"]');
-    expect([textOf('[data-hub-plan-action-error]'), page().dataset.hubPlanPage, q('[data-hub-plan-action]').disabled]).toEqual([P.full.message, 'choose', false]);
+    expect([textOf('[data-hub-plan-action-error]'), page().dataset.hubPlanPage, q('[data-hub-plan-action]').disabled, document.activeElement === q('[data-hub-plan-action]')]).toEqual([P.full.message, 'choose', false, true]);
   });
 
   it('a followed plan: read by its id; Stop reads it again just before, and stops the revision it finds', async () => {
@@ -291,11 +303,13 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([page().dataset.hubPlanPage, q('[data-hub-plan-action="follow"]'), all('[data-hub-plan-part]').length]).toEqual(['followed', null, 5]);
     // A check raised its revision since the page was opened.
     f.route.on.readPlan = good({ plan: planOf(TIDEWATER, { rev: 7 }) });
+    q('[data-hub-plan-action="stop"]').focus();
     await tap('[data-hub-plan-action="stop"]');
     expect(f.route.calls.filter((c) => c.body?.action === 'plan').map((c) => c.body)).toEqual([
       { action: 'plan', op: 'read', planId: 'plan-tidewater' }, { action: 'plan', op: 'read', planId: 'plan-tidewater' }, { action: 'plan', op: 'stop', planId: 'plan-tidewater', rev: 7 },
     ]);
     expect([q('[data-hub-plan-action]'), textOf('[data-hub-plan-story]')]).toEqual([null, expect.stringContaining('You stopped following NRTL.')]);
+    expect([textOf('[data-hub-plan-page] header [role="status"]'), document.activeElement === page()]).toEqual([expect.stringContaining('You stopped following NRTL.'), true]);
   });
 
   it('state 43, changed elsewhere: the server\'s line, and the plan as it is now', async () => {
@@ -305,6 +319,8 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     await openRow('plan-tidewater');
     await tap('[data-hub-plan-action="stop"]');
     expect([textOf('[data-hub-plan-action-error]'), textOf('[data-hub-plan-story]'), q('[data-hub-plan-action="stop"]').disabled]).toEqual([message, expect.stringContaining('Nothing new on NRTL since you followed it.'), false]);
+    // The board's own numbers may be old too: the tab is read again.
+    expect(f.route.named('list')).toHaveLength(2);
   });
 
   it('the connection cut on Follow: the tab\'s line, and the button is there to press again', async () => {
@@ -312,7 +328,10 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     await open(site, A.boardChoose);
     await openRow('form-northline');
     await tap('[data-hub-plan-action="follow"]');
-    expect([textOf('[data-hub-plan-action-error]'), q('[data-hub-plan-action="follow"]').disabled]).toEqual([PLANS.dropped, false]);
+    const again = q('[data-hub-plan-action="follow"]');
+    expect([textOf('[data-hub-plan-action-error]'), again.disabled, again.getAttribute('aria-disabled')]).toEqual([PLANS.dropped, false, null]);
+    await tap(again);
+    expect(f.route.named('follow')).toHaveLength(2);
   });
 
   it('Back keeps the half and the arrangement the player had, and gives the focus to the row they opened', async () => {
@@ -326,6 +345,52 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     choice('sort:span').focus();
     await tap(choice('sort:span'));
     expect(document.activeElement).toBe(choice('sort:span'));
+  });
+
+  it('Back when its row has left the list: the board\'s own half has the focus; with no plan left at all, the panel', async () => {
+    f.route.on.readSession = good(P.free);
+    Object.assign(f.route.on, { follow: refused(409, { error: 'stale', message: 'x', plan: planOf(TIDEWATER) }) });
+    await open(site, A.boardChoose);
+    await openRow('form-northline');
+    f.route.on.list = good({ ...A.boardChoose, rows: A.boardChoose.rows.slice(1), counts: { toChoose: 2, following: 0, max: 5 } });
+    act(() => { vi.setSystemTime(NOW + 3_600_000); window.dispatchEvent(new Event('focus')); });
+    await settle();
+    await tap('[data-hub-plan-back]');
+    expect([rowIds(), document.activeElement === choice('half:choose')]).toEqual([['form-coppervale', 'form-halden'], true]);
+    await openRow('form-coppervale');
+    f.route.on.list = good({ ...A.boardChoose, rows: [], counts: { toChoose: 0, following: 0, max: 5 } });
+    act(() => { vi.setSystemTime(NOW + 7_200_000); window.dispatchEvent(new Event('focus')); });
+    await settle();
+    await tap('[data-hub-plan-back]');
+    expect([textOf('[data-hub-plans-empty]'), document.activeElement === panel()]).toEqual([PLANS.noPlansYet, true]);
+  });
+
+  it('the row that had the focus back moves to another lane while the player types: the focus stays in the box', async () => {
+    f.route.on.readSession = NEVER;
+    await open(site, A.boardBoth);
+    await openRow('form-northline');
+    await tap('[data-hub-plan-back]');
+    expect(document.activeElement).toBe(row('form-northline'));
+    const words = q('[data-hub-plans-words]');
+    words.focus();
+    f.route.on.list = good({ ...A.boardBoth, rows: A.boardBoth.rows.map((r) => (r.sessionId === 'form-northline' ? { ...r, evidence: A.boardBoth.rows.find((x) => x.sessionId === 'form-halden').evidence } : r)) });
+    act(() => { vi.setSystemTime(NOW + 3_600_000); window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect([lanes().at(-1)[1].includes('form-northline'), document.activeElement === words]).toEqual([true, true]);
+  });
+
+  it('another tab and back: the page is still open and takes no focus from the tab; then Back, and the arrangement is as they left it', async () => {
+    f.route.on.readSession = NEVER;
+    await open(site, A.boardBoth);
+    await tap(choice('sort:risk'));
+    await openRow('form-halden');
+    const tabs = () => all('[data-hub-book-tabs] [role="tab"]');
+    await tap(tabs()[1]);
+    tabs()[2].focus();
+    await tap(tabs()[2]);
+    expect([page() !== null, document.activeElement === tabs()[2]]).toEqual([true, true]);
+    await tap('[data-hub-plan-back]');
+    expect(pressed()).toEqual(['half:choose', 'sort:risk']);
   });
 
   it('text the server holds is only ever text, and only a web address is a link', async () => {

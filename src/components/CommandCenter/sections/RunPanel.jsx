@@ -103,10 +103,12 @@ function Figure({ working, archetype = null, paused, reducedMotion }) {
   const { coreStage, armorStage } = getAgentGrowth(null);
   const shared = { coreStage, armorStage, allegiance: 'player', size: FIGURE, reducedMotion, bloom: 'css', batched: true, clip: true };
   const agent = archetype === null;
+  // One answer for the drawing and for its mark. A sheet over it stops it too.
+  const moves = agent && working && !paused && !reducedMotion;
   return (
-    <span aria-hidden="true" data-hub-plans-figure={agent ? 'agent' : 'archetype'} data-hub-plans-figure-moves={agent && working && !reducedMotion ? '' : undefined} style={{ width: FIGURE, height: FIGURE, flexShrink: 0, opacity: agent ? (working ? 1 : 0.6) : 0.4 }}>
+    <span aria-hidden="true" data-hub-plans-figure={agent ? 'agent' : 'archetype'} data-hub-plans-figure-moves={moves ? '' : undefined} style={{ width: FIGURE, height: FIGURE, flexShrink: 0, opacity: agent ? (working ? 1 : 0.6) : 0.4 }}>
       {agent
-        ? <AgentForm {...shared} mood={working ? 'researching' : 'waiting'} rate={HALF_RATE} paused={paused || !working} />
+        ? <AgentForm {...shared} mood={working ? 'researching' : 'waiting'} rate={HALF_RATE} paused={!moves} />
         : <AgentForm {...shared} archetype={archetype.codeId} mood="idle" rate={STILL} />}
     </span>
   );
@@ -131,13 +133,14 @@ export default function RunPanel({ plans, queue, lit, paused = false, reducedMot
     if (result === null && boxes.length === 0 && run.leftOut.length === 0) return null;
     return (
       <section aria-label={PLANS.run.label} data-hub-plans-run={run.state} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
-        <div role="status">{result === null ? null : <PlansLine data-hub-plans-run-result="">{result}</PlansLine>}</div>
-        <Boxes boxes={boxes} onLit={lit} reducedMotion={reducedMotion} />
-        <LeftOut list={run.leftOut} />
+        <div key="said" role="status">{result === null ? null : <PlansLine data-hub-plans-run-result="">{result}</PlansLine>}</div>
+        <Boxes key="boxes" boxes={boxes} onLit={lit} reducedMotion={reducedMotion} />
+        <LeftOut key="left" list={run.leftOut} />
       </section>
     );
   }
-  // A run over whose ticks are still lighting is drawn as its last step, and says how it ended once they are lit.
+  // The three keyed parts are the same ones in both drawings, so a box that stays does not come in again, and the region that says how the
+  // run ended was there before its words were. A run over whose ticks are still lighting is drawn as its last step, and says how it ended once they are lit.
   const stage = PLANS.run.stages[run.state] ?? PLANS.run.stages.filling;
   const message = over ? null : run.message;
   const { working } = plans.run;
@@ -151,9 +154,9 @@ export default function RunPanel({ plans, queue, lit, paused = false, reducedMot
         </div>
         {archetype ? <Figure archetype={archetype} reducedMotion={reducedMotion} /> : null}
       </div>
-      <div role="status" data-hub-plans-run-message={message ? '' : undefined} style={message ? { fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' } : { position: 'absolute' }}>{message}</div>
-      <Boxes boxes={boxes} onLit={lit} reducedMotion={reducedMotion} />
-      <LeftOut list={run.leftOut} />
+      <div key="said" role="status" data-hub-plans-run-message={message ? '' : undefined} style={message ? { fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' } : { position: 'absolute' }}>{message}</div>
+      <Boxes key="boxes" boxes={boxes} onLit={lit} reducedMotion={reducedMotion} />
+      <LeftOut key="left" list={run.leftOut} />
       {working ? (
         <p data-hub-plans-run-wait="" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty' }}>
           {PLANS.run.minutes} {run.finishesAlone ? PLANS.run.leave : PLANS.run.stay}

@@ -161,7 +161,7 @@ export const PLANS_ANSWERS = Object.freeze({
   runUneven: inRun({ forms: [formOf(0, 4), formOf(1, 1), formOf(2, 2)] }),
   runFinishesAlone: inRun({ finishesAlone: true, forms: [formOf(0, 2), formOf(1, 1)] }),
   runOneFails: inRun(ended({
-    forms: [formOf(0, 5), formOf(1, 2, { state: 'not_finished', line: 'No dated fact was found for it.' })], finished: 1,
+    forms: [formOf(0, 5), formOf(1, 2, { state: 'not_finished', line: 'No dated fact was found for it.' })], finished: 1, message: '1 of 2 plans is finished. The other could not be finished.',
   }), { rows: [NORTHLINE_RUN], counts: { toChoose: 1, following: 0, max: 5 } }),
   runNoneFinished: inRun(ended({
     forms: [formOf(0, 1, { state: 'not_finished', line: 'No dated fact was found for it.' })], message: 'The research found no dated fact to stand on.',

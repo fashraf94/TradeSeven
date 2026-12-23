@@ -6,7 +6,7 @@
 // of the accepted table it owns (its states 5 to 14, 35, 36 and 38), every way a start is refused, a retry that keeps its request's id, and
 // that a player's words are only ever text, sent only in a request's body. The run it starts is drawn in CommandCenterHub.plansRun.
 
-import React from 'react';
+import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null }));
@@ -104,6 +104,11 @@ describe.each(SITES)('the direction box, %s', (site) => {
     await open(site, A.empty);
     expect(field().maxLength).toBe(500);
     mounted.unmount();
+    forgetHubPlansForTests();
+    await open(site, { ...A.empty, directionMax: 120 });
+    expect(field().maxLength).toBe(120);
+    mounted.unmount();
+    forgetHubPlansForTests();
     await open(site, { ...A.empty, directionMax: null });
     expect(field().hasAttribute('maxlength')).toBe(false);
   });
@@ -219,7 +224,10 @@ describe.each(SITES)('the direction box, %s', (site) => {
     await type(DIRECTION);
     await tap(find());
     expect([startError(), field().value]).toEqual([PLANS.dropped, DIRECTION]);
+    q('[data-hub-plans-start-error] button').focus();
     await tap(q('[data-hub-plans-start-error] button'));
+    // The link went as it was pressed: the button beside it has the focus.
+    expect(document.activeElement).toBe(find());
     const [first, second] = f.route.named('start').map((c) => c.body);
     expect(second).toEqual(first);
     // Other words are another press, with an id of its own.
@@ -263,6 +271,63 @@ describe.each(SITES)('the direction box, %s', (site) => {
     f.route.on.list = good(A.runRead);
     await ask.land();
     expect([box(), field().value, stage()]).toEqual(['run', '', PLANS.run.stages.reading]);
+  });
+
+  it('an offered direction, cut, then another tab and back: still picked, and "Try again" sends the same press', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.offers);
+    await tap(chips()[0]);
+    await tap(find());
+    const tabs = () => all('[data-hub-book-tabs] [role="tab"]');
+    await tap(tabs()[0]);
+    await tap(tabs()[2]);
+    expect([chips()[0].getAttribute('aria-pressed'), textOf('[data-hub-plans-why]')]).toEqual(['true', A.offers.offers[0].why]);
+    await tap(q('[data-hub-plans-start-error] button'));
+    const [first, second] = f.route.named('start').map((c) => c.body);
+    expect([first.offerId, second]).toEqual([A.offers.offers[0].id, first]);
+  });
+
+  it('a cut start that the server had taken and finished: found on the return, the words are gone, and the same words are a new press', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await type(DIRECTION);
+    await tap(find());
+    f.route.on.list = good({ ...A.runDone, runs: { usedToday: 1, perDay: 2 } });
+    act(() => { vi.setSystemTime(NOW + 3_600_000); window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect([startError(), field().value, field().disabled]).toEqual([null, '', false]);
+    await type(DIRECTION);
+    await tap(find());
+    const ids = f.route.named('start').map((c) => c.body.requestId);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it('refused because the month is used, and the tab then says so: one line, not two', async () => {
+    f.route.on.start = refused(429, { error: 'month_limit', message: A.monthUsed.blocked.message });
+    await open(site, A.empty);
+    await type(DIRECTION);
+    f.route.on.list = good({ ...A.empty, blocked: A.monthUsed.blocked });
+    await tap(find());
+    expect([panel().textContent.split(A.monthUsed.blocked.message).length - 1, startError(), box()]).toEqual([1, null, 'closed']);
+  });
+
+  it('refused because the note is due again: the tab is read, and shows its card', async () => {
+    f.route.on.start = refused(409, { error: 'notice_needed', message: 'Read the note first.' });
+    await open(site, A.empty);
+    await type(DIRECTION);
+    f.route.on.list = good(A.noticeDue);
+    await tap(find());
+    expect([f.route.named('list').length, q('[data-hub-plans-notice-card]') !== null, q('[data-hub-plans-box]')]).toEqual([2, true, null]);
+  });
+
+  it('a start that failed, and its words then taken out: nothing is left to try again', async () => {
+    f.route.on.start = refused(500, { error: 'server_error', message: 'Something went wrong with the research. Try again.' });
+    await open(site, A.empty);
+    await type(DIRECTION);
+    await tap(find());
+    expect(q('[data-hub-plans-start-error] button')).not.toBeNull();
+    await type('');
+    expect(q('[data-hub-plans-start-error] button')).toBeNull();
   });
 
   it('the words wait through another tab of the hub and back', async () => {

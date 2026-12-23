@@ -323,7 +323,7 @@ describe('Amendment E §1, §3.2: the research door\'s hooks hold exactly the ac
 // when the app comes back to the front, each removed; and that this owner has no book. No poll.
 // Session 2's NAMED ADDITION (the go of 23 Dec 2026, section 4: "This is the one timer. Add it to the activity guard as a named
 // addition"): one setTimeout and its clearTimeout, the app's clock handed to the loop that moves a run (src/hooks/hubPlansRun.js). The
-// loop is a file of its own that only the hook imports, so its activity is pinned here too: none, and one place that sets a timer.
+// loop is a file of its own, so its activity is pinned here too: none, and one place that sets a timer.
 const HUB_PLANS = [
   'clearTimeout',
   "document.addEventListener 'visibilitychange'",

@@ -18,14 +18,14 @@
 // On the phone the Deploy strip steps aside on this tab (hub/plansTabs.js stripAsideCss): a style in the panel, so it goes with the tab.
 // No effect, timer, listener or observer.
 
-import React, { use, useRef, useState } from 'react';
+import React, { use, useCallback, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { motionToken } from '../../../theme/motion';
 import { HubPlansContext } from '../hub/hubBookRead';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, MONO, tint } from '../hub/hubStyle';
 import { rowIdOf } from '../hub/planBoardModel';
-import { rowsHeldBack, runIsOn } from '../hub/planRunModel';
+import { rowsHeldBack } from '../hub/planRunModel';
 import { NOTICE_STATES, PLANS_SHEETS, PLANS_TAB, noticeStateOf, plansAnyYet, plansLoaded, plansNoneYet, stripAsideCss } from '../hub/plansTabs';
 import useRunTicks from '../hub/useRunTicks';
 import { Card, HubButton, HubLink } from '../HubParts';
@@ -88,32 +88,62 @@ const BOARD_AT_FIRST = /* @__PURE__ */ Object.freeze({ half: null, sort: 'confid
 function PlansWork({ plans, sheet, reducedMotion }) {
   const { view } = plans.read;
   const { page } = plans;
-  const [shown, setShown] = useState(BOARD_AT_FIRST);
-  const [returnTo, setReturnTo] = useState(null);
+  // Kept by the hook, so another tab does not lose what they picked.
+  const [shown, setShown] = useState(() => plans.board.current ?? BOARD_AT_FIRST);
+  const show = (next) => {
+    plans.board.current = next;
+    setShown(next);
+  };
+  // THE FOCUS, each way once. A row tapped: the page takes it as it opens, and not when the player only comes back to this tab. Back: the
+  // row takes it, or the board's half when that row has moved or left. What was asked for is dropped as it is given, so a row that comes
+  // or moves later takes nothing.
+  const opening = useRef(false);
+  const returning = useRef(null);
+  const arrivePage = useCallback((el) => {
+    if (!el || !opening.current) return;
+    opening.current = false;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'start' });
+  }, []);
+  const arriveRow = useCallback((el) => {
+    if (!el || returning.current === null || el.dataset.hubPlanRow !== returning.current) return;
+    returning.current = null;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView?.({ block: 'center' });
+  }, []);
+  // The rows are given theirs before the board that holds them: asked for still, it was none of them.
+  const arriveBoard = useCallback((el) => {
+    if (!el || returning.current === null) return;
+    returning.current = null;
+    el.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  }, []);
   const { queue, lit } = useRunTicks(view.run, { jump: plans.run.jump, reducedMotion });
   if (page) {
     const row = view.rows.find((r) => rowIdOf(r) === page.id) ?? page.row;
-    const back = () => {
-      setReturnTo(page.id);
-      // A plan just followed, or stopped, is in the other half: its own.
-      setShown((prev) => ({ ...prev, half: row.kind }));
+    const back = (event) => {
+      if (plansAnyYet(view)) returning.current = page.id;
+      else event.currentTarget.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
+      // A plan just followed is in the other half: its own.
+      show({ ...shown, half: page.kind });
       plans.closePage();
     };
-    return <PlanPage key={page.id} page={page} row={row} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
+    return <PlanPage arrive={arrivePage} page={page} row={row} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
   }
   const held = rowsHeldBack(view.run, queue);
   return (
     <>
-      <DirectionBox key={runIsOn(view.run) ? view.run.runId : ''} plans={plans} />
+      <DirectionBox plans={plans} />
       {view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null}
       {plansAnyYet(view) ? (
         <PlanBoard
-          rows={view.rows.filter((r) => !held.includes(rowIdOf(r)))}
+          rows={view.rows}
+          held={held}
           counts={view.counts}
           shown={shown}
-          onShow={(next) => { setReturnTo(null); setShown(next); }}
-          onOpen={plans.openPage}
-          returnTo={returnTo}
+          onShow={show}
+          onOpen={(row) => { opening.current = true; plans.openPage(row); }}
+          arrive={arriveBoard}
+          arriveRow={arriveRow}
           reducedMotion={reducedMotion}
         />
       ) : null}

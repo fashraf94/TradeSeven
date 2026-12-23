@@ -473,7 +473,7 @@ describe('a start', () => {
   beforeEach(async () => { mountProbe(); await land(0, ok(PLANS_ANSWERS.empty)); });
 
   it('sends the words with an id of its own; its run is followed at once, and the whole tab is read once (the day\'s count changed)', async () => {
-    seen.draft.current = 'Power for data centers';
+    seen.draft.current = { text: 'Power for data centers', offer: null };
     const out = await press();
     expect(asked('start').map((x) => x.args)).toEqual([{ requestId: expect.stringMatching(/^[\w-]{8,}$/), text: 'Power for data centers', offerId: null }]);
     expect(seen.starting).toMatchObject({ busy: true, error: null });
@@ -482,7 +482,7 @@ describe('a start', () => {
     expect(asked('start')).toHaveLength(1);
     await answerTo('start', step({ state: 'reading', forms: [] }));
     expect(await out.done).toBe(true);
-    expect([seen.starting.busy, seen.read.view.run.state, seen.draft.current, r.reads.length, names()]).toEqual([false, 'reading', '', 2, ['start', 'advance']]);
+    expect([seen.starting.busy, seen.read.view.run.state, seen.draft.current, seen.cleared, r.reads.length, names()]).toEqual([false, 'reading', { text: '', offer: null }, 1, 2, ['start', 'advance']]);
     expect(asked('advance')[0].args).toEqual({ runId: RUN.runId });
     // Nor does one while the run is in flight.
     await press();
@@ -490,11 +490,11 @@ describe('a start', () => {
   });
 
   it.each([['the connection cut', PLANS_REQUESTS.cut], ['the server failing part way', { ok: false, message: 'x', code: 'server_error', unsure: true }]])('%s: the same words sent again are the same press, with its id; other words are another', async (_what, cut) => {
-    seen.draft.current = 'Power for data centers';
+    seen.draft.current = { text: 'Power for data centers', offer: null };
     const out = await press();
     await answerTo('start', cut);
     expect(await out.done).toBe(false);
-    expect([seen.starting.busy, seen.starting.error.unanswered, seen.draft.current]).toEqual([false, true, 'Power for data centers']);
+    expect([seen.starting.busy, seen.starting.error.unanswered, seen.draft.current.text, seen.cleared]).toEqual([false, true, 'Power for data centers', 0]);
     await press();
     await answerTo('start', cut);
     await press({ text: 'Clean water' });
@@ -519,6 +519,62 @@ describe('a start', () => {
     act(() => { seen.refresh(); });
     await land(1, ok(PLANS_ANSWERS.runTwo[0]));
     expect([seen.starting.error, asked('advance').length]).toEqual([null, 1]);
+  });
+
+  // The words are the draft's here, as the box keeps them.
+  const typed = async (text = 'Power for data centers') => { seen.draft.current = { text, offer: null }; await press({ text }); await answerTo('start', PLANS_REQUESTS.cut); };
+  const ids = () => asked('start').map((x) => x.args.requestId);
+  const found = async (view, i = 1) => { act(() => { seen.refresh(); }); await land(i, ok(view)); };
+
+  it.each([['in flight', PLANS_ANSWERS.runTwo[0]], ['over already', PLANS_ANSWERS.runDone]])('a cut start the server had taken, its run found %s: the words are gone, and the next press is a new one', async (_what, view) => {
+    await typed();
+    await found(view);
+    expect([seen.starting.error, seen.draft.current.text, seen.cleared]).toEqual([null, '', 1]);
+    if (asked('advance').length) await answerTo('advance', { ok: true, run: PLANS_ANSWERS.runDone.run });
+    await press();
+    expect(new Set(ids()).size).toBe(2);
+  });
+
+  it('words changed since the press are the player\'s own, and stay', async () => {
+    await typed();
+    seen.draft.current = { text: 'Busier ports', offer: null };
+    await found(PLANS_ANSWERS.runTwo[0]);
+    expect([seen.draft.current.text, seen.cleared]).toEqual(['Busier ports', 0]);
+  });
+
+  it.each([
+    ['another run, from other words', { ...PLANS_ANSWERS.runDone, run: { ...PLANS_ANSWERS.runDone.run, direction: 'Busier ports' } }, 1],
+    ['no run at all', PLANS_ANSWERS.empty, 1],
+  ])('a cut start, and the tab holds %s: it was not taken as far as anyone can tell, so its words and its id stay', async (_what, view) => {
+    await typed();
+    await found(view);
+    expect([seen.draft.current.text, seen.cleared]).toEqual(['Power for data centers', 0]);
+    await press();
+    expect(new Set(ids()).size).toBe(1);
+  });
+
+  it('the same words as a run that was there before the press prove nothing', async () => {
+    await found(PLANS_ANSWERS.runDone);
+    await typed();
+    await found(PLANS_ANSWERS.runDone, 2);
+    await press();
+    expect([seen.draft.current.text, new Set(ids()).size]).toEqual(['Power for data centers', 1]);
+  });
+
+  it('too many requests, on the retry of a cut press: the id is kept, since the first may have been taken', async () => {
+    await typed();
+    await press();
+    await answerTo('start', { ok: false, message: 'Wait a moment.', code: 'rate_limited', waitMs: 5000 });
+    await press();
+    expect([ids().length, new Set(ids()).size]).toEqual([3, 1]);
+  });
+
+  it('"still working on your last direction" goes too when the tab\'s own read finds that run over', async () => {
+    await press();
+    await answerTo('start', refusal(RUN_ANSWERS[2]));
+    expect(seen.starting.error.inFlight).toBe(true);
+    await land(1, ok({ ...PLANS_ANSWERS.runDone, run: { ...PLANS_ANSWERS.runDone.run, runId: RUN_ANSWERS[2].body.run.runId, movedAt: 'z' } }));
+    expect([seen.read.view.run.state, seen.starting.error]).toEqual(['done', null]);
   });
 
   it.each(REFUSED.map((x) => [x.n, x.title, x]))('refused, answer %i (%s): its line; the next press is a new one', async (n, _title, x) => {
@@ -598,8 +654,74 @@ describe('the run, as the hub follows it', () => {
     await settle();
     expect([names(), r.reads.length]).toEqual([['advance', 'run', 'run'], 1]);
     await answerTo('run', step(PLANS_ANSWERS.runTwo[4].run));
-    // The return is counted, so the screen draws it where it is and plays nothing back.
-    expect([seen.run.jump, names()]).toEqual([1, ['advance', 'run', 'run']]);
+    // The return is counted, as it comes and as its read lands, so the screen draws the run where it is and plays nothing back.
+    expect([seen.run.jump, names()]).toEqual([2, ['advance', 'run', 'run']]);
+  });
+
+  it('the tab\'s first read lands while the app is hidden: on the return the run is read once, and moved from there', async () => {
+    mountProbe();
+    hide(true);
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await tick(60_000);
+    expect([seen.read.view.run.state, names()]).toEqual(['filling', []]);
+    hide(false);
+    await settle();
+    expect([names(), r.reads.length]).toEqual([['run'], 1]);
+    await answerTo('run', step(PLANS_ANSWERS.runTwo[2].run));
+    expect([names(), seen.run.working]).toEqual([['run', 'advance'], true]);
+  });
+
+  it('a start answered while the app was hidden, and the read owed on the return fails: the run is moved all the same', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.empty));
+    await press();
+    hide(true);
+    await answerTo('start', step({}));
+    hide(false);
+    await settle();
+    await land(1, PLANS_REQUESTS.cut);
+    expect(names()).toEqual(['start', 'run']);
+    await answerTo('run', step({}));
+    expect(names()).toEqual(['start', 'run', 'advance']);
+  });
+
+  it('the hub opened again between two advances, and its own read fails: the run is moved all the same', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await answerTo('advance', { ...step(PLANS_ANSWERS.runTwo[1].run), busy: true });
+    roots[0].unmount();
+    mountProbe();
+    await land(1, PLANS_REQUESTS.cut);
+    expect(names()).toEqual(['advance', 'run']);
+    await answerTo('run', step(PLANS_ANSWERS.runTwo[1].run));
+    await tick(4_900);
+    expect(names()).toEqual(['advance', 'run']);
+    await tick(200);
+    expect(names()).toEqual(['advance', 'run', 'advance']);
+  });
+
+  it('signed out and in again while an advance is out: it is followed, never doubled', async () => {
+    const x = mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    r.identity = { ...who('uid-A'), authEpoch: 9 };
+    x.rerender();
+    await land(1, ok(PLANS_ANSWERS.runTwo[1]));
+    expect(names()).toEqual(['advance']);
+    await answerTo('advance', step({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' }));
+    expect([seen.read.view.run.movedAt, names()]).toEqual(['m3', ['advance', 'advance']]);
+  });
+
+  it('a late advance of the run before never takes the place of the new one in what is kept', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await tick(5_000);
+    await answerTo('run', { ok: true, run: PLANS_ANSWERS.runDone.run });
+    await press();
+    await answerTo('start', step({ runId: 'run-new' }));
+    await answerTo('advance', { ok: true, run: PLANS_ANSWERS.runDone.run }, 0);
+    roots[0].unmount();
+    mountProbe();
+    expect(seen.read.view.run.runId).toBe('run-new');
   });
 
   it('a focus alone, with the app in view all along, asks nothing: nothing was missed', async () => {

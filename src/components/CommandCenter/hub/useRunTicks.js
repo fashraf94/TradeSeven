@@ -17,12 +17,14 @@ const NONE = /* @__PURE__ */ Object.freeze([]);
 /** @returns {{ queue: string[], lit: (tick: string) => void }}  the ticks still to light, the first of them lighting now */
 export default function useRunTicks(run, { jump = 0, reducedMotion = false } = {}) {
   const runId = run?.runId ?? null;
-  const [kept, setKept] = useState(() => ({ runId, jump, lit: filledIn(run) }));
+  const [kept, setKept] = useState(() => ({ runId, jump, lit: filledIn(run), first: null }));
   const lit = useCallback((tick) => setKept((prev) => (prev.lit.includes(tick) ? prev : { ...prev, lit: [...prev.lit, tick] })), []);
   let now = kept;
-  if (kept.runId !== runId || kept.jump !== jump) {
-    now = { runId, jump, lit: filledIn(run) };
-    setKept(now);
-  }
-  return { queue: reducedMotion ? NONE : litQueueOf(run, now.lit), lit };
+  if (kept.runId !== runId || kept.jump !== jump) now = { runId, jump, lit: filledIn(run), first: null };
+  const waiting = reducedMotion ? NONE : litQueueOf(run, now.lit);
+  // The one lighting stays first: a newer answer may fill a part that comes before it, and a tick once drawn never goes dark.
+  const first = waiting.includes(now.first) ? now.first : waiting[0] ?? null;
+  if (first !== now.first) now = { ...now, first };
+  if (now !== kept) setKept(now);
+  return { queue: first === waiting[0] || first === null ? waiting : [first, ...waiting.filter((tick) => tick !== first)], lit };
 }
