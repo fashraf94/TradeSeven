@@ -20,13 +20,16 @@ It writes nothing, and it has no job, flag, route, collection or rule. A later s
 | Dark | Nothing imports the folder. Taking out what this branch adds leaves `main`'s tree, hash for hash (§6) |
 | Planted bugs | 110 planted one at a time on the reviewed code: 103 caught. The 7 that got through were gaps in the tests, not in the code; rows were added, and all 7 are caught on the final code (the review record) |
 | Review | Five fresh sessions on Sonnet 5.6, read-only, each on its own copy with planted defects: 10 of 10 plants found. Three more sessions told to refute: every real finding reproduced, none fell. All fixed or listed (the review record) |
-| Full suite, Linux, 8 workers | FULL_SUITE_ROW |
-| Lint gate, production build | BUILD_ROW |
+| Full suite, Linux, 8 workers | One run, exit code 0: 1,956 test files and 50,467 tests passed, 231 skipped, none failed (Node 20.20.2, `TZ=UTC`, 739 s beside another chat's tests). The folder's 307 rows are among them |
+| Lint gate, production build | Both clean. `vite build` of `main` and of the branch give the same 129 files, byte for byte |
 | The game untouched | No fenced file is edited, imported or called. One file outside the new folders changes: the setup scan's guard test, by three named entries (§6) |
 | Allowlist and rules diffs | None: no `vercel.json`, no `firestore.rules`, no index, no flag |
 
 **No model call, no search, no vendor call, no read or write of the live database, no request to the live site and no rules
 deploy was made. Cost: $0.**
+
+The suite, the lint gate and the two builds ran on commit `f1664cf98`, with `main` at `6ccb7a14e` (the branch's base, so
+there was nothing to merge). The one commit after it changes this record only, to write those results in.
 
 ## 1. What was built
 
@@ -285,8 +288,8 @@ own pure functions, for both families, and reads it.
 - **A candidate or peer whose symbol no row can be read for** is left out of the read without a note.
 - **Cost for the Diversifier:** one query for the player's plans and two document reads for each other followed plan's
   stock, on top of two for each stock of the plan.
-- **Windows.** Two unrelated tests fail on this Windows PC from line endings and pass on Linux. The full suite ran on
-  Linux.
+- **Windows.** The full suite ran on Linux. On this Windows PC two tests outside this change fail from line endings
+  (`dailyBarsImportGuard` and `setupScan2026.test.js`); both pass in the Linux run.
 
 ## 9. For the tasks that will read this
 
