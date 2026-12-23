@@ -1,0 +1,64 @@
+// api/_utils/planChecks/reader.js
+//
+// Beta task 3.2, session 2 (the go of 23 Dec 2026, section 2 point 6) — THE CHECK'S TWO READERS. They read; they write
+// nothing. Server only: each loads a store no client may read (firestore.rules), and no route calls either yet.
+//
+//   readPlayerUpdates   one player's updates, the newest first, for task 3.3 (whose route it is; none is built here).
+//   readCheckOwed       is a check owed for this plan, since when, and why: for the archetype's read (stage 6), which
+//                       shows "check pending" while a wake is open.
+//
+// ONLY THAT PLAYER. Each is asked with the signed-in player's id, which the caller takes from the request and never
+// from a body field. An update is the player's only when its own `userId` says so, read from the document; a wake, the
+// same. Another player's document is never returned, whatever id is asked.
+//
+// NO INDEX. The updates are found by one equality on `userId` (the automatic single-field index answers it) and put in
+// order here, in memory: a player has at most five followed plans and one update a plan and a night. The day that stops
+// being enough, an ordered query with its own index is a later task's (nothing is deployed by this one).
+
+import { readOpenWakesOfPlan } from '../planWakes/reader.js';
+import { IDEA_UPDATES_COLLECTION, UPDATE_SCHEMA_ID, hasText, isIsoDay, isObject } from './model.js';
+
+/** The most updates one read returns. */
+export const UPDATES_READ_MAX = 50;
+
+const isUpdateOf = (u, uid) => isObject(u) && u.schema === UPDATE_SCHEMA_ID && u.userId === uid && hasText(u.updateId) && hasText(u.planId) && isIsoDay(u.night);
+// the newest night first; within a night the newest check; then by id, so the order never depends on the store's
+const newestFirst = (a, b) => (a.night !== b.night ? (a.night < b.night ? 1 : -1) : String(a.at) !== String(b.at) ? (String(a.at) < String(b.at) ? 1 : -1) : (a.updateId < b.updateId ? -1 : 1));
+
+/**
+ * One player's updates, the newest first.
+ * @param {object} db
+ * @param {{ uid: string, planId?: string|null, limit?: number }} p  `planId`: only that plan's
+ * @returns {Promise<{ updates: object[], more: boolean }>}  `more`: the player has more than were returned
+ */
+export async function readPlayerUpdates(db, { uid, planId = null, limit = UPDATES_READ_MAX }) {
+  if (!hasText(uid)) throw new TypeError('readPlayerUpdates needs the signed-in player\'s id');
+  const max = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, UPDATES_READ_MAX) : UPDATES_READ_MAX;
+  const snap = await db.collection(IDEA_UPDATES_COLLECTION).where('userId', '==', uid).get();
+  const mine = snap.docs.map((d) => d.data()).filter((u) => isUpdateOf(u, uid) && (planId === null || u.planId === planId)).sort(newestFirst);
+  return { updates: mine.slice(0, max), more: mine.length > max };
+}
+
+/**
+ * Is a check owed for this plan, since when, and why.
+ * @param {object} db
+ * @param {{ uid: string, planId: string }} p
+ * @returns {Promise<{ owed: boolean, since: string|null, reasons: string[], wakes: number, unreadable: number }>}
+ *   owed        the plan has an open wake: a check has been asked for and has not answered it yet ("check pending")
+ *   since       the earliest night one of them opened; null when none is owed
+ *   reasons     why, by the wake's own codes (planWakes/model.js WAKE_REASONS), each once, sorted
+ *   wakes       how many open wakes
+ *   unreadable  open wakes of the plan that cannot be used: said, never counted as owed and never skipped silently
+ */
+export async function readCheckOwed(db, { uid, planId }) {
+  if (!hasText(uid) || !hasText(planId)) throw new TypeError('readCheckOwed needs the signed-in player\'s id and the plan\'s');
+  const { wakes, unreadable } = await readOpenWakesOfPlan(db, { planId });
+  const mine = wakes.filter((w) => w.userId === uid);
+  return {
+    owed: mine.length > 0,
+    since: mine.length > 0 ? mine.map((w) => w.opened.night).sort()[0] : null,
+    reasons: [...new Set(mine.map((w) => w.reason).filter(hasText))].sort(),
+    wakes: mine.length,
+    unreadable: unreadable.length,
+  };
+}

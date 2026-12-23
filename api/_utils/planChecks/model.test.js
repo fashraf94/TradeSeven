@@ -1,18 +1,26 @@
 // api/_utils/planChecks/model.test.js
 //
-// The check's names, limits and ids (model.js, beta task 3.2). The five results are the names the event record
-// already reserves for `check_ran`: the two lists are held equal here, so session 2 opens the kind with no rename.
+// The check's names, limits and ids (model.js, beta task 3.2). The five results are the names the event record holds
+// for `check_ran` (reserved until session 2 opened the kind, with no rename): the two lists are held equal here. So are
+// the plan's health words, which the plan model lists too (ruling 18).
 
 import { describe, it, expect } from 'vitest';
 import * as M from './model.js';
-import { RESERVED_EVENT_KINDS, RESERVED_EVENT_BY } from '../ideaEvents/model.js';
+import { EVENT_DETAIL_SHAPES, EVENT_BY, RESERVED_EVENT_BY } from '../ideaEvents/model.js';
+import { PLAN_HEALTH_STATES, PLAN_ENDED_BY, PLAN_STORY_CODES } from '../ideaPlans/model.js';
 import { STRAINED_INTERVAL_SESSIONS } from '../planWakes/intervals.js';
 
 describe('the names', () => {
-  it('the five results are the event record\'s reserved outcomes of `check_ran`, name for name', () => {
-    expect([...M.CHECK_RESULTS]).toEqual([...RESERVED_EVENT_KINDS.check_ran.outcome]);
+  it('the five results are the event record\'s outcomes of `check_ran`, name for name, and `monitor` makes it', () => {
+    expect([...M.CHECK_RESULTS]).toEqual([...EVENT_DETAIL_SHAPES.check_ran.outcome]);
     expect([...M.CHECK_RESULTS]).toEqual(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
-    expect(RESERVED_EVENT_BY).toContain('monitor');
+    expect(EVENT_BY).toContain('monitor');
+    expect(RESERVED_EVENT_BY).not.toContain('monitor');
+  });
+  it('the plan model lists the same health words, and code as one who ends a plan (ruling 18)', () => {
+    expect([...PLAN_HEALTH_STATES]).toEqual([...M.PLAN_HEALTH_STATES]);
+    expect(PLAN_ENDED_BY).toContain(M.ENDED_BY_CODE);
+    expect(PLAN_STORY_CODES).toContain('ended_by_code');
   });
   it('the order when two apply (ruling 7): every result once, the strongest first', () => {
     expect([...M.CHECK_RESULT_ORDER]).toEqual(['wrong_if', 'strained', 'data_gap', 'read_through', 'quiet']);

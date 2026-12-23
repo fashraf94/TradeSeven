@@ -606,7 +606,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
     // 510 over 500 is +2%
     expect(out.record.moves.stock).toMatchObject({ symbol: 'DE', fromClose: 500, toClose: 510 });
     expect(out.record.moves.stock.move).toBeCloseTo(0.02, 10);
-    expect(out.carry).toEqual({ night: NIGHT, checkId: out.checkId, seen: { news: [], reports: [], moves: [] }, closes: { date: NIGHT, close: 510, fund: { symbol: 'XLI', close: 141.3 }, market: { symbol: 'SPY', close: 702.1 } }, priceTestedTo: null, priceStopped: null, unread: {}, dateReached: false, gapRuns: {}, rested: false, movesSince: NIGHT, moveSaid: null });
+    expect(out.carry).toEqual({ night: NIGHT, checkId: out.checkId, seen: { news: [], reports: [], moves: [] }, closes: { date: NIGHT, close: 510, fund: { symbol: 'XLI', close: 141.3 }, market: { symbol: 'SPY', close: 702.1 } }, priceTestedTo: null, priceStopped: null, unread: {}, dateReached: false, gapRuns: {}, rested: false, movesSince: NIGHT, moveSaid: null, readFrom: { news: NIGHT, earnings: NIGHT } });
   });
   it('a headline once read stays read whether or not the vendor returns it tonight, so it is never paid for twice; while the news read fails the list is kept whole', async () => {
     const last = { ...LAST, seen: { news: ['still', 'old'], reports: ['DE|2026-10-31|2026-11-20'] } };

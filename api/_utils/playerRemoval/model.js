@@ -15,6 +15,9 @@
 //   ideaWakes/{wakeId}                   why a plan is checked again         a query on `userId`
 //   ideaCheckRequests/{planId}           the player's "check now" requests   a query on `userId` (both before the plans
 //                                                                           they name; beta task 3.1)
+//   ideaChecks/{checkId}                 each check's whole record          a query on `userId`
+//   ideaUpdates/{updateId}               what the player may read of one    a query on `userId` (both before the plans
+//                                                                           they name; beta task 3.2)
 //   ideaPlans/{planId}                   the plans followed                 a query on `userId`
 //   ideaPlanIndex/{uid}                  the plans' counter                 id = uid, owner `userId` (deleted after the plans)
 //   researchWork/{researchWorkId}        the research records              a query on `userId`
@@ -48,6 +51,7 @@ import { RESEARCH_WORK_COLLECTION } from '../researchRecords/model.js';
 import { IDEA_PLANS_COLLECTION, IDEA_PLAN_INDEX_COLLECTION } from '../ideaPlans/model.js';
 import { IDEA_EVENTS_COLLECTION } from '../ideaEvents/model.js';
 import { IDEA_WAKES_COLLECTION, IDEA_CHECK_REQUESTS_COLLECTION } from '../planWakes/model.js';
+import { IDEA_CHECKS_COLLECTION, IDEA_UPDATES_COLLECTION } from '../planChecks/model.js';
 import { PLAYER_NOTICES_COLLECTION } from '../invitedPlayers/notice.js';
 import { PLAYER_SPEND_COLLECTION, PLAYER_SPEND_OPS_COLLECTION } from '../playerSpend/ledger.js';
 import { PLAYER_SPEND_REFUSALS_COLLECTION } from '../playerSpend/refusals.js';
@@ -90,6 +94,8 @@ export const STORES = Object.freeze([
   { key: 'quota', label: QUOTA_COLLECTION, collection: QUOTA_COLLECTION, find: FIND.BY_ID, owner: null, fields: ['etDate', 'investigationsOpened', 'steps', 'framings'], subcollections: [] },
   { key: 'wakes', label: IDEA_WAKES_COLLECTION, collection: IDEA_WAKES_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
   { key: 'checkRequests', label: IDEA_CHECK_REQUESTS_COLLECTION, collection: IDEA_CHECK_REQUESTS_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
+  { key: 'checks', label: IDEA_CHECKS_COLLECTION, collection: IDEA_CHECKS_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
+  { key: 'updates', label: IDEA_UPDATES_COLLECTION, collection: IDEA_UPDATES_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
   { key: 'plans', label: IDEA_PLANS_COLLECTION, collection: IDEA_PLANS_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId'], subcollections: [] },
   { key: 'planIndex', label: IDEA_PLAN_INDEX_COLLECTION, collection: IDEA_PLAN_INDEX_COLLECTION, find: FIND.BY_ID, owner: 'userId', fields: ['userId'], subcollections: [] },
   { key: 'records', label: RESEARCH_WORK_COLLECTION, collection: RESEARCH_WORK_COLLECTION, find: FIND.BY_OWNER, owner: 'userId', fields: ['userId', 'origin'], subcollections: [] },
