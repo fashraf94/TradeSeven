@@ -291,8 +291,9 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
       // from before counts named their step is set back as it was then: by the request that moved the form.)
       const had = tries[id];
       if (had && (had.step !== undefined ? had.step !== step : movedIds.includes(id) && asked[id] !== step)) {
-        // the count is gone; a dead step it had counted, still the session's last step, stays counted
-        if (diedStep(s, nowMs) && had.seen === s.lastStep.startedAt) tries[id] = { n: 0, seen: had.seen, at: null, step };
+        // the count is gone. While the session's last step is a dead one, the death the count had seen stays seen: that
+        // same death is not counted again below, and another one is
+        if (diedStep(s, nowMs)) tries[id] = { n: 0, seen: had.seen ?? null, at: null, step };
         else delete tries[id];
       }
       const n = runTriesOf({ tries }, s);

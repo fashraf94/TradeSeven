@@ -100,9 +100,10 @@ export const newRunOf = ({ id, nowIso }) => ({
   id,
   index: 0,
   open: true,
-  // the Eastern day it started and, once it is closed, the day it ended (closedRunOf): the tab's read finds a player's
-  // recent runs by it, on equalities alone (session 2)
-  day: etDateOf(nowIso),
+  // the Eastern day it ended, written when it is closed (closedRunOf): the tab's read finds a player's recent runs by
+  // it, on equalities alone (session 2). An open run has none: the tab finds it by `open`, and a day here would bring
+  // it a second time (one more document on a read of the tab, whenever another run ended in the days asked for)
+  day: null,
   startedAt: nowIso,
   movedAt: nowIso,
   movedBy: 'screen',
@@ -208,8 +209,8 @@ export function runStandingOf({ origin, siblings = [], nowMs }) {
 
 /**
  * The run's block once closed: no longer open, when it ended, why it stopped (or null) and how many plans finished. Its
- * `day` moves from the Eastern day it started to the Eastern day it ended, so the tab's read finds the last run that
- * ended however long that run took (the fresh read of the review's fixes, 23 Dec 2026).
+ * `day` is the Eastern day it ended, so the tab's read finds the last run that ended however long that run took (the
+ * fresh read of the review's fixes, 23 Dec 2026).
  */
 export const closedRunOf = (run, standing, nowIso) => {
   const endedAt = run.endedAt ?? standing.stop?.at ?? nowIso;

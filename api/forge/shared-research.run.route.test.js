@@ -2068,6 +2068,14 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']), fill: () => turnFailed() });
     const first = await start(DIRECTION);
     const runId = first.body.run.runId;
+    // an open run has no day, so the tab brings it once, by its open mark; the read the screen makes once a start is
+    // answered costs eight documents, as an empty board does
+    expect([sessionDoc(runId).run.open, sessionDoc(runId).run.day]).toEqual([true, null]);
+    const { costs, documents, writes } = await billed(tab);
+    expect(said(costs).filter((c) => c.startsWith('query sharedResearchSessions'))).toEqual([
+      'query sharedResearchSessions (fields): 0', 'query sharedResearchSessions (fields): 0', 'query sharedResearchSessions (fields): 1',
+    ]);
+    expect([documents, writes]).toEqual([8, 0]);
     const at = async () => { const t = (await tab()).body; return [t.run, (await readRun(runId)).body.run, t.blocked, t.rows, t.runs.usedToday]; };
     for (let i = 0; i < 4; i += 1) {
       const [mine, own, blocked, rows, used] = await at();

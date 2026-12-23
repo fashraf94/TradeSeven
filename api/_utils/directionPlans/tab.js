@@ -15,8 +15,8 @@
 //   followed rows    the player's plans (their light fields), each with its form's stored row read by id (the plan's id
 //                    is its form session's id), also after seven days; an ended plan stays seven days after it ended
 //   the run          the player's runs that ended in those same days (`run.day`, on a run's first session only: the
-//                    day a run started and, once it is closed, the day it ended) and the one still open whatever day
-//                    it began (`run.open`): the one in flight, else the last one that ended
+//                    day a run ended, null while it is open) and the one still open whatever day it began
+//                    (`run.open`): the one in flight, else the last one that ended
 //   the day          the player's day counts and the app's; today's runs that ended with no finished plan give one back
 //   the month        the ledger's own answer for a start (sharedResearch/store.js readFormRoom), read and never written
 //
