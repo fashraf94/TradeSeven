@@ -22,16 +22,18 @@ describe('the wrong-if\'s price level', () => {
   });
   it.each([
     ['the day after it was set', '2026-12-14', true], ['the night itself', S, true], ['the day it was set: the close is already after it', '2026-12-11', false],
-    ['before it was set', '2026-12-10', false], ['after the night', '2026-12-22', false], ['a Saturday between the two', '2026-12-12', true],
+    ['before it was set', '2026-12-10', false], ['after the night', '2026-12-22', true], ['a Saturday between the two', '2026-12-12', true],
   ])('a stored split on %s', (_what, date, withheld) => {
     const { wrongIf } = marks({ wrongIf: priceWrongIf() }, { history: withSplits(date) });
     expect(wrongIf).toEqual(withheld ? { level: null, text: null, direction: null, setOn: null, why: WHY.splitSince } : { level: 92.37, text: '$92.37', direction: 'falls', setOn: '2026-12-11', why: null });
   });
-  it('a level set after the picture\'s night: a split between the two withholds it too', () => {
+  it('a level set after the picture\'s night: a split between the two, or after both, withholds it too', () => {
     const later = priceWrongIf({ closeDate: '2026-12-23' });
     expect(marks({ wrongIf: later }).wrongIf.level).toBe(92.37);
     expect(marks({ wrongIf: later }, { history: withSplits('2026-12-22') }).wrongIf.why).toBe(WHY.splitSince);
-    expect(marks({ wrongIf: later }, { history: withSplits('2026-12-24') }).wrongIf.why).toBeNull();
+    expect(marks({ wrongIf: later }, { history: withSplits('2026-12-24') }).wrongIf.why).toBe(WHY.splitSince);
+    // on the night itself, and before: the candles and the level are both after it
+    expect(marks({ wrongIf: later }, { history: withSplits(S, '2026-12-11') }).wrongIf.why).toBeNull();
   });
   it('no price: by name, never a number', () => {
     expect(marks({ wrongIf: dateWrongIf() }).wrongIf).toEqual({ level: null, text: null, direction: null, setOn: null, why: WHY.notAPrice });
@@ -41,8 +43,15 @@ describe('the wrong-if\'s price level', () => {
     expect(marks({ wrongIf: { state: 'filled', check: 'price', value: null } }).wrongIf.why).toBe(WHY.notStored);
   });
   it('the day it was set, for the reader: only a price\'s', () => {
-    const on = (fields) => levelSetOn(marksSourceOf({ plan: planOn('AAPL', { fields }) }));
+    const on = (fields) => levelSetOn(marksSourceOf({ plan: planOn('AAPL', { fields }) }), S);
     expect([on({ wrongIf: priceWrongIf() }), on({ wrongIf: dateWrongIf() }), on({}), on({ wrongIf: priceWrongIf({ closeDate: null }) })]).toEqual(['2026-12-11', null, null, null]);
+  });
+  it('a damaged day is no day: the level is not shown, and no year is read for it', () => {
+    for (const closeDate of ['2026-99-99', '2026-00-10', '9999-12-31', '2028-01-03', 20261211, '2026-12-11T21:00:00Z']) {
+      const from = marksSourceOf({ plan: planOn('AAPL', { fields: { wrongIf: priceWrongIf({ closeDate }) } }) });
+      expect([closeDate, levelSetOn(from, S), marksOf(from, { history: withSplits(), night: S }).wrongIf.why]).toEqual([closeDate, null, WHY.notStored]);
+    }
+    expect(levelSetOn(marksSourceOf({ plan: planOn('AAPL', { fields: { wrongIf: priceWrongIf({ closeDate: '2027-01-04' }) } }) }), S)).toBe('2027-01-04');
   });
 });
 
@@ -60,6 +69,9 @@ describe('the dates', () => {
   });
   it('the next report\'s and whose: the one the next check waits on', () => {
     expect(marks({}, { plan: { nextCheck: { date: '2027-01-28', rule: 'earnings', what: 'x', earningsSymbol: 'MSFT' } } }).nextReport).toEqual({ date: '2027-01-28', symbol: 'MSFT', why: null });
+    // a check left standing after its day: that report has passed, so it is not the next
+    for (const date of ['2026-12-01', S]) expect(marks({}, { plan: { nextCheck: { date, rule: 'earnings', what: 'x', earningsSymbol: 'MSFT' } } }).nextReport).toEqual({ date: null, symbol: null, why: WHY.noReportStored });
+    expect(marks({}, { plan: { nextCheck: { date: '2026-12-22', rule: 'earnings', what: 'x', earningsSymbol: 'MSFT' } } }).nextReport.date).toBe('2026-12-22');
     // with no company it is not said whose it is, so it is not said
     expect(marks({}, { plan: { nextCheck: { date: '2027-01-28', rule: 'earnings', what: 'x', earningsSymbol: null } } }).nextReport.why).toBe(WHY.noReportStored);
   });
@@ -77,7 +89,7 @@ describe('a finished form not followed yet', () => {
     const session = sessionOn('AAPL', { fields: { wrongIf: priceWrongIf() } });
     const from = marksSourceOf({ form: session.form });
     const m = marksOf(from, { history: withSplits(), night: S });
-    expect([m.wrongIf.level, m.nextCheck.date, levelSetOn(from)]).toEqual([92.37, formOf('complete').form.fields.nextCheck.date, '2026-12-11']);
+    expect([m.wrongIf.level, m.nextCheck.date, levelSetOn(from, S)]).toEqual([92.37, formOf('complete').form.fields.nextCheck.date, '2026-12-11']);
   });
   it('nothing at all: every mark empty, by name, and nothing thrown', () => {
     for (const from of [marksSourceOf({}), marksSourceOf({ plan: {} }), marksSourceOf({ plan: { research: { fields: 7 }, nextCheck: 'x' } }), marksSourceOf({ form: { fields: { nextCheck: [] } } })]) {

@@ -6,7 +6,7 @@
 //
 // ONE SHAPE A STATE, each field named (rule 9): what this returns is what the player may be sent.
 //   the archetype read's five answers    found, waiting, nothing_yet, not_judged: the whole picture
-//                                        not_computed_yet: its reason and the one line for it, and nothing drawn
+//                                        not_computed_yet: the one line for it, its night when one is finished, nothing drawn
 //   not_available                        the state, the reason, the night and the labels, and nothing else
 //
 // WHAT IS TAKEN FROM THE ARCHETYPE'S READ (rule 2). The state, the night, the pattern, how far and the sentence come
@@ -48,13 +48,14 @@ const versionsOf = (read, row) => ({
 
 /** Each drawn line's last value beside the row's own reading of it. */
 const DRAWN_BESIDE = Object.freeze({
-  [TF1_FAMILY]: ({ tonight, extensionLimit, low3 }) => ({
-    'tf1/close': tonight.facts.C, 'tf1/sma20': tonight.facts.SMA_fast, 'tf1/sma50': tonight.facts.SMA_slow, 'tf1/sma50_5ago': tonight.facts.SMA_slow_5ago,
+  [TF1_FAMILY]: ({ tonight, volume, extensionLimit, low3 }) => ({
+    'tf1/close': tonight.facts.C, 'tf1/volume': volume, 'tf1/sma20': tonight.facts.SMA_fast, 'tf1/sma50': tonight.facts.SMA_slow, 'tf1/sma50_5ago': tonight.facts.SMA_slow_5ago,
     'tf1/high20_prior': tonight.facts.swingHigh, 'tf1/low20_prior': tonight.facts.swingLow, 'tf1/extension_guard': extensionLimit, 'tf1/low3_min': low3,
   }),
-  [DV1_FAMILY]: ({ tonight, yesterday, moves }) => ({
+  [DV1_FAMILY]: ({ tonight, yesterday, moves, fundClose, fundBase }) => ({
     'dv1/close': tonight.facts.C, 'dv1/sma50': tonight.facts.SMA_slow, 'dv1/high20_prior': tonight.facts.swingHigh,
     'dv1/close_prior': yesterday.facts.C, 'dv1/sma50_prior': yesterday.facts.SMA_slow, 'dv1/move20': moves?.stock ?? null, 'dv1/fund_move20': moves?.fund ?? null,
+    'dv1/fund_close': fundClose, 'dv1/fund_close_20ago': fundBase,
   }),
 });
 
@@ -64,7 +65,8 @@ const DRAWN_BESIDE = Object.freeze({
  */
 export function differencesOf({ family, row, drawn, fund }) {
   const beside = DRAWN_BESIDE[family]({
-    tonight: drawn.tonight, yesterday: drawn.yesterday, extensionLimit: drawn.extensionLimit.value, low3: drawn.counts.low3.value,
+    tonight: drawn.tonight, yesterday: drawn.yesterday, volume: drawn.candles.days.at(-1).volume, extensionLimit: drawn.extensionLimit.value, low3: drawn.counts.low3.value,
+    fundClose: fund.closes.at(-1)?.close ?? null, fundBase: fund.base?.close ?? null,
     moves: fund.moves.why === null ? { stock: fund.moves.stock.value, fund: fund.moves.fund.value } : null,
   });
   return Object.entries(beside).filter(([name, value]) => {
@@ -73,11 +75,17 @@ export function differencesOf({ family, row, drawn, fund }) {
   }).map(([name]) => name);
 }
 
-/** A setup the scan is following on this stock: the latest one still open on the night. Null when there is none. */
+/**
+ * The setup the scan is following on this stock. A stock found on three nights running has three cases open at once: the
+ * one that has run longest is shown, so a filled one before any whose fill is not checked yet, and of those the first
+ * found. Null when none is open on the night.
+ */
 function caseOf(cases, night) {
-  const following = cases.open.filter((c) => hasText(c.signalSession) && c.signalSession <= night).sort((a, b) => (a.signalSession < b.signalSession ? 1 : -1))[0];
+  const isFilled = (c) => c.followed === true;
+  const following = cases.open.filter((c) => hasText(c.signalSession) && c.signalSession <= night)
+    .sort((a, b) => (isFilled(a) !== isFilled(b) ? (isFilled(a) ? -1 : 1) : a.signalSession < b.signalSession ? -1 : 1))[0];
   if (following === undefined) return null;
-  const filled = following.followed === true ? true : null; // null: its fill is not checked yet
+  const filled = isFilled(following) ? true : null; // null: its fill is not checked yet
   const held = filled === true ? scheduleOf(following.signalSession)?.holding.filter((d) => d <= night).length ?? null : 0;
   return { foundOn: following.signalSession, filled, daysRun: held };
 }
@@ -104,8 +112,9 @@ function levelsOf({ drawn, family, judged, last }) {
  * @param {boolean} a.follows   is this a plan the player follows? False: a finished form not followed yet
  * @param {object} a.marksFrom  plan.js marksSourceOf's
  * @param {{ history: object, facts: object|null }|null} a.stock  its stored bars and splits, and its stored facts of the night
- * @param {{ symbol: string|null, history: object|null, facts: object|null }|null} a.fund
+ * @param {{ symbol: string|null, history: object|null, facts: object|null }|null} a.fund  its symbol null when it has none
  * @param {{ night: string|null, open: object[] }|null} a.cases   setupScan/reader.js readCases's
+ *   Without a computed answer (no family, not computed yet) nothing is read of the last four, and each may be left out.
  * @returns {object} frozen
  */
 export function pictureOf({ read, door = null, follows, marksFrom, stock = null, fund = null, cases = null }) {

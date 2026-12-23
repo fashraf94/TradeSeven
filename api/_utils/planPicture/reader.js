@@ -8,10 +8,13 @@
 // called. Nothing in the app imports this folder yet; the task that mounts it adds its route to the guards.
 //
 // WHAT IS READ, each answer one document unless it says otherwise:
+//   for a form, the plan it would have become  its id is the form's own (ideaPlans/store.js savePlan). One there, followed or
+//                                              ended, is what may be asked about, and the form is refused
 //   the archetype's read of the plan's stock   the player's agents; the family's state and the stock's row; for the
 //                                              Diversifier also the player's plans, and a row for each other followed
 //                                              plan's stock (archetypeRead/reader.js)
-//   the stock's and its sector fund's bars     one document a year each: two in the first months of a year
+//   the stock's and its sector fund's bars     one document a year each: two in the first months of a year (the stock), or in
+//                                              January (the fund)
 //   the stored facts of both for the night     where the nightly job kept its split check
 //   the stock's cases                          one document for each case the stock has ever had
 //
@@ -27,13 +30,13 @@ import { FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
 import { readArchetypeRead } from '../archetypeRead/reader.js';
 import { readFacts } from '../dailyBars/factsReader.js';
 import { readBars } from '../dailyBars/reader.js';
-import { PLAN_SCHEMA_ID, planRefusalOf } from '../ideaPlans/model.js';
+import { IDEA_PLANS_COLLECTION, PLAN_SCHEMA_ID, planRefusalOf } from '../ideaPlans/model.js';
 import { readCases, readRow } from '../setupScan/reader.js';
 import { planPictureIsOn } from './mode.js';
 import { REFUSALS } from './model.js';
 import { ANSWERS, STATES, historyOf, sessionsBack } from './source.js';
 import { levelSetOn, marksSourceOf } from './plan.js';
-import { WINDOW_SESSIONS } from './window.js';
+import { FUND_SESSIONS, WINDOW_SESSIONS } from './window.js';
 import { pictureOf } from './picture.js';
 
 const FOLLOWING = 'following';
@@ -49,9 +52,9 @@ function planAsked(plan, uid) {
   return { asked: { ...plan, research: null }, follows: true, marksFrom: marksSourceOf({ plan }) };
 }
 
-/** A finished form of the player's own that could be followed, or why it is not one. */
+/** A finished form of the player's own that could be followed, or why it is not one. (Whether it was followed is asked below.) */
 function formAsked(session, uid) {
-  if (!isObject(session) || session.shape !== FORM_SHAPE || !hasText(session.sessionId) || !hasText(session.userId) || !isObject(session.form)) return { code: REFUSALS.formUnreadable };
+  if (!isObject(session) || session.shape !== FORM_SHAPE || !hasText(session.sessionId) || session.sessionId.includes('/') || !hasText(session.userId) || !isObject(session.form)) return { code: REFUSALS.formUnreadable };
   if (session.userId !== uid) return { code: REFUSALS.formNotThePlayers };
   if (planRefusalOf(session.form) !== null) return { code: REFUSALS.formNotFinished };
   // the archetype's read takes a plan: this is the one the form would make, under the id it would have, not followed
@@ -83,7 +86,7 @@ async function readHistory(db, symbol, { from, to }) {
  * @param {object} a
  * @param {string} a.uid         the signed-in player's id, from the verified token, never from a request body
  * @param {object|null} [a.plan]     the stored plan (ideaPlans/{planId}); or
- * @param {object|null} [a.session]  the stored form session that no plan was made from yet
+ * @param {object|null} [a.session]  the stored form session. One that a plan was already made from is refused
  * @returns {Promise<{ ok: true, picture: object } | { ok: false, code: string }>}  `code`: one of model.js REFUSALS
  */
 export async function readPlanPicture(getDb, { uid, plan = null, session = null }) {
@@ -96,6 +99,7 @@ export async function readPlanPicture(getDb, { uid, plan = null, session = null 
 
   const db = getDb();
   const scan = askingOnce(db);
+  if (!follows && (await scan.collection(IDEA_PLANS_COLLECTION).doc(asked.planId).get()).exists) return { ok: false, code: REFUSALS.formFollowed };
   const answer = await readArchetypeRead(scan, { uid, plan: asked });
   if (!answer.ok) return { ok: false, code: follows ? REFUSALS.planUnreadable : REFUSALS.formUnreadable };
   const { read } = answer;
@@ -104,15 +108,17 @@ export async function readPlanPicture(getDb, { uid, plan = null, session = null 
 
   const { night, symbol, sectorFund } = said;
   const oldest = sessionsBack(night, WINDOW_SESSIONS).at(-1);
-  const setOn = levelSetOn(marksFrom);
-  // the level may have been set before the window, or after the night: the splits are needed from the one to the other
-  const span = { from: setOn !== null && setOn < oldest ? setOn : oldest, to: setOn !== null && setOn > night ? setOn : night };
+  const setOn = levelSetOn(marksFrom, night);
+  // the level may have been set before the window or after the night, and a split after either withholds it: the splits are
+  // needed from its day to the end of the year, which is the same document. Nothing after the night is drawn (window.js)
+  const last = setOn !== null && setOn > night ? setOn : night;
+  const span = { from: setOn !== null && setOn < oldest ? setOn : oldest, to: `${last.slice(0, 4)}-12-31` };
   const [door, cases, history, facts, fundHistory, fundFacts] = await Promise.all([
     readRow(scan, read.family, symbol),
     readCases(scan, read.family, symbol),
     readHistory(db, symbol, span),
     readFacts(db, night, symbol),
-    sectorFund === null ? null : readHistory(db, sectorFund, { from: oldest, to: night }),
+    sectorFund === null ? null : readHistory(db, sectorFund, { from: sessionsBack(night, FUND_SESSIONS).at(-1), to: night }),
     sectorFund === null ? null : readFacts(db, night, sectorFund),
   ]);
   return { ok: true, picture: pictureOf({ read, door, follows, marksFrom, stock: { history, facts }, fund: { symbol: sectorFund, history: fundHistory, facts: fundFacts }, cases }) };

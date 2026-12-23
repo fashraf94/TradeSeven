@@ -35,6 +35,7 @@ describe('only the owner', () => {
     ['a form with no chosen stock', { session: sessionOn('DE', { kind: 'no_choice' }) }, 'form_not_finished'],
     ['a session that is no form', { session: { ...sessionOn('AAPL'), shape: undefined } }, 'form_unreadable'],
     ['a session with no form in it', { session: { ...sessionOn('AAPL'), form: null } }, 'form_unreadable'],
+    ['a session whose id is no document\'s', { session: { ...sessionOn('AAPL'), sessionId: 'a/b' } }, 'form_unreadable'],
     ['a session with no owner', { session: { ...sessionOn('AAPL'), userId: null } }, 'form_unreadable'],
   ])('%s: refused by name, before a database is taken', async (_what, a, code) => {
     expect(await readPlanPicture(never, { uid: PLAYER, ...a })).toEqual({ ok: false, code });
@@ -48,6 +49,12 @@ describe('only the owner', () => {
   it('a plan of the player\'s that names no stock is answered, not thrown', async () => {
     const w = worldOf('T1');
     expect(await ask(w, { plan: { ...w.plan, choice: { ...w.plan.choice, symbol: null } } })).toEqual({ ok: false, code: 'plan_unreadable' });
+  });
+  it('a form a plan was already made from, followed or ended, is refused by name: the plan is what may be asked about', async () => {
+    for (const status of ['following', 'ended']) {
+      const w = worldOf('T1', { docs: otherPlan('plan-1', 'AAPL', { status }) });
+      expect([await ask(w, { plan: null, session: w.session }), w.db.log.order]).toEqual([{ ok: false, code: 'form_already_followed' }, ['read ideaPlans/plan-1']]);
+    }
   });
   it('the stock is the plan\'s: a symbol handed in beside it is not read', async () => {
     const w = worldOf('T1');
@@ -69,7 +76,13 @@ describe('what one answer reads', () => {
   it('and one more for each case the stock has had after the first', async () => {
     const w = worldOf('T1', { docs: { ...caseFoundOn('2026-12-14', 'filled'), ...caseFoundOn(S, 'waiting') } });
     const { picture } = await ask(w);
-    expect([w.db.log.reads, picture.case]).toEqual([9, { foundOn: S, filled: null, daysRun: 0 }]);
+    expect([w.db.log.reads, picture.case]).toEqual([9, { foundOn: '2026-12-14', filled: true, daysRun: 5 }]);
+  });
+  it('a form\'s: one more, the plan it would have become, which is not there', async () => {
+    const [tf, dv] = [worldOf('T1'), worldOf('D1')];
+    for (const w of [tf, dv]) expect((await ask(w, { plan: null, session: w.session })).ok).toBe(true);
+    // the Diversifier's own plans are asked for by a query, which finds none and is billed as one
+    expect([tf.db.log.reads, tf.db.log.order[0], dv.db.log.reads]).toEqual([9, 'read ideaPlans/plan-1', 10]);
   });
   it('a Diversifier\'s: nine with one plan, and two more for each other plan they follow', async () => {
     const one = worldOf('D1', { docs: otherPlan('plan-1', 'CSCO') });
@@ -106,12 +119,18 @@ describe('what one answer reads', () => {
     expect(w.db.log.order.filter((o) => o.includes('dailyBars/')).sort()).toEqual(['read dailyBars/AAPL_2026', 'read dailyBars/AAPL_2027', 'read dailyBars/XLK_2026', 'read dailyBars/XLK_2027']);
     expect(w.db.log.reads).toBe(10);
   });
+  it('in March the stock\'s window still reaches into last year and the fund\'s 21 sessions do not: one document less', async () => {
+    const w = januaryWorld('2027-03-03');
+    const { picture } = await readPlanPicture(() => w.db, { uid: PLAYER, plan: w.plan });
+    expect([picture.night, picture.fund.closes.length, picture.fund.why, picture.fund.moves.why]).toEqual(['2027-03-03', 20, null, null]);
+    expect(w.db.log.order.filter((o) => o.includes('dailyBars/')).sort()).toEqual(['read dailyBars/AAPL_2026', 'read dailyBars/AAPL_2027', 'read dailyBars/XLK_2027']);
+  });
   it('a wrong-if set before the window, or after the night, has its splits read back to it', async () => {
     const split = { date: '2026-03-09', ratio: 2, split: '2.000000/1.000000' };
     const docs = docsOf(MADE_OF.T1);
     const withSplit = (date) => { const d = structuredClone(docs['dailyBars/AAPL_2026']); d.splits[date] = { ratio: split.ratio, split: split.split }; return { 'dailyBars/AAPL_2026': d }; };
     const at = async (closeDate, date) => (await ask(worldOf('T1', { docs: withSplit(date), plan: { fields: { wrongIf: priceWrongIf({ closeDate }) } } }))).picture.plan.wrongIf.why;
-    expect([await at('2026-03-06', '2026-03-09'), await at('2026-03-10', '2026-03-09'), await at('2026-12-23', '2026-12-22'), await at('2026-12-11', '2026-12-22')]).toEqual(['split_since_it_was_set', null, 'split_since_it_was_set', null]);
+    expect([await at('2026-03-06', '2026-03-09'), await at('2026-03-10', '2026-03-09'), await at('2026-12-23', '2026-12-22'), await at('2026-12-11', '2026-12-22')]).toEqual(['split_since_it_was_set', null, 'split_since_it_was_set', 'split_since_it_was_set']);
   });
 });
 

@@ -14,11 +14,12 @@
 //   2  how many steps held, for each pattern that played, and how far it played against the first step that does not hold
 //   3  any drawn line whose last value is not the stored row's number: a defect. Compared here by this file's own table,
 //      as well as by the picture itself
-//   4  the drawn numbers worked out a second time by this file's own plain arithmetic on the raw bars: both averages of
-//      every drawn day, the prior high and low and their days, the closes under the 50-day, the three-session low and its
-//      day, the fund's closes and both moves
-//   5  every number in every step's sentence: read off the sentence, against the row
-//   6  the split answers: the one stored check against all 109 nights' own answers, for every stock and fund
+//   4  the drawn numbers worked out a second time by this file's own plain arithmetic on the raw bars, its own restating of
+//      a split included: both averages of every drawn day, the prior high and low and their days, the closes under the
+//      50-day, the three-session low and its day, the fund's closes and both moves
+//   5  every number in every step's sentence, read off the sentence, against the row; whether every judged step holds,
+//      against this file's own comparison of the row's numbers; and the stop and target drawn, against the row's
+//   6  the split answers: the one stored check against all 109 nights' own answers, for every stock and fund, the reasons too
 //   7  the join (the Diversifier): nothing covered, its own sector covered, another plan's sector not known, not followed
 //   8  sameness: made twice, and with the bars and every list in the opposite order, byte for byte
 //   Controls: a wrong number planted in each comparison must be found.
@@ -57,8 +58,8 @@ const ON_ROW = Object.freeze({
   dv1: Object.freeze({ close: 'dv1/close', sma50: 'dv1/sma50', close_prev: 'dv1/close_prior', sma50_prev: 'dv1/sma50_prior', high20: 'dv1/high20_prior', stock_move_20: 'dv1/move20', sector_move_20: 'dv1/fund_move20' }),
 });
 const DRAWN = Object.freeze({
-  tf1: (p) => ({ 'tf1/close': p.candles.days.at(-1).close, 'tf1/sma20': p.averages.at(-1).sma20, 'tf1/sma50': p.averages.at(-1).sma50, 'tf1/sma50_5ago': p.averages.at(-6).sma50, 'tf1/high20_prior': p.levels.high20.value, 'tf1/low20_prior': p.levels.low20.value, 'tf1/extension_guard': p.levels.extensionLimit.value, 'tf1/low3_min': p.counts.low3.value }),
-  dv1: (p) => ({ 'dv1/close': p.candles.days.at(-1).close, 'dv1/sma50': p.averages.at(-1).sma50, 'dv1/close_prior': p.candles.days.at(-2).close, 'dv1/sma50_prior': p.averages.at(-2).sma50, 'dv1/high20_prior': p.levels.high20.value, 'dv1/move20': p.fund.moves.stock?.value ?? null, 'dv1/fund_move20': p.fund.moves.fund?.value ?? null }),
+  tf1: (p) => ({ 'tf1/close': p.candles.days.at(-1).close, 'tf1/volume': p.candles.days.at(-1).volume, 'tf1/sma20': p.averages.at(-1).sma20, 'tf1/sma50': p.averages.at(-1).sma50, 'tf1/sma50_5ago': p.averages.at(-6).sma50, 'tf1/high20_prior': p.levels.high20.value, 'tf1/low20_prior': p.levels.low20.value, 'tf1/extension_guard': p.levels.extensionLimit.value, 'tf1/low3_min': p.counts.low3.value }),
+  dv1: (p) => ({ 'dv1/close': p.candles.days.at(-1).close, 'dv1/sma50': p.averages.at(-1).sma50, 'dv1/close_prior': p.candles.days.at(-2).close, 'dv1/sma50_prior': p.averages.at(-2).sma50, 'dv1/high20_prior': p.levels.high20.value, 'dv1/move20': p.fund.moves.stock?.value ?? null, 'dv1/fund_move20': p.fund.moves.fund?.value ?? null, 'dv1/close_20ago': p.candles.days.at(-21).close, 'dv1/fund_close': p.fund.closes.at(-1)?.close ?? null, 'dv1/fund_close_20ago': p.fund.base?.close ?? null }),
 });
 
 const digestOf = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -108,12 +109,13 @@ function numbersApart(p, row) {
       if (!rest.includes(text)) { apart.push(`step ${s.number}: ${name} ${text} is not in its sentence`); continue; }
       rest = rest.replace(text, '');
       if (name === 'sector') { if (text !== STOCK_UNIVERSE[row.sectorId]?.name) apart.push(`${name}: ${text}`); continue; }
-      if (name === 'low3_day') { if (value !== p.counts.low3.day) apart.push(`${name}: ${value}`); continue; }
+      if (name === 'low3_day') { if (value !== p.counts.low3.day || text !== new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })) apart.push(`${name}: ${value} ${text}`); continue; }
       if (name === 'volume_floor') { if (text !== '1.5') apart.push(`${name}: ${text}`); continue; }
       if (name === 'volume_multiple') {
-        const held = row.entry.checks.find((c) => c.id === 'breakout_volume').result;
-        const exact = row.readings['tf1/volume'].value / row.readings['tf1/volume_avg20_prior'].value;
-        if (!/^\d+\.\d$/.test(text) || (Number(text) >= 1.5) !== held || Math.abs(Number(text) + 0.05 - exact) > 0.0500001 + 0.1) apart.push(`${name}: ${text} for ${exact}`);
+        // cut to one decimal: tenths <= 10 * volume / usual < tenths + 1
+        const [volume, usual] = [row.readings['tf1/volume'].value, row.readings['tf1/volume_avg20_prior'].value];
+        const tenths = Math.round(Number(text) * 10);
+        if (!/^\d+\.\d$/.test(text) || !(tenths * usual <= 10 * volume && 10 * volume < (tenths + 1) * usual)) apart.push(`${name}: ${text} for ${volume / usual}`);
         continue;
       }
       const stored = name === 'stop' || name === 'target' ? row.levels?.[name] : row.readings[ON_ROW[family][name]]?.value;
@@ -126,21 +128,51 @@ function numbersApart(p, row) {
   return apart;
 }
 
-/** The drawn numbers again, by plain arithmetic on the raw bars. Only for a stock with no split in the window: there is nothing to restate. */
+/** Whether each stored check holds, by this run's own comparison of the row's numbers (the lines file's words for each). */
+const TRUTH = Object.freeze({
+  regime_stack: (r) => r('tf1/sma20') > r('tf1/sma50'), slow_rising: (r) => r('tf1/sma50') > r('tf1/sma50_5ago'), pullback_touch: (r) => r('tf1/low3_min') <= r('tf1/sma20'),
+  pullback_close: (r) => r('tf1/close') > r('tf1/sma20'), breakout_close: (r) => r('tf1/close') >= r('tf1/high20_prior'), breakout_volume: (r) => r('tf1/volume') >= r('tf1/volume_floor'),
+  extension: (r) => r('tf1/close') <= r('tf1/extension_guard'),
+  prior_close_at_or_under_average: (r) => r('dv1/close_prior') <= r('dv1/sma50_prior'), ahead_of_sector_fund: (r) => r('dv1/move20') > r('dv1/fund_move20'), close_above_average: (r) => r('dv1/close') > r('dv1/sma50'),
+});
+/** Each step's verdict, what follows one that does not hold, and the stop and target drawn. */
+function verdictsApart(p, row) {
+  const apart = [];
+  let before = true;
+  for (const s of p.steps.slice(0, -1)) {
+    if (!before) { if (s.holds !== null || s.line !== 'Comes after the step before it.') apart.push(`step ${s.number} is judged after one that does not hold`); continue; }
+    // the sector step has no check on the row: with no other plan it holds
+    const holds = s.check === 'cover' ? true : Object.hasOwn(TRUTH, s.check) ? TRUTH[s.check]((name) => row.readings[name].value) : undefined;
+    if (s.holds !== holds) apart.push(`step ${s.number} (${s.check}) says ${s.holds}, the row's numbers ${holds}`);
+    before = s.holds === true;
+  }
+  const set = before && p.pattern !== null && p.pattern !== 'breakout' ? row.levels : null;
+  if (p.levels.stop.value !== (set?.stop ?? null) || p.levels.target.value !== (set?.target ?? null)) apart.push(`stop ${p.levels.stop.value} and target ${p.levels.target.value} against ${JSON.stringify(set)}`);
+  if (p.pattern !== null && (p.steps.at(-1).holds === true) !== (set !== null)) apart.push('the last step');
+  return apart;
+}
+
+/** One stored bar as this run restates it: over the ratio of every stored split dated after it. */
+function barOn(symbol, date) {
+  const { byDate, exact } = histories.get(symbol);
+  const by = [...exact.values()].filter((s) => s.date > date && s.date <= NIGHT).reduce((x, s) => x * s.ratio, 1);
+  const b = byDate.get(date);
+  return { open: b.open / by, high: b.high / by, low: b.low / by, close: b.close / by, volume: b.volume * by };
+}
+/** The drawn numbers again, by plain arithmetic on the raw bars. */
 function drawnApart(p, symbol) {
-  const { byDate } = histories.get(symbol);
   const days = sessionsBack(NIGHT, BACK);
-  const bars = days.map((d) => byDate.get(d)); // newest first
+  const bars = days.map((d) => barOn(symbol, d)); // newest first
   const mean = (i, n) => { let s = 0; for (let k = i; k < i + n; k += 1) s += bars[k].close; return s / n; };
   const apart = [];
   const say = (what, a, b) => { if (!near(a, b)) apart.push(`${what}: ${a} against ${b}`); };
   if (p.candles.days.length !== DAYS || p.averages.length !== DAYS) apart.push('not 60 days');
-  p.candles.days.forEach((c, j) => { const i = DAYS - 1 - j; if (c.date !== days[i] || ['open', 'high', 'low', 'close', 'volume'].some((k) => c[k] !== bars[i][k])) apart.push(`candle ${c.date}`); });
+  p.candles.days.forEach((c, j) => { const i = DAYS - 1 - j; if (c.date !== days[i] || ['open', 'high', 'low', 'close', 'volume'].some((k) => !near(c[k], bars[i][k]))) apart.push(`candle ${c.date}`); });
   p.averages.forEach((a, j) => { const i = DAYS - 1 - j; if (a.date !== days[i]) apart.push(`average's day ${a.date}`); for (const n of [20, 50]) if (!nearAverage(a[`sma${n}`], mean(i, n))) apart.push(`sma${n} ${a.date}: ${a[`sma${n}`]} against ${mean(i, n)}`); });
   const prior = bars.slice(1, 21).map((b, k) => ({ ...b, date: days[k + 1] }));
   const [high, low] = [Math.max(...prior.map((b) => b.high)), Math.min(...prior.map((b) => b.low))];
-  if (p.levels.high20.value !== high || !prior.some((b) => b.date === p.levels.high20.day && b.high === high)) apart.push('the prior high');
-  if (p.levels.low20.value !== low || !prior.some((b) => b.date === p.levels.low20.day && b.low === low)) apart.push('the prior low');
+  if (!near(p.levels.high20.value, high) || !prior.some((b) => b.date === p.levels.high20.day && near(b.high, high))) apart.push('the prior high');
+  if (!near(p.levels.low20.value, low) || !prior.some((b) => b.date === p.levels.low20.day && near(b.low, low))) apart.push('the prior low');
   // a close within the average's last written decimal may fall either side by plain arithmetic: such a day counts as either
   const all = Array.from({ length: DAYS }, (_, i) => [bars[i].close, mean(i, 50)]);
   const at = all.filter(([c, m]) => nearAverage(c, m)).length;
@@ -148,12 +180,17 @@ function drawnApart(p, symbol) {
   const shown = p.counts.closesUnderSma50.count;
   if (shown < under || shown > under + at) apart.push(`closes under the 50-day: ${shown} against ${under}`);
   const l3 = Math.min(bars[0].low, bars[1].low, bars[2].low);
-  if (p.counts.low3.value !== l3 || p.counts.low3.day !== days[[0, 1, 2].find((i) => bars[i].low === l3)]) apart.push('the three-session low');
-  if (p.fund.why === null && !p.fund.restated) {
-    const f = histories.get(p.fund.symbol).byDate;
-    p.fund.closes.forEach((c, j) => { if (c.date !== days[19 - j] || c.close !== f.get(c.date).close) apart.push(`the fund's close ${c.date}`); });
-    say('the stock\'s move', p.fund.moves.stock.value, bars[0].close / bars[20].close - 1);
-    say('the fund\'s move', p.fund.moves.fund.value, f.get(days[0]).close / f.get(days[20]).close - 1);
+  const splitAfter = (s, date) => [...histories.get(s).exact.values()].some((x) => x.date > date && x.date <= NIGHT);
+  if (splitAfter(symbol, days[2])) { if (p.counts.low3.value !== null || p.counts.low3.day !== null) apart.push('the three-session low is said across a split'); }
+  else if (!near(p.counts.low3.value, l3) || p.counts.low3.day !== days[[0, 1, 2].find((i) => near(bars[i].low, l3))]) apart.push('the three-session low');
+  if (p.candles.restated !== splitAfter(symbol, days.at(-1))) apart.push(`said to be restated: ${p.candles.restated}`);
+  if (p.fund.why === null) {
+    p.fund.closes.forEach((c, j) => { if (c.date !== days[19 - j] || !near(c.close, barOn(p.fund.symbol, c.date).close)) apart.push(`the fund's close ${c.date}`); });
+    if (splitAfter(symbol, days[20]) || splitAfter(p.fund.symbol, days[20])) { if (p.fund.moves.stock !== null || p.fund.moves.fund !== null) apart.push('the moves are said across a split'); }
+    else {
+      say('the stock\'s move', p.fund.moves.stock.value, bars[0].close / bars[20].close - 1);
+      say('the fund\'s move', p.fund.moves.fund.value, barOn(p.fund.symbol, days[0]).close / barOn(p.fund.symbol, days[20]).close - 1);
+    }
   }
   return apart;
 }
@@ -166,7 +203,7 @@ const drawMs = performance.now() - t1;
 const states = {};
 const noPicture = {};
 const patterns = {};
-const apart = { row: [], drawn: [], numbers: [], through: [] };
+const apart = { row: [], drawn: [], numbers: [], verdicts: [], through: [] };
 const restated = [];
 const compared = { row: 0, drawn: 0, numbers: 0, steps: 0 };
 const same = { movesPrintAlike: 0, fundNotDrawn: {}, sameDayBreakout: 0, noBands: 0, d4WithAnEarlierStepNotHolding: 0 };
@@ -178,8 +215,10 @@ for (const [symbol, p] of pictures) {
   for (const a of rowApart(p, row)) apart.row.push(`${symbol} ${a}`);
   compared.row += Object.values(DRAWN[family](p)).filter((v) => v !== null).length;
   if (p.candles.restated) restated.push({ symbol, splits: p.candles.splits, state: p.state });
-  else { compared.drawn += 1; for (const a of drawnApart(p, symbol)) apart.drawn.push(`${symbol} ${a}`); }
+  compared.drawn += 1;
+  for (const a of drawnApart(p, symbol)) apart.drawn.push(`${symbol} ${a}`);
   for (const a of numbersApart(p, row)) apart.numbers.push(`${symbol} ${a}`);
+  for (const a of verdictsApart(p, row)) apart.verdicts.push(`${symbol} ${a}`);
   compared.steps += p.steps.length;
   compared.numbers += p.steps.reduce((n, s) => n + Object.keys(s.numbers).length, 0);
   if (p.fund.why !== null) count(same.fundNotDrawn, p.fund.why);
@@ -199,11 +238,12 @@ for (const [symbol, p] of pictures) {
 for (const t of Object.values(patterns)) t.averageHeld = Number((t.stepsHeld / t.stocks).toFixed(2));
 
 // 6: the one stored check against the 109 nights' own answers (the stocks with too little for the check are the picture's own reason)
+const SAME = (w, f) => w.reason === f.reason && JSON.stringify((w.dates ?? []).filter((d) => d > w.window?.from)) === JSON.stringify((f.dates ?? []).filter((d) => d > w.window?.from));
 const splitCheck = { agree: 0, onlyTheCheckIsShort: [], differ: [] };
 for (const s of [...STOCKS, ...FUNDS]) {
   const w = windowOf(histories.get(s), NIGHT, BACK, nights);
   const f = factsOf.get(s).facts.unusualMove;
-  if (w.ok === f.ok || (!w.ok && !f.ok)) { if (!w.ok || JSON.stringify(w.restated) === JSON.stringify(f.restated.filter((r) => r.date > w.sessions.at(-1)))) splitCheck.agree += 1; else splitCheck.differ.push(s); }
+  if (w.ok === f.ok) { if (w.ok ? JSON.stringify(w.restated) === JSON.stringify(f.restated.filter((r) => r.date > w.sessions.at(-1))) : SAME(w, f)) splitCheck.agree += 1; else splitCheck.differ.push(s); }
   else if (w.ok && f.reason === 'too_few_sessions') splitCheck.onlyTheCheckIsShort.push(`${s} (${f.available})`);
   else splitCheck.differ.push(s);
 }
@@ -249,13 +289,17 @@ const controls = {
   aDayOff: drawnApart(planted((p) => { p.levels.high20.day = NIGHT; }), withSteps).length === 1,
   aStepsNumberMoved: numbersApart(planted((p) => { firstNumber(p).value += 0.02; }), target).length > 0 && numbersApart(plain, target).length === 0,
   aStepsTextChanged: numbersApart(planted((p) => { p.steps[0].line = p.steps[0].line.replace(firstNumber(p).text, '$1.23'); }), target).length > 0,
+  aVerdictTurned: verdictsApart(planted((p) => { p.steps[0].holds = !p.steps[0].holds; }), target).length > 0 && verdictsApart(plain, target).length === 0,
+  theStopMoved: verdictsApart(planted((p) => { p.levels.stop.value = 1; }), target).length > 0,
+  aRestatedCandleLeftRaw: restated.length > 0 && drawnApart((() => { const q = structuredClone(pictures.get(restated[0].symbol)); q.candles.days[0].close *= restated[0].splits[0].ratio; return q; })(), restated[0].symbol).length === 1,
+  aSplitReasonTold: !SAME({ reason: 'gap_in_window' }, { reason: 'split_in_window' }) && SAME({ reason: 'gap_in_window' }, { reason: 'gap_in_window' }),
   samenessTellsApart: digestOf(swapped) !== digest,
 };
 
 const holds = {
   noDrawnLineDiffersFromTheRow: apart.row.length === 0 && !noPicture.differs_from_the_row, noRowIsNotUnderstood: !noPicture.row_not_understood, theDrawnNumbersWorkOutAgain: apart.drawn.length === 0,
-  everyNumberIsTheRows: apart.numbers.length === 0, thePatternPlaysToItsFirstStepNotHolding: apart.through.length === 0, theSplitCheckAgrees: splitCheck.differ.length === 0,
-  theJoin: join7 === null || (join7.others === 0 && [join7.ownSectorCovered, join7.sectorNotKnown, join7.notFollowed].every((n) => n === join7.found)),
+  everyNumberIsTheRows: apart.numbers.length === 0, everyVerdictIsTheRowsNumbers: apart.verdicts.length === 0, thePatternPlaysToItsFirstStepNotHolding: apart.through.length === 0, theSplitCheckAgrees: splitCheck.differ.length === 0,
+  theJoin: join7 === null || (join7.found > 0 && join7.others === 0 && [join7.ownSectorCovered, join7.sectorNotKnown, join7.notFollowed].every((n) => n === join7.found)),
   sameness: again === digest && turned === digest, controls: Object.values(controls).every(Boolean),
 };
 const summary = {

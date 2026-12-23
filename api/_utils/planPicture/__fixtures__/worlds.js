@@ -21,7 +21,7 @@ import { rowOf } from '../../setupScan/row.js';
 import { COMPUTED_AT, breakoutBars, historyFrom, indicatedFor, keptBars, nightsTo, pullbackBars, sessionsAfter } from '../../setupScan/__fixtures__/scanBars.js';
 import { yearlyDocs } from '../../setupScan/__fixtures__/scanWorld.js';
 
-export { S, historyFrom, indicatedFor, keptBars, makeScanDb, nightsTo, pullbackBars, sectorFundOf, sessionsAfter, turnBars, fundBars, tf1Row };
+export { S, historyFrom, indicatedFor, keptBars, makeScanDb, nightsTo, pullbackBars, sectorFundOf, sessionsAfter, turnBars, fundBars, tf1Row, unusualMoveOf };
 
 /** The sessions a fixture stock has, unless a world says fewer. */
 export const HELD_SESSIONS = 130;

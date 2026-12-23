@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
-  MADE_OF, OLD_DAY, PLAYER, S, caseDoc, docsOf, historyFrom, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, worldOf,
+  MADE_OF, OLD_DAY, PLAYER, S, caseDoc, docsOf, historyFrom, indicatedFor, nightsTo, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, unusualMoveOf, worldOf,
 } from './__fixtures__/worlds.js';
 import { marksSourceOf } from './plan.js';
 import { differencesOf, pictureOf } from './picture.js';
@@ -124,6 +124,19 @@ describe('the states', () => {
     for (const facts of [null, {}, { ...stock.facts, session: '2026-12-18' }, { ...stock.facts, symbol: 'MSFT' }, { ...stock.facts, facts: {} }, { ...stock.facts, facts: { unusualMove: { ok: true } } }]) {
       expect((await drawn('T1', { stock: { ...stock, facts } })).reason).toBe(NO_PICTURE.splitCheckNotHeld);
     }
+  });
+  it('what the stored check stopped on is older than the window: that is the reason, and not a missing bar or a split of the picture\'s own', async () => {
+    const { bars } = MADE_OF.T1;
+    const reasonFor = async (at, what) => {
+      const { date } = bars[at];
+      const [kept, nights] = [what === 'gap' ? bars.filter((b) => b.date !== date) : bars, nightsTo(S, what === 'gap' ? {} : { [date]: what === 'indicated' ? indicatedFor('AAPL') : null })];
+      const facts = { session: S, symbol: 'AAPL', facts: { unusualMove: unusualMoveOf(historyFrom('AAPL', kept), S, nights) } };
+      return (await drawn('T1', { stock: { history: historyFrom('AAPL', kept), facts } })).reason;
+    };
+    // the window's oldest session is bars[108]: a bar is needed there, and a split dated there restates nothing in it
+    expect([await reasonFor(108, 'gap'), await reasonFor(109, 'gap'), await reasonFor(121, 'gap'), await reasonFor(122, 'gap')]).toEqual([NO_PICTURE.missingBar, NO_PICTURE.splitCheckTooShort, NO_PICTURE.splitCheckTooShort, null]);
+    expect([await reasonFor(107, 'indicated'), await reasonFor(108, 'indicated'), await reasonFor(115, 'indicated')]).toEqual([NO_PICTURE.splitNoRatio, NO_PICTURE.splitCheckTooShort, NO_PICTURE.splitCheckTooShort]);
+    expect([await reasonFor(107, 'unknown'), await reasonFor(108, 'unknown')]).toEqual([NO_PICTURE.splitsUnknown, NO_PICTURE.splitCheckTooShort]);
   });
   it('a row this read cannot understand: no picture, by name', async () => {
     const base = await inputsOf('T1');
@@ -272,16 +285,16 @@ describe('a split is never drawn as a move', () => {
 
 describe('equal to the stored row', () => {
   const FAMILY_READINGS = {
-    tf1: ['tf1/close', 'tf1/sma20', 'tf1/sma50', 'tf1/sma50_5ago', 'tf1/high20_prior', 'tf1/low20_prior', 'tf1/extension_guard', 'tf1/low3_min'],
-    dv1: ['dv1/close', 'dv1/sma50', 'dv1/high20_prior', 'dv1/close_prior', 'dv1/sma50_prior', 'dv1/move20', 'dv1/fund_move20'],
+    tf1: ['tf1/close', 'tf1/volume', 'tf1/sma20', 'tf1/sma50', 'tf1/sma50_5ago', 'tf1/high20_prior', 'tf1/low20_prior', 'tf1/extension_guard', 'tf1/low3_min'],
+    dv1: ['dv1/close', 'dv1/sma50', 'dv1/high20_prior', 'dv1/close_prior', 'dv1/sma50_prior', 'dv1/move20', 'dv1/fund_move20', 'dv1/fund_close', 'dv1/fund_close_20ago'],
   };
   it.each(['T1', 'T4', 'T8', 'T9', 'T1split', 'D1', 'D5', 'D8', 'D1split'])('%s: the last value of each drawn line is the row\'s number, exactly', async (name) => {
     const { door: { row } } = await inputsOf(name);
     const p = await drawn(name);
     const v = (n) => row.readings[`${p.family}/${n}`].value;
     expect([p.candles.days.at(-1).close, p.averages.at(-1).sma50, p.levels.high20.value]).toEqual([v('close'), v('sma50'), v('high20_prior')]);
-    if (p.family === 'tf1') expect([p.averages.at(-1).sma20, p.averages.at(-6).sma50, p.levels.low20.value, p.levels.extensionLimit.value, p.counts.low3.value]).toEqual([v('sma20'), v('sma50_5ago'), v('low20_prior'), v('extension_guard'), v('low3_min')]);
-    else expect([p.candles.days.at(-2).close, p.averages.at(-2).sma50, p.fund.moves.stock.value, p.fund.moves.fund.value]).toEqual([v('close_prior'), v('sma50_prior'), v('move20'), v('fund_move20')]);
+    if (p.family === 'tf1') expect([p.candles.days.at(-1).volume, p.averages.at(-1).sma20, p.averages.at(-6).sma50, p.levels.low20.value, p.levels.extensionLimit.value, p.counts.low3.value]).toEqual([v('volume'), v('sma20'), v('sma50_5ago'), v('low20_prior'), v('extension_guard'), v('low3_min')]);
+    else expect([p.fund.closes.at(-1).close, p.fund.base.close, p.candles.days.at(-2).close, p.averages.at(-2).sma50, p.fund.moves.stock.value, p.fund.moves.fund.value]).toEqual([v('fund_close'), v('fund_close_20ago'), v('close_prior'), v('sma50_prior'), v('move20'), v('fund_move20')]);
   });
   it.each(Object.entries(FAMILY_READINGS).flatMap(([f, names]) => names.map((n) => [f, n])))('%s: a row whose %s is not what the bars give has no picture, by name', async (family, reading) => {
     const base = await inputsOf(family === 'tf1' ? 'T1' : 'D1');
@@ -339,10 +352,13 @@ describe('a setup the scan is following on this stock', () => {
     expect(await at([moved(filled, '2026-12-18')])).toEqual({ foundOn: '2026-12-18', filled: true, daysRun: 1 });
     expect(await at([moved(filled, '2026-12-14')])).toEqual({ foundOn: '2026-12-14', filled: true, daysRun: 5 });
   });
-  it('more than one: the latest found, in any order', async () => {
-    const [a, b] = [moved(caseDoc('T1', { stage: 'filled' }), '2026-12-14'), moved(caseDoc('T1'), S)];
-    expect(await at([a, b])).toEqual(await at([b, a]));
-    expect((await at([a, b])).foundOn).toBe(S);
+  it('more than one open at once: the one that has run longest, in any order', async () => {
+    const [first, second, tonight] = [moved(caseDoc('T1', { stage: 'filled' }), '2026-12-14'), moved(caseDoc('T1', { stage: 'filled' }), '2026-12-16'), moved(caseDoc('T1'), S)];
+    for (const open of [[first, second, tonight], [tonight, second, first], [second, tonight, first]]) expect(await at(open)).toEqual({ foundOn: '2026-12-14', filled: true, daysRun: 5 });
+    // a filled one is running; an older one whose fill is still not checked is not
+    const stuck = moved(caseDoc('T1'), '2026-12-10');
+    for (const open of [[stuck, second], [second, stuck]]) expect(await at(open)).toEqual({ foundOn: '2026-12-16', filled: true, daysRun: 3 });
+    for (const open of [[stuck, tonight], [tonight, stuck]]) expect((await at(open)).foundOn).toBe('2026-12-10');
   });
   it('one found after the night is not there', async () => {
     expect(await at([moved(caseDoc('T1'), '2026-12-22')])).toBeNull();

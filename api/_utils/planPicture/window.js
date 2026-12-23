@@ -21,6 +21,8 @@ import { TF_SETUP_V1_THRESHOLDS, computeTfFacts, entryChecks, exactSplitsIn, not
 
 /** The sessions one picture rests on: the drawn days, and what the oldest one's slow average reaches back over. */
 export const WINDOW_SESSIONS = CANDLE_DAYS + TF_SETUP_V1_THRESHOLDS.smaSlowLength - 1;
+/** The sessions the fund's part rests on: its drawn days and the one before them, which both moves start from. */
+export const FUND_SESSIONS = FUND_DAYS + 1;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
@@ -34,14 +36,21 @@ const REASON_OF = Object.freeze({
 const reasonOf = (r) => (Object.hasOwn(REASON_OF, r) ? REASON_OF[r] : NO_PICTURE.splitsUnknown);
 
 /**
+ * Did the stored check stop on something older than the window? It names the dates it stopped on, and looks further back
+ * than the window does. It then says nothing of the window's own sessions, and that is the reason given: a bar missing
+ * where nothing is drawn is no missing bar of the picture. (A split dated on the window's oldest session restates nothing.)
+ */
+const stoppedBefore = (fact, oldest) => Array.isArray(fact.dates) && fact.dates.length > 0 && !fact.dates.some((d) => (fact.reason === 'gap_in_window' ? d >= oldest : d > oldest));
+
+/**
  * What the nightly job's stored fact says of the sessions of a window that ends on `night`: every one answered, or why not.
  * @param {object|null} doc  dailyRiskFacts/{night}_{symbol}
  */
-function splitAnswersOf(doc, { symbol, night, size }) {
+function splitAnswersOf(doc, { symbol, night, size, oldest }) {
   const fact = isObject(doc) && doc.session === night && doc.symbol === symbol ? doc.facts?.unusualMove : null;
   if (!isObject(fact)) return no(NO_PICTURE.splitCheckNotHeld);
   if (fact.ok === true) return Array.isArray(fact.restated) ? { ok: true, restated: fact.restated } : no(NO_PICTURE.splitCheckNotHeld);
-  if (fact.reason === 'too_few_sessions' && fact.available >= size) return no(NO_PICTURE.splitCheckTooShort);
+  if ((fact.reason === 'too_few_sessions' && fact.available >= size) || stoppedBefore(fact, oldest)) return no(NO_PICTURE.splitCheckTooShort);
   return no(reasonOf(fact.reason));
 }
 
@@ -59,7 +68,7 @@ export function continuousWindowOf({ symbol, history, facts, night, size }) {
   const sessions = sessionsBack(night, size);
   const oldest = sessions[sessions.length - 1];
   if (notTrustedIn(symbol, oldest, night) !== null) return no(NO_PICTURE.notTrusted);
-  const answers = splitAnswersOf(facts, { symbol, night, size });
+  const answers = splitAnswersOf(facts, { symbol, night, size, oldest });
   if (!answers.ok) return answers;
   const w = windowOf(history, night, size, new Map(sessions.map((d) => [d, ANSWERED])));
   if (!w.ok) return no(reasonOf(w.reason));
@@ -122,7 +131,7 @@ const NO_MOVES = (why) => ({ from: null, to: null, stock: null, fund: null, why 
  */
 export function fundOf({ symbol, history, facts, night, stock }) {
   if (symbol === null) return { symbol, closes: [], base: null, restated: false, moves: NO_MOVES(WHY.noSectorFund), why: WHY.noSectorFund };
-  const w = continuousWindowOf({ symbol, history, facts, night, size: FUND_DAYS + 1 });
+  const w = continuousWindowOf({ symbol, history, facts, night, size: FUND_SESSIONS });
   if (!w.ok) return { symbol, closes: [], base: null, restated: false, moves: NO_MOVES(w.reason), why: w.reason };
   const base = { date: w.bars[FUND_DAYS].date, close: w.bars[FUND_DAYS].close };
   const split = w.splits.length > 0 || stock.splits.some((s) => s.date > base.date);

@@ -72,7 +72,7 @@ describe('the folder as the guard reads it', () => {
       'mode.js': [],
       'model.js': [],
       'picture.js': ['model.js', 'plan.js', 'source.js', 'steps.js', 'window.js'],
-      'plan.js': ['model.js', 'source.js'],
+      'plan.js': ['format.js', 'model.js', 'source.js'],
       // the reader: four folders' read doors, the plans' schema and finished-form rule, the form's shape, and its own files
       'reader.js': [
         'api/_utils/archetypeRead/reader.js', 'api/_utils/dailyBars/factsReader.js', 'api/_utils/dailyBars/reader.js', 'api/_utils/ideaPlans/model.js', 'api/_utils/setupScan/reader.js',
@@ -128,12 +128,13 @@ describe('rule 1: code only, and it writes nothing', () => {
   it('the reader hands the database to these five readers, by name, and asks it for nothing but a document\'s or a query\'s get', () => {
     const reader = code({ path: READER, text: onDisk(READER) });
     expect([...reader.matchAll(/import\s*\{([^}]*)\}\s*from\s*'\.\.\/([^.'][^']*)'/g)].map(([, names, from]) => [from, names.split(',').map((n) => n.trim()).filter(Boolean)])).toEqual([
-      ['archetypeRead/reader.js', ['readArchetypeRead']], ['dailyBars/factsReader.js', ['readFacts']], ['dailyBars/reader.js', ['readBars']], ['ideaPlans/model.js', ['PLAN_SCHEMA_ID', 'planRefusalOf']], ['setupScan/reader.js', ['readCases', 'readRow']],
+      ['archetypeRead/reader.js', ['readArchetypeRead']], ['dailyBars/factsReader.js', ['readFacts']], ['dailyBars/reader.js', ['readBars']], ['ideaPlans/model.js', ['IDEA_PLANS_COLLECTION', 'PLAN_SCHEMA_ID', 'planRefusalOf']], ['setupScan/reader.js', ['readCases', 'readRow']],
     ]);
     // the wrapper is the one place a call is made on it; the rest hand it on
     expect([...reader.matchAll(/db\.(\w+)\(/g)].map((m) => m[1])).toEqual(['collection', 'collection']);
     expect([...reader.matchAll(/(?<!function )\b(\w+)\((db|scan), /g)].map((m) => `${m[1]}(${m[2]})`).sort()).toEqual(['readArchetypeRead(scan)', 'readBars(db)', 'readCases(scan)', 'readFacts(db)', 'readFacts(db)', 'readHistory(db)', 'readHistory(db)', 'readRow(scan)']);
-    // and it never names a collection: which documents those are is the doors' to say
+    // it asks for one document itself, by the plans' own constant; every other one is the doors' to name
+    expect(reader.match(/scan\.\w+\([^)]*\)/g)).toEqual(['scan.collection(IDEA_PLANS_COLLECTION)']);
     expect(/dailyBars'|setupScan\w*'|'agents'|'ideaPlans'|dailyRiskFacts/.test(reader)).toBe(false);
   });
   it('no file names a call that writes to a database', () => {

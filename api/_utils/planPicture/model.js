@@ -26,7 +26,7 @@ export const NO_PICTURE = Object.freeze({
   // the stock's prices
   noBarTonight: 'no_bar_tonight',
   tooLittleHistory: 'too_little_history', // fewer sessions than the drawn days' averages need
-  splitCheckTooShort: 'split_check_too_short', // enough to draw, and fewer than the stored split check covers
+  splitCheckTooShort: 'split_check_too_short', // enough to draw, and the stored split check, which looks further back, stopped there
   missingBar: 'missing_bar',
   badPrice: 'price_unusable',
   // its splits (rule 5)
@@ -48,6 +48,7 @@ export const REFUSALS = Object.freeze({
   formUnreadable: 'form_unreadable',
   formNotThePlayers: 'form_not_the_players',
   formNotFinished: 'form_not_finished',
+  formFollowed: 'form_already_followed', // a plan was made from it: that plan is what may be asked about
 });
 
 /** Why one part, one step or one number is not there, while the picture is. */
