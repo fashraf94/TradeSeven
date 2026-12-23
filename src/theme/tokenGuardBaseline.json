@@ -230,6 +230,7 @@
     "src/components/CommandCenter/PilotBand.jsx": {},
     "src/components/CommandCenter/sections/PilotSections.jsx": {},
     "src/components/CommandCenter/sections/PlansTab.jsx": {},
+    "src/components/CommandCenter/__fixtures__/plansHubKit.jsx": {},
     "src/components/CommandCenter/hub/planRunModel.js": {},
     "src/components/CommandCenter/hub/planBoardModel.js": {},
     "src/components/CommandCenter/hub/useRunTicks.js": {},

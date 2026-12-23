@@ -1,0 +1,314 @@
+// @vitest-environment jsdom
+//
+// src/components/CommandCenter/CommandCenterHub.plansBoard.jsdom.test.jsx
+//
+// The Plans tab, session 2, in the connected hub at both sites: THE BOARD AND A PLAN'S OWN PAGE (the go of 23 Dec 2026, section 4). A row for
+// every state of the accepted table they own (its states 25 to 34, 42 and 43), the three arrangements with every lane, the ring's two
+// halves, what is never drawn (a price, a number in the ring, a level without its counts), and that a plan is followed only by a tap.
+// What layout and paint do is measured in a browser: docs/audits/20261223_PLANS_TAB_SESSION2_BUILD.md.
+
+import React from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null }));
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
+vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
+vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'off', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), SHARED_RESEARCH_FORM_MODE: 'allowlist' }));
+vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => f.reduced }));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { displayName: 'Flash', username: 'flash' } }) }));
+vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));
+vi.mock('firebase/auth', () => ({ getAuth: () => ({ currentUser: { getIdToken: async () => 'token' } }) }));
+vi.mock('../../services/authIdentity', () => ({ useAuthIdentity: () => f.reads.identity }));
+vi.mock('../../hooks/useAgent', () => ({ default: () => f.reads.agent }));
+vi.mock('./hub/useHubCompletedBattles', () => ({ default: () => f.reads.window }));
+vi.mock('../../utils/marketSchedule', () => ({ getMarketState: () => f.reads.market }));
+vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async () => [] }));
+vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
+vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] }) }));
+vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.route.answer(url, opts) }));
+
+import CommandCenterHub from './CommandCenterHub';
+import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
+import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
+import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
+import { PLANS_ANSWERS as A, PLANS_PAGES as P, PLANS_REQUESTS } from './__fixtures__/plansFixtures';
+import { CUT, NEVER, NOW, SITES, all, good, held, lanes, openHub, panel, plansRoute, q, readsOf, refused, rowIds, tap, textOf } from './__fixtures__/plansHubKit';
+import { byRole, injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let layout;
+let mounted;
+let removeNav;
+let removeTokens;
+let errorSpy;
+beforeAll(() => { removeTokens = injectTokens(); f.route = plansRoute(); });
+afterAll(() => removeTokens());
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  sessionStorage.clear();
+  forgetHubPlansForTests();
+  forgetRunLoopForTests();
+  Object.assign(f, { reduced: true, reads: readsOf() });
+  f.route.reset();
+  mounted = null;
+  layout = installFakeLayout();
+  removeNav = mountFakeBottomNav();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  const thrown = errorSpy.mock.calls.map((c) => String(c[0])).filter((m) => /TypeError|error occurred|Cannot read|same key/.test(m));
+  mounted?.unmount();
+  removeNav();
+  layout.restore();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  expect(thrown).toEqual([]);
+});
+
+const open = async (site, view) => { if (view) f.route.on.list = good(view); mounted = await openHub(CommandCenterHub, site, layout); };
+const choice = (name) => q(`[data-hub-plans-choice="${name}"]`);
+const pressed = () => all('[data-hub-plans-choice][aria-pressed="true"]').map((el) => el.dataset.hubPlansChoice);
+const row = (id) => q(`[data-hub-plan-row="${id}"]`);
+const ring = (root) => { const svg = root.querySelector('[data-hub-plan-ring]'); return [svg.dataset.hubPlanRing, Number(svg.dataset.hubPlanRingLit)]; };
+const page = () => q('[data-hub-plan-page]');
+const openRow = async (id) => { await tap(row(id)); };
+const NOT_ODDS = 'Confidence is how much research is behind a plan. It is not the odds of a profit.';
+const planOf = (row_, over = {}) => ({ ...P.followed.plan, planId: row_.planId, ...over });
+const [NORTHLINE, COPPERVALE] = A.boardChoose.rows;
+const [TIDEWATER] = A.boardFollowing.rows;
+
+describe.each(SITES)('the board, %s', (site) => {
+  it('state 25, plans to choose from: the server\'s numbers, its order, every fact as sent, and nothing bought', async () => {
+    await open(site, A.boardBoth);
+    expect([choice('half:choose').textContent, choice('half:followed').textContent, pressed()]).toEqual(['To choose from · 3', 'Following · 2', ['half:choose', 'sort:confidence']]);
+    expect(rowIds()).toEqual(['form-northline', 'form-coppervale', 'form-halden']);
+    const card = row('form-northline').textContent;
+    for (const fact of ['NRTL', 'Northline Grid', 'New', 'Well supported · 6 sources, 4 from the last 30 days, 1 peer', NORTHLINE.idea, 'About three months', 'Average · Usually moves 1.8% in a day', 'Answer by Thu Mar 18', 'Wrong if orders fall below last quarter in its next report', '"Power for data centers"']) expect(card).toContain(fact);
+    expect(textOf('[data-hub-plans-board] [data-hub-plans-nothing-bought]')).toBe('Nothing has been bought');
+    expect(textOf('[data-hub-plans-foot]')).toBe('Plans you do not follow leave this list after seven days.');
+    // One control a row: a button that opens the plan. Nothing here follows one.
+    expect(byRole(panel(), 'button', /follow this/i)).toEqual([]);
+  });
+
+  it('state 26, plans followed: the other half, with each plan\'s health and its last line', async () => {
+    await open(site, A.boardBoth);
+    await tap(choice('half:followed'));
+    expect([rowIds(), pressed()]).toEqual([['plan-tidewater', 'plan-alder'], ['half:followed', 'sort:confidence']]);
+    expect(textOf('[data-hub-plan-row="plan-tidewater"] [data-hub-plan-health]')).toBe('Not checked yet');
+    expect(textOf('[data-hub-plan-row="plan-tidewater"] [data-hub-plan-last]')).toBe('Dec 21 · You started following Tidewater Pumps. Its next check is Jan 5.');
+    expect(q('[data-hub-plans-foot]')).toBeNull();
+  });
+
+  it('a half with nothing in it says so; with none to choose from, the plans followed are shown first', async () => {
+    await open(site, A.boardChoose);
+    await tap(choice('half:followed'));
+    expect([textOf('[data-hub-plans-half-empty]'), all('[data-hub-plans-choice^="sort"]').length]).toEqual(['You are not following any plans yet.', 0]);
+    mounted.unmount();
+    await open(site, A.boardFollowing);
+    expect(pressed()[0]).toBe('half:followed');
+    await tap(choice('half:choose'));
+    expect(textOf('[data-hub-plans-half-empty]')).toBe('No plans to choose from right now.');
+  });
+
+  it('state 28, the three arrangements: their lanes in order, what each measures, and what confidence is not on every one', async () => {
+    await open(site, A.boardChoose);
+    const measure = () => all('[data-hub-plans-measure] > span').map((el) => el.textContent);
+    expect([lanes(), measure()]).toEqual([[['Well supported', ['form-northline']], ['Supported', ['form-coppervale']], ['Thin', ['form-halden']]], [NOT_ODDS]]);
+    await tap(choice('sort:span'));
+    expect([lanes(), measure()]).toEqual([[['Short', ['form-coppervale']], ['Medium', ['form-northline']], ['Longer', ['form-halden']]], ['Time span runs to the date in the plan\'s test, or to the company\'s next report.', NOT_ODDS]]);
+    await tap(choice('sort:risk'));
+    expect([lanes(), measure()]).toEqual([[['Calm', ['form-coppervale']], ['Average', ['form-northline']], ['Jumpy', ['form-halden']]], ['Risk is how much the stock usually moves in a day, next to the rest of the list.', NOT_ODDS]]);
+    // Arranging asks the server for nothing.
+    expect(f.route.calls.map((c) => c.name)).toEqual(['list']);
+  });
+
+  it.each([
+    ['state 29, no risk', A.boardNoRisk, 'risk', [['Calm', ['form-coppervale']], ['Not known yet', ['form-northline']]]],
+    ['state 30, no span', A.boardNoSpan, 'span', [['Short', ['form-coppervale']], ['Not known yet', ['form-northline']]]],
+    ['no end date', A.boardNoEnd, 'span', [['Short', ['form-coppervale']], ['No end date yet', ['form-northline']]]],
+    ['no evidence', A.boardNoEvidence, 'confidence', [['Supported', ['form-coppervale']], ['Not known yet', ['form-northline']]]],
+    ['a row its archetype leads', A.boardArchetypeLed, 'confidence', [['Well supported', ['form-northline']], ['Your archetype', ['form-coppervale']]]],
+  ])('%s: a lane of its own at the end', async (_what, view, sort, expected) => {
+    await open(site, view);
+    if (sort !== 'confidence') await tap(choice(`sort:${sort}`));
+    expect(lanes()).toEqual(expected);
+  });
+
+  it('state 31, the percent only on a row that has one', async () => {
+    await open(site, A.boardChoose);
+    expect(all('[data-hub-plan-row]').map((el) => el.querySelector('[data-hub-plan-percent]')?.textContent ?? null)).toEqual([null, '8%', null]);
+  });
+
+  it('states 32 and 34: the server\'s date on a row about to leave; an ended plan is in "Following", marked', async () => {
+    await open(site, A.boardLeaving);
+    expect(textOf('[data-hub-plan-leaves]')).toBe('Leaves this list Dec 24');
+    mounted.unmount();
+    await open(site, A.boardEnded);
+    expect([pressed()[0], textOf('[data-hub-plan-ended]')]).toEqual(['half:followed', 'You stopped following it on Dec 20']);
+  });
+
+  it('state 33, a followed plan\'s health: the server\'s four words', async () => {
+    await open(site, A.boardHealth);
+    expect(all('[data-hub-plan-health]').map((el) => el.textContent)).toEqual(['Holding', 'Strained', 'Broken', 'Not checked yet']);
+  });
+
+  it('what the server\'s first answer may hold, a name and a symbol alone: each row closes up around them', async () => {
+    await open(site, A.boardBare);
+    expect(all('[data-hub-plan-row]').map((el) => el.textContent)).toEqual(['NRTLNorthline GridNot known yet', 'CPVLCoppervale CableNot known yet', 'HLDNHalden CoolingNot known yet']);
+    expect(all('[data-hub-plan-chart]')).toHaveLength(0);
+  });
+
+  it('the ring: three parts lit by the level, nothing written in it, and no right half without an archetype', async () => {
+    await open(site, A.boardChoose);
+    expect(all('[data-hub-plan-row]').map(ring)).toEqual([['one', 3], ['one', 2], ['one', 1]]);
+    for (const svg of all('[data-hub-plan-ring]')) {
+      expect([svg.textContent, svg.querySelectorAll('path').length, svg.getAttribute('aria-hidden')]).toEqual(['', 3, 'true']);
+      // Its own half of the width, so the card closes up to it.
+      expect(Number(svg.getAttribute('width')) * 2).toBe(Number(svg.getAttribute('height')));
+    }
+    mounted.unmount();
+    await open(site, A.boardArchetypeLed);
+    const led = row('form-coppervale');
+    expect([ring(led), led.querySelectorAll('[data-hub-plan-ring] path').length, led.querySelector('[data-hub-plan-evidence]').textContent]).toEqual([['two', 0], 4, 'Not known yetDiversifier · A setup is forming']);
+  });
+
+  it('a level never without its counts, and no price anywhere on the board', async () => {
+    await open(site, A.boardBoth);
+    for (const half of ['choose', 'followed']) {
+      await tap(choice(`half:${half}`));
+      for (const card of all('[data-hub-plan-row]')) expect(card.querySelector('[data-hub-plan-evidence]').textContent).toMatch(/^(Thin|Supported|Well supported) · \d+ sources?, /);
+      expect(panel().textContent).not.toMatch(/\$|187\.2|171\.4/);
+    }
+  });
+
+  it('the small chart only on a row with a path', async () => {
+    await open(site, A.boardChoose);
+    expect(all('[data-hub-plan-row]').map((el) => el.querySelectorAll('[data-hub-plan-chart]').length)).toEqual([1, 0, 0]);
+  });
+});
+
+describe.each(SITES)('a plan\'s own page, %s', (site) => {
+  it('state 42, a plan to choose: its saved facts, Follow, and nothing bought; the box and the board give way', async () => {
+    f.route.on.readSession = good(P.free);
+    await open(site, A.boardBoth);
+    await openRow('form-northline');
+    expect([q('[data-hub-plans-box]'), q('[data-hub-plans-board]'), page().dataset.hubPlanPage]).toEqual([null, null, 'choose']);
+    expect(f.route.named('readSession').map((c) => c.url)).toEqual(['/api/forge/shared-research?sessionId=form-northline']);
+    expect(Object.fromEntries(all('[data-hub-plan-part]').map((el) => [el.querySelector('h3').textContent, el.querySelector('div').textContent]))).toEqual({
+      'The question': 'Will its new orders outlast this year?',
+      'A dated fact': 'It reported a third more switchgear orders than a year ago.news.example.com · Wed Dec 9',
+      'What would prove it wrong': 'orders fall below last quarter in its next report',
+      'Related companies': 'Coppervale Cable CPVLIt sells Northline the heavy cable inside each unit.Halden Cooling HLDN',
+      'The next check': 'Thu Feb 18Whether orders are still rising.',
+    });
+    const link = q('[data-hub-plan-saved] a');
+    expect([link.href, link.target, link.rel]).toEqual(['https://news.example.com/northline-orders', '_blank', 'noopener noreferrer']);
+    expect([q('[data-hub-plan-action="follow"]').textContent, q('[data-hub-plan-action="stop"]'), textOf('[data-hub-plan-page] [data-hub-plans-nothing-bought]')]).toEqual(['Follow this plan', null, 'Nothing has been bought']);
+    expect(textOf('[data-hub-plan-confidence]')).toBe(NOT_ODDS);
+    expect(page().textContent).not.toMatch(/secret|187\.2|171\.4|0\.42|earnings|\$/);
+    // It takes the whole width while it is open, and Deploy stays on the page.
+    expect(page().querySelector('[data-hub-plan-wide]').textContent).toContain('"stage" "panel" "side"');
+    expect(document.activeElement).toBe(page());
+  });
+
+  it('its facts on their way, then not: the row\'s own are there from the first frame, and "Try again" asks again', async () => {
+    const ask = held(refused(500, {}));
+    f.route.on.readSession = ask;
+    await open(site, A.boardBoth);
+    await openRow('form-northline');
+    expect([page().textContent.includes('Loading this plan.'), page().textContent.includes(NORTHLINE.idea), q('[data-hub-plan-action="follow"]').disabled]).toEqual([true, true, true]);
+    await ask.land();
+    expect([textOf('[data-hub-plan-error] span'), q('[data-hub-plan-saved]')]).toEqual(['Something went wrong with the research.', null]);
+    f.route.on.readSession = CUT;
+    await tap(q('[data-hub-plan-error] button'));
+    expect(textOf('[data-hub-plan-error] span')).toBe('The connection dropped. Try again.');
+    f.route.on.readSession = good(P.free);
+    await tap(q('[data-hub-plan-error] button'));
+    expect([q('[data-hub-plan-error]'), all('[data-hub-plan-part]').length]).toEqual([null, 5]);
+  });
+
+  it('Follow is one tap and one request; the plan is then followed, and back on the board it is in the other half', async () => {
+    const saved = held(good({ plan: planOf({ planId: 'form-northline' }) }));
+    Object.assign(f.route.on, { readSession: good(P.free), follow: saved });
+    await open(site, A.boardChoose);
+    await openRow('form-northline');
+    expect(f.route.named('follow')).toHaveLength(0);
+    q('[data-hub-plan-action="follow"]').focus();
+    await tap('[data-hub-plan-action="follow"]');
+    await tap('[data-hub-plan-action="follow"]');
+    expect([f.route.named('follow').map((c) => c.body), q('[data-hub-plan-action="follow"]').getAttribute('aria-disabled')]).toEqual([[{ action: 'plan', op: 'save', sessionId: 'form-northline' }], 'true']);
+    const followed = { ...NORTHLINE, kind: 'followed', planId: 'form-northline', rev: 1, health: { state: 'not_checked', words: 'Not checked yet' }, lastLine: null, isNew: false };
+    f.route.on.list = good({ ...A.boardChoose, rows: [COPPERVALE, followed], counts: { toChoose: 1, following: 1, max: 5 } });
+    await saved.land();
+    expect([page().dataset.hubPlanPage, q('[data-hub-plan-action]').textContent, textOf('[data-hub-plans-nothing-bought]')]).toEqual(['followed', 'Stop following', 'Nothing has been bought']);
+    expect(textOf('[data-hub-plan-story]')).toBe('Tue Dec 22 · You started following NRTL. Its next check is Feb 18.');
+    await tap('[data-hub-plan-back]');
+    expect([pressed()[0], rowIds(), document.activeElement === row('form-northline')]).toEqual(['half:followed', ['form-northline'], true]);
+  });
+
+  it('state 27, at five plans: Follow is refused with the server\'s line, and the plan stays one to choose', async () => {
+    Object.assign(f.route.on, { readSession: good(P.free), follow: refused(409, P.full) });
+    await open(site, A.boardFull);
+    await openRow('form-northline');
+    await tap('[data-hub-plan-action="follow"]');
+    expect([textOf('[data-hub-plan-action-error]'), page().dataset.hubPlanPage, q('[data-hub-plan-action]').disabled]).toEqual([P.full.message, 'choose', false]);
+  });
+
+  it('a followed plan: read by its id; Stop reads it again just before, and stops the revision it finds', async () => {
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }) });
+    await open(site, A.boardFollowing);
+    await openRow('plan-tidewater');
+    expect([page().dataset.hubPlanPage, q('[data-hub-plan-action="follow"]'), all('[data-hub-plan-part]').length]).toEqual(['followed', null, 5]);
+    // A check raised its revision since the page was opened.
+    f.route.on.readPlan = good({ plan: planOf(TIDEWATER, { rev: 7 }) });
+    await tap('[data-hub-plan-action="stop"]');
+    expect(f.route.calls.filter((c) => c.body?.action === 'plan').map((c) => c.body)).toEqual([
+      { action: 'plan', op: 'read', planId: 'plan-tidewater' }, { action: 'plan', op: 'read', planId: 'plan-tidewater' }, { action: 'plan', op: 'stop', planId: 'plan-tidewater', rev: 7 },
+    ]);
+    expect([q('[data-hub-plan-action]'), textOf('[data-hub-plan-story]')]).toEqual([null, expect.stringContaining('You stopped following NRTL.')]);
+  });
+
+  it('state 43, changed elsewhere: the server\'s line, and the plan as it is now', async () => {
+    const { message } = PLANS_REQUESTS.planStale;
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: refused(409, { error: 'stale', message, plan: planOf(TIDEWATER, { rev: 2, story: P.checked.plan.story }) }) });
+    await open(site, A.boardFollowing);
+    await openRow('plan-tidewater');
+    await tap('[data-hub-plan-action="stop"]');
+    expect([textOf('[data-hub-plan-action-error]'), textOf('[data-hub-plan-story]'), q('[data-hub-plan-action="stop"]').disabled]).toEqual([message, expect.stringContaining('Nothing new on NRTL since you followed it.'), false]);
+  });
+
+  it('the connection cut on Follow: the tab\'s line, and the button is there to press again', async () => {
+    Object.assign(f.route.on, { readSession: good(P.free), follow: CUT });
+    await open(site, A.boardChoose);
+    await openRow('form-northline');
+    await tap('[data-hub-plan-action="follow"]');
+    expect([textOf('[data-hub-plan-action-error]'), q('[data-hub-plan-action="follow"]').disabled]).toEqual([PLANS.dropped, false]);
+  });
+
+  it('Back keeps the half and the arrangement the player had, and gives the focus to the row they opened', async () => {
+    f.route.on.readSession = NEVER;
+    await open(site, A.boardBoth);
+    await tap(choice('sort:risk'));
+    await openRow('form-halden');
+    await tap('[data-hub-plan-back]');
+    expect([pressed(), document.activeElement === row('form-halden')]).toEqual([['half:choose', 'sort:risk'], true]);
+    // Once: another arrangement does not take the focus back.
+    choice('sort:span').focus();
+    await tap(choice('sort:span'));
+    expect(document.activeElement).toBe(choice('sort:span'));
+  });
+
+  it('text the server holds is only ever text, and only a web address is a link', async () => {
+    const form = structuredClone(P.free.form);
+    form.fields.fact = { ...form.fields.fact, text: '<b>bold</b>', url: 'javascript:alert(1)' };
+    f.route.on.readSession = good({ ...P.free, form });
+    await open(site, { ...A.boardChoose, rows: [{ ...NORTHLINE, idea: '<img src=x onerror=alert(1)>', direction: '<script>1</script>' }] });
+    expect(row('form-northline').textContent).toContain('<img src=x onerror=alert(1)>');
+    await openRow('form-northline');
+    expect([textOf('[data-hub-plan-part="fact"] div'), page().querySelectorAll('img,script,b,a').length]).toEqual(['<b>bold</b>Wed Dec 9', 0]);
+  });
+});

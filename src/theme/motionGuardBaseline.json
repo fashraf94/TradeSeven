@@ -733,6 +733,10 @@
       "count": 0,
       "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
     },
+    "src/components/CommandCenter/__fixtures__/plansHubKit.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
     "src/components/CommandCenter/hub/planRunModel.js": {
       "count": 0,
       "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"

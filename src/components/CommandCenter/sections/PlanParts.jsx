@@ -25,7 +25,7 @@ export function Unseen({ children }) {
 }
 
 /** The player's own words, or the direction a plan came from, in quotes. Text only. */
-export const quoted = (words) => `“${words}”`;
+export const quoted = (words) => `"${words}"`;
 
 /** A run's box and the row it becomes are one thing to the motion library. None with reduced motion: nothing travels. */
 export const planLayoutId = (id, reducedMotion) => (reducedMotion ? undefined : `hub-plan-${id}`);

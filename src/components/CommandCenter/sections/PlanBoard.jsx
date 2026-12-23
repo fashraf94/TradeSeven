@@ -113,7 +113,7 @@ function Lane({ lane, onOpen, returnTo, arrive, reducedMotion }) {
   return (
     <section aria-labelledby={id} data-hub-plans-lane={lane.key} style={{ minWidth: 0, borderRadius: 16, padding: '12px 10px 10px', background: tint('scrim', 0.025), border: `1px solid ${HAIR}` }}>
       <h3 id={id} style={{ margin: 0, padding: '0 4px 10px', fontSize: 14.5, fontWeight: 700, lineHeight: 1.3, color: C.ink, overflowWrap: 'anywhere' }}>{lane.title}</h3>
-      <ul style={{ margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 230px), 1fr))', gap: 10, alignItems: 'start' }}>
+      <ul style={{ margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 230px), 1fr))', gap: 10, alignItems: 'start' }}>
         {lane.rows.map((row) => <PlanRow key={rowIdOf(row)} row={row} onOpen={onOpen} arrive={rowIdOf(row) === returnTo ? arrive : undefined} reducedMotion={reducedMotion} />)}
       </ul>
     </section>

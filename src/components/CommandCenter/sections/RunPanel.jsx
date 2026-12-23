@@ -79,7 +79,7 @@ function LeftOut({ list }) {
   if (list.length === 0) return null;
   return (
     <ul data-hub-plans-left-out="" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4, fontSize: 13, lineHeight: 1.45, color: C.ink2 }}>
-      {list.map((x) => <li key={x.symbol} style={{ overflowWrap: 'anywhere', textWrap: 'pretty' }}><strong style={{ color: C.ink, fontWeight: 600 }}>{x.name}</strong>{` ${x.line}`}</li>)}
+      {list.map((x) => <li key={x.symbol} style={{ overflowWrap: 'anywhere', textWrap: 'pretty' }}><strong style={{ color: C.ink, fontWeight: 600 }}>{x.name}</strong>{` · ${x.line}`}</li>)}
     </ul>
   );
 }
@@ -87,7 +87,7 @@ function LeftOut({ list }) {
 function Boxes({ boxes, onLit, reducedMotion }) {
   if (boxes.length === 0) return null;
   return (
-    <ul style={{ margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: 10, alignItems: 'start' }}>
+    <ul style={{ margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 190px), 1fr))', gap: 10, alignItems: 'start' }}>
       {boxes.map((box) => <RunBox key={box.id} box={box} onLit={onLit} reducedMotion={reducedMotion} />)}
     </ul>
   );

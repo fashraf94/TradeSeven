@@ -19,8 +19,9 @@ import { C, HAIR, tint } from '../hub/hubStyle';
 import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono } from '../HubParts';
 import { EvidenceWords, PlanRing, quoted } from './PlanParts';
 
-/** The wide compositions while a page is open: one column, the side's parts under the page. The phone has one column already. */
-const FULL_WIDTH_CSS = '[data-hub-body="desktop"] { grid-template-columns: minmax(0, 1fr) !important; grid-template-rows: auto !important; grid-template-areas: "main" "side" !important; } [data-hub-body="tablet"] { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "stage" "panel" "side" !important; }';
+/** The two wide compositions while a page is open: this layout's own three places (BookLayout.jsx bookWideGrid) in one column, Deploy under
+ *  the page. The stacked composition and the phone have one column already. */
+const FULL_WIDTH_CSS = '[data-hub-body="desktop"], [data-hub-body="tablet"] { grid-template-columns: minmax(0, 1fr) !important; grid-template-areas: "stage" "panel" "side" !important; }';
 
 /** The page as it opens: the focus at its top, in view under the phone's tab row. */
 function arrive(el) {

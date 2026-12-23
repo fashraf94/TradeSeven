@@ -314,6 +314,7 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/sections/PilotSections.jsx',
   'src/components/CommandCenter/sections/PlansTab.jsx',
   // The Plans tab, session 2 (the go of 23 Dec 2026): the box, the run, the board and a plan's page, each at zero.
+  'src/components/CommandCenter/__fixtures__/plansHubKit.jsx',
   'src/components/CommandCenter/hub/planRunModel.js',
   'src/components/CommandCenter/hub/planBoardModel.js',
   'src/components/CommandCenter/hub/useRunTicks.js',
