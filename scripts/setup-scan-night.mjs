@@ -46,7 +46,7 @@ const isStuck = (series) => series?.waiting?.mornings >= STUCK_MORNINGS;
 
 /** The line of a stuck series, or none (pure). `waiting`: the waiting night's summary. */
 export function stuckLinesOf(family, series, waiting) {
-  return isStuck(series) ? [`STUCK       ${family}: ${waited(series, waiting)}. The repair is the nightly prices' own backfill; the job never skips a night`] : [];
+  return isStuck(series) ? [`STUCK       ${family}: ${waited(series, waiting)}. The repair is the nightly prices' own backfill; once repaired, the next scheduled run goes on by itself. The job never skips a night`] : [];
 }
 
 /** One family's lines (pure). `night`: the summary asked for; `latest`: the latest session whose prices are due, or null. */

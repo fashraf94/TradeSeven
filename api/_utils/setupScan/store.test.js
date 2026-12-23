@@ -46,6 +46,12 @@ describe('the writes', () => {
     expect(await store.addFillChecks([{ ...CHECK, id: 'nobody_tf1' }])).toEqual({ refused: ['nobody_tf1'] }); // never made by an addition
     expect(Object.keys(db.all('setupScanCases'))).toEqual([CHECK.id]);
   });
+  it('a failed entry is kept with its reason', async () => {
+    const db = makeScanDb({ [`setupScanCases/${CHECK.id}`]: kase() });
+    const failed = { id: CHECK.id, followed: false, notFollowedWhy: 'fill_check', fillCheck: { result: 'failed', price: 90 } };
+    expect(await storeOf(db).addFillChecks([failed])).toEqual({ refused: [] });
+    expect(db.peek(`setupScanCases/${CHECK.id}`)).toEqual(kase(failed));
+  });
   it('a case not followed takes neither', async () => {
     const db = makeScanDb({ [`setupScanCases/${CHECK.id}`]: kase({ followed: false, notFollowedWhy: 'close_check' }) });
     expect([await storeOf(db).addFillChecks([CHECK]), await storeOf(db).addEndings([END])]).toEqual([{ refused: [CHECK.id] }, { refused: [CHECK.id] }]);
@@ -89,10 +95,11 @@ describe('the reads', () => {
     const c = (id, over) => [`setupScanCases/${id}`, kase({ id, signalSession: id.slice(0, 10), ...over })];
     const db = makeScanDb(Object.fromEntries([
       c('2026-12-21_A_tf1', { followed: false }), c('2026-12-21_A_zz', {}), c('2026-10-05_B_tf1', { followed: null }), c('2026-10-05_C_tf1', { followed: true }),
+      c('2026-12-03_F_tf1', { followed: true, ending: {} }), c('2026-12-02_G_tf1', { followed: true, ending: {} }), // the first session asked for, and the one before
       c('2026-10-05_D_tf1', { followed: true, ending: {} }), c('2026-10-05_E_tf1', { followed: false }), c('2026-10-05_C_zz', { followed: true }),
       ['setupScanRows/2026-12-21_A_tf1', { session: S }], ['setupScanRows/2026-12-21_A_zz', { session: S }], ['setupScanRows/2026-12-22_A_tf1', { session: '2026-12-22' }],
     ]));
-    expect([...(await storeOf(db).readHeldCases('tf1', '2026-12-03')).keys()].sort()).toEqual(['2026-10-05_B_tf1', '2026-10-05_C_tf1', '2026-12-21_A_tf1']);
+    expect([...(await storeOf(db).readHeldCases('tf1', '2026-12-03')).keys()].sort()).toEqual(['2026-10-05_B_tf1', '2026-10-05_C_tf1', '2026-12-03_F_tf1', '2026-12-21_A_tf1']);
     expect([...(await storeOf(db).readHeldRows('tf1', S)).keys()]).toEqual(['2026-12-21_A_tf1']);
   });
   it('the histories are the nightly prices\' own over two years, cut to the bars asked for, every split kept and an earlier bar said', async () => {
@@ -114,6 +121,11 @@ describe('the reads', () => {
     const many = Array.from({ length: 450 }, (_, i) => `S${i}`);
     await storeOf(counted).readFacts(S, many, ['swingRank']);
     expect(sizes).toEqual([200, 200, 50]);
+    // the bars the same way, and every one of the 450 is answered
+    const asked = [];
+    const bars = { ...db, getAll: (...args) => { asked.push(...args.filter((x) => x.path?.startsWith('dailyBars/')).map((x) => x.id)); return db.getAll(...args); } };
+    const histories = await storeOf(bars).readHistories(many, [S], '2026-12-01');
+    expect([[...histories.keys()], many.filter((s) => !asked.includes(`${s}_2026`))]).toEqual([many, []]);
     expect(storeOf(db).stocks).toHaveLength(2469);
   });
 });
@@ -169,6 +181,26 @@ describe('the read door', () => {
       for (const id of added) expect(Object.values(await readCases(db, 'tf1', now[id].symbol)).flat()).toContainEqual(now[id]);
     }
     expect([...new Set(seen.flat())].sort()).toEqual(['ending', 'fill check']); // both kinds were there to be shown
+  });
+  it('a wait after it changes nothing about the latest finished night', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(S));
+    await run(db, morningAfter(NIGHTS[1]));
+    expect([(await readSeries(db, 'tf1')).waiting.night, await readLatestNight(db, 'tf1')]).toEqual([NIGHTS[1], { night: S, finishedAt: morningAfter(S).toISOString() }]);
+  });
+  it('a case whose entry failed on a night not finished yet is still one that waits for its check, whole', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(S));
+    const path = `setupScanCases/${S}_MSFT_tf1`;
+    const was = db.peek(path);
+    const [failed, passed] = ['failed', 'passed'].map((result) => ({ fillCheck: { session: NIGHTS[1], result } }));
+    for (const later of [
+      { ...failed, followed: false, notFollowedWhy: 'fill_check' },
+      { ...passed, followed: true, ending: { kind: 'broken', session: NIGHTS[1], sale: null } }, // it broke on its entry day
+    ]) {
+      db.put(path, { ...was, ...later });
+      expect(await readCases(db, 'tf1', 'MSFT')).toEqual({ night: S, open: [was], notFollowed: [], finished: [] });
+    }
   });
   it('another family\'s cases of the stock are not shown', async () => {
     const db = worldTo(S);

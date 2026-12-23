@@ -263,7 +263,8 @@ describe('the clock between the parts', () => {
     let t = 0;
     const parts = [];
     const store = storeOf(db, { stocks: STOCKS });
-    const slow = { ...store, createRows: async (rows) => { t += 130_000; return store.createRows(rows); } };
+    // the cases are a part's last writes that night, so nothing but the look between the parts sees that the time is up
+    const slow = { ...store, createCases: async (cases) => { t += 130_000; return store.createCases(cases); } };
     const { tf1 } = await run(db, morningAfter(S), { store: slow, clockMs: () => t, families: [{ ...FAMILIES[0], plan: (a) => { if (a.stocks.length > 0) parts.push(a.stocks.map((s) => s.symbol)); return planNight(a); } }] });
     expect([tf1.status, parts]).toEqual(['out_of_time', [STOCKS.slice(0, 2), STOCKS.slice(2, 4)]]);
   });
@@ -283,6 +284,14 @@ describe('families', () => {
     const only = (all, suffix) => Object.fromEntries(Object.entries(all).filter(([id]) => id.endsWith(suffix)));
     for (const c of ['setupScanRows', 'setupScanCases', 'setupScanNights']) expect(only(db.all(c), '_tf1')).toEqual(alone.all(c));
     expect([Object.keys(only(db.all('setupScanRows'), '_zz')).length, db.peek('setupScanState/zz').floor, db.peek('setupScanState/tf1').floor]).toEqual([12, NIGHTS[1], S]);
+  });
+  it('a family the run had no time to begin is said: it may be so every morning', async () => {
+    const db = worldTo(S);
+    let t = 0;
+    const slow = { ...FAMILIES[0], plan: (a) => { t += a.stocks.length > 0 ? 60_000 : 0; return planNight(a); } };
+    const { answer, reports } = await run(db, morningAfter(S), { clockMs: () => t, families: [slow, { ...FAMILIES[0], family: 'zz' }] });
+    expect(answer.families).toEqual([{ family: 'tf1', status: 'up_to_date', finished: [S], next: null }, { family: 'zz', status: 'out_of_time', finished: [], next: S }]);
+    expect(reports).toEqual([['night left unfinished', { family: 'zz', night: S, why: 'out_of_time' }]]);
   });
   it('one family failing stops only itself, and the run says so', async () => {
     const db = worldTo(S);

@@ -182,9 +182,14 @@ async function runSeries(run, { family: f, state: stored, nights, held }, inputs
   const { store, clockMs, deadlineMs, report } = run;
   let state = stored;
   const finished = [];
+  /** The night is left for the next run. A person should know when no time was left for even one night of this series: it may be so every morning. */
+  const left = (night, status) => {
+    if (status === 'refused_twice' || (status === 'out_of_time' && finished.length === 0)) report('night left unfinished', { family: f.family, night, why: status });
+    return { status, finished, next: night };
+  };
   for (const night of nights) {
     run.night = night;
-    if (run.nightsTried > 0 && deadlineMs - clockMs() < Math.max(NIGHT_RESERVE_MS, NIGHT_MARGIN * run.longestMs)) return { status: 'out_of_time', finished, next: night };
+    if (run.nightsTried > 0 && deadlineMs - clockMs() < Math.max(NIGHT_RESERVE_MS, NIGHT_MARGIN * run.longestMs)) return left(night, 'out_of_time');
     const first = night === nights[0];
     run.step = 'read';
     if (!first) held.rows = await store.readHeldRows(f.family, night);
@@ -202,11 +207,7 @@ async function runSeries(run, { family: f, state: stored, nights, held }, inputs
       if (waiting.mornings >= STUCK_MORNINGS) report('stuck', { family: f.family, night, since: waiting.since, mornings: waiting.mornings, ...what });
       return { status: 'waiting', finished, next: night, mornings: waiting.mornings, waitingFor: what };
     }
-    if (r.status !== 'finished') {
-      // a night this run could not finish though it did nothing else is one a person should know of: it may be so every morning
-      if (r.status === 'refused_twice' || (r.status === 'out_of_time' && finished.length === 0)) report('night left unfinished', { family: f.family, night, why: r.status });
-      return { status: r.status, finished, next: night };
-    }
+    if (r.status !== 'finished') return left(night, r.status);
     state = r.state;
     run.longestMs = Math.max(run.longestMs, r.tookMs);
     finished.push(night);

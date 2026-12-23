@@ -55,7 +55,7 @@ describe('the count line', () => {
     expect(code).toBe(EXIT.NO_NIGHT); // `zz` was never begun
     expect(printed.slice(0, 3)).toEqual([
       'project     a-made-up-project',
-      `STUCK       tf1: the night of ${NIGHTS[1]} was first found waiting Dec 24, 5:35 AM Central and last Dec 26, 5:35 AM Central, on 3 mornings, for the prices of 1 night (${NIGHTS[1]}); its own risk facts. The repair is the nightly prices' own backfill; the job never skips a night`,
+      `STUCK       tf1: the night of ${NIGHTS[1]} was first found waiting Dec 24, 5:35 AM Central and last Dec 26, 5:35 AM Central, on 3 mornings, for the prices of 1 night (${NIGHTS[1]}); its own risk facts. The repair is the nightly prices' own backfill; once repaired, the next scheduled run goes on by itself. The job never skips a night`,
       NONE('zz'),
     ]);
     expect(printed.filter((l) => l.startsWith('night '))).toEqual([expect.stringContaining(`${S}: finished`)]);
@@ -83,6 +83,18 @@ describe('the count line', () => {
     const { printed } = await go(db);
     expect(printed[2]).toMatch(/^waiting {5}the night of 2026-12-22 was first found waiting Dec 23, 5:35 AM Central and last Dec 23, 5:35 AM Central/);
     expect(printed.filter((l) => l.startsWith('LOOK AT'))).toEqual([DUE(NIGHTS[2], NIGHTS[1])]);
+  });
+  it('a first night that waits: said, with the nights that are due from the floor on', async () => {
+    const db = worldTo('2026-12-18');
+    await run(db, morningAfter(S));
+    const { code, printed } = await go(db);
+    expect([code, printed[1], printed.at(-1)]).toEqual([EXIT.OK, expect.stringContaining('last finished night none; last changed Dec 22, 5:35 AM Central'), DUE(NIGHTS[2], S)]);
+  });
+  it('of many nights a wait is for, three are named', () => {
+    const series = { floor: S, lastFinished: null, updatedAt: null, waiting: { night: S, since: null, mornings: 1 } };
+    const of = (nightsNotComplete) => linesOf({ family: 'tf1', series, waiting: { waitingFor: { nightsNotComplete } }, night: null, latest: S })[1];
+    expect(of(['a', 'b', 'c', 'd', 'e'])).toContain('for the prices of 5 nights (a, b, c, …)');
+    expect(of(['a', 'b', 'c'])).toContain('for the prices of 3 nights (a, b, c)');
   });
   it('a first night begun and not finished is not told as a job that never ran', async () => {
     const db = worldTo(S);

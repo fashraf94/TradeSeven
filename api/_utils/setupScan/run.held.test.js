@@ -277,6 +277,13 @@ describe('another run in between', () => {
     db.hooks.beforeWrite = null;
     expect((await run(db, morningAfter(S))).tf1.finished).toEqual([S]);
   });
+  it('refused twice on a later night of the run: said all the same', async () => {
+    const db = worldTo(NIGHTS[1]);
+    const store = storeOf(db, { stocks: STOCKS });
+    const never = { ...store, createRows: async (rows) => (rows[0].session === NIGHTS[1] ? { refused: rows.map((r) => r.id) } : store.createRows(rows)) };
+    const { tf1, reports } = await run(db, morningAfter(NIGHTS[1]), { store: never });
+    expect([tf1, reports]).toEqual([{ family: 'tf1', status: 'refused_twice', finished: [S], next: NIGHTS[1] }, [['night left unfinished', { family: 'tf1', night: NIGHTS[1], why: 'refused_twice' }]]]);
+  });
   it('another run finished the night first: its summary and its last finished night stand', async () => {
     const db = worldTo(S);
     const theirs = { family: 'tf1', lastFinished: S, lastFinishedAt: 'theirs' };
