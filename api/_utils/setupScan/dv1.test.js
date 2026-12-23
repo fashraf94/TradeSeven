@@ -110,6 +110,12 @@ describe('exact at a tie', () => {
     expect([r.entry.checks[1].lhs, r.entry.checks[1].rhs, r.entry.checks[1].result, r.answer]).toEqual([95.2, 95.2, true, 'setup']);
     expect(row({ bars: turnBars(S, { patch: (b) => { b[1].close = 95.21; } }) }).failed).toBe('already_above');
   });
+  it('the average compared with is the evaluator\'s, to four decimals: with prices finer than a cent a close can meet it that is a hair above', () => {
+    // 48 closes at 0.6 and two at 0.5999: the average is 0.599996, kept as 0.6
+    const fine = turnBars(S, { high: null, patch: (b) => b.forEach((x, i) => Object.assign(x, { open: 0.6, high: 0.61, low: 0.59, close: i === 1 || i === 2 ? 0.5999 : 0.6 })) });
+    const r = row({ bars: fine });
+    expect([r.entry.checks[0].lhs, r.entry.checks[0].rhs, r.entry.checks[0].result]).toEqual([0.6, 0.6, false]);
+  });
   it('a ratio that did not change is not ahead, though every way of dividing it in floating point says it rose', () => {
     const [s0, f0, s20, f20] = [97.4, 53.57, 94, 51.7]; // 97.4 × 51.7 = 5,035.58 = 94 × 53.57
     expect([s0 / f0 > s20 / f20, s0 * f20 > s20 * f0, s0 / s20 > f0 / f20, (s0 / f0 - s20 / f20) / (s20 / f20) > 0]).toEqual([true, true, true, true]);
@@ -154,6 +160,12 @@ describe('the two levels', () => {
     expect([closedBelowStop(91.646, levels).below, closedBelowStop(91.6459, levels).below]).toEqual([false, true]);
     // 1 to 1 at 97.823: 104 − 97.823 = 6.177 = 97.823 − 91.646
     expect([checkAt(97.823, levels).passed, checkAt(97.823, levels).tie.at, checkAt(97.8231, levels).failed]).toEqual([true, ['one_to_one'], ['under_1_to_1']]);
+  });
+  it('a stop exactly 3% or 8% under the close is inside the band, one ten-thousandth further is not: by this rule\'s own stop', () => {
+    const side = (average, atr) => { const b = stopBandOf(DV1.levelsFor({ answer: 'setup', entry: { facts: { C: 97.3, SMA_slow: average, ATR: atr, swingHigh: 104 } } }).levels); return [b.side, b.tie?.at ?? null]; };
+    // 3% of 97.3 is 2.919: a stop of 94.381; 8% is 7.784: 89.516
+    expect([side(97.281, 2.9), side(97.2811, 2.9)]).toEqual([['inside', ['band_min']], ['below', null]]);
+    expect([side(92.416, 2.9), side(92.4159, 2.9)]).toEqual([['inside', ['band_max']], ['above', null]]);
   });
   it('a stop read off its own two numbers, where floating point is a digit off: 91.3 − 0.9 is 90.4 and not 90.39999999999999', () => {
     const { levels } = DV1.levelsFor({ answer: 'setup', entry: { facts: { C: 95.7, SMA_slow: 91.3, ATR: 0.9, swingHigh: 101 } } });
@@ -221,6 +233,9 @@ describe('could not be judged, each by name, and never "nothing yet"', () => {
     expect([row({ splits: [exact(at(50), 1.05)] }).answer, row({ splits: [exact(at(49), 1.05)] }).why]).toEqual(['setup', 'split_in_window']);
     expect([row({ fund: fundBars(S, { n: 21 }) }).answer, row({ fund: without(fundBars(S), 21) }).answer]).toEqual(['setup', 'setup']);
     expect([row({ fundSplits: [exact(at(20), 1.05)] }).answer, row({ fundSplits: [exact(at(19), 1.05)] }).why]).toEqual(['setup', 'fund_split_in_window']);
+  });
+  it('a split stored on a day with no session (Saturday 20 Jun) is in the window like any other, the stock\'s and the fund\'s', () => {
+    expect([row({ splits: [exact('2026-06-20', 1.05)] }).why, row({ fundSplits: [exact('2026-06-20', 1.05)] }).why]).toEqual(['split_in_window', 'fund_split_in_window']);
   });
   it('the stock\'s own reason comes first when both cannot be read', () => {
     expect(row({ bars: without(turnBars(S), 30), fund: NO_FUND }).why).toBe('missing_bar');

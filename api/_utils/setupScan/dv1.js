@@ -22,7 +22,9 @@
 //
 // EXACT AT A TIE (the founder's ruling of 22 Dec 2026): each check compares decimals. The ratio is never divided to be
 // compared: ahead means today's stock close × the fund's of 20 sessions ago > the stock's of then × the fund's of today. The
-// change kept beside it is that difference over the second product, so its sign is always the answer's.
+// change kept beside it is that difference over the second product, so its sign is always the answer's. The average a close is
+// compared with is the evaluator's, to four decimals. For prices in whole cents that is the average itself; for a price with
+// finer decimals the fifth is rounded away, here as in the count and in `tf1`.
 //
 // THE FUND'S CLOSES are needed for every row: which of the four kinds a stock is cannot be said without them. A fund that is
 // not held, lacks a session, or has a split or a listed date in its window leaves the row "could not be judged", named
