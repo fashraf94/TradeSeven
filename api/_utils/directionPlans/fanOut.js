@@ -58,7 +58,9 @@ export function fanOutOf({ origin, record, covered, nowIso, mint }) {
   if (opened < 1) return { ok: false, reason: wanted < 1 ? 'no_candidate' : 'no_room' };
   const first = chooseIn(form, { agent: true });
   if (!first.ok) return { ok: false, reason: first.reason };
-  const { requestId: _theStartsOwn, ...shared } = origin;
+  // the start's request id is the first session's own; so are the gaps its record counted (ideaEvents `eventGaps`): a
+  // new form starts with none
+  const { requestId: _theStartsOwn, eventGaps: _theFirstFormsOwn, ...shared } = origin;
   const ids = [origin.sessionId];
   const siblings = [];
   for (let index = 1; index < opened; index += 1) {

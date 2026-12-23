@@ -16,8 +16,10 @@ import {
   EVENT_SCHEMA_ID, IDEA_EVENTS_COLLECTION, EVENT_KINDS, EVENT_BY, RESERVED_EVENT_BY, STEP_KINDS, PASS_OF_KIND, EVENT_DETAIL_SHAPES,
   RESERVED_EVENT_KINDS, RESERVED_VARIANT_FIELD, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, removedOf, workOf, entryOf, summaryWithLabelOf, formEndOf,
   openedEventsOf, readEventsOf, stepEventsOf, failedStepEventsOf, planFollowedEventOf, planStoppedEventOf, playerViewOf,
+  formsOpenedEventOf, researchChoiceEventOf,
 } from './model.js';
 import * as WORDS from './words.js';
+import { formsOpenedLineOf, researchChoseLineOf } from '../directionPlans/lines.js';
 import {
   readFormInput, openingFormOf, awaitingReadOf, formReadOf, checkFormTurn, settleFormStep, failedFormStep, chooseIn, labelOf, NOT_RESEARCHED,
 } from '../sharedResearch/form.js';
@@ -163,10 +165,17 @@ function everyEntry() {
   out.push(...failedStepEventsOf({ userId: UID, session: sessionOf(worn, sid(57)), after: failedFormStep(worn, { step: stepOf('find', T(3), { searched: false }), nowIso: T(3) }), kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout' }));
   const short = { ...readOf(wordsForm(), readTurn('idea')), searches: FORM_SEARCHES_MAX - 1 };
   out.push(...failedStepEventsOf({ userId: UID, session: sessionOf(short, sid(58)), after: failedFormStep(short, { step: stepOf('find', T(3), { searched: true }), nowIso: T(3) }), kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout', retrieval: TALLY }));
+  // a run's forms (plans from a direction, session 2): a direction's plans opened, by code; an idea's stock, the research's
+  out.push(formsOpenedEventOf({ userId: UID, session: sessionOf(h.chosen, sid(60)), at: T(6), index: 1, found: 3, opened: 2, leftOut: 1, summary: formsOpenedLineOf({ opened: 2, leftOut: 1 }) }));
+  out.push(researchChoiceEventOf({ userId: UID, session: sessionOf(agentChose(h.chosen), sid(61)), at: T(6), lineOf: researchChoseLineOf }));
   // the plan
   const { plan } = planOf({ ...planDocs(), userId: UID, nowIso: FORM_DONE_AT });
   out.push(planFollowedEventOf({ userId: UID, plan, at: FORM_DONE_AT }), planStoppedEventOf({ userId: UID, plan: stoppedPlanOf(plan, { nowIso: T(9) }), at: T(9) }));
   return out;
+}
+/** A form whose stock the agent chose with no tap, as a run's fan-out writes it. */
+function agentChose(form) {
+  return { ...form, choice: { ...form.choice, by: 'agent', fromContext: false } };
 }
 function planDocs(kind = 'complete') {
   const docs = formDocs({ sessionId: SID, userId: UID, kind });
@@ -257,8 +266,9 @@ describe('the order: time × 10 + rank, the entry id breaking a tie (ruling Q-G)
 // ── the kinds ───────────────────────────────────────────────────────────────
 
 describe('the kinds this task writes, and the kinds it reserves (ruling Q-H)', () => {
-  it('seven kinds, each with its detail shape; three makers, two more reserved', () => {
-    expect(EVENT_KINDS).toEqual(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped']);
+  // plans from a direction, session 2 (the founder's answer 10 of 22 Dec 2026): one new kind, `forms_opened`, by code
+  it('eight kinds, each with its detail shape; three makers, two more reserved', () => {
+    expect(EVENT_KINDS).toEqual(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened']);
     expect(Object.keys(EVENT_DETAIL_SHAPES)).toEqual([...EVENT_KINDS]);
     expect(EVENT_BY).toEqual(['player', 'research', 'code']);
     expect(RESERVED_EVENT_BY).toEqual(['archetype', 'monitor']);
@@ -702,5 +712,73 @@ describe('no undefined anywhere: the store would refuse it (section 3.2)', () =>
       expect(out.ok).toBe(true);
       expect(undefinedPathsOf(stoppedPlanOf(out.plan, { nowIso: T(9) }))).toEqual([]);
     } else expect(out).toEqual({ ok: false, code: kind === 'no_choice' ? 'plan_no_choice' : 'plan_not_finished' });
+  });
+});
+
+// Plans from a direction, session 2 (the founder's answer 10 of 22 Dec 2026): "one new kind, `forms_opened`, by code,
+// and no `stock_chosen` for these forms. For a typed idea moved by a run, the agent chooses with no tap ... that entry
+// is made by `research` and reads "The research chose {label}, the first company it found.""
+describe('a run\'s forms: forms_opened by code, and the research\'s own choice', () => {
+  const h = ideaHistory();
+  const counts = { index: 1, found: 3, opened: 2, leftOut: 1 };
+  const opened = (over = {}) => formsOpenedEventOf({
+    userId: UID, session: sessionOf(h.chosen), at: T(6), ...counts, summary: formsOpenedLineOf({ opened: 2, leftOut: 1 }), ...over,
+  });
+  it('forms_opened: by code, on the form\'s own session, with the counts and the form\'s stock; no step, nothing internal', () => {
+    const e = opened();
+    expect(e).toMatchObject({
+      kind: 'forms_opened', by: 'code', sessionId: SID, userId: UID, researchWorkId: RWID, stepId: null, at: T(6), run: null, removed: null, work: null,
+      detail: { ...counts, symbol: 'ETN' },
+      summary: "The research opened 2 plans from your direction and left 1 out: this month's research did not cover it.",
+    });
+    expect(Object.keys(e.detail)).toEqual(['index', 'found', 'opened', 'leftOut', 'symbol']);
+    expect(e.entryId).toBe(eventIdOf({ sessionId: SID, kind: 'forms_opened' }));
+    // a player reads the same five fields and the line
+    expect(playerViewOf(e)).toEqual({ kind: 'forms_opened', by: 'code', at: T(6), summary: e.summary, detail: { ...counts, symbol: 'ETN' }, removed: null });
+  });
+  it('the entry\'s id is the session\'s own: each form of a run gets its own entry, and a retry rebuilds the same one', () => {
+    const other = formsOpenedEventOf({ userId: UID, session: sessionOf(h.chosen, sessionIdOf(62)), at: T(6), ...counts, index: 0, summary: formsOpenedLineOf({ opened: 2, leftOut: 1 }) });
+    expect(other.entryId).not.toBe(opened().entryId);
+    expect(opened({ at: T(7) }).entryId).toBe(opened().entryId);
+  });
+  it('none left out: the line says only what was opened', () => {
+    expect(opened({ leftOut: 0, summary: formsOpenedLineOf({ opened: 2, leftOut: 0 }) }).summary).toBe('The research opened 2 plans from your direction.');
+  });
+  it.each([
+    ['a count below zero', { leftOut: -1 }],
+    ['a count that is not whole', { found: 2.5 }],
+    ['a count as text', { opened: '2' }],
+    ['a count left out', { index: undefined }],
+    ['no line', { summary: '' }],
+  ])('refused: %s', (_n, over) => {
+    expect(() => opened(over)).toThrow(TypeError);
+  });
+  it('refused: a form with no chosen stock, and a session of another player', () => {
+    expect(() => formsOpenedEventOf({ userId: UID, session: sessionOf(h.failed), at: T(6), ...counts, summary: 'A line of ours.' })).toThrow(/chosen stock/);
+    expect(() => formsOpenedEventOf({ userId: 'someone-else', session: sessionOf(h.chosen), at: T(6), ...counts, summary: 'A line of ours.' })).toThrow(TypeError);
+  });
+  it('the count rule: whole numbers from zero, nothing else', () => {
+    const shape = EVENT_DETAIL_SHAPES.forms_opened;
+    const fits = (over) => detailFits(shape, { ...counts, symbol: 'ETN', ...over });
+    expect(fits({})).toBe(true);
+    expect(fits({ index: 0, leftOut: 0 })).toBe(true);
+    for (const bad of [-1, 1.5, '1', null, Number.NaN, Infinity, 2 ** 60]) expect(fits({ found: bad }), String(bad)).toBe(false);
+    expect(fits({ extra: 1 })).toBe(false);
+  });
+  it('an idea a run moves: stock_chosen by research, the research\'s own line, never "You went with"', () => {
+    const e = researchChoiceEventOf({ userId: UID, session: sessionOf(agentChose(h.chosen)), at: T(6), lineOf: researchChoseLineOf });
+    expect(e).toMatchObject({
+      kind: 'stock_chosen', by: 'research', sessionId: SID, stepId: null, run: null, removed: null, work: null,
+      detail: { symbol: 'ETN', by: 'agent', fromContext: false },
+      summary: `The research chose ${labelOf(h.chosen.choice)}, the first company it found.`,
+    });
+    expect(e.summary).not.toMatch(/You went with/);
+    expect(e.entryId).toBe(eventIdOf({ sessionId: SID, kind: 'stock_chosen' }));
+  });
+  it('refused: a choice the player made, a form with no choice, and no line', () => {
+    const tapped = { ...h.chosen, choice: { ...h.chosen.choice, by: 'player' } };
+    expect(() => researchChoiceEventOf({ userId: UID, session: sessionOf(tapped), at: T(6), lineOf: researchChoseLineOf })).toThrow(/agent's choice/);
+    expect(() => researchChoiceEventOf({ userId: UID, session: sessionOf(h.failed), at: T(6), lineOf: researchChoseLineOf })).toThrow(/agent's choice/);
+    expect(() => researchChoiceEventOf({ userId: UID, session: sessionOf(agentChose(h.chosen)), at: T(6) })).toThrow(/the line/);
   });
 });

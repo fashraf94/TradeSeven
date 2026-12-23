@@ -45,6 +45,7 @@ import { applySecurityMiddleware } from '../security.js';
 import { requireAuth } from '../authMiddleware.js';
 import { ResearchRecordError } from '../researchRecords/model.js';
 import { copyFor, formStepCopyFor } from './copy.js';
+import { RUN_RATE_LIMITED } from '../directionPlans/lines.js';
 
 const OFF = 'off';
 export const RATE_LIMITS = Object.freeze({
@@ -191,6 +192,15 @@ export function researchFormAdmissionOf(uid) {
 }
 
 /**
+ * Is this the Plans tab's read, the run's own read or one of the run's operations (plans from a direction)? Read from
+ * the request alone: `GET ?list=plans`, `GET ?runId=` with no list, or a POST whose action is `run`.
+ */
+export function isPlansRequest(req) {
+  if (req?.method === 'GET') return req.query?.list === 'plans' || (typeof req.query?.runId === 'string' && req.query?.list === undefined);
+  return req?.method === 'POST' && req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) && req.body.action === 'run';
+}
+
+/**
  * Run the gate. Resolves `{ user }` (the owner's admission), `{ user, invited:
  * true }` (an invited player, beta task 2.4), or null when the route has
  * already answered (middleware, disabled, auth or method).
@@ -219,7 +229,11 @@ export async function gateSharedResearchRoute(req, res, { methods = ['GET', 'POS
   const hit = uidRateLimitHit(user.uid, req.method);
   if (hit.limited) {
     res.setHeader('Retry-After', String(hit.retryAfterS));
-    res.status(429).json({ error: 'rate_limited', message: copyFor('rate_limited') });
+    // plans from a direction, session 2 (the screens' addition of 23 Dec 2026, point 5): the screen puts its own "Try
+    // again" beside every failure line of the tab's read and of the run's operations, so for those, and only for a
+    // caller the form's switch admits, the line is the one that does not end with the same words
+    const plans = (invited || sharedResearchFormOnFor(user.uid)) && isPlansRequest(req);
+    res.status(429).json({ error: 'rate_limited', message: plans ? RUN_RATE_LIMITED : copyFor('rate_limited') });
     return null;
   }
   return invited ? { user, invited: true } : { user };
@@ -236,15 +250,19 @@ const RECORD_CLIENT_CODES = new Set(['invalid_question', 'record_closed', 'quest
  * `invalid_adoption` with the builder's code as `reason`; a ResearchRecordError
  * → 400 with its code when it is the caller's, else 500; anything else → 500.
  */
-export function sendSharedResearchError(res, err, label) {
+export function sendSharedResearchError(res, err, label, lineOf = null) {
+  // plans from a direction, session 2: the Plans tab's read and the run's operations hand their own line picker
+  // (`lineOf(code, line, extra)`), so none of their failure lines ends with the "Try again" the screen puts beside it.
+  // Every other caller hands none, and every line is as before.
+  const say = (code, line, extra) => (typeof lineOf === 'function' ? lineOf(code, line, extra) : line);
   // beta task 2.4 (the go's item 6): a refusal of the research form's step (marked by the route) reads the form's line
-  if (err?.sharedResearch) return res.status(err.status).json({ error: err.code, message: err.formStep === true ? formStepCopyFor(err.code) : copyFor(err.code), ...err.extra });
-  if (err?.hypothesisInput) return res.status(400).json({ error: 'invalid_adoption', reason: err.code, message: copyFor('invalid_adoption') });
+  if (err?.sharedResearch) return res.status(err.status).json({ error: err.code, message: say(err.code, err.formStep === true ? formStepCopyFor(err.code) : copyFor(err.code), err.extra), ...err.extra });
+  if (err?.hypothesisInput) return res.status(400).json({ error: 'invalid_adoption', reason: err.code, message: say('invalid_adoption', copyFor('invalid_adoption')) });
   if (err instanceof ResearchRecordError || err?.researchRecord) {
-    if (RECORD_CLIENT_CODES.has(err.code)) return res.status(400).json({ error: err.code, message: copyFor(err.code) });
+    if (RECORD_CLIENT_CODES.has(err.code)) return res.status(400).json({ error: err.code, message: say(err.code, copyFor(err.code)) });
     console.error(`[shared-research] ${label} record refusal:`, err.code);
-    return res.status(500).json({ error: 'server_error', reason: err.code, message: copyFor('server_error') });
+    return res.status(500).json({ error: 'server_error', reason: err.code, message: say('server_error', copyFor('server_error')) });
   }
   console.error(`[shared-research] ${label} error:`, err?.message || err);
-  return res.status(500).json({ error: 'server_error', message: copyFor('server_error') });
+  return res.status(500).json({ error: 'server_error', message: say('server_error', copyFor('server_error')) });
 }
