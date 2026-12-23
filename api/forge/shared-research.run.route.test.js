@@ -1286,7 +1286,8 @@ describe('how an advance reads its steps (advance.js, the steps handed in)', () 
       // the lost-save reason holds wherever the form stands
       ['the lost-save reason, the form at its next try', { error: 'persist_failed', stood: false }, HELD],
       ['the lost-save reason, the form where it stood', { error: 'persist_failed', stood: true }, HELD],
-      // a form left where it stood is held whatever reason was written: the very same step would run again
+      // a form left where it stood is held whatever reason was written: the very same step would run again. (The
+      // rule's safeguard: the form's step is not known to leave these two states today.)
       ['a conflict, the form where it stood', { error: 'summary_conflict', stood: true }, HELD],
       ['no reason written, the form where it stood', { error: undefined, stood: true }, HELD],
       // another reason, noted on the form: its next try is asked for at the next advance, as before
@@ -1749,7 +1750,10 @@ describe('a step that keeps failing to run (ruling 3.7, and what it costs)', () 
     expect(await walk(runId, [1_000])).toEqual([[1_000, false, 'done', 'finished finished finished', 6]]);
   });
 
-  it('a read whose save the store refuses by a rule of its own (a conflict), every time: held like a lost read, run and paid three times, 35 seconds apart, then the first look is given up', async () => {
+  // The rule's safeguard, through the route: a failed step written with ANOTHER reason that left its form where it stood.
+  // The store's double is made to refuse the read's save with a conflict, which the real store is not known to do for a
+  // read (the fresh read of the fixes, FX-3): the row guards the rule against a reason the route may write one day.
+  it('the safeguard: a read whose save fails with a reason of the store\'s own, every time, is held like a lost read: run and paid three times, 35 seconds apart, then the first look is given up', async () => {
     const runId = (await start(DIRECTION)).body.run.runId;
     const inner = state.db;
     const refusing = (tx) => ({
@@ -1912,6 +1916,46 @@ describe('a player\'s own pick on the older form\'s screen (rulings answer 13: t
     expect(run.state).toBe('done');
     expect(sessions().map((s) => s.form.choice.symbol).sort()).toEqual(['AVGO', 'MSFT', 'NVDA']);
   });
+  // The fresh read of the follow-up's fixes (FX-1): a known limit, told to the founder. The 35-second wait is asked
+  // where each form's step is asked for, and the forms of a run are opened without asking it. The run's first plan takes
+  // over the first session, and that session's last step with it. So after a pick whose SAVE was lost, the first plan
+  // waits out the 35 seconds though it lost nothing, while the other plans take their steps. This row holds what happens
+  // today, so that a change is a decision.
+  it('a pick whose save was lost chose nothing: the next advance opens the forms at once; the first plan waits 35 seconds from the pick\'s failure, the others take their steps', async () => {
+    const runId = await toChoice(['NVDA', 'AVGO', 'MSFT']);
+    state.answer = answers();
+    // the store loses the write that saves the pick's step
+    const inner = state.db;
+    let losing = true;
+    const lossy = (tx) => ({
+      ...tx,
+      update: (ref, data) => {
+        if (losing && ref.path.startsWith('sharedResearchSessions/') && data?.lastStep?.status === 'completed') throw new Error('test: the write that saves a step is lost');
+        return tx.update(ref, data);
+      },
+    });
+    state.db = { ...inner, runTransaction: (fn, options) => inner.runTransaction((tx) => fn(lossy(tx)), options) };
+    const pick = await quietly(() => post({ action: 'form', op: 'step', sessionId: runId, stepId: PICK_STEP, choice: { symbol: 'AVGO' } }));
+    losing = false;
+    expect([pick.statusCode, pick.body.error]).toEqual([500, 'step_failed']);
+    const first = sessionDoc(runId);
+    expect([first.form.choice ?? null, first.form.next, first.lastStep.status, first.lastStep.error, first.lastStep.endedAt]).toEqual([null, 'choose', 'failed', 'persist_failed', NOW]);
+    const fills = () => turnsOfKind('fill').map(chosenIn);
+    expect(fills()).toEqual(['AVGO']);
+    // one second on: the forms are opened; AVGO and MSFT take their first steps; NVDA, on the first session, is held
+    vi.setSystemTime(NOW_MS + 1_000);
+    let r = await advance(runId);
+    expect([r.body.busy === true, symbolsOf(r.body.run), r.body.run.forms.map((f) => f.state)]).toEqual([false, ['NVDA', 'AVGO', 'MSFT'], ['running', 'finished', 'finished']]);
+    expect(fills()).toEqual(['AVGO', 'AVGO', 'MSFT']);
+    vi.setSystemTime(NOW_MS + 34_999);
+    r = await advance(runId);
+    expect([r.body.busy === true, r.body.run.forms.map((f) => f.state), fills().length]).toEqual([true, ['running', 'finished', 'finished'], 3]);
+    // 35 seconds after the pick's failure the first plan takes its step, and the run ends with three plans
+    vi.setSystemTime(NOW_MS + 35_000);
+    r = await advance(runId);
+    expect([r.body.run.state, r.body.run.finished, fills()]).toEqual(['done', 3, ['AVGO', 'AVGO', 'MSFT', 'NVDA']]);
+  });
+
 });
 
 describe('paid research switched off (a pause with no known end is never a stop)', () => {

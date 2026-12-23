@@ -18,19 +18,21 @@
 // the writes are made one after another, so no two transactions of this request meet on the player's month. One form's
 // failure never stops the others: each step's ending is read apart.
 //
-// HOW A STEP ENDED, AS THE RUN READS IT:
+/// HOW A STEP ENDED, AS THE RUN READS IT:
 //   moved    the step answered as run: it ran, or it failed and said so. Whether the form changed is read from the form
 //            itself when the run is settled (store.js settleRun): a failure whose note could not be written answers as
 //            a failure all the same, and counts as a try
 //   busy     the step is in flight in another request, or this request read the form a moment too early (the step was
-//            already done): nothing ran and nothing was charged (ruling 3.6)
+//            already done), or the form is held after a lost save and was not asked (below): nothing ran and nothing
+//            was charged (ruling 3.6)
 //   month    the month had no room for the step's reservation
 //   day      the player's day of steps, or the app's daily ceiling: a pause that clears by itself (ruling 3.9)
 //   paused   paid research is switched off, or its ledger could not be read
 //   stuck    anything else: the step did not run
 // A month refusal is final only when nothing else of this run is held open (ruling 3.5): the run stops for the month
-// only when EVERY step this request asked for was refused by the month. When another form took a step, has one in
-// flight, or could not run its step (it may have held room that comes back), the form is left for the next advance.
+// only when EVERY form that can move was refused by the month in this request. When another form took a step, has one
+// in flight, is held after a lost save, or could not run its step (it may have held room that comes back), the form is
+// left for the next advance.
 //
 // BUSY, AT ONCE (the contract's "Moving it"): a request that finds a step of the run already in flight takes no step,
 // charges nothing, and answers busy with the run as it is.
@@ -42,9 +44,13 @@
 // kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
 // written (run.js heldAfterLostSave says which failures those are): its next try, or the same step when the form stood
 // where it was (a lost read). Inside those 35 seconds its ending here is `busy`: nothing ran and nothing was charged.
-// So the run's other forms take their steps as always; the month never stops a run while a form is held (a held form is
-// "left for the next advance", as above); and when the held form is the only one that can move, the request answers
-// busy with the run as it is, and writes nothing.
+// So the run's other forms take their steps as always; the steps of a run with a held form never stop it for the month;
+// and when the held form is the only one that can move, the request answers busy with the run as it is, and this
+// request writes nothing of its own.
+// The rule is asked here only, where each form's step is asked for. Known limits, told to the founder: the forms of a
+// run are opened without asking it, so after a player's own pick on the older screen whose save was lost, the run's
+// first plan (it takes over the first session, and that session's last step with it) waits out the 35 seconds though
+// it lost nothing; and the older screen's own step operation is not held.
 
 import { refuse } from '../sharedResearch/session.js';
 import { runMovesOf, runStepIdOf, inFlight, diedStep, heldAfterLostSave } from './run.js';

@@ -168,15 +168,16 @@ export const RUN_LOST_SAVE = 'persist_failed';
  *   - the failure was written with the lost-save reason. A plan's step, and the first look's, is noted on its form when
  *     its save is lost, so the form stands at its NEXT try: that try is the one held;
  *   - the form still stands at the step that failed, whatever reason was written: nothing was kept and nothing noted, so
- *     the very same step would run again. That is a lost READ, which leaves the form waiting for its read (also when
- *     the store refused the read's save by a rule of its own: a conflict, a cancellation).
+ *     the very same step would run again. A lost READ leaves its form so. It is written with the lost-save reason, so
+ *     the first way holds it already: this second way is a safeguard, for a failure written with another reason that
+ *     leaves its form where it stood. The form's step is not known to leave one today.
  * An advance does not ask a held form for a step until RUN_TRY_GAP_MS after the failure was written (advance.js). The
  * form can still move: it reads as running, and the run is not over for it.
  *
- * Not held: a step that failed for another reason and was noted on its form (the model's answer; on a plan's step, a
- * save the store refused by a rule of its own): its next try comes at the next advance, as before, and two failures end
- * the plan. And a step whose failure could not be written down either: it stays written as running, and waits by ruling
- * 3.7's own 35 seconds, counted from its start.
+ * Not held: a step that failed for another reason and was noted on its form (the model's answer, say): its next try
+ * comes at the next advance, as before, and two failures end the plan. And a step whose failure could not be written
+ * down either: it stays written as running, and waits by ruling 3.7's own 35 seconds, counted from its start, which
+ * can be sooner than 35 seconds after the failed save.
  */
 export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed'
   && (s.lastStep.error === RUN_LOST_SAVE || s.lastStep.stepId === runStepIdOf(s))

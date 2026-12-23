@@ -341,16 +341,17 @@ describe('where a run stands', () => {
     const noted = { ...lostOn(form1), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: 'persist_failed' }] } };
     expect(runStepIdOf(noted)).not.toBe(noted.lastStep.stepId);
     expect([heldAfterLostSave(noted, NOW_MS + 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS - 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS)]).toEqual([true, true, false]);
-    // a read: the form stands where it stood, waiting for its read. It is held whatever reason was written (the store
-    // did not take the read, or refused it by a rule of its own): the very same step would run again
+    // a read: the form stands where it stood, waiting for its read. It is held whatever reason was written: the very
+    // same step would run again. (With another reason than the lost-save one this is the rule's safeguard: the form's
+    // step is not known to leave such a state today.)
     const reading = lostOn(sessionOf(unread()));
     expect(runStepIdOf(reading)).toBe(reading.lastStep.stepId);
     for (const error of [RUN_LOST_SAVE, 'summary_conflict', 'record_refused', undefined, null]) {
       const stood = lostOn(sessionOf(unread()), { error });
       expect([heldAfterLostSave(stood, NOW_MS + 1), heldAfterLostSave(stood, NOW_MS + RUN_TRY_GAP_MS - 1), heldAfterLostSave(stood, NOW_MS + RUN_TRY_GAP_MS)], String(error)).toEqual([true, true, false]);
     }
-    // a failure of another kind that was noted on the form (the model's answer could not be read; on a plan's step, a
-    // save the store refused by a rule of its own) moved the form to its next try: that try is asked for at once, as before
+    // a failure of another kind that was noted on the form (the model's answer could not be read, say) moved the form
+    // to its next try: that try is asked for at once, as before
     const notedAs = (error) => ({ ...lostOn(form1, { error }), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: error ?? 'unknown' }] } });
     for (const error of ['invalid_json', 'model_error_529', 'summary_conflict', 'persist_failed_too', 'PERSIST_FAILED', '', undefined, null]) {
       expect(runStepIdOf(notedAs(error))).not.toBe(notedAs(error).lastStep.stepId);
