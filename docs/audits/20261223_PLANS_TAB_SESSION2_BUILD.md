@@ -158,3 +158,53 @@ Measured in Edge on this PC, on 48 pages:
 ## 10. Never done
 
 No request to the live site or a preview, no read or write of the live database, no deploy, no switch turned on, no model call, no search, no vendor call. Cost: $0. The pictures, the recording and the measurements come from a scratch copy on this PC, where the switch was set for that copy only.
+
+## 11. After the acceptance, 23 Dec 2026
+
+The plan thread accepted this session with four small changes. The sections above stay as they were written. Where this section says something else, this section is the later word.
+
+| Change asked for | Done |
+|---|---|
+| 1. `RunPanel.jsx` on the list of files that draw the agent's figure | Added to `AgentForm.s1.jsdom.test.jsx`, at zero requests for a framing, with one comment line. That list and nothing else in that test. The one red test of section 1 passes now |
+| 2. A plan that finishes goes to the board at once | Built. The whole tab is read once more each time a plan of the run finishes, so the first choice in section 7 and the "three whole reads" in section 9 no longer hold: a run of three plans reads it five times (on opening, after the start, and as each plan finishes) |
+| 3. Stop asks first | **Built and tested, and not on this branch.** The step has three texts. Two are known: "Keep following" and "Stop following". The third, the sentence above them, is on a page that is not on this PC (`LINES_FOR_FLASH_PLANS_TAB_SESSION_2_DEC23_2026.md`), and I did not make one up. On this branch Stop still stops at the first press, as accepted |
+| 4. One fresh reviewer on another model | Sonnet 5.6. Eight findings, all fixed with tests. Section 8 of the review record |
+
+**The lines of section 6 are approved by the founder as written**, and marked so in the copy's comments. The choices of section 7 are accepted as built, but for the first, which change 2 replaced.
+
+The founder's questions of section 8 are answered: 0 yes, 1 as written, 2 at once, 3 both, 4 yes, ask first. The names of section 5 go to the server chat through the plan thread, and drawing the server's line for a ticker off the list as it is, as text, is right.
+
+The picture page (section 9) has the new run in both recordings, and one new state: one plan ready, two still being built. The step that asks before a stop is not on it yet.
+
+### How a plan moves to the board
+
+- One rule, `stillIn` in `planRunModel.js`, says whether a plan is still in the run. The run's boxes and the board's rows both ask it, so a plan is in exactly one place, also when the tab's read is ahead of the run or behind it.
+- A plan leaves its box when its row has been read and its last tick is lit. If that read is slow, the plan waits in its box, all five ticks lit, until the answer comes.
+- A read that fails is asked again at the run's next move, not in between.
+- When only followed plans were on the board, their half stays in view until the first new plan is there to draw. Then the board turns to "To choose from".
+- The counts are the server's and are drawn as they come, so "To choose from" rises about a quarter of a second before the plan's last tick is lit and its row is drawn.
+- When the player has picked "Following" themselves, the board stays on it. A plan that lands then shows in the count of "To choose from", and its row is in the half they are not looking at.
+
+### Measured again in Edge on this PC
+
+| What | Result |
+|---|---|
+| Runs drawn frame by frame | Six on this code: phone and wide, twice each, reduced motion, and a tab read slowed to 1.7 seconds |
+| Frames with a plan in the run and on the board at once, or in neither | None |
+| When the plans land | One by one, with the others still in the run. With the slow read, two came together |
+| Whole reads of the tab in one run of three | Five |
+| A hidden app | Asks nothing. Held by tests on a clock of their own, with a plan finishing while the app is hidden |
+| Least contrast, 48 pages | 4.61 to 1, as before |
+| Requests to anything outside this PC, errors | None |
+
+### Checks on the final code
+
+| Check | Result |
+|---|---|
+| The tab's tests, and every guard this round touched | 1,700 tests in 17 files, all pass, on an export of the commit itself. The step of change 3 has its own rows, run on this PC: they pass too |
+| The full suite | Not run again, as asked. It ran once on this session's code before the acceptance (section 1) |
+| Planted bugs | 182 on the final code, 182 caught: this round's, and the earlier ones that touch the same files. By whom: section 8 of the review record |
+| `npm run lint:gate` | Clean |
+| With the switch off, against a build of `main` (`c267a74da`) | 66 files each, all 66 the same byte for byte |
+
+**Not checked:** the server's own read of the tab, which does not exist yet; a real phone and a real screen reader; any browser but Edge; and whether Follow, Stop and the run's requests together can pass the server's ten a minute. The extra reads of the tab do not count toward that ten: the server counts reads apart, thirty a minute (`api/_utils/sharedResearch/gate.js:50-53`), and a run makes about twelve light reads a minute at most, plus these.

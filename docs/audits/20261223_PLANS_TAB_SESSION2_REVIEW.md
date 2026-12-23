@@ -101,3 +101,34 @@ I checked each finding against the code before changing anything. No second revi
 - The server's second session: the tab's own read does not exist yet, so its names are assumed.
 - A real screen reader, and a real phone. The pictures, the widths and the recording are from Edge on this PC.
 - Whether Follow, Stop and the run's own requests together can pass the server's ten a minute. The loop keeps to eight.
+
+## 8. The fifth reviewer, after the acceptance (23 Dec 2026)
+
+The plan thread asked for one fresh reviewer on another model, to read what no reviewer had read: the fixes made after the fourth review, and the three changes that followed the acceptance. It was Sonnet 5.6, on a scratch copy, read-only for this repository, with the diff since the commit the fourth reviewer read.
+
+**Nothing in the code on this branch blocks.** One finding would block if a sentence that is still missing turned out to be short. All eight are fixed, each with a test but for the first, which only a real browser can show.
+
+| # | Finding | How serious | What was done |
+|---|---|---|---|
+| 1 | Stop asks first: with a short sentence, on a wide screen, the second click of a double click landed on "Stop following" and stopped the plan | Should fix, or blocks | Already closed when the report came: the sentence always takes at least the height of the button it replaces. Checked in Edge at five widths, with a one-line sentence too: no point of the old button lies on either answer, and a double click sends nothing. A test holds the height |
+| 2 | Stop asks first: another tab and back while a stop is out, and the step could be opened again and outlive the answer | Should fix | The dimmed Stop opens nothing until the answer is in |
+| 3 | With only followed plans, the board turned to "To choose from" before the new row could be drawn, so it was empty for a moment | Small | It turns when the row is there |
+| 4 | Two reads of the tab served in the other order: a plan could be in neither place until the next read | Small | A read served before the one drawn is dropped |
+| 5 | A state of the same moment could take a finished plan back to "running" | Small | A plan that ended counts as progress, so such a state is older |
+| 6 | The agents' figures kept moving while the run waited up to a minute for the server's limit | Small | They rest, and move again with the next step |
+| 7 | After a failed read on the return, with a step still out, the light reads did not start again until that step answered | Small | The run is read at once, and every five seconds again |
+| 8 | A test's title said "or another tab" and never changed tab, which is how finding 2 got past | Small | The test does both now |
+
+Findings 1, 2 and 8 are about "Stop asks first", which is not on this branch until its sentence is here (section 11 of the build record).
+
+**Asked as a question, and left as it is:** when the player has picked "Following", a plan that lands shows only in the count of "To choose from". The board does not leave the half the player chose.
+
+### Planted bugs
+
+| Whose | Planted | Caught at first | After |
+|---|---|---|---|
+| The fifth reviewer's | 31 | 25 | Four of the six missed had no test. They have one now, and are caught. The other two change nothing a player could see |
+| Mine, against this round's code | 54 | 46 | Six had no test and have one now, and are caught. The other two change nothing a player could see |
+| The earlier ones that touch the same files, again on the final code | 130 | 130 | Nine of them aimed at lines this round rewrote, and were fitted to the new ones |
+
+The reviewer also ran 6,000 random orders of answers, failures and hidden spells against the loop and the hook: no plan in both places or in neither, no request while hidden, no stall and no runaway reads, as long as the reads are served in the order asked. The other order is finding 4.
