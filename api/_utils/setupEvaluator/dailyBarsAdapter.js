@@ -7,7 +7,7 @@
 // evaluator never guesses about a missing session, a bad price, or a basis
 // change.
 //
-// Pure: no fetch, no quote, no rankings document, no store. The clock is an
+// Pure, but for the dates it remembers (the end of this file): no fetch, no quote, no rankings document, no store. The clock is an
 // injected `now`. It imports the calendar of record (api/_utils/marketSchedule.js,
 // which re-exports src/utils/marketCalendar.js) and two marketDataCache.js
 // helpers (toEtParts, isCryptoSymbol); the shared volume policy classifies
@@ -90,7 +90,7 @@ function assertNow(now) {
  */
 export function expectedCompletedSession({ asOf, now } = {}) {
   assertNow(now);
-  const session = getSessionForDate(asOf);
+  const session = sessionOn(asOf);
   if (!session) {
     // A malformed or impossible date is named as such; an unmaintained year keeps the plain reason (review TEV2-2).
     const malformed = typeof asOf !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(`${asOf}T12:00:00Z`)) || new Date(`${asOf}T12:00:00Z`).toISOString().slice(0, 10) !== asOf;
@@ -198,7 +198,7 @@ export function buildDailyEvidence({ rows, asOf, now, minBars, source = null, so
   // 7. Prices inside the window: null or non-positive is a missing fact, never dropped, never filled. Volumes are classified, values preserved.
   //    A window row dated on a non-session (a weekend or a holiday the calendar knows) is a shape error, refused by name (review TE2-2).
   for (const bar of window) {
-    const rowSession = getSessionForDate(bar.date);
+    const rowSession = sessionOn(bar.date);
     if (rowSession && !rowSession.isTradingDay) return refuse('unordered_bars', { index: window.indexOf(bar), date: bar.date, why: 'non_session_date' }, { checks });
     for (const fact of ['close', 'high', 'low']) {
       if (!isNum(bar[fact]) || bar[fact] <= 0) return refuse('missing_fact', { fact, date: bar.date, value: bar[fact] }, { checks });
@@ -272,4 +272,35 @@ export function buildDailyEvidence({ rows, asOf, now, minBars, source = null, so
     droppedAfterToday,
     bars: window,
   };
+}
+
+// ---------------------------------------------------------------- the remembered dates
+//
+// Beta task 5.2, follow-up A (ruled 22 Dec 2026). The calendar makes up to three date formatters each time it is asked about a date,
+// and a window asks about every one of its rows. A night over the whole list asked about the same fifty-five dates once for
+// each of 2,469 stocks: some 27 s, in a process of up to 2.6 GB. The calendar's own file is not to be changed, for the
+// approved stock-threshold policy names it by the hash of its text. So its answers are remembered here.
+//
+// The calendar's answer for a date depends on the date alone: it reads its own tables and no clock, setting or
+// environment value. An answer can change only with the calendar's code, and new code is a new process.
+//
+// WHAT IS KEPT: for a text of the form YYYY-MM-DD, a frozen copy of the three facts read above, or null where the calendar
+// has no answer. Anything else goes to the calendar each time. Nothing kept is ever handed to a caller.
+// HOW MUCH: at most REMEMBERED_MAX dates, about eleven years of days (the calendar answers for two). When it is full, all
+// are forgotten and it starts again: it can cost time, never an answer.
+//
+// It stands at the end of the file so that the lines above keep the numbers they are cited by.
+
+const REMEMBERED_MAX = 4000;
+const remembered = new Map();
+
+/** The calendar's answer for a date, as far as this file reads it: { isTradingDay, closeMs, previousEtDate }, or null. */
+function sessionOn(date) {
+  if (typeof date !== 'string' || !DATE_RE.test(date)) return getSessionForDate(date);
+  if (remembered.has(date)) return remembered.get(date);
+  const session = getSessionForDate(date);
+  const kept = session ? Object.freeze({ isTradingDay: session.isTradingDay, closeMs: session.closeMs, previousEtDate: session.previousEtDate }) : null;
+  if (remembered.size >= REMEMBERED_MAX) remembered.clear();
+  remembered.set(date, kept);
+  return kept;
 }

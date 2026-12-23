@@ -11,10 +11,10 @@
 // runtime guard for the adapter's import graph. Never mock them.
 
 import '../__fixtures__/pinTimezoneUtc.js';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { eodPayload } from '../__fixtures__/eodPayload.js';
 import { mapDailyRows } from '../marketDataCache.js';
-import { getPreviousSessionDate, getSessionForDate, isMarketHoliday } from '../marketSchedule.js';
+import { getPreviousSessionDate, getSessionForDate, isMarketHoliday, MAINTAINED_HOLIDAY_YEARS } from '../marketSchedule.js';
 import { buildDailyEvidence, attachAdjustedClose, expectedCompletedSession, ADAPTER_REFUSALS, SPLIT_RATIO_JUMP, BASIS } from './dailyBarsAdapter.js';
 import { evaluateTfEntry, evaluateTfHolding } from './tfSetupV1.js';
 import { MIN_COMPLETED_BARS } from './thresholds.js';
@@ -691,5 +691,179 @@ describe('evidenceValues: exact decimals and owned copies (the fix round after A
     expect(out.d).toBe(src.d); // not JSON-like: carried as it is, never refused
     expect(copyData(null)).toBeNull();
     expect(copyData('x')).toBe('x');
+  });
+});
+
+// ---------------------------------------------------------------- the remembered dates (beta task 5.2, follow-up A, 22 Dec 2026)
+//
+// The calendar is the real one in every row here. Whether it was asked is read off the date formatters made: it makes
+// one for a weekend day and three for a session, and it is the making of them that costs.
+
+/** A module of its own, with nothing remembered. */
+async function freshAdapter() {
+  vi.resetModules();
+  return import('./dailyBarsAdapter.js');
+}
+/** The date formatters made while `run` works. */
+function formattersMade(run) {
+  const Real = Intl.DateTimeFormat;
+  let made = 0;
+  Intl.DateTimeFormat = new Proxy(Real, { construct(target, args) { made += 1; return new target(...args); } });
+  try { run(); } finally { Intl.DateTimeFormat = Real; }
+  return made;
+}
+/** Everything the adapter says of a date by the calendar, one millisecond before that day's close and at it. */
+const saysOf = (adapter, date, closeMs) => [closeMs - 1, closeMs].map((ms) => adapter.expectedCompletedSession({ asOf: date, now: new Date(ms) }));
+/** The same, worked out from the calendar's own answer. */
+function calendarSays(date, own) {
+  if (!own) return Array(2).fill({ ok: false, reason: 'calendar_missing' });
+  if (!own.isTradingDay) return Array(2).fill({ ok: false, reason: 'asOf_not_a_session', detail: { asOf: date } });
+  const before = own.previousEtDate
+    ? { ok: true, expected: own.previousEtDate, completedSession: 'current_session_incomplete', asOf: date, today: date }
+    : { ok: false, reason: 'calendar_missing', detail: { asOf: date, today: date, why: 'previous_session_outside_maintained_years' } };
+  return [before, { ok: true, expected: date, completedSession: 'complete', asOf: date, today: date }];
+}
+/** Every day from the 1st of January of `from` to the 31st of December of `to`. */
+function daysOf(from, to) {
+  const out = [];
+  for (let ms = Date.UTC(from, 0, 1); ms <= Date.UTC(to, 11, 31); ms += 86_400_000) out.push(new Date(ms).toISOString().slice(0, 10));
+  return out;
+}
+/** One fixed shuffle (Fisher-Yates over a small generator), the same every run. */
+function shuffled(list) {
+  const out = [...list];
+  let seed = 20261222;
+  for (let i = out.length - 1; i > 0; i--) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const j = Math.floor((seed / 2 ** 32) * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+/** The first year a stored bar can carry: the nightly prices are kept from 2 January 2026 on. */
+const FIRST_BAR_YEAR = 2026;
+const SATURDAY = '2026-06-13';
+const NOON = new Date('2026-06-16T16:00:00Z');
+
+describe('the remembered dates: the calendar\'s own answers, and fewer questions to it', () => {
+  it('every day a stored bar can carry, and a year either side: the calendar\'s own answer, asked once, asked again, and in a shuffled order', async () => {
+    const last = Math.max(...MAINTAINED_HOLIDAY_YEARS);
+    expect(last).toBe(2027);
+    const days = daysOf(FIRST_BAR_YEAR - 1, last + 1);
+    expect([days.length, days.filter((d) => d >= '2026-01-01' && d <= '2027-12-31').length]).toEqual([1461, 730]);
+    const own = new Map(days.map((d) => [d, getSessionForDate(d)]));
+    // where the calendar has no close, any instant will do
+    const wrong = (adapter, order) => order.filter((d) => {
+      const says = saysOf(adapter, d, own.get(d)?.closeMs ?? NOON.getTime());
+      const should = calendarSays(d, own.get(d));
+      if (!own.get(d)) return says.some((s) => s.ok || s.reason !== 'calendar_missing' || s.detail.asOf !== d);
+      return JSON.stringify(says) !== JSON.stringify(should);
+    });
+    const one = await freshAdapter();
+    expect(wrong(one, days)).toEqual([]); // asked for the first time
+    expect(wrong(one, days)).toEqual([]); // remembered
+    expect(wrong(one, shuffled(days))).toEqual([]); // remembered, out of order
+    expect(wrong(await freshAdapter(), shuffled(days))).toEqual([]); // the first time, out of order
+    // and the shape of the check itself: the maintained years hold sessions, early closes, closed days and the one with no session before it
+    const kinds = days.map((d) => own.get(d)).filter(Boolean);
+    expect([kinds.filter((k) => k.isTradingDay).length, kinds.filter((k) => k.isEarlyClose).length, kinds.filter((k) => !k.isTradingDay).length, kinds.filter((k) => k.isTradingDay && !k.previousEtDate).length]).toEqual([502, 3, 228, 1]);
+  }, 30_000);
+
+  it('a date of the right form that is no day of the calendar gets the calendar\'s answer too, both times', async () => {
+    const adapter = await freshAdapter();
+    for (const date of ['2026-02-29', '2026-02-30', '2026-04-31', '2026-13-01', '2026-00-10', '2027-06-00', '0000-00-00', '9999-99-99']) {
+      const own = getSessionForDate(date);
+      for (let k = 0; k < 2; k++) expect([date, adapter.expectedCompletedSession({ asOf: date, now: NOON }).reason]).toEqual([date, own ? 'asOf_not_a_session' : 'calendar_missing']);
+    }
+  });
+
+  it('the calendar is asked once about a date, however many windows hold it', async () => {
+    const adapter = await freshAdapter();
+    expect(formattersMade(() => adapter.expectedCompletedSession({ asOf: SATURDAY, now: NOON }))).toBe(1);
+    expect(formattersMade(() => adapter.expectedCompletedSession({ asOf: SATURDAY, now: NOON }))).toBe(0);
+    const payload = tradingPayload();
+    const rows = attachAdjustedClose(mapDailyRows(payload).rows, payload);
+    const make = () => adapter.buildDailyEvidence({ rows, asOf: END, now: DAY_AFTER, minBars: MIN_COMPLETED_BARS });
+    // three for each session of the window; the one more, each time, is today's date in New York, read from the injected clock
+    expect(formattersMade(make)).toBe(3 * MIN_COMPLETED_BARS + 1);
+    expect(formattersMade(make)).toBe(1);
+  });
+
+  it('only a text of the form YYYY-MM-DD is remembered: anything else goes to the calendar and takes no room', async () => {
+    const adapter = await freshAdapter();
+    const ask = (asOf) => adapter.expectedCompletedSession({ asOf, now: NOON });
+    ask(SATURDAY);
+    // more badly formed dates than there is room for: were they kept, the Saturday would have been forgotten
+    const bad = [` ${SATURDAY}`, `${SATURDAY} `, `${SATURDAY}\n`, `${SATURDAY}T00:00:00Z`, '2026-6-13', '20260613', '', null, undefined, 20260613, [SATURDAY], { date: SATURDAY }, new Date(NOON)];
+    for (const asOf of bad) for (let k = 0; k < 2; k++) expect(ask(asOf)).toMatchObject({ ok: false, reason: 'calendar_missing', detail: { why: 'malformed_date' } });
+    for (let i = 0; i < 4001; i++) { ask(`${SATURDAY}#${i}`); ask([SATURDAY]); }
+    expect(formattersMade(() => ask(SATURDAY))).toBe(0);
+  });
+
+  it('it holds 4,000 dates; the next one makes it forget them all and start again, and the answers stay the calendar\'s', async () => {
+    const adapter = await freshAdapter();
+    const ask = (asOf) => adapter.expectedCompletedSession({ asOf, now: NOON });
+    const others = daysOf(2030, 2045); // years the calendar has no answer for, which it says without a formatter
+    const made = (date) => formattersMade(() => expect(ask(date)).toEqual({ ok: false, reason: 'asOf_not_a_session', detail: { asOf: date } }));
+    const [first, last, oneMore] = [SATURDAY, '2026-06-14', '2026-06-20']; // three weekend days
+    ask(first);
+    for (const d of others.slice(0, 3998)) ask(d);
+    ask(last); // the four thousandth
+    ask(others[0]); // a date held already takes no more room
+    expect([made(first), made(last)]).toEqual([0, 0]); // full, and both still held
+    expect([made(oneMore), made(oneMore)]).toEqual([1, 0]); // one more than it holds: asked about, and held
+    expect([made(last), made(first)]).toEqual([1, 1]); // the last one in and the first one in, both forgotten
+    expect([made(last), made(first), made(oneMore)]).toEqual([0, 0, 0]); // and all held again
+  });
+
+  it('the evidence is the same with the dates remembered and with a fresh module, for every refusal and every kind of window', async () => {
+    const early = '2026-11-27'; // the day after Thanksgiving closes at 13:00
+    const rowsOf = (payload) => attachAdjustedClose(mapDailyRows(payload).rows, payload);
+    const swapped = rowsOf(tradingPayload());
+    [swapped[1], swapped[2]] = [swapped[2], swapped[1]];
+    const doubled = tradingPayload().map((row, i) => (i >= 10 ? { ...row, open: row.open * 2, high: row.high * 2, low: row.low * 2, close: row.close * 2 } : row));
+    const CASES = {
+      ok: {},
+      'ok, an older session asked for': { asOf: '2026-06-05' },
+      'ok, before the close': { now: new Date('2026-06-15T19:59:00Z') },
+      'ok, an early close, a minute before it': { rows: rowsOf(tradingPayload({ end: early })), asOf: early, now: new Date('2026-11-27T17:59:00Z') },
+      'ok, an early close, at it': { rows: rowsOf(tradingPayload({ end: early })), asOf: early, now: new Date('2026-11-27T18:00:00Z') },
+      'ok, a window partly in 2025': { rows: rowsOf(tradingPayload({ end: '2026-01-15' })), asOf: '2026-01-15', now: new Date('2026-01-16T15:00:00Z') },
+      'ok, no adjusted closes': { rows: mapDailyRows(tradingPayload()).rows },
+      unsupported_symbol_class: { symbol: 'BTC-USD.CC' },
+      calendar_missing: { asOf: '2025-06-13' },
+      asOf_not_a_session: { asOf: SATURDAY },
+      asOf_in_future: { asOf: '2026-06-16', now: new Date('2026-06-15T20:00:00Z') },
+      missing_bar: { rows: rowsOf(tradingPayload().filter((row) => row.date !== '2026-05-20')) },
+      unordered_bars: { rows: swapped },
+      'unordered_bars, a Saturday in the window': { rows: rowsOf([...tradingPayload().slice(0, 1), { ...tradingPayload()[1], date: SATURDAY }, ...tradingPayload().slice(1)]) },
+      insufficient_history: { rows: rowsOf(tradingPayload({ n: 40 })) },
+      missing_fact: { rows: rowsOf(tradingPayload()).map((r, i) => (i === 4 ? { ...r, rawClose: 0 } : r)) },
+      basis_discontinuity: { rows: rowsOf(doubled) },
+    };
+    const make = (adapter, over) => adapter.buildDailyEvidence({ rows: rowsOf(tradingPayload()), asOf: END, now: DAY_AFTER, minBars: MIN_COMPLETED_BARS, source: 'eodhd_eod', sourceMeta: SOURCE_META, symbol: 'TEST', ...over });
+    const warm = await freshAdapter();
+    for (let k = 0; k < 2; k++) for (const over of Object.values(CASES)) make(warm, over);
+    const seen = new Set();
+    for (const [name, over] of Object.entries(CASES)) {
+      const first = make(await freshAdapter(), over);
+      expect([name, make(warm, over)]).toEqual([name, first]);
+      expect(first.ok ? name.slice(0, 2) : name.split(',')[0]).toBe(first.ok ? 'ok' : first.reason);
+      seen.add(first.reason);
+    }
+    expect([...seen].filter(Boolean).sort()).toEqual([...ADAPTER_REFUSALS].sort());
+  }, 30_000);
+
+  it('nothing a caller does to an answer changes the next one', async () => {
+    const adapter = await freshAdapter();
+    const spoil = (v) => { for (const k of Object.keys(v)) { if (v[k] !== null && typeof v[k] === 'object') spoil(v[k]); v[k] = 'spoilt'; } };
+    const early = '2026-11-27';
+    const asks = [[END, NOON], [SATURDAY, NOON], ['2025-06-13', NOON], [early, new Date('2026-11-27T17:59:00Z')], [early, new Date('2026-11-27T18:00:00Z')], ['2026-01-02', new Date('2026-01-02T15:00:00Z')]];
+    for (const [asOf, now] of asks) {
+      const first = adapter.expectedCompletedSession({ asOf, now });
+      const kept = structuredClone(first);
+      spoil(first);
+      expect(adapter.expectedCompletedSession({ asOf, now })).toEqual(kept);
+    }
   });
 });
