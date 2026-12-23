@@ -204,7 +204,7 @@ describe('nothing is written and nothing is called, whatever is asked', () => {
     await ask(w, { plan: null, session: w.session });
     expect([w.db.log.writes, JSON.stringify([w.plan, w.session])]).toEqual([0, before]);
   });
-  it('the player\'s form draws the same picture as the plan it would make, the marks and the join aside', async () => {
+  it('the player\'s form draws the same picture as the plan it would make, its marks included', async () => {
     const w = worldOf('T1');
     const [asPlan, asForm] = [(await ask(w)).picture, (await ask(w, { plan: null, session: w.session })).picture];
     expect({ ...asForm, plan: null }).toEqual({ ...asPlan, plan: null });
