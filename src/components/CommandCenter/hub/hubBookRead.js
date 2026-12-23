@@ -20,3 +20,10 @@ export const HubBookReadContext = /* @__PURE__ */ createContext(null);
  * the half's button, and BookBand.jsx imports HubAgentForm.jsx, so the scope cannot live in BookBand.jsx (which re-exports it).
  */
 export const BookBandOpenContext = /* @__PURE__ */ createContext(null);
+
+/**
+ * The Plans tab, session 1: the player's Plans tab, as a scope. HubPlansScope.jsx provides it inside the book scope, with the form
+ * switch on only: `{ tab, pilot, read, refresh, accept, accepting }` — is the tab theirs, are they a pilot player (no book: the empty
+ * parts), the tab's one read and its actions. Null outside it, where nothing about plans is drawn.
+ */
+export const HubPlansContext = /* @__PURE__ */ createContext(null);

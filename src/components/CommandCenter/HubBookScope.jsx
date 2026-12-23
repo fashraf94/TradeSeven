@@ -21,6 +21,9 @@
 // book layout it opens the loadout's sheet, once; in today's layout the Loadout tab already holds it. The scope takes it only while the
 // per-game loadout and armory switches are on (the round before the flip, review CF-1 (a)), as today's shells do: with either off the
 // hub never reads it, whatever marked it.
+//
+// The Plans tab (session 1): with the form switch on, the same book read is handed to HubPlansScope.jsx, which reads the Plans tab,
+// decides the player's hub from both (hub/hubState.js) and provides this scope in its place. With it off that arm folds away.
 
 import React, { useMemo, useState } from 'react';
 import { IDEA_BOOK_SCREEN_ON, useIdeaBook } from '../PracticeField/IdeaBookEntry';
@@ -29,6 +32,8 @@ import { PER_GAME_LOADOUT_ENABLED } from '../../config/perGameLoadoutFlags';
 import { AGENT_FORM_ARMORY_ENABLED } from '../../config/agentFormFlags';
 import { HubBookReadContext } from './hub/hubBookRead';
 import { hubLayoutOf } from './hub/hubLayout';
+import HubPlansScope from './HubPlansScope';
+import { SHARED_RESEARCH_FORM_MODE } from '../../config/sharedResearchFlags';
 
 export default function HubBookScope({ children }) {
   const { read, refresh } = useIdeaBook({ enabled: IDEA_BOOK_SCREEN_ON });
@@ -41,7 +46,9 @@ export default function HubBookScope({ children }) {
     return { entry, pending: entry };
   });
   const value = useMemo(() => ({ read, refresh, layout, loadoutCarry }), [read, refresh, layout, loadoutCarry]);
-  return (
+  return SHARED_RESEARCH_FORM_MODE === 'allowlist' ? (
+    <HubPlansScope read={read} refresh={refresh} loadoutCarry={loadoutCarry}>{children}</HubPlansScope>
+  ) : (
     <HubBookReadContext.Provider value={value}>
       <div data-hub-layout={layout} style={{ display: 'contents' }}>{children}</div>
     </HubBookReadContext.Provider>

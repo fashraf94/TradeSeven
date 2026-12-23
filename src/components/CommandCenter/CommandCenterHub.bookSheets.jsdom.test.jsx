@@ -27,7 +27,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const f = vi.hoisted(() => ({ portfolio: true, screen: true, research: 'off', explore: 'off' }));
 vi.mock('../../config/commandCenterPortfolioFlags', () => ({ get COMMAND_CENTER_PORTFOLIO_HUB_ENABLED() { return f.portfolio; } }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ get PRACTICE_FIELD_SCREEN_ENABLED() { return f.screen; } }));
-vi.mock('../../config/sharedResearchFlags', () => ({ get SHARED_RESEARCH_MODE() { return f.research; }, SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']) }));
+vi.mock('../../config/sharedResearchFlags', () => ({ get SHARED_RESEARCH_MODE() { return f.research; }, SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), SHARED_RESEARCH_FORM_MODE: 'off' }));
 vi.mock('../../config/exploreFlags', () => ({
   EXPLORE_MODES: Object.freeze(['off', 'allowlist', 'on']),
   get EXPLORE_MODE() { return f.explore; },

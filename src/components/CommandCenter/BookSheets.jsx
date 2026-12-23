@@ -26,7 +26,7 @@ import { IB, HAIR as IB_HAIR, BOOK_TEXT, mono, signColor } from '../PracticeFiel
 import { IDEA_BOOK_COPY, thesisCapOf } from '../PracticeField/ideaBookCopy';
 import { BOOK_DESK_IDS, WORTH_EXPLORING_LIMIT, bookDeskOf } from './hub/bookTabs';
 import { bandArchetypeOf, bandAgentNameFor, bandAgentNameOf } from './hub/bandModel';
-import { HubBookReadContext } from './hub/hubBookRead';
+import { HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
 import { HUB_COPY as COPY, PORTFOLIO_HUB_COPY as BOOK } from './hub/hubCopy';
 import { C } from './hub/hubStyle';
 import { HubAgentFormContext } from './HubAgentForm';
@@ -34,6 +34,8 @@ import { KeptParts, Whole } from './BookBand';
 import HubSheet from './HubSheet';
 import { Row, Section } from './HubParts';
 import BriefSection from './sections/BriefSection';
+import { SHARED_RESEARCH_FORM_MODE } from '../../config/sharedResearchFlags';
+import { UpdatesPlace } from './sections/PilotSections';
 
 const wrap = { overflowWrap: 'anywhere', minWidth: 0 };
 
@@ -104,7 +106,8 @@ export function BookAgentSheet({ phone = false, sections, actions, stories = nul
       <div data-hub-book-sheet="agent" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {/* Today's brief: today's BriefSection, which is its own named region with its own heading (review S4G-5, S4R-4: one of each). */}
         <div data-hub-book-sheet-section="brief">
-          <BriefSection brief={sections.brief} onRetry={actions.retryBrief} />
+          {/* The Plans tab, session 1: a player who has the tab has the Updates place under the brief, and under the archetype's name below. */}
+          {SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.tab ? <><BriefSection brief={sections.brief} onRetry={actions.retryBrief} /><UpdatesPlace style={{ marginTop: 18 }} /></> : <BriefSection brief={sections.brief} onRetry={actions.retryBrief} />}
         </div>
         {/* PH-51: only for a research-admitted player, and only with stories to offer, each one the start view also offers. */}
         {typeof onWork === 'function' && shown.length ? (
@@ -141,7 +144,7 @@ export function BookArchetypeSheet({ phone = false, onOpenSetups, onClose, opene
     <HubSheet title={<Whole text={BOOK.archetypeSheet.title} />} label={BOOK.archetypeSheet.title} phone={phone} onClose={onClose} opener={opener} fallbackFocus={fallbackFocus} reducedMotion={reducedMotion}>
       <div data-hub-book-sheet="archetype" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div data-hub-book-runs="" style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em', color: C.ink, lineHeight: 1.25, ...wrap }}>{name}</div>
+          {SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.tab ? <><div style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em', color: C.ink, lineHeight: 1.25, ...wrap }}>{name}</div><UpdatesPlace style={{ marginTop: 18 }} /></> : <div style={{ fontSize: 17, fontWeight: 700, letterSpacing: '-0.01em', color: C.ink, lineHeight: 1.25, ...wrap }}>{name}</div>}
         </div>
         <Section label={BOOK.archetypeSheet.desk} data-hub-book-sheet-section="desk">
           <DeskLine desk={bookDeskOf(view, BOOK_DESK_IDS.archetype)} lane={false} />

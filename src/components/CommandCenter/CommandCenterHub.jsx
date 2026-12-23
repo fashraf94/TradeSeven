@@ -189,7 +189,7 @@ import HubBookScope from './HubBookScope';
 // Slice 3 (spec 20261126 §4; Amendment A PH-25 to PH-28): the book layout — the scope's decision, read at each site below as a
 // literal ternary on the switch (so with it off each folds to today's element), the four tabs and their panels, and the loadout's
 // sheet key.
-import { HubBookReadContext } from './hub/hubBookRead';
+import { HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
 import { BOOK_SHEETS } from './hub/bookTabs';
 import { BookPhoneBody, BookWidePanel, DEPLOY_LOADOUT_OPENER, bookSheetLapsed, bookWideGrid, settleLoadoutEntry } from './BookLayout';
@@ -204,6 +204,9 @@ import { bookMarketWordOf } from './hub/bookHeader';
 // The round before the flip (spec PH-61; Amendment F PH-65): on the phone that first line takes the design's short date ("Fri 27 Nov"), of
 // the same read's instant as the word; the wide layouts keep today's date. A literal ternary at the phone header's own prop.
 import { formatHubShortDate } from './hub/hubDate';
+// The Plans tab, session 1: the form switch, read as a literal at its two lines below, and when the notice's sheet has lapsed.
+import { SHARED_RESEARCH_FORM_MODE } from '../../config/sharedResearchFlags';
+import { plansSheetLapsed } from './hub/plansTabs';
 
 /** Shadow's box per composition (the design: 340 desktop, 260 tablet, 200 phone — 196 under 375 px). */
 export function shadowSizeFor(composition, width) {
@@ -465,6 +468,8 @@ function PhoneHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, ag
   // so an armory never reopens in the other layout's home without a tap (review S3W-2, S3W-3; the HU-4 rule above).
   // Slice 4 (review S4W-2, S4W-3): every sheet of the book layout's own, and a result whose idea the view no longer holds (BookLayout.jsx).
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetLapsed(use(HubBookReadContext), sheet)) runtime.closeSheet();
+  // The Plans tab, session 1: the notice's sheet, once it is accepted or no longer this player's (hub/plansTabs.js).
+  if (SHARED_RESEARCH_FORM_MODE === 'allowlist' && plansSheetLapsed(use(HubPlansContext), sheet)) runtime.closeSheet();
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && sheet.sheet === HUB_SHEETS.ARCHETYPE && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK) runtime.closeSheet();
   // Slice 4 (Amendment B PH-30): the League door's loadout intent, settled once the read answers — in the book layout it opens the
   // loadout's sheet, with the hub's root as its opener (BookLayout.jsx settleLoadoutEntry).
@@ -697,6 +702,8 @@ function WideHub({ hub = null, sections: given, actions: wired = NO_ACTIONS, age
   // The portfolio hub's slice 3: the loadout's sheet belongs to the book layout; a layout that leaves it (an owner change) frees the slot.
   // Slice 4 (review S4W-2, S4W-3): so are slice 4's sheets, and a result whose idea the view no longer holds (BookLayout.jsx).
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && bookSheetLapsed(use(HubBookReadContext), sheet)) runtime.closeSheet();
+  // The Plans tab, session 1: so is the notice's sheet, once it is accepted or no longer this player's (hub/plansTabs.js).
+  if (SHARED_RESEARCH_FORM_MODE === 'allowlist' && plansSheetLapsed(use(HubPlansContext), sheet)) runtime.closeSheet();
   // Slice 4 (Amendment B PH-30): the League door's loadout intent, settled once the read answers (BookLayout.jsx settleLoadoutEntry).
   if (COMMAND_CENTER_PORTFOLIO_HUB_ENABLED) settleLoadoutEntry(use(HubBookReadContext), sheet, rootRef.current);
   // Slice 3: in the book layout the stage selects no area. Slice 2 keeps that site (review S2G-1): the stage's connector re-measures on
