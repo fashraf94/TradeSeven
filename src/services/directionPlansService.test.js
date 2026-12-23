@@ -1,7 +1,8 @@
 // src/services/directionPlansService.test.js
 //
-// The Plans tab's client: its two requests, what each kind of answer resolves to, and the field-by-field reading of the answer (the
-// contract accepted on 22 Dec 2026). The network is fetchWithAuth's stand-in; nothing here leaves the machine.
+// The Plans tab's client: its requests, what each kind of answer resolves to, and the field-by-field reading of the answers (the contract
+// v1.1). The run's are read from the server's own 25 example answers (plansRunAnswers.json, cut by script from the server chat's page of
+// 23 Dec 2026), one row each, so a renamed field reddens a row. The network is fetchWithAuth's stand-in; nothing here leaves the machine.
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,10 +11,19 @@ vi.mock('../utils/fetchWithAuth', () => ({
   fetchWithAuth: async (url, init) => { net.calls.push({ url, ...init }); return net.next(); },
 }));
 
-import { DIRECTION_PLANS_READ, acceptPlansNotice, plansViewOf, readDirectionPlans } from './directionPlansService';
-import { NOTICE_DUE, PLANS_ANSWERS } from '../components/CommandCenter/__fixtures__/plansFixtures';
+import {
+  DIRECTION_PLANS_READ, RATE_WAIT_MS, acceptPlansNotice, advancePlansRun, followPlan, newRequestId, plansViewOf, readDirectionPlans, readFollowedPlan,
+  readPlansRun, readPlanToChoose, startPlansRun, stopFollowingPlan,
+} from './directionPlansService';
+import { NOTICE_DUE, PLANS_ANSWERS, PLANS_PAGES } from '../components/CommandCenter/__fixtures__/plansFixtures';
+import RUN_ANSWERS from '../components/CommandCenter/__fixtures__/plansRunAnswers.json';
+import { newRunOf, runFormBlockOf, runFormIdOf, runViewOf } from '../../api/_utils/directionPlans/run.js';
+import { agentChoiceOf } from '../../api/_utils/directionPlans/fanOut.js';
+import { awaitingReadOf, openingFormOf } from '../../api/_utils/sharedResearch/form.js';
+import { FORM_FIELDS, FORM_SHAPE } from '../constants/sharedResearch.js';
+import { isValidForgeId } from '../../api/_utils/idValidation.js';
 
-const answer = (status, body) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => { if (body === undefined) throw new SyntaxError('no JSON'); return body; } });
+const answer = (status, body, headers = {}) => async () => ({ ok: status >= 200 && status < 300, status, headers: { get: (k) => headers[k] ?? null }, json: async () => { if (body === undefined) throw new SyntaxError('no JSON'); return body; } });
 beforeEach(() => { net.calls = []; });
 
 describe('the requests', () => {
@@ -34,10 +44,10 @@ describe('the requests', () => {
 
   it.each([
     ['404: not admitted', answer(404, { error: 'not_found' }), { ok: false, off: true }],
-    ['a refusal with its line', answer(409, { error: 'notice_changed', message: 'The note changed.' }), { ok: false, message: 'The note changed.' }],
-    ['a refusal with no line', answer(500, { error: 'server_error' }), { ok: false, message: null }],
-    ['a platform error page', answer(502), { ok: false, message: null }],
-    ['a 200 that is not an object', answer(200, []), { ok: false, message: null }],
+    ['a refusal with its line', answer(409, { error: 'notice_changed', message: 'The note changed.' }), { ok: false, message: 'The note changed.', code: 'notice_changed' }],
+    ['a refusal with no line', answer(500, { error: 'server_error' }), { ok: false, message: null, code: 'server_error', unsure: true }],
+    ['a platform error page', answer(502), { ok: false, message: null, code: null, unsure: true }],
+    ['a 200 that is not an object', answer(200, []), { ok: false, message: null, code: null }],
     ['the connection cut', async () => { throw new TypeError('Failed to fetch'); }, { ok: false, network: true }],
   ])('%s: resolved, never thrown', async (_what, next, expected) => {
     net.next = next;
@@ -59,8 +69,187 @@ describe('the requests', () => {
   it('an acceptance the server did not confirm is not one', async () => {
     for (const body of [{}, { notice: null }, { notice: { version: 1 } }, { notice: { version: 1, accepted: 'yes' } }, { notice: { accepted: true } }]) {
       net.next = answer(200, body);
-      expect(await acceptPlansNotice({ version: 1 }), JSON.stringify(body)).toEqual({ ok: false, message: null });
+      expect(await acceptPlansNotice({ version: 1 }), JSON.stringify(body)).toEqual({ ok: false, message: null, code: null, unsure: true });
     }
+  });
+});
+
+const last = () => { const c = net.calls.at(-1); return [c.url, c.method, c.body === undefined ? undefined : JSON.parse(c.body)]; };
+const ROUTE = '/api/forge/shared-research';
+const numbered = RUN_ANSWERS.map((x) => [x.n, x.title, x]);
+
+describe('the run: the server\'s own answers', () => {
+  it('there are 25, numbered as on its page', () => {
+    expect(RUN_ANSWERS.map((x) => x.n)).toEqual(Array.from({ length: 25 }, (_, i) => i + 1));
+  });
+
+  it.each(numbered.filter(([, , x]) => x.status === 200))('%i. %s: every field is read, none is lost or added', async (_n, _title, { body }) => {
+    net.next = answer(200, body);
+    const out = await advancePlansRun({ runId: 'run-x' });
+    expect(out).toEqual({ ok: true, run: body.run, ...(body.busy ? { busy: true } : {}), ...(body.replay ? { replay: true } : {}) });
+    // The tab's own read holds the same run.
+    expect(plansViewOf({ ...PLANS_ANSWERS.empty, run: body.run }).run).toEqual(body.run);
+  });
+
+  it.each(numbered.filter(([, , x]) => x.status !== 200))('%i. %s: a refusal with its line, never thrown and never "not for you"', async (_n, _title, { status, body }) => {
+    net.next = answer(status, body);
+    const out = await startPlansRun({ requestId: 'req-1', text: 'Power for data centers' });
+    expect(out).toEqual({ ok: false, message: body.message, code: body.error, ...(body.run ? { run: body.run } : {}) });
+    expect(typeof body.message).toBe('string');
+  });
+
+  it('and a run the server\'s own code makes here, in each of its five states, is read without a loss', () => {
+    // runViewOf is the server's one function from what is stored to what is sent. The forms are the form's own, settled by hand.
+    const NOW = '2026-12-17T15:00:00.000Z';
+    const id = '9a8b7c6d-5e4f-4a3b-8c2d-000000000001';
+    const unread = awaitingReadOf(openingFormOf({ text: 'I like AI stocks.', input: { read: 'sentence' }, nowIso: NOW }));
+    const looking = { ...unread, route: { state: 'read', kind: 'direction' } };
+    const candidates = ['NVDA', 'AVGO'].map((symbol) => ({ symbol, name: symbol, role: 'Supplier', sells: `${symbol} sells chips.`, ifRight: 'gains', findingId: 'f_1' }));
+    const atChoice = { ...looking, candidates, next: 'choose', steps: [{ stepId: 's1', pass: 1, kind: 'area', at: NOW }], stepsUsed: 1, searches: 1, costUsd: 0.04 };
+    const fields = (state) => Object.fromEntries(FORM_FIELDS.map((k) => [k, { state }]));
+    const plan = (i, over = {}) => ({ ...agentChoiceOf(atChoice, i).form, ...over });
+    const finished = (i) => plan(i, { state: 'complete', next: 'done', fields: fields('filled') });
+    const session = (form, sessionId, run) => ({ sessionId, userId: 'u1', shape: FORM_SHAPE, status: 'open', updatedAt: NOW, stepsUsed: 0, stepBudget: 6, lastStep: null, entry: { observation: 'I like AI stocks.' }, form, run });
+    const viewOf = (forms, over = {}, nowMs = Date.parse(NOW)) => {
+      const ids = forms.map((_, i) => (i === 0 ? id : runFormIdOf(id, i)));
+      const origin = session(forms[0], id, { ...newRunOf({ id, nowIso: NOW }), ...(forms[0].choice ? { forms: ids, found: forms.length } : {}), ...over });
+      return runViewOf({ origin, siblings: forms.slice(1).map((f, i) => session(f, ids[i + 1], runFormBlockOf({ id, index: i + 1 }))), nowMs });
+    };
+    const views = [
+      viewOf([unread]),
+      viewOf([looking]),
+      viewOf([finished(0), plan(1)], { leftOut: [{ symbol: 'MSFT', name: 'Microsoft' }] }),
+      viewOf([finished(0), finished(1)]),
+      viewOf([finished(0), plan(1)], {}, Date.parse(NOW) + 8 * 86_400_000),
+    ];
+    expect(views.map((v) => v.state)).toEqual(['reading', 'finding', 'filling', 'done', 'stopped']);
+    for (const view of views) expect(plansViewOf({ ...PLANS_ANSWERS.empty, run: view }).run, view.state).toEqual(view);
+    expect(views[2].forms.map((f) => f.state)).toEqual(['finished', 'running']);
+    expect(views[2].leftOut).toHaveLength(1);
+  });
+});
+
+describe('the run: its requests', () => {
+  const RUN = RUN_ANSWERS[0].body;
+
+  it('a start sends the press\'s id and the words, or an offer\'s id in their place; never both', async () => {
+    net.next = answer(200, RUN);
+    await startPlansRun({ requestId: 'req-1', text: 'Power & <b>water</b>?' });
+    expect(last()).toEqual([ROUTE, 'POST', { action: 'run', op: 'start', requestId: 'req-1', text: 'Power & <b>water</b>?' }]);
+    await startPlansRun({ requestId: 'req-2', text: 'Power', offerId: 'offer-grid' });
+    expect(last()).toEqual([ROUTE, 'POST', { action: 'run', op: 'start', requestId: 'req-2', offerId: 'offer-grid' }]);
+  });
+
+  it('an advance names the run and nothing else; a read has the run\'s id, escaped, and nothing the player typed', async () => {
+    net.next = answer(200, RUN);
+    await advancePlansRun({ runId: 'run-1' });
+    expect(last()).toEqual([ROUTE, 'POST', { action: 'run', op: 'advance', runId: 'run-1' }]);
+    await readPlansRun({ runId: 'run 1&list=plans' });
+    expect(last()).toEqual([`${ROUTE}?runId=run%201%26list%3Dplans`, 'GET', undefined]);
+  });
+
+  it('an id for a press is one the server takes, and no two are the same', () => {
+    const ids = Array.from({ length: 50 }, newRequestId);
+    expect(ids.every(isValidForgeId)).toBe(true);
+    expect(new Set(ids).size).toBe(50);
+    vi.stubGlobal('crypto', undefined);
+    try { expect(isValidForgeId(newRequestId())).toBe(true); } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('busy and replay are carried only when they are true; an answer with no run is a failure that may have been taken', async () => {
+    for (const [body, expected] of [[{ busy: true }, { busy: true }], [{ busy: false }, {}], [{ replay: true }, { replay: true }], [{ busy: 'yes', replay: 1 }, {}]]) {
+      net.next = answer(200, { ...RUN, ...body });
+      expect(await advancePlansRun({ runId: 'run-1' })).toEqual({ ok: true, run: RUN.run, ...expected });
+    }
+    net.next = answer(200, { ok: true });
+    expect(await startPlansRun({ requestId: 'r', text: 'x' })).toEqual({ ok: false, message: null, code: null, unsure: true });
+  });
+});
+
+describe('a 404 is "not for you" only from the gate', () => {
+  const asks = [
+    ['start', () => startPlansRun({ requestId: 'r', text: 'x' })], ['advance', () => advancePlansRun({ runId: 'run-1' })], ['read', () => readPlansRun({ runId: 'run-1' })],
+    ['a plan to choose', () => readPlanToChoose({ sessionId: 's-1' })], ['a followed plan', () => readFollowedPlan({ planId: 'p-1' })],
+    ['follow', () => followPlan({ sessionId: 's-1' })], ['stop', () => stopFollowingPlan({ planId: 'p-1', rev: 1 })],
+  ];
+  it.each(asks)('%s', async (_what, ask) => {
+    net.next = answer(404, { error: 'disabled' });
+    expect(await ask()).toEqual({ ok: false, off: true });
+    for (const code of ['run_not_found', 'session_not_found', 'plan_not_found']) {
+      net.next = answer(404, { error: code, message: 'That could not be found.' });
+      expect(await ask()).toEqual({ ok: false, message: 'That could not be found.', code });
+    }
+  });
+});
+
+describe('too many requests in the minute', () => {
+  const wait = async (body, headers) => { net.next = answer(429, body, headers); return (await advancePlansRun({ runId: 'run-1' })).waitMs; };
+  it('is a wait as long as the server asks, between five seconds and a minute', async () => {
+    const LIMIT = { error: 'rate_limited', message: 'Too many requests in the last minute. Wait a moment and try again.' };
+    expect(await wait(LIMIT, { 'Retry-After': '20' })).toBe(20_000);
+    expect(await wait(LIMIT)).toBe(RATE_WAIT_MS);
+    expect(await wait(LIMIT, { 'Retry-After': '1' })).toBe(RATE_WAIT_MS);
+    expect(await wait(LIMIT, { 'Retry-After': '9999' })).toBe(60_000);
+    expect(await wait(LIMIT, { 'Retry-After': 'soon' })).toBe(RATE_WAIT_MS);
+    expect(await wait({ success: false, error: 'Rate limit exceeded', message: 'Too many requests.', retryAfter: 12 })).toBe(12_000);
+    expect(await wait(undefined)).toBe(RATE_WAIT_MS);
+  });
+  it('the day\'s and the month\'s limits are not one', async () => {
+    for (const x of RUN_ANSWERS.filter((r) => r.status === 429)) expect(await wait(x.body), x.title).toBeUndefined();
+  });
+});
+
+describe('one plan: its saved facts', () => {
+  const SAVED = {
+    question: 'Will its new orders outlast this year?',
+    fact: { text: 'It reported a third more switchgear orders than a year ago.', link: 'https://news.example.com/northline-orders', day: '2026-12-09' },
+    wrongIf: 'orders fall below last quarter in its next report',
+    peers: [{ symbol: 'CPVL', name: 'Coppervale Cable', why: 'It sells Northline the heavy cable inside each unit.' }, { symbol: 'HLDN', name: 'Halden Cooling', why: null }],
+    nextCheck: { day: '2027-02-18', what: 'Whether orders are still rising.' },
+  };
+
+  it('a plan to choose is read from its session, by its id in the address', async () => {
+    net.next = answer(200, PLANS_PAGES.free);
+    expect(await readPlanToChoose({ sessionId: 'form-northline' })).toEqual({ ok: true, page: { kind: 'choose', id: 'form-northline', rev: null, following: false, symbol: 'NRTL', name: 'Northline Grid', saved: SAVED, story: [] } });
+    expect(last()).toEqual([`${ROUTE}?sessionId=form-northline`, 'GET', undefined]);
+  });
+
+  it('a followed plan is read, followed and stopped by the plan action, each with only what it needs', async () => {
+    net.next = answer(200, PLANS_PAGES.checked);
+    const page = { kind: 'followed', id: 'form-northline', rev: 2, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: SAVED, story: [{ day: '2026-12-22', text: 'You started following NRTL. Its next check is Feb 18.' }, { day: '2026-12-23', text: 'Nothing new on NRTL since you followed it.' }] };
+    expect(await readFollowedPlan({ planId: 'form-northline' })).toEqual({ ok: true, page });
+    expect(last()).toEqual([ROUTE, 'POST', { action: 'plan', op: 'read', planId: 'form-northline' }]);
+    expect(await followPlan({ sessionId: 'form-northline' })).toEqual({ ok: true, page });
+    expect(last()).toEqual([ROUTE, 'POST', { action: 'plan', op: 'save', sessionId: 'form-northline' }]);
+    net.next = answer(200, PLANS_PAGES.stopped);
+    expect((await stopFollowingPlan({ planId: 'form-northline', rev: 2 })).page).toMatchObject({ kind: 'followed', following: false, rev: 3 });
+    expect(last()).toEqual([ROUTE, 'POST', { action: 'plan', op: 'stop', planId: 'form-northline', rev: 2 }]);
+  });
+
+  it('a stop refused as out of date brings the plan as it is now', async () => {
+    net.next = answer(409, { error: 'plan_stale', message: 'This plan changed.', ...PLANS_PAGES.checked });
+    const out = await stopFollowingPlan({ planId: 'form-northline', rev: 1 });
+    expect([out.ok, out.code, out.message, out.page.rev]).toEqual([false, 'plan_stale', 'This plan changed.', 2]);
+  });
+
+  it('no price, code, reason or internal id reaches the screen, and only a web address is a link', async () => {
+    net.next = answer(200, PLANS_PAGES.free);
+    expect(JSON.stringify((await readPlanToChoose({ sessionId: 'form-northline' })).page)).not.toMatch(/187\.2|171\.4|0\.42|secret|earnings|figure|supplier|customer|filled|made-up/);
+    const withUrl = async (url) => {
+      net.next = answer(200, { ...PLANS_PAGES.free, form: { ...PLANS_PAGES.free.form, fields: { ...PLANS_PAGES.free.form.fields, fact: { ...PLANS_PAGES.free.form.fields.fact, url } } } });
+      return (await readPlanToChoose({ sessionId: 's' })).page.saved.fact.link;
+    };
+    expect(await withUrl('http://news.example.com/a')).toBe('http://news.example.com/a');
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'ftp://x.example/a', '//x', 'x', '', null, 7]) expect(await withUrl(bad), String(bad)).toBeNull();
+  });
+
+  it('a part the server does not say is filled is left out, whatever it holds', async () => {
+    const { form } = PLANS_PAGES.free;
+    const fields = Object.fromEntries(Object.entries(form.fields).map(([k, v]) => [k, { ...v, state: 'not_verified' }]));
+    net.next = answer(200, { form: { ...form, fields } });
+    expect((await readPlanToChoose({ sessionId: 's' })).page.saved).toEqual({ question: null, fact: null, wrongIf: null, peers: [], nextCheck: null });
+    net.next = answer(200, { form: { choice: null } });
+    expect((await readPlanToChoose({ sessionId: 's' })).ok).toBe(false);
   });
 });
 

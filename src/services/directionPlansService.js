@@ -1,24 +1,30 @@
 // src/services/directionPlansService.js
 //
 // The Plans tab (the Command Center's fifth tab) — ITS CLIENT for the research route, api/forge/shared-research.js, and the one
-// place that knows the shape of the server's answers. Session 1 makes two requests, each through fetchWithAuth:
+// place that knows the shape of the server's answers and the names in them. Every request goes through fetchWithAuth:
 //   - the tab's ONE read (readDirectionPlans): who the player is (`plansTab`, `pilot`), the notice, the day's runs, the offered
 //     directions, the run and the board's rows;
-//   - the notice's acceptance (acceptPlansNotice), the route's existing `notice` action. It never starts a run.
+//   - the notice's acceptance (acceptPlansNotice), the route's existing `notice` action. It never starts a run;
+//   - THE RUN (session 2): its start, the advance that moves it one step, and its own light read;
+//   - ONE PLAN (session 2): the saved facts of a plan to choose (its research session) or of a followed one (its plan file), Follow
+//     and Stop. These are reads and actions the route has had since the plan file's build.
 //
 // It is a small client of its own, beside sharedResearchService.js, so that service's pinned list of importers does not move
 // (src/components/SharedResearch/sharedResearch.boundary.test.js). Its one importer is src/hooks/useHubPlans.js.
 //
 // Every call RESOLVES, never throws:
-//   { ok: true, view }                       a read the tab can draw (plansViewOf below)
-//   { ok: true, notice }                     an acceptance the server took
-//   { ok: false, off: true }                 404: this player is not admitted. Never asked again until the app is loaded again
+//   { ok: true, … }                          what the call is for: `view`, `notice`, `run` (with `busy` or `replay`) or `page`
+//   { ok: false, off: true }                 the gate's own 404: this player is not admitted. Never asked again until the app is
+//                                            loaded again. A 404 that names a missing run, session or plan is a refusal, not this
 //   { ok: false, network: true }             no answer arrived (the connection, or this client's own timeout)
-//   { ok: false, message }                   the server refused or failed; `message` is its own line, or null
+//   { ok: false, message, code, … }          the server refused or failed; `message` is its own line, or null. With it, when they
+//                                            are there: `run` (the one already in flight), `page` (the plan as it is now),
+//                                            `waitMs` (too many requests: how long until the next), and `unsure` (a failure that
+//                                            does not say whether the request was taken)
 //
 // THE ANSWER IS READ FIELD BY FIELD: only the agreed fields are taken, each checked for its type, so an answer with a field
 // missing, extra or of another type draws less and never throws. Nothing here writes a word, counts, or works out a fact: every
-// line, level, count and percent is the server's.
+// line, level, count and percent is the server's. A price is never taken: the founder's own answers are not cut by the server.
 
 import { fetchWithAuth } from '../utils/fetchWithAuth';
 
@@ -27,6 +33,9 @@ export const DIRECTION_PLANS_ROUTE = '/api/forge/shared-research';
 export const DIRECTION_PLANS_READ = `${DIRECTION_PLANS_ROUTE}?list=plans`;
 /** The client gives up after this long: the route's maxDuration is 30 s. */
 export const CLIENT_TIMEOUT_MS = 35_000;
+/** Too many requests in the minute (429 `rate_limited`), with no word on how long: this long. The longest wait it may ask for: a minute. */
+export const RATE_WAIT_MS = 5_000;
+const RATE_WAIT_MOST_MS = 60_000;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const text = (v) => (typeof v === 'string' && v.trim().length > 0 ? v : null);
@@ -36,9 +45,10 @@ const oneOf = (list, v) => (list.includes(v) ? v : null);
 const listOf = (v, one) => (Array.isArray(v) ? v.map(one).filter((x) => x !== null) : []);
 
 const EVIDENCE_LEVELS = ['thin', 'supported', 'well'];
-const SPAN_GROUPS = ['short', 'medium', 'longer'];
+const SPAN_GROUPS = ['short', 'medium', 'longer', 'none'];
 const LEADS = ['research', 'archetype'];
-const RUN_STATES = ['reading', 'finding', 'filling', 'done'];
+const RUN_STATES = ['reading', 'finding', 'filling', 'done', 'stopped'];
+const RUN_OVER = ['done', 'stopped'];
 const FORM_STATES = ['running', 'finished', 'not_finished'];
 const PART_KEYS = ['question', 'fact', 'wrongIf', 'peers', 'nextCheck'];
 const PART_STATES = ['filled', 'not_verified'];
@@ -67,6 +77,9 @@ function formOf(v) {
   const parts = listOf(v.parts, (p) => (isObject(p) && oneOf(PART_KEYS, p.key) && oneOf(PART_STATES, p.state) ? { key: p.key, state: p.state } : null));
   return { sessionId: v.sessionId, ...namedOf(v), state, parts, line: text(v.line) };
 }
+
+/** The run cannot go on: every plan of it has ended, or the server stopped it. */
+export const runOver = (run) => RUN_OVER.includes(run?.state);
 
 function runOf(v) {
   const state = isObject(v) ? oneOf(RUN_STATES, v.state) : null;
@@ -143,6 +156,60 @@ function runsOf(v) {
 const countsOf = (v) => (isObject(v) ? { toChoose: whole(v.toChoose), following: whole(v.following), max: whole(v.max) } : { toChoose: null, following: null, max: null });
 const blockedOf = (v) => (isObject(v) && text(v.message) ? { code: text(v.code), message: v.message } : null);
 
+// ── one plan: its saved facts ─────────────────────────────────────────────────
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const dayOf = (v) => (typeof v === 'string' && DAY.test(v.slice(0, 10)) ? v.slice(0, 10) : null);
+
+/** A web address a player may open, or null: a source's link, never anything else. */
+function linkOf(v) {
+  if (typeof v !== 'string') return null;
+  try {
+    const url = new URL(v);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The five parts of a research form as they were saved, each only when the server says it is filled. The form also holds prices, codes
+ * and reasons: none is taken.
+ */
+function savedOf(form) {
+  const fields = isObject(form?.fields) ? form.fields : {};
+  const filled = (key) => (isObject(fields[key]) && fields[key].state === 'filled' ? fields[key] : null);
+  const fact = filled('fact');
+  const next = filled('nextCheck');
+  return {
+    question: text(filled('question')?.text),
+    fact: fact && text(fact.text) ? { text: fact.text, link: linkOf(fact.url), day: dayOf(fact.publishedDate) } : null,
+    wrongIf: text(filled('wrongIf')?.text),
+    peers: listOf(filled('peers')?.items, (p) => (isObject(p) && (text(p.name) || text(p.symbol)) ? { ...namedOf(p), why: text(p.why) } : null)),
+    nextCheck: next && (dayOf(next.date) || text(next.what)) ? { day: dayOf(next.date), what: text(next.what) } : null,
+  };
+}
+
+/** A plan to choose, from its research session's read (`GET ?sessionId=`), or null when it holds no chosen stock. */
+function choosePageOf(body, sessionId) {
+  const form = isObject(body.form) ? body.form : null;
+  const choice = isObject(form?.choice) ? form.choice : null;
+  if (!text(choice?.symbol)) return null;
+  return { kind: 'choose', id: sessionId, rev: null, following: false, ...namedOf(choice), saved: savedOf(form), story: [] };
+}
+
+/** A plan the player follows, or followed (the `plan` of a read, a save or a stop), or null. Its next check is the plan's own. */
+function planPageOf(plan) {
+  if (!isObject(plan) || !text(plan.planId) || whole(plan.rev) === null || !isObject(plan.choice) || !text(plan.choice.symbol)) return null;
+  const saved = savedOf(plan.research);
+  const next = isObject(plan.nextCheck) ? { day: dayOf(plan.nextCheck.date), what: text(plan.nextCheck.what) } : null;
+  return {
+    kind: 'followed', id: plan.planId, rev: plan.rev, following: plan.status === 'following', ...namedOf(plan.choice),
+    saved: { ...saved, nextCheck: next && (next.day || next.what) ? next : saved.nextCheck },
+    story: listOf(plan.story, (l) => (isObject(l) && text(l.text) ? { day: dayOf(l.day), text: l.text } : null)),
+  };
+}
+
 /** The tab's read, as the hub draws it. Pure. */
 export function plansViewOf(body) {
   const b = isObject(body) ? body : {};
@@ -160,7 +227,33 @@ export function plansViewOf(body) {
   };
 }
 
-async function call(url, init) {
+/** How long a 429 asks us to wait: its header, or the per-address limiter's own field; never under the shortest wait, never over a minute. */
+function waitOf(res, body) {
+  const s = Number(res.headers?.get?.('Retry-After') ?? body?.retryAfter);
+  return Math.min(RATE_WAIT_MOST_MS, Math.max(RATE_WAIT_MS, Number.isFinite(s) && s > 0 ? s * 1000 : 0));
+}
+
+/** A refusal or a failure, as the hub reads it (the header's list). */
+function refusalOf(res, body) {
+  const code = text(body?.error);
+  const run = runOf(body?.run);
+  const page = planPageOf(body?.plan);
+  return {
+    ok: false,
+    message: text(body?.message),
+    code,
+    ...(run ? { run } : {}),
+    ...(page ? { page } : {}),
+    // Too many requests in a minute (the route's limiter, or the address's, which sends `retryAfter`). The day's and the month's
+    // refusals are 429s too, with codes of their own: those are the player's to read, not a wait.
+    ...(res.status === 429 && (code === null || code === 'rate_limited' || Number.isFinite(body.retryAfter)) ? { waitMs: waitOf(res, body) } : {}),
+    // Nobody wrote this answer (a platform page), or the server failed part way: the request may have been taken.
+    ...(res.status >= 500 && (code === null || code === 'server_error') ? { unsure: true } : {}),
+  };
+}
+
+/** @param {{ gateOnly?: boolean }} [p]  `gateOnly`: the route has 404s of its own here (a missing run or plan), so only the gate's is "not admitted" */
+async function call(url, init, { gateOnly = false } = {}) {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS) : null;
   try {
@@ -171,8 +264,9 @@ async function call(url, init) {
     } catch {
       body = null; // a non-JSON answer (a platform error page): the status still speaks
     }
-    if (res.status === 404) return { ok: false, off: true };
-    if (res.ok !== true || !isObject(body)) return { ok: false, message: text(body?.message) };
+    if (!isObject(body)) body = null;
+    if (res.status === 404 && (!gateOnly || body?.error === 'disabled')) return { ok: false, off: true };
+    if (res.ok !== true || body === null) return refusalOf(res, body ?? {});
     return { ok: true, body };
   } catch {
     return { ok: false, network: true };
@@ -180,6 +274,10 @@ async function call(url, init) {
     if (timer) clearTimeout(timer);
   }
 }
+
+const post = (body, how) => call(DIRECTION_PLANS_ROUTE, { method: 'POST', body: JSON.stringify(body) }, how);
+/** An answer the server gave with a 200 that does not hold what was asked for. */
+const EMPTY = Object.freeze({ ok: false, message: null, code: null, unsure: true });
 
 /** The tab's one read. */
 export async function readDirectionPlans() {
@@ -189,8 +287,69 @@ export async function readDirectionPlans() {
 
 /** The player accepts the notice, in the version they were shown. The server refuses any other version. */
 export async function acceptPlansNotice({ version }) {
-  const out = await call(DIRECTION_PLANS_ROUTE, { method: 'POST', body: JSON.stringify({ action: 'notice', op: 'accept', version }) });
+  const out = await post({ action: 'notice', op: 'accept', version });
   if (!out.ok) return out;
   const accepted = isObject(out.body.notice) && out.body.notice.accepted === true ? whole(out.body.notice.version) : null;
-  return accepted === null ? { ok: false, message: null } : { ok: true, notice: { version: accepted } };
+  return accepted === null ? EMPTY : { ok: true, notice: { version: accepted } };
+}
+
+// ── the run ─────────────────────────────────────────────────────────────────
+
+/** An id for one press of the button (the server's id shape: letters, digits, - and _). A retry of that press sends it again. */
+export function newRequestId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function runAnswerOf(out) {
+  if (!out.ok) return out;
+  const run = runOf(out.body.run);
+  if (run === null) return EMPTY;
+  return { ok: true, run, ...(out.body.busy === true ? { busy: true } : {}), ...(out.body.replay === true ? { replay: true } : {}) };
+}
+
+/** Start a run from the player's own words, or from an offered direction's id in their place. */
+export async function startPlansRun({ requestId, text: words, offerId = null }) {
+  return runAnswerOf(await post({ action: 'run', op: 'start', requestId, ...(offerId ? { offerId } : { text: words }) }, { gateOnly: true }));
+}
+
+/** Move the run one step. The answer comes when the step has ended, or at once with `busy` when one is already running. */
+export async function advancePlansRun({ runId }) {
+  return runAnswerOf(await post({ action: 'run', op: 'advance', runId }, { gateOnly: true }));
+}
+
+/** The run alone: a light read that moves nothing. */
+export async function readPlansRun({ runId }) {
+  return runAnswerOf(await call(`${DIRECTION_PLANS_ROUTE}?runId=${encodeURIComponent(runId)}`, { method: 'GET' }, { gateOnly: true }));
+}
+
+// ── one plan ────────────────────────────────────────────────────────────────
+
+const pageAnswerOf = (out) => {
+  if (!out.ok) return out;
+  const page = planPageOf(out.body.plan);
+  return page === null ? EMPTY : { ok: true, page };
+};
+
+/** The saved facts of a plan to choose: its research session, read whole. */
+export async function readPlanToChoose({ sessionId }) {
+  const out = await call(`${DIRECTION_PLANS_ROUTE}?sessionId=${encodeURIComponent(sessionId)}`, { method: 'GET' }, { gateOnly: true });
+  if (!out.ok) return out;
+  const page = choosePageOf(out.body, sessionId);
+  return page === null ? EMPTY : { ok: true, page };
+}
+
+/** A followed plan, as it is now. */
+export async function readFollowedPlan({ planId }) {
+  return pageAnswerOf(await post({ action: 'plan', op: 'read', planId }, { gateOnly: true }));
+}
+
+/** Follow a plan to choose. The plan's id is its session's. */
+export async function followPlan({ sessionId }) {
+  return pageAnswerOf(await post({ action: 'plan', op: 'save', sessionId }, { gateOnly: true }));
+}
+
+/** Stop following a plan, in the revision just read. */
+export async function stopFollowingPlan({ planId, rev }) {
+  return pageAnswerOf(await post({ action: 'plan', op: 'stop', planId, rev }, { gateOnly: true }));
 }

@@ -732,6 +732,42 @@
     "src/components/CommandCenter/sections/PlansTab.jsx": {
       "count": 0,
       "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/__fixtures__/plansHubKit.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/hub/planRunModel.js": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/hub/planBoardModel.js": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/hub/useRunTicks.js": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/sections/DirectionBox.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/sections/PlanBoard.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/sections/PlanPage.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/sections/PlanParts.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/sections/RunPanel.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
     }
   }
 }

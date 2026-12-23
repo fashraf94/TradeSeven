@@ -1,0 +1,105 @@
+// src/components/CommandCenter/__fixtures__/plansHubKit.jsx
+//
+// The Plans tab, session 2 — THE TESTS' KIT: a pilot player's hub at either site, and a stand-in for the Plans tab's route that answers each
+// call by its own name. It stands where fetchWithAuth stands, so what a test drives is the real service, the real run's loop and the real
+// screens. Made-up answers only (plansFixtures.js); nothing here reaches a network.
+
+import React, { act } from 'react';
+import { NOTICE_ACCEPTED, PLANS_ANSWERS } from './plansFixtures';
+import { click, mount } from './hubTestKit';
+
+export const NOW = Date.UTC(2026, 11, 22, 15, 0);
+export const UID = 'uid-A';
+export const SITES = ['mobile', 'desktop'];
+
+export const good = (body) => ({ status: 200, body });
+export const refused = (status, body) => ({ status, body });
+export const NEVER = () => new Promise(() => {});
+export const CUT = () => { throw new TypeError('Failed to fetch'); };
+export const settle = () => act(async () => { for (let i = 0; i < 16; i += 1) await Promise.resolve(); });
+/** An answer held back until `land` is called. */
+export function held(answer) {
+  let land;
+  const wait = new Promise((resolve) => { land = () => resolve(answer); });
+  const ask = () => wait;
+  ask.land = async () => { land(); await settle(); };
+  return ask;
+}
+
+/** The hub's other readers, as a signed-in player without a book has them. */
+export const readsOf = () => ({
+  identity: { resolved: true, uid: UID, authEpoch: 2 },
+  agent: { status: 'ready', agent: { id: 'agent-a', ownerId: UID, name: 'Atlas', archetype: 'diversifier', stats: { gamesPlayed: 3 } }, ownerUid: UID, ownerEpoch: 2, readError: null, retry: () => {}, hasAgent: true },
+  window: { battles: [], status: 'ready', error: null, ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 60000, generation: 1, reviews: {}, checking: false, refreshing: false, nextAttemptAt: null, carried: false, refresh: () => {} },
+  market: { state: 'OPEN', isOpen: true },
+});
+
+const nameOf = (url, method, body) => {
+  if (method === 'GET') return url.includes('list=plans') ? 'list' : url.includes('runId=') ? 'readRun' : 'readSession';
+  if (body.action === 'run') return body.op;
+  return body.action === 'plan' ? { read: 'readPlan', save: 'follow', stop: 'stopPlan' }[body.op] : body.action;
+};
+
+/** The route's stand-in. `on` holds an answer, or a function of the body that gives one, for each call; with none, an advance never answers. */
+export function plansRoute() {
+  const route = { calls: [], on: {} };
+  route.reset = (on = {}) => Object.assign(route, { calls: [], on: { list: good(PLANS_ANSWERS.empty), advance: NEVER, notice: good({ notice: { version: NOTICE_ACCEPTED.version, accepted: true } }), ...on } });
+  route.named = (name) => route.calls.filter((c) => c.name === name);
+  route.answer = async (url, opts) => {
+    if (!String(url).startsWith('/api/forge/shared-research')) return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
+    const method = opts?.method ?? 'GET';
+    const body = opts?.body ? JSON.parse(opts.body) : null;
+    const call = { name: nameOf(String(url), method, body), url: String(url), body };
+    route.calls.push(call);
+    const to = route.on[call.name];
+    const a = typeof to === 'function' ? await to(body, call) : to;
+    if (!a) throw new Error(`the test gave no answer for ${call.name}`);
+    return { ok: a.status >= 200 && a.status < 300, status: a.status, json: async () => a.body };
+  };
+  return route;
+}
+
+/** The hub (the test hands it over: only its gate names it in the app's own files) at one site, opened by a pilot player: on the Plans tab. */
+export async function openHub(Hub, site, layout) {
+  layout.state.hubWidth = site === 'mobile' ? 390 : 1216;
+  const hub = {
+    activeBattles: [], activePoll: { epoch: 2, status: 'ready', ownerUid: UID, ownerEpoch: 2, lastSuccessfulAt: NOW - 30000, error: null, refreshing: false },
+    refreshActiveBattles: () => {}, openGame: () => {}, openFilmRoom: () => {}, onOpenForge: () => {}, setScreen: () => {},
+  };
+  const mounted = mount(<Hub site={site} hub={hub} />);
+  await settle();
+  return mounted;
+}
+
+export const q = (sel) => document.querySelector(sel);
+export const all = (sel) => [...document.querySelectorAll(sel)];
+export const textOf = (sel) => q(sel)?.textContent ?? null;
+export const panel = () => q('[data-hub-book-panel]');
+export async function tap(target) { click(typeof target === 'string' ? q(target) : target); await settle(); }
+/** The words typed into the box, the way React hears a keyboard. */
+export async function type(words) {
+  const field = q('[data-hub-plans-words]');
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, words);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await settle();
+}
+/** The same answer with each fact of it left out in turn, by its path; `keep` holds the paths a thing cannot be drawn without. */
+export function eachLeftOut(value, keep, at = []) {
+  if (value === null || typeof value !== 'object') return [];
+  return Object.keys(value).flatMap((key) => {
+    const path = [...at, key].join('.');
+    if (keep.includes(path)) return [];
+    return [[path, { ...value, [key]: null }], ...eachLeftOut(value[key], keep, [...at, key]).map(([p, v]) => [p, { ...value, [key]: v }])];
+  });
+}
+/** What a fact that was not sent must never leave behind: a printed "null", an empty pair of quotes, a dot with nothing on one side of it. */
+export const holesIn = (root) => [...root.querySelectorAll('*')].map((el) => el.textContent.trim()).filter((t) => /\bnull\b|undefined|NaN|\[object|""|^·|·$|· ·/.test(t));
+/** The boxes of the run as drawn: `{ id: 'x..!.' }`, a letter a part: x lit, . not yet, ! not finished. */
+export const boxes = () => Object.fromEntries(all('[data-hub-plans-run-box]').map((box) => [
+  box.dataset.hubPlansRunBox, [...box.querySelectorAll('[data-hub-plans-tick]')].map((t) => ({ done: 'x', open: '.', failed: '!' })[t.dataset.hubPlansTick.split(':')[1]]).join(''),
+]));
+export const rowIds = () => all('[data-hub-plan-row]').map((row) => row.dataset.hubPlanRow);
+/** The board's lanes as drawn: `[title, the ids in it]`. */
+export const lanes = () => all('[data-hub-plans-lane]').map((lane) => [lane.querySelector('h3').textContent, [...lane.querySelectorAll('[data-hub-plan-row]')].map((row) => row.dataset.hubPlanRow)]);

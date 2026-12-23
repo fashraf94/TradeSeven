@@ -1,6 +1,6 @@
 // src/components/CommandCenter/hub/plansTabs.js
 //
-// The Plans tab, session 1 — THE FIVE TABS, pure. Used only with the form switch on, and only for a player the server admits: Plans
+// The Plans tab — THE FIVE TABS, pure. Used only with the form switch on, and only for a player the server admits: Plans
 // joins the book layout's four (hub/bookTabs.js, whose list and pin stay as they are) between Ideas and Setups.
 //
 // `plans` everywhere below is the hub's plans scope (HubPlansScope.jsx): `{ tab, pilot, read, … }`, or null outside it.
@@ -49,6 +49,16 @@ export function noticeStateOf(view) {
   if (notice === null) return view?.pilot === true ? NOTICE_STATES.NOT_READY : NOTICE_STATES.DONE;
   if (notice.accepted === true) return NOTICE_STATES.DONE;
   return notice.ready === true ? NOTICE_STATES.DUE : NOTICE_STATES.NOT_READY;
+}
+
+/** Has the server sent the player's plans? The answer before the note is accepted holds none of their numbers, and it is still the last one while the tab is read again after it. */
+export function plansLoaded(view) {
+  return Boolean(view) && view.counts.toChoose !== null && view.counts.following !== null;
+}
+
+/** Is there a plan to draw, in either half? */
+export function plansAnyYet(view) {
+  return plansLoaded(view) && (view.rows.length > 0 || view.counts.toChoose > 0 || view.counts.following > 0);
 }
 
 /**

@@ -1031,19 +1031,20 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
   });
 });
 
-// The Plans tab, session 1 (the go of 22 Dec 2026, ruling 10): the founder has these as drafts and may reword any, so a reword is a change
-// to these rows and to nothing else. The counts are filled in, so no new number is written.
+// The Plans tab (the go of 22 Dec 2026, ruling 10; session 2's go of 23 Dec 2026, section 3): the founder has these as drafts, or approved
+// them word for word, and may reword any, so a reword is a change to these rows and to nothing else. The counts are filled in, so no new number is written.
 describe('the Plans tab: its lines, exactly', () => {
   it('every line of the table, and none beside them', () => {
-    const { pilot: { following, ...pilot }, ...rest } = PLANS_HUB_COPY;
-    expect({ ...rest, pilot }).toEqual({
+    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, ...rest } = PLANS_HUB_COPY;
+    expect({ ...rest, pilot, direction, run, board }).toEqual({
       tab: 'Plans',
       nothingBought: 'Nothing has been bought',
       noPlansYet: 'No plans yet. Give your agents a direction to start.',
       dropped: 'The connection dropped. This is the last update we have.',
-      failed: 'Something went wrong with the research. Try again.',
+      failed: 'Something went wrong with the research.',
       retry: 'Try again',
-      notice: { due: 'There is a short note to read before your first direction.', read: 'Read the note', notReady: 'Plans are not open for you yet.' },
+      loading: 'Loading your plans.',
+      notice: { due: 'There is a short note to read before you give a direction.', read: 'Read the note', notReady: 'Plans are not open for you yet.', dropped: 'The connection dropped. Try again.' },
       pilot: {
         lead: 'Your agents research plans, and you choose which to follow.',
         noneFollowed: 'You are not following any plans yet.',
@@ -1052,12 +1053,40 @@ describe('the Plans tab: its lines, exactly', () => {
         noSetups: 'No setups yet.',
       },
       updates: { label: 'Updates', none: 'No updates yet.' },
+      direction: {
+        title: 'Give your agents a direction', example: 'For example: power for data centers', find: 'Find plans', offers: 'Or pick one',
+        bothUsed: 'You used both directions today. You can give another tomorrow.',
+      },
+      run: {
+        label: 'Your agents at work',
+        stages: { reading: 'Reading your direction', finding: 'Looking for companies', filling: 'Building the plans' },
+        minutes: 'This can take a few minutes.',
+        leave: 'You can leave. It will be here when you come back.',
+        stay: 'Keep this page open while your agents work. If you leave, they pick up where they stopped when you come back.',
+        parts: { question: 'The question', fact: 'A dated fact', wrongIf: 'What would prove it wrong', peers: 'Related companies', nextCheck: 'The next check' },
+        marks: { done: 'done', open: 'not yet', failed: 'not finished' },
+        notFinished: 'Not finished',
+      },
+      board: {
+        which: 'Which plans', arrange: 'Arrange by', sorts: { confidence: 'Confidence', span: 'Time span', risk: 'Risk' },
+        confidence: 'Confidence is how much research is behind a plan. It is not the odds of a profit.',
+        span: "Time span runs to the date in the plan's test, or to the company's next report.",
+        risk: 'Risk is how much the stock usually moves in a day, next to the rest of the list.',
+        spans: { short: 'Short', medium: 'Medium', longer: 'Longer', none: 'No end date yet' },
+        fromArchetype: 'Your archetype', notKnown: 'Not known yet', isNew: 'New',
+        foot: 'Plans you do not follow leave this list after seven days.',
+        noneFollowed: 'You are not following any plans yet.', noneToChoose: 'No plans to choose from right now.',
+      },
+      page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.' },
     });
+    expect([countSpoken(3), used(1, 2), toChoose(3), toChoose(null), followingHalf(2), followingHalf(null)]).toEqual([', 3 to choose from', '1 of 2 today', 'To choose from · 3', 'To choose from', 'Following · 2', 'Following']);
+    expect([ready(1, 'Water'), ready(3, 'Water')]).toEqual(['1 plan is ready from "Water".', '3 plans are ready from "Water".']);
+    expect([wrongIf('orders fall'), leaves('Dec 24')]).toEqual(['Wrong if orders fall', 'Leaves this list Dec 24']);
     expect([1, 2, 5].map(following)).toEqual(['Following 1 plan', 'Following 2 plans', 'Following 5 plans']);
   });
 
-  it('the two that repeat the server\'s are the server\'s', () => {
+  it('the one that repeats the server\'s is the server\'s; the screen\'s own fallback leaves "Try again" to the link beside it', () => {
     expect(PLANS_HUB_COPY.pilot.noFinishedIdeas).toBe(NO_FINISHED_IDEAS);
-    expect(PLANS_HUB_COPY.failed).toBe(copyFor('server_error'));
+    expect(`${PLANS_HUB_COPY.failed} ${PLANS_HUB_COPY.retry}.`).toBe(copyFor('server_error'));
   });
 });
