@@ -47,11 +47,15 @@ import { ArmoryStageContext, PHONE_ARMORY, PHONE_ARMORY_GRID, PHONE_HERO, PhoneA
 // The portfolio hub's slice 3 (spec 20261126 §4): the switch (a literal, off on merge, so the read below folds away) and the book
 // scope's decision.
 import { COMMAND_CENTER_PORTFOLIO_HUB_ENABLED } from '../../config/commandCenterPortfolioFlags';
-import { BookBandOpenContext, HubBookReadContext } from './hub/hubBookRead';
+import { BookBandOpenContext, HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
 import { HUB_LAYOUTS } from './hub/hubLayout';
 // Slice 2 (Amendment C PH-35 to PH-41): the two-agent band, drawn from inside this file's two stages in the book layout (BookBand.jsx).
 import { BandAgentText, BandRest, bandBoxStyle, bandFigureCellStyle, bandRowStyle, bandSectionStyle } from './BookBand';
 import { bandAgentDrawSize, bandArchetypeOf, bandPhoneShape, bandRegionLabel, bandShapeOf } from './hub/bandModel';
+import { SHARED_RESEARCH_FORM_MODE } from '../../config/sharedResearchFlags';
+import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
+import { pilotBandOf, pilotGridStyle, pilotRegionLabel } from './hub/pilotBand';
+import { PilotBandRest } from './PilotBand';
 // The pulse slice (Amendment H PH-86, ST-4): the band's figure box, the agent's form drawn larger than it (by the book's archetype), and
 // the desktop's figure step by the hub's width (carried by the band's open scope, inside the switch's arms).
 
@@ -162,7 +166,7 @@ export function ShadowStage({ composition, size, tier, status, processing, words
   return (
     <section
       ref={stageRef}
-      aria-label={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandRegionLabel(use(HubBookReadContext), use(HubAgentFormContext)) : COPY.shadow.stageLabel}
+      aria-label={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? pilotRegionLabel(pilotBandOf(use(HubAgentFormContext), use(PerGameLoadoutContext), use(HubPlansContext))) : bandRegionLabel(use(HubBookReadContext), use(HubAgentFormContext)) : COPY.shadow.stageLabel}
       data-hub-stage={composition}
       style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandSectionStyle(bandShapeOf(composition), false) : {
         position: 'relative', borderRadius: 20, overflow: 'hidden',
@@ -177,10 +181,10 @@ export function ShadowStage({ composition, size, tier, status, processing, words
           <circle cx={path.sx} cy={path.sy} r="2.6" fill={lineColor} />
         </svg>
       )}
-      <div style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandRowStyle(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null) : { display: 'flex', alignItems: 'center', gap: compact ? 26 : 44, position: 'relative' }}>
+      <div style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? pilotGridStyle(bandRowStyle(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null), bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null, pilotBandOf(use(HubAgentFormContext), use(PerGameLoadoutContext), use(HubPlansContext))) : bandRowStyle(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null) : { display: 'flex', alignItems: 'center', gap: compact ? 26 : 44, position: 'relative' }}>
         <div style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandFigureCellStyle(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null) : { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           {AGENT_FORM_HUB_ENABLED ? (
-            <HubAgentForm size={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentDrawSize(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null, bandArchetypeOf(use(HubBookReadContext)?.read?.book ?? null).codeId) : size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} boxRef={boxRef} areaEvent={areaEvent} createdAttemptId={createdAttemptId} />
+            <HubAgentForm size={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentDrawSize(bandShapeOf(composition), use(BookBandOpenContext)?.width ?? null, SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? pilotBandOf(use(HubAgentFormContext), use(PerGameLoadoutContext), use(HubPlansContext)).archetype?.codeId ?? null : bandArchetypeOf(use(HubBookReadContext)?.read?.book ?? null).codeId) : size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} boxRef={boxRef} areaEvent={areaEvent} createdAttemptId={createdAttemptId} />
           ) : (
             <ShadowCanvas size={size} tier={tier} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} areaEvent={areaEvent} createdAttemptId={createdAttemptId} paused={paused} boxRef={boxRef} />
           )}
@@ -189,7 +193,8 @@ export function ShadowStage({ composition, size, tier, status, processing, words
         {/* The portfolio hub's slice 3 (spec 20261126 §4): in the book layout the four tabs take the three-area list's place, under the
             stage (BookLayout.jsx), so the stage draws none, and with no control there is no connector. Slice 2: the band's own parts. */}
         {COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
-          <BandRest shape={bandShapeOf(composition)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} />} />
+          SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? <PilotBandRest shape={bandShapeOf(composition)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} />} />
+            : <BandRest shape={bandShapeOf(composition)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} />} />
         ) : (
         <AreaControls
           idBase={idBase}
@@ -306,11 +311,11 @@ function PhoneArmoryStage({ size, status, processing, words, selectedArea, summa
   // pause reaches both figures. Each change is a literal ternary on the switch, so with it off each folds to today's.
   return (
     <section
-      aria-label={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandRegionLabel(use(HubBookReadContext), read) : COPY.shadow.stageLabel}
+      aria-label={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? pilotRegionLabel(pilotBandOf(use(HubAgentFormContext), use(PerGameLoadoutContext), use(HubPlansContext))) : bandRegionLabel(use(HubBookReadContext), read) : COPY.shadow.stageLabel}
       data-hub-stage="phone"
       data-hub-armory={open ? 'open' : undefined}
       onKeyDown={onKeyDown}
-      style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandSectionStyle(bandPhoneShape(scope ? scope.width : null), true) : {
+      style={COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? pilotGridStyle(bandSectionStyle(bandPhoneShape(scope ? scope.width : null), true), bandPhoneShape(scope ? scope.width : null), null, pilotBandOf(use(HubAgentFormContext), use(PerGameLoadoutContext), use(HubPlansContext))) : bandSectionStyle(bandPhoneShape(scope ? scope.width : null), true) : {
         position: 'relative', borderRadius: 20, overflow: 'hidden',
         background: `radial-gradient(ellipse at 30% 42%, ${tint('teal', 0.09)}, transparent 55%), ${C.surface}`,
         border: `1px solid ${HAIR}`, padding: open ? padding : stacked ? '10px 14px 14px' : '10px 14px 14px 6px',
@@ -325,7 +330,7 @@ function PhoneArmoryStage({ size, status, processing, words, selectedArea, summa
             placed under its name by its area; the figure inside it stays the same element (PH-9). */}
         <div aria-hidden={open ? 'true' : undefined} data-armory-hero={open ? '' : undefined} style={open ? (grid ? { position: 'absolute', left: '50%', marginLeft: -centre / 2, top: PHONE_ARMORY_GRID.top } : { position: 'absolute', left: (extent - centre) / 2, top: (extent - centre) / 2 }) : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandFigureCellStyle(bandPhoneShape(scope ? scope.width : null)) : { display: 'contents' }}>
           <HubAgentFormContext.Provider value={heroRead}>
-            <HubAgentForm size={open ? centre : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentDrawSize(bandPhoneShape(scope ? scope.width : null), null, bandArchetypeOf(use(HubBookReadContext)?.read?.book ?? null).codeId) : hero.size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} phone createdAttemptId={createdAttemptId} />
+            <HubAgentForm size={open ? centre : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? bandAgentDrawSize(bandPhoneShape(scope ? scope.width : null), null, SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? pilotBandOf(use(HubAgentFormContext), use(PerGameLoadoutContext), use(HubPlansContext)).archetype?.codeId ?? null : bandArchetypeOf(use(HubBookReadContext)?.read?.book ?? null).codeId) : hero.size} status={status} selectedArea={selectedArea} reducedMotion={reducedMotion} paused={paused} phone createdAttemptId={createdAttemptId} />
           </HubAgentFormContext.Provider>
         </div>
         {open ? <PhoneArmoryRing scope={scope} /> : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
@@ -348,7 +353,8 @@ function PhoneArmoryStage({ size, status, processing, words, selectedArea, summa
         )}
       </div>
       {open ? <PhoneArmoryDetails scope={scope} /> : COMMAND_CENTER_PORTFOLIO_HUB_ENABLED && use(HubBookReadContext)?.layout === HUB_LAYOUTS.BOOK ? (
-        <BandRest phone shape={bandPhoneShape(scope ? scope.width : null)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} small wrap />} />
+        SHARED_RESEARCH_FORM_MODE === 'allowlist' && use(HubPlansContext)?.pilot ? <PilotBandRest phone shape={bandPhoneShape(scope ? scope.width : null)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} small wrap />} />
+          : <BandRest phone shape={bandPhoneShape(scope ? scope.width : null)} paused={paused} reducedMotion={reducedMotion} live={<StatusLine processing={processing} words={words} small wrap />} />
       ) : <PhoneSummaries selectedArea={selectedArea} summaries={summaries} stacked={stacked} />}
     </section>
   );

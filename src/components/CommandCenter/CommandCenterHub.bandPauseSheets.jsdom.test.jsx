@@ -24,7 +24,7 @@ vi.mock('../AgentForm/AgentForm', () => ({
 vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
 // "Work an idea" is drawn for any player at "on" (CommandCenterHub.bookSheets.jsdom.test.jsx).
-vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'on', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']) }));
+vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'on', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), SHARED_RESEARCH_FORM_MODE: 'off' }));
 vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => false }));
 vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { displayName: 'Flash', username: 'flash' } }) }));
 vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));

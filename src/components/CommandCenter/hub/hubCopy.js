@@ -835,3 +835,37 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
     marketClosed: 'Market closed',
   }),
 });
+
+/**
+ * The Plans tab, session 1: the lines the founder has as drafts (the go of 22 Dec 2026, ruling 10: "Build with them. The founder has them and
+ * may reword any; only the words change then"), and the two the empty tabs repeat. A table of its own, as the ones above are, so with the
+ * form switch off nothing reads it. Everything about a plan, the notice's own words and every count are the server's.
+ *   - `noFinishedIdeas` is the server's own line (api/_utils/practiceField/bookViewCopy.js NO_FINISHED_IDEAS), written here because a pilot
+ *     player has no book to take it from; `failed` the route's own (api/_utils/sharedResearch/copy.js server_error), for an answer with no
+ *     line of its own. A test holds each equal to the server's (hubCopy.guard.test.js).
+ */
+export const PLANS_HUB_COPY = Object.freeze({
+  tab: 'Plans',
+  nothingBought: 'Nothing has been bought',
+  noPlansYet: 'No plans yet. Give your agents a direction to start.',
+  dropped: 'The connection dropped. This is the last update we have.',
+  failed: 'Something went wrong with the research. Try again.',
+  retry: 'Try again',
+  notice: Object.freeze({
+    due: 'There is a short note to read before your first direction.',
+    read: 'Read the note',
+    notReady: 'Plans are not open for you yet.',
+  }),
+  pilot: Object.freeze({
+    following: (n) => (n === 1 ? `Following ${n} plan` : `Following ${n} plans`),
+    lead: 'Your agents research plans, and you choose which to follow.',
+    noneFollowed: 'You are not following any plans yet.',
+    openPlans: 'Open Plans',
+    noFinishedIdeas: 'No finished ideas yet.',
+    noSetups: 'No setups yet.',
+  }),
+  updates: Object.freeze({
+    label: 'Updates',
+    none: 'No updates yet.',
+  }),
+});

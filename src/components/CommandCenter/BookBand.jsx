@@ -44,6 +44,8 @@
 // Amendment J PH-108 (Practice Field B7's slot names, "Short-term", "Medium-term", "Long-term"): KeptParts draws a server line that holds a
 // slot word in its parts between its " · " separators, each part one inline block kept whole, for the hub's sheets and tabs; Whole is
 // shared with them for the hub's own role words ("short-term slot").
+// The Plans tab, session 1: for a pilot player (no book) the stages draw PilotBand.jsx in BandRest's place, from the same parts; they are
+// exported for it, and nothing else here changes.
 
 import React, { use, useState } from 'react';
 import AgentForm from '../AgentForm/AgentForm';
@@ -68,12 +70,12 @@ export { BookBandOpenContext };
  * A press on a half, shown at once: the token's scrim over the half while it is held, with no motion (the parts' press, review S3F-4).
  * A plain string beside the band, never the hub's shared style.
  */
-const BAND_PRESS_CSS = '[data-hub-band-open]:active { background: rgba(var(--ft-scrim-rgb), 0.06) !important; }';
+export const BAND_PRESS_CSS = '[data-hub-band-open]:active { background: rgba(var(--ft-scrim-rgb), 0.06) !important; }';
 
 
 /** The band's two halves and its grid's areas (keys, never shown). */
-const HALF = { AGENT: 'agent', ARCHETYPE: 'archetype' };
-const AREA = { ATEXT: 'atext', ASTAT: 'astat', XTEXT: 'xtext', XFIG: 'xfig', XSTAT: 'xstat', BAR: 'bar' };
+export const HALF = { AGENT: 'agent', ARCHETYPE: 'archetype' };
+export const AREA = { ATEXT: 'atext', ASTAT: 'astat', XTEXT: 'xtext', XFIG: 'xfig', XSTAT: 'xstat', BAR: 'bar' };
 
 /** PH-75: the band's grid off the desktop — each half a column of its name, figure and status, over the bar. */
 const ABOVE_AREAS = '"atext xtext" "afig xfig" "astat xstat" "bar bar"';
@@ -211,7 +213,7 @@ const WHOLE_WORDS = { hyphens: 'none', overflowWrap: 'break-word' };
  * the old split of a two-word name over both lines is gone). A name too long for its half wraps between its words, never cut. Off the
  * desktop the block sits above its figure: no top padding, a gap under it.
  */
-function BandName({ shape, who, name, role, right = false, area, hidden = false, children }) {
+export function BandName({ shape, who, name, role, right = false, area, hidden = false, children }) {
   const s = bandSizesOf(shape);
   // PH-90: on the desktop a long name takes a smaller size, chosen by its length alone; its line heights stay the shape's.
   const nameStyle = { fontSize: bandNameSizeOf(shape, name), fontWeight: 700, letterSpacing: '-0.015em', color: C.ink, ...WHOLE_WORDS };
@@ -238,7 +240,7 @@ function BandName({ shape, who, name, role, right = false, area, hidden = false,
 }
 
 /** One desk's status line: a dot in its colour and its own strip text. With no line for it today, an empty line of the same height. */
-function BandStatus({ shape, who, text, tone, right = false, area, hidden = false }) {
+export function BandStatus({ shape, who, text, tone, right = false, area, hidden = false }) {
   const s = bandSizesOf(shape);
   const desk = shape === BAND_SHAPES.DESK;
   if (!desk) {
@@ -284,7 +286,7 @@ function BandStatus({ shape, who, text, tone, right = false, area, hidden = fals
  * is a button (`hidden`), the figure is hidden from screen readers: the button already says the name, the role and the status, so the name
  * is heard once (the round before the flip; the slice 4 report's R-7).
  */
-function BandArchetypeFigure({ size, codeId, name, rate, paused, reducedMotion, area, hidden = false }) {
+export function BandArchetypeFigure({ size, codeId, name, rate, paused, reducedMotion, area, hidden = false }) {
   const [reported, setReported] = useState(null);
   const formStatus = reported && reported.key === codeId ? reported.status : (hasWebGL() ? 'loading' : 'unavailable');
   const still = reducedMotion || rate === 'still' || formStatus !== 'live';
@@ -367,7 +369,7 @@ function BandBar({ shape, split, area }) {
  * Slice 4: one half as one button — a sibling laid over the half's grid cells (hub/bandModel.js bandHalfAreasOf), empty, named as the
  * design names the half and ending "Open". It opens the half's sheet; the focus ring is drawn inside it (the band clips its corners).
  */
-function BandHalfButton({ who, area, label, onOpen }) {
+export function BandHalfButton({ who, area, label, onOpen }) {
   if (typeof onOpen !== 'function') return null;
   return (
     <button

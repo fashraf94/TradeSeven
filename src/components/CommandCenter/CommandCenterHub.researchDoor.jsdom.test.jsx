@@ -18,7 +18,7 @@ import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({ mode: 'off' }));
-vi.mock('../../config/sharedResearchFlags', () => ({ get SHARED_RESEARCH_MODE() { return m.mode; }, SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']) }));
+vi.mock('../../config/sharedResearchFlags', () => ({ get SHARED_RESEARCH_MODE() { return m.mode; }, SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), SHARED_RESEARCH_FORM_MODE: 'off' }));
 const { userState } = vi.hoisted(() => ({ userState: { user: { displayName: 'Flash', username: 'flash' } } }));
 vi.mock('../../contexts/UserContext', () => ({ useUser: () => userState }));
 vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));

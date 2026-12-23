@@ -45,10 +45,13 @@ const ENTRY = '\0portfolio-hub-flag-off-entry';
 /** The switch's module as the switch-off graph reads it: false, whatever the file ships (a rollback reads the same). */
 const switchOff = (code) => code.replace(/^(export const COMMAND_CENTER_PORTFOLIO_HUB_ENABLED = )true;$/m, '$1false;');
 
+/** This switch, as `bundle` reads it. (The Plans tab's rows, at the end of the file, hand it their own.) */
+const PORTFOLIO_SWITCH = { file: FLAGS, spec: /(^|\/)commandCenterPortfolioFlags(\.js)?$/, off: switchOff };
+
 /** One module bundled as the switch-off graph reaches it: `used` its exports read ([] for imported and unused); `source` replaces its text. */
-async function bundle(rel, used, source = read(rel)) {
+async function bundle(rel, used, source = read(rel), sw = PORTFOLIO_SWITCH) {
   const target = idOf(rel);
-  const flags = idOf(FLAGS);
+  const flags = idOf(sw.file);
   const entry = used.length ? `export { ${used.join(', ')} } from ${JSON.stringify(target)};` : `import ${JSON.stringify(target)};`;
   const result = await build({
     configFile: false, envFile: false, publicDir: false, logLevel: 'silent', root: REPO,
@@ -62,11 +65,11 @@ async function bundle(rel, used, source = read(rel)) {
         if (spec === ENTRY) return ENTRY;
         if (importer === ENTRY) return target;
         if (importer !== target) return null;
-        return /(^|\/)commandCenterPortfolioFlags(\.js)?$/.test(spec) ? flags : { id: spec, external: true };
+        return sw.spec.test(spec) ? flags : { id: spec, external: true };
       },
       load(id) {
         if (id === ENTRY) return entry;
-        if (id === flags) return switchOff(read(FLAGS));
+        if (id === flags) return sw.off(read(sw.file));
         if (id === target) return source;
         return null;
       },
@@ -235,11 +238,11 @@ function readsSwitchFirst(test) {
   return node?.type === 'Identifier' && node.name === SWITCH;
 }
 /** `code` without the switch: each switch ternary by its off arm, each switch-guarded statement gone. Returns the text and the count. */
-function withoutSwitch(code) {
+function withoutSwitch(code, readsFirst = readsSwitchFirst) {
   const sites = [];
   const visit = (node) => {
     if (!node || typeof node.type !== 'string') return;
-    if ((node.type === 'ConditionalExpression' || node.type === 'IfStatement') && readsSwitchFirst(node.test)) { sites.push(node); return; }
+    if ((node.type === 'ConditionalExpression' || node.type === 'IfStatement') && readsFirst(node.test)) { sites.push(node); return; }
     for (const [k, v] of Object.entries(node)) {
       if (k === 'start' || k === 'end') continue;
       if (Array.isArray(v)) v.forEach(visit);
@@ -470,4 +473,74 @@ describe('the portfolio switch: the header\'s market state is the readers\' one 
     expect(planted).not.toBe(source);
     expect(callsOf(withSwitch(planted), 'getMarketState')).toBe(2);
   });
+});
+
+// ── The Plans tab, session 1 (the go of 22 Dec 2026, ruling 9): the form switch's sites fold away too ─────────────────────────────────
+//
+// SHARED_RESEARCH_FORM_MODE is a mode, read at every site as the literal `SHARED_RESEARCH_FORM_MODE === 'allowlist'`. The same two checks as
+// above, for that switch: each file with its sites is the same code as the file with each site turned to its off arm, and each new module,
+// imported and unused, leaves nothing. As above, they do not see the order of the hub chunk's modules: the whole-build comparison does.
+const FORM_FLAGS = 'src/config/sharedResearchFlags.js';
+const formAt = (mode) => (code) => replaceOnce(code, code.match(/^export const SHARED_RESEARCH_FORM_MODE = '[a-z]+';$/m)?.[0] ?? '(no form switch)', `export const SHARED_RESEARCH_FORM_MODE = '${mode}';`, 'sharedResearchFlags.js');
+const FORM_SWITCH = { file: FORM_FLAGS, spec: /(^|\/)sharedResearchFlags(\.js)?$/, off: formAt('off') };
+const FORM_SWITCH_ON = { ...FORM_SWITCH, off: formAt('allowlist') };
+/** A test whose leftmost operand is `SHARED_RESEARCH_FORM_MODE === 'allowlist'`. */
+function readsFormFirst(test) {
+  let node = test;
+  while (node && node.type === 'LogicalExpression' && node.operator === '&&') node = node.left;
+  return node?.type === 'BinaryExpression' && node.operator === '===' && node.left.type === 'Identifier' && node.left.name === 'SHARED_RESEARCH_FORM_MODE' && node.right.value === 'allowlist';
+}
+/** `code` without the form switch, an off arm's own sites included (the panel's fork holds one). */
+function withoutForm(code) {
+  let out = { text: code, count: 0 };
+  for (let next = withoutSwitch(code, readsFormFirst); next.count > 0; next = withoutSwitch(next.text, readsFormFirst)) out = { text: next.text, count: out.count + next.count };
+  return out;
+}
+const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet)(?:\.jsx?)?["']/;
+const FORM_FILES = Object.freeze([
+  // [file, the exports the switch-off graph takes from it, the form switch's sites it holds]
+  [SCOPE, ['default'], 1],
+  [HUB, ['default'], 2],
+  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 23],
+  ['src/components/CommandCenter/BookSheets.jsx', ['BookAgentSheet', 'BookArchetypeSheet', 'BookResultSheet'], 2],
+  ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 8],
+]);
+const FORM_MODULES = Object.freeze(['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubState.js', 'hub/pilotBand.js', 'hub/plansTabs.js', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx']
+  .map((name) => `src/components/CommandCenter/${name}`).concat(['src/hooks/useHubPlans.js', 'src/services/directionPlansService.js']));
+
+describe('the form switch off: the Plans tab folds away (the Plans tab, session 1)', () => {
+  it.each(FORM_FILES)('%s: the same code as the file without the switch (%j used; %i sites)', async (rel, used, sites) => {
+    const source = read(rel);
+    const without = withoutForm(source);
+    expect(without.count, `${rel}: the form switch's sites. If you added or removed one on purpose, update this count (FORM_FILES)`).toBe(sites);
+    expect(without.text).not.toMatch(/\bSHARED_RESEARCH_FORM_MODE\s*===/);
+    const [now, today] = [await bundle(rel, used, source, FORM_SWITCH), await bundle(rel, used, without.text, FORM_SWITCH)];
+    expect(now).toBe(today);
+    expect(now).not.toMatch(PLANS_NAMES);
+    // The control: with the switch on, the same file does reach the tab.
+    expect(await bundle(rel, used, source, FORM_SWITCH_ON)).toMatch(PLANS_NAMES);
+  }, 60000);
+
+  it.each(FORM_MODULES)('%s, imported and unused: nothing', async (rel) => {
+    expect((await bundle(rel, [], read(rel), FORM_SWITCH)).trim()).toBe('');
+  }, 30000);
+
+  it('hub/hubCopy.js, as the switch-off graph takes it: the same code as without PLANS_HUB_COPY', async () => {
+    const rel = 'src/components/CommandCenter/hub/hubCopy.js';
+    const used = ['HUB_COPY', 'AGENT_FORM_COPY', 'ARMORY_COPY', 'PORTFOLIO_HUB_COPY'];
+    const source = read(rel);
+    const decl = JSX_PARSER.parse(source, { ecmaVersion: 'latest', sourceType: 'module' }).body
+      .filter((node) => node.type === 'ExportNamedDeclaration' && node.declaration?.declarations?.[0]?.id?.name === 'PLANS_HUB_COPY');
+    expect(decl).toHaveLength(1);
+    expect(await bundle(rel, used, source)).toBe(await bundle(rel, used, source.slice(0, decl[0].start) + source.slice(decl[0].end)));
+  }, 30000);
+
+  it('the check bites: a site that does not fold differs, and a top-level read of the colours survives', async () => {
+    const scope = read(SCOPE);
+    const unfolded = replaceOnce(scope, "return SHARED_RESEARCH_FORM_MODE === 'allowlist' ? (", "return SHARED_RESEARCH_FORM_MODE === 'allowlist' || read ? (", 'HubBookScope.jsx');
+    expect(await bundle(SCOPE, ['default'], unfolded, FORM_SWITCH)).toMatch(PLANS_NAMES);
+    // The one leak session 1's first build had: a style constant beside the panels.
+    const panels = 'src/components/CommandCenter/sections/PilotSections.jsx';
+    expect((await bundle(panels, [], `${read(panels)}\nconst LINE = { color: C.ink2 };\n`, FORM_SWITCH)).trim()).not.toBe('');
+  }, 60000);
 });

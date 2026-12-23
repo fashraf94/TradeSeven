@@ -696,6 +696,42 @@
     "src/components/CommandCenter/hub/bookHeader.js": {
       "count": 0,
       "authority": "The portfolio hub's slice 5 (spec 20261126 V1 PH-16; Amendment D PH-49) - the header's market word, its pure mapping: no colour and no motion, zero raw transition literals from birth. Registered in the commit that introduces it."
+    },
+    "src/components/CommandCenter/__fixtures__/plansFixtures.js": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/hub/hubState.js": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/hub/pilotBand.js": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/hub/plansTabs.js": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/HubPlansScope.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/NoticeSheet.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/PilotBand.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/sections/PilotSections.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/sections/PlansTab.jsx": {
+      "count": 0,
+      "authority": "The Plans tab, session 1 (22 Dec 2026): a new file with no motion literal of its own"
     }
   }
 }
