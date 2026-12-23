@@ -208,6 +208,21 @@ describe('is a check owed', () => {
     const moved = { ...p, rev: 2, updatedAt: `${LATER}T15:00:00.000Z`, nextCheck: { ...p.nextCheck, date: '2026-12-30' } };
     for (const docs of [later(closed(open, LATER)), later(open)]) expect(await owed(docs, { plan: moved })).toEqual(before);
   });
+  it('a form followed long after its check date: the wake for that date, closed since, is found, and so is the read it keeps, whether or not the check date was moved', async () => {
+    const old = followedPlan({ createdAt: '2026-12-16T20:00:00.000Z', form: { date: '2026-11-24' } });
+    const open = wakeDocsAfter(old, [{ night: '2026-12-16', dates: { DE: ['2027-01-05'] } }, { night: NIGHT, dates: { DE: ['2027-01-05'] } }], priceDocs());
+    expect(Object.values(open).filter((d) => d.wakeId).map((d) => [d.reason, d.key.date])).toEqual([['check_date', '2026-11-24']]);
+    const before = await planPart(old, open);
+    expect(before.check.owed).toMatchObject({ value: true, since: '2026-12-16' });
+    expect(before.report.nextDate).toMatchObject({ value: '2027-01-05', asOf: '2026-12-16', readBy: 'wake_job' });
+    const moved = { ...old, rev: 2, updatedAt: `${LATER}T15:00:00.000Z`, nextCheck: { ...old.nextCheck, date: '2026-12-30' } };
+    const noForm = structuredClone(old); // the plan's own date is enough while it is the form's
+    delete noForm.research.fields.nextCheck.date;
+    for (const p of [old, moved, noForm]) {
+      const { check, report } = await planPart(p, later(closed(open, LATER)));
+      expect([check.owed, report.nextDate]).toEqual([before.check.owed, before.report.nextDate]);
+    }
+  });
   it('a wake withdrawn after the night was open on it; one withdrawn by the night was not', async () => {
     const withdrawn = (night) => Object.fromEntries(Object.entries(wakeDocsAfter(plan, [{ night: NIGHT }], priceDocs())).map(([k, v]) => [k, v.state === 'open' ? { ...v, state: 'withdrawn', opened: { night: '2026-12-16' }, createdNight: '2026-12-16', withdrawn: { night, why: 'plan_ended' } } : v]));
     expect([(await owed(later(withdrawn(LATER)))).value, (await owed(later(withdrawn('2026-12-17')))).value]).toEqual([true, false]);

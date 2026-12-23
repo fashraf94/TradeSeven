@@ -57,7 +57,7 @@ export const REASONS = Object.freeze({
   risk_facts_not_stored: 'Task 5.1 stored no risk facts for this symbol on the night.',
 
   no_bar_that_session: 'No price is kept for the session the plan was followed.',
-  followed_this_night: 'The plan was followed on the night itself: no session has passed since.',
+  followed_this_night: 'The night is the plan\'s first session: none has passed since.',
   followed_after_the_night: 'The plan was followed after the night.',
   plan_had_ended: 'The plan had ended by the night.',
   changed_after_the_night: 'It was written again after the night, and what it was before is not kept.',

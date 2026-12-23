@@ -80,7 +80,8 @@ const listOf = (v) => (Array.isArray(v) ? v : []);
  * finds a player's wakes only while they are open): a check date's, and a report's of its stock or of any peer it names, on
  * each day from the closed days before the plan's first session (such a report is woken for on that session) to as far
  * ahead as a wake is made; and those its answered requests name. Every day, because a plan written again keeps only its
- * newest check date, and the wakes of the older ones are its wakes too.
+ * newest check date, and the wakes of the older ones are its wakes too. A check date can be older than all those days: a form
+ * finished long before it was followed. So the form's own, which never changes, and the plan's are asked for by name.
  */
 export function wakeIdsOf({ plan, night, requests = null }) {
   const { planId } = plan;
@@ -88,7 +89,8 @@ export function wakeIdsOf({ plan, night, requests = null }) {
   const peers = [...new Set([...listOf(plan.research?.fields?.peers?.items), ...listOf(plan.known)].map((p) => p?.symbol).filter((s) => hasText(s) && s !== own))].sort();
   const days = daysOf(sessionsBack(planMadeSessionOf(plan), 2).at(-1), sessionAheadOf(night, HEADS_UP_SESSIONS).date ?? night);
   const reports = [own, ...peers].flatMap((symbol) => days.map((date) => wakeIdOf({ planId, reason: symbol === own ? 'earnings_own' : 'earnings_peer', key: { symbol, date } })));
-  const checks = days.map((date) => wakeIdOf({ planId, reason: 'check_date', key: { date } }));
+  const checkDates = [...new Set([...days, plan.research?.fields?.nextCheck?.date, plan.nextCheck?.date].filter(isIsoDay))];
+  const checks = checkDates.map((date) => wakeIdOf({ planId, reason: 'check_date', key: { date } }));
   return [...checks, ...reports, ...listOf(requests?.recent).map((r) => r?.wakeId).filter((id) => /^[0-9a-f]{64}$/.test(id ?? ''))];
 }
 
@@ -349,7 +351,8 @@ function scheduleReadsOf({ plan, symbol, night, wakes }) {
 
 /**
  * The next report date code holds for the plan's stock: the first date on or after the night in the newest read of the
- * schedule that was answered. A report on the night itself counts: it may come after the close. (The form's read begins the
+ * schedule that was answered. A report on the night itself counts: it may come after the close, and the places that hold the
+ * dates do not all say. (The form's read begins the
  * day after it was made, so a report on that very day is not in it; the wake job's read of the night has it.) Not known when a
  * wake may be lost: it may have held a newer read than any that is left.
  */
