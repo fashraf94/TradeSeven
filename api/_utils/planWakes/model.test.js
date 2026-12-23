@@ -20,10 +20,11 @@ const sha = (parts) => createHash('sha256').update(JSON.stringify(parts), 'utf8'
 
 describe('the names (the go\'s accepted names, R-10, R-12)', () => {
   it('the rule version, the schema, the reasons, the states', () => {
-    expect(PLAN_WAKE_RULE_VERSION).toBe('plan-wake/1');
+    expect(PLAN_WAKE_RULE_VERSION).toBe('plan-wake/2');
     expect(PLAN_WAKE_SCHEMA_ID).toBe('fantasytrades.planWake/1');
     expect(WAKE_REASONS).toEqual(['check_date', 'earnings_own', 'earnings_peer', 'request', 'unusual_move']);
-    expect(RESERVED_WAKE_REASONS).toEqual(['unusual_move']);
+    // rule version 2 lifted `unusual_move`: nothing is reserved any more
+    expect(RESERVED_WAKE_REASONS).toEqual([]);
     expect(WAKE_STATES).toEqual(['scheduled', 'open', 'closed', 'withdrawn', 'not_judged']);
     expect(NOT_JUDGED_CODES).toEqual(['check_date_unreadable', 'check_date_outside_calendar', 'check_date_not_moved', 'peers_unreadable', 'plan_status_unreadable']);
     expect(NOT_WOKEN_CODES).toEqual(['not_due', 'not_admitted']);
@@ -54,8 +55,22 @@ describe('wakeIdOf (rule 8: derived, never minted)', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(wakeIdOf({ planId: 'p1', reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-17' } })).toBe(ids[0]);
   });
-  it('refuses the reserved reason (R-12), an unknown reason, a missing plan, and a key that does not fit its reason', () => {
-    expect(() => wakeIdOf({ planId: 'p1', reason: 'unusual_move', key: { date: '2026-12-15' } })).toThrow(/reserved/);
+  it('a move\'s wake (rule version 2): keyed by the stock and the night, one id a plan a night, none of an earnings wake\'s', () => {
+    const id = wakeIdOf({ planId: 'p1', reason: 'unusual_move', key: { symbol: 'AAA', date: '2026-12-15' } });
+    expect(id).toMatch(/^[0-9a-f]{64}$/);
+    expect(wakeIdOf({ planId: 'p1', reason: 'unusual_move', key: { date: '2026-12-15', symbol: 'AAA' } })).toBe(id);
+    const others = [
+      wakeIdOf({ planId: 'p1', reason: 'unusual_move', key: { symbol: 'AAA', date: '2026-12-16' } }),
+      wakeIdOf({ planId: 'p2', reason: 'unusual_move', key: { symbol: 'AAA', date: '2026-12-15' } }),
+      wakeIdOf({ planId: 'p1', reason: 'unusual_move', key: { symbol: 'BBB', date: '2026-12-15' } }),
+      wakeIdOf({ planId: 'p1', reason: 'earnings_own', key: { symbol: 'AAA', date: '2026-12-15' } }),
+    ];
+    expect(new Set([id, ...others]).size).toBe(5);
+    for (const key of [{ date: '2026-12-15' }, { symbol: 'AAA' }, { symbol: '', date: '2026-12-15' }, { symbol: 'AAA', date: 'today' }, { symbol: 'AAA', date: '2026-12-15', extra: 1 }]) {
+      expect(() => wakeIdOf({ planId: 'p1', reason: 'unusual_move', key }), JSON.stringify(key)).toThrow(/does not fit/);
+    }
+  });
+  it('refuses an unknown reason, a missing plan, and a key that does not fit its reason', () => {
     for (const bad of [
       { planId: 'p1', reason: 'bogus', key: { date: '2026-12-15' } },
       { planId: '', reason: 'check_date', key: { date: '2026-12-15' } },
@@ -149,8 +164,8 @@ describe('the boundaries every planWakes module keeps', () => {
   const SERVER = ['gate.js', 'reader.js', 'requestStore.js', 'run.js', 'store.js'];
   const all = readdirSync(HERE).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js')).sort();
   const sources = all.filter((f) => !SERVER.includes(f));
-  it('the six pure modules, the five server modules, and no other', () => {
-    expect(sources).toEqual(['earnings.js', 'intervals.js', 'model.js', 'peers.js', 'requests.js', 'rules.js']);
+  it('the seven pure modules (moves.js since rule version 2), the five server modules, and no other', () => {
+    expect(sources).toEqual(['earnings.js', 'intervals.js', 'model.js', 'moves.js', 'peers.js', 'requests.js', 'rules.js']);
     expect(all.filter((f) => SERVER.includes(f))).toEqual(SERVER);
   });
   it.each(sources)('%s: no clock, no store, no network, no environment; imports only the calendar, the shared research helpers and its own modules', (file) => {
@@ -163,6 +178,8 @@ describe('the boundaries every planWakes module keeps', () => {
       'node:crypto', '../../../src/utils/marketCalendar.js', '../sharedResearch/formSchedule.js',
       '../sharedResearch/session.js', '../idValidation.js',
       './model.js', './peers.js', './earnings.js', './requests.js',
+      // rule version 2: the rules ask moves.js, and moves.js reads the "not trusted" list (data and one lookup, no imports)
+      './moves.js', '../corporateActionsNotTrusted.js',
     ]);
     for (const spec of importSpecifiersOf(text, file)) expect(allowed.has(spec), `${file} imports ${spec}`).toBe(true);
   });

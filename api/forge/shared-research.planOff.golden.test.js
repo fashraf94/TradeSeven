@@ -97,6 +97,15 @@ const isEventKey = (key) => key.startsWith(`${IDEA_EVENTS_COLLECTION}/`);
 /** A document of the player's ledger, its refusal counts or its switch (beta task 2.3, session 2): left out the same way. */
 const isSpendKey = (key) => key.startsWith('playerSpend');
 const isGoldenKey = (key) => !isEventKey(key) && !isSpendKey(key);
+/**
+ * A finished form's stored row (plans from a direction, session 2: `planRow` on the form's session), which the setup's
+ * two forms each write with the switch on. Left out of the golden's `docs` the same way: held apart (`rows`), then
+ * taken out of each session before the comparison. The golden file stays main's.
+ */
+const storedRowsOf = (env) => Object.fromEntries([...env.store.keys()].sort()
+  .filter((k) => k.startsWith('sharedResearchSessions/') && Object.hasOwn(env.doc(k) ?? {}, 'planRow')).map((k) => [k, env.doc(k).planRow]));
+const lessStoredRow = (doc) => { if (!doc || !Object.hasOwn(doc, 'planRow')) return doc; const rest = { ...doc }; delete rest.planRow; return rest; };
+const isNightKey = (key) => key.startsWith('dailyRiskFacts');
 
 const GOLDEN = new URL('./__fixtures__/planOff.main.json', import.meta.url);
 const NOW = '2026-12-16T19:00:00.000Z';
@@ -219,6 +228,7 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   const eventDocsAtSetup = JSON.stringify(eventsAtSetup.map((k) => env.doc(k)));
   const spendAtSetup = [...env.store.keys()].filter(isSpendKey).sort();
   const spendDocsAtSetup = JSON.stringify(spendAtSetup.map((k) => env.doc(k)));
+  const rowsAtSetup = JSON.parse(JSON.stringify(storedRowsOf(env)));
   const reads0 = env.reads.length;
   const writes0 = env.writes.length;
   const answers = {};
@@ -226,7 +236,13 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   const actionReads = env.reads.slice(reads0);
   const actionWrites = env.writes.slice(writes0);
   for (const [name, query] of GETS(a)) answers[name] = await send(name, 'get', query);
-  const docs = Object.fromEntries([...env.store.keys()].filter(isGoldenKey).sort().map((k) => [k, env.doc(k)]));
+  const docs = Object.fromEntries([...env.store.keys()].filter(isGoldenKey).sort().map((k) => [k, lessStoredRow(env.doc(k))]));
+  // the stored rows, apart from the golden: what the setup wrote, and what the requests and reads did to them
+  const rows = {
+    atSetup: rowsAtSetup, atEnd: JSON.parse(JSON.stringify(storedRowsOf(env))),
+    nightsTouched: [...env.reads.slice(reads0), ...env.writes.slice(writes0)].filter(([, path]) => typeof path === 'string' && isNightKey(path)),
+    sessions: [a, b].map((id) => `sharedResearchSessions/${id}`).sort(),
+  };
   const eventsAtEnd = [...env.store.keys()].filter(isEventKey).sort();
   // the event record, apart from the golden: what the setup wrote, and what the requests and reads did to it
   const events = {
@@ -240,7 +256,7 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
     setupDocs: JSON.parse(spendDocsAtSetup),
     touched: [...env.reads.slice(reads0), ...env.writes.slice(writes0)].filter(([, path]) => typeof path === 'string' && isSpendKey(path)),
   };
-  return { ...JSON.parse(JSON.stringify({ ids: { a, b }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs })), events, spend };
+  return { ...JSON.parse(JSON.stringify({ ids: { a, b }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs })), events, spend, rows };
 }
 
 /** The same requests on a database that throws when touched (the setup's forms are not needed: no request reaches one). */
@@ -258,7 +274,8 @@ afterEach(() => { vi.useRealTimers(); Object.assign(state, { form: 'allowlist', 
 
 describe('the switch off (rule 4): the plan action answers as an unknown action, and nothing else moves', () => {
   it('the golden is a real run: two forms completed, a plan stored, every request refused as unknown, nothing read or written', async () => {
-    const { events, spend, ...now } = await runAll(); // the event record (ruling Q-E) and the ledger are not the golden's
+    const { events, spend, rows, ...now } = await runAll(); // the event record (ruling Q-E), the ledger and the stored rows are not the golden's
+    expect(Object.keys(rows.atSetup)).toEqual(rows.sessions);
     expect(spend.atSetup.length).toBeGreaterThan(0);
     expect(events.atSetup.length).toBeGreaterThan(0);
     if (process.env.GENERATE_PLAN_OFF_GOLDEN === '1') writeFileSync(GOLDEN, `${JSON.stringify(now, null, 2)}\n`);
@@ -318,6 +335,17 @@ describe('the switch off (rule 4): the plan action answers as an unknown action,
     expect(spend.atEnd).toEqual(spend.atSetup);
     expect(spend.docsUnchanged).toBe(true);
     expect(spend.touched).toEqual([]);
+  });
+  it.each([
+    ['off', true],
+    ['allowlist', false],
+  ])("a finished form's stored row (plans from a direction, session 2): the setup's two forms each wrote one; with the switch '%s' (on the allowlist: %s) none was written or changed, and no nightly fact was read", async (form, allowlisted) => {
+    const { rows } = await runAll({ form, allowlisted });
+    // the setup's two ticker forms, finished with the switch on: one row each (not vacuous)
+    expect(Object.keys(rows.atSetup)).toEqual(rows.sessions);
+    for (const row of Object.values(rows.atSetup)) expect(row).toMatchObject({ schema: 'plan-row/v1', lead: 'research', symbol: 'DE', day: '2026-12-16' });
+    expect(rows.atEnd).toEqual(rows.atSetup);
+    expect(rows.nightsTouched).toEqual([]);
   });
   it('on a database that throws when touched, every plan and form request answers as on the golden: no read was made', async () => {
     const now = await runUntouchable();

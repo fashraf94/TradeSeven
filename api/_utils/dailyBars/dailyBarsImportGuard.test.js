@@ -61,6 +61,12 @@ const ALLOWED_OUTSIDE = new Set([
   'api/_utils/factSheet/stock.test.js',
   // Beta task 5.2, session 3: the scan's store (the nightly job's reads of the stored bars, nights and facts).
   'api/_utils/setupScan/store.js',
+  // Plans from a direction, session 2: a board row's one door to the nightly facts (the founder's answer 9, 22 Dec 2026).
+  'api/_utils/directionPlans/source.js',
+  // The price-move wake (rule version plan-wake/2; the founder's go of 23 Dec 2026, decision A): A TEST FILE ONLY. It proves the
+  // wake's pure decision on a fact made by this library's own function. No product file of the wake imports this library:
+  // the job reads the stored documents by their id (planWakes.census.test.js holds that).
+  'api/_utils/planWakes/moves.stored.test.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];

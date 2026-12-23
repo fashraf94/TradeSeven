@@ -25,7 +25,7 @@ describe('the table (R-8)', () => {
 describe('nextCheckAfterCheck', () => {
   it('a report before the interval\'s date sets the next check', () => {
     expect(nextCheckAfterCheck({ ...base, earnings: EARNINGS })).toEqual({
-      ok: true, date: '2026-12-16', rule: 'earnings', earningsSymbol: 'DE', intervalSessions: 5, earningsRead: 'ok', notRead: [], reason: null, ruleVersion: 'plan-wake/1',
+      ok: true, date: '2026-12-16', rule: 'earnings', earningsSymbol: 'DE', intervalSessions: 5, earningsRead: 'ok', notRead: [], reason: null, ruleVersion: 'plan-wake/2',
     });
   });
   it('a tie reads as earnings; no report inside it, the interval (five sessions, counted by hand)', () => {
@@ -55,8 +55,8 @@ describe('nextCheckAfterCheck', () => {
   });
   it('near the calendar\'s end: no date, said; an option it does not hold, or a night that is not one: refused', () => {
     expect(nextCheckAfterCheck({ ...base, night: '2027-12-28', earnings: EARNINGS })).toMatchObject({ ok: true, date: null, rule: null, reason: 'calendar_short' });
-    expect(nextCheckAfterCheck({ ...base, option: 'sell', earnings: EARNINGS })).toEqual({ ok: false, code: 'option_unknown', ruleVersion: 'plan-wake/1' });
-    expect(nextCheckAfterCheck({ ...base, night: 'today', earnings: EARNINGS })).toEqual({ ok: false, code: 'night_unreadable', ruleVersion: 'plan-wake/1' });
+    expect(nextCheckAfterCheck({ ...base, option: 'sell', earnings: EARNINGS })).toEqual({ ok: false, code: 'option_unknown', ruleVersion: 'plan-wake/2' });
+    expect(nextCheckAfterCheck({ ...base, night: 'today', earnings: EARNINGS })).toEqual({ ok: false, code: 'night_unreadable', ruleVersion: 'plan-wake/2' });
   });
 });
 
@@ -70,7 +70,7 @@ describe('the symbols it is handed (the review\'s D-7: a list it cannot read is 
   });
   it('a list it cannot read is refused, `symbols_unreadable`', () => {
     for (const symbols of [[], undefined, null, 'DE', [{ as: 'stock' }], ['DE', ''], ['DE', 7], [null]]) {
-      expect(nextCheckAfterCheck({ ...base, symbols, earnings: answer({ DE: read() }) }), JSON.stringify(symbols) ?? 'undefined').toEqual({ ok: false, code: 'symbols_unreadable', ruleVersion: 'plan-wake/1' });
+      expect(nextCheckAfterCheck({ ...base, symbols, earnings: answer({ DE: read() }) }), JSON.stringify(symbols) ?? 'undefined').toEqual({ ok: false, code: 'symbols_unreadable', ruleVersion: 'plan-wake/2' });
     }
   });
 });

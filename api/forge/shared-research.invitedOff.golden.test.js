@@ -218,6 +218,7 @@ async function runAll({ form = 'off', invited = undefined, players = PLAYERS } =
   expect(built.ok).toBe(true);
   env.store.set(`ideaPlans/${a}`, built.plan);
   env.store.set(`ideaPlanIndex/${FOUNDER}`, { userId: FOUNDER, following: [a], updatedAt: NOW });
+  const rowsAtSetup = { [`sharedResearchSessions/${a}`]: env.doc(`sharedResearchSessions/${a}`).planRow };
   state.form = form;
   if (invited !== undefined) process.env[INVITED_ENV] = invited;
   seen = { headers: {}, logs: {} };
@@ -229,8 +230,18 @@ async function runAll({ form = 'off', invited = undefined, players = PLAYERS } =
   }
   const actionReads = env.reads.slice(reads0);
   const actionWrites = env.writes.slice(writes0);
-  const docs = Object.fromEntries([...env.store.keys()].sort().map((k) => [k, env.doc(k)]));
-  return JSON.parse(JSON.stringify({ ids: { a }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs }));
+  // A finished form's stored row (plans from a direction, session 2: `planRow` on the form's session), which the
+  // setup's form writes with the switch on, is not the golden's: held apart (`rows`), then taken out of its session
+  // before the comparison. The golden file stays main's.
+  const rowsAtEnd = Object.fromEntries([...env.store.keys()].sort()
+    .filter((k) => k.startsWith('sharedResearchSessions/') && Object.hasOwn(env.doc(k) ?? {}, 'planRow')).map((k) => [k, env.doc(k).planRow]));
+  const lessStoredRow = (doc) => { if (!doc || !Object.hasOwn(doc, 'planRow')) return doc; const rest = { ...doc }; delete rest.planRow; return rest; };
+  const docs = Object.fromEntries([...env.store.keys()].sort().map((k) => [k, lessStoredRow(env.doc(k))]));
+  const rows = {
+    atSetup: rowsAtSetup, atEnd: rowsAtEnd,
+    nightsTouched: [...actionReads, ...actionWrites].filter(([, path]) => typeof path === 'string' && path.startsWith('dailyRiskFacts')),
+  };
+  return JSON.parse(JSON.stringify({ ids: { a }, answers, headers: seen.headers, logs: seen.logs, actionReads, actionWrites, docs, rows }));
 }
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(NOW)); });
@@ -238,7 +249,11 @@ afterEach(() => { vi.useRealTimers(); delete process.env[INVITED_ENV]; Object.as
 
 describe('the invited list with the switch off (rule 3): every answer, read, write and stored document as on main', () => {
   it('the golden is a real run: a form completed, a plan stored, the invited player refused before any read', async () => {
-    const now = await runAll();
+    const { rows, ...now } = await runAll(); // the stored row is not the golden's
+    // the setup's form, finished with the switch on, wrote its row; the requests neither changed it nor read a nightly fact
+    expect(rows.atSetup[`sharedResearchSessions/${now.ids.a}`]).toMatchObject({ schema: 'plan-row/v1', lead: 'research', symbol: 'DE' });
+    expect(rows.atEnd).toEqual(rows.atSetup);
+    expect(rows.nightsTouched).toEqual([]);
     if (process.env.GENERATE_INVITED_OFF_GOLDEN === '1') writeFileSync(GOLDEN, `${JSON.stringify(now, null, 2)}\n`);
     const g = JSON.parse(readFileSync(GOLDEN, 'utf8'));
     expect(g.docs[`ideaPlans/${g.ids.a}`]).toMatchObject({ schema: 'fantasytrades.plan/1', status: 'following', rev: 1 });
@@ -260,7 +275,12 @@ describe('the invited list with the switch off (rule 3): every answer, read, wri
     ['naming the founder and the invited player', `${FOUNDER},${INVITED}`],
     ['empty', ''],
   ])("the switch 'off', the invited list %s: equal to the golden, key by key and in key order", async (_, invited) => {
-    expectGolden(await runAll({ form: 'off', invited }), JSON.parse(readFileSync(GOLDEN, 'utf8')));
+    const now = await runAll({ form: 'off', invited });
+    expectGolden(now, JSON.parse(readFileSync(GOLDEN, 'utf8')));
+    // the stored row, apart from the golden: as the setup wrote it, and no nightly fact read
+    expect(Object.keys(now.rows.atSetup)).toEqual([`sharedResearchSessions/${now.ids.a}`]);
+    expect(now.rows.atEnd).toEqual(now.rows.atSetup);
+    expect(now.rows.nightsTouched).toEqual([]);
   });
   it.each([
     ['unset', undefined],

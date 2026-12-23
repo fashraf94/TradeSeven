@@ -74,6 +74,13 @@ async function answerOf(db, night, query) {
  *                  night with no entry was not read for this plan (the read failed, its player was not admitted that night, or
  *                  its peers could not be read): never "no report". Null on a wake that reads no schedule (a check
  *                  date, a request). closeWakesIn leaves it as it is
+ *   facts.move     on a wake whose reason is `unusual_move` (rule version plan-wake/2) and on no other: the move of record,
+ *                  from the nightly prices' stored fact (moves.js). `night` (the session of the move); `stock`, `sectorFund`
+ *                  and `market`, each `{ symbol, move, close, priorClose }` over the same two closes (`closes`), the fund's
+ *                  and the market's `known: false` with a `reason` and `move: null` when not stored; and `measure`, the
+ *                  stored fact's own numbers. Numbers only: it says that the stock moved, never why. The check a move woke
+ *                  must be able to answer "no public cause found". Such a wake first made by the night's last run, after
+ *                  the night's check, is closed under that check like any other (ONE CHECK A NIGHT above)
  */
 export const readWokenPlans = (db, { night }) => answerOf(db, night, openWakes(db));
 

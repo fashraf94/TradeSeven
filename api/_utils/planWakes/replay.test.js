@@ -12,6 +12,7 @@
 // (rule 5); every wake made can be rebuilt from its stored facts alone (rule 6). The last rows print the number the report
 // leads with: paid checks per plan per 21 sessions, by reason, over the 32 nights and over a whole quarter.
 
+import { createHash } from 'node:crypto';
 import { describe, it, expect, beforeAll } from 'vitest';
 import { decideNight, wakeIdsToReadOf, WAKE_HISTORY_SESSIONS, WAKE_FIELDS_READ, PLAN_FIELDS_READ } from './rules.js';
 import { earningsBatchesOf, earningsBySymbolOf, earningsWindowOf, HEADS_UP_SESSIONS } from './earnings.js';
@@ -25,6 +26,7 @@ import { peerMapLinksDueOf } from '../sharedResearch/peerMap.js';
 import { sessionAfter } from '../sharedResearch/formSchedule.js';
 import { getSessionForDate } from '../../../src/utils/marketCalendar.js';
 import * as F from './__fixtures__/replayNights.js';
+import { REPLAY_V1_DIGESTS } from './__fixtures__/replayV1Digests.js';
 
 const deepFreeze = (v) => {
   if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); for (const k of Object.keys(v)) deepFreeze(v[k]); }
@@ -168,7 +170,7 @@ async function walk({ nights, plans, newPlans = [], vendorOn, failedNights = [],
     }
     const rerun = decideNight(frozenCopy({ ...base, nowIso: `${nextDay(night)}T12:45:00.000Z`, requests: [...world.requests.values()], wakes: [...world.wakes.values()] }));
     // the same night again under a newer rule version: a past night's decision is never changed
-    const rerunV2 = decideNight(frozenCopy({ ...base, nowIso: `${nextDay(night)}T13:45:00.000Z`, requests: [...world.requests.values()], wakes: [...world.wakes.values()], ruleVersion: 'plan-wake/2' }));
+    const rerunV2 = decideNight(frozenCopy({ ...base, nowIso: `${nextDay(night)}T13:45:00.000Z`, requests: [...world.requests.values()], wakes: [...world.wakes.values()], ruleVersion: 'plan-wake/3' }));
     // the stand-in for task 3.2: answer each woken plan (all its open wakes, one check), then move its check date
     const failedRead = earnings.state === 'failed';
     for (const a of result.plans) {
@@ -350,8 +352,8 @@ describe('the replay: what holds every night', () => {
   it('rule 8: a second run of the same night writes nothing new, and answers every plan the same, under this rule version or a newer one', () => {
     for (const r of allRecords()) {
       expect(r.rerun.writes, r.night).toEqual([]);
-      expect(r.rerunV2.writes, `${r.night} under plan-wake/2`).toEqual([]);
-      expect(r.rerunV2.plans, `${r.night} under plan-wake/2`).toEqual(r.rerun.plans);
+      expect(r.rerunV2.writes, `${r.night} under plan-wake/3`).toEqual([]);
+      expect(r.rerunV2.plans, `${r.night} under plan-wake/3`).toEqual(r.rerun.plans);
       // every field of every answer, not only its outcome: since when, late, left out, suppressed, the night's close
       expect(r.rerun.plans, r.night).toEqual(r.result.plans);
     }
@@ -423,11 +425,53 @@ describe('the replay: what holds every night', () => {
       for (const w of r.result.writes.filter((x) => x.op === 'create' && x.doc.state !== 'not_judged')) {
         n += 1;
         expect(rebuiltFromStored(w.doc), `${r.night} ${w.doc.reason} ${JSON.stringify(w.doc.key)}`).toBe(true);
-        expect(w.doc).toMatchObject({ planId: expect.any(String), planRev: expect.any(Number), createdNight: r.night, ruleVersion: 'plan-wake/1' });
+        expect(w.doc).toMatchObject({ planId: expect.any(String), planRev: expect.any(Number), createdNight: r.night, ruleVersion: 'plan-wake/2' });
         expect(w.doc.facts.plan).toMatchObject({ planId: w.doc.planId, rev: w.doc.planRev });
       }
     }
     expect(n).toBeGreaterThan(60);
+  });
+});
+
+describe('THE DARK TEST (ruling 7): with the price-move wake\'s switch off, every night decides exactly as rule version 1 did', () => {
+  // __fixtures__/replayV1Digests.js: made once by rule version 1's own code, before rule version 2 was written
+  const textOf = (r) => JSON.stringify({ result: r.result, rerun: r.rerun });
+  const digestOf = (r) => createHash('sha256').update(textOf(r).replaceAll(/plan-wake\/\d+/g, 'plan-wake/N'), 'utf8').digest('hex').slice(0, 16);
+  it('all 221 nights of the three walks: each night\'s whole decision and its second run, but for the version\'s stamp', () => {
+    expect([main.records.length, quarter.records.length, half.records.length]).toEqual([32, 63, 126]);
+    for (const [name, walked] of [['main', main], ['quarter', quarter], ['half', half]]) {
+      const got = walked.records.map(digestOf);
+      const differ = got.map((d, i) => (d === REPLAY_V1_DIGESTS[name][i] ? null : `${name} night ${i} (${walked.records[i].night})`)).filter(Boolean);
+      expect(differ).toEqual([]);
+      expect(got).toEqual(REPLAY_V1_DIGESTS[name]);
+    }
+  });
+  it('the stamp is the one thing that moved: every stamp in the 221 decisions is plan-wake/2, and every night carries one', () => {
+    const stamps = new Set();
+    for (const r of allRecords()) {
+      const found = textOf(r).match(/plan-wake\/\d+/g) ?? [];
+      expect(found.length, r.night).toBeGreaterThan(0);
+      for (const s of found) stamps.add(s);
+    }
+    expect([...stamps]).toEqual(['plan-wake/2']);
+  });
+  it('with the switch off nothing of a move is in a night: no `moves` in the summary, no `unusual_move` counted, made or answered', () => {
+    for (const r of allRecords()) {
+      expect(Object.hasOwn(r.result.summary, 'moves'), r.night).toBe(false);
+      expect(Object.keys(r.result.summary.wokenBy), r.night).toEqual(['check_date', 'earnings_own', 'earnings_peer', 'request']);
+      expect(textOf(r).includes('unusual_move'), r.night).toBe(false);
+    }
+  });
+  it('planted: the digest sees one changed answer, one changed write and one changed count; the version\'s stamp alone it does not', () => {
+    const r = main.records.find((x) => x.result.writes.length > 0 && x.result.plans.length > 0);
+    const base = digestOf(r);
+    const changed = (edit) => { const copy = structuredClone({ result: r.result, rerun: r.rerun }); edit(copy); return digestOf(copy); };
+    expect(changed((c) => { c.result.plans[0].outcome = 'x'; })).not.toBe(base);
+    expect(changed((c) => { c.result.writes[0].planRev += 1; })).not.toBe(base);
+    expect(changed((c) => { c.result.summary.plans.woken += 1; })).not.toBe(base);
+    expect(changed((c) => { c.rerun.plans.pop(); })).not.toBe(base);
+    expect(changed((c) => { c.result.summary.moves = { read: true }; })).not.toBe(base);
+    expect(changed((c) => { c.result.ruleVersion = 'plan-wake/1'; c.result.summary.ruleVersion = 'plan-wake/1'; })).toBe(base);
   });
 });
 

@@ -51,7 +51,7 @@ import { recordTurnOutcome } from '../_utils/researchRecords/store.js';
 import { ENTRY_ITEM_RECORD_KINDS, STEP_INTENTS, CLOSE_REASONS } from '../../src/constants/sharedResearch.js';
 import { STORY_RECORD_KINDS, EXPLORE_RECORD_KIND } from '../../src/constants/sharedResearch.js';
 import { BUILD_INTENT, BUILD_GOALS, THESIS_PARTS, PICK_PARTS, CARD_OPS } from '../../src/constants/sharedResearch.js';
-import { gateSharedResearchRoute, sendSharedResearchError } from '../_utils/sharedResearch/gate.js';
+import { gateSharedResearchRoute, sendSharedResearchError, isPlansRequest } from '../_utils/sharedResearch/gate.js';
 import { sharedResearchBuilderMode } from '../_utils/sharedResearch/gate.js';
 import { sharedResearchQuestionsMode } from '../_utils/sharedResearch/gate.js';
 import { stepReportOf } from '../_utils/sharedResearch/questions.js';
@@ -79,7 +79,7 @@ import { FORM_SCHEMA_ID, FORM_SHAPE, FORM_INTENT, FORM_STEP_MAX, FORM_STEP_OUTPU
 // beta task 1.5, a typed direction as a way in: the read step (its own request) and the area step, on the form's switch
 import { FORM_READ_MODEL_MS, FORM_READ_OUTPUT_TOKENS } from '../../src/constants/sharedResearch.js';
 import { recordRead, closeThrownFormStep } from '../_utils/sharedResearch/store.js';
-import { awaitingReadOf, formReadOf, formViewOf } from '../_utils/sharedResearch/form.js';
+import { awaitingReadOf, formReadOf, formViewOf, searchedUrlsOf } from '../_utils/sharedResearch/form.js';
 import { buildFormReadSystemPrompt, renderFormReadUser } from '../_utils/sharedResearch/formPrompt.js';
 import { FORM_READ_SCHEMA, FORM_AREA_SCHEMA } from '../_utils/sharedResearch/formSchema.js';
 import { formRouteOf, threwRouteOf } from '../_utils/sharedResearch/formRoute.js';
@@ -102,7 +102,7 @@ import { savePlan, listPlans, readPlan, stopPlan } from '../_utils/ideaPlans/sto
 import { FieldValue } from 'firebase-admin/firestore';
 import { formRequestOverOf } from '../_utils/sharedResearch/formSpend.js';
 import { countPlayerSpendRefusal, COUNTED_REFUSAL_CODES } from '../_utils/playerSpend/refusals.js';
-import { acceptNotice, assertNoticeAccepted, readNotice } from '../_utils/invitedPlayers/notice.js';
+import { acceptNotice, assertNoticeAccepted, readNotice, noticeViewOf } from '../_utils/invitedPlayers/notice.js';
 import { playerResponseOf } from '../_utils/invitedPlayers/playerView.js';
 // beta task 2.2, session 2: the event record's builders, handed to the six writers on the form's own actions only
 import {
@@ -122,10 +122,13 @@ import { runTurn } from '../_utils/sharedResearch/modelTurn.js';
 import { retrieve, queryOf } from '../_utils/sharedResearch/retrieval.js';
 import { BASELINE, selectMethod, effectiveMethodFor, citedSourceOf, methodRefOf } from '../_utils/sharedResearch/method.js';
 import { FORM_STEP_CALLS_PER_DAY } from '../../src/constants/sharedResearch.js';
-import { isRunOrigin, runOfferOf } from '../_utils/directionPlans/run.js';
+import { isRunOrigin, runOfferOf, runLogLineOf } from '../_utils/directionPlans/run.js';
 import { readRun, runAnswerOf, runStartOf, formDayStartOf } from '../_utils/directionPlans/store.js';
 import { advanceRun } from '../_utils/directionPlans/advance.js';
-import { runRefusalLineOf } from '../_utils/directionPlans/lines.js';
+import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
+import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
+import { planRowOf } from '../_utils/directionPlans/row.js';
+import { readRiskNight } from '../_utils/directionPlans/source.js';
 
 export const config = { maxDuration: 30 };
 
@@ -270,6 +273,9 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   // when no list is asked for (off, or with a list: the request goes on below exactly as before). It is read often, so
   // it does not read the day's counts. An invited player reads it only once the notice is accepted.
   if (typeof req.query?.runId === 'string' && req.query?.list === undefined && (invited || sharedResearchFormOnFor(uid))) return readRunOp(req, res, { db, uid, invited, nowMs: t0 });
+  // plans from a direction (session 2): the Plans tab's one read, only for a caller the form's switch admits; for any
+  // other caller `plans` is an unknown list and the request goes on below exactly as before
+  if (req.query?.list === 'plans' && (invited || sharedResearchFormOnFor(uid))) return readTabOp(res, { db, uid, invited, nowMs: t0 });
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
@@ -1447,6 +1453,10 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
     costUsd: Math.round(((turn.costUsd ?? 0) + retrievalTally.costDollars) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
   };
   const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso, mapPeers }), checked.notes);
+  // plans from a direction (session 2): a form this step finishes complete stores its board row in the same save
+  // (directionPlans/row.js). The last stored night's facts are read here, before the save: two documents at most, and
+  // only on the step that finishes a form. A read that fails leaves the row without its risk word; it never fails the step.
+  const rowNight = nextForm.state === 'complete' ? await readRiskNight(db, { symbol: nextForm.choice?.symbol, todayEt }) : null;
   const partnerExchange = exchangeOf({
     who: 'partner', kind: 'step', text: checked.text, at: persistIso, stepId, intent: FORM_INTENT,
     findingIds: checked.findings.map((f) => f.findingId),
@@ -1464,6 +1474,10 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
         userId: uid, session: s, after, kind, stepId, attempt: attemptOf(s), at: persistIso, turn, retrieval: retrievalTally, universe, elapsedMs: step.elapsedMs, query, checked,
       }),
       spend: { turn, search: r, attempt },
+      // the row is worked out inside the save, from the form and the record it writes and the session it read
+      row: rowNight ? (written, recordWritten, stored) => planRowOf({
+        form: written, findings: recordWritten.findings, urls: searchedUrlsOf(stored, r && !r.error ? fit.items : []), night: rowNight, nowIso: persistIso,
+      }) : null,
     }));
   } catch (err) {
     const code = err?.code ?? 'persist_failed';
@@ -1617,13 +1631,15 @@ function heldResponse() {
   return { res, held };
 }
 
-/** A refusal of a run's operation carries the run's own line for its code (lines.js), unless it already holds one. */
-function runRefusalOf(err) {
-  if (!err?.sharedResearch || typeof err.extra?.message === 'string') return err;
-  const line = runRefusalLineOf(err.code, err.extra);
-  if (line) err.extra = { ...err.extra, message: line };
-  return err;
-}
+/**
+ * The line picker for this request (session 2; the screens' addition of 23 Dec 2026, point 5: no failure line of the
+ * Plans tab's read or of a run's operation ends with "Try again"): the run's own picker (directionPlans/lines.js
+ * runFailureLineOf) for the Plans tab's read, the run's own read and the run's operations (gate.js isPlansRequest),
+ * and only for a caller the form's switch admits; null for every other request, so the older form's lines, and every
+ * answer with the switch off, stay as they are. The handler's two catches hand it, so a failure anywhere in such a
+ * request (the notice's read included) is answered through it.
+ */
+const plansLineFor = (req, admitted) => (admitted && isPlansRequest(req) ? runFailureLineOf : null);
 
 /**
  * Start: one POST with the player's text, or an offer's id, and a requestId. The same requestId again answers the same
@@ -1643,6 +1659,8 @@ async function startRun(body, res, { db, uid }) {
   const replay = opened.replay === true;
   const read = replay ? await readRun(db, { uid, runId: opened.session.sessionId }) : null;
   const run = await runAnswerOf(db, { uid, origin: read?.origin ?? opened.session, siblings: read?.siblings ?? [], nowMs: t0, note: replay ? null : rules.out.note });
+  // one line for the log at each run operation: ids, codes and counts, never a word the player typed (run.js)
+  console.log(runLogLineOf({ op: 'start', view: run, origin: read?.origin ?? opened.session, siblings: read?.siblings ?? [], replay }));
   return answer(res, 200, { run, ...(replay ? { replay: true } : {}) });
 }
 
@@ -1661,31 +1679,37 @@ async function advanceRunOp(body, res, { db, uid }) {
   };
   const moved = await advanceRun({ db, uid, runId: body.runId, t0 }, { step });
   const run = await runAnswerOf(db, { uid, origin: moved.read.origin, siblings: moved.read.siblings, nowMs: Date.now() });
+  console.log(runLogLineOf({ op: 'advance', view: run, origin: moved.read.origin, siblings: moved.read.siblings, steps: moved.endings, busy: moved.busy === true }));
   return answer(res, 200, { run, ...(moved.busy ? { busy: true } : {}) });
 }
 
 async function handleRun(body, res, ctx) {
-  try {
-    if (body.op === 'start') return await startRun(body, res, ctx);
-    if (body.op === 'advance') return await advanceRunOp(body, res, ctx);
-    throw refuse(400, 'invalid_request');
-  } catch (err) {
-    throw runRefusalOf(err);
-  }
+  if (body.op === 'start') return startRun(body, res, ctx);
+  if (body.op === 'advance') return advanceRunOp(body, res, ctx);
+  throw refuse(400, 'invalid_request');
 }
 
 /** The run's own read: its sessions by id, the run as the screens read it, and no write. */
 async function readRunOp(req, res, { db, uid, invited, nowMs }) {
-  try {
-    if (invited) await assertNoticeAccepted(db, { uid });
-    const runId = invited ? invitedIdOf(req.query.runId) : req.query.runId;
-    if (!isHostId(runId)) throw refuse(400, 'invalid_request');
-    const read = await readRun(db, { uid, runId });
-    if (!read) throw refuse(404, 'run_not_found');
-    return res.status(200).json({ run: await runAnswerOf(db, { uid, origin: read.origin, siblings: read.siblings, nowMs }) });
-  } catch (err) {
-    throw runRefusalOf(err);
-  }
+  if (invited) await assertNoticeAccepted(db, { uid });
+  const runId = invited ? invitedIdOf(req.query.runId) : req.query.runId;
+  if (!isHostId(runId)) throw refuse(400, 'invalid_request');
+  const read = await readRun(db, { uid, runId });
+  if (!read) throw refuse(404, 'run_not_found');
+  return res.status(200).json({ run: await runAnswerOf(db, { uid, origin: read.origin, siblings: read.siblings, nowMs }) });
+}
+
+/**
+ * The Plans tab's one read (session 2; the screens' contract v1.1, section 1): `plansTab`, `pilot`, the notice for an
+ * invited player (the founder's account gets none), and the tab itself (directionPlans/tab.js). Before an invited
+ * player has accepted the notice it still answers 200, with the notice and the day's two and nothing else: no session,
+ * no plan and no ledger is read, and the screen learns it is a pilot player's and can show the notice. It writes nothing.
+ */
+async function readTabOp(res, { db, uid, invited, nowMs }) {
+  const notice = invited ? noticeViewOf(await readNotice(db, { uid })) : null;
+  const head = { plansTab: true, pilot: invited === true, ...(notice ? { notice } : {}) };
+  if (notice && notice.accepted !== true) return res.status(200).json({ ...head, runs: await readTabDay(db, { uid, nowMs }) });
+  return res.status(200).json({ ...head, ...(await readPlansTab(db, { uid, nowMs })) });
 }
 
 // ── the handler ───────────────────────────────────────────────────────────────
@@ -1738,7 +1762,7 @@ async function handleInvited(req, res, gated) {
     if (run !== handleNotice) await assertNoticeAccepted(ctx.db, { uid: ctx.uid });
     return await run(invitedBodyOf(body), out, ctx);
   } catch (err) {
-    return sendSharedResearchError(out, err, typeof action === 'string' ? action : 'request');
+    return sendSharedResearchError(out, err, typeof action === 'string' ? action : 'request', plansLineFor(req, true));
   }
 }
 
@@ -1759,6 +1783,6 @@ export default async function handler(req, res) {
     if (!run) throw refuse(400, 'invalid_request');
     return await run(body, res, ctx);
   } catch (err) {
-    return sendSharedResearchError(res, err, typeof action === 'string' ? action : 'request');
+    return sendSharedResearchError(res, err, typeof action === 'string' ? action : 'request', plansLineFor(req, sharedResearchFormOnFor(ctx.uid)));
   }
 }

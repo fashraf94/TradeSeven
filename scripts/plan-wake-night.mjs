@@ -6,6 +6,13 @@
 // no vendor request and never reads the vendor key. It prints the night's state and why, how many plans were woken and
 // for what, how many were not and why, the earnings read, what this night changed, and what to look at.
 //
+// THE PRICE-MOVE WAKE (rule version plan-wake/2). A night decided while its switch was on also holds `moves`, and two more
+// lines are printed: how many followed plans a move woke and out of how many, up and down, the "not known" nights by
+// reason, the move wakes on the session after the plan's own report; and how many of the followed stocks had no stored
+// price fact. LOOK AT says so when a move woke at least MOVES_TOGETHER.plans plans and at least MOVES_TOGETHER.share of
+// the followed plans in one night, and says in words that the nightly prices did not finish when no followed stock had a
+// stored fact. A night decided with the switch off holds no `moves`, and prints as it always did.
+//
 // Usage:
 //   node scripts/plan-wake-night.mjs                  the latest night a run would decide
 //   node scripts/plan-wake-night.mjs YYYY-MM-DD       that night
@@ -18,6 +25,12 @@ import { latestNightOf, nightRefusalOf, runLeftFor } from '../api/_utils/planWak
 import { readNight } from '../api/_utils/planWakes/store.js';
 
 export const EXIT = Object.freeze({ OK: 0, FAILED: 1, BAD_ARGS: 2, NO_NIGHT: 3, NO_DB: 4 });
+/**
+ * A night to look at (the founder's go of 23 Dec 2026, decision E): a move woke at least this many plans AND this share
+ * of the followed plans. The share is of every followed plan the night read (`moves.plans.followed`), not only of those a
+ * move was asked for (`moves.plans.of`: their owner admitted, and able to be judged).
+ */
+export const MOVES_TOGETHER = Object.freeze({ plans: 5, share: 0.25 });
 
 const n = (x) => (typeof x === 'number' ? x.toLocaleString('en-US') : '?');
 const sum = (obj) => Object.values(obj ?? {}).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
@@ -30,6 +43,37 @@ export function centralOf(iso) {
   const at = Date.parse(iso);
   if (!Number.isFinite(at)) return '?';
   return `${new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(at)} Central`;
+}
+
+/** The price-move wake's two lines, for a night that holds `moves` (its switch was on); none for a night that does not. */
+function moveLinesOf(m) {
+  if (!m || typeof m !== 'object') return [];
+  const pl = m.plans ?? {};
+  const st = m.stocks ?? {};
+  return [
+    `moves       followed plans ${n(pl.followed)}, a move asked for ${n(pl.of)} of them: woken by a move ${n(pl.woken)} (up ${n(pl.up)}, down ${n(pl.down)}), quiet ${n(pl.quiet)}, not known ${n(sum(pl.notKnown))} (${parts(pl.notKnown)}), a move from before the plan was made ${n(sum(pl.beforePlan))}; move wakes on the session after the plan's own report ${n(m.afterOwnReport)}`,
+    `move facts  ${m.read === true ? 'read' : 'NOT read'}: followed stocks a move was asked for ${n(st.asked)}, with a stored price fact ${n(st.stored)}, with no document ${n(st.notStored)}; not known though the stored fact showed a move beyond the line: ${parts(pl.withheld)}; the market's move ${m.market?.known === true ? 'known' : `not known (${m.market?.reason ?? '?'})`}`,
+  ];
+}
+
+/** What a person should look at in the price-move wake's part of a night, read while a run `runLeft` is or is not still to come. */
+function moveLooksOf(m, runLeft) {
+  if (!m || typeof m !== 'object') return [];
+  const pl = m.plans ?? {};
+  const st = m.stocks ?? {};
+  const next = 'the next scheduled run reads again';
+  // a run whose read failed knew no stock's move; a plan an earlier run of the night woke for a move stays woken, and is counted
+  const earlier = pl.woken > 0 ? ` (plans an earlier run woke for a move: ${n(pl.woken)})` : '';
+  const unusable = Object.fromEntries(['fact_version_unknown', 'fact_unreadable'].filter((k) => pl.notKnown?.[k] > 0).map((k) => [k, pl.notKnown[k]]));
+  return [
+    ...(m.read === true ? [] : [`the stored price facts could not be read at the night's latest run, so that run knew no stock's move${earlier}: ${runLeft ? next : `no ${pl.woken > 0 ? 'further ' : ''}move wake for the night, and none is made up later`}`]),
+    ...(m.read === true && st.asked > 0 && st.notStored === st.asked ? [`none of the ${n(st.asked)} followed stocks had a stored price fact for the night: the nightly prices did not finish; ${runLeft ? next : 'no move wake for the night, and none is made up later'}`] : []),
+    ...(m.read === true && st.notStored > 0 && st.notStored < st.asked ? [`${n(st.notStored)} of the ${n(st.asked)} followed stocks had no stored price fact for the night: ${runLeft ? next : 'no move wake for those stocks, and none is made up later'}`] : []),
+    ...(sum(unusable) > 0 ? [`stored price facts the wake could not use: ${parts(unusable)}`] : []),
+    ...(pl.notKnown?.wake_unusable > 0 ? [`a move beyond the line made no wake for ${n(pl.notKnown.wake_unusable)} of the plans: the wake's own place holds a stored document that cannot be used`] : []),
+    ...(pl.woken >= MOVES_TOGETHER.plans && pl.woken >= MOVES_TOGETHER.share * pl.followed
+      ? [`a move woke ${n(pl.woken)} of the ${n(pl.followed)} followed plans in one night (at least ${MOVES_TOGETHER.plans}, and at least a quarter of them): many stocks moved together`] : []),
+  ];
 }
 
 /** The night's document as printed lines (pure), read at `nowMs`. */
@@ -48,6 +92,7 @@ export function linesOf(doc, nowMs) {
     ...(sum(doc.requestsUnused) > 0 ? [`open requests that could not be decided (no plan of that player's, or a damaged wake): ${parts(doc.requestsUnused)}`] : []),
     ...(doc.requestsUnreadable > 0 ? [`requests that cannot be read: ${n(doc.requestsUnreadable)}`] : []),
     ...(doc.missed?.count > 0 ? [`nights no run decided before this one: ${n(doc.missed.count)} (${doc.missed.nights.join(', ')})`] : []),
+    ...moveLooksOf(doc.moves, runLeftFor(doc.night, nowMs)),
   ];
   return [
     `what wakes research: the night of ${doc.night}, ${doc.state}`,
@@ -55,6 +100,7 @@ export function linesOf(doc, nowMs) {
     `plans       read ${n(p.read)}: woken ${n(p.woken)}, not due ${n(p.notWoken?.not_due)}, owner not admitted ${n(p.notWoken?.not_admitted)}, ended ${n(p.ended)}, not judged ${n(sum(p.notJudged))}`,
     `woken by    ${parts(doc.wokenBy)} (a plan with two reasons counts under each)`,
     `earnings    ${e.state}: symbols read ${n(e.counts?.read)}, failed ${n(e.counts?.failed)}, unknown ${n(e.counts?.unknown)}; vendor requests ${n(doc.vendorRequests)}; not woken for a report: ${parts(e.suppressed)}`,
+    ...moveLinesOf(doc.moves),
     `changed     (by the runs that recorded the night) wakes made ${n(sum(c.created))} (${parts(c.created)}), opened ${n(c.opened)}, reinstated ${n(c.reinstated)}, withdrawn ${parts(c.withdrawn)}; requests answered ${n(c.requests?.woken)}, closed with their plan ${n(c.requests?.closedPlanEnded)}, waiting ${n(doc.requestsWaiting)}`,
     ...(look.length > 0 ? look.map((l) => `LOOK AT     ${l}`) : ['LOOK AT     nothing']),
   ];

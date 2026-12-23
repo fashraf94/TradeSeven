@@ -72,8 +72,8 @@ describe('the record after the night', () => {
     const closed = requestClosedRecordOf(recordWith({ open, recent }), { night: '2026-12-15', outcome: 'woken', wakeId: 'w1', nowIso: 'now' });
     expect(closed.open).toBe(null);
     expect(closed.recent).toHaveLength(10);
-    expect(closed.recent[0]).toEqual({ ...open, outcome: 'woken', wakeId: 'w1', night: '2026-12-15', ruleVersion: 'plan-wake/1' });
-    expect(requestClosedRecordOf(recordWith({ open }), { night: '2026-12-15', outcome: 'woken', wakeId: 'w1', nowIso: 'now', ruleVersion: 'plan-wake/2' }).recent[0].ruleVersion).toBe('plan-wake/2');
+    expect(closed.recent[0]).toEqual({ ...open, outcome: 'woken', wakeId: 'w1', night: '2026-12-15', ruleVersion: 'plan-wake/2' });
+    expect(requestClosedRecordOf(recordWith({ open }), { night: '2026-12-15', outcome: 'woken', wakeId: 'w1', nowIso: 'now', ruleVersion: 'plan-wake/3' }).recent[0].ruleVersion).toBe('plan-wake/3');
     expect(closed.recent.at(-1)).toEqual({ requestId: 'old8' });
     expect(requestClosedRecordOf(recordWith({ open }), { night: '2026-12-15', outcome: 'plan_ended', nowIso: 'now' }).recent[0]).toMatchObject({ outcome: 'plan_ended', wakeId: null });
     expect(() => requestClosedRecordOf(recordWith(), { night: '2026-12-15', outcome: 'woken', nowIso: 'now' })).toThrow(TypeError);

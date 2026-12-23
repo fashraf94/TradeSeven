@@ -15,7 +15,7 @@ vi.mock('../hypothesisRecords/gate.js', () => ({ hypothesisRecordsOnFor: (uid) =
 vi.mock('../security.js', () => ({ applySecurityMiddleware: (req, res, opts) => { state.calls.push(['middleware', opts.rateLimit]); return false; } }));
 vi.mock('../authMiddleware.js', () => ({ requireAuth: async (req, res) => { state.calls.push(['auth']); if (!state.user) { res.status(401).json({ error: 'unauthorized' }); return null; } return state.user; } }));
 
-const { sharedResearchMode, sharedResearchOnFor, gateSharedResearchRoute, RATE_LIMITS, sendSharedResearchError, uidRateLimitHit, resetUidRateLimits } = await import('./gate.js');
+const { sharedResearchMode, sharedResearchOnFor, gateSharedResearchRoute, RATE_LIMITS, sendSharedResearchError, uidRateLimitHit, resetUidRateLimits, isPlansRequest } = await import('./gate.js');
 const { copyFor } = await import('./copy.js');
 const { HypothesisInputError } = await import('../hypothesisRecords/model.js');
 const { ResearchRecordError } = await import('../researchRecords/model.js');
@@ -153,5 +153,82 @@ describe('the error answer (the sendHypothesisError shape)', () => {
     const d = res();
     sendSharedResearchError(d, new Error('kaboom'), 't');
     expect([d.statusCode, d.body.error]).toEqual([500, 'server_error']);
+  });
+});
+
+// Plans from a direction, session 2 (the screens' addition of 23 Dec 2026, point 5): the Plans tab's read and the run's
+// operations hand their own line picker, so none of their failure lines ends with the "Try again" the screen puts
+// beside it. Every other caller hands none.
+describe('a caller\'s own line picker (plans from a direction)', () => {
+  const quiet = (work) => { const spy = vi.spyOn(console, 'error').mockImplementation(() => {}); try { return work(); } finally { spy.mockRestore(); } };
+  const errors = () => [
+    ['a typed refusal', refuse(404, 'run_not_found', { hint: 'x' }), [404, 'run_not_found']],
+    ['the builder\'s refusal', new HypothesisInputError('too_many_evidence_refs'), [400, 'invalid_adoption']],
+    ['a record code a client may see', new ResearchRecordError('invalid_question'), [400, 'invalid_question']],
+    ['a record code it may not', new ResearchRecordError('zzz_internal'), [500, 'server_error']],
+    ['anything else', new Error('kaboom'), [500, 'server_error']],
+  ];
+  it.each(errors())('%s: the picker is handed the code and the line that would have been sent, and its answer is the message', (_n, err, [status, code]) => {
+    const plain = res();
+    quiet(() => sendSharedResearchError(plain, err, 't'));
+    const seen = [];
+    const picked = res();
+    quiet(() => sendSharedResearchError(picked, err, 't', (c, line, extra) => { seen.push([c, line, extra]); return 'The caller\'s own line.'; }));
+    expect([picked.statusCode, picked.body.error]).toEqual([status, code]);
+    expect([plain.statusCode, plain.body.error]).toEqual([status, code]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0][0]).toBe(code);
+    expect(seen[0][1]).toBe(plain.body.message);
+    expect(picked.body.message).toBe('The caller\'s own line.');
+    // everything but the message is as without a picker
+    expect({ ...picked.body, message: null }).toEqual({ ...plain.body, message: null });
+  });
+  it('a refusal that carries its own message keeps it, picker or not', () => {
+    const r = res();
+    sendSharedResearchError(r, refuse(409, 'run_in_flight', { message: 'The refusal\'s own line.' }), 't', () => 'The caller\'s own line.');
+    expect(r.body.message).toBe('The refusal\'s own line.');
+  });
+  it('a refusal\'s extra reaches the picker (a ticker off the list is told by it)', () => {
+    const seen = [];
+    sendSharedResearchError(res(), refuse(400, 'invalid_request', { reason: 'not_on_list' }), 't', (c, line, extra) => { seen.push(extra); return line; });
+    expect(seen).toEqual([{ reason: 'not_on_list' }]);
+  });
+  it('no picker, null, or a thing that is no function: every line as before', () => {
+    for (const picker of [undefined, null, 'x', 42, {}]) {
+      const r = res();
+      sendSharedResearchError(r, refuse(503, 'budget_paused'), 't', picker);
+      expect(r.body.message).toBe(copyFor('budget_paused'));
+    }
+  });
+  it.each([
+    [{ method: 'GET', query: { list: 'plans' } }, true],
+    [{ method: 'GET', query: { list: 'plans', runId: 'r' } }, true],
+    [{ method: 'GET', query: { runId: 'r' } }, true],
+    [{ method: 'GET', query: { runId: 'r', list: 'open' } }, false],
+    [{ method: 'GET', query: { runId: ['r'] } }, false],
+    [{ method: 'GET', query: { list: 'open' } }, false],
+    [{ method: 'GET', query: { list: ['plans'] } }, false],
+    [{ method: 'GET', query: {} }, false],
+    [{ method: 'GET' }, false],
+    [{ method: 'POST', body: { action: 'run', op: 'start' } }, true],
+    [{ method: 'POST', body: { action: 'run' } }, true],
+    [{ method: 'POST', body: { action: 'form', op: 'open' } }, false],
+    [{ method: 'POST', body: { action: ['run'] } }, false],
+    [{ method: 'POST', body: [{ action: 'run' }] }, false],
+    [{ method: 'POST', body: null }, false],
+    [{ method: 'POST', body: 'run' }, false],
+    [{ method: 'POST', query: { list: 'plans' }, body: {} }, false],
+    [{ method: 'DELETE', query: { list: 'plans' } }, false],
+    [null, false],
+  ])('is %j a request of the Plans tab or the run? %s', (req, want) => {
+    expect(isPlansRequest(req)).toBe(want);
+  });
+  it('with the form\'s switch off (as here), the request limit\'s line is the older one, whatever is asked', async () => {
+    state.mode = 'on';
+    state.ideaOn.add('u1');
+    const ask = async (req) => { const r = res(); await gateSharedResearchRoute({ headers: {}, ...req }, r); return r; };
+    for (let i = 0; i < 10; i++) await ask({ method: 'POST', body: { action: 'run', op: 'advance' } });
+    const hit = await ask({ method: 'POST', body: { action: 'run', op: 'advance' } });
+    expect([hit.statusCode, hit.body]).toEqual([429, { error: 'rate_limited', message: copyFor('rate_limited') }]);
   });
 });
