@@ -1,0 +1,269 @@
+// api/_utils/archetypeRead/lines.js
+//
+// Beta task 6.5 — EVERY LINE THE ARCHETYPE SAYS ABOUT A STOCK, and nothing else (the build prompt of 22 Dec 2026, rule 5).
+// The words are the founder's lines file, "The archetype's read in the pilot: fixed lines for the Trend Follower and the
+// Diversifier, v1" (22 Dec 2026; Part 2 the same evening; sections 12 and 13 through 23 Dec), letter for letter. This file
+// is data: it imports nothing, decides nothing and names no rule, so a wording change is one edit here and touches no rule
+// and no rule version.
+//
+//   PART 1   the read's lines, by code (READ_LINES), with the answers' words, the labels and the placeholders' formats.
+//            families.js picks a code from a stored row; read.js fills the placeholders from the row's own numbers.
+//   PART 2   the step lines of "Play the pattern" (PLAY_THE_PATTERN), sections 7 to 12 of the lines file. NOTHING USES
+//            THEM YET: a later task (the plan page's read) builds the steps and imports these texts. A test holds that.
+//
+// NOT IN THE LINES FILE, and so waiting for the founder's approval (NOT_APPROVED_YET names them): the two lines for a
+// setup whose stop cannot be worked out (T9, D8), and the words N3's {why} takes.
+
+/** The lines' version. A wording change raises it; no rule version moves with it. */
+export const LINES_VERSION = 'archetype-read-lines/1';
+
+// ── Part 1: the read ────────────────────────────────────────────────────────
+
+/** The answers' own words (the lines file, section 1). "Not computed yet" has no word and no line in the file. */
+export const ANSWER_WORDS = Object.freeze({
+  found: 'Found',
+  waiting: 'Waiting',
+  nothing_yet: 'Nothing yet',
+  not_judged: 'Not judged',
+});
+
+/** The labels (section 1): every read carries the first; the Diversifier's and the Contrarian's setups the second too. */
+export const LABELS = Object.freeze({
+  lookOnly: 'Look only',
+  noFinishedCases: 'No finished cases yet',
+});
+
+/** The read's lines by code: T the Trend Follower's (section 2), D the Diversifier's (section 3), N not judged (section 4). */
+export const READ_LINES = Object.freeze({
+  T1: 'Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The stop would sit at {stop} and the target at {target}.',
+  T2: 'Setup today. It is in an uptrend and dipped to its 20-day average ({sma20}) in the last three sessions. It already closed at or above its 20-session high ({high20}), so there is no target.',
+  T3: 'Setup today: a breakout. It closed at {close}, at or above its 20-session high ({high20}), on {volume_multiple} times its usual volume. This pattern has no stop and target rule yet.',
+  T4: 'Waiting. It is in an uptrend but has not come back to its 20-day average ({sma20}) in the last three sessions. I am looking for a dip to that average that closes back above it, or a close at or above {high20} on at least {volume_floor} times its usual volume.',
+  T5: 'Waiting. It closed at {close}, at or above its 20-session high ({high20}), but on {volume_multiple} times its usual volume. A breakout needs at least {volume_floor}.',
+  T6: 'Waiting. The pattern is there but the price is stretched: it closed at {close}, above my limit of {extension_limit}. I do not chase. I am waiting for it to come back under that.',
+  T7: 'Nothing yet. It is not in an uptrend, and I only join one: price above its 20-day average ({sma20}), that above its 50-day ({sma50}), and the 50-day rising.',
+  T8: 'Nothing yet. It is in a downtrend, and I only join strength.',
+  // not in the lines file (NOT_APPROVED_YET): Pullback and Resume is found and the row holds no levels at all
+  T9: 'Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. Tonight\'s numbers give no stop and target.',
+
+  D1: 'Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The stop would sit at {stop} and the target at {target}.',
+  D2: 'Setup today. It closed back above its 50-day average ({sma50}) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ({high20}), so there is no target.',
+  D3: 'The price setup is there today, but your plans already cover {sector}. I add what is missing, so this one is not for me.',
+  D4: 'Waiting. It closed at {close}, under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.',
+  D5: 'Nothing yet. It is under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions.',
+  D6: 'Nothing yet. It is already above its 50-day average ({sma50}). My setup is the first close back above it, and that day has passed.',
+  D7: 'Nothing yet. It closed back above its 50-day average ({sma50}) today, but it has lagged its sector fund over the last 20 sessions.',
+  // not in the lines file (NOT_APPROVED_YET): the setup is found, the sector is not covered, and the row holds no levels
+  D8: 'Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. Tonight\'s numbers give no stop and target.',
+
+  N1: 'Not judged. It has too little price history for this read.',
+  N2: 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.',
+  N3: 'Not judged tonight. A reading is missing: {why}.',
+});
+
+/** Section 2's last line: when both trend patterns hold on one night, this is added after these opening words of T1 or T2. */
+export const SAME_DAY_BREAKOUT = Object.freeze({ after: 'Setup today', add: ' and a breakout on the same day' });
+
+/**
+ * What N3's {why} says, by a fixed name: "a short plain reason from a fixed list" (section 5). The lines file names the
+ * list and not its words, so these are waiting for approval (NOT_APPROVED_YET).
+ */
+export const NOT_JUDGED_WHY = Object.freeze({
+  a_session_price: 'a session\'s price',
+  a_price_or_volume: 'a price or a volume inside the window',
+  a_split_ratio: 'the ratio of a possible stock split',
+  a_split_check: 'the split check for a session',
+  the_sector_fund: 'its sector fund\'s prices',
+  the_price_window: 'the price window',
+  // the Diversifier's join could not read the sector of another followed plan (model.js COVER_NOT_KNOWN)
+  another_plans_sector: 'the sector of another plan you follow',
+});
+
+/** What is here and not in the lines file: the founder has not read these words yet. */
+export const NOT_APPROVED_YET = Object.freeze({
+  lines: Object.freeze(['T9', 'D8']),
+  why: Object.freeze(Object.keys(NOT_JUDGED_WHY)),
+});
+
+/** How a placeholder's value is written (section 5, and section 11 for Part 2's). */
+export const FORMATS = Object.freeze({
+  price: 'a dollar sign and two decimals',
+  times: 'a bare number with one decimal; the sentence supplies "times"',
+  percent: 'a percent with a sign',
+  day: 'a session\'s date',
+  name: 'the sector\'s display name',
+  reason: 'a short plain reason from a fixed list',
+});
+
+/** Every placeholder of the lines file, and its format. */
+export const PLACEHOLDER_FORMATS = Object.freeze({
+  // Part 1 (section 5)
+  close: 'price', sma20: 'price', sma50: 'price', high20: 'price', stop: 'price', target: 'price', extension_limit: 'price',
+  volume_multiple: 'times', volume_floor: 'times',
+  sector: 'name',
+  why: 'reason',
+  // Part 2 (section 11), and the Contrarian's three of section 10
+  sma50_5ago: 'price', low3: 'price', low3_day: 'day', close_prev: 'price', sma50_prev: 'price',
+  stock_move_20: 'percent', sector_move_20: 'percent',
+  low: 'price', floor: 'price', average_20: 'price',
+});
+
+// ── Part 2: "Play the pattern", a fixed line for each step. Used by nothing yet. ──
+
+const TREND_IS_UP = Object.freeze({
+  heading: 'The trend is up',
+  holds: 'Its 20-day average ({sma20}) is above its 50-day average ({sma50}).',
+  not: 'Not now. Its 20-day average ({sma20}) is at or under its 50-day ({sma50}).',
+  from: '`regime_stack`, second pair',
+});
+const FIFTY_DAY_RISING = Object.freeze({
+  heading: 'The 50-day is rising',
+  holds: 'The 50-day average is {sma50}, up from {sma50_5ago} five sessions ago.',
+  not: 'Not now. The 50-day average is {sma50}, against {sma50_5ago} five sessions ago.',
+  from: '`slow_rising`',
+});
+const NOT_STRETCHED = Object.freeze({
+  heading: 'It is not stretched',
+  holds: 'The close ({close}) is at or under my limit of {extension_limit}.',
+  not: 'Not yet. The close ({close}) is above my limit of {extension_limit}. I do not chase.',
+  from: '`extension`',
+});
+
+export const PLAY_THE_PATTERN = Object.freeze({
+  /** The lines every pattern shares (the three rules, and section 12's two more). */
+  shared: Object.freeze({
+    afterAStepThatFails: 'Comes after the step before it.',
+    notSet: 'Not set.',
+    notKnownUntilFollowed: 'Not known until you follow this plan.',
+    splitInWindow: 'Not available: a stock split falls inside the price window.',
+  }),
+  /** Section 8: a found night with both trend patterns plays Pullback and Resume, with these words. */
+  sameDayBreakout: 'and a breakout on the same day',
+  /** The patterns, by the scan's own names for them, each step in the order it is shown. */
+  patterns: Object.freeze({
+    // section 7
+    pullback_resume: Object.freeze({
+      title: 'Trend Follower, Pullback and Resume',
+      steps: Object.freeze([
+        TREND_IS_UP,
+        FIFTY_DAY_RISING,
+        Object.freeze({
+          heading: 'It dipped to its 20-day average',
+          holds: 'On {low3_day} its low was {low3}, at or under the average ({sma20}).',
+          not: 'Not yet. Its lowest low of the last three sessions is {low3}, above the average ({sma20}).',
+          from: '`pullback_touch`',
+        }),
+        Object.freeze({
+          heading: 'It closed back above',
+          holds: 'It closed at {close}, above the average ({sma20}).',
+          not: 'Not yet. It closed at {close}, at or under the average ({sma20}).',
+          from: '`pullback_close`',
+        }),
+        NOT_STRETCHED,
+        Object.freeze({
+          heading: 'That sets the stop and the target',
+          holds: 'Stop {stop}: just under the dip\'s low. Target {target}: the 20-session high.',
+          not: 'Not set.',
+          from: 'levels',
+        }),
+      ]),
+      noTarget: 'Stop {stop}: just under the dip\'s low. No target: it already closed at or above its 20-session high ({high20}).',
+    }),
+    // section 8
+    breakout: Object.freeze({
+      title: 'Trend Follower, Breakout',
+      steps: Object.freeze([
+        TREND_IS_UP,
+        FIFTY_DAY_RISING,
+        Object.freeze({
+          heading: 'It closed at a 20-session high',
+          holds: 'It closed at {close}, at or above its 20-session high ({high20}).',
+          not: 'Not yet. It closed at {close}, under its 20-session high ({high20}).',
+          from: '`breakout_close`',
+        }),
+        Object.freeze({
+          heading: 'On active volume',
+          holds: 'Volume was {volume_multiple} times its usual. A breakout needs at least {volume_floor}.',
+          not: 'Not yet. Volume was {volume_multiple} times its usual. A breakout needs at least {volume_floor}.',
+          from: '`breakout_volume`',
+        }),
+        NOT_STRETCHED,
+        Object.freeze({
+          heading: 'Stop and target',
+          holds: 'This pattern has no stop and target rule yet.',
+          not: 'Not set.',
+          from: 'none',
+        }),
+      ]),
+      noTarget: null,
+    }),
+    // section 9
+    first_close_above_average: Object.freeze({
+      title: 'Diversifier, card 5: first close back above the 50-day average',
+      steps: Object.freeze([
+        Object.freeze({
+          heading: 'It was under its 50-day average',
+          holds: 'Yesterday it closed at {close_prev}, at or under the average ({sma50_prev}).',
+          not: 'Not now. Yesterday it closed at {close_prev}, already above the average ({sma50_prev}).',
+          from: 'yesterday\'s close against yesterday\'s average',
+        }),
+        Object.freeze({
+          heading: 'It beats its sector',
+          holds: 'Over 20 sessions it moved {stock_move_20}. Its sector fund moved {sector_move_20}.',
+          not: 'Not yet. Over 20 sessions it moved {stock_move_20}. Its sector fund moved {sector_move_20}.',
+          from: 'strength against the sector fund',
+        }),
+        Object.freeze({
+          heading: 'Today it closed back above',
+          holds: 'It closed at {close}, above the average ({sma50}).',
+          not: 'Not yet. It closed at {close}, at or under the average ({sma50}).',
+          from: 'today\'s close against today\'s average',
+        }),
+        Object.freeze({
+          heading: 'It adds a sector you do not cover',
+          holds: 'Your plans do not cover {sector}.',
+          not: 'Your plans already cover {sector}.',
+          from: 'the join in task 6.5',
+        }),
+        Object.freeze({
+          heading: 'That sets the stop and the target',
+          holds: 'Stop {stop}: the average less one usual day\'s range. Target {target}: the 20-session high.',
+          not: 'Not set.',
+          from: 'levels',
+        }),
+      ]),
+      noTarget: 'Stop {stop}: the average less one usual day\'s range. No target: it already closed at or above its 20-session high ({high20}).',
+    }),
+    // section 10: the Contrarian's, card 17. Its family is not on main yet.
+    failed_breakdown_reclaim: Object.freeze({
+      title: 'Contrarian, card 17: failed breakdown reclaim',
+      steps: Object.freeze([
+        Object.freeze({
+          heading: 'It dipped under its floor',
+          holds: 'Today\'s low was {low}, under its 20-session floor ({floor}).',
+          not: 'Not today. Its low was {low}, at or above its 20-session floor ({floor}).',
+          from: '`undercut`',
+        }),
+        Object.freeze({
+          heading: 'It closed back above',
+          holds: 'It closed at {close}, above the floor ({floor}).',
+          not: 'Not today. It closed at {close}, at or under the floor ({floor}).',
+          from: '`reclaim`',
+        }),
+        Object.freeze({
+          heading: 'On active volume',
+          holds: 'Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.',
+          not: 'Not today. Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.',
+          from: '`volume_floor`',
+        }),
+        Object.freeze({
+          heading: 'That sets the stop and the target',
+          holds: 'Stop {stop}: just under today\'s low. Target {target}: the 20-session average.',
+          not: 'Not set.',
+          from: 'levels',
+        }),
+      ]),
+      noTarget: 'Stop {stop}: just under today\'s low. No target: it already closed at or above its 20-session average ({average_20}).',
+    }),
+  }),
+});
