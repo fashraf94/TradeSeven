@@ -14,24 +14,37 @@
 //
 // WHAT IS STORED AND WHAT IS WORKED OUT. The forms hold the truth of the work (form.js, unchanged). The block stores only
 // what the forms cannot say: whether the run is open, when it last moved and who moved it, how many tries in a row moved
-// nothing, the forms it opened and the companies it left out, why it stopped or waits, and, once closed, how many plans
-// finished. The run's state, its forms' states and its message are worked out here from those (runViewOf), so a write
-// that was lost can never leave a run showing something its forms do not.
+// nothing, the tries in a row that could not run a form's step, the forms it opened and the companies it left out, why
+// it stopped or waits, and, once closed, how many plans had finished. The run's state, its forms' states and its message
+// are worked out here from those (runViewOf), so a write that was lost can never leave a run showing something its forms
+// do not.
+//
+// A STEP THAT CANNOT BE RUN (review B-5, A-5). A step that began and never ended (it died, or its request threw) is taken
+// again, as ruling 3.7 says; so is a step the store refused for a reason the run does not know. Each such try is counted
+// on the run, by form, and a form whose step could not be run RUN_STUCK_TRIES times in a row is given up: the run steps
+// it no more, so it is charged no more, and the form reads not finished with its own line. A run none of whose forms can
+// move is done, as always. A form that moves starts its count again. Tries are counted at least RUN_TRY_GAP_MS apart (a
+// dead step's 35 seconds): a burst of failing requests is one try, so giving a form up takes more than a minute of
+// failing, never a blip of a few seconds.
 
 import { createHash } from 'node:crypto';
 import { FORM_FIELDS, FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
-import { etDateOf } from '../sharedResearch/session.js';
+import { etDateOf, isStaleRunning, RUNNING_STALE_MS } from '../sharedResearch/session.js';
 import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import {
   RUN_STOPPED_MONTH, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
   RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
-  PLAN_PART_MISSING, PLAN_FAILED_TWICE, PLAN_STOPPED_MONTH, PLAN_STOPPED_WEEK,
+  PLAN_PART_MISSING, PLAN_FAILED_TWICE, PLAN_STOPPED_MONTH, PLAN_STOPPED_WEEK, PLAN_GAVE_UP, PLAN_CLOSED, RUN_CLOSED,
 } from './lines.js';
 
 export const RUN_SCHEMA = 'direction-run/v1';
 /** A run nothing moved for this long is closed (ruling 3.9): seven days. */
 export const RUN_IDLE_MS = 7 * 24 * 60 * 60 * 1000;
+/** A form whose step could not be run this many times in a row is given up (see the header): three. */
+export const RUN_STUCK_TRIES = 3;
+/** Two tries of one form are counted this far apart at the least: the time a step takes to be found dead. */
+export const RUN_TRY_GAP_MS = RUNNING_STALE_MS;
 /** Who moved a run last: the screen's request, or the job that finishes a run alone (session 3). */
 export const RUN_MOVERS = Object.freeze(['screen', 'job']);
 /** The contract's states (section 2). */
@@ -89,6 +102,7 @@ export const newRunOf = ({ id, nowIso }) => ({
   movedAt: nowIso,
   movedBy: 'screen',
   idleTries: 0,
+  tries: {}, // by form session: { n, seen, at }: the tries in a row that could not run its step, the dead step counted last, and when the last try was counted
   endedAt: null,
   forms: null, // the session ids of its forms once they are opened, the first session first
   found: null, // how many companies the research found, when the forms were opened
@@ -116,6 +130,20 @@ const noted = (form, code) => (Array.isArray(form?.notes) ? form.notes : []).som
  * player closed (the older `close` action reaches a form's session) can take none, so it never holds a run open.
  */
 export const canMove = (s) => s?.status === 'open' && s.form?.state === 'running' && formStepKindOf(s.form) !== null;
+
+/** A step in flight on a session: begun, not ended, and younger than the 35 seconds after which it is dead. */
+export const inFlight = (s, nowMs) => s?.lastStep?.status === 'running' && !isStaleRunning(s.lastStep, nowMs);
+/** A step that began and never ended: it died, or its request threw (ruling 3.7). It can be taken again. */
+export const diedStep = (s, nowMs) => s?.lastStep?.status === 'running' && isStaleRunning(s.lastStep, nowMs);
+
+/** The tries in a row that could not run the step of the form session `id`. */
+export const runTriesOf = (run, id) => (Number.isInteger(run?.tries?.[id]?.n) ? run.tries[id].n : 0);
+/** A form the run gave up: its step could not be run RUN_STUCK_TRIES times in a row. */
+export const gaveUpOn = (run, s) => runTriesOf(run, s?.sessionId) >= RUN_STUCK_TRIES;
+/** Whether a try of this form was counted less than RUN_TRY_GAP_MS ago: the next failing request is the same try. */
+export const triedLately = (run, id, nowMs) => Date.parse(run?.tries?.[id]?.at) > nowMs - RUN_TRY_GAP_MS;
+/** A form session the run can still move: it has a step to take, and the run did not give it up. */
+export const movableIn = (run, s) => canMove(s) && !gaveUpOn(run, s);
 
 /**
  * The part of its work the first session is in:
@@ -154,8 +182,8 @@ export function runStandingOf({ origin, siblings = [], nowMs }) {
   // nothing more can move it: it ended with no stock, found no company, or no session of it can take a step
   const worked = phase === 'ended'
     || (phase === 'choose' && (candidatesOf(origin.form).length === 0 || origin.status !== 'open'))
-    || ((phase === 'read' || phase === 'first') && !canMove(origin))
-    || (phase === 'forms' && forms.every((s) => !canMove(s)));
+    || ((phase === 'read' || phase === 'first') && !movableIn(run, origin))
+    || (phase === 'forms' && forms.every((s) => !movableIn(run, s)));
   const idleAt = Date.parse(run.movedAt) + RUN_IDLE_MS;
   const idle = !run.stop && !worked && run.open !== false && Number.isFinite(idleAt) && nowMs >= idleAt;
   const stop = run.stop ?? (idle ? { code: 'week', at: new Date(idleAt).toISOString() } : null);
@@ -169,8 +197,15 @@ export const closedRunOf = (run, standing, nowIso) => ({
   ...run, open: false, endedAt: run.endedAt ?? standing.stop?.at ?? nowIso, stop: standing.stop ?? null, wait: null, finished: standing.finished,
 });
 
-/** A closed run that ended with no finished plan: the one a day gives back (rulings answer 7). */
-export const endedEmpty = (run) => run?.open === false && run.finished === 0;
+/**
+ * A run that is over with no finished plan: the one a day gives back (rulings answer 7). Read from its sessions as they
+ * stand, never from what the close stored: a run that is over and not yet closed counts, and a plan finished after the
+ * close counts too (review B-7, B-8).
+ */
+export function ranEmpty({ origin, siblings = [], nowMs }) {
+  const at = runStandingOf({ origin, siblings, nowMs });
+  return at.over && at.finished === 0;
+}
 
 /**
  * What an advance does next (ruling 3.2: the server decides): nothing (the run is over), open the forms (the first look
@@ -180,37 +215,43 @@ export function runMovesOf({ origin, siblings = [], nowMs }) {
   const at = runStandingOf({ origin, siblings, nowMs });
   if (at.over) return { kind: 'none', at, sessions: [] };
   if (at.phase === 'choose') return { kind: 'open', at, sessions: [] };
-  return { kind: 'step', at, sessions: (at.phase === 'forms' ? at.forms : [origin]).filter(canMove) };
+  return { kind: 'step', at, sessions: (at.phase === 'forms' ? at.forms : [origin]).filter((s) => movableIn(origin.run, s)) };
 }
 
 // ── what the player is sent (the contract, section 2) ───────────────────────
 
 /** Why a form of the run did not finish, in a line. */
-function notFinishedLineOf(s, at) {
+function notFinishedLineOf(s, at, run) {
   const form = s.form;
+  if (form.state === 'running' && s.status !== 'open') return PLAN_CLOSED;
+  if (canMove(s) && gaveUpOn(run, s)) return PLAN_GAVE_UP;
   if (canMove(s) && at.stop) return at.stop.code === 'month' ? PLAN_STOPPED_MONTH : PLAN_STOPPED_WEEK;
   if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return PLAN_FAILED_TWICE;
   return PLAN_PART_MISSING;
 }
 
-function formViewOf(s, at) {
+function formViewOf(s, at, run) {
   const form = s.form;
-  const state = form.state === 'complete' ? 'finished' : !at.over && canMove(s) ? 'running' : 'not_finished';
+  const state = form.state === 'complete' ? 'finished' : !at.over && movableIn(run, s) ? 'running' : 'not_finished';
   return {
     sessionId: s.sessionId,
     symbol: form.choice.symbol,
     name: form.choice.name ?? form.choice.symbol,
     state,
     parts: FORM_FIELDS.map((key) => ({ key, state: form.fields?.[key]?.state === 'filled' ? 'filled' : 'not_verified' })),
-    line: state === 'not_finished' ? notFinishedLineOf(s, at) : null,
+    line: state === 'not_finished' ? notFinishedLineOf(s, at, run) : null,
   };
 }
 
 /** The line of a run that ended with no form. A `none` form shows its own fixed line (formRoute.js), never the model's. */
-function noFormLineOf(form) {
+function noFormLineOf(origin) {
+  const form = origin.form;
   if (form?.blocked === 'not_researchable') return typeof form.route?.shown === 'string' && form.route.shown ? form.route.shown : RUN_NOTHING_FOUND;
   if (form?.blocked === 'no_listed_company') return isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID;
   if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return RUN_FIRST_LOOK_FAILED;
+  // its first look was still running: the player closed it, or the run gave its step up
+  if (form?.state === 'running' && origin.status !== 'open') return RUN_CLOSED;
+  if (gaveUpOn(origin.run, origin)) return RUN_FIRST_LOOK_FAILED;
   return RUN_NOTHING_FOUND;
 }
 
@@ -218,14 +259,16 @@ function messageOf({ origin, at, forms, nowMs, givenBack }) {
   const run = origin.run;
   if (at.state === 'stopped') return at.stop.code === 'month' ? RUN_STOPPED_MONTH : RUN_STOPPED_WEEK;
   if (at.state === 'done') {
-    if (forms.length === 0) return noFormLineOf(origin.form);
+    if (forms.length === 0) return noFormLineOf(origin);
     if (at.finished === 0) return givenBack === true ? RUN_NONE_FINISHED_GIVEN_BACK : RUN_NONE_FINISHED;
     return at.finished < forms.length ? runSomeFinishedLineOf({ finished: at.finished, of: forms.length }) : null;
   }
   // a pause for the day has cleared by itself once the Eastern day has turned; a pause with no known end stays
   if (run.wait?.code === 'day' && etDateOf(run.wait.at) === etDateOf(new Date(nowMs).toISOString())) return RUN_PAUSED_TODAY;
   if (run.wait?.code === 'paused') return RUN_PAUSED;
-  if (at.state === 'filling' && isDirectionForm(origin.form)) {
+  // the companies the research found: said only when the run opened the forms itself. A player's own pick on the older
+  // form's screen (still accepted, rulings answer 13) makes a run of that one plan, and no line says what was found.
+  if (at.state === 'filling' && isDirectionForm(origin.form) && Array.isArray(run.forms)) {
     const leftOut = Array.isArray(run.leftOut) ? run.leftOut.length : 0;
     if (leftOut > 0) return runFewerLineOf({ found: forms.length + leftOut, opened: forms.length, leftOut });
     return forms.length === 1 ? RUN_FAN_ONE : runFanAllLineOf({ found: forms.length });
@@ -244,7 +287,7 @@ const latestOf = (sessions) => sessions.map((s) => s?.updatedAt).filter((t) => t
 export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack = null }) {
   const run = origin.run;
   const at = runStandingOf({ origin, siblings, nowMs });
-  const forms = at.forms.map((s) => formViewOf(s, at));
+  const forms = at.forms.map((s) => formViewOf(s, at, run));
   return {
     runId: run.id,
     direction: typeof origin.entry?.observation === 'string' ? origin.entry.observation : '',

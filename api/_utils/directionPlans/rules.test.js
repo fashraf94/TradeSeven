@@ -6,17 +6,18 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { FORM_FIELDS, FORM_SHAPE, FORM_CANDIDATES_MAX } from '../../../src/constants/sharedResearch.js';
+import { FORM_FIELDS, FORM_SHAPE, FORM_CANDIDATES_MAX, FORM_PER_DAY, FORM_GIVE_BACK_MAX, FORM_STEP_CALLS_PER_DAY } from '../../../src/constants/sharedResearch.js';
 import { isUuid, isHostId } from '../researchRecords/model.js';
 import { chooseIn, openingFormOf, awaitingReadOf, wordsFailOf } from '../sharedResearch/form.js';
 import { FORM_RELATIVE_DATE, FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import { mintRecord } from '../sharedResearch/store.js';
 import {
   RUN_SCHEMA, RUN_IDLE_MS, RUN_OFFERS, runOfferOf, runFormIdOf, runStepIdOf, newRunOf, runFormBlockOf, isRunOrigin, isRunFormOf,
-  runPhaseOf, runStandingOf, runMovesOf, runViewOf, closedRunOf, endedEmpty,
+  runPhaseOf, runStandingOf, runMovesOf, runViewOf, closedRunOf, ranEmpty, RUN_STUCK_TRIES, RUN_TRY_GAP_MS, inFlight, diedStep, gaveUpOn, movableIn, runTriesOf, triedLately,
 } from './run.js';
-import { agentChoiceOf, formsWantedOf, fanOutOf } from './fanOut.js';
-import { turnsOf, stepEndingOf } from './advance.js';
+import { agentChoiceOf, formsWantedOf, fanOutOf, leftOutOf } from './fanOut.js';
+import { turnsOf, stepEndingOf, TURN_HOLD_MAX_MS } from './advance.js';
+import { RUN_FORM_STEP_KIND, RUN_FORM_OTHER_STEPS_CENTS, RUN_FIRST_LOOK_CENTS } from './money.js';
 import * as L from './lines.js';
 
 const NOW = '2026-12-17T15:00:00.000Z';
@@ -52,6 +53,20 @@ const withForms = (forms, runOver = {}) => {
   const siblings = forms.slice(1).map((f, i) => sessionOf(f, { id: ids[i + 1], run: runFormBlockOf({ id: RUN_ID, index: i + 1 }) }));
   return { origin, siblings };
 };
+
+describe('the figures the rulings set, each held by its own number', () => {
+  it('two a day, one given back, forty-two step calls a day, seven days idle, three tries in a row', () => {
+    expect([FORM_PER_DAY, FORM_GIVE_BACK_MAX, FORM_STEP_CALLS_PER_DAY]).toEqual([2, 1, 42]);
+    expect(RUN_IDLE_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(RUN_IDLE_MS).toBe(604_800_000);
+    expect(RUN_STUCK_TRIES).toBe(3);
+    expect(RUN_TRY_GAP_MS).toBe(35_000);
+    expect(TURN_HOLD_MAX_MS).toBe(4_000);
+  });
+  it('a form asks room for its dearest second-pass step and twelve cents beside it; a start asks ten cents more for the first look', () => {
+    expect([RUN_FORM_STEP_KIND, RUN_FORM_OTHER_STEPS_CENTS, RUN_FIRST_LOOK_CENTS]).toEqual(['fill', 12, 10]);
+  });
+});
 
 describe('the ids the server makes', () => {
   it('a form\'s id and a step\'s id are version-4-shaped, pass the route\'s id checks, and are the same every time for the same words', () => {
@@ -162,6 +177,13 @@ describe('opening the forms, as a rule', () => {
     expect(fanOutOf({ origin: sessionOf(atChoice(2)), record: record(2), covered: 3, nowIso: NOW, mint }).origin.run.forms).toHaveLength(2);
   });
 
+  it('the companies left out: a direction\'s, past the ones opened, each by its symbol and name; all of them when none is opened; an idea leaves none out', () => {
+    expect(leftOutOf(atChoice(3), 2)).toEqual([{ symbol: 'MSFT', name: 'Microsoft', why: 'month' }]);
+    expect(leftOutOf(atChoice(3), 0).map((c) => c.symbol)).toEqual(['NVDA', 'AVGO', 'MSFT']);
+    expect([leftOutOf(atChoice(3), 3), leftOutOf(atChoice(2), 5), leftOutOf(atChoice(3), -1).length]).toEqual([[], [], 3]);
+    expect([leftOutOf(atChoice(3, 'idea'), 0), leftOutOf(atChoice(3, 'idea'), 1)]).toEqual([[], []]);
+  });
+
   it('an idea opens one form, on its first candidate, and leaves none out', () => {
     const origin = sessionOf(atChoice(3, 'idea'));
     const out = fanOutOf({ origin, record: record(3), covered: 3, nowIso: NOW, mint });
@@ -225,10 +247,67 @@ describe('where a run stands', () => {
     expect(runStandingOf({ ...closed, nowMs: NOW_MS })).toMatchObject({ state: 'done', over: true, finished: 1 });
     expect(runMovesOf({ ...closed, nowMs: NOW_MS }).kind).toBe('none');
     const v = runViewOf({ ...closed, nowMs: NOW_MS });
-    expect(v.forms.map((x) => [x.state, x.line])).toEqual([['not_finished', L.PLAN_PART_MISSING], ['finished', null]]);
+    // the closed form says it was closed, not that a part could not be verified (review A-6)
+    expect(v.forms.map((x) => [x.state, x.line])).toEqual([['not_finished', L.PLAN_CLOSED], ['finished', null]]);
+    // a form that had ended before it was closed keeps its own reason
+    const endedThenClosed = withForms([incomplete(f, 0, [{ code: 'steps_failed', field: 'form' }])]);
+    endedThenClosed.origin.status = 'closed';
+    expect(runViewOf({ ...endedThenClosed, nowMs: NOW_MS }).forms[0].line).toBe(L.PLAN_FAILED_TWICE);
     for (const form of [unread(), { ...unread(), route: { state: 'read', kind: 'idea' } }, atChoice(2)]) {
       expect(runStandingOf({ origin: sessionOf(form), siblings: [], nowMs: NOW_MS }).over).toBe(false);
-      expect(runStandingOf({ origin: sessionOf(form, { over: { status: 'closed' } }), siblings: [], nowMs: NOW_MS })).toMatchObject({ state: 'done', over: true, finished: 0 });
+      const closedFirst = { origin: sessionOf(form, { over: { status: 'closed' } }), siblings: [] };
+      expect(runStandingOf({ ...closedFirst, nowMs: NOW_MS })).toMatchObject({ state: 'done', over: true, finished: 0 });
+      // it had found companies, or had not looked yet: it never says the research found none (review B-9)
+      expect(runViewOf({ ...closedFirst, nowMs: NOW_MS }).message).toBe(L.RUN_CLOSED);
+    }
+  });
+
+  it('a step in flight is one begun, not ended, and younger than 35 seconds; older, it is dead and can be taken again', () => {
+    const s = (lastStep) => sessionOf(unread(), { over: { lastStep } });
+    const running = { stepId: 'x', status: 'running', startedAt: NOW };
+    expect([inFlight(s(running), NOW_MS + 35_000), diedStep(s(running), NOW_MS + 35_000)]).toEqual([true, false]);
+    expect([inFlight(s(running), NOW_MS + 35_001), diedStep(s(running), NOW_MS + 35_001)]).toEqual([false, true]);
+    for (const last of [null, { ...running, status: 'completed' }, { ...running, status: 'failed' }]) {
+      expect([inFlight(s(last), NOW_MS + 1), diedStep(s(last), NOW_MS + 90_000)]).toEqual([false, false]);
+    }
+  });
+
+  it('a form whose step could not be run three times in a row is given up: the run steps it no more, it reads not finished with its line, and a run with nothing left to move is done', () => {
+    const f = atChoice(3);
+    const ids = [RUN_ID, runFormIdOf(RUN_ID, 1), runFormIdOf(RUN_ID, 2)];
+    const run = (tries) => withForms([chosen(f, 0), chosen(f, 1), complete(f, 2)], { tries });
+    const at = (tries) => ({ ...run(tries), nowMs: NOW_MS });
+    // two tries: still stepped
+    const two = at({ [ids[1]]: { n: RUN_STUCK_TRIES - 1, seen: NOW } });
+    expect([runTriesOf(two.origin.run, ids[1]), gaveUpOn(two.origin.run, two.siblings[0]), movableIn(two.origin.run, two.siblings[0])]).toEqual([2, false, true]);
+    expect(runMovesOf(two).sessions.map((s) => s.sessionId)).toEqual([ids[0], ids[1]]);
+    // three: given up, while the first form still runs
+    const three = at({ [ids[1]]: { n: RUN_STUCK_TRIES, seen: NOW } });
+    expect(runMovesOf(three).sessions.map((s) => s.sessionId)).toEqual([ids[0]]);
+    expect(runStandingOf(three)).toMatchObject({ state: 'filling', over: false, stop: null });
+    expect(runViewOf(three).forms.map((x) => [x.state, x.line])).toEqual([['running', null], ['not_finished', L.PLAN_GAVE_UP], ['finished', null]]);
+    // every form that could move is given up: the run is done (never stopped), with what finished
+    const all = at({ [ids[0]]: { n: 3, seen: null }, [ids[1]]: { n: 4, seen: NOW } });
+    expect(runStandingOf(all)).toMatchObject({ state: 'done', over: true, stop: null, finished: 1 });
+    expect(runMovesOf(all).kind).toBe('none');
+    expect(runViewOf(all).message).toBe(L.runSomeFinishedLineOf({ finished: 1, of: 3 }));
+    // a count of another session, or a malformed one, gives nothing up
+    for (const tries of [{ other: { n: 9 } }, { [ids[1]]: { n: '3' } }, { [ids[1]]: 3 }, null]) expect(runMovesOf(at(tries)).sessions).toHaveLength(2);
+  });
+
+  it('a try counted less than 35 seconds ago is the same try: the next failing request does not count again', () => {
+    const run = (at) => ({ tries: { x: { n: 1, seen: null, at } } });
+    expect(triedLately(run(NOW), 'x', NOW_MS + RUN_TRY_GAP_MS - 1)).toBe(true);
+    expect(triedLately(run(NOW), 'x', NOW_MS + RUN_TRY_GAP_MS)).toBe(false);
+    for (const r of [run(undefined), run('not a time'), run(null), { tries: {} }, {}, null]) expect(triedLately(r, 'x', NOW_MS)).toBe(false);
+    expect(triedLately(run(NOW), 'another', NOW_MS)).toBe(false);
+  });
+
+  it('the first look given up: the run is done with no form, and says its first look could not be finished', () => {
+    for (const form of [unread(), { ...unread(), route: { state: 'read', kind: 'idea' } }]) {
+      const origin = sessionOf(form, { run: { ...newRunOf({ id: RUN_ID, nowIso: NOW }), tries: { [RUN_ID]: { n: RUN_STUCK_TRIES, seen: NOW } } } });
+      expect(runStandingOf({ origin, siblings: [], nowMs: NOW_MS })).toMatchObject({ state: 'done', over: true, finished: 0 });
+      expect(runViewOf({ origin, siblings: [], nowMs: NOW_MS })).toMatchObject({ forms: [], message: L.RUN_FIRST_LOOK_FAILED });
     }
   });
 
@@ -242,15 +321,23 @@ describe('where a run stands', () => {
     expect(runStandingOf({ ...done, nowMs: NOW_MS + 10 * RUN_IDLE_MS })).toMatchObject({ state: 'done', stop: null, finished: 1 });
   });
 
-  it('closing a run keeps what it was, and writes when it ended, why it stopped and how many plans finished; an empty one is the day\'s to give back', () => {
+  it('closing a run keeps what it was, and writes when it ended, why it stopped and how many plans finished; a run over with none finished is the day\'s to give back, read from its forms as they stand', () => {
     const f = atChoice(2);
     const done = withForms([complete(f, 0), incomplete(f, 1)]);
     const closed = closedRunOf(done.origin.run, runStandingOf({ ...done, nowMs: NOW_MS }), '2026-12-17T16:00:00.000Z');
     expect(closed).toMatchObject({ open: false, endedAt: '2026-12-17T16:00:00.000Z', stop: null, wait: null, finished: 1, forms: done.origin.run.forms, startedAt: NOW });
-    expect(endedEmpty(closed)).toBe(false);
+    expect(ranEmpty({ ...done, nowMs: NOW_MS })).toBe(false);
     const none = withForms([incomplete(f, 0), incomplete(f, 1)]);
-    expect(endedEmpty(closedRunOf(none.origin.run, runStandingOf({ ...none, nowMs: NOW_MS }), NOW))).toBe(true);
-    expect([endedEmpty(none.origin.run), endedEmpty(null), endedEmpty({ open: false, finished: null })]).toEqual([false, false, false]);
+    // over and not yet closed in the store: it counts (review B-8); closed: it counts
+    expect(none.origin.run.open).toBe(true);
+    expect(ranEmpty({ ...none, nowMs: NOW_MS })).toBe(true);
+    const noneClosed = { origin: { ...none.origin, run: closedRunOf(none.origin.run, runStandingOf({ ...none, nowMs: NOW_MS }), NOW) }, siblings: none.siblings };
+    expect([noneClosed.origin.run.finished, ranEmpty({ ...noneClosed, nowMs: NOW_MS })]).toEqual([0, true]);
+    // a run still working is not empty; neither is one the month stopped whose plan finished after the close (review B-7)
+    expect(ranEmpty({ ...withForms([chosen(f, 0), incomplete(f, 1)]), nowMs: NOW_MS })).toBe(false);
+    const stoppedThenFinished = withForms([complete(f, 0)], { open: false, stop: { code: 'month', at: NOW }, finished: 0 });
+    expect(ranEmpty({ ...stoppedThenFinished, nowMs: NOW_MS })).toBe(false);
+    expect(ranEmpty({ ...withForms([chosen(f, 0)], { open: false, stop: { code: 'month', at: NOW }, finished: 0 }), nowMs: NOW_MS })).toBe(true);
     // a week's stop ends at the moment the seven days ran out
     const idle = sessionOf(atChoice(2));
     const week = closedRunOf(idle.run, runStandingOf({ origin: idle, siblings: [], nowMs: NOW_MS + 2 * RUN_IDLE_MS }), new Date(NOW_MS + 2 * RUN_IDLE_MS).toISOString());
@@ -323,6 +410,10 @@ describe('the run as the screens read it (the contract, section 2)', () => {
     // an idea or one company filling says nothing
     const idea = atChoice(1, 'idea');
     expect(view(withForms([chosen(idea, 0)])).message).toBeNull();
+    // a player's own pick on the older form's screen (rulings answer 13: left as it is): the run did not open the forms,
+    // so it is a run of that one plan, and no line says the research found one company (review A-1, B-6)
+    const picked = view({ origin: sessionOf(chosen(f3, 1, { choice: { symbol: 'AVGO', name: 'Broadcom', by: 'player', fromContext: false } })), siblings: [] });
+    expect([picked.state, picked.forms.map((x) => x.symbol), picked.leftOut, picked.message]).toEqual(['filling', ['AVGO'], [], null]);
     // ended
     expect(view(withForms([complete(f3, 0), complete(f3, 1)])).message).toBeNull();
     expect(view(withForms([complete(f3, 0), complete(f3, 1), incomplete(f3, 2)])).message).toBe(L.runSomeFinishedLineOf({ finished: 2, of: 3 }));
@@ -392,6 +483,18 @@ describe('an advance\'s turnstile and endings', () => {
     expect(results.map((r) => r.status === 'fulfilled' ? r.value : r.reason.message)).toEqual(['a', 'b', 'c']);
   });
 
+  it('the hold counts from the moment a holder\'s own work starts, not from when it was queued: a slow first holder never lets the third start beside the second (review B-10)', async () => {
+    const inTurn = turnsOf({ holdMaxMs: 100 });
+    const order = [];
+    const job = (name, ms) => inTurn(async () => {
+      order.push(`${name} in`);
+      await new Promise((r) => setTimeout(r, ms));
+      order.push(`${name} out`);
+    });
+    await Promise.all([job('a', 80), job('b', 80), job('c', 10)]);
+    expect(order).toEqual(['a in', 'a out', 'b in', 'b out', 'c in', 'c out']);
+  });
+
   it('a holder that never ends is waited for no longer than the hold: the next goes ahead', async () => {
     const inTurn = turnsOf({ holdMaxMs: 20 });
     const never = inTurn(() => new Promise(() => {}));
@@ -457,7 +560,8 @@ describe('the lines: one file, every line a player can read', () => {
   it('counts read right in the singular and the plural', () => {
     expect(L.runSomeFinishedLineOf({ finished: 1, of: 3 })).toBe('1 of 3 plans is finished. The other 2 could not be finished.');
     expect(L.runSomeFinishedLineOf({ finished: 1, of: 2 })).toBe('1 of 2 plans is finished. The other could not be finished.');
-    expect(L.runFewerLineOf({ found: 2, opened: 1, leftOut: 1 })).toBe("The research found 2 companies. What is left of this month's research covers 1 plan, so it is finishing the first 1 and left 1 out.");
+    expect(L.runFewerLineOf({ found: 2, opened: 1, leftOut: 1 })).toBe("The research found 2 companies. What is left of this month's research covers 1 plan, so it is finishing the first and left 1 out.");
+    expect(L.runFewerLineOf({ found: 3, opened: 1, leftOut: 2 })).toBe("The research found 3 companies. What is left of this month's research covers 1 plan, so it is finishing the first and left 2 out.");
     expect(L.formsOpenedLineOf({ opened: 1, leftOut: 2 })).toBe("The research opened 1 plan from your direction and left 2 out: this month's research did not cover it.");
   });
 
@@ -496,7 +600,10 @@ describe('the lines: one file, every line a player can read', () => {
     expect(L.runRefusalLineOf('daily_limit')).toBe(L.RUN_DAY_USED);
     expect(L.runRefusalLineOf('run_in_flight')).toBe(L.RUN_IN_FLIGHT);
     expect(L.runRefusalLineOf('month_limit')).toBe(L.RUN_MONTH_START);
-    expect(L.runRefusalLineOf('research_paused')).toBe(L.RUN_PAUSED);
+    // a start refused as paused started nothing, and says so: never "this direction is kept" (review A-3)
+    expect(L.runRefusalLineOf('research_paused')).toBe(L.RUN_PAUSED_START);
+    expect(L.RUN_PAUSED_START).not.toMatch(/kept/);
+    expect(L.RUN_PAUSED).toMatch(/kept/);
     expect(L.runRefusalLineOf('invalid_request', { reason: 'not_on_list', word: WORD })).toBe(L.runOffListLineOf({ word: WORD }));
     for (const code of ['invalid_request', 'invalid_intent', 'run_not_found', 'offer_unknown']) expect(L.runRefusalLineOf(code)).toBe(L.RUN_NOT_POSSIBLE);
     expect(L.runRefusalLineOf('invalid_request', { reason: 'not_on_list', word: '' })).toBe(L.RUN_NOT_POSSIBLE);

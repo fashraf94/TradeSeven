@@ -26,11 +26,18 @@
 //   day      the player's day of steps, or the app's daily ceiling: a pause that clears by itself (ruling 3.9)
 //   paused   paid research is switched off, or its ledger could not be read
 //   stuck    anything else: the step did not run
-// A month refusal is final only when nothing else of this run is held open (ruling 3.5): when another form of the run
-// took a step in this request, or has one in flight, the form is left for the next advance.
+// A month refusal is final only when nothing else of this run is held open (ruling 3.5): the run stops for the month
+// only when EVERY step this request asked for was refused by the month. When another form took a step, has one in
+// flight, or could not run its step (it may have held room that comes back), the form is left for the next advance.
+//
+// BUSY, AT ONCE (the contract's "Moving it"): a request that finds a step of the run already in flight takes no step,
+// charges nothing, and answers busy with the run as it is.
+//
+// A STEP THAT BEGAN AND NEVER ENDED (ruling 3.7) is taken again once it is 35 seconds old. Before it is, the try is
+// counted on the run (store.js settleRun, run.js RUN_STUCK_TRIES): after three in a row the run gives the form up.
 
 import { refuse } from '../sharedResearch/session.js';
-import { runMovesOf, runStepIdOf } from './run.js';
+import { runMovesOf, runStepIdOf, inFlight, diedStep } from './run.js';
 import { readRun, openRunForms, settleRun } from './store.js';
 
 /** The longest one holder keeps the turnstile before the next goes ahead anyway: a stalled write never stalls the rest. */
@@ -38,21 +45,25 @@ export const TURN_HOLD_MAX_MS = 4_000;
 
 /**
  * A turnstile: `inTurn(work)` starts `work` once every earlier one has ended (however it ended), and answers with
- * `work`'s own result or throw.
+ * `work`'s own result or throw. A holder is waited for `holdMaxMs` at most, counted from the moment its own work starts.
  */
 export function turnsOf({ holdMaxMs = TURN_HOLD_MAX_MS } = {}) {
   let last = Promise.resolve();
   return (work) => {
-    const mine = last.then(() => work());
-    last = new Promise((resolve) => {
-      const timer = setTimeout(resolve, holdMaxMs);
+    let open;
+    const next = new Promise((resolve) => { open = resolve; });
+    const mine = last.then(() => {
+      const timer = setTimeout(open, holdMaxMs);
       timer.unref?.();
       const done = () => {
         clearTimeout(timer);
-        resolve();
+        open();
       };
-      mine.then(done, done);
+      const running = Promise.resolve().then(work);
+      running.then(done, done);
+      return running;
     });
+    last = next;
     return mine;
   };
 }
@@ -82,18 +93,27 @@ async function endingOf(step, body, ctx) {
 /**
  * Advance a run once. `t0` is the request's start; `by` who moves it ('screen', or 'job' from session 3).
  * @returns {Promise<{ read: { origin: object, siblings: object[] }, busy: boolean, endings: string[] }>}
- *   `read`: the run's sessions as this advance leaves them; `busy`: nothing moved and a step was in flight or already
- *   done, so the screen waits and reads.
+ *   `read`: the run's sessions as this advance leaves them; `busy`: a step was in flight, or nothing moved and a step
+ *   was already done, so the screen waits and reads.
  */
 export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }) {
   const nowIso = new Date(t0).toISOString();
   let read = await readRun(db, { uid, runId });
   if (!read) throw refuse(404, 'run_not_found');
+  const sessionsOf = (r) => [r.origin, ...r.siblings];
+  if (read.origin.run.open === true) {
+    // a step already in flight: busy at once, the run as it is, nothing charged
+    if (sessionsOf(read).some((s) => inFlight(s, t0))) return { read, busy: true, endings: [] };
+    // a step that began and never ended: the try is counted before the step is taken again
+    if (sessionsOf(read).some((s) => diedStep(s, t0))) read = await settleRun(db, { uid, runId, nowIso, nowMs: t0, by });
+  }
   let moves = runMovesOf({ ...read, nowMs: t0 });
   let moved = false;
   let paused = false;
   if (moves.kind === 'open') {
-    const opened = await openRunForms(db, { uid, runId, nowIso, by });
+    const opened = await openRunForms(db, { uid, runId, nowIso, nowMs: t0, by });
+    // a step landed on the first session between the read and here: busy, as above
+    if (opened.why === 'busy') return { read, busy: true, endings: [] };
     moved = opened.opened > 0 || opened.why === 'month';
     paused = opened.why === 'paused';
     read = await readRun(db, { uid, runId });
@@ -101,16 +121,22 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }
     moves = runMovesOf({ ...read, nowMs: t0 });
   }
   const inTurn = turnsOf();
-  const endings = moves.kind === 'step'
-    ? await Promise.all(moves.sessions.map((s) => endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: runStepIdOf })))
+  const ends = moves.kind === 'step'
+    ? await Promise.all(moves.sessions.map(async (s) => ({
+      id: s.sessionId,
+      ending: await endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: runStepIdOf }),
+    })))
     : [];
+  const endings = ends.map((e) => e.ending);
   const any = (ending) => endings.includes(ending);
+  const idsOf = (ending) => ends.filter((e) => e.ending === ending).map((e) => e.id);
   moved = moved || any('moved');
   const busy = !moved && any('busy');
-  const monthStop = any('month') && !moved && !any('busy');
+  const monthStop = endings.length > 0 && endings.every((ending) => ending === 'month');
   const wait = any('day') ? 'day' : any('paused') || paused ? 'paused' : any('month') && !monthStop ? 'month' : null;
   const settled = await settleRun(db, {
     uid, runId, nowIso: new Date().toISOString(), nowMs: Date.now(), by, moved, idle: !moved && !busy, wait, monthStop,
+    movedIds: idsOf('moved'), stuckIds: idsOf('stuck'),
   });
   return { read: settled, busy, endings };
 }

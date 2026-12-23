@@ -7,8 +7,8 @@
 //
 // The first candidate's choice is form.js's own (chooseIn, `{ agent: true }`), on the run's first session, exactly as a
 // tap on "let the agent choose" lands it. Candidates two and three are chosen by agentChoiceOf below: the same refusals,
-// the same four fields, for the candidate at its place. fanOut.test.js holds the two equal, field for field, at the
-// first place. Every check on an agent's choice (form.js matchOf: the chosen symbol, the fact's company, the seller's
+// the same four fields, for the candidate at its place. rules.test.js (beside this file) holds the two equal, field for
+// field, at the first place. Every check on an agent's choice (form.js matchOf: the chosen symbol, the fact's company, the seller's
 // role on the record) reads the stored `choice.by` and finds the candidate by its symbol, so it fires for the second and
 // third exactly as for the first.
 //
@@ -34,6 +34,15 @@ export function agentChoiceOf(form, index) {
 export function formsWantedOf(form) {
   const found = Array.isArray(form?.candidates) ? Math.min(form.candidates.length, FORM_CANDIDATES_MAX) : 0;
   return isDirectionForm(form) ? found : Math.min(found, 1);
+}
+
+/**
+ * The companies a direction found and the month did not cover: the ones past the first `opened`, each to be named with
+ * its line (rulings section 4). An idea opens one form and leaves none out.
+ */
+export function leftOutOf(form, opened) {
+  if (!isDirectionForm(form)) return [];
+  return form.candidates.slice(Math.max(0, opened), formsWantedOf(form)).map((c) => ({ symbol: c.symbol, name: c.name, why: 'month' }));
 }
 
 /**
@@ -66,8 +75,7 @@ export function fanOutOf({ origin, record, covered, nowIso, mint }) {
     });
     ids.push(sessionId);
   }
-  // a direction's companies past the ones opened are left out for the month; an idea opens one and leaves none out
-  const leftOut = isDirectionForm(form) ? form.candidates.slice(opened, wanted).map((c) => ({ symbol: c.symbol, name: c.name, why: 'month' })) : [];
+  const leftOut = leftOutOf(form, opened);
   const passOne = { steps: Array.isArray(form.steps) ? form.steps.length : 0, searches: form.searches ?? 0, costUsd: form.costUsd ?? 0 };
   return {
     ok: true,

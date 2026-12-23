@@ -47,6 +47,8 @@ export const RUN_STOPPED_WEEK = 'This direction was left unfinished for a week, 
 export const RUN_PAUSED_TODAY = 'Research is paused for today. This direction can go on tomorrow.';
 /** DRAFT. A pause with no known end: paid research is switched off, or its ledger could not be read. */
 export const RUN_PAUSED = 'Research is paused right now. This direction is kept and can go on later.';
+/** DRAFT. A start while paid research is switched off, or its ledger could not be read (research_paused): nothing was started. */
+export const RUN_PAUSED_START = 'Research is paused right now, so this direction was not started. You can try again later.';
 
 // ── a run that ended ────────────────────────────────────────────────────────
 
@@ -56,8 +58,10 @@ export const RUN_NONE_FINISHED_GIVEN_BACK = "None of the plans could be finished
 export const RUN_NONE_FINISHED = 'None of the plans could be finished.';
 /** DRAFT. The first look ended with no company to make a plan for (and the form's own "no company" line does not apply). */
 export const RUN_NOTHING_FOUND = 'The research did not find a company to make a plan for.';
-/** DRAFT. The first look itself could not be finished (its steps failed). */
+/** DRAFT. The first look itself could not be finished (its steps failed, or its next step could not be run three times in a row). */
 export const RUN_FIRST_LOOK_FAILED = 'The research could not finish its first look, so no plan was made.';
+/** DRAFT. The player closed the direction (the older close) before a plan was made. */
+export const RUN_CLOSED = 'This direction was closed before a plan was made.';
 
 /** Some of its plans finished: `finished` of `of` (2 of 3 is the approved wording; the other counts are DRAFT). */
 export const runSomeFinishedLineOf = ({ finished, of }) => {
@@ -73,8 +77,11 @@ export const RUN_FAN_ONE = 'The research found one company in this direction and
 /** A direction with two or three companies, a plan for each. */
 export const runFanAllLineOf = ({ found }) => `The research found ${found} companies in this direction and is finishing a plan for each.`;
 
-/** Fewer plans than companies, for money: `found` companies, `opened` plans, `leftOut` left out. */
-export const runFewerLineOf = ({ found, opened, leftOut }) => `The research found ${companiesOf(found)}. What is left of this month's research covers ${plansOf(opened)}, so it is finishing the first ${opened} and left ${leftOut} out.`;
+/**
+ * Fewer plans than companies, for money: `found` companies, `opened` plans, `leftOut` left out. The approved wording is
+ * the one with two plans ("the first 2"); with one plan it says "the first" (DRAFT).
+ */
+export const runFewerLineOf = ({ found, opened, leftOut }) => `The research found ${companiesOf(found)}. What is left of this month's research covers ${plansOf(opened)}, so it is finishing ${opened === 1 ? 'the first' : `the first ${opened}`} and left ${leftOut} out.`;
 /** On a company left out for money. */
 export const RUN_LEFT_OUT = "Left out: this month's research did not cover it.";
 
@@ -88,6 +95,10 @@ export const PLAN_FAILED_TWICE = 'This plan could not be finished: the research 
 export const PLAN_STOPPED_MONTH = "This plan was not finished: this month's research is used up.";
 /** DRAFT. The run was closed after a week before this plan finished. */
 export const PLAN_STOPPED_WEEK = 'This plan was not finished: the direction was left for a week, so it was closed.';
+/** DRAFT. The plan's next step could not be run three times in a row (it died, its request failed, or it was refused), so the research left the plan as it is. */
+export const PLAN_GAVE_UP = 'This plan could not be finished: the research could not go on with it.';
+/** DRAFT. The player closed the plan (the older close) before it finished. */
+export const PLAN_CLOSED = 'This plan was not finished: it was closed.';
 
 // ── the event record (ideaEvents/model.js calls these, never copies them) ───
 
@@ -108,7 +119,8 @@ export function runRefusalLineOf(code, extra = {}) {
   if (code === 'daily_limit') return RUN_DAY_USED;
   if (code === 'run_in_flight') return RUN_IN_FLIGHT;
   if (code === 'month_limit') return RUN_MONTH_START;
-  if (code === 'research_paused') return RUN_PAUSED;
+  // a run's operation is refused as paused only at a start (an advance keeps its steps' refusals to itself)
+  if (code === 'research_paused') return RUN_PAUSED_START;
   if (code === 'invalid_request' && extra?.reason === 'not_on_list' && typeof extra.word === 'string' && extra.word) return runOffListLineOf({ word: extra.word });
   if (code === 'invalid_request' || code === 'invalid_intent' || code === 'run_not_found' || code === 'offer_unknown') return RUN_NOT_POSSIBLE;
   return null;

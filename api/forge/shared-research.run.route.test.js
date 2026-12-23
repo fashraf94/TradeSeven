@@ -64,7 +64,9 @@ const { formStepKindOf, chooseIn } = await import('../_utils/sharedResearch/form
 const { FORM_FIELDS, FORM_INTENT, FORM_SHAPE, FORM_PER_DAY, FORM_STEP_CALLS_PER_DAY, PER_DAY } = await import('../../src/constants/sharedResearch.js');
 const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
 const { isUuid, isHostId } = await import('../_utils/researchRecords/model.js');
-const { runFormIdOf, runStepIdOf, RUN_IDLE_MS, RUN_SCHEMA } = await import('../_utils/directionPlans/run.js');
+const { runFormIdOf, runStepIdOf, RUN_IDLE_MS, RUN_SCHEMA, RUN_STUCK_TRIES } = await import('../_utils/directionPlans/run.js');
+const { advanceRun } = await import('../_utils/directionPlans/advance.js');
+const { openRunForms } = await import('../_utils/directionPlans/store.js');
 const { runFormsAskOf, runStartAskOf } = await import('../_utils/directionPlans/money.js');
 const L = await import('../_utils/directionPlans/lines.js');
 
@@ -564,11 +566,18 @@ describe('the month', () => {
     await advance(runId);
     await advance(runId);
     setRoom(0);
+    const s = sessionDoc(runId);
+    env.store.set(`sharedResearchSessions/${runId}`, { ...s, run: { ...s.run, idleTries: 2 } });
+    vi.setSystemTime(NOW_MS + 60_000);
     const r = await advance(runId);
     expect(r.body.run).toMatchObject({ state: 'stopped', forms: [], finished: 0, message: L.RUN_STOPPED_MONTH });
+    // the stop is a move of the run: when, by whom, and the tries that moved nothing set back
+    expect(sessionDoc(runId).run).toMatchObject({ movedAt: new Date(NOW_MS + 60_000).toISOString(), movedBy: 'screen', idleTries: 0 });
+    // every company the research found is named as left out, each with its line (review A-4)
+    expect(r.body.run.leftOut).toEqual(['NVDA', 'AVGO'].map((symbol, i) => ({ symbol, name: sessionDoc(runId).form.candidates[i].name, line: L.RUN_LEFT_OUT })));
     expect(sessions()).toHaveLength(1);
     expect(turnsOfKind('fill')).toEqual([]);
-    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: { code: 'month' }, finished: 0 });
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: { code: 'month' }, finished: 0, found: 2, movedBy: 'screen' });
   });
 
   it('three reservations in a month with room for two at a time: the third form waits, is never stopped, and still finishes', async () => {
@@ -841,6 +850,631 @@ describe('a request that does not fit', () => {
     state.user = { uid: 'u2' };
     const theirs = await readRun(run.runId);
     expect([theirs.statusCode, theirs.body.error]).toEqual([404, 'run_not_found']);
+  });
+});
+
+// ── the review's rows (session 1's fresh review, 23 Dec 2026) ────────────────
+
+const SWITCH = 'playerSpendConfig/switch';
+const quietly = async (work) => {
+  const spies = [vi.spyOn(console, 'error').mockImplementation(() => {}), vi.spyOn(console, 'warn').mockImplementation(() => {})];
+  try { return await work(); } finally { for (const s of spies) s.mockRestore(); }
+};
+const symbolsOf = (run) => run.forms.map((f) => f.symbol);
+const sessionOfSymbol = (symbol) => sessions().find((s) => s.form.choice?.symbol === symbol);
+/** A direction's run whose forms are all still running: each form's first fill failed once. From here the fills succeed. */
+async function allRunning(symbols = ['NVDA', 'AVGO', 'MSFT']) {
+  let failing = true;
+  state.answer = answers({
+    read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(symbols),
+    fill: (s) => (failing ? turnFailed() : fillOf(s)), retry: (s) => fillOf(s),
+  });
+  const runId = (await start(DIRECTION)).body.run.runId;
+  await advance(runId);
+  await advance(runId);
+  const opened = await advance(runId);
+  expect(opened.body.run.forms.map((f) => f.state)).toEqual(symbols.map(() => 'running'));
+  failing = false;
+  return { runId, ids: opened.body.run.forms.map((f) => f.sessionId) };
+}
+/** Begin a form session's next step and leave it there: a step in flight, as another request (or a function that died) leaves it. */
+const beginAndLeave = (session) => beginStep(env.db, {
+  uid: UID, sessionId: session.sessionId, stepId: runStepIdOf(session), intent: FORM_INTENT, nowIso: new Date().toISOString(), nowMs: Date.now(), shape: FORM_SHAPE,
+  stepCallsPerDay: FORM_STEP_CALLS_PER_DAY, spend: { kindOf: () => formStepKindOf(session.form) },
+});
+/** The next transaction waits until `release()`: a request that read the run and has not yet begun its step. */
+function holdNextTransaction() {
+  const real = env.db.runTransaction;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const hold = { held: false, release: () => release() };
+  env.db.runTransaction = async (...args) => {
+    if (!hold.held) { hold.held = true; await gate; }
+    return real(...args);
+  };
+  return hold;
+}
+
+describe('busy, at once (the contract: a request that finds a step already in flight)', () => {
+  it('one form of three has a step in flight: the advance takes no step of the other two, charges nothing, writes nothing, and answers busy with the run as it is', async () => {
+    const { runId } = await allRunning();
+    await beginAndLeave(sessionOfSymbol('AVGO'));
+    const [turns, charges, block] = [state.turns.length, ops().length, structuredClone(sessionDoc(runId).run)];
+    const r = await advance(runId);
+    expect([r.statusCode, r.body.busy, r.body.run.state]).toEqual([200, true, 'filling']);
+    expectContract(r.body.run);
+    expect([state.turns.length, ops().length]).toEqual([turns, charges]);
+    expect(sessionDoc(runId).run).toEqual(block);
+    // 36 seconds later the step is dead: it is taken again, with the others, and the run finishes
+    vi.setSystemTime(NOW_MS + 36_000);
+    const end = await advance(runId);
+    expect(end.body.run).toMatchObject({ state: 'done', finished: 3 });
+    expect(Object.hasOwn(end.body, 'busy')).toBe(false);
+    // the form that was taken again moved, so its count of tries is gone
+    expect(sessionDoc(runId).run.tries).toEqual({});
+  });
+
+  it.each([
+    ['failed', () => turnFailed(), 1, 0],
+    ['finished', (args) => fillOf(chosenIn(args)), 0, 1],
+  ])('an advance that read the run a second too early, after the other request\'s step %s: busy, one step, one charge (ruling 3.6)', async (_how, answer, failedSteps, finished) => {
+    const runId = (await start('DE')).body.run.runId;
+    state.answer = answer;
+    const hold = holdNextTransaction();
+    const late = advance(runId);
+    await vi.waitFor(() => expect(hold.held).toBe(true));
+    // the other request comes a second later: a second step would be a second reservation, under its own id
+    vi.setSystemTime(Date.now() + 1_000);
+    const first = await advance(runId);
+    expect([first.statusCode, Object.hasOwn(first.body, 'busy')]).toEqual([200, false]);
+    hold.release();
+    const second = await late;
+    expect([second.statusCode, second.body.busy]).toEqual([200, true]);
+    expect(second.body.run.finished).toBe(finished);
+    expect(state.turns).toHaveLength(1);
+    expect(ops()).toHaveLength(1);
+    expect(quotaDoc().stepCalls).toBe(1);
+    expect(sessionDoc(runId).form.failedSteps ?? []).toHaveLength(failedSteps);
+    // a try that found a step in flight, or already done, is not a try that moved nothing
+    expect(sessionDoc(runId).run.idleTries).toBe(0);
+  });
+
+  it('two advances at the same moment with room in the month for one step: the one that found the steps in flight never stops the run (ruling 3.5)', async () => {
+    const { runId } = await allRunning();
+    const saved = ledger();
+    const fillMax = N(ops().find((o) => o.purpose === 'form_fill').maxUsd);
+    setRoom(fillMax + Math.floor(fillMax / 10));
+    const [a, b] = await Promise.all([advance(runId), advance(runId)]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    expect([a.body.run.state, b.body.run.state]).toEqual(['filling', 'filling']);
+    expect(sessionDoc(runId).run).toMatchObject({ open: true, stop: null, wait: { code: 'month' } });
+    // the room back: the forms left waiting take their steps
+    env.store.set(`playerSpend/${UID}`, { ...saved, ...{ open: ledger().open } });
+    let run = a.body.run;
+    for (let i = 0; i < 4 && run.state !== 'done'; i += 1) run = (await advance(runId)).body.run;
+    expect(run).toMatchObject({ state: 'done', finished: 3 });
+  });
+});
+
+describe('how an advance reads its steps (advance.js, the steps handed in)', () => {
+  const ENDS = {
+    moved: { status: 200, body: {} },
+    busy: { status: 409, body: { error: 'step_in_flight' } },
+    month: { status: 429, body: { error: 'month_limit' } },
+    day: { status: 429, body: { error: 'step_limit' } },
+    paused: { status: 503, body: { error: 'research_paused' } },
+    stuck: { status: 409, body: { error: 'findings_full' } },
+  };
+  it.each([
+    // each form's ending, then: busy, the stop written, the wait written
+    [['moved', 'busy', 'busy'], false, null, null],
+    [['busy', 'busy', 'busy'], true, null, null],
+    [['month', 'month', 'month'], false, 'month', null],
+    [['busy', 'month', 'month'], true, null, 'month'],
+    [['moved', 'month', 'month'], false, null, 'month'],
+    [['stuck', 'month', 'month'], false, null, 'month'],
+    [['day', 'month', 'month'], false, null, 'day'],
+    [['day', 'day', 'day'], false, null, 'day'],
+    [['paused', 'paused', 'paused'], false, null, 'paused'],
+    [['paused', 'month', 'month'], false, null, 'paused'],
+    [['stuck', 'stuck', 'stuck'], false, null, null],
+  ])('%j: busy %s, stop %s, wait %s', async (ends, busy, stop, wait) => {
+    const { runId, ids } = await allRunning();
+    expect(sessionDoc(runId).run.idleTries).toBe(0);
+    const step = async ({ sessionId, stepId }) => {
+      expect(stepId).toBe(runStepIdOf(sessionDoc(sessionId)));
+      return ENDS[ends[ids.indexOf(sessionId)]];
+    };
+    const out = await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step });
+    expect(out.endings).toEqual(ends);
+    expect(out.busy).toBe(busy);
+    const run = sessionDoc(runId).run;
+    // the month stops a run only when every step asked for was refused by the month: nothing else of the run held open
+    expect([run.stop?.code ?? null, run.wait?.code ?? null, run.open]).toEqual([stop, wait, stop === null]);
+    // tries in a row that moved nothing: none after a move, and a try that found a step in flight is not one
+    expect(run.idleTries).toBe(ends.includes('moved') || busy ? 0 : 1);
+    // a step that could not be run, and was never begun, counts one try for its form
+    expect(ids.map((id) => run.tries?.[id]?.n ?? 0)).toEqual(ends.map((e) => (e === 'stuck' ? 1 : 0)));
+  });
+
+  it('a step that cannot be run three times in a row: the form is given up, the run steps it no more, and a run with nothing left to move is done, never stopped', async () => {
+    const { runId, ids } = await allRunning();
+    let asked = 0;
+    const step = async () => { asked += 1; return ENDS.stuck; };
+    for (let i = 0; i < RUN_STUCK_TRIES; i += 1) {
+      vi.setSystemTime(NOW_MS + i * 36_000);
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step });
+    }
+    expect(asked).toBe(3 * RUN_STUCK_TRIES);
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: null, finished: 0, tries: Object.fromEntries(ids.map((id) => [id, { n: RUN_STUCK_TRIES }])) });
+    await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step });
+    expect(asked).toBe(3 * RUN_STUCK_TRIES);
+    const run = (await readRun(runId)).body.run;
+    expect(run).toMatchObject({ state: 'done', finished: 0 });
+    expect(run.forms.map((f) => [f.state, f.line])).toEqual(ids.map(() => ['not_finished', L.PLAN_GAVE_UP]));
+    // it is not in flight: a new start is let in
+    expect((await start('DE', 'req-run-2')).statusCode).toBe(200);
+  });
+
+  it('tries are counted 35 seconds apart: a burst of failing requests is one try, so a blip of a few seconds gives no plan up', async () => {
+    const { runId, ids } = await allRunning();
+    const step = async () => ENDS.stuck;
+    for (let i = 0; i < 6; i += 1) {
+      vi.setSystemTime(NOW_MS + i * 5_000);
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step });
+    }
+    const burst = sessionDoc(runId).run;
+    expect(ids.map((id) => burst.tries[id].n)).toEqual([1, 1, 1]);
+    expect([burst.open, burst.idleTries]).toEqual([true, 6]);
+    expect((await readRun(runId)).body.run.forms.map((f) => f.state)).toEqual(['running', 'running', 'running']);
+    // 35 seconds after the try that was counted, the next failing request is a new try
+    vi.setSystemTime(NOW_MS + 35_000);
+    await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step });
+    expect(ids.map((id) => sessionDoc(runId).run.tries[id].n)).toEqual([2, 2, 2]);
+  });
+
+  it('a form that moves starts its count again; the others keep theirs', async () => {
+    const { runId, ids } = await allRunning();
+    const stuck = async () => ENDS.stuck;
+    await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: stuck });
+    vi.setSystemTime(NOW_MS + 36_000);
+    await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: stuck });
+    await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: async ({ sessionId }) => (sessionId === ids[1] ? ENDS.moved : ENDS.busy) });
+    expect(ids.map((id) => sessionDoc(runId).run.tries[id]?.n ?? 0)).toEqual([2, 0, 2]);
+  });
+});
+
+describe('a step that keeps failing to run (ruling 3.7, and what it costs)', () => {
+  it('a call that throws every time: the step is begun three times, 36 seconds apart, then the form is given up; no fourth reservation is taken', async () => {
+    const runId = (await start('DE')).body.run.runId;
+    state.answer = () => { throw new Error('test: the model client always throws'); };
+    const seen = await quietly(async () => {
+      const states = [];
+      for (let i = 0; i < 8; i += 1) {
+        vi.setSystemTime(NOW_MS + i * 36_000);
+        states.push((await advance(runId)).body.run.state);
+      }
+      return states;
+    });
+    expect(seen).toEqual(['filling', 'filling', 'filling', 'done', 'done', 'done', 'done', 'done']);
+    expect(state.turns).toHaveLength(RUN_STUCK_TRIES);
+    // what it costs the player: three reservations, each left open for the sweep to charge at its maximum
+    expect(ops().map((o) => o.state)).toEqual(['reserved', 'reserved', 'reserved']);
+    expect(quotaDoc().stepCalls).toBe(RUN_STUCK_TRIES);
+    const run = (await readRun(runId)).body.run;
+    expect(run).toMatchObject({ state: 'done', finished: 0 });
+    expect(run.forms.map((f) => [f.state, f.line])).toEqual([['not_finished', L.PLAN_GAVE_UP]]);
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: null, tries: { [runId]: { n: RUN_STUCK_TRIES } } });
+    expect(sessionDoc(runId).form.failedSteps ?? []).toEqual([]);
+  });
+
+  it('a step found dead counts one try for its form, however many advances find it before it can be taken again', async () => {
+    const runId = (await start('DE')).body.run.runId;
+    await beginAndLeave(sessionDoc(runId));
+    env.store.set(`sharedResearchQuota/${UID}`, { ...quotaDoc(), stepCalls: FORM_STEP_CALLS_PER_DAY });
+    vi.setSystemTime(NOW_MS + 36_000);
+    for (let i = 0; i < 3; i += 1) expect((await advance(runId)).body.run.message).toBe(L.RUN_PAUSED_TODAY);
+    expect(sessionDoc(runId).run.tries).toEqual({ [runId]: { n: 1, seen: NOW, at: new Date(NOW_MS + 36_000).toISOString() } });
+    expect(state.turns).toEqual([]);
+  });
+
+  it('a step the store refuses for a reason the run does not know: three tries that charge nothing, then the form is given up and the run is done', async () => {
+    const runId = (await start('DE')).body.run.runId;
+    // the session's own step budget is spent while its form still wants a step: the form's step is refused, before anything is counted
+    env.store.set(`sharedResearchSessions/${runId}`, { ...sessionDoc(runId), stepsUsed: 99 });
+    const states = [];
+    for (let i = 0; i < 4; i += 1) {
+      vi.setSystemTime(NOW_MS + i * 36_000);
+      states.push((await advance(runId)).body.run.state);
+    }
+    expect(states).toEqual(['filling', 'filling', 'done', 'done']);
+    expect([state.turns.length, ops().length, quotaDoc().stepCalls ?? 0]).toEqual([0, 0, 0]);
+    expect((await readRun(runId)).body.run.forms.map((f) => [f.state, f.line])).toEqual([['not_finished', L.PLAN_GAVE_UP]]);
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: null, idleTries: 3 });
+  });
+
+  it('one form throws after it reserved, and the other two are refused by the month only because it held the room: the run is not stopped (ruling 3.5; one form\'s failure never stops the others)', async () => {
+    const { runId } = await allRunning();
+    const saved = ledger();
+    const fillMax = N(ops().find((o) => o.purpose === 'form_fill').maxUsd);
+    setRoom(fillMax + Math.floor(fillMax / 10));
+    // the first form's step throws after its reservation and before any model call: a store read that fails
+    const realCollection = env.db.collection.bind(env.db);
+    let agentReads = 0;
+    env.db.collection = (name) => {
+      const col = realCollection(name);
+      if (name !== 'agents') return col;
+      return { ...col, where: col.where?.bind(col), doc: (id) => { const d = col.doc(id); return { ...d, path: d.path, get: async () => { agentReads += 1; if (agentReads === 1) throw new Error('test: the agent read failed'); return d.get(); } }; } };
+    };
+    const turns = state.turns.length;
+    const r = await quietly(() => advance(runId));
+    env.db.collection = realCollection;
+    expect(agentReads).toBeGreaterThan(0);
+    expect(state.turns.length).toBe(turns);
+    expect(r.body.run.state).toBe('filling');
+    expect(sessionDoc(runId).run).toMatchObject({ open: true, stop: null, wait: { code: 'month' } });
+    // the room back and the thrown step dead: all three finish
+    env.store.set(`playerSpend/${UID}`, { ...saved, ...{ open: ledger().open } });
+    vi.setSystemTime(NOW_MS + 36_000);
+    let run = r.body.run;
+    for (let i = 0; i < 4 && run.state !== 'done'; i += 1) run = (await advance(runId)).body.run;
+    expect(run).toMatchObject({ state: 'done', finished: 3 });
+  });
+});
+
+describe('a player\'s own pick on the older form\'s screen (rulings answer 13: the server still accepts it)', () => {
+  const PICK_STEP = '11111111-1111-4111-8111-111111111111';
+  const toChoice = async (symbols) => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(symbols) });
+    const runId = (await start(DIRECTION)).body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    expect(sessionDoc(runId).form.next).toBe('choose');
+    return runId;
+  };
+
+  it('the pick in flight while an advance would open the forms: the advance answers busy and opens nothing; the pick lands as the run\'s one plan, never two plans for one company', async () => {
+    const runId = await toChoice(['NVDA', 'AVGO']);
+    let release;
+    const held = new Promise((r) => { release = r; });
+    const plain = state.answer;
+    let first = true;
+    state.answer = async (args) => { if (first) { first = false; await held; } return plain(args); };
+    const turns = state.turns.length;
+    const pick = post({ action: 'form', op: 'step', sessionId: runId, stepId: PICK_STEP, choice: { symbol: 'AVGO' } });
+    await vi.waitFor(() => expect(state.turns.length).toBe(turns + 1));
+    const a = await advance(runId);
+    expect([a.statusCode, a.body.busy]).toEqual([200, true]);
+    expect(new Set(symbolsOf(a.body.run)).size).toBe(a.body.run.forms.length);
+    expect(sessions()).toHaveLength(1);
+    release();
+    expect((await pick).statusCode).toBe(200);
+    const view = (await readRun(runId)).body.run;
+    expect([symbolsOf(view), view.leftOut, sessions().length]).toEqual([['AVGO'], [], 1]);
+    expect(sessionDoc(runId).form.choice).toMatchObject({ symbol: 'AVGO', by: 'player' });
+    const end = await advance(runId);
+    expect(end.body.run).toMatchObject({ state: 'done', finished: 1 });
+    expect(sessions()).toHaveLength(1);
+  });
+
+  it('the pick begins between an advance\'s read of the run and its opening of the forms: the forms are not opened under it', async () => {
+    const runId = await toChoice(['NVDA', 'AVGO']);
+    let release;
+    const held = new Promise((r) => { release = r; });
+    const plain = state.answer;
+    let first = true;
+    state.answer = async (args) => { if (first) { first = false; await held; } return plain(args); };
+    const hold = holdNextTransaction();
+    const early = advance(runId);
+    await vi.waitFor(() => expect(hold.held).toBe(true));
+    const turns = state.turns.length;
+    const pick = post({ action: 'form', op: 'step', sessionId: runId, stepId: PICK_STEP, choice: { symbol: 'AVGO' } });
+    await vi.waitFor(() => expect(state.turns.length).toBe(turns + 1));
+    hold.release();
+    const a = await early;
+    expect([a.statusCode, a.body.busy]).toEqual([200, true]);
+    expect(sessions()).toHaveLength(1);
+    expect(Array.isArray(sessionDoc(runId).run.forms)).toBe(false);
+    release();
+    expect((await pick).statusCode).toBe(200);
+    const view = (await readRun(runId)).body.run;
+    expect([symbolsOf(view), sessions().length]).toEqual([['AVGO'], 1]);
+  });
+
+  it('the pick made before the advance: a run of that one plan; no line says the research found one company, and nothing is named as left out', async () => {
+    const runId = await toChoice(['NVDA', 'AVGO', 'MSFT']);
+    const pick = await post({ action: 'form', op: 'step', sessionId: runId, stepId: PICK_STEP, choice: { symbol: 'AVGO' } });
+    expect(pick.statusCode, JSON.stringify(pick.body)).toBe(200);
+    // the older form's answers stay as they are: the run's block is on the run, never on them (rulings, section 1)
+    const older = await get({ sessionId: runId });
+    expect(older.statusCode).toBe(200);
+    for (const body of [pick.body, older.body]) expect(JSON.stringify(body)).not.toMatch(/"run":|idleTries|movedBy|"tries"/);
+    const view = (await readRun(runId)).body.run;
+    expect([view.state, symbolsOf(view), view.leftOut, view.message]).toEqual(['done', ['AVGO'], [], null]);
+    const end = await advance(runId);
+    expect(end.body.run).toMatchObject({ state: 'done', finished: 1, message: null });
+    expect(sessions()).toHaveLength(1);
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, finished: 1, stop: null });
+  });
+
+  it('a pick whose step failed chose nothing: the next advance opens the forms as the research found them, one plan for each company', async () => {
+    const runId = await toChoice(['NVDA', 'AVGO', 'MSFT']);
+    state.answer = answers({ fill: () => turnFailed(), retry: (s) => fillOf(s) });
+    await post({ action: 'form', op: 'step', sessionId: runId, stepId: PICK_STEP, choice: { symbol: 'AVGO' } });
+    expect(sessionDoc(runId).form.choice ?? null).toBeNull();
+    expect((await readRun(runId)).body.run).toMatchObject({ state: 'finding', forms: [] });
+    state.answer = answers();
+    let run = (await advance(runId)).body.run;
+    expect(symbolsOf(run)).toEqual(['NVDA', 'AVGO', 'MSFT']);
+    for (let i = 0; i < 4 && run.state !== 'done'; i += 1) run = (await advance(runId)).body.run;
+    expect(run.state).toBe('done');
+    expect(sessions().map((s) => s.form.choice.symbol).sort()).toEqual(['AVGO', 'MSFT', 'NVDA']);
+  });
+});
+
+describe('paid research switched off (a pause with no known end is never a stop)', () => {
+  it('before a start: refused with the start\'s own line, which never says the direction is kept; nothing is stored or counted', async () => {
+    env.store.set(SWITCH, { paidCalls: 'stopped' });
+    const r = await quietly(() => start(DIRECTION));
+    expect([r.statusCode, r.body.error, r.body.message]).toEqual([503, 'research_paused', L.RUN_PAUSED_START]);
+    expect([sessions(), pathsUnder('researchWork/'), quotaDoc().investigationsOpened ?? 0]).toEqual([[], [], 0]);
+    env.store.delete(SWITCH);
+    expect((await start(DIRECTION)).statusCode).toBe(200);
+  });
+
+  it('before the forms: the run waits and says so, nothing is opened, and it is not stopped; switched back on, the same run goes on', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
+    const runId = (await start(DIRECTION)).body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    env.store.set(SWITCH, { paidCalls: 'stopped' });
+    const r = await quietly(() => advance(runId));
+    expect(r.body.run).toMatchObject({ state: 'finding', forms: [], message: L.RUN_PAUSED, endedAt: null });
+    expect(Object.hasOwn(r.body, 'busy')).toBe(false);
+    expect(sessionDoc(runId).run).toMatchObject({ open: true, stop: null, wait: { code: 'paused' } });
+    expect(Array.isArray(sessionDoc(runId).run.forms)).toBe(false);
+    expect(sessions()).toHaveLength(1);
+    env.store.delete(SWITCH);
+    const on = await advance(runId);
+    expect(on.body.run).toMatchObject({ state: 'done', finished: 2, message: null });
+    expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: null, wait: null });
+  });
+
+  it('halfway: no step is taken and none is charged, the run says it is paused and keeps its forms running; switched back on, it finishes', async () => {
+    const { runId } = await allRunning();
+    env.store.set(SWITCH, { paidCalls: 'stopped' });
+    const [turns, charges] = [state.turns.length, ops().length];
+    const r = await quietly(() => advance(runId));
+    expect([state.turns.length, ops().length]).toEqual([turns, charges]);
+    expect(r.body.run).toMatchObject({ state: 'filling', message: L.RUN_PAUSED });
+    expect(r.body.run.forms.map((f) => f.state)).toEqual(['running', 'running', 'running']);
+    expect(sessionDoc(runId).run).toMatchObject({ open: true, stop: null, wait: { code: 'paused' } });
+    expect(sessionDoc(runId).run.tries).toEqual({});
+    env.store.delete(SWITCH);
+    expect((await advance(runId)).body.run).toMatchObject({ state: 'done', finished: 3 });
+  });
+});
+
+describe('the day, again: what the review planted', () => {
+  const failAll = (symbols = ['NVDA', 'AVGO']) => answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(symbols), fill: () => turnFailed(), retry: () => turnFailed() });
+  const finishAll = () => answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
+
+  it('the first start of a day, and the second, say nothing of a give-back', async () => {
+    state.answer = finishAll();
+    const one = await start(DIRECTION, 'req-1');
+    expect(one.body.run.message).toBeNull();
+    await drive(DIRECTION, { requestId: 'req-1' });
+    expect((await start(DIRECTION, 'req-2')).body.run.message).toBeNull();
+  });
+
+  it('all three of a direction not finished: the count is given back, and the run says so', async () => {
+    state.answer = failAll(['NVDA', 'AVGO', 'MSFT']);
+    const { run } = await drive(DIRECTION, { requestId: 'req-1' });
+    expect(run).toMatchObject({ state: 'done', finished: 0, message: L.RUN_NONE_FINISHED_GIVEN_BACK });
+    expect(run.forms.map((f) => f.state)).toEqual(['not_finished', 'not_finished', 'not_finished']);
+    state.answer = finishAll();
+    await drive(DIRECTION, { requestId: 'req-2' });
+    const third = await start(DIRECTION, 'req-3');
+    expect([third.statusCode, third.body.run.message]).toEqual([200, L.RUN_DAY_GIVEN_BACK]);
+  });
+
+  it('a run that ended with no finished plan on another day gives nothing back today', async () => {
+    state.answer = failAll();
+    expect((await drive(DIRECTION, { requestId: 'req-1' })).run.finished).toBe(0);
+    vi.setSystemTime(NOW_MS + 24 * 60 * 60 * 1000);
+    state.answer = finishAll();
+    await drive(DIRECTION, { requestId: 'req-2' });
+    await drive(DIRECTION, { requestId: 'req-3' });
+    const more = await start(DIRECTION, 'req-4');
+    expect([more.statusCode, more.body.error]).toEqual([429, 'daily_limit']);
+  });
+
+  it('the older form\'s open is given the same one back: after an empty run and a finished one it opens once more, then is refused', async () => {
+    state.answer = failAll();
+    await drive(DIRECTION, { requestId: 'req-1' });
+    state.answer = finishAll();
+    await drive(DIRECTION, { requestId: 'req-2' });
+    const open = await post({ action: 'form', op: 'open', requestId: 'req-old-1', text: 'DE' });
+    expect(open.statusCode, JSON.stringify(open.body)).toBe(200);
+    const more = await post({ action: 'form', op: 'open', requestId: 'req-old-2', text: 'CAT' });
+    expect([more.statusCode, more.body.error]).toEqual([429, 'daily_limit']);
+  });
+
+  it('a run that is over and that nothing closed in the store is given back all the same, to the older form\'s open and to a start alike', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA']) });
+    const one = (await start(DIRECTION, 'req-1')).body.run.runId;
+    await advance(one);
+    await advance(one);
+    // the player closes it on the older screen: it is over, and its block still says open
+    expect((await post({ action: 'close', sessionId: one, reason: 'abandoned' })).statusCode).toBe(200);
+    expect(sessionDoc(one).run.open).toBe(true);
+    const view = (await readRun(one)).body.run;
+    expect([view.state, view.forms, view.message]).toEqual(['done', [], L.RUN_CLOSED]);
+    expect((await post({ action: 'form', op: 'open', requestId: 'req-old-1', text: 'DE' })).statusCode).toBe(200);
+    const third = await post({ action: 'form', op: 'open', requestId: 'req-old-2', text: 'CAT' });
+    expect(third.statusCode, JSON.stringify(third.body)).toBe(200);
+    const fourth = await post({ action: 'form', op: 'open', requestId: 'req-old-3', text: 'ETN' });
+    expect([fourth.statusCode, fourth.body.error]).toEqual([429, 'daily_limit']);
+  });
+
+  it('a run the month stopped whose plan finished afterwards is not given back', async () => {
+    let failing = true;
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA']), fill: (s) => (failing ? turnFailed() : fillOf(s)), retry: (s) => fillOf(s) });
+    const one = (await start(DIRECTION, 'req-1')).body.run.runId;
+    for (let i = 0; i < 3; i += 1) await advance(one);
+    failing = false;
+    const saved = ledger();
+    setRoom(0);
+    expect((await advance(one)).body.run).toMatchObject({ state: 'stopped', finished: 0 });
+    expect(sessionDoc(one).run).toMatchObject({ open: false, finished: 0 });
+    env.store.set(`playerSpend/${UID}`, saved);
+    // the month has room again, and the player finishes the plan on the older form's screen
+    const step = await post({ action: 'form', op: 'step', sessionId: one, stepId: '22222222-2222-4222-8222-222222222222' });
+    expect(step.statusCode, JSON.stringify(step.body)).toBe(200);
+    expect((await readRun(one)).body.run.finished).toBe(1);
+    state.answer = finishAll();
+    await drive(DIRECTION, { requestId: 'req-2' });
+    const third = await start(DIRECTION, 'req-3');
+    expect([third.statusCode, third.body.error]).toEqual([429, 'daily_limit']);
+  });
+
+  it('the day\'s other research records do not push an empty run out of the count', async () => {
+    state.answer = answers({ read: readTurn('none', { noneKind: 'market_view', plain: 'A market view.' }) });
+    await drive(NOTHING, { requestId: 'req-1' });
+    await drive(NOTHING, { requestId: 'req-2' });
+    for (let i = 0; i < 12; i += 1) {
+      env.store.set(`researchWork/other-${i}`, { researchWorkId: `other-${i}`, userId: UID, origin: 'screener', state: 'open', createdAt: new Date(NOW_MS + 1000 + i).toISOString(), host: { collection: 'screenerSessions', id: `x${i}` } });
+    }
+    const third = await start('DE', 'req-3');
+    expect([third.statusCode, third.body.run?.message]).toEqual([200, L.RUN_DAY_GIVEN_BACK]);
+  });
+
+  it('two identical starts at the same moment on the start the give-back lets in: one run; the line is said on the start, never on its replay', async () => {
+    state.answer = answers({ read: readTurn('none', { noneKind: 'market_view', plain: 'A market view.' }) });
+    await drive(NOTHING, { requestId: 'req-1' });
+    await drive(NOTHING, { requestId: 'req-2' });
+    const [a, b] = await Promise.all([start('DE', 'req-3'), start('DE', 'req-3')]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    expect(a.body.run.runId).toBe(b.body.run.runId);
+    const said = [a, b].map((r) => [r.body.replay === true, r.body.run.message]);
+    expect(said.sort((x, y) => Number(x[0]) - Number(y[0]))).toEqual([[false, L.RUN_DAY_GIVEN_BACK], [true, null]]);
+    expect(quotaDoc().investigationsOpened).toBe(FORM_PER_DAY + 1);
+  });
+
+  it('the form\'s day of step calls is forty-two, not the older flow\'s thirty: the forty-second call of a day runs, the forty-third is a pause', async () => {
+    const runId = (await start('DE')).body.run.runId;
+    env.store.set(`sharedResearchQuota/${UID}`, { ...quotaDoc(), stepCalls: 41 });
+    let failing = true;
+    state.answer = answers({ fill: (s) => (failing ? turnFailed() : fillOf(s)), retry: (s) => fillOf(s) });
+    const r = await advance(runId);
+    expect(state.turns).toHaveLength(1);
+    expect(quotaDoc().stepCalls).toBe(42);
+    expect(r.body.run.message).toBeNull();
+    failing = false;
+    const next = await advance(runId);
+    expect(state.turns).toHaveLength(1);
+    expect(next.body.run).toMatchObject({ state: 'filling', message: L.RUN_PAUSED_TODAY });
+  });
+});
+
+describe('the store\'s own writes, each alone', () => {
+  it('opening the forms writes when the run moved and who moved it, sets the tries back to none, and clears a wait', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
+    const runId = (await start(DIRECTION)).body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    const s = sessionDoc(runId);
+    env.store.set(`sharedResearchSessions/${runId}`, { ...s, run: { ...s.run, idleTries: 2, wait: { code: 'paused', at: NOW } } });
+    const later = new Date(NOW_MS + 90_000).toISOString();
+    expect(await openRunForms(env.db, { uid: UID, runId, nowIso: later, by: 'job' })).toEqual({ opened: 2, why: null });
+    expect(sessionDoc(runId).run).toMatchObject({ movedAt: later, movedBy: 'job', idleTries: 0, wait: null, found: 2 });
+    // the form opened beside the first starts with no step of its own, and no request id
+    expect(sessionDoc(runId).lastStep).not.toBeNull();
+    expect(sessions().filter((s) => s.sessionId !== runId).map((s) => [s.lastStep, Object.hasOwn(s, 'requestId')])).toEqual([[null, false]]);
+    // twice is once
+    expect(await openRunForms(env.db, { uid: UID, runId, nowIso: later, by: 'job' })).toEqual({ opened: 0, why: 'not_now' });
+    expect(sessions()).toHaveLength(2);
+  });
+
+  it('an advance of a run that is closed writes nothing', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
+    const { run } = await drive(DIRECTION);
+    expect(sessionDoc(run.runId).run.open).toBe(false);
+    const [before, writes] = [structuredClone(sessionDoc(run.runId)), env.writes.length];
+    for (let i = 0; i < 2; i += 1) expect((await advance(run.runId)).body.run.state).toBe('done');
+    expect(sessionDoc(run.runId)).toEqual(before);
+    expect(env.writes.length).toBe(writes);
+  });
+
+  it('a request id that an older form open made names no run: the start is refused, and nothing is opened', async () => {
+    const open = await post({ action: 'form', op: 'open', requestId: 'req-same', text: 'DE' });
+    expect(open.statusCode, JSON.stringify(open.body)).toBe(200);
+    const r = await start('DE', 'req-same');
+    expect([r.statusCode, r.body.error, r.body.message]).toEqual([400, 'invalid_request', L.RUN_NOT_POSSIBLE]);
+    expect(sessions()).toHaveLength(1);
+    expect(Object.hasOwn(sessions()[0], 'run')).toBe(false);
+  });
+});
+
+describe('the seller check on the agent\'s choice reads each form\'s own record (proof 1)', () => {
+  it.each([[0, 'NVDA'], [1, 'AVGO'], [2, 'MSFT']])('candidate %i: with its relationship finding no longer verified on its own record, the plan is refused as not a seller', async (index, symbol) => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']) });
+    const runId = (await start(DIRECTION)).body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    // the forms open and no step runs yet: the day's step calls are used up
+    env.store.set(`sharedResearchQuota/${UID}`, { ...quotaDoc(), stepCalls: FORM_STEP_CALLS_PER_DAY });
+    const opened = await advance(runId);
+    expect(symbolsOf(opened.body.run)).toEqual(['NVDA', 'AVGO', 'MSFT']);
+    expect(turnsOfKind('fill')).toEqual([]);
+    // on this one form's own record, the finding that says its company sells into the area is taken back
+    const s = sessionOfSymbol(symbol);
+    const link = s.form.candidates.find((c) => c.symbol === symbol).findingId;
+    const path = pathsUnder('researchWork/').find((p) => env.doc(p).host?.id === s.sessionId);
+    const record = env.doc(path);
+    expect(record.findings.some((f) => f.findingId === link)).toBe(true);
+    env.store.set(path, { ...record, findings: record.findings.map((f) => (f.findingId === link ? { ...f, status: 'unverified' } : f)) });
+    env.store.set(`sharedResearchQuota/${UID}`, { ...quotaDoc(), stepCalls: 0 });
+    let run = opened.body.run;
+    for (let i = 0; i < 4 && run.state !== 'done'; i += 1) run = (await advance(runId)).body.run;
+    expect(run.forms.map((f) => f.state)).toEqual([0, 1, 2].map((i) => (i === index ? 'not_finished' : 'finished')));
+    expect(JSON.stringify(sessionDoc(s.sessionId).form)).toContain('is not a seller in this idea on the record');
+  });
+});
+
+describe('what a player typed is never logged (the house rule)', () => {
+  it('a whole run, a step that throws, a refused start and an unknown request log no word of the direction', async () => {
+    const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    try {
+      state.answer = answers({
+        read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']),
+        fill: (s) => (s === 'AVGO' ? () => { throw new Error('test: the model client threw'); } : fillOf(s)),
+      });
+      const { run } = await drive(DIRECTION, { max: 5 });
+      expect(run.state).toBe('filling');
+      expect((await start(DIRECTION, 'req-run-2')).statusCode).toBe(409);
+      expect((await start(`${DIRECTION} ANET`, 'req-run-3')).statusCode).toBe(409);
+      await readRun(run.runId);
+      const said = JSON.stringify(spies.flatMap((s) => s.mock.calls));
+      expect(spies.some((s) => s.mock.calls.length > 0)).toBe(true);
+      for (const words of [DIRECTION, 'AI stocks', 'play them']) expect(said).not.toContain(words);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
+});
+
+describe('a run with a failed step in every form is still within the POSTs the rulings counted', () => {
+  it('start, the read, the first pass, the forms with a first step that fails, the step again: five POSTs, of eight at most', async () => {
+    const failed = new Set();
+    state.answer = answers({
+      read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']),
+      fill: (s) => (failed.has(s) ? fillOf(s) : (failed.add(s), turnFailed())), retry: (s) => fillOf(s),
+    });
+    const { run, posts } = await drive(DIRECTION);
+    expect(run).toMatchObject({ state: 'done', finished: 3 });
+    expect(posts).toBe(5);
+    expect(posts).toBeLessThanOrEqual(8);
   });
 });
 

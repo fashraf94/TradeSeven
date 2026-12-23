@@ -12,7 +12,8 @@
 //   formDayStartOf   the same day's rule for the older form's `open` (rulings answer 7: it takes the same two).
 //   openRunForms     opening the forms: one transaction, no model call. Twice is once.
 //   settleRun        what an advance leaves on the run: when it moved and who moved it, the tries that moved nothing,
-//                    why it waits, and the close once nothing more will move it.
+//                    the tries in a row that could not run a form's step, why it waits, and the close once nothing
+//                    more will move it.
 //
 // THE MONEY is asked of the ledger and never worked out here: sharedResearch/store.js readFormRoom reads the master
 // switch and the player's month and answers what the amounts in money.js cover (playerSpend/ledger.js planRoom, the
@@ -28,14 +29,18 @@ import { sessionRefOf, readFormRoom, mintRecord } from '../sharedResearch/store.
 import { RESEARCH_WORK_COLLECTION, isOwnedRecord } from '../researchRecords/model.js';
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import {
-  isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, endedEmpty, runViewOf,
+  isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately,
 } from './run.js';
-import { fanOutOf, formsWantedOf } from './fanOut.js';
+import { fanOutOf, formsWantedOf, leftOutOf } from './fanOut.js';
 import { runStartAskOf, runFormsAskOf } from './money.js';
-import { RUN_IN_FLIGHT, RUN_MONTH_START, RUN_PAUSED, RUN_DAY_GIVEN_BACK } from './lines.js';
+import { RUN_IN_FLIGHT, RUN_MONTH_START, RUN_PAUSED_START, RUN_DAY_GIVEN_BACK } from './lines.js';
 
-/** The newest research records read to find a day's runs: a day holds at most three starts of at most three forms. */
-export const RUN_DAY_READ = 12;
+/**
+ * The newest research records read to find a day's runs. A day holds at most nine records of runs (three starts of at
+ * most three forms) and three of the older investigation flow; the rest is room for the day's other research records,
+ * so they do not push a run out of the day's count (review B-11).
+ */
+export const RUN_DAY_READ = 30;
 
 const dataOf = (snap) => (snap?.exists ? snap.data() : null);
 /** A reader outside any transaction: the same `get(ref or query)` a transaction has. */
@@ -65,11 +70,12 @@ export const readRun = (db, { uid, runId }) => runOf(plainly, db, { uid, runId }
 // ── the day ─────────────────────────────────────────────────────────────────
 
 /**
- * Today's runs that are closed with no finished plan, oldest first: the ones a day can give back (rulings answer 7:
+ * Today's runs that are over with no finished plan, oldest first: the ones a day can give back (rulings answer 7:
  * worked out, never stored). Found from the player's newest research records (the index `listOpen` already reads by),
- * then their sessions by id. `closing`: first sessions this caller is closing in the same breath, read as closed.
+ * then their sessions by id; each run is read from its sessions as they stand (run.js ranEmpty), whether or not its
+ * close was written.
  */
-async function emptyRunsTodayIn(reader, db, { uid, nowIso, closing = [] }) {
+async function emptyRunsTodayIn(reader, db, { uid, nowIso, nowMs }) {
   const today = etDateOf(nowIso);
   const snap = await reader.get(db.collection(RESEARCH_WORK_COLLECTION).where('userId', '==', uid).orderBy('createdAt', 'desc').limit(RUN_DAY_READ));
   const ids = snap.docs.map((d) => d.data())
@@ -77,9 +83,9 @@ async function emptyRunsTodayIn(reader, db, { uid, nowIso, closing = [] }) {
     .map((r) => r.host.id);
   const empty = [];
   for (const id of ids) {
-    const s = closing.find((c) => c.sessionId === id) ?? dataOf(await reader.get(sessionRefOf(db, id)));
+    const s = dataOf(await reader.get(sessionRefOf(db, id)));
     if (!isOwnedSession(s, uid) || !isRunOrigin(s) || etDateOf(s.run.startedAt) !== today) continue;
-    if (endedEmpty(s.run)) empty.push(s);
+    if (ranEmpty({ origin: s, siblings: await siblingsOf(reader, db, s, uid), nowMs })) empty.push(s);
   }
   return empty.sort((a, b) => (a.run.startedAt < b.run.startedAt ? -1 : a.run.startedAt > b.run.startedAt ? 1 : 0));
 }
@@ -93,22 +99,21 @@ export async function runAnswerOf(db, { uid, origin, siblings, nowMs, note = nul
   const at = runStandingOf({ origin, siblings, nowMs });
   let givenBack = null;
   if (at.state === 'done' && at.forms.length > 0 && at.finished === 0 && etDateOf(origin.run.startedAt) === etDateOf(nowIso)) {
-    const closed = { ...origin, run: closedRunOf(origin.run, at, nowIso) };
-    const empty = await emptyRunsTodayIn(plainly, db, { uid, nowIso, closing: [closed] });
+    const empty = await emptyRunsTodayIn(plainly, db, { uid, nowIso, nowMs });
     givenBack = empty.slice(0, FORM_GIVE_BACK_MAX).some((s) => s.sessionId === origin.sessionId);
   }
   return runViewOf({ origin, siblings, nowMs, note, givenBack });
 }
 
 /** The day's count for a start on the form's path: two, and one more when the day gives a run back. */
-async function perDayIn(tx, db, { uid, day, nowIso, closing = [] }) {
+async function perDayIn(tx, db, { uid, day, nowIso, nowMs }) {
   if (day.investigationsOpened < FORM_PER_DAY) return { perDay: FORM_PER_DAY, givenBack: 0 };
-  const givenBack = Math.min((await emptyRunsTodayIn(tx, db, { uid, nowIso, closing })).length, FORM_GIVE_BACK_MAX);
+  const givenBack = Math.min((await emptyRunsTodayIn(tx, db, { uid, nowIso, nowMs })).length, FORM_GIVE_BACK_MAX);
   return { perDay: FORM_PER_DAY + givenBack, givenBack };
 }
 
 /** The older form's `open`: the same two a day, with the same give-back (rulings answer 7). It reads; it writes nothing. */
-export const formDayStartOf = (db, { uid, nowIso }) => async (tx, { day }) => ({ perDay: (await perDayIn(tx, db, { uid, day, nowIso })).perDay });
+export const formDayStartOf = (db, { uid, nowIso, nowMs = Date.parse(nowIso) }) => async (tx, { day }) => ({ perDay: (await perDayIn(tx, db, { uid, day, nowIso, nowMs })).perDay });
 
 // ── a start ─────────────────────────────────────────────────────────────────
 
@@ -145,9 +150,9 @@ export function runStartOf(db, { uid, sessionId, nowIso, nowMs }) {
       closing.push({ ...origin, run: closedRunOf(origin.run, at, nowIso) });
     }
     const room = await readFormRoom(tx, db, { uid, nowIso, asks: [runStartAskOf()] });
-    if (!room.ok) throw refuse(503, 'research_paused', { message: RUN_PAUSED });
+    if (!room.ok) throw refuse(503, 'research_paused', { message: RUN_PAUSED_START });
     if (!room.covers[0]) throw refuse(429, 'month_limit', { message: RUN_MONTH_START });
-    const { perDay, givenBack } = await perDayIn(tx, db, { uid, day, nowIso, closing });
+    const { perDay, givenBack } = await perDayIn(tx, db, { uid, day, nowIso, nowMs });
     if (givenBack > 0 && day.investigationsOpened < perDay) out.note = RUN_DAY_GIVEN_BACK;
     return {
       perDay,
@@ -165,13 +170,16 @@ export function runStartOf(db, { uid, sessionId, nowIso, nowMs }) {
  * the month's room (the one ledger call, a read), then writes the agent's choice on the first session, a new session
  * and record for each other company the month covers, and the companies left out. A run whose forms are already open
  * answers `not_now` and writes nothing: twice is once. The month covering no form stops the run here (section 5: the
- * room fell between the first look and the forms).
- * @returns {Promise<{ opened: number, why: null|'not_now'|'no_candidate'|'paused'|'month'|string }>}
+ * room fell between the first look and the forms), and a direction's companies are then all named as left out. A step
+ * in flight on the first session (a player's own pick on the older form's screen, still accepted: rulings answer 13)
+ * answers `busy` and writes nothing: the pick, when it lands, makes the run's one plan (review B-2).
+ * @returns {Promise<{ opened: number, why: null|'not_now'|'busy'|'no_candidate'|'paused'|'month'|string }>}
  */
-export async function openRunForms(db, { uid, runId, nowIso, by = 'screen' }) {
+export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(nowIso), by = 'screen' }) {
   return db.runTransaction(async (tx) => {
     const origin = dataOf(await tx.get(sessionRefOf(db, runId)));
     if (!isOwnedSession(origin, uid) || !isRunOrigin(origin)) throw refuse(404, 'run_not_found');
+    if (inFlight(origin, nowMs)) return { opened: 0, why: 'busy' };
     if (origin.run.open !== true || origin.run.stop || Array.isArray(origin.run.forms) || runPhaseOf(origin) !== 'choose') return { opened: 0, why: 'not_now' };
     const wanted = formsWantedOf(origin.form);
     if (wanted < 1) return { opened: 0, why: 'no_candidate' };
@@ -183,7 +191,8 @@ export async function openRunForms(db, { uid, runId, nowIso, by = 'screen' }) {
     const covered = room.covers.lastIndexOf(true) + 1;
     if (covered < 1) {
       const stop = { code: 'month', at: nowIso };
-      tx.update(sessionRefOf(db, runId), { run: closedRunOf({ ...origin.run, stop, movedAt: nowIso, movedBy: by, idleTries: 0 }, { stop, finished: 0 }, nowIso) });
+      const leftOut = leftOutOf(origin.form, 0);
+      tx.update(sessionRefOf(db, runId), { run: closedRunOf({ ...origin.run, stop, found: wanted, leftOut, movedAt: nowIso, movedBy: by, idleTries: 0 }, { stop, finished: 0 }, nowIso) });
       return { opened: 0, why: 'month' };
     }
     const out = fanOutOf({ origin, record, covered, nowIso, mint: mintRecord });
@@ -214,10 +223,16 @@ export async function openRunForms(db, { uid, runId, nowIso, by = 'screen' }) {
  *   wait       why the run waits now ('day', 'paused', or 'month' for a form the month could not take while the run's
  *              other forms held their reservations), or null
  *   monthStop  the month could not pay a step and nothing else of the run was held open (ruling 3.5): the run stops
- * and, whatever the request did, the close once nothing more will move the run. Written only when the block changes.
+ *   movedIds   the forms that moved: each starts its count of tries again
+ *   stuckIds   the forms whose step could not be run and was never begun (the store refused it for a reason the run
+ *              does not know): one more try in a row for each, unless a try of that form was counted less than
+ *              RUN_TRY_GAP_MS ago (a burst of failing requests is one try)
+ * and, whatever the request did: a step that began and never ended (it died, or its request threw) is counted once, by
+ * the start it stored, when it is found dead; and the close once nothing more will move the run (a form given up after
+ * RUN_STUCK_TRIES tries can move no more). Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
  */
-export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, monthStop = false }) {
+export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, monthStop = false, movedIds = [], stuckIds = [] }) {
   return db.runTransaction(async (tx) => {
     const read = await runOf(tx, db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
@@ -228,6 +243,17 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
     else if (idle) run = { ...run, idleTries: (Number.isInteger(run.idleTries) ? run.idleTries : 0) + 1 };
     if (wait) run = { ...run, wait: { code: wait, at: nowIso } };
     if (monthStop) run = { ...run, stop: { code: 'month', at: nowIso } };
+    const tries = { ...(run.tries ?? {}) };
+    for (const id of movedIds) delete tries[id];
+    for (const s of [origin, ...siblings]) {
+      const id = s.sessionId;
+      if (diedStep(s, nowMs)) {
+        if (tries[id]?.seen !== s.lastStep.startedAt) tries[id] = { n: runTriesOf({ tries }, id) + 1, seen: s.lastStep.startedAt, at: nowIso };
+      } else if (stuckIds.includes(id) && s.lastStep?.status !== 'running' && !triedLately({ tries }, id, nowMs)) {
+        tries[id] = { n: runTriesOf({ tries }, id) + 1, seen: tries[id]?.seen ?? null, at: nowIso };
+      }
+    }
+    if (JSON.stringify(tries) !== JSON.stringify(run.tries ?? {})) run = { ...run, tries };
     const at = runStandingOf({ origin: { ...origin, run }, siblings, nowMs });
     if (at.over) run = closedRunOf(run, at, nowIso);
     if (JSON.stringify(run) === JSON.stringify(origin.run)) return read;

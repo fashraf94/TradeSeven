@@ -1217,6 +1217,9 @@ function formForStep(session, choice) {
   return form;
 }
 
+/** The route's own step takes no turn: its work runs at once. */
+const alone = (work) => work();
+
 /**
  * Beta task 2.3, session 2 (review SA-1, SB-2): a form step whose reservation is closed when its request throws after
  * beginStep and before a writer takes the step (a store read that fails, before or after the call), by what the step
@@ -1224,9 +1227,6 @@ function formForStep(session, choice) {
  * writer has the step (recordStep, recordRead, failStep), it closes the reservation itself, or leaves it open when it
  * fails, and nothing more is done here. The answer is the throw's, unchanged.
  */
-/** The route's own step takes no turn: its work runs at once. */
-const alone = (work) => work();
-
 async function stepFormClosing(body, res, ctx) {
   const spent = { begun: null, searched: false, search: null, called: false, turn: null, handed: false };
   try {
