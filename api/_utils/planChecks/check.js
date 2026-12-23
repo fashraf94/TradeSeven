@@ -1,0 +1,484 @@
+// api/_utils/planChecks/check.js
+//
+// Beta task 3.2, session 1 — THE CHECK ON A FOLLOWED PLAN, PURE (the build prompt's section 3.1; the plan thread's
+// rulings of 22 Dec 2026). For one woken plan and one night it decides one of five results, the health the result
+// implies, the one line a player would read, the items it rests on, anything for "what we know", and the next check's
+// date; and it builds the record a second reader replays the decision from (rule 10). It reads no clock, no store and
+// no network: the caller hands in the plan, its wakes, the night, the free readings, what the last check left, and a
+// function that makes a paid step. It writes nothing: session 2's job writes what this returns, in one transaction.
+//
+// THE ORDER OF A CHECK
+//   1. May it run? A plan that has ended, or an owner who is no longer admitted, gets no check: nothing is decided and
+//      nothing is paid (`{ ran: false, why }`). A night that already has its check gets no second one (rule 5): a wake
+//      that arrives after it is the caller's to close under that check's id (`why: 'night_already_checked'`).
+//   2. The free step (free.js): the price wrong-if, the date wrong-if, the new reports, the new headlines, the unusual
+//      moves, the three moves side by side, and every gap, each with the facts it was decided on.
+//   3. A price wrong-if that was met ends the check there: the plan ends by code and nothing is paid (rules 7 and 8).
+//   4. The paid step, only when something new could bear on the reason or the wrong-if, and only on a strained plan's
+//      paying turn. Step one flags; step two reads what was flagged (paid.js). A move with nothing else new is not
+//      handed to step one by itself: there is nothing to read beside it, so it goes to step two only with what one
+//      search found, and only where the caller can search.
+//   5. The result: the first of wrong_if, strained, data_gap, read_through, quiet that applies (ruling 7).
+//   6. The line: the model's own sentence only for a read-through or a strained result, and only when it passed
+//      (paid.js lineCheckOf); else code's line from the founder's table (lines.js). Where no approved line fits the
+//      check (a gap the table has no line for, or a gap's line that promises a next-day check that is not coming),
+//      the check has no line: its update then carries the items that were found and nothing else, and with no item
+//      there is no update.
+//
+// A STRAINED PLAN'S REST CHECK reads nothing paid. What it did not read stays new for the next check (headlines,
+// reports and unusual moves alike), and a plan never rests two checks running.
+//
+// WHAT THE CALLER HANDS IN
+//   plan        the stored plan (ideaPlans/model.js): its id, revision, status, stock, option, frozen research, `known`,
+//               and `health: { state, strainedChecks, calmChecks }` (the two counts are this task's, ruling 14)
+//   wakes       the open wakes this check answers: `[{ wakeId, reason }]`
+//   night, nightCloseIso, nowIso   the session answered, its close, and the check's own time
+//   admission   'owner' | 'invited' | null (the wake job's own admission answer)
+//   counted     the plan's symbols tonight (planWakes/peers.js countedSymbolsOf's `counted`): the stock first
+//   universe    the list a written ticker must be on (`has(symbol)`), for the form's word rules
+//   last        what the last check left for this one, or null on a first check:
+//               `{ night, checkId, seen: { news, reports }, closes, priceTestedTo, dateReached, gapRuns, rested,
+//               movesSince, moveSaid }`
+//   readings    `{ prices: { state, source, sessions, splits }, start, earnings: { state, readAt, bySymbol },
+//               news: { state, readAt, cut, reason, items } }` (free.js says each shape)
+//   notTrusted  `(fromDay, toDay) => { kind, from, to } | null`: the repo's "not trusted" list asked for this stock
+//               (corporateActionsNotTrusted.js notTrustedIn, bound to the stock by the caller). Not a function: the
+//               list was not read, and a price wrong-if is a gap by name
+//   canSearch   whether the caller can run one search for a flagged thing that has no text (false in the sitting)
+//   paidStep    `async ({ step: 'one'|'two', search, build }) => answer`. The caller sets the money aside, runs the
+//               search when one is asked, calls `build(found)` for the request, makes the model turn, and settles.
+//               answer: `{ ok: true, output, model, costUsd, elapsedMs, usage, attempts, found }`,
+//                       `{ ok: false, refused: <the ledger's code> }` when the reservation was refused (no call made),
+//                       or `{ ok: false, reason, model, costUsd, costUnknown, elapsedMs }` when the turn failed. A call
+//                       lost in a crash comes back this way from the caller, settled at what was set aside with
+//                       `costUnknown: true`; the check never asks for a second call (ruling 9).
+//
+// ONLY CODE ENDS A PLAN. `ends` is set in exactly one place below, from priceTestOf's `hit`. No model answer reaches
+// it: check.test.js feeds every answer a model could give and the plan never ends.
+
+import { nextCheckAfterCheck } from '../planWakes/intervals.js';
+import { etDateOf } from '../sharedResearch/session.js';
+import { publicationNameOf } from '../evidence/publicationNames.js';
+import { LINES_PROMISING_NEXT_DAY, PLAN_CHECK_WORDS_VERSION, codeLineOf, storyEndedLineOf } from './lines.js';
+import {
+  GAPS, closesOf, dateTestOf, gapsRuledOf, marketDayOnOrAfter, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf, priceTestOf, reportsOf, threeMovesOf,
+} from './free.js';
+import { PROMPT_VERSIONS, checkStepOne, checkStepTwo, planBlockOf, stepOneRequestOf, stepTwoRequestOf } from './paid.js';
+import {
+  CALM_CHECKS_TO_HOLDING, CHECK_RESULT_ORDER, CHECK_SCHEMA_ID, ENDED_BY_CODE, ENDED_REASON_PRICE, KNOWN_MONITOR_MAX,
+  PLAN_CHECK_RULE_VERSION, PLAN_HEALTH_STATES, SEEN_NEWS_MAX, SEEN_REPORTS_MAX, STEP_ONE_MAX_ITEMS, STEP_TWO_MAX_ITEMS,
+  UPDATE_ITEMS_MAX, UPDATE_SCHEMA_ID, checkIdOf, hasText, isIsoDay, isObject, sha256, updateIdOf,
+} from './model.js';
+
+/**
+ * The ledger's refusals: the month's money is used up; too many reservations are open at once (the budget's too, but
+ * not the month's money: its own gap, free.js); paid calls are stopped. Any other is a fault, said as a reading that
+ * did not finish.
+ */
+const BUDGET_REFUSALS = ['month_limit'];
+const BUDGET_BUSY_REFUSALS = ['open_full'];
+const PAUSED_REFUSALS = ['paid_calls_stopped'];
+
+const countOf = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
+const healthOf = (h) => ({
+  state: PLAN_HEALTH_STATES.includes(h?.state) ? h.state : 'not_checked',
+  strainedChecks: countOf(h?.strainedChecks),
+  calmChecks: countOf(h?.calmChecks),
+});
+
+/** A thing as the player's update and the record's item list carry it: facts only, never a sentence of code's. */
+function itemViewOf(thing, { symbol, quote = null } = {}) {
+  if (thing.kind === 'report') {
+    return { kind: 'report', id: thing.id, symbol: thing.symbol, date: thing.date, period: thing.period, epsActual: thing.epsActual, epsEstimate: thing.epsEstimate, figures: thing.figures };
+  }
+  if (thing.kind === 'move') {
+    return { kind: 'move', id: thing.id, symbol, day: thing.day, move: thing.move, fundSymbol: thing.fundSymbol, fundMove: thing.fundMove, marketSymbol: thing.marketSymbol, marketMove: thing.marketMove };
+  }
+  return {
+    kind: thing.kind, id: thing.id, title: thing.title, url: thing.url, source: thing.source,
+    publication: hasText(thing.source) ? publicationNameOf(thing.source) : null, publishedDate: thing.publishedDate,
+    ...(quote ? { quote } : {}),
+  };
+}
+
+/** What a fallback line says of a thing with no headline of its own: the facts' own name, never a claim. */
+const lineItemOf = (thing, symbol) => {
+  if (thing.kind === 'report') return { title: `${thing.symbol} earnings per share`, source: 'the earnings calendar', publishedDate: thing.date };
+  if (thing.kind === 'move') return { title: `${symbol} price move`, source: 'stored prices', publishedDate: thing.day };
+  return { title: thing.title, source: thing.source ?? 'source not stated', publishedDate: thing.publishedDate };
+};
+
+/**
+ * The one search a flagged thing with no text may ask for (the form's own search, run by the caller): an unusual move
+ * with no headline beside it, a report (it has only its figures), or a headline with no body.
+ */
+function searchOf(things, { symbol, name }) {
+  const who = hasText(name) ? `${name} (${symbol})` : symbol;
+  const move = things.find((t) => t.kind === 'move');
+  if (move && !things.some((t) => t.kind === 'headline')) return { symbol, question: `Why did ${who} shares move on ${move.day}?`, for: move.id };
+  const report = things.find((t) => t.kind === 'report');
+  if (report) return { symbol: report.symbol, question: `${report.symbol} earnings report ${report.date}`, for: report.id };
+  const bare = things.find((t) => t.kind === 'headline' && !hasText(t.body));
+  return bare ? { symbol, question: bare.title, for: bare.id } : null;
+}
+
+/** What a search found, as things step two can read: each page's title and the passages the search returned. */
+function foundThingsOf(found) {
+  const items = Array.isArray(found?.items) ? found.items : [];
+  return items
+    .filter((i) => hasText(i?.url) && hasText(i.title))
+    .map((i) => ({
+      kind: 'found', id: `found:${sha256(i.url).slice(0, 16)}`, title: String(i.title).trim(), url: i.url, source: hasText(i.host) ? i.host : null,
+      publishedDate: isIsoDay(String(i.publishedDate ?? '').slice(0, 10)) ? String(i.publishedDate).slice(0, 10) : null,
+      body: (Array.isArray(i.highlights) ? i.highlights : []).filter(hasText).join(' ') || null,
+    }));
+}
+
+/** One paid step, as the record keeps it (rule 10): never the model's words, only what passed and why the rest did not. */
+const paidEntryOf = (step, answer, extra) => ({
+  step, promptVersion: PROMPT_VERSIONS[step], called: answer?.refused === undefined && answer?.called !== false,
+  ok: answer?.ok === true, model: answer?.model ?? null, costUsd: Number.isFinite(answer?.costUsd) ? answer.costUsd : null,
+  elapsedMs: Number.isFinite(answer?.elapsedMs) ? answer.elapsedMs : null, usage: isObject(answer?.usage) ? answer.usage : null,
+  attempts: Number.isSafeInteger(answer?.attempts) ? answer.attempts : null, costUnknown: answer?.costUnknown === true,
+  refusedReservation: hasText(answer?.refused) ? answer.refused : null, failed: answer?.ok === true || hasText(answer?.refused) ? null : (hasText(answer?.reason) ? answer.reason : 'no_answer'),
+  ...extra,
+});
+
+/** The gap a paid step that did not answer leaves: the budget, the pause, or a reading that did not finish. */
+function paidGapOf(answer) {
+  if (hasText(answer?.refused)) {
+    if (BUDGET_REFUSALS.includes(answer.refused)) return { code: 'budget', refusal: answer.refused };
+    if (BUDGET_BUSY_REFUSALS.includes(answer.refused)) return { code: 'budget_busy', refusal: answer.refused };
+    if (PAUSED_REFUSALS.includes(answer.refused)) return { code: 'paused', refusal: answer.refused };
+    return { code: 'reading_not_finished', why: 'reservation_refused', refusal: answer.refused };
+  }
+  return { code: 'reading_not_finished', why: hasText(answer?.reason) ? answer.reason : 'no_answer' };
+}
+
+/**
+ * Run one check. See the header for what is handed in.
+ * @returns {Promise<{ ran: false, why: 'plan_ended'|'not_admitted'|'no_wakes' }
+ *   | { ran: false, why: 'night_already_checked'|'night_before_last_check', checkId: string|null } | { ran: true, checkId: string,
+ *   result: string, reason: string, health: { before: object, after: object }, line: object|null, items: object[],
+ *   known: { add: object|null, drop: object|null }, nextCheck: object|null, ends: object|null, paidSteps: number,
+ *   costUsd: number, carry: object, record: object, update: object|null }>}
+ */
+export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIso, admission, counted, universe, last = null, readings, notTrusted = null, canSearch = false, paidStep }) {
+  if (!isIsoDay(night) || !Number.isFinite(Date.parse(nowIso))) throw new TypeError('runCheck needs the night and the check\'s time');
+  if (!isObject(plan) || !hasText(plan.planId) || !hasText(plan.choice?.symbol)) throw new TypeError('runCheck needs the stored plan');
+  if (plan.status !== 'following') return { ran: false, why: 'plan_ended' };
+  if (admission !== 'owner' && admission !== 'invited') return { ran: false, why: 'not_admitted' };
+  const answered = (Array.isArray(wakes) ? wakes : []).filter((w) => hasText(w?.wakeId));
+  if (answered.length === 0) return { ran: false, why: 'no_wakes' };
+  // one plan and one night, one check: the night's check is already made, or a later night's is
+  if (isObject(last) && isIsoDay(last.night) && last.night >= night) {
+    return { ran: false, why: last.night === night ? 'night_already_checked' : 'night_before_last_check', checkId: hasText(last.checkId) ? last.checkId : null };
+  }
+
+  const symbol = plan.choice.symbol;
+  const fields = plan.research?.fields ?? {};
+  const wrongIf = fields.wrongIf ?? null;
+  const wrongIfKind = wrongIf?.state === 'filled' && hasText(wrongIf.check) ? wrongIf.check : null;
+  const checkId = checkIdOf({ planId: plan.planId, night });
+  const startDay = etDateOf(plan.createdAt);
+  if (!isIsoDay(startDay)) throw new TypeError('runCheck: the plan has no start time');
+  // the market day the plan was made, as the wake job reads it (D-10): the day itself when it is one, else the next
+  const madeSession = marketDayOnOrAfter(startDay);
+  if (madeSession === null) throw new TypeError('runCheck: the plan\'s start is off the calendar');
+  const first = !isObject(last) || !isIsoDay(last.night);
+  const sinceDay = first ? startDay : last.night;
+  // unusual moves are read from the day the last finished reading left them (a rest turn or a failed reading holds them)
+  const movesSince = !first && isIsoDay(last.movesSince) && last.movesSince < last.night ? last.movesSince : sinceDay;
+  const before = healthOf(plan.health);
+  const wokenBy = [...new Set(answered.map((w) => (hasText(w.reason) ? w.reason : 'not_stated')))];
+  const sessions = Array.isArray(readings?.prices?.sessions) ? readings.prices.sessions : [];
+  const splits = Array.isArray(readings?.prices?.splits) ? readings.prices.splits : [];
+  const decisions = [];
+  const decide = (step, code, facts = {}) => { decisions.push({ step, code, facts, ruleVersion: PLAN_CHECK_RULE_VERSION }); };
+
+  // ── 2. the free step ───────────────────────────────────────────────────────
+  const price = priceTestOf({ symbol, wrongIf, night, prices: readings?.prices, testedTo: first ? null : last.priceTestedTo ?? null, notTrusted });
+  const date = dateTestOf({ wrongIf, night, alreadySaid: !first && last.dateReached === true });
+  const reports = reportsOf({ counted, earnings: readings?.earnings, night, madeSession, seen: first ? [] : last.seen?.reports ?? [] });
+  const news = newsOf({ symbol, news: readings?.news, startDay, nowIso, seen: first ? [] : last.seen?.news ?? [] });
+  const moves = movesOf({ sessions, sinceDay: movesSince, night });
+  const three = threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, night });
+
+  const gaps = [];
+  const addGap = (g) => { if (!gaps.some((x) => x.code === g.code && (x.symbol ?? null) === (g.symbol ?? null) && (x.reportId ?? null) === (g.reportId ?? null))) gaps.push(g); };
+  if (price.applies) {
+    for (const g of price.gaps) addGap(g);
+    decide('price', price.hit ? 'hit' : price.gaps.length > 0 ? 'not_judged' : 'not_hit', { level: price.level, levelDay: price.levelDay, direction: price.direction, tested: price.tested, testedTo: price.testedTo, hit: price.hit, restatedBy: price.restatedBy ?? [], gaps: price.gaps.map((g) => g.code) });
+  } else decide('price', 'no_price_wrong_if', { kind: wrongIfKind });
+  // the night's own price is needed whatever the wrong-if's kind: the moves are read from it
+  if (readings?.prices?.state !== 'read' || !sessions.some((s) => s?.date === night)) addGap({ code: 'prices_not_in', symbol, days: [night] });
+  if (date.applies) decide('date', date.first ? 'reached_now' : date.reached ? 'reached_before' : 'not_reached', { day: date.day, night });
+  for (const g of [...reports.gaps, ...news.gaps]) addGap(g);
+  decide('reports', reports.fresh.length > 0 ? 'new' : 'none_new', { fresh: reports.fresh.map((r) => r.id), waiting: reports.waiting.map((r) => r.id), earningsState: readings?.earnings?.state ?? null });
+  decide('news', news.state !== 'read' ? 'not_read' : news.fresh.length > 0 ? 'new' : 'none_new', { fresh: news.fresh.map((i) => i.id), over: news.over.map((i) => i.id), returned: news.known.length, cut: readings?.news?.cut === true });
+  decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay: movesSince, three });
+
+  // ── 3 and 4. the paid step ─────────────────────────────────────────────────
+  const paid = [];
+  let finding = null;
+  let refusedClaim = null;
+  const readingDone = new Set(); // the ids of the things a finished reading covered
+  const things = [...reports.fresh, ...moves, ...news.fresh].slice(0, STEP_ONE_MAX_ITEMS);
+  const readable = things.filter((t) => t.kind !== 'move');
+  const turn = paidTurnOf(before, { restedLast: !first && last.rested === true });
+  let rested = false;
+  let movesHandled = moves.length === 0; // stated or read by a finished reading; else held for the next paying check
+  const handedIds = new Set(); // what step one was really sent
+
+  if (price.hit) decide('paid', 'not_run_plan_ended_by_code', { things: things.length });
+  else if (things.length === 0) decide('paid', 'not_run_nothing_new');
+  else if (!turn.allowed) {
+    rested = true;
+    decide('paid', 'not_run_rest_turn', { ordinal: turn.ordinal, held: things.map((t) => t.id) });
+  } else if (readable.length === 0 && canSearch !== true) {
+    movesHandled = true;
+    decide('paid', 'not_run_move_alone_no_search', { days: moves.map((m) => m.day) });
+  } else {
+    if (typeof paidStep !== 'function') throw new TypeError('runCheck needs the function that makes a paid step');
+    decide('paid', 'run', { ordinal: turn.ordinal, things: things.map((t) => t.id), searchAllowed: canSearch === true });
+    const block = planBlockOf({ plan, counted, wokenBy, sinceDay, first, moves: three });
+    let flagged = [];
+    let goOn = true;
+
+    if (readable.length > 0) {
+      const request = stepOneRequestOf({ block, things, symbol });
+      const answer = await paidStep({ step: 'one', search: null, build: () => ({ system: request.system, user: request.user, schema: request.schema, maxOutputTokens: request.maxOutputTokens, maxBytes: request.maxBytes }) });
+      const checked = answer?.ok === true ? checkStepOne(answer.output, request.handed) : null;
+      if (answer?.refused === undefined && answer?.called !== false) for (const h of request.handed) handedIds.add(h.thing.id);
+      paid.push(paidEntryOf('one', answer, {
+        handed: request.handed.map((h) => ({ n: h.n, kind: h.thing.kind, id: h.thing.id })), left: request.left.map((t) => t.id),
+        flagged: checked?.ok ? checked.flagged.map((n) => request.handed[n - 1].thing.id) : [], refusedNumbers: checked?.ok ? checked.refused : 0,
+        unreadable: checked !== null && !checked.ok,
+      }));
+      if (!checked?.ok) {
+        const gap = checked === null ? paidGapOf(answer) : { code: 'reading_not_finished', why: 'answer_unreadable' };
+        addGap(gap);
+        decide('paid_one', 'not_finished', { gap: gap.code });
+        goOn = false;
+      } else {
+        flagged = checked.flagged.map((n) => request.handed[n - 1].thing);
+        const flaggedIds = new Set(flagged.map((t) => t.id));
+        // a thing step one read and did not flag is read; one that did not fit is named as not read and not handed on again
+        for (const h of request.handed) if (!flaggedIds.has(h.thing.id)) readingDone.add(h.thing.id);
+        for (const t of request.left) readingDone.add(t.id);
+        // the headlines past the newest twenty are named as not read and not handed on again, once a reading finished
+        for (const i of news.over) readingDone.add(i.id);
+        decide('paid_one', flagged.length > 0 ? 'flagged' : 'nothing_flagged', { flagged: [...flaggedIds] });
+        if (flagged.length === 0) { goOn = false; movesHandled = true; }
+      }
+    } else flagged = things; // moves alone, where the caller can search: read through what one search finds
+
+    if (goOn) {
+      const search = canSearch === true ? searchOf(flagged, { symbol, name: plan.choice.name }) : null;
+      const own = flagged.slice(0, search ? STEP_TWO_MAX_ITEMS - 1 : STEP_TWO_MAX_ITEMS);
+      let request = null;
+      let foundThings = [];
+      const answer = await paidStep({
+        step: 'two',
+        search: search ? { symbol: search.symbol, question: search.question } : null,
+        build: (found) => {
+          foundThings = foundThingsOf(found);
+          const list = [...own, ...foundThings].slice(0, STEP_TWO_MAX_ITEMS);
+          request = stepTwoRequestOf({ block, things: list, symbol });
+          return { system: request.system, user: request.user, schema: request.schema, maxOutputTokens: request.maxOutputTokens, maxBytes: request.maxBytes };
+        },
+      });
+      const checked = answer?.ok === true && request !== null ? checkStepTwo(answer.output, { handed: request.handed, wrongIfKind, universe }) : null;
+      paid.push(paidEntryOf('two', answer, {
+        searched: search !== null, searchFor: search?.for ?? null, searchCostUsd: Number.isFinite(answer?.searchCostUsd) ? answer.searchCostUsd : null,
+        // the search as asked and each page it found, with its source and date (rule 10); a page's text by length and hash only
+        search: search ? { symbol: search.symbol, question: search.question } : null,
+        found: foundThings.map((t) => ({ id: t.id, title: t.title, url: t.url, source: t.source, publishedDate: t.publishedDate })),
+        handed: (request?.handed ?? []).map((h) => ({ n: h.n, kind: h.thing.kind, id: h.thing.id, textLength: h.text.length, textHash: sha256(h.text) })),
+        verdict: checked?.ok ? checked.verdict : null, itemId: checked?.ok && checked.verdict !== 'none' ? checked.thing.id : null,
+        quote: checked?.ok && checked.verdict !== 'none' ? checked.quote : null,
+        sentence: checked?.ok && checked.verdict !== 'none' ? (checked.line ? 'passed' : 'removed') : null,
+        removed: checked?.ok && checked.verdict !== 'none' ? checked.removed : [],
+        refusedClaim: checked !== null && !checked.ok ? checked.code : null,
+      }));
+      if (checked === null) {
+        const gap = paidGapOf(answer);
+        addGap(gap);
+        decide('paid_two', 'not_finished', { gap: gap.code });
+      } else if (!checked.ok) {
+        // a claim that fails a check is refused by name and never becomes a guess: the reading did not finish
+        refusedClaim = checked.code;
+        addGap({ code: 'reading_not_finished', why: 'claim_refused', refused: checked.code });
+        decide('paid_two', 'claim_refused', { refused: checked.code });
+      } else {
+        for (const t of own) readingDone.add(t.id);
+        movesHandled = true;
+        if (checked.verdict !== 'none') finding = { verdict: checked.verdict, thing: checked.thing, quote: checked.quote, line: checked.line, removed: checked.removed };
+        decide('paid_two', checked.verdict, { itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null });
+      }
+    }
+  }
+
+  // ── 5. the result ──────────────────────────────────────────────────────────
+  const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? nightMoveOf({ sessions, night }) : null);
+  // the "moved" lines need all three moves. A move with nothing found on it whose fund's or market's move is not
+  // stored cannot be said: that is a gap by name, never "nothing new"
+  const movedSides = moved !== null && Number.isFinite(moved.fundMove) && Number.isFinite(moved.marketMove);
+  if (moved !== null && !movedSides && finding === null && !(price.applies && price.hit !== null)) {
+    addGap({ code: 'moves_not_stored', symbol, day: moved.day, fundStored: Number.isFinite(moved.fundMove), marketStored: Number.isFinite(moved.marketMove) });
+  }
+  const ruled = gapsRuledOf(gaps, { gapRuns: first ? null : last.gapRuns });
+  const applies = {
+    wrong_if: price.applies && price.hit !== null,
+    strained: date.applies && date.first ? true : finding !== null && (finding.verdict === 'strained' || finding.verdict === 'wrong_if_claim'),
+    data_gap: ruled.isGapResult,
+    read_through: finding !== null && finding.verdict === 'read_through',
+    quiet: true,
+  };
+  const result = CHECK_RESULT_ORDER.find((r) => applies[r]);
+  const paidSteps = paid.filter((p) => p.called).length;
+  const heldUnread = rested && readable.length > 0;
+  // a move already stated is not stated again in the very same words
+  const movedSayable = movedSides && !(paidSteps === 0 && !first && last.moveSaid === moved.day);
+
+  let reason;
+  let line = null;
+  if (result === 'wrong_if') {
+    reason = 'price_hit';
+    line = codeLineOf('wrong_if_price', { symbol, close: price.hit.close, day: price.hit.day, side: price.hit.side, level: price.hit.level, night });
+  } else if (result === 'strained' && date.applies && date.first) {
+    reason = 'date_reached';
+    line = codeLineOf('strained_date_passed', { day: date.day, night });
+  } else if (result === 'strained' || result === 'read_through') {
+    reason = finding.verdict === 'wrong_if_claim' ? 'wrong_if_claimed' : finding.verdict === 'strained' ? 'model_strained' : 'model_read_through';
+    const fallback = finding.verdict === 'wrong_if_claim' ? 'strained_wrong_if_item' : finding.verdict === 'strained' ? 'strained_item' : 'read_through_item';
+    // a wrong-if the model believes was met is always said in code's words, as not confirmed (the approved line);
+    // the model's own sentence, when it passed, is kept for "what we know" only
+    line = finding.line && finding.verdict !== 'wrong_if_claim' ? { text: finding.line, by: 'model', code: null } : codeLineOf(fallback, { item: lineItemOf(finding.thing, symbol), night });
+  } else if (result === 'data_gap') {
+    // a gap with no approved line (the price test cannot run) is the result all the same, and the check has no line
+    reason = ruled.resultGap.code;
+    if (ruled.lineGap) line = codeLineOf(GAPS[ruled.lineGap.code].line, { symbol: ruled.lineGap.symbol ?? symbol, period: ruled.lineGap.period ?? null, day: ruled.lineGap.day ?? null, night });
+  } else if (movedSayable) {
+    reason = paidSteps > 0 ? 'moved_nothing_found' : 'moved_no_reading';
+    line = codeLineOf(paidSteps > 0 ? 'quiet_moved_nothing_found' : 'quiet_moved_no_reading', { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
+  } else if (heldUnread) reason = 'rest_turn';
+  else {
+    reason = paidSteps > 0 ? 'nothing_flagged' : 'nothing_new';
+    line = first ? codeLineOf('quiet_first', { symbol }) : codeLineOf('quiet', { symbol, lastCheckDay: last.night, night });
+  }
+
+  // ── the health the result implies ──────────────────────────────────────────
+  const strainedBefore = before.state === 'strained';
+  let after;
+  if (result === 'wrong_if') after = { state: 'broken', strainedChecks: 0, calmChecks: 0 };
+  else if (result === 'strained') after = { state: 'strained', strainedChecks: (strainedBefore ? before.strainedChecks : 0) + 1, calmChecks: 0 };
+  else if (result === 'data_gap') after = { ...before };
+  else if (result === 'read_through') after = { state: 'holding', strainedChecks: 0, calmChecks: 0 };
+  else if (!strainedBefore) after = { state: 'holding', strainedChecks: 0, calmChecks: 0 };
+  // a quiet check on a strained plan, paid or free, a rest turn too: one more check in the row with no new strained
+  // result (ruling 2). What a rest turn left unread stays new, and the next check reads it.
+  else if (before.calmChecks + 1 >= CALM_CHECKS_TO_HOLDING) after = { state: 'holding', strainedChecks: 0, calmChecks: 0 };
+  else after = { state: 'strained', strainedChecks: before.strainedChecks + 1, calmChecks: before.calmChecks + 1 };
+  decide('result', result, { reason, applies: Object.fromEntries(CHECK_RESULT_ORDER.map((r) => [r, applies[r]])), paidSteps });
+  decide('health', after.state, { before, after });
+
+  // ── only code ends a plan: here, and only on the price wrong-if code tested ──
+  const ends = price.applies && price.hit !== null
+    ? { by: ENDED_BY_CODE, reason: ENDED_REASON_PRICE, at: nowIso, day: price.hit.day, close: price.hit.close, level: price.hit.level, side: price.hit.side, storyLine: storyEndedLineOf({ day: price.hit.day, night }) }
+    : null;
+
+  // ── the items the result rests on, and "what we know" ──────────────────────
+  let items = [];
+  if (finding) items = [itemViewOf(finding.thing, { symbol, quote: finding.thing.kind === 'headline' || finding.thing.kind === 'found' ? finding.quote : null })];
+  else if (result === 'data_gap') items = things.slice(0, UPDATE_ITEMS_MAX).map((t) => itemViewOf(t, { symbol })); // ruling 7: a gap still shows what was found
+  else if (line?.code === 'quiet_moved_nothing_found' || line?.code === 'quiet_moved_no_reading') items = [itemViewOf(moved, { symbol })];
+
+  const known = { add: null, drop: null };
+  const heldKnown = Array.isArray(plan.known) ? plan.known : [];
+  if (finding && (result === 'read_through' || result === 'strained') && finding.line && hasText(finding.thing.url) && isIsoDay(finding.thing.publishedDate) && !heldKnown.some((k) => k?.source?.url === finding.thing.url)) {
+    known.add = {
+      kind: 'fact', symbol, text: finding.line, quote: finding.quote,
+      source: { from: 'monitor', url: finding.thing.url, publishedDate: finding.thing.publishedDate, newsId: finding.thing.kind === 'headline' ? finding.thing.id : null, checkId },
+      addedAt: nowIso,
+    };
+    const monitors = heldKnown.filter((k) => k?.source?.from === 'monitor');
+    if (monitors.length >= KNOWN_MONITOR_MAX) known.drop = [...monitors].sort((a, b) => (String(a.addedAt) < String(b.addedAt) ? -1 : 1))[0];
+  }
+  decide('known', known.add ? 'entry_added' : 'none', { url: known.add?.source.url ?? null, dropped: known.drop?.source?.url ?? null });
+
+  // ── the next check: always moved, through the wake job's own function (rule 11) ──
+  let nextCheck = null;
+  if (ends === null) {
+    const answer = nextCheckAfterCheck({
+      night, option: plan.choice.option, healthState: after.state, symbols: counted,
+      earnings: readings?.earnings?.state === 'read' ? { bySymbol: readings.earnings.bySymbol } : {}, atNextSession: ruled.forward,
+    });
+    nextCheck = answer.ok
+      ? { ok: true, date: answer.date, rule: answer.rule, earningsSymbol: answer.earningsSymbol, intervalSessions: answer.intervalSessions, earningsRead: answer.earningsRead, notRead: answer.notRead, reason: answer.reason, broughtForward: ruled.forward, ruleVersion: answer.ruleVersion }
+      : { ok: false, code: answer.code, ruleVersion: answer.ruleVersion };
+    decide('next_check', answer.ok ? (answer.rule ?? 'no_date') : answer.code, { date: answer.ok ? answer.date : null, broughtForward: ruled.forward, gapRuns: ruled.gapRuns });
+  } else decide('next_check', 'plan_ended', {});
+
+  // A line that ends "We will check again on the next market day." is said only when the next check IS on that day.
+  // A gap past its three checks is no longer brought forward (ruling 8), and no approved line fits that check: it has
+  // no line, so the player gets no update, and the record says why.
+  if (line !== null && LINES_PROMISING_NEXT_DAY.includes(line.code) && !(nextCheck?.ok === true && nextCheck.date !== null && nextCheck.date === nextMarketDayOf(night))) {
+    decide('line', 'not_said_next_check_is_later', { code: line.code, nextCheckDate: nextCheck?.ok === true ? nextCheck.date : null });
+    line = null;
+  }
+
+  // ── what the next check reads ──────────────────────────────────────────────
+  // a headline once read stays read, whether or not the vendor returns it tonight, so it is not paid for twice. The
+  // list is cut from its front: the ones the vendor no longer returns go first, the ones it returns tonight last.
+  const priorNews = first ? [] : last.seen?.news ?? [];
+  const returned = new Set(news.state === 'read' ? news.known : priorNews);
+  const newsSeen = [...priorNews.filter((id) => !returned.has(id)), ...priorNews.filter((id) => returned.has(id)), ...[...news.fresh, ...news.over].filter((i) => readingDone.has(i.id)).map((i) => i.id)];
+  const saidMove = line?.code === 'quiet_moved_nothing_found' || line?.code === 'quiet_moved_no_reading' ? moved.day : null;
+  const reportsSeen = [...(first ? [] : last.seen?.reports ?? []), ...reports.fresh.filter((r) => readingDone.has(r.id)).map((r) => r.id)];
+  const carry = {
+    night, checkId,
+    seen: { news: [...new Set(newsSeen)].slice(-SEEN_NEWS_MAX), reports: [...new Set(reportsSeen)].slice(-SEEN_REPORTS_MAX) },
+    closes: closesOf({ sessions, night }) ?? (first ? readings?.start ?? null : last.closes ?? null),
+    priceTestedTo: price.applies ? price.testedTo : null,
+    dateReached: (date.applies && date.reached) || (!first && last.dateReached === true),
+    gapRuns: ruled.gapRuns,
+    rested,
+    movesSince: movesHandled ? night : movesSince,
+    moveSaid: saidMove ?? (first ? null : last.moveSaid ?? null),
+  };
+
+  // ── the record (rule 10) and the player's update ───────────────────────────
+  const costUsd = paid.reduce((sum, p) => sum + (p.costUsd ?? 0) + (p.searchCostUsd ?? 0), 0);
+  const health = { before, after: { ...after, at: nowIso, reason } };
+  const record = {
+    schema: CHECK_SCHEMA_ID, checkId, ruleVersion: PLAN_CHECK_RULE_VERSION, wordsVersion: PLAN_CHECK_WORDS_VERSION, promptVersions: { ...PROMPT_VERSIONS },
+    planId: plan.planId, userId: plan.userId ?? null, planRev: plan.rev ?? null, symbol, night, nightCloseIso, at: nowIso,
+    wakes: answered.map((w) => ({ wakeId: w.wakeId, reason: hasText(w.reason) ? w.reason : null })), wokenBy,
+    since: { first, night: first ? null : last.night, checkId: first ? null : last.checkId ?? null, startDay },
+    plan: { wrongIf: wrongIf === null ? null : structuredClone(wrongIf), wrongIfKind, counted: (Array.isArray(counted) ? counted : []).map((c) => (hasText(c) ? { symbol: c } : { symbol: c?.symbol, as: c?.as })), healthBefore: before },
+    inputs: {
+      prices: { state: readings?.prices?.state ?? null, source: readings?.prices?.source ?? null, sessions: structuredClone(sessions), splits: structuredClone(splits), start: first ? readings?.start ?? null : null },
+      earnings: { state: readings?.earnings?.state ?? null, readAt: readings?.earnings?.readAt ?? null, bySymbol: isObject(readings?.earnings?.bySymbol) ? structuredClone(readings.earnings.bySymbol) : null },
+      news: {
+        state: readings?.news?.state ?? null, readAt: readings?.news?.readAt ?? null, cut: readings?.news?.cut === true, returned: news.known,
+        items: [...news.fresh, ...news.over].map((i) => ({ id: i.id, title: i.title, url: i.url, source: i.source, publishedAt: i.publishedAt, bodyLength: i.bodyLength, bodyHash: i.bodyHash, bodyCut: i.bodyCut, new: true, handed: handedIds.has(i.id) })),
+      },
+    },
+    decisions, paid, gaps: ruled.gaps, refusedClaim,
+    result, reason, health, line, items, known: { add: known.add, drop: known.drop ? { url: known.drop.source?.url ?? null, addedAt: known.drop.addedAt ?? null } : null },
+    moves: three, nextCheck, ends, paidSteps, costUsd, carry,
+  };
+  // a strained plan's quiet check has nothing to tell the player; every other check does. A check with no line that
+  // fits it (a gap no approved line covers) still shows the items that were found (ruling 7): its update has the
+  // items and no line. With no line and no item there is nothing to show, and no update.
+  const silent = result === 'quiet' && after.state === 'strained' && line?.code !== 'quiet_moved_nothing_found' && line?.code !== 'quiet_moved_no_reading';
+  const update = silent || (line === null && items.length === 0) ? null : {
+    schema: UPDATE_SCHEMA_ID, updateId: updateIdOf(checkId), checkId, planId: plan.planId, userId: plan.userId ?? null, symbol, night, at: nowIso,
+    result, health: { before: before.state, after: after.state }, wokenBy,
+    line: line === null ? null : { text: line.text, by: line.by, code: line.code }, items, moves: three,
+    figures: items.some((i) => i.kind === 'report') ? 'earnings_per_share_only' : null,
+    knownAdded: known.add !== null, planEnded: ends !== null, nextCheckDate: nextCheck?.ok ? nextCheck.date : null, wordsVersion: PLAN_CHECK_WORDS_VERSION,
+  };
+  return { ran: true, checkId, result, reason, health, line, items, known, nextCheck, ends, paidSteps, costUsd, carry, record, update };
+}

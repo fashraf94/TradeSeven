@@ -4,7 +4,7 @@
 // plan is checked at the next completed session; the next check after a check is the earlier of that and a report date.
 
 import { describe, it, expect } from 'vitest';
-import { CHECK_INTERVAL_SESSIONS, STRAINED_INTERVAL_SESSIONS, intervalSessionsOf, nextCheckAfterCheck } from './intervals.js';
+import { CHECK_INTERVAL_SESSIONS, STRAINED_INTERVAL_SESSIONS, NEXT_SESSION_INTERVAL_SESSIONS, intervalSessionsOf, nextCheckAfterCheck } from './intervals.js';
 
 const read = (...dates) => ({ state: 'read', reports: dates.map((date) => ({ date, timing: null, period: null })) });
 const answer = (bySymbol) => ({ bySymbol });
@@ -72,5 +72,48 @@ describe('the symbols it is handed (the review\'s D-7: a list it cannot read is 
     for (const symbols of [[], undefined, null, 'DE', [{ as: 'stock' }], ['DE', ''], ['DE', 7], [null]]) {
       expect(nextCheckAfterCheck({ ...base, symbols, earnings: answer({ DE: read() }) }), JSON.stringify(symbols) ?? 'undefined').toEqual({ ok: false, code: 'symbols_unreadable', ruleVersion: 'plan-wake/1' });
     }
+  });
+});
+
+// Beta task 3.2 (the plan thread's ruling 8 of 22 Dec 2026): the one added input. A check that met a gap which can heal
+// by the next market day asks for its next check there. Left out, every answer above is exactly as it was.
+describe('atNextSession: the next check at the next session, asked for by a check (task 3.2)', () => {
+  // 10 Dec 2026 is a Thursday: the next session is Friday 11 Dec, and five sessions on is Thursday 17 Dec
+  const quietEarnings = answer({ DE: read(), CAT: read() });
+  it('true: one session, for every option and whatever the health', () => {
+    expect(NEXT_SESSION_INTERVAL_SESSIONS).toBe(1);
+    for (const option of ['follow', 'hold', 'trade']) {
+      for (const healthState of ['holding', 'strained', 'not_checked']) {
+        expect(intervalSessionsOf({ option, healthState, atNextSession: true })).toBe(1);
+        expect(nextCheckAfterCheck({ ...base, option, healthState, earnings: quietEarnings, atNextSession: true }))
+          .toMatchObject({ ok: true, date: '2026-12-11', rule: 'interval', earningsSymbol: null, intervalSessions: 1, earningsRead: 'ok' });
+      }
+    }
+  });
+  it('a report after the next session does not move it; an option the table does not hold is still refused', () => {
+    expect(nextCheckAfterCheck({ ...base, earnings: EARNINGS, atNextSession: true })).toMatchObject({ ok: true, date: '2026-12-11', rule: 'interval', intervalSessions: 1 });
+    expect(intervalSessionsOf({ option: 'sell', healthState: 'holding', atNextSession: true })).toBe(null);
+    expect(nextCheckAfterCheck({ ...base, option: 'sell', earnings: EARNINGS, atNextSession: true })).toMatchObject({ ok: false, code: 'option_unknown' });
+  });
+  it('left out, false, or anything that is not `true`: the answer is the same as without it, key for key', () => {
+    const cases = [
+      { ...base, earnings: EARNINGS },
+      { ...base, earnings: quietEarnings },
+      { ...base, healthState: 'strained', earnings: quietEarnings },
+      { ...base, earnings: {} },
+      { ...base, option: 'sell', earnings: EARNINGS },
+      { ...base, symbols: [], earnings: EARNINGS },
+    ];
+    // the two answers the table above gives without it, written out: five sessions, and one while strained
+    expect(nextCheckAfterCheck(cases[1])).toMatchObject({ date: '2026-12-17', rule: 'interval', intervalSessions: 5 });
+    expect(nextCheckAfterCheck(cases[2])).toMatchObject({ date: '2026-12-11', rule: 'interval', intervalSessions: 1 });
+    for (const input of cases) {
+      const without = JSON.stringify(nextCheckAfterCheck(input));
+      for (const atNextSession of [undefined, false, null, 0, 1, 'true', 'yes', {}, []]) {
+        expect(JSON.stringify(nextCheckAfterCheck({ ...input, atNextSession })), String(JSON.stringify(atNextSession))).toBe(without);
+      }
+    }
+    expect(intervalSessionsOf({ option: 'follow', healthState: 'holding', atNextSession: 1 })).toBe(5);
+    expect(intervalSessionsOf({ option: 'follow', healthState: 'holding' })).toBe(5);
   });
 });
