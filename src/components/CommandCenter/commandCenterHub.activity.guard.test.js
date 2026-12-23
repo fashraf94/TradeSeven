@@ -318,6 +318,36 @@ describe('Amendment E §1, §3.2: the research door\'s hooks hold exactly the ac
   });
 });
 
+// ── The Plans tab, session 1 (the go of 22 Dec 2026, ruling 9): its hook lives outside this directory, a permitted terminal the mount
+// guard's walk stops at, so its activity is pinned HERE. One effect: the read on mount and on a change of owner, and the two listeners
+// that ask again when the app comes back to the front, each removed. No timer and no poll: nothing moves the run in session 1.
+const HUB_PLANS = [
+  "document.addEventListener 'visibilitychange'",
+  "document.removeEventListener 'visibilitychange'",
+  'useEffect',
+  "window.addEventListener 'focus'",
+  "window.removeEventListener 'focus'",
+];
+
+describe('the Plans tab: its one read holds exactly the activity it was allowed, and the scope and its panels none', () => {
+  it('useHubPlans: one effect, one focus and one visibility listener, each removed; no timer, no poll', () => {
+    expect(activityOf(readSrc('hooks/useHubPlans.js'))).toEqual(HUB_PLANS);
+  });
+
+  it('the scope, the panels, the band and the notice hold no activity at all', () => {
+    for (const name of ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx']) {
+      expect(activityOf(readShell(name), parseJsx), name).toEqual([]);
+    }
+  });
+
+  it('the scan bites: a poll, a timer, a second listener or an effect planted in the hook or a panel changes what the rows see', () => {
+    for (const snippet of ['setInterval(() => {}, 5000);', 'setTimeout(() => {}, 1000);', "window.addEventListener('focus', () => {});", 'useEffect(() => {}, []);']) {
+      expect(activityOf(`${readSrc('hooks/useHubPlans.js')}\n${snippet}\n`), snippet).not.toEqual(HUB_PLANS);
+      expect(activityOf(`${readShell('sections/PlansTab.jsx')}\n${snippet}\n`, parseJsx), snippet).not.toEqual([]);
+    }
+  });
+});
+
 describe('S7: Shadow\'s canvas holds exactly the activity it was allowed (R-S7-1, R-S7-5)', () => {
   it('ShadowCanvas.jsx: four effects, one frame loop (two requests, one cancel), one observer, one visibility listener (removed again) and one timeout (cleared)', () => {
     expect(activityOf(readShell('ShadowCanvas.jsx'), parseJsx)).toEqual(SHADOW_CANVAS);

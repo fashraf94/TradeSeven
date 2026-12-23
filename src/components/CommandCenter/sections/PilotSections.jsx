@@ -28,11 +28,9 @@ import { PhoneOverview } from '../PhoneTabs';
 import { NeedsYouStrip, needsYouRowBelow } from './BookOverview';
 import BriefSection from './BriefSection';
 
-const LINE = { fontSize: 13, color: C.ink2, lineHeight: 1.45, padding: '0 4px', textWrap: 'pretty' };
-
-/** One fact, on its own line. */
-function Fact({ children, ...rest }) {
-  return <div {...rest} style={LINE}>{children}</div>;
+/** One fact, on its own line. (Its style is written here, not in a constant: a top-level read of the colours ships with the switch off.) */
+function Fact({ children }) {
+  return <div style={{ fontSize: 13, color: C.ink2, lineHeight: 1.45, padding: '0 4px', textWrap: 'pretty' }}>{children}</div>;
 }
 
 /** The plans they follow: the server's count, or that there are none; nothing while no count has come. Then the door to the tab. */

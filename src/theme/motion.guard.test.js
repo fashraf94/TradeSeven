@@ -307,6 +307,16 @@ const GUARDED_FILES = [
   // no motion of their own, zero raw transition literals, registered in the commit that introduces them (hazard 34).
   'src/components/CommandCenter/sections/BookSetups.jsx',
   'src/components/CommandCenter/hub/bookHeader.js',
+  // The Plans tab, session 1 (the go of 22 Dec 2026, ruling 9): its new files, each at zero.
+  'src/components/CommandCenter/__fixtures__/plansFixtures.js',
+  'src/components/CommandCenter/hub/hubState.js',
+  'src/components/CommandCenter/hub/pilotBand.js',
+  'src/components/CommandCenter/hub/plansTabs.js',
+  'src/components/CommandCenter/HubPlansScope.jsx',
+  'src/components/CommandCenter/NoticeSheet.jsx',
+  'src/components/CommandCenter/PilotBand.jsx',
+  'src/components/CommandCenter/sections/PilotSections.jsx',
+  'src/components/CommandCenter/sections/PlansTab.jsx',
 ];
 
 /**
