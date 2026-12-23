@@ -10,7 +10,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { centralOf, EXIT, linesOf, runCount } from './setup-scan-night.mjs';
 import { FAMILIES } from '../api/_utils/setupScan/families.js';
 import { makeScanDb } from '../api/_utils/setupScan/__fixtures__/scanDb.js';
-import { killAt, reveal, run, stored, worldTo } from '../api/_utils/setupScan/__fixtures__/scanRun.js';
+import { killAt, reveal, run, stored, storeFailingFor, worldTo } from '../api/_utils/setupScan/__fixtures__/scanRun.js';
 import { morningAfter, NIGHTS, S, STOCKS } from '../api/_utils/setupScan/__fixtures__/scanWorld.js';
 import { importSpecifiersOf, stripComments } from '../api/_utils/filmRoom/__fixtures__/jsSource.js';
 
@@ -123,11 +123,44 @@ describe('the count line', () => {
     const db = worldTo(NIGHTS[2]);
     await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES });
     const { code, printed } = await go(db, [], { families: undefined });
-    expect([code, printed.filter((l) => l.startsWith('series ')).map((l) => l.slice(0, 50))]).toEqual([EXIT.OK, ['tf1', 'dv1'].map((f) => `series      ${f}: from 2026-12-21; last finished night `.slice(0, 50))]);
-    const second = printed.slice(printed.findIndex((l) => l.startsWith('series      dv1')));
+    expect([code, printed.filter((l) => l.startsWith('series ')).map((l) => l.slice(0, 50))]).toEqual([EXIT.OK, ['tf1', 'dv1', 'ct1'].map((f) => `series      ${f}: from 2026-12-21; last finished night `.slice(0, 50))]);
+    const from = (family) => printed.slice(printed.findIndex((l) => l.startsWith(`series      ${family}`)));
+    const second = from('dv1');
     const { rows } = db.peek(`setupScanNights/${NIGHTS[2]}_dv1`);
     expect(second[2]).toBe(`rows        6 of 6 stocks handed in (0 left the list): setup ${rows.setup}, nothing yet ${rows.nothing_yet}, could not be judged ${rows.not_judged}`);
     expect(second.find((l) => l.startsWith('rules '))).toMatch(/^rules {7}setup-scan\/v1, dv-setup-v1[^,]*, first-close-above-levels\/v0\.1, list [0-9a-f]{12}$/);
+    // the third (session 5): its own night, its own counts, its own rules, and the last lines of the whole
+    const third = from('ct1');
+    const mine = db.peek(`setupScanNights/${NIGHTS[2]}_ct1`).rows;
+    expect(third.slice(0, 3)).toEqual([
+      `series      ct1: from 2026-12-21; last finished night ${NIGHTS[2]} (Dec 24, 5:35 AM Central); last changed Dec 24, 5:35 AM Central`,
+      `night       ${NIGHTS[2]}: finished Dec 24, 5:35 AM Central, on its first morning; reading 0 s, planning 0 s, writing 0 s`,
+      `rows        6 of 6 stocks handed in (0 left the list): setup ${mine.setup}, nothing yet ${mine.nothing_yet}, could not be judged ${mine.not_judged}`,
+    ]);
+    expect(third.find((l) => l.startsWith('rules '))).toMatch(/^rules {7}setup-scan\/v1, ct-setup-v1, failed-breakdown-levels\/v0\.1, list [0-9a-f]{12}$/);
+    expect([third.at(-1), third.length]).toEqual(['LOOK AT     nothing', 8]);
+  });
+  it.each(['tf1', 'dv1', 'ct1'])('a family whose series could not be read at the start of a run (session 5, rule 9) is shown behind by that night: %s, with the other two at their night', async (broken) => {
+    const NAMES = ['tf1', 'dv1', 'ct1'];
+    const db = worldTo(NIGHTS[2]);
+    await run(db, morningAfter(NIGHTS[1]), { families: FAMILIES });
+    const { answer } = await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES, store: storeFailingFor(db, broken) });
+    expect(answer.families.map((f) => [f.family, f.status])).toEqual(NAMES.map((f) => [f, f === broken ? 'failed' : 'up_to_date']));
+    const { code, printed } = await go(db, [], { families: undefined });
+    expect(code).toBe(EXIT.OK);
+    expect(printed.filter((l) => l.startsWith('series ')).map((l) => l.slice(0, 68))).toEqual(NAMES.map((f) => `series      ${f}: from 2026-12-21; last finished night ${f === broken ? NIGHTS[1] : NIGHTS[2]}`));
+    const due = printed.filter((l) => l.startsWith('LOOK AT     nights are due'));
+    expect(due).toEqual([DUE(NIGHTS[2], `the night after ${NIGHTS[1]}`)]);
+    // the line is in the block of the family that failed, and in no other
+    const blockOf = (family) => { const at = printed.findIndex((l) => l.startsWith(`series      ${family}`)); const next = printed.findIndex((l, i) => i > at && l.startsWith('series ')); return printed.slice(at, next < 0 ? undefined : next); };
+    expect(NAMES.filter((f) => blockOf(f).includes(due[0]))).toEqual([broken]);
+  });
+  it('and one that failed on the first night ever has no series yet: said for that family alone, with the exit code for it', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(S), { families: FAMILIES, store: storeFailingFor(db, 'ct1') });
+    const { code, printed } = await go(db, [], { families: undefined, now: () => morningAfter(S) });
+    expect([code, printed.at(-1), printed.filter((l) => l.startsWith('series ')).length]).toEqual([EXIT.NO_NIGHT, NONE('ct1'), 3]);
+    expect(printed.filter((l) => l.startsWith('night ')).map((l) => l.slice(0, 40))).toEqual(Array(2).fill(`night       ${S}: finished Dec 22, 5:35 AM`.slice(0, 40)));
   });
   it('it writes nothing', async () => {
     const db = worldTo(S);

@@ -29,15 +29,24 @@
 // Stop = today's 50-day average less one 14-day range; target = the high of the 20 sessions before today when it is above
 // the close, else none, said by name in the levels (`targetWhy`). Everything checked against a stop and a target below is the
 // same for both rules. A case's stop is worked out by the rule its levels name.
+//
+// A THIRD RULE (session 5): `failed-breakdown-levels/v0.1`, the levels of `ct1`, card 17 of the card coverage count.
+// Stop = today's low less a quarter of the 14-day range; target = the 20-session average of closes on the signal night, today
+// included, when it is above the close, else none, said by name (`targetWhy`). The quarter is the Chart view's own fraction,
+// called: the first rule's stop is a low less the same fraction, so one function works both out (ct1.test.js holds the
+// fraction at a quarter for this rule's version: a change of the Chart view's is a new version of this rule, never a
+// silent move of its stops).
 
 import { LEVELS_RULE, levelsApply, setupLevelsOf, STOP_ATR_FRACTION } from '../../../src/components/Research/ChartRead/setupLevels.js';
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { projectSetupRecord, RECORD_SCHEMA_VERSION } from '../setupRead/projection.js';
 import { compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
-import { ANSWERS, LEVELS_WHY, NO_TARGET_WHY, SLOT } from './constants.js';
+import { ANSWERS, LEVELS_WHY, NO_AVERAGE_TARGET_WHY, NO_TARGET_WHY, SLOT } from './constants.js';
 
 /** The rule of `dv1`'s levels (see the header). */
 export const AVERAGE_LEVELS_RULE = 'first-close-above-levels/v0.1';
+/** The rule of `ct1`'s levels (see the header). */
+export const BREAKDOWN_LEVELS_RULE = 'failed-breakdown-levels/v0.1';
 
 const D = toDecimal;
 
@@ -79,23 +88,46 @@ export function averageLevelsFor({ answer, entry }) {
   };
 }
 
+/** `tf1`'s stop and `ct1`'s as an exact decimal: a low less the Chart view's own fraction of the range. */
+const lowStopOf = ({ low, atr }) => subtractDecimal(D(low), multiplyDecimal(D(STOP_ATR_FRACTION), D(atr)));
+
+/**
+ * The levels of a `ct1` row's answer, or null with why there are none (a stop that is no price). `facts` of the record: C the
+ * close, low today's low, ATR the range, SMA_fast the 20-session average of closes, today included.
+ */
+export function breakdownLevelsFor({ answer, entry }) {
+  const none = noLevelsFor(answer);
+  if (none) return none;
+  const { C: close, low, ATR: atr, SMA_fast: average } = entry.facts;
+  const exact = lowStopOf({ low, atr });
+  if (compareDecimal(exact, D(0)) <= 0) return { levels: null, levelsWhy: LEVELS_WHY.none };
+  const stop = toNumber(exact);
+  const risk = toNumber(subtractDecimal(D(close), exact));
+  const target = compareDecimal(D(average), D(close)) > 0 ? average : null;
+  const reward = target === null ? null : toNumber(subtractDecimal(D(target), D(close)));
+  return {
+    levels: { rule: BREAKDOWN_LEVELS_RULE, close, low, atr, average, stop, risk, target, reward, ratio: target === null ? null : reward / risk, targetWhy: target === null ? NO_AVERAGE_TARGET_WHY : null },
+    levelsWhy: null,
+  };
+}
+
 /**
  * Are these levels the rule's of today, `rule` being the family's own? A held case's stop is worked out by its rule
  * (exactStopOf), so a case of an earlier rule is not followed by a later one.
  */
 export const ofThisRule = (levels, rule = LEVELS_RULE) => levels.rule === rule;
 /** Are these levels of a rule this file can work out a stop by? */
-export const ofAKnownRule = (levels) => ofThisRule(levels) || ofThisRule(levels, AVERAGE_LEVELS_RULE);
+export const ofAKnownRule = (levels) => [LEVELS_RULE, AVERAGE_LEVELS_RULE, BREAKDOWN_LEVELS_RULE].some((rule) => ofThisRule(levels, rule));
 
-/** The stop as an exact decimal of the levels' own numbers, by the rule they name: `tf1`'s is its low less the rule's own fraction of the range. */
-const exactStopOf = (levels) => (ofThisRule(levels, AVERAGE_LEVELS_RULE) ? averageStopOf(levels) : subtractDecimal(D(levels.low), multiplyDecimal(D(STOP_ATR_FRACTION), D(levels.atr))));
+/** The stop as an exact decimal of the levels' own numbers, by the rule they name: `dv1`'s from its average, `tf1`'s and `ct1`'s from their low. */
+const exactStopOf = (levels) => (ofThisRule(levels, AVERAGE_LEVELS_RULE) ? averageStopOf(levels) : lowStopOf(levels));
 
 /** A tie's record: where the exact decimals are equal, and whether floating point would answer the same. Null when neither matters. */
 const tieOf = (at, agrees) => (at.length > 0 || !agrees ? { at, agrees } : null);
 
 /**
  * The check at a price: what fails, in order, and nothing when it passes.
- *   at_or_below_stop, no_target (the 20-session high is already reached), at_or_above_target, under_1_to_1
+ *   at_or_below_stop, no_target (the levels have none: `targetWhy` names why), at_or_above_target, under_1_to_1
  */
 export function checkAt(price, levels) {
   const p = D(price);

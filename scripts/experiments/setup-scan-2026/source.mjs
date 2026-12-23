@@ -21,6 +21,7 @@ import { describeRuleSet, MIN_COMPLETED_BARS } from '../../../api/_utils/setupEv
 import { evaluateTfEntry } from '../../../api/_utils/setupEvaluator/tfSetupV1.js';
 import { ruleKeyOf, snapshotIdOf } from '../../../api/_utils/setupEvidence/key.js';
 import { stateOf } from '../../../api/_utils/setupScan/case.js';
+import { CT1_SESSIONS, evaluateCt1Entry } from '../../../api/_utils/setupScan/ct1.js';
 import { DV1_FUND_SESSIONS, DV1_SESSIONS } from '../../../api/_utils/setupScan/dv1.js';
 import { FAMILIES } from '../../../api/_utils/setupScan/families.js';
 import { MEASUREMENT_LAST_NIGHT, OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf } from '../../../api/_utils/setupScan/fence.js';
@@ -28,14 +29,14 @@ import { gateOf } from '../../../api/_utils/setupScan/gate.js';
 import { planNight } from '../../../api/_utils/setupScan/night.js';
 import { DAILY_OPEN_PROXY } from '../../../api/_utils/setupScan/priceSources.js';
 import { ROW_FACTS } from '../../../api/_utils/setupScan/row.js';
-import { evidenceFor } from '../../../api/_utils/setupScan/rows.js';
+import { evidenceFor, windowEvidenceFor } from '../../../api/_utils/setupScan/rows.js';
 import { stageB } from '../../../api/_utils/setupScan/stageB.js';
-import { evaluateCards, trendOf } from '../card-coverage-count/cards.mjs';
+import { evaluateCards, needOf, trendOf } from '../card-coverage-count/cards.mjs';
 import { checkedWindow, fundAt, readerAt } from '../card-coverage-count/windows.mjs';
 
 export {
-  computeNightFacts, DV1_FUND_SESSIONS, DV1_SESSIONS, readHistories, readNightAnswers, sectorFundOf, evaluateTfEntry, stateOf, MEASUREMENT_LAST_NIGHT,
-  OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf, gateOf, planNight, DAILY_OPEN_PROXY, ROW_FACTS, evidenceFor, stageB, SPLIT_RATIO_JUMP, COLLECTIONS,
+  computeNightFacts, CT1_SESSIONS, DV1_FUND_SESSIONS, DV1_SESSIONS, readHistories, readNightAnswers, sectorFundOf, evaluateCt1Entry, evaluateTfEntry, stateOf, MEASUREMENT_LAST_NIGHT,
+  OUTCOME_LAST_BAR, OUTCOME_LAST_SIGNAL, stageBInputOf, gateOf, planNight, DAILY_OPEN_PROXY, ROW_FACTS, evidenceFor, windowEvidenceFor, stageB, SPLIT_RATIO_JUMP, COLLECTIONS,
   compareDecimal, multiplyDecimal, subtractDecimal, toDecimal,
 };
 
@@ -64,6 +65,13 @@ export const CREDENTIAL_NAMES = Object.freeze([PROJECT.variable, 'FIREBASE_CLIEN
 export const CARD_COUNT = Object.freeze({ stockNights: 599_967, readable: 457_930, valid: 45_356 });
 /** Its card 5, the Diversifier's pattern, on the game's stocks: stock-nights it could read, fires, median a night. */
 export const CARD_FIVE = Object.freeze({ readable: 43_900, found: 1_002, median: 4 });
+/**
+ * Its card 17, the Contrarian's pattern, on the game's stocks: the same three, and the fires of the card's two controls,
+ * `17v` (no volume check) and `17l` (the volume at or under 1.2 times its average).
+ */
+export const CARD_SEVENTEEN = Object.freeze({ readable: 50_800, found: 900, median: 2, '17v': 2_696, '17l': 1_796 });
+/** The sessions the count's card 17 reads, by the count's own table: 21, where this scan's family reads `tf1`'s 55. */
+export const CARD_SEVENTEEN_SESSIONS = needOf('17');
 
 const EXPECTED = Object.freeze({ sessions: 243, stocks: 2_469, kept: 2_485, game: 228, list: 'b30e8feb106b', ruleKey: 'tf-setup-v1.26f3f411b566.tf-setup-v1~sem-1', paritySessions: 24 });
 
@@ -119,4 +127,17 @@ export function cardFiveOn(data, session) {
     return funds.get(f);
   };
   return (symbol) => evaluateCards(readerAt(data, symbol, i), { fund: fundOf(symbol) }).out['5'];
+}
+
+/**
+ * The card count's card 17 and its two controls for one night: symbol → the count's own three answers, by its own functions,
+ * called. Nothing is handed in beside the stock's own prices: card 17 reads no fund and no rank.
+ * @returns {(symbol: string) => { card: object, loose: object, literal: object }} card 17, `17v` and `17l`, each in cardFiveOn's shape
+ */
+export function cardSeventeenOn(data, session) {
+  const i = data.sessions.indexOf(session);
+  return (symbol) => {
+    const { out } = evaluateCards(readerAt(data, symbol, i), {});
+    return { card: out['17'], loose: out['17v'], literal: out['17l'] };
+  };
 }
