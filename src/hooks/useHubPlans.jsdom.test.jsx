@@ -980,6 +980,8 @@ describe('a plan that finishes goes to the board at once', () => {
     await answerTo('advance', { ok: true, run: at('m2', 5, 1, 0) });
     await land(1, { ok: false, message: 'Something went wrong with the research.' });
     expect([seen.read.error.message, rows(), asked('advance').length]).toEqual(['Something went wrong with the research.', [], 2]);
+    // The run is moving, so nothing more is asked for it.
+    expect(names().filter((x) => x === 'run')).toHaveLength(0);
     await tick(5_000);
     await answerTo('run', { ok: true, run: at('m2', 5, 1, 0) });
     expect(r.reads).toHaveLength(2);
@@ -1054,6 +1056,24 @@ describe('a plan that finishes goes to the board at once', () => {
     await answerTo('advance', { ok: true, run: at('m4', 5, 5, 5) });
     await land(3, tab(at('m4', 5, 5, 5), ['run-form-2', 'run-form-3']));
     expect(rows()).toEqual(['run-form-2', 'run-form-3']);
+  });
+
+  it('a read on the return that is older than the board is dropped, and the run goes on all the same', async () => {
+    await openOn(at('m1', 4, 4, 0));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 4, 0) });
+    await land(1, tab(at('m2', 5, 4, 0)));
+    await answerTo('advance', { ok: true, run: at('m3', 5, 4, 1), busy: true });
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[1]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    hide(true);
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    hide(false);
+    await settle();
+    const before = names().filter((x) => x === 'run' || x === 'advance').length;
+    await land(2, tab(at('m1', 4, 4, 0), []));
+    await tick(60_000);
+    expect([rows(), names().filter((x) => x === 'run' || x === 'advance').length > before]).toEqual([['run-form-1'], true]);
   });
 
   it('a read that already holds more than it was asked for: when the run says so too, nothing more is asked; a row already followed counts as well', async () => {

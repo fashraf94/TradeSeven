@@ -214,12 +214,20 @@ export default function useHubPlans({ noBook = null } = {}) {
     if (mine() && seq <= landedRef.current) return;
     if (out.off) NOT_ADMITTED.add(uid);
     if (!mine()) return;
+    /** The run does not wait for the tab: with nothing drawn from this read, nothing else would move it on. */
+    const goOn = () => {
+      const loop = loopRef.current;
+      if (loop.inFlight() && !loop.stopped() && (returned || !loop.moving())) loop.again({ returned });
+    };
     if (out.off) {
       refused();
     } else if (out.ok) {
       landedRef.current = seq;
       const landed = LAST_GOOD.get(key)?.landed ?? NONE;
-      if (isBehind(out.view, landed)) return;
+      if (isBehind(out.view, landed)) {
+        goOn();
+        return;
+      }
       const next = {
         key,
         status: 'ready',
@@ -247,10 +255,8 @@ export default function useHubPlans({ noBook = null } = {}) {
       setStarting((prev) => ((prev.error?.unanswered && (taken || inFlight)) || (prev.error?.inFlight && !inFlight) ? NOT_ASKING : prev));
     } else if (seq === seqRef.current) {
       setRead((prev) => (prev.key === key && prev.status === 'ready' ? { ...prev, error: errorOf(out) } : { ...IDLE, key, status: 'error', error: errorOf(out) }));
-      // The run does not wait for the tab: nothing else would move it on.
-      const loop = loopRef.current;
-      askedRef.current = { ...askedRef.current, failed: true, at: loop.held()?.movedAt ?? null };
-      if (loop.inFlight() && !loop.stopped() && (returned || !loop.moving())) loop.again({ returned });
+      askedRef.current = { ...askedRef.current, failed: true, at: loopRef.current.held()?.movedAt ?? null };
+      goOn();
     }
   }, [key, uid, mine, refused, clearDraft]);
 
