@@ -28,7 +28,8 @@ export const PLAYER_WORDS = 'zebra-quartz: what the player typed';
 
 /**
  * One invited player's full pilot data, as paths and documents: the notice, two months of refusal counts, the ledger
- * and two ops, the day counter, two plans and their index, two records, two events, two form sessions. `tag` keeps
+ * and two ops, the day counter, two plans and their index, two records, two events, two form sessions; and, of the
+ * nightly jobs, the plans' wakes and check requests (beta task 3.1) and their checks and updates (beta task 3.2). `tag` keeps
  * two players' document ids apart; `day` dates the sessions and the events.
  */
 export function pilotSeed(uid, tag, { day = '2026-12-19' } = {}) {

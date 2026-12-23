@@ -165,7 +165,7 @@ describe('one plan and one night, on the real SDK', () => {
     expect(again).toMatchObject({ ok: true, woken: 0, started: 0, paidSteps: 0, updatesWritten: 0 });
     expect(await times()).toEqual(before);
     // and a claim on the night's finished check is refused by the store itself
-    expect(await claimCheck(db, { planId: PLAN_ID, userId: UID, symbol: 'DE', night: NIGHT, runId: 'run-late', nowIso: new Date(MORNING + 600_000).toISOString() })).toEqual({ ok: false, code: 'done' });
+    expect(await claimCheck(db, { planId: PLAN_ID, userId: UID, symbol: 'DE', night: NIGHT, runId: 'run-late', nowIso: new Date(MORNING + 600_000).toISOString() })).toMatchObject({ ok: false, code: 'done', checkId: CHECK_ID, applied: true });
     expect(await times()).toEqual(before);
   });
 });
