@@ -65,6 +65,8 @@ describe('who gets what (the accepted table, one row each)', () => {
       expect(hubStateOf({ book: read, plans: OWNER, hadNoBook: true }), read.status).toEqual(today());
     }
     expect(hubStateOf({ book: BOOK, plans: PILOT, hadNoBook: true })).toEqual(book(true));
+    // While the plans are still out the page may yet change, so the League door's loadout intent waits, the book's read failed or not.
+    for (const read of [LOADING, FAILED]) expect(hubStateOf({ book: read, plans: { status: 'loading', view: null }, hadNoBook: true }), read.status).toEqual(today(true));
   });
 
   it('a pilot marker with no tab beside it, or a tab with no marker, makes nobody a pilot player', () => {

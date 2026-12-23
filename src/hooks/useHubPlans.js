@@ -6,19 +6,22 @@
 // for the next: the read is judged against the current key in render, before any effect runs.
 //
 // IT READS ON THESE TRIGGERS ONLY: mount and a change of owner; `refresh()` (Try again); the app coming back to the front (one
-// focus and one visibility listener, removed on unmount; one read for the two together); and after the notice is accepted. There
-// is no timer and no poll here. Nothing is asked for while the app is hidden: a read that falls then is owed, and made on the return.
+// focus and one visibility listener, removed on unmount; one read for the two together); and after the notice is accepted,
+// or refused by the server. There is no timer and no poll here. Nothing is asked for while the app is hidden: a read that falls
+// then is owed, and made on the return.
 //   - A 404 is "not for you", settled: that player is not asked again until the app is loaded again, whatever they open or
 //     close. It is remembered outside the component, by uid, because the hub is unmounted and mounted again as a player
-//     moves about the app; so a 404 counts even when the hub that asked has gone.
+//     moves about the app; so a 404 counts even when the hub that asked has gone, and an open one takes it at
+//     its next step (a return, Try again, accepting) instead of asking.
 //   - A failed read keeps the last good answer and says so (`error`). With no good answer yet the status is `error`, and the
 //     next return to the app asks again. Try again takes the line away while it asks, so a second failure is seen and heard.
 //   - The last good answer is kept outside the component too, for the current owner only, so a hub that is opened again draws
 //     the same layout at once and reads behind it. With it is kept that this owner had no book (`noBook`, from the book's own read,
 //     which is not kept when it is a 404), so a pilot player's hub does not start as today's each time it is opened.
-//   - An answer asked for by a hub that has gone, or for another owner, changes nothing but the 404s above.
+//   - An answer asked for by a hub that has gone, or for another owner, changes nothing but the 404s above and, for a yes
+//     to the notice, that owner's kept answer.
 //
-// ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time for that player: a hub opened
+// ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time for that sign-in: a hub opened
 // again while it is out follows the same request and never sends a second. When the server takes it, the answer is put on the last
 // good read at once, so a failed read afterwards never shows the note a second time, and then the tab is read again. It starts
 // nothing: no run, no direction.
@@ -94,11 +97,15 @@ export default function useHubPlans({ noBook = null } = {}) {
   const refused = useCallback(() => {
     landedRef.current = seqRef.current;
     LAST_GOOD.clear();
-    setRead({ key, status: 'off', view: null, error: null });
+    setRead((prev) => (prev.key === key && prev.status === 'off' ? prev : { key, status: 'off', view: null, error: null }));
   }, [key]);
 
   const load = useCallback(async () => {
-    if (!key || NOT_ADMITTED.has(uid)) return;
+    if (!key) return;
+    if (NOT_ADMITTED.has(uid)) {
+      refused();
+      return;
+    }
     owedRef.current = document.visibilityState === 'hidden';
     if (owedRef.current) return;
     const seq = ++seqRef.current;
@@ -146,6 +153,10 @@ export default function useHubPlans({ noBook = null } = {}) {
 
   const accept = useCallback((version) => {
     if (!key || ACCEPTING.has(key)) return;
+    if (NOT_ADMITTED.has(uid)) {
+      refused();
+      return;
+    }
     const request = acceptPlansNotice({ version }).then((out) => {
       ACCEPTING.delete(key);
       if (out.off) NOT_ADMITTED.add(uid);
@@ -154,7 +165,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     });
     ACCEPTING.set(key, request);
     follow(request);
-  }, [key, uid, follow]);
+  }, [key, uid, follow, refused]);
 
   useEffect(() => {
     hereRef.current = true;

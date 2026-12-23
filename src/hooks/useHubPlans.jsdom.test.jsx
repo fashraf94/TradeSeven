@@ -178,6 +178,24 @@ describe('a 404, wherever it lands, is remembered', () => {
     expect([seen.read.status, r.reads.length]).toEqual(['off', 1]);
   });
 
+  it.each([
+    ['a return to the app', () => { later(60_000); comeBack(); }],
+    ['Try again', () => act(() => { seen.refresh(); })],
+    ['accepting', () => act(() => { seen.accept(1); })],
+  ])('to a hub that has gone while a newer one is open: the open one takes it at its next step (%s), and nothing is sent', async (_what, step) => {
+    mountProbe().unmount();
+    mountProbe();
+    await land(1, ok(PLANS_ANSWERS.noticeDue));
+    await land(0, PLANS_REQUESTS.notAdmitted);
+    expect(seen.read.status).toBe('ready');
+    step();
+    expect([seen.read.status, seen.accepting.busy, r.reads.length, r.accepts.length]).toEqual(['off', false, 2, 0]);
+    const { read } = seen;
+    later(60_000);
+    comeBack();
+    expect(seen.read).toBe(read);
+  });
+
   it('to the acceptance: the tab goes, and nothing is asked again', async () => {
     mountProbe();
     await land(0, ok(PLANS_ANSWERS.noticeDue));
