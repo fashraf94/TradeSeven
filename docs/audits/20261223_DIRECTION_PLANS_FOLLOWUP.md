@@ -5,7 +5,7 @@ Dec 23, 2026. Branch `claude/direction-plans-followup`, cut from `main` at `1400
 three times during the work: pull request 1225 (the price-move wake) is merged in at `fce8c9cfa`, 1226 (the plan
 picture) at `2ad574f64` and 1222 (the Plans tab's screens, session 2) at `975a4c76c`. None touches a file of this
 branch. The code this record describes is `975a4c76c`; the commits after it add this record only. Draft pull request on
-Hold. Nothing is merged, deployed or switched on. No request went to the live site or a preview; no vendor or model
+Hold: fashraf94/TradeSeven#1227. Nothing is merged, deployed or switched on. No request went to the live site or a preview; no vendor or model
 call was made outside tests with fakes; $0.
 
 The letter this build answers: the page "Plans from a direction (server), session 2: accepted. Rulings on the twelve
@@ -74,7 +74,11 @@ forms take their steps in the same advance; the steps of a run with a held form 
 3.5: the stop needs every form that can move refused by the month); and when the held form is the only one that can
 move, the request answers `busy`, charges nothing and writes nothing. `busy` is a word the screens already read: the
 Plans tab waits five seconds and asks again (`src/hooks/hubPlansRun.js:188`;
-VERIFIED by reading, not by running the screen).
+VERIFIED by reading, not by running the screen). So while a plan waits and nothing else can move, the screen asks
+every five seconds, and each ask counts toward the screen's own eight "next step" requests a minute
+(`src/hooks/hubPlansRun.js:36`): the run can pause some seconds longer than the 35,
+until that minute has room. With one screen open the server refuses none of those asks: eight is under its ten writes
+a minute. Read in the code, not run.
 
 **What it means for a player.** A plan's step whose save is lost is paid twice at most, 35 seconds apart, and then the
 plan ends as "failed twice". A read whose save is lost is run three times at most, 35 seconds apart, and then the first
