@@ -72,6 +72,9 @@ const ALLOWED = new Set([
   'api/_utils/researchDirectory.test.js',
   'api/_utils/researchUniverse.boundary.test.js',
   'api/_utils/researchUniverse.precedence.test.js',
+  // Beta task 5.3 (the fact sheet): its one door reads a listed company's name; its import guard names that door's modules.
+  'api/_utils/factSheet/source.js',
+  'api/_utils/factSheet/factSheetImportGuard.test.js',
   'scripts/build-research-directory.mjs',
   'scripts/build-research-directory.test.js',
   'scripts/research-directory-corrections.mjs',
@@ -150,6 +153,7 @@ const DAILY_LIST_NAMERS = new Set([
   'scripts/experiments/card-coverage-count/source.mjs',
   'scripts/experiments/setup-scan-2026/source.mjs', // beta task 5.2, session 2: the 2026 measurement's one door (hand-run, read-only)
   'api/_utils/setupScan/source.js', // beta task 5.2: the setup scan's one door to the nightly prices (each stock's sector and fund, the list's version)
+  'api/_utils/factSheet/source.js', // beta task 5.3: the fact sheet's one door (what is listed, each stock's sector fund, the list's version)
   'api/_utils/setupScan/store.js', // beta task 5.2, session 3: the nightly job's list of stocks
   'api/_utils/researchUniverse.boundary.test.js', // this file
 ]);
