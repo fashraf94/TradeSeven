@@ -16,7 +16,8 @@
 //
 // THE LOG. One line a run, `[setupScan] run {...}`: dates and counts. An error line of its own, as it happens, for a night
 // stuck for three mornings or more (`[setupScan] stuck`), a case refused, a stock that was not handed in, a night left
-// unfinished by a run that finished none of its series, and a night that failed. An error is told by its name and numeric code only.
+// unfinished (one refused twice; or one the run had no time for, when it finished no night of that series), and a night that
+// failed. An error is told by its name and numeric code only.
 
 import { getFirebaseAdmin } from '../_utils/firebaseAdmin.js';
 import { isCronSecretValid } from '../_utils/cronSecretAuth.js';

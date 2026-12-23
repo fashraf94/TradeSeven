@@ -285,12 +285,12 @@ describe('families', () => {
     for (const c of ['setupScanRows', 'setupScanCases', 'setupScanNights']) expect(only(db.all(c), '_tf1')).toEqual(alone.all(c));
     expect([Object.keys(only(db.all('setupScanRows'), '_zz')).length, db.peek('setupScanState/zz').floor, db.peek('setupScanState/tf1').floor]).toEqual([12, NIGHTS[1], S]);
   });
-  it('a family the run had no time to begin is said: it may be so every morning', async () => {
-    const db = worldTo(S);
+  it('a family the run had no time to begin is said, however many nights another finished: it may be so every morning', async () => {
+    const db = worldTo(NIGHTS[1]);
     let t = 0;
-    const slow = { ...FAMILIES[0], plan: (a) => { t += a.stocks.length > 0 ? 60_000 : 0; return planNight(a); } };
-    const { answer, reports } = await run(db, morningAfter(S), { clockMs: () => t, families: [slow, { ...FAMILIES[0], family: 'zz' }] });
-    expect(answer.families).toEqual([{ family: 'tf1', status: 'up_to_date', finished: [S], next: null }, { family: 'zz', status: 'out_of_time', finished: [], next: S }]);
+    const slow = { ...FAMILIES[0], plan: (a) => { t += a.stocks.length > 0 ? 30_000 : 0; return planNight(a); } }; // three parts a night
+    const { answer, reports } = await run(db, morningAfter(NIGHTS[1]), { clockMs: () => t, families: [slow, { ...FAMILIES[0], family: 'zz' }] });
+    expect(answer.families).toEqual([{ family: 'tf1', status: 'up_to_date', finished: NIGHTS.slice(0, 2), next: null }, { family: 'zz', status: 'out_of_time', finished: [], next: S }]);
     expect(reports).toEqual([['night left unfinished', { family: 'zz', night: S, why: 'out_of_time' }]]);
   });
   it('one family failing stops only itself, and the run says so', async () => {
