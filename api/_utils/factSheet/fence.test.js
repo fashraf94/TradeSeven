@@ -57,7 +57,7 @@ describe('nothing after the night (rule 3)', () => {
     for (const plant of Object.values(PLANTS)) plant(planted);
     expect(await textOf(planted, { plan: stoppedPlanOf(plan, { nowIso: `${LATER}T15:00:00.000Z` }) })).toBe(await textOf(docs));
   });
-  it('the player\'s stop in the small hours after the night, before the night\'s own run (the job runs the next morning): the check was owed all the same', async () => {
+  it('the player\'s stop in the small hours after the night, before the night\'s own run (the job runs the next morning): a check owed since an earlier night was owed on it all the same', async () => {
     const early = followedPlan({ form: { date: '2026-12-17' } });
     const docs = wakeDocsAfter(early, [{ night: '2026-12-17' }], priceDocs());
     const owedBefore = JSON.parse(await textOf(docs, { plan: early })).plan.check.owed;
