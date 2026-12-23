@@ -507,13 +507,13 @@ Every answer stands as of a finished night, and names it.
 | **Planning, after** | **1.4 to 1.5 s** | **309 to 318 MB** |
 | Planning, two yearly price documents a stock, before | 23.1 s | 2,062 MB |
 | **Planning, two yearly price documents a stock, after** | **1.4 to 1.6 s** | **309 to 310 MB** |
-| The whole job (read, plan, write), before | 26.1 s | 2,830 MB |
-| **The whole job, after** | **2.2 to 3.1 s** | **456 to 474 MB** |
+| The whole job (read, plan, write), before | 26.0 to 26.1 s | 2,676 to 2,830 MB |
+| **The whole job, after** | **2.1 to 3.1 s** | **449 to 474 MB** |
 | The whole job, two yearly price documents a stock, before | 24.8 s | 1,930 MB |
-| **The whole job, two yearly price documents a stock, after** | **2.5 s** | **569 to 579 MB** |
+| **The whole job, two yearly price documents a stock, after** | **2.4 to 2.5 s** | **562 to 581 MB** |
 
-**The margin under Vercel's 2 GB: about 1.4 GB** (2,048 less 579 MB). The whole job's figures include the practice's own copy of the database, and leave out the database
-library and the network, which are not measured. Before the change the whole job went past 2 GB on this computer: 2,830 MB for one night.
+**The margin under Vercel's 2 GB: about 1.4 GB** (2,048 less 581 MB). The highest memory was read while the job ran; the system's own count of it, taken for five of these runs, was the same to within 1 MB. The whole job's figures include the practice's own copy of the database, and leave out the database
+library and the network, which are not measured. Before the change the whole job went past 2 GB on this computer.
 
 The two-document case is a made-up one: the night of 10 May 2027, the last that looks back into 2026, with 4,960 documents read. Its 2027 prices are each stock's 2026 prices over again. It measures size, not setups.
 
@@ -562,11 +562,14 @@ frozen copy of the three facts the adapter reads (`isTradingDay`, `closeMs`, `pr
    | One catch-up run, before and after | `ab15b430fb3db2a2fca928dab4e01fc9` | `f3431227c2626ecbc50ac6b8e8a54ee6` |
 
    **Session 3 kept no hash of its run, and its files were deleted,** so there was none to compare with. The code before the change was run again in its place. Its catch-up run has the same size to the byte as session
-   3's: 75,328,050 bytes of rows and 2,046,844 of cases. No file of the scan, but for one new test, has changed since session 3.
+   3's: 75,328,050 bytes of rows and 2,046,844 of cases. The night's own document is the same too, but for the timings it notes (compared for 14 Dec). No file of the scan, but for one new test, has changed since session 3.
 4. **Planted bugs.** 21, one at a time. **20 were caught,** the three the ruling names among them: the answer of the date before, kept under the month, a badly formed date remembered. One was not: leaving out the freeze
    turns nothing red, for nothing kept is ever handed out, so there is nothing to see. With the freeze left out and a kept answer handed to the caller, the tests turn red.
 5. **The one failing test** of the first try: `scripts/experiments/agent-workspace/workspace.test.js`, "writes unique local outputs and verifies a saved record with network disabled". It asks git which commit it runs on, and my scratch copies
    had no git folder. Without one it fails the same way on `origin/main` and on the change ("Command failed: git rev-parse HEAD"). In a real checkout it passes on both, 18 of 18. GitHub runs it, in a real checkout.
+6. **The full suite,** once, in WSL, on `2e479723d`: exit 0; Test Files 1,929 passed, 16 skipped; Tests 49,389 passed, 231 skipped. After it only the adapter's test file and this record changed, for the review.
+7. **The review.** One fresh Sonnet 5.6 reviewer, read-only: nothing serious; one moderate and four minor points, all five fixed. The fixes were not reviewed again. It put 900 questions of its own to the adapter before and after the change, and
+   found no difference.
 
 ## 12. Going live: the founder's steps, in order
 
@@ -593,8 +596,8 @@ Merging changes nothing by itself: the switch is off. This order is the plan thr
 **First, the listing.** Run `firebase firestore:indexes --project tradeseven`. It only reads, and prints what is live now. **Bring its text to the plan thread.** The plan thread compares the 25 older settings with the
 file, because the file's version would replace a hand-changed one without asking. **No index deploy before it answers.** Keep the text: it is also the way back.
 
-The tool asks for the first page of the live list only, so the text may be cut short. **All 25 older settings must be in it.** One that is missing cannot be compared: look it up in the Firebase console
-(Firestore, Indexes, the single-field exemptions) before the deploy.
+Bring the text whatever it shows; the plan thread does the comparing. One of the 25 may be missing from it, for one of two reasons: the tool asks for the first page of the live list only, or the setting was never deployed.
+The Firebase console shows which (Firestore, Indexes, the single-field exemptions). If it is not live, that is no problem: the deploy adds it.
 
 **Then the deploy:** `firebase deploy --only firestore:indexes --project tradeseven`
 
