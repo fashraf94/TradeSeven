@@ -492,8 +492,8 @@ Every answer stands as of a finished night, and names it.
 1. Yes, as a task of its own before the switch goes on (follow-up A). **It cannot be built as ruled.** The approved stock-threshold policy names
    `marketCalendar.js` by the hash of its text (`docs/specs/BAGGERBOMB_STOCK_THRESHOLDS_POLICY_V2_20261015.json:28`), a test locks that text
    (`src/utils/stockThresholdModel.test.js:81`), and the policy's own hash is stamped on the live battles. Any change of the file, a comment included, turns the test red. **Ruled again the same
-   evening: the calendar's file is not to be changed, and the fix goes into the daily-bars adapter instead;** see "Follow-up A, as built" below. 99 of every 100 formatters of a night come from one line, `api/_utils/setupEvaluator/dailyBarsAdapter.js:201`,
-   which asks the calendar about the same dates again for every stock.
+   evening: the calendar's file is not to be changed, and the fix goes into the daily-bars adapter instead;** see "Follow-up A, as built" below. 99 of every 100 formatters of a night came from one line, `api/_utils/setupEvaluator/dailyBarsAdapter.js:201`,
+   which asked the calendar about the same dates again for every stock.
 2. Yes, before the switch goes on (follow-up B): sections 9 and 12.
 3. Build nothing. A named limit, section 9.
 
@@ -517,7 +517,8 @@ library and the network, which are not measured. Before the change the whole job
 
 The two-document case is a made-up one: the night of 10 May 2027, the last that looks back into 2026, with 4,960 documents read. Its 2027 prices are each stock's 2026 prices over again. It measures size, not setups.
 
-**What changed.** `api/_utils/setupEvaluator/dailyBarsAdapter.js` asked the calendar in two places, `:93` and `:201`. Both now ask `sessionOn`, at the end of the file. It keeps a
+**What changed.** `api/_utils/setupEvaluator/dailyBarsAdapter.js` asked the calendar's `getSessionForDate` in two places, `:93` and `:201`. (Its one other question, for the trading day before, at `:215`, makes no
+formatter and is left as it was.) Both now ask `sessionOn`, at the end of the file. It keeps a
 frozen copy of the three facts the adapter reads (`isTradingDay`, `closeMs`, `previousEtDate`), or "no answer", under the exact date text.
 
 - Only a text of the form YYYY-MM-DD is remembered. Anything else goes to the calendar, as before.
@@ -562,7 +563,7 @@ frozen copy of the three facts the adapter reads (`isTradingDay`, `closeMs`, `pr
 
    **Session 3 kept no hash of its run, and its files were deleted,** so there was none to compare with. The code before the change was run again in its place. Its catch-up run has the same size to the byte as session
    3's: 75,328,050 bytes of rows and 2,046,844 of cases. No file of the scan, but for one new test, has changed since session 3.
-4. **Planted bugs.** 19, one at a time. **18 were caught,** the three the ruling names among them: the answer of the date before, kept under the month, a badly formed date remembered. One was not: leaving out the freeze
+4. **Planted bugs.** 21, one at a time. **20 were caught,** the three the ruling names among them: the answer of the date before, kept under the month, a badly formed date remembered. One was not: leaving out the freeze
    turns nothing red, for nothing kept is ever handed out, so there is nothing to see. With the freeze left out and a kept answer handed to the caller, the tests turn red.
 5. **The one failing test** of the first try: `scripts/experiments/agent-workspace/workspace.test.js`, "writes unique local outputs and verifies a saved record with network disabled". It asks git which commit it runs on, and my scratch copies
    had no git folder. Without one it fails the same way on `origin/main` and on the change ("Command failed: git rev-parse HEAD"). In a real checkout it passes on both, 18 of 18. GitHub runs it, in a real checkout.
@@ -580,7 +581,7 @@ Merging changes nothing by itself: the switch is off. This order is the plan thr
 5. **Deploy the rules, then the indexes,** from an up-to-date `main`. Do both before the switch, so that nothing is indexed that must be removed later. The next heading has the
    index step in full.
    - `firebase deploy --only firestore:rules --project tradeseven`
-   - `firebase firestore:indexes --project tradeseven`. This only reads. **Bring its text to the plan thread, and wait for the answer.**
+   - `firebase firestore:indexes --project tradeseven`. This only reads. **Bring its text to the plan thread, and wait for the answer.** The rules above need no waiting; only the index deploy does.
    - Only after that answer: `firebase deploy --only firestore:indexes --project tradeseven`
 6. **Only when step 2 is merged: turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
 7. **The next morning after 6:40 AM Central** (7:40 in summer), Tuesday to Saturday: `node scripts/setup-scan-night.mjs`. The project's name comes first. A stuck
@@ -590,7 +591,10 @@ Merging changes nothing by itself: the switch is off. This order is the plan thr
 ### The index deploy, step by step
 
 **First, the listing.** Run `firebase firestore:indexes --project tradeseven`. It only reads, and prints what is live now. **Bring its text to the plan thread.** The plan thread compares the 25 older settings with the
-file, because the file's version would replace a hand-changed one without asking. **No deploy before it answers.** Keep the text: it is also the way back.
+file, because the file's version would replace a hand-changed one without asking. **No index deploy before it answers.** Keep the text: it is also the way back.
+
+The tool asks for the first page of the live list only, so the text may be cut short. **All 25 older settings must be in it.** One that is missing cannot be compared: look it up in the Firebase console
+(Firestore, Indexes, the single-field exemptions) before the deploy.
 
 **Then the deploy:** `firebase deploy --only firestore:indexes --project tradeseven`
 

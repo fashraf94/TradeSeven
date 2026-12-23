@@ -804,14 +804,16 @@ describe('the remembered dates: the calendar\'s own answers, and fewer questions
     const adapter = await freshAdapter();
     const ask = (asOf) => adapter.expectedCompletedSession({ asOf, now: NOON });
     const others = daysOf(2030, 2045); // years the calendar has no answer for, which it says without a formatter
-    ask(SATURDAY);
-    for (const d of others.slice(0, 3999)) ask(d);
-    expect(formattersMade(() => ask(SATURDAY))).toBe(0); // full, and still held
-    expect(formattersMade(() => ask(others[0]))).toBe(0); // a date held already takes no more room
-    expect(formattersMade(() => ask(SATURDAY))).toBe(0);
-    ask(others[3999]); // one more than it holds
-    expect(formattersMade(() => expect(ask(SATURDAY)).toEqual({ ok: false, reason: 'asOf_not_a_session', detail: { asOf: SATURDAY } }))).toBe(1); // forgotten, and asked again
-    expect(formattersMade(() => ask(SATURDAY))).toBe(0); // and held again
+    const made = (date) => formattersMade(() => expect(ask(date)).toEqual({ ok: false, reason: 'asOf_not_a_session', detail: { asOf: date } }));
+    const [first, last, oneMore] = [SATURDAY, '2026-06-14', '2026-06-20']; // three weekend days
+    ask(first);
+    for (const d of others.slice(0, 3998)) ask(d);
+    ask(last); // the four thousandth
+    ask(others[0]); // a date held already takes no more room
+    expect([made(first), made(last)]).toEqual([0, 0]); // full, and both still held
+    expect([made(oneMore), made(oneMore)]).toEqual([1, 0]); // one more than it holds: asked about, and held
+    expect([made(last), made(first)]).toEqual([1, 1]); // the last one in and the first one in, both forgotten
+    expect([made(last), made(first), made(oneMore)]).toEqual([0, 0, 0]); // and all held again
   });
 
   it('the evidence is the same with the dates remembered and with a fresh module, for every refusal and every kind of window', async () => {
