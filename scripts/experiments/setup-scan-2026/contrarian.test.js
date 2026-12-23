@@ -220,12 +220,45 @@ describe('beside the count\'s card 17', () => {
     // its stop and target there were compared with the count's, each one, and are the same
     const fires = parity.apart.filter((d) => d.cause === 'window' && d.count === 'found');
     expect([fires.length > 3, parity.windowAlone.fires, parity.windowAlone.levelsCompared, fires.every((d) => d.onCountWindow === 'found' && d.levelsOnCountWindow.length === 0)]).toEqual([true, fires.length, fires.length, true]);
+    expect([parity.windowAlone.levelsApart, parity.windowAlone.levelsApartAt]).toEqual([0, []]);
     expect(parity.apart.filter((d) => !(d.onCountWindow === 'found' && d.count === 'found')).every((d) => d.levelsOnCountWindow === null)).toBe(true);
     for (const d of fires) {
       const short = scanOnCountWindow({ symbol: d.symbol, session: d.session, history: one.data.history[d.symbol], nights: one.data.nights });
       const card = cardSeventeenOn(one.data, d.session)(d.symbol).card;
       expect([short.levels.stop, short.levels.target], `${d.symbol} ${d.session}`).toEqual([card.stop, card.target]);
     }
+  });
+  it('through the run: a count that says another stop on one of the window\'s fires, and another target on a second, has both told as unexplained, counted, and named with both numbers', () => {
+    const was = one.said.parity;
+    const fires = was.apart.filter((d) => d.cause === 'window' && d.count === 'found');
+    const [a, b] = [fires[0], fires.at(-1)];
+    const real = (d) => cardSeventeenOn(one.data, d.session)(d.symbol).card;
+    const otherTarget = real(b).target === null ? real(b).stop * 3 : null;
+    // the count's own answers, but for these two: its stop a cent lower on the first, its target another on the second
+    const cardOn = (data, night) => {
+      const own = cardSeventeenOn(data, night);
+      return (symbol) => {
+        const said = own(symbol);
+        if (night === a.session && symbol === a.symbol) return { ...said, card: { ...said.card, stop: said.card.stop - 0.01 } };
+        if (night === b.session && symbol === b.symbol) return { ...said, card: { ...said.card, target: otherTarget } };
+        return said;
+      };
+    };
+    const taken = contrarianOf({ data: one.data, game: EIGHT, cardOn });
+    for (const r of one.rows) taken.add(r);
+    const { parity } = taken.done(one.cases);
+    const at = (d) => parity.apart.find((x) => x.session === d.session && x.symbol === d.symbol);
+    expect([fires.length > 3, a === b]).toEqual([true, false]);
+    expect([at(a).cause, at(a).levelsOnCountWindow, at(b).cause, at(b).levelsOnCountWindow]).toEqual(['unexplained', ['stop'], 'unexplained', ['target']]);
+    expect([parity.differences, parity.causes]).toEqual([was.differences, { ...was.causes, window: was.causes.window - 2, unexplained: 2 }]);
+    // every fire was compared, as before; two differ, and they are no longer among the window's own
+    expect({ ...parity.windowAlone, levelsApartAt: null, byTheRowsReason: null }).toEqual({ differences: was.windowAlone.differences - 2, fires: fires.length - 2, levelsCompared: fires.length, levelsApart: 2, levelsApartAt: null, byTheRowsReason: null });
+    expect(parity.windowAlone.levelsApartAt).toEqual([
+      { session: a.session, symbol: a.symbol, apart: ['stop'], scan: { stop: real(a).stop, target: real(a).target }, count: { stop: real(a).stop - 0.01, target: real(a).target }, cause: 'unexplained' },
+      { session: b.session, symbol: b.symbol, apart: ['target'], scan: { stop: real(b).stop, target: real(b).target }, count: { stop: real(b).stop, target: otherTarget }, cause: 'unexplained' },
+    ]);
+    // the setups both found are as they were: nothing of theirs differs
+    expect([parity.levelsCompared, parity.levelsApart, parity.levelsApartAt]).toEqual([was.levelsCompared, {}, []]);
   });
   it('a stop or a target that differs on the count\'s sessions is no window\'s doing: the comparison, one level at a time', () => {
     const card = { stop: 47.25, target: 50.5 };
@@ -331,16 +364,27 @@ describe('beside the count\'s card 17', () => {
     const middle = withTarget[Math.floor(withTarget.length / 2)];
     const last = both.at(-1) === middle ? both.at(-2) : both.at(-1);
     const moved = cases.map((c) => (c === last ? { ...c, levels: { ...c.levels, stop: c.levels.stop - 0.01 } } : c === middle ? { ...c, levels: { ...c.levels, target: null } } : c));
-    const taken = contrarianOf({ data, game: EIGHT });
-    for (const r of one.rows) taken.add(r);
-    const { parity } = taken.done(moved);
+    const parityWith = (theCases) => { const taken = contrarianOf({ data, game: EIGHT }); for (const r of one.rows) taken.add(r); return taken.done(theCases).parity; };
+    const parity = parityWith(moved);
+    const SIDE = { below: 'tight', inside: 'inside', above: 'wide' };
+    const scanSays = (c) => ({ reward: c.closeCheck.passed === true, band: SIDE[c.stopBand.side] });
+    const countSays = (c) => ({ reward: card(c).qualifies, band: card(c).test.short });
     expect([both.length > 10, cases.indexOf(last) > cases.indexOf(middle)]).toEqual([true, true]);
     expect(parity).toMatchObject({ levelsCompared: both.length, levelsApart: { ordered: 1, stop: 1, target: 1 } });
     expect(parity.levelsApartAt).toEqual([
-      { session: middle.signalSession, symbol: middle.symbol, apart: ['target', 'ordered'], scan: { stop: middle.levels.stop, target: null }, count: { stop: card(middle).stop, target: card(middle).target }, cause: 'unexplained' },
-      { session: last.signalSession, symbol: last.symbol, apart: ['stop'], scan: { stop: last.levels.stop - 0.01, target: last.levels.target }, count: { stop: card(last).stop, target: card(last).target }, cause: 'unexplained' },
+      { session: middle.signalSession, symbol: middle.symbol, apart: ['target', 'ordered'], scan: { stop: middle.levels.stop, target: null, ...scanSays(middle) }, count: { stop: card(middle).stop, target: card(middle).target, ...countSays(middle) }, cause: 'unexplained' },
+      { session: last.signalSession, symbol: last.symbol, apart: ['stop'], scan: { stop: last.levels.stop - 0.01, target: last.levels.target, ...scanSays(last) }, count: { stop: card(last).stop, target: card(last).target, ...countSays(last) }, cause: 'unexplained' },
     ]);
     // the differences of the answers are as they were: a level that differs is told beside them, never among them
     expect([parity.differences, parity.causes]).toEqual([one.said.parity.differences, one.said.parity.causes]);
+    // every one of them, none skipped: with each setup's stop moved a cent, each is named, in the cases' order
+    const every = parityWith(cases.map((c) => (both.includes(c) ? { ...c, levels: { ...c.levels, stop: c.levels.stop - 0.01 } } : c)));
+    expect(every.levelsApartAt.map((x) => [x.session, x.symbol, x.apart])).toEqual(both.map((c) => [c.signalSession, c.symbol, ['stop']]));
+    expect(every.levelsApart).toEqual({ stop: both.length });
+    // a side of the band that differs, with the same two numbers: the record says each side's word, so it can be read
+    const other = kase.stopBand.side === 'inside' ? 'above' : 'inside';
+    const [flipped] = parityWith(cases.map((c) => (c === kase ? { ...c, stopBand: { ...c.stopBand, side: other } } : c))).levelsApartAt;
+    expect(flipped).toEqual({ session: kase.signalSession, symbol: kase.symbol, apart: ['band'], scan: { stop: kase.levels.stop, target: kase.levels.target, reward: true, band: SIDE[other] }, count: { stop: card(kase).stop, target: card(kase).target, ...countSays(kase) }, cause: 'unexplained' });
+    expect(flipped.scan.band).not.toBe(flipped.count.band);
   });
 });

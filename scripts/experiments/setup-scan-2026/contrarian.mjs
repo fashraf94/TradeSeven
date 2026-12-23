@@ -21,14 +21,18 @@
 //            document: the scan works on raw prices and refuses, the count restates them
 //   anything else is listed as `unexplained`, never dropped.
 // A LEVEL THAT DIFFERS on a setup both found has no cause that could be named: each one is listed by its stock and night with
-// both numbers (`levelsApartAt`), and counted by what differs (`levelsApart`).
+// what each side says (`levelsApartAt`: the stop, the target, whether the reward is at least the risk, and the band's side in
+// the count's words), and counted by what differs (`levelsApart`). It is told beside the differences of the answers, never
+// among them. The same on a fire the scan refused for its window: every such fire is counted where its stop and target are
+// compared (`windowAlone.levelsCompared`), and one that differs is counted (`windowAlone.levelsApart`), listed with both
+// numbers (`windowAlone.levelsApartAt`), and its difference is then `unexplained`, not the window's.
 //
 // THE CONTROLS, with nothing chosen. `17v` is card 17 with no volume check; `17l` is the card's first wording, the volume at
 // or UNDER 1.2 times its average. Both are the count's own answers, beside the card's. And beside those, from the scan's own
 // rows: how often the two price checks held, by what the volume check then said.
 
 import { CARD_SEVENTEEN, CARD_SEVENTEEN_SESSIONS, cardSeventeenOn, compareDecimal, CT1_SESSIONS, ct1LevelsFor, evaluateCt1Entry, GAME_STOCKS, gateOf, multiplyDecimal, toDecimal, windowEvidenceFor } from './source.mjs';
-import { addTo, cardSaid, countsOf, endingsThroughAug, levelsApartOf, splitStoredIn, viewOf } from './diversifier.mjs';
+import { addTo, cardSaid, countsOf, endingsThroughAug, levelsApartOf, SIDES, splitStoredIn, viewOf } from './diversifier.mjs';
 import { spreadOf } from './ranges.mjs';
 import { assertFenced } from './summary.mjs';
 
@@ -151,9 +155,10 @@ const isTheGame = (game) => game.length === GAME_STOCKS.length && new Set(game).
  * @param {{ data: { sessions: string[], history: object, nights: Map }, game?: readonly string[], recorded?: object|null }} a
  *   the snapshot's histories and nights in the count's shape, and the stocks the count's card 17 is asked about. `recorded`:
  *   what its own record says of them over the whole year, when they are the game's (the same stocks, in any order and
- *   whether or not it is the same list in memory)
+ *   whether or not it is the same list in memory). `cardOn`: the count's own answers for a night (source.mjs
+ *   cardSeventeenOn). The run hands no other; a test hands one that says another stop, to see the difference told
  */
-export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(game) ? CARD_SEVENTEEN : null }) {
+export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(game) ? CARD_SEVENTEEN : null, cardOn = cardSeventeenOn }) {
   const inGame = new Set(game);
   const [list, mine] = [viewOf(), viewOf()];
   const [listMore, mineMore] = [moreOf(), moreOf()];
@@ -162,6 +167,7 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(ga
   const controls = Object.fromEntries(Object.keys(CONTROLS).map((k) => [k, controlOf()]));
   const both = new Map(); // id → what the count said of a setup both found
   const apart = [];
+  const windowLevels = { compared: 0, apartAt: [] }; // the fires the scan's rule finds on the count's sessions and the row did not
   let night = null;
   let cardOf = null;
   return {
@@ -171,7 +177,7 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(ga
       if (!inGame.has(row.symbol)) return;
       addTo(mine, row);
       addMore(mineMore, row, trendById);
-      if (row.session !== night) { night = row.session; cardOf = cardSeventeenOn(data, night); }
+      if (row.session !== night) { night = row.session; cardOf = cardOn(data, night); }
       const said = cardOf(row.symbol);
       for (const k of Object.keys(CONTROLS)) addControl(controls[k], night, said[k]);
       const [scan, count] = [SAID[row.answer], cardSaid(said.card)];
@@ -183,6 +189,10 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(ga
       const splitStored = splitStoredIn({ history, sessions: data.sessions, session: night, n: CARD_SEVENTEEN_SESSIONS });
       // a fire the scan finds too on the count's sessions: are its stop and target the count's? (null: not found there by both)
       const levelsApart = short.answer === 'setup' && count === 'found' ? shortLevelsApartOf(short.levels, said.card) : null;
+      if (levelsApart !== null) {
+        windowLevels.compared += 1;
+        if (levelsApart.length > 0) windowLevels.apartAt.push({ session: night, symbol: row.symbol, apart: levelsApart, scan: { stop: short.levels?.stop ?? null, target: short.levels?.target ?? null }, count: { stop: said.card.stop, target: said.card.target }, cause: 'unexplained' });
+      }
       apart.push({
         session: night, symbol: row.symbol, scan, why: row.why, failed: row.failed, count, countWhy: said.card.missing ?? null,
         onCountWindow: SAID[short.answer], onCountWindowWhy: short.why ?? short.failed, levelsOnCountWindow: levelsApart, cause: causeOf({ row, count, short, splitStored, levelsApart }) ?? 'unexplained',
@@ -198,17 +208,23 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(ga
         const card = both.get(c.id);
         const fields = levelsApartOf(c, card);
         for (const k of fields) bump(levels, k);
-        if (fields.length > 0) levelsAt.push({ session: c.signalSession, symbol: c.symbol, apart: fields, scan: { stop: c.levels?.stop ?? null, target: c.levels?.target ?? null }, count: { stop: card.stop, target: card.target }, cause: 'unexplained' });
+        if (fields.length > 0) {
+          levelsAt.push({
+            session: c.signalSession, symbol: c.symbol, apart: fields,
+            scan: { stop: c.levels?.stop ?? null, target: c.levels?.target ?? null, reward: c.closeCheck.passed === true, band: SIDES[c.stopBand?.side] ?? null },
+            count: { stop: card.stop, target: card.target, reward: card.qualifies, band: card.test.short }, cause: 'unexplained',
+          });
+        }
       }
       const [causes, causesBeside, windowBy] = [{}, {}, {}];
-      const windowFires = { fires: 0, levelsCompared: 0 };
+      let windowFires = 0;
       for (const d of apart) {
         bump(causes, d.cause);
         causesBeside[d.cause] = causesBeside[d.cause] ?? {};
         bump(causesBeside[d.cause], `${d.scan} | ${d.count}`);
         if (d.cause !== 'window') continue;
         bump(windowBy, d.why ?? d.failed ?? 'judged');
-        if (d.count === 'found') { windowFires.fires += 1; if (d.levelsOnCountWindow !== null) windowFires.levelsCompared += 1; }
+        if (d.count === 'found') windowFires += 1;
       }
       const said = Object.fromEntries(Object.entries(CONTROLS).map(([k, name]) => [name, controlSaid(controls[k])]));
       const card = said[CONTROLS.card];
@@ -222,8 +238,10 @@ export function contrarianOf({ data, game = GAME_STOCKS, recorded = isTheGame(ga
           scan: { sessions: CT1_SESSIONS, judged: mine.judged, found: total((k) => k.startsWith('found |')) },
           beside: sorted(beside), foundByBoth: both.size, levelsCompared: compared.length, levelsApart: sorted(levels), levelsApartAt: levelsAt,
           differences: apart.length, causes: sorted(causes), causesBeside: Object.fromEntries(Object.entries(causesBeside).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)])),
-          // `fires`: the count's fires among them. Each was found by the scan's own rule on the count's sessions, with the count's own stop and target
-          windowAlone: { differences: causes.window ?? 0, ...windowFires, byTheRowsReason: sorted(windowBy) }, apart,
+          // `fires`: the count's fires among them, each found by the scan's own rule on the count's sessions with the count's own
+          // stop and target. `levelsCompared`: how many such comparisons were made, counted as each was made; `levelsApart`: how
+          // many of them differ (those are `unexplained`, so they are not among `fires`), each listed in `levelsApartAt`
+          windowAlone: { differences: causes.window ?? 0, fires: windowFires, levelsCompared: windowLevels.compared, levelsApart: windowLevels.apartAt.length, levelsApartAt: windowLevels.apartAt, byTheRowsReason: sorted(windowBy) }, apart,
         },
         controls: { count: said, scan: { game: mineMore.hold, list: listMore.hold } },
         game: countsWithMore(mine, mineMore, cases.filter((c) => inGame.has(c.symbol)), trendById),

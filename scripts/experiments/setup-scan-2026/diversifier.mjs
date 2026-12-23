@@ -23,7 +23,7 @@ import { spreadOf } from './ranges.mjs';
 import { assertFenced, endingsOf } from './summary.mjs';
 
 const SAID = Object.freeze({ setup: 'found', nothing_yet: 'nothing', not_judged: 'not_judged' });
-const SIDES = Object.freeze({ below: 'tight', inside: 'inside', above: 'wide' });
+export const SIDES = Object.freeze({ below: 'tight', inside: 'inside', above: 'wide' });
 /** The row's reasons a stored split makes: a small one, and one of a tenth or more. (With no stored ratio, both refuse.) */
 const SPLIT_WHYS = Object.freeze(['split_in_window', 'basis_discontinuity']);
 /** Under this share the count's change, in percent to three decimals, is zero. */
