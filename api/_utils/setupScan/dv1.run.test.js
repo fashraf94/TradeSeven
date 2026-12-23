@@ -10,6 +10,8 @@ import { FAMILIES } from './families.js';
 import { planNight } from './night.js';
 import { readCases, readLatestNight, readRow } from './reader.js';
 import { TF1 } from './row.js';
+import { sessionsBack } from './source.js';
+import { MIN_COMPLETED_BARS } from '../setupEvaluator/thresholds.js';
 import { DV1_STOCKS, DV1_WORLD, fundBars, TURN, turnBars } from './__fixtures__/dv1World.js';
 import { killAt, MINE, reveal, run, stored, worldTo } from './__fixtures__/scanRun.js';
 import { COMPUTED_AT, factsOf, historyFrom, nightsTo, sessionsAfter } from './__fixtures__/scanBars.js';
@@ -56,6 +58,16 @@ describe('the nights after', () => {
     expect(of('CSCO').ending.sale.perRisk).toBeCloseTo((90.5 - 97.5) / (97.5 - TURN.stop), 12);
     expect(of('AMD')).toMatchObject({ followed: true, ending: { kind: 'time_limit', session: NIGHTS[11], holdSessions: 10, stopCloseOn: null } }); // ten sessions after the entry session
     expect(of('IBM')).toMatchObject({ followed: false, notFollowedWhy: 'close_check', fillCheck: null, ending: null });
+  });
+  it('it waits for its own 51 sessions and no more: a night 51 back that is not complete holds it, one 52 back holds the first family alone', async () => {
+    const window = sessionsBack(S, MIN_COMPLETED_BARS);
+    const after = async (i) => {
+      const db = worldTo(S, DV1_WORLD);
+      db.put(`dailyBarNights/${window[i]}`, { ...db.peek(`dailyBarNights/${window[i]}`), status: 'partial' });
+      return (await run(db, morningAfter(S), both)).answer.families.map((f) => [f.family, f.status, f.finished]);
+    };
+    expect(await after(DV1.sessions - 1)).toEqual([['tf1', 'waiting', []], ['dv1', 'waiting', []]]);
+    expect(await after(DV1.sessions)).toEqual([['tf1', 'waiting', []], ['dv1', 'up_to_date', [S]]]);
   });
   it('a close exactly at the stop does not stop it, one ten-thousandth under it does', async () => {
     const endOf = async (close) => {
