@@ -41,16 +41,17 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     for (const f of ['api/cron/plan-wake.js', 'api/forge/shared-research.js', 'src/App.jsx', 'scripts/plan-wake-night.mjs']) expect(FILES).toContain(f);
   });
   it.each([
-    ['store.js', ['scripts/plan-wake-night.mjs']],
+    // beta task 5.3: the fact sheet reads a plan's wakes (its reader.js: by id, and a night's record); its source.js passes on pure rules
+    ['store.js', ['api/_utils/factSheet/reader.js', 'scripts/plan-wake-night.mjs']],
     ['run.js', ['api/cron/plan-wake.js']],
-    ['reader.js', []],
+    ['reader.js', ['api/_utils/factSheet/reader.js']],
     ['requestStore.js', []],
     ['gate.js', ['api/cron/plan-wake.js']],
-    ['model.js', ['api/_utils/playerRemoval/model.js', 'scripts/plan-wake-night.mjs']],
-    ['rules.js', []], ['requests.js', []], ['peers.js', []],
+    ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-wake-night.mjs']],
+    ['rules.js', ['api/_utils/factSheet/source.js']], ['requests.js', ['api/_utils/factSheet/source.js']], ['peers.js', []],
     // Beta task 3.2 (the check on a followed plan, the plan thread's ruling 16 of 22 Dec 2026): the pure check asks which
     // symbols the earnings calendar does not know, and moves the next check through the wakes' own function.
-    ['earnings.js', ['api/_utils/planChecks/free.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
+    ['earnings.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/free.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
   ])('%s', (module, importers) => {
     expect(importersOf(module)).toEqual(importers);
   });
@@ -97,7 +98,8 @@ describe('the three collections are named, by name or by constant, in these ship
   const NAMED = /\bideaWakes\b|\bideaWakeNights\b|\bideaCheckRequests\b|\bIDEA_WAKES_COLLECTION\b|\bIDEA_WAKE_NIGHTS_COLLECTION\b|\bIDEA_CHECK_REQUESTS_COLLECTION\b/;
   const namersOf = (texts) => [...texts].filter(([f, t]) => !isTest(f) && NAMED.test(t) && NAMED.test(stripComments(t, f))).map(([f]) => f).sort();
   it('a route that reads or writes them itself is not among them', () => {
-    expect(namersOf(TEXT)).toEqual(['api/_utils/planWakes/model.js', 'api/_utils/planWakes/reader.js', 'api/_utils/planWakes/requestStore.js', 'api/_utils/planWakes/store.js', 'api/_utils/playerRemoval/model.js']);
+    // factSheet/build.js reads neither: a fact it takes from a wake names that document as its source
+    expect(namersOf(TEXT)).toEqual(['api/_utils/factSheet/build.js', 'api/_utils/planWakes/model.js', 'api/_utils/planWakes/reader.js', 'api/_utils/planWakes/requestStore.js', 'api/_utils/planWakes/store.js', 'api/_utils/playerRemoval/model.js']);
   });
   it('planted: a route\'s own read, and one by the constant, are caught; a comment is not', () => {
     const planted = new Map([['api/forge/a.js', "const s = await db.collection('ideaWakes').where('userId', '==', uid).get();"], ['api/forge/b.js', 'db.collection(M.IDEA_CHECK_REQUESTS_COLLECTION).doc(id);'], ['api/forge/c.js', '// ideaWakes\nconst a = 1;']]);
