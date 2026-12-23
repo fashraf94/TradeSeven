@@ -12,6 +12,7 @@ reach a reader, when a rule of the prompt is broken, or when data the jobs can s
 | 2 | `4f140f04e`, with round 1's fixes | D, a refuter: each finding and each fix. E, a cold read of everything | D: every finding confirmed, each fix right for the case it was made for, and 6 new, three of them serious. E: 17, three of them serious, one the same as D's |
 | 3 | `5b1a0cc7d`, with round 2's fixes | F, a fresh pass on everything. G, the tests again, with its own planted bugs | F: 5, one of them serious. G: 15 missing tests, three of them serious; no wrong fact in the code |
 | 4 | `94618ad6c`, the final code | H, a fresh pass on everything | Nothing serious. 8 small points, seven of them about what the records say |
+| After | The older trees and the final one | I and J, refuters: every finding from round 1's tests to round 4 | 61 of 68 stood, 7 fell. Nothing new that is serious; one small missing test |
 
 ## Round 1: A and B
 
@@ -64,19 +65,19 @@ stop, and none was caught. By the time it reported, the code had moved on. Each 
 | D1, E3 | SERIOUS | A heads-up made again twice: the second time writes over the read the first one kept, and a past night's report date changed | Fixed: that place is not read |
 | D2, E5 | SERIOUS | The plan's check date moved: the wake of the old date was no longer looked for, and the newer report date it held was lost | Fixed: a check date's wake is looked for on every day since the plan was followed |
 | D3, E8 | SERIOUS by D, MINOR by E | A check closed for the night itself: the night's sheet said "owed" before it and "not owed" after it | Kept: "check pending" is read as still pending. It is a question for the plan thread (build record §10) |
-| D4 | MINOR | A request pushed out of its record of ten, with its wake still open, can make `since` too late | Kept as a named limit: it takes some 50 sessions with no check run |
+| D4 | MINOR | A request pushed out of its record of ten, with its wake still open, can make `since` too late | Kept as a named limit. It takes ten later answers, and that wake still open on the night asked for |
 | D5 | MINOR | The job's very first run, cut off: a later night changed that night's sheet | Fixed |
 | D6, E13 | MINOR | "No stored document holds it" is too wide | Fixed: "the sheet reads" |
 | E4 | MINOR | A closed wake with no closing stopped the whole sheet | Fixed: unreadable |
 | E6 | MINOR | The sector fund could come from another stock's risk facts | Fixed |
-| E7 | MINOR | A wake open since before the night says "owed" though the night's own run is not finished | Kept: it was owed. `read.plan.wakeNight` is null then, which says the run is not there |
+| E7 | MINOR | A wake open since before the night says "owed" though the night's own run is not finished | Kept: it was owed. That its reasons may not be all of them is a named limit |
 | E9 | MINOR | One broken bar or risk fact stops that stock's sheet | Kept as a named limit: an error is better than a guess |
 | E10 | MINOR | A volume of 0 is "not known" | Kept: task 5.1's own rule |
 | E11 | MINOR | The same as R12 | Kept, a question |
 | E12 | MINOR | A "not trusted" date is shown on a night before that list was made | Kept: the prompt has the list decide, and it guards the night's own prices |
 | E14 | MINOR | The practice script said it planted a later night. It plants a bar and a split | Fixed: the words |
 | E15 | MINOR | No test held the list of refusals | A row |
-| E16 | MINOR | `read` does not carry the plan's own version number or the wakes' | Kept: a later number would be dated after the night |
+| E16 | MINOR | `read` does not carry the plan's own version number or the wakes' | Kept, and listed (build record §4): the plan's number changes with a later write. The wakes' would not, and is left out |
 | E17 | MINOR | The wakes' reader reads all of that player's open wakes | Kept: they are that one player's, and no other plan's reaches the sheet |
 
 E also worked out the stock part by itself, from the raw documents, for 600 random nights and stocks with gaps, splits, late starts and unanswered nights: no
@@ -115,7 +116,32 @@ wakes made, none that the sheet would not look for.
 | H7 | MINOR | The reader asks for all of that player's open wakes, and the record did not list it as a difference | Listed (build record §4) |
 | H8 | MINOR | A "not trusted" span is cut at the night without saying so | Said in the build record §2 |
 
-After this pass only one test's title and the two records changed.
+After this pass only tests and the two records changed.
+
+## The refuters
+
+BUILD_RULES asks that every finding go to a reviewer told to refute it. D did that for R1 to R17: all 17 stood. Two more fresh sessions did it for
+the rest, most of them by running the case on the older tree and on the final one, some by reading only.
+
+| Who | Findings | Stood | Fell |
+|---|---|---|---|
+| D | R1 to R17 | 17 | 0 |
+| I | The 32 of D, E, F and H, with those two sessions both found counted once | 32 | 0 |
+| J | The 21 of C's report, taken line by line, and G's 15 | 29 | 7 |
+
+**What fell.** Each planted change lives, but nothing the jobs store today can show it: the order of wakes (the reader sorts their ids first); a plan
+written exactly twice; peers named only in `known`; a sector fund taken from another night's risk facts; a cut tested only for the archetype;
+a wake made again after its plan ended; and a next check with no rule. Four of the seven have a row all the same, and the code of a fifth is gone.
+
+**Grades they changed.** I holds E2 to be MINOR: only a damaged wake shows it. J holds that a plan followed on the night itself would lose its health
+through G's gap, so it was easier to reach than G said.
+
+**What they made right.** I found four of these records' statements wrong or short (D4, E7, E16, and a heads-up made again, build record §8), now
+corrected. J found one new gap, MINOR: no test had two unanswered nights, so a list cut to its first would have passed. The row has two now, and
+two missing sessions. Both cuts were planted, and both are caught.
+
+**Left as it is.** J could not prove that one of G's 14 harmless survivors is harmless. If a night's run is cut off and run again, and the vendor gives another
+date the second time, two reads of one day disagree, and the sheet gives the nearer date. Neither refuter found anything new that is serious.
 
 ## The builder's planted bugs
 

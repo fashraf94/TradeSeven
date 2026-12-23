@@ -1,7 +1,8 @@
 # Beta task 5.3, the fact sheet: what code knows about a stock on a night (build record)
 
 Date: Tuesday 22 Dec 2026, US Central. Branch `claude/fact-sheet`, cut from `main` at `cd752dfe3`. The review record is
-`docs/audits/20261223_FACT_SHEET_REVIEW.md`. The code is `20e8cb571`.
+`docs/audits/20261223_FACT_SHEET_REVIEW.md`. The product code last changed at `28b37c1e0`; what came after is tests
+and records.
 
 The fact sheet is one small record for one stock on one completed night: every fact code holds about it, each with its date
 and where it came from, and "not known" with a reason where code holds nothing. It is a library only. Nothing calls it yet.
@@ -12,11 +13,11 @@ It writes nothing, and it has no job, flag, route, collection or rule.
 | Built as the prompt says | Yes. What differs is in §4, all of it small. The points that want a ruling are in §10 |
 | Full suite, Linux, 8 workers | One run, exit code 1: 49,129 passed, 1 failed, 231 skipped. The one is a Film Room screen row this change cannot reach (§5) |
 | Lint gate, production build | Both clean. `vite build` of `main` and of the branch give the same 129 files, byte for byte |
-| Planted bugs | 154 planted one at a time on the final code, 154 caught |
-| Review | Four rounds, eight fresh sessions on Sonnet 5.6. The last one, on the final code, found nothing serious |
+| Planted bugs | 154 planted one at a time on the final code, 154 caught; then 2 more, for a row made stricter at the end, both caught |
+| Review | Four rounds by eight fresh sessions on Sonnet 5.6; the last, on the final code, found nothing serious. Two more were told to refute every finding: 78 of 85 stood, 7 fell, and nothing serious was new |
 | Practice run, offline | 2,485 sheets for 18 Dec 2026 (2,469 stocks and 16 funds), about 2 ms each, 4,628 bytes at the middle (§6) |
 | Nothing reads it | A test holds it. With the folder, its practice script and its guard lines taken out, the tree is `main`'s, hash for hash (§5) |
-| The game untouched | No product file outside the new folder is changed. Four guard tests change, by named additions (§5) |
+| The game untouched | No fenced file is edited, and no fenced function is called or imported. No product file outside the new folder is changed. Four guard tests change, by named additions (§5) |
 | Allowlist and rules diffs | None: no `vercel.json`, no `firestore.rules`, no flag |
 
 **No model call, no search, no vendor call, no read or write of the live database and no request to the live site was made.**
@@ -167,8 +168,11 @@ In half of the histories every wake was also looked for by its id: 1,330 wakes, 
    2.1 or 3.1 reaches them, and both are written over in place, so they cannot say what was known on a past night. The reason
    `not_kept_yet` says it plainly: no stored document *the sheet reads* holds the date.
 7. **The reader asks for all of that player's open wakes,** not only this plan's, because that is the reader task 3.1 has. It keeps this plan's, and
-   those too broken to say whose they are. Rule 9 says no player data beyond the plan handed in: none of it is on the sheet.
-8. **`gameCompanyNames.js` says it is "for four uses only"; this is a fifth** (showing the name). The file is not changed.
+   those too broken to say whose they are. Rule 9 says no player data beyond the plan handed in: none of it is on the sheet, but for the broken
+   wake that §8 names.
+8. **`read` leaves out two numbers:** the plan's own `rev`, because a later write raises it and a past night's sheet would change; and the rule
+   version each wake was made under. It carries the version of the plan's shape, and the wake night's shape and rule versions. Rule 4 asks for the versions of what was read.
+9. **`gameCompanyNames.js` says it is "for four uses only"; this is a fifth** (showing the name). The file is not changed.
 
 ## 5. The guard edits, whole, and the proof that nothing reads it
 
@@ -233,13 +237,17 @@ The same edits, line for line:
 practice script imports the folder.
 
 **With it deleted the suite still passes.** Taking out the folder, its practice script, these two records and the guard lines above
-leaves `main`'s own tree, hash for hash. So that suite is `main`'s suite. The guard lines have to go with the folder: they
+leaves `main`'s own tree, hash for hash (`3f3cee5b4`). That tree is also the head of the last branch merged, `27b506201`, whose checks on GitHub were
+all green: the four unit shards, the guards and the rules suites. The guard lines have to go with the folder: they
 are exact lists, and one that names a missing file is meant to fail.
 
-**The one row that failed in the full run.** `src/screens/filmRoomV2/FilmRoomFlow.words.reads.jsdom.test.jsx:76`, the first row of its file: it
+**The full run** was on `20e8cb571`. After it came these two records, which no test reads, and one row of this folder's `stock.test.js` made stricter (`c70a3f42b`).
+The folder's 188 rows were run again with it and pass.
+
+**The one row that failed in it:** `src/screens/filmRoomV2/FilmRoomFlow.words.reads.jsdom.test.jsx:76`, the first row of its file: it
 found no words on the screen yet. The row gives the screen a fixed 60 ms or so to load, and the machine was busy: the suite took 9.4 minutes, where
-4.5 is usual. This branch changes no file under `src`, and that test loads no file the branch changes. Run by itself on the same commit, the file
-passed five times out of five. The suite was not run a second time, because the prompt asks for one run. All 188 of this folder's rows passed in it.
+4.5 is usual. So it is most likely timing under load; it was not made to fail again, so that is not proved. This branch changes no file under `src`, and
+that test loads no file the branch changes. Run by itself on the same commit, the file passed five times out of five. The suite was not run a second time, because the prompt asks for one run. All 188 of this folder's rows passed in it.
 
 ## 6. The practice run
 
@@ -318,10 +326,14 @@ The sheet keeps every digit; the table rounds to six places.
   question 2).
 - **A moved report date can be missed.** The wake job keeps what it read only on a wake. While a plan has none (no check due, no report within
   three sessions), a newer date it read is kept nowhere, and the sheet shows the form's older one, with its day and its age. This is
-  the ordinary state between checks. The report dates for the whole list, a later task, would end it.
+  the ordinary state between checks. The same happens in one rarer case with a wake there: a heads-up made, withdrawn and made again keeps its
+  newest read in the place the sheet leaves out (§3), so that very night's sheet can show the older date. The report dates for the
+  whole list, a later task, would end both.
 - **A request record keeps ten answers.** A plan with more than ten answered requests can lose an old one's wake. A sheet built again for a night
   before the oldest one kept says `changed_after_the_night` for the owed check and the report date. For a later night, if the lost wake
   was still open, `since` can be too late or the answer "not owed", and a report date only it held is missed.
+- **An owed check on a night whose run is half done** is true, from the wakes already there, but its `reasons` may not be all of them. With no
+  document for the night, `read.plan.wakeNight` is null and says so. With a half-done one it looks like a finished night's.
 - **A broken open wake that names no plan** makes the owed check "not known", as it should, but a report date it holds for the stock can still be
   shown. No job writes such a wake.
 - **A report before the open on the night itself** is still given as the next report on that night's sheet, though it has come. Two of the
