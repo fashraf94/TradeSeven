@@ -156,7 +156,7 @@ describe('beside the count\'s card 5', () => {
   });
   it('a difference with none of the causes is named, stock by stock and night by night, and never dropped', () => {
     // the count is handed another close than the row was made from: a setup's own, that night, a tenth lower
-    const { symbol, session } = one.rows.find((r) => r.answer === 'setup' && !Object.hasOwn(SPLITS, r.symbol));
+    const { symbol, session } = one.rows.find((r) => r.answer === 'setup' && EIGHT.includes(r.symbol) && !Object.hasOwn(SPLITS, r.symbol));
     const h = one.data.history[symbol];
     const bar = h.byDate.get(session);
     const close = Math.round(bar.close * 90) / 100;
@@ -176,7 +176,7 @@ describe('beside the count\'s card 5', () => {
     for (const k of Object.keys(own)) expect(again({ ...own, [k]: own[k] + 1 }), k).toThrow('does not give its own record again');
     expect(again(null, one.cases.filter((c) => c.symbol !== one.cases.find((x) => EIGHT.includes(x.symbol)).symbol))).toThrow('have a case');
     // over the game's own stocks the record is asked for without being told
-    expect(diversifierOf({ data: one.data }).done).toThrow(/for \{"readable":43900,"found":1002,"median":4\}/);
+    expect(() => diversifierOf({ data: one.data }).done([])).toThrow(/for \{"readable":43900,"found":1002,"median":4\}/);
   });
   it('a split is looked for in the window the row\'s reason is about: a stock\'s own explains nothing said of its fund', () => {
     const night = one.said.parity.apart.find((d) => d.symbol === 'KO').session;
