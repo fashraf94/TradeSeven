@@ -42,7 +42,7 @@ import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
 import SERVER from './__fixtures__/plansRunAnswers.json';
-import { NEVER, NOW, SITES, all, boxes, eachLeftOut, good, held, holesIn, openHub, plansRoute, q, readsOf, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { NEVER, NOW, SITES, all, boxes, eachLeftOut, good, held, holesIn, openHub, plansRoute, q, readsOf, rowIds, settle, tap, textOf, refused } from './__fixtures__/plansHubKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -409,6 +409,13 @@ describe.each(SITES)('the ticks, %s', (site) => {
     // The run is still one in flight: its line, its figure, and no result yet.
     expect([stage(), moves(), result(), f.route.named('list').length]).toEqual([PLANS.run.stages.filling, true, null, 2]);
   }, 15000);
+
+  it('waiting for the minute\'s limit: the figure rests, and the line to keep the page open stays', async () => {
+    f.reduced = false;
+    f.route.on.advance = refused(429, { error: 'rate_limited', retryAfter: 40 });
+    await open(site, A.runTwo[1]);
+    expect([moves(), textOf('[data-hub-plans-run-wait]')]).toEqual([false, `${PLANS.run.minutes} ${PLANS.run.stay}`]);
+  });
 
   it('only plans followed until now: their half stays until the first plan of the run lands, and is never empty meanwhile', async () => {
     f.reduced = false;

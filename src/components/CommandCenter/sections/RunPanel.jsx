@@ -143,7 +143,7 @@ export default function RunPanel({ plans, queue, lit, paused = false, reducedMot
   // run ended was there before its words were. A run over whose ticks are still lighting is drawn as its last step, and says how it ended once they are lit.
   const stage = PLANS.run.stages[run.state] ?? PLANS.run.stages.filling;
   const message = over ? null : run.message;
-  const { working } = plans.run;
+  const { working, waits } = plans.run;
   return (
     <section aria-label={PLANS.run.label} data-hub-plans-run={run.state} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0, borderRadius: 18, border: `1px solid ${HAIR}`, background: `radial-gradient(ellipse at 6% 12%, ${tint('teal', 0.12)}, transparent 46%), ${C.surface}`, padding: '14px 14px 15px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
@@ -157,7 +157,7 @@ export default function RunPanel({ plans, queue, lit, paused = false, reducedMot
       <div key="said" role="status" data-hub-plans-run-message={message ? '' : undefined} style={message ? { fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' } : { position: 'absolute' }}>{message}</div>
       <Boxes key="boxes" boxes={boxes} onLit={lit} reducedMotion={reducedMotion} />
       <LeftOut key="left" list={run.leftOut} />
-      {working ? (
+      {working || waits ? (
         <p data-hub-plans-run-wait="" style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: C.ink2, textWrap: 'pretty' }}>
           {PLANS.run.minutes} {run.finishesAlone ? PLANS.run.leave : PLANS.run.stay}
         </p>

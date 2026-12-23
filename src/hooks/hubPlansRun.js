@@ -80,9 +80,9 @@ function capWaitOf(key, now) {
  * @param {(run: object, at: { returned: boolean }) => void} p.took   a newer state of the run; `returned`: read on coming back
  * @param {(run: object) => void} p.ended     the run is over, said once for each run
  * @param {(answer: object, run: object) => void} p.failed
- * @param {(on: boolean) => void} p.working   the agents are at work on it: false once an advance moved nothing, a failure stopped it, it waits
- *                                             for the minute's limit or it ended; true again when one moves, is busy or takes longer than
- *                                             the first wait
+ * @param {(on: boolean, waits?: boolean) => void} p.working   the agents are at work on it: false once an advance moved nothing, a failure
+ *                                             stopped it, it waits for the minute's limit (`waits`: it goes on by itself) or it ended; true
+ *                                             again when one moves, is busy or takes longer than the first wait
  */
 export function createRunLoop({ key, advance, read, clock, inView, took, ended, failed, working }) {
   let run = null;
@@ -210,7 +210,7 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
     const wait = Math.max(capWaitOf(key, clock.now()), heldFor(key, run.runId, clock.now()));
     if (wait > 0) {
       // After "busy" a step is running somewhere, and five seconds is its wait. A longer one is for the minute's limit: no step is running.
-      if (wait > RUN_WAIT_MS) working(false);
+      if (wait > RUN_WAIT_MS) working(false, !idle);
       later(wait, go);
       return;
     }
@@ -246,7 +246,8 @@ export function createRunLoop({ key, advance, read, clock, inView, took, ended, 
       if (take(answer.run, returned)) go();
     } else if (answer.waitMs) {
       hold(answer.waitMs);
-      working(false);
+      // With an advance still out, a step is running all the same.
+      if (!ADVANCING.has(key)) working(false, !idle);
       later(answer.waitMs, () => again({ returned }));
     } else stop(answer);
   }

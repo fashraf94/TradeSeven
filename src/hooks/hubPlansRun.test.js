@@ -675,6 +675,22 @@ describe('never backwards', () => {
     expect([names().filter((x) => x === 'advance').length, log.working.at(-1)]).toEqual([2, true]);
   });
 
+  it('too many requests, to the read of the return, with an advance still out: a step is running all the same', async () => {
+    const { loop, asked, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    loop.again({ returned: true });
+    await asked[1].answer({ ok: false, waitMs: 20_000 });
+    expect(log.working.at(-1)).toBe(true);
+  });
+
+  it.each([['at work', null, true], ['paused by the server', 'Research is paused for today.', false]])('a run %s that waits for the minute\'s limit: does it go on by itself, as far as the player is told?', async (_what, message, waits) => {
+    const { loop, last } = loopOf({ working: (...a) => said.push(a) });
+    const said = [];
+    loop.sync(run({ message }), loop.mark());
+    await last().answer({ ok: false, waitMs: 20_000 });
+    expect(said.at(-1)).toEqual([false, waits]);
+  });
+
   it.each(['finished', 'not_finished'])('a plan that is %s never goes back to running: such a state of the same moment, with the same parts, is older', async (state) => {
     const { loop, asked, log } = loopOf();
     const now = run({ forms: [{ ...built(5), state }] });

@@ -904,7 +904,7 @@ describe('the run, as the hub follows it', () => {
     r.identity = who('uid-B');
     x.rerender();
     await answerTo('advance', step({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' }));
-    expect([seen.read.view, seen.run, names()]).toEqual([null, { key: null, working: false, error: null, jump: 0 }, ['advance']]);
+    expect([seen.read.view, seen.run, names()]).toEqual([null, { key: null, working: false, waits: false, error: null, jump: 0 }, ['advance']]);
   });
 
   it('a read of the tab already out when a run is started never puts the old run back', async () => {
@@ -1056,6 +1056,50 @@ describe('a plan that finishes goes to the board at once', () => {
     await answerTo('advance', { ok: true, run: at('m4', 5, 5, 5) });
     await land(3, tab(at('m4', 5, 5, 5), ['run-form-2', 'run-form-3']));
     expect(rows()).toEqual(['run-form-2', 'run-form-3']);
+  });
+
+  it('three reads of the tab out at once: the last is dropped as older, and the one before it still counts', async () => {
+    await openOn(at('m1', 4, 4, 0));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 4, 0) });
+    await answerTo('advance', { ok: true, run: at('m3', 5, 5, 0) });
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[1]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    expect(r.reads).toHaveLength(4);
+    await land(1, tab(at('m2', 5, 4, 0)));
+    await land(3, tab(at('m1', 4, 4, 0)));
+    expect(rows()).toEqual(['run-form-1']);
+    await land(2, tab(at('m3', 5, 5, 0)));
+    expect(rows()).toEqual(['run-form-1', 'run-form-2']);
+  });
+
+  it('a read that holds a plan\'s row is never older for calling the plan unfinished: the second such read counts too', async () => {
+    await openOn(at('m1', 4, 4, 0));
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[1]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    await land(1, tab(at('m1', 4, 4, 0), ['run-form-1']));
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[1]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    await land(2, tab(at('m1', 4, 4, 0), ['run-form-1', 'run-form-2']));
+    expect(rows()).toEqual(['run-form-1', 'run-form-2']);
+  });
+
+  it('the run stopped by a failure: a read of the tab that fails does not start it again', async () => {
+    await openOn(at('m1', 4, 4, 0));
+    await answerTo('advance', PLANS_REQUESTS.cut);
+    act(() => { seen.openPage(PLANS_ANSWERS.boardChoose.rows[1]); });
+    await answerTo('session', { ok: true, page: { kind: 'choose', id: 'x', rev: null, following: false, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: true, page: { kind: 'followed', id: 'x', rev: 1, following: true, symbol: 'CPVL', name: 'Coppervale Cable', saved: {}, story: [] } });
+    const before = names().length;
+    await land(1, PLANS_REQUESTS.cut);
+    await tick(60_000);
+    expect([seen.run.error?.network, names().length - before]).toEqual([true, 0]);
   });
 
   it('a read on the return that is older than the board is dropped, and the run goes on all the same', async () => {

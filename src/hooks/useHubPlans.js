@@ -56,7 +56,7 @@ export const PLANS_REFOCUS_QUIET_MS = 2000;
 const NONE = Object.freeze([]);
 const IDLE = Object.freeze({ key: null, status: 'idle', view: null, error: null, endOf: null, landed: NONE });
 const NOT_ASKING = Object.freeze({ key: null, busy: false, error: null });
-const NO_RUN = Object.freeze({ key: null, working: false, error: null, jump: 0 });
+const NO_RUN = Object.freeze({ key: null, working: false, waits: false, error: null, jump: 0 });
 const NOT_ASKED = Object.freeze({ ids: NONE, failed: false, at: null });
 
 /** The players the server answered 404 to since the app was loaded, by uid. */
@@ -141,7 +141,7 @@ function startOf(uid, key) {
  *   refresh: () => void,
  *   accept: (version: number) => void,
  *   accepting: { busy: boolean, error: object|null },
- *   run: { working: boolean, error: object|null, jump: number },
+ *   run: { working: boolean, waits: boolean, error: object|null, jump: number },
  *   start: (p: { text: string, offerId?: string|null }) => Promise<boolean>,
  *   starting: { busy: boolean, error: object|null },
  *   draft: { current: { text: string, offer: object|null } }, cleared: number,   the words in the box, and how often they were taken out of it
@@ -222,12 +222,12 @@ export default function useHubPlans({ noBook = null } = {}) {
     if (out.off) {
       refused();
     } else if (out.ok) {
-      landedRef.current = seq;
       const landed = LAST_GOOD.get(key)?.landed ?? NONE;
       if (isBehind(out.view, landed)) {
         goOn();
         return;
       }
+      landedRef.current = seq;
       const next = {
         key,
         status: 'ready',
@@ -443,7 +443,7 @@ export default function useHubPlans({ noBook = null } = {}) {
         setRun((prev) => ({ ...prev, key, error: errorOf(out) }));
         if (RUN_LOST.includes(out.code)) load();
       },
-      working: (on) => setRun((prev) => (prev.key === key && prev.working === on ? prev : { ...prev, key, working: on })),
+      working: (on, waits = false) => setRun((prev) => (prev.key === key && prev.working === on && prev.waits === waits ? prev : { ...prev, key, working: on, waits })),
     });
     loopRef.current = loop;
     awayRef.current = false;
