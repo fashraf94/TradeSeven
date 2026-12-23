@@ -32,15 +32,19 @@
 //       with the cause's own line (unless a stronger result takes the check, by the order of results). From the next
 //       check on, while the same cause lasts, it is a standing gap: recorded on every check, never the result, no
 //       line. `priceTest` on the record and on every update says whether the test is stopped, and why. A cause that
-//       goes away: the test runs again from the level's own day. A night whose stored prices were not read cannot
-//       tell whether the cause lasts: what the last check left is kept as it was. A move with a part that is not
-//       stored is never the result: the line states what is stored.
+//       goes away: the test runs again from the level's own day. A night that cannot tell whether the cause lasts
+//       (the stored prices, or the "not trusted" list, were not read) keeps what the last check left as it was and
+//       says nothing again. A move with a part that is not stored is never the result: the line states what is stored.
 //   3   no filler words: a report and a move have their own fallback lines
 //   10  the check that returns a strained plan to holding after its calm checks says so, once
 //   11  a reading that failed three times on the same new things is not paid for a fourth time: the things are marked
 //       seen, named in the record, and shown as items under "This check could not finish its reading." A failed
 //       reading is one a call was made for (a failed turn, an answer that could not be read, a refused claim); a
-//       reservation the ledger refused paid nothing and is not counted.
+//       reservation the ledger refused paid nothing and is not counted. A thing's count stays until the thing is
+//       read or given up, whether or not a later night's readings return it. The things are given up, and shown,
+//       by a check that says their own short line: a check with something else to say first (a finding, a wrong-if
+//       code met, a price test met for the first time) leaves them waiting, unread and unpaid, and so does a check
+//       that already gives up as many things as an update shows.
 //
 // WHAT THE CALLER HANDS IN
 //   plan        the stored plan (ideaPlans/model.js): its id, revision, status, stock, option, frozen research, `known`,
@@ -80,13 +84,13 @@ import {
 } from './lines.js';
 import {
   PRICE_TEST_STOPS, closesOf, dateTestOf, gapLineCodeOf, gapsRuledOf, marketDayOnOrAfter, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf, priceStopCauseOf,
-  priceTestOf, reportsOf, threeMovesOf,
+  priceStopHides, priceTestOf, reportsOf, threeMovesOf,
 } from './free.js';
 import { PROMPT_VERSIONS, checkStepOne, checkStepTwo, planBlockOf, stepOneRequestOf, stepTwoRequestOf } from './paid.js';
 import {
-  CALM_CHECKS_TO_HOLDING, CHECK_RESULT_ORDER, CHECK_SCHEMA_ID, ENDED_BY_CODE, ENDED_REASON_PRICE, KNOWN_MONITOR_MAX,
+  CALM_CHECKS_TO_HOLDING, CHECK_RESULT_ORDER, CHECK_SCHEMA_ID, ENDED_BY_CODE, ENDED_REASON_PRICE, GIVEN_UP_SHOWN_MAX, KNOWN_MONITOR_MAX,
   PLAN_CHECK_RULE_VERSION, PLAN_HEALTH_STATES, READING_FAILED_MAX, SEEN_MOVES_MAX, SEEN_NEWS_MAX, SEEN_REPORTS_MAX, STEP_ONE_MAX_ITEMS, STEP_TWO_MAX_ITEMS,
-  UPDATE_ITEMS_MAX, UPDATE_SCHEMA_ID, checkIdOf, hasText, isIsoDay, isObject, sha256, updateIdOf,
+  UNREAD_MAX, UPDATE_ITEMS_MAX, UPDATE_SCHEMA_ID, checkIdOf, hasText, isIsoDay, isObject, sha256, updateIdOf,
 } from './model.js';
 
 /**
@@ -228,7 +232,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
 
   // ── 2. the free step ───────────────────────────────────────────────────────
   // a price test that cannot run at all (ruling 2 on session 1): what the last check left of it, and what this one meets
-  const stopBefore = !first && isObject(last.priceStopped) && hasText(last.priceStopped.why) ? last.priceStopped : null;
+  const stopCodeOf = (why) => String(why).split(':')[0];
+  const stopBefore = !first && isObject(last.priceStopped) && hasText(last.priceStopped.why) && PRICE_TEST_STOPS.includes(stopCodeOf(last.priceStopped.why)) ? last.priceStopped : null;
   const stopOf = (p) => (p.applies ? p.gaps.find((g) => PRICE_TEST_STOPS.includes(g.code)) ?? null : null);
   // the stored prices were not read: the test got no further than that, so it cannot tell whether a cause still lasts
   const untoldOf = (p) => p.applies && p.gaps.some((g) => g.code === 'prices_not_in' && g.why === 'not_read');
@@ -240,11 +245,15 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     restarted = true;
   }
   const stop = stopOf(price);
-  // a stop the last check left, on a night that cannot tell whether it lasts: kept as it was, and not said again
-  const stopHeld = stop === null && stopBefore !== null && untoldOf(price);
-  const stopCause = stop !== null ? priceStopCauseOf(stop) : stopHeld ? stopBefore.why : null;
+  const metCause = stop === null ? null : priceStopCauseOf(stop);
+  // A stop the last check left, on a night that cannot tell whether it lasts: the stored prices were not read, or the
+  // test stopped at an earlier step (the "not trusted" list was not read, so it never looked at the split). The
+  // earlier cause is kept as it was and nothing is said again: the player has been told the test is not running,
+  // and the flag still says so.
+  const stopHeld = stopBefore !== null && (stop === null ? untoldOf(price) : priceStopHides(metCause, stopBefore.why));
+  const stopCause = stopHeld ? stopBefore.why : metCause;
   // met by an earlier check for this same cause: recorded, no longer the result, no line
-  const stopSame = stop !== null && stopBefore !== null && stopBefore.why === stopCause;
+  const stopSame = !stopHeld && stop !== null && stopBefore !== null && stopBefore.why === metCause;
   const stopSince = stopCause === null ? null : (stopSame || stopHeld) && isIsoDay(stopBefore.since) ? stopBefore.since : night;
   const priceTest = !price.applies ? null : stopCause === null ? { running: true, why: null, since: null } : { running: false, why: stopCause, since: stopSince };
   const date = dateTestOf({ wrongIf, night, alreadySaid: !first && last.dateReached === true });
@@ -257,14 +266,17 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // the thing is given up here, before anything is handed to a paid step
   const unreadBefore = !first && isObject(last.unread) ? last.unread : {};
   const failedOf = (id) => (Object.hasOwn(unreadBefore, id) ? countOf(unreadBefore[id]?.failed) : 0);
-  const givenUp = [...reports.fresh, ...movesAll, ...news.fresh].filter((t) => failedOf(t.id) >= READING_FAILED_MAX);
-  const givenUpIds = new Set(givenUp.map((t) => t.id));
-  const moves = movesAll.filter((m) => !givenUpIds.has(m.id));
+  // every new thing at that count is spent, a headline past the newest twenty too: none is handed to a paid step again
+  const spent = [...movesAll, ...reports.fresh, ...news.fresh, ...news.over].filter((t) => failedOf(t.id) >= READING_FAILED_MAX);
+  const spentIds = new Set(spent.map((t) => t.id));
+  const moves = movesAll.filter((m) => !spentIds.has(m.id));
 
   const gaps = [];
   const addGap = (g) => { if (!gaps.some((x) => x.code === g.code && (x.symbol ?? null) === (g.symbol ?? null) && (x.reportId ?? null) === (g.reportId ?? null))) gaps.push(g); };
   if (price.applies) {
-    for (const g of price.gaps) addGap(g === stop && stopSame ? { ...g, said: true } : g);
+    for (const g of price.gaps) addGap(g === stop && (stopSame || stopHeld) ? { ...g, said: true } : g);
+    // the gap is recorded on every check while it lasts, a night that could not test it included
+    if (stopHeld && !gaps.some((x) => x.code === stopCodeOf(stopBefore.why))) addGap({ code: stopCodeOf(stopBefore.why), symbol, said: true, held: true });
     decide('price', price.hit ? 'hit' : price.gaps.length > 0 ? 'not_judged' : 'not_hit', { level: price.level, levelDay: price.levelDay, direction: price.direction, tested: price.tested, testedTo: price.testedTo, hit: price.hit, restatedBy: price.restatedBy ?? [], gaps: price.gaps.map((g) => g.code), restartedFromLevelDay: restarted, stopped: priceTest.running ? null : { why: stopCause, since: stopSince, metBefore: stopSame || stopHeld, heldUntested: stopHeld } });
   } else decide('price', 'no_price_wrong_if', { kind: wrongIfKind });
   // the night's own price is needed whatever the wrong-if's kind: the moves are read from it
@@ -274,19 +286,14 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   decide('reports', reports.fresh.length > 0 ? 'new' : 'none_new', { fresh: reports.fresh.map((r) => r.id), waiting: reports.waiting.map((r) => r.id), earningsState: readings?.earnings?.state ?? null });
   decide('news', news.state !== 'read' ? 'not_read' : news.fresh.length > 0 ? 'new' : 'none_new', { fresh: news.fresh.map((i) => i.id), over: news.over.map((i) => i.id), returned: news.known.length, cut: readings?.news?.cut === true });
   decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay: movesSince, three });
-  if (givenUp.length > 0) {
-    const named = givenUp.map((t) => ({ id: t.id, kind: t.kind, failed: failedOf(t.id), why: hasText(unreadBefore[t.id]?.why) ? unreadBefore[t.id].why : null }));
-    addGap({ code: 'reading_given_up', things: named });
-    decide('given_up', 'not_read_again', { things: named, after: READING_FAILED_MAX });
-  }
 
   // ── 3 and 4. the paid step ─────────────────────────────────────────────────
   const paid = [];
   let finding = null;
   let refusedClaim = null;
-  const readingDone = new Set(givenUpIds); // the ids of the things a finished reading covered, and of the ones given up
+  const readingDone = new Set(); // the ids of the things a finished reading covered, and of the ones given up
   const failedNow = new Map(); // the things a reading that failed was handed, with why it failed (ruling 11)
-  const things = [...reports.fresh, ...moves, ...news.fresh].filter((t) => !givenUpIds.has(t.id)).slice(0, STEP_ONE_MAX_ITEMS);
+  const things = [...reports.fresh, ...moves, ...news.fresh].filter((t) => !spentIds.has(t.id)).slice(0, STEP_ONE_MAX_ITEMS);
   const readable = things.filter((t) => t.kind !== 'move');
   const turn = paidTurnOf(before, { restedLast: !first && last.rested === true });
   let rested = false;
@@ -385,6 +392,20 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     }
   }
 
+  // The spent things are given up by a check that says their own short line, and shows them under it. A check with
+  // something else to say first leaves them waiting: a finding (so a read-through beside them keeps its effect), a
+  // wrong-if code met, a price test met for the first time (its line is said once too). And one check gives up no
+  // more than its update shows. A thing that waits is not read and not paid for: it keeps its count.
+  const giveUpWaits = finding !== null || (price.applies && price.hit !== null) || (date.applies && date.first) || (stop !== null && !stopSame && !stopHeld);
+  const givenUp = giveUpWaits ? [] : spent.slice(0, GIVEN_UP_SHOWN_MAX);
+  const givenUpIds = new Set(givenUp.map((t) => t.id));
+  if (spent.length > 0) {
+    const named = givenUp.map((t) => ({ id: t.id, kind: t.kind, failed: failedOf(t.id), why: hasText(unreadBefore[t.id]?.why) ? unreadBefore[t.id].why : null }));
+    if (named.length > 0) addGap({ code: 'reading_given_up', things: named });
+    decide('given_up', named.length > 0 ? 'not_read_again' : 'waits', { things: named, after: READING_FAILED_MAX, waiting: spent.filter((t) => !givenUpIds.has(t.id)).map((t) => t.id) });
+  }
+  for (const id of spentIds) { if (givenUpIds.has(id)) readingDone.add(id); else readingDone.delete(id); }
+
   // ── 5. the result ──────────────────────────────────────────────────────────
   const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? nightMoveOf({ sessions, night }) : null);
   // a move whose fund's or market's move is not stored: the gap is recorded, never the result, and the "moved" line
@@ -462,8 +483,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // ── the items the result rests on, and "what we know" ──────────────────────
   let items = [];
   if (finding) items.push(itemViewOf(finding.thing, { symbol, quote: finding.thing.kind === 'headline' || finding.thing.kind === 'found' ? finding.quote : null }));
-  // the things a reading gave up are shown once, as items, whatever else the check found (ruling 11 on session 1)
-  if (result !== 'wrong_if') items.push(...givenUp.map((t) => itemViewOf(t, { symbol })));
+  // the things a reading gave up are shown once, as items, under their own short line (ruling 11 on session 1)
+  items.push(...givenUp.map((t) => itemViewOf(t, { symbol })));
   if (!finding && result === 'data_gap') items.push(...things.map((t) => itemViewOf(t, { symbol }))); // ruling 7: a gap still shows what was found
   if (items.length === 0 && MOVED_LINES.includes(line?.code)) items.push(itemViewOf(moved, { symbol }));
   items = items.slice(0, UPDATE_ITEMS_MAX);
@@ -516,15 +537,19 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const saidMove = MOVED_LINES.includes(line?.code) ? moved.day : null;
   const reportsSeen = [...(first ? [] : last.seen?.reports ?? []), ...reports.fresh.filter((r) => readingDone.has(r.id)).map((r) => r.id)];
   const movesSeen = [...(first ? [] : last.seen?.moves ?? []), ...givenUp.filter((t) => t.kind === 'move').map((t) => t.id)];
-  // what a failed reading left unread, thing by thing: one more failure for each thing it was handed; a check that
-  // made no reading on a thing (a rest turn, a refused reservation) neither adds to its count nor clears it
-  const unread = {};
-  for (const t of [...reports.fresh, ...moves, ...news.fresh]) {
-    if (givenUpIds.has(t.id)) continue;
-    if (readingDone.has(t.id)) continue;
-    if (failedNow.has(t.id)) unread[t.id] = { failed: failedOf(t.id) + 1, why: failedNow.get(t.id) };
-    else if (failedOf(t.id) > 0) unread[t.id] = { failed: failedOf(t.id), why: hasText(unreadBefore[t.id]?.why) ? unreadBefore[t.id].why : null };
+  // What failed readings have left unread, thing by thing. A count stays until its thing is read or given up: a check
+  // that made no reading on it (a rest turn, a refused reservation), or whose readings did not return it (the news
+  // was not read, the vendor left the headline out for a night), neither adds to the count nor clears it. A reading
+  // that failed adds one for each thing it was handed.
+  const unreadCounts = {};
+  for (const id of Object.keys(unreadBefore)) {
+    if (readingDone.has(id) || failedOf(id) === 0) continue;
+    unreadCounts[id] = { failed: failedOf(id), why: hasText(unreadBefore[id]?.why) ? unreadBefore[id].why : null };
   }
+  for (const [id, why] of failedNow) if (!readingDone.has(id)) unreadCounts[id] = { failed: failedOf(id) + 1, why };
+  const unread = Object.fromEntries(Object.entries(unreadCounts).slice(-UNREAD_MAX));
+  // an unusual move that waits to be given up keeps the span it is read from open
+  const movesWaiting = spent.some((t) => t.kind === 'move' && !givenUpIds.has(t.id));
   const carry = {
     night, checkId,
     seen: { news: [...new Set(newsSeen)].slice(-SEEN_NEWS_MAX), reports: [...new Set(reportsSeen)].slice(-SEEN_REPORTS_MAX), moves: [...new Set(movesSeen)].slice(-SEEN_MOVES_MAX) },
@@ -536,7 +561,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     dateReached: (date.applies && date.reached) || (!first && last.dateReached === true),
     gapRuns: ruled.gapRuns,
     rested,
-    movesSince: movesHandled ? night : movesSince,
+    movesSince: movesHandled && !movesWaiting ? night : movesSince,
     moveSaid: saidMove ?? (first ? null : last.moveSaid ?? null),
   };
 

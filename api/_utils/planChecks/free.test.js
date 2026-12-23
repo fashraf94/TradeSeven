@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   GAPS, GAP_LINE_ORDER, PRICE_TEST_STOPS, closesOf, dateTestOf, gapKeyOf, gapLineCodeOf, gapsRuledOf, headlineOf, marketDayOnOrAfter, marketDaysAfter, movesOf, newsOf, nightMoveOf, paidTurnOf,
-  priceStopCauseOf, priceTestOf, reportsOf, threeMovesOf,
+  priceStopCauseOf, priceStopHides, priceTestOf, reportsOf, threeMovesOf,
 } from './free.js';
 import { splitFactorsOf, levelCentsAt, compareCloseToCents, restatedTo } from './source.js';
 
@@ -511,11 +511,30 @@ describe('the gaps as ruled (ruling 8)', () => {
   it('when two gaps could be the line, the earlier in the order is said', () => {
     expect(gapsRuledOf([{ code: 'reading_not_finished' }, { code: 'budget' }, { code: 'prices_not_in' }, { code: 'figures_not_out' }]).lineGap.code).toBe('figures_not_out');
     expect(gapsRuledOf([{ code: 'paused' }, { code: 'budget' }]).lineGap.code).toBe('budget');
-    expect(gapsRuledOf([{ code: 'reading_given_up' }, { code: 'reading_not_finished' }]).lineGap.code).toBe('reading_not_finished');
+    // a reading given up is said once, by the check that shows its things: ahead of every gap that is said again
+    expect(gapsRuledOf([{ code: 'reading_not_finished' }, { code: 'reading_given_up' }]).lineGap.code).toBe('reading_given_up');
+    expect(gapsRuledOf([{ code: 'news_not_read' }, { code: 'reading_given_up' }]).lineGap.code).toBe('reading_given_up');
+    expect(gapsRuledOf([{ code: 'reading_given_up' }, { code: 'price_split_no_ratio' }]).lineGap.code).toBe('price_split_no_ratio');
     expect(GAP_LINE_ORDER).toEqual([
-      'price_split_no_ratio', 'price_not_trusted', 'price_splits_unknown', 'price_level_unset', 'calendar_short',
-      'news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished', 'reading_given_up',
+      'price_split_no_ratio', 'price_not_trusted', 'price_splits_unknown', 'price_level_unset', 'calendar_short', 'reading_given_up',
+      'news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished',
     ]);
+  });
+  it('a night stopped at an earlier step of the price test cannot tell whether a later step\'s cause still lasts', () => {
+    const LIST = 'price_not_trusted:list_not_read';
+    // the steps in the test's own order: the level, the "not trusted" list, the calendar, the splits
+    const hidden = (met, before) => priceStopHides(met, before);
+    // the list not read: it never saw a listed span, the calendar or a split
+    expect(['price_not_trusted', 'calendar_short', 'price_splits_unknown', 'price_split_no_ratio'].map((b) => hidden(LIST, b))).toEqual([true, true, true, true]);
+    // it did get past the level: a level that was unset is known to be set now
+    expect([hidden(LIST, 'price_level_unset'), hidden(LIST, LIST)]).toEqual([false, false]);
+    // a level that is unset hides everything after it; a listed span and a short calendar hide the splits
+    expect([LIST, 'price_not_trusted', 'calendar_short', 'price_split_no_ratio'].map((b) => hidden('price_level_unset', b))).toEqual([true, true, true, true]);
+    expect([hidden('price_not_trusted', 'price_split_no_ratio'), hidden('calendar_short', 'price_splits_unknown'), hidden('price_not_trusted', 'calendar_short')]).toEqual([true, true, true]);
+    // a later step's stop has passed the earlier ones: their causes are known to be gone
+    expect([hidden('price_split_no_ratio', 'price_not_trusted'), hidden('price_split_no_ratio', LIST), hidden('calendar_short', 'price_not_trusted'), hidden('price_not_trusted', LIST), hidden('price_not_trusted', 'price_level_unset')]).toEqual([false, false, false, false, false]);
+    // the two split causes are the same step: one does not hide the other, and the same cause is the same
+    expect([hidden('price_splits_unknown', 'price_split_no_ratio'), hidden('price_split_no_ratio', 'price_split_no_ratio')]).toEqual([false, false]);
   });
   it('an unusual move an earlier check gave up reading is not new again', () => {
     const sessions = [{ date: '2027-02-10', close: 500, move: 0.08, unusual: true }, { date: '2027-02-11', close: 460, move: -0.08, unusual: true }];

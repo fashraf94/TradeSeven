@@ -11,7 +11,7 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { REPLAY_CASES, EXPECTED_SUMMARY, SESSION_1_SUMMARY } from './__fixtures__/replayCases.js';
-import { runChain, summaryOf, summaryLineOf, lineOfCase, inputsOfCase, cannedPaidStepOf, runCase } from './replay.js';
+import { runChain, summaryOf, summaryLineOf, lineOfCase, inputsOfCase, cannedPaidStepOf, runCase, lastOfCase, lastCheckCarriedOf } from './replay.js';
 import { LINES } from './lines.js';
 
 /** What a check answered, in the fixture's own words. */
@@ -30,8 +30,24 @@ const saidOf = (out, e) => (out.ran
   : { ran: false, why: out.why, ...(e.checkId === undefined ? {} : { checkId: out.checkId }) });
 
 const rowsByCase = new Map();
+// a chain that stops (a paid step asked for with no canned answer) is named by a row of its own, and the other cases still run
+const chainsStopped = [];
 beforeAll(async () => {
-  for (const def of REPLAY_CASES) rowsByCase.set(def.id, await runChain(def));
+  for (const def of REPLAY_CASES) {
+    try {
+      rowsByCase.set(def.id, await runChain(def));
+    } catch (e) {
+      chainsStopped.push({ id: def.id, why: String(e?.message ?? e).slice(0, 120) });
+      rowsByCase.set(def.id, []);
+    }
+  }
+});
+
+describe('the replay runs every case to its end', () => {
+  it('no chain stops part of the way: every night of every case ran or was refused by the check itself', () => {
+    expect(chainsStopped).toEqual([]);
+    expect(REPLAY_CASES.map((def) => [def.id, rowsByCase.get(def.id).length])).toEqual(REPLAY_CASES.map((def) => [def.id, def.nights.length]));
+  });
 });
 
 describe('the replay: each case, each night, against the result written by hand', () => {
@@ -177,6 +193,8 @@ describe('what holds on every replayed check', () => {
     expect(out.record.gaps).toEqual([{ code: 'reading_given_up', things: [{ id: 'u1', kind: 'headline', failed: 3, why: 'timeout' }], result: true, forward: false, standing: false, run: null }]);
     // what each failed check left for the next: the count on the headline, and why it failed last
     expect(rows.map((r) => r.out.carry.unread)).toEqual([{ u1: { failed: 1, why: 'claim_refused' } }, { u1: { failed: 2, why: 'answer_unreadable' } }, { u1: { failed: 3, why: 'timeout' } }, {}]);
+    // the printed line names the thing given up by itself, and not among the new ones
+    expect(rows.map((r) => lineOfCase(r.c, r.out, { pass: 1 })).map((l) => [l.newItemIds, l.givenUpItemIds])).toEqual([[['u1'], []], [['u1'], []], [['u1'], []], [[], ['u1']]]);
   });
 
   it('a price test that cannot run is said by one check only; every later check records it as standing (ruling 2 on session 1)', () => {
@@ -239,7 +257,7 @@ describe('the case runner itself (the Gate B sitting uses the same path)', () =>
     const out = await runCase(c, paidStep);
     const line = lineOfCase(c, out, { pass: 2 });
     expect(Object.keys(line).sort()).toEqual([
-      'caseId', 'costUsd', 'elapsedMs', 'flaggedItemIds', 'gaps', 'healthAfter', 'healthBefore', 'itemId', 'knownAdded', 'line', 'lineBy', 'model',
+      'caseId', 'costUsd', 'elapsedMs', 'flaggedItemIds', 'gaps', 'givenUpItemIds', 'healthAfter', 'healthBefore', 'itemId', 'knownAdded', 'line', 'lineBy', 'model',
       'newItemIds', 'nextCheck', 'paidSteps', 'pass', 'planEnded', 'priceTest', 'quote', 'ran', 'reason', 'refused', 'result', 'updateNotSent', 'updateSent', 'verdict',
     ]);
     expect(line).toMatchObject({
@@ -255,6 +273,28 @@ describe('the case runner itself (the Gate B sitting uses the same path)', () =>
     // a strained plan's quiet check: night 3 of case 11, from what night 2 left
     const rows = rowsByCase.get('11');
     expect(lineOfCase(rows[2].c, rows[2].out)).toMatchObject({ result: 'quiet', priceTest: null, updateSent: false, updateNotSent: 'strained_quiet' });
+  });
+  it('what a case states of the last check reaches the check, and a chain hands on what the check left: the price stop, the unread counts, the moves given up', async () => {
+    const stated = { night: '2027-02-10', seenMoves: ['move:2027-02-09'], priceStopped: { why: 'price_split_no_ratio', since: '2027-02-09' }, unread: { n2: { failed: 2, why: 'timeout' } } };
+    const last = lastOfCase(stated, 'DE');
+    expect([last.seen.moves, last.priceStopped, last.unread]).toEqual([['move:2027-02-09'], { why: 'price_split_no_ratio', since: '2027-02-09' }, { n2: { failed: 2, why: 'timeout' } }]);
+    // what the check is handed is a copy: the case is not changed through it
+    last.unread.n2.failed = 9;
+    last.priceStopped.why = 'changed';
+    last.seen.moves.push('move:2027-02-10');
+    expect(stated).toEqual({ night: '2027-02-10', seenMoves: ['move:2027-02-09'], priceStopped: { why: 'price_split_no_ratio', since: '2027-02-09' }, unread: { n2: { failed: 2, why: 'timeout' } } });
+    // left out of a case: none
+    const bare = lastOfCase({ night: '2027-02-10' }, 'DE');
+    expect([bare.seen.moves, bare.priceStopped, bare.unread]).toEqual([[], null, {}]);
+    // a chain's next night is handed exactly what the check left
+    const carry = { night: '2027-02-11', checkId: 'c', seen: { news: ['a'], reports: [], moves: ['move:2027-02-11'] }, closes: null, priceTestedTo: null, dateReached: false, gapRuns: {}, rested: false, movesSince: '2027-02-11', moveSaid: null, priceStopped: { why: 'price_not_trusted', since: '2027-02-11' }, unread: { a: { failed: 1, why: 'timeout' } } };
+    const next = lastOfCase(lastCheckCarriedOf({ ran: true, carry }, null), 'DE');
+    expect([next.seen.moves, next.priceStopped, next.unread]).toEqual([['move:2027-02-11'], { why: 'price_not_trusted', since: '2027-02-11' }, { a: { failed: 1, why: 'timeout' } }]);
+    // a case that states a move as given up: the move is not new, and nothing is said of it
+    const moved = REPLAY_CASES.find((x) => x.id === '25');
+    const given = { caseId: 'k3-25aa', symbols: [], ...moved.nights[0], plan: moved.plan, lastCheck: { ...moved.lastCheck, seenMoves: ['move:2027-02-11'] } };
+    const out = await runCase(given, cannedPaidStepOf({ canned: {} }).paidStep);
+    expect([out.result, out.reason, out.line.code]).toEqual(['quiet', 'nothing_new', 'quiet']);
   });
   it('a headline the news reader\'s own filter drops never reaches the check', () => {
     const other = REPLAY_CASES.find((x) => x.id === '02');

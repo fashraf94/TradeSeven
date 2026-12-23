@@ -100,13 +100,24 @@ export const GAPS = Object.freeze({
 /** The gaps of a price test that cannot run at all (ruling 2 on session 1): each is said once, then standing. */
 export const PRICE_TEST_STOPS = Object.freeze(['price_split_no_ratio', 'price_not_trusted', 'price_splits_unknown', 'price_level_unset', 'calendar_short']);
 /**
- * When two gaps could be the result's line, the earlier of this order is said. A price test that cannot run comes
- * first: it is said once, so it is said on the first check that meets it. Then the founder's table's order.
+ * When two gaps could be the result's line, the earlier of this order is said. The two that are said once come first,
+ * so each is said on the check that meets it: a price test that cannot run, then a reading given up (its things are
+ * shown by that check only). Then the founder's table's order.
  */
-export const GAP_LINE_ORDER = Object.freeze([...PRICE_TEST_STOPS, 'news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished', 'reading_given_up']);
+export const GAP_LINE_ORDER = Object.freeze([...PRICE_TEST_STOPS, 'reading_given_up', 'news_not_read', 'figures_not_out', 'prices_not_in', 'budget', 'paused', 'budget_busy', 'earnings_not_read', 'reading_not_finished']);
 
+/** The cause "the 'not trusted' list was not read", as a check leaves it for the next. */
+export const PRICE_LIST_NOT_READ = 'price_not_trusted:list_not_read';
 /** One price-test stop's cause, as the next check compares it: the gap's code, and for the list whether it was read. */
-export const priceStopCauseOf = (g) => (g.code === 'price_not_trusted' && g.kind === 'list_not_read' ? 'price_not_trusted:list_not_read' : g.code);
+export const priceStopCauseOf = (g) => (g.code === 'price_not_trusted' && g.kind === 'list_not_read' ? PRICE_LIST_NOT_READ : g.code);
+/** The step of the price test each stop is met at, in the order `priceTestOf` takes them. */
+const PRICE_STOP_STEP = Object.freeze({ price_level_unset: 0, price_not_trusted: 1, calendar_short: 2, price_splits_unknown: 3, price_split_no_ratio: 3 });
+const stopStepOf = (cause) => PRICE_STOP_STEP[String(cause).split(':')[0]] ?? -1;
+/**
+ * Whether a night stopped by the cause `met` could not tell if the earlier cause `before` still lasts: its test never
+ * reached that step. A list that was not read hides a listed span too. The same cause hides nothing: it is the same.
+ */
+export const priceStopHides = (met, before) => met !== before && (met === PRICE_LIST_NOT_READ ? stopStepOf(before) >= 1 : stopStepOf(before) > stopStepOf(met));
 /** The line a gap is said with (lines.js), or null. The "not trusted" list that was not read is not a lasting cause. */
 export const gapLineCodeOf = (g) => (g.code === 'price_not_trusted' && g.kind === 'list_not_read' ? 'price_test_not_run' : GAPS[g.code].line);
 

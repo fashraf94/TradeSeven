@@ -159,10 +159,13 @@ export function lineOfCase(c, out, { pass = 1, model = null } = {}) {
   const one = out.record.paid.find((p) => p.step === 'one') ?? null;
   const two = out.record.paid.find((p) => p.step === 'two') ?? null;
   const idOf = (id) => String(id).replace(/^([^|]+)\|([^|]*)\|(.+)$/, 'report:$1:$2:$3');
+  // the things this check gave up reading (ruling 11 on session 1): printed by themselves, and not among the new ones
+  const givenUp = (out.record.decisions.find((d) => d.step === 'given_up')?.facts.things ?? []).map((t) => t.id);
   return {
     caseId: c.caseId, pass, model: model ?? two?.model ?? one?.model ?? null, ran: true,
     result: out.result, reason: out.reason, paidSteps: out.paidSteps,
-    newItemIds: (one ? one.handed.map((h) => h.id) : out.record.decisions.filter((d) => ['reports', 'news'].includes(d.step)).flatMap((d) => d.facts.fresh).concat(out.record.decisions.find((d) => d.step === 'moves').facts.days.map((d) => `move:${d}`))).map(idOf),
+    newItemIds: (one ? one.handed.map((h) => h.id) : out.record.decisions.filter((d) => ['reports', 'news'].includes(d.step)).flatMap((d) => d.facts.fresh).concat(out.record.decisions.find((d) => d.step === 'moves').facts.days.map((d) => `move:${d}`)).filter((id) => !givenUp.includes(id))).map(idOf),
+    givenUpItemIds: givenUp.map(idOf),
     flaggedItemIds: one ? one.flagged.map(idOf) : [],
     verdict: two?.verdict ?? null, itemId: two?.itemId ? idOf(two.itemId) : null, quote: two?.quote ?? null,
     refused: out.record.refusedClaim, line: out.line?.text ?? null, lineBy: out.line?.by ?? null,

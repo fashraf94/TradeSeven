@@ -66,6 +66,10 @@ export const UPDATE_ITEMS_MAX = 5;
 export const SEEN_NEWS_MAX = 300;
 export const SEEN_REPORTS_MAX = 60;
 export const SEEN_MOVES_MAX = 60;
+/** The most things one check gives up reading (ruling 11 on session 1): each is shown as an item, so no more than an update shows. */
+export const GIVEN_UP_SHOWN_MAX = UPDATE_ITEMS_MAX;
+/** The most things whose failed readings are counted from one check to the next; past it the oldest counts go first. */
+export const UNREAD_MAX = 60;
 /** The market, for the three moves side by side (addition 2). */
 export const MARKET_SYMBOL = 'SPY';
 /** The largest request a paid step may send, in bytes (the reservation's input ceiling is set from it, session 2). */

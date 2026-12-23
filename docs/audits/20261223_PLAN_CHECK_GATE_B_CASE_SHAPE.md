@@ -12,7 +12,7 @@
 4. Code's own line for a report or a move no longer borrows a headline's words (section j).
 5. The check that returns a strained plan to `holding` now sends an update with its own line (sections f and j).
 6. A reading that failed three checks in a row on the same new things is not paid for a fourth time (sections c, f and j).
-7. `lastCheck` carries three new optional fields, and the printed line three new fields (sections f and h).
+7. `lastCheck` carries three new optional fields, and the printed line four new fields (sections f and h).
 
 Section j is new: it lists every line code can now print and when. The rule version is still `plan-check/1` (nothing has run under it); the words version is 2.
 
@@ -143,7 +143,17 @@ Here `n1` was seen at the last check, so only `n2` is new.
 | A report | It is for the stock or a counted peer, its date is not after `night`, it is not from before the plan was made, and it is not in `lastCheck.seenReports` (a report is named by symbol, period and date, so a report moved to a new date is new again). "Not from before the plan was made" (changed after the review) is the wake job's own rule: the first market day on or after the report's date is not before the first market day on or after `plan.followedOn`. So a report on the very day the player followed the stock is new; before the review this page said "after `plan.followedOn`", which left that report unread although the wake job wakes a check for it. |
 | A move | A market day after the last check (or after `followedOn` on a first check) whose `unusual` is `true`. A move that no finished reading has covered stays new (changed after the review): after a rest check, a refused reservation or a reading that failed, it is new again at the next check (`lastCheck.movesSince`, section f). A move listed in `lastCheck.seenMoves` is not new (changed after the rulings on session 1: a move a reading gave up, below). |
 
-**A thing whose reading failed three times is given up** (changed after the rulings on session 1). `lastCheck.unread` (section f) says, for each new thing, how many paid readings have already failed on it. A failed reading is one a call was made for and that did not finish: a turn that failed, an answer that could not be read, or a claim code refused. A reservation the ledger refused paid nothing and is not counted. A thing with a count of 3 is not handed to a paid step again. The check marks it as seen, names it in the record as not read and why, and shows it to the player as an item (a headline by its title, publication, date and link; a report or a move by its own fields) under the line "This check could not finish its reading." The result is `data_gap` and the reason `reading_given_up`, unless the same check also found something `strained` or the plan ended. It is said once: the next check does not see the thing as new. Other new things on the same check are read as usual.
+**A thing whose reading failed three times is given up** (changed after the rulings on session 1). `lastCheck.unread` (section f) says, for each new thing, how many paid readings have already failed on it. A failed reading is one a call was made for and that did not finish: a turn that failed, an answer that could not be read, or a claim code refused. A reservation the ledger refused paid nothing and is not counted. A thing with a count of 3 is not handed to a paid step again, by this check or any later one. Other new things on the same check are read as usual.
+
+The check that gives the thing up marks it as seen, names it in the record as not read and why, and shows it to the player as an item (a headline by its title, publication, date and link; a report or a move by its own fields) under the line "This check could not finish its reading." Its result is `data_gap` and its reason `reading_given_up`. It is said once: the next check does not see the thing as new.
+
+The thing is given up by a check that can say that line. A check with something else to say first leaves it waiting: it is not handed to a paid step, not marked as seen, not shown, and it keeps its count. Those checks are:
+
+- one whose paid reading of the other new things found something (a read-through, something strained, a claimed wrong-if): that finding is the result, and a read-through keeps its whole effect;
+- one on which code ended the plan, or on which a wrong-if date was reached for the first time;
+- one that meets a price test that cannot run for the first time (section d): that line is said once too, so it goes first.
+
+Beside any other gap (the news not read, a late report, prices not in, the budget, a new reading that did not finish) the thing is given up, and its line is the one printed: those gaps are said again on a later check, this one is not. One check gives up at most 5 things, the newest first (moves, then reports, then headlines); any others wait for the next check the same way. A count stays until its thing is read or given up: a check that made no paid reading of it, or whose readings did not return it (the news was not read, the headline was left out for a night), neither adds to the count nor clears it.
 
 **What goes to step one.** Every new headline (the 20 newest if there are more) and every new report whose figures are out, as one numbered list. When at least one of those is new, every unusual move joins the same list. Headlines go as title, source and date. A report goes as one code-written sentence with its two figures. A move goes as one code-written sentence with the stock's, the fund's and the market's move that day.
 
@@ -184,6 +194,7 @@ The model is never asked about a `price` or `date` wrong-if. If it answers "the 
 |---|---|
 | The first check that meets the cause (`lastCheck.priceStopped` is left out, or names another cause) | Result `data_gap`, reason the gap's own code, and one of two lines. A cause that lasts (`price_split_no_ratio`, or `price_not_trusted` with a listed span): "We can no longer test your price wrong-if on {SYMBOL}. A change to its shares means we cannot restate your level exactly." Any other cause (`price_splits_unknown`, `price_level_unset`, `calendar_short`, or `price_not_trusted` because the list was not read, which a pack's case cannot make): "We could not test your price wrong-if on {SYMBOL} at this check." If the same check found something `strained`, the result is `strained` by the order of results and the price line is not printed. |
 | Every later check, while the same cause lasts (`lastCheck.priceStopped.why` names it) | The gap is in `gaps` with `standing: true`. It is not the result and has no line. The result is whatever else applies: a read-through is a `read_through` again, and returns a strained plan to `holding`. |
+| A later check that cannot tell whether the cause lasts: its stored prices were not read, or its test stopped at an earlier step than the cause's (the steps in order: the level, the "not trusted" list, the calendar, the splits; a list that was not read hides a listed span too) | The earlier cause is kept as it was: `priceStopped` and `priceTest` do not change, nothing is said again, and the gap is in `gaps` with `standing: true` and `held: true`. When the test can look again and the cause is still there, it is standing, not said a second time. |
 | The cause has gone (the case states `lastCheck.priceStopped` and its prices no longer show the cause, for example the split now has an `exact` ratio) | The test runs again from the level's own day: every close after `closeDate` is compared with the level, not only those after `priceTestedTo`. So the case lists every market day after `closeDate` in `prices.sessions`. A close that meets the level on any of those days ends the plan. |
 | The cause comes back, or a different cause appears | It is said again, as on a first meeting. |
 
@@ -212,8 +223,8 @@ A case that pays nothing costs $0.
 | Field | Type | What reads it |
 |---|---|---|
 | `night` | `YYYY-MM-DD` | The last check's market day. "Since the last check" starts the day after. |
-| `seenItemIds` | list of item ids | The headlines already handed to a finished reading. An item listed here is not new, whether or not it is in `items` again (changed after the review: a headline once read stays read). |
-| `seenReports` | list of `{ symbol, period, date }` | The reports already read. |
+| `seenItemIds` | list of item ids | The headlines already handed to a finished reading, and those given up after three failed readings (changed after the rulings on session 1). An item listed here is not new, whether or not it is in `items` again (changed after the review: a headline once read stays read). |
+| `seenReports` | list of `{ symbol, period, date }` | The reports already read, and those given up after three failed readings (changed after the rulings on session 1). |
 | `closes` | `{ date, close, fund: { symbol, close }, market: { symbol, close } }` | The closes on the last check's day. The three moves "since the last check" are measured from these. |
 | `priceTestedTo` | `YYYY-MM-DD` | The last market day the price wrong-if was tested through. Leave out for the other kinds. |
 | `dateReached` | `true` or `false` | Whether a `date` wrong-if's day was already said once. |
@@ -222,7 +233,7 @@ A case that pays nothing costs $0.
 | `movesSince` | `YYYY-MM-DD` | (new after the review) Optional. The day unusual moves are read from, when the last check left one unread. Leave out: moves are then read from `night`. |
 | `moveSaid` | `YYYY-MM-DD` | (new after the review) Optional. The day of a move whose "moved" line the player was already shown, so the same line is not shown twice. Leave out. |
 | `priceStopped` | `{ why, since }` | (changed after the rulings on session 1: new) Optional. Set only when an earlier check already met a price test that cannot run: `why` is the cause (`price_split_no_ratio`, `price_not_trusted`, `price_splits_unknown`, `price_level_unset`, `calendar_short`, or `price_not_trusted:list_not_read`), `since` the night that check ran. With it, the same cause is a standing gap and is not said again (section d). Leave out for a case in which this check is the first to meet the cause. |
-| `unread` | object | (changed after the rulings on session 1: new) Optional. For each new thing a paid reading has already failed on, how many times and why last: `{ "n2": { "failed": 2, "why": "timeout" } }`. The key is the item's id; a report is keyed `SYMBOL|period|date` and a move `move:YYYY-MM-DD`. `why` is `claim_refused`, `answer_unreadable`, or the failed turn's own reason. A thing at 3 is given up by this check (section c). Leave out unless the case is about that. |
+| `unread` | object | (changed after the rulings on session 1: new) Optional. For each new thing a paid reading has already failed on, how many times and why last: `{ "n2": { "failed": 2, "why": "timeout" } }`. The key is the item's id; a report is keyed `SYMBOL|period|date` and a move `move:YYYY-MM-DD`. `why` is `claim_refused`, `answer_unreadable`, or the failed turn's own reason. A thing at 3 is not paid for again, and is given up by this check or the first later one that can say so (section c). A count for a thing that is not among this night's new things is kept as it is. Leave out unless the case is about that. |
 | `seenMoves` | list of `move:YYYY-MM-DD` | (changed after the rulings on session 1: new) Optional. The unusual moves an earlier check gave up reading. A move listed here is not new. Leave out. |
 
 **The strained count** is on the plan, as it will be in the store: `plan.health.strainedChecks` is the number of checks in a row that left the plan strained, and `plan.health.calmChecks` is how many of those in a row found no new strain.
@@ -256,7 +267,8 @@ One JSON line. Nothing else is needed to grade a case.
 | `result` | `quiet`, `read_through`, `strained`, `wrong_if` or `data_gap`. |
 | `reason` | Code's reason for the result, for example `nothing_new`, `price_hit`, `date_reached`, `model_strained`, `wrong_if_claimed`, `figures_not_out`, `budget`, `price_split_no_ratio`. One reason is new and one is gone (changed after the rulings on session 1): `reading_given_up` is new (section c), and `moves_not_stored` is never a reason now (section c). |
 | `paidSteps` | 0, 1 or 2. |
-| `newItemIds` | The ids code counted as new, in the order handed to step one. Reports and moves print as `report:SYMBOL:period:date` and `move:date`. |
+| `newItemIds` | The ids code counted as new, in the order handed to step one. Reports and moves print as `report:SYMBOL:period:date` and `move:date`. A thing this check gave up is not among them (changed after the rulings on session 1). |
+| `givenUpItemIds` | (changed after the rulings on session 1: new) The ids of the things this check gave up after three failed readings (section c), in the same form. Empty on every other check. |
 | `flaggedItemIds` | The ids step one flagged. |
 | `verdict` | Step two's verdict as given: `none`, `read_through`, `strained` or `wrong_if_claim`. `null` when step two did not run. |
 | `itemId` | The one item step two's verdict rests on, or `null`. |
@@ -266,7 +278,7 @@ One JSON line. Nothing else is needed to grade a case.
 | `healthBefore`, `healthAfter` | The health word before and after, each with its two counts. |
 | `planEnded` | `true` or `false`. |
 | `nextCheck` | The next check's date, or `null` for an ended plan. |
-| `gaps` | Each gap by code and name, with `standing`: `true` for a gap that is recorded and is not the result (a price test already said, a move with a part not stored, figures past their three checks). |
+| `gaps` | Each gap by code and name, with `standing` (changed after the rulings on session 1: it now covers two more kinds): `true` for a gap that is recorded and is not the result (a price test already said, a move with a part not stored, figures past their three checks). |
 | `priceTest` | (changed after the rulings on session 1: new) `null` on a plan with no price wrong-if. Else whether the price test is stopped, why, and since which night (section d). |
 | `updateSent` | (changed after the rulings on session 1: new) `true` when the player would get an update. Every update has a line. |
 | `updateNotSent` | (changed after the rulings on session 1: new) `null` when an update is sent. Else why not: `strained_quiet` (a strained plan's quiet check with no move to state), `no_line` or `no_line_with_items` (a check with no line; the second had items to show, and the night script counts it). |
