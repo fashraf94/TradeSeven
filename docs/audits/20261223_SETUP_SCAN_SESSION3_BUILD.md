@@ -539,10 +539,18 @@ console, **the file's version replaces it without asking**: the two questions ar
 To see it first, this only reads, and prints what is live now: `firebase firestore:indexes --project tradeseven`. Keep that text; it is also the way back.
 
 **If it stops with an error,** nothing is broken: what was applied stays, and a second run skips it. Copy the message to the plan thread before running it
-again. In May 2026 a badly shaped entry made it stop; no entry of that shape is in the file now.
+again. In May 2026 a badly shaped entry made it stop; no entry of that shape is in the file now. The cleanup note of that month also says to make new indexes by hand
+in the console. That was for as long as the deploy failed; it is not needed here unless this one fails too.
 
-**To check:** run `firebase firestore:indexes --project tradeseven` again, or look in the Firebase console under Firestore, Indexes, at the single-field exemptions. There must be
-**23 for `setupScanRows` and 34 for `setupScanCases`.** Fewer means the deploy stopped part way: the settings go in one at a time. It can take some minutes.
-This is the only proof there is: no test can see the live database.
+**The limit on such settings.** Firestore allows a limited number of them for one database, about 200 as far as I remember; that number was not looked up. The file has 82, and the live
+database holds at least one more. Near the limit the tool would stop with an error that says so.
+
+**To check:** these two only read, and count. They must say **23** and **34**. It can take some minutes.
+
+- `(firebase firestore:indexes --project tradeseven | Select-String '"setupScanRows"').Count`
+- `(firebase firestore:indexes --project tradeseven | Select-String '"setupScanCases"').Count`
+
+A lower number has two possible causes: the deploy stopped part way (the settings go in one at a time), or the tool showed only the first page of a long list, for it never asks for a
+second. The Firebase console decides: Firestore, Indexes, the single-field exemptions. This is the only proof there is: no test can see the live database.
 
 The words above are from the tool's own code, versions 15.1.0 (installed on the founder's PC) and 15.24.0 (this repository's).
