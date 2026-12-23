@@ -279,7 +279,7 @@ function allNotKnown(prefix, paths, why) {
   }
   return out;
 }
-const PLAN_FACTS = Object.keys(FACT_READERS).filter((p) => p.startsWith('plan.') && !Object.hasOwn(EMPTY_SLOTS, p));
+const PLAN_FACTS = Object.keys(FACT_READERS).filter((p) => p.startsWith('plan.'));
 
 /**
  * The day the plan's next check and health were last written. On main they are written once, when the plan is followed;

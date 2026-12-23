@@ -131,6 +131,14 @@ describe('the stock part, fact by fact', () => {
     expect([unusualMove.from.length, at(unusualMove).unusualMove.priorMoves.length, overnightDrops.from.length, at(overnightDrops).overnightDrops.moves.length]).toEqual([1, 120, 1, 120]);
     const longest = (v) => (v === null || typeof v !== 'object' ? 0 : Math.max(Array.isArray(v) ? v.length : 0, ...Object.values(v).map(longest)));
     expect(longest(sheet)).toBe(20); // the dollar volume's twenty days
+    // nor on a fund's, nor beside a move task 5.1 measured across a split
+    for (const symbol of ['XLI', 'SPY', 'DE']) {
+      const other = priceDocs();
+      if (symbol === 'DE') other['dailyBars/DE_2026'].splits = { [NIGHT]: { date: NIGHT, ratio: 2, split: '2/1', source: 'file' } };
+      other[`dailyRiskFacts/${NIGHT}_${symbol}`] = await riskFactsDoc(other, symbol);
+      const { stock } = await sheetOf(other, { symbol });
+      expect([stock.risk.unusualMove.stored.of, stock.risk.overnightDrops.stored.held, stock.risk.unusualMove.stored.restated.length, longest(stock)], symbol).toEqual([120, 120, symbol === 'DE' ? 1 : 0, 20]);
+    }
   });
   it('risk facts are never computed here: a wrong number stored is the number shown', async () => {
     const docs = priceDocs();

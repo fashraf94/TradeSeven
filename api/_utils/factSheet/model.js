@@ -21,7 +21,7 @@
 //                sessionsOld  how many sessions older than the night the fact is (rule 6); absent when it is the night's own
 //                window       { from, to }: the first and last session of a move
 //                on           the date of a highest or lowest close
-//                stored       a risk fact exactly as task 5.1 stored it, less its `ok`
+//                stored       a risk fact as task 5.1 stored it, less its `ok` and its list of 120 past moves
 //                since, reasons   an owed check: the first night it was owed, and why
 //                readBy       a report date: which read of the schedule it came from
 //   not known  { value: null, why }         why    one of REASONS, and nothing else

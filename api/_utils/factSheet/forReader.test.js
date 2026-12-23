@@ -105,6 +105,33 @@ describe('what is on no cut sheet (the rulings of 22 Dec 2026)', () => {
       }
     }
   });
+  it('the same for every sheet: with a plan and without, a fund\'s, risk facts that fall short or give no tier, and one read back from a store', async () => {
+    const changes = {
+      complete: () => {},
+      short: (bars) => { delete bars['2026-08-03']; }, // outside the dollar volume's twenty days: the tier is known
+      'no tier': (bars) => { bars[NIGHT].volume = 0; },
+    };
+    const frozen = (v) => v === null || typeof v !== 'object' || (Object.isFrozen(v) && Object.values(v).every(frozen));
+    for (const [symbol, of] of [['DE', plan], ['DE', null], ['XLI', null], ['SPY', null]]) for (const [state, change] of Object.entries(changes)) {
+      const docs = priceDocs();
+      change(docs[`dailyBars/${symbol}_2026`].bars);
+      docs[`dailyRiskFacts/${NIGHT}_${symbol}`] = await riskFactsDoc(docs, symbol);
+      const { sheet } = await readFactSheet(makeWakeDb(of === null ? docs : wakeDocsAfter(of, [{ night: NIGHT }], docs)), { symbol, night: NIGHT, plan: of });
+      const name = `${symbol} ${state}${of === null ? '' : ' with a plan'}`;
+      const { riskFacts } = sheet.read.stock;
+      expect([riskFacts.complete, sheet.stock.risk.liquidityTier.value !== null, riskFacts.cutoffs.liquidityTiers.length], name).toEqual([state === 'complete', state !== 'no tier', 4]);
+      const text = JSON.stringify(sheet);
+      const back = JSON.parse(text);
+      for (const reader of READERS) {
+        const cut = forReader(sheet, reader);
+        expect(JSON.stringify(cut), `${name} ${reader}`).not.toMatch(/deep|liquid|thin|tier|"later"|not_built_yet/i);
+        expect(cut.stock.risk.dollarVolume, `${name} ${reader}`).toEqual(sheet.stock.risk.dollarVolume);
+        expect(frozen(cut), `${name} ${reader}`).toBe(true);
+        expect(forReader(back, reader), `${name} ${reader}`).toEqual(cut);
+      }
+      expect(JSON.stringify(back), name).toBe(text); // the stored sheet is left as it was
+    }
+  });
   it('an empty slot: not its name, its reason or its group', async () => {
     const sheet = await sheetOf();
     for (const reader of READERS) {
@@ -123,13 +150,15 @@ describe('what is on no cut sheet (the rulings of 22 Dec 2026)', () => {
   });
   it('a sheet stored while a slot was empty, cut after its ruling: still no "not built yet"', async () => {
     const sheet = await sheetOf();
-    const { close, ...price } = sheet.stock.price; // a marked fact stands in for the slot that has its ruling by then
-    const old = { ...sheet, stock: { ...sheet.stock, price: { ...price, close: notKnown('not_built_yet') } } };
-    for (const reader of READERS) expect(forReader(old, reader).stock.price, reader).toEqual(price);
+    // two marked facts stand in for the slots that have their ruling by then, one of the stock and one of the plan
+    const { close, ...price } = sheet.stock.price;
+    const { close: planClose, ...followed } = sheet.plan.followed;
+    const old = { ...sheet, stock: { ...sheet.stock, price: { ...price, close: notKnown('not_built_yet') } }, plan: { ...sheet.plan, followed: { ...followed, close: notKnown('not_built_yet') } } };
+    for (const reader of READERS) expect([forReader(old, reader).stock.price, forReader(old, reader).plan.followed], reader).toEqual([price, followed]);
     // any other "not known" is an answer, and is shown
     const unknown = { ...sheet, stock: { ...sheet.stock, price: { ...price, close: notKnown('no_bar_tonight') } } };
     for (const reader of READERS) expect(forReader(unknown, reader).stock.price.close, reader).toEqual({ value: null, why: 'no_bar_tonight' });
-    expect(close.value).toBeGreaterThan(0);
+    expect([close.value > 0, planClose.value > 0]).toEqual([true, true]);
   });
 });
 
