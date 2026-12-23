@@ -9,19 +9,21 @@
 // form (`exchanges`) and would make the tab slow. Every read of a session or a plan here names its fields (a query's
 // `select`, a get's `fieldMask`); tab.test.js holds that no read of this file takes a session whole.
 //
-//   rows to choose   the player's sessions whose stored row finished in the last eight Eastern days (`planRow.day`),
-//                    kept while seven days have not passed since the row finished, less the ones already followed
+//   rows to choose   the player's sessions whose stored row finished today or in the eight Eastern days before it
+//                    (`planRow.day`, TAB_DAYS), kept while seven days have not passed since the row finished, less the
+//                    ones already followed
 //   followed rows    the player's plans (their light fields), each with its form's stored row read by id (the plan's id
 //                    is its form session's id), also after seven days; an ended plan stays seven days after it ended
-//   the run          the player's runs started in the last eight Eastern days (`run.day`, on a run's first session
-//                    only): the one still in flight, else the last one that ended
+//   the run          the player's runs started in those same days (`run.day`, on a run's first session only) and the
+//                    one still open whatever day it began (`run.open`): the one in flight, else the last one that ended
 //   the day          the player's day counts and the app's; today's runs that ended with no finished plan give one back
 //   the month        the ledger's own answer for a start (sharedResearch/store.js readFormRoom), read and never written
 //
-// The two queries on sessions use equalities only (`userId ==`, then `in` over eight days), which the store answers
-// from the single-field indexes it keeps by itself. Should it ask for an index all the same (FAILED_PRECONDITION), the
-// read falls back to the player's sessions by `userId` alone, with the same fields, and says so once in the log: the
-// tab still answers, at the cost of one light document for each session the player ever opened.
+// The three queries on sessions use equalities only (`userId ==`, then `in` over those nine days, or `run.open ==`),
+// which the store answers from the single-field indexes it keeps by itself. Should it ask for an index all the same
+// (FAILED_PRECONDITION), that query falls back to the player's sessions by `userId` alone, with the same fields, and
+// says so once in the log: the tab still answers, at the cost of one light document for each session the player ever
+// opened. Any other failure of the store is thrown: the tab then answers the server's error line.
 
 import { FORM_PER_DAY, FORM_GIVE_BACK_MAX, FORM_STEP_CALLS_PER_DAY, GLOBAL_STEP_CALLS_FACTOR } from '../../../src/constants/sharedResearch.js';
 import { SESSIONS_COLLECTION, GLOBAL_QUOTA_ID, OBSERVATION_MAX, etDateOf, isOwnedSession, playerDayOf, globalDayOf } from '../sharedResearch/session.js';
