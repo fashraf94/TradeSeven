@@ -902,6 +902,291 @@
       "collectionGroup": "decisions",
       "fieldPath": "rationale",
       "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "schemaVersion",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "id",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "symbol",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "sectorId",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "sectorFund",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "scan",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "pattern",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "patternsSatisfied",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "failed",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "failedChecks",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "why",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "whyBy",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "whyDetail",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "missing",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "answer",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "entry",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "levels",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "levelsWhy",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "facts",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "readings",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "reserved",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "computedAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanRows",
+      "fieldPath": "reconstruction",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "schemaVersion",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "id",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "group",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "sectorId",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "sectorFund",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "scan",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "pattern",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "patternsSatisfied",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "checks",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "levels",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "levelsWhy",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "entrySession",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "dueSession",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "saleSessionIfDue",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "closeCheck",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "stopBand",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "independence",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "earnings",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "createdAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "reconstruction",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "notFollowedWhy",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "fillCheck",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.stopCloseOn",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.why",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.sale",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.dueClose",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.dueCloseBelowStop",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.targetCloseOn",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.halfwayCloseOn",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.ties",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.computedAt",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.kind",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.session",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "setupScanCases",
+      "fieldPath": "ending.holdSessions",
+      "indexes": []
     }
   ]
 }
