@@ -14,10 +14,16 @@
  * and changes no plan, agent or player document. Two runs a night, Tuesday to Saturday at 5:35 and 6:35 AM Central standard
  * time, from the night of 21 Dec 2026 on. Nothing reads what it stores yet.
  *
- * OFF until the founder turns it on, after the rules for the four collections are deployed (the build record's go-live
- * steps). In ONE commit (BUILD_RULES §2) that pull request sets this literal to true with this paragraph, moves
- * setupScanFlags.test.js and setup-scan.dark.test.js, and drops the DARK_BY_DESIGN entry in flagPinGuard.test.js. With it off
- * the job answers `{ skipped: true }` before it takes a Firestore handle.
+ * ON — TRUE (its own pull request, on the plan thread's prompt of 22 Dec 2026: after the job, its indexes and the fix for its
+ * memory were merged (#1212, #1214, #1215), the founder had deployed the indexes, and the nightly prices held 21 Dec 2026 as
+ * complete, with its facts). A deploy of the rules is NOT a condition: firestore.rules ends in a rule that denies everything it
+ * does not name, so the four collections are closed to every client already, and their own blocks say the same thing again.
+ *
+ * Built dark in session 3. In ONE commit (BUILD_RULES §2) this literal went true with this paragraph, the pin row and the
+ * registration row of setupScanFlags.test.js turned round, the DARK_BY_DESIGN entry in flagPinGuard.test.js was dropped, and
+ * api/cron/setup-scan.dark.test.js was turned round (the switch on, on the real graph). To turn it off: ONE commit sets this
+ * literal back to false and turns those back; with it false the job answers `{ skipped: true }` before it takes a Firestore
+ * handle, and the rows, cases and counts already stored stay.
  */
 // Pinned by: setupScanFlags.test.js, setup-scan.dark.test.js (flagPinGuard: this value and the pins move together — BUILD_RULES §2).
-export const SETUP_SCAN_ENABLED = false;
+export const SETUP_SCAN_ENABLED = true;
