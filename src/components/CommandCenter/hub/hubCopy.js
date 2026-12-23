@@ -910,6 +910,9 @@ export const PLANS_HUB_COPY = Object.freeze({
     back: 'Back to plans',
     follow: 'Follow this plan',
     stop: 'Stop following',
+    /** Before a stop: the question, and the way out of it (approved by the founder, Dec 23, 2026). `stop` is said again on the control that does it. */
+    stopAsks: 'Stop following this plan? You cannot follow it again.',
+    keep: 'Keep following',
     nothingIsBought: 'Nothing is bought.',
     loading: 'Loading this plan.',
   }),

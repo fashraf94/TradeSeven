@@ -1077,7 +1077,7 @@ describe('the Plans tab: its lines, exactly', () => {
         foot: 'Plans you do not follow leave this list after seven days.',
         noneFollowed: 'You are not following any plans yet.', noneToChoose: 'No plans to choose from right now.',
       },
-      page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.' },
+      page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.' },
     });
     expect([countSpoken(3), used(1, 2), toChoose(3), toChoose(null), followingHalf(2), followingHalf(null)]).toEqual([', 3 to choose from', '1 of 2 today', 'To choose from · 3', 'To choose from', 'Following · 2', 'Following']);
     expect([ready(1, 'Water'), ready(3, 'Water')]).toEqual(['1 plan is ready from "Water".', '3 plans are ready from "Water".']);

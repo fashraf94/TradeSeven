@@ -76,6 +76,10 @@ const row = (id) => q(`[data-hub-plan-row="${id}"]`);
 const ring = (root) => { const svg = root.querySelector('[data-hub-plan-ring]'); return [svg.dataset.hubPlanRing, Number(svg.dataset.hubPlanRingLit)]; };
 const page = () => q('[data-hub-plan-page]');
 const openRow = async (id) => { await tap(row(id)); };
+const actions = () => all('[data-hub-plan-action]').map((el) => [el.dataset.hubPlanAction, el.textContent]);
+const awayAndBack = async () => { const tabs = () => all('[data-hub-book-tabs] [role="tab"]'); await tap(tabs()[1]); await tap(tabs()[2]); };
+/** Stop asks first: both presses. */
+const stopIt = async () => { await tap('[data-hub-plan-action="stop"]'); await tap('[data-hub-plan-action="stop-yes"]'); };
 const NOT_ODDS = 'Confidence is how much research is behind a plan. It is not the odds of a profit.';
 const planOf = (row_, over = {}) => ({ ...P.followed.plan, planId: row_.planId, ...over });
 const [NORTHLINE, COPPERVALE] = A.boardChoose.rows;
@@ -318,8 +322,10 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([page().dataset.hubPlanPage, q('[data-hub-plan-action="follow"]'), all('[data-hub-plan-part]').length]).toEqual(['followed', null, 5]);
     // A check raised its revision since the page was opened.
     f.route.on.readPlan = good({ plan: planOf(TIDEWATER, { rev: 7 }) });
-    q('[data-hub-plan-action="stop"]').focus();
     await tap('[data-hub-plan-action="stop"]');
+    expect(f.route.calls.filter((c) => c.body?.action === 'plan')).toHaveLength(1);
+    q('[data-hub-plan-action="stop-yes"]').focus();
+    await tap('[data-hub-plan-action="stop-yes"]');
     expect(f.route.calls.filter((c) => c.body?.action === 'plan').map((c) => c.body)).toEqual([
       { action: 'plan', op: 'read', planId: 'plan-tidewater' }, { action: 'plan', op: 'read', planId: 'plan-tidewater' }, { action: 'plan', op: 'stop', planId: 'plan-tidewater', rev: 7 },
     ]);
@@ -327,13 +333,78 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([textOf('[data-hub-plan-page] header [role="status"]'), document.activeElement === page()]).toEqual([expect.stringContaining('You stopped following NRTL.'), true]);
   });
 
+  it('Stop asks first: the first press sends nothing; the step says what a stop means, "Keep following" has the focus and keeps the plan', async () => {
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
+    await open(site, A.boardFollowing);
+    await openRow('plan-tidewater');
+    const sent = f.route.calls.length;
+    for (let i = 0; i < 2; i += 1) {
+      q('[data-hub-plan-action="stop"]').focus();
+      await tap('[data-hub-plan-action="stop"]');
+      expect([actions(), document.activeElement === q('[data-hub-plan-action="keep"]'), textOf('[data-hub-plan-stop-asks]')]).toEqual([[['keep', PLANS.page.keep], ['stop-yes', PLANS.page.stop]], true, PLANS.page.stopAsks]);
+      // Heard with either answer, and before them on the page.
+      const asks = q('[data-hub-plan-stop-asks]');
+      // As tall as the Stop it replaces, so a second tap in the same place finds neither answer (measured in a browser at five widths).
+      expect(parseInt(asks.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+      for (const el of all('[data-hub-plan-action]')) expect([el.getAttribute('aria-describedby') === asks.id, Boolean(asks.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)]).toEqual([true, true]);
+      await tap('[data-hub-plan-action="keep"]');
+      expect([actions(), q('[data-hub-plan-stop-asks]'), document.activeElement === page()]).toEqual([[['stop', PLANS.page.stop]], null, true]);
+    }
+    expect([f.route.calls.length, page().dataset.hubPlanPage]).toEqual([sent, 'followed']);
+  });
+
+  it('while a stop is out the step stays: another press on either answer sends nothing more and closes nothing', async () => {
+    const out = held(good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }));
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: out });
+    await open(site, A.boardFollowing);
+    await openRow('plan-tidewater');
+    await tap('[data-hub-plan-action="stop"]');
+    await tap('[data-hub-plan-action="stop-yes"]');
+    for (const key of ['stop-yes', 'keep']) {
+      await tap(`[data-hub-plan-action="${key}"]`);
+      expect([actions().length, q(`[data-hub-plan-action="${key}"]`).getAttribute('aria-disabled'), f.route.named('stopPlan').length]).toEqual([2, 'true', 1]);
+    }
+    await out.land();
+    expect([actions(), f.route.named('stopPlan').length]).toEqual([[], 1]);
+  });
+
+  it('the step goes with the page: another tab and back, or the board, and it asks from the start', async () => {
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
+    await open(site, A.boardFollowing);
+    await openRow('plan-tidewater');
+    await tap('[data-hub-plan-action="stop"]');
+    await awayAndBack();
+    expect(actions()).toEqual([['stop', PLANS.page.stop]]);
+    await tap('[data-hub-plan-action="stop"]');
+    await tap('[data-hub-plan-back]');
+    await openRow('plan-tidewater');
+    expect([actions(), document.activeElement === page()]).toEqual([[['stop', PLANS.page.stop]], true]);
+    expect(f.route.named('stopPlan')).toHaveLength(0);
+  });
+
+  it('another tab and back while a stop is out: Stop opens no step until the answer, and a refusal leaves none open', async () => {
+    const { message } = PLANS_REQUESTS.planStale;
+    const out = held(refused(409, { error: 'stale', message, plan: planOf(TIDEWATER, { rev: 2 }) }));
+    Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: out });
+    await open(site, A.boardFollowing);
+    await openRow('plan-tidewater');
+    await stopIt();
+    await awayAndBack();
+    await tap('[data-hub-plan-action="stop"]');
+    expect([actions(), q('[data-hub-plan-action]').getAttribute('aria-disabled')]).toEqual([[['stop', PLANS.page.stop]], 'true']);
+    await out.land();
+    expect([actions(), textOf('[data-hub-plan-action-error]'), f.route.named('stopPlan').length]).toEqual([[['stop', PLANS.page.stop]], message, 1]);
+  });
+
   it('state 43, changed elsewhere: the server\'s line, and the plan as it is now', async () => {
     const { message } = PLANS_REQUESTS.planStale;
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: refused(409, { error: 'stale', message, plan: planOf(TIDEWATER, { rev: 2, story: P.checked.plan.story }) }) });
     await open(site, A.boardFollowing);
     await openRow('plan-tidewater');
-    await tap('[data-hub-plan-action="stop"]');
+    await stopIt();
     expect([textOf('[data-hub-plan-action-error]'), textOf('[data-hub-plan-story]'), q('[data-hub-plan-action="stop"]').disabled]).toEqual([message, expect.stringContaining('Nothing new on NRTL since you followed it.'), false]);
+    // The step has gone with the control that was pressed; the focus is on the page, and the next stop asks again.
+    expect([q('[data-hub-plan-stop-asks]'), document.activeElement === page()]).toEqual([null, true]);
     // The board's own numbers may be old too: the tab is read again.
     expect(f.route.named('list')).toHaveLength(2);
   });

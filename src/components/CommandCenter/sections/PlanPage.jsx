@@ -8,15 +8,19 @@
 //     a link the player may open; only a web address is one (src/services/directionPlansService.js linkOf).
 //   - Follow and Stop are taps and nothing else. What the server refuses (at five plans; a plan changed elsewhere) is its own line, and the
 //     page then shows the plan as the server says it is.
+//   - STOP ASKS FIRST (the founder's ruling of 23 Dec 2026): a stopped plan is never offered again. The first press sends nothing and opens
+//     one step in the control's own place: what a stop means, where Stop was and as tall, so a second tap there does nothing; then "Keep following",
+//     and the "Stop following" that does it. The step goes once it is answered, whatever the answer.
 //   - "Nothing has been bought" is on it always, and beside a level what confidence is not.
 // Opened by a tap it takes the focus at its top; closed, the row takes it back (both given by sections/PlansTab.jsx). A control that goes as
-// it is pressed hands the focus to the page, never to the control that comes in its place: Follow becomes Stop, and a stop is for good.
+// it is pressed hands the focus to the page, never to the control that comes in its place: Follow becomes Stop, and a stop is for good. The
+// one exception is the step itself: "Keep following" takes the focus as it opens.
 // No effect, timer, listener or observer.
 
-import React from 'react';
+import React, { useId, useState } from 'react';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
-import { C, HAIR, tint } from '../hub/hubStyle';
+import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono } from '../HubParts';
 import { EvidenceWords, PlanRing, Unseen, joined, quoted } from './PlanParts';
 
@@ -84,25 +88,43 @@ function SavedParts({ saved }) {
   );
 }
 
+/** Given to a control's ref, which React calls once as it comes: it takes the focus. */
+const arriveHere = (el) => el?.focus({ preventScroll: true });
+
 /** Follow, for a plan to choose; Stop, for one that is followed; neither for one that has ended. */
 function PlanAction({ page, onFollow, onStop }) {
   const { facts, busy, error } = page;
   const ready = page.status === 'ready';
+  const question = useId();
+  // The opening of the page the player asked to stop, so the step is never there for another.
+  const [asked, setAsked] = useState(null);
+  const canStop = page.kind === 'followed' && facts?.following === true;
+  const asking = canStop && asked === page.opened;
   const line = error && ready ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null;
+  /** `act` says whether the pressed control goes. The focus goes to the page, from it or from the one beside it, unless the player has moved it elsewhere. */
   const press = (act) => async (event) => {
-    const pressed = event.currentTarget;
-    const top = pageOf(pressed);
-    if (await act() && [document.body, pressed].includes(document.activeElement)) top.focus({ preventScroll: true });
+    const top = pageOf(event.currentTarget);
+    if (await act() && (document.activeElement === document.body || document.activeElement.matches('[data-hub-plan-action]'))) top.focus({ preventScroll: true });
   };
-  const button = (kind, words, onPress, mark) => (
+  /** An answer to the step: it goes, also when the server refused, so the next stop asks again. None while a stop is out. */
+  const answered = (act) => press(async () => {
+    if (busy !== null) return false;
+    await act();
+    setAsked(null);
+    return true;
+  });
+  const button = (kind, words, onPress, mark, more) => (
     // It stays a button while the answer is out, so it keeps the focus; the hook sends one request for it.
-    <HubButton kind={kind} onPress={ready ? press(onPress) : undefined} aria-busy={busy !== null} aria-disabled={busy !== null ? true : undefined} data-hub-plan-action={mark} style={busy !== null ? { opacity: 0.6 } : undefined}>{words}</HubButton>
+    <HubButton key={mark} kind={kind} onPress={ready ? onPress : undefined} aria-busy={busy !== null} aria-disabled={busy !== null ? true : undefined} data-hub-plan-action={mark} style={busy !== null ? { opacity: 0.6 } : undefined} {...more}>{words}</HubButton>
   );
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
+      {asking ? <p id={question} data-hub-plan-stop-asks="" style={{ margin: 0, minHeight: PHONE_TARGET, maxWidth: 380, fontSize: 13.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty' }}>{PLANS.page.stopAsks}</p> : null}
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px' }}>
-        {page.kind === 'choose' ? <>{button('primary', PLANS.page.follow, onFollow, 'follow')}<span style={{ fontSize: 13, color: C.ink2 }}>{PLANS.page.nothingIsBought}</span></> : null}
-        {page.kind === 'followed' && facts?.following ? button('secondary', PLANS.page.stop, onStop, 'stop') : null}
+        {page.kind === 'choose' ? <>{button('primary', PLANS.page.follow, press(onFollow), 'follow')}<span style={{ fontSize: 13, color: C.ink2 }}>{PLANS.page.nothingIsBought}</span></> : null}
+        {canStop && !asking ? button('secondary', PLANS.page.stop, () => { if (busy === null) setAsked(page.opened); }, 'stop') : null}
+        {asking ? button('primary', PLANS.page.keep, answered(() => {}), 'keep', { ref: arriveHere, 'aria-describedby': question }) : null}
+        {asking ? button('secondary', PLANS.page.stop, answered(onStop), 'stop-yes', { 'aria-describedby': question }) : null}
       </div>
       <div role="status" data-hub-plan-action-error={line ? '' : undefined} style={line ? { fontSize: 13.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' } : { position: 'absolute' }}>
         {line}
