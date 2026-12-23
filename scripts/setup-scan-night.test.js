@@ -148,7 +148,8 @@ describe('the count line', () => {
     expect(answer.families.map((f) => [f.family, f.status])).toEqual(NAMES.map((f) => [f, f === broken ? 'failed' : 'up_to_date']));
     const { code, printed } = await go(db, [], { families: undefined });
     expect(code).toBe(EXIT.OK);
-    expect(printed.filter((l) => l.startsWith('series ')).map((l) => l.slice(0, 68))).toEqual(NAMES.map((f) => `series      ${f}: from 2026-12-21; last finished night ${f === broken ? NIGHTS[1] : NIGHTS[2]}`));
+    const series = NAMES.map((f) => `series      ${f}: from 2026-12-21; last finished night ${f === broken ? NIGHTS[1] : NIGHTS[2]} (`);
+    expect(printed.filter((l) => l.startsWith('series ')).map((l, i) => l.slice(0, series[i].length))).toEqual(series);
     const due = printed.filter((l) => l.startsWith('LOOK AT     nights are due'));
     expect(due).toEqual([DUE(NIGHTS[2], `the night after ${NIGHTS[1]}`)]);
     // the line is in the block of the family that failed, and in no other
