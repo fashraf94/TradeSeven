@@ -222,7 +222,7 @@ for (const family of Object.keys(FAMILIES)) {
     const pair = SET_AGAINST[code];
     if (pair && said.facts[pair[0]].text === said.facts[pair[1]].text) (ties[code] ??= []).push(`${row.symbol} ${said.facts[pair[0]].text}`);
     if (said.line?.startsWith('Setup today and a breakout on the same day.')) sameDay[code] = (sameDay[code] ?? 0) + 1;
-    // the two lines that say "under" where the row means "at or under": how many closed exactly at the average
+    // the two lines that say "at or under" (since version 2 of the lines): how many closed exactly at the average
     if ((code === 'D4' || code === 'D5') && row.readings['dv1/close'].value === row.readings['dv1/sma50'].value) exact[`${code}_close_at_the_average`] += 1;
     if (said.facts.volume_multiple?.how === 'held_to_the_rows_check') heldToCheck.push(`${row.symbol} ${code} ${said.facts.volume_multiple.text}`);
   });

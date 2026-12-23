@@ -49,9 +49,9 @@ const SAID = [
   ['D1', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
   ['D2', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
   ['D8', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
-  ['D4', NOT_COVERED, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
-  ['D4', TECHNOLOGY, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
-  ['D5', NOT_COVERED, 'nothing_yet', 'D5', 'below_average_lagging', null, null, 'Nothing yet. It is under its 50-day average ($95.00) and has lagged its sector fund over the last 20 sessions.'],
+  ['D4', NOT_COVERED, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
+  ['D4', TECHNOLOGY, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
+  ['D5', NOT_COVERED, 'nothing_yet', 'D5', 'below_average_lagging', null, null, 'Nothing yet. It is at or under its 50-day average ($95.00) and has lagged its sector fund over the last 20 sessions.'],
   ['D6', NOT_COVERED, 'nothing_yet', 'D6', 'already_above', null, null, 'Nothing yet. It is already above its 50-day average ($93.05). My setup is the first close back above it, and that day has passed.'],
   // above for weeks and behind its fund too: the scan calls it "already above" whatever the third check says, and so does the line
   ['D6l', NOT_COVERED, 'nothing_yet', 'D6', 'already_above', null, null, 'Nothing yet. It is already above its 50-day average ($93.05). My setup is the first close back above it, and that day has passed.'],
@@ -63,7 +63,7 @@ const SAID = [
   ['D8', SECTOR_NOT_KNOWN, 'not_judged', 'N3', 'cover_not_known', null, null, 'Not judged tonight. A reading is missing: the sector of another plan you follow.'],
   // a plan the join did read covers the sector: that much is known. And a row that is no setup never asks the join
   ['D1', TECHNOLOGY_AND_NOT_KNOWN, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
-  ['D4', SECTOR_NOT_KNOWN, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
+  ['D4', SECTOR_NOT_KNOWN, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
 
   ['short', null, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],
   ['dvShort', NOT_COVERED, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],
@@ -99,7 +99,7 @@ describe('every line code, from its stored row to its sentence, letter for lette
       const cells = line.startsWith('|') ? line.split('|').slice(1, -1).map((c) => c.trim()) : [];
       if (/^[TDN]\d+$/.test(cells[0] ?? '')) theirs[cells[0]] = section === 4 ? 'Not judged' : cells[2];
     }
-    expect(Object.keys(theirs)).toHaveLength(18);
+    expect(Object.keys(theirs)).toHaveLength(20);
     const mine = {};
     // a code's own rows: the Diversifier's N3 for a join that was not known is this folder's mapping, not a row of the file's table
     for (const [, cover, answer, code] of SAID) if (cover !== SECTOR_NOT_KNOWN || code !== 'N3') (mine[code] ??= new Set()).add(ANSWER_WORDS[answer]);
@@ -305,7 +305,7 @@ describe('the five answers are never merged (rule 3)', () => {
     const none = readOf({ family: 'tf1', symbol: 'AAPL', door: NO_NIGHT });
     expect(none).toEqual({
       family: 'tf1', symbol: 'AAPL', night: null, rowId: null, answer: 'not_computed_yet', word: null, code: null, reason: 'no_finished_night', line: null, facts: {}, checks: [], sectorFund: null,
-      notKnown: [{ what: 'row', why: 'no_finished_night' }], levels: null, labels: ['Look only'], pattern: null, lastStep: null, versions: { read: 'archetype-read/1', lines: 'archetype-read-lines/1', scan: null },
+      notKnown: [{ what: 'row', why: 'no_finished_night' }], levels: null, labels: ['Look only'], pattern: null, lastStep: null, versions: { read: 'archetype-read/1', lines: 'archetype-read-lines/2', scan: null },
     });
     const noRow = readOf({ family: 'dv1', symbol: 'CSCO', door: NO_ROW, cover: NOT_COVERED });
     expect([noRow.answer, noRow.reason, noRow.night, noRow.line, noRow.word, noRow.labels]).toEqual(['not_computed_yet', 'no_row_that_night', S, null, null, ['Look only', 'No finished cases yet']]);
@@ -464,7 +464,7 @@ describe('the structured answer (rule 11)', () => {
     expect(Object.keys(read(altered(ROWS.T1, { answer: 'maybe' })))).toEqual(fields);
   });
   it('names the night, the family and the versions it was made by: this folder\'s two, and the row\'s own', () => {
-    expect(read(ROWS.T1).versions).toEqual({ read: 'archetype-read/1', lines: 'archetype-read-lines/1', scan: ROWS.T1.scan });
+    expect(read(ROWS.T1).versions).toEqual({ read: 'archetype-read/1', lines: 'archetype-read-lines/2', scan: ROWS.T1.scan });
     expect(read(ROWS.D1, NOT_COVERED).versions.scan).toEqual({ version: 'setup-scan/v1', ruleSet: { setupVersion: 'dv-setup-v1', windows: { average: 50, high: 20, range: 14, strength: 20 } }, levelsRule: 'first-close-above-levels/v0.1', listVersion: ROWS.D1.scan.listVersion, notTrustedVersion: 'not-trusted/1' });
     expect([read(ROWS.T1).family, read(ROWS.D1, NOT_COVERED).family, read(ROWS.T1).night]).toEqual(['tf1', 'dv1', S]);
   });
@@ -672,7 +672,7 @@ describe('the join: "covered" (rule 9)', () => {
 describe('the archetype\'s read for a plan', () => {
   it('a Trend Follower gets the Trend Follower\'s read of each stock, and each says what it is to the plan', () => {
     const read1 = planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: TF_DOORS() });
-    expect({ ...read1, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/1', planId: 'plan-1', state: 'read', why: null, archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], cover: null, stocks: null });
+    expect({ ...read1, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/2', planId: 'plan-1', state: 'read', why: null, archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], cover: null, stocks: null });
     expect(read1.stocks.map((s) => [s.as, s.symbol, s.family, s.answer, s.code])).toEqual([
       ['stock', 'AAPL', 'tf1', 'found', 'T1'], ['candidate', 'MSFT', 'tf1', 'waiting', 'T4'], ['candidate', 'NVDA', 'tf1', 'not_computed_yet', null], ['peer', 'ORCL', 'tf1', 'not_judged', 'N3'],
     ]);
@@ -701,7 +701,7 @@ describe('the archetype\'s read for a plan', () => {
     ['Diversifier', 'archetype_has_no_family'], ['tf1', 'archetype_has_no_family'], ['toString', 'archetype_has_no_family'], ['', 'no_archetype'], ['  ', 'no_archetype'], [null, 'no_archetype'], [undefined, 'no_archetype'], [42, 'no_archetype'],
   ])('an archetype with no family on main (%j) answers `no_family` with no line at all', (archetype, why) => {
     const none = planReadOf({ archetype, plan: PLAN, doors: TF_DOORS(), cover: TECHNOLOGY });
-    expect(none).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/1', planId: 'plan-1', state: 'no_family', why, archetype: typeof archetype === 'string' && archetype.trim() ? archetype : null, family: null, labels: [], cover: null, stocks: [] });
+    expect(none).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/2', planId: 'plan-1', state: 'no_family', why, archetype: typeof archetype === 'string' && archetype.trim() ? archetype : null, family: null, labels: [], cover: null, stocks: [] });
     // and it asks for no row: the doors are not needed
     expect(planReadOf({ archetype, plan: PLAN })).toEqual(none);
   });
