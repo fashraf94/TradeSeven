@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+// scripts/experiments/archetype-read-practice/linesFile.mjs
+//
+// Beta task 6.5 — THE LINES, LETTER FOR LETTER. The founder's lines file was attached to the build prompt; a copy is kept
+// in docs/, byte for byte. This compares api/_utils/archetypeRead/lines.js with it in both directions and prints the
+// file's SHA-256, which the build record keeps. It reads the two files and writes nothing.
+//
+//   node scripts/experiments/archetype-read-practice/linesFile.mjs <the lines file>
+//
+// FROM THE FILE TO THE CODE: every row of its tables. A read's row (sections 2 to 4) is its code and its line; a step's
+// row (sections 7 to 10) is its number, heading, two lines and source. "as step N above" is section 7's step N.
+//
+// EACH TEXT OUTSIDE A TABLE, IN ITS OWN PLACE (the review's finding A-4: "somewhere in the file" let one text stand for
+// another). The answers' words are section 1's four bullets, in order; the labels are the two bold phrases of section 1's
+// last paragraph; the same-day breakout words are the two quoted phrases under section 2's table, and Part 2's the one in
+// section 8's "Which trend pattern plays"; a pattern's title is its section's heading; its line with no target is its
+// section's "Step N with no target", N its last step, and a pattern with none has no such line; the shared lines are the
+// bold quoted line of the three rules and of section 12's rulings 1 and 3, and "Not set." is the last step's cell of
+// every pattern; a placeholder's format is the one sections 5 and 11 give it.
+//
+// FROM THE CODE TO THE FILE: every text of lines.js is in the file as a table cell, a quoted or a bold phrase or a
+// heading, but the texts lines.js itself lists as not in the file (NOT_APPROVED_YET) and its own notes on formats.
+
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import * as LINES from '../../../api/_utils/archetypeRead/lines.js';
+
+/** The constants this compares, for a test that hands in a copy with one text changed. */
+export const CONSTANTS = LINES;
+
+/** The pattern each step section of the lines file is about. */
+const SECTIONS = Object.freeze({ 7: 'pullback_resume', 8: 'breakout', 9: 'first_close_above_average', 10: 'failed_breakdown_reclaim' });
+const namesIn = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+const quotedIn = (s) => [...s.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+const boldIn = (s) => [...s.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1].replace(/^"|"$/g, '').replace(/:$/, ''));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The lines file read once: its tables' rows, and each text outside a table by the place it stands in. */
+function placesOf(text) {
+  const file = {
+    phrases: new Set(), rows: [], stepRows: [], answerWords: [], answers: {}, labels: null, sameDay: null, sameDayPart2: null,
+    titles: {}, noTarget: {}, lastNot: {}, shared: {}, formats: {},
+  };
+  let section = null;
+  let title = null;
+  for (const line of text.replace(/\r\n/g, '\n').split('\n')) {
+    const heading = /^##? (?:(\d+)\. )?(.+)$/.exec(line);
+    if (heading) {
+      section = heading[1] ? Number(heading[1]) : null;
+      title = heading[2].trim();
+      file.phrases.add(title);
+      if (Object.hasOwn(SECTIONS, section)) file.titles[SECTIONS[section]] = title;
+    }
+    for (const q of quotedIn(line)) file.phrases.add(q);
+    for (const b of boldIn(line)) file.phrases.add(b);
+
+    if (section === 1 && line.startsWith('- **')) file.answerWords.push(boldIn(line)[0]);
+    if (section === 1 && line.startsWith('Every line is written by code.')) file.labels = boldIn(line);
+    if (section === 2 && line.startsWith('When both patterns hold on one night')) file.sameDay = quotedIn(line);
+    if (section === 8 && line.startsWith('**Which trend pattern plays:**')) file.sameDayPart2 = quotedIn(line);
+    const noTarget = Object.hasOwn(SECTIONS, section) ? /^Step (\d+) with no target: "(.+)"$/.exec(line) : null;
+    if (noTarget) file.noTarget[SECTIONS[section]] = { step: Number(noTarget[1]), text: noTarget[2] };
+    const after = /It shows one shared line: \*\*"([^"]+)"\*\*/.exec(line);
+    if (after) file.shared.afterAStepThatFails = after[1];
+    const followed = section === 12 ? /^1\. .*Its line then: \*\*"([^"]+)"\*\*$/.exec(line) : null;
+    if (followed) file.shared.notKnownUntilFollowed = followed[1];
+    const split = section === 12 ? /^3\. .*the step's line is: \*\*"([^"]+)"\*\*$/.exec(line) : null;
+    if (split) file.shared.splitInWindow = split[1];
+    if (section === 5) {
+      const price = /^Prices with a dollar sign and two decimals: ([^.]+)\. /.exec(line);
+      const times = /Bare numbers with one decimal, the sentence supplies "times": ([^(]+)\(/.exec(line);
+      const name = /\{(\w+)\} is the sector's display name\./.exec(line);
+      const reason = /\{(\w+)\} is a short plain reason from a fixed list\./.exec(line);
+      if (price) file.formats.price = namesIn(price[1]);
+      if (times) file.formats.times = namesIn(times[1]);
+      if (name) file.formats.name = [name[1]];
+      if (reason) file.formats.reason = [reason[1]];
+    }
+    const percent = section === 11 ? /(\{\w+\}(?: and \{\w+\})*) \(percents with a sign\)/.exec(line) : null;
+    if (percent) file.formats.percent = namesIn(percent[1]);
+
+    if (!line.startsWith('|')) continue;
+    const cells = line.split('|').slice(1, -1).map((c) => c.trim());
+    for (const c of cells) file.phrases.add(c);
+    if (/^[TDN]\d+$/.test(cells[0])) {
+      file.rows.push({ code: cells[0], line: cells.at(-1) });
+      // sections 2 and 3 give each line its answer; section 4's three are the answer its heading opens with
+      file.answers[cells[0]] = cells.length === 4 ? cells[2] : title.split(',')[0];
+    } else if (/^\d+$/.test(cells[0]) && Object.hasOwn(SECTIONS, section) && cells.length === 5) {
+      const [heading2, holds, not, from] = cells.slice(1);
+      file.stepRows.push({ name: SECTIONS[section], step: Number(cells[0]), heading: heading2, holds, not, from });
+      file.lastNot[SECTIONS[section]] = not;
+    }
+  }
+  return file;
+}
+
+/**
+ * Both directions. Returns what does not agree, each as one line of text; nothing when the two say the same.
+ * @param {string} text   the lines file
+ * @param {object} [lines]  the constants to hold to it: api/_utils/archetypeRead/lines.js, unless a test hands in a copy
+ */
+export function compareWith(text, lines = LINES) {
+  const { ANSWER_WORDS, LABELS, NOT_APPROVED_YET, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT } = lines;
+  const file = placesOf(text);
+  const wrong = [];
+  let places = 0;
+  /** One text of the code against the place the file gives it. */
+  const place = (what, mine, theirs) => {
+    places += 1;
+    if (!same(mine, theirs)) wrong.push(`${what}: the code holds ${JSON.stringify(mine)}, the file ${JSON.stringify(theirs ?? null)}`);
+  };
+
+  // ── from the file to the code: every row of its tables ──
+  for (const row of file.rows) {
+    if (READ_LINES[row.code] !== row.line) wrong.push(`${row.code}: the code holds ${JSON.stringify(READ_LINES[row.code])}, the file ${JSON.stringify(row.line)}`);
+  }
+  // "as step N above" is the file's own section 7, step N: the code's step is held to the file's words, never to itself
+  const above = (cell, k) => { const m = /^as step (\d+) above$/.exec(cell); return m ? file.stepRows.find((r) => r.name === SECTIONS[7] && r.step === Number(m[1]))?.[k] : cell; };
+  for (const row of file.stepRows) {
+    const mine = PLAY_THE_PATTERN.patterns[row.name].steps[row.step - 1];
+    const want = { heading: row.heading, holds: above(row.holds, 'holds'), not: above(row.not, 'not'), from: row.from };
+    for (const k of Object.keys(want)) if (mine?.[k] !== want[k]) wrong.push(`${row.name} step ${row.step} ${k}: the code holds ${JSON.stringify(mine?.[k])}, the file ${JSON.stringify(want[k])}`);
+  }
+  // every read's code of the file is in the code, and the code holds no other but the ones it lists as its own
+  const seen = { codes: file.rows.map((r) => r.code), steps: file.stepRows.map((r) => `${r.name}/${r.step}`) };
+  const codes = Object.keys(READ_LINES).filter((c) => !NOT_APPROVED_YET.lines.includes(c));
+  if (!same([...seen.codes].sort(), [...codes].sort())) wrong.push(`the codes differ: the file has ${seen.codes.join(' ')}, the code ${codes.join(' ')}`);
+  const steps = Object.entries(PLAY_THE_PATTERN.patterns).flatMap(([name, p]) => p.steps.map((_, i) => `${name}/${i + 1}`));
+  if (!same([...seen.steps].sort(), [...steps].sort())) wrong.push(`the steps differ: the file has ${seen.steps.length}, the code ${steps.length}`);
+
+  // ── each text outside a table, in its own place ──
+  place('the answers\' words, in section 1\'s order', [ANSWER_WORDS.found, ANSWER_WORDS.waiting, ANSWER_WORDS.nothing_yet, ANSWER_WORDS.not_judged], file.answerWords);
+  if (!same(Object.keys(ANSWER_WORDS).sort(), ['found', 'not_judged', 'nothing_yet', 'waiting'])) wrong.push(`the answers with a word differ: the code has ${Object.keys(ANSWER_WORDS).join(' ')}`);
+  for (const [code, word] of Object.entries(file.answers)) if (!Object.values(ANSWER_WORDS).includes(word)) wrong.push(`${code}: the file gives it the answer ${JSON.stringify(word)}, which is no word of the code`);
+  place('the labels, in section 1\'s order', [LABELS.lookOnly, LABELS.noFinishedCases], file.labels);
+  if (Object.keys(LABELS).length !== 2) wrong.push(`the labels differ: the code has ${Object.keys(LABELS).join(' ')}`);
+  place('the same-day breakout words and the words they are added after (section 2)', [SAME_DAY_BREAKOUT.add, SAME_DAY_BREAKOUT.after], file.sameDay && [` ${file.sameDay[0]}`, ...file.sameDay.slice(1)]);
+  place('the same-day breakout words, Part 2 (section 8)', [PLAY_THE_PATTERN.sameDayBreakout], file.sameDayPart2);
+  for (const [name, p] of Object.entries(PLAY_THE_PATTERN.patterns)) {
+    place(`${name}'s title`, p.title, file.titles[name]);
+    place(`${name}'s line with no target`, p.noTarget === null ? null : { step: p.steps.length, text: p.noTarget }, file.noTarget[name] ?? null);
+    place(`${name}'s last step, not set`, PLAY_THE_PATTERN.shared.notSet, file.lastNot[name]);
+  }
+  for (const k of ['afterAStepThatFails', 'notKnownUntilFollowed', 'splitInWindow']) place(`the shared line ${k}`, PLAY_THE_PATTERN.shared[k], file.shared[k]);
+  if (!same(Object.keys(PLAY_THE_PATTERN.shared).sort(), ['afterAStepThatFails', 'notKnownUntilFollowed', 'notSet', 'splitInWindow'])) wrong.push(`the shared lines differ: the code has ${Object.keys(PLAY_THE_PATTERN.shared).join(' ')}`);
+  // a placeholder's format: the one sections 5 and 11 give it, and every placeholder a read's line uses has one there
+  for (const format of ['price', 'times', 'name', 'reason', 'percent']) {
+    if (!Array.isArray(file.formats[format]) || file.formats[format].length === 0) { wrong.push(`the file no longer says which placeholders are a ${format}`); continue; }
+    for (const name of file.formats[format]) place(`{${name}}'s format`, PLACEHOLDER_FORMATS[name], format);
+  }
+  const given = Object.values(file.formats).flat();
+  for (const name of new Set(Object.values(READ_LINES).flatMap(namesIn))) if (!given.includes(name)) wrong.push(`{${name}} is in a read's line and section 5 gives it no format`);
+
+  // ── from the code to the file: every text is in the file ──
+  const texts = [
+    ...Object.entries(ANSWER_WORDS).map(([k, v]) => [`the word for ${k}`, v]),
+    ...Object.entries(LABELS).map(([k, v]) => [`the label ${k}`, v]),
+    ...codes.map((c) => [c, READ_LINES[c]]),
+    ['the opening words a same-day breakout is added after', SAME_DAY_BREAKOUT.after], ['the same-day breakout words', SAME_DAY_BREAKOUT.add.trim()],
+    ['the same-day breakout words, Part 2', PLAY_THE_PATTERN.sameDayBreakout],
+    ...Object.entries(PLAY_THE_PATTERN.shared).map(([k, v]) => [`the shared line ${k}`, v]),
+    ...Object.entries(PLAY_THE_PATTERN.patterns).flatMap(([name, p]) => [
+      [`${name}'s title`, p.title], ...(p.noTarget === null ? [] : [[`${name}'s line with no target`, p.noTarget]]),
+      ...p.steps.flatMap((s, i) => ['heading', 'holds', 'not', 'from'].map((k) => [`${name} step ${i + 1} ${k}`, s[k]])),
+    ]),
+  ];
+  for (const [what, value] of texts) if (!file.phrases.has(value)) wrong.push(`${what} is not in the file: ${JSON.stringify(value)}`);
+  return { wrong, compared: { codes: seen.codes.length, steps: seen.steps.length, texts: texts.length, places }, answers: file.answers };
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replaceAll('\\', '/').split('/').at(-1))) {
+  const file = process.argv[2];
+  if (!file) { console.error('usage: linesFile.mjs <the lines file>'); process.exit(2); }
+  const bytes = readFileSync(file);
+  const { wrong, compared } = compareWith(bytes.toString('utf8'));
+  console.log(`the lines file: ${bytes.length} bytes, SHA-256 ${createHash('sha256').update(bytes).digest('hex')}`);
+  console.log(`compared: ${compared.codes} read lines and ${compared.steps} steps from the file; ${compared.places} texts in their own places; ${compared.texts} texts from the code`);
+  for (const w of wrong) console.log(`DIFFERS  ${w}`);
+  console.log(wrong.length === 0 ? 'the same, letter for letter' : `${wrong.length} differences`);
+  process.exit(wrong.length === 0 ? 0 : 1);
+}
