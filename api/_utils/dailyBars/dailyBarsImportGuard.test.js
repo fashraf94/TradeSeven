@@ -61,6 +61,8 @@ const ALLOWED_OUTSIDE = new Set([
   'api/_utils/factSheet/stock.test.js',
   // Beta task 5.2, session 3: the scan's store (the nightly job's reads of the stored bars, nights and facts).
   'api/_utils/setupScan/store.js',
+  // Plans from a direction, session 2: a board row's one door to the nightly facts (the founder's answer 9, 22 Dec 2026).
+  'api/_utils/directionPlans/source.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];

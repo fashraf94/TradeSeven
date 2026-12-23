@@ -33,8 +33,8 @@ import { etDateOf, isStaleRunning, RUNNING_STALE_MS } from '../sharedResearch/se
 import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import {
-  RUN_STOPPED_MONTH, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
-  RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
+  RUN_STOPPED_MONTH, RUN_STOPPED_MONTH_NO_PLAN, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
+  RUN_NONE_LINES, RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
   PLAN_PART_MISSING, PLAN_FAILED_TWICE, PLAN_STOPPED_MONTH, PLAN_STOPPED_WEEK, PLAN_GAVE_UP, PLAN_CLOSED, RUN_CLOSED,
 } from './lines.js';
 
@@ -64,6 +64,8 @@ export const RUN_WAITS = Object.freeze(['day', 'paused', 'month']);
 export const RUN_OFFERS = Object.freeze({});
 /** An offer's words, or null for an id the catalogue does not hold. */
 export const runOfferOf = (id) => (typeof id === 'string' && Object.hasOwn(RUN_OFFERS, id) ? RUN_OFFERS[id] : null);
+/** The offers as the tab's read lists them (session 2): each `{ id, text }`. An empty list until the catalogue exists. */
+export const runOffersOf = () => Object.entries(RUN_OFFERS).map(([id, text]) => ({ id, text }));
 
 // ── the ids the server makes ────────────────────────────────────────────────
 
@@ -98,6 +100,8 @@ export const newRunOf = ({ id, nowIso }) => ({
   id,
   index: 0,
   open: true,
+  // the Eastern day it started (session 2): the tab's read finds a player's recent runs by it, on equalities alone
+  day: etDateOf(nowIso),
   startedAt: nowIso,
   movedAt: nowIso,
   movedBy: 'screen',
@@ -246,7 +250,9 @@ function formViewOf(s, at, run) {
 /** The line of a run that ended with no form. A `none` form shows its own fixed line (formRoute.js), never the model's. */
 function noFormLineOf(origin) {
   const form = origin.form;
-  if (form?.blocked === 'not_researchable') return typeof form.route?.shown === 'string' && form.route.shown ? form.route.shown : RUN_NOTHING_FOUND;
+  // words nothing can be researched for: the run's own line for the read's kind (rulings of 23 Dec, section 3), never the
+  // form's stored line, which says "I" (formWords.js FORM_NONE_LINES), and never the model's
+  if (form?.blocked === 'not_researchable') return Object.hasOwn(RUN_NONE_LINES, form.route?.noneKind) ? RUN_NONE_LINES[form.route.noneKind] : RUN_NOTHING_FOUND;
   if (form?.blocked === 'no_listed_company') return isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID;
   if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return RUN_FIRST_LOOK_FAILED;
   // its first look was still running: the player closed it, or the run gave its step up
@@ -257,7 +263,8 @@ function noFormLineOf(origin) {
 
 function messageOf({ origin, at, forms, nowMs, givenBack }) {
   const run = origin.run;
-  if (at.state === 'stopped') return at.stop.code === 'month' ? RUN_STOPPED_MONTH : RUN_STOPPED_WEEK;
+  // the month stopping a run that opened no plan (rulings of 23 Dec, section 3): nothing had finished, so the line says so
+  if (at.state === 'stopped') return at.stop.code !== 'month' ? RUN_STOPPED_WEEK : Array.isArray(run.forms) ? RUN_STOPPED_MONTH : RUN_STOPPED_MONTH_NO_PLAN;
   if (at.state === 'done') {
     if (forms.length === 0) return noFormLineOf(origin);
     if (at.finished === 0) return givenBack === true ? RUN_NONE_FINISHED_GIVEN_BACK : RUN_NONE_FINISHED;
@@ -301,4 +308,36 @@ export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack
     finished: at.finished,
     message: note ?? messageOf({ origin, at, forms, nowMs, givenBack }),
   };
+}
+
+// ── the run in the server's log (session 2) ─────────────────────────────────
+
+/** How every log line of a run operation starts: the words to search the log for. */
+export const RUN_LOG_PREFIX = '[direction-plans] run';
+
+/**
+ * One line for the server's log at each run operation (the go of 23 Dec 2026, section 4, point 6: the founder's first
+ * live run is checked by these lines). Ids, codes and counts only: never a word the player typed, a company, or a
+ * line a player reads.
+ *   op                 'start' or 'advance'
+ *   view               the run as the screens read it (runViewOf)
+ *   origin, siblings   the run's sessions, for what the view does not say: the forms the run gave up, and why it stopped
+ *   steps              an advance's step endings, by code (advance.js: moved, stuck, busy, day, paused, month)
+ */
+export function runLogLineOf({ op, view, origin, siblings = [], steps = [], busy = false, replay = false }) {
+  return `${RUN_LOG_PREFIX} ${JSON.stringify({
+    op,
+    runId: view.runId,
+    state: view.state,
+    forms: view.forms.length,
+    finished: view.finished,
+    notFinished: view.forms.filter((f) => f.state === 'not_finished').length,
+    leftOut: view.leftOut.length,
+    gaveUp: [origin, ...siblings].filter((s) => gaveUpOn(origin?.run, s)).length,
+    stop: origin?.run?.stop?.code ?? null,
+    closed: view.endedAt !== null,
+    steps,
+    busy,
+    replay,
+  })}`;
 }

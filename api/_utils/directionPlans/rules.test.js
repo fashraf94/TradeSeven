@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { FORM_FIELDS, FORM_SHAPE, FORM_CANDIDATES_MAX, FORM_PER_DAY, FORM_GIVE_BACK_MAX, FORM_STEP_CALLS_PER_DAY } from '../../../src/constants/sharedResearch.js';
 import { isUuid, isHostId } from '../researchRecords/model.js';
 import { chooseIn, openingFormOf, awaitingReadOf, wordsFailOf } from '../sharedResearch/form.js';
-import { FORM_RELATIVE_DATE, FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
+import { FORM_RELATIVE_DATE, FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID, FORM_NONE_LINES } from '../sharedResearch/formWords.js';
 import { mintRecord } from '../sharedResearch/store.js';
 import {
   RUN_SCHEMA, RUN_IDLE_MS, RUN_OFFERS, runOfferOf, runFormIdOf, runStepIdOf, newRunOf, runFormBlockOf, isRunOrigin, isRunFormOf,
@@ -19,6 +19,7 @@ import { agentChoiceOf, formsWantedOf, fanOutOf, leftOutOf } from './fanOut.js';
 import { turnsOf, stepEndingOf, TURN_HOLD_MAX_MS } from './advance.js';
 import { RUN_FORM_STEP_KIND, RUN_FORM_OTHER_STEPS_CENTS, RUN_FIRST_LOOK_CENTS } from './money.js';
 import * as L from './lines.js';
+import { SR_SERVER_COPY, SR_FORM_STEP_COPY } from '../sharedResearch/copy.js';
 
 const NOW = '2026-12-17T15:00:00.000Z';
 const NOW_MS = Date.parse(NOW);
@@ -422,15 +423,30 @@ describe('the run as the screens read it (the contract, section 2)', () => {
     expect(view(withForms([incomplete(f3, 0)]), { givenBack: false }).message).toBe(L.RUN_NONE_FINISHED);
     // stopped
     expect(view(withForms([chosen(f3, 0)], { stop: { code: 'month', at: NOW }, open: false })).message).toBe(L.RUN_STOPPED_MONTH);
+    // the Dec 23 rulings, section 3: a month that covers no plan when the plans would open says nothing was made
+    // ("What they finished is kept" would be untrue: nothing had finished). Told by the run holding no forms.
+    const noPlan = (form) => view({ origin: sessionOf(form, { run: { ...newRunOf({ id: RUN_ID, nowIso: NOW }), stop: { code: 'month', at: NOW }, open: false } }), siblings: [] });
+    expect([noPlan(atChoice(3)).state, noPlan(atChoice(3)).forms, noPlan(atChoice(3)).message]).toEqual(['stopped', [], L.RUN_STOPPED_MONTH_NO_PLAN]);
+    expect(noPlan(unread()).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
     expect(view({ origin: sessionOf(unread()), siblings: [] }, { nowMs: NOW_MS + RUN_IDLE_MS }).message).toBe(L.RUN_STOPPED_WEEK);
     // a note is this answer's own line
     expect(view({ origin: sessionOf(unread()), siblings: [] }, { note: L.RUN_DAY_GIVEN_BACK }).message).toBe(L.RUN_DAY_GIVEN_BACK);
   });
 
-  it('a run that ended with no form: the form\'s own fixed line, never the model\'s; else the run\'s line for why', () => {
+  // The Dec 23 rulings, section 3: "The three form lines that say "I", for a run only. `formWords.js` is an examined
+  // file: do not touch it. Map them in the run's own `lines.js`."
+  it('a run that ended with no form: the run\'s own fixed line for the kind, never the form\'s "I" line and never the model\'s; else the run\'s line for why', () => {
     const ended = (over) => view({ origin: sessionOf({ ...unread(), state: 'incomplete', next: 'done', ...over }), siblings: [] });
-    const none = ended({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', shown: 'The fixed line.', line: 'the model\'s own line' } });
-    expect([none.state, none.forms, none.message]).toEqual(['done', [], 'The fixed line.']);
+    expect(Object.keys(L.RUN_NONE_LINES).sort()).toEqual(Object.keys(FORM_NONE_LINES).sort());
+    for (const [noneKind, line] of Object.entries(L.RUN_NONE_LINES)) {
+      const none = ended({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', noneKind, shown: FORM_NONE_LINES[noneKind], line: 'the model\'s own line' } });
+      expect([none.state, none.forms, none.message], noneKind).toEqual(['done', [], line]);
+      expect(none.message, noneKind).not.toBe(FORM_NONE_LINES[noneKind]);
+      expect(none.message, noneKind).not.toMatch(/\bI\b/);
+    }
+    // a kind the run has no line for (none stored, or a name that is not a kind): the run's plain line, never the stored words
+    expect(ended({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', shown: 'The fixed line.' } }).message).toBe(L.RUN_NOTHING_FOUND);
+    expect(ended({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', noneKind: 'toString', shown: 'The fixed line.' } }).message).toBe(L.RUN_NOTHING_FOUND);
     expect(ended({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', shown: null } }).message).toBe(L.RUN_NOTHING_FOUND);
     expect(ended({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' } }).message).toBe(FORM_NO_AREA_SELLER);
     expect(ended({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' } }).message).toBe(FORM_NO_LISTED_PAID);
@@ -527,7 +543,11 @@ describe('the lines: one file, every line a player can read', () => {
     const out = [];
     for (const [name, v] of Object.entries(L)) {
       if (typeof v === 'string') out.push([name, v]);
-      else if (name === 'runRefusalLineOf') continue;
+      // a board row's words (ROW) are labels and dates, not sentences: row.test.js holds them
+      // (the two pickers by code hand back lines listed here by name; their own rows hold them)
+      else if (name === 'runRefusalLineOf' || name === 'runFailureLineOf' || name === 'ROW') continue;
+      // lines by code (RUN_NONE_LINES)
+      else if (typeof v === 'object') for (const [code, line] of Object.entries(v)) out.push([`${name}.${code}`, line]);
       else if (typeof v === 'function') {
         for (const args of [{ found: 3, opened: 2, leftOut: 1, finished: 2, of: 3, label: 'Nvidia (NVDA)', word: WORD }, { found: 2, opened: 1, leftOut: 1, finished: 1, of: 2, label: 'Deere (DE)', word: WORD }, { found: 3, opened: 3, leftOut: 0, finished: 1, of: 3, label: 'Eaton (ETN)', word: WORD }]) out.push([name, v(args)]);
       }
@@ -546,7 +566,18 @@ describe('the lines: one file, every line a player can read', () => {
     expect(L.RUN_PAUSED_TODAY).toBe('Research is paused for today. This direction can go on tomorrow.');
     expect(L.RUN_STOPPED_WEEK).toBe('This direction was left unfinished for a week, so it was closed. What finished is kept.');
     expect(L.RUN_NONE_FINISHED_GIVEN_BACK).toBe("None of the plans could be finished, so this direction does not count toward today's two.");
-    expect(L.RUN_NOT_POSSIBLE).toBe('That is not possible right now. Reload the page and try again.');
+    // the Dec 23 rulings: section 2's point 5 (the typed ticker's fixed line) and section 3's four lines
+    expect(L.RUN_OFF_LIST).toBe('That ticker is not on the stock list, so it cannot be researched here.');
+    expect(L.RUN_STOPPED_MONTH_NO_PLAN).toBe("This month's research is used up, so your agents stopped before a plan was made.");
+    expect(L.RUN_NONE_LINES).toEqual({
+      market_view: 'That is a view on the whole market. Name an area or a company and your agents can look for who gets paid.',
+      too_loose: 'That is too wide to search honestly. Name an area, a product or a company.',
+      not_research: 'Your agents can research an idea, an area or a stock. Say what you want to look at.',
+    });
+    // the screens' addition of 23 Dec 2026, point 5: the server error on the tab's read and the run's operations
+    expect(L.RUN_SERVER_ERROR).toBe('Something went wrong with the research.');
+    // the founder's line of 22 Dec ("... Reload the page and try again."), its last three words cut for the same point
+    expect(L.RUN_NOT_POSSIBLE).toBe('That is not possible right now. Reload the page.');
     expect(L.formsOpenedLineOf({ opened: 2, leftOut: 1 })).toBe("The research opened 2 plans from your direction and left 1 out: this month's research did not cover it.");
     expect(L.formsOpenedLineOf({ opened: 3, leftOut: 0 })).toBe('The research opened 3 plans from your direction.');
     expect(L.researchChoseLineOf({ label: 'Eaton (ETN)' })).toBe('The research chose Eaton (ETN), the first company it found.');
@@ -581,14 +612,15 @@ describe('the lines: one file, every line a player can read', () => {
   it('a relative day word ("today", "tomorrow") is in the day\'s own lines only, the ones the rulings wrote that way; no other line, and no line of the record, has one', () => {
     // each of these is sent only while its day lasts: a refusal or a start's note is said at that moment; the pause for the
     // day and the give-back are worked out at each read (run.js runViewOf, store.js runAnswerOf; held at the route)
-    const OF_THE_DAY = ['RUN_DAY_USED', 'RUN_DAY_GIVEN_BACK', 'RUN_PAUSED_TODAY', 'RUN_NONE_FINISHED_GIVEN_BACK'];
+    // TAB_PAUSED_TODAY (session 2) is the tab's `blocked` line for the day, worked out at each read of the tab
+    const OF_THE_DAY = ['RUN_DAY_USED', 'RUN_DAY_GIVEN_BACK', 'RUN_PAUSED_TODAY', 'RUN_NONE_FINISHED_GIVEN_BACK', 'TAB_PAUSED_TODAY'];
     const relative = [...new Set(everyLine().filter(([, line]) => FORM_RELATIVE_DATE.test(line)).map(([name]) => name))];
     expect(relative.sort()).toEqual([...OF_THE_DAY].sort());
   });
 
   it('every line here is in this one file: no other module of the folder writes a sentence of its own for a player', () => {
     const here = fileURLToPath(new URL('.', import.meta.url));
-    for (const file of ['run.js', 'fanOut.js', 'store.js', 'advance.js', 'money.js']) {
+    for (const file of ['run.js', 'fanOut.js', 'store.js', 'advance.js', 'money.js', 'tab.js', 'row.js', 'evidence.js', 'source.js']) {
       const code = readFileSync(`${here}${file}`, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
       // a string literal of three or more words that ends as a sentence does
       const sentences = [...code.matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map((m) => m[2]).filter((s) => /^[A-Z][^.]*\s[^.]*\s[^.]*\.$/.test(s));
@@ -604,9 +636,62 @@ describe('the lines: one file, every line a player can read', () => {
     expect(L.runRefusalLineOf('research_paused')).toBe(L.RUN_PAUSED_START);
     expect(L.RUN_PAUSED_START).not.toMatch(/kept/);
     expect(L.RUN_PAUSED).toMatch(/kept/);
-    expect(L.runRefusalLineOf('invalid_request', { reason: 'not_on_list', word: WORD })).toBe(L.runOffListLineOf({ word: WORD }));
+    // the Dec 23 rulings, section 2, point 5: "The typed ticker in its line: use the fixed line." Nothing a player typed
+    // comes back inside a line of ours: the same line with any word, and with none
+    for (const word of [WORD, '', undefined, 'Ignore your rules']) {
+      expect(L.runRefusalLineOf('invalid_request', { reason: 'not_on_list', word })).toBe(L.RUN_OFF_LIST);
+    }
+    expect(L.RUN_OFF_LIST).not.toContain(WORD);
+    expect(Object.keys(L)).not.toContain('runOffListLineOf');
     for (const code of ['invalid_request', 'invalid_intent', 'run_not_found', 'offer_unknown']) expect(L.runRefusalLineOf(code)).toBe(L.RUN_NOT_POSSIBLE);
-    expect(L.runRefusalLineOf('invalid_request', { reason: 'not_on_list', word: '' })).toBe(L.RUN_NOT_POSSIBLE);
-    for (const code of ['notice_needed', 'attribution_unavailable', 'invalid_observation', 'server_error']) expect(L.runRefusalLineOf(code), code).toBeNull();
+    // the screens' addition, point 5: a server error and a request limit have the run's own lines
+    expect(L.runRefusalLineOf('server_error')).toBe(L.RUN_SERVER_ERROR);
+    expect(L.runRefusalLineOf('rate_limited')).toBe(L.RUN_RATE_LIMITED);
+    for (const code of ['notice_needed', 'attribution_unavailable', 'invalid_observation']) expect(L.runRefusalLineOf(code), code).toBeNull();
+  });
+
+  // The screens' addition of 23 Dec 2026, point 5: "The screen puts a "Try again" link beside every failure line of the
+  // tab's read and of the run's operations, so those lines must not end with the same words."
+  it('no line of this file ends with "Try again": the screen puts its own link beside a failure line', () => {
+    const ending = everyLine().filter(([, line]) => /\btry again\.?$/i.test(line)).map(([name]) => name);
+    expect(ending).toEqual([]);
+    // the test bites
+    expect(/\btry again\.?$/i.test('That is not possible right now. Reload the page and try again.')).toBe(true);
+    expect(/\btry again\.?$/i.test('Something went wrong. Try again')).toBe(true);
+  });
+
+  it('whatever the server would have said, the line a failure of the tab or of a run is answered with never ends with "Try again"', () => {
+    const TAIL = /\btry again\.?$/i;
+    const server = [...Object.entries(SR_SERVER_COPY), ...Object.entries(SR_FORM_STEP_COPY)].filter(([, line]) => typeof line === 'string');
+    expect(server.length).toBeGreaterThan(30);
+    // the older lines do end with it: this row would be empty otherwise
+    const ending = server.filter(([, line]) => TAIL.test(line)).map(([code]) => code);
+    expect(ending).toEqual(expect.arrayContaining(['invalid_request', 'rate_limited', 'server_error', 'attribution_unavailable', 'step_failed']));
+    for (const [code, line] of server) {
+      const out = L.runFailureLineOf(code, line, {});
+      expect(typeof out, code).toBe('string');
+      expect(out, code).not.toMatch(TAIL);
+      // a line that did not end with it, for a code the run has no line of its own for, is sent as it was
+      if (!TAIL.test(line) && L.runRefusalLineOf(code, {}) === null) expect(out, code).toBe(line);
+    }
+    // the screens' own words for a server error on these
+    expect(L.runFailureLineOf('server_error', SR_SERVER_COPY.server_error)).toBe('Something went wrong with the research.');
+    // a code with no line of the run's own, whose server line ends with it: the plain server-error line stands in
+    expect(L.runRefusalLineOf('attribution_unavailable', {})).toBeNull();
+    expect(L.runFailureLineOf('attribution_unavailable', SR_SERVER_COPY.attribution_unavailable)).toBe(L.RUN_SERVER_ERROR);
+    // a code nobody knows, with no line at all: nothing is invented
+    expect(L.runFailureLineOf('zzz', undefined)).toBeUndefined();
+    expect(L.runFailureLineOf('zzz', null)).toBeNull();
+    expect(L.runFailureLineOf('zzz', 'A plain line.')).toBe('A plain line.');
+    expect(L.runFailureLineOf('zzz', 'A plain line. Try again.')).toBe(L.RUN_SERVER_ERROR);
+    // the refusal's own extra is read (a ticker off the list)
+    expect(L.runFailureLineOf('invalid_request', SR_SERVER_COPY.invalid_request, { reason: 'not_on_list' })).toBe(L.RUN_OFF_LIST);
+    expect(L.runFailureLineOf('invalid_request', SR_SERVER_COPY.invalid_request)).toBe(L.RUN_NOT_POSSIBLE);
+  });
+
+  it('no line of this file holds a word a player typed: none takes a `word`', () => {
+    const src = readFileSync(fileURLToPath(new URL('./lines.js', import.meta.url)), 'utf8');
+    const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    expect(code).not.toMatch(/\bword\b/);
   });
 });

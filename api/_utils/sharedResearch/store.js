@@ -728,7 +728,7 @@ async function closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt, nowIso
  * the entries' reads and before the first write. A settlement the ledger refuses is logged and never fails the step.
  * Null: no ledger read and no ledger write.
  */
-export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null, reportOf = null, formUpdate = null, events = null, spend = null }) {
+export async function recordStep(db, { uid, sessionId, stepId, findings, summary, expectedRev, turn, partnerExchange, retrieval, query = null, summaryWithheld = false, nowIso, cardUpdate = null, reportOf = null, formUpdate = null, events = null, spend = null, row = null }) {
   const ref = sessionRefOf(db, sessionId);
   const etDate = etDateOf(nowIso);
   return db.runTransaction(async (tx) => {
@@ -749,6 +749,18 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
     take(turnPatch(r, { kind: 'completion', elapsedMs: turn.elapsedMs, usage: turn.usage, atIso: nowIso }));
     // the form this step writes, worked out before any write (pure), so its entries are read before every write too
     const form = formUpdate ? formUpdate(s.form, r, s) : null;
+    // plans from a direction, session 2: the step that finishes a form stores its board row with it, once, in this same
+    // transaction (`row`: directionPlans/row.js planRowOf, pure, handed by the route; it answers null for a form that
+    // did not finish complete). It is never written again. A builder that throws never blocks the step: the form is
+    // written without its row, and one line is logged with the session's id and the error's message, nothing else.
+    let planRow = null;
+    if (row && form && !s.planRow) {
+      try {
+        planRow = row(form, r, s);
+      } catch (err) {
+        console.error(`[direction-plans] a finished form's row was not built: session ${sessionId}: ${String(err?.message ?? err).replace(/\s+/g, ' ').slice(0, 200)}`);
+      }
+    }
     const appended = events ? await appendEventsIn(tx, db, () => events(s, form), { uid, sessionId, stepId, kind: 'step_ran' }) : null;
     // beta task 2.3, session 2: THE ONE LEDGER CALL, after every read (the entries' too) and before the first write
     if (spend) await closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt: spend.attempt, nowIso, close: settlementOf(spend) });
@@ -769,6 +781,7 @@ export async function recordStep(db, { uid, sessionId, stepId, findings, summary
       updatedAt: nowIso,
       ...(cardUpdate ? { thesis } : {}),
       ...(formUpdate ? { form } : {}),
+      ...(planRow ? { planRow } : {}),
       ...(appended?.gap ? eventGapPatchOf(s) : {}),
     };
     tx.update(ref, sessionPatch);

@@ -650,14 +650,18 @@ describe('the censuses', () => {
     // the scan is alive
     expect(memberNamesOf('tx.set(ref, e); ref.update({});', 'planted').map((m) => m.name).sort()).toEqual(['set', 'update']);
   });
-  it('the six writers each call it once, on their own transaction, and nothing else does', { timeout: 30_000 }, () => {
+  // plans from a direction, session 2 (the founder's answer 10 of 22 Dec 2026): a seventh writer, the run's fan-out
+  // (directionPlans/store.js openRunForms), which writes `forms_opened` for a direction and the research's own choice
+  // for an idea, inside its one transaction
+  it('the seven writers each call it once, on their own transaction, and nothing else does', { timeout: 30_000 }, () => {
     const sr = callsIn(sourceOf('api/_utils/sharedResearch/store.js'), 'appendEventsIn');
     const plans = callsIn(sourceOf('api/_utils/ideaPlans/store.js'), 'appendEventsIn');
-    expect([...sr, ...plans].map((c) => c.fn).sort()).toEqual(['failStep', 'openOwnWords', 'recordRead', 'recordStep', 'savePlan', 'stopPlan']);
-    expect([...sr, ...plans].map((c) => c.first)).toEqual(Array(6).fill('tx'));
+    const runs = callsIn(sourceOf('api/_utils/directionPlans/store.js'), 'appendEventsIn');
+    expect([...sr, ...plans, ...runs].map((c) => c.fn).sort()).toEqual(['failStep', 'openOwnWords', 'openRunForms', 'recordRead', 'recordStep', 'savePlan', 'stopPlan']);
+    expect([...sr, ...plans, ...runs].map((c) => c.first)).toEqual(Array(7).fill('tx'));
     // no other module under api/ calls it (a file that only names it in a comment is not a caller)
     const callers = execGrep('appendEventsIn').filter((f) => callsIn(sourceOf(f), 'appendEventsIn').length > 0);
-    expect(callers).toEqual(['api/_utils/ideaEvents/store.test.js', 'api/_utils/ideaPlans/store.js', 'api/_utils/sharedResearch/store.js']);
+    expect(callers).toEqual(['api/_utils/directionPlans/store.js', 'api/_utils/ideaEvents/store.test.js', 'api/_utils/ideaPlans/store.js', 'api/_utils/sharedResearch/store.js']);
     // the walk is alive
     expect(callsIn('function f(tx) { appendEventsIn(db, 1); }', 'appendEventsIn')).toEqual([{ fn: 'f', first: 'db' }]);
   });
@@ -722,7 +726,7 @@ describe('the censuses', () => {
     const found = FILES.map((f) => [f, throwsIn(sourceOf(`api/_utils/ideaEvents/${f}`))]);
     for (const [f, list] of found) for (const t of list) expect(t.names, `${f}: ${t.at}`).not.toBeNull();
     // the walk is alive: it finds each module's throws (the gap line prints store.js's own; every other is a builder's)
-    expect(Object.fromEntries(found.map(([f, list]) => [f, list.length]))).toEqual({ 'model.js': 30, 'words.js': 0, 'read.js': 2, 'store.js': 3 });
+    expect(Object.fromEntries(found.map(([f, list]) => [f, list.length]))).toEqual({ 'model.js': 33, 'words.js': 0, 'read.js': 2, 'store.js': 3 });
     // and the names a message may carry are codes, each one named here: an entry's kind, a step kind, a choice's by, a
     // maker's name, and two of the model's own limits
     expect([...new Set(found.flatMap(([, list]) => list.flatMap((t) => t.names)))].sort()).toEqual(['RANK_MAX', 'SUMMARY_MAX', 'by', 'kind', 'who']);

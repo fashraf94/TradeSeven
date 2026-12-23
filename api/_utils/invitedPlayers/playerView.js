@@ -125,11 +125,32 @@ const RUN = Object.freeze({
   finished: P, message: P,
 });
 
+/**
+ * A row of the Plans tab's board (plans from a direction, session 2; directionPlans/row.js chooseRowOf and
+ * followedRowOf): the screens' contract v1.1, section 3, field by field. The stored row's own facts (its counts, the
+ * night, the liquidity tier, why it is thin) are not named, so none reaches a player. `path` is not named: this build
+ * sends none (it was cut), and a name is added here with the build that sends it.
+ */
+const TAB_ROW = Object.freeze({
+  kind: P, lead: P, sessionId: P, planId: P, rev: P, symbol: P, name: P, idea: P, direction: P,
+  evidence: { level: P, words: P, counts: P },
+  span: { group: P, words: P },
+  risk: { word: P, usualMove: P },
+  test: { line: P, percent: P },
+  answerBy: P,
+  archetype: { name: P, words: P },
+  leaves: P, isNew: P,
+  health: { state: P, words: P },
+  lastLine: { day: P, text: P },
+  ended: P,
+});
+
 /** Every top-level key an invited player's answer may carry. */
 export const PLAYER_ANSWER = Object.freeze({
   error: P,
   message: P,
-  notice: { version: P, accepted: P },
+  // the notice's words (title, paragraphs, button) are sent by the Plans tab's read only, and only when it is ready
+  notice: { version: P, accepted: P, ready: P, title: P, paragraphs: [P], button: P },
   session: SESSION,
   record: RECORD,
   companies: COMPANIES,
@@ -145,6 +166,15 @@ export const PLAYER_ANSWER = Object.freeze({
   open: [OPEN_ROW],
   run: RUN,
   busy: P,
+  // the Plans tab's one read (the screens' contract v1.1, section 1)
+  plansTab: P,
+  pilot: P,
+  runs: { usedToday: P, perDay: P },
+  directionMax: P,
+  offers: [{ id: P, text: P, why: P }],
+  rows: [TAB_ROW],
+  counts: { toChoose: P, following: P, max: P },
+  blocked: { code: P, message: P },
 });
 
 const DROP = Symbol('drop');

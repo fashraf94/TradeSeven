@@ -25,6 +25,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeSrFirestore } from '../_utils/sharedResearch/__fixtures__/srFirestore.js';
+import { makeMaskedDb } from '../_utils/directionPlans/__fixtures__/maskedFirestore.js';
 
 const state = vi.hoisted(() => ({
   mode: 'allowlist', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', cockpit: ['u1'], user: { uid: 'u1' }, db: null, env: null,
@@ -91,7 +92,9 @@ const { default: handler } = await import('./shared-research.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { SR_SERVER_COPY, SR_FORM_STEP_COPY } = await import('../_utils/sharedResearch/copy.js');
 const { PLAYER_ANSWER } = await import('../_utils/invitedPlayers/playerView.js');
-const { NOTICE_VERSION } = await import('../_utils/invitedPlayers/notice.js');
+const { NOTICE_VERSION, NOTICE_TITLE, NOTICE_BUTTON, noticeParagraphsOf } = await import('../_utils/invitedPlayers/notice.js');
+const { readPlansTab } = await import('../_utils/directionPlans/tab.js');
+const { FORM_PER_DAY } = await import('../../src/constants/sharedResearch.js');
 const { reservePlayerSpend } = await import('../_utils/playerSpend/store.js');
 const { OPEN_MAX } = await import('../_utils/playerSpend/limits.js');
 const { ledgerWith, lineLimit, reserveLimit, argsOf } = await import('../_utils/playerSpend/__fixtures__/spendFixtures.js');
@@ -196,10 +199,26 @@ function unnamedPaths(value, shape, path = '') {
   if (typeof value !== 'object' || Array.isArray(value)) return [`${path} (not an object)`];
   return Object.entries(value).flatMap(([k, v]) => (Object.hasOwn(shape, k) ? unnamedPaths(v, shape[k], `${path}.${k}`) : [`${path}.${k}`]));
 }
-function keysOf(value, out = []) {
-  if (Array.isArray(value)) for (const x of value) keysOf(x, out);
-  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) { out.push(k); keysOf(v, out); }
+function keysOf(value, out = [], at = '') {
+  if (Array.isArray(value)) for (const x of value) keysOf(x, out, at);
+  else if (value && typeof value === 'object') for (const [k, v] of Object.entries(value)) { if (`${at}${k}` !== RISK_WORD) out.push(k); keysOf(v, out, `${at}${k}.`); }
   return out;
+}
+/**
+ * Plans from a direction, session 2: the screens' contract v1.1 names one field `word`, a board row's risk word ("Calm",
+ * "Jumpy": a line of ours). It is passed over here by its place alone; a `word` anywhere else is still one of our keys
+ * (the word a player typed never comes back: the ruling of 18 Dec 2026).
+ */
+const RISK_WORD = 'rows.risk.word';
+/**
+ * The same build: the Plans tab's read carries the notice's approved words, and they name the two providers (ruling R6:
+ * "(Anthropic)", "(Exa)"). The scan reads the answer for a model name with those paragraphs taken out, and only after
+ * holding that they are the approved paragraphs, word for word.
+ */
+function lessNoticeWords(body) {
+  if (!Array.isArray(body?.notice?.paragraphs)) return body;
+  expect(body.notice.paragraphs, 'the notice\'s paragraphs are the approved ones').toEqual([...noticeParagraphsOf(state.contact)]);
+  return { ...body, notice: { ...body.notice, paragraphs: [] } };
 }
 /** Every check of the deep scan, on one invited answer. */
 function scan(status, body) {
@@ -207,7 +226,7 @@ function scan(status, body) {
   expect(unnamedPaths(body, PLAYER_ANSWER), `unnamed fields in ${text.slice(0, 300)}`).toEqual([]);
   expect(keysOf(body).filter((k) => OUR_KEY.test(k)), 'our keys').toEqual([]);
   expect(Object.hasOwn(body, 'reason'), 'a reason code at the top').toBe(false);
-  expect(text, 'a model name').not.toMatch(/claude|sonnet|opus|haiku|fable|anthropic|gpt/i);
+  expect(JSON.stringify(lessNoticeWords(body)), 'a model name').not.toMatch(/claude|sonnet|opus|haiku|fable|anthropic|gpt/i);
   for (const t of PLANTED_TEXT) expect(text, `a planted figure ${t}`).not.toContain(t);
   expect(text, 'a dollar sign').not.toContain('$');
   if (status >= 400) expect(typeof body.error, `an error answer names its code (${text.slice(0, 200)})`).toBe('string');
@@ -251,8 +270,10 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
   const env = makeSrFirestore(SEED);
+  // reads that name their fields (the Plans tab's) go through the masked double, which also keeps the bill
+  const masked = makeMaskedDb(env.db);
   Object.assign(state, {
-    mode: 'allowlist', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', cockpit: [FOUNDER], user: { uid: FOUNDER }, env, db: strictDb(env.db),
+    mode: 'allowlist', builder: 'on', questions: 'on', form: 'allowlist', universe: 'off', cockpit: [FOUNDER], user: { uid: FOUNDER }, env, masked, db: strictDb(masked.db),
     turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], txs: [], counted: [], tooLarge: false, logs: [], waited: [], contact: 'removals@example.test', hyp: null,
   });
   process.env[INVITED_ENV] = `${A},${B}`;
@@ -877,6 +898,158 @@ describe('the run, for an invited player', () => {
     expect(founder.status, JSON.stringify(founder.body)).toBe(200);
     const shapeOf = (v) => (Array.isArray(v) ? v.map(shapeOf) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).map((k) => [k, shapeOf(v[k])])) : typeof v);
     expect(shapeOf(invited.body)).toEqual(shapeOf(founder.body));
+  });
+});
+
+// ── the Plans tab's one read, for an invited player (plans from a direction, session 2) ──
+//
+// The rulings of 22 Dec 2026, section 7: "every contract field present in an invited player's answer (a field missing
+// from `PLAYER_ANSWER` must redden a test), 200 before the notice is accepted with no rows, 404 for a player who is not
+// admitted". The screens' addition of 23 Dec 2026, point 4: "Before the note is accepted: `plansTab`, `pilot`, `notice`
+// and `runs` only. No `counts`, `rows`, `run`, `offers` or `blocked`. After it: `counts` always holds `toChoose`,
+// `following` and `max`, zero included."
+describe('the Plans tab\'s read, for an invited player', () => {
+  const tab = (uid) => get(uid, { list: 'plans' });
+  const TAB_KEYS = ['plansTab', 'pilot', 'notice', 'runs', 'directionMax', 'offers', 'run', 'rows', 'counts', 'blocked'];
+  const wordsOf = (accepted) => ({ version: NOTICE_VERSION, accepted, ready: true, title: NOTICE_TITLE, paragraphs: [...noticeParagraphsOf('removals@example.test')], button: NOTICE_BUTTON });
+  const EMPTY = { runs: { usedToday: 0, perDay: FORM_PER_DAY }, directionMax: 500, offers: [], run: null, rows: [], counts: { toChoose: 0, following: 0, max: 5 }, blocked: null };
+  const nightOf = (symbol) => state.env.store.set(`dailyRiskFacts/2026-12-17_${symbol}`, {
+    session: '2026-12-17', symbol, facts: { swing: { ok: true, value: 0.0184 }, swingRank: { ok: true, value: 71.4, of: 498 }, liquidityTier: { ok: true, tier: 'deep' } },
+  });
+  /** One run of one company, finished: its form holds its stored row. */
+  const finishedRun = async (uid, requestId = 'req-run') => {
+    const started = await post(uid, { action: 'run', op: 'start', requestId, text: 'DE' });
+    expect(started.status, JSON.stringify(started.body)).toBe(200);
+    const { runId } = started.body.run;
+    searched();
+    state.turnQueue.push(FILL());
+    const advanced = await post(uid, { action: 'run', op: 'advance', runId });
+    expect(advanced.body.run, JSON.stringify(advanced.body)).toMatchObject({ state: 'done', finished: 1 });
+    return runId;
+  };
+
+  it('a player who is not admitted gets the 404 a player on no list gets, before any read; so does an invited player the list no longer names', async () => {
+    const [r0, w0] = [reads(), writes()];
+    const stranger = await tab('u9');
+    expect([stranger.status, stranger.body]).toEqual([404, { error: 'disabled' }]);
+    process.env[INVITED_ENV] = B;
+    const removed = await tab(A);
+    expect([removed.status, removed.body]).toEqual([404, { error: 'disabled' }]);
+    expect(state.env.reads.slice(r0)).toEqual([]);
+    expect(state.env.writes.slice(w0)).toEqual([]);
+  });
+
+  it('before the note is accepted: 200 with `plansTab`, `pilot`, `notice` and `runs` only, whatever the store holds; the notice\'s record and the day\'s count are the only reads', async () => {
+    // a finished plan, a followed plan and a run stand in the store under this player's id; then the note is not accepted
+    accept(A);
+    const first = await finishedRun(A, 'req-run-1');
+    expect((await post(A, { action: 'plan', op: 'save', sessionId: first })).status).toBe(200);
+    await finishedRun(A, 'req-run-2');
+    state.env.store.delete(`playerNotices/${A}`);
+    const [r0, w0, c0] = [reads(), writes(), state.masked.costs.length];
+    const r = await tab(A);
+    expect(state.masked.charged(state.masked.costs.slice(c0))).toBe(2);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(Object.keys(r.body)).toEqual(['plansTab', 'pilot', 'notice', 'runs']);
+    expect(r.body).toEqual({ plansTab: true, pilot: true, notice: wordsOf(false), runs: { usedToday: FORM_PER_DAY, perDay: FORM_PER_DAY } });
+    expect(state.env.reads.slice(r0)).toEqual([['get', `playerNotices/${A}`], ['get', `sharedResearchQuota/${A}`]]);
+    expect(state.env.writes.slice(w0)).toEqual([]);
+    // a record of an older version is not this version's acceptance
+    state.env.store.set(`playerNotices/${A}`, { userId: A, version: NOTICE_VERSION - 1, acceptedAt: NOW });
+    expect(Object.keys((await tab(A)).body)).toEqual(['plansTab', 'pilot', 'notice', 'runs']);
+  });
+
+  it('the notice\'s contact still the placeholder: `ready` is false and no title, paragraph or button is sent, so the placeholder never reaches a screen', async () => {
+    state.contact = "[the founder's contact]";
+    const r = await tab(A);
+    expect([r.status, r.body]).toEqual([200, { plansTab: true, pilot: true, notice: { version: NOTICE_VERSION, accepted: false, ready: false }, runs: { usedToday: 0, perDay: FORM_PER_DAY } }]);
+    expect(JSON.stringify(r.body)).not.toContain('[');
+  });
+
+  it('accepting stays today\'s request; after it the tab answers whole: every field by name, the counts with their zeros, the notice with its words', async () => {
+    const accepted = await post(A, { action: 'notice', op: 'accept', version: NOTICE_VERSION });
+    expect([accepted.status, accepted.body]).toEqual([200, { notice: { version: NOTICE_VERSION, accepted: true } }]);
+    const [w0, c0] = [writes(), state.masked.costs.length];
+    const r = await tab(A);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(Object.keys(r.body)).toEqual(TAB_KEYS);
+    expect(r.body).toEqual({ plansTab: true, pilot: true, notice: wordsOf(true), ...EMPTY });
+    expect(state.env.writes.slice(w0)).toEqual([]);
+    // an invited player's empty board: the founder's seven documents and the notice's record
+    expect(state.masked.charged(state.masked.costs.slice(c0))).toBe(8);
+  });
+
+  it('a full board reaches the player whole: its rows, its run and its counts are what the tab\'s own read made (a field the view did not name would be cut here)', async () => {
+    accept(A);
+    nightOf('DE');
+    const first = await finishedRun(A, 'req-run-1');
+    const saved = await post(A, { action: 'plan', op: 'save', sessionId: first });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    vi.setSystemTime(Date.parse(NOW) + 60_000);
+    const second = await finishedRun(A, 'req-run-2');
+    const r = await tab(A);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const raw = await readPlansTab(state.masked.db, { uid: A, nowMs: Date.now() });
+    expect(Object.keys(r.body)).toEqual(TAB_KEYS);
+    expect({ ...r.body, plansTab: undefined, pilot: undefined, notice: undefined }).toEqual({ ...raw, plansTab: undefined, pilot: undefined, notice: undefined });
+    // and the read is not an empty one: a row to choose and a followed row, each with every part filled
+    expect(r.body.rows.map((x) => [x.kind, x.symbol, x.sessionId ?? x.planId])).toEqual([['choose', 'DE', second], ['followed', 'DE', first]]);
+    expect(r.body.counts).toEqual({ toChoose: 1, following: 1, max: 5 });
+    expect(r.body.run).toMatchObject({ runId: second, state: 'done', finished: 1 });
+    for (const row of r.body.rows) {
+      expect(row).toMatchObject({ lead: 'research', name: 'Deere & Company', direction: null, archetype: null, isNew: true, risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' } });
+      expect(['thin', 'supported', 'well']).toContain(row.evidence.level);
+      for (const k of ['idea', 'answerBy']) expect(typeof row[k], k).toBe('string');
+      for (const [part, keys] of [['evidence', ['level', 'words', 'counts']], ['span', ['group', 'words']], ['risk', ['word', 'usualMove']], ['test', ['line', 'percent']]]) expect(Object.keys(row[part]), part).toEqual(keys);
+    }
+    expect(r.body.rows[0]).toMatchObject({ leaves: 'Dec 25', ended: null });
+    expect(r.body.rows[1]).toMatchObject({ rev: saved.body.plan.rev, leaves: null, ended: null, health: { state: 'not_checked', words: 'Not checked yet' }, lastLine: { day: 'Dec 18' } });
+    expect(r.body.runs).toEqual({ usedToday: FORM_PER_DAY, perDay: FORM_PER_DAY });
+    expect(r.body.blocked).toEqual({ code: 'daily_limit', message: "You have used today's two directions. You can start another tomorrow. Your plans are kept." });
+    // the stored row's own facts are in the store and not in the answer
+    const stored = state.env.doc(`sharedResearchSessions/${second}`).planRow;
+    expect(stored).toMatchObject({ liquidityTier: 'deep', risk: { night: '2026-12-17', rank: 71.4 } });
+    for (const planted of ['liquidityTier', 'deep', '2026-12-17', '71.4', '0.0184', 'evidence-level']) expect(JSON.stringify(r.body), planted).not.toContain(planted);
+  });
+
+  it('B\'s tab holds nothing of A\'s: no row, no run, no count, none of A\'s day', async () => {
+    accept(A);
+    accept(B);
+    const first = await finishedRun(A, 'req-run-1');
+    await post(A, { action: 'plan', op: 'save', sessionId: first });
+    const r = await tab(B);
+    expect([r.status, r.body]).toEqual([200, { plansTab: true, pilot: true, notice: wordsOf(true), ...EMPTY }]);
+  });
+
+  it('the founder gets no notice and `pilot` false; no notice record is read for the founder', async () => {
+    const r0 = reads();
+    const r = await tab(FOUNDER);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(Object.keys(r.body)).toEqual(TAB_KEYS.filter((k) => k !== 'notice'));
+    expect(r.body).toEqual({ plansTab: true, pilot: false, ...EMPTY });
+    expect(state.env.reads.slice(r0).filter(([, path]) => String(path).startsWith('playerNotices'))).toEqual([]);
+  });
+
+  it('research switched off: the invited player\'s tab says so in `blocked`, a code and a line', async () => {
+    accept(A);
+    state.env.store.set('playerSpendConfig/switch', { paidCalls: 'stopped' });
+    const r = await tab(A);
+    expect(r.body.blocked).toEqual({ code: 'research_paused', message: 'Research is paused right now. You can start a direction later.' });
+  });
+
+  it.each([
+    ['the plans cannot be read', 'ideaPlans', true],
+    ['the notice cannot be read', 'playerNotices', false],
+  ])('a failure of the tab\'s read (%s): 500 with the plain line, never one that ends with "Try again"', async (_n, broken, accepted) => {
+    if (accepted) accept(A);
+    const real = state.db;
+    state.db = { ...real, collection: (name) => { if (name === broken) throw new Error('test: the store is down'); return real.collection(name); } };
+    const r = await tab(A);
+    expect([r.status, r.body]).toEqual([500, { error: 'server_error', message: 'Something went wrong with the research.' }]);
+    // the older form's own read, failing the same way, keeps its line
+    const older = await get(A, { list: 'open' });
+    if (broken === 'playerNotices') expect([older.status, older.body.message]).toEqual([500, SR_SERVER_COPY.server_error]);
+    state.db = real;
   });
 });
 

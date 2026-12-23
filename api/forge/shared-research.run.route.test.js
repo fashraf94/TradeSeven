@@ -11,6 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeRaceFirestore } from '../_utils/directionPlans/__fixtures__/raceFirestore.js';
+import { makeMaskedDb } from '../_utils/directionPlans/__fixtures__/maskedFirestore.js';
 import { ledgerWith, lineLimit, reserveLimit, N, usd } from '../_utils/playerSpend/__fixtures__/spendFixtures.js';
 
 const state = vi.hoisted(() => ({
@@ -64,7 +65,9 @@ const { formStepKindOf, chooseIn } = await import('../_utils/sharedResearch/form
 const { FORM_FIELDS, FORM_INTENT, FORM_SHAPE, FORM_PER_DAY, FORM_STEP_CALLS_PER_DAY, PER_DAY } = await import('../../src/constants/sharedResearch.js');
 const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
 const { isUuid, isHostId } = await import('../_utils/researchRecords/model.js');
-const { runFormIdOf, runStepIdOf, RUN_IDLE_MS, RUN_SCHEMA, RUN_STUCK_TRIES } = await import('../_utils/directionPlans/run.js');
+const { runFormIdOf, runStepIdOf, RUN_IDLE_MS, RUN_SCHEMA, RUN_STUCK_TRIES, RUN_LOG_PREFIX } = await import('../_utils/directionPlans/run.js');
+const { ROW } = await import('../_utils/directionPlans/lines.js');
+const { labelOf } = await import('../_utils/sharedResearch/form.js');
 const { advanceRun } = await import('../_utils/directionPlans/advance.js');
 const { openRunForms } = await import('../_utils/directionPlans/store.js');
 const { runFormsAskOf, runStartAskOf } = await import('../_utils/directionPlans/money.js');
@@ -142,7 +145,9 @@ const turnsOfKind = (kind) => state.turns.filter((t) => kindOfTurn(t) === kind);
 
 let env;
 const seed = (extra = {}) => makeRaceFirestore({ 'agents/agent-1': AGENT, 'peerRankings/DE': { ticker: 'DE', name: 'Deere & Company', sector: 'Industrials' }, ...extra });
-const useEnv = (e) => { env = e; state.db = e.db; return e; };
+// session 2: the route reads through a wrapper that adds a query's `select` and `getAll`'s `fieldMask`, as the server
+// SDK has them, and keeps the bill of every read (maskedFirestore.js). The tests' own helpers read `env.db` directly.
+const useEnv = (e) => { env = e; env.masked = makeMaskedDb(e.db); state.db = env.masked.db; return e; };
 const sessionDoc = (id) => env.doc(`sharedResearchSessions/${id}`);
 const quotaDoc = (id = UID) => env.doc(`sharedResearchQuota/${id}`) ?? {};
 const pathsUnder = (prefix) => [...env.store.keys()].filter((p) => p.startsWith(prefix));
@@ -281,10 +286,61 @@ describe('a run from start to end with only start and advance', () => {
     expect(run.forms.map((f) => [f.sessionId, f.symbol, f.state])).toEqual([[run.runId, 'ETN', 'finished']]);
     expect(sessions()).toHaveLength(1);
     expect(sessionDoc(run.runId).form.choice).toMatchObject({ symbol: 'ETN', by: 'agent', fromContext: false });
-    // the record (answer 10) is session 2's: no stock_chosen is written, so the tap's line is never written for no tap
-    expect(events().filter((e) => e.kind === 'stock_chosen')).toEqual([]);
+    // the record (answer 10, session 2): the agent chose with no tap, so the entry is the research's own, with its own
+    // line, written once when the run opened its form; the tap's line is never written
+    const chosen = events().filter((e) => e.kind === 'stock_chosen');
+    expect(chosen.map((e) => [e.by, e.sessionId, e.stepId, e.detail])).toEqual([['research', run.runId, null, { symbol: 'ETN', by: 'agent', fromContext: false }]]);
+    expect(chosen[0].summary).toBe(L.researchChoseLineOf({ label: labelOf(sessionDoc(run.runId).form.choice) }));
+    expect(chosen[0].summary).toMatch(/^The research chose .+ \(ETN\), the first company it found\.$/);
     expect(events().some((e) => /You went with/.test(e.summary))).toBe(false);
-    expect(events().map((e) => e.kind).sort()).toEqual(['form_ended', 'form_opened', 'read_ran', 'step_ran', 'step_ran']);
+    expect(events().map((e) => e.kind).sort()).toEqual(['form_ended', 'form_opened', 'read_ran', 'step_ran', 'step_ran', 'stock_chosen']);
+    // an idea's one form is no direction's: no forms_opened
+    expect(sessionDoc(run.runId).eventGaps ?? 0).toBe(0);
+  });
+
+  // The founder's answer 10 of 22 Dec 2026: "one new kind, `forms_opened`, by code, and no `stock_chosen` for these forms."
+  it('a direction: the record holds forms_opened, by code, once on each form\'s own session, and no stock_chosen', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']) });
+    const { run } = await drive(DIRECTION);
+    expect([run.state, run.finished]).toEqual(['done', 3]);
+    const opened = events().filter((e) => e.kind === 'forms_opened');
+    expect(opened.map((e) => [e.sessionId, e.by, e.stepId, e.detail]).sort()).toEqual(run.forms.map((f, index) => [
+      f.sessionId, 'code', null, { index, found: 3, opened: 3, leftOut: 0, symbol: f.symbol },
+    ]).sort());
+    for (const e of opened) expect(e.summary).toBe('The research opened 3 plans from your direction.');
+    expect(events().filter((e) => e.kind === 'stock_chosen')).toEqual([]);
+    // each form's own history: its entry, then its steps and its end; the first form's also holds the open and the read
+    for (const f of run.forms) {
+      const kinds = events().filter((e) => e.sessionId === f.sessionId).map((e) => e.kind).sort();
+      expect(kinds.filter((k) => k === 'forms_opened'), f.symbol).toHaveLength(1);
+      expect(kinds, f.symbol).toContain('form_ended');
+    }
+    for (const s of sessions()) expect(s.eventGaps ?? 0).toBe(0);
+    // nothing a player typed is in an entry of the new kind
+    expect(JSON.stringify(opened)).not.toContain('AI stocks');
+  });
+
+  it('a direction the month cuts short: each entry says how many were opened and how many left out', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']) });
+    const first = await start(DIRECTION);
+    const runId = first.body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    // a room that covers two forms and not three, by the ledger's own answer (as the month's own row finds it)
+    for (let cents = 1; cents < 400; cents += 1) {
+      setRoom(cents * N(0.01));
+      const [two, three] = await covers([runFormsAskOf(2), runFormsAskOf(3)]);
+      if (two && !three) break;
+    }
+    const r = await advance(runId);
+    const opened = events().filter((e) => e.kind === 'forms_opened');
+    const forms = r.body.run.forms.length;
+    expect(forms).toBe(2);
+    expect(opened).toHaveLength(forms);
+    for (const e of opened) {
+      expect(e.detail).toMatchObject({ found: 3, opened: forms, leftOut: 3 - forms });
+      expect(e.summary).toBe(L.formsOpenedLineOf({ opened: forms, leftOut: 3 - forms }));
+    }
   });
 
   it('one company named in the words: one form, in three POSTs', async () => {
@@ -307,14 +363,20 @@ describe('a run from start to end with only start and advance', () => {
     expect(run).toMatchObject({ finished: 1, message: null });
   });
 
-  it('words nothing can be researched for: no form, the form\'s own fixed line as the message, in two POSTs', async () => {
-    state.answer = answers({ read: readTurn('none', { noneKind: 'not_research', plain: 'Buy NVDA now.' }) });
+  // The Dec 23 rulings, section 3: "The three form lines that say "I", for a run only. `formWords.js` is an examined
+  // file: do not touch it. Map them in the run's own `lines.js`."
+  it.each(['market_view', 'too_loose', 'not_research'])('words nothing can be researched for (%s): no form, the run\'s own fixed line for the kind as the message, in two POSTs', async (noneKind) => {
+    state.answer = answers({ read: readTurn('none', { noneKind, plain: 'Buy NVDA now.' }) });
     const { run, posts, seen } = await drive(NOTHING);
     for (const r of seen) expectContract(r);
     expect(seen.map((r) => r.state)).toEqual(['reading', 'done']);
     expect(posts).toBe(2);
-    expect(run).toMatchObject({ forms: [], finished: 0, message: FORM_NONE_LINES.not_research });
+    expect(run).toMatchObject({ forms: [], finished: 0, message: L.RUN_NONE_LINES[noneKind] });
+    expect(run.message).not.toMatch(/\bI\b/);
     expect(JSON.stringify(run)).not.toContain('Buy NVDA now.');
+    // the stored form keeps the form's own line, untouched: the older form's screen reads it as before
+    expect(sessionDoc(run.runId).form.route.shown).toBe(FORM_NONE_LINES[noneKind]);
+    expect(FORM_NONE_LINES[noneKind]).not.toBe(L.RUN_NONE_LINES[noneKind]);
   });
 
   it('a direction where no company on the list sells into the area: no form, the form\'s own line', async () => {
@@ -570,7 +632,9 @@ describe('the month', () => {
     env.store.set(`sharedResearchSessions/${runId}`, { ...s, run: { ...s.run, idleTries: 2 } });
     vi.setSystemTime(NOW_MS + 60_000);
     const r = await advance(runId);
-    expect(r.body.run).toMatchObject({ state: 'stopped', forms: [], finished: 0, message: L.RUN_STOPPED_MONTH });
+    // the Dec 23 rulings, section 3: nothing had finished, so the line says no plan was made (never "What they finished is kept")
+    expect(r.body.run).toMatchObject({ state: 'stopped', forms: [], finished: 0, message: L.RUN_STOPPED_MONTH_NO_PLAN });
+    expect(r.body.run.message).toBe("This month's research is used up, so your agents stopped before a plan was made.");
     // the stop is a move of the run: when, by whom, and the tries that moved nothing set back
     expect(sessionDoc(runId).run).toMatchObject({ movedAt: new Date(NOW_MS + 60_000).toISOString(), movedBy: 'screen', idleTries: 0 });
     // every company the research found is named as left out, each with its line (review A-4)
@@ -834,11 +898,15 @@ describe('a request that does not fit', () => {
     expect(sessions()).toEqual([]);
   });
 
-  it('a ticker the list does not hold: refused at no cost, with a line that names the word', async () => {
+  // The Dec 23 rulings, section 2, point 5: "The typed ticker in its line: use the fixed line." "That ticker is not on
+  // the stock list, so it cannot be researched here." "nothing a player typed comes back inside a line of ours."
+  it('a ticker the list does not hold: refused at no cost, with the fixed line; the word typed is not in it', async () => {
     // ANET is a stock the wider research list holds and the game's list does not
     const r = await start('ANET');
     expect([r.statusCode, r.body.error, r.body.reason]).toEqual([400, 'invalid_request', 'not_on_list']);
-    expect(r.body.message).toBe(L.runOffListLineOf({ word: r.body.word }));
+    expect(r.body.message).toBe('That ticker is not on the stock list, so it cannot be researched here.');
+    expect(r.body.message).toBe(L.RUN_OFF_LIST);
+    expect(r.body.message).not.toContain('ANET');
     expect(sessions()).toEqual([]);
   });
 
@@ -1396,6 +1464,32 @@ describe('the store\'s own writes, each alone', () => {
     expect(sessions()).toHaveLength(2);
   });
 
+  // session 2 (rulings answer 10): the record's entries are written with the forms; one that cannot be built never
+  // blocks them, and its session counts the gap (ideaEvents/store.js)
+  it.each([
+    ['a direction', () => answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) }), DIRECTION, 2, 'forms_opened'],
+    ['an idea', () => answers({ read: readTurn('idea'), find: FIND() }), IDEA, 1, 'stock_chosen'],
+  ])('%s: an entry of the record that cannot be built never blocks the forms; each form\'s own session counts one gap, and no entry is written', async (_n, answerOf, text, forms, kind) => {
+    state.answer = answerOf();
+    const runId = (await start(text)).body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    const before = events().length;
+    const asked = [];
+    const out = await quietly(() => openRunForms(env.db, { uid: UID, runId, nowIso: NOW, entryOf: (a) => { asked.push([a.direction, a.index, a.found, a.opened, a.leftOut, a.session.sessionId]); throw new Error('test: the entry cannot be built'); } }));
+    expect(out).toEqual({ opened: forms, why: null });
+    expect(sessions()).toHaveLength(forms);
+    expect(sessions().map((s) => s.eventGaps)).toEqual(Array(forms).fill(1));
+    expect(events()).toHaveLength(before);
+    expect(events().filter((e) => e.kind === kind && e.by !== 'player')).toEqual([]);
+    // the builder was asked once for each form, with the run's counts and each form's own session
+    expect(asked.map((a) => a.slice(0, 5))).toEqual(Array.from({ length: forms }, (_, i) => [forms > 1, i, forms, forms, 0]));
+    expect(asked.map((a) => a[5]).sort()).toEqual(sessions().map((s) => s.sessionId).sort());
+    // the run goes on: its forms are filled as any other's
+    const done = await drive(text, { requestId: 'req-run-1' });
+    expect(done.run.finished).toBe(forms);
+  });
+
   it('an advance of a run that is closed writes nothing', async () => {
     state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
     const { run } = await drive(DIRECTION);
@@ -1480,7 +1574,572 @@ describe('a run with a failed step in every form is still within the POSTs the r
 
 // ── dark (proof 9) ───────────────────────────────────────────────────────────
 
+// ── session 2: the Plans tab's one read, the stored row, the lines, the log ──
+//
+// The rulings of 22 Dec 2026, section 7, and the screens' contract v1.1 (section 1) with their addition of 23 Dec 2026:
+//   "Reading the list: ask the store for the row's own fields only, not whole sessions."
+//   "Before the note is accepted: `plansTab`, `pilot`, `notice` and `runs` only ... After it: `counts` always holds
+//    `toChoose`, `following` and `max`, zero included." (the invited player's rows are in the invited players' route test)
+//   answer 7: "The tab's `usedToday` leaves out a run that was given back."
+//   section 4: "The tab's `blocked` says it before the tap."
+
+describe('the Plans tab\'s one read (GET ?list=plans)', () => {
+  const tab = () => get({ list: 'plans' });
+  const TAB_KEYS = ['plansTab', 'pilot', 'runs', 'directionMax', 'offers', 'run', 'rows', 'counts', 'blocked'];
+  const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'evidence', 'span', 'risk', 'test', 'answerBy', 'archetype'];
+  const CHOOSE_KEYS = ['kind', 'sessionId', ...SHARED_KEYS, 'leaves', 'isNew', 'ended'];
+  const FOLLOWED_KEYS = ['kind', 'planId', 'rev', ...SHARED_KEYS, 'leaves', 'isNew', 'health', 'lastLine', 'ended'];
+  const TODAY = '2026-12-17';
+  const NIGHT = '2026-12-16'; // the session before the Eastern day of NOW
+  const night = (symbol, rank, swing, session = NIGHT) => ({
+    [`dailyRiskFacts/${session}_${symbol}`]: { session, symbol, facts: { swing: { ok: true, value: swing }, swingRank: { ok: true, value: rank, of: 498 }, liquidityTier: { ok: true, tier: 'deep' } } },
+  });
+  const three = () => answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']) });
+  /** A request, with the documents it read (the bill) and how many writes it made. */
+  const billed = async (send) => {
+    const [c0, w0] = [env.masked.costs.length, env.writes.length];
+    const r = await send();
+    const costs = env.masked.costs.slice(c0);
+    return { r, costs, documents: env.masked.charged(costs), writes: env.writes.length - w0 };
+  };
+  const said = (costs) => costs.map((c) => `${c.kind} ${c.kind === 'getAll' ? 'sharedResearchSessions' : c.path.split('/')[0]}${c.fields ? ' (fields)' : ''}: ${c.docs}`).sort();
+  const EMPTY = {
+    plansTab: true, pilot: false, runs: { usedToday: 0, perDay: FORM_PER_DAY }, directionMax: 500, offers: [], run: null, rows: [],
+    counts: { toChoose: 0, following: 0, max: 5 }, blocked: null,
+  };
+
+  it('an empty board: every field by name, zero counts included, no notice for the founder; seven documents, nothing written', async () => {
+    const { r, costs, documents, writes } = await billed(tab);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(Object.keys(r.body)).toEqual(TAB_KEYS);
+    expect(r.body).toEqual(EMPTY);
+    expect(said(costs)).toEqual([
+      'get playerSpend: 1', 'get playerSpendConfig: 1', 'get sharedResearchQuota: 1', 'get sharedResearchQuota: 1',
+      'query ideaPlans (fields): 0', 'query sharedResearchSessions (fields): 0', 'query sharedResearchSessions (fields): 0',
+    ]);
+    // a query that finds nothing is charged one document
+    expect(documents).toBe(7);
+    expect(writes).toBe(0);
+  });
+
+  it('a full board: three finished plans of one direction, one of them followed and one stopped; the run that ended; twelve documents', async () => {
+    useEnv(seed({ ...night('NVDA', 20, 0.0091), ...night('AVGO', 50, 0.0222) })); // MSFT has no nightly prices
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    expect([run.state, run.finished]).toEqual(['done', 3]);
+    const id = Object.fromEntries(run.forms.map((f) => [f.symbol, f.sessionId]));
+    const before = (await tab()).body;
+    expect(before.rows.map((x) => [x.kind, x.symbol]).sort()).toEqual([['choose', 'AVGO'], ['choose', 'MSFT'], ['choose', 'NVDA']]);
+    expect(before.counts).toEqual({ toChoose: 3, following: 0, max: 5 });
+
+    const saved = await post({ action: 'plan', op: 'save', sessionId: id.NVDA });
+    const second = await post({ action: 'plan', op: 'save', sessionId: id.AVGO });
+    vi.setSystemTime(NOW_MS + 3_600_000);
+    const stopped = await post({ action: 'plan', op: 'stop', planId: id.AVGO, rev: second.body.plan.rev });
+    expect([saved.statusCode, second.statusCode, stopped.statusCode]).toEqual([200, 200, 200]);
+
+    const { r, costs, documents, writes } = await billed(tab);
+    expect(r.statusCode, JSON.stringify(r.body)).toBe(200);
+    expect(Object.keys(r.body)).toEqual(TAB_KEYS);
+    expect(r.body).toMatchObject({ plansTab: true, pilot: false, runs: { usedToday: 1, perDay: FORM_PER_DAY }, directionMax: 500, offers: [], blocked: null });
+    expect(Object.hasOwn(r.body, 'notice')).toBe(false);
+    // the lanes: to choose first, then followed (the one still followed before the one that ended)
+    expect(r.body.rows.map((x) => [x.kind, x.symbol])).toEqual([['choose', 'MSFT'], ['followed', 'NVDA'], ['followed', 'AVGO']]);
+    expect(r.body.counts).toEqual({ toChoose: 1, following: 1, max: 5 });
+    const [msft, nvda, avgo] = r.body.rows;
+    expect(Object.keys(msft)).toEqual(CHOOSE_KEYS);
+    expect(Object.keys(nvda)).toEqual(FOLLOWED_KEYS);
+    expect(Object.keys(avgo)).toEqual(FOLLOWED_KEYS);
+
+    const form = (symbol) => sessionDoc(id[symbol]).form;
+    const checkDay = (symbol) => form(symbol).fields.nextCheck.date;
+    expect(msft).toEqual({
+      kind: 'choose', sessionId: id.MSFT, lead: 'research', symbol: 'MSFT', name: form('MSFT').choice.name,
+      idea: 'Microsoft sells chips that AI data center builders pay for.',
+      direction: DIRECTION,
+      evidence: { level: msft.evidence.level, words: ROW.evidence[msft.evidence.level], counts: ROW.countsLineOf(sessionDoc(id.MSFT).planRow.evidence) },
+      span: { group: 'none', words: `No end date yet. The next check is ${ROW.dayOf(checkDay('MSFT'), TODAY)}.` },
+      risk: { word: 'Not known yet', usualMove: null },
+      test: { line: form('MSFT').fields.wrongIf.text, percent: 15 },
+      answerBy: `Next check ${ROW.weekdayOf(checkDay('MSFT'), TODAY)}`,
+      archetype: null, leaves: 'Dec 24', isNew: true, ended: null,
+    });
+    expect(['thin', 'supported', 'well']).toContain(msft.evidence.level);
+    expect(msft.evidence.counts).toMatch(/^\d+ sources?, \d+ from the last 30 days, \d+ peers?$/);
+    expect(nvda).toMatchObject({
+      kind: 'followed', planId: id.NVDA, rev: saved.body.plan.rev, lead: 'research', symbol: 'NVDA', direction: DIRECTION,
+      risk: { word: 'Calm', usualMove: 'Usually moves 0.9 percent in a day' },
+      leaves: null, ended: null, health: { state: 'not_checked', words: 'Not checked yet' },
+    });
+    expect(nvda.lastLine).toEqual({ day: 'Dec 17', text: saved.body.plan.story.at(-1).text });
+    expect(avgo).toMatchObject({
+      kind: 'followed', planId: id.AVGO, rev: stopped.body.plan.rev, symbol: 'AVGO',
+      risk: { word: 'Average', usualMove: 'Usually moves 2.2 percent in a day' },
+      leaves: 'Dec 24', ended: 'You stopped following it on Dec 17', health: { state: 'not_checked', words: 'Not checked yet' },
+    });
+    expect(avgo.lastLine.text).toBe(stopped.body.plan.story.at(-1).text);
+    // a followed row carries the same evidence, span, risk, idea and direction as it had before it was followed
+    for (const row of [nvda, avgo]) {
+      const was = before.rows.find((x) => x.symbol === row.symbol);
+      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(was[k]);
+    }
+    // the run: the last one that ended, exactly as its own read says it
+    expect(r.body.run).toEqual((await readRun(run.runId)).body.run);
+    expectContract(r.body.run);
+    expect(r.body.run).toMatchObject({ runId: run.runId, state: 'done', finished: 3 });
+
+    // the bill: the day's two counts, the month's two, three rows, two plans, the run's first session and its two forms
+    expect(said(costs)).toEqual([
+      'get playerSpend: 1', 'get playerSpendConfig: 1', 'get sharedResearchQuota: 1', 'get sharedResearchQuota: 1',
+      'getAll sharedResearchSessions (fields): 2',
+      'query ideaPlans (fields): 2', 'query sharedResearchSessions (fields): 1', 'query sharedResearchSessions (fields): 3',
+    ]);
+    expect(documents).toBe(12);
+    expect(writes).toBe(0);
+  });
+
+  it('no read of the tab takes a session or a plan whole: each names its fields, and none is the searches or the plan\'s copy of its research', async () => {
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    await post({ action: 'plan', op: 'save', sessionId: run.forms[0].sessionId });
+    // the sessions do hold what the tab must not read
+    for (const f of run.forms) expect(sessionDoc(f.sessionId).exchanges.length, f.symbol).toBeGreaterThan(0);
+    expect(Object.keys(env.doc(`ideaPlans/${run.forms[0].sessionId}`))).toContain('research');
+    const { costs } = await billed(tab);
+    const heavy = costs.filter((c) => /sharedResearchSessions|ideaPlans/.test(c.path));
+    expect(heavy.length).toBeGreaterThanOrEqual(4);
+    for (const c of heavy) {
+      expect(c.fields, `${c.kind} ${c.path}`).not.toBeNull();
+      for (const f of ['exchanges', 'research', 'findings', 'retrieval']) expect(c.fields, `${c.kind} ${c.path}`).not.toContain(f);
+    }
+    // a row's read asks for the row and the ids alone
+    const rowReads = costs.filter((c) => c.kind === 'query' && c.path === 'sharedResearchSessions' && c.fields.includes('planRow'));
+    expect(rowReads.map((c) => c.fields)).toEqual([['sessionId', 'userId', 'status', 'shape', 'planRow']]);
+  });
+
+  it('the finishing step stores the row once, with the last stored night; a later step, a follow and a stop never write it again', async () => {
+    useEnv(seed({ ...night('NVDA', 71.4, 0.0477), ...night('AVGO', 12, 0.008, '2026-12-15') }));
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    const id = Object.fromEntries(run.forms.map((f) => [f.symbol, f.sessionId]));
+    const rows = Object.fromEntries(run.forms.map((f) => [f.symbol, sessionDoc(f.sessionId).planRow]));
+    for (const f of run.forms) {
+      expect(rows[f.symbol]).toMatchObject({ schema: 'plan-row/v1', lead: 'research', symbol: f.symbol, day: TODAY, direction: DIRECTION, archetype: null });
+      expect(rows[f.symbol].evidence.version).toBe('evidence-level/v0.1-provisional');
+      expect(rows[f.symbol].at).toBe(sessionDoc(f.sessionId).form.updatedAt);
+    }
+    // the night is stored on the row: the newest stored night, else the one before it, else none
+    expect(rows.NVDA.risk).toEqual({ night: NIGHT, swing: 0.0477, rank: 71.4, of: 498, third: 'jumpy', reason: null });
+    expect(rows.AVGO.risk).toMatchObject({ night: '2026-12-15', third: 'calm' });
+    expect(rows.MSFT.risk).toMatchObject({ night: null, third: null, reason: 'not_stored' });
+    expect(rows.NVDA.liquidityTier).toBe('deep');
+    // the evidence, through the route: the form cites three findings from three sites, each published 16 days before it
+    // finished (the searches' own dates reach the rule), with the form's own peers; a direction's premise does not apply,
+    // and the agent's choice has its link. Three sources is more than thin's two and short of well supported's four.
+    for (const f of run.forms) {
+      const peers = sessionDoc(f.sessionId).form.fields.peers.items.length;
+      expect(peers, f.symbol).toBeGreaterThanOrEqual(2);
+      expect(rows[f.symbol].evidence, f.symbol).toEqual({
+        version: 'evidence-level/v0.1-provisional', level: 'supported', reasons: [], sources: 3, dated: 3, within90: 3, within30: 3, peers, premise: 'not_applicable', link: 'supported',
+      });
+    }
+    // a form that is still running has no row
+    useEnv(seed());
+    state.answer = three();
+    const first = await start(DIRECTION);
+    await advance(first.body.run.runId);
+    for (const s of sessions()) expect(Object.hasOwn(s, 'planRow')).toBe(false);
+    expect(id.NVDA).toBeTruthy();
+  });
+
+  it('a follow and a stop leave the stored row as it was written', async () => {
+    useEnv(seed({ ...night('NVDA', 20, 0.0091) }));
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    const sid = run.forms[0].sessionId;
+    const row = sessionDoc(sid).planRow;
+    const saved = await post({ action: 'plan', op: 'save', sessionId: sid });
+    await post({ action: 'plan', op: 'stop', planId: sid, rev: saved.body.plan.rev });
+    await tab();
+    expect(sessionDoc(sid).planRow).toEqual(row);
+  });
+
+  it('the nightly facts cannot be read: the form finishes all the same, its row without a risk word; one line in the log, nothing typed in it', async () => {
+    state.answer = three();
+    const real = state.db;
+    state.db = { ...real, collection: (name) => { if (name === 'dailyRiskFacts') throw new Error('test: the facts store is down'); return real.collection(name); } };
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { run } = await drive(DIRECTION);
+    const lines = warned.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('nightly facts'));
+    warned.mockRestore();
+    expect([run.state, run.finished]).toEqual(['done', 3]);
+    for (const f of run.forms) expect(sessionDoc(f.sessionId).planRow.risk).toMatchObject({ night: null, reason: 'read_failed' });
+    expect(lines).toHaveLength(3);
+    for (const l of lines) expect(l).not.toContain('AI stocks');
+    state.db = real;
+    expect((await tab()).body.rows.map((x) => x.risk)).toEqual(Array(3).fill({ word: 'Not known yet', usualMove: null }));
+  });
+
+  it('a run in flight is the tab\'s run, exactly as its own read says it, and it is not a `blocked`', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']), fill: () => turnFailed() });
+    const first = await start(DIRECTION);
+    const runId = first.body.run.runId;
+    const at = async () => { const t = (await tab()).body; return [t.run, (await readRun(runId)).body.run, t.blocked, t.rows, t.runs.usedToday]; };
+    for (let i = 0; i < 4; i += 1) {
+      const [mine, own, blocked, rows, used] = await at();
+      expect(mine, `after ${i} advances`).toEqual(own);
+      expect([blocked, rows, used]).toEqual([null, [], 1]);
+      await advance(runId);
+    }
+    const [mine, own] = await at();
+    expect(mine).toEqual(own);
+    expect(mine.forms).toHaveLength(3);
+  });
+
+  it('a run the month stopped before a plan was made: the tab\'s run says so, as its own read does', async () => {
+    state.answer = three();
+    const first = await start(DIRECTION);
+    const runId = first.body.run.runId;
+    await advance(runId);
+    await advance(runId);
+    setRoom(0);
+    const s = sessionDoc(runId);
+    env.store.set(`sharedResearchSessions/${runId}`, { ...s, run: { ...s.run, idleTries: 2 } });
+    vi.setSystemTime(NOW_MS + 60_000);
+    await advance(runId);
+    const t = (await tab()).body;
+    expect(t.run).toEqual((await readRun(runId)).body.run);
+    expect(t.run).toMatchObject({ state: 'stopped', message: L.RUN_STOPPED_MONTH_NO_PLAN });
+    expect(t.blocked).toEqual({ code: 'month_limit', message: L.RUN_MONTH_START });
+  });
+
+  // answer 7: "The tab's `usedToday` leaves out a run that was given back."
+  it('`usedToday` leaves out a run that was given back; the day gives back one, and the third start is the last', async () => {
+    state.answer = answers({ read: readTurn('none', { noneKind: 'market_view', plain: 'A market view.' }) });
+    const usedAfter = async () => { const t = (await tab()).body; return [t.runs.usedToday, t.blocked?.code ?? null]; };
+    expect(await usedAfter()).toEqual([0, null]);
+    await drive(NOTHING, { requestId: 'req-1' });
+    expect(await usedAfter()).toEqual([0, null]);
+    await drive(NOTHING, { requestId: 'req-2' });
+    expect(await usedAfter()).toEqual([1, null]);
+    const third = await drive(NOTHING, { requestId: 'req-3' });
+    expect(third.run.state).toBe('done');
+    expect(await usedAfter()).toEqual([2, 'daily_limit']);
+    // the tab said it before the tap: the start is refused with the same code and line
+    const t = (await tab()).body;
+    const refused = await start(NOTHING, 'req-4');
+    expect([refused.statusCode, refused.body.error, refused.body.message]).toEqual([429, t.blocked.code, t.blocked.message]);
+    expect(t.blocked.message).toBe(L.RUN_DAY_USED);
+  });
+
+  it('runs that finished nothing: the day gives its oldest back, and the tab\'s run says what the run\'s own read says', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']), fill: () => turnFailed(), retry: () => turnFailed() });
+    const one = await drive(DIRECTION, { requestId: 'req-1' });
+    let t = (await tab()).body;
+    expect(t.run).toEqual((await readRun(one.run.runId)).body.run);
+    expect(t.run).toMatchObject({ state: 'done', finished: 0, message: L.RUN_NONE_FINISHED_GIVEN_BACK });
+    expect([t.runs.usedToday, t.blocked, t.rows]).toEqual([0, null, []]);
+    // the next run starts later, as it must (a start is refused while a run is in flight): the tab's run is the newest
+    vi.setSystemTime(NOW_MS + 60_000);
+    const two = await drive(DIRECTION, { requestId: 'req-2' });
+    t = (await tab()).body;
+    expect(t.run).toEqual((await readRun(two.run.runId)).body.run);
+    expect(t.run).toMatchObject({ runId: two.run.runId, message: L.RUN_NONE_FINISHED });
+    expect([t.runs.usedToday, t.blocked, t.rows]).toEqual([1, null, []]);
+    // the next Eastern day: yesterday's empty runs give nothing back today, so a run that finishes counts as one
+    vi.setSystemTime(NOW_MS + 24 * 3_600_000);
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
+    expect((await tab()).body.runs.usedToday).toBe(0);
+    await drive(DIRECTION, { requestId: 'req-3' });
+    expect((await tab()).body.runs.usedToday).toBe(1);
+  });
+
+  it('a finished run counts: two finished directions use the day\'s two, and the tab says so before the tap', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
+    const one = await drive(DIRECTION, { requestId: 'req-1' });
+    expect((await tab()).body).toMatchObject({ runs: { usedToday: 1 }, blocked: null });
+    vi.setSystemTime(NOW_MS + 60_000);
+    const two = await drive(DIRECTION, { requestId: 'req-2' });
+    const t = (await tab()).body;
+    expect(t).toMatchObject({ runs: { usedToday: 2 }, blocked: { code: 'daily_limit', message: L.RUN_DAY_USED } });
+    // the lane's order is the server's: the plans that finished last come first; plans that finished at one moment, by id
+    const idsOf = (run) => run.forms.map((f) => f.sessionId).sort();
+    expect(t.rows.map((x) => x.sessionId)).toEqual([...idsOf(two.run), ...idsOf(one.run)]);
+    expect(t.rows.every((x) => x.kind === 'choose')).toBe(true);
+    vi.setSystemTime(NOW_MS);
+    const refused = await start(DIRECTION, 'req-3');
+    expect([refused.statusCode, refused.body.error, refused.body.message]).toEqual([429, 'daily_limit', L.RUN_DAY_USED]);
+    // the next Eastern day: none used, no block
+    vi.setSystemTime(NOW_MS + 24 * 3_600_000);
+    expect((await tab()).body).toMatchObject({ runs: { usedToday: 0 }, blocked: null });
+  });
+
+  it('the month cannot cover one plan and a first look: `blocked` says the month\'s line, as the start does', async () => {
+    setRoom(0);
+    const t = (await tab()).body;
+    expect(t.blocked).toEqual({ code: 'month_limit', message: L.RUN_MONTH_START });
+    const refused = await start(DIRECTION);
+    expect([refused.statusCode, refused.body.error, refused.body.message]).toEqual([429, t.blocked.code, t.blocked.message]);
+    // the boundary is the ledger's own answer for a start's amount
+    setRoom(N(usd(lineLimit('research_forms'))));
+    expect((await tab()).body.blocked).toBeNull();
+  });
+
+  it('paid research switched off: `blocked` says research is paused, with the start\'s own code', async () => {
+    env.store.set(SWITCH, { paidCalls: 'stopped' });
+    const t = await quietly(tab);
+    expect(t.body.blocked).toEqual({ code: 'research_paused', message: L.TAB_PAUSED });
+    const refused = await quietly(() => start(DIRECTION));
+    expect([refused.statusCode, refused.body.error]).toEqual([503, t.body.blocked.code]);
+    env.store.delete(SWITCH);
+    expect((await tab()).body.blocked).toBeNull();
+  });
+
+  it('the app\'s daily ceiling reached, or the player\'s own day of steps used: `blocked` says research is paused for the day', async () => {
+    const ceiling = Number(process.env.SHARED_RESEARCH_GLOBAL_STEPS_PER_DAY ?? Number.NaN);
+    expect(Number.isNaN(ceiling)).toBe(true);
+    const { GLOBAL_STEPS_PER_DAY_DEFAULT } = await import('../../src/constants/sharedResearch.js');
+    env.store.set('sharedResearchQuota/_global', { etDate: TODAY, steps: GLOBAL_STEPS_PER_DAY_DEFAULT, framings: 0, stepCalls: 0 });
+    expect((await tab()).body.blocked).toEqual({ code: 'budget_paused', message: L.TAB_PAUSED_TODAY });
+    env.store.set('sharedResearchQuota/_global', { etDate: TODAY, steps: GLOBAL_STEPS_PER_DAY_DEFAULT - 1, framings: 0, stepCalls: 0 });
+    expect((await tab()).body.blocked).toBeNull();
+    // yesterday's count is no ceiling today
+    env.store.set('sharedResearchQuota/_global', { etDate: '2026-12-16', steps: GLOBAL_STEPS_PER_DAY_DEFAULT, framings: 0, stepCalls: 0 });
+    expect((await tab()).body.blocked).toBeNull();
+    env.store.set(`sharedResearchQuota/${UID}`, { etDate: TODAY, investigationsOpened: 0, framingsRun: 0, stepCalls: FORM_STEP_CALLS_PER_DAY });
+    expect((await tab()).body.blocked).toEqual({ code: 'step_limit', message: L.TAB_PAUSED_TODAY });
+    env.store.set(`sharedResearchQuota/${UID}`, { etDate: TODAY, investigationsOpened: 0, framingsRun: 0, stepCalls: FORM_STEP_CALLS_PER_DAY - 1 });
+    expect((await tab()).body.blocked).toBeNull();
+  });
+
+  it('the store asks for an index: the tab answers the same from the player\'s sessions by owner alone, and says so once for each query in the log', async () => {
+    useEnv(seed({ ...night('NVDA', 20, 0.0091) }));
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    await post({ action: 'plan', op: 'save', sessionId: run.forms[0].sessionId });
+    const usual = await billed(tab);
+    env.masked.needsIndex.add('planRow.day');
+    env.masked.needsIndex.add('run.day');
+    const said2 = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fallback = await billed(tab);
+    const lines = said2.mock.calls.map((c) => c.join(' '));
+    said2.mockRestore();
+    expect(fallback.r.statusCode).toBe(200);
+    expect(fallback.r.body).toEqual(usual.r.body);
+    expect(lines).toHaveLength(2);
+    for (const l of lines) { expect(l).toMatch(/asked for an index on (planRow|run)\.day/); expect(l).not.toContain(UID); expect(l).not.toContain('AI stocks'); }
+    // the fallback still names its fields: never a whole session
+    for (const c of fallback.costs.filter((x) => x.path.includes('sharedResearchSessions'))) expect(c.fields).not.toBeNull();
+    expect(fallback.writes).toBe(0);
+  });
+
+  it('another player\'s finished plans, followed plans and runs are never on the board', async () => {
+    useEnv(seed({ ...night('NVDA', 20, 0.0091) }));
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    await post({ action: 'plan', op: 'save', sessionId: run.forms[0].sessionId });
+    state.user = { uid: 'u2' };
+    state.allowlisted = true;
+    const theirs = (await tab()).body;
+    expect(theirs).toEqual(EMPTY);
+  });
+
+  it('a row leaves the board seven days after its form finished; a followed row stays, read by id; a stopped one leaves seven days after it stopped', async () => {
+    useEnv(seed({ ...night('NVDA', 20, 0.0091) }));
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    const id = Object.fromEntries(run.forms.map((f) => [f.symbol, f.sessionId]));
+    // the plans' own order is the newest first: AVGO is followed first, NVDA a second later
+    const second = await post({ action: 'plan', op: 'save', sessionId: id.AVGO });
+    vi.setSystemTime(Date.now() + 1000);
+    const saved = await post({ action: 'plan', op: 'save', sessionId: id.NVDA });
+    const DAY = 24 * 3_600_000;
+    const finished = Date.parse(sessionDoc(id.MSFT).planRow.at);
+    const symbolsAt = async (ms) => { vi.setSystemTime(ms); return (await tab()).body.rows.map((x) => `${x.kind} ${x.symbol}`); };
+    expect(await symbolsAt(finished + 7 * DAY - 1)).toEqual(['choose MSFT', 'followed NVDA', 'followed AVGO']);
+    expect(await symbolsAt(finished + 7 * DAY)).toEqual(['followed NVDA', 'followed AVGO']);
+    // twenty days on: the followed rows still carry their stored row, read by id (one more read, by field)
+    vi.setSystemTime(finished + 20 * DAY);
+    const late = await billed(tab);
+    expect(late.r.body.rows.map((x) => [x.symbol, x.evidence?.level, x.risk.word, x.isNew, x.leaves])).toEqual([
+      ['NVDA', sessionDoc(id.NVDA).planRow.evidence.level, 'Calm', false, null], ['AVGO', sessionDoc(id.AVGO).planRow.evidence.level, 'Not known yet', false, null],
+    ]);
+    expect(late.r.body.run).toBeNull();
+    expect(late.costs.filter((c) => c.kind === 'getAll').map((c) => [c.docs, c.fields])).toEqual([[2, ['sessionId', 'userId', 'status', 'shape', 'planRow']]]);
+    // stopped then: it stays seven days from the stop, then leaves; the plan still followed stays
+    const stopped = await post({ action: 'plan', op: 'stop', planId: id.AVGO, rev: second.body.plan.rev });
+    expect(stopped.statusCode).toBe(200);
+    const stopAt = Date.parse(stopped.body.plan.ended.at);
+    expect(await symbolsAt(stopAt + 7 * DAY - 1)).toEqual(['followed NVDA', 'followed AVGO']);
+    expect(await symbolsAt(stopAt + 7 * DAY)).toEqual(['followed NVDA']);
+    expect(saved.statusCode).toBe(200);
+  });
+
+  it('the run\'s own read, for the screen\'s five-second poll: the run\'s sessions, whole, and nothing else', async () => {
+    state.answer = three();
+    const { run } = await drive(DIRECTION);
+    const { r, costs, documents, writes } = await billed(() => readRun(run.runId));
+    expect(r.statusCode).toBe(200);
+    expect(costs.every((c) => c.path.includes('sharedResearchSessions'))).toBe(true);
+    expect([documents, writes]).toEqual([3, 0]);
+  });
+});
+
+// The screens' addition of 23 Dec 2026, point 5: "The screen puts a "Try again" link beside every failure line of the
+// tab's read and of the run's operations, so those lines must not end with the same words. For a server error on these:
+// "Something went wrong with the research." The older form's lines stay as they are."
+describe('failure lines of the tab\'s read and the run\'s operations never end with "Try again"', () => {
+  const TAIL = /\btry again\.?$/i;
+  const broken = (names) => {
+    const real = state.db;
+    state.db = { ...real, collection: (name) => { if (names.includes(name)) throw new Error('test: the store is down'); return real.collection(name); } };
+    return () => { state.db = real; };
+  };
+  it.each([
+    ['the tab\'s read', ['ideaPlans'], () => get({ list: 'plans' })],
+    ['the run\'s own read', ['sharedResearchSessions'], () => readRun('9a8b7c6d-5e4f-4a3b-8c2d-000000000001')],
+    ['a start', ['sharedResearchSessions'], () => start(DIRECTION)],
+    ['an advance', ['sharedResearchSessions'], () => advance('9a8b7c6d-5e4f-4a3b-8c2d-000000000001')],
+  ])('a server error on %s: "Something went wrong with the research."', async (_n, names, send) => {
+    const mend = broken(names);
+    const r = await quietly(send);
+    mend();
+    expect([r.statusCode, r.body.error, r.body.message]).toEqual([500, 'server_error', 'Something went wrong with the research.']);
+    expect(JSON.stringify(r.body)).not.toContain('the store is down');
+  });
+  it('the same failure on the older form\'s operation keeps its own line', async () => {
+    const mend = broken(['sharedResearchSessions']);
+    const r = await quietly(() => post({ action: 'form', op: 'open', requestId: 'req-old-1', text: 'DE' }));
+    mend();
+    expect([r.statusCode, r.body.error, r.body.message]).toEqual([500, 'server_error', SR_SERVER_COPY.server_error]);
+    expect(SR_SERVER_COPY.server_error).toMatch(TAIL);
+  });
+  it('every refusal a run operation or the tab can answer here: none ends with "Try again"', async () => {
+    const seen = [];
+    const keep = (r) => { if (r.statusCode >= 400) seen.push([r.statusCode, r.body.error, r.body.message]); return r; };
+    keep(await post({ action: 'run' }));
+    keep(await post({ action: 'run', op: 'zzz' }));
+    keep(await start(''));
+    keep(await start('x'.repeat(5000)));
+    keep(await start('ANET'));
+    keep(await start(DIRECTION, 'req-run-1', { offerId: 'no-such-offer' }));
+    keep(await advance('not an id'));
+    keep(await advance('9a8b7c6d-5e4f-4a3b-8c2d-000000000001'));
+    keep(await readRun('9a8b7c6d-5e4f-4a3b-8c2d-000000000001'));
+    keep(await readRun('not an id'));
+    setRoom(0);
+    keep(await start(DIRECTION));
+    expect(seen.length).toBeGreaterThanOrEqual(9);
+    for (const [status, code, message] of seen) {
+      expect(typeof message, `${status} ${code}`).toBe('string');
+      expect(message, `${status} ${code}`).not.toMatch(TAIL);
+    }
+  });
+  it('the per-player request limit: the run\'s own line on a run operation and on the tab; the older line on the older form\'s', async () => {
+    const hammer = async (send, n) => { let last = null; for (let i = 0; i < n; i += 1) last = await send(); return last; };
+    const rawGet = async (query) => { const r = res(); await handler({ method: 'GET', headers: {}, query, body: undefined }, r); return r; };
+    const rawPost = async (body) => { const r = res(); await handler({ method: 'POST', headers: {}, query: {}, body }, r); return r; };
+    resetUidRateLimits();
+    const tabHit = await hammer(() => rawGet({ list: 'plans' }), 31);
+    expect([tabHit.statusCode, tabHit.body.error, tabHit.body.message]).toEqual([429, 'rate_limited', L.RUN_RATE_LIMITED]);
+    const readHit = await rawGet({ runId: '9a8b7c6d-5e4f-4a3b-8c2d-000000000001' });
+    expect([readHit.statusCode, readHit.body.message]).toEqual([429, L.RUN_RATE_LIMITED]);
+    const listHit = await rawGet({ list: 'open' });
+    expect([listHit.statusCode, listHit.body.message]).toEqual([429, SR_SERVER_COPY.rate_limited]);
+    resetUidRateLimits();
+    const runHit = await hammer(() => rawPost({ action: 'run', op: 'advance', runId: '9a8b7c6d-5e4f-4a3b-8c2d-000000000001' }), 11);
+    expect([runHit.statusCode, runHit.body.error, runHit.body.message]).toEqual([429, 'rate_limited', L.RUN_RATE_LIMITED]);
+    const formHit = await rawPost({ action: 'form', op: 'open', requestId: 'req-old-1', text: 'DE' });
+    expect([formHit.statusCode, formHit.body.message]).toEqual([429, SR_SERVER_COPY.rate_limited]);
+    expect(L.RUN_RATE_LIMITED).not.toMatch(TAIL);
+    // with the form's switch off, a run operation is no run operation: the older line, as before
+    resetUidRateLimits();
+    state.form = 'off';
+    const dark = await hammer(() => rawPost({ action: 'run', op: 'advance', runId: '9a8b7c6d-5e4f-4a3b-8c2d-000000000001' }), 11);
+    expect([dark.statusCode, dark.body.message]).toEqual([429, SR_SERVER_COPY.rate_limited]);
+    resetUidRateLimits();
+  });
+});
+
+// The go of 23 Dec 2026, section 4, point 6: the lines of the server's log that show a run started, advanced, gave up
+// and closed, so the founder's first live run can be checked by them.
+describe('a run in the server\'s log', () => {
+  const logged = async (work) => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    let calls = [];
+    try { await work(); } finally { calls = spy.mock.calls.map((c) => c.join(' ')); spy.mockRestore(); }
+    return calls.filter((l) => l.startsWith(RUN_LOG_PREFIX)).map((l) => ({ line: l, at: JSON.parse(l.slice(RUN_LOG_PREFIX.length)) }));
+  };
+  it('one line for each start and each advance: started, advanced with each step\'s ending, closed; ids, codes and counts only', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']) });
+    let done = null;
+    const lines = await logged(async () => { done = await drive(DIRECTION); });
+    expect(lines).toHaveLength(done.posts);
+    expect(lines.map((l) => l.at.op)).toEqual(['start', ...Array(done.posts - 1).fill('advance')]);
+    expect(lines[0].at).toEqual({ op: 'start', runId: done.run.runId, state: 'reading', forms: 0, finished: 0, notFinished: 0, leftOut: 0, gaveUp: 0, stop: null, closed: false, steps: [], busy: false, replay: false });
+    expect(lines.at(-1).at).toMatchObject({ op: 'advance', runId: done.run.runId, state: 'done', forms: 3, finished: 3, closed: true, gaveUp: 0, stop: null });
+    expect(lines.at(-1).at.steps).toEqual(['moved', 'moved', 'moved']);
+    for (const l of lines) {
+      expect(l.line).not.toContain('AI stocks');
+      for (const name of Object.values(NAME)) expect(l.line).not.toContain(name);
+      expect(Object.keys(l.at)).toEqual(['op', 'runId', 'state', 'forms', 'finished', 'notFinished', 'leftOut', 'gaveUp', 'stop', 'closed', 'steps', 'busy', 'replay']);
+    }
+  });
+  it('a plan the run gives up after three tries: the advance that gives it up says `stuck` and `gaveUp`, and the run closes', async () => {
+    let runId = null;
+    const lines = await logged(() => quietly(async () => {
+      runId = (await start('DE')).body.run.runId;
+      state.answer = () => { throw new Error('test: the model client always throws'); };
+      for (let i = 0; i < 5; i += 1) {
+        vi.setSystemTime(NOW_MS + i * 36_000);
+        await advance(runId);
+      }
+    }));
+    const advances = lines.filter((l) => l.at.op === 'advance').map((l) => [l.at.state, l.at.steps, l.at.gaveUp, l.at.notFinished, l.at.closed]);
+    expect(advances).toEqual([
+      ['filling', ['stuck'], 0, 0, false],
+      ['filling', ['stuck'], 0, 0, false],
+      ['filling', ['stuck'], 0, 0, false],
+      ['done', [], 1, 1, true],
+      ['done', [], 1, 1, true],
+    ]);
+    for (const l of lines) expect(l.line).not.toContain('always throws');
+  });
+
+  it('a start sent twice says `replay`; a stop by the month says `stop: month` and `closed`', async () => {
+    state.answer = answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO']) });
+    let runId = null;
+    const lines = await logged(async () => {
+      runId = (await start(DIRECTION)).body.run.runId;
+      await start(DIRECTION);
+      await advance(runId);
+      await advance(runId);
+      setRoom(0);
+      const s = sessionDoc(runId);
+      env.store.set(`sharedResearchSessions/${runId}`, { ...s, run: { ...s.run, idleTries: 2 } });
+      vi.setSystemTime(NOW_MS + 60_000);
+      await advance(runId);
+    });
+    expect(lines.map((l) => [l.at.op, l.at.replay])).toEqual([['start', false], ['start', true], ['advance', false], ['advance', false], ['advance', false]]);
+    expect(lines.at(-1).at).toMatchObject({ state: 'stopped', stop: 'month', closed: true, forms: 0 });
+  });
+});
+
 describe('dark: with the form\'s switch off', () => {
+  it('the Plans tab\'s read answers as any unknown list does, and reads and writes exactly what that does', async () => {
+    state.form = 'off';
+    const tally = async (send) => {
+      const [reads, writes] = [env.reads.length, env.writes.length];
+      const r = await send();
+      return { status: r.statusCode, body: r.body, reads: env.reads.length - reads, writes: env.writes.length - writes };
+    };
+    const unknown = await tally(() => get({ list: 'no_such_list' }));
+    const plans = await tally(() => get({ list: 'plans' }));
+    expect(plans).toEqual(unknown);
+    expect(Object.hasOwn(plans.body, 'plansTab')).toBe(false);
+    expect(plans.writes).toBe(0);
+  });
+
   it('start and advance answer as an unknown action does, the read as an unknown read does, and each reads and writes exactly what those do', async () => {
     state.form = 'off';
     const tally = async (send) => {
