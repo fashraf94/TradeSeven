@@ -386,5 +386,8 @@ describe('beside the count\'s card 17', () => {
     const [flipped] = parityWith(cases.map((c) => (c === kase ? { ...c, stopBand: { ...c.stopBand, side: other } } : c))).levelsApartAt;
     expect(flipped).toEqual({ session: kase.signalSession, symbol: kase.symbol, apart: ['band'], scan: { stop: kase.levels.stop, target: kase.levels.target, reward: true, band: SIDE[other] }, count: { stop: card(kase).stop, target: card(kase).target, ...countSays(kase) }, cause: 'unexplained' });
     expect(flipped.scan.band).not.toBe(flipped.count.band);
+    // and a reward that differs alone: the scan's word is the case's own, the count's is the count's
+    const [paid] = parityWith(cases.map((c) => (c === kase ? { ...c, closeCheck: { ...c.closeCheck, passed: false } } : c))).levelsApartAt;
+    expect([card(kase).qualifies, paid.apart, paid.scan.reward, paid.count.reward, paid.scan.band, paid.count.band]).toEqual([true, ['reward'], false, true, SIDE[kase.stopBand.side], card(kase).test.short]);
   });
 });

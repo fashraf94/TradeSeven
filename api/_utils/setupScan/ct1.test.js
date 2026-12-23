@@ -116,6 +116,17 @@ describe('exact at a tie', () => {
     const under = thin(121.19999999999999);
     expect([121.19999999999999 >= 1.2 * 101, under.entry.checks[2].result, under.failed]).toEqual([true, false, 'quiet_volume']);
   });
+  it('where the exact product is no double at all, the volume is still held against the product itself: one equal to the stored floor is under it', () => {
+    // twenty volumes of 3866823.5100000002: 1.2 times their average is 4640188.21200000024, and the nearest double, 4640188.212, is under that
+    const each = 3866823.5100000002;
+    const thin = (volume) => dip({ volume }, (b) => { for (let i = 1; i < b.length; i += 1) b[i].volume = each; });
+    const nextUp = (x) => { const f = new Float64Array([x]); new BigUint64Array(f.buffer)[0] += 1n; return f[0]; };
+    const under = thin(4640188.212);
+    expect([under.entry.facts.V_avg, under.entry.checks[2].lhs, under.entry.checks[2].rhs, under.entry.checks[2].result, under.failed]).toEqual([each, 4640188.212, 4640188.212, false, 'quiet_volume']);
+    // the next double up is over the product, and holds
+    const over = thin(nextUp(4640188.212));
+    expect([nextUp(4640188.212) > 4640188.212, over.entry.checks[2].rhs, over.entry.checks[2].result, over.answer]).toEqual([true, 4640188.212, true, 'setup']);
+  });
   it('the distances are the exact differences: 50.1 − 49.8 is 0.3 and not 0.30000000000000426', () => {
     const r = row();
     expect([50.1 - 49.8, r.entry.facts.reclaim, r.entry.facts.undercut]).toEqual([0.30000000000000426, 0.3, 1.5]);
@@ -229,6 +240,12 @@ describe('could not be judged, each by name, and never "nothing yet"', () => {
     expect([r.failedChecks, r.levels, r.levelsWhy]).toEqual([[], null, 'not_judged']);
     // no number of the window may be read as one: each is null with the same reason
     expect(NAMES.map((n) => [reading(r, n).value, reading(r, n).why])).toEqual(Array(NAMES.length).fill([null, why]));
+  });
+  it('a window that could not be read has no fact at all, the trend\'s word among them: each is null and named as missing', () => {
+    const entry = evaluateCt1Entry({ evidence: { ok: false, reason: 'insufficient_history' } });
+    expect([entry.facts.trend, Object.values(entry.facts).every((x) => x === null), entry.missing]).toEqual([null, true, Object.keys(entry.facts)]);
+    const r = row({ bars: dipBars(S, { n: 54 }) });
+    expect([r.entry.facts.trend, Object.values(r.entry.facts).every((x) => x === null)]).toEqual([null, true]);
   });
   it('a listed date in the stock\'s window', () => {
     const hon = row({ symbol: 'HON', session: '2026-07-10', bars: dipBars('2026-07-10'), nights: nightsTo('2026-07-10'), facts: factsOf('2026-07-10', { fund: 'XLI' }) });

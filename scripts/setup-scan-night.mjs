@@ -133,10 +133,16 @@ export async function runCount({ argv, loadEnv, env, getDb, print, now, families
   let code = EXIT.OK;
   let failed = false;
   for (const f of found) {
-    if (f.unread) { print(`series      ${f.family}: COULD NOT BE READ (${saidOf(f.unread)}). Nothing is known of this family here; the other families are said as they are. ${AGAIN}`); failed = true; continue; }
+    if (f.unread) { print(`series      ${f.family}: COULD NOT BE READ (${saidOf(f.unread)}). Nothing is known of this family here; each other family has its own lines. ${AGAIN}`); failed = true; continue; }
     if (!f.series) { print(`series      ${f.family}: no night is finished or was found waiting yet. Either the job has not run, or its first night is begun and not finished: the job's log says which`); code = EXIT.NO_NIGHT; continue; }
     if (f.waitingUnread || f.nightUnread) failed = true;
-    if (asked !== undefined && !f.night && !f.nightUnread) { print(`series      ${f.family}: no summary for the night of ${asked}`); code = EXIT.NO_NIGHT; continue; }
+    if (asked !== undefined && !f.night && !f.nightUnread) {
+      print(`series      ${f.family}: no summary for the night of ${asked}`);
+      // a wait whose summary could not be read is said here too, in its own line (a stuck one was said first)
+      if (f.waitingUnread && !isStuck(f.series)) print(`waiting     ${waited(f.series, f.waiting, f.waitingUnread)}`);
+      code = EXIT.NO_NIGHT;
+      continue;
+    }
     for (const line of linesOf({ ...f, latest: latest.ok ? latest.session : null })) print(line);
   }
   return failed ? EXIT.FAILED : code;

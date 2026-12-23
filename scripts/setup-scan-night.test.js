@@ -20,7 +20,7 @@ const NONE = (family) => `series      ${family}: no night is finished or was fou
 /** The database with one document of it that cannot be read: its `get` throws an error with a planted message and a code. */
 const unreadable = (db, collection, id) => ({ ...db, collection: (name) => { const real = db.collection(name); return { ...real, doc: (d) => (name === collection && d === id ? { ...real.doc(d), get: async () => { throw Object.assign(new Error(AWAY.message), { code: AWAY.code }); } } : real.doc(d)) }; } });
 const AGAIN = 'Run this again: the name and code are those of the read that failed from this machine';
-const UNREAD = (family) => `series      ${family}: COULD NOT BE READ (Error, code ${AWAY.code}). Nothing is known of this family here; the other families are said as they are. ${AGAIN}`;
+const UNREAD = (family) => `series      ${family}: COULD NOT BE READ (Error, code ${AWAY.code}). Nothing is known of this family here; each other family has its own lines. ${AGAIN}`;
 const UNREAD_NIGHT = (night) => `night       ${night}: ITS SUMMARY COULD NOT BE READ (Error, code ${AWAY.code}). The series above was read; this night's counts are not known here. ${AGAIN}`;
 /** One family's lines of the count line: from its `series` line to the next family's. */
 const blockOf = (lines, family) => { const at = lines.findIndex((l) => l.startsWith(`series      ${family}`)); const next = lines.findIndex((l, i) => i > at && l.startsWith('series ')); return lines.slice(at, next < 0 ? undefined : next); };
@@ -194,6 +194,15 @@ describe('the count line', () => {
     expect([printed.length, printed.filter((l, i) => i !== 2)]).toEqual([whole.length, whole.filter((l, i) => i !== 2)]);
     expect(printed.join('\n')).not.toContain(AWAY.message);
   });
+  it('a night asked for that has no summary, in a family whose waiting night\'s summary cannot be read: both are said, and the exit code is 1', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(NIGHTS[1]));
+    const asked = '2026-12-18';
+    const whole = await go(db, [asked]);
+    const { code, printed } = await go(unreadable(db, 'setupScanNights', `${NIGHTS[1]}_tf1`), [asked]);
+    expect([whole.code, whole.printed]).toEqual([EXIT.NO_NIGHT, ['project     a-made-up-project', `series      tf1: no summary for the night of ${asked}`]]);
+    expect([code, printed]).toEqual([EXIT.FAILED, [...whole.printed, `waiting     the night of ${NIGHTS[1]} was first found waiting Dec 23, 5:35 AM Central and last Dec 23, 5:35 AM Central, on 1 morning, for a reason that COULD NOT BE READ (Error, code ${AWAY.code})`]]);
+  });
   it('a night asked for by its date whose summary cannot be read: said under that family\'s series, the other two as they are, with exit code 1 and not the code of a night that has no summary', async () => {
     const db = worldTo(NIGHTS[2]);
     await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES });
@@ -223,6 +232,10 @@ describe('the count line', () => {
     const bad = { ...db, collection: (name) => { const real = db.collection(name); return { ...real, doc: (id) => (name === 'setupScanState' && id === 'tf1' ? { ...real.doc(id), get: async () => { throw new RangeError(AWAY.message); } } : real.doc(id)) }; } };
     const { code, printed } = await go(bad, [], { families: undefined, now: () => morningAfter(S) });
     expect([code, printed[1].slice(0, 54), printed.at(-1), printed.join('\n').includes(AWAY.message)]).toEqual([EXIT.FAILED, 'series      tf1: COULD NOT BE READ (RangeError). Nothi', NONE('ct1'), false]);
+    // with every series away each family is said so, and no line speaks of others that are "said as they are"
+    const none = { ...db, collection: (name) => { const real = db.collection(name); return { ...real, doc: (id) => (name === 'setupScanState' ? { ...real.doc(id), get: async () => { throw Object.assign(new Error(AWAY.message), { code: AWAY.code }); } } : real.doc(id)) }; } };
+    const all = await go(none, [], { families: undefined, now: () => morningAfter(S) });
+    expect([all.code, all.printed.slice(1)]).toEqual([EXIT.FAILED, ['tf1', 'dv1', 'ct1'].map(UNREAD)]);
     expect((await go(db, [], { families: undefined, now: () => morningAfter(S) })).code).toBe(EXIT.NO_NIGHT);
   });
   it('it writes nothing', async () => {
