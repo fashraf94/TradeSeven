@@ -29,11 +29,14 @@ import { sessionRefOf, readFormRoom, mintRecord } from '../sharedResearch/store.
 import { RESEARCH_WORK_COLLECTION, isOwnedRecord } from '../researchRecords/model.js';
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import {
-  isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately,
+  isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately, runStepIdOf,
 } from './run.js';
 import { fanOutOf, formsWantedOf, leftOutOf } from './fanOut.js';
 import { runStartAskOf, runFormsAskOf } from './money.js';
-import { RUN_IN_FLIGHT, RUN_MONTH_START, RUN_PAUSED_START, RUN_DAY_GIVEN_BACK } from './lines.js';
+import { RUN_IN_FLIGHT, RUN_MONTH_START, RUN_PAUSED_START, RUN_DAY_GIVEN_BACK, formsOpenedLineOf, researchChoseLineOf } from './lines.js';
+import { isDirectionForm } from '../sharedResearch/form.js';
+import { appendEventsIn, eventGapPatchOf } from '../ideaEvents/store.js';
+import { formsOpenedEventOf, researchChoiceEventOf } from '../ideaEvents/model.js';
 
 /**
  * The newest research records read to find a day's runs. A day holds at most nine records of runs (three starts of at
@@ -166,6 +169,18 @@ export function runStartOf(db, { uid, sessionId, nowIso, nowMs }) {
 // ── opening the forms ───────────────────────────────────────────────────────
 
 /**
+ * The record's entry for one form a run opens (rulings answer 10, session 2): a direction's `forms_opened`, by code,
+ * with the counts and this form's place; an idea's choice, the research's own. The run's lines are handed from the
+ * run's one lines file. openRunForms takes this as its default builder (`entryOf`), as every writer of the record is
+ * handed its builder, so a builder that fails can be shown never to block the forms.
+ */
+export function runFormEntryOf({ direction, uid, session, at, index, found, opened, leftOut }) {
+  return direction
+    ? formsOpenedEventOf({ userId: uid, session, at, index, found, opened, leftOut, summary: formsOpenedLineOf({ opened, leftOut }) })
+    : researchChoiceEventOf({ userId: uid, session, at, lineOf: researchChoseLineOf });
+}
+
+/**
  * Open a run's forms (ruling 3.2): one transaction, no model call. It reads the run's first session, its record and
  * the month's room (the one ledger call, a read), then writes the agent's choice on the first session, a new session
  * and record for each other company the month covers, and the companies left out. A run whose forms are already open
@@ -175,7 +190,7 @@ export function runStartOf(db, { uid, sessionId, nowIso, nowMs }) {
  * answers `busy` and writes nothing: the pick, when it lands, makes the run's one plan (review B-2).
  * @returns {Promise<{ opened: number, why: null|'not_now'|'busy'|'no_candidate'|'paused'|'month'|string }>}
  */
-export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(nowIso), by = 'screen' }) {
+export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(nowIso), by = 'screen', entryOf = runFormEntryOf }) {
   return db.runTransaction(async (tx) => {
     const origin = dataOf(await tx.get(sessionRefOf(db, runId)));
     if (!isOwnedSession(origin, uid) || !isRunOrigin(origin)) throw refuse(404, 'run_not_found');
@@ -197,19 +212,33 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
     }
     const out = fanOutOf({ origin, record, covered, nowIso, mint: mintRecord });
     if (!out.ok) return { opened: 0, why: out.reason };
-    // THE RECORD (rulings answer 10) IS SESSION 2'S: the new kind for a direction's forms and the research's own line for
-    // an idea's choice are written from there. Here the choice lands on the stored form before the first step of the
+    // THE RECORD (rulings answer 10, session 2). The choice lands on the stored form here, before the first step of the
     // second pass, so that step writes no stock_chosen (ideaEvents/model.js choiceEntryOf): the line a tap writes, "You
-    // went with the research's first candidate", is never written for a choice no one tapped.
+    // went with the research's first candidate", is never written for a choice no one tapped. In its place, in this
+    // same transaction: a direction writes `forms_opened`, by code, on each form's own session; an idea writes the
+    // research's own choice on its one session. Every entry is read before the first write (ideaEvents/store.js
+    // appendEventsIn); an entry that cannot be built never blocks the forms, and its session counts the gap.
+    const sessions = [out.origin, ...out.siblings.map((s) => s.session)];
+    const direction = isDirectionForm(origin.form);
+    const appended = [];
+    for (const [index, session] of sessions.entries()) {
+      appended.push(await appendEventsIn(
+        tx, db,
+        () => [entryOf({ direction, uid, session, at: nowIso, index, found: wanted, opened: sessions.length, leftOut: out.leftOut.length })],
+        { uid, sessionId: session.sessionId, kind: direction ? 'forms_opened' : 'stock_chosen' },
+      ));
+    }
     tx.update(sessionRefOf(db, runId), {
       form: out.origin.form,
       run: { ...out.origin.run, movedAt: nowIso, movedBy: by, idleTries: 0, wait: null },
       updatedAt: nowIso,
+      ...(appended[0].gap ? eventGapPatchOf(origin) : {}),
     });
-    for (const s of out.siblings) {
-      tx.create(sessionRefOf(db, s.session.sessionId), s.session);
+    for (const [i, s] of out.siblings.entries()) {
+      tx.create(sessionRefOf(db, s.session.sessionId), { ...s.session, ...(appended[i + 1].gap ? eventGapPatchOf(s.session) : {}) });
       tx.create(researchWorkRefOf(db, s.record.researchWorkId), s.record);
     }
+    for (const a of appended) a.write();
     return { opened: 1 + out.siblings.length, why: null };
   });
 }
@@ -223,16 +252,27 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *   wait       why the run waits now ('day', 'paused', or 'month' for a form the month could not take while the run's
  *              other forms held their reservations), or null
  *   monthStop  the month could not pay a step and nothing else of the run was held open (ruling 3.5): the run stops
- *   movedIds   the forms that moved: each starts its count of tries again
- *   stuckIds   the forms whose step could not be run and was never begun (the store refused it for a reason the run
- *              does not know): one more try in a row for each, unless a try of that form was counted less than
- *              RUN_TRY_GAP_MS ago (a burst of failing requests is one try)
- * and, whatever the request did: a step that began and never ended (it died, or its request threw) is counted once, by
- * the start it stored, when it is found dead; and the close once nothing more will move the run (a form given up after
- * RUN_STUCK_TRIES tries can move no more). Written only when the block changes.
+ *   movedIds   the forms whose step answered as run (it ran, or it failed and said so)
+ *   stuckIds   the forms whose step could not be run (the store refused it for a reason the run does not know, or it
+ *              threw)
+ *   asked      by form, the id of the step this request asked for (run.js runStepIdOf)
+ * THE COUNT OF TRIES IS READ FROM THE FORM, NOT FROM THE ANSWER (the fresh read of session 1's late fixes, 23 Dec 2026).
+ * A count belongs to the step the form stood at. A form that stands at another step has moved, and starts again:
+ * whoever moved it, and also when the request that moved it lost its last write. A form that still stands at the step
+ * this request asked for did not move, whatever the answer said: a failure whose note could not be written answers as a
+ * failure all the same, and a read whose save was lost leaves the form waiting for its read. So:
+ *   - a step that began and never ended (it died, its request threw, or its failure was never written down) is counted
+ *     once, by the start it stored, when it is found dead;
+ *   - a form that stands where it stood, with no step running, counts one more try, unless a try of that form was
+ *     counted less than RUN_TRY_GAP_MS ago (a burst of failing requests is one try);
+ *   - a dead step already counted, whose step was asked for again and refused before it began, counts the same way;
+ *   - a dead step is counted once, also when the form is moved with no step taken while it is still the session's last
+ *     step (the research's own choice; the player's pick): it is not counted again against a step that never ran.
+ * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more).
+ * Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
  */
-export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, monthStop = false, movedIds = [], stuckIds = [] }) {
+export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, monthStop = false, movedIds = [], stuckIds = [], asked = {} }) {
   return db.runTransaction(async (tx) => {
     const read = await runOf(tx, db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
@@ -244,13 +284,28 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
     if (wait) run = { ...run, wait: { code: wait, at: nowIso } };
     if (monthStop) run = { ...run, stop: { code: 'month', at: nowIso } };
     const tries = { ...(run.tries ?? {}) };
-    for (const id of movedIds) delete tries[id];
     for (const s of [origin, ...siblings]) {
       const id = s.sessionId;
+      const step = runStepIdOf(s);
+      // the form stands at another step than the one its tries were counted at: it moved, so it starts again. (A count
+      // from before counts named their step is set back as it was then: by the request that moved the form.)
+      const had = tries[id];
+      if (had && (had.step !== undefined ? had.step !== step : movedIds.includes(id) && asked[id] !== step)) {
+        // the count is gone. While the session's last step is a dead one, the death the count had seen stays seen: that
+        // same death is not counted again below, and another one is
+        if (diedStep(s, nowMs)) tries[id] = { n: 0, seen: had.seen ?? null, at: null, step };
+        else delete tries[id];
+      }
+      const n = runTriesOf({ tries }, s);
+      // this request asked for the form's step, and the form still stands at it. An answer that says the step ran
+      // counts as a try only when the step asked for is known and is still the form's own.
+      const stood = stuckIds.includes(id) ? asked[id] === undefined || asked[id] === step : movedIds.includes(id) && asked[id] === step;
+      const lately = triedLately({ tries }, id, nowMs);
       if (diedStep(s, nowMs)) {
-        if (tries[id]?.seen !== s.lastStep.startedAt) tries[id] = { n: runTriesOf({ tries }, id) + 1, seen: s.lastStep.startedAt, at: nowIso };
-      } else if (stuckIds.includes(id) && s.lastStep?.status !== 'running' && !triedLately({ tries }, id, nowMs)) {
-        tries[id] = { n: runTriesOf({ tries }, id) + 1, seen: tries[id]?.seen ?? null, at: nowIso };
+        if (tries[id]?.seen !== s.lastStep.startedAt) tries[id] = { n: n + 1, seen: s.lastStep.startedAt, at: nowIso, step };
+        else if (stood && stuckIds.includes(id) && !lately) tries[id] = { n: n + 1, seen: tries[id].seen, at: nowIso, step };
+      } else if (stood && s.lastStep?.status !== 'running' && !lately) {
+        tries[id] = { n: n + 1, seen: tries[id]?.seen ?? null, at: nowIso, step };
       }
     }
     if (JSON.stringify(tries) !== JSON.stringify(run.tries ?? {})) run = { ...run, tries };

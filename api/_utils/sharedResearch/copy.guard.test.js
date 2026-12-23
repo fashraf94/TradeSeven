@@ -67,14 +67,31 @@ describe('the run\'s lines (plans from a direction)', () => {
     { found: 2, opened: 1, leftOut: 1, finished: 1, of: 2, label: 'Deere (DE)', word: 'ZZZZ' },
     { found: 3, opened: 3, leftOut: 0, finished: 1, of: 3, label: 'Eaton (ETN)', word: 'ZZZZ' },
   ];
+  // a frozen set of lines by code (RUN_NONE_LINES) is read line by line; a board row's words (ROW) are labels and
+  // dates, not sentences, and have their own row below
   const lines = Object.entries(RUN_LINES).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]]
-    : k === 'runRefusalLineOf' ? [] : ARGS.map((a) => [k, v(a)])));
+    : k === 'runRefusalLineOf' || k === 'runFailureLineOf' || k === 'ROW' ? []
+      : typeof v === 'function' ? ARGS.map((a) => [k, v(a)])
+        : Object.entries(v).map(([kk, s]) => [`${k}.${kk}`, s])));
+  const ROW_ARGS = { sources: 4, within30: 2, peers: 1, nextCheck: 'Dec 30', percent: '1.8', day: 'Wed Dec 30' };
+  const rowWords = Object.entries(RUN_LINES.ROW).flatMap(([k, v]) => (typeof v === 'function'
+    ? [[`ROW.${k}`, /^(day|weekday)Of$/.test(k) ? v('2026-12-30', '2026-12-23') : v(ROW_ARGS)]]
+    : typeof v === 'string' ? [[`ROW.${k}`, v]]
+      : Object.entries(v).map(([kk, s]) => [`ROW.${k}.${kk}`, s])));
   it('there are lines to read, each a sentence', () => {
     expect(lines.length).toBeGreaterThan(30);
     for (const [k, s] of lines) expect(typeof s === 'string' && s.length > 10, k).toBe(true);
   });
   it('no line matches a banned claim', () => {
     const hits = lines.flatMap(([k, s]) => BANNED.filter((re) => re.test(s)).map((re) => `${k}: ${re.source}`));
+    expect(hits).toEqual([]);
+  });
+  // session 2: the words on a row of the Plans tab's board, under the same banned list (so the usual daily move spells
+  // "percent" out, and no word calls the evidence level a confidence or the liquidity a tier)
+  it('a board row\'s words: each is text, and none matches a banned claim', () => {
+    expect(rowWords.length).toBeGreaterThan(20);
+    for (const [k, s] of rowWords) expect(typeof s === 'string' && s.length > 2, k).toBe(true);
+    const hits = rowWords.flatMap(([k, s]) => BANNED.filter((re) => re.test(s)).map((re) => `${k}: ${re.source}`));
     expect(hits).toEqual([]);
   });
 });

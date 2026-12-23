@@ -9,7 +9,7 @@
 // store.js (and through it src/constants/sharedResearch.js and
 // src/constants/perGameLoadout.js) is the runtime guard for its graph.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { makeSrFirestore } from './__fixtures__/srFirestore.js';
 import { makeInMemoryDb } from '../__fixtures__/inMemoryFirestore.js';
 import {
@@ -264,6 +264,71 @@ describe('step (spec §6.3)', () => {
     expect(env.doc(`researchWork/${RECORD_ID}`)).toEqual(before);
     expect(env.doc(`sharedResearchSessions/${SESSION_ID}`).stepsUsed).toBe(0);
   });
+  // Plans from a direction, session 2 (the rulings of 22 Dec 2026, section 7: "the row stored when a form finishes"):
+  // the step that finishes a form stores its board row with it, in the same write, once (`row`).
+  describe('recordStep with a row builder (`row`)', () => {
+    const STEP_2 = '9a8b7c6d-5e4f-4a3b-8c2d-2e0f9a8b7c6d';
+    const argsOf = (stepId, f) => ({
+      uid: OWNER, sessionId: SESSION_ID, stepId, findings: [f], summary: null, expectedRev: 0, turn: { elapsedMs: 1200, usage: { input: 9000, output: 800 } },
+      partnerExchange: exchangeOf({ who: 'partner', kind: 'step', text: 'Found Eaton.', at: NOW, stepId, lines: { support: f.findingId, complication: null, missing: null } }),
+      retrieval: { calls: 1, costDollars: 0.005, elapsedMs: 700 }, query: 'q', nowIso: NOW,
+    });
+    const sessionNow = () => env.doc(`sharedResearchSessions/${SESSION_ID}`);
+    const begin = (stepId) => beginStep(env.db, { uid: OWNER, sessionId: SESSION_ID, stepId, intent: 'next', nowIso: NOW });
+
+    it('the row is built from the form, the record and the session as this step writes them, and stored in the session\'s one update; a later step never writes it again', async () => {
+      seedOpen();
+      await begin(STEP);
+      const f = rel();
+      const seen = [];
+      const w0 = env.writes.length;
+      await recordStep(env.db, {
+        ...argsOf(STEP, f), formUpdate: () => ({ state: 'complete', n: 1 }),
+        row: (form, record, session) => { seen.push([form, record.findings.at(-1).findingId, session.sessionId, session.stepsUsed]); return { schema: 'plan-row/v1', symbol: 'ETN' }; },
+      });
+      // the form as written, the record with this step's finding, the session as read (before the step counted)
+      expect(seen).toEqual([[{ state: 'complete', n: 1 }, f.findingId, SESSION_ID, 0]]);
+      expect(sessionNow()).toMatchObject({ planRow: { schema: 'plan-row/v1', symbol: 'ETN' }, form: { state: 'complete', n: 1 }, stepsUsed: 1, lastStep: { status: 'completed' } });
+      expect(env.writes.slice(w0).filter(([, path]) => path === `sharedResearchSessions/${SESSION_ID}`)).toHaveLength(1);
+      // a second step on the same session: the builder is not asked, and the row stands
+      await begin(STEP_2);
+      let asked = 0;
+      await recordStep(env.db, { ...argsOf(STEP_2, rel()), formUpdate: () => ({ state: 'complete', n: 2 }), row: () => { asked += 1; return { schema: 'plan-row/v1', symbol: 'ZZZ' }; } });
+      expect(asked).toBe(0);
+      expect(sessionNow()).toMatchObject({ planRow: { schema: 'plan-row/v1', symbol: 'ETN' }, form: { state: 'complete', n: 2 }, stepsUsed: 2 });
+    });
+    it('a builder that throws never blocks the step: the form is written without a row, and one line is logged with the session\'s id and the error\'s message', async () => {
+      seedOpen();
+      await begin(STEP);
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      let lines = [];
+      try {
+        await recordStep(env.db, { ...argsOf(STEP, rel()), formUpdate: () => ({ state: 'complete' }), row: () => { throw new Error('test: the row\n   could not be built'); } });
+      } finally { lines = logged.mock.calls.map((c) => c.join(' ')); logged.mockRestore(); }
+      expect(sessionNow()).toMatchObject({ form: { state: 'complete' }, stepsUsed: 1, lastStep: { status: 'completed', error: null } });
+      expect(Object.hasOwn(sessionNow(), 'planRow')).toBe(false);
+      expect(lines).toEqual([`[direction-plans] a finished form's row was not built: session ${SESSION_ID}: test: the row could not be built`]);
+      // the next step that finishes it stores the row: nothing was kept from the failure
+      await begin(STEP_2);
+      await recordStep(env.db, { ...argsOf(STEP_2, rel()), formUpdate: () => ({ state: 'complete' }), row: () => ({ schema: 'plan-row/v1', symbol: 'ETN' }) });
+      expect(sessionNow().planRow).toEqual({ schema: 'plan-row/v1', symbol: 'ETN' });
+    });
+    it.each([
+      ['a builder that answers null (the form did not finish)', { formUpdate: () => ({ state: 'awaiting_fill' }), row: () => null }, 1],
+      ['no builder', { formUpdate: () => ({ state: 'complete' }) }, 0],
+      ['a builder and no form to write', { row: () => ({ schema: 'plan-row/v1' }) }, 0],
+    ])('%s: no row is stored', async (_n, extra, asks) => {
+      seedOpen();
+      await begin(STEP);
+      let asked = 0;
+      const row = extra.row ? (...a) => { asked += 1; return extra.row(...a); } : undefined;
+      await recordStep(env.db, { ...argsOf(STEP, rel()), ...extra, ...(row ? { row } : {}) });
+      expect(asked).toBe(asks);
+      expect(Object.hasOwn(sessionNow(), 'planRow')).toBe(false);
+      expect(sessionNow().stepsUsed).toBe(1);
+    });
+  });
+
   it('failStep: lastStep failed, nothing appended', async () => {
     seedOpen();
     await beginStep(env.db, { uid: OWNER, sessionId: SESSION_ID, stepId: STEP, intent: 'next', nowIso: NOW });

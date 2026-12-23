@@ -50,6 +50,19 @@ export function noticeReady(contact = NOTICE_CONTACT) {
   return typeof contact === 'string' && contact.trim().length > 0 && contact !== NOTICE_CONTACT_PLACEHOLDER && !contact.includes('[');
 }
 
+/**
+ * The notice as the Plans tab's read carries it (plans from a direction, session 2; the screens' contract v1.1, section
+ * 1): its version, whether this player accepted it, whether it may be shown, and its words ONLY when it may, so the
+ * contact line the founder has not filled in can never reach a screen. `notice`: readNotice's answer. Pure.
+ */
+export function noticeViewOf(notice, contact = NOTICE_CONTACT) {
+  const ready = noticeReady(contact);
+  return {
+    version: notice.version, accepted: notice.accepted === true, ready,
+    ...(ready ? { title: NOTICE_TITLE, paragraphs: [...noticeParagraphsOf(contact)], button: NOTICE_BUTTON } : {}),
+  };
+}
+
 const noticeRefOf = (db, uid) => db.collection(PLAYER_NOTICES_COLLECTION).doc(uid);
 
 /** Does this stored record say that `uid` accepted the CURRENT version? Pure. */
