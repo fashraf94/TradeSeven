@@ -112,6 +112,13 @@ describe('a hard night in the plan\'s own stock wakes it, up or down', () => {
     expect(r.summary.moves.plans).toEqual({ ...QUIET_COUNTS, quiet: 1 });
     expect(r.summary.wokenBy.unusual_move).toBe(0);
   });
+  it.each([['down', 47.48], ['flat', 47.7]])('a quiet night %s is quiet too: the stored answer decides, never the move\'s sign', (_, close) => {
+    const r = decide({ moves: movesRead([quietDoc({ night: NIGHT, symbol: 'AAA', close })], { market: marketDoc({ night: NIGHT }) }) });
+    expect(r.writes).toEqual([]);
+    expect(r.plans[0]).toMatchObject({ outcome: 'not_woken', code: 'not_due', nextPossible: '2026-12-22' });
+    expect(r.summary.moves.plans).toEqual({ ...QUIET_COUNTS, quiet: 1 });
+    expect(r.summary.wokenBy.unusual_move).toBe(0);
+  });
   it('the wake can be rebuilt from its stored facts alone (rule 6): the stock, the night and the stored answer are all on it', () => {
     const { doc } = decide({ moves: hardNight() }).writes[0];
     const f = doc.facts;
@@ -475,6 +482,18 @@ describe('the go\'s decision D: the echo after a report wakes, and is counted', 
     // and a quiet night after a report is no move wake, so there is nothing to count
     const quiet = decide({ night: NEXT, nowIso: at, earnings: { state: 'complete', bySymbol: { AAA: read(rep(NIGHT)), BBB: read() } }, moves: movesRead([quietDoc({ night: NEXT, symbol: 'AAA' })]) });
     expect(quiet.summary.moves).toMatchObject({ plans: { woken: 0, quiet: 1 }, afterOwnReport: 0 });
+  });
+  it('counted from the calendar\'s date alone, when the report made no wake: a report dated on a closed day, from before the plan was made (D-10)', () => {
+    // the plan was made on the night\'s own day; the report is dated Sunday 13 Dec, due Monday 14 Dec, before the plan existed
+    const made = { ...PLAN, createdAt: '2026-12-15T15:00:00.000Z' };
+    const count = (date) => decide({ plans: [made], earnings: { state: 'complete', bySymbol: { AAA: read(rep(date)), BBB: read() } }, moves: hardNight() });
+    const sunday = count('2026-12-13');
+    expect(sunday.writes.map((w) => [w.op, w.doc?.reason])).toEqual([['create', 'unusual_move']]);
+    expect(sunday.summary.moves).toMatchObject({ plans: { woken: 1 }, afterOwnReport: 1 });
+    // the controls: a report dated on that Monday itself counts the same way; one dated the Friday before does not
+    expect(count('2026-12-14').writes.map((w) => [w.op, w.doc?.reason])).toEqual([['create', 'unusual_move']]);
+    expect(count('2026-12-14').summary.moves.afterOwnReport).toBe(1);
+    expect(count('2026-12-11').summary.moves.afterOwnReport).toBe(0);
   });
 });
 
