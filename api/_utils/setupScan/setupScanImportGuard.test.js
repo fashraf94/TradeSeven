@@ -3,6 +3,9 @@
 // Beta task 5.2, session 1 — THE FOLDER'S BOUNDARY, read from the source by the house parser: what it may import, that nothing uses it
 // yet, that it reaches no store, network, clock, model or environment, and that the rule set and the levels are called,
 // never copied (rules 2 to 6). A later session that connects it adds its own names here.
+// Session 3: two files take a database, store.js (the job's) and reader.js (the read door), and they import no other door
+// to one; every other product file is still pure, and none of them imports either. The nightly job and the count line are
+// the only files outside that use the folder: nothing in the app does.
 
 import { describe, it, expect, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -36,7 +39,7 @@ const product = lib.filter((f) => !isTest(f.path));
 describe('the setup scan\'s boundary', () => {
   it('reads the folder and the repository (the guard itself is running)', () => {
     expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual([
-      'case.js', 'constants.js', 'ending.js', 'fence.js', 'gate.js', 'levels.js', 'night.js', 'priceSources.js', 'row.js', 'rows.js', 'schedule.js', 'source.js', 'stageB.js',
+      'case.js', 'constants.js', 'ending.js', 'families.js', 'fence.js', 'gate.js', 'levels.js', 'night.js', 'priceSources.js', 'reader.js', 'row.js', 'rows.js', 'run.js', 'schedule.js', 'series.js', 'source.js', 'stageB.js', 'store.js', 'summary.js', 'switch.js',
     ]);
     expect(FILES.length).toBeGreaterThan(1500);
   });
@@ -45,32 +48,46 @@ describe('the setup scan\'s boundary', () => {
     const outside = [...new Set(product.flatMap(importsOf).filter((p) => !p.startsWith(LIB)))].sort();
     expect(outside).toEqual([
       LIST,
-      ...['constants', 'facts', 'list', 'reader', 'splits'].map((n) => `${NIGHTLY}${n}.js`),
+      ...['constants', 'facts', 'factsRun', 'list', 'reader', 'run', 'splits'].map((n) => `${NIGHTLY}${n}.js`),
       'api/_utils/practiceField/windows.js',
       'api/_utils/setupEvaluator/dailyBarsAdapter.js', 'api/_utils/setupEvaluator/evidenceValues.js', 'api/_utils/setupEvaluator/tfSetupV1.js', 'api/_utils/setupEvaluator/thresholds.js',
       'api/_utils/setupRead/projection.js',
-      'src/components/Research/ChartRead/setupLevels.js', 'src/data/practiceFieldSlots.js',
+      'src/components/Research/ChartRead/setupLevels.js', 'src/config/setupScanFlags.js', 'src/data/practiceFieldSlots.js',
     ]);
   });
-  it('the nightly prices come through one file', () => {
-    expect(product.filter((f) => importsOf(f).some((p) => p.startsWith(NIGHTLY))).map((f) => f.path)).toEqual([`${LIB}source.js`]);
+  it('the nightly prices come through one file, and to the store', () => {
+    expect(product.filter((f) => importsOf(f).some((p) => p.startsWith(NIGHTLY))).map((f) => f.path)).toEqual([`${LIB}source.js`, `${LIB}store.js`]);
+  });
+  it('the store and the read door are the only files that take a database, and no other product file imports either', () => {
+    const doors = ['reader.js', 'store.js'].map((n) => `${LIB}${n}`);
+    expect(product.filter((f) => /\bdb\b/.test(code(f.text))).map((f) => f.path)).toEqual(doors);
+    expect(product.filter((f) => importsOf(f).some((p) => doors.includes(p))).map((f) => f.path)).toEqual([`${LIB}store.js`]);
   });
   it('that file passes on these pure functions and constants, and no reader that takes a database', async () => {
     expect(Object.keys(await import('./source.js')).sort()).toEqual([
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it but the 2026 measurement\'s one door (session 2), however the path is written', () => {
-    expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path)).toEqual(['scripts/experiments/setup-scan-2026/source.mjs']);
+  it('nothing outside the folder uses it but the nightly job, the count line (session 3) and the 2026 measurement\'s one door (session 2), however the path is written', () => {
+    expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort()).toEqual([
+      'api/cron/setup-scan.js', 'api/cron/setup-scan.test.js', 'scripts/experiments/setup-scan-2026/source.mjs',
+      'scripts/setup-scan-night.mjs', 'scripts/setup-scan-night.test.js', 'test/rules/setupScanStore.rules.mjs',
+    ]);
   });
   it('the "not trusted" list imports nothing and only the scan reads it', () => {
     expect(importsOf(FILES.find((f) => f.path === LIST))).toEqual([]);
     const stem = LIST.slice(0, -'.js'.length).toLowerCase();
     expect(outsideNaming('corporateactionsnottrusted').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(stem))).map((f) => f.path)).toEqual([]);
   });
-  it('no store, network, clock, model, environment, log or timer in the product files', () => {
+  it('no store, network, clock, model, environment, log or timer in the product files; the store and the read door touch the database they are handed, and nothing else of these', () => {
     const banned = /firebase|firestore|getAdminDb|\bfetch\b|globalThis|https?:|\bprocess\b|import\.meta|Date\.now|new Date\s*\(\s*\)|new Date\b(?!\s*\()|(?<!new )\bDate\(|\bDate\s*\[|performance\.|Math\.random|console\.|setTimeout|setInterval|anthropic|gemini|\.collection\s*\(|\.doc\s*\(|\.batch\s*\(|\.create\s*\(|\.update\s*\(|\.runTransaction/i;
-    expect([...product, FILES.find((f) => f.path === LIST)].filter((f) => banned.test(code(f.text))).map((f) => f.path)).toEqual([]);
+    const onHandle = /\.collection\s*\(|\.doc\s*\(|\.create\s*\(|\.update\s*\(|\.runTransaction/g;
+    const doors = ['reader.js', 'store.js'].map((n) => `${LIB}${n}`);
+    // every call in the two that could write, delete or fill a map: the read door has none, and the store's own are these
+    const writes = (f) => [...code(f.text).matchAll(/([\w)\]]+)\s*\??\.\s*(set|create|update|delete|add|bulkWriter|recursiveDelete|commit)\b/g)].map((m) => `${m[1]}.${m[2]}`).sort();
+    expect(doors.map((d) => writes(FILES.find((f) => f.path === d)))).toEqual([[], ['out.set', 'out.set', 'ref.create', 'tx.set', 'tx.set', 'tx.update']]);
+    for (const planted of ["db.collection('x').doc('y').set(row)", "db.collection('x').doc('y')\n  .delete()", 'ref.update(row)', 'db.recursiveDelete(ref)', 'snap.ref?.delete()', "const w = ref.set; w(row)"]) expect(writes({ text: planted })).toHaveLength(1);
+    expect([...product, FILES.find((f) => f.path === LIST)].filter((f) => banned.test(doors.includes(f.path) ? code(f.text).replace(onHandle, '') : code(f.text))).map((f) => f.path)).toEqual([]);
     for (const planted of ['const n = Date.now();', 'const d = new Date();', 'await fetch(u)', 'db.collection(x)', 'process.env.X', 'ref.create(row)', "db.doc('x').set(row)", 'db.batch()', 'const f = globalThis.fetch;', 'const d = new Date;', 'const d = new Date ();', 'ref.update(row)', 'const s = Date();', "const n = Date['now']();", "process['env']"]) expect(banned.test(planted)).toBe(true);
   });
   it('the vendor\'s adjusted close is never read: the field is named only in comments', () => {

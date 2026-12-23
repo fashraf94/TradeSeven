@@ -23,6 +23,9 @@
 // dates are no longer its schedule's (a calendar corrected since), its levels are an earlier rule's, or the prices handed
 // in are not of the fund it was kept with (none, or another one since the list moved the stock to another sector).
 //
+// A STOCK THE LIST MOVED TO ANOTHER SECTOR (session 3, ruling 7): its row uses today's fund (`fundHistory`), and a case
+// kept with another fund is followed with its own, handed in by its symbol in `funds`. Without it that case is refused.
+//
 // A STOCK THAT LEFT THE LIST gets no row, and its cases already open are followed all the same, for as long as its bars are
 // kept: a night without one ends a case as broken. An unlisted name with nothing held is refused.
 //
@@ -66,6 +69,7 @@ export function nightsWaitedFor(session, nights) {
  * @param {boolean} a.outcomes false: rows and cases only (the measurement's counts); true: the held cases are followed too
  * @param {string} a.computedAt
  * @param {boolean} a.reconstruction
+ * @param {Map<string, object>|null} [a.funds] fund symbol → its history, for a case kept with another fund than today's
  * @param {Function} [a.priceSource]
  * @returns {{ waitingFor: string[], waitingForFacts: boolean, rows: object[], cases: object[], refused: object[], fillChecks: object[], endings: object[], notHanded: string[] }}
  *   `waitingFor` not empty, or `waitingForFacts`: nothing is planned. `refused`: `{ id, why }`, a case not made or not
@@ -73,7 +77,7 @@ export function nightsWaitedFor(session, nights) {
  *   `notHanded`: what is held and unfinished for a stock that was not among `stocks`: a case still to be followed, or the
  *   night's row of a setup whose case was never made
  */
-export function planNight({ session, lastFinished, stocks, factsSource, nights, held, outcomes, computedAt, reconstruction, priceSource = dailyPricesOf }) {
+export function planNight({ session, lastFinished, stocks, factsSource, nights, held, outcomes, computedAt, reconstruction, funds = null, priceSource = dailyPricesOf }) {
   if (typeof outcomes !== 'boolean') throw new TypeError('setupScan night: `outcomes` is the caller\'s to say');
   if (factsSource !== 'stored' && factsSource !== 'computed') throw new TypeError('setupScan night: `factsSource` is the caller\'s to say, stored or computed');
   if (lastFinished === undefined) throw new TypeError('setupScan night: `lastFinished` is the caller\'s to say (null for the first night)');
@@ -115,10 +119,11 @@ export function planNight({ session, lastFinished, stocks, factsSource, nights, 
 
     for (const kase of mine.filter(toFollow)) {
       assertOutcomeAllowed(kase.signalSession, [session]);
-      const refusal = !onItsSchedule(kase) ? 'dates_not_its_schedule' : !ofThisRule(kase.levels) ? 'levels_of_another_rule' : fundHistory?.symbol !== kase.sectorFund ? 'fund_not_handed' : null;
+      const ownFund = fundHistory?.symbol === kase.sectorFund ? fundHistory : funds?.get(kase.sectorFund);
+      const refusal = !onItsSchedule(kase) ? 'dates_not_its_schedule' : !ofThisRule(kase.levels) ? 'levels_of_another_rule' : ownFund?.symbol !== kase.sectorFund ? 'fund_not_handed' : null;
       if (refusal) { out.refused.push({ id: kase.id, why: refusal }); continue; }
       const sessions = [...scheduleOf(kase.signalSession).holding, kase.saleSessionIfDue].filter((d) => d <= session);
-      const args = { history, fundHistory, nights, prices: priceSource({ history, fundHistory, sessions }), readThrough: session, computedAt };
+      const args = { history, fundHistory: ownFund, nights, prices: priceSource({ history, fundHistory: ownFund, sessions }), readThrough: session, computedAt };
       let current = kase;
       if (stateOf(current) === 'awaiting_fill_check') {
         current = withFillCheck(current, fillCheckOf({ kase: current, ...args }));
