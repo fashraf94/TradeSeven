@@ -1,0 +1,260 @@
+// scripts/experiments/setup-lab/cards.test.js
+//
+// The offline setup lab, THE CARD AS DATA, over a made-up market (__fixtures__/market.mjs).
+//   the form            a comparison with a constant or with another reading times a factor; all and any; "true for N sessions
+//                       in a row" and "was true within the last N sessions", each against the plain meaning written out here
+//   the validator       a malformed card is refused with a line that names the field and says what to write
+//   could not be judged a card that needs a reading that is not known does not fire and is never a "no" (rule 4)
+//   untested            every card says so, and no card's words say it works (rule 6)
+//   the lab's own cards the Trend Follower's two patterns carry the rule set's own numbers; Astra's cards load
+
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { marketOf, STOCKS } from './__fixtures__/market.mjs';
+import { cardOf, cardsOf, LEVELS_RULES } from './cards.mjs';
+import { LabError, RESULT, UNTESTED, WHY } from './constants.mjs';
+import { OWN_PACKS, readPacks } from './run.mjs';
+import { AVERAGE_LEVELS_RULE, LEVELS_RULE, MIN_COMPLETED_BARS, TF_SETUP_V1_THRESHOLDS as T } from './source.mjs';
+
+const m = marketOf();
+const N = m.sessions.length;
+// HON and CMCSA each have a date that is not trusted; on the others a reading is known whenever its sessions are held
+const CLEAN = STOCKS.filter((s) => !['HON', 'CMCSA'].includes(s));
+const SMA20 = { id: 'sma', params: { n: 20 } };
+const X = { left: 'close', op: '>', right: 'sma20' };
+const Y = { left: 'close', op: '>', right: 'high5' };
+const READINGS = { close: { id: 'close' }, sma20: SMA20, high5: { id: 'highest', params: { of: 'high', n: 5 } } };
+const docOf = (conditions, over = {}) => {
+  const names = new Set(JSON.stringify(conditions).match(/"(?:left|right)":"([a-z0-9_]+)"/g)?.map((s) => s.split('"')[3]) ?? []);
+  return {
+    id: 'probe', version: 1, family: 'probe', archetype: 'unassigned', name: 'Probe', description: 'A made-up card for the tests.', status: UNTESTED, parent: null, levelsRule: null,
+    readings: Object.fromEntries(Object.entries(READINGS).filter(([k]) => names.has(k))), conditions, ...over,
+  };
+};
+/** A card's answer for every clean stock and night. */
+const gridOf = (conditions, market = m) => {
+  const card = cardOf(docOf(conditions));
+  return CLEAN.map((s) => market.sessions.map((_, i) => card.judge(market.input, market.input.reader(s), i).result));
+};
+/** What a wrapper over nights `from`..`to` before the night means, from the inner condition's own answers night by night. */
+const wrapped = (inner, from, to, every) => inner.map((row) => row.map((_, i) => {
+  const nights = [];
+  for (let k = from; k <= to; k += 1) nights.push(i - k < 0 ? RESULT.notJudged : row[i - k]);
+  if (nights.includes(RESULT.notJudged)) return RESULT.notJudged;
+  const fires = nights.filter((r) => r === RESULT.fire).length;
+  return (every ? fires === nights.length : fires > 0) ? RESULT.fire : RESULT.no;
+}));
+const countOf = (grid, result) => grid.flat().filter((r) => r === result).length;
+
+describe('the form: conditions', () => {
+  const x = gridOf(X);
+  const y = gridOf(Y);
+  it('the made-up market gives each inner condition all three answers', () => {
+    for (const g of [x, y]) for (const r of Object.values(RESULT)) expect(countOf(g, r)).toBeGreaterThan(50);
+  });
+  it('all: every condition holds; any: at least one does; a reading that is not known leaves both unjudged', () => {
+    const both = (every) => x.map((row, s) => row.map((r, i) => {
+      const pair = [r, y[s][i]];
+      if (pair.includes(RESULT.notJudged)) return RESULT.notJudged;
+      return (every ? pair.every((p) => p === RESULT.fire) : pair.includes(RESULT.fire)) ? RESULT.fire : RESULT.no;
+    }));
+    expect(gridOf({ all: [X, Y] })).toEqual(both(true));
+    expect(gridOf({ any: [X, Y] })).toEqual(both(false));
+    expect(countOf(gridOf({ any: [X, Y] }), RESULT.fire)).toBeGreaterThan(countOf(gridOf({ all: [X, Y] }), RESULT.fire));
+  });
+  it('true for N sessions in a row: the condition held on the night and on each of the N − 1 before', () => {
+    const three = gridOf({ in_a_row: { sessions: 3, of: X } });
+    expect(three).toEqual(wrapped(x, 0, 2, true));
+    expect(countOf(three, RESULT.fire)).toBeGreaterThan(100);
+    expect(countOf(three, RESULT.fire)).toBeLessThan(countOf(x, RESULT.fire));
+    expect(gridOf({ in_a_row: { sessions: 1, of: X } })).toEqual(x);
+  });
+  it('was true within the last N sessions: the condition held on at least one of them', () => {
+    const five = gridOf({ within: { sessions: 5, of: Y } });
+    expect(five).toEqual(wrapped(y, 0, 4, false));
+    expect(countOf(five, RESULT.fire)).toBeGreaterThan(countOf(y, RESULT.fire));
+    // "ago" moves where the wrapper starts: the five sessions before the night, the night left out
+    expect(gridOf({ within: { sessions: 5, ago: 1, of: Y } })).toEqual(wrapped(y, 1, 5, false));
+    expect(gridOf({ in_a_row: { sessions: 2, ago: 3, of: X } })).toEqual(wrapped(x, 3, 4, true));
+  });
+  it('a wrapper inside a wrapper, and beside a plain condition', () => {
+    const two = wrapped(x, 0, 1, true);
+    expect(gridOf({ within: { sessions: 3, of: { in_a_row: { sessions: 2, of: X } } } })).toEqual(wrapped(two, 0, 2, false));
+    const mixed = gridOf({ all: [Y, { in_a_row: { sessions: 2, ago: 1, of: X } }] });
+    const before = wrapped(x, 1, 2, true);
+    expect(mixed).toEqual(y.map((row, s) => row.map((r, i) => ([r, before[s][i]].includes(RESULT.notJudged) ? RESULT.notJudged : r === RESULT.fire && before[s][i] === RESULT.fire ? RESULT.fire : RESULT.no))));
+  });
+  it('a constant, and another reading times a factor', () => {
+    const b = (s, i) => m.bars.get(s)[i];
+    const constant = cardOf(docOf({ left: 'close', op: '>', value: 100 }));
+    const factor = cardOf(docOf({ left: 'close', op: '<', right: 'high5', factor: 0.97 }));
+    let fires = 0;
+    for (const s of CLEAN) {
+      const stock = m.input.reader(s);
+      for (let i = 5; i < N; i += 1) {
+        expect(constant.judge(m.input, stock, i).result).toBe(b(s, i).close > 100 ? RESULT.fire : RESULT.no);
+        const high5 = Math.max(...[1, 2, 3, 4, 5].map((k) => b(s, i - k).high));
+        const want = b(s, i).close < 0.97 * high5;
+        expect(factor.judge(m.input, stock, i).result).toBe(want ? RESULT.fire : RESULT.no);
+        if (want) fires += 1;
+      }
+    }
+    expect(fires).toBeGreaterThan(50);
+  });
+});
+
+describe('ties are exact (rule 3)', () => {
+  const answers = (market, i, leaf, readings) => Object.fromEntries(['>', '>=', '<', '<='].map((op) => {
+    const card = cardOf(docOf({ ...leaf, op }, readings ? { readings } : {}));
+    return [op, card.judge(market.input, market.input.reader('AAPL'), i).result];
+  }));
+  it('a close exactly at the prior high: at or above holds, above does not', () => {
+    const tie = marketOf({ bars: (all) => { const b = all.get('AAPL'); const top = Math.max(...b.slice(95, 100).map((x) => x.high)); Object.assign(b[100], { close: top, high: top }); } });
+    expect(answers(tie, 100, { left: 'close', right: 'high5' })).toEqual({ '>': RESULT.no, '>=': RESULT.fire, '<': RESULT.no, '<=': RESULT.fire });
+  });
+  it('a close exactly at three times a level, where floating point says a hair under', () => {
+    expect(3 * 2.2 > 6.6).toBe(true);
+    const tie = marketOf({ bars: (all) => { const b = all.get('AAPL'); b[100].close = 6.6; b[99].low = 2.2; } });
+    const readings = { close: { id: 'close' }, low_before: { id: 'low', params: { ago: 1 } } };
+    expect(answers(tie, 100, { left: 'close', right: 'low_before', factor: 3 }, readings)).toEqual({ '>': RESULT.no, '>=': RESULT.fire, '<': RESULT.no, '<=': RESULT.fire });
+  });
+});
+
+describe('could not be judged, never "no" (rule 4)', () => {
+  const READ = { close: { id: 'close' }, sma20: SMA20, sma50: { id: 'sma', params: { n: 50 } } };
+  const stock = m.input.reader('AAPL');
+  it('one reading not known: the card is not judged, whatever the others say, and says which reading and why', () => {
+    const closeUnderOrOver = [{ left: 'close', op: '>', right: 'sma20' }, { left: 'close', op: '<=', right: 'sma20' }];
+    for (const kind of ['all', 'any']) {
+      for (const leaf of closeUnderOrOver) {
+        const card = cardOf(docOf({ [kind]: [leaf, { left: 'close', op: '>', right: 'sma50' }] }, { readings: READ }));
+        expect(card.judge(m.input, stock, 30)).toEqual({ result: RESULT.notJudged, why: WHY.tooFew, by: 'sma50' });
+        expect(card.judge(m.input, stock, 60).result).not.toBe(RESULT.notJudged);
+      }
+    }
+  });
+  it('a reading a wrapper moved back is not known sooner, and is named with how far back', () => {
+    const card = cardOf(docOf({ in_a_row: { sessions: 3, of: X } }));
+    expect(card.used.map((u) => u.name)).toEqual(['close', 'sma20', 'close@-1', 'sma20@-1', 'close@-2', 'sma20@-2']);
+    expect(card.judge(m.input, stock, 20)).toEqual({ result: RESULT.notJudged, why: WHY.tooFew, by: 'sma20@-2' });
+    expect(card.judge(m.input, stock, 21).result).not.toBe(RESULT.notJudged);
+  });
+  it('the card\'s own window of sessions: not held, not judged, even when every reading is known', () => {
+    const card = cardOf(docOf(X, { sessions: 55 }));
+    expect(card.judge(m.input, stock, 53)).toEqual({ result: RESULT.notJudged, why: WHY.tooFew, by: 'sessions' });
+    expect(card.judge(m.input, stock, 54).result).not.toBe(RESULT.notJudged);
+    const split = marketOf({ splits: { AAPL: [{ date: m.sessions[100], ratio: 2 }] } });
+    const at = (i) => card.judge(split.input, split.input.reader('AAPL'), i);
+    expect(at(120)).toEqual({ result: RESULT.notJudged, why: WHY.split, by: 'sessions' });
+    expect(at(153)).toEqual({ result: RESULT.notJudged, why: WHY.split, by: 'sessions' });
+    // from the night whose 55 sessions start on the split's own date, every bar is on one basis
+    expect(at(154).result).not.toBe(RESULT.notJudged);
+    // without the window the same card reads 20 sessions and is judged again as soon as they are on one basis
+    expect(cardOf(docOf(X)).judge(split.input, split.input.reader('AAPL'), 120).result).not.toBe(RESULT.notJudged);
+  });
+});
+
+describe('the validator: a malformed card is refused with a line a person can act on', () => {
+  const good = docOf({ all: [X, Y] });
+  const without = (d, field) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== field));
+  const ROWS = [
+    ['not a document', () => [], /card: the document is not a JSON object/],
+    ['a field the form does not have', (d) => ({ ...d, outcome: 1 }), /card "probe": "outcome" is not a field of a card: the fields are id, version, family, archetype, name, description, status, parent, change, levelsRule, sessions, source, readings, conditions/],
+    ['no id', (d) => without(d, 'id'), /card: "id" is undefined: write/],
+    ['an id with a space', (d) => ({ ...d, id: 'my card' }), /"id" is "my card": write/],
+    ['a version that is not a whole number', (d) => ({ ...d, version: '1' }), /"version" is "1": write a whole number from 1; a changed card is a new version/],
+    ['no description', (d) => ({ ...d, description: ' ' }), /"description" is " ": write/],
+    ['a status other than untested', (d) => ({ ...d, status: 'tested' }), /"status" is "tested": every card in the lab is "untested"/],
+    ['no status', (d) => without(d, 'status'), /"status" is undefined: every card in the lab is "untested"/],
+    ['a parent that is not a card', (d) => ({ ...d, parent: 'tf1-breakout' }), /"parent" is "tf1-breakout": write null, or \{ "id": "<the card it was made from>", "version": <its version> \}/],
+    ['a levels rule that does not exist', (d) => ({ ...d, levelsRule: 'my-levels/v1' }), /"levelsRule" is "my-levels\/v1": write null, or a levels rule that exists: pullback-resume-levels\/v0\.1, first-close-above-levels\/v0\.1/],
+    ['a window of no sessions', (d) => ({ ...d, sessions: 0 }), /"sessions" is 0: write a whole number from 1 to 250, or leave it out/],
+    ['no readings', (d) => ({ ...d, readings: {} }), /"readings" is missing or empty: write/],
+    ['a reading\'s name the conditions cannot use', (d) => ({ ...d, readings: { ...d.readings, 'High-5': SMA20 } }), /readings\.High-5 is not a name the conditions can use/],
+    ['a reading that is not in the catalogue', (d) => ({ ...d, readings: { ...d.readings, sma20: { id: 'pivot_low' } } }), /card "probe": readings\.sma20: "pivot_low" is not a reading of the catalogue \(swing pivots and retracement levels come later\)/],
+    ['a reading with a param left out', (d) => ({ ...d, readings: { ...d.readings, sma20: { id: 'sma' } } }), /card "probe": readings\.sma20\.params\.n: is missing: write N, a number of sessions/],
+    ['a reading no condition uses', (d) => ({ ...d, readings: { ...d.readings, sma50: { id: 'sma', params: { n: 50 } } } }), /readings\.sma50 is used by no condition: use it, or take it out/],
+    ['a condition that names no reading of the card', (d) => ({ ...d, conditions: { left: 'clse', op: '>', right: 'sma20' } }), /conditions\.left is "clse": write the name of one of the card's readings \(close, sma20, high5\)/],
+    ['a label compared as a number', (d) => ({ ...d, readings: { ...d.readings, tier: 'liquidity_tier' }, conditions: { all: [X, Y, { left: 'tier', op: '>', value: 1 }] } }), /is "tier", a label and not a number: it cannot be compared/],
+    ['a condition that is not one', (d) => ({ ...d, conditions: 'close > sma20' }), /conditions is "close > sma20": a condition is \{ "left": …, "op": …, "right": … \}, \{ "all": \[ … \] \}, \{ "any": \[ … \] \}, \{ "in_a_row": \{ … \} \} or \{ "within": \{ … \} \}/],
+    ['two kinds of condition in one', (d) => ({ ...d, conditions: { ...X, all: [Y] } }), /conditions has all and left of "left", "all", "any", "in_a_row", "within": write exactly one/],
+    ['no kind of condition', (d) => ({ ...d, conditions: { op: '>' } }), /has none of "left", "all", "any", "in_a_row", "within": write exactly one/],
+    ['a stray field in a comparison', (d) => ({ ...d, conditions: { all: [{ ...X, sessions: 2 }, Y] } }), /conditions\.all\[0\]\.sessions is not part of this condition: it takes/],
+    ['an empty list', (d) => ({ ...d, conditions: { all: [] } }), /conditions\.all is not a list of conditions: write \[ condition, … \] with at least one/],
+    ['an operator the form does not have', (d) => ({ ...d, conditions: { all: [{ ...X, op: '==' }, Y] } }), /conditions\.all\[0\]\.op is "==": write one of > >= < <=/],
+    ['a constant and a reading at once', (d) => ({ ...d, conditions: { all: [{ ...X, value: 3 }, Y] } }), /compares its left reading with "right" \(another reading\) or with "value" \(a constant\): write exactly one of the two/],
+    ['neither a constant nor a reading', (d) => ({ ...d, conditions: { all: [{ left: 'close', op: '>' }, { left: 'sma20', op: '>', right: 'high5' }] } }), /write exactly one of the two/],
+    ['a factor with a constant', (d) => ({ ...d, conditions: { all: [X, Y, { left: 'close', op: '>', value: 3, factor: 2 }] } }), /factor goes with "right" only: a constant is written whole, in "value"/],
+    ['a constant that is not a number', (d) => ({ ...d, conditions: { all: [X, Y, { left: 'close', op: '>', value: '30' }] } }), /value is "30": write a number/],
+    ['a factor that is not a number', (d) => ({ ...d, conditions: { all: [{ ...X, factor: '1.5' }, Y] } }), /factor is "1\.5": write a number, or leave it out for 1/],
+    ['a wrapper of no sessions', (d) => ({ ...d, conditions: { all: [Y, { in_a_row: { sessions: 0, of: X } }] } }), /in_a_row\.sessions is 0: write a whole number of sessions from 1 to 250/],
+    ['a wrapper with a stray field', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 2, nights: 3, of: X } }] } }), /within\.nights is not part of a wrapper: it takes sessions, ago, of/],
+    ['a wrapper that starts before the night by a fraction', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 2, ago: 0.5, of: X } }] } }), /within\.ago is 0\.5: write how many sessions before the night the wrapper starts/],
+    ['a wrapper with nothing inside', (d) => ({ ...d, conditions: { all: [X, Y, { within: { sessions: 2 } }] } }), /within\.of is undefined: a condition is/],
+  ];
+  it('the card the rows start from is a good one', () => {
+    expect(cardOf(good).ref).toBe('probe@1');
+  });
+  it.each(ROWS)('%s', (_, change, message) => {
+    const doc = change(structuredClone(good));
+    expect(() => cardOf(doc)).toThrow(LabError);
+    expect(() => cardOf(doc)).toThrow(message);
+  });
+  it('a pack: a card written twice, or no list of cards', () => {
+    expect(() => cardsOf({ cards: [good, good] })).toThrow(/card "probe" version 1 is written twice: a changed card is a new version/);
+    expect(cardsOf({ cards: [good, { ...good, version: 2 }] }).map((c) => c.ref)).toEqual(['probe@1', 'probe@2']);
+    expect(() => cardsOf({ card: good })).toThrow(/a pack is written \{ "cards": \[ card, … \] \}/);
+  });
+  it('a card names a levels rule that exists, and the lab has the two', () => {
+    expect(LEVELS_RULES).toEqual([LEVELS_RULE, AVERAGE_LEVELS_RULE]);
+    expect(cardOf({ ...good, levelsRule: LEVELS_RULE }).levelsRule).toBe(LEVELS_RULE);
+  });
+});
+
+describe('untested, and no word that a card works (rule 6)', () => {
+  const good = docOf(X);
+  it.each(['works', 'Works well', 'a winning pattern', 'the winners', 'profitable', 'beats the index', 'outperforms', 'proven', 'guaranteed', 'a reliable signal', 'successful'])('a name or a description that says "%s" is refused', (claim) => {
+    expect(() => cardOf({ ...good, name: `Breakout: ${claim}` })).toThrow(/"name" says ".+": the lab counts where a card fires and never says a card works; describe what it looks for/);
+    expect(() => cardOf({ ...good, description: `The close is above the average. It is ${claim}.` })).toThrow(/"description" says/);
+  });
+  it('plain words about what the card looks for pass', () => {
+    expect(cardOf({ ...good, description: 'The close is above the 20-session average, in a network of sectors, with a homework of two closes.' }).id).toBe('probe');
+  });
+});
+
+describe('the lab\'s own cards', () => {
+  const packs = OWN_PACKS.map((file) => JSON.parse(readFileSync(file, 'utf8')).cards);
+  const cards = readPacks(OWN_PACKS);
+  it('every card loads, is untested, and has its own id and version', () => {
+    expect(cards.map((c) => c.id).slice(0, 2)).toEqual(['tf1-breakout', 'tf1-pullback-resume']);
+    expect(cards).toHaveLength(36);
+    expect(new Set(cards.map((c) => c.ref)).size).toBe(36);
+    for (const c of cards) expect(c.doc.status, c.ref).toBe(UNTESTED);
+  });
+  it('the Trend Follower\'s two patterns carry the rule set\'s own numbers and the scan\'s own window', () => {
+    const [breakout, pullback] = packs[0];
+    const guard = { id: 'plus_ranges', params: { of: { id: 'sma', params: { n: T.smaFastLength } }, k: T.extensionGuardAtrMultiple, n: T.atrLength } };
+    const trend = {
+      close: { id: 'close' }, sma20: { id: 'sma', params: { n: T.smaFastLength } }, sma50: { id: 'sma', params: { n: T.smaSlowLength } },
+      sma50_before: { id: 'sma', params: { n: T.smaSlowLength, ago: T.slowSmaRisingWindowBars } }, guard,
+    };
+    const uptrend = [
+      { label: 'close_above_fast', left: 'close', op: '>', right: 'sma20' }, { label: 'fast_above_slow', left: 'sma20', op: '>', right: 'sma50' },
+      { label: 'slow_rising', left: 'sma50', op: '>', right: 'sma50_before' },
+    ];
+    const stretched = { label: 'not_stretched', left: 'close', op: '<=', right: 'guard' };
+    expect(breakout.readings).toEqual({ ...trend, high20: { id: 'highest', params: { of: 'high', n: T.swingLookbackBars } }, volume: { id: 'volume' }, volume_avg20: { id: 'volume_avg', params: { n: T.volumeAverageLength } } });
+    expect(breakout.conditions).toEqual({ all: [...uptrend, { label: 'breakout_close', left: 'close', op: '>=', right: 'high20' }, { label: 'breakout_volume', left: 'volume', op: '>=', right: 'volume_avg20', factor: T.breakoutVolumeMultiple }, stretched] });
+    expect(pullback.readings).toEqual({ ...trend, low3: { id: 'lowest', params: { of: 'low', n: T.pullbackTouchWindowBars, include_night: true } } });
+    expect(pullback.conditions).toEqual({ all: [...uptrend, { label: 'touched_fast', left: 'low3', op: '<=', right: 'sma20' }, stretched] });
+    expect([breakout.sessions, pullback.sessions]).toEqual([MIN_COMPLETED_BARS, MIN_COMPLETED_BARS]);
+    expect([breakout.levelsRule, pullback.levelsRule]).toEqual([null, LEVELS_RULE]);
+    expect([breakout.archetype, pullback.archetype, breakout.version, pullback.version]).toEqual(['trend_follower', 'trend_follower', 1, 1]);
+  });
+  it('Astra\'s cards each say which card of the count they are', () => {
+    expect(packs[1].map((c) => c.source.key)).toEqual([
+      '1', '1v', '2', '2v', '3', '3v', '4', '4v', '5', '5v', '6', '6v', '7', '7v', '8', '8v', '9', '10', '10v', '11', '11v', '12', '12v', '13', '13v', '15', '15v', '17', '17v', '17l', '18', '18v', '19', '19v',
+    ]);
+    for (const c of packs[1]) expect(c.id, c.id).toBe(`astra-${c.source.key}`);
+  });
+});

@@ -1,0 +1,2823 @@
+{
+  "cards": [
+    {
+      "id": "astra-1",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Pullback and Resume",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), a low of the last three sessions reached the 20-session average, the close is no more than two average ranges above it, and over 20 sessions the stock gained on both its sector fund and SPY.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "1"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "sector_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "sector_fund"
+          }
+        },
+        "spy_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "spy"
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "touched_fast",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma20"
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          },
+          {
+            "label": "ahead_of_sector",
+            "left": "sector_strength",
+            "op": ">",
+            "value": 0
+          },
+          {
+            "label": "ahead_of_spy",
+            "left": "spy_strength",
+            "op": ">",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-1v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Pullback and Resume, control: drop both strength gates",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), a low of the last three sessions reached the 20-session average, and the close is no more than two average ranges above it.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "1v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "touched_fast",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma20"
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-2",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Breakout",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), the close is at or above the highest high of the 20 sessions before on volume of at least 1.5 times their average, and the close is no more than two average ranges above the 20-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "2"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "high20": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 20
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "breakout_close",
+            "left": "close",
+            "op": ">=",
+            "right": "high20"
+          },
+          {
+            "label": "breakout_volume",
+            "left": "volume",
+            "op": ">=",
+            "right": "volume_avg20",
+            "factor": 1.5
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-2v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Breakout, control: drop extension cap",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), the close is at or above the highest high of the 20 sessions before on volume of at least 1.5 times their average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "2v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "high20": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 20
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "breakout_close",
+            "left": "close",
+            "op": ">=",
+            "right": "high20"
+          },
+          {
+            "label": "breakout_volume",
+            "left": "volume",
+            "op": ">=",
+            "right": "volume_avg20",
+            "factor": 1.5
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-3",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Tight day, then expansion",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), yesterday's range was no wider than any of the six sessions before it, the close is above yesterday's high, and the close is no more than two average ranges above the 20-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "3"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "high_prev": {
+          "id": "high",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "range_prev": {
+          "id": "range",
+          "params": {
+            "ago": 1
+          }
+        },
+        "range_low6_prev": {
+          "id": "lowest",
+          "params": {
+            "of": "range",
+            "n": 6,
+            "ago": 1
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "tight_day_before",
+            "left": "range_prev",
+            "op": "<=",
+            "right": "range_low6_prev"
+          },
+          {
+            "label": "close_over_that_high",
+            "left": "close",
+            "op": ">",
+            "right": "high_prev"
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-3v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Tight day, then expansion, control: drop extension cap",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), yesterday's range was no wider than any of the six sessions before it, and the close is above yesterday's high.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "3v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "high_prev": {
+          "id": "high",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "range_prev": {
+          "id": "range",
+          "params": {
+            "ago": 1
+          }
+        },
+        "range_low6_prev": {
+          "id": "lowest",
+          "params": {
+            "of": "range",
+            "n": 6,
+            "ago": 1
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "tight_day_before",
+            "left": "range_prev",
+            "op": "<=",
+            "right": "range_low6_prev"
+          },
+          {
+            "label": "close_over_that_high",
+            "left": "close",
+            "op": ">",
+            "right": "high_prev"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-4",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Pullback, all cash",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), a low of the last three sessions reached the 20-session average, the close is no more than two average ranges above it, and over 20 sessions the stock gained on its sector fund.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "4"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "sector_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "sector_fund"
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "touched_fast",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma20"
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          },
+          {
+            "label": "ahead_of_sector",
+            "left": "sector_strength",
+            "op": ">",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-4v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Pullback, all cash, control: add SPY strength",
+      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, the 50-session average rising over five sessions), a low of the last three sessions reached the 20-session average, the close is no more than two average ranges above it, and over 20 sessions the stock gained on both its sector fund and SPY.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 55,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "4v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "sector_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "sector_fund"
+          }
+        },
+        "spy_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "spy"
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "touched_fast",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma20"
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          },
+          {
+            "label": "ahead_of_sector",
+            "left": "sector_strength",
+            "op": ">",
+            "value": 0
+          },
+          {
+            "label": "ahead_of_spy",
+            "left": "spy_strength",
+            "op": ">",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-5",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Uncovered sector, all cash",
+      "description": "The close is above the 50-session average after yesterday's close was at or below yesterday's average, and over 20 sessions the stock gained on its sector fund.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 51,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "5"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_prev": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 1
+          }
+        },
+        "sector_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "sector_fund"
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "closed_at_or_below_before",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "sma50_prev"
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "ahead_of_sector",
+            "left": "sector_strength",
+            "op": ">",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-5v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Uncovered sector, all cash, control: first intraday test",
+      "description": "Today's low reached the 50-session average when yesterday's low was above yesterday's average, the close is above the average, and over 20 sessions the stock gained on its sector fund.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 51,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "5v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low_prev": {
+          "id": "low",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_prev": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 1
+          }
+        },
+        "sector_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "sector_fund"
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "low_reached_slow",
+            "left": "low",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "low_before_was_above",
+            "left": "low_prev",
+            "op": ">",
+            "right": "sma50_prev"
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "ahead_of_sector",
+            "left": "sector_strength",
+            "op": ">",
+            "value": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-6",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Washed-out turn",
+      "description": "The 14-session RSI was below 30 on at least one of the last five sessions, the close is above the highest high of the three sessions before, and yesterday's close was not above the three highs before it.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 20,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "6"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "high3": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 3
+          }
+        },
+        "high3_prev": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 3,
+            "ago": 1
+          }
+        },
+        "rsi14": {
+          "id": "rsi",
+          "params": {
+            "n": 14
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "rsi_was_low",
+            "within": {
+              "sessions": 5,
+              "of": {
+                "left": "rsi14",
+                "op": "<",
+                "value": 30
+              }
+            }
+          },
+          {
+            "label": "close_over_three_highs",
+            "left": "close",
+            "op": ">",
+            "right": "high3"
+          },
+          {
+            "label": "first_clear",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "high3_prev"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-6v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Washed-out turn, control: allow consecutive clears",
+      "description": "The 14-session RSI was below 30 on at least one of the last five sessions, and the close is above the highest high of the three sessions before.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 20,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "6v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "high3": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 3
+          }
+        },
+        "rsi14": {
+          "id": "rsi",
+          "params": {
+            "n": 14
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "rsi_was_low",
+            "within": {
+              "sessions": 5,
+              "of": {
+                "left": "rsi14",
+                "op": "<",
+                "value": 30
+              }
+            }
+          },
+          {
+            "label": "close_over_three_highs",
+            "left": "close",
+            "op": ">",
+            "right": "high3"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-7",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Lower-band reclaim",
+      "description": "The close is back at or above the lower band after yesterday's close was below it, the MACD histogram is above yesterday's, and the stock had closed inside the band on at least one of the three sessions before yesterday.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 36,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "7"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "macd": {
+          "id": "macd_hist"
+        },
+        "macd_prev": {
+          "id": "macd_hist",
+          "params": {
+            "ago": 1
+          }
+        },
+        "band_low": {
+          "id": "bb_lower",
+          "params": {
+            "n": 20
+          }
+        },
+        "band_low_prev": {
+          "id": "bb_lower",
+          "params": {
+            "n": 20,
+            "ago": 1
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_inside_band",
+            "left": "close",
+            "op": ">=",
+            "right": "band_low"
+          },
+          {
+            "label": "close_before_was_below_band",
+            "left": "close_prev",
+            "op": "<",
+            "right": "band_low_prev"
+          },
+          {
+            "label": "histogram_rising",
+            "left": "macd",
+            "op": ">",
+            "right": "macd_prev"
+          },
+          {
+            "label": "short_break",
+            "within": {
+              "sessions": 3,
+              "ago": 2,
+              "of": {
+                "left": "close",
+                "op": ">=",
+                "right": "band_low"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-7v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Lower-band reclaim, control: any break length",
+      "description": "The close is back at or above the lower band after yesterday's close was below it, and the MACD histogram is above yesterday's.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 36,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "7v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "macd": {
+          "id": "macd_hist"
+        },
+        "macd_prev": {
+          "id": "macd_hist",
+          "params": {
+            "ago": 1
+          }
+        },
+        "band_low": {
+          "id": "bb_lower",
+          "params": {
+            "n": 20
+          }
+        },
+        "band_low_prev": {
+          "id": "bb_lower",
+          "params": {
+            "n": 20,
+            "ago": 1
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_inside_band",
+            "left": "close",
+            "op": ">=",
+            "right": "band_low"
+          },
+          {
+            "label": "close_before_was_below_band",
+            "left": "close_prev",
+            "op": "<",
+            "right": "band_low_prev"
+          },
+          {
+            "label": "histogram_rising",
+            "left": "macd",
+            "op": ">",
+            "right": "macd_prev"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-8",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Left behind in a strong sector",
+      "description": "The sector fund is above its 50-session average, the stock lost at least 10 percent against the fund over 20 sessions, and the close is above the 20-session average after five closes in a row at or below it.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 50,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "8"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sector_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "sector_fund"
+          }
+        },
+        "fund_close": {
+          "id": "close",
+          "params": {
+            "on": "sector_fund"
+          }
+        },
+        "fund_sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "on": "sector_fund"
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "sector_fund_above_its_slow",
+            "left": "fund_close",
+            "op": ">",
+            "right": "fund_sma50"
+          },
+          {
+            "label": "behind_sector",
+            "left": "sector_strength",
+            "op": "<=",
+            "value": -10
+          },
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "was_at_or_below_fast",
+            "in_a_row": {
+              "sessions": 5,
+              "ago": 1,
+              "of": {
+                "left": "close",
+                "op": "<=",
+                "right": "sma20"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-8v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Left behind in a strong sector, control: only yesterday below or at mean",
+      "description": "The sector fund is above its 50-session average, the stock lost at least 10 percent against the fund over 20 sessions, and the close is above the 20-session average after yesterday's close at or below it.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 50,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "8v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sector_strength": {
+          "id": "rs_change",
+          "params": {
+            "n": 20,
+            "vs": "sector_fund"
+          }
+        },
+        "fund_close": {
+          "id": "close",
+          "params": {
+            "on": "sector_fund"
+          }
+        },
+        "fund_sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "on": "sector_fund"
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "sector_fund_above_its_slow",
+            "left": "fund_close",
+            "op": ">",
+            "right": "fund_sma50"
+          },
+          {
+            "label": "behind_sector",
+            "left": "sector_strength",
+            "op": "<=",
+            "value": -10
+          },
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "was_at_or_below_fast",
+            "in_a_row": {
+              "sessions": 1,
+              "ago": 1,
+              "of": {
+                "left": "close",
+                "op": "<=",
+                "right": "sma20"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-9",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Big-mover breakout",
+      "description": "The stock's daily swing ranks in the top fifth of the list, volume is at least 1.5 times its 20-session average, and the close is at or above the highest high of the 20 sessions before.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 21,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "9"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "high20": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 20
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        },
+        "swing_rank": {
+          "id": "swing_rank"
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "swing_rank",
+            "left": "swing_rank",
+            "op": ">=",
+            "value": 80
+          },
+          {
+            "label": "heavy_volume",
+            "left": "volume",
+            "op": ">=",
+            "right": "volume_avg20",
+            "factor": 1.5
+          },
+          {
+            "label": "breakout_close",
+            "left": "close",
+            "op": ">=",
+            "right": "high20"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-10",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Squeeze release",
+      "description": "The close is above the upper band after yesterday's close was at or below it, and on at least one of the five sessions before tonight the bands were no wider than on any of the 119 sessions before that.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 144,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "10"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "band_high": {
+          "id": "bb_upper",
+          "params": {
+            "n": 20
+          }
+        },
+        "band_high_prev": {
+          "id": "bb_upper",
+          "params": {
+            "n": 20,
+            "ago": 1
+          }
+        },
+        "band_width": {
+          "id": "bb_width",
+          "params": {
+            "n": 20
+          }
+        },
+        "band_width_low119": {
+          "id": "lowest",
+          "params": {
+            "of": {
+              "id": "bb_width",
+              "params": {
+                "n": 20
+              }
+            },
+            "n": 119
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_over_upper_band",
+            "left": "close",
+            "op": ">",
+            "right": "band_high"
+          },
+          {
+            "label": "close_before_was_inside",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "band_high_prev"
+          },
+          {
+            "label": "bands_were_narrowest",
+            "within": {
+              "sessions": 5,
+              "ago": 1,
+              "of": {
+                "left": "band_width",
+                "op": "<=",
+                "right": "band_width_low119"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-10v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Squeeze release, control: yesterday only",
+      "description": "The close is above the upper band after yesterday's close was at or below it, and yesterday the bands were no wider than on any of the 119 sessions before.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 140,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "10v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "band_high": {
+          "id": "bb_upper",
+          "params": {
+            "n": 20
+          }
+        },
+        "band_high_prev": {
+          "id": "bb_upper",
+          "params": {
+            "n": 20,
+            "ago": 1
+          }
+        },
+        "band_width": {
+          "id": "bb_width",
+          "params": {
+            "n": 20
+          }
+        },
+        "band_width_low119": {
+          "id": "lowest",
+          "params": {
+            "of": {
+              "id": "bb_width",
+              "params": {
+                "n": 20
+              }
+            },
+            "n": 119
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_over_upper_band",
+            "left": "close",
+            "op": ">",
+            "right": "band_high"
+          },
+          {
+            "label": "close_before_was_inside",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "band_high_prev"
+          },
+          {
+            "label": "bands_were_narrowest",
+            "within": {
+              "sessions": 1,
+              "ago": 1,
+              "of": {
+                "left": "band_width",
+                "op": "<=",
+                "right": "band_width_low119"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-11",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Deep pullback to the 50-day",
+      "description": "Today's low reached the 50-session average when yesterday's low was above yesterday's average, the close is above the average, and the close is at most 90 percent of the highest high of the 60 sessions before.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 61,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "11"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low_prev": {
+          "id": "low",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_prev": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 1
+          }
+        },
+        "high60": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 60
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "low_reached_slow",
+            "left": "low",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "low_before_was_above",
+            "left": "low_prev",
+            "op": ">",
+            "right": "sma50_prev"
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "well_below_peak",
+            "left": "close",
+            "op": "<=",
+            "right": "high60",
+            "factor": 0.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-11v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Deep pullback to the 50-day, control: 1% tolerance",
+      "description": "Today's low came within 1 percent of the 50-session average when yesterday's low was more than 1 percent above yesterday's average, the close is at or above the average, and the close is at most 90 percent of the highest high of the 60 sessions before.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 61,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "11v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low_prev": {
+          "id": "low",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_prev": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 1
+          }
+        },
+        "high60": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 60
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_at_or_above_slow",
+            "left": "close",
+            "op": ">=",
+            "right": "sma50"
+          },
+          {
+            "label": "low_near_slow",
+            "left": "low",
+            "op": "<=",
+            "right": "sma50",
+            "factor": 1.01
+          },
+          {
+            "label": "low_before_was_clear",
+            "left": "low_prev",
+            "op": ">",
+            "right": "sma50_prev",
+            "factor": 1.01
+          },
+          {
+            "label": "well_below_peak",
+            "left": "close",
+            "op": "<=",
+            "right": "high60",
+            "factor": 0.9
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-12",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Quality pullback",
+      "description": "A low of the last three sessions reached the 50-session average, and the close is above both the 50-session and the 200-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 200,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "12"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma200": {
+          "id": "sma",
+          "params": {
+            "n": 200
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "touched_slow",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "close_above_long",
+            "left": "close",
+            "op": ">",
+            "right": "sma200"
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-12v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Quality pullback, control: first touch only",
+      "description": "Today's low reached the 50-session average when yesterday's low was above yesterday's average, and the close is above both the 50-session and the 200-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 200,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "12v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low_prev": {
+          "id": "low",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_prev": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 1
+          }
+        },
+        "sma200": {
+          "id": "sma",
+          "params": {
+            "n": 200
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "low_reached_slow",
+            "left": "low",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "low_before_was_above",
+            "left": "low_prev",
+            "op": ">",
+            "right": "sma50_prev"
+          },
+          {
+            "label": "close_above_long",
+            "left": "close",
+            "op": ">",
+            "right": "sma200"
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-13",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Quality base breakout",
+      "description": "The close is above the highest high of the 30 sessions before, yesterday's close was not above the 30 highs before it, and those 30 sessions' highest high is within 15 percent of their lowest low.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 32,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "13"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "high30": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 30
+          }
+        },
+        "high30_prev": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 30,
+            "ago": 1
+          }
+        },
+        "low30": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 30
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "tight_base",
+            "left": "high30",
+            "op": "<=",
+            "right": "low30",
+            "factor": 1.15
+          },
+          {
+            "label": "close_over_base_high",
+            "left": "close",
+            "op": ">",
+            "right": "high30"
+          },
+          {
+            "label": "first_clear",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "high30_prev"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-13v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Quality base breakout, control: width from closes",
+      "description": "The close is above the highest high of the 30 sessions before, yesterday's close was not above the 30 highs before it, and those 30 sessions' highest close is within 15 percent of their lowest close.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 32,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "13v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "high30": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 30
+          }
+        },
+        "high30_prev": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 30,
+            "ago": 1
+          }
+        },
+        "close_high30": {
+          "id": "highest",
+          "params": {
+            "of": "close",
+            "n": 30
+          }
+        },
+        "close_low30": {
+          "id": "lowest",
+          "params": {
+            "of": "close",
+            "n": 30
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "tight_base",
+            "left": "close_high30",
+            "op": "<=",
+            "right": "close_low30",
+            "factor": 1.15
+          },
+          {
+            "label": "close_over_base_high",
+            "left": "close",
+            "op": ">",
+            "right": "high30"
+          },
+          {
+            "label": "first_clear",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "high30_prev"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-15",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Calm uptrend pullback",
+      "description": "The stock's daily swing ranks in the calmest third of the list, a low of the last three sessions reached the 50-session average, and the close is above both the 50-session and the 200-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 200,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "15"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma200": {
+          "id": "sma",
+          "params": {
+            "n": 200
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "swing_rank": {
+          "id": "swing_rank"
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "swing_rank",
+            "left": "swing_rank",
+            "op": "<=",
+            "value": 33
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "touched_slow",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "close_above_long",
+            "left": "close",
+            "op": ">",
+            "right": "sma200"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-15v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Calm uptrend pullback, control: drop close above 50-day",
+      "description": "The stock's daily swing ranks in the calmest third of the list, a low of the last three sessions reached the 50-session average, and the close is above the 200-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 200,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "15v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma200": {
+          "id": "sma",
+          "params": {
+            "n": 200
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "swing_rank": {
+          "id": "swing_rank"
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "swing_rank",
+            "left": "swing_rank",
+            "op": "<=",
+            "value": 33
+          },
+          {
+            "label": "touched_slow",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "close_above_long",
+            "left": "close",
+            "op": ">",
+            "right": "sma200"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-17",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Failed breakdown reclaim",
+      "description": "Today's low went below the lowest low of the 20 sessions before, the close is back above it, and volume is at least 1.2 times its 20-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 21,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "17"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low20": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 20
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "low_under_prior_low",
+            "left": "low",
+            "op": "<",
+            "right": "low20"
+          },
+          {
+            "label": "close_back_above",
+            "left": "close",
+            "op": ">",
+            "right": "low20"
+          },
+          {
+            "label": "volume_floor",
+            "left": "volume",
+            "op": ">=",
+            "right": "volume_avg20",
+            "factor": 1.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-17v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Failed breakdown reclaim, control: drop volume floor",
+      "description": "Today's low went below the lowest low of the 20 sessions before, and the close is back above it.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 21,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "17v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low20": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 20
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "low_under_prior_low",
+            "left": "low",
+            "op": "<",
+            "right": "low20"
+          },
+          {
+            "label": "close_back_above",
+            "left": "close",
+            "op": ">",
+            "right": "low20"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-17l",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Failed breakdown reclaim, the lighter-volume side",
+      "description": "Today's low went below the lowest low of the 20 sessions before, the close is back above it, and volume is at most 1.2 times its 20-session average.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 21,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "17l"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low20": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 20
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "low_under_prior_low",
+            "left": "low",
+            "op": "<",
+            "right": "low20"
+          },
+          {
+            "label": "close_back_above",
+            "left": "close",
+            "op": ">",
+            "right": "low20"
+          },
+          {
+            "label": "volume_ceiling",
+            "left": "volume",
+            "op": "<=",
+            "right": "volume_avg20",
+            "factor": 1.2
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-18",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "High-swing momentum shift",
+      "description": "The stock's daily swing ranks in the top fifth of the list, volume is at least 1.5 times its 20-session average, the 20-session average is at or below the 50-session average, and the close is above the 20-session average after yesterday's close at or below it.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 50,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "18"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma20_prev": {
+          "id": "sma",
+          "params": {
+            "n": 20,
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        },
+        "swing_rank": {
+          "id": "swing_rank"
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "swing_rank",
+            "left": "swing_rank",
+            "op": ">=",
+            "value": 80
+          },
+          {
+            "label": "heavy_volume",
+            "left": "volume",
+            "op": ">=",
+            "right": "volume_avg20",
+            "factor": 1.5
+          },
+          {
+            "label": "fast_at_or_below_slow",
+            "left": "sma20",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "closed_at_or_below_fast_before",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "sma20_prev"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-18v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "High-swing momentum shift, control: top third",
+      "description": "The stock's daily swing ranks in the top third of the list, volume is at least 1.5 times its 20-session average, the 20-session average is at or below the 50-session average, and the close is above the 20-session average after yesterday's close at or below it.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 50,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "18v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "close_prev": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma20_prev": {
+          "id": "sma",
+          "params": {
+            "n": 20,
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        },
+        "swing_rank": {
+          "id": "swing_rank"
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "swing_rank",
+            "left": "swing_rank",
+            "op": ">=",
+            "value": 67
+          },
+          {
+            "label": "heavy_volume",
+            "left": "volume",
+            "op": ">=",
+            "right": "volume_avg20",
+            "factor": 1.5
+          },
+          {
+            "label": "fast_at_or_below_slow",
+            "left": "sma20",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "closed_at_or_below_fast_before",
+            "left": "close_prev",
+            "op": "<=",
+            "right": "sma20_prev"
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-19",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Calm base support hold",
+      "description": "The stock's daily swing ranks in the calmest third of the list, today's low reached the 50-session average when yesterday's low was above yesterday's average, the close is above the average, and the highest high of the 20 sessions before is within 10 percent of their lowest low.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 51,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "19"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low_prev": {
+          "id": "low",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_prev": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 1
+          }
+        },
+        "high20": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 20
+          }
+        },
+        "low20": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 20
+          }
+        },
+        "swing_rank": {
+          "id": "swing_rank"
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "swing_rank",
+            "left": "swing_rank",
+            "op": "<=",
+            "value": 33
+          },
+          {
+            "label": "low_reached_slow",
+            "left": "low",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "low_before_was_above",
+            "left": "low_prev",
+            "op": ">",
+            "right": "sma50_prev"
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "narrow_range",
+            "left": "high20",
+            "op": "<=",
+            "right": "low20",
+            "factor": 1.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "astra-19v",
+      "version": 1,
+      "family": "astra-count",
+      "archetype": "unassigned",
+      "name": "Calm base support hold, control: 15% range",
+      "description": "The stock's daily swing ranks in the calmest third of the list, today's low reached the 50-session average when yesterday's low was above yesterday's average, the close is above the average, and the highest high of the 20 sessions before is within 15 percent of their lowest low.",
+      "status": "untested",
+      "parent": null,
+      "levelsRule": null,
+      "sessions": 51,
+      "source": {
+        "count": "scripts/experiments/card-coverage-count",
+        "key": "19v"
+      },
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "low": {
+          "id": "low"
+        },
+        "low_prev": {
+          "id": "low",
+          "params": {
+            "ago": 1
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_prev": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 1
+          }
+        },
+        "high20": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 20
+          }
+        },
+        "low20": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 20
+          }
+        },
+        "swing_rank": {
+          "id": "swing_rank"
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "swing_rank",
+            "left": "swing_rank",
+            "op": "<=",
+            "value": 33
+          },
+          {
+            "label": "low_reached_slow",
+            "left": "low",
+            "op": "<=",
+            "right": "sma50"
+          },
+          {
+            "label": "low_before_was_above",
+            "left": "low_prev",
+            "op": ">",
+            "right": "sma50_prev"
+          },
+          {
+            "label": "close_above_slow",
+            "left": "close",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "narrow_range",
+            "left": "high20",
+            "op": "<=",
+            "right": "low20",
+            "factor": 1.15
+          }
+        ]
+      }
+    }
+  ]
+}

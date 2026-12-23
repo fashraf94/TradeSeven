@@ -1,0 +1,98 @@
+// scripts/experiments/setup-lab/run.mjs
+//
+// The offline setup lab, RUN FROM A TERMINAL. Reads the saved prices and the card packs, and writes where each card fires:
+//
+//   node scripts/experiments/setup-lab/run.mjs --input <snapshot.ndjson> --out <a folder of your own> [--pack <cards.json>]…
+//
+//   --input    the saved file of the kept prices. It is opened for reading and nothing else
+//   --out      where the tables go: tables.json, tables.md and fires.ndjson. A folder beside or under the input is refused:
+//              nothing is written where the measurement's files are
+//   --pack     a card pack, `{ "cards": [ … ] }`; give it more than once for more. Without one: the lab's own two packs
+//   --stocks   a comma-separated part of the stocks, for a quick look
+//
+// Offline: no network, no store, no model, no clock. The same input and the same packs give the same three files (rule 2).
+
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { LabError } from './constants.mjs';
+import { cardOf } from './cards.mjs';
+import { loadInput } from './input.mjs';
+import { renderTables, runCards, tablesOf } from './runner.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+/** The lab's own packs: the Trend Follower's two patterns, and Astra's card count as far as the form reaches. */
+export const OWN_PACKS = Object.freeze(['cards/tf1.json', 'cards/astra-count.json'].map((p) => path.join(HERE, p)));
+
+/** The cards of pack files, in order. A card written twice (one id and version) across the packs is refused. */
+export function readPacks(files) {
+  const cards = [];
+  for (const file of files) {
+    let pack;
+    try {
+      pack = JSON.parse(readFileSync(file, 'utf8'));
+    } catch (e) {
+      throw new LabError(`${file}: is not JSON (${e.message})`);
+    }
+    if (pack === null || typeof pack !== 'object' || !Array.isArray(pack.cards)) throw new LabError(`${file}: a pack is written { "cards": [ card, … ] }`);
+    for (const doc of pack.cards) {
+      const card = cardOf(doc);
+      if (cards.some((c) => c.ref === card.ref)) throw new LabError(`${file}: card "${card.id}" version ${card.version} is written twice: a changed card is a new version`);
+      cards.push(card);
+    }
+  }
+  return cards;
+}
+
+/** A folder for the lab's output must be nowhere near the input: not its folder and not under it. */
+export function outsideInput(out, input) {
+  const home = path.resolve(path.dirname(input));
+  const rel = path.relative(home, path.resolve(out));
+  return rel !== '' && (rel.startsWith('..') || path.isAbsolute(rel));
+}
+
+/** The repository the lab sits in: the lab's commands write nothing inside it (tried.mjs keeps the one file that is the lab's own). */
+export const REPOSITORY = path.resolve(HERE, '../../..');
+export function outsideRepository(out) {
+  const rel = path.relative(REPOSITORY, path.resolve(out));
+  return rel.startsWith('..') || path.isAbsolute(rel);
+}
+
+export function argsOf(argv) {
+  const a = { packs: [], input: null, out: null, stocks: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const [flag, value] = [argv[i], argv[i + 1]];
+    if (!['--input', '--out', '--pack', '--stocks'].includes(flag)) throw new LabError(`"${flag}" is not an option: --input, --out, --pack, --stocks`);
+    if (value === undefined || value.startsWith('--')) throw new LabError(`${flag} needs a value after it`);
+    if (flag === '--pack') a.packs.push(value);
+    else if (flag === '--stocks') a.stocks = value.split(',').map((s) => s.trim()).filter(Boolean);
+    else a[flag.slice(2)] = value;
+    i += 1;
+  }
+  if (!a.input || !a.out) throw new LabError('give --input <the saved prices> and --out <a folder for the tables>');
+  if (!outsideInput(a.out, a.input)) throw new LabError(`--out ${a.out} is in the input's own folder: choose a folder of the lab's own, nothing is written beside the saved prices`);
+  if (!outsideRepository(a.out)) throw new LabError(`--out ${a.out} is inside the repository: the lab's tables are written outside it, so nothing of the product can be written over`);
+  return a;
+}
+
+export async function main(argv, say = console.log) {
+  const a = argsOf(argv);
+  const cards = readPacks(a.packs.length > 0 ? a.packs : OWN_PACKS);
+  const input = await loadInput(a.input);
+  const stocks = a.stocks ? input.stocks.filter((s) => a.stocks.includes(s)) : input.stocks;
+  const run = runCards(input, cards, { stocks });
+  const tables = tablesOf(run);
+  mkdirSync(a.out, { recursive: true });
+  writeFileSync(path.join(a.out, 'tables.json'), `${JSON.stringify(tables, null, 2)}\n`);
+  writeFileSync(path.join(a.out, 'tables.md'), renderTables(tables));
+  writeFileSync(path.join(a.out, 'fires.ndjson'), run.fires.map((f) => `${JSON.stringify(f)}\n`).join(''));
+  say(`${cards.length} cards on ${run.meta.stocks} stocks and ${run.meta.nights.count} nights: ${run.fires.length} fires. Input SHA-256 ${input.source.sha256}.`);
+  return tables;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch((e) => {
+    console.error(e instanceof LabError ? e.message : e);
+    process.exitCode = 1;
+  });
+}
