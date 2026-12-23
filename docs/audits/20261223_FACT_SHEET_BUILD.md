@@ -1,8 +1,8 @@
 # Beta task 5.3, the fact sheet: what code knows about a stock on a night (build record)
 
 Date: Tuesday 22 Dec 2026, US Central. Branch `claude/fact-sheet`, cut from `main` at `cd752dfe3`. The review record is
-`docs/audits/20261223_FACT_SHEET_REVIEW.md`. The product code last changed at `28b37c1e0`; what came after is tests
-and records.
+`docs/audits/20261223_FACT_SHEET_REVIEW.md`. The build is `a3240b265`, accepted by the
+plan thread on 22 Dec 2026 with six rulings. Three of them changed the code, at `63ffcea23` (§11). The sections below describe the sheet as it is now.
 
 The fact sheet is one small record for one stock on one completed night: every fact code holds about it, each with its date
 and where it came from, and "not known" with a reason where code holds nothing. It is a library only. Nothing calls it yet.
@@ -10,12 +10,12 @@ It writes nothing, and it has no job, flag, route, collection or rule.
 
 | Check | Result |
 |---|---|
-| Built as the prompt says | Yes. What differs is in §4, all of it small. The points that want a ruling are in §10 |
+| Built as the prompt says | Yes. What differs is in §4, all of it small. The six questions of §10 are ruled (§11) |
 | Full suite, Linux, 8 workers | One run, exit code 1: 49,129 passed, 1 failed, 231 skipped. The one is a Film Room screen row this change cannot reach (§5) |
 | Lint gate, production build | Both clean. `vite build` of `main` and of the branch give the same 129 files, byte for byte |
 | Planted bugs | 154 planted one at a time on the final code, 154 caught; then 2 more, for a row made stricter at the end, both caught |
 | Review | Four rounds by eight fresh sessions on Sonnet 5.6; the last, on the final code, found nothing serious. Two more were told to refute every finding: 78 of 85 stood, 7 fell, and nothing serious was new |
-| Practice run, offline | 2,485 sheets for 18 Dec 2026 (2,469 stocks and 16 funds), about 2 ms each, 4,628 bytes at the middle (§6) |
+| Practice run, offline | 2,485 sheets for 18 Dec 2026 (2,469 stocks and 16 funds), about 2 ms each, 4,628 bytes at the middle, and about 7 KB with the risk facts (§6) |
 | Nothing reads it | A test holds it. With the folder, its practice script and its guard lines taken out, the tree is `main`'s, hash for hash (§5) |
 | The game untouched | No fenced file is edited, and no fenced function is called or imported. No product file outside the new folder is changed. Four guard tests change, by named additions (§5) |
 | Allowlist and rules diffs | None: no `vercel.json`, no `firestore.rules`, no flag |
@@ -34,7 +34,7 @@ Five files in `api/_utils/factSheet/`.
 | `reader.js` | The only file that takes a database. It gathers the documents through the readers tasks 5.1 and 3.1 already have, and hands them to `build.js` |
 | `forReader.js` | A sheet cut down to what one reader may see. Pure |
 
-Six test files and one fixture hold it: 188 rows. The practice run is `scripts/experiments/fact-sheet-practice/practice.mjs`.
+Six test files and one fixture hold it: 194 rows. The practice run is `scripts/experiments/fact-sheet-practice/practice.mjs`.
 
 ## 2. The sheet, field by field
 
@@ -57,7 +57,8 @@ There are 59 facts. "All" means research, the archetype and the player.
 | `stock.price.priorClose` | The last close kept before the night, with its own date | All |
 | `stock.moves.lastSession`, `.overnight`, `.fiveSessions`, `.twentySessions`, each `.stock`, `.sectorFund`, `.spy` | Three moves over one window, side by side. No difference between them is computed | All |
 | `stock.range.highestClose`, `.lowestClose`, `.historyStart` | The highest and lowest close of the kept history with their dates, and the day it starts | All |
-| `stock.risk.swing`, `.swingRank`, `.move`, `.moveOverSwing`, `.unusualMove`, `.overnightDrops`, `.dollarVolume`, `.liquidityTier`, `.sectorFund` | Task 5.1's nine stored facts for the night, copied. `value` is the fact's headline number; `stored` is the whole of it | All |
+| `stock.risk.swing`, `.swingRank`, `.move`, `.moveOverSwing`, `.unusualMove`, `.overnightDrops`, `.dollarVolume`, `.sectorFund` | Task 5.1's stored facts for the night, copied. `value` is the fact's headline number; `stored` is the rest of it, but for two lists of 120 past moves, which stay in the document `from` names | All |
+| `stock.risk.liquidityTier` | The ninth, copied the same way: the tier's word | None: for code, on the whole sheet |
 | `stock.notTrusted.splits`, `.splitAnswersUnknown`, `.datesNotTrusted`, `.sessionsMissing` | What could not be trusted in the kept history. An empty list is an answer: there is none. A listed span that runs on past the night is shown up to the night | All |
 | `plan.followed.day`, `.session`, `.close` | The New York day the plan was followed, its session, and the close on that session | All |
 | `plan.moves.stock`, `.sectorFund`, `.spy` | The same three moves from that session to the night | All |
@@ -66,7 +67,7 @@ There are 59 facts. "All" means research, the archetype and the player.
 | `plan.check.owed` | Whether the wake job held an open wake for the plan on the night, since which night, and for which reasons | All |
 | `plan.report.nextDate` | The next report date a stored read of the schedule holds | All |
 
-The eight empty slots, each `null` with `not_built_yet`, are in §9.
+The eight empty slots, each `null` with `not_built_yet`, are in §9. They have no readers yet, so they are on no cut sheet.
 
 **One real example:** Mastercard on 18 Dec 2026, from the practice run (prices only, so the risk facts say
 `risk_facts_not_stored`). One fact a line; the slots are left out.
@@ -101,7 +102,7 @@ As stored, one of those facts is
 ## 3. The rules, as built
 
 1. **Facts only.** The sheet holds numbers, dates, symbols, names, yes or no, and codes from fixed lists. A test looks for words of
-   judgement in the paths, the reasons and a whole sheet. Task 5.1's own tier words are the one thing near the line (§10).
+   judgement in the paths, the reasons and a whole sheet. Task 5.1's own tier words are the one thing near the line, and no reader is shown them (§11).
 2. **Dated and sourced.** `known` in `build.js` throws on a fact with no value, no date or no source, and `notKnown` throws on a
    reason off the list. Every reason is made to happen by a test, but one: `symbol_with_dot` cannot happen on the list as it
    stands, since it writes every share class with a dash. "No split", "no open wake" and "not one of the 228" are known answers,
@@ -117,8 +118,8 @@ As stored, one of those facts is
 7. **Prices are raw.** A window that crosses a split or a listed date is null for that reason, even when something else is missing in
    it too. Then come a missing price and a split answer that was never given. The split answers are task 5.1's own. One it
    stores on a day with no session counts as well.
-8. **Who may read what.** `FACT_READERS` in `model.js` has one line for each fact, and a test holds it against the prompt's tables. A
-   fact nobody marked cannot be built: the builder throws. `forReader` leaves out a fact a reader may not see with its
+8. **Who may read what.** `FACT_READERS` in `model.js` has one line for each fact but the empty slots, and a test holds it against the prompt's tables and
+   the rulings. A fact with no line reaches no reader, and one that is no named slot either cannot be built: the builder throws. `forReader` leaves out a fact a reader may not see with its
    name, so not even its reason is shown.
 9. **No other player's data.** The plan part is built only from the plan handed in. No player's id is on any sheet, and none of
    research's words. The stock part is the same bytes with any plan and with none.
@@ -258,7 +259,8 @@ committed but the numbers, the one example of §2 and the few prices of §7.
 - **2,485 sheets** for 18 Dec 2026: 2,469 stocks and 16 funds.
 - **Time:** what every sheet of a night shares is read once, in about 20 ms; then about 2 ms a sheet, from memory. The database's own
   time is not in that.
-- **Size:** 3,999 bytes the smallest, 4,628 the middle, 9,479 the largest. With task 5.1's risk facts on it: 4,235, 12,177 and 12,827.
+- **Size:** 3,999 bytes the smallest, 4,628 the middle, 9,479 the largest. With task 5.1's risk facts on it: 4,235, 7,093 and 10,677. (Before
+  the two lists of 120 moves were left out: 4,235, 12,177 and 12,827.)
 - **Same bytes** with every map and the list in the opposite order.
 - **The fence, on the real list:** 27 Oct 2026 built from the whole file and from the file cut after that night gives the same bytes on
   all 2,485. So does 18 Dec with a later bar and a later split planted on every symbol. As a control, the same bar and split planted on
@@ -341,7 +343,7 @@ The sheet keeps every digit; the table rounds to six places.
 - **A bar or a split answer that came late** for a session on or before the night changes the sheet when it is built again. The store does
   not say when each was first known.
 - **Looking for a plan's wakes costs reads.** One for each day since the plan was followed, for its check date, its stock and each peer: 30 days
-  and 5 peers is about 250 reads. A reader of one plan's wakes in `planWakes` would make it one query (§10).
+  and 5 peers is about 250 reads. A reader of one plan's wakes in `planWakes` will make it one query (§9).
 - **A stored document that is broken inside** (a bar with no low, a risk fact with no window) is an error, and that stock has no sheet. The
   jobs that write them never do. Only a broken wake becomes one "not known", because the wake job itself says such a wake can exist.
 - **A fund's or stock's volume of 0** is `unusable_volume`, task 5.1's own rule for it.
@@ -371,22 +373,27 @@ Without a sheet, `code` is one of `night_not_a_session`, `night_not_complete`, `
 | 3.2, the check on a followed plan | `readFactSheet` with the plan, before it writes anything; `forReader(sheet, 'research')`; store the whole sheet in its own record | `plan.later.researchSinceCheck` |
 | 6.5, the archetype's read | `readFactSheet` with the plan; `forReader(sheet, 'archetype')` | `stock.later.setupRead`, `stock.later.setupLevels` (with 5.2) |
 | 6.1, the archetype's own sentence | `forReader(sheet, 'archetype')` on the sheet 6.5 stored. A fact not marked for the archetype is not on it, not even its name | |
-| 3.3, the player's cards | `forReader(sheet, 'player')`, on a stored sheet or one a server job made | |
+| 3.3, the player's cards | `forReader(sheet, 'player')` on the sheet the check stored | |
 | 5.5, the stamps | | `stock.later.marketStamp`, `stock.later.sectorStamp` |
 | 6.6, character facts | | `stock.later.character` |
 | After the scan runs live | | `stock.later.setupCases` |
 | The report dates for the whole list | | `stock.later.reportDates` |
 
-- **To fill a slot:** build the fact in `build.js` where the group `later` is put on the sheet (`buildSheet`), in place of `not_built_yet`, take its line out of `EMPTY_SLOTS`, rule on its readers in
-  `FACT_READERS`, and raise `FACT_SHEET_VERSION`.
-- **Task 3.3 has a wall to know of:** `planWakes.census.test.js` forbids any route to load the wakes' reader, and `reader.js` loads it. So a
-  player's page needs a stored sheet, or a ruling.
+- **To fill a slot:** build the fact in `build.js` where the group `later` is put on the sheet (`buildSheet`), in place of `not_built_yet`, take its line out of `EMPTY_SLOTS`, have its readers
+  ruled and write them in `FACT_READERS`, and raise `FACT_SHEET_VERSION`. Until it has that line it reaches no reader. A sheet stored while the slot was
+  empty never shows it, even when it is cut after the ruling.
+- **Code that needs the liquidity tier** (sizing, the archetype's gates) reads the whole sheet. No cut sheet has it.
+- **The call will change once:** task 3.2's job session adds a reader of one plan's wakes to `planWakes`. `reader.js` then asks it in place of looking each
+  wake up by its id (`wakeIdsOf`), and the note on reads in §8 goes.
+- **Task 3.3 reads a stored sheet** (ruled). `planWakes.census.test.js` forbids any route to load the wakes' reader, `reader.js` loads it, and that guard
+  stands. The player's card is about a check, and the check stores the sheet it acted on.
+- **Any card that shows a report date shows the day it was read** (ruled): the fact's `asOf`.
 - **Task 3.2, when it rewrites a plan:** the check for a night runs the next morning, so its write carries the next day's date. The night's
   sheet, built again after it, then says `changed_after_the_night` for the next check and the health. So store the sheet the check
   acted on; and store on the plan the night each was set for (`health.at` already has the place; the next check has none).
 - **The archetype's exam** can rebuild the stock part from stored documents alone. For the plan part, use the sheet the task stored.
 
-## 10. Questions for the plan thread
+## 10. Questions for the plan thread, as asked (the answers are in §11)
 
 1. **Task 5.1's tier words** (`deep`, `liquid`, `thin`, `very_thin`) are on the sheet because section 2 names the liquidity tier. Rule 1 says
    never a word of judgement. As built the word is there, with the dollar volume beside it. Should the archetype see the word, or
@@ -401,3 +408,40 @@ Without a sheet, `code` is one of `night_not_a_session`, `night_not_complete`, `
 5. **The empty slots** are marked for all three readers, since section 2 does not say. The task that fills each should rule on it.
 6. **A small reader of one plan's wakes** in `planWakes` (one query by the plan's id) would replace the lookup by id and make it
    cheaper. It is outside this folder, so it was not added. Should task 3.2 add it?
+
+## 11. The rulings of 22 Dec 2026, and what they changed
+
+The plan thread accepted the build at `a3240b265` and ruled on the six questions. GitHub ran the whole suite green on that commit, so the one row that failed
+in the local run is not held against it.
+
+| Question | Ruling | Changed |
+|---|---|---|
+| 1. The tier words | On the whole sheet, for code. On no cut sheet, for any reader. The dollar volume stays for all three | Yes |
+| 2. A check closed the same night | Keep: "check pending" means still pending. The check stores the sheet it acted on | No |
+| 3. The night of a split | Keep: task 5.1's restated move is copied with `restated`, and the sheet's own moves are null | No |
+| 4. Size | The two lists of 120 past moves go. Every number made from them stays, and `from` names the document that holds the lists | Yes |
+| 5. Empty slots | On no cut sheet, not even by name. The task that fills one rules on its readers. A fact with no ruling reaches no reader | Yes |
+| 6. A plan's wakes | Task 3.2's job session adds the reader to `planWakes`. The lookup stays as built until then | No |
+
+Two limits were ruled as well: task 3.3 reads a stored sheet, and a report date that moved between checks is accepted as a named limit (§8, §9).
+
+**The changes,** at `63ffcea23`. The rows came first: 12 failed on the code as it was.
+
+1. **The tier** has a line in `FACT_READERS` with no reader in it. Leaving out the fact alone was not enough: `read` carries task 5.1's limits, which spell the four words with
+   the dollar volume each starts at. `forReader` leaves those limits out too. The whole sheet keeps them.
+2. **The lists** are `unusualMove.priorMoves` and `overnightDrops.moves`. What stays: how many moves there were, how many were smaller, the line and its rank, and the worst drops with
+   their dates. `from` already named the document, `dailyRiskFacts/{night}_{symbol}`.
+3. **An empty slot** has no line in `FACT_READERS`. A fact with no line used to stop `forReader` with an error; it is now left out, for every reader, and the builder still refuses to
+   make a sheet with a fact that has no line and is no named slot. One more case is held: a sheet stored while a slot was empty, and cut after the slot has its ruling, does not show
+   "not built yet" either.
+
+**The new figures.** With the risk facts a sheet is 7,093 bytes at the middle, 4,235 the smallest and 10,677 the largest (it was 12,177, 4,235 and 12,827). With prices only it is the same bytes as
+before, as it should be, since the lists come with the risk facts: 4,628 at the middle, the same sha-256. A sheet took 0.5 and 0.9 ms in two runs on a quieter machine;
+the 2 ms of §6 was measured with other work running. The version stays `fact-sheet/1`: nothing has read a sheet yet.
+The folder has 194 rows.
+
+**Held by:** 34 planted bugs, 34 caught, and one fresh reviewer on the diff alone, who found nothing serious (the review record, "The rulings' changes"). Its small points are
+closed at `9c815a8bb`: rows, one comment and one filter that did nothing. The sheets are the same bytes with it. The full suite was not run again here: GitHub's checks run it on the push.
+
+**Merged after it:** `main` at `55f07672e` (pull request 1212, the setup scan's nightly job). Two guard lists had both sides' lines at one place, and both sets are kept. Nothing the sheet reads changed.
+With the folder, its script and its guard lines taken out, what is left is that `main`'s own tree, hash for hash (`4ea95156d`).

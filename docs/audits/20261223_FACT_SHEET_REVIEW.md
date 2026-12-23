@@ -160,3 +160,23 @@ Each is planted alone in a throwaway copy, the folder's tests run, and the file 
 No report date changed, and the owed check changed only where the night's own check had closed the wake. As a control, 15 histories on
 the older `4f140f04e` found 11 changed report dates, and 163 answers to "is a check owed" that turned to "not known" on nights no check had closed. The first form of the
 run had no plan followed after its form's check date, which is why it missed F1. It has them now.
+
+## The rulings' changes (22 Dec 2026)
+
+The plan thread's six rulings are in the build record, §11. Three changed the code (`63ffcea23`): the tier's word on no cut sheet, the two lists of 120 moves off the sheet,
+and the empty slots on no cut sheet. One fresh session on Sonnet 5.6, K, read only that diff, with the rulings word for word, and ran it on a stock with and without a plan and on two
+funds, each with full, missing and short risk facts, for all three readers.
+
+**Nothing serious.** Its small points:
+
+| Id | Grade | Finding | Done |
+|---|---|---|---|
+| K1 | MINOR | The model's header still said a risk fact is there exactly as stored | Fixed |
+| K2 | MINOR | No row for the tier's limits on a fund's sheet, one with no plan, or one whose risk facts are short or give no tier. Four planted bugs lived | A row, on all of them |
+| K3 | MINOR | No row for the two lists on a fund's sheet, or beside a move restated across a split. Two lived | Added to a row |
+| K4 | MINOR | No row that a cut is frozen all the way down, or that a stored sheet is left as it was. Three lived | In K2's row |
+| K5 | MINOR | The rule for an old empty slot was held for the stock part only. One lived | Added to a row, for the plan part |
+| K6 | MINOR | A filter in the builder no longer did anything | Taken out |
+
+**Planted bugs:** 24 by the builder on `63ffcea23`, all caught. Then those and K's ten on `9c815a8bb`: 34, all caught. The prompt for these changes asks for one reviewer, so
+no refuter was sent after K's points. K2 to K5 were shown by running; K1 and K6 are plain to read.
