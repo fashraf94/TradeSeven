@@ -19,9 +19,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   PLAN_ROW_SCHEMA, ROW_LEAD, ROW_KEEP_DAYS, ROW_KEEP_MS, ROW_NEW_MS, SPAN_MEDIUM_MONTHS, SPAN_GROUPS, RISK_THIRDS,
-  monthsAfter, spanOf, answerByOf, ideaOf, riskOf, planRowOf, isPlanRow, usualMovePercentOf, rowViewOf, rowLeavesMsOf, chooseRowOf, planLeavesMsOf, followedRowOf,
+  monthsAfter, spanOf, answerByOf, reportInSpanOf, ideaOf, riskOf, planRowOf, isPlanRow, usualMovePercentOf, rowViewOf, rowLeavesMsOf, chooseRowOf, planLeavesMsOf, followedRowOf,
 } from './row.js';
-import { ROW } from './lines.js';
+import { ROW, YEARLESS_MONTHS_BACK, YEARLESS_MONTHS_AHEAD } from './lines.js';
+import { sessionAfter } from '../sharedResearch/formSchedule.js';
+import { FORM_EARNINGS_LOOKAHEAD_SESSIONS } from '../../../src/constants/sharedResearch.js';
 
 import { wordsFailOf } from '../sharedResearch/form.js';
 
@@ -103,23 +105,108 @@ describe('the span (answer 12)', () => {
     expect(spanOf(formOf(dateTest('soon')), TODAY).group).toBe('none');
     expect(spanOf(formOf(dateTest('2027-01-12')), null).group).toBe('none');
   });
+  it('a date on a test that is not a date test is no end: a price, a figure or a news test has none', () => {
+    for (const check of ['price', 'figure', 'news', undefined]) {
+      const form = formOf({ fields: fieldsWith({ wrongIf: { state: 'filled', text: 'A test.', check, value: { date: '2027-01-12', percent: 12 } } }) });
+      expect(spanOf(form, TODAY), String(check)).toEqual({ end: null, from: null, days: null, group: 'none' });
+      expect(answerByOf(form, TODAY), String(check)).toEqual({ kind: 'check', date: '2026-12-30' });
+    }
+  });
+  // A form can finish days after its test was written (a step retried later). A date that has passed by then is no date
+  // to count to: never a span of minus days, never "Answer by" a day already gone.
+  it('a test date that is not after the day the form finished is no end: the span and the line go on to the report, then to the check', () => {
+    const report = [{ symbol: 'ETN', date: '2027-01-05' }];
+    for (const date of ['2026-12-23', '2026-12-22', '2026-11-30']) {
+      const form = formOf({ fields: fieldsWith({ wrongIf: { check: 'date', text: 'A test.', value: { date } }, nextCheck: { date: '2026-12-30', earningsWithin15: report } }) });
+      expect(spanOf(form, TODAY), date).toEqual({ end: '2027-01-05', from: 'next_report', days: 13, group: 'medium' });
+      expect(answerByOf(form, TODAY), date).toEqual({ kind: 'report', date: '2027-01-05' });
+      const alone = formOf(dateTest(date));
+      expect(spanOf(alone, TODAY), date).toEqual({ end: null, from: null, days: null, group: 'none' });
+      expect(answerByOf(alone, TODAY), date).toEqual({ kind: 'check', date: '2026-12-30' });
+    }
+    // the day after is an end, of one day
+    expect(spanOf(formOf(dateTest('2026-12-24')), TODAY)).toEqual({ end: '2026-12-24', from: 'wrong_if_date', days: 1, group: 'medium' });
+  });
+  it('a report listed on or before the day the form finished is not its next report', () => {
+    const past = { fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'ETN', date: '2026-12-23' }, { symbol: 'ETN', date: '2026-12-21' }] } }) };
+    expect(spanOf(formOf(past), TODAY).group).toBe('none');
+    expect(answerByOf(formOf(past), TODAY)).toEqual({ kind: 'check', date: '2026-12-30' });
+    const next = { fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'ETN', date: '2026-12-21' }, { symbol: 'ETN', date: '2027-01-05' }] } }) };
+    expect(spanOf(formOf(next), TODAY)).toMatchObject({ end: '2027-01-05', from: 'next_report' });
+  });
+});
+
+// The build prompt's ruling 9: the stored row carries "whether a report falls inside the span". The Phase 0 report's
+// section 8, accepted: "yes when the stock has a report on or before the span's date; no when the span ends inside the 15
+// sessions read and none is listed; null with why when the read failed or the span runs past what was read."
+describe('whether a report falls inside the span (ruling 9)', () => {
+  const READ_TO = sessionAfter(TODAY, FORM_EARNINGS_LOOKAHEAD_SESSIONS);
+  const withTest = (date, nextCheck) => formOf({ fields: fieldsWith({ wrongIf: { check: 'date', text: 'A test.', value: { date } }, nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [], ...nextCheck } }) });
+  const fact = (form) => reportInSpanOf(form, spanOf(form, TODAY), TODAY);
+  it('the form reads fifteen sessions ahead: from Dec 23, 2026 that is Jan 15, 2027 (Christmas and New Year closed)', () => {
+    expect(FORM_EARNINGS_LOOKAHEAD_SESSIONS).toBe(15);
+    expect(READ_TO).toBe('2027-01-15');
+  });
+  it('yes: the stock\'s own report is listed on or before the span\'s end', () => {
+    expect(fact(withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }))).toEqual({ inSpan: true, why: null });
+    expect(fact(withTest('2027-01-05', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }))).toEqual({ inSpan: true, why: null });
+    // a span that runs to the report itself holds it
+    const toReport = formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] } }) });
+    expect(spanOf(toReport, TODAY).from).toBe('next_report');
+    expect(fact(toReport)).toEqual({ inSpan: true, why: null });
+    // a yes needs no further read: a span that runs far past what was read still holds the report that is listed
+    expect(fact(withTest('2027-06-01', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }))).toEqual({ inSpan: true, why: null });
+  });
+  it('no: the span ends inside what was read, and none of its own is listed; a peer\'s report is not its own', () => {
+    expect(fact(withTest('2027-01-12'))).toEqual({ inSpan: false, why: null });
+    expect(fact(withTest(READ_TO))).toEqual({ inSpan: false, why: null });
+    expect(fact(withTest('2027-01-12', { earningsWithin15: [{ symbol: 'GEV', date: '2027-01-05' }] }))).toEqual({ inSpan: false, why: null });
+    // its own report after the span's end, inside what was read: none falls inside the span
+    expect(fact(withTest('2027-01-05', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-12' }] }))).toEqual({ inSpan: false, why: null });
+  });
+  it('not known, with why: the span runs past what was read', () => {
+    expect(fact(withTest('2027-01-16'))).toEqual({ inSpan: null, why: 'past_what_was_read' });
+    expect(fact(withTest('2027-06-01'))).toEqual({ inSpan: null, why: 'past_what_was_read' });
+    // its own report is listed, after the span's end, and the span runs past what was read: still not known
+    expect(fact(withTest('2027-01-20', { earningsWithin15: [{ symbol: 'ETN', date: '2027-02-01' }] }))).toEqual({ inSpan: null, why: 'past_what_was_read' });
+  });
+  it('not known, with why: the report dates could not be read', () => {
+    expect(fact(withTest('2027-01-12', { earningsRead: 'failed' }))).toEqual({ inSpan: null, why: 'read_failed' });
+    expect(fact(withTest('2027-01-12', { earningsRead: undefined }))).toEqual({ inSpan: null, why: 'read_failed' });
+  });
+  it('not known, with why: the plan has no end date', () => {
+    expect(fact(formOf())).toEqual({ inSpan: null, why: 'no_end_date' });
+    expect(reportInSpanOf(formOf(), null, TODAY)).toEqual({ inSpan: null, why: 'no_end_date' });
+    expect(reportInSpanOf(withTest('2027-01-12'), { end: '2027-01-12' }, null)).toEqual({ inSpan: null, why: 'no_end_date' });
+  });
+  it('the stored row keeps it with its risk, as a fact and a code', () => {
+    expect(stored().risk.report).toEqual({ inSpan: null, why: 'no_end_date' });
+    const row = planRowOf({ form: withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }), findings, urls, night: NIGHT, nowIso: NOW });
+    expect(row.risk.report).toEqual({ inSpan: true, why: null });
+    expect(planRowOf({ form: withTest('2027-01-12'), findings, urls, night: null, nowIso: NOW }).risk).toEqual({ night: null, swing: null, rank: null, of: null, third: null, reason: 'not_stored', report: { inSpan: false, why: null } });
+  });
+  it('no line of ours says it: nothing of it reaches the row as the screen reads it', () => {
+    const row = planRowOf({ form: withTest('2027-01-12', { earningsWithin15: [{ symbol: 'ETN', date: '2027-01-05' }] }), findings, urls, night: NIGHT, nowIso: NOW });
+    const text = JSON.stringify(rowViewOf(row, { todayEt: TODAY }));
+    for (const word of ['inSpan', 'report"', 'why', 'past_what_was_read']) expect(text, word).not.toContain(word);
+  });
 });
 
 describe('what the line under the test counts to', () => {
   it('the test\'s own date, else this company\'s next report, else the next check', () => {
     const report = [{ symbol: 'ETN', date: '2027-02-18' }];
-    expect(answerByOf(formOf({ fields: fieldsWith({ wrongIf: { check: 'date', text: 'A test.', value: { date: '2027-01-12' } }, nextCheck: { date: '2026-12-30', earningsWithin15: report } }) }))).toEqual({ kind: 'test', date: '2027-01-12' });
-    expect(answerByOf(formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: report } }) }))).toEqual({ kind: 'report', date: '2027-02-18' });
-    expect(answerByOf(formOf())).toEqual({ kind: 'check', date: '2026-12-30' });
-    expect(answerByOf(formOf({ fields: fieldsWith({ nextCheck: { date: null, earningsWithin15: [] } }) }))).toBeNull();
+    expect(answerByOf(formOf({ fields: fieldsWith({ wrongIf: { check: 'date', text: 'A test.', value: { date: '2027-01-12' } }, nextCheck: { date: '2026-12-30', earningsWithin15: report } }) }), TODAY)).toEqual({ kind: 'test', date: '2027-01-12' });
+    expect(answerByOf(formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: report } }) }), TODAY)).toEqual({ kind: 'report', date: '2027-02-18' });
+    expect(answerByOf(formOf(), TODAY)).toEqual({ kind: 'check', date: '2026-12-30' });
+    expect(answerByOf(formOf({ fields: fieldsWith({ nextCheck: { date: null, earningsWithin15: [] } }) }), TODAY)).toBeNull();
   });
   it('"next report" is never the next check\'s date: a check on a peer\'s report day is still a check', () => {
     const form = formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-28', earningsSymbol: 'GEV', earningsWithin15: [{ symbol: 'GEV', date: '2026-12-28' }] } }) });
-    expect(answerByOf(form)).toEqual({ kind: 'check', date: '2026-12-28' });
+    expect(answerByOf(form, TODAY)).toEqual({ kind: 'check', date: '2026-12-28' });
   });
   it('the earliest of the stock\'s own reports', () => {
     const form = formOf({ fields: fieldsWith({ nextCheck: { date: '2026-12-30', earningsWithin15: [{ symbol: 'ETN', date: '2027-01-09' }, { symbol: 'ETN', date: '2027-01-05' }] } }) });
-    expect(answerByOf(form)).toEqual({ kind: 'report', date: '2027-01-05' });
+    expect(answerByOf(form, TODAY)).toEqual({ kind: 'report', date: '2027-01-05' });
   });
 });
 
@@ -179,7 +266,7 @@ describe('the stored row', () => {
       test: { line: 'The close falls 12 percent below the last close.', check: 'price', percent: 12 },
       answerBy: { kind: 'check', date: '2026-12-30' },
       nextCheck: '2026-12-30',
-      risk: { night: '2026-12-22', swing: 0.0184, rank: 71.4, of: 498, third: 'jumpy', reason: null },
+      risk: { night: '2026-12-22', swing: 0.0184, rank: 71.4, of: 498, third: 'jumpy', reason: null, report: { inSpan: null, why: 'no_end_date' } },
       liquidityTier: 'deep',
       archetype: null,
     });
@@ -193,6 +280,25 @@ describe('the stored row', () => {
     expect(stored({}, { nowIso: '2026-12-24T03:30:00.000Z' }).day).toBe('2026-12-23'); // 10:30 PM Eastern on the 23rd
     expect(stored({}, { nowIso: '2026-12-24T05:00:00.000Z' }).day).toBe('2026-12-24'); // midnight Eastern
   });
+  // 10:30 PM Eastern on the 23rd is already the 24th in London. Everything the row counts from its finish day counts
+  // from the Eastern one.
+  it('the span, the line under the test and the sources\' ages all count from the Eastern day, not the day in London', () => {
+    const LATE = '2026-12-24T03:30:00.000Z';
+    const dated = (date) => ({ fields: fieldsWith({ wrongIf: { state: 'filled', text: 'A test.', check: 'date', value: { date } } }) });
+    expect(stored(dated('2027-01-12'), { nowIso: LATE }).span).toEqual({ end: '2027-01-12', from: 'wrong_if_date', days: 20, group: 'medium' });
+    // a test dated the 24th is still ahead that evening: an end one day away
+    expect(stored(dated('2026-12-24'), { nowIso: LATE }).span).toMatchObject({ end: '2026-12-24', days: 1 });
+    expect(stored(dated('2026-12-24'), { nowIso: LATE }).answerBy).toEqual({ kind: 'test', date: '2026-12-24' });
+    // a source published on Nov 23 is 30 days old on Dec 23 (inside the last 30 days), and 31 on Dec 24
+    const aged = new Map([[urlOf(1), '2026-11-23T00:00:00.000Z'], [urlOf(2), '2026-09-24T00:00:00.000Z']]);
+    expect(stored({}, { nowIso: LATE, urls: aged }).evidence).toMatchObject({ dated: 2, within90: 2, within30: 1 });
+    expect(stored({}, { nowIso: '2026-12-24T05:00:00.000Z', urls: aged }).evidence).toMatchObject({ dated: 2, within90: 1, within30: 0 });
+    // the report fact: the form reads fifteen sessions ahead of the Eastern day, to Jan 15 from the 23rd and to Jan 19
+    // from the 24th (Jan 18 is a holiday). A test dated Jan 19 runs past what was read on the 23rd.
+    const jan19 = { fields: fieldsWith({ wrongIf: { state: 'filled', text: 'A test.', check: 'date', value: { date: '2027-01-19' } }, nextCheck: { date: '2026-12-30', earningsRead: 'ok', earningsWithin15: [] } }) };
+    expect(stored(jan19, { nowIso: LATE }).risk.report).toEqual({ inSpan: null, why: 'past_what_was_read' });
+    expect(stored(jan19, { nowIso: '2026-12-24T05:00:00.000Z' }).risk.report).toEqual({ inSpan: false, why: null });
+  });
   it('the direction is the player\'s own words only when they typed a sentence; a ticker has none', () => {
     expect(stored({ input: { read: 'ticker', symbol: 'ETN', text: 'ETN' } }).direction).toBeNull();
     expect(stored({ input: { read: 'sentence', text: '' } }).direction).toBeNull();
@@ -203,7 +309,7 @@ describe('the stored row', () => {
   });
   it('no night stored: the row is stored all the same, its risk with the reason', () => {
     const row = stored({}, { night: { night: null, reason: 'not_stored' } });
-    expect(row.risk).toEqual({ night: null, swing: null, rank: null, of: null, third: null, reason: 'not_stored' });
+    expect(row.risk).toEqual({ night: null, swing: null, rank: null, of: null, third: null, reason: 'not_stored', report: { inSpan: null, why: 'no_end_date' } });
     expect(row.liquidityTier).toBeNull();
     expect(stored({}, { night: null }).risk.reason).toBe('not_stored');
   });
@@ -236,6 +342,17 @@ describe('the row as the screen reads it (the contract, section 3)', () => {
     expect(e({ level: 'strong' })).toBeNull();
     expect(view({ ...stored(), evidence: null }).evidence).toBeNull();
   });
+  it('no end date names the next check only while that day is today or ahead; a followed plan\'s check is handed in', () => {
+    const none = (todayEt, check) => rowViewOf({ ...stored(), span: { group: 'none' } }, { todayEt, ...(check === undefined ? {} : { check }) }).span.words;
+    expect(none('2026-12-29')).toBe('No end date yet. The next check is Dec 30.');
+    expect(none('2026-12-30')).toBe('No end date yet. The next check is Dec 30.');
+    expect(none('2026-12-31')).toBe('No end date yet.');
+    expect(none('2027-02-10')).toBe('No end date yet.');
+    // the check handed in is the one said, never the stored row's
+    expect(none('2027-02-10', '2027-02-17')).toBe('No end date yet. The next check is Feb 17.');
+    expect(none('2026-12-23', '2026-12-22')).toBe('No end date yet.');
+    expect(none('2026-12-23', null)).toBe('No end date yet.');
+  });
   it('the span\'s words by its group; no end date says when the next check is', () => {
     const s = (span, nextCheck = '2026-12-30') => view({ ...stored(), span, nextCheck }).span;
     expect(s({ group: 'medium' })).toEqual({ group: 'medium', words: 'Up to three months' });
@@ -257,19 +374,44 @@ describe('the row as the screen reads it (the contract, section 3)', () => {
   it('a stock with no nightly prices reads "Not known yet", with no move', () => {
     const none = { word: 'Not known yet', usualMove: null };
     expect(view({ ...stored(), risk: { night: null, swing: null, rank: null, of: null, third: null, reason: 'not_stored' } }).risk).toEqual(none);
-    expect(view({ ...stored(), risk: { ...stored().risk, third: null } }).risk).toEqual(none);
     expect(view({ ...stored(), risk: null }).risk).toEqual(none);
+    expect(view({ ...stored(), risk: { ...stored().risk, swing: -0.01 } }).risk).toEqual(none);
+    expect(view({ ...stored(), risk: { ...stored().risk, swing: '0.02' } }).risk).toEqual(none);
   });
-  it('the line under the test: "Answer by", else "Next report", else "Next check"; the year only when it is not this year', () => {
+  it('a night that holds the move and no rank: "Not known yet" beside the move it has', () => {
+    const noRank = riskOf({ night: '2026-12-22', facts: { swing: { ok: true, value: 0.0184 }, swingRank: { ok: false, reason: 'not_ranked' } } });
+    expect(view({ ...stored(), risk: noRank }).risk).toEqual({ word: 'Not known yet', usualMove: 'Usually moves 1.8 percent in a day' });
+    expect(view({ ...stored(), risk: { ...stored().risk, third: 'wild' } }).risk).toEqual({ word: 'Not known yet', usualMove: 'Usually moves 1.8 percent in a day' });
+  });
+  // the screens' contract, section 3, written in December 2026: "Answer by Tue Jan 12", "Next report Thu Feb 18", "Next check Wed Dec 30"
+  it('the line under the test: "Answer by", else "Next report", else "Next check", as the contract writes them', () => {
     const a = (answerBy) => view({ ...stored(), answerBy }).answerBy;
     expect(a({ kind: 'test', date: '2026-12-29' })).toBe('Answer by Tue Dec 29');
-    expect(a({ kind: 'test', date: '2027-01-12' })).toBe('Answer by Tue Jan 12, 2027');
-    expect(a({ kind: 'report', date: '2027-02-18' })).toBe('Next report Thu Feb 18, 2027');
+    expect(a({ kind: 'test', date: '2027-01-12' })).toBe('Answer by Tue Jan 12');
+    expect(a({ kind: 'report', date: '2027-02-18' })).toBe('Next report Thu Feb 18');
     expect(a({ kind: 'check', date: '2026-12-30' })).toBe('Next check Wed Dec 30');
-    expect(view({ ...stored(), answerBy: { kind: 'test', date: '2027-01-12' } }, '2027-01-02').answerBy).toBe('Answer by Tue Jan 12');
+    // a day far enough away carries its year
+    expect(a({ kind: 'test', date: '2027-09-14' })).toBe('Answer by Tue Sep 14, 2027');
     expect(a(null)).toBeNull();
     expect(a({ kind: 'test', date: 'soon' })).toBeNull();
     expect(a({ kind: 'other', date: '2026-12-30' })).toBeNull();
+  });
+  it('a next report or a next check is said only while it is today or ahead; a test\'s own date stays', () => {
+    const at = (answerBy, todayEt, more = {}) => rowViewOf({ ...stored(), answerBy, ...more }, { todayEt }).answerBy;
+    // the report: said until its day, then the next check takes its place while that is ahead
+    const report = { kind: 'report', date: '2026-12-28' };
+    expect(at(report, '2026-12-28')).toBe('Next report Mon Dec 28');
+    expect(at(report, '2026-12-29')).toBe('Next check Wed Dec 30');
+    expect(at(report, '2026-12-31')).toBeNull();
+    // the check: said until its day
+    const check = { kind: 'check', date: '2026-12-30' };
+    expect(at(check, '2026-12-30')).toBe('Next check Wed Dec 30');
+    expect(at(check, '2026-12-31')).toBeNull();
+    // the day said is the row's next check (or the one handed in), not a copy inside the line's own block
+    expect(rowViewOf({ ...stored(), answerBy: check }, { todayEt: '2027-02-10', check: '2027-02-17' }).answerBy).toBe('Next check Wed Feb 17');
+    expect(at(check, TODAY, { nextCheck: null })).toBeNull();
+    // the test's date is the plan's own: it is said as written, also once it has passed
+    expect(at({ kind: 'test', date: '2026-12-29' }, '2027-01-05')).toBe('Answer by Tue Dec 29');
   });
   it('no liquidity, no night, no count behind the level and no reason reaches the view', () => {
     const text = JSON.stringify(view());
@@ -290,9 +432,10 @@ describe('a row to choose from', () => {
     expect(choose(NOW_MS + ROW_NEW_MS - 1).isNew).toBe(true);
     expect(choose(NOW_MS + ROW_NEW_MS).isNew).toBe(false);
   });
-  it('the leaving day is the Eastern day, and carries its year across a new year', () => {
+  it('the leaving day is the Eastern day, across a new year', () => {
     const late = planRowOf({ form: formOf(), findings, urls, night: NIGHT, nowIso: '2026-12-27T03:30:00.000Z' }); // 10:30 PM Eastern, Dec 26
-    expect(chooseRowOf({ sessionId: 's-1', row: late, nowMs: Date.parse(late.at), todayEt: '2026-12-26' }).leaves).toBe('Jan 2, 2027');
+    // seven days on is 10:30 PM Eastern on Jan 2: the 3rd in London
+    expect(chooseRowOf({ sessionId: 's-1', row: late, nowMs: Date.parse(late.at), todayEt: '2026-12-26' }).leaves).toBe('Jan 2');
   });
 });
 
@@ -322,6 +465,26 @@ describe('a followed plan\'s row', () => {
     expect(later.evidence).toEqual({ level: 'well', words: 'Well supported', counts: '5 sources, 2 from the last 30 days, 1 peer' });
     expect(later.isNew).toBe(false);
   });
+  it('new for a day after its form finished, followed or not', () => {
+    expect(followed().isNew).toBe(true);
+    expect(followed(plan(), stored(), NOW_MS + ROW_NEW_MS - 1).isNew).toBe(true);
+    expect(followed(plan(), stored(), NOW_MS + ROW_NEW_MS).isNew).toBe(false);
+  });
+  // The stored row is written once, so the next check it holds is the day the form set. A followed plan keeps its own,
+  // which moves as the plan is checked: that one is said, and a day that has passed is not said as "next".
+  it('the next check a followed row names is its plan\'s own, never a day already gone', () => {
+    const at = (p, todayEt) => followedRowOf({ plan: p, row: stored(), nowMs: Date.parse(`${todayEt}T15:00:00.000Z`), todayEt });
+    const moved = plan({ nextCheck: { date: '2027-02-17', rule: 'review' } });
+    expect(at(moved, '2027-02-10')).toMatchObject({ answerBy: 'Next check Wed Feb 17', span: { group: 'none', words: 'No end date yet. The next check is Feb 17.' } });
+    // the plan's check has passed and no check has moved it yet: no "next" is said
+    const stale = plan({ nextCheck: { date: '2026-12-30' } });
+    expect(at(stale, '2026-12-30')).toMatchObject({ answerBy: 'Next check Wed Dec 30' });
+    expect(at(stale, '2027-02-10')).toMatchObject({ answerBy: null, span: { group: 'none', words: 'No end date yet.' } });
+    // a plan with no check of its own: the stored row's, by the same rule
+    expect(at(plan(), '2026-12-24')).toMatchObject({ answerBy: 'Next check Wed Dec 30' });
+    expect(at(plan({ nextCheck: { date: 'soon' } }), '2026-12-24')).toMatchObject({ answerBy: 'Next check Wed Dec 30' });
+    expect(at(plan(), '2027-02-10')).toMatchObject({ answerBy: null });
+  });
   it('the health\'s word by its state; a state this build does not know is no health', () => {
     expect(PLAN_HEALTH_STATES).toEqual(['not_checked', 'holding', 'strained', 'broken']);
     expect(Object.keys(ROW.health)).toEqual([...PLAN_HEALTH_STATES]);
@@ -340,6 +503,12 @@ describe('a followed plan\'s row', () => {
     expect(planLeavesMsOf(ended)).toBe(Date.parse('2026-12-22T16:00:00.000Z') + ROW_KEEP_MS);
     expect(planLeavesMsOf(plan())).toBeNull();
     expect(followed(plan({ status: 'ended', ended: { at: '2026-12-22T16:00:00.000Z', by: 'code' } })).ended).toBe('It ended on Dec 22');
+  });
+  it('the day it ended and the day it leaves are Eastern days: 10:30 at night is not yet the next day', () => {
+    // 10:30 PM Eastern on Dec 22 is the 23rd in London; seven days on is 10:30 PM Eastern on the 29th, the 30th in London
+    const late = plan({ status: 'ended', ended: { at: '2026-12-23T03:30:00.000Z', by: 'player', reason: null } });
+    expect(followed(late)).toMatchObject({ ended: 'You stopped following it on Dec 22', leaves: 'Dec 29' });
+    expect(followed(plan({ status: 'ended', ended: { at: '2026-12-23T03:30:00.000Z', by: 'code' } }))).toMatchObject({ ended: 'It ended on Dec 22', leaves: 'Dec 29' });
   });
   it('a plan followed before rows were stored: the stock, health and story only; its risk reads "Not known yet"', () => {
     const old = followed(plan(), null);
@@ -367,14 +536,33 @@ describe('the row\'s words (lines.js ROW)', () => {
     expect(ROW.nextReportLineOf({ day: 'Thu Feb 18' })).toBe('Next report Thu Feb 18');
     expect(ROW.nextCheckLineOf({ day: 'Wed Dec 30' })).toBe('Next check Wed Dec 30');
   });
-  it('dates are month first, with the year only when it is not the year of the read', () => {
-    expect(ROW.dayOf('2026-12-30', '2026-12-23')).toBe('Dec 30');
-    expect(ROW.dayOf('2027-01-02', '2026-12-23')).toBe('Jan 2, 2027');
-    expect(ROW.weekdayOf('2026-12-30', '2026-12-23')).toBe('Wed Dec 30');
-    expect(ROW.weekdayOf('2027-02-18', '2026-12-23')).toBe('Thu Feb 18, 2027');
+  // The contract writes next January with no year in December ("Answer by Tue Jan 12"; "Next report Thu Feb 18").
+  it('dates are month first; the year is left out for the twelve months around the read (five back, six ahead) and written outside them', () => {
+    expect([YEARLESS_MONTHS_BACK, YEARLESS_MONTHS_AHEAD]).toEqual([5, 6]);
+    // twelve months in all: a month and a date with no year name one day only
+    expect(YEARLESS_MONTHS_BACK + YEARLESS_MONTHS_AHEAD + 1).toBe(12);
+    const READ = '2026-12-23';
+    expect(ROW.dayOf('2026-12-30', READ)).toBe('Dec 30');
+    expect(ROW.dayOf('2027-01-02', READ)).toBe('Jan 2');
+    expect(ROW.weekdayOf('2026-12-30', READ)).toBe('Wed Dec 30');
+    expect(ROW.weekdayOf('2027-01-12', READ)).toBe('Tue Jan 12');
+    expect(ROW.weekdayOf('2027-02-18', READ)).toBe('Thu Feb 18');
+    // ahead: June of next year is the sixth month, July the seventh
+    expect(ROW.dayOf('2027-06-30', READ)).toBe('Jun 30');
+    expect(ROW.dayOf('2027-07-01', READ)).toBe('Jul 1, 2027');
+    expect(ROW.dayOf('2027-12-30', READ)).toBe('Dec 30, 2027');
+    // back: July is the fifth month back, June the sixth
+    expect(ROW.dayOf('2026-07-01', READ)).toBe('Jul 1');
+    expect(ROW.dayOf('2026-06-30', READ)).toBe('Jun 30, 2026');
+    expect(ROW.dayOf('2025-12-30', READ)).toBe('Dec 30, 2025');
+    // it counts months, not the year's number: January read from the January before is a year away
+    expect(ROW.dayOf('2027-01-05', '2026-01-20')).toBe('Jan 5, 2027');
+    expect(ROW.dayOf('2026-12-29', '2027-01-03')).toBe('Dec 29');
+    // a read with no day of its own always writes the year
+    for (const none of [undefined, null, '', '2026-12', 'today']) expect(ROW.dayOf('2026-12-30', none), String(none)).toBe('Dec 30, 2026');
     for (const bad of ['2026-02-30', 'Dec 30', '', null, undefined, 20261230]) {
-      expect(ROW.dayOf(bad, '2026-12-23')).toBeNull();
-      expect(ROW.weekdayOf(bad, '2026-12-23')).toBeNull();
+      expect(ROW.dayOf(bad, READ)).toBeNull();
+      expect(ROW.weekdayOf(bad, READ)).toBeNull();
     }
   });
   it('no word calls the level a score, a probability or odds; none says "your form", "investigation" or "research steps"; none has a percent sign or a cost', () => {

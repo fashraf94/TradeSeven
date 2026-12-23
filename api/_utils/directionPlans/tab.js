@@ -33,14 +33,18 @@ import { runStartAskOf } from './money.js';
 import { ROW_KEEP_DAYS, isPlanRow, chooseRowOf, followedRowOf, rowLeavesMsOf, planLeavesMsOf } from './row.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
 
-/** The Eastern days a row or a run can still be on the tab: today and the seven before it. */
-export const TAB_DAYS = ROW_KEEP_DAYS + 1;
+/**
+ * The Eastern days a row or a run can still be on the tab: today and the eight before it. A row is kept seven times 24
+ * hours, and the week the clocks go forward has one hour less: a row that finished at 11:30 at night leaves at half
+ * past midnight EIGHT calendar days later, so seven days back would drop it for its last half hour.
+ */
+export const TAB_DAYS = ROW_KEEP_DAYS + 2;
 /** What the tab asks of a session for a row: never its exchanges. */
 export const ROW_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'planRow']);
 /** What the tab asks of a session for a run: what run.js reads, never its exchanges. */
 export const RUN_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'lastStep', 'createdAt', 'updatedAt']);
 /** What the tab asks of a plan: its light fields, never the copy of its research. */
-export const PLAN_FIELDS = Object.freeze(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'createdAt', 'updatedAt']);
+export const PLAN_FIELDS = Object.freeze(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'createdAt', 'updatedAt']);
 /** The store's code for "this query needs an index". */
 const FAILED_PRECONDITION = 9;
 
@@ -55,15 +59,19 @@ export function daysBack(todayEt, n) {
   return out;
 }
 
-/** The player's sessions whose `field` is one of `days`, with `fields` only. See the header for the fallback. */
-async function sessionsOn(db, { uid, field, days, fields }) {
+/**
+ * The player's sessions whose `field` is `value` (`op` '==') or one of `value` (`op` 'in'), with `fields` only. See the
+ * header for the fallback.
+ */
+async function sessionsWhere(db, { uid, field, op, value, fields }) {
   const mine = db.collection(SESSIONS_COLLECTION).where('userId', '==', uid);
+  const holds = (s) => (op === 'in' ? value.includes(fieldOf(s, field)) : fieldOf(s, field) === value);
   try {
-    return (await mine.where(field, 'in', days).select(...fields).get()).docs.map((d) => d.data());
+    return (await mine.where(field, op, value).select(...fields).get()).docs.map((d) => d.data());
   } catch (err) {
     if (err?.code !== FAILED_PRECONDITION) throw err;
     console.error(`[direction-plans] the tab's read was asked for an index on ${field}: reading the player's sessions by owner alone instead`);
-    return (await mine.select(...fields).get()).docs.map((d) => d.data()).filter((s) => days.includes(fieldOf(s, field)));
+    return (await mine.select(...fields).get()).docs.map((d) => d.data()).filter(holds);
   }
 }
 
@@ -98,9 +106,12 @@ export function dayStandingOf({ opened, empty }) {
 }
 
 /**
- * Why no start is possible now, or null (rulings section 4: the tab says it before the tap). In the order a start would
- * meet them: paid research is switched off or its ledger cannot be read; the month cannot cover one plan and a first
- * look; today's two are used; the app's daily ceiling is reached; the player's own day of steps is used.
+ * Why no start is possible now, or null (rulings section 4: the tab says it before the tap).
+ * The first three are a start's own refusals, in the order it meets them (store.js runStartOf): paid research is
+ * switched off or its ledger cannot be read; the month cannot cover one plan and a first look; today's two are used.
+ * The last two are not refusals of a start: a start sent anyway is let in, counts one of the day's two, and its run
+ * waits at its first step until the next day. So the tab says them before the tap: the app's daily ceiling is reached;
+ * the player's own day of steps is used.
  */
 export function blockedOf({ room, day, appDay, playerDay, ceiling }) {
   if (room?.ok !== true) return { code: 'research_paused', message: TAB_PAUSED };
@@ -126,17 +137,21 @@ export async function readPlansTab(db, { uid, nowMs }) {
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
 
-  const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions] = await Promise.all([
+  const [playerSnap, appSnap, room, rowSessions, planSnap, runSessions, openSessions] = await Promise.all([
     quotaRefOf(db, uid).get(),
     quotaRefOf(db, GLOBAL_QUOTA_ID).get(),
-    // a ledger that cannot be read is a pause, as a start reads it
+    // a ledger whose read throws: a start would not be let in either (it answers the server's error line), so the tab
+    // says no start is possible, as a pause, and still answers
     readFormRoom({ get: (ref) => ref.get() }, db, { uid, nowIso, asks: [runStartAskOf()] }).catch((err) => {
       console.warn('[direction-plans] the month could not be read for the tab, so it reads as paused:', err?.message || err);
       return { ok: false, code: 'read_failed' };
     }),
-    sessionsOn(db, { uid, field: 'planRow.day', days, fields: ROW_FIELDS }),
+    sessionsWhere(db, { uid, field: 'planRow.day', op: 'in', value: days, fields: ROW_FIELDS }),
     db.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).select(...PLAN_FIELDS).get(),
-    sessionsOn(db, { uid, field: 'run.day', days, fields: RUN_FIELDS }),
+    sessionsWhere(db, { uid, field: 'run.day', op: 'in', value: days, fields: RUN_FIELDS }),
+    // the run in flight, as a start finds it: by its open mark, whatever day it began (a run stays open until seven
+    // days after it last moved, so it can have begun before the days asked for above)
+    sessionsWhere(db, { uid, field: 'run.open', op: '==', value: true, fields: RUN_FIELDS }),
   ]);
   const playerDay = playerDayOf(dataOf(playerSnap), todayEt);
   const appDay = globalDayOf(dataOf(appSnap), todayEt);
@@ -156,9 +171,10 @@ export async function readPlansTab(db, { uid, nowMs }) {
   const followed = shown.map((plan) => followedRowOf({ plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt }));
 
   // ── the run, and today's give-back ──
-  // newest first (two runs of one player never start at one instant; the id only keeps the order fixed if they did)
-  const origins = runSessions.filter((s) => isOwnedSession(s, uid) && isRunOrigin(s))
-    .sort((a, b) => byNewest((s) => s.run.startedAt)(a, b) || (a.sessionId < b.sessionId ? -1 : 1));
+  // the runs of the days asked for and the open one, each once; newest first (two runs of one player never start at
+  // one instant; the id only keeps the order fixed if they did)
+  const runsById = new Map([...runSessions, ...openSessions].filter((s) => isOwnedSession(s, uid) && isRunOrigin(s)).map((s) => [s.sessionId, s]));
+  const origins = [...runsById.values()].sort((a, b) => byNewest((s) => s.run.startedAt)(a, b) || (a.sessionId < b.sessionId ? -1 : 1));
   const today = origins.filter((s) => etDateOf(s.run.startedAt) === todayEt);
   // only a day with an open in it can give one back; only the runs that could matter are read with their forms
   const withForms = new Map();
@@ -170,8 +186,8 @@ export async function readPlansTab(db, { uid, nowMs }) {
   if (playerDay.investigationsOpened > 0) {
     for (const origin of [...today].reverse()) if (ranEmpty({ origin, siblings: await formsOf(origin), nowMs })) empty.push(origin);
   }
-  // the newest run is the one in flight, or the last one that ended: a start is refused while a run is in flight, so
-  // no run older than it can still be moving
+  // the newest run is the one in flight, or the last one that ended: a start is refused while a run is in flight and
+  // closes an open run that is over, so an open run is always the player's newest
   let run = null;
   const newest = origins[0] ?? null;
   if (newest) {

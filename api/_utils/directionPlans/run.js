@@ -106,7 +106,7 @@ export const newRunOf = ({ id, nowIso }) => ({
   movedAt: nowIso,
   movedBy: 'screen',
   idleTries: 0,
-  tries: {}, // by form session: { n, seen, at }: the tries in a row that could not run its step, the dead step counted last, and when the last try was counted
+  tries: {}, // by form session: { n, seen, at, step }: the tries in a row that could not run its step, the dead step counted last, when the last try was counted, and the step they tried
   endedAt: null,
   forms: null, // the session ids of its forms once they are opened, the first session first
   found: null, // how many companies the research found, when the forms were opened
@@ -140,10 +140,19 @@ export const inFlight = (s, nowMs) => s?.lastStep?.status === 'running' && !isSt
 /** A step that began and never ended: it died, or its request threw (ruling 3.7). It can be taken again. */
 export const diedStep = (s, nowMs) => s?.lastStep?.status === 'running' && isStaleRunning(s.lastStep, nowMs);
 
-/** The tries in a row that could not run the step of the form session `id`. */
-export const runTriesOf = (run, id) => (Number.isInteger(run?.tries?.[id]?.n) ? run.tries[id].n : 0);
+/**
+ * The tries in a row that could not run the step the form session `s` stands at. A count belongs to that step (`step`,
+ * runStepIdOf): once the form stands at another one it has none, whoever moved it and whether or not the request that
+ * moved it lived to say so (the fresh read of session 1's late fixes, 23 Dec 2026). An entry counted before counts
+ * named their step has none, and stands.
+ */
+export function runTriesOf(run, s) {
+  const t = run?.tries?.[s?.sessionId];
+  if (!Number.isInteger(t?.n)) return 0;
+  return t.step === undefined || t.step === runStepIdOf(s) ? t.n : 0;
+}
 /** A form the run gave up: its step could not be run RUN_STUCK_TRIES times in a row. */
-export const gaveUpOn = (run, s) => runTriesOf(run, s?.sessionId) >= RUN_STUCK_TRIES;
+export const gaveUpOn = (run, s) => runTriesOf(run, s) >= RUN_STUCK_TRIES;
 /** Whether a try of this form was counted less than RUN_TRY_GAP_MS ago: the next failing request is the same try. */
 export const triedLately = (run, id, nowMs) => Date.parse(run?.tries?.[id]?.at) > nowMs - RUN_TRY_GAP_MS;
 /** A form session the run can still move: it has a step to take, and the run did not give it up. */
@@ -263,8 +272,13 @@ function noFormLineOf(origin) {
 
 function messageOf({ origin, at, forms, nowMs, givenBack }) {
   const run = origin.run;
-  // the month stopping a run that opened no plan (rulings of 23 Dec, section 3): nothing had finished, so the line says so
-  if (at.state === 'stopped') return at.stop.code !== 'month' ? RUN_STOPPED_WEEK : Array.isArray(run.forms) ? RUN_STOPPED_MONTH : RUN_STOPPED_MONTH_NO_PLAN;
+  // "for a month that covers no plan when the plans would open" (rulings of 23 Dec, section 3): that stop alone writes how
+  // many companies were found on a run with no forms (store.js openRunForms). The month stopping a run anywhere else,
+  // its first look included, keeps the line of 22 Dec ("The month ends a run").
+  if (at.state === 'stopped') {
+    if (at.stop.code !== 'month') return RUN_STOPPED_WEEK;
+    return !Array.isArray(run.forms) && Number.isInteger(run.found) ? RUN_STOPPED_MONTH_NO_PLAN : RUN_STOPPED_MONTH;
+  }
   if (at.state === 'done') {
     if (forms.length === 0) return noFormLineOf(origin);
     if (at.finished === 0) return givenBack === true ? RUN_NONE_FINISHED_GIVEN_BACK : RUN_NONE_FINISHED;

@@ -151,7 +151,7 @@ export const TAB_PAUSED_TODAY = 'Research is paused for today. You can start a d
 //
 // A row's words are labels and ready lines the screen draws as sent, in one object so that they are told apart from the
 // sentences above: most are not sentences and end with no full stop. Dates are written month first ("Dec 30"), with the
-// year only when it is not the year of the day the row is read. Nothing here calls the evidence level a score, a
+// year only when the day is far from the day the row is read (yearTailOf). Nothing here calls the evidence level a score, a
 // probability or odds; no model writes these words and none is printed into a model's prompt.
 
 const MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
@@ -162,12 +162,26 @@ function dayPartsOf(day) {
   if (!m) return null;
   const at = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
   if (at.getUTCFullYear() !== Number(m[1]) || at.getUTCMonth() !== Number(m[2]) - 1 || at.getUTCDate() !== Number(m[3])) return null;
-  return { year: m[1], month: MONTHS[at.getUTCMonth()], date: at.getUTCDate(), weekday: WEEKDAYS[at.getUTCDay()] };
+  return { year: m[1], monthIndex: at.getUTCMonth(), month: MONTHS[at.getUTCMonth()], date: at.getUTCDate(), weekday: WEEKDAYS[at.getUTCDay()] };
 }
-const yearTailOf = (parts, today) => (typeof today === 'string' && today.slice(0, 4) === parts.year ? '' : `, ${parts.year}`);
+/** A day is written without its year from this many months before the month of the read … */
+export const YEARLESS_MONTHS_BACK = 5;
+/** … to this many after it: twelve months in all, so a month and a date name one day only. */
+export const YEARLESS_MONTHS_AHEAD = 6;
+/**
+ * DRAFT (the rule, not a line). ", 2027" after a day, or nothing. The screens' contract writes next January with no year
+ * in December ("Answer by Tue Jan 12"), so the year is left out for the twelve months around the read (five back, six
+ * ahead) and written outside them. `today`: the Eastern day of the read; without one the year is always written.
+ */
+const yearTailOf = (parts, today) => {
+  const t = /^(\d{4})-(\d{2})-\d{2}$/.exec(typeof today === 'string' ? today : '');
+  if (!t) return `, ${parts.year}`;
+  const months = (Number(parts.year) - Number(t[1])) * 12 + parts.monthIndex - (Number(t[2]) - 1);
+  return months >= -YEARLESS_MONTHS_BACK && months <= YEARLESS_MONTHS_AHEAD ? '' : `, ${parts.year}`;
+};
 
 export const ROW = Object.freeze({
-  /** "Dec 30" (or "Dec 30, 2027" read in another year); null when `day` is not a date. `today`: the Eastern day of the read. */
+  /** "Dec 30" (or "Dec 30, 2027" read a year before); null when `day` is not a date. `today`: the Eastern day of the read. */
   dayOf: (day, today) => {
     const p = dayPartsOf(day);
     return p ? `${p.month} ${p.date}${yearTailOf(p, today)}` : null;
@@ -181,7 +195,11 @@ export const ROW = Object.freeze({
   evidence: Object.freeze({ thin: 'Thin', supported: 'Supported', well: 'Well supported' }),
   /** The counts a level never shows without (rulings of 22 Dec, answer 4 and section 5). */
   countsLineOf: ({ sources, within30, peers }) => `${sources} source${sources === 1 ? '' : 's'}, ${within30} from the last 30 days, ${peers} peer${peers === 1 ? '' : 's'}`,
-  /** The span's words, by its group. `short` is the archetype's: no row of this build has it. */
+  /**
+   * DRAFT. The span's words, by its group: the approved legend ("Short: about two weeks · Medium: up to three months ·
+   * Longer: more than three months") cut to what a row's own lane says. `short` is the archetype's: no row of this build
+   * has it.
+   */
   span: Object.freeze({ short: 'About two weeks', medium: 'Up to three months', longer: 'More than three months' }),
   /** No end date (rulings of 22 Dec, answer 12 and section 5): with the next check's day when the plan has one. */
   spanNoneLineOf: ({ nextCheck }) => (nextCheck ? `No end date yet. The next check is ${nextCheck}.` : 'No end date yet.'),
@@ -196,8 +214,8 @@ export const ROW = Object.freeze({
   nextReportLineOf: ({ day }) => `Next report ${day}`,
   nextCheckLineOf: ({ day }) => `Next check ${day}`,
   /**
-   * A followed plan's health, by its state (planChecks/model.js PLAN_HEALTH_STATES). Every plan is `not_checked` until
-   * the plan check's job runs. DRAFT: the three other words are the screens' own, written here for that day.
+   * DRAFT, all four. A followed plan's health, by its state (planChecks/model.js PLAN_HEALTH_STATES). Every plan is
+   * `not_checked` until the plan check's job runs; the three other words are the screens' own, written here for that day.
    */
   health: Object.freeze({ not_checked: 'Not checked yet', holding: 'Holding', strained: 'Strained', broken: 'Broken' }),
   /** DRAFT. A plan the player stopped following: `day` is the day in words. */

@@ -13,7 +13,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { TAB_DAYS, ROW_FIELDS, RUN_FIELDS, PLAN_FIELDS, daysBack, dayStandingOf, blockedOf, readTabDay, readPlansTab } from './tab.js';
-import { riskNightsOf, readRiskNight } from './source.js';
+import { riskNightsOf, readRiskNight, RISK_READ_DEADLINE_MS } from './source.js';
+import { ROW_KEEP_MS } from './row.js';
+import { etDateOf } from '../sharedResearch/session.js';
 import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './lines.js';
 import { makeSrFirestore } from '../sharedResearch/__fixtures__/srFirestore.js';
 import { makeMaskedDb } from './__fixtures__/maskedFirestore.js';
@@ -23,21 +25,38 @@ const NOW_MS = Date.parse('2026-12-23T15:00:00.000Z');
 const TODAY = '2026-12-23';
 
 describe('the days a row or a run can still be on the tab', () => {
-  it('today and the seven Eastern days before it, newest first', () => {
-    expect(TAB_DAYS).toBe(8);
-    expect(daysBack(TODAY, TAB_DAYS)).toEqual(['2026-12-23', '2026-12-22', '2026-12-21', '2026-12-20', '2026-12-19', '2026-12-18', '2026-12-17', '2026-12-16']);
+  it('today and the eight Eastern days before it, newest first', () => {
+    expect(TAB_DAYS).toBe(9);
+    expect(daysBack(TODAY, TAB_DAYS)).toEqual(['2026-12-23', '2026-12-22', '2026-12-21', '2026-12-20', '2026-12-19', '2026-12-18', '2026-12-17', '2026-12-16', '2026-12-15']);
   });
   it('across a month, a year and the day the clocks change', () => {
     expect(daysBack('2027-01-02', 4)).toEqual(['2027-01-02', '2027-01-01', '2026-12-31', '2026-12-30']);
     expect(daysBack('2027-03-15', 3)).toEqual(['2027-03-15', '2027-03-14', '2027-03-13']);
     expect(daysBack('2026-11-02', 3)).toEqual(['2026-11-02', '2026-11-01', '2026-10-31']);
   });
-  it('a row finished at any moment of the eighth day back is still inside the window the store is asked for', () => {
-    // a row is kept for seven times 24 hours, so it can leave no earlier than the same clock time seven days later:
-    // its Eastern finish day is at most seven days before today's
-    const days = daysBack(TODAY, TAB_DAYS);
-    expect(days.at(-1)).toBe('2026-12-16');
-    expect(days).toHaveLength(8);
+  // A row is kept seven times 24 hours. In the week the clocks go forward (Sunday, March 14, 2027) that is seven calendar
+  // days and one hour: a row finished at 11:30 PM on Saturday the 13th is still on the board at 12:29 AM on Sunday the
+  // 21st, EIGHT calendar days after its finish day. Seven days back would not ask the store for it.
+  it('a row is inside the days asked for until the moment it leaves, also across the night the clocks go forward', () => {
+    const at = '2027-03-14T04:30:00.000Z'; // 11:30 PM Eastern, Sat Mar 13
+    expect(etDateOf(at)).toBe('2027-03-13');
+    const lastMoment = Date.parse(at) + ROW_KEEP_MS - 1;
+    const today = etDateOf(new Date(lastMoment).toISOString());
+    expect(today).toBe('2027-03-21');
+    expect(daysBack(today, TAB_DAYS)).toContain('2027-03-13');
+    expect(daysBack(today, TAB_DAYS - 1)).not.toContain('2027-03-13');
+    // and across the night they go back (Sunday, November 1, 2026: seven calendar days less an hour)
+    const fall = '2026-10-31T05:30:00.000Z'; // 1:30 AM Eastern, Sat Oct 31
+    expect(daysBack(etDateOf(new Date(Date.parse(fall) + ROW_KEEP_MS - 1).toISOString()), TAB_DAYS)).toContain(etDateOf(fall));
+  });
+  it('the read itself: that row is on the board at its last moment, and gone at the next', async () => {
+    const at = '2027-03-14T04:30:00.000Z';
+    const masked = makeMaskedDb(makeSrFirestore({
+      'sharedResearchSessions/s1': { sessionId: 's1', userId: 'u1', status: 'completed', shape: 'form', planRow: { schema: 'plan-row/v1', lead: 'research', day: '2027-03-13', at, symbol: 'ETN' } },
+    }).db);
+    const rowsAt = async (ms) => (await readPlansTab(masked.db, { uid: 'u1', nowMs: ms })).rows.map((r) => [r.kind, r.sessionId, r.leaves]);
+    expect(await rowsAt(Date.parse(at) + ROW_KEEP_MS - 1)).toEqual([['choose', 's1', 'Mar 21']]);
+    expect(await rowsAt(Date.parse(at) + ROW_KEEP_MS)).toEqual([]);
   });
 });
 
@@ -45,7 +64,7 @@ describe('what the tab asks the store for', () => {
   it('a row\'s own fields, a run\'s, a plan\'s light ones: never the searches, the findings or the plan\'s copy of its research', () => {
     expect(ROW_FIELDS).toEqual(['sessionId', 'userId', 'status', 'shape', 'planRow']);
     expect(RUN_FIELDS).toEqual(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'lastStep', 'createdAt', 'updatedAt']);
-    expect(PLAN_FIELDS).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'createdAt', 'updatedAt']);
+    expect(PLAN_FIELDS).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'createdAt', 'updatedAt']);
     for (const list of [ROW_FIELDS, RUN_FIELDS, PLAN_FIELDS]) for (const heavy of ['exchanges', 'research', 'known', 'findings']) expect(list).not.toContain(heavy);
   });
   // a static hold, scoped to this one file: every read of a session or a plan in tab.js names its fields
@@ -134,17 +153,40 @@ describe('the tab on a bare store', () => {
     expect(await readTabDay(old.masked.db, { uid: 'u2', nowMs: NOW_MS })).toEqual({ usedToday: 0, perDay: 2 });
     expect(await readTabDay(seedOf().masked.db, { uid: 'u2', nowMs: NOW_MS })).toEqual({ usedToday: 0, perDay: 2 });
   });
-  it('a query the store refuses for any reason but a missing index is not swallowed', async () => {
+  // The store answers when a read is SENT. Only "this query needs an index" (code 9) is read around; any other refusal
+  // of a query is the tab's failure, and no fallback read is made for it.
+  it.each([[7], [14], [undefined]])('a query the store refuses with code %s (denied, unavailable, or no code at all) is not swallowed, and no fallback read follows', async (code) => {
     const { masked } = seedOf();
-    const boom = Object.assign(new Error('test: denied'), { code: 7 });
-    const db = { ...masked.db, collection: (name) => { if (name === 'sharedResearchSessions') throw boom; return masked.db.collection(name); } };
-    await expect(readPlansTab(db, { uid: 'u1', nowMs: NOW_MS })).rejects.toBe(boom);
+    const boom = Object.assign(new Error('test: refused'), code === undefined ? {} : { code });
+    masked.fails.set('sharedResearchSessions', boom);
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS })).rejects.toBe(boom);
+    const lines = said.mock.calls.length;
+    said.mockRestore();
+    expect(lines).toBe(0);
+    expect(masked.costs.filter((c) => c.path === 'sharedResearchSessions')).toEqual([]);
   });
-  it('the month that cannot be read is a pause, never an error: the tab still answers', async () => {
+  it('a store with no index for a query: each of the three is read by owner alone, with its fields, and says so once', async () => {
     const { masked } = seedOf();
-    const db = { ...masked.db, collection: (name) => { if (name.startsWith('playerSpend')) throw new Error('test: the ledger is down'); return masked.db.collection(name); } };
+    for (const field of ['planRow.day', 'run.day', 'run.open']) masked.needsIndex.add(field);
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const out = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
+    const lines = said.mock.calls.map((c) => c.join(' '));
+    said.mockRestore();
+    expect([out.rows, out.run, out.blocked]).toEqual([[], null, null]);
+    expect(lines.map((l) => l.match(/an index on ([\w.]+)/)?.[1]).sort()).toEqual(['planRow.day', 'run.day', 'run.open']);
+    const sessions = masked.costs.filter((c) => c.path === 'sharedResearchSessions');
+    expect(sessions).toHaveLength(3);
+    for (const c of sessions) expect(c.fields).not.toBeNull();
+  });
+  it('the month that cannot be read is a pause, never an error: the tab still answers, and nothing is left unhandled', async () => {
+    const { masked } = seedOf();
+    // the ledger is down the way a store is: its reads fail when they are sent
+    const down = new Error('test: the ledger is down');
+    masked.fails.set('playerSpend', down);
+    masked.fails.set('playerSpendConfig', down);
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const out = await readPlansTab(db, { uid: 'u1', nowMs: NOW_MS });
+    const out = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
     const lines = warned.mock.calls.map((c) => c.join(' '));
     warned.mockRestore();
     expect(out.blocked).toEqual({ code: 'research_paused', message: TAB_PAUSED });
@@ -182,14 +224,56 @@ describe('the nightly prices\' one door (source.js)', () => {
       'dailyRiskFacts/2026-12-22_ETN': factsOf('2026-12-22', 'GEV'), 'dailyRiskFacts/2026-12-21_ETN': { session: '2026-12-21', symbol: 'ETN', facts: null },
     }).db);
     expect(await readRiskNight(wrong.db, { symbol: 'ETN', todayEt: TODAY })).toEqual({ night: null, reason: 'not_stored' });
+    // the right stock under another night's name: its facts are another night's, so it is passed over too
+    const otherNight = makeMaskedDb(makeSrFirestore({ 'dailyRiskFacts/2026-12-22_ETN': factsOf('2026-12-18', 'ETN'), 'dailyRiskFacts/2026-12-21_ETN': factsOf('2026-12-21', 'ETN', 0.01) }).db);
+    expect(await readRiskNight(otherNight.db, { symbol: 'ETN', todayEt: TODAY })).toEqual({ night: '2026-12-21', facts: factsOf('2026-12-21', 'ETN', 0.01).facts });
   });
-  it('a store that throws: no night, `read_failed`, one line in the log; it never throws', async () => {
+  it('a store that throws: no night, `read_failed`, one line in the log with the error\'s code and never its message; it never throws', async () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const out = await readRiskNight({ collection: () => { throw new Error('test: down'); } }, { symbol: 'ETN', todayEt: TODAY });
-    const calls = warned.mock.calls.length;
+    const coded = Object.assign(new Error('test: down at dailyRiskFacts/2026-12-22_ETN'), { code: 14 });
+    const out = await readRiskNight({ collection: () => { throw coded; } }, { symbol: 'ETN', todayEt: TODAY });
+    const named = await readRiskNight({ collection: () => { throw new TypeError('test: no such path dailyRiskFacts/2026-12-22_ETN'); } }, { symbol: 'ETN', todayEt: TODAY });
+    const bare = await readRiskNight({ collection: () => { throw 'test: a string ETN'; } }, { symbol: 'ETN', todayEt: TODAY });
+    const lines = warned.mock.calls.map((c) => c.join(' '));
     warned.mockRestore();
-    expect(out).toEqual({ night: null, reason: 'read_failed' });
-    expect(calls).toBe(1);
+    expect([out, named, bare]).toEqual([{ night: null, reason: 'read_failed' }, { night: null, reason: 'read_failed' }, { night: null, reason: 'read_failed' }]);
+    expect(lines).toHaveLength(3);
+    expect(lines.map((l) => l.match(/\(([^)]*)\)$/)?.[1])).toEqual(['code 14', 'TypeError', 'unknown']);
+    // a store's message can carry the path, which names the stock: none of it is in the log
+    for (const l of lines) { expect(l).not.toContain('ETN'); expect(l).not.toContain('dailyRiskFacts'); expect(l).not.toContain('test:'); }
+  });
+  // It is read between the form's last paid turn and the save of that step: a read that hangs must not hold the save.
+  it('a read that does not answer within the deadline: no night, `read_slow`, one line in the log; the step goes on', async () => {
+    expect(RISK_READ_DEADLINE_MS).toBe(1500);
+    vi.useFakeTimers();
+    try {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const hung = { collection: () => ({ doc: () => ({ get: () => new Promise(() => {}) }) }) };
+      const pending = readRiskNight(hung, { symbol: 'ETN', todayEt: TODAY });
+      let settled = null;
+      pending.then((v) => { settled = v; });
+      await vi.advanceTimersByTimeAsync(RISK_READ_DEADLINE_MS - 1);
+      expect(settled).toBeNull();
+      await vi.advanceTimersByTimeAsync(1);
+      const lines = warned.mock.calls.map((c) => c.join(' '));
+      warned.mockRestore();
+      expect(await pending).toEqual({ night: null, reason: 'read_slow' });
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('1500 ms');
+      expect(lines[0]).not.toContain('ETN');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('a read that answers in time leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    try {
+      const db = makeMaskedDb(makeSrFirestore({ 'dailyRiskFacts/2026-12-22_ETN': factsOf('2026-12-22', 'ETN') }).db).db;
+      expect(await readRiskNight(db, { symbol: 'ETN', todayEt: TODAY })).toMatchObject({ night: '2026-12-22' });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('it only reads: the door names no write', () => {
     const src = readFileSync(fileURLToPath(new URL('./source.js', import.meta.url)), 'utf8');

@@ -104,6 +104,42 @@ describe('which cited findings count as a source', () => {
     for (const s of ['It does not say who buys it.', 'The filing did not disclose the figure.', 'There is no mention of orders.', 'The amount is not stated.']) expect(NOT_STATED.test(s), s).toBe(true);
     for (const s of ['The company reported higher orders.', 'It states that orders rose.']) expect(NOT_STATED.test(s), s).toBe(false);
   });
+  // The pattern is the one the Phase 0 report tested on the 350 saved forms and the rulings accepted (question 5's
+  // default: "a "does not state" finding is found by the word pattern I tested"). Every word of it is held here, so that
+  // none can be dropped or added without a row changing. Its known limits are in the stop report, not in a test.
+  describe('the pattern, word by word', () => {
+    const VERBS = ['state', 'say', 'specify', 'mention', 'name', 'identify', 'disclose', 'describe', 'indicate', 'detail', 'break out', 'give', 'address', 'report', 'list', 'provide', 'quantify', 'confirm'];
+    const NOUNS = ['mention', 'information', 'detail', 'details', 'indication', 'statement'];
+    const PARTICIPLES = ['stated', 'specified', 'mentioned', 'named', 'identified', 'disclosed'];
+    it.each(VERBS)('"does not %s", and with "do" and "did"', (verb) => {
+      for (const head of ['does', 'do', 'did']) expect(NOT_STATED.test(`The filing ${head} not ${verb} the buyer.`), head).toBe(true);
+      // the verb alone, or with another head, is no mark
+      expect(NOT_STATED.test(`The filing will ${verb} the buyer.`)).toBe(false);
+      expect(NOT_STATED.test(`The filing could not ${verb} the buyer.`)).toBe(false);
+    });
+    it.each(NOUNS)('"no %s", and "without" it', (noun) => {
+      for (const head of ['no', 'without']) expect(NOT_STATED.test(`There is ${head} ${noun} of the buyer.`), head).toBe(true);
+      expect(NOT_STATED.test(`There is a ${noun} of the buyer.`)).toBe(false);
+    });
+    it.each(PARTICIPLES)('"is not %s"', (word) => {
+      expect(NOT_STATED.test(`The buyer is not ${word}.`)).toBe(true);
+      expect(NOT_STATED.test(`The buyer is ${word}.`)).toBe(false);
+      expect(NOT_STATED.test(`The buyer was not ${word}.`)).toBe(false);
+    });
+    it('the three lists are the whole pattern: its source names these words and no other', () => {
+      const words = (group) => group.split('|').map((w) => w.replace('\\s+', ' ').replace('s?', ''));
+      const groups = [...NOT_STATED.source.matchAll(/\((?!\?:)([^)]*)\)/g)].map((m) => words(m[1]));
+      expect(groups).toEqual([VERBS, ['mention', 'information', 'detail', 'indication', 'statement'], PARTICIPLES]);
+      expect(NOT_STATED.flags).toBe('i');
+    });
+    it('whole words only, in any case, across any white space', () => {
+      expect(NOT_STATED.test('IT DOES NOT STATE THE BUYER.')).toBe(true);
+      expect(NOT_STATED.test('It does  not\nstate the buyer.')).toBe(true);
+      expect(NOT_STATED.test('It does not restate the figure.')).toBe(false);
+      expect(NOT_STATED.test('It does not statement.')).toBe(false);
+      expect(NOT_STATED.test('The piano mention was brief.')).toBe(false);
+    });
+  });
   it('the date is the search item\'s own, else the finding\'s as-of; a finding with neither is undated', () => {
     const findings = [finding(1), finding(2, { asOf: '2026-11-02T00:00:00.000Z' }), finding(3), finding(4), finding(5)];
     const urls = new Map([[urlOf(1), '2026-12-01T00:00:00.000Z'], [urlOf(2), null]]);

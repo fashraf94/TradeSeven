@@ -29,7 +29,7 @@ import { sessionRefOf, readFormRoom, mintRecord } from '../sharedResearch/store.
 import { RESEARCH_WORK_COLLECTION, isOwnedRecord } from '../researchRecords/model.js';
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import {
-  isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately,
+  isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately, runStepIdOf,
 } from './run.js';
 import { fanOutOf, formsWantedOf, leftOutOf } from './fanOut.js';
 import { runStartAskOf, runFormsAskOf } from './money.js';
@@ -252,16 +252,25 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *   wait       why the run waits now ('day', 'paused', or 'month' for a form the month could not take while the run's
  *              other forms held their reservations), or null
  *   monthStop  the month could not pay a step and nothing else of the run was held open (ruling 3.5): the run stops
- *   movedIds   the forms that moved: each starts its count of tries again
- *   stuckIds   the forms whose step could not be run and was never begun (the store refused it for a reason the run
- *              does not know): one more try in a row for each, unless a try of that form was counted less than
- *              RUN_TRY_GAP_MS ago (a burst of failing requests is one try)
- * and, whatever the request did: a step that began and never ended (it died, or its request threw) is counted once, by
- * the start it stored, when it is found dead; and the close once nothing more will move the run (a form given up after
- * RUN_STUCK_TRIES tries can move no more). Written only when the block changes.
+ *   movedIds   the forms whose step answered as run (it ran, or it failed and said so)
+ *   stuckIds   the forms whose step could not be run (the store refused it for a reason the run does not know, or it
+ *              threw)
+ *   asked      by form, the id of the step this request asked for (run.js runStepIdOf)
+ * THE COUNT OF TRIES IS READ FROM THE FORM, NOT FROM THE ANSWER (the fresh read of session 1's late fixes, 23 Dec 2026).
+ * A count belongs to the step the form stood at. A form that stands at another step has moved, and starts again:
+ * whoever moved it, and also when the request that moved it lost its last write. A form that still stands at the step
+ * this request asked for did not move, whatever the answer said: a failure whose note could not be written answers as a
+ * failure all the same, and a read whose save was lost leaves the form waiting for its read. So:
+ *   - a step that began and never ended (it died, its request threw, or its failure was never written down) is counted
+ *     once, by the start it stored, when it is found dead;
+ *   - a form that stands where it stood, with no step running, counts one more try, unless a try of that form was
+ *     counted less than RUN_TRY_GAP_MS ago (a burst of failing requests is one try);
+ *   - a dead step already counted, whose step was asked for again and refused before it began, counts the same way.
+ * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more).
+ * Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
  */
-export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, monthStop = false, movedIds = [], stuckIds = [] }) {
+export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, monthStop = false, movedIds = [], stuckIds = [], asked = {} }) {
   return db.runTransaction(async (tx) => {
     const read = await runOf(tx, db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
@@ -273,13 +282,23 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
     if (wait) run = { ...run, wait: { code: wait, at: nowIso } };
     if (monthStop) run = { ...run, stop: { code: 'month', at: nowIso } };
     const tries = { ...(run.tries ?? {}) };
-    for (const id of movedIds) delete tries[id];
     for (const s of [origin, ...siblings]) {
       const id = s.sessionId;
+      const step = runStepIdOf(s);
+      // the form stands at another step than the one its tries were counted at: it moved, so it starts again. (A count
+      // from before counts named their step is set back as it was then: by the request that moved the form.)
+      const had = tries[id];
+      if (had && (had.step !== undefined ? had.step !== step : movedIds.includes(id) && asked[id] !== step)) delete tries[id];
+      const n = runTriesOf({ tries }, s);
+      // this request asked for the form's step, and the form still stands at it. An answer that says the step ran
+      // counts as a try only when the step asked for is known and is still the form's own.
+      const stood = stuckIds.includes(id) ? asked[id] === undefined || asked[id] === step : movedIds.includes(id) && asked[id] === step;
+      const lately = triedLately({ tries }, id, nowMs);
       if (diedStep(s, nowMs)) {
-        if (tries[id]?.seen !== s.lastStep.startedAt) tries[id] = { n: runTriesOf({ tries }, id) + 1, seen: s.lastStep.startedAt, at: nowIso };
-      } else if (stuckIds.includes(id) && s.lastStep?.status !== 'running' && !triedLately({ tries }, id, nowMs)) {
-        tries[id] = { n: runTriesOf({ tries }, id) + 1, seen: tries[id]?.seen ?? null, at: nowIso };
+        if (tries[id]?.seen !== s.lastStep.startedAt) tries[id] = { n: n + 1, seen: s.lastStep.startedAt, at: nowIso, step };
+        else if (stood && stuckIds.includes(id) && !lately) tries[id] = { n: n + 1, seen: tries[id].seen, at: nowIso, step };
+      } else if (stood && s.lastStep?.status !== 'running' && !lately) {
+        tries[id] = { n: n + 1, seen: tries[id]?.seen ?? null, at: nowIso, step };
       }
     }
     if (JSON.stringify(tries) !== JSON.stringify(run.tries ?? {})) run = { ...run, tries };

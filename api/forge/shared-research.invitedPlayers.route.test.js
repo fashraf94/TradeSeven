@@ -966,6 +966,36 @@ describe('the Plans tab\'s read, for an invited player', () => {
     expect(JSON.stringify(r.body)).not.toContain('[');
   });
 
+  // the screens' addition of 23 Dec, point 5: the failure lines of the tab's read and of the run's operations do not end
+  // with "Try again". An invited player is admitted by the invitation, not by the form's own list: the line is theirs too.
+  it('the per-player request limit, for an invited player: the tab\'s read and a run operation answer the run\'s own line; the older list keeps the older one', async () => {
+    accept(A);
+    const raw = async (method, payload) => {
+      state.user = { uid: A };
+      const r = { statusCode: null, body: null };
+      r.status = (c) => { r.statusCode = c; return r; };
+      r.json = (b) => { r.body = b; return r; };
+      r.setHeader = () => r;
+      await handler(method === 'POST' ? { method, headers: {}, query: {}, body: payload } : { method, headers: {}, query: payload, body: undefined }, r);
+      return r;
+    };
+    const hammer = async (sendOne, n) => { let last = null; for (let i = 0; i < n; i += 1) last = await sendOne(); return last; };
+    const LINE = 'Too many requests in the last minute. Wait a moment.';
+    resetUidRateLimits();
+    const tabHit = await hammer(() => raw('GET', { list: 'plans' }), 31);
+    expect([tabHit.statusCode, tabHit.body]).toEqual([429, { error: 'rate_limited', message: LINE }]);
+    const readHit = await raw('GET', { runId: '9a8b7c6d-5e4f-4a3b-8c2d-000000000001' });
+    expect([readHit.statusCode, readHit.body.message]).toEqual([429, LINE]);
+    const listHit = await raw('GET', { list: 'open' });
+    expect([listHit.statusCode, listHit.body.message]).toEqual([429, SR_SERVER_COPY.rate_limited]);
+    resetUidRateLimits();
+    const runHit = await hammer(() => raw('POST', { action: 'run', op: 'advance', runId: '9a8b7c6d-5e4f-4a3b-8c2d-000000000001' }), 11);
+    expect([runHit.statusCode, runHit.body]).toEqual([429, { error: 'rate_limited', message: LINE }]);
+    expect(LINE.endsWith('try again.') || LINE.endsWith('Try again.')).toBe(false);
+    expect(SR_SERVER_COPY.rate_limited).not.toBe(LINE);
+    resetUidRateLimits();
+  });
+
   it('accepting stays today\'s request; after it the tab answers whole: every field by name, the counts with their zeros, the notice with its words', async () => {
     const accepted = await post(A, { action: 'notice', op: 'accept', version: NOTICE_VERSION });
     expect([accepted.status, accepted.body]).toEqual([200, { notice: { version: NOTICE_VERSION, accepted: true } }]);
@@ -975,8 +1005,8 @@ describe('the Plans tab\'s read, for an invited player', () => {
     expect(Object.keys(r.body)).toEqual(TAB_KEYS);
     expect(r.body).toEqual({ plansTab: true, pilot: true, notice: wordsOf(true), ...EMPTY });
     expect(state.env.writes.slice(w0)).toEqual([]);
-    // an invited player's empty board: the founder's seven documents and the notice's record
-    expect(state.masked.charged(state.masked.costs.slice(c0))).toBe(8);
+    // an invited player's empty board: the founder's eight documents and the notice's record
+    expect(state.masked.charged(state.masked.costs.slice(c0))).toBe(9);
   });
 
   it('a full board reaches the player whole: its rows, its run and its counts are what the tab\'s own read made (a field the view did not name would be cut here)', async () => {

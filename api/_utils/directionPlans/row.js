@@ -16,6 +16,8 @@
 
 import { evidenceOf, EVIDENCE_LEVELS } from './evidence.js';
 import { etDateOf } from '../sharedResearch/session.js';
+import { sessionAfter } from '../sharedResearch/formSchedule.js';
+import { FORM_EARNINGS_LOOKAHEAD_SESSIONS } from '../../../src/constants/sharedResearch.js';
 import { ROW } from './lines.js';
 
 export const PLAN_ROW_SCHEMA = 'plan-row/v1';
@@ -48,34 +50,58 @@ export function monthsAfter(day, months) {
 
 // ── the stored row ──────────────────────────────────────────────────────────
 
-/** The date in the plan's test (a date wrong-if's own), or null: a price, a figure or a news test has none. */
-const testDateOf = (form) => (form?.fields?.wrongIf?.check === 'date' && isDay(form.fields.wrongIf.value?.date) ? form.fields.wrongIf.value.date : null);
-/** The chosen stock's own next report among the dates the form read (never a peer's, never the next check's date). */
-function ownReportOf(form) {
+// A date is an end only when it is still ahead on the day the form finishes (`day`, Eastern). A form can finish days
+// after its test was written (a step retried later): a date that has passed by then is no date to count to, so the
+// span and the line under the test go on to the next thing they would read.
+/** The date in the plan's test (a date wrong-if's own) when it is after `day`, or null: a price, a figure or a news test has none. */
+const testDateOf = (form, day) => {
+  const w = form?.fields?.wrongIf;
+  return w?.check === 'date' && isDay(w.value?.date) && isDay(day) && w.value.date > day ? w.value.date : null;
+};
+/** The chosen stock's own next report after `day` among the dates the form read (never a peer's, never the next check's date). */
+function ownReportOf(form, day) {
   const list = Array.isArray(form?.fields?.nextCheck?.earningsWithin15) ? form.fields.nextCheck.earningsWithin15 : [];
-  const own = list.filter((e) => e?.symbol === form?.choice?.symbol && isDay(e.date)).map((e) => e.date).sort();
+  const own = list.filter((e) => e?.symbol === form?.choice?.symbol && isDay(e.date) && isDay(day) && e.date > day).map((e) => e.date).sort();
   return own[0] ?? null;
 }
 
 /**
  * The span (rulings answer 12): to the date in the test, else to the chosen stock's own next report when it is known,
- * else there is none. A plan does not end at its next check, so the check gives no span.
+ * else there is none. A plan does not end at its next check, so the check gives no span. `day`: the Eastern day the
+ * form finished.
  */
 export function spanOf(form, day) {
-  const test = testDateOf(form);
-  const end = test ?? ownReportOf(form);
-  if (end === null || !isDay(day)) return { end: null, from: null, days: null, group: 'none' };
+  const test = testDateOf(form, day);
+  const end = test ?? ownReportOf(form, day);
+  if (end === null) return { end: null, from: null, days: null, group: 'none' };
   return { end, from: test ? 'wrong_if_date' : 'next_report', days: daysBetween(day, end), group: end <= monthsAfter(day, SPAN_MEDIUM_MONTHS) ? 'medium' : 'longer' };
 }
 
 /** What the line under the test counts to: the test's own date, else this company's next report, else the next check. */
-export function answerByOf(form) {
-  const test = testDateOf(form);
+export function answerByOf(form, day) {
+  const test = testDateOf(form, day);
   if (test) return { kind: 'test', date: test };
-  const report = ownReportOf(form);
+  const report = ownReportOf(form, day);
   if (report) return { kind: 'report', date: report };
   const check = form?.fields?.nextCheck?.date;
   return isDay(check) ? { kind: 'check', date: check } : null;
+}
+
+/**
+ * Whether a report of the chosen stock falls inside the span (the build prompt's ruling 9, as the Phase 0 report's
+ * section 8 worked it out): yes when one is listed on or before the span's end; no when the span ends inside the
+ * sessions the form read ahead and none is listed; otherwise not known, with why: the plan has no end date
+ * (`no_end_date`), the report dates could not be read (`read_failed`), or the span runs past what was read
+ * (`past_what_was_read`). For code: no line of this build says it.
+ * @returns {{ inSpan: boolean|null, why: string|null }}
+ */
+export function reportInSpanOf(form, span, day) {
+  if (!isDay(span?.end) || !isDay(day)) return { inSpan: null, why: 'no_end_date' };
+  const own = ownReportOf(form, day);
+  if (own !== null && own <= span.end) return { inSpan: true, why: null };
+  if (form?.fields?.nextCheck?.earningsRead !== 'ok') return { inSpan: null, why: 'read_failed' };
+  const readTo = sessionAfter(day, FORM_EARNINGS_LOOKAHEAD_SESSIONS);
+  return readTo !== null && span.end <= readTo ? { inSpan: false, why: null } : { inSpan: null, why: 'past_what_was_read' };
 }
 
 /** One sentence on what the company sells and who buys it: the chosen candidate's `sells` line, else the form's question. */
@@ -114,6 +140,7 @@ export function planRowOf({ form, findings, urls, night = null, nowIso }) {
   const day = typeof nowIso === 'string' ? etDateOf(nowIso) : null;
   if (!isDay(day)) return null;
   const w = form.fields?.wrongIf ?? {};
+  const span = spanOf(form, day);
   return {
     schema: PLAN_ROW_SCHEMA,
     lead: ROW_LEAD,
@@ -125,11 +152,12 @@ export function planRowOf({ form, findings, urls, night = null, nowIso }) {
     // the player's own words, only when they typed a sentence (a ticker has no direction to show)
     direction: form.input?.read === 'sentence' && hasText(form.input.text) ? form.input.text : null,
     evidence: evidenceOf({ form, findings, urls, finishedDay: day }),
-    span: spanOf(form, day),
+    span,
     test: { line: hasText(w.text) ? w.text : null, check: hasText(w.check) ? w.check : null, percent: w.check === 'price' && Number.isFinite(w.value?.percent) ? w.value.percent : null },
-    answerBy: answerByOf(form),
+    answerBy: answerByOf(form, day),
     nextCheck: isDay(form.fields?.nextCheck?.date) ? form.fields.nextCheck.date : null,
-    risk: riskOf(night ?? {}),
+    // the usual daily move and its rank, and whether a report falls inside the span (ruling 9 keeps the three together)
+    risk: { ...riskOf(night ?? {}), report: reportInSpanOf(form, span, day) },
     liquidityTier: liquidityTierOf(night?.facts),
     archetype: null,
   };
@@ -148,29 +176,50 @@ function evidenceViewOf(e) {
   return { level: e.level, words: ROW.evidence[e.level], counts: ROW.countsLineOf({ sources: n(e.sources), within30: n(e.within30), peers: n(e.peers) }) };
 }
 
-function spanViewOf(row, todayEt) {
+// A day is drawn as "next" only while it is today or ahead (`todayEt`, the Eastern day of the read): a next check or a
+// next report that has passed is not said. `check`: the next check's day, the plan's own once the row is followed.
+const ahead = (day, todayEt) => (isDay(day) && isDay(todayEt) && day >= todayEt ? day : null);
+
+function spanViewOf(row, todayEt, check) {
   const group = SPAN_GROUPS.includes(row.span?.group) ? row.span.group : 'none';
-  if (group === 'none') return { group, words: ROW.spanNoneLineOf({ nextCheck: ROW.dayOf(row.nextCheck, todayEt) }) };
+  if (group === 'none') return { group, words: ROW.spanNoneLineOf({ nextCheck: ROW.dayOf(ahead(check, todayEt), todayEt) }) };
   return { group, words: ROW.span[group] };
 }
 
 /** The usual daily move as a figure with one decimal, as text ("1.8"). */
 export const usualMovePercentOf = (swing) => (Math.round(swing * 1000) / 10).toFixed(1);
 
-/** Risk's word and the usual daily move; a stock with no nightly prices reads "Not known yet", with no move. */
+/**
+ * Risk's word and the usual daily move. A stock with no nightly prices reads "Not known yet", with no move; one whose
+ * night holds its move and no rank reads "Not known yet" beside the move it has.
+ */
 function riskViewOf(risk) {
-  if (!RISK_THIRDS.includes(risk?.third) || !Number.isFinite(risk.swing)) return { word: ROW.riskNotKnown, usualMove: null };
-  return { word: ROW.risk[risk.third], usualMove: ROW.usualMoveLineOf({ percent: usualMovePercentOf(risk.swing) }) };
+  const moves = Number.isFinite(risk?.swing) && risk.swing >= 0;
+  return {
+    word: moves && RISK_THIRDS.includes(risk.third) ? ROW.risk[risk.third] : ROW.riskNotKnown,
+    usualMove: moves ? ROW.usualMoveLineOf({ percent: usualMovePercentOf(risk.swing) }) : null,
+  };
 }
 
-function answerByViewOf(answerBy, todayEt) {
-  const day = ROW.weekdayOf(answerBy?.date, todayEt);
-  if (!day) return null;
-  return answerBy.kind === 'test' ? ROW.answerByLineOf({ day }) : answerBy.kind === 'report' ? ROW.nextReportLineOf({ day }) : answerBy.kind === 'check' ? ROW.nextCheckLineOf({ day }) : null;
+/** The line under the test: the test's own date; else this company's next report while it is ahead; else the next check while it is ahead. */
+function answerByViewOf(answerBy, todayEt, check) {
+  const kind = answerBy?.kind;
+  if (kind === 'test') {
+    const day = ROW.weekdayOf(answerBy.date, todayEt);
+    return day ? ROW.answerByLineOf({ day }) : null;
+  }
+  if (kind !== 'report' && kind !== 'check') return null;
+  const report = kind === 'report' ? ROW.weekdayOf(ahead(answerBy.date, todayEt), todayEt) : null;
+  if (report) return ROW.nextReportLineOf({ day: report });
+  const next = ROW.weekdayOf(ahead(check, todayEt), todayEt);
+  return next ? ROW.nextCheckLineOf({ day: next }) : null;
 }
 
-/** The fields a row of either kind takes from its stored row, in the screen's words. `todayEt`: the Eastern day of the read. */
-export function rowViewOf(row, { todayEt }) {
+/**
+ * The fields a row of either kind takes from its stored row, in the screen's words. `todayEt`: the Eastern day of the
+ * read. `check`: the next check's day when the row's own is not the one to say (a followed plan's).
+ */
+export function rowViewOf(row, { todayEt, check = row.nextCheck }) {
   return {
     lead: ROW_LEAD,
     symbol: row.symbol,
@@ -178,10 +227,10 @@ export function rowViewOf(row, { todayEt }) {
     idea: hasText(row.idea) ? row.idea : null,
     direction: hasText(row.direction) ? row.direction : null,
     evidence: evidenceViewOf(row.evidence),
-    span: spanViewOf(row, todayEt),
+    span: spanViewOf(row, todayEt, check),
     risk: riskViewOf(row.risk),
     test: hasText(row.test?.line) ? { line: row.test.line, percent: Number.isFinite(row.test.percent) ? row.test.percent : null } : null,
-    answerBy: answerByViewOf(row.answerBy, todayEt),
+    answerBy: answerByViewOf(row.answerBy, todayEt, check),
     archetype: null,
   };
 }
@@ -205,14 +254,15 @@ export const planLeavesMsOf = (plan) => (plan?.status === 'ended' && Number.isFi
 /**
  * A followed plan's row: the plan's own id, revision, health and newest story line, and from its form's stored row the
  * same evidence, span, risk, idea and direction it had before it was followed. `row` null (a plan followed before rows
- * were stored): those fields are null, and its risk reads "Not known yet".
+ * were stored): those fields are null, and its risk reads "Not known yet". The next check it names is the plan's own
+ * (`plan.nextCheck.date`), which moves as the plan is checked; the stored row's is the day the form set.
  */
 export function followedRowOf({ plan, row, nowMs, todayEt }) {
   const last = Array.isArray(plan.story) && plan.story.length > 0 ? plan.story.at(-1) : null;
   const state = hasText(plan.health?.state) && Object.hasOwn(ROW.health, plan.health.state) ? plan.health.state : null;
   const leavesMs = planLeavesMsOf(plan);
   const endedDay = plan.status === 'ended' && typeof plan.ended?.at === 'string' ? ROW.dayOf(etDateOf(plan.ended.at), todayEt) : null;
-  const stored = row ? rowViewOf(row, { todayEt }) : {
+  const stored = row ? rowViewOf(row, { todayEt, check: isDay(plan.nextCheck?.date) ? plan.nextCheck.date : row.nextCheck }) : {
     lead: ROW_LEAD, symbol: plan.choice?.symbol ?? null, name: hasText(plan.choice?.name) ? plan.choice.name : null,
     idea: null, direction: null, evidence: null, span: null, risk: riskViewOf(null), test: null, answerBy: null, archetype: null,
   };

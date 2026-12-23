@@ -9,8 +9,10 @@
 // And it keeps the bill. `costs` lists every read outside a transaction, in order: `{ kind, path, fields, docs }`, where
 // `fields` is null for a read that took documents whole and `docs` is how many documents the store read for it (a
 // query that finds none is still charged one: `charged`).
-// `needsIndex` (a Set of field paths): a query that filters on one of them with `in` is refused the way the store
-// refuses a query it has no index for (code 9, FAILED_PRECONDITION).
+// `needsIndex` (a Set of field paths): a query that filters on one of them is refused the way the store refuses a
+// query it has no index for (code 9, FAILED_PRECONDITION).
+// `fails` (a Map, collection name → error): every read of that collection outside a transaction rejects with the
+// error WHEN IT IS SENT (at `.get()`), as a store that is down does; building the reference never throws.
 // Test code only.
 
 const maskOf = (data, fields) => {
@@ -27,11 +29,18 @@ const maskOf = (data, fields) => {
   return out;
 };
 
-/** Wrap a double's `db`. Returns `{ db, costs, needsIndex, charged }`. */
+/** Wrap a double's `db`. Returns `{ db, costs, needsIndex, fails, charged }`. */
 export function makeMaskedDb(inner) {
   const costs = [];
   const needsIndex = new Set();
+  const fails = new Map();
   const noIndex = (field) => Object.assign(new Error(`9 FAILED_PRECONDITION: The query requires an index on ${field}.`), { code: 9 });
+  const collectionOf = (path) => String(path).split('/')[0];
+  const sent = (path, filters = []) => {
+    if (fails.has(collectionOf(path))) throw fails.get(collectionOf(path));
+    const refused = filters.find((f) => needsIndex.has(f.field));
+    if (refused) throw noIndex(refused.field);
+  };
 
   const wrapQuery = (q, filters) => ({
     ...q,
@@ -39,16 +48,14 @@ export function makeMaskedDb(inner) {
     orderBy: (...args) => wrapQuery(q.orderBy(...args), filters),
     limit: (n) => wrapQuery(q.limit(n), filters),
     get: async () => {
-      const refused = filters.find((f) => f.op === 'in' && needsIndex.has(f.field));
-      if (refused) throw noIndex(refused.field);
+      sent(q.path, filters);
       const snap = await q.get();
       costs.push({ kind: 'query', path: q.path, fields: null, docs: snap.docs.length });
       return snap;
     },
     select: (...fields) => ({
       get: async () => {
-        const refused = filters.find((f) => f.op === 'in' && needsIndex.has(f.field));
-        if (refused) throw noIndex(refused.field);
+        sent(q.path, filters);
         const snap = await q.get();
         const docs = snap.docs.map((d) => ({ ...d, data: () => maskOf(d.data(), fields) }));
         costs.push({ kind: 'query', path: q.path, fields: [...fields], docs: docs.length });
@@ -59,6 +66,7 @@ export function makeMaskedDb(inner) {
   const wrapDoc = (ref) => ({
     ...ref,
     get: async () => {
+      sent(ref.path);
       const snap = await ref.get();
       costs.push({ kind: 'get', path: ref.path, fields: null, docs: 1 });
       return snap;
@@ -83,5 +91,5 @@ export function makeMaskedDb(inner) {
   };
   /** What the store charges for the reads listed: one per document read, and one for a query that found none. */
   const charged = (list = costs) => list.reduce((n, c) => n + (c.kind === 'query' ? Math.max(1, c.docs) : c.docs), 0);
-  return { db, costs, needsIndex, charged };
+  return { db, costs, needsIndex, fails, charged };
 }

@@ -280,7 +280,21 @@ describe('where a run stands', () => {
     const at = (tries) => ({ ...run(tries), nowMs: NOW_MS });
     // two tries: still stepped
     const two = at({ [ids[1]]: { n: RUN_STUCK_TRIES - 1, seen: NOW } });
-    expect([runTriesOf(two.origin.run, ids[1]), gaveUpOn(two.origin.run, two.siblings[0]), movableIn(two.origin.run, two.siblings[0])]).toEqual([2, false, true]);
+    expect([runTriesOf(two.origin.run, two.siblings[0]), gaveUpOn(two.origin.run, two.siblings[0]), movableIn(two.origin.run, two.siblings[0])]).toEqual([2, false, true]);
+    // a count belongs to the step the form stood at (the fresh read of session 1's late fixes): at that step it stands,
+    // at any other the form has none; a count from before counts named their step stands
+    const form1 = two.siblings[0];
+    const here = runStepIdOf(form1);
+    const counted = (step) => ({ tries: { [ids[1]]: { n: RUN_STUCK_TRIES, seen: NOW, at: NOW, ...(step === undefined ? {} : { step }) } } });
+    expect([runTriesOf(counted(here), form1), gaveUpOn(counted(here), form1), movableIn(counted(here), form1)]).toEqual([RUN_STUCK_TRIES, true, false]);
+    expect([runTriesOf(counted('another-step'), form1), gaveUpOn(counted('another-step'), form1), movableIn(counted('another-step'), form1)]).toEqual([0, false, true]);
+    expect([runTriesOf(counted(undefined), form1), gaveUpOn(counted(undefined), form1)]).toEqual([RUN_STUCK_TRIES, true]);
+    // the same count, once the form stands at its next step: none
+    const movedOn = { ...form1, form: { ...form1.form, stepsUsed: (form1.form.stepsUsed ?? 0) + 1 } };
+    expect(runStepIdOf(movedOn)).not.toBe(here);
+    expect([runTriesOf(counted(here), movedOn), gaveUpOn(counted(here), movedOn)]).toEqual([0, false]);
+    for (const none of [null, {}, { tries: null }, { tries: { [ids[1]]: { n: '3', step: here } } }]) expect(runTriesOf(none, form1)).toBe(0);
+    expect(runTriesOf(counted(here), null)).toBe(0);
     expect(runMovesOf(two).sessions.map((s) => s.sessionId)).toEqual([ids[0], ids[1]]);
     // three: given up, while the first form still runs
     const three = at({ [ids[1]]: { n: RUN_STUCK_TRIES, seen: NOW } });
@@ -423,11 +437,18 @@ describe('the run as the screens read it (the contract, section 2)', () => {
     expect(view(withForms([incomplete(f3, 0)]), { givenBack: false }).message).toBe(L.RUN_NONE_FINISHED);
     // stopped
     expect(view(withForms([chosen(f3, 0)], { stop: { code: 'month', at: NOW }, open: false })).message).toBe(L.RUN_STOPPED_MONTH);
-    // the Dec 23 rulings, section 3: a month that covers no plan when the plans would open says nothing was made
-    // ("What they finished is kept" would be untrue: nothing had finished). Told by the run holding no forms.
-    const noPlan = (form) => view({ origin: sessionOf(form, { run: { ...newRunOf({ id: RUN_ID, nowIso: NOW }), stop: { code: 'month', at: NOW }, open: false } }), siblings: [] });
+    // the Dec 23 rulings, section 3: "for a month that covers no plan when the plans would open" the line says nothing
+    // was made. That stop alone writes how many companies were found on a run that holds no forms (store.js openRunForms).
+    const stoppedBefore = (form, over = {}) => view({ origin: sessionOf(form, { run: { ...newRunOf({ id: RUN_ID, nowIso: NOW }), stop: { code: 'month', at: NOW }, open: false, ...over } }), siblings: [] });
+    const noPlan = (form) => stoppedBefore(form, { found: 3, leftOut: [] });
     expect([noPlan(atChoice(3)).state, noPlan(atChoice(3)).forms, noPlan(atChoice(3)).message]).toEqual(['stopped', [], L.RUN_STOPPED_MONTH_NO_PLAN]);
-    expect(noPlan(unread()).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    expect(stoppedBefore(atChoice(3), { found: 1 }).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    // the month stopping the first look (nothing was found yet) is not that case: it keeps the line of 22 Dec, to the letter
+    expect(stoppedBefore(unread()).message).toBe(L.RUN_STOPPED_MONTH);
+    expect(stoppedBefore(atChoice(3)).message).toBe(L.RUN_STOPPED_MONTH);
+    for (const found of [null, undefined, '3', 2.5]) expect(stoppedBefore(atChoice(3), { found }).message, String(found)).toBe(L.RUN_STOPPED_MONTH);
+    // and so does a run that opened its plans, whatever it wrote as found
+    expect(view(withForms([chosen(f3, 0)], { stop: { code: 'month', at: NOW }, open: false, found: 3 })).message).toBe(L.RUN_STOPPED_MONTH);
     expect(view({ origin: sessionOf(unread()), siblings: [] }, { nowMs: NOW_MS + RUN_IDLE_MS }).message).toBe(L.RUN_STOPPED_WEEK);
     // a note is this answer's own line
     expect(view({ origin: sessionOf(unread()), siblings: [] }, { note: L.RUN_DAY_GIVEN_BACK }).message).toBe(L.RUN_DAY_GIVEN_BACK);
