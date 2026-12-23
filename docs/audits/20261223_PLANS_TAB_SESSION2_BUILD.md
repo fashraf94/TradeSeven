@@ -8,14 +8,14 @@
 
 | What the go asked to be proved | Result |
 |---|---|
-| 1. With the switch off, nothing changes | To be filled in once run on the final commit |
+| 1. With the switch off, nothing changes | A whole-app build of `main` (`6ccb7a14e`) and of this branch's head: 66 files each, all 66 the same byte for byte. The head's SHA is in the pull request. The new requests are never made |
 | 2. Every state of the accepted table | One test a state or more, on the phone and the wide layout. All pass |
 | 3. The run, driven by the server's real answers | All 25 example answers are read, and each one that holds a run is drawn: its line, its boxes, its marks and what it left out |
 | 4. One advance at a time, and the waits | Held on a clock of the test's own: never two advances out, five seconds after "busy" or no movement, one light read each five seconds while a step runs, nothing while hidden, one read on the return, a start refused in each way, a retry with the same `requestId` |
 | 5. The ticks never run ahead of the server | Held with and without reduced motion. In a real browser the ticks are about 0.22 seconds apart |
 | 6. The player's words are text, and never in an address | Held: markup typed in is drawn as letters, and no address holds the words |
 | 7. Planted bugs, one at a time, counted | 184 planted on the final code, 184 caught. Four of them only after I had added the test that was missing |
-| The full suite, once, in WSL | To be filled in once run |
+| The full suite, once, in WSL | **1 failed**, 50,605 passed, 231 skipped, in 1,969 files. The one is a list that needs a name, and the founder's yes (section 4) |
 
 **What is still to come from the server:** the tab's own read (`GET ?list=plans`) with its rows, counts, notice words and offered directions. The board, the offers and the notice are built from made-up answers in the shape I assumed (section 5). The switch must stay off until that read is on `main` and its names are matched.
 
@@ -56,6 +56,8 @@ Each a named addition. No check is loosened.
 | `src/theme/tokens.guard.test.js`, `motion.guard.test.js` and their two baselines | The eight new hub files and the tests' kit, each at zero |
 | `hubCopy.guard.test.js` | Every new line pinned word for word |
 | `portfolioHub.flagOffBundle.test.js` | The new names and files that must not be in a build with the switch off |
+
+**One more list needs a name, and I have not added it.** `src/components/AgentForm/AgentForm.s1.jsdom.test.jsx:228-230` names every file that draws the agent's figure, so that only the battle and the League may ask for a closer framing. The run draws the two figures, so `components/CommandCenter/sections/RunPanel.jsx` must be on that list, at zero requests for a framing, as four hub files are already. This list was not among those of the accepted report's section 10, and the ruling on those was "exactly". I missed it in Phase 0: only the full suite shows it. With the one name added on a scratch copy, that file passes, 16 of 16.
 
 ## 5. Every name I assumed for the tab's read
 
@@ -120,6 +122,7 @@ These are not in the accepted report or the go. The rest are word for word as ap
 
 | # | Question | As built |
 |---|---|---|
+| 0 | May `RunPanel.jsx` go on the list of files that draw the agent's figure (section 4)? | Not added. One test is red until it is |
 | 1 | Are the new lines in section 6 right? | As listed |
 | 2 | Should a plan that finishes first move to the board at once, or wait for the others? | It waits in the run, all five ticks lit, until the run ends. Moving at once needs one more read of the tab each time a plan finishes |
 | 3 | A plan that did not finish says "Not finished" and then the server's own line. Both? | Both |
@@ -132,7 +135,7 @@ These are not in the accepted report or the go. The rest are word for word as ap
 | 1 | The names in section 5. A different name is one line in one file here |
 | 2 | How long will the tab's read keep sending a run that has ended? Its result stays on the screen for as long as it does |
 | 3 | `movedAt` is written after a step's parts are saved, so two reads can carry the same date and different parts. The screen allows for it |
-| 4 | The answers' page says that the line for a ticker off the list has no word of the player's in it. The line on `main` has the ticker in it. The screen draws the server's line as it is, as text, and adds nothing |
+| 4 | The go says that the line for a ticker off the list has no word in it. The answer on `main` has the ticker in it (`directionPlans/lines.js:38`). The screen draws the server's line as it is, as text, and adds nothing |
 | 5 | The run is asked for the next step at most eight times a minute, out of the server's ten. Follow, Stop and a start share the ten |
 
 ## 9. The pictures and the recording
