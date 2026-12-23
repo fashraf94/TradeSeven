@@ -8,7 +8,8 @@
 // THE COMPARISON. The count's own functions answer for each of the game's stocks on each night (source.mjs cardFiveOn), and
 // each answer is put beside the row's: found, judged and not found, or not judged. A difference is given its cause from the
 // row, by a rule written here; one with no cause is listed as `unexplained`, never dropped. Where both found it, the stop,
-// the target and the count's three readings of them are compared too.
+// the target and the count's three readings of them are compared too. Over the game's own stocks the count must give the
+// figures of its own record again (source.mjs CARD_FIVE), or the run stops: a comparison with another count proves nothing.
 //
 // THE CAUSES THERE CAN BE:
 //   split          a stored split inside the stock's or the fund's window, looked for on the stock's own document and not taken
@@ -16,9 +17,9 @@
 //   rounding       the count rounds the ratio's change to a thousandth of a percent before it asks whether it is above zero
 //   oldest_split   the count also asks for the split answer of its strength window's oldest session, on which nothing rests
 
-import { cardFiveOn, DV1_FUND_SESSIONS, DV1_SESSIONS, GAME_STOCKS, OUTCOME_LAST_SIGNAL, sectorFundOf } from './source.mjs';
+import { CARD_FIVE, cardFiveOn, DV1_FUND_SESSIONS, DV1_SESSIONS, GAME_STOCKS, OUTCOME_LAST_SIGNAL, sectorFundOf } from './source.mjs';
 import { spreadOf } from './ranges.mjs';
-import { assertFenced } from './summary.mjs';
+import { assertFenced, endingsOf } from './summary.mjs';
 
 const SAID = Object.freeze({ setup: 'found', nothing_yet: 'nothing', not_judged: 'not_judged' });
 const SIDES = Object.freeze({ below: 'tight', inside: 'inside', above: 'wide' });
@@ -40,7 +41,10 @@ export function splitStoredIn({ history, sessions, session, n }) {
   return [...history.exact.keys()].some((d) => d > sessions[Math.max(0, i - n + 1)] && d <= session);
 }
 
-/** Why a row and the count part, or null when none of the named causes can make it. `splitStored`: whether one is, in either window. */
+/** Whose window a "could not be judged" is about: the fund's when the reason says so, else the stock's. */
+const ofTheFund = (why) => why.startsWith('fund_');
+
+/** Why a row and the count part, or null when none of the named causes can make it. `splitStored`: whether one is, in the window the row's reason is about. */
 export function causeOf(row, card, splitStored) {
   const [scan, count] = [SAID[row.answer], cardSaid(card)];
   if (scan === 'not_judged' && count !== 'not_judged') return splitStored && SPLIT_WHYS.includes(row.why.replace(/^fund_/, '')) ? 'split' : null;
@@ -90,28 +94,20 @@ function countsOf(view, cases) {
   };
 }
 
-/** Endings by kind and how long they were held, for setups found through 20 Aug: the fenced stage's own words, counted. */
-function endingsOf(cases) {
+/** Endings by kind and how long they were held, for setups found through 20 Aug, by the first family's own summary: nothing is counted anew here. */
+function endingsThroughAug(cases) {
   const through = cases.filter((c) => c.signalSession <= OUTCOME_LAST_SIGNAL);
-  const of = (list) => {
-    const [notFollowed, kinds, holds] = [{}, {}, {}];
-    for (const c of list) {
-      if (!c.followed) { bump(notFollowed, c.notFollowedWhy); continue; }
-      bump(kinds, c.ending.kind);
-      (holds[c.ending.kind] ??= []).push(c.ending.holdSessions);
-    }
-    return { setups: list.length, followed: list.filter((c) => c.followed).length, notFollowed: sorted(notFollowed), kinds: sorted(kinds), holdSessions: Object.fromEntries(Object.entries(holds).map(([k, v]) => [k, spreadOf(v)])) };
-  };
-  return { throughSignalsOf: OUTCOME_LAST_SIGNAL, all: of(through), independent: of(through.filter((c) => c.independence.counts)) };
+  return { throughSignalsOf: OUTCOME_LAST_SIGNAL, all: endingsOf(through), independent: endingsOf(through.filter((c) => c.independence.counts)) };
 }
 
 /**
  * The counts and the comparison, taken while the row file is read once: `add` each row in the file's order, night by night,
  * then `done` with the cases.
  * @param {{ data: { sessions: string[], history: object, nights: Map }, game?: readonly string[] }} a the snapshot's
- *   histories and nights in the count's shape, and the stocks the count's card 5 is asked about
+ *   histories and nights in the count's shape, and the stocks the count's card 5 is asked about. `recorded`: what its own
+ *   record says of them over the whole year, when they are the game's
  */
-export function diversifierOf({ data, game = GAME_STOCKS }) {
+export function diversifierOf({ data, game = GAME_STOCKS, recorded = game === GAME_STOCKS ? CARD_FIVE : null }) {
   const inGame = new Set(game);
   const [list, mine] = [viewOf(), viewOf()];
   const beside = {}; // the row's answer, the count's: how many
@@ -120,7 +116,11 @@ export function diversifierOf({ data, game = GAME_STOCKS }) {
   const apart = [];
   let night = null;
   let cardOf = null;
-  const splitOf = ({ symbol, session }) => [[symbol, DV1_SESSIONS], [sectorFundOf(symbol), DV1_FUND_SESSIONS]].some(([s, n]) => splitStoredIn({ history: data.history[s], sessions: data.sessions, session, n }));
+  const splitOf = ({ symbol, session, why }) => {
+    if (why === null) return false;
+    const [of, n] = ofTheFund(why) ? [sectorFundOf(symbol), DV1_FUND_SESSIONS] : [symbol, DV1_SESSIONS];
+    return splitStoredIn({ history: data.history[of], sessions: data.sessions, session, n });
+  };
   return {
     add(row) {
       addTo(list, row);
@@ -137,18 +137,22 @@ export function diversifierOf({ data, game = GAME_STOCKS }) {
     done(cases) {
       assertFenced(cases);
       const levels = {};
-      for (const c of cases) if (both.has(c.id)) for (const k of levelsApartOf(c, both.get(c.id))) bump(levels, k);
+      const compared = cases.filter((c) => both.has(c.id));
+      if (compared.length !== both.size) throw new Error(`setup-scan-2026: ${both.size} setups were found by both, and ${compared.length} of them have a case`);
+      for (const c of compared) for (const k of levelsApartOf(c, both.get(c.id))) bump(levels, k);
       const causes = {};
       for (const d of apart) bump(causes, d.cause);
       const total = (said) => Object.entries(beside).reduce((n, [k, v]) => n + (said(k) ? v : 0), 0);
+      const count = { readable: total((k) => !k.endsWith('| not_judged')), found: total((k) => k.endsWith('| found')), aNight: spreadOf([...fires.values()]) };
+      const itself = { readable: count.readable, found: count.found, median: count.aNight.median };
+      if (recorded !== null && Object.keys(recorded).some((k) => recorded[k] !== itself[k])) throw new Error(`setup-scan-2026: the card count does not give its own record again: ${JSON.stringify(itself)} for ${JSON.stringify(recorded)}`);
       return {
         parity: {
-          stocks: game.length, nights: mine.nights.size, stockNights: mine.stockNights,
-          count: { readable: total((k) => !k.endsWith('| not_judged')), found: total((k) => k.endsWith('| found')), aNight: spreadOf([...fires.values()]) },
+          stocks: game.length, nights: mine.nights.size, stockNights: mine.stockNights, recorded, count,
           scan: { judged: mine.judged, found: total((k) => k.startsWith('found |')) },
-          beside: sorted(beside), foundByBoth: both.size, levelsApart: sorted(levels), differences: apart.length, causes: sorted(causes), apart,
+          beside: sorted(beside), foundByBoth: both.size, levelsCompared: compared.length, levelsApart: sorted(levels), differences: apart.length, causes: sorted(causes), apart,
         },
-        game: countsOf(mine, cases.filter((c) => inGame.has(c.symbol))), list: countsOf(list, cases), endings: endingsOf(cases),
+        game: countsOf(mine, cases.filter((c) => inGame.has(c.symbol))), list: countsOf(list, cases), endings: endingsThroughAug(cases),
       };
     },
   };

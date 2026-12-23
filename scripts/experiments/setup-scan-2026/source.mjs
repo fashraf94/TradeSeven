@@ -62,8 +62,8 @@ export const CREDENTIAL_NAMES = Object.freeze([PROJECT.variable, 'FIREBASE_CLIEN
 
 /** What the card count of 21 Dec 2026 found on the same nights (docs/audits/20261221_CARD_COVERAGE_COUNT.md). */
 export const CARD_COUNT = Object.freeze({ stockNights: 599_967, readable: 457_930, valid: 45_356 });
-/** Its card 5, the Diversifier's pattern, on the game's stocks and on the whole list: stock-nights it could read, fires, median a night. */
-export const CARD_FIVE = Object.freeze({ game: Object.freeze({ readable: 43_900, fires: 1_002, median: 4 }), list: Object.freeze({ readable: 467_790, fires: 9_728, median: 42 }) });
+/** Its card 5, the Diversifier's pattern, on the game's stocks: stock-nights it could read, fires, median a night. */
+export const CARD_FIVE = Object.freeze({ readable: 43_900, found: 1_002, median: 4 });
 
 const EXPECTED = Object.freeze({ sessions: 243, stocks: 2_469, kept: 2_485, game: 228, list: 'b30e8feb106b', ruleKey: 'tf-setup-v1.26f3f411b566.tf-setup-v1~sem-1', paritySessions: 24 });
 
