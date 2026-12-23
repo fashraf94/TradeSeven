@@ -56,7 +56,9 @@ export const RATE_LIMITS = Object.freeze({
  * The address limiter's counts for this route (the founder's ruling of 23 Dec 2026, on the screens' point 4): an
  * internet address's reads and its writes each keep their own, so the screen's light reads of a run never use up the
  * writes that move it. The figures are RATE_LIMITS's, unchanged: ten writes and thirty reads a minute. Only this gate
- * names these two counts; every other route's requests are counted as before (api/_utils/rateLimit.js).
+ * names these two counts. A request here is still counted in the one count every other route reads, as it always was
+ * ("Every other caller of the limiter behaves exactly as today"), so no other route's answers change, whatever this
+ * route is asked (api/_utils/rateLimit.js).
  */
 export const ADDRESS_COUNTS = Object.freeze({ POST: 'shared-research-writes', GET: 'shared-research-reads' });
 export const DISABLED_BODY = Object.freeze({ error: 'disabled' });

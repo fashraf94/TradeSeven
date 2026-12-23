@@ -13,6 +13,10 @@
 // Before the ruling the limiter kept one count for an address, whatever the request: with the screen's rhythm the
 // first ten requests of a minute, of any kind, used up the writes' ten, and four of a minute's eight "next step"
 // requests were refused.
+//
+// "Every other caller of the limiter behaves exactly as today": a research request is JUDGED on its own count (reads or
+// writes), and is still ADDED to the one count every other route reads for that address, as it always was. The last
+// rows hold that against main's limiter, request by request.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -181,19 +185,71 @@ describe('what is not changed', () => {
     for (let i = 0; i < 10; i += 1) expect((await nextStep(freshIp(), { uid: 'u1' })).slice(0, 3), String(i)).toEqual(IN);
   });
 
-  it('the research route\'s counts are its own: they never touch the count every other route shares, and that count never touches them', async () => {
+  it('another route\'s requests never use up the research route\'s counts', async () => {
     const ip = freshIp();
-    // another route (no option) fills the address's shared count
-    const other = () => { const res = resOf(); return applySecurityMiddleware({ method: 'POST', headers: { 'x-forwarded-for': ip } }, res, { rateLimit: { limit: 5, windowMs: 60_000 } }); };
-    expect([other(), other(), other(), other(), other(), other()]).toEqual([false, false, false, false, false, true]);
+    // another route (no option) takes the address's shared count past the research route's ten and thirty
+    const other = () => applySecurityMiddleware({ method: 'POST', headers: { 'x-forwarded-for': ip } }, resOf(), { rateLimit: { limit: 60, windowMs: 60_000 } });
+    for (let i = 0; i < 35; i += 1) expect(other(), String(i)).toBe(false);
     // the research route is not refused for it: its own ten writes and thirty reads are whole
     for (let i = 0; i < 10; i += 1) expect((await nextStep(ip, { uid: i % 2 ? 'u1' : 'u2' })).slice(0, 3), String(i)).toEqual(IN);
     expect((await nextStep(ip, { uid: 'u3' })).slice(0, 3)).toEqual(BY_ADDRESS);
-    // and the forty research requests of a fresh address leave its shared count at zero
-    const quiet = freshIp();
-    for (let i = 0; i < 10; i += 1) await nextStep(quiet, { uid: i % 2 ? 'u1' : 'u2' });
-    for (let i = 0; i < 30; i += 1) await readRun(quiet, { uid: i % 2 ? 'u3' : 'u4' });
-    expect(rateLimit({ headers: { 'x-forwarded-for': quiet } }, { limit: 60 }).remaining).toBe(59);
+    for (let i = 0; i < 30; i += 1) expect((await readRun(ip, { uid: i % 2 ? 'u3' : 'u4' })).slice(0, 3), String(i)).toEqual(IN);
+    expect((await readRun(ip, { uid: 'u1' })).slice(0, 3)).toEqual(BY_ADDRESS);
+  });
+
+  // "Every other caller of the limiter behaves exactly as today." Today a research request adds one to the count every
+  // route reads for that address. It still does: a route that names no count is refused exactly when it was.
+  it('the research route\'s requests are still counted in the count every other route reads, refused or not, as they were', async () => {
+    const ip = freshIp();
+    for (let i = 0; i < 11; i += 1) await nextStep(ip, { uid: i % 2 ? 'u1' : 'u2' }); // the eleventh refused
+    for (let i = 0; i < 4; i += 1) await readRun(ip, { uid: 'u3' });
+    // fifteen research requests: another route's first request from that address is the sixteenth in the shared count
+    expect(rateLimit({ headers: { 'x-forwarded-for': ip } }, { limit: 60 }).remaining).toBe(44);
+    const small = resOf();
+    expect(applySecurityMiddleware({ method: 'POST', headers: { 'x-forwarded-for': ip } }, small, { rateLimit: { limit: 10, windowMs: 60_000 } })).toBe(true);
+    expect([small.statusCode, small.body.error]).toEqual([429, 'Rate limit exceeded']);
+  });
+
+  it('another route gets the answers main\'s limiter gave it, request by request, with the research route\'s requests mixed in', async () => {
+    // main's limiter (commit 1400330f1): one count for an address, whatever the request, each judged by its own limit
+    const main = new Map();
+    const asOnMain = (ip, { limit, windowMs }) => {
+      const now = Date.now();
+      let record = main.get(ip);
+      if (!record || record.windowStart < now - windowMs) record = { windowStart: now, count: 0 };
+      record.count += 1;
+      main.set(ip, record);
+      return { blocked: record.count > limit, remaining: Math.max(0, limit - record.count) };
+    };
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    const ips = [freshIp(), freshIp(), freshIp()];
+    const OTHER = { limit: 8, windowMs: 60_000 };
+    let at = T0;
+    // a fixed, uneven walk with no randomness of its own (whole-number steps, the high bits read)
+    let s = 41;
+    const next = (mod) => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return (s >>> 16) % mod; };
+    const seen = { other: 0, otherBlocked: 0, otherLetIn: 0, research: 0 };
+    for (let i = 0; i < 600; i += 1) {
+      at += next(100) < 3 ? 61_000 : [0, 200, 500, 1_500, 2_500, 5_000][next(6)];
+      vi.setSystemTime(at);
+      const ip = ips[next(3)];
+      const kind = ['read', 'read', 'step', 'other', 'other'][next(5)];
+      if (kind === 'other') {
+        const res = resOf();
+        const blocked = applySecurityMiddleware({ method: 'POST', headers: { 'x-forwarded-for': ip } }, res, { rateLimit: OTHER });
+        expect({ blocked, remaining: res.headers['X-RateLimit-Remaining'] }, `request ${i}`).toEqual(asOnMain(ip, OTHER));
+        seen.other += 1;
+        seen[blocked ? 'otherBlocked' : 'otherLetIn'] += 1;
+      } else {
+        // on main the gate handed the limiter the method's figures and no name
+        resetUidRateLimits();
+        await (kind === 'read' ? readRun(ip) : nextStep(ip));
+        asOnMain(ip, kind === 'read' ? RATE_LIMITS.GET : RATE_LIMITS.POST);
+        seen.research += 1;
+      }
+    }
+    for (const [k, v] of Object.entries(seen)) expect(v, k).toBeGreaterThan(20);
+    vi.restoreAllMocks();
   });
 
   it('with the switch off the gate still answers 404 after the address limiter, which counts the request', async () => {

@@ -779,4 +779,13 @@ describe('the lines: one file, every line a player can read', () => {
     const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     expect(code).not.toMatch(/\bword\b/);
   });
+
+  // A line the founder has not approved yet is marked DRAFT in this file, on the line above it. The founder approved
+  // session 2's nine lines and the year rule as written (23 Dec 2026, 2:43 PM CT), and the marks came off. A later
+  // session that writes a new line marks it DRAFT and names it here, so that no line is merged unapproved unseen.
+  it('no line waits for the founder\'s yes: the file marks none DRAFT, comments included', () => {
+    const src = readFileSync(fileURLToPath(new URL('./lines.js', import.meta.url)), 'utf8');
+    expect(src.split('\n').filter((l) => /draft/i.test(l))).toEqual([]);
+    expect(src).toContain('No line here waits for a yes.');
+  });
 });

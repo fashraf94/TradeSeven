@@ -1089,6 +1089,19 @@ describe('the Plans tab\'s read, for an invited player', () => {
   });
 });
 
+describe('the planted figures cannot turn up by chance (the founder\'s ruling of 23 Dec 2026, question 9)', () => {
+  it('each planted whole number has thirteen digits, one more than the longest run of digits a random id can hold, and none can be a time in milliseconds', () => {
+    for (const n of [TOKENS_IN, TOKENS_OUT, ELAPSED, SEARCH_ELAPSED]) {
+      expect(Number.isSafeInteger(n), String(n)).toBe(true);
+      expect(String(n), String(n)).toMatch(/^[2-9]\d{12}$/);
+      expect(PLANTED_TEXT, String(n)).toContain(String(n));
+    }
+    // the three with a point in them cannot sit inside an id either: an id holds no point
+    for (const text of PLANTED_TEXT.filter((x) => !/^\d+$/.test(x))) expect(text).toMatch(/^0\.\d{6,7}$/);
+    expect(PLANTED_TEXT.length).toBe(7);
+  });
+});
+
 describe('the deep scan saw every status and code (the last row of this file)', () => {
   it('statuses 200, 400, 403, 404, 409, 429 and 503, and every refusal named in the go', () => {
     const statuses = new Set(state.scanned.map(([s]) => s));
