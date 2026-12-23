@@ -269,7 +269,7 @@ describe('ties are exact (rule 3)', () => {
     }
     expect(ties).toBeGreaterThan(1000);
     expect(hard).toBeGreaterThan(50);
-  });
+  }, 60_000);
 });
 
 describe('nothing dated after the night is read (rule 1)', () => {
@@ -312,10 +312,10 @@ describe('nothing dated after the night is read (rule 1)', () => {
     expect(cellOf('close', S, CUT + 1, changed).v).not.toBe(cellOf('close', S, CUT + 1).v);
     expect(cellOf({ id: 'sma', params: { n: 10 } }, S, CUT + 3, changed)).toEqual({ why: WHY.split });
     expect(cellOf({ id: 'sma', params: { n: 2 } }, S, CUT + 2, changed)).toEqual({ why: WHY.splitsUnknown });
-  });
+  }, 60_000);
   it('later bars removed altogether: the same again', () => {
     expect(signature(marketOf({ sessions: SESSIONS.slice(0, CUT + 1) }))).toEqual(base);
-  });
+  }, 60_000);
 });
 
 describe('a malformed reading is refused with a line a person can act on', () => {

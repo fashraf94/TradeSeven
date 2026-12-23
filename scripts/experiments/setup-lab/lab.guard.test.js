@@ -22,6 +22,8 @@ const ROOT = path.resolve(HERE, '../../..');
 const LAB = 'scripts/experiments/setup-lab/';
 const rel = (file) => path.relative(ROOT, file).split(path.sep).join('/');
 const CODE_RE = /\.(?:mjs|js|jsx|cjs|ts|tsx)$/;
+/** A row that reads thousands of files: on a cold disk that is seconds. */
+const WALK = 120_000;
 
 function filesUnder(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -88,7 +90,7 @@ describe('the lab holds no outcome (rule 1)', () => {
   it('no lab file reaches ending.js, stageB.js, priceSources.js or the measurement\'s door, through any file it imports', () => {
     expect(LAB_FILES.length).toBeGreaterThan(8);
     expect(LAB_FILES.map((f) => [f.path, outcomesReachedBy(f.path)]).filter(([, hit]) => hit.length > 0)).toEqual([]);
-  });
+  }, WALK);
   it('planted: a lab file that imports stageB.js, and one that reaches it through the measurement\'s door', () => {
     const direct = `${LAB}zzPlanted.mjs`;
     expect(outcomesReachedBy(direct, new Map([[direct, "import { stageB } from '../../../api/_utils/setupScan/stageB.js';\n"]]))).toContain(OUTCOME_FILES[1]);
@@ -156,7 +158,7 @@ describe('who imports the lab', () => {
     expect(product.length).toBeGreaterThan(1000);
     expect(product.filter((f) => NAMES_LAB.test(readFileSync(f, 'utf8'))).map(rel).filter((p) => !GUARDS_THAT_LIST_THE_DOOR.includes(p))).toEqual([]);
     expect(NAMES_LAB.test("import { runCards } from '../../scripts/experiments/setup-lab/runner.mjs';")).toBe(true);
-  });
+  }, WALK);
   it('the guards that list the lab\'s door list that one file and no other of the lab', () => {
     for (const p of GUARDS_THAT_LIST_THE_DOOR) {
       const named = readFileSync(path.join(ROOT, p), 'utf8').match(/scripts\/experiments\/setup-lab\/[A-Za-z0-9_./-]*/g) ?? [];

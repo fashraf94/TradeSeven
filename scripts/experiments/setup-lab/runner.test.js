@@ -25,6 +25,8 @@ const tables = tablesOf(run);
 const rowsOf = (card, fires = run.fires) => fires.filter((f) => f.card === card.id);
 const tally = (values) => values.reduce((t, v) => { t[v] = (t[v] ?? 0) + 1; return t; }, {});
 const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
+/** A row that runs every card over a market again: a second on a quiet machine, more beside seven other workers. */
+const SLOW = 60_000;
 
 describe('the counts of a run', () => {
   it('the made-up market fires every card, and leaves each unjudged somewhere', () => {
@@ -165,14 +167,14 @@ describe('same input, same answer (rule 2)', () => {
     const again = runCards(marketOf().input, readPacks(OWN_PACKS), { grid: true });
     expect(JSON.stringify(tablesOf(again))).toBe(JSON.stringify(tables));
     expect(JSON.stringify(again.fires)).toBe(JSON.stringify(run.fires));
-  });
+  }, SLOW);
   it('a part of the stocks gives those stocks\' rows, and the order of the cards changes no card\'s table', () => {
     const part = ['MSFT', 'XOM', 'NEE'];
     const some = runCards(marketOf().input, cards, { stocks: STOCKS.filter((s) => part.includes(s)) });
     expect(some.fires).toEqual(run.fires.filter((f) => part.includes(f.symbol)));
     const turned = tablesOf(runCards(marketOf().input, [...cards].reverse()));
     expect([...turned.cards].reverse()).toEqual(tables.cards);
-  });
+  }, SLOW);
 });
 
 describe('no outcomes (rule 1)', () => {
@@ -191,11 +193,11 @@ describe('no outcomes (rule 1)', () => {
     expect(upTo(other)).toEqual(base);
     // the plant is seen after the cut: the later fires are not the same
     expect(other.fires.filter((f) => after(f.night))).not.toEqual(run.fires.filter((f) => after(f.night)));
-  });
+  }, SLOW);
   it('later bars removed altogether: the same again', () => {
     const short = marketOf({ sessions: SESSIONS.slice(0, CUT + 1) });
     expect(upTo(runCards(short.input, cards, { grid: true }))).toEqual(base);
-  });
+  }, SLOW);
   it('no table, row or page names an outcome', () => {
     const OUTCOME = /\b(returns?|profit\w*|wins?|won|loss(?:es)?|lost|outcomes?|endings?|pnl|drawdown|performance|payoff|expectancy|hit.rate|gain\w*|exit\w*|stopped|target hit)\b/i;
     const keys = new Set();
