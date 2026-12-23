@@ -1,0 +1,369 @@
+// src/hooks/hubPlansRun.test.js
+//
+// The loop that moves a run (the go of 23 Dec 2026, section 4), on a clock of its own: when the next advance goes, when the run is only
+// read, and everything that must never happen (two advances at once, a request while the app is hidden, a state going backwards).
+// No React, no network, no real timer.
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../utils/fetchWithAuth', () => ({ fetchWithAuth: () => { throw new Error('the loop asks through what it is handed'); } }));
+
+import { RUN_ADVANCES, RUN_WAIT_MS, createRunLoop, forgetRunLoopForTests } from './hubPlansRun';
+
+const flush = async () => { for (let i = 0; i < 10; i += 1) await Promise.resolve(); };
+let at;
+let timers;
+let seen;
+const clock = {
+  now: () => at,
+  setTimer: (next, ms) => { const t = { next, due: at + ms }; timers.push(t); return t; },
+  clearTimer: (t) => { timers = timers.filter((x) => x !== t); },
+};
+/** Let the clock run: every timer that falls due, in order. */
+async function pass(ms) {
+  const until = at + ms;
+  for (;;) {
+    const [t] = timers.filter((x) => x.due <= until).sort((a, b) => a.due - b.due);
+    if (!t) break;
+    timers = timers.filter((x) => x !== t);
+    at = t.due;
+    t.next();
+    await flush();
+  }
+  at = until;
+}
+
+const run = (over = {}) => ({ runId: 'run-1', state: 'filling', movedAt: 'm0', forms: [], ...over });
+const ok = (r, over = {}) => ({ ok: true, run: r, ...over });
+
+/** A loop whose requests are answered by hand: `asked` holds them in the order they were made. */
+function loopOf(over = {}) {
+  const asked = [];
+  const log = { took: [], ended: [], failed: [], working: [] };
+  const ask = (what) => (runId) => new Promise((resolve) => { asked.push({ what, runId, at, answer: async (a) => { resolve(a); await flush(); } }); });
+  const loop = createRunLoop({
+    key: 'uid-A:2', clock, inView: () => seen, advance: ask('advance'), read: ask('read'),
+    took: (r, o) => log.took.push([r, o]), ended: (r) => log.ended.push(r.runId), failed: (a) => log.failed.push(a), working: (on) => log.working.push(on), ...over,
+  });
+  const names = () => asked.map((x) => x.what);
+  const last = () => asked.at(-1);
+  return { loop, asked, log, names, last, count: (what) => names().filter((n) => n === what).length };
+}
+
+beforeEach(() => { at = 1_000_000; timers = []; seen = true; forgetRunLoopForTests(); });
+
+describe('one advance at a time', () => {
+  it('a run in flight is advanced at once, and the next goes only when the answer is back', async () => {
+    const { loop, names, last } = loopOf();
+    loop.sync(run(), loop.mark());
+    expect(names()).toEqual(['advance']);
+    loop.sync(run(), loop.mark());
+    loop.begin(run());
+    loop.open(run());
+    await flush();
+    expect(names()).toEqual(['advance']);
+    await last().answer(ok(run({ movedAt: 'm1' })));
+    expect(names()).toEqual(['advance', 'advance']);
+  });
+
+  it.each([['done'], ['stopped']])('nothing is asked once the run is %s, and its end is said once', async (state) => {
+    const { loop, names, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await last().answer(ok(run({ state, movedAt: 'm1' })));
+    await pass(120_000);
+    await loop.again();
+    loop.sync(run({ state, movedAt: 'm1' }), loop.mark());
+    await pass(120_000);
+    expect([names(), log.ended, timers, log.working.at(-1)]).toEqual([['advance'], ['run-1'], [], false]);
+  });
+
+  it('a run already over when the tab is read asks for nothing and says nothing', async () => {
+    const { loop, names, log } = loopOf();
+    expect(loop.sync(run({ state: 'done' }), loop.mark()).state).toBe('done');
+    await pass(60_000);
+    expect([names(), log.ended]).toEqual([[], []]);
+  });
+
+  it('a hub opened again while an advance is out follows it, and never sends a second', async () => {
+    const first = loopOf();
+    first.loop.sync(run(), first.loop.mark());
+    first.loop.leave();
+    const second = loopOf();
+    second.loop.open(run());
+    second.loop.sync(run(), second.loop.mark());
+    await flush();
+    expect(second.names()).toEqual([]);
+    await first.last().answer(ok(run({ movedAt: 'm1' })));
+    // The answer was taken by the hub that is open now; the one that has gone took nothing and asks nothing.
+    expect([second.log.took.map(([r]) => r.movedAt), second.names()]).toEqual([['m1'], ['advance']]);
+    expect([first.log.took, first.names()]).toEqual([[], ['advance']]);
+  });
+
+  it('another owner has an advance of their own', () => {
+    const a = loopOf();
+    const b = loopOf({ key: 'uid-B:1' });
+    a.loop.sync(run(), a.loop.mark());
+    b.loop.sync(run({ runId: 'run-9' }), b.loop.mark());
+    expect([a.names(), b.names(), b.last().runId]).toEqual([['advance'], ['advance'], 'run-9']);
+  });
+});
+
+describe('five seconds', () => {
+  it.each([
+    ['after busy, whether or not it moved', { busy: true }, 'm1'],
+    ['after an advance that moved nothing', {}, 'm0'],
+  ])('%s', async (_what, over, movedAt) => {
+    const { loop, names, last } = loopOf();
+    loop.sync(run(), loop.mark());
+    await last().answer(ok(run({ movedAt }), over));
+    await pass(RUN_WAIT_MS - 1);
+    expect(names()).toEqual(['advance']);
+    await pass(1);
+    expect(names()).toEqual(['advance', 'advance']);
+  });
+
+  it('"moved nothing" is judged against the run as it was when the advance was sent, not a light read since', async () => {
+    const { loop, names, asked } = loopOf();
+    loop.sync(run(), loop.mark());
+    await pass(RUN_WAIT_MS);
+    expect(names()).toEqual(['advance', 'read']);
+    await asked[1].answer(ok(run({ movedAt: 'm1' })));
+    await asked[0].answer(ok(run({ movedAt: 'm1' })));
+    // It moved: the next goes at once.
+    expect(names()).toEqual(['advance', 'read', 'advance']);
+  });
+
+  it('while an advance is out the run alone is read every five seconds, one read at a time', async () => {
+    const { loop, names, asked, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await pass(RUN_WAIT_MS - 1);
+    expect(names()).toEqual(['advance']);
+    await pass(1);
+    expect(names()).toEqual(['advance', 'read']);
+    await pass(60_000);
+    expect(names()).toEqual(['advance', 'read']);
+    await asked[1].answer(ok(run({ forms: ['ahead'] })));
+    expect(log.took.at(-1)).toEqual([run({ forms: ['ahead'] }), { returned: false }]);
+    await pass(RUN_WAIT_MS);
+    expect(names()).toEqual(['advance', 'read', 'read']);
+    // A light read that fails says nothing: the advance is still out, and the next read asks again.
+    await asked[2].answer({ ok: false, network: true });
+    expect(log.failed).toEqual([]);
+    await pass(RUN_WAIT_MS);
+    expect(names()).toEqual(['advance', 'read', 'read', 'read']);
+    expect(timers).toHaveLength(0);
+  });
+
+  it('there is never more than one timer', async () => {
+    const { loop, asked } = loopOf();
+    loop.sync(run(), loop.mark());
+    for (let i = 0; i < 12; i += 1) {
+      loop.sync(run(), loop.mark());
+      expect(timers.length).toBeLessThanOrEqual(1);
+      await asked.at(-1).answer(ok(run({ movedAt: `m${i % 3}` }), i % 2 ? { busy: true } : {}));
+      expect(timers.length).toBeLessThanOrEqual(1);
+      await pass(RUN_WAIT_MS);
+    }
+  });
+});
+
+describe('the minute\'s limit', () => {
+  it('no more than eight advances in any minute, however fast the server answers; then on as the minute frees', async () => {
+    const { loop, asked, count, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    let n = 0;
+    const answerAll = async () => { while (asked[n]) { const x = asked[n]; n += 1; await x.answer(ok(run({ movedAt: `m${n}` }))); } };
+    await answerAll();
+    expect([count('advance'), log.working.at(-1)]).toEqual([RUN_ADVANCES.most, true]);
+    for (let s = 0; s < 240; s += 1) { await pass(1000); await answerAll(); }
+    const sent = asked.filter((x) => x.what === 'advance').map((x) => x.at);
+    for (const t of sent) expect(sent.filter((x) => x >= t && x < t + RUN_ADVANCES.inMs).length).toBeLessThanOrEqual(RUN_ADVANCES.most);
+    expect(sent.length).toBeGreaterThan(RUN_ADVANCES.most * 3);
+  });
+
+  it('a paused run asked every five seconds stays under it too', async () => {
+    const { loop, asked } = loopOf();
+    loop.sync(run(), loop.mark());
+    let n = 0;
+    for (let s = 0; s < 180; s += 1) { while (asked[n]) { const x = asked[n]; n += 1; await x.answer(ok(run())); } await pass(1000); }
+    const sent = asked.map((x) => x.at);
+    for (const t of sent) expect(sent.filter((x) => x >= t && x < t + 60_000).length).toBeLessThanOrEqual(8);
+  });
+
+  it('a paused run is not work: not at each question, only once a step moves it or takes its time', async () => {
+    const { loop, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    expect(log.working).toEqual([true]);
+    await last().answer(ok(run()));
+    await pass(RUN_WAIT_MS);
+    await last().answer(ok(run()));
+    await pass(RUN_WAIT_MS);
+    expect(new Set(log.working.slice(1))).toEqual(new Set([false]));
+    // This one is still out after five seconds: a step is running.
+    await pass(RUN_WAIT_MS);
+    expect(log.working.at(-1)).toBe(true);
+  });
+
+  it('too many requests is a wait as long as the server asks, not a failure', async () => {
+    const { loop, names, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await last().answer({ ok: false, message: 'Too many requests', code: 'rate_limited', waitMs: 20_000 });
+    await pass(19_999);
+    expect([names(), log.failed]).toEqual([['advance'], []]);
+    await pass(1);
+    expect(names()).toEqual(['advance', 'advance']);
+  });
+});
+
+describe('while the app is hidden', () => {
+  it('an answer asked for already is taken, and nothing new is asked', async () => {
+    const { loop, names, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    seen = false;
+    loop.hide();
+    await pass(60_000);
+    await last().answer(ok(run({ movedAt: 'm1' })));
+    await pass(60_000);
+    expect([names(), log.took.length, timers]).toEqual([['advance'], 1, []]);
+  });
+
+  it('on the return: one read of the run, then on from what it says', async () => {
+    const { loop, names, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    seen = false;
+    loop.hide();
+    await last().answer(ok(run({ movedAt: 'm1' })));
+    seen = true;
+    loop.again({ returned: true });
+    await flush();
+    expect(names()).toEqual(['advance', 'read']);
+    await last().answer(ok(run({ movedAt: 'm5' })));
+    expect(log.took.at(-1)).toEqual([run({ movedAt: 'm5' }), { returned: true }]);
+    expect(names()).toEqual(['advance', 'read', 'advance']);
+  });
+
+  it('a return to a run that ended meanwhile reads it once and asks no more', async () => {
+    const { loop, names, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    seen = false;
+    loop.hide();
+    await last().answer(ok(run({ movedAt: 'm1' })));
+    seen = true;
+    loop.again({ returned: true });
+    await flush();
+    await last().answer(ok(run({ state: 'done' })));
+    await pass(60_000);
+    expect([names(), log.ended]).toEqual([['advance', 'read'], ['run-1']]);
+  });
+
+  it('a return while the same advance is still out follows it, and sends no second', async () => {
+    const { loop, names, asked } = loopOf();
+    loop.sync(run(), loop.mark());
+    seen = false;
+    loop.hide();
+    seen = true;
+    loop.again({ returned: true });
+    await flush();
+    await asked[1].answer(ok(run()));
+    expect(names()).toEqual(['advance', 'read']);
+    await pass(RUN_WAIT_MS);
+    expect(names()).toEqual(['advance', 'read', 'read']);
+    await asked[0].answer(ok(run({ movedAt: 'm1' })));
+    expect(names()).toEqual(['advance', 'read', 'read', 'advance']);
+  });
+});
+
+describe('a failure stops it', () => {
+  it.each([
+    ['the connection cut', { ok: false, network: true }],
+    ['the server failing', { ok: false, message: 'Something went wrong with the research. Try again.', code: 'server_error', unsure: true }],
+    ['the run not found', { ok: false, message: 'That run was not found.', code: 'run_not_found' }],
+  ])('%s: said once, nothing more by itself; Try again reads the run and goes on', async (_what, answer) => {
+    const { loop, names, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await last().answer(answer);
+    await pass(300_000);
+    // A read of the tab does not set it going again by itself either.
+    loop.sync(run(), loop.mark());
+    await flush();
+    expect([names(), log.failed, loop.stopped(), log.working.at(-1)]).toEqual([['advance'], [answer], true, false]);
+    loop.again();
+    await flush();
+    expect(names()).toEqual(['advance', 'read']);
+    await last().answer(ok(run()));
+    expect([names(), loop.stopped()]).toEqual([['advance', 'read', 'advance'], false]);
+  });
+
+  it('a second failure, of the read itself, is said again and stays still', async () => {
+    const { loop, names, last, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await last().answer({ ok: false, network: true });
+    loop.again();
+    await flush();
+    await last().answer({ ok: false, network: true });
+    await pass(60_000);
+    expect([names(), log.failed.length, timers]).toEqual([['advance', 'read'], 2, []]);
+  });
+
+  it('a cut advance whose run a light read already saw end is no failure', async () => {
+    const { loop, names, asked, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await pass(RUN_WAIT_MS);
+    await asked[1].answer(ok(run({ state: 'done' })));
+    await asked[0].answer({ ok: false, network: true });
+    await pass(60_000);
+    expect([names(), log.ended, log.failed]).toEqual([['advance', 'read'], ['run-1'], []]);
+  });
+});
+
+describe('never backwards', () => {
+  it('a light read asked for before the advance landed is dropped', async () => {
+    const { loop, asked, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await pass(RUN_WAIT_MS);
+    await asked[0].answer(ok(run({ movedAt: 'm1', forms: ['new'] })));
+    await asked[1].answer(ok(run({ forms: ['old'] })));
+    expect(log.took.map(([r]) => r.forms[0])).toEqual(['new']);
+  });
+
+  it('a read of the tab asked for before the advance landed keeps the newer run, and one of another run never replaces a run just begun', async () => {
+    const { loop, last } = loopOf();
+    const before = loop.mark();
+    loop.sync(run(), loop.mark());
+    await last().answer(ok(run({ movedAt: 'm1' })));
+    expect(loop.sync(run(), before).movedAt).toBe('m1');
+    expect(loop.sync(null, before).movedAt).toBe('m1');
+    const old = loop.mark();
+    loop.begin(run({ runId: 'run-2' }));
+    expect(loop.sync(run({ state: 'done' }), old).runId).toBe('run-2');
+    expect(loop.inFlight()).toBe(true);
+  });
+
+  it('a run that is over never goes back to being in flight', async () => {
+    const { loop, names, last } = loopOf();
+    loop.sync(run(), loop.mark());
+    await last().answer(ok(run({ state: 'done', movedAt: 'm1' })));
+    expect(loop.sync(run({ movedAt: 'm9' }), loop.mark()).state).toBe('done');
+    loop.begin(run({ movedAt: 'm9' }));
+    await pass(60_000);
+    expect([names(), loop.inFlight()]).toEqual([['advance'], false]);
+  });
+
+  it('the server no longer holding the run ends the asking', async () => {
+    const { loop, names, last } = loopOf();
+    loop.sync(run(), loop.mark());
+    await last().answer(ok(run()));
+    expect(loop.sync(null, loop.mark())).toBeNull();
+    await pass(60_000);
+    expect([names(), timers]).toEqual([['advance'], []]);
+  });
+
+  it('a new run waits for the advance of an older one, then goes', async () => {
+    const { loop, asked, names } = loopOf();
+    loop.sync(run(), loop.mark());
+    loop.begin(run({ runId: 'run-2' }));
+    expect(names()).toEqual(['advance']);
+    await asked[0].answer(ok(run({ state: 'done' })));
+    expect(asked.map((x) => [x.what, x.runId])).toEqual([['advance', 'run-1'], ['advance', 'run-2']]);
+  });
+});

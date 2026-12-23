@@ -1,10 +1,11 @@
 // src/components/CommandCenter/__fixtures__/plansFixtures.js
 //
-// The Plans tab — EVERY STATE OF THE TAB, as the server's answer would carry it (the contract accepted on 22 Dec 2026, with its
-// seven changes). Tests and the local page draw from these; the app never imports this file.
+// The Plans tab — EVERY STATE OF THE TAB, as the server's answer would carry it (the contract v1.1, 22 Dec 2026). Tests and the local
+// page draw from these; the app never imports this file.
 //
 // Each entry of PLANS_ANSWERS is a whole answer to the tab's one read, before the client reads it field by field
-// (src/services/directionPlansService.js plansViewOf). PLANS_REQUESTS holds what a request can meet instead of an answer.
+// (src/services/directionPlansService.js plansViewOf). PLANS_PAGES holds the answers a plan's own page is read from. PLANS_REQUESTS holds
+// what a request can meet instead of an answer. The run's own answers, as the server gave them, are plansRunAnswers.json beside this file.
 // The companies, their findings and their numbers are made up. The notice's words are the server's own, held equal by
 // plansFixtures.test.js, with a made-up contact in place of the one the founder has still to give.
 
@@ -52,18 +53,19 @@ const OFFERS = [
 // ── Rows ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const LEVELS = {
-  thin: { level: 'thin', words: 'Thin', counts: '1 dated fact, 1 source' },
-  supported: { level: 'supported', words: 'Supported', counts: '2 dated facts, 3 sources' },
-  well: { level: 'well', words: 'Well supported', counts: '4 dated facts, 6 sources' },
+  thin: { level: 'thin', words: 'Thin', counts: '1 source, 1 from the last 30 days' },
+  supported: { level: 'supported', words: 'Supported', counts: '3 sources, 2 from the last 30 days' },
+  well: { level: 'well', words: 'Well supported', counts: '6 sources, 4 from the last 30 days, 1 peer' },
 };
 const SPANS = {
   short: { group: 'short', words: 'About three weeks' },
   medium: { group: 'medium', words: 'About three months' },
   longer: { group: 'longer', words: 'About seven months' },
+  none: { group: 'none', words: 'No end date yet' },
 };
 const RISKS = {
   calm: { word: 'Calm', usualMove: 'Usually moves 0.9% in a day' },
-  usual: { word: 'About usual', usualMove: 'Usually moves 1.8% in a day' },
+  average: { word: 'Average', usualMove: 'Usually moves 1.8% in a day' },
   jumpy: { word: 'Jumpy', usualMove: 'Usually moves 3.6% in a day' },
 };
 const PATH = [100, 100.6, 101.4, 100.9, 102.2, 103.1, 102.7, 104.4, 105.2, 104.8, 106.1, 107.3];
@@ -73,39 +75,39 @@ const row = (over) => ({ lead: 'research', direction: 'Power for data centers', 
 const NORTHLINE = row({
   kind: 'choose', sessionId: 'form-northline', symbol: 'NRTL', name: 'Northline Grid',
   idea: 'Orders for its switchgear are growing faster than it can build it.',
-  evidence: LEVELS.well, span: SPANS.medium, risk: RISKS.usual,
+  evidence: LEVELS.well, span: SPANS.medium, risk: RISKS.average,
   test: { line: 'orders fall below last quarter in its next report', percent: null },
-  answerBy: 'by 18 Mar', path: PATH, isNew: true,
+  answerBy: 'Answer by Thu Mar 18', path: PATH, isNew: true,
 });
 const COPPERVALE = row({
   kind: 'choose', sessionId: 'form-coppervale', symbol: 'CPVL', name: 'Coppervale Cable',
   idea: 'It sells the heavy cable new data centers need.',
   evidence: LEVELS.supported, span: SPANS.short, risk: RISKS.calm,
   test: { line: 'it closes 8% below where it was found', percent: 8 },
-  answerBy: 'by 14 Jan',
+  answerBy: 'Answer by Thu Jan 14',
 });
 const HALDEN = row({
   kind: 'choose', sessionId: 'form-halden', symbol: 'HLDN', name: 'Halden Cooling',
   idea: 'Its cooling units are named in two new building plans.',
   evidence: LEVELS.thin, span: SPANS.longer, risk: RISKS.jumpy,
   test: { line: 'neither building plan is approved by summer', percent: null },
-  answerBy: 'by 30 Jun', direction: null,
+  answerBy: 'Next report Thu Feb 18', direction: null,
 });
 
 const followed = (over) => row({
-  kind: 'followed', rev: 1, evidence: LEVELS.supported, span: SPANS.medium, risk: RISKS.usual,
+  kind: 'followed', rev: 1, evidence: LEVELS.supported, span: SPANS.none, risk: RISKS.average,
   health: { state: 'not_checked', words: 'Not checked yet' }, ...over,
 });
 const TIDEWATER = followed({
   planId: 'plan-tidewater', symbol: 'TDWR', name: 'Tidewater Pumps',
   idea: 'Cities are replacing old pumps, and it makes the most common size.',
-  test: { line: 'a large city order goes to another maker', percent: null }, answerBy: 'by 2 Apr',
-  lastLine: { day: '21 Dec', text: 'You started following Tidewater Pumps. Its next check is 5 Jan.' },
+  test: { line: 'a large city order goes to another maker', percent: null }, answerBy: 'Next check Tue Jan 5',
+  lastLine: { day: 'Dec 21', text: 'You started following Tidewater Pumps. Its next check is Jan 5.' },
 });
 const ALDER = followed({
   planId: 'plan-alder', symbol: 'ALDR', name: 'Alder Freight',
   idea: 'It is adding ships while others are cutting back.',
-  test: { line: 'it closes 10% below where it was found', percent: 10 }, answerBy: 'by 20 Feb',
+  test: { line: 'it closes 10% below where it was found', percent: 10 }, answerBy: 'Next report Fri Feb 19',
 });
 
 const choose = [NORTHLINE, COPPERVALE, HALDEN];
@@ -114,7 +116,7 @@ const boardOf = (rows, over = {}) => answer({
   rows, counts: { toChoose: rows.filter((r) => r.kind === 'choose').length, following: rows.filter((r) => r.kind === 'followed').length, max: 5 }, ...over,
 });
 const FIVE = ['one', 'two', 'three', 'four', 'five'].map((n, i) => followed({
-  planId: `plan-${n}`, symbol: `FLW${i + 1}`, name: `Followed ${n}`, idea: 'A made-up plan.', test: { line: 'a made-up test', percent: null }, answerBy: 'by 2 Apr',
+  planId: `plan-${n}`, symbol: `FLW${i + 1}`, name: `Followed ${n}`, idea: 'A made-up plan.', test: { line: 'a made-up test', percent: null }, answerBy: 'Next check Tue Jan 5',
 }));
 
 // ── Runs ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -133,6 +135,9 @@ const runOf = (over) => ({
 });
 const inRun = (over, rest = {}) => answer({ runs: { usedToday: 1, perDay: 2 }, run: runOf(over), ...rest });
 const ended = (over) => ({ state: 'done', endedAt: '2026-12-22T15:03:00.000Z', ...over });
+/** The rows a run's finished plans become: the same plans, by the run's own session ids, marked new. */
+const LANDED = [NORTHLINE, COPPERVALE, HALDEN].map((r, i) => ({ ...r, sessionId: `run-form-${i + 1}`, direction: 'Power for data centers', isNew: true }));
+const [NORTHLINE_RUN] = LANDED;
 /** The run with `n` boxes, from no part filled to all five. */
 const stepsOf = (n) => [0, 1, 2, 3, 4, 5].map((filled) => inRun({ forms: Array.from({ length: n }, (_, i) => formOf(i, filled)), finished: filled === 5 ? n : 0 }));
 
@@ -157,14 +162,23 @@ export const PLANS_ANSWERS = Object.freeze({
   runFinishesAlone: inRun({ finishesAlone: true, forms: [formOf(0, 2), formOf(1, 1)] }),
   runOneFails: inRun(ended({
     forms: [formOf(0, 5), formOf(1, 2, { state: 'not_finished', line: 'No dated fact was found for it.' })], finished: 1,
-  }), { rows: [NORTHLINE], counts: { toChoose: 1, following: 0, max: 5 } }),
+  }), { rows: [NORTHLINE_RUN], counts: { toChoose: 1, following: 0, max: 5 } }),
   runNoneFinished: inRun(ended({
     forms: [formOf(0, 1, { state: 'not_finished', line: 'No dated fact was found for it.' })], message: 'The research found no dated fact to stand on.',
   })),
+  // a stopped run: the month's research ran out with one plan finished
+  runStopped: inRun(ended({
+    state: 'stopped', forms: [formOf(0, 5), formOf(1, 2, { state: 'not_finished', line: 'This plan was not finished: this month\'s research is used up.' })], finished: 1,
+    message: 'This month\'s research is used up, so your agents stopped here. What they finished is kept.',
+  }), { rows: [NORTHLINE_RUN], counts: { toChoose: 1, following: 0, max: 5 } }),
+  // a run that waits for tomorrow: it stays in flight and nothing moves it
+  runPaused: inRun({ forms: [formOf(0, 1)], message: 'Research is paused for today. This direction can go on tomorrow.' }),
+  // a finished run, as the end of runThree leaves the board
+  runDone: inRun(ended({ forms: [0, 1, 2].map((i) => formOf(i, 5)), finished: 3 }), { rows: LANDED, counts: { toChoose: 3, following: 0, max: 5 } }),
   runNoneFound: inRun(ended({ message: 'No company on the list is paid in this idea\'s money flow.' })),
   runLeftOut: inRun(ended({
-    forms: [formOf(0, 5), formOf(1, 5)], finished: 2, leftOut: [{ symbol: 'HLDN', name: 'Halden Cooling', line: 'It is already on your list.' }],
-  }), { rows: [NORTHLINE, COPPERVALE], counts: { toChoose: 2, following: 0, max: 5 } }),
+    forms: [formOf(0, 5), formOf(1, 5)], finished: 2, leftOut: [{ symbol: 'HLDN', name: 'Halden Cooling', line: 'Left out: it is already on your list.' }],
+  }), { rows: LANDED.slice(0, 2), counts: { toChoose: 2, following: 0, max: 5 } }),
   // the board
   boardChoose: boardOf(choose),
   boardFollowing: boardOf(following),
@@ -172,14 +186,18 @@ export const PLANS_ANSWERS = Object.freeze({
   boardFull: boardOf([NORTHLINE, ...FIVE]),
   boardNoRisk: boardOf([{ ...NORTHLINE, risk: null }, COPPERVALE]),
   boardNoSpan: boardOf([{ ...NORTHLINE, span: null }, COPPERVALE]),
-  boardLeaving: boardOf([{ ...HALDEN, leaves: '24 Dec' }]),
+  boardNoEnd: boardOf([{ ...NORTHLINE, span: SPANS.none }, COPPERVALE]),
+  boardNoEvidence: boardOf([{ ...NORTHLINE, evidence: null }, COPPERVALE]),
+  // what the server's first answer may hold: no idea, span, risk, test, chart or archetype on any row
+  boardBare: boardOf(choose.map((r) => ({ kind: r.kind, sessionId: r.sessionId, symbol: r.symbol, name: r.name }))),
+  boardLeaving: boardOf([{ ...HALDEN, leaves: 'Dec 24' }]),
   boardHealth: boardOf([
     { ...TIDEWATER, health: { state: 'holding', words: 'Holding' } },
     { ...ALDER, health: { state: 'strained', words: 'Strained' } },
     { ...FIVE[0], health: { state: 'broken', words: 'Broken' } },
     { ...FIVE[1], health: { state: 'not_checked', words: 'Not checked yet' } },
   ]),
-  boardEnded: boardOf([{ ...ALDER, ended: 'You stopped following it on 20 Dec' }]),
+  boardEnded: boardOf([{ ...ALDER, ended: 'You stopped following it on Dec 20' }]),
   // a later build's row, beside today's: led by the archetype, with no research test and no level
   boardArchetypeLed: boardOf([NORTHLINE, { ...COPPERVALE, lead: 'archetype', evidence: null, test: null, archetype: { name: 'Diversifier', words: 'A setup is forming' } }]),
 });
@@ -191,8 +209,42 @@ export const PLANS_REQUESTS = Object.freeze({
   error: { ok: false, message: 'Something went wrong with the research. Try again.' },
   errorNoLine: { ok: false, message: null },
   // session 2: a second start while a run is in flight, and a plan that changed elsewhere
-  startRefused: { ok: false, message: 'Your agents are already working on a direction.' },
+  startRefused: { ok: false, message: 'Your agents are still working on your last direction. You can start another when they finish.' },
   planStale: { ok: false, message: 'This plan changed in another tab or on another device. Here it is as it is now: please try again.' },
+});
+
+// ── One plan's page ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A finished form as the server stores it: its five parts, with the prices, codes and ids the screen must never draw. */
+const FORM = {
+  schema: 'made-up', state: 'complete', next: 'done', choice: { symbol: 'NRTL', name: 'Northline Grid' },
+  fields: {
+    question: { state: 'filled', reason: null, text: 'Will its new orders outlast this year?' },
+    fact: { state: 'filled', reason: null, text: 'It reported a third more switchgear orders than a year ago.', findingId: 'finding-secret', url: 'https://news.example.com/northline-orders', publishedDate: '2026-12-09' },
+    wrongIf: { state: 'filled', reason: null, text: 'orders fall below last quarter in its next report', check: 'figure', value: { figure: '20', close: 187.2, level: 171.4, percent: null }, findingIds: ['finding-secret'] },
+    peers: {
+      state: 'filled', reason: null, dropped: [], items: [
+        { symbol: 'CPVL', name: 'Coppervale Cable', relation: 'supplier', why: 'It sells Northline the heavy cable inside each unit.', findingId: 'finding-secret' },
+        { symbol: 'HLDN', name: 'Halden Cooling', relation: 'customer', why: null, findingId: 'finding-secret' },
+      ],
+    },
+    nextCheck: { state: 'filled', reason: null, date: '2027-02-18', rule: 'earnings', what: 'Whether orders are still rising.' },
+  },
+};
+const PLAN = {
+  schema: 'made-up', planId: 'form-northline', rev: 1, userId: 'uid-secret', status: 'following', ended: null, choice: FORM.choice, research: FORM,
+  nextCheck: { date: '2027-02-18', rule: 'earnings', what: 'Whether orders are still rising.' }, health: { state: 'not_checked' },
+  story: [{ at: '2026-12-22T15:10:00.000Z', day: '2026-12-22', code: 'followed', text: 'You started following NRTL. Its next check is Feb 18.' }],
+};
+
+export const PLANS_PAGES = Object.freeze({
+  /** `GET ?sessionId=`: a plan to choose */
+  free: { session: { sessionId: 'form-northline', costUsd: 0.42 }, record: null, companies: null, form: FORM, next: 'done', quota: null },
+  /** `plan` read, save or stop: a followed one, the same after a check raised its revision, and one that was stopped */
+  followed: { plan: PLAN },
+  checked: { plan: { ...PLAN, rev: 2, story: [...PLAN.story, { at: '2026-12-23T09:00:00.000Z', day: '2026-12-23', code: 'checked', text: 'Nothing new on NRTL since you followed it.' }] } },
+  stopped: { plan: { ...PLAN, rev: 3, status: 'ended', ended: { at: '2026-12-23T15:00:00.000Z', by: 'player', reason: null }, story: [...PLAN.story, { at: '2026-12-23T15:00:00.000Z', day: '2026-12-23', code: 'stopped', text: 'You stopped following NRTL. Its research stays here to read.' }] } },
+  full: { error: 'plan_limit', message: 'You are following 5 plans, the most at one time. Stop following one of them to follow this one.' },
 });
 
 /** An owner's answer (the founder's): the same tab, not a pilot player. */

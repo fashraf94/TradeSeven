@@ -3,23 +3,34 @@
 // src/hooks/useHubPlans.jsdom.test.jsx
 //
 // The Plans tab's one read: when it asks and when it does not, what it keeps when a read fails, who it never asks again, and the
-// notice's acceptance (one at a time, applied at once, never undone by an older read). The service is the one stand-in.
+// notice's acceptance (one at a time, applied at once, never undone by an older read). Session 2: a start, the run as the hub follows it,
+// and one plan's page. The service is the one stand-in; the loop that moves a run has its own rows (hubPlansRun.test.js).
 
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
 
-const r = vi.hoisted(() => ({ identity: null, reads: [], accepts: [] }));
+const r = vi.hoisted(() => ({ identity: null, reads: [], accepts: [], asks: [] }));
+/** Every other request, held until it is answered by hand. */
+const held = vi.hoisted(() => (what) => (args) => new Promise((resolve) => { r.asks.push({ what, args, resolve }); }));
 vi.mock('../services/authIdentity', () => ({ useAuthIdentity: () => r.identity }));
 vi.mock('../services/directionPlansService', async (importOriginal) => ({
   ...(await importOriginal()),
   readDirectionPlans: () => new Promise((resolve) => { r.reads.push(resolve); }),
   acceptPlansNotice: (args) => new Promise((resolve) => { r.accepts.push({ args, resolve }); }),
+  startPlansRun: held('start'),
+  advancePlansRun: held('advance'),
+  readPlansRun: held('run'),
+  readPlanToChoose: held('session'),
+  readFollowedPlan: held('plan'),
+  followPlan: held('follow'),
+  stopFollowingPlan: held('stop'),
 }));
 vi.mock('../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => { throw new Error('no request here'); } }));
 
 import useHubPlans, { PLANS_REFOCUS_QUIET_MS, forgetHubPlansForTests } from './useHubPlans';
 import { plansViewOf } from '../services/directionPlansService';
+import RUN_ANSWERS from '../components/CommandCenter/__fixtures__/plansRunAnswers.json';
 import { PLANS_ANSWERS, PLANS_REQUESTS } from '../components/CommandCenter/__fixtures__/plansFixtures';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,10 +56,10 @@ const comeBack = () => act(() => { window.dispatchEvent(new Event('focus')); doc
 const later = (ms) => vi.setSystemTime(Date.now() + ms);
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'setInterval'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(Date.UTC(2026, 11, 22, 15, 0));
   forgetHubPlansForTests();
-  Object.assign(r, { identity: who('uid-A'), reads: [], accepts: [] });
+  Object.assign(r, { identity: who('uid-A'), reads: [], accepts: [], asks: [] });
   roots = [];
   hidden = false;
   frames = [];
@@ -135,7 +146,7 @@ describe('a 404 is settled: not asked again until the app is loaded again', () =
   it('not on a return, not on Try again, not when the hub is opened again; a fresh load asks', async () => {
     const x = mountProbe();
     await land(0, PLANS_REQUESTS.notAdmitted);
-    expect(seen.read).toEqual({ key: 'uid-A:1', status: 'off', view: null, error: null });
+    expect(seen.read).toEqual({ key: 'uid-A:1', status: 'off', view: null, error: null, endOf: null });
     later(60_000);
     comeBack();
     await act(async () => { await seen.refresh(); });
@@ -441,5 +452,332 @@ describe('accepting the notice', () => {
     expect(r.accepts).toHaveLength(2);
     await settle(0, { ok: true, notice: { version: 1 } });
     expect([seen.read.view.notice.accepted, seen.accepting.busy, r.reads.length]).toEqual([false, true, 2]);
+  });
+});
+
+// ── session 2 ────────────────────────────────────────────────────────────────
+
+const asked = (what) => r.asks.filter((x) => x.what === what);
+const names = () => r.asks.map((x) => x.what);
+const settle = async () => { await act(async () => { for (let i = 0; i < 12; i += 1) await Promise.resolve(); }); };
+const answerTo = async (what, out, i = -1) => { asked(what).at(i).resolve(out); await settle(); };
+const tick = async (ms) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+const hide = (on) => { hidden = on; act(() => { document.dispatchEvent(new Event('visibilitychange')); if (!on) window.dispatchEvent(new Event('focus')); }); };
+const RUN = PLANS_ANSWERS.runTwo[0].run;
+const step = (over) => ({ ok: true, run: { ...RUN, ...over } });
+const press = async (p = { text: 'Power for data centers' }) => { const out = {}; act(() => { out.done = seen.start(p); }); await settle(); return out; };
+const REFUSED = RUN_ANSWERS.filter((x) => x.status !== 200 && x.n !== 25);
+const refusal = ({ body }) => ({ ok: false, message: body.message, code: body.error, ...(body.run ? { run: body.run } : {}) });
+
+describe('a start', () => {
+  beforeEach(async () => { mountProbe(); await land(0, ok(PLANS_ANSWERS.empty)); });
+
+  it('sends the words with an id of its own; its run is followed at once, and the whole tab is read once (the day\'s count changed)', async () => {
+    seen.draft.current = 'Power for data centers';
+    const out = await press();
+    expect(asked('start').map((x) => x.args)).toEqual([{ requestId: expect.stringMatching(/^[\w-]{8,}$/), text: 'Power for data centers', offerId: null }]);
+    expect(seen.starting).toMatchObject({ busy: true, error: null });
+    // A second press while it is out sends nothing.
+    await press();
+    expect(asked('start')).toHaveLength(1);
+    await answerTo('start', step({ state: 'reading', forms: [] }));
+    expect(await out.done).toBe(true);
+    expect([seen.starting.busy, seen.read.view.run.state, seen.draft.current, r.reads.length, names()]).toEqual([false, 'reading', '', 2, ['start', 'advance']]);
+    expect(asked('advance')[0].args).toEqual({ runId: RUN.runId });
+    // Nor does one while the run is in flight.
+    await press();
+    expect(asked('start')).toHaveLength(1);
+  });
+
+  it.each([['the connection cut', PLANS_REQUESTS.cut], ['the server failing part way', { ok: false, message: 'x', code: 'server_error', unsure: true }]])('%s: the same words sent again are the same press, with its id; other words are another', async (_what, cut) => {
+    seen.draft.current = 'Power for data centers';
+    const out = await press();
+    await answerTo('start', cut);
+    expect(await out.done).toBe(false);
+    expect([seen.starting.busy, seen.starting.error.unanswered, seen.draft.current]).toEqual([false, true, 'Power for data centers']);
+    await press();
+    await answerTo('start', cut);
+    await press({ text: 'Clean water' });
+    await answerTo('start', cut);
+    await press({ text: 'Clean water', offerId: 'offer-water' });
+    const ids = asked('start').map((x) => x.args.requestId);
+    expect(ids[1]).toBe(ids[0]);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('a retry that the server had taken after all is answered with that run, and followed', async () => {
+    await press();
+    await answerTo('start', PLANS_REQUESTS.cut);
+    await press();
+    await answerTo('start', { ...step({}), replay: true });
+    expect([seen.read.view.run.runId, seen.starting.error, asked('advance').length]).toEqual([RUN.runId, null, 1]);
+  });
+
+  it('a cut start whose run the next read of the tab finds: the line goes, the run is followed', async () => {
+    await press();
+    await answerTo('start', PLANS_REQUESTS.cut);
+    act(() => { seen.refresh(); });
+    await land(1, ok(PLANS_ANSWERS.runTwo[0]));
+    expect([seen.starting.error, asked('advance').length]).toEqual([null, 1]);
+  });
+
+  it.each(REFUSED.map((x) => [x.n, x.title, x]))('refused, answer %i (%s): its line; the next press is a new one', async (n, _title, x) => {
+    await press();
+    await answerTo('start', refusal(x));
+    expect([seen.starting.busy, seen.starting.error.message, seen.starting.error.unanswered]).toEqual([false, x.body.message, false]);
+    // A second start in flight names the run to follow.
+    expect([seen.read.view.run?.runId ?? null, asked('advance').length]).toEqual(n === 3 ? [x.body.run.runId, 1] : [null, 0]);
+    // The numbers may have changed for all but words the server could not use.
+    expect(r.reads).toHaveLength(['invalid_request'].includes(x.body.error) ? 1 : 2);
+    if (n === 3) return;
+    await press();
+    const ids = asked('start').map((y) => y.args.requestId);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it('"still working on your last direction" goes when that run ends', async () => {
+    const three = RUN_ANSWERS[2];
+    await press();
+    await answerTo('start', refusal(three));
+    expect(seen.starting.error.inFlight).toBe(true);
+    await answerTo('advance', { ok: true, run: { ...three.body.run, state: 'done', movedAt: 'later' } });
+    expect(seen.starting.error).toBeNull();
+  });
+
+  it('a hub opened again while it is out follows the same request, and draws its run', async () => {
+    await press();
+    roots[0].unmount();
+    mountProbe();
+    expect([seen.starting.busy, asked('start').length]).toEqual([true, 1]);
+    await press();
+    expect(asked('start')).toHaveLength(1);
+    await answerTo('start', step({}));
+    expect([seen.starting.busy, seen.read.view.run.runId, asked('advance').length]).toEqual([false, RUN.runId, 1]);
+  });
+
+  it('the gate\'s 404 closes the tab for good', async () => {
+    await press();
+    await answerTo('start', PLANS_REQUESTS.notAdmitted);
+    expect(seen.read.status).toBe('off');
+    await press();
+    expect(asked('start')).toHaveLength(1);
+  });
+});
+
+describe('the run, as the hub follows it', () => {
+  it('is moved from the first read that holds one, and each answer is drawn', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    expect([names(), seen.run.working]).toEqual([['advance'], true]);
+    await answerTo('advance', step({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' }));
+    expect(seen.read.view.run).toEqual({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' });
+    expect([names(), r.reads.length]).toEqual([['advance', 'advance'], 1]);
+  });
+
+  it('when it ends the whole tab is read once, and only that read says its plans are on the board', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runThree[4]));
+    await answerTo('advance', { ok: true, run: PLANS_ANSWERS.runDone.run });
+    expect([seen.read.view.run.state, seen.read.endOf, seen.run.working, r.reads.length]).toEqual(['done', null, false, 2]);
+    await land(1, ok(PLANS_ANSWERS.runDone));
+    await tick(120_000);
+    expect([seen.read.endOf, seen.read.view.rows.length, names(), r.reads.length]).toEqual([RUN.runId, 3, ['advance'], 2]);
+  });
+
+  it('while an advance is out it is read every five seconds; nothing while the app is hidden; on the return one read of the run, never of the tab', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await tick(5_000);
+    expect(names()).toEqual(['advance', 'run']);
+    await answerTo('run', step(PLANS_ANSWERS.runTwo[2].run));
+    expect([seen.read.view.run.forms[0].parts.filter((p) => p.state === 'filled').length, seen.run.jump]).toEqual([2, 0]);
+    hide(true);
+    await tick(300_000);
+    expect(names()).toEqual(['advance', 'run']);
+    hide(false);
+    await settle();
+    expect([names(), r.reads.length]).toEqual([['advance', 'run', 'run'], 1]);
+    await answerTo('run', step(PLANS_ANSWERS.runTwo[4].run));
+    // The return is counted, so the screen draws it where it is and plays nothing back.
+    expect([seen.run.jump, names()]).toEqual([1, ['advance', 'run', 'run']]);
+  });
+
+  it('a focus alone, with the app in view all along, asks nothing: nothing was missed', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    later(60_000);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    expect([names(), r.reads.length]).toEqual([['advance'], 1]);
+  });
+
+  it('cut: the last state stays with a line; Try again reads the run, and goes on', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await answerTo('advance', PLANS_REQUESTS.cut);
+    await tick(300_000);
+    expect([seen.run, seen.read.view.run, names(), r.reads.length]).toEqual([expect.objectContaining({ working: false, error: { network: true, message: null } }), PLANS_ANSWERS.runTwo[1].run, ['advance'], 1]);
+    act(() => { seen.refresh(); });
+    await settle();
+    expect([seen.run.error, names(), r.reads.length]).toEqual([null, ['advance', 'run'], 1]);
+    await answerTo('run', step(PLANS_ANSWERS.runTwo[2].run));
+    expect(names()).toEqual(['advance', 'run', 'advance']);
+  });
+
+  it.each(['run_not_found', 'notice_needed'])('%s: its line, and one read of the tab to explain it', async (code) => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    await answerTo('advance', { ok: false, message: 'That is not possible right now.', code });
+    expect([seen.run.error.message, r.reads.length]).toEqual(['That is not possible right now.', 2]);
+    await land(1, ok(PLANS_ANSWERS.empty));
+    await tick(60_000);
+    expect([seen.read.view.run, names()]).toEqual([null, ['advance']]);
+  });
+
+  it('it goes on when the hub is opened again: the advance still out is followed, never doubled, and its answer drawn', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    roots[0].unmount();
+    mountProbe();
+    await land(1, ok(PLANS_ANSWERS.runTwo[1]));
+    expect(names()).toEqual(['advance']);
+    await answerTo('advance', step({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' }));
+    expect([seen.read.view.run.movedAt, names()]).toEqual(['m3', ['advance', 'advance']]);
+  });
+
+  it('answered with no hub open: the next one starts from it, before its own read', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    roots[0].unmount();
+    await answerTo('advance', step({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' }));
+    await tick(60_000);
+    expect(names()).toEqual(['advance']);
+    mountProbe();
+    expect(seen.read.view.run.movedAt).toBe('m3');
+  });
+
+  it('another owner never sees it, and their hub moves nothing of it', async () => {
+    const x = mountProbe();
+    await land(0, ok(PLANS_ANSWERS.runTwo[1]));
+    r.identity = who('uid-B');
+    x.rerender();
+    await answerTo('advance', step({ ...PLANS_ANSWERS.runTwo[3].run, movedAt: 'm3' }));
+    expect([seen.read.view, seen.run, names()]).toEqual([null, { key: null, working: false, error: null, jump: 0 }, ['advance']]);
+  });
+
+  it('a read of the tab already out when a run is started never puts the old run back', async () => {
+    mountProbe();
+    await land(0, ok(PLANS_ANSWERS.empty));
+    act(() => { seen.refresh(); });
+    await press();
+    await answerTo('start', step({ runId: 'run-new' }));
+    await land(1, ok(PLANS_ANSWERS.runDone));
+    expect([seen.read.view.run.runId, asked('advance').at(-1).args.runId]).toEqual(['run-new', 'run-new']);
+  });
+});
+
+describe('one plan\'s page', () => {
+  const [CHOOSE] = PLANS_ANSWERS.boardChoose.rows;
+  const [FOLLOWED] = PLANS_ANSWERS.boardFollowing.rows;
+  const facts = (over = {}) => ({ kind: 'choose', id: CHOOSE.sessionId, rev: null, following: false, symbol: 'NRTL', name: 'Northline Grid', saved: {}, story: [], ...over });
+  const plan = (over = {}) => facts({ kind: 'followed', rev: 1, following: true, ...over });
+  const open = async (row) => { act(() => { seen.openPage(row); }); await settle(); };
+  beforeEach(async () => { mountProbe(); await land(0, ok(PLANS_ANSWERS.boardBoth)); });
+
+  it('opening reads that plan, and follows nothing', async () => {
+    await open(CHOOSE);
+    expect([seen.page.status, seen.page.row, asked('session')[0].args]).toEqual(['loading', CHOOSE, { sessionId: CHOOSE.sessionId }]);
+    await answerTo('session', { ok: true, page: facts() });
+    expect([seen.page.status, seen.page.facts, names()]).toEqual(['ready', facts(), ['session']]);
+    await open(FOLLOWED);
+    expect(asked('plan')[0].args).toEqual({ planId: FOLLOWED.planId });
+    act(() => { seen.closePage(); });
+    expect(seen.page).toBeNull();
+    // An answer for a page that was closed opens nothing.
+    await answerTo('plan', { ok: true, page: plan() });
+    expect(seen.page).toBeNull();
+  });
+
+  it('an answer for the page before never fills the one that is open', async () => {
+    await open(CHOOSE);
+    await open(FOLLOWED);
+    await answerTo('session', { ok: true, page: facts() });
+    expect([seen.page.id, seen.page.status]).toEqual([FOLLOWED.planId, 'loading']);
+  });
+
+  it('a read that fails says so; opening it again asks again', async () => {
+    await open(CHOOSE);
+    await answerTo('session', PLANS_REQUESTS.cut);
+    expect(seen.page).toMatchObject({ status: 'error', facts: null, error: { network: true, message: null } });
+    await open(CHOOSE);
+    await answerTo('session', { ok: true, page: facts() });
+    expect(seen.page).toMatchObject({ status: 'ready', error: null });
+  });
+
+  it('Follow: one request for one tap; the page is then the followed plan, and the tab is read again (the counts are the server\'s)', async () => {
+    await open(CHOOSE);
+    // Not before the plan is here.
+    act(() => { seen.follow(); });
+    expect(asked('follow')).toHaveLength(0);
+    await answerTo('session', { ok: true, page: facts() });
+    act(() => { seen.follow(); seen.follow(); });
+    expect([seen.page.busy, asked('follow').map((x) => x.args)]).toEqual(['follow', [{ sessionId: CHOOSE.sessionId }]]);
+    await answerTo('follow', { ok: true, page: plan() });
+    expect([seen.page.kind, seen.page.facts.following, seen.page.busy, r.reads.length]).toEqual(['followed', true, null, 2]);
+  });
+
+  it('Follow at the most: the server\'s line, the plan as it was, and nothing is read again', async () => {
+    await open(CHOOSE);
+    await answerTo('session', { ok: true, page: facts() });
+    act(() => { seen.follow(); });
+    await answerTo('follow', { ok: false, message: 'You are following 5 plans.', code: 'plan_limit' });
+    expect([seen.page.kind, seen.page.error.message, r.reads.length]).toEqual(['choose', 'You are following 5 plans.', 1]);
+  });
+
+  it('Stop reads the plan just before and stops that revision', async () => {
+    await open(FOLLOWED);
+    await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId }) });
+    act(() => { seen.stopFollowing(); });
+    await settle();
+    expect([names(), seen.page.busy]).toEqual([['plan', 'plan'], 'stop']);
+    await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId, rev: 4 }) });
+    expect(asked('stop').map((x) => x.args)).toEqual([{ planId: FOLLOWED.planId, rev: 4 }]);
+    await answerTo('stop', { ok: true, page: plan({ id: FOLLOWED.planId, rev: 5, following: false }) });
+    expect([seen.page.facts.following, seen.page.busy, r.reads.length]).toEqual([false, null, 2]);
+  });
+
+  it('Stop refused as out of date: the server\'s line, and the plan as it is now', async () => {
+    await open(FOLLOWED);
+    await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId }) });
+    act(() => { seen.stopFollowing(); });
+    await settle();
+    await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId, rev: 4 }) });
+    await answerTo('stop', { ok: false, message: 'This plan changed.', code: 'plan_stale', page: plan({ id: FOLLOWED.planId, rev: 6 }) });
+    expect([seen.page.error.message, seen.page.facts.rev, seen.page.facts.following]).toEqual(['This plan changed.', 6, true]);
+  });
+
+  it('Stop on a plan that had already ended elsewhere stops nothing: it shows it as it is', async () => {
+    await open(FOLLOWED);
+    await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId }) });
+    act(() => { seen.stopFollowing(); });
+    await settle();
+    await answerTo('plan', { ok: true, page: plan({ id: FOLLOWED.planId, rev: 7, following: false }) });
+    expect([asked('stop').length, seen.page.facts.following]).toEqual([0, false]);
+  });
+
+  it('a page closed while Follow is out stays closed; the tab is still read again', async () => {
+    await open(CHOOSE);
+    await answerTo('session', { ok: true, page: facts() });
+    act(() => { seen.follow(); });
+    act(() => { seen.closePage(); });
+    await answerTo('follow', { ok: true, page: plan() });
+    expect([seen.page, r.reads.length]).toEqual([null, 2]);
+  });
+
+  it('another owner has no page open', async () => {
+    await open(CHOOSE);
+    r.identity = who('uid-B');
+    roots[0].rerender();
+    expect(seen.page).toBeNull();
   });
 });

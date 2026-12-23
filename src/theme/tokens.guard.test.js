@@ -313,6 +313,15 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/PilotBand.jsx',
   'src/components/CommandCenter/sections/PilotSections.jsx',
   'src/components/CommandCenter/sections/PlansTab.jsx',
+  // The Plans tab, session 2 (the go of 23 Dec 2026): the box, the run, the board and a plan's page, each at zero.
+  'src/components/CommandCenter/hub/planRunModel.js',
+  'src/components/CommandCenter/hub/planBoardModel.js',
+  'src/components/CommandCenter/hub/useRunTicks.js',
+  'src/components/CommandCenter/sections/DirectionBox.jsx',
+  'src/components/CommandCenter/sections/PlanBoard.jsx',
+  'src/components/CommandCenter/sections/PlanPage.jsx',
+  'src/components/CommandCenter/sections/PlanParts.jsx',
+  'src/components/CommandCenter/sections/RunPanel.jsx',
   // Agent form build S0 (the WebGL engine port, its wrapper and the lab): every colour through readToken /
   // cssVar from birth — zero core-palette literals, registered in the commit that introduces them (hazard 34).
   'src/components/AgentForm/engine/armor.js',

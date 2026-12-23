@@ -287,8 +287,10 @@ describe.each(SITES)('who gets what, %s (the accepted table)', (site) => {
     // None of the new lines either, whichever file would draw it.
     const lines = (v) => (typeof v === 'string' ? [v] : typeof v === 'function' ? [v(1), v(2)] : Object.values(v).flatMap(lines));
     const text = x.host.textContent;
-    // "Try again" and "Updates" are words today's hub may use for itself.
-    expect(lines(PLANS).filter((line) => ![PLANS.retry, PLANS.updates.label].includes(line) && text.includes(line))).toEqual([]);
+    // Words today's hub may use for itself, alone or inside another ("Short-term").
+    const { spans, fromArchetype, isNew, sorts } = PLANS.board;
+    const shared = [PLANS.retry, PLANS.updates.label, ...Object.values(PLANS.run.marks), spans.short, spans.medium, spans.longer, fromArchetype, isNew, sorts.risk, PLANS.board.following(null)];
+    expect(lines(PLANS).filter((line) => !shared.includes(line) && text.includes(line))).toEqual([]);
   });
 
   it('the switch off, a book: the tab row is today\'s, four names in four equal columns (the wide one 4 px apart)', async () => {
@@ -373,7 +375,7 @@ describe.each(SITES)('the fifth tab, %s', (site) => {
   it('sits between Ideas and Setups, joined to its panel, with the server\'s count beside its word', async () => {
     net.plans = good(A.boardBoth);
     await render(site);
-    expect(tabs()[2].textContent).toMatch(/^Plans\s/);
+    expect(tabs()[2].textContent).toMatch(/^Plans, 3 to choose from\s/);
     expect(q('[data-hub-plans-count]').textContent).toBe('3');
     expect(tabs()[2].getAttribute('aria-controls')).toBe(panel().id);
     expect(panel().getAttribute('aria-labelledby')).toBe(tabs()[2].id);
@@ -571,7 +573,7 @@ describe.each(SITES)('the notice, %s', (site) => {
     net.plans = ask;
     click(q('[data-hub-plans-notice-accept]'));
     await flush();
-    expect([q('[role="dialog"]'), q('[data-hub-plans-notice-card]'), panel().textContent]).toEqual([null, null, '']);
+    expect([q('[role="dialog"]'), q('[data-hub-plans-notice-card]'), panel().textContent]).toEqual([null, null, 'Loading your plans.']);
     await ask.land();
     expect([q('[data-hub-plans-empty]'), q('[data-hub-plans-error]').textContent]).toEqual([null, `${BROKEN.body.message}${PLANS.retry}`]);
     net.plans = good(A.empty);
@@ -589,7 +591,7 @@ describe.each(SITES)('the notice, %s', (site) => {
     expect(q('[data-hub-plans-notice-error]').textContent).toBe('This note has changed. Please read it again.');
     expect(q('[data-hub-plans-notice-card]')).not.toBeNull();
     // A cut connection says so; an answer with no line of its own, the server's general one.
-    for (const [post, line] of [[async () => { throw new TypeError('Failed to fetch'); }, PLANS.dropped], [{ status: 500, body: {} }, PLANS.failed]]) {
+    for (const [post, line] of [[async () => { throw new TypeError('Failed to fetch'); }, PLANS.notice.dropped], [{ status: 500, body: {} }, PLANS.failed]]) {
       net.post = post;
       click(q('[data-hub-plans-notice-accept]'));
       await flush();
@@ -632,6 +634,6 @@ it('the tab\'s words and its scope are named in these files only: those reached 
   const root = path.resolve(process.cwd(), 'src');
   const files = fs.readdirSync(root, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const readers = (word) => files.filter((name) => fs.readFileSync(path.join(root, name), 'utf8').includes(word)).map((name) => name.replace('components/CommandCenter/', '')).sort();
-  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/pilotBand.js', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx']);
+  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'sections/DirectionBox.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
   expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js', 'sections/PlansTab.jsx']);
 });
