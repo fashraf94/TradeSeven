@@ -44,11 +44,11 @@ const ID = {
 
 describe('a night the calendar does not cover is refused (rule 7)', () => {
   it.each([['2026-12-25', 'night_not_a_session'], ['tonight', 'night_unreadable'], ['2028-01-03', 'calendar_missing'], ['2026-01-05', 'calendar_missing']])('%s → %s', (night, code) => {
-    expect(decide({ night })).toEqual({ ok: false, code, ruleVersion: 'plan-wake/1' });
+    expect(decide({ night })).toEqual({ ok: false, code, ruleVersion: 'plan-wake/2' });
   });
   it('a night handed no readable peer map is refused, `peer_map_unreadable`: its map peers cannot be judged', () => {
     for (const peerMap of [undefined, null, { linkIds: [] }, { linkIds: ['L-1'], dueLinkIds: ['L-2'] }]) {
-      expect(decide({ peerMap }), JSON.stringify(peerMap)).toEqual({ ok: false, code: 'peer_map_unreadable', ruleVersion: 'plan-wake/1' });
+      expect(decide({ peerMap }), JSON.stringify(peerMap)).toEqual({ ok: false, code: 'peer_map_unreadable', ruleVersion: 'plan-wake/2' });
     }
   });
 });
@@ -62,8 +62,8 @@ describe('the check date', () => {
       op: 'create', planId: 'p1', planRev: 3, wakeId: ID.check15,
       doc: {
         schema: 'fantasytrades.planWake/1', wakeId: ID.check15, userId: 'u1', planId: 'p1', planRev: 3, reason: 'check_date', key: { date: '2026-12-15' },
-        state: 'open', dueSession: '2026-12-15', createdNight: '2026-12-15', createdAt: '2026-12-16T11:45:00.000Z', ruleVersion: 'plan-wake/1',
-        opened: { night: '2026-12-15', nightCloseIso: '2026-12-15T21:00:00.000Z', late: false, ruleVersion: 'plan-wake/1' },
+        state: 'open', dueSession: '2026-12-15', createdNight: '2026-12-15', createdAt: '2026-12-16T11:45:00.000Z', ruleVersion: 'plan-wake/2',
+        opened: { night: '2026-12-15', nightCloseIso: '2026-12-15T21:00:00.000Z', late: false, ruleVersion: 'plan-wake/2' },
         withdrawn: null, reinstated: null, closed: null,
       },
     });
@@ -231,7 +231,7 @@ describe('earnings: the free heads-up, the paid check after the report, and a fa
     const gone = decide({ night: '2026-12-15', wakes: headsUp(), earnings: peerAt() });
     expect(gone.writes.find((w) => w.op === 'update')).toEqual({
       op: 'update', planId: 'p1', planRev: 3, wakeId: ID.bbb17, from: 'scheduled',
-      patch: { state: 'withdrawn', withdrawn: { night: '2026-12-15', why: 'date_gone', replacedBy: null, checkedBy: null, detail: { symbol: 'BBB', answer: { state: 'read', reports: [] }, window: { from: '2026-12-08', to: '2027-01-07' } }, ruleVersion: 'plan-wake/1' }, datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: '2026-12-15', dates: [] }] },
+      patch: { state: 'withdrawn', withdrawn: { night: '2026-12-15', why: 'date_gone', replacedBy: null, checkedBy: null, detail: { symbol: 'BBB', answer: { state: 'read', reports: [] }, window: { from: '2026-12-08', to: '2027-01-07' } }, ruleVersion: 'plan-wake/2' }, datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: '2026-12-15', dates: [] }] },
     });
     const movedDate = decide({ night: '2026-12-15', wakes: headsUp(), earnings: peerAt(rep('2026-12-18')) });
     expect(movedDate.writes.find((w) => w.op === 'update').patch.withdrawn).toMatchObject({ why: 'date_moved', replacedBy: ID.bbb18 });
@@ -250,8 +250,8 @@ describe('earnings: the free heads-up, the paid check after the report, and a fa
     const back = decideNight(input({ night: '2026-12-16', plans: moved, wakes: store, earnings: peerAt(rep('2026-12-17')) }));
     // the withdrawals first (2a), then each listed report (2b): R-4's test runs on the reinstatement too
     expect(back.writes).toEqual([
-      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb18, from: 'scheduled', patch: { state: 'withdrawn', withdrawn: { night: '2026-12-16', why: 'date_moved', replacedBy: ID.bbb17, checkedBy: null, detail: { symbol: 'BBB', answer: read(rep('2026-12-17')), window: { from: '2026-12-09', to: '2027-01-08' } }, ruleVersion: 'plan-wake/1' }, datesRead: [{ night: '2026-12-15', dates: ['2026-12-18'] }, { night: '2026-12-16', dates: ['2026-12-17'] }] } },
-      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb17, from: 'withdrawn', patch: { state: 'scheduled', rewakeOf: null, rewakeOfNight: null, withdrawn: null, reinstated: { night: '2026-12-16', ruleVersion: 'plan-wake/1', after: { night: '2026-12-15', why: 'date_moved' }, facts: expect.objectContaining({ night: '2026-12-16', plan: expect.objectContaining({ rev: 4 }) }) }, datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: '2026-12-15', dates: ['2026-12-18'] }, { night: '2026-12-16', dates: ['2026-12-17'] }] } },
+      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb18, from: 'scheduled', patch: { state: 'withdrawn', withdrawn: { night: '2026-12-16', why: 'date_moved', replacedBy: ID.bbb17, checkedBy: null, detail: { symbol: 'BBB', answer: read(rep('2026-12-17')), window: { from: '2026-12-09', to: '2027-01-08' } }, ruleVersion: 'plan-wake/2' }, datesRead: [{ night: '2026-12-15', dates: ['2026-12-18'] }, { night: '2026-12-16', dates: ['2026-12-17'] }] } },
+      { op: 'update', planId: 'p1', planRev: 4, wakeId: ID.bbb17, from: 'withdrawn', patch: { state: 'scheduled', rewakeOf: null, rewakeOfNight: null, withdrawn: null, reinstated: { night: '2026-12-16', ruleVersion: 'plan-wake/2', after: { night: '2026-12-15', why: 'date_moved' }, facts: expect.objectContaining({ night: '2026-12-16', plan: expect.objectContaining({ rev: 4 }) }) }, datesRead: [{ night: '2026-12-14', dates: ['2026-12-17'] }, { night: '2026-12-15', dates: ['2026-12-18'] }, { night: '2026-12-16', dates: ['2026-12-17'] }] } },
     ]);
     expect(back.summary.changes.reinstated).toBe(1);
     // the withdrawn wake was never opened and is in no state the contract reads by state: only its id finds it
@@ -486,19 +486,19 @@ describe('what holds on every decision', () => {
   it('a newer rule version never changes a past night: the same night run again under it writes nothing and answers the same', () => {
     const v1run = decide({ earnings });
     const v1 = applied([], v1run);
-    const again = decideNight(input({ wakes: v1, earnings, ruleVersion: 'plan-wake/2' }));
+    const again = decideNight(input({ wakes: v1, earnings, ruleVersion: 'plan-wake/3' }));
     expect(again.writes).toEqual([]);
     expect(again.plans).toEqual(v1run.plans);
     expect(again.consulted).toEqual(v1run.consulted);
   });
   it('a newer rule version on a later night: the stored wakes are not rewritten, and a closed one is never touched', () => {
     const v1 = applied([], decide({ earnings }));
-    const r = decideNight(input({ night: '2026-12-16', wakes: v1, earnings, ruleVersion: 'plan-wake/2' }));
+    const r = decideNight(input({ night: '2026-12-16', wakes: v1, earnings, ruleVersion: 'plan-wake/3' }));
     expect(r.writes.filter((w) => v1.some((x) => x.wakeId === w.wakeId && x.state === 'open'))).toEqual([]);
     const closed = v1.map((w) => close(w, '2026-12-15'));
-    const r2 = decideNight(input({ night: '2026-12-16', plans: [{ ...PLAN, nextCheck: { date: '2026-12-22' } }], wakes: closed, earnings, ruleVersion: 'plan-wake/2' }));
+    const r2 = decideNight(input({ night: '2026-12-16', plans: [{ ...PLAN, nextCheck: { date: '2026-12-22' } }], wakes: closed, earnings, ruleVersion: 'plan-wake/3' }));
     for (const w of r2.writes) expect(closed.some((x) => x.wakeId === w.wakeId && w.op === 'update')).toBe(false);
-    expect(r2.ruleVersion).toBe('plan-wake/2');
+    expect(r2.ruleVersion).toBe('plan-wake/3');
   });
   it('the job never changes a plan: its input is frozen, and its writes are wake documents and request records only', () => {
     const r = decide({ earnings, requests: [{ planId: 'p1', userId: 'u1', open: { requestId: 'r1', at: 'x', session: '2026-12-15' }, recent: [] }] });
@@ -656,9 +656,9 @@ describe('the review\'s findings, row by row (session 1 review: A, B, C, D)', ()
   });
   it('C-9, A-11: a request\'s wake is keyed by its id and session; its record is stamped with the rule version', () => {
     const record = { planId: 'p1', userId: 'u1', open: { requestId: 'r1', at: 'x', session: '2026-12-15' }, recent: [] };
-    const r = decideNight(input({ requests: [record], ruleVersion: 'plan-wake/2' }));
+    const r = decideNight(input({ requests: [record], ruleVersion: 'plan-wake/3' }));
     expect(r.writes.find((w) => w.op === 'create' && w.doc.reason === 'request').doc.key).toEqual({ requestId: 'r1', session: '2026-12-15' });
-    expect(r.writes.find((w) => w.op === 'request').record.recent[0]).toMatchObject({ requestId: 'r1', outcome: 'woken', wakeId: ID.req, ruleVersion: 'plan-wake/2' });
+    expect(r.writes.find((w) => w.op === 'request').record.recent[0]).toMatchObject({ requestId: 'r1', outcome: 'woken', wakeId: ID.req, ruleVersion: 'plan-wake/3' });
   });
   it('C-6: the decision reads only the wake fields WAKE_FIELDS_READ names (parts 2 and 3), the ids of part 1 whole', () => {
     expect(WAKE_FIELDS_READ).toEqual(['wakeId', 'planId', 'reason', 'key', 'state', 'dueSession', 'report.period', 'rewakeOf', 'opened.night', 'opened.late', 'closed.night', 'withdrawn.night', 'withdrawn.why', 'withdrawn.checkedBy', 'datesRead']);

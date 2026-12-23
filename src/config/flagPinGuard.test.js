@@ -553,6 +553,8 @@ const DARK_BY_DESIGN = {
   // below.
   PLAN_WAKE_ENABLED:
     'What wakes research (beta task 3.1, build record docs/audits/20261221_PLAN_WAKE_SESSION2_BUILD.md): with it off the nightly job answers skipped before it takes a Firestore handle, and a "check now" request is refused before any read. A wake asks for a paid check, which is task 3.2\'s: it turns on in its own pull request once 3.2 is ready, which drops this entry in the same commit.',
+  PLAN_WAKE_MOVES_ENABLED:
+    'The price-move wake (rule version plan-wake/2, build record docs/audits/20261223_PLAN_WAKE_MOVES_BUILD.md): with it off the nightly job makes no read of the stored price facts and decides every night exactly as rule version 1 did. The stored fact fires on about one night in forty for a stock; the line to wake on goes to Astra first. It turns on in its own pull request, after PLAN_WAKE_ENABLED and task 3.2 are on, which drops this entry in the same commit.',
   // SETUP_SCAN_ENABLED intentionally ABSENT: the setup scan's nightly job flipped
   // true in task 5.2's own pull request (the plan thread's prompt of 22 Dec 2026,
   // after #1212, #1214 and #1215 merged, the indexes were deployed and the nightly

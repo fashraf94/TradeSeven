@@ -244,7 +244,7 @@ describe('the replayed nights, through the job, the store, the request and the r
       const doc = n.after[`ideaWakeNights/${n.night}`];
       expect(doc.plans.woken).toBe(n.woken.plans.length);
       expect(doc.openWakes).toBe(n.woken.plans.flatMap((p) => p.wakeIds).length);
-      expect(doc).toMatchObject({ schema: 'fantasytrades.planWakeNight/1', night: n.night, ruleVersion: 'plan-wake/1', nightCloseIso: nightCloseIsoOf(n.night), runs: 1, missed: { count: 0, nights: [] }, notApplied: {}, wakesUnreadable: {} });
+      expect(doc).toMatchObject({ schema: 'fantasytrades.planWakeNight/1', night: n.night, ruleVersion: 'plan-wake/2', nightCloseIso: nightCloseIsoOf(n.night), runs: 1, missed: { count: 0, nights: [] }, notApplied: {}, wakesUnreadable: {} });
       const made = Object.keys(n.after).filter((p) => p.startsWith('ideaWakes/') && !(p in n.before)).length;
       expect(Object.values(doc.changes.created).reduce((a, b) => a + b, 0)).toBe(made);
       // a wake that only had its night's dates added is counted apart, never as opened
