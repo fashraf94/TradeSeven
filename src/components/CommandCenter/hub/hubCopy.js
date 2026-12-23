@@ -838,8 +838,8 @@ export const PORTFOLIO_HUB_COPY = Object.freeze({
 
 /**
  * The Plans tab: the lines the founder has as drafts (the go of 22 Dec 2026, ruling 10: "Build with them. The founder has them and may
- * reword any; only the words change then"), those approved word for word on 23 Dec 2026 (session 2's go, section 3), and the two the empty
- * tabs repeat. A table of its own, as the ones above are, so with the form switch off nothing reads it. Everything about a plan, the
+ * reword any; only the words change then"), those approved word for word on 23 Dec 2026 (session 2's go, section 3), those approved as
+ * written the same day (session 2's acceptance: every line of the build record's section 6), and the two the empty tabs repeat. A table of its own, as the ones above are, so with the form switch off nothing reads it. Everything about a plan, the
  * notice's own words, every reason and every count are the server's.
  *   - `noFinishedIdeas` is the server's own line (api/_utils/practiceField/bookViewCopy.js NO_FINISHED_IDEAS), written here because a pilot
  *     player has no book to take it from. A test holds the two equal (hubCopy.guard.test.js).
