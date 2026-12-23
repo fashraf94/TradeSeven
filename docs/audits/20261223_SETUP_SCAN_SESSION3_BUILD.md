@@ -5,7 +5,7 @@ Date: Tuesday 22 Dec 2026, US Central. Branch `claude/setup-scan-job`, cut from 
 to 13 are called R1 to R13 here. The review of this build is `20261223_SETUP_SCAN_SESSION3_REVIEW.md`.
 
 $0: no model call, no vendor call, no read or write of the live database, no request to the live site, no rules deploy, no
-switch turned on. One web search was made, of Vercel's public pages, for a function's memory limit (section 7); nothing of
+switch turned on. One web search was made, against the prompt's letter (section 5), of Vercel's public pages, for a function's memory limit (section 7); nothing of
 this project was in it.
 
 ## 1. The verdict first
@@ -189,7 +189,9 @@ index 7c91fe7a7..47285e98f 100644
 5. **A night finished by a later run tells the truth about time.** With the same clock it is byte for byte one clean run. With a later one, what is
    added then carries its own time, and a later morning's says it is a reconstruction. The prompt asks for both; they meet here.
 6. **`readCases` has a third list,** `notFollowed`: a case that failed a check is neither open nor finished.
-7. **A case shown by the read door stands as it did on the latest finished night.** What a night still being written has added to it is
+7. **One web search was made; the prompt says none.** It was for how much memory Vercel gives a function, once the practice run showed that a night takes
+   1.3 GB: whether the job can run at all rests on it, and nothing in the repository says. It cost nothing, and named nothing of this project.
+8. **A case shown by the read door stands as it did on the latest finished night.** What a night still being written has added to it is
    left out until that night is finished (found by the review).
 
 ## 6. The practice run
@@ -208,8 +210,8 @@ computed with the nightly prices' own function and put where the job reads them.
 | Waited | No | No |
 | A second run right after | 1 read, no write | 1 read, no write |
 
-**How many nights one run finishes.** Five in 145 seconds on this computer when nothing else was running, with the time to begin a sixth. It depends on the
-machine. While another session's test suite was running beside it, the same run finished four in 191 seconds, stopped cleanly, and the
+**How many nights one run finishes.** Five in 145 seconds on this computer with no other full test suite running, with the time to begin a sixth. It depends on the
+machine. While another session's suite was running beside it, the same run finished four in 191 seconds, stopped cleanly, and the
 next run did the fifth. At 100 seconds a night it would be two a run, so four a morning.
 
 **Parity, all 12,345 rows of the five nights, both ways of running.**
@@ -250,7 +252,7 @@ takes a gigabyte less. The file is outside this task and the whole game uses it,
 ## 8. The guard edits, whole
 
 Added and removed lines only, without the unchanged ones around them. The budget line of `docs/BUILD_RULES.md` section 6 is one line
-of history: "49/100" became "50/100", and it gained the clause "the setup scan, `setup-scan` at `35 11,12 * * 2-6` (5:35 and 6:35 AM Central standard time, Tuesday to Saturday), took it 49 → 50".
+of history: "49/100" became "50/100", and it gained the clause "the setup scan, `setup-scan` at `35 11,12 * * 2-6` (5:35 and 6:35 AM Central standard time, Tuesday to Saturday), took it 49 → 50 — beta task 5.2, the session 3 build prompt of Dec 22, 2026: after the nightly prices and before the wake job, two runs a night so the second finishes what the first could not; it answers `{ skipped: true }` at once while `SETUP_SCAN_ENABLED` is off".
 
 ### The import guard: which files may take a database, and what each may do with it
 
@@ -470,7 +472,8 @@ Every answer stands as of a finished night, and names it.
 Merging changes nothing by itself: the switch is off.
 
 1. **Merge** this pull request when it is marked ready.
-2. **Check the nightly prices.** They must hold 21 Dec 2026 as complete, with its facts: `node scripts/daily-bars-count.mjs`.
+2. **Check the nightly prices.** They must hold 21 Dec 2026 as complete, with its facts: `node scripts/daily-bars-count.mjs 2026-12-21`
+   prints that one night. It should say `complete`, and how many stocks have their facts.
 3. **Settle the memory:** question 1, or see in Vercel (Project, Settings, Functions) that a function gets at least 2 GB.
 4. **Deploy the rules:** `firebase deploy --only firestore:rules`. They change nothing for anyone; they say in writing what the default already does.
 5. **Turn the switch on,** in a pull request of its own: `SETUP_SCAN_ENABLED` to `true`, with the tests its comment names.
