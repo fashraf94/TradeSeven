@@ -8,6 +8,7 @@
 // hidden) is held where it lives: src/hooks/hubPlansRun.test.js and useHubPlans.jsdom.test.jsx.
 
 import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null }));
@@ -30,6 +31,7 @@ vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.ro
 
 import CommandCenterHub from './CommandCenterHub';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
+import useRunTicks from './hub/useRunTicks';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
@@ -182,6 +184,13 @@ describe.each(SITES)('the run, %s', (site) => {
     expect(f.route.named('advance')).toHaveLength(0);
   });
 
+  it('a run that is over with a line from the server: the server\'s line, alone, even when every plan of it is here to count', async () => {
+    const message = 'One of the three was already on your list.';
+    await open(site, { ...A.runDone, run: { ...A.runDone.run, message } });
+    expect([result(), rowIds().length]).toEqual([message, 3]);
+    expect(q('[data-hub-plans-run]').textContent).not.toContain('are ready');
+  });
+
   it('the count line is not said once it would be untrue: a plan of the run was followed, or left the list', async () => {
     const [first, ...rest] = A.runDone.rows;
     await open(site, { ...A.runDone, rows: [...rest, { ...first, kind: 'followed', planId: first.sessionId, rev: 1, health: null }], counts: { toChoose: 2, following: 1, max: 5 } });
@@ -252,6 +261,21 @@ describe('the ticks', () => {
     await ask.land();
     expect(boxes()).toEqual({ 'run-form-1': 'xxx..', 'run-form-2': 'x....', 'run-form-3': '.....' });
     expect(moves()).toBe(false);
+  });
+
+  it('with reduced motion no part ever waits its turn, not for a single drawing', () => {
+    const [before, after] = [step(0), step(1, { forms: at(3, 1, 0) })];
+    const waits = (reducedMotion) => {
+      const seen = [];
+      const Probe = ({ run }) => { seen.push(useRunTicks(run, { reducedMotion }).queue.length); return null; };
+      const node = document.createElement('div');
+      const root = createRoot(node);
+      act(() => root.render(<Probe run={before} />));
+      act(() => root.render(<Probe run={after} />));
+      act(() => root.unmount());
+      return Math.max(...seen);
+    };
+    expect([waits(true), waits(false)]).toEqual([0, 4]);
   });
 
   it('a finished box waits for its last tick, then it is on the board: never in both, never in neither; the result waits too', async () => {

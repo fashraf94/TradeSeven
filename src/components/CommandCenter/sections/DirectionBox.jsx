@@ -9,6 +9,7 @@
 //   - The words stay in the box after a refusal or a cut connection, and through a change of tab (`draft`, the hook's). They go once the
 //     server has taken them. They are only ever drawn as text, and only ever sent in a request's body.
 //   - "Try again" sends the same press again: its hook gives it the same request id, so it cannot be paid for twice.
+// The tab draws a new box as a run begins and as it ends (its key), so words taken while the player was on another tab are gone too.
 // While the start is out the button and the box keep the focus; once the run is there the focus goes to the panel, which stays.
 // No effect, timer, listener or observer.
 
@@ -65,14 +66,14 @@ export default function DirectionBox({ plans }) {
   const send = async (event) => {
     event?.preventDefault?.();
     if (!ready) return;
-    const box = form.current;
+    const panel = form.current?.closest('[role="tabpanel"]');
     const taken = await plans.start({ text: words, offerId: picked?.id ?? null });
     if (!taken) return;
     setWords('');
     setPicked(null);
     // The box is off now, and an element that is off drops the focus: the panel keeps it.
     const { activeElement } = document;
-    if (activeElement === document.body || box?.contains(activeElement)) box?.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
+    if (activeElement === document.body || form.current?.contains(activeElement)) panel?.focus({ preventScroll: true });
   };
   const line = error ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null;
 

@@ -25,7 +25,7 @@ import { HubPlansContext } from '../hub/hubBookRead';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, MONO, tint } from '../hub/hubStyle';
 import { rowIdOf } from '../hub/planBoardModel';
-import { rowsHeldBack } from '../hub/planRunModel';
+import { rowsHeldBack, runIsOn } from '../hub/planRunModel';
 import { NOTICE_STATES, PLANS_SHEETS, PLANS_TAB, noticeStateOf, plansAnyYet, plansLoaded, plansNoneYet, stripAsideCss } from '../hub/plansTabs';
 import useRunTicks from '../hub/useRunTicks';
 import { Card, HubButton, HubLink } from '../HubParts';
@@ -104,7 +104,7 @@ function PlansWork({ plans, sheet, reducedMotion }) {
   const held = rowsHeldBack(view.run, queue);
   return (
     <>
-      <DirectionBox plans={plans} />
+      <DirectionBox key={runIsOn(view.run) ? view.run.runId : ''} plans={plans} />
       {view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null}
       {plansAnyYet(view) ? (
         <PlanBoard

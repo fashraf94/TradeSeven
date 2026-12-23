@@ -358,6 +358,40 @@ describe('never backwards', () => {
     expect([names(), timers]).toEqual([['advance'], []]);
   });
 
+  it('an end the light read said, and then the advance itself: said once', async () => {
+    const { loop, asked, log } = loopOf();
+    loop.sync(run(), loop.mark());
+    await pass(RUN_WAIT_MS);
+    const [advance, read] = asked;
+    await read.answer(ok(run({ state: 'done', movedAt: 'm1' })));
+    await advance.answer(ok(run({ state: 'done', movedAt: 'm1' })));
+    expect([log.ended, asked.length, timers]).toEqual([['run-1'], 2, []]);
+  });
+
+  it('a new run that ended in its first answer is not advanced when an older run\'s advance lands', async () => {
+    const { loop, last, names } = loopOf();
+    loop.sync(run(), loop.mark());
+    const older = last();
+    loop.begin(run({ runId: 'run-2', state: 'done', movedAt: 'm0' }));
+    await older.answer(ok(run({ movedAt: 'm1' })));
+    await pass(60_000);
+    expect(names()).toEqual(['advance']);
+  });
+
+  it('the app hidden with no event to say so: what falls due then asks for nothing; and a hub that is gone leaves no timer behind', async () => {
+    const { loop, names, asked } = loopOf();
+    loop.sync(run(), loop.mark());
+    seen = false;
+    await pass(RUN_WAIT_MS);
+    expect(names()).toEqual(['advance']);
+    seen = true;
+    loop.sync(run(), loop.mark());
+    await asked[0].answer(ok(run(), { busy: true }));
+    expect(timers).toHaveLength(1);
+    loop.leave();
+    expect(timers).toEqual([]);
+  });
+
   it('a new run waits for the advance of an older one, then goes', async () => {
     const { loop, asked, names } = loopOf();
     loop.sync(run(), loop.mark());

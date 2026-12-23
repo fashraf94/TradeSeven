@@ -33,7 +33,7 @@ import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
 import SERVER from './__fixtures__/plansRunAnswers.json';
-import { CUT, NEVER, NOW, SITES, all, good, openHub, panel, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf, type } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, good, held, openHub, panel, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf, type } from './__fixtures__/plansHubKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -248,6 +248,21 @@ describe.each(SITES)('the direction box, %s', (site) => {
     expect(panel().querySelector('img')).toBeNull();
     expect(f.route.named('start')[0].body.text).toBe(words);
     for (const c of f.route.calls) expect(c.url).toMatch(/^\/api\/forge\/shared-research(\?(list=plans|runId=[\w-]+))?$/);
+  });
+
+  it('a start answered while the player was on another tab and back: the words it took are gone', async () => {
+    const ask = held(good({ run: runOf({ state: 'reading', forms: [] }) }));
+    f.route.on.start = ask;
+    await open(site, A.empty);
+    await type(DIRECTION);
+    await tap(find());
+    const tabs = () => all('[data-hub-book-tabs] [role="tab"]');
+    await tap(tabs()[0]);
+    await tap(tabs()[2]);
+    expect([box(), field().value]).toEqual(['busy', DIRECTION]);
+    f.route.on.list = good(A.runRead);
+    await ask.land();
+    expect([box(), field().value, stage()]).toEqual(['run', '', PLANS.run.stages.reading]);
   });
 
   it('the words wait through another tab of the hub and back', async () => {
