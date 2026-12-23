@@ -1,12 +1,13 @@
 // src/components/CommandCenter/HubPlansScope.jsx
 //
-// The Plans tab, session 1 — THE CONNECTED SHELL'S ONE READ OF THE PLANS TAB, and which hub the player gets from it. Rendered by the
+// The Plans tab — THE CONNECTED SHELL'S ONE READ OF THE PLANS TAB, and which hub the player gets from it. Rendered by the
 // book scope (HubBookScope.jsx) in place of its own provider, only with the form switch on (a literal ternary there, so with it off
 // this file is not reached and the request is never made). It:
 //   - reads the tab once, through its hook (src/hooks/useHubPlans.js);
 //   - decides the player's hub from that read and the book's (hub/hubState.js: book, pilot or today);
 //   - hands the shell the book scope as before, with the decided `layout`, and beside it the plans scope (hub/hubBookRead.js
-//     HubPlansContext): `tab` (is the Plans tab theirs), `pilot` (the marker the empty parts read) and the read with its actions.
+//     HubPlansContext): `tab` (is the Plans tab theirs), `pilot` (the marker the empty parts read) and the read with its actions; and,
+//     since session 2, the run as it moves, a start, the words in the box, and the one plan whose page is open with its own actions.
 // `undecided` is handed on for the League door's loadout intent (BookLayout.jsx settleLoadoutEntry), which waits for the one change.
 // No effect, timer or listener of its own: the read's triggers are the hook's (commandCenterHub.mount.guard.test.js scans this file).
 
@@ -16,12 +17,14 @@ import { HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
 import { hubStateOf, noBookOf } from './hub/hubState';
 
 export default function HubPlansScope({ read, refresh, loadoutCarry, children }) {
-  const { read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting } = useHubPlans({ noBook: noBookOf(read) });
+  const {
+    read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, closePage, follow, stopFollowing,
+  } = useHubPlans({ noBook: noBookOf(read) });
   const { state, layout, pilot, plansTab, undecided } = hubStateOf({ book: read, plans: plansRead, hadNoBook });
   const book = useMemo(() => ({ read, refresh, layout, loadoutCarry, undecided }), [read, refresh, layout, loadoutCarry, undecided]);
   const plans = useMemo(
-    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting }),
-    [plansTab, pilot, plansRead, refreshPlans, accept, accepting],
+    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, closePage, follow, stopFollowing }),
+    [plansTab, pilot, plansRead, refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, closePage, follow, stopFollowing],
   );
   return (
     <HubBookReadContext.Provider value={book}>

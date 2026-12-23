@@ -318,33 +318,51 @@ describe('Amendment E §1, §3.2: the research door\'s hooks hold exactly the ac
   });
 });
 
-// ── The Plans tab, session 1 (the go of 22 Dec 2026, ruling 9): its hook lives outside this directory, a permitted terminal the mount
-// guard's walk stops at, so its activity is pinned HERE. One effect: the read on mount and on a change of owner, and the two listeners
-// that ask again when the app comes back to the front, each removed. No timer and no poll: nothing moves the run in session 1.
+// ── The Plans tab (the go of 22 Dec 2026, ruling 9): its hook lives outside this directory, a permitted terminal the mount guard's walk
+// stops at, so its activity is pinned HERE. Two effects: the read on mount and on a change of owner, with the two listeners that ask again
+// when the app comes back to the front, each removed; and that this owner has no book. No poll.
+// Session 2's NAMED ADDITION (the go of 23 Dec 2026, section 4: "This is the one timer. Add it to the activity guard as a named
+// addition"): one setTimeout and its clearTimeout, the app's clock handed to the loop that moves a run (src/hooks/hubPlansRun.js). The
+// loop is a file of its own, so its activity is pinned here too: none, and one place that sets a timer.
 const HUB_PLANS = [
+  'clearTimeout',
   "document.addEventListener 'visibilitychange'",
   "document.removeEventListener 'visibilitychange'",
+  'setTimeout',
   'useEffect',
   'useEffect',
   "window.addEventListener 'focus'",
   "window.removeEventListener 'focus'",
 ];
+/** The loop's own: the clock it is handed, asked at one place and cleared at one. */
+const HUB_PLANS_RUN = ['clock.clearTimer', 'clock.setTimer'];
+/** What the Plans tab draws: the scope, the panels and their parts, and its pure models. */
+const PLANS_FILES = ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx', 'sections/PlanParts.jsx', 'sections/DirectionBox.jsx', 'sections/RunPanel.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx'];
+const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'useRunTicks.js'];
 
 describe('the Plans tab: its one read holds exactly the activity it was allowed, and the scope and its panels none', () => {
-  it('useHubPlans: two effects (its reads; and that this owner has no book, kept while the app is loaded), one focus and one visibility listener, each removed; no timer, no poll', () => {
+  it('useHubPlans: two effects (its reads; and that this owner has no book, kept while the app is loaded), one focus and one visibility listener, each removed; one timer, the run\'s, and what clears it; no poll', () => {
     expect(activityOf(readSrc('hooks/useHubPlans.js'))).toEqual(HUB_PLANS);
   });
 
-  it('the scope, the panels, the band and the notice hold no activity at all', () => {
-    for (const name of ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx']) {
-      expect(activityOf(readShell(name), parseJsx), name).toEqual([]);
-    }
+  it('hubPlansRun: the loop asks for a timer at one place, on the clock it is handed, and clears it at one; it holds nothing else, and the hook makes one loop', () => {
+    const loop = readSrc('hooks/hubPlansRun.js');
+    expect(activityOf(loop)).toEqual(HUB_PLANS_RUN);
+    expect(loop.match(/clock\.setTimer\(/g)).toHaveLength(1);
+    expect(readSrc('hooks/useHubPlans.js').match(/createRunLoop\(/g)).toHaveLength(1);
+  });
+
+  it('the scope, the panels and their parts, the band, the notice and the pure models hold no activity at all', () => {
+    for (const name of PLANS_FILES) expect(activityOf(readShell(name), parseJsx), name).toEqual([]);
+    for (const name of PLANS_MODELS) expect(activityOf(read(name)), name).toEqual([]);
   });
 
   it('the scan bites: a poll, a timer, a second listener or an effect planted in the hook or a panel changes what the rows see', () => {
     for (const snippet of ['setInterval(() => {}, 5000);', 'setTimeout(() => {}, 1000);', "window.addEventListener('focus', () => {});", 'useEffect(() => {}, []);']) {
       expect(activityOf(`${readSrc('hooks/useHubPlans.js')}\n${snippet}\n`), snippet).not.toEqual(HUB_PLANS);
-      expect(activityOf(`${readShell('sections/PlansTab.jsx')}\n${snippet}\n`, parseJsx), snippet).not.toEqual([]);
+      expect(activityOf(`${readSrc('hooks/hubPlansRun.js')}\n${snippet}\n`), snippet).not.toEqual(HUB_PLANS_RUN);
+      for (const name of PLANS_FILES) expect(activityOf(`${readShell(name)}\n${snippet}\n`, parseJsx), `${name}: ${snippet}`).not.toEqual([]);
+      for (const name of PLANS_MODELS) expect(activityOf(`${read(name)}\n${snippet}\n`), `${name}: ${snippet}`).not.toEqual([]);
     }
   });
 });
