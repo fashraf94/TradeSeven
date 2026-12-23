@@ -27,14 +27,15 @@ import { PilotPanel } from './PilotSections';
 /** Under 360 px the five words alone fill the phone's row. */
 const COUNT_CSS = '@media (max-width: 359px) { [data-hub-plans-count] { display: none !important; } }';
 
-/** The count beside the tab's word: the server's number of plans to choose from. Nothing with none. */
+/** The count beside the tab's word: the server's number of plans to choose from. Nothing with none. Its margins keep it out of the line's
+ *  height, so the word stays level with the other four. */
 export function PlansCount({ n }) {
   if (n === null) return null;
   return (
     <>
       {' '}
       <style>{COUNT_CSS}</style>
-      <span data-hub-plans-count="" style={{ display: 'inline-block', minWidth: 16, height: 16, borderRadius: 8, padding: '0 4px', marginLeft: 1, boxSizing: 'border-box', textAlign: 'center', verticalAlign: 'middle', fontFamily: MONO, fontSize: 10, fontWeight: 700, lineHeight: '16px', background: tint('teal', 0.16), color: C.teal }}>{n}</span>
+      <span data-hub-plans-count="" style={{ display: 'inline-block', minWidth: 16, height: 16, borderRadius: 8, padding: '0 4px', margin: '-4px 0 -4px 1px', boxSizing: 'border-box', textAlign: 'center', verticalAlign: 'middle', fontFamily: MONO, fontSize: 10, fontWeight: 700, lineHeight: '16px', background: tint('teal', 0.16), color: C.teal }}>{n}</span>
     </>
   );
 }
