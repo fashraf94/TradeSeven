@@ -100,7 +100,7 @@ describe('whole nights on the real SDK', () => {
     const double = worldTo(NIGHTS[4], DV1_WORLD);
     await runOnDouble(double, at, { stocks: DV1_STOCKS });
     expect((await stored()) === storedOnDouble(double)).toBe(true);
-    expect([(await readRow(db, 'dv1', 'ORCL')).row.failed, (await readCases(db, 'dv1', 'IBM')).notFollowed.length, (await readCases(db, 'dv1', 'CSCO')).finished[0].ending.kind]).toEqual(['below_average', 1, 'stop']);
+    expect([(await db.doc(`setupScanRows/${S}_ORCL_dv1`).get()).data().failed, (await readCases(db, 'dv1', 'IBM')).notFollowed.length, (await readCases(db, 'dv1', 'CSCO')).finished[0].ending.kind]).toEqual(['below_average', 1, 'stop']);
   });
   it('a night half written by a run that stopped is finished by the next, and is what one run writes', { timeout: 90_000 }, async () => {
     await keep(NIGHTS[1]);
