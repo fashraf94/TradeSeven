@@ -42,7 +42,8 @@ const word = (why) => String(why ?? 'unknown').replace(/[^A-Za-z0-9]+/g, '_').re
  *   anything else              the form did not run whole, and says why:
  *     read_failed_<why>        the read gave no reading (a timeout, a refusal, a reply cut off or unreadable). The route
  *                              files such a form as an idea; that is a failed call, not the model's reading of the text
- *     area_step_failed_<why>   the area step's call failed and the form recorded it as a failed step
+ *     area_step_failed_<why>   the area step's call failed and the form recorded it as a failed step (the route stores
+ *                              the reason on that step as `failed`, and answers it as `reason`)
  *     not_run_…, …_not_sent_…, open_refused_…, opened_with_no_read, read_<status>…, area_…, first_step_was_…
  */
 export async function runForm(deps, { entry, run }) {
@@ -108,13 +109,13 @@ export async function runForm(deps, { entry, run }) {
   const areaSends = seam.sends.slice(markSends);
   const areaSearches = seam.searches.slice(markSearches);
   rec.area = {
-    status: r2.statusCode, error: b2.error ?? null, reason: b2.reason ?? null, failed, kind, failedWhy: failed ? (last?.reason ?? b2.reason ?? null) : null,
+    status: r2.statusCode, error: b2.error ?? null, reason: b2.reason ?? null, failed, kind, failedWhy: failed ? (last?.failed ?? b2.reason ?? null) : null,
     sent: areaSends.filter((s) => s.sent).length, searchesSent: areaSearches.filter((s) => s.sent).length, notSent: whyNotSent(areaSends, areaSearches),
   };
   rec.stored = form ? {
     state: form.state ?? null, next: form.next ?? null, pass: form.pass ?? null, list: form.list ?? null, searches: form.searches ?? null, stepsUsed: form.stepsUsed ?? null,
     route: form.route ?? null, candidates: form.candidates ?? [], pending: form.pending ?? [], context: form.context ?? [], areaSellers: form.areaSellers ?? null,
-    notes: form.notes ?? [], steps: (form.steps ?? []).map((s) => ({ kind: s.kind ?? null, pass: s.pass ?? null })), failedSteps: (form.failedSteps ?? []).map((s) => ({ kind: s.kind ?? null, reason: s.reason ?? null })),
+    notes: form.notes ?? [], steps: (form.steps ?? []).map((s) => ({ kind: s.kind ?? null, pass: s.pass ?? null })), failedSteps: (form.failedSteps ?? []).map((s) => ({ kind: s.kind ?? null, failed: s.failed ?? null })),
   } : null;
   if (rec.area.notSent) return done(`area_not_sent_${rec.area.notSent}`);
   if (r2.statusCode !== 200 && !failed) return done(`area_${b2.error ?? r2.statusCode}${b2.reason ? `_${b2.reason}` : ''}`);

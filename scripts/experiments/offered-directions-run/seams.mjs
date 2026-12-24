@@ -35,6 +35,7 @@
 // Money is counted in millionths of a dollar, as whole numbers.
 
 import { createHash } from 'node:crypto';
+import { scrubKeys } from './runtime.mjs';
 
 export const MODEL_HOST = 'api.anthropic.com';
 export const SEARCH_HOST = 'api.exa.ai';
@@ -186,7 +187,8 @@ export async function sendThroughSeam(body, options, inner) {
     seam.modelErrorsInARow = 0;
     return response;
   } catch (err) {
-    rec.error = { status: Number.isInteger(err?.status) ? err.status : null, name: err?.name ?? null, message: String(err?.message ?? err).slice(0, 300) };
+    // a key's value is taken out of the error's words before they are cut, so no part of one can be left at the cut
+    rec.error = { status: Number.isInteger(err?.status) ? err.status : null, name: err?.name ?? null, message: scrubKeys(String(err?.message ?? err)).slice(0, 300) };
     // no answer from the API (a dropped connection, a timeout, an abort): it may still be billed, so its largest is
     // charged. An error with a status was refused by the API, and is not billed
     const charged = rec.error.status === null ? largest : 0;
@@ -244,7 +246,7 @@ export async function searchThroughSeam(body, opts, real) {
     seam.searchErrorsInARow = 0;
     return out;
   } catch (err) {
-    rec.error = { message: String(err?.message ?? err).slice(0, 300) };
+    rec.error = { message: scrubKeys(String(err?.message ?? err)).slice(0, 300) };
     // exaClient.js's own wording: `Exa API error <status>: …`, `EXA_API_KEY not configured`. A search the vendor refused
     // with a status is not billed; one that ended with no answer may be, and is charged its largest
     const m = /Exa API error (\d{3})/.exec(rec.error.message);

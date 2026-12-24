@@ -172,6 +172,7 @@ const IMPORTERS = [
   // the run stop's harness: the catalogue's texts and its version, to open each as a player's words. It calls no function of this folder
   ['scripts/experiments/offered-directions-run/offered.run.mjs', ['catalogue.js', 'lines.js']],
   ['scripts/experiments/offered-directions-run/offeredRun.dry.test.js', ['catalogue.js', 'lines.js']],
+  ['scripts/experiments/offered-directions-run/offeredRun.real.test.js', ['catalogue.js', 'lines.js']],
 ];
 
 describe('not mounted', () => {

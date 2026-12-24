@@ -2,15 +2,18 @@
 //
 // Offered directions (pilot build S2), the run stop — THE PROCESS: its environment before the first call (every database
 // and SDK setting cleared, the two keys read by name), where its pages are written (outside the repository), and what
-// the earlier real runs spent (read from their saved ledgers, so one cap covers them all).
+// the earlier real runs spent (read from their saved ledgers, so one cap covers them all), and the lock that lets only
+// one real run be alive at a time.
 //
 // THE KEYS. A real run reads two names, CLAUDE_API_KEY and EXA_API_KEY, from the main checkout's .env.local, into this
 // process only. This file answers "present" or "missing" for each name and nothing else: never a value, never a slice
 // of one, never a length. A dry run reads no file and clears both names, so no key is in the process at all. Every text
-// the run writes to a file first has any key's value taken out of it (scrubKeys), whatever put it there.
+// the run writes to a file first has any key's value taken out of it (scrubKeys), whatever put it there, and so has
+// every line the process prints while a run is under way (scrubConsole).
 
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeSync } from 'node:fs';
 import path from 'node:path';
+import { format } from 'node:util';
 
 export const MAIN_ROOT = 'C:/Users/fashr/portfolio-duel';
 /** The one folder every real run's folder is made under: the earlier real runs' spend is read from here. */
@@ -76,6 +79,18 @@ export function scrubKeys(text, source = process.env, names = KEY_NAMES) {
   return out;
 }
 
+const CONSOLE_METHODS = Object.freeze(['log', 'info', 'warn', 'error', 'debug']);
+/**
+ * For as long as a run is under way, every line the process prints has any key's value taken out first: the route and
+ * the search client print lines of their own, and an error's words can hold whatever a vendor sent back. Returns the
+ * function that puts the console back as it was.
+ */
+export function scrubConsole(out = console) {
+  const originals = CONSOLE_METHODS.map((method) => [method, out[method]]);
+  for (const [method, original] of originals) out[method] = (...args) => original.call(out, scrubKeys(format(...args)));
+  return () => { for (const [method, original] of originals) out[method] = original; };
+}
+
 // ── the run's folder ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const WINDOWS_PATH = /^[A-Za-z]:[\\/]/;
@@ -96,11 +111,23 @@ function realOf(p) {
   return path.join(realpathSync.native(head), ...rest);
 }
 
+/** The folder of the repository `p` is in, or null: the nearest folder at or above where `p` really is that holds a `.git` (a checkout's folder, or a worktree's file). */
+function repositoryOver(p) {
+  let at = realOf(p);
+  for (;;) {
+    if (existsSync(path.join(at, '.git'))) return at;
+    const up = path.dirname(at);
+    if (up === at) return null;
+    at = up;
+  }
+}
+
 /**
- * The run's folder: `name` under `parent`. Refused when it is inside the repository this file runs from, or inside the
- * main checkout: the print holds company names and the model's own lines, and is never committed. It is checked three
- * ways: as written, as this machine would really open it (a Windows path on another system is a folder under the
- * working directory), and with every link and junction on the way followed.
+ * The run's folder: `name` under `parent`. Refused when it is inside the repository this file runs from, inside the
+ * main checkout, or inside any other repository: the print holds company names and the model's own lines, and is never
+ * committed. It is checked four ways: as written, as this machine would really open it (a Windows path on another
+ * system is a folder under the working directory), with every link and junction on the way followed, and by looking
+ * for a repository in every folder above where it really is.
  */
 export function outDirOf({ name, parent = DEFAULT_OUT_PARENT, repoRoot, mainRoot = MAIN_ROOT }) {
   if (typeof name !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(name)) throw new Error('offered run: OD_OUT must name the run\'s folder (letters, digits, dot, dash, underscore)');
@@ -111,6 +138,7 @@ export function outDirOf({ name, parent = DEFAULT_OUT_PARENT, repoRoot, mainRoot
     if (!repo) continue;
     if (inside(dir, repo) || inside(opened, path.resolve(repo)) || inside(realOf(opened), realOf(repo))) throw new Error('offered run: the run\'s folder must be outside the repository');
   }
+  if (repositoryOver(opened) !== null) throw new Error('offered run: the run\'s folder must be outside the repository (a repository holds the folder it would be made in)');
   return dir;
 }
 
@@ -125,14 +153,17 @@ const wholeMicros = (n) => Number.isSafeInteger(n) && n >= 0;
  * The spend of every real run whose folder is under `parent`, from each one's saved ledger: what it spent, plus what it
  * had reserved for a call in flight when it last saved (a run that died mid-call may have been billed for it). A dry
  * run's ledger counts for nothing. A folder with no ledger this can read is named in `unreadable`: its spend is not
- * known, and a run must not start over it.
+ * known, and a run must not start over it. So is a link or a junction: it stands where a run's folder was moved from,
+ * and what that run spent is not here to be read. A plain file is no run (the lock is one).
  * @returns {{ spentMicros: number, runs: Array<{ name: string, mode: string, micros: number }>, unreadable: string[] }}
  */
 export function earlierSpendOf(parent, { except = null } = {}) {
   const out = { spentMicros: 0, runs: [], unreadable: [] };
   if (!existsSync(parent)) return out;
   for (const entry of readdirSync(parent, { withFileTypes: true })) {
-    if (!entry.isDirectory() || entry.name === except) continue;
+    if (entry.name === except) continue;
+    if (entry.isSymbolicLink()) { out.unreadable.push(entry.name); continue; }
+    if (!entry.isDirectory()) continue;
     let ledger = null;
     try { ledger = JSON.parse(readFileSync(path.join(parent, entry.name, LEDGER_FILE), 'utf8')); } catch { ledger = null; }
     const real = ledger?.mode === 'real';
@@ -147,4 +178,42 @@ export function earlierSpendOf(parent, { except = null } = {}) {
   out.runs.sort((a, b) => (a.name < b.name ? -1 : 1));
   out.unreadable.sort();
   return out;
+}
+
+// ── one real run at a time ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The lock's file, in the runs' folder. */
+export const LOCK_FILE = 'real-run.lock';
+const RUN_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/;
+
+/**
+ * Take the runs' folder for one real run, or throw. The earlier runs' spend is read once, when a run starts: two real
+ * runs alive together would each count only its own spend from there, and could together pass the cap. So a real run
+ * first makes the lock's file, with the system's own "make it only if it is not there": of two runs started at the
+ * same moment, one makes it and the other is refused. The run gives it back when it ends, however it ends.
+ *
+ * A run that is killed leaves its lock, and the next run refuses. Its spend is still counted (its ledger, with the call
+ * it had in flight, is in its folder), so once that run is known to be dead the lock's file alone is removed by hand.
+ * @returns {() => void} gives the lock back (only if it is still this run's)
+ */
+export function takeRunLock(parent, name) {
+  mkdirSync(parent, { recursive: true });
+  const file = path.join(parent, LOCK_FILE);
+  const mine = JSON.stringify({ name, pid: process.pid, at: new Date().toISOString() });
+  let fd;
+  try {
+    fd = openSync(file, 'wx');
+  } catch (err) {
+    if (err?.code !== 'EEXIST') throw err;
+    let holder = null;
+    try { holder = JSON.parse(readFileSync(file, 'utf8')).name; } catch { holder = null; }
+    const who = typeof holder === 'string' && RUN_NAME.test(holder) ? `the run "${holder}"` : 'a run whose name cannot be read';
+    throw new Error(`offered run: ${who} holds the runs' folder, so nothing was sent. Two real runs alive together could pass the cap. If that run is still going, wait for it. If it was stopped, its spend is still counted from its own folder: remove the file ${LOCK_FILE} and nothing else (never a run's folder), then start again`);
+  }
+  try { writeSync(fd, mine); } finally { closeSync(fd); }
+  return () => {
+    let held = null;
+    try { held = readFileSync(file, 'utf8'); } catch { held = null; }
+    if (held === mine) unlinkSync(file);
+  };
 }

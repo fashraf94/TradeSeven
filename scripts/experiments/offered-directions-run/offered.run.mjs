@@ -33,6 +33,10 @@
 // checked against it (seams.mjs); a call that does not fit is not sent, the run halts, and the print names the texts
 // that did not run. IT IS ONE CAP OVER EVERY REAL RUN: a run starts from what the real runs before it spent, read from
 // their saved ledgers in the runs' folder (run.mjs), so a second run or a reworded text's two more runs draw on the same $8.
+// AND ONE REAL RUN AT A TIME: a real run takes the runs' folder's lock (real-run.lock) before it reads that spend, and a
+// second one started while it is alive is refused. A run that is killed leaves the lock; its spend is still counted
+// from its folder, and the lock's file alone is removed by hand once that run is known to be dead. No run's folder is
+// ever deleted or moved: it is the only record of what that run spent.
 //
 // THE PAGES go to the run's folder, outside the repository: for-exam-owner.md (each form's route and each company in
 // order with its role and reason code: for the exam's owner and the chat report only, never committed), counts.md

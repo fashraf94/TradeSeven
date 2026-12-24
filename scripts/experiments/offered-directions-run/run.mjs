@@ -15,6 +15,12 @@
 // anything it reads the saved ledger of every run beside it and starts from what the real ones spent (and had reserved
 // for a call in flight). A folder beside it with no ledger it can read stops it: that spend is not known. A real run's
 // folder is always made under the one runs' folder, so no real run is ever out of that count.
+//
+// ONE REAL RUN AT A TIME. That count is read once, at the start. So a real run first takes the runs' folder's lock, and
+// holds it until it ends: a second real run started while one is alive is refused before it reads or sends anything.
+//
+// WHAT THE CAP STILL RESTS ON: nobody deleting, moving or editing a run's folder or its ledger, and the go being set
+// only after the founder's own typed "go". A run's folder is the only record of what it spent.
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -22,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { runForm } from './drive.mjs';
 import { fakeModel, fakeSearch } from './fakes.mjs';
 import { countsPageOf, factsOf, firstParagraphOf, ownerPrintOf } from './print.mjs';
-import { LEDGER_FILE, earlierSpendOf, outDirOf, scrubKeys, underTheRunsFolder } from './runtime.mjs';
+import { LEDGER_FILE, earlierSpendOf, outDirOf, scrubConsole, scrubKeys, takeRunLock, underTheRunsFolder } from './runtime.mjs';
 import { ALLOWED_HOSTS, CAP_USD, installFetchGuard, makeLedger, resetRun, seam } from './seams.mjs';
 
 /** The run's one made-up player. No real account: the gate's mocks admit this id and no other. */
@@ -72,8 +78,17 @@ export function askedOf(env) {
   const runs = (env.OD_RUNS ?? RUNS.join(',')).split(',').map(Number);
   if (!runs.length || runs.some((r) => !RUNS.includes(r)) || new Set(runs).size !== runs.length) throw new Error('offered run: OD_RUNS names run 1, run 2 or both, each once');
   const textIds = env.OD_TEXTS ? env.OD_TEXTS.split(',').map((s) => s.trim()).filter(Boolean) : null;
+  if (textIds && textIds.length === 0) throw new Error('offered run: OD_TEXTS names at least one catalogue id');
   if (textIds && new Set(textIds).size !== textIds.length) throw new Error('offered run: OD_TEXTS names each catalogue id once');
   return { mode, capUsd, runs, textIds, founderSaidGo: mode === 'real' && founderSaidGo };
+}
+
+/** An error as it may be thrown on (the test runner prints it): its words and its trace with any key's value taken out. */
+function scrubbedErrorOf(err) {
+  const out = new Error(scrubKeys(String(err?.message ?? err)));
+  if (typeof err?.name === 'string') out.name = err.name;
+  if (typeof err?.stack === 'string') out.stack = scrubKeys(err.stack);
+  return out;
 }
 
 /**
@@ -103,60 +118,76 @@ export async function runOffered(deps, opts) {
   if (!dry && !underTheRunsFolder(dir)) throw new Error('offered run: a real run\'s folder is made under the one runs\' folder, so the cap counts every real run');
   if (textIds && new Set(textIds).size !== textIds.length) throw new Error('offered run: each catalogue id is named once');
   const chosen = textIds ? textIds.map((id) => entries.find((e) => e.id === id) ?? (() => { throw new Error(`offered run: no catalogue entry ${id}`); })()) : [...entries];
+  if (chosen.length === 0) throw new Error('offered run: at least one catalogue text must be named');
   if (existsSync(dir)) throw new Error('offered run: the run\'s folder exists already; a run never writes over another');
-  // what the real runs before this one spent: read before anything is made or sent
-  const earlier = earlierSpendOf(path.dirname(dir));
-  if (earlier.unreadable.length > 0) throw new Error(`offered run: a folder beside the run's holds no ledger that can be read (${earlier.unreadable.join(', ')}), so what was spent before is not known; nothing was sent`);
 
-  mkdirSync(path.join(dir, 'records'), { recursive: true });
-  // every file of the run is written here, and nowhere else, with any key's value taken out first
-  const put = (file, text) => writeFileSync(path.join(dir, file), scrubKeys(text));
-  const say = (line) => log(scrubKeys(line));
-
-  resetRun();
-  seam.uid = RUN_PLAYER;
-  seam.prices = prices;
-  const save = (state) => put(LEDGER_FILE, json({ mode, name, ...state, spentUsd: state.spentMicros / 1e6 }));
-  seam.ledger = makeLedger(capUsd, save, { spentBeforeMicros: earlier.spentMicros });
-  save(seam.ledger.state); // the ledger is in the run's folder from the first moment
-  seam.transport = dry ? (dryModel ?? fakeModel({ textOf: () => seam.text })) : 'real';
-  seam.searchTransport = dry ? fakeSearch() : 'real';
-  const realBefore = earlier.runs.filter((r) => r.mode === 'real');
-  say(`[offered run] real runs before this one: ${realBefore.length}, which spent $${(earlier.spentMicros / 1e6).toFixed(4)} of the cap; left for this run: $${Math.max(0, capUsd - earlier.spentMicros / 1e6).toFixed(4)}`);
-
-  const guard = installFetchGuard(dry ? [] : ALLOWED_HOSTS);
-  const startedAt = new Date().toISOString();
-  const planned = chosen.length * runs.length;
-  const records = [];
-  let crashed = null;
+  // one real run at a time: the lock is taken before the earlier runs' spend is read, and held until this run ends
+  const release = dry ? () => {} : takeRunLock(path.dirname(dir), name);
+  // and for as long as the run is under way, every line the process prints has any key's value taken out first
+  const unscrub = scrubConsole();
   try {
-    for (const run of runs) {
-      for (const entry of chosen) {
-        const record = await runForm({ handler, resetUidRateLimits, makeDb, mintId: idOf, sessionsCollection }, { entry, run });
-        records.push(record);
-        put(path.join('records', `${entry.id}.run${run}.json`), json(record));
-        const f = factsOf(record, gameHas);
-        // counts only on the console: no company and no model sentence
-        say(`[offered run] ${records.length}/${planned} ${entry.id} run ${run}: ${record.stop}; read ${f.readAs ?? 'no reading'}; proposed on the game's list ${f.gameProposed ?? 'n/a'}; spent by this run $${seam.ledger.spentUsd().toFixed(4)}`);
+    // what the real runs before this one spent: read before anything is made or sent
+    const earlier = earlierSpendOf(path.dirname(dir));
+    if (earlier.unreadable.length > 0) throw new Error(`offered run: a folder beside the run's holds no ledger that can be read (${earlier.unreadable.join(', ')}), so what was spent before is not known; nothing was sent. Do not delete or move it to get past this: what it spent would then count as nothing`);
+
+    mkdirSync(path.join(dir, 'records'), { recursive: true });
+    // every file of the run is written here, and nowhere else, with any key's value taken out first
+    const put = (file, text) => writeFileSync(path.join(dir, file), scrubKeys(text));
+    const say = (line) => log(scrubKeys(line));
+
+    resetRun();
+    seam.uid = RUN_PLAYER;
+    seam.prices = prices;
+    const save = (state) => put(LEDGER_FILE, json({ mode, name, ...state, spentUsd: state.spentMicros / 1e6 }));
+    seam.ledger = makeLedger(capUsd, save, { spentBeforeMicros: earlier.spentMicros });
+    save(seam.ledger.state); // the ledger is in the run's folder from the first moment
+    seam.transport = dry ? (dryModel ?? fakeModel({ textOf: () => seam.text })) : 'real';
+    seam.searchTransport = dry ? fakeSearch() : 'real';
+    const realBefore = earlier.runs.filter((r) => r.mode === 'real');
+    say(`[offered run] real runs before this one: ${realBefore.length}, which spent $${(earlier.spentMicros / 1e6).toFixed(4)} of the cap; left for this run: $${Math.max(0, capUsd - earlier.spentMicros / 1e6).toFixed(4)}`);
+
+    const guard = installFetchGuard(dry ? [] : ALLOWED_HOSTS);
+    const startedAt = new Date().toISOString();
+    const planned = chosen.length * runs.length;
+    const records = [];
+    let crashed = null;
+    let under = null; // the form under way: named on the pages if the run stops on an error of its own
+    try {
+      for (const run of runs) {
+        for (const entry of chosen) {
+          under = { id: entry.id, run };
+          const record = await runForm({ handler, resetUidRateLimits, makeDb, mintId: idOf, sessionsCollection }, { entry, run });
+          records.push(record);
+          under = null;
+          put(path.join('records', `${entry.id}.run${run}.json`), json(record));
+          const f = factsOf(record, gameHas);
+          // counts only on the console: no company and no model sentence
+          say(`[offered run] ${records.length}/${planned} ${entry.id} run ${run}: ${record.stop}; read ${f.readAs ?? 'no reading'}; proposed on the game's list ${f.gameProposed ?? 'n/a'}; spent by this run $${seam.ledger.spentUsd().toFixed(4)}`);
+        }
       }
+    } catch (err) {
+      crashed = err; // an error of the harness's own: the pages are still written, for the forms that ran, and it is thrown on
+    } finally {
+      guard.undo();
     }
-  } catch (err) {
-    crashed = err; // an error of the harness's own: the pages are still written, for the forms that ran, and it is thrown on
+    const facts = records.map((r) => factsOf(r, gameHas));
+    const meta = {
+      name, dry, startedAt, finishedAt: new Date().toISOString(), catalogueVersion, catalogueSize: entries.length, planned, runs: [...runs], ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally,
+      earlier: { spentMicros: earlier.spentMicros, runs: earlier.runs },
+      // the error's words with any key's value taken out before they are cut, and the form that was under way
+      crashed: crashed ? scrubKeys(String(crashed?.message ?? crashed)).slice(0, 200) : null, under: crashed ? under : null,
+    };
+    // what is handed back is what was written: the entry prints these two
+    const first = scrubKeys(firstParagraphOf(facts, chosen, meta));
+    const counts = scrubKeys(countsPageOf(facts, chosen, meta));
+    put('for-exam-owner.md', ownerPrintOf(records, chosen, gameHas, meta));
+    put('counts.md', counts);
+    put('first-paragraph.md', `${first}\n`);
+    put('summary.json', json({ ...meta, facts }));
+    if (crashed) throw scrubbedErrorOf(crashed);
+    return { dir, records, facts, first, counts, ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally, earlier };
   } finally {
-    guard.undo();
+    unscrub();
+    release();
   }
-  const facts = records.map((r) => factsOf(r, gameHas));
-  const meta = {
-    name, dry, startedAt, finishedAt: new Date().toISOString(), catalogueVersion, planned, runs: [...runs], ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally,
-    earlier: { spentMicros: earlier.spentMicros, runs: earlier.runs }, crashed: crashed ? String(crashed?.message ?? crashed).slice(0, 200) : null,
-  };
-  // what is handed back is what was written: the entry prints these two
-  const first = scrubKeys(firstParagraphOf(facts, chosen, meta));
-  const counts = scrubKeys(countsPageOf(facts, chosen, meta));
-  put('for-exam-owner.md', ownerPrintOf(records, chosen, gameHas, meta));
-  put('counts.md', counts);
-  put('first-paragraph.md', `${first}\n`);
-  put('summary.json', json({ ...meta, facts }));
-  if (crashed) throw crashed;
-  return { dir, records, facts, first, counts, ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally, earlier };
 }

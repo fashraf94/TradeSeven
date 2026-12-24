@@ -10,11 +10,16 @@
 //   · a text not read as a direction is named, and nothing more is sent for it; a read or an area step whose call FAILED
 //     is named as a failed call, never as the model's reading or as a count
 //   · a request to a third host is refused, and halts the run
-//   · every page is written in the run's folder, outside the repository, with any key's value taken out; the counts page
-//     holds no company and no model line; the pages are written even when the run stops on an error of its own
+//   · every page is written in the run's folder, outside the repository, with any key's value taken out; so is every
+//     line printed while the run is under way, and the error a run throws on; the counts page holds no company and no
+//     model line; the pages are written even when the run stops on an error of its own, and name every planned form
+//     that left no record and the one that was under way
 //   · and one group in REAL MODE WITH THE NETWORK REPLACED BY A STUB: the route is a scripted one, the process's fetch is
 //     a stub for the length of the row, and no key is in the process, so nothing leaves it. It holds what only a real
-//     run does: its ledger says it was real, the two hosts pass on a cap check, and the next run starts from its spend
+//     run does: its ledger says it was real, the two hosts pass on a cap check, the next run starts from its spend, and
+//     only one real run is alive at a time (the runs' folder's lock)
+// The route's own handler in real mode, with the model SDK's own client and the search client's own code on a stubbed
+// network, is offeredRun.real.test.js.
 //
 // The module mocks are offered.run.mjs's, declared again here (the test runner hoists them per file). One more is this
 // file's own: for the real-mode group only, the folder real runs are made under may be a temporary one.
@@ -45,7 +50,7 @@ vi.mock('./runtime.mjs', async (importOriginal) => {
 
 const { runOffered, seedDocsOf, RUN_PLAYER } = await import('./run.mjs');
 const { fakeModel } = await import('./fakes.mjs');
-const { KEY_NAMES, LEDGER_FILE, earlierSpendOf, prepareEnv } = await import('./runtime.mjs');
+const { KEY_NAMES, LEDGER_FILE, LOCK_FILE, earlierSpendOf, prepareEnv } = await import('./runtime.mjs');
 const { seam, searchThroughSeam, sendThroughSeam, SEARCH_LARGEST_USD } = await import('./seams.mjs');
 
 // no key and no database setting in this process, before the route is loaded
@@ -318,6 +323,11 @@ describe('a call that failed is never the model\'s reading', () => {
     expect(odd.stop).not.toBe('area_step_failed_unknown');
     expect(odd.area).toMatchObject({ failed: true, kind: 'area', error: 'step_failed' });
     expect(odd.stored.steps).toEqual([]);
+    // the reason named is the one the route stored on its failed step
+    const storedStep = odd.stored.failedSteps.at(-1);
+    expect(storedStep.kind).toBe('area');
+    expect(storedStep.failed).toMatch(/^[A-Za-z0-9_]+$/);
+    expect([odd.area.failedWhy, odd.stop]).toEqual([storedStep.failed, `area_step_failed_${storedStep.failed}`]);
     const fact = out.facts.find((f) => f.id === 'nuclear-power' && f.run === 1);
     expect(fact).toMatchObject({ ranWhole: false, readRan: true, direction: true, areaRan: false, areaFailed: true, gameProposed: null });
     // this text is under the bar in run 2 only, where its area step ran; run 1 is named as a failed call
@@ -374,7 +384,7 @@ describe('a third host', () => {
 });
 
 describe('what a committed page may carry', () => {
-  it('the counts page holds counts and catalogue ids only: no game company\'s name or symbol, and no line of the model\'s', async () => {
+  it('a dry run\'s counts page holds no line of the model\'s, and no game company\'s name or symbol (its area steps name none: the next row names some)', async () => {
     const out = await run();
     const words = out.counts.split(/[^A-Za-z0-9.&'-]+/).filter(Boolean);
     const symbols = new Set(Object.keys(GAME_COMPANY_NAMES));
@@ -384,6 +394,52 @@ describe('what a committed page may carry', () => {
     // the owner's print does hold the model's line, which is why it is never committed
     expect(readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8')).toMatch(/A dry answer: read as a direction\./);
     expect(existsSync(path.join(out.dir, 'counts.md'))).toBe(true);
+  });
+
+  it('area steps that named companies: the owner\'s print holds each one and the model\'s line; the counts page, the first paragraph, the summary and every printed line hold none', async () => {
+    // two companies of the game's list (symbols of four letters or more, so none is an ordinary word of a page) and one that is not on it
+    const [symA, symB] = Object.keys(GAME_COMPANY_NAMES).filter((s) => /^[A-Z]{4,}$/.test(s) && GAME_COMPANY_NAMES[s].length > 6).sort();
+    const [nameA, nameB] = [GAME_COMPANY_NAMES[symA], GAME_COMPANY_NAMES[symB]];
+    const OFF_LIST = { symbol: 'ZZZZ', name: 'Zzzz Holdings Made Up' };
+    const MODEL_LINE = 'A scripted line of the model\'s own.';
+    // a scripted route in place of the real one: the read is a direction, and the area step stores the three companies
+    let form = null;
+    const route = async (req, res) => {
+      if (req.body.op === 'open') {
+        form = { list: 'research', input: { read: 'sentence' }, route: { state: 'unread' } };
+        return res.status(200).json({ session: { sessionId: 's1', universe: 'research' }, form });
+      }
+      if (form.route.state === 'unread') {
+        form = { ...form, route: { state: 'read', kind: 'direction', said: 'direction', overrode: null, failed: null, area: 'an area', line: MODEL_LINE } };
+        return res.status(200).json({});
+      }
+      form = {
+        ...form, state: 'running', next: 'choose', steps: [{ kind: 'area', pass: 1 }],
+        candidates: [{ symbol: symA, name: nameA, role: 'Supplier', linkFound: 'area_step' }],
+        pending: [{ symbol: symB, name: nameB, role: 'Supplier', reason: 'link_missing' }],
+        context: [{ ...OFF_LIST, role: 'Customer', reason: 'role', detail: null }],
+      };
+      return res.status(200).json({});
+    };
+    const db = { collection: () => ({ doc: () => ({ get: async () => ({ data: () => ({ form }) }) }) }) };
+    const lines = [];
+    const out = await run({ textIds: ['card-payments'], log: (line) => lines.push(line) }, { ...deps, handler: route, makeDb: () => db });
+    expect(out.records.map((r) => r.stop)).toEqual(['after_area_step', 'after_area_step']);
+    expect(out.facts[0]).toMatchObject({ gameProposed: 2, gameKept: 1, gameAll: 2, candidates: 1, waiting: 1, context: 1 });
+    expect(out.counts).toContain('| `card-payments` | 1 | after_area_step | direction | 2 | 1 | 2 |');
+    // the control: the owner's print does hold each company and the model's line, which is why it is never committed
+    const owner = readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8');
+    for (const word of [symA, symB, nameA, nameB, OFF_LIST.symbol, OFF_LIST.name, MODEL_LINE, 'Supplier']) expect(owner.includes(word), word).toBe(true);
+    const pages = [
+      ['the counts handed back', out.counts], ['counts.md', readFileSync(path.join(out.dir, 'counts.md'), 'utf8')], ['the first paragraph handed back', out.first],
+      ['first-paragraph.md', readFileSync(path.join(out.dir, 'first-paragraph.md'), 'utf8')], ['summary.json', readFileSync(path.join(out.dir, 'summary.json'), 'utf8')], ['the printed lines', lines.join('\n')],
+    ];
+    expect(lines.length).toBeGreaterThan(2);
+    for (const [what, text] of pages) {
+      for (const word of [nameA, nameB, OFF_LIST.name, MODEL_LINE, 'Supplier', 'Customer']) expect(text.includes(word), `${what}: ${word}`).toBe(false);
+      const words = new Set(text.split(/[^A-Za-z0-9.&'-]+/));
+      for (const symbol of [symA, symB, OFF_LIST.symbol]) expect(words.has(symbol), `${what}: ${symbol}`).toBe(false);
+    }
   });
 });
 
@@ -404,10 +460,47 @@ describe('a key never reaches a file', () => {
     const written = everyTextIn(out.dir);
     expect(written.includes(MADE_UP)).toBe(false);
     expect(lines.join('\n').includes(MADE_UP)).toBe(false);
-    // the error is still on the record, with the key's name where its value was
+    // the error is still on the record, with the key's name where its value was: taken out where the error was caught,
+    // so the record in memory never held it either
     expect(written).toContain('401 invalid x-api-key: [CLAUDE_API_KEY] is not a key');
-    // the control: in memory, before the write, the error did hold it
-    expect(JSON.stringify(out.records).includes(MADE_UP)).toBe(true);
+    expect(out.records[0].sends[0].error.message).toBe('401 invalid x-api-key: [CLAUDE_API_KEY] is not a key');
+    expect(JSON.stringify(out.records).includes(MADE_UP)).toBe(false);
+  });
+
+  it('nor the error a run throws on, nor a line anything prints while the run is under way; and the console is put back however the run ends', async () => {
+    const MADE_UP = 'sk-made-up-key-for-this-row-0006';
+    const printed = [];
+    const before = console.log;
+    const recorder = (...args) => { printed.push(args.join(' ')); };
+    console.log = recorder;
+    process.env.CLAUDE_API_KEY = MADE_UP;
+    n += 1;
+    const name = `row-${n}`;
+    let thrown = null;
+    let made = 0;
+    try {
+      const inner = dry();
+      // something prints a line that holds the key while the first form runs; then the store breaks with the key in its words
+      const dryModel = async (body) => { console.log(`a vendor's own words: ${MADE_UP}`); return inner(body); };
+      const withDeps = { ...deps, makeDb: () => { made += 1; if (made === 2) throw new Error(`the store broke at ${MADE_UP}`); return deps.makeDb(); } };
+      await runOffered(withDeps, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, log: () => {}, dryModel }).catch((err) => { thrown = err; });
+      // the console is as it was before the run
+      expect(console.log).toBe(recorder);
+      console.log(`after the run: ${MADE_UP}`);
+    } finally {
+      console.log = before;
+      delete process.env.CLAUDE_API_KEY;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown.message).toBe('the store broke at [CLAUDE_API_KEY]');
+    expect(String(thrown.stack).includes(MADE_UP)).toBe(false);
+    expect(printed.filter((l) => l === 'a vendor\'s own words: [CLAUDE_API_KEY]')).toHaveLength(2);
+    // the control: once the run has ended, the same words are printed as they were written
+    expect(printed.at(-1)).toBe(`after the run: ${MADE_UP}`);
+    expect(printed.slice(0, -1).join('\n').includes(MADE_UP)).toBe(false);
+    const written = everyTextIn(path.join(parent, name));
+    expect(written.includes(MADE_UP)).toBe(false);
+    expect(written).toContain('the store broke at [CLAUDE_API_KEY]');
   });
 
   it('nor a line the run prints, nor a page it hands back: here the value is put where a catalogue id goes', async () => {
@@ -516,6 +609,63 @@ describe('a real-mode run, with the network replaced by a stub: nothing leaves t
     expect(out.records.map((r) => r.stop)).toEqual(['read_502', 'not_run_guard_refused', 'not_run_guard_refused']);
   });
 
+  it('one real run at a time: a second real run started while the first is alive is refused before it reads, makes or sends anything; the first runs on, and gives the folder back when it ends', async () => {
+    const mine = freshParent();
+    const route = scriptedRoute();
+    // the first run's route waits at its read until the row lets it go
+    let letGo;
+    const held = new Promise((resolve) => { letGo = resolve; });
+    let atTheRead;
+    const reachedTheRead = new Promise((resolve) => { atTheRead = resolve; });
+    const slow = { ...route.deps, handler: async (req, res) => { if (req.body.op !== 'open') { atTheRead(); await held; } return route.deps.handler(req, res); } };
+    await withStubbedNetwork(mine, async (reached) => {
+      const first = realRun(slow, { parent: mine, name: 'real-1' });
+      await reachedTheRead;
+      expect(readdirSync(mine).sort()).toEqual(['real-1', LOCK_FILE]);
+      const ledgerOfTheFirst = seam.ledger;
+      await expect(realRun(scriptedRoute().deps, { parent: mine, name: 'real-2' })).rejects.toThrow('the run "real-1" holds the runs\' folder, so nothing was sent');
+      // the refused run made nothing, sent nothing, and left the first run's ledger in place
+      expect(readdirSync(mine).sort()).toEqual(['real-1', LOCK_FILE]);
+      expect(reached).toEqual([]);
+      expect(seam.ledger).toBe(ledgerOfTheFirst);
+      letGo();
+      const out = await first;
+      expect(out.records.map((r) => r.stop)).toEqual(['not_read_as_a_direction']);
+      expect(reached).toHaveLength(2);
+      // the folder is given back, and the next real run starts from what the first spent
+      expect(readdirSync(mine)).toEqual(['real-1']);
+      const next = await realRun(scriptedRoute().deps, { parent: mine, name: 'real-2' });
+      expect(next.ledger.spentBeforeMicros).toBe(out.ledger.spentMicros);
+      expect(next.ledger.spentBeforeMicros).toBeGreaterThan(0);
+      expect(readdirSync(mine).sort()).toEqual(['real-1', 'real-2']);
+    });
+  });
+
+  it('the folder is given back when a real run ends on an error, and when a folder it cannot read stops it; a lock left by a killed run refuses the next real run, and stops no dry run', async () => {
+    const mine = freshParent();
+    await withStubbedNetwork(mine, async (reached) => {
+      await expect(realRun({ ...scriptedRoute().deps, makeDb: () => { throw new Error('the store broke'); } }, { parent: mine, name: 'real-1' })).rejects.toThrow('the store broke');
+      expect(readdirSync(mine)).toEqual(['real-1']);
+      plantRun(mine, 'unknown-run');
+      await expect(realRun(scriptedRoute().deps, { parent: mine, name: 'real-2' })).rejects.toThrow('holds no ledger that can be read (unknown-run)');
+      expect(readdirSync(mine).sort()).toEqual(['real-1', 'unknown-run']);
+      expect(reached).toEqual([]);
+    });
+    // a lock left by a run that was killed
+    const other = freshParent();
+    const left = JSON.stringify({ name: 'killed-run', pid: 1, at: 'then' });
+    writeFileSync(path.join(other, LOCK_FILE), left);
+    await withStubbedNetwork(other, async (reached) => {
+      await expect(realRun(scriptedRoute().deps, { parent: other, name: 'real-1' })).rejects.toThrow('the run "killed-run" holds the runs\' folder');
+      expect(reached).toEqual([]);
+    });
+    expect(readdirSync(other)).toEqual([LOCK_FILE]);
+    // a dry run spends nothing: it takes no lock, is not stopped by one, and leaves it as it was
+    const dryOut = await run({ parent: other, textIds: ['card-payments'], runs: [1] });
+    expect(dryOut.records[0].stop).toBe('after_area_step');
+    expect(readFileSync(path.join(other, LOCK_FILE), 'utf8')).toBe(left);
+  });
+
   it('with the go and outside the runs\' folder, a real run is refused and makes nothing', async () => {
     const mine = freshParent();
     const other = freshParent();
@@ -529,7 +679,7 @@ describe('a real-mode run, with the network replaced by a stub: nothing leaves t
 });
 
 describe('a run that stops on an error of its own', () => {
-  it('still writes its pages for the forms that ran, says so first, and throws the error on', async () => {
+  it('still writes its pages for the forms that ran, says so first, names every planned form that left no record and the one under way, and throws the error on', async () => {
     let made = 0;
     const withDeps = { ...deps, makeDb: () => { made += 1; if (made === 3) throw new Error('the store broke'); return deps.makeDb(); } };
     n += 1;
@@ -538,15 +688,35 @@ describe('a run that stops on an error of its own', () => {
     const dir = path.join(parent, name);
     expect(filesOf(dir)).toEqual(['counts.md', 'first-paragraph.md', 'for-exam-owner.md', 'ledger.json', 'records', 'records/card-payments.run1.json', 'records/nuclear-power.run1.json', 'summary.json']);
     const first = readFileSync(path.join(dir, 'first-paragraph.md'), 'utf8');
-    expect(first).toMatch(/^THIS WAS A DRY RUN: .* THE RUN STOPPED ON AN ERROR OF ITS OWN \(the store broke\): /);
+    expect(first).toMatch(/^THIS WAS A DRY RUN: .* THE RUN STOPPED ON AN ERROR OF ITS OWN \(the store broke\): what follows covers only the forms that left a record before it\. /);
+    // three of the catalogue's 36 texts were asked for, and the page says so
+    expect(first).toContain(`This run was asked for 3 of the catalogue's ${CATALOGUE.length} texts; the others were not run.`);
     expect(first).toContain('2 of 6 forms ran whole.');
-    expect(first).toContain('4 of the 6 planned forms were never started.');
+    expect(first).toContain('Left no record (never started, or under way when the run stopped): `card-payments` (run 2), `nuclear-power` (run 2), `streaming-video` (run 1 and 2).');
+    expect(first).toContain('Under way when the run stopped, and it may have been charged for: `streaming-video` (run 1).');
+    expect(first).not.toContain('left out');
     const summary = JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8'));
-    expect([summary.crashed, summary.planned, summary.facts.length]).toEqual(['the store broke', 6, 2]);
+    expect([summary.crashed, summary.planned, summary.facts.length, summary.under, summary.catalogueSize]).toEqual(['the store broke', 6, 2, { id: 'streaming-video', run: 1 }, CATALOGUE.length]);
     const counts = readFileSync(path.join(dir, 'counts.md'), 'utf8');
-    expect(counts).toContain('The run stopped on an error of its own');
+    expect(counts).toContain('The run stopped on an error of its own: these counts cover only the forms that left a record before it.');
     expect(counts).toContain('| `streaming-video` | 1 | not_started | — | — | — | — |');
+    expect(counts).toContain('by catalogue id: `card-payments` (run 2), `nuclear-power` (run 2), `streaming-video` (run 1, 2).');
+    expect(counts).toContain('Under way when the run stopped, and it may have been charged for: `streaming-video` (run 1).');
     // its ledger is whole, so the next run can read it
     expect(earlierSpendOf(parent).unreadable).toEqual([]);
+  });
+
+  it('a run that ends by itself names no form as under way, and a run of the whole catalogue does not say it was asked for part of it', async () => {
+    const two = CATALOGUE.slice(0, 2).map((e) => ({ id: e.id, text: e.text }));
+    const out = await run({ textIds: null, runs: [1] }, { ...deps, entries: two });
+    expect(out.records.map((r) => r.stop)).toEqual(['after_area_step', 'after_area_step']);
+    for (const page of [out.first, out.counts]) {
+      expect(page).not.toContain('Under way');
+      expect(page).not.toContain('was asked for');
+      expect(page).not.toContain('Left no record');
+    }
+    expect(out.counts).toContain('Texts with a planned form that left no record (never started, or under way when the run stopped), by catalogue id: none.');
+    const summary = JSON.parse(readFileSync(path.join(out.dir, 'summary.json'), 'utf8'));
+    expect([summary.crashed, summary.under, summary.catalogueSize, summary.planned]).toEqual([null, null, 2, 2]);
   });
 });

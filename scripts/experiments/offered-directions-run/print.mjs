@@ -53,35 +53,54 @@ export function factsOf(record, gameHas) {
   };
 }
 
-/** The texts the first paragraph names, by catalogue id, each with the runs it failed in. */
-export function flaggedOf(facts, entries) {
+/** A stop's or a route's name as a page may carry it: letters, digits and underscores (a code, never a sentence). */
+const code = (v) => String(v ?? 'not_started').replace(/[^A-Za-z0-9_]+/g, '_').slice(0, 80);
+
+/**
+ * The texts the pages name, by catalogue id, each with the runs it is named for. `runs`: the runs that were planned.
+ *   notDirection  the form ran whole and the read was not a direction
+ *   fewerThanTwo  the area step ran and proposed fewer than two of the game's companies
+ *   didNotRun     the form left a record that says it did not run whole, with where it stopped
+ *   noRecord      a planned form that left no record at all: never started, or under way when the run stopped on an
+ *                 error of its own
+ */
+export function flaggedOf(facts, entries, runs = [1, 2]) {
   const by = (pick) => entries.map((e) => ({ id: e.id, runs: facts.filter((f) => f.id === e.id && pick(f)).map((f) => f.run).sort((a, b) => a - b) })).filter((x) => x.runs.length > 0);
   return {
     notDirection: by((f) => f.ranWhole && f.direction === false),
     fewerThanTwo: by((f) => f.areaRan && f.gameProposed < 2),
-    didNotRun: entries.map((e) => ({ id: e.id, runs: facts.filter((f) => f.id === e.id && !f.ranWhole).map((f) => `${f.run} (${f.stop})`) })).filter((x) => x.runs.length > 0),
+    didNotRun: entries.map((e) => ({ id: e.id, runs: facts.filter((f) => f.id === e.id && !f.ranWhole).map((f) => `${f.run} (${code(f.stop)})`) })).filter((x) => x.runs.length > 0),
+    noRecord: entries.map((e) => ({ id: e.id, runs: runs.filter((run) => !facts.some((f) => f.id === e.id && f.run === run)) })).filter((x) => x.runs.length > 0),
   };
 }
 
 const list = (rows, runsOf = (r) => r.runs.join(' and ')) => rows.map((r) => `\`${r.id}\` (run ${runsOf(r)})`).join(', ');
 
 /**
- * The report's first paragraph. `dry`: a dry run's answers are made up, and the paragraph says so. `crashed`: the run
- * stopped on an error of its own, and the paragraph says that first.
+ * The report's first paragraph. Every planned form is accounted for: it ran whole, it is named with where it stopped,
+ * or it is named as having left no record.
+ *   dry            a dry run's answers are made up, and the paragraph says so
+ *   runs           the runs that were planned
+ *   crashed        the run stopped on an error of its own (its words), and the paragraph says that first
+ *   under          the form that was under way when it did: { id, run }
+ *   catalogueSize  how many texts the catalogue holds; a run asked for fewer says so
  */
-export function firstParagraphOf(facts, entries, { dry = false, planned = entries.length * 2, crashed = null } = {}) {
-  const flagged = flaggedOf(facts, entries);
+export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], crashed = null, under = null, catalogueSize = entries.length } = {}) {
+  const flagged = flaggedOf(facts, entries, runs);
+  const planned = entries.length * runs.length;
   const whole = facts.filter((f) => f.ranWhole).length;
-  const neverStarted = planned - facts.length;
+  const part = entries.length < catalogueSize;
   const parts = [];
   if (dry) parts.push('THIS WAS A DRY RUN: every answer below is made up, no request left the machine, and nothing about any text is learned from it.');
-  if (crashed) parts.push(`THE RUN STOPPED ON AN ERROR OF ITS OWN (${crashed}): what follows covers only the forms that ran before it.`);
+  if (crashed) parts.push(`THE RUN STOPPED ON AN ERROR OF ITS OWN (${crashed}): what follows covers only the forms that left a record before it.`);
+  if (part) parts.push(`This run was asked for ${entries.length} of the catalogue's ${catalogueSize} texts; the others were not run.`);
   parts.push(`${whole} of ${planned} forms ran whole.`);
   parts.push(flagged.notDirection.length ? `Not read as a direction: ${list(flagged.notDirection)}.` : 'Every text whose read ran was read as a direction.');
   parts.push(flagged.fewerThanTwo.length ? `Brought back fewer than two of the game's companies: ${list(flagged.fewerThanTwo)}.` : 'Every text whose area step ran brought back at least two of the game\'s companies.');
   if (flagged.didNotRun.length) parts.push(`Did not run whole: ${list(flagged.didNotRun, (r) => r.runs.join('; run '))}.`);
-  if (neverStarted > 0) parts.push(`${neverStarted} of the ${planned} planned forms were never started.`);
-  if (!flagged.didNotRun.length && neverStarted <= 0) parts.push('No text was left out.');
+  if (flagged.noRecord.length) parts.push(`Left no record (never started, or under way when the run stopped): ${list(flagged.noRecord)}.`);
+  if (under) parts.push(`Under way when the run stopped, and it may have been charged for: \`${under.id}\` (run ${under.run}).`);
+  if (!flagged.didNotRun.length && !flagged.noRecord.length) parts.push(part ? 'No text that was asked for was left out.' : 'No text was left out.');
   return parts.join(' ');
 }
 
@@ -136,21 +155,21 @@ export function ownerPrintOf(records, entries, gameHas, meta) {
   return `${out.join('\n')}\n`;
 }
 
-/** A stop's or a route's name as the counts page may carry it: letters, digits and underscores (a code, never a sentence). */
-const code = (v) => String(v ?? 'not_started').replace(/[^A-Za-z0-9_]+/g, '_').slice(0, 80);
 const num = (v) => (v === null || v === undefined ? '—' : String(v));
 
 /** The counts page: counts and catalogue ids only. No company, no symbol, no model sentence. */
 export function countsPageOf(facts, entries, meta) {
-  const flagged = flaggedOf(facts, entries);
+  const runs = [...new Set([...(meta.runs ?? []), ...facts.map((f) => f.run)])].sort((a, b) => a - b);
+  const flagged = flaggedOf(facts, entries, runs);
   const n = (pick) => facts.filter(pick).length;
   const ids = (rows) => (rows.length ? rows.map((r) => `\`${r.id}\` (run ${Array.isArray(r.runs) ? r.runs.join(', ') : r.runs})`).join(', ') : 'none');
-  const runs = [...new Set([...(meta.runs ?? []), ...facts.map((f) => f.run)])].sort((a, b) => a - b);
+  const catalogueSize = meta.catalogueSize ?? entries.length;
   const out = [
     '# Offered directions, the run stop: counts',
     '',
     `Mode: ${meta.dry ? 'dry (made-up answers, no request left the machine)' : 'real'}. Run: ${meta.name}. Catalogue version ${meta.catalogueVersion}.`,
-    ...(meta.crashed ? ['', 'The run stopped on an error of its own: these counts cover only the forms that ran before it.'] : []),
+    ...(entries.length < catalogueSize ? ['', `This run was asked for ${entries.length} of the catalogue's ${catalogueSize} texts; the others were not run.`] : []),
+    ...(meta.crashed ? ['', 'The run stopped on an error of its own: these counts cover only the forms that left a record before it.'] : []),
     '',
     '| What | Count |',
     '|---|---|',
@@ -182,6 +201,9 @@ export function countsPageOf(facts, entries, meta) {
     `Texts that brought back fewer than two of the game's companies, by catalogue id: ${ids(flagged.fewerThanTwo)}.`,
     '',
     `Texts that did not run whole, by catalogue id: ${ids(flagged.didNotRun)}.`,
+    '',
+    `Texts with a planned form that left no record (never started, or under way when the run stopped), by catalogue id: ${ids(flagged.noRecord)}.`,
+    ...(meta.under ? ['', `Under way when the run stopped, and it may have been charged for: \`${meta.under.id}\` (run ${meta.under.run}).`] : []),
     '',
     '## Each text, each run',
     '',
