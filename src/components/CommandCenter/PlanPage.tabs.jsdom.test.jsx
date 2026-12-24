@@ -46,7 +46,10 @@ const PAGE = { kind: 'followed', status: 'ready', opened: 1, busy: null, error: 
 
 let view;
 let errors;
+/** The layout a row draws on when it names none. */
+let usual;
 beforeEach(() => {
+  usual = 'desktop';
   errors = vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => { throw new Error('the page asked for something'); });
 });
@@ -64,7 +67,7 @@ const element = (chart, layout, { row = {}, page = {}, facts = {} } = {}) => (
     <PlanPage page={{ ...PAGE, facts: { ...FACTS, ...facts }, ...page }} row={{ ...ROW, ...row }} chart={chart} onRetryChart={() => {}} arrive={() => {}} onBack={() => {}} onRetry={() => {}} onFollow={async () => {}} onStop={async () => {}} />
   </HubLayoutContext.Provider>
 );
-const show = (chart, layout = 'desktop', more) => { view?.unmount(); view = mount(element(chart, layout, more)); return view; };
+const show = (chart, layout = usual, more) => { view?.unmount(); view = mount(element(chart, layout, more)); return view; };
 const q = (sel) => view.host.querySelector(sel);
 const all = (sel) => [...view.host.querySelectorAll(sel)];
 const text = (sel) => q(sel)?.textContent ?? null;
@@ -144,7 +147,8 @@ describe.each(LAYOUTS)('the tabs, %s', (layout) => {
   });
 });
 
-describe('a tab with nothing to show is not drawn', () => {
+describe.each(LAYOUTS)('a tab with nothing to show is not drawn, %s', (layout) => {
+  beforeEach(() => { usual = layout; });
   const without = (over) => ({ facts: { ...FACTS, ...over } });
   it('each goes with what it holds, and the others stay', () => {
     const cases = [
@@ -155,7 +159,7 @@ describe('a tab with nothing to show is not drawn', () => {
       ['dates', null, without({ saved: { ...SAVED, nextCheck: null } })],
     ];
     for (const [gone, chart, more] of cases) {
-      show(gone === 'technical' ? chart : ready('T1'), 'desktop', more);
+      show(gone === 'technical' ? chart : ready('T1'), layout, more);
       expect(tabs(), gone).toEqual(TABS.filter((key) => key !== gone));
     }
   });
@@ -167,17 +171,17 @@ describe('a tab with nothing to show is not drawn', () => {
       ['dates', { facts: { sources: [], saved: { ...NOTHING, nextCheck: SAVED.nextCheck } } }],
     ];
     for (const [key, { facts, row }] of enough) {
-      show(null, 'desktop', { facts, row: { risk: null, evidence: null, ...row } });
+      show(null, layout, { facts, row: { risk: null, evidence: null, ...row } });
       expect([tabs(), opened()]).toEqual([[key], [[key], [key]]]);
       expect(panel().textContent.length).toBeGreaterThan(4);
     }
   });
   it('none has anything: no row of tabs at all; nor before the plan\'s facts are here, nor when they failed', () => {
-    show(null, 'desktop', { facts: { sources: [], saved: NOTHING }, row: { risk: null, evidence: null } });
+    show(null, layout, { facts: { sources: [], saved: NOTHING }, row: { risk: null, evidence: null } });
     expect([q('[data-hub-plan-tabs]'), q('[role="tablist"]')]).toEqual([null, null]);
-    show(ready('T1'), 'desktop', { page: { status: 'loading', facts: null } });
+    show(ready('T1'), layout, { page: { status: 'loading', facts: null } });
     expect(q('[data-hub-plan-tabs]')).toBeNull();
-    show(ready('T1'), 'desktop', { page: { status: 'error', facts: null, error: { network: true } } });
+    show(ready('T1'), layout, { page: { status: 'error', facts: null, error: { network: true } } });
     expect(q('[data-hub-plan-tabs]')).toBeNull();
   });
   it('Technical is there only with a chart to draw: not while it loads, when it failed or was refused, nor for a plan that has none', () => {
@@ -195,14 +199,15 @@ describe('a tab with nothing to show is not drawn', () => {
     expect(cases.map(([p]) => p)).toEqual(expect.arrayContaining(['question', 'isTrue.day', 'sells.1.name', 'fact.link', 'fact.day', 'wrongIf', 'nextCheck.day', 'nextCheck.what', 'sources.day', 'risk', 'risk.usualMove', 'evidence']));
     for (const [missing, facts, row] of cases) {
       // The chart has no part in it: none of these facts reaches the Technical tab.
-      show(null, 'desktop', { facts, row });
+      show(null, layout, { facts, row });
       for (const key of tabs()) { openTab(key); expect(holesIn(panel()), `${missing}, ${key}`).toEqual([]); }
     }
   });
 });
 
-describe('which tab is open', () => {
-  const again = (chart, more) => view.rerender(element(chart, 'desktop', more));
+describe.each(LAYOUTS)('which tab is open, %s', (layout) => {
+  beforeEach(() => { usual = layout; });
+  const again = (chart, more) => view.rerender(element(chart, layout, more));
   it('the chart comes later: its tab takes its place, and nobody is moved', () => {
     show({ status: 'loading' });
     again(ready('T1'));
@@ -214,7 +219,7 @@ describe('which tab is open', () => {
   });
   it('nor when the tab that was open at first was not picked, and the chart\'s comes in before it', () => {
     const more = { facts: { saved: { ...SAVED, question: null, isTrue: null, sells: [], fact: null, peers: [] } } };
-    show({ status: 'loading' }, 'desktop', more);
+    show({ status: 'loading' }, layout, more);
     expect([tabs(), opened()[0]]).toEqual([['risks', 'evidence', 'dates'], ['risks']]);
     again(ready('T1'), more);
     expect([tabs(), opened()]).toEqual([['technical', 'risks', 'evidence', 'dates'], [['risks'], ['risks']]]);
@@ -228,7 +233,7 @@ describe('which tab is open', () => {
     expect(opened()[0]).toEqual(['technical']);
   });
   it('Follow keeps it; another opening of a page starts at the first', () => {
-    show(ready('T1'), 'desktop', { page: { kind: 'choose' } });
+    show(ready('T1'), layout, { page: { kind: 'choose' } });
     openTab('evidence');
     again(ready('T1'), { page: { kind: 'followed' } });
     expect(opened()[0]).toEqual(['evidence']);
@@ -237,7 +242,8 @@ describe('which tab is open', () => {
   });
 });
 
-describe('for a keyboard and a screen reader', () => {
+describe.each(LAYOUTS)('for a keyboard and a screen reader, %s', (layout) => {
+  beforeEach(() => { usual = layout; });
   it('one tab stop; the arrows, Home and End go round the tabs that are there, and the focus with them', () => {
     // Without a chart: a partial row, so a tab's place is not its place in the full list.
     show(null);
@@ -434,6 +440,24 @@ describe.each(LAYOUTS)('Technical, %s', (layout) => {
     expect(own).toBeTruthy();
     const besides = (holds) => { show(ready({ ...ANSWERS.D1, steps: ANSWERS.D1.steps.map((s) => (s === own ? { ...s, holds } : s)) }), layout); openTab('technical'); return all('[data-hub-plan-pattern] [data-hub-plan-beside]').length; };
     expect([besides(true), besides(false), besides(null), sector(true)]).toEqual([1, 1, 0, 0]);
+    // One with a day has its ring there, in neither color, and the average it is about is not made to stand out.
+    const touch = ANSWERS.T1.steps.find((s) => s.check === 'pullback_touch');
+    const strokes = (holds) => {
+      show(ready({ ...ANSWERS.T1, steps: ANSWERS.T1.steps.map((s) => (s === touch ? { ...s, holds } : s)) }), layout);
+      openTab('technical');
+      press(`[data-hub-plan-pick="${touch.number}"]`);
+      return [ring()[2], [...chart().querySelectorAll('svg path')].filter((el) => el.getAttribute('stroke-width') === '3.4').length];
+    };
+    expect([strokes(true), strokes(null)]).toEqual([['gold', 1], ['ink2', 0]]);
+  });
+
+  it('the chart is first; on the phone the pattern comes before the list of levels, and on the wide layout it stands beside the two', () => {
+    technical('T1', layout);
+    const parts6 = ['[data-hub-plan-technical-chart]', '[data-hub-plan-pattern]', '[data-hub-plan-key-levels]'].map(q);
+    const inOrder = [...parts6].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).map((el) => parts6.indexOf(el));
+    expect(inOrder).toEqual(layout === 'phone' ? [0, 1, 2] : [0, 2, 1]);
+    expect(parts6[0].parentElement === parts6[1].parentElement).toBe(layout === 'phone');
+    expect(parts6[0].parentElement).toBe(parts6[2].parentElement);
   });
 
   it.each(PLAYS)('%s: the server\'s labels are on the pattern\'s card', (name) => {
