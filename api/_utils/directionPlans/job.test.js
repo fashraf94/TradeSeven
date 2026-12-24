@@ -9,6 +9,9 @@
 // server SDK would take it. Every read and every write of a pass is in `env.reads` and `env.writes`.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { makeRaceFirestore } from './__fixtures__/raceFirestore.js';
 import { makeMaskedDb } from './__fixtures__/maskedFirestore.js';
 
@@ -98,6 +101,15 @@ describe('the numbers, as ruled (the go of 23 Dec 2026, section 4, item 1)', () 
     expect([JOB_CLOSES_A_PASS, JOB_OPEN_READ]).toEqual([3, 200]);
     expect([JOB_COLLECTION, JOB_LEASE_ID, JOB_LOG_PREFIX]).toEqual(['directionPlansJob', 'lease', '[direction-plans] job']);
     expect(JOB_COUNTS).toEqual(['advanced', 'busy', 'waiting', 'closed', 'gaveUp', 'fresh', 'idle', 'notAllowed', 'later', 'failed']);
+  });
+
+  it('a pass every minute, all day: vercel.json schedules the job once, at every minute of every hour of every day', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+    const crons = JSON.parse(readFileSync(path.join(root, 'vercel.json'), 'utf8')).crons;
+    expect(crons.filter((c) => /direction-plans/.test(c.path))).toEqual([{ path: '/api/cron/direction-plans-job', schedule: '* * * * *' }]);
+    // the lease is shorter than the time between two passes, and longer than a function lives (30 seconds)
+    expect(JOB_LEASE_MS).toBeLessThan(60_000);
+    expect(JOB_LEASE_MS).toBeGreaterThan(30_000);
   });
 });
 

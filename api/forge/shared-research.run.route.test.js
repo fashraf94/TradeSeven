@@ -20,7 +20,12 @@ const state = vi.hoisted(() => ({
 }));
 
 // session 3: the switch of the job that finishes a run. Off in every row but the job's own, as it ships.
-vi.mock('../../src/config/directionPlansFlags.js', () => ({ get DIRECTION_PLANS_JOB_ENABLED() { return state.job; } }));
+vi.mock('../../src/config/directionPlansFlags.js', () => ({
+  get DIRECTION_PLANS_JOB_ENABLED() {
+    if (state.job === 'unreadable') throw new Error('test: the switch cannot be read');
+    return state.job;
+  },
+}));
 
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -3257,6 +3262,17 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect((await readRun(runId)).body.run.finishesAlone).toBe(false);
     });
 
+    it.each([
+      ['the word "true"', 'true'], ['the number 1', 1], ['nothing at all', undefined], ['null', null], ['a list', [true]], ['a switch that cannot be read', 'unreadable'],
+    ])('only a plain yes turns the job on: with %s for the switch the job answers skipped and reads nothing, and a run does not say it finishes alone', async (_title, value) => {
+      const first = await start(DIRECTION);
+      state.job = value;
+      const before = tally();
+      expect(await jobPass(3 * MIN)).toEqual({ status: 200, body: { skipped: true }, lines: [] });
+      expect([tally(), env.doc(LEASE)]).toEqual([before, undefined]);
+      expect((await readRun(first.body.run.runId)).body.run.finishesAlone).toBe(false);
+    });
+
     it('a call without the scheduler\'s secret is refused before anything is read, switch on or off', async () => {
       await start(DIRECTION);
       for (const on of [false, true]) {
@@ -3330,6 +3346,38 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect(p.body).toEqual({ ...NO_WORK, open: 1, fresh: 1 });
       expect(env.masked.costs.slice(costs)).toEqual([{ kind: 'query', path: 'sharedResearchSessions', fields: null, docs: 1 }]);
       expect([tally().writes, tally().turns, env.log.length, env.doc(LEASE)]).toEqual([before.writes, before.turns, transactions, undefined]);
+    });
+
+    it('what a pass that advances a run costs: what a screen\'s advance of the same step costs, and two documents and one write more (the query, and the lease read and written)', async () => {
+      const billOf = async (move) => {
+        const [c0, w0] = [env.masked.costs.length, env.writes.length];
+        const out = await move();
+        const costs = env.masked.costs.slice(c0);
+        return { out, costs, documents: env.masked.charged(costs), writes: env.writes.length - w0 };
+      };
+      const where = (costs) => costs.map((c) => `${c.kind} ${String(c.path).split('/')[0]}`);
+      // by a screen: the three advances that finish this direction
+      state.answer = DIRECTION_ANSWERS();
+      const a = (await start(DIRECTION)).body.run;
+      const screen = [];
+      for (const m of [2, 4, 6]) { vi.setSystemTime(NOW_MS + m * MIN); screen.push(await billOf(() => advance(a.runId))); }
+      expect(screen[2].out.body.run.state).toBe('done');
+      // by the job: the same three advances, in the passes at the same minutes
+      vi.setSystemTime(NOW_MS);
+      useEnv(seed());
+      Object.assign(state, { turns: [], job: true });
+      state.answer = DIRECTION_ANSWERS();
+      await start(DIRECTION);
+      const job = [];
+      for (const m of [2, 4, 6]) { await jobPass((m - 1) * MIN); job.push(await billOf(() => jobPass(m * MIN))); }
+      expect(job.map((b) => [b.out.body.advanced, b.out.body.lease])).toEqual([[1, 'taken'], [1, 'taken'], [1, 'taken']]);
+      for (const [i, b] of job.entries()) {
+        // the pass's own: one query (one document for one open run) and the lease's document, read and written
+        expect(where(b.costs).slice(0, 2)).toEqual(['query sharedResearchSessions', 'get directionPlansJob']);
+        // everything after is the advance, read for read what the screen's request read
+        expect(where(b.costs).slice(2)).toEqual(where(screen[i].costs));
+        expect([b.documents - screen[i].documents, b.writes - screen[i].writes]).toEqual([2, 1]);
+      }
     });
 
     it('a pass with nothing open: one query that finds none', async () => {
@@ -3673,7 +3721,14 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       const began = sessionDoc(runId).lastStep.startedAt;
       expect(sessionDoc(runId).run.tries[runId]).toMatchObject({ n: 1, seen: began });
       // advances inside the wait, and one long after it with the step refused before it began: the same run of the step
-      for (const ms of [1, 20_000, 34_999]) { vi.setSystemTime(NOW_MS + ms); await quietly(() => advance(runId)); }
+      for (const ms of [1, 20_000, 34_999]) {
+        vi.setSystemTime(NOW_MS + ms);
+        const [l0, c0, w0] = [env.log.length, env.masked.costs.length, env.writes.length];
+        await quietly(() => advance(runId));
+        // the failed run is counted already: the run is read, and settled once at the end, not once more before the step.
+        // [transactions, documents read, writes]
+        expect([env.log.length - l0, env.masked.charged(env.masked.costs.slice(c0)), env.writes.length - w0]).toEqual([1, 2, 0]);
+      }
       expect(sessionDoc(runId).run.tries[runId]).toMatchObject({ n: 1, seen: began });
       expect(state.turns).toHaveLength(1);
     });
