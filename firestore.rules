@@ -1539,6 +1539,19 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Pilot build S2, offered directions (build prompt of Dec 22, 2026; build
+    // record docs/audits/20261223_OFFERED_DIRECTIONS_BUILD.md):
+    // offeredDirectionNights/{night} is one market night's three offered
+    // directions, by catalogue id, with the stored facts they were chosen on.
+    // Prices and rules only: no player is named. It is written once per night
+    // by the server through the Admin SDK. SERVER-ONLY: nobody reads or writes
+    // it from a client, an admin claim included. This block equals the default
+    // deny below, so deploying it changes nothing live. Proven by
+    // test/rules/offeredDirectionsDenials.rules.mjs (npm run test:rules).
+    match /offeredDirectionNights/{night} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // Beta task 2.3, the player's monthly limit (session 1; build record
     // docs/audits/20261217_SPEND_CAP_SESSION1_BUILD.md): playerSpend/{uid} is one
     // player's monthly ledger, playerSpend/{uid}/ops/{opId} its reservations, and

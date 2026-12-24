@@ -1,0 +1,337 @@
+// api/_utils/offeredDirections/reader.test.js
+//
+// Pilot build S2 — THE ONE FUNCTION, switched on for these rows only, on the in-memory database with every read counted:
+//   rule 8   a night already built costs one document read
+//   ruling 6 (22 Dec)  facts not in: rotation only, the answer names what was missing, nothing stored
+//   ruling 7 (22 Dec)  the stored night is created once; two requests at once leave one document and give the same three
+//   rule 7   nothing about a player is stored
+//   rule 9   "not computed" is never shown as "nothing found"
+// No request leaves the process: fetch is refused for every row.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { LISTED_BY_SECTOR } from './basis.js';
+import { rotationOnlyIds } from './chooser.js';
+import { offeredEntryOf, offeredTextOf } from './catalogue.js';
+import { OFFERED_DIRECTIONS_VERSION, OFFERED_NIGHTS_COLLECTION } from './model.js';
+import { offeredDirectionsFor } from './reader.js';
+import { COLLECTIONS, MARKET_FUNDS } from './source.js';
+import { MORNING_AFTER, NIGHT, NIGHT_BEFORE, closeAt, factDoc, factPath, keptNightPath, nightPath, pricesPath, stocksOf, worldOf } from './__fixtures__/world.js';
+
+vi.mock('./mode.js', () => ({ OFFERED_DIRECTIONS_MODE: 'on', isOn: (m) => m === 'on', offeredDirectionsIsOn: () => true }));
+
+const now = MORNING_AFTER;
+const ask = (w, more = {}) => offeredDirectionsFor({ db: w.db, now, ...more });
+const sectorsOf = (answer) => answer.offered.map((o) => offeredEntryOf(o.id).sectors[0]);
+/** A world where Energy moved furthest from the market and Financials has the highest share of marked stocks. */
+const usual = (over = {}) => worldOf({ market: 1.1, moves: { XLE: 6.4, XLK: 2.2, XLU: -1.3 }, marks: { XLF: 9, XLV: 6 }, ...over });
+
+let fetched;
+beforeEach(() => {
+  fetched = [];
+  vi.stubGlobal('fetch', (...args) => { fetched.push(args); throw new Error('a request left the process'); });
+});
+afterEach(() => {
+  expect(fetched).toEqual([]);
+  vi.unstubAllGlobals();
+});
+
+describe('the first request after the facts are in', () => {
+  it('chooses the three, with slot one\'s and slot two\'s lines, and names what is not built', async () => {
+    const answer = await ask(usual());
+    expect(answer).toEqual({
+      night: NIGHT,
+      state: 'chosen',
+      offered: [
+        { id: expect.any(String), text: expect.any(String), whyCode: 'sector_move', why: 'The Energy sector fund moved +6.4% over the 20 market days to Tuesday, December 22. The market fund moved +1.1%.' },
+        { id: expect.any(String), text: expect.any(String), whyCode: 'unusual_moves', why: `9 of the ${LISTED_BY_SECTOR.XLF} Financials stocks we follow made an unusually large move on Tuesday, December 22.` },
+        { id: expect.any(String), text: expect.any(String), whyCode: null, why: null },
+      ],
+      areas: [],
+      missing: ['areas'],
+      version: OFFERED_DIRECTIONS_VERSION,
+    });
+    expect(sectorsOf(answer).slice(0, 2)).toEqual(['XLE', 'XLF']);
+    expect(new Set(sectorsOf(answer)).size).toBe(3);
+    for (const o of answer.offered) expect(o.text).toBe(offeredTextOf(o.id));
+  });
+
+  it('stores the night once: the ids, the numbers each line is filled from, the facts chosen on and the versions', async () => {
+    const w = usual();
+    const answer = await ask(w);
+    expect(w.fake.writes.map((x) => [x.kind, x.path])).toEqual([['create', nightPath(NIGHT)]]);
+    const doc = w.fake.get(nightPath(NIGHT));
+    expect(Object.keys(doc).sort()).toEqual(['basis', 'createdAt', 'madeWith', 'missing', 'night', 'offered', 'schemaVersion', 'version']);
+    expect(doc).toMatchObject({ schemaVersion: 1, version: OFFERED_DIRECTIONS_VERSION, night: NIGHT, createdAt: now.toISOString(), missing: [] });
+    expect(doc.offered).toEqual([
+      { slot: 1, id: answer.offered[0].id, whyCode: 'sector_move', blanks: { sectorId: 'XLE', sectorTenths: 64, marketTenths: 11 } },
+      { slot: 2, id: answer.offered[1].id, whyCode: 'unusual_moves', blanks: { sectorId: 'XLF', count: 9, listed: LISTED_BY_SECTOR.XLF } },
+      { slot: 3, id: answer.offered[2].id, whyCode: null, blanks: null },
+    ]);
+    expect(doc.basis.sectorMoves.market).toEqual({ symbol: 'SPY', tenths: 11 });
+    expect(doc.basis.sectorMoves.sectors).toContainEqual({ symbol: 'XLU', tenths: -13 });
+    expect(doc.basis.marks).toMatchObject({ marked: 15, counted: 15, notTrusted: 0, bySector: { XLF: 9, XLV: 6, XLE: 0 } });
+    expect(doc.basis.nightBefore).toBe(NIGHT_BEFORE);
+    expect(Object.keys(doc.madeWith).sort()).toEqual(['catalogue', 'lines', 'list', 'notTrusted']);
+  });
+
+  it('reads the 21 nights and their split files, the 12 funds\' prices, the marked stocks and the night before: no stock\'s prices, and no other stock\'s facts', async () => {
+    const w = usual();
+    // facts that must not be read: a stock not marked, one whose fact could not be computed, and the market fund's own
+    w.fake.put(factPath(NIGHT, stocksOf('XLK', 1)[0]), factDoc(NIGHT, stocksOf('XLK', 1)[0], { beyond: false }));
+    w.fake.put(factPath(NIGHT, stocksOf('XLK', 2)[1]), factDoc(NIGHT, stocksOf('XLK', 2)[1], { ok: false, reason: 'too_few_sessions', beyond: undefined }));
+    await ask(w);
+    expect(w.fake.reads).toEqual({
+      [OFFERED_NIGHTS_COLLECTION]: 2, // tonight's, and the night before's
+      [COLLECTIONS.nights]: 1 + 21,
+      [COLLECTIONS.splitFiles]: 21,
+      [COLLECTIONS.bars]: 12,
+      [COLLECTIONS.facts]: 15,
+    });
+  });
+
+  it('the same stored facts give the same three, whenever and however often it is asked', async () => {
+    const first = await ask(usual());
+    const again = await offeredDirectionsFor({ db: usual().db, now: new Date('2026-12-23T19:45:10Z') });
+    expect(again).toEqual(first);
+  });
+});
+
+describe('rule 8: a night already built', () => {
+  it('costs one document read, writes nothing, and gives the stored three', async () => {
+    const w = usual();
+    const first = await ask(w);
+    const before = w.fake.readTotal();
+    const second = await ask(w);
+    expect(second).toEqual(first);
+    expect(w.fake.readTotal() - before).toBe(1);
+    expect(w.fake.writes).toHaveLength(1);
+  });
+
+  it('answers from what is stored, not from facts that changed after it', async () => {
+    const w = usual();
+    const first = await ask(w);
+    // a later rerun of the nightly facts marks a whole other sector: the stored night stands
+    for (const s of stocksOf('XLB', 40)) w.fake.put(factPath(NIGHT, s), factDoc(NIGHT, s));
+    expect(await ask(w)).toEqual(first);
+  });
+
+  it('a stored night this code cannot read is said so: rotation only, no line, nothing written over it', async () => {
+    for (const stored of [{ schemaVersion: 2, version: OFFERED_DIRECTIONS_VERSION, night: NIGHT, offered: [], missing: [] }, { schemaVersion: 1, version: 'offered-directions/0', night: NIGHT, offered: [], missing: [] }, 'x']) {
+      const w = usual();
+      w.fake.put(nightPath(NIGHT), stored);
+      const answer = await ask(w);
+      expect(answer).toMatchObject({ night: NIGHT, state: 'stored_not_understood', missing: ['areas', 'stored_night'] });
+      expect(answer.offered.map((o) => [o.id, o.why, o.whyCode])).toEqual(rotationOnlyIds(NIGHT).map((id) => [id, null, null]));
+      expect(w.fake.writes).toEqual([]);
+      expect(w.fake.readTotal()).toBe(1);
+    }
+  });
+
+  it('a stored id the catalogue no longer holds, or a line whose number is gone, makes the whole night not understood', async () => {
+    const w = usual();
+    await ask(w);
+    const doc = w.fake.get(nightPath(NIGHT));
+    for (const broken of [
+      { ...doc, offered: [{ ...doc.offered[0], id: 'not-in-the-catalogue' }, doc.offered[1], doc.offered[2]] },
+      { ...doc, offered: [{ ...doc.offered[0], blanks: { sectorId: 'XLE', marketTenths: 11 } }, doc.offered[1], doc.offered[2]] },
+      { ...doc, offered: [doc.offered[0], doc.offered[0], doc.offered[2]] },
+      { ...doc, offered: doc.offered.slice(0, 2) },
+      { ...doc, night: NIGHT_BEFORE },
+    ]) {
+      w.fake.put(nightPath(NIGHT), broken);
+      expect((await ask(w)).state).toBe('stored_not_understood');
+    }
+  });
+});
+
+describe('the facts are not in yet', () => {
+  it.each([
+    ['the night\'s prices are not all kept', { nightStatus: 'partial' }, 'night_not_complete'],
+    ['the night\'s facts are not computed', { factsStatus: null }, 'facts_not_computed'],
+    ['the night\'s facts are still waiting', { factsStatus: 'waiting' }, 'facts_not_computed'],
+  ])('%s: rotation only, no line, the answer names it, and nothing is stored', async (_what, over, code) => {
+    const w = usual(over);
+    const answer = await ask(w);
+    expect(answer).toMatchObject({ night: NIGHT, state: 'facts_not_in', areas: [], missing: ['areas', code] });
+    expect(answer.offered.map((o) => [o.id, o.why, o.whyCode])).toEqual(rotationOnlyIds(NIGHT).map((id) => [id, null, null]));
+    expect(w.fake.writes).toEqual([]);
+    expect(w.fake.has(nightPath(NIGHT))).toBe(false);
+    // tonight's stored three (none), the night's own document, the night before's stored three (none): three reads
+    expect(w.fake.reads).toEqual({ [OFFERED_NIGHTS_COLLECTION]: 2, [COLLECTIONS.nights]: 1 });
+  });
+
+  it('there is no document for the night at all: the same', async () => {
+    const w = usual();
+    w.fake.put(keptNightPath(NIGHT), { status: 'failed' });
+    expect(await ask(w)).toMatchObject({ state: 'facts_not_in', missing: ['areas', 'night_not_complete'] });
+  });
+
+  it('once the facts land the next request builds and stores the chosen three: the offers change once', async () => {
+    const w = usual({ factsStatus: null });
+    const early = await ask(w);
+    w.fake.put(keptNightPath(NIGHT), { status: 'complete', splits: { held: false, by: 'ratio_check', scan: { indicated: [], unknown: [] } }, facts: { status: 'complete' } });
+    const later = await ask(w);
+    expect([early.state, later.state]).toEqual(['facts_not_in', 'chosen']);
+    expect(later.offered.map((o) => o.whyCode)).toEqual(['sector_move', 'unusual_moves', null]);
+    expect(await ask(w)).toEqual(later);
+    expect(w.fake.writes).toHaveLength(1);
+  });
+});
+
+describe('two requests at once', () => {
+  it('the one that loses the create reads what the first stored and answers from it: one document, the same three', async () => {
+    const first = usual();
+    const stored = await ask(first).then(() => first.fake.get(nightPath(NIGHT)));
+    // a second request that read other facts (as if they changed in between) finds the night created under it
+    const w = worldOf({ market: 0.4, moves: { XLB: -7.7 }, marks: { XLC: 12 } });
+    w.fake.beforeCreate = (path) => w.fake.put(path, stored);
+    const answer = await ask(w);
+    expect(answer.offered.map((o) => o.id)).toEqual(stored.offered.map((o) => o.id));
+    expect(answer.offered[0].why).toContain('Energy');
+    expect(w.fake.get(nightPath(NIGHT))).toEqual(stored);
+    expect(w.fake.writes).toEqual([]);
+    expect(w.fake.paths(OFFERED_NIGHTS_COLLECTION)).toEqual([nightPath(NIGHT)]);
+  });
+
+  it('really at once, on one database: both give the same three and one create is applied', async () => {
+    const w = usual();
+    const [a, b] = await Promise.all([ask(w), ask(w)]);
+    expect(a).toEqual(b);
+    expect(w.fake.writes).toHaveLength(1);
+  });
+
+  it('any other failure of the write is thrown on, and nothing is said to be chosen', async () => {
+    const w = usual();
+    w.fake.failCreate = Object.assign(new Error('14 UNAVAILABLE'), { code: 14 });
+    await expect(ask(w)).rejects.toThrow('UNAVAILABLE');
+    expect(w.fake.has(nightPath(NIGHT))).toBe(false);
+  });
+});
+
+describe('rule 7: nothing about a player is stored', () => {
+  it('whoever asks, and whatever else is handed in, the stored night is the same and names nobody', async () => {
+    const plain = usual();
+    await ask(plain);
+    const w = usual();
+    await offeredDirectionsFor({ db: w.db, now, uid: 'player-1', player: { uid: 'player-1', email: 'p1@example.test' }, session: { uid: 'player-1' }, archetype: 'contrarian' });
+    const doc = w.fake.get(nightPath(NIGHT));
+    expect(doc).toEqual(plain.fake.get(nightPath(NIGHT)));
+    expect(JSON.stringify(doc)).not.toMatch(/player-1|example\.test|contrarian|uid|email/i);
+  });
+
+  it('the stored night holds these kinds of thing and no other: catalogue ids, sector and fund symbols, counts, moves, dates, versions', async () => {
+    const w = usual();
+    await ask(w);
+    const leaves = [];
+    const walk = (v, path) => (v !== null && typeof v === 'object' ? Object.entries(v).forEach(([k, x]) => walk(x, `${path}.${k}`)) : leaves.push([path.replace(/\.\d+(?=\.|$)/g, '[]'), v]));
+    walk(w.fake.get(nightPath(NIGHT)), 'doc');
+    const DAY = /^\d{4}-\d{2}-\d{2}$/;
+    const SECTOR = /^XL[A-Z]{1,2}$/;
+    const anId = { test: (v) => offeredEntryOf(v) !== null };
+    // every piece of text the document holds, by where it sits, and what it may be there
+    const TEXT = {
+      'doc.version': /^offered-directions\/1$/, 'doc.night': DAY, 'doc.createdAt': /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/,
+      'doc.offered[].id': anId, 'doc.offered[].whyCode': /^(?:sector_move|unusual_moves)$/, 'doc.offered[].blanks.sectorId': SECTOR,
+      'doc.basis.sectorMoves.market.symbol': /^SPY$/, 'doc.basis.sectorMoves.sectors[].symbol': SECTOR,
+      'doc.basis.nightBefore': DAY, 'doc.basis.offeredBefore[]': anId,
+      'doc.madeWith.catalogue': /^[0-9a-f]{12}$/, 'doc.madeWith.list': /^[0-9a-f]{12}$/, 'doc.madeWith.lines': /^offered-lines\/1$/, 'doc.madeWith.notTrusted': /^not-trusted\/1$/,
+    };
+    const texts = leaves.filter(([, v]) => typeof v === 'string');
+    expect(texts.filter(([p, v]) => !Object.hasOwn(TEXT, p) || !TEXT[p].test(v))).toEqual([]);
+    expect([...new Set(texts.map(([p]) => p))].sort()).toEqual(Object.keys(TEXT).sort());
+    // and nothing else but whole numbers and the "no line" of slot three
+    expect(leaves.filter(([, v]) => typeof v !== 'string' && v !== null && !Number.isInteger(v))).toEqual([]);
+  });
+});
+
+describe('the night', () => {
+  it('is the latest market day whose prices are final at `now`; a night named is answered for instead', async () => {
+    expect((await ask(usual())).night).toBe(NIGHT);
+    // before midnight in New York on the 22nd the latest final night is still the 21st
+    const early = await offeredDirectionsFor({ db: usual().db, now: new Date('2026-12-23T04:30:00Z') });
+    expect(early.night).toBe(NIGHT_BEFORE);
+    const named = await offeredDirectionsFor({ db: worldOf({ night: NIGHT_BEFORE, market: 0.5, moves: { XLV: 3 } }).db, now, night: NIGHT_BEFORE });
+    expect(named).toMatchObject({ night: NIGHT_BEFORE, state: 'chosen' });
+    expect(named.offered[0].why).toBe('The Healthcare sector fund moved +3.0% over the 20 market days to Monday, December 21. The market fund moved +0.5%.');
+  });
+
+  it.each([['a holiday', '2026-12-25'], ['a Saturday', '2026-12-19'], ['before the nightly prices begin', '2025-12-31'], ['not a day', '2026-13-40'], ['not text', 20261222]])('%s is no night: nothing is offered, the answer says so, and the database is not asked', async (_what, night) => {
+    const w = usual();
+    expect(await ask(w, { night })).toEqual({ night: null, state: 'no_night', offered: [], areas: [], missing: ['areas', 'calendar'], version: OFFERED_DIRECTIONS_VERSION });
+    expect(w.fake.readTotal()).toBe(0);
+  });
+
+  it('`now` must be a time: this folder reads no clock of its own', async () => {
+    for (const bad of [undefined, null, '2026-12-23', 1766500000000, new Date('nonsense')]) await expect(offeredDirectionsFor({ db: usual().db, now: bad })).rejects.toThrow(TypeError);
+  });
+});
+
+describe('the night before', () => {
+  it('an entry offered the market night before is not offered again', async () => {
+    const plain = await ask(usual());
+    const w = usual();
+    // the night before stored exactly tonight's would-be three
+    w.fake.put(nightPath(NIGHT_BEFORE), {
+      schemaVersion: 1, version: OFFERED_DIRECTIONS_VERSION, night: NIGHT_BEFORE, createdAt: '2026-12-22T15:00:00.000Z', missing: [],
+      offered: plain.offered.map((o, i) => ({ slot: i + 1, id: o.id, whyCode: null, blanks: null })),
+    });
+    const answer = await ask(w);
+    expect(answer.offered.map((o) => o.id).filter((id) => plain.offered.some((o) => o.id === id))).toEqual([]);
+    // the sectors still lead: only the entry inside each changes
+    expect(sectorsOf(answer).slice(0, 2)).toEqual(['XLE', 'XLF']);
+    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual(plain.offered.map((o) => o.id));
+  });
+
+  it('a night before that stored nothing counts as its rotation three', async () => {
+    const w = usual();
+    await ask(w);
+    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual(rotationOnlyIds(NIGHT_BEFORE));
+  });
+});
+
+describe('rule 9: what could not be computed is named, never shown as nothing found', () => {
+  it('the market fund has a day missing: slot one takes its place in the rotation with no line, and the night is still stored', async () => {
+    const w = usual();
+    const prices = w.fake.get(pricesPath('SPY', '2026'));
+    delete prices.bars[w.sessions[7]];
+    w.fake.put(pricesPath('SPY', '2026'), prices);
+    const answer = await ask(w);
+    expect(answer).toMatchObject({ state: 'chosen', missing: ['areas', 'market_move'] });
+    expect(answer.offered.map((o) => o.whyCode)).toEqual([null, 'unusual_moves', null]);
+    expect(w.fake.get(nightPath(NIGHT)).basis.sectorMoves.market).toEqual({ symbol: 'SPY', reason: 'gap_in_window' });
+  });
+
+  it('one sector fund has a split nobody answered: that sector is left out and the next furthest leads', async () => {
+    const w = usual();
+    const kept = w.fake.get(keptNightPath(w.sessions[3]));
+    w.fake.put(keptNightPath(w.sessions[3]), { ...kept, splits: { held: false, by: 'ratio_check', scan: { indicated: [], unknown: ['XLE'] } } });
+    const answer = await ask(w);
+    expect(answer.offered[0].why).toBe('The Utilities sector fund moved −1.3% over the 20 market days to Tuesday, December 22. The market fund moved +1.1%.');
+    expect(w.fake.get(nightPath(NIGHT)).basis.sectorMoves.sectors).toContainEqual({ symbol: 'XLE', reason: 'splits_unknown' });
+  });
+
+  it('a marked stock\'s document in a shape this code does not know: the count is not known, slot two has no line', async () => {
+    const w = usual();
+    w.fake.put(factPath(NIGHT, stocksOf('XLF', 1)[0]), factDoc(NIGHT, stocksOf('XLF', 1)[0], {}, { schemaVersion: 2 }));
+    const answer = await ask(w);
+    expect(answer).toMatchObject({ state: 'chosen', missing: ['areas', 'unusual_moves_unreadable'] });
+    expect(answer.offered.map((o) => o.whyCode)).toEqual(['sector_move', null, null]);
+  });
+
+  it('no sector reaches five marked stocks: slot two has no line and the answer says why', async () => {
+    const answer = await ask(usual({ marks: { XLF: 4, XLU: 4 } }));
+    expect(answer).toMatchObject({ state: 'chosen', missing: ['areas', 'unusual_moves_below_floor'] });
+    expect(answer.offered.map((o) => o.whyCode)).toEqual(['sector_move', null, null]);
+  });
+
+  it('a fund\'s own fact is not a stock\'s: the market funds marked that night are not counted', async () => {
+    const w = usual({ marks: { XLF: 9 } });
+    for (const fund of MARKET_FUNDS) w.fake.put(factPath(NIGHT, fund), factDoc(NIGHT, fund, {}, { kind: 'market_fund' }));
+    await ask(w);
+    expect(w.fake.get(nightPath(NIGHT)).basis.marks).toMatchObject({ marked: 9 + MARKET_FUNDS.length, counted: 9, notListedStocks: MARKET_FUNDS.length });
+  });
+
+  it('the control: a close written as a price is, and the shown tenth it gives', () => {
+    expect([closeAt(6.4), closeAt(-1.3), closeAt(1.1)]).toEqual([106.4, 98.7, 101.1]);
+  });
+});

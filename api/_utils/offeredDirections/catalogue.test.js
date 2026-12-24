@@ -1,0 +1,140 @@
+// api/_utils/offeredDirections/catalogue.test.js
+//
+// Pilot build S2 — THE CATALOGUE (rule 2; ruling 2 of 22 Dec): 36 entries, every sector at least two, each text an area
+// and nothing else. The plain part of rule 2 is rule2.js; the part that needs the stock lists and the research form's own
+// pure checks runs here, on the game's list AND on the research list: a text that passed on one has failed on the other
+// (a first word that is a listed company's name word).
+//
+// The form's code is only called, never changed: this file imports it to ask what the route would do with each text.
+
+import { describe, it, expect } from 'vitest';
+import { STOCK_UNIVERSE } from '../rankingConfig.js';
+import { gameUniverse } from '../sharedResearch/companies.js';
+import { companiesNamedBy, eventWordOf, readFormInput, wordsFailOf } from '../sharedResearch/form.js';
+import { figureOf, formRouteOf } from '../sharedResearch/formRoute.js';
+import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js';
+import { FORM_AREA_WORDS_MAX } from '../../../src/constants/sharedResearch.js';
+import { CATALOGUE_VERSION, ROTATION_ORDER, SECTOR_IDS, catalogueProblemsOf, offeredEntryOf, offeredTextOf, rotationOrderOf } from './catalogue.js';
+import { CATALOGUE, SECTOR_NAMES } from './lines.js';
+import { TEXT_MAX } from './model.js';
+import { directionTextProblemsOf } from './rule2.js';
+
+const LISTS = [['the game\'s list', gameUniverse], ['the research list', RESEARCH_SESSION_UNIVERSE]];
+
+/** What the research form's own pure code makes of a text on one list; empty when it reads as a plain area. */
+function formProblemsOf(text, universe) {
+  const out = [];
+  const input = readFormInput(text, { universe });
+  if (input.read !== 'sentence') out.push(`opens as ${input.read}`);
+  const named = companiesNamedBy(text, { universe });
+  if (named.length > 0) out.push(`names ${named.map((n) => n.symbol).join(', ')}`);
+  if (eventWordOf(text)) out.push('event word');
+  if (figureOf(text)) out.push('figure');
+  if (wordsFailOf(text)) out.push('words fail');
+  // what the route's code decides when the read says "direction" and hands the text back as its area words
+  const route = formRouteOf({ sentence: text, turn: { ok: true, output: { reading: 'direction', area: text, plain: 'An area to look in.' } }, universe });
+  if (route.kind !== 'direction' || route.overrode !== null) out.push(`route ${route.kind}`);
+  return out;
+}
+
+describe('the catalogue\'s sizes', () => {
+  it('36 entries, every sector at least two, and nothing wrong with it', () => {
+    expect(CATALOGUE).toHaveLength(36);
+    const bySector = Object.fromEntries(SECTOR_IDS.map((s) => [s, CATALOGUE.filter((e) => e.sectors.includes(s)).length]));
+    expect(bySector).toEqual({ XLK: 4, XLV: 3, XLF: 3, XLE: 3, XLY: 4, XLP: 3, XLI: 4, XLB: 3, XLU: 3, XLRE: 3, XLC: 3 });
+    expect(catalogueProblemsOf()).toEqual([]);
+  });
+  it(`no text is over ${TEXT_MAX} characters, and each fits the form's own limit for area words`, () => {
+    expect(Math.max(...CATALOGUE.map((e) => e.text.length))).toBeLessThanOrEqual(TEXT_MAX);
+    expect(TEXT_MAX).toBeLessThanOrEqual(FORM_AREA_WORDS_MAX);
+  });
+  it('the sectors\' names are the app\'s own', () => {
+    expect(SECTOR_NAMES).toEqual(Object.fromEntries(SECTOR_IDS.map((s) => [s, STOCK_UNIVERSE[s].name])));
+  });
+  it('the catalogue cannot be changed by a holder of it', () => {
+    expect(Object.isFrozen(CATALOGUE) && CATALOGUE.every((e) => Object.isFrozen(e) && Object.isFrozen(e.sectors))).toBe(true);
+    expect(CATALOGUE_VERSION).toMatch(/^[0-9a-f]{12}$/);
+  });
+});
+
+describe('the lookup by id, over the whole catalogue', () => {
+  it('every id finds its own words and its sectors', () => {
+    for (const e of CATALOGUE) expect([offeredTextOf(e.id), offeredEntryOf(e.id)]).toEqual([e.text, e]);
+  });
+  it('anything else finds nothing', () => {
+    expect(['', 'no-such-entry', 'Card payments', 'CARD-PAYMENTS', '__proto__', 'constructor', 'toString', null, undefined, 5, {}, ['card-payments']].map(offeredTextOf)).toEqual(Array(12).fill(null));
+  });
+});
+
+describe('rule 2, the plain part: an area and nothing else', () => {
+  it('every text passes', () => {
+    for (const e of CATALOGUE) expect(directionTextProblemsOf(e.text, TEXT_MAX), e.id).toEqual([]);
+  });
+  it.each([
+    ['advice', 'Chip makers to buy', 'advice_word'],
+    ['a forecast', 'Chip makers that will lead', 'advice_word'],
+    ['odds', 'Chip makers likely to grow', 'advice_word'],
+    ['a price word', 'Cheap chip makers', 'advice_word'],
+    ['a word of a move', 'Chip makers on the rise', 'advice_word'],
+    ['an earnings word', 'Chip makers before earnings', 'advice_word'],
+    ['a digit', 'Top 5 chip makers', 'figure'],
+    ['a percent', 'Chip makers up 40%', 'figure'],
+    ['money', 'Chips under $50', 'figure'],
+    ['a closing full stop', 'Computer chips for data centers.', 'end_punctuation'],
+    ['a second space', 'Computer  chips', 'spacing'],
+    ['more than 60 characters', 'Computer chips and the equipment and the software used to make them', 'too_long'],
+    ['nothing', '', 'not_text'],
+  ])('planted: a text with %s is caught', (_what, text, code) => {
+    expect(directionTextProblemsOf(text, TEXT_MAX)).toContain(code);
+  });
+  it('"surgery" is a word of medicine, not the banned word of a move', () => {
+    expect(directionTextProblemsOf('Medical devices used in surgery', TEXT_MAX)).toEqual([]);
+    expect(directionTextProblemsOf('Chip makers that surge', TEXT_MAX)).toContain('advice_word');
+  });
+});
+
+describe.each(LISTS)('rule 2 through the research form\'s own code, on %s', (_name, universe) => {
+  it('every text opens as a sentence, names no company, holds no event word and no figure, and comes out a direction', () => {
+    const problems = CATALOGUE.flatMap((e) => formProblemsOf(e.text, universe).map((p) => `${e.id}: ${p}`));
+    expect(problems).toEqual([]);
+  });
+  it('the control: the same checks catch a company, an event word, a figure and a ticker', () => {
+    expect(formProblemsOf('Home Depot stores', universe).join('; ')).toMatch(/names HD/);
+    expect(formProblemsOf('Chips that were announced today', universe)).toContain('event word');
+    expect(formProblemsOf('Chip makers with 40% margins', universe)).toContain('figure');
+    expect(formProblemsOf('NVDA', universe).join('; ')).toMatch(/opens as ticker/);
+  });
+});
+
+describe('a first word that is a company\'s name word (found in Phase 0)', () => {
+  const research = RESEARCH_SESSION_UNIVERSE;
+  it('the two first drafts fail on the research list, and their rewordings pass on both', () => {
+    expect(formProblemsOf('Grocery and discount stores', research).join('; ')).toMatch(/names GO/);
+    expect(formProblemsOf('Nuclear power plants', research).join('; ')).toMatch(/names STDN/);
+    for (const [, universe] of LISTS) for (const text of ['Supermarkets and discount stores', 'Electricity from nuclear plants']) expect(formProblemsOf(text, universe), text).toEqual([]);
+  });
+});
+
+describe('what is wrong with a catalogue is said', () => {
+  const copy = () => CATALOGUE.map((e) => ({ ...e, sectors: [...e.sectors] }));
+  it.each([
+    ['an id used twice', (c) => { c[1].id = c[0].id; }, /id_twice/],
+    ['a text used twice, in another case', (c) => { c[1].text = c[0].text.toUpperCase(); }, /text_twice/],
+    ['an id that is not lower-case words joined by hyphens', (c) => { c[0].id = 'AI Chips'; }, /id_shape/],
+    ['a sector that does not exist', (c) => { c[0].sectors = ['XLZ']; }, /sectors/],
+    ['no sector', (c) => { c[0].sectors = []; }, /sectors/],
+    ['a text of advice', (c) => { c[0].text = 'Chip makers to buy'; }, /advice_word/],
+    ['a sector left with one entry', (c) => { c[4].sectors = ['XLK']; c[5].sectors = ['XLK']; }, /XLV: fewer_than_two/],
+    ['an entry taken out (with 35 the rotation\'s step no longer reaches every entry)', (c) => { c.splice(3, 1); }, /rotation: not_every_entry_once/],
+    ['two entries taken out (34 are too few for three nights\' entries to stand apart)', (c) => { c.splice(16, 1); c.splice(3, 1); }, /rotation: too_few_for_three_apart/],
+    ['sector blocks broken up, so two neighbours in the rotation share a sector', (c) => { [c[5], c[1]] = [c[1], c[5]]; }, /rotation: /],
+  ])('planted: %s', (_what, change, expected) => {
+    const c = copy();
+    change(c);
+    expect(catalogueProblemsOf(c).join('\n')).toMatch(expected);
+  });
+  it('the rotation holds every entry once', () => {
+    expect([...ROTATION_ORDER].sort()).toEqual(CATALOGUE.map((e) => e.id).sort());
+    expect(rotationOrderOf(CATALOGUE)).toEqual(ROTATION_ORDER);
+  });
+});

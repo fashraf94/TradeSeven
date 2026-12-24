@@ -1,0 +1,218 @@
+// api/_utils/offeredDirections/chooser.test.js
+//
+// Pilot build S2 — RULE 1, CODE CHOOSES: the three slots, the ties, the floor, the night before and the rotation, on
+// plain numbers. Nothing is read: the chooser is handed the facts.
+
+import { describe, it, expect } from 'vitest';
+import { ROTATION_ORDER, offeredEntryOf } from './catalogue.js';
+import { chooseOffered, hashOf, rotationOnlyIds, rotationPlaceOf } from './chooser.js';
+import { CATALOGUE } from './lines.js';
+import { ROTATION_SPREAD, UNUSUAL_FLOOR } from './model.js';
+
+const NIGHT = '2026-12-22';
+const LISTED = { XLK: 372, XLV: 364, XLF: 398, XLE: 154, XLY: 264, XLP: 112, XLI: 343, XLB: 143, XLU: 81, XLRE: 129, XLC: 109 };
+const SECTORS = Object.keys(LISTED);
+const moves = (market, sectors) => ({ ok: true, marketTenths: market, sectors: Object.entries(sectors).map(([sectorId, tenths]) => ({ sectorId, tenths })) });
+const marks = (bySector) => ({ ok: true, bySector: { ...Object.fromEntries(SECTORS.map((s) => [s, 0])), ...bySector } });
+const choose = (over = {}) => chooseOffered({ night: NIGHT, listed: LISTED, ...over });
+const sectorOf = (id) => offeredEntryOf(id).sectors[0];
+const inSector = (sectorId) => CATALOGUE.filter((e) => e.sectors.includes(sectorId)).map((e) => e.id);
+const lowestHash = (night, names) => [...names].sort((a, b) => (hashOf(night, a) < hashOf(night, b) ? -1 : 1))[0];
+
+/** `n` weekdays running, from Monday 5 Jan 2026. */
+function weekdays(n) {
+  const out = [];
+  for (let t = Date.UTC(2026, 0, 5); out.length < n; t += 86_400_000) {
+    const d = new Date(t);
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
+describe('slot one: the sector whose fund moved furthest from the market fund', () => {
+  it('up or down: the one furthest apart leads, and its blanks are the two moves as shown', () => {
+    const { offered, missing } = choose({ sectorMoves: moves(11, { XLE: 64, XLU: -50, XLK: 22 }) });
+    expect(offered[0]).toEqual({ slot: 1, id: expect.any(String), whyCode: 'sector_move', blanks: { sectorId: 'XLU', sectorTenths: -50, marketTenths: 11 } });
+    expect(sectorOf(offered[0].id)).toBe('XLU');
+    expect(missing).toEqual([]);
+  });
+  it('the furthest above leads when it is the furthest', () => {
+    expect(choose({ sectorMoves: moves(11, { XLE: 64, XLU: -41, XLK: 22 }) }).offered[0].blanks).toEqual({ sectorId: 'XLE', sectorTenths: 64, marketTenths: 11 });
+  });
+  it('a tie as shown goes by the hash of the night and the sector, the same whichever is listed first', () => {
+    const a = choose({ sectorMoves: moves(10, { XLE: 30, XLV: -10 }) });
+    const b = choose({ sectorMoves: moves(10, { XLV: -10, XLE: 30 }) });
+    expect(a).toEqual(b);
+    expect(a.offered[0].blanks.sectorId).toBe(lowestHash(NIGHT, ['XLE', 'XLV']));
+    // and on some other night the other one wins: the hash is the night's
+    const nights = weekdays(40).map((night) => chooseOffered({ night, listed: LISTED, sectorMoves: moves(10, { XLE: 30, XLV: -10 }) }).offered[0].blanks.sectorId);
+    expect(new Set(nights)).toEqual(new Set(['XLE', 'XLV']));
+  });
+  it('inside the sector the entry goes by the hash too, and over many nights every entry of it is taken', () => {
+    const picked = weekdays(120).map((night) => chooseOffered({ night, listed: LISTED, sectorMoves: moves(0, { XLK: 50 }) }).offered[0].id);
+    const counts = Object.fromEntries(inSector('XLK').map((id) => [id, picked.filter((p) => p === id).length]));
+    expect(Object.keys(counts)).toHaveLength(4);
+    // each of four about a quarter of the time: a hash whose low bit is no coin would leave some at zero
+    for (const n of Object.values(counts)) expect(n).toBeGreaterThan(12);
+    expect(choose({ sectorMoves: moves(0, { XLK: 50 }) }).offered[0].id).toBe(lowestHash(NIGHT, inSector('XLK')));
+  });
+  it('every sector moved exactly with the market, as shown: no sector is apart, and the answer says so', () => {
+    const { offered, missing } = choose({ sectorMoves: moves(11, { XLE: 11, XLU: 11 }) });
+    expect(missing).toEqual(['no_sector_apart']);
+    expect(offered.map((o) => o.whyCode)).toEqual([null, null, null]);
+  });
+  it('what was missing is passed on by its own name, and the slot has no line', () => {
+    for (const code of ['market_move', 'sector_moves']) {
+      const { offered, missing } = choose({ sectorMoves: { ok: false, missing: code } });
+      expect([missing, offered[0].whyCode, offered[0].blanks]).toEqual([[code], null, null]);
+    }
+  });
+  it('the leading sector\'s entries were all offered the night before: the next furthest leads', () => {
+    const { offered } = choose({ sectorMoves: moves(0, { XLE: 90, XLU: 40 }), before: inSector('XLE') });
+    expect(offered[0].blanks).toEqual({ sectorId: 'XLU', sectorTenths: 40, marketTenths: 0 });
+  });
+});
+
+describe('slot two: the highest share of a sector\'s listed stocks marked that night', () => {
+  it('by share, not by count: a small sector with a higher share beats a large one with more stocks', () => {
+    // Financials 10 of 398 is 2.5%; Utilities 5 of 81 is 6.2%
+    const { offered } = choose({ marks: marks({ XLF: 10, XLU: 5 }) });
+    expect(offered[1]).toEqual({ slot: 2, id: expect.any(String), whyCode: 'unusual_moves', blanks: { sectorId: 'XLU', count: 5, listed: 81 } });
+    expect(sectorOf(offered[1].id)).toBe('XLU');
+  });
+  it(`the floor: a sector with fewer than ${UNUSUAL_FLOOR} marked cannot take the slot, whatever its share`, () => {
+    // Utilities 4 of 81 is 4.9%, above Financials' 2.5%, and below the floor
+    expect(choose({ marks: marks({ XLF: 10, XLU: 4 }) }).offered[1].blanks).toEqual({ sectorId: 'XLF', count: 10, listed: 398 });
+    expect(choose({ marks: marks({ XLU: UNUSUAL_FLOOR }) }).offered[1].blanks.sectorId).toBe('XLU');
+  });
+  it('no sector at the floor: the slot takes its place in the rotation, has no line, and the answer says why', () => {
+    const { offered, missing } = choose({ marks: marks({ XLF: 4, XLU: 4, XLK: 3 }) });
+    expect(missing).toEqual(['unusual_moves_below_floor']);
+    expect([offered[1].whyCode, offered[1].blanks]).toEqual([null, null]);
+  });
+  it('never slot one\'s sector: the next highest share takes it', () => {
+    const { offered } = choose({ sectorMoves: moves(0, { XLE: 80 }), marks: marks({ XLE: 60, XLF: 9 }) });
+    expect(offered.map((o) => o.blanks?.sectorId ?? null)).toEqual(['XLE', 'XLF', null]);
+  });
+  it('only slot one\'s sector is at the floor: no line, and the answer says that', () => {
+    const { offered, missing } = choose({ sectorMoves: moves(0, { XLE: 80 }), marks: marks({ XLE: 60, XLF: 4 }) });
+    expect(missing).toEqual(['unusual_moves_only_slot_one']);
+    expect(offered.map((o) => o.whyCode)).toEqual(['sector_move', null, null]);
+  });
+  it('equal shares are equal exactly (5 of 80 and 10 of 160), and go by the hash', () => {
+    const listed = { ...LISTED, XLU: 80, XLB: 160 };
+    const a = chooseOffered({ night: NIGHT, listed, marks: marks({ XLU: 5, XLB: 10 }) });
+    expect(a.offered[1].blanks.sectorId).toBe(lowestHash(NIGHT, ['XLU', 'XLB']));
+    const nights = weekdays(40).map((night) => chooseOffered({ night, listed, marks: marks({ XLU: 5, XLB: 10 }) }).offered[1].blanks.sectorId);
+    expect(new Set(nights)).toEqual(new Set(['XLU', 'XLB']));
+    // one more stock tips it, with no rounding in between
+    expect(chooseOffered({ night: NIGHT, listed, marks: marks({ XLU: 5, XLB: 11 }) }).offered[1].blanks.sectorId).toBe('XLB');
+  });
+  it('a sector whose count of listed stocks is not known, or is below its marks, is not taken', () => {
+    expect(chooseOffered({ night: NIGHT, listed: { XLF: 398 }, marks: marks({ XLU: 30, XLF: 6 }) }).offered[1].blanks.sectorId).toBe('XLF');
+    expect(chooseOffered({ night: NIGHT, listed: { XLU: 20, XLF: 398 }, marks: marks({ XLU: 30, XLF: 6 }) }).offered[1].blanks.sectorId).toBe('XLF');
+  });
+  it('a count that is not known is passed on by its own name', () => {
+    const { offered, missing } = choose({ marks: { ok: false, missing: 'unusual_moves_unreadable' } });
+    expect([missing, offered[1].whyCode]).toEqual([['unusual_moves_unreadable'], null]);
+  });
+});
+
+describe('the three together', () => {
+  it('slot one first, then slot two, then slot three with no line; no entry twice; three sectors', () => {
+    const { offered } = choose({ sectorMoves: moves(11, { XLE: 64 }), marks: marks({ XLF: 9 }) });
+    expect(offered.map((o) => [o.slot, o.whyCode])).toEqual([[1, 'sector_move'], [2, 'unusual_moves'], [3, null]]);
+    expect(new Set(offered.map((o) => o.id)).size).toBe(3);
+    expect(new Set(offered.map((o) => sectorOf(o.id))).size).toBe(3);
+  });
+  it('whatever the facts, over a year of nights: three entries, never one twice, three different sectors, none from the night before', () => {
+    let before = [];
+    let n = 0;
+    for (const night of weekdays(260)) {
+      n += 1;
+      const facts = {
+        sectorMoves: n % 5 === 0 ? { ok: false, missing: 'market_move' } : moves(n % 7, { [SECTORS[n % 11]]: 40 + (n % 9), [SECTORS[(n + 3) % 11]]: -(30 + (n % 13)) }),
+        marks: n % 4 === 0 ? marks({}) : marks({ [SECTORS[(n * 3) % 11]]: 5 + (n % 6), [SECTORS[(n + 5) % 11]]: 7 }),
+      };
+      const { offered } = chooseOffered({ night, listed: LISTED, before, ...facts });
+      const ids = offered.map((o) => o.id);
+      expect(ids, night).toHaveLength(3);
+      expect(new Set(ids).size, night).toBe(3);
+      expect(new Set(ids.map(sectorOf)).size, night).toBe(3);
+      expect(ids.filter((id) => before.includes(id)), night).toEqual([]);
+      before = ids;
+    }
+  });
+  it('the same night and the same facts give the same three, in whatever order the facts are listed', () => {
+    const a = choose({ sectorMoves: moves(11, { XLE: 64, XLU: -50, XLK: 22 }), marks: marks({ XLF: 9, XLV: 8, XLC: 6 }), before: ['card-payments'] });
+    const b = choose({ sectorMoves: moves(11, { XLK: 22, XLU: -50, XLE: 64 }), marks: { ok: true, bySector: { XLC: 6, XLV: 8, XLF: 9 } }, before: ['card-payments'] });
+    expect(b).toEqual(a);
+  });
+});
+
+describe('the night before', () => {
+  it('none of last night\'s is offered, in any slot', () => {
+    const plain = choose({ sectorMoves: moves(11, { XLE: 64 }), marks: marks({ XLF: 9 }) });
+    const next = choose({ sectorMoves: moves(11, { XLE: 64 }), marks: marks({ XLF: 9 }), before: plain.offered.map((o) => o.id) });
+    expect(next.offered.map((o) => o.id).filter((id) => plain.offered.some((o) => o.id === id))).toEqual([]);
+    expect(next.offered.map((o) => o.blanks?.sectorId ?? null)).toEqual(['XLE', 'XLF', null]);
+  });
+  it('unless fewer than three others are left: then last night\'s may be offered again', () => {
+    const small = CATALOGUE.filter((e) => ['XLK', 'XLV'].includes(e.sectors[0])).slice(0, 5);
+    const order = small.map((e) => e.id);
+    const three = order.slice(0, 3);
+    // five entries, three offered last night: two others are left, fewer than three
+    const few = chooseOffered({ night: NIGHT, listed: LISTED, before: three, catalogue: small, order });
+    expect(few.offered).toHaveLength(3);
+    expect(few.offered.some((o) => three.includes(o.id))).toBe(true);
+    // six entries, three offered last night: exactly three others, and they are the three
+    const six = CATALOGUE.filter((e) => ['XLK', 'XLV'].includes(e.sectors[0])).slice(0, 6);
+    const enough = chooseOffered({ night: NIGHT, listed: LISTED, before: three, catalogue: six, order: six.map((e) => e.id) });
+    expect(enough.offered.map((o) => o.id).sort()).toEqual(six.map((e) => e.id).filter((id) => !three.includes(id)).sort());
+  });
+  it('an id the catalogue does not hold bars nothing', () => {
+    expect(choose({ before: ['not-in-the-catalogue', 'nor-this'] })).toEqual(choose({}));
+  });
+});
+
+describe('the calendar rotation', () => {
+  it('a night\'s place is the count of weekdays: Friday to Monday is one step, and a weekend day stands at its Friday', () => {
+    expect(rotationPlaceOf('1970-01-05')).toBe(0);
+    expect(rotationPlaceOf('2026-12-21') - rotationPlaceOf('2026-12-18')).toBe(1);
+    expect([rotationPlaceOf('2026-12-19'), rotationPlaceOf('2026-12-20')]).toEqual([rotationPlaceOf('2026-12-18'), rotationPlaceOf('2026-12-18')]);
+    const places = weekdays(300).map(rotationPlaceOf);
+    expect(places.every((p, i) => i === 0 || p === places[i - 1] + 1)).toBe(true);
+    expect([rotationPlaceOf('2026-02-30'), rotationPlaceOf('22 Dec'), rotationPlaceOf(null)]).toEqual([null, null, null]);
+  });
+  it('with no facts a night takes its place, twelve on and twenty-four on: slot three is its place', () => {
+    const place = rotationPlaceOf(NIGHT);
+    const at = (k) => ROTATION_ORDER[(place + k) % ROTATION_ORDER.length];
+    expect(rotationOnlyIds(NIGHT)).toEqual([at(ROTATION_SPREAD), at(2 * ROTATION_SPREAD), at(0)]);
+    const { offered, missing } = choose({});
+    expect(offered.map((o) => [o.slot, o.id, o.whyCode, o.blanks])).toEqual(rotationOnlyIds(NIGHT).map((id, i) => [i + 1, id, null, null]));
+    expect(missing).toEqual([]);
+  });
+  it('two nights running share no entry, nor do two nights with a holiday between them', () => {
+    const days = weekdays(80).map((night) => rotationOnlyIds(night));
+    for (let i = 0; i + 2 < days.length; i += 1) {
+      expect(days[i].filter((id) => days[i + 1].includes(id))).toEqual([]);
+      expect(days[i].filter((id) => days[i + 2].includes(id))).toEqual([]);
+    }
+  });
+  it('over 36 weekdays every entry stands in slot three once, and every night\'s three are from three sectors', () => {
+    const days = weekdays(36).map((night) => rotationOnlyIds(night));
+    expect(days.map((d) => d[2]).sort()).toEqual(CATALOGUE.map((e) => e.id).sort());
+    for (const d of days) expect(new Set(d.map(sectorOf)).size).toBe(3);
+  });
+  it('a slot with no facts takes its own place, and steps past an entry the night before offered', () => {
+    const place = rotationPlaceOf(NIGHT);
+    const at = (k) => ROTATION_ORDER[(place + k) % ROTATION_ORDER.length];
+    const stepped = choose({ before: [at(0)] }).offered;
+    expect(stepped.slice(0, 2).map((o) => o.id)).toEqual([at(ROTATION_SPREAD), at(2 * ROTATION_SPREAD)]);
+    expect(stepped[2].id).not.toBe(at(0));
+    expect(new Set(stepped.map((o) => sectorOf(o.id))).size).toBe(3);
+  });
+  it('a night that is no day offers nothing and says so', () => {
+    expect(chooseOffered({ night: 'tonight', listed: LISTED })).toEqual({ offered: [], missing: ['calendar'] });
+  });
+});
