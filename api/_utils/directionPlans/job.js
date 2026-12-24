@@ -55,10 +55,12 @@
 //   - a try whose advance THREW (review KB-1). The pass cannot tell what the advance knew when it threw: the run may
 //     only wait for the day or for paid research, a step of it may be in flight, or its settling may have landed with
 //     only the answer lost. Counting it would spend a try the go's item 3 says is not spent. ONE THROW IS COUNTED, by
-//     the advance itself and through its own settling: the opening of the run's forms, which answers a wait or a step
-//     in flight and does not throw them (advance.js, review LA-1). So a run whose forms cannot be opened is given up
-//     at five tries. A run whose READS or SETTLINGS throw every time is still never given up by the job: it takes its
-//     turn, and a line in the log, until its seven days close it;
+//     the advance itself and through its own settling: the opening of the run's forms, once the advance has read the
+//     run again and found no step in flight, the forms still to be opened, and paid research on (advance.js, reviews
+//     LA-1, MA-1 to MA-4). So a run whose forms cannot be opened is given up at five tries. A run whose READS or
+//     SETTLINGS throw every time is still never given up by the job: it takes its turn, and a line in the log. One
+//     whose reads throw is closed at its seven days. One whose settlings throw is not closed by the job either (the
+//     closing is a settling): the player's screen reads it as stopped, and their next start closes it (review MA-5);
 //   - the first try of a run not yet marked as waiting for paid research, when it ends paused. The switch is read only
 //     when a run to advance is marked so, and it is the PASS's reading: such a run is asked six times, not five,
 //     unless a marked run stands beside it in the same pass (then its first paused try counts). A wait for the month
@@ -192,10 +194,11 @@ const failureOf = (err) => ({
 
 /**
  * One run, advanced once: which count it lands in. `paidOn`: this pass read the paid-calls switch and found it on.
+ * `paidIsOn`: the pass's one reading of the switch, for an advance that has to ask (its opening threw).
  */
-async function advanceOne({ db, t0, step, paidOn }, origin) {
+async function advanceOne({ db, t0, step, paidOn, paidIsOn }, origin) {
   try {
-    const out = await advanceRun({ db, uid: origin.userId, runId: origin.sessionId, t0, by: 'job', paidOn }, { step });
+    const out = await advanceRun({ db, uid: origin.userId, runId: origin.sessionId, t0, by: 'job', paidOn, paidIsOn }, { step });
     const settled = out.read.origin;
     // nothing taken. A run that was closed while this advance stood before its step (another request gave its last
     // form up, the month stopped it) is found over, not busy (review LA-9)
@@ -278,11 +281,18 @@ export async function runJobPass({ db, t0, now = () => Date.now(), step, admissi
     else if (turn === 'advance') toAdvance.push(origin);
     else counts[turn === 'gave_up' ? 'gaveUp' : turn] += 1;
   }
+  // the paid-calls switch: read at most once a pass, and only when something asks (a run that waits for paid research,
+  // below; an advance whose opening of the forms threw, advance.js)
+  let paid = null;
+  const paidIsOn = () => {
+    paid ??= paidResearchRunning(db);
+    return paid;
+  };
   // paid research: a run that waits for it has the switch read, once a pass. While it is off nothing is advanced; when
   // it is on, a try that ends paused all the same is counted (the header, item 3)
   let paidOn = false;
   if (toAdvance.some((origin) => waitsAs(origin, 'paused'))) {
-    paidOn = await paidResearchRunning(db);
+    paidOn = await paidIsOn();
     if (!paidOn) {
       counts.waiting += toAdvance.length;
       toAdvance = [];
@@ -321,7 +331,7 @@ export async function runJobPass({ db, t0, now = () => Date.now(), step, admissi
     // the question took time (a notice's read): the five seconds are looked at again before the run is taken
     else if (inTime()) {
       taken += 1;
-      work.push(advanceOne({ db, t0, step, paidOn }, origin).then((count) => { counts[count] += 1; }));
+      work.push(advanceOne({ db, t0, step, paidOn, paidIsOn }, origin).then((count) => { counts[count] += 1; }));
     } else counts.later += 1;
   }
   await Promise.all(work);

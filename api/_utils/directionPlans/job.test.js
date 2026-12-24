@@ -338,8 +338,8 @@ describe('three runs a pass, side by side: two places for the runs that moved lo
     const db = env.db;
     await pass();
     expect(calls).toHaveLength(1);
-    expect(Object.keys(calls[0]).sort()).toEqual(['by', 'db', 'paidOn', 'runId', 'step', 't0', 'uid']);
-    expect([calls[0].uid, calls[0].runId, calls[0].t0, calls[0].by, calls[0].paidOn]).toEqual(['player-one', 'a', T0, 'job', false]);
+    expect(Object.keys(calls[0]).sort()).toEqual(['by', 'db', 'paidIsOn', 'paidOn', 'runId', 'step', 't0', 'uid']);
+    expect([calls[0].uid, calls[0].runId, calls[0].t0, calls[0].by, calls[0].paidOn, typeof calls[0].paidIsOn]).toEqual(['player-one', 'a', T0, 'job', false, 'function']);
     expect(calls[0].db).toBe(db);
     expect(calls[0].step).toBe(STEP);
   });
@@ -630,6 +630,38 @@ describe('waiting for paid research is not failing (the go\'s item 3)', () => {
     expect(await pass()).toEqual({ ...ZERO, open: 3, idle: 2, waiting: 1, lease: 'taken' });
     expect(calls.map((c) => [c.runId, c.paidOn])).toEqual([['a', true], ['b', true], ['c', true]]);
     expect(switchReads()).toHaveLength(1);
+  });
+
+  // Review MA-1. An advance whose opening of the forms threw has to ask the switch (advance.js). It is handed the
+  // PASS's reading: asked by nobody, the switch is not read; asked by all three advances, it is read once.
+  it.each([
+    ['there is no switch document: paid research is running', null, true],
+    ['the switch says stopped', { paidCalls: 'stopped' }, false],
+    ['the switch says something else: not a yes', { paidCalls: 'maybe' }, false],
+  ])('an advance that has to ask is handed the pass\'s one reading of the switch (%s): not read until one asks, and read once for all three', async (_title, doc, on) => {
+    seed(origin('a', { moved: 9 * MIN }), origin('b', { moved: 7 * MIN }), origin('c', { moved: 5 * MIN }));
+    if (doc) env.store.set(SWITCH, doc);
+    expect(await pass()).toEqual({ ...ZERO, open: 3, advanced: 3, lease: 'taken' });
+    expect(switchReads()).toEqual([]);
+    expect(await Promise.all(calls.map((c) => c.paidIsOn()))).toEqual([on, on, on]);
+    expect(await calls[0].paidIsOn()).toBe(on);
+    expect(switchReads()).toEqual([['get', SWITCH]]);
+  });
+
+  it('the pass read the switch itself (a marked run stood in it): an advance that asks gets that reading, and the switch is not read again', async () => {
+    seed(paused('a', 9 * MIN), origin('b', { moved: 7 * MIN }));
+    await pass();
+    expect(calls.map((c) => [c.runId, c.paidOn])).toEqual([['a', true], ['b', true]]);
+    expect(await calls[1].paidIsOn()).toBe(true);
+    expect(switchReads()).toHaveLength(1);
+  });
+
+  it('a switch that cannot be read is not a yes for an advance that asks either', async () => {
+    seed(origin('a'));
+    const masked = makeMaskedDb(env.db);
+    masked.fails.set('playerSpendConfig', Object.assign(new Error('14 UNAVAILABLE'), { code: 14 }));
+    await pass({ db: masked.db });
+    expect(await calls[0].paidIsOn()).toBe(false);
   });
 
   it('a run past its seven days is closed while paid research is off: closing takes no step', async () => {

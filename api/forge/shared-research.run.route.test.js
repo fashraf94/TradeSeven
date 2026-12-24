@@ -3918,12 +3918,17 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect(triesOf(runId)).toEqual([2, 'paused', 3]);
     });
 
-    // KNOWN, pinned (review LA-4; older than the job, and true of every count a transaction adds to). The server's
-    // store runs a transaction's function AGAIN when its commit fails with some codes. When the commit had landed and
-    // only its answer was lost, the settling reads the block it has just written and adds one more. The row above
+    // KNOWN, pinned (reviews LA-4 and MA-6). The server's store runs a transaction's function AGAIN when its commit
+    // fails with some codes. When the commit had landed and only its answer was lost, the settling reads the block it
+    // has just written and adds one more: to the job's count, and to the run's count of idle tries (that one is older
+    // than the job). A form's own count of tries is not added to twice: it is kept by the step's start. The row above
     // loses the answer AFTER the transaction, where nothing is run again; this one runs the function again, as the
-    // store's own retry would. Nothing is paid.
-    it('KNOWN, pinned: the store runs a settling again after its commit landed (only its answer was lost): that one try of the job is counted twice', async () => {
+    // store's own retry would. By the fourth reader's reading the store's client makes up to five attempts, so one
+    // pass can in principle spend all five tries. Nothing is paid.
+    it.each([
+      [1, 2, 3],
+      [4, 5, 6],
+    ])('KNOWN, pinned: the store runs a settling %i more time(s) after its commit landed (only its answer was lost): that one try of the job is counted as %i', async (again, jobTries, idleTries) => {
       state.job = true;
       const runId = (await start(DIRECTION)).body.run.runId;
       env.store.set(`playerSpend/${UID}`, { not: 'a ledger' });
@@ -3942,22 +3947,25 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
               return tx.update(ref, data);
             },
           });
-          const out = await inner.runTransaction(watched, options);
-          return settling ? inner.runTransaction(watched, options) : out;
+          let out = await inner.runTransaction(watched, options);
+          for (let i = 0; settling && i < again; i += 1) out = await inner.runTransaction(watched, options);
+          return out;
         },
       };
       const p = await quietly(() => jobPass(4 * MIN));
       state.db = inner;
       expect(p.body).toEqual({ ...NO_WORK, open: 1, idle: 1, lease: 'taken' });
-      // one pass, one try of the job's: counted as two, and the run's own count of idle tries with it
-      expect(triesOf(runId)).toEqual([2, 'paused', 3]);
+      // one pass, one try of the job's: counted more than once, and the run's own count of idle tries with it
+      expect(triesOf(runId)).toEqual([jobTries, 'paused', idleTries]);
       expect([state.turns.length, ops().length]).toEqual([0, 0]);
+      // at five the job leaves the run alone, after that one pass
+      expect((await quietly(() => jobPass(5 * MIN))).body).toMatchObject(jobTries >= RUN_JOB_TRIES ? { gaveUp: 1, idle: 0 } : { gaveUp: 0, idle: 1 });
     });
 
-    // Review LA-1. An advance that throws spends no try (above), with one exception the advance itself makes: the
-    // opening of a run's forms. It answers a wait or a step in flight when it finds one and does not throw them, so
-    // its throw is "anything else", and the job's five tries end such a run. Here the id of the run's second form is
-    // already taken, so the opening throws every time.
+    // Reviews LA-1 and MA-1 to MA-4. An advance that throws spends no try (above), with one exception the advance
+    // itself makes: the opening of a run's forms, for the job. After the throw the run is read again, no step is taken
+    // in that pass, and the throw is counted only when no step is in flight, the forms are still to be opened, and
+    // paid research is on. Here the id of the run's second form is already taken, so the opening throws every time.
     /** A direction's run up to the opening of its forms, with the second form's id already taken. */
     const toATakenForm = async () => {
       state.answer = DIRECTION_ANSWERS();
@@ -4007,12 +4015,151 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       const before = JSON.stringify(sessionDoc(runId).run);
       vi.setSystemTime(NOW_MS + 3 * MIN);
       const r = await quietly(() => advance(runId));
-      expect(r.statusCode).toBeGreaterThanOrEqual(500);
+      expect([r.statusCode, r.body.error]).toEqual([500, 'server_error']);
       expect(JSON.stringify(sessionDoc(runId).run)).toBe(before);
       expect(Object.hasOwn(sessionDoc(runId).run, 'jobTries')).toBe(false);
     });
 
-    it('the job\'s opening lands and only its answer is lost: the run is read again and found open, its forms take their steps, and no try is spent', async () => {
+    /**
+     * From here a transaction that reads a research work record throws `err` at that read, and writes nothing. In a
+     * pass over a run whose forms are to be opened that is the opening (it reads the run's record before it asks for
+     * room), so the opening throws before it can answer anything. `first` runs once, just before the first throw.
+     * Returns what puts the store back.
+     */
+    const refuseOpenings = (err, { first = null } = {}) => {
+      const inner = state.db;
+      let did = false;
+      state.db = {
+        ...inner,
+        runTransaction: (fn, options) => inner.runTransaction((tx) => fn({
+          ...tx,
+          get: async (ref) => {
+            if (!String(ref?.path ?? '').startsWith('researchWork/')) return tx.get(ref);
+            if (first && !did) { did = true; await first(); }
+            throw err;
+          },
+        }), options),
+      };
+      return () => { state.db = inner; };
+    };
+    /** A direction's run up to the opening of its forms: two paid turns, no form yet. */
+    const toTheOpening = async () => {
+      state.answer = DIRECTION_ANSWERS();
+      const runId = (await start(DIRECTION)).body.run.runId;
+      await advance(runId);
+      await advance(runId);
+      expect([sessionDoc(runId).run.forms ?? null, state.turns.map(kindOfTurn)]).toEqual([null, ['read', 'area']]);
+      return runId;
+    };
+    const down = () => Object.assign(new Error('14 UNAVAILABLE'), { code: 14 });
+    /** One pass at minute `m`: [waiting, idle, busy, advanced, failed, the lease, the job's count, the wait, forms]. */
+    const passAt = async (runId, m) => {
+      const [p, lines] = await passWithOpeningLines(m * MIN);
+      const run = sessionDoc(runId).run;
+      return { seen: [p.body.waiting, p.body.idle, p.body.busy, p.body.advanced, p.body.failed, p.body.lease, run.jobTries ?? null, run.wait?.code ?? null, run.forms?.length ?? null], lines };
+    };
+    const passWithOpeningLines = async (ms) => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const p = await jobPass(ms);
+        return [p, spy.mock.calls.map((c) => c.join(' ')).filter((l) => l.includes('could not be opened'))];
+      } finally {
+        spy.mockRestore();
+      }
+    };
+
+    // Review MA-1. The opening answers a wait for paid research when it can read the ledger; when it throws it could
+    // not say. The go's item 3: while the switch is off, advance nothing and spend no try.
+    it('paid research is OFF, the run is not yet marked, and the opening throws: no try on any pass; the run is marked as waiting, and once the switch is on and the store is well the job opens its forms', async () => {
+      state.job = true;
+      const runId = await toTheOpening();
+      env.store.set(SWITCH, { paidCalls: 'stopped' });
+      const back = refuseOpenings(down());
+      const seen = [];
+      const lines = [];
+      for (let m = 3; m <= 9; m += 1) { const at = await passAt(runId, m); seen.push(at.seen); lines.push(...at.lines); }
+      // the first pass meets the throw, asks the switch and marks the run; the passes after it read the switch
+      // themselves, find it off, and advance nothing (no lease, nobody asked)
+      expect(seen).toEqual([
+        [1, 0, 0, 0, 0, 'taken', null, 'paused', null],
+        ...Array.from({ length: 6 }, () => [1, 0, 0, 0, 0, 'none', null, 'paused', null]),
+      ]);
+      expect(lines).toEqual([`[direction-plans] the forms of run ${runId} could not be opened: Error 14`]);
+      expect((await readRun(runId)).body.run.finishesAlone).toBe(true);
+      back();
+      env.store.set(SWITCH, { paidCalls: 'running' });
+      expect((await passAt(runId, 10)).seen).toEqual([0, 0, 0, 1, 0, 'taken', null, null, 3]);
+    });
+
+    it('the paid-calls switch cannot be read, so the opening throws: that is no try either; the job goes on once the switch can be read', async () => {
+      state.job = true;
+      const runId = await toTheOpening();
+      env.masked.fails.set('playerSpendConfig', down());
+      const seen = [];
+      for (let m = 3; m <= 9; m += 1) seen.push((await passAt(runId, m)).seen);
+      expect(seen).toEqual([
+        [1, 0, 0, 0, 0, 'taken', null, 'paused', null],
+        ...Array.from({ length: 6 }, () => [1, 0, 0, 0, 0, 'none', null, 'paused', null]),
+      ]);
+      env.masked.fails.delete('playerSpendConfig');
+      expect((await passAt(runId, 10)).seen).toEqual([0, 0, 0, 1, 0, 'taken', null, null, 3]);
+    });
+
+    it('paid research is ON and the opening throws: the switch is asked once, and the try is one of the job\'s five', async () => {
+      state.job = true;
+      const runId = await toTheOpening();
+      refuseOpenings(down());
+      const reads = () => env.reads.filter(([, path]) => path === SWITCH).length;
+      const before = reads();
+      expect((await passAt(runId, 3)).seen).toEqual([0, 1, 0, 0, 0, 'taken', 1, null, null]);
+      expect(reads() - before).toBe(1);
+    });
+
+    // Review MA-7. The throw need not carry a store's code; the log says its name (40 characters at most) and a code
+    // only when the code is a number, never the message.
+    it.each([
+      ['an error with no code', () => new TypeError(`${UID} typed "${DIRECTION}"`), 'TypeError'],
+      ['a code that is not a number, and a long name', () => Object.assign(new Error(`${UID} typed "${DIRECTION}"`), { name: 'N'.repeat(60), code: `${UID}` }), 'N'.repeat(40)],
+      ['a store\'s code', () => Object.assign(new Error(`${UID} typed "${DIRECTION}"`), { code: 10 }), 'Error 10'],
+    ])('the opening throws %s: a counted try all the same, and the log says its name and a numeric code, never its message', async (_title, errOf, said) => {
+      state.job = true;
+      const runId = await toTheOpening();
+      refuseOpenings(errOf());
+      const at = await passAt(runId, 3);
+      expect(at.seen).toEqual([0, 1, 0, 0, 0, 'taken', 1, null, null]);
+      expect(at.lines).toEqual([`[direction-plans] the forms of run ${runId} could not be opened: ${said}`]);
+      expect(at.lines.join(' ')).not.toContain(UID);
+    });
+
+    // Review MA-2. A step in flight is asked at the first read only; a player's own pick can begin between that read
+    // and the opening. When the opening then throws, the run read again holds the running step.
+    it('a step begins between the advance\'s read and its opening, and the opening throws: busy, no try, nothing written by the pass but its lease', async () => {
+      state.job = true;
+      const runId = await toTheOpening();
+      const path = `sharedResearchSessions/${runId}`;
+      refuseOpenings(down(), {
+        first: () => { env.store.set(path, { ...sessionDoc(runId), lastStep: { ...sessionDoc(runId).lastStep, status: 'running', startedAt: iso(NOW_MS + 3 * MIN - 1_000) } }); },
+      });
+      const before = JSON.stringify(sessionDoc(runId).run);
+      expect((await passAt(runId, 3)).seen).toEqual([0, 0, 1, 0, 0, 'taken', null, null, null]);
+      expect(JSON.stringify(sessionDoc(runId).run)).toBe(before);
+    });
+
+    it('another request opens the forms between the advance\'s read and its opening, and the opening throws: busy, no try, and no step of the forms in this pass', async () => {
+      state.job = true;
+      const runId = await toTheOpening();
+      refuseOpenings(down(), {
+        first: async () => { expect((await openRunForms(env.db, { uid: UID, runId, nowIso: iso(NOW_MS + 3 * MIN - 500), by: 'screen' })).opened).toBe(3); },
+      });
+      const paid = [state.turns.length, ops().length];
+      expect((await passAt(runId, 3)).seen).toEqual([0, 0, 1, 0, 0, 'taken', null, null, 3]);
+      expect([sessionDoc(runId).run.movedBy, state.turns.length, ops().length]).toEqual(['screen', ...paid]);
+    });
+
+    // Reviews MA-3 and MA-4. An opening that landed moved the run: no try, whatever its forms' steps would do. And no
+    // step is taken in the pass whose opening threw: it may be late, and a step begun late reserves and searches
+    // before it sees that its time is gone.
+    it('the job\'s opening lands and only its answer is lost: the run is read again and found open; it is the job\'s own move, no try is spent, and no step is taken in that pass: the forms\' steps are the next pass\'s', async () => {
       state.answer = DIRECTION_ANSWERS();
       state.job = true;
       const runId = (await start(DIRECTION)).body.run.runId;
@@ -4033,13 +4180,18 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
           return out;
         },
       };
-      const turns = state.turns.length;
+      const [turns, reserved] = [state.turns.length, ops().length];
       const p = await quietly(() => jobPass(3 * MIN));
       state.db = inner;
       expect(left).toBe(0);
       expect(p.body).toEqual({ ...NO_WORK, open: 1, advanced: 1, lease: 'taken' });
       const run = sessionDoc(runId).run;
-      expect([run.forms.length, Object.hasOwn(run, 'jobTries'), run.movedBy, state.turns.length - turns]).toEqual([3, false, 'job', 3]);
+      expect([run.forms.length, Object.hasOwn(run, 'jobTries'), run.idleTries, run.movedBy, run.movedAt, state.turns.length - turns, ops().length - reserved])
+        .toEqual([3, false, 0, 'job', iso(NOW_MS + 3 * MIN), 0, 0]);
+      // two minutes on the run is stalled again, and the next pass takes the three plans' first steps
+      expect((await quietly(() => jobPass(4 * MIN))).body).toEqual({ ...NO_WORK, open: 1, fresh: 1 });
+      expect((await quietly(() => jobPass(5 * MIN))).body).toEqual({ ...NO_WORK, open: 1, advanced: 1, lease: 'taken' });
+      expect(state.turns.length - turns).toBe(3);
     });
   });
 

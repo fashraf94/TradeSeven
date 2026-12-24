@@ -60,14 +60,23 @@
 // either: a request that stalled before that form's step still runs it once (review LA-6). Neither is ever a fourth
 // payment of one step.
 //
-// THE JOB, WHEN THE OPENING OF THE FORMS THROWS (session 3, review LA-1). A screen's request fails, as before. For the
-// job this is a try that moved nothing. The opening ANSWERS a wait for paid research or a step in flight when it finds
-// one; it does not throw them. So a throw is a fault of the store or of the run's documents, and the settling below
-// counts it as one of the job's five ("anything else", the go's item 3). The run is read again first: an opening
-// whose write landed with only its answer lost is found open, and its forms take their steps. One corner is counted
-// that the opening could not see: paid research switched off, the run not yet marked, and the opening's own read
-// failing. Every OTHER throw of an advance (its reads, its settlings) still spends no try: there the run may only be
-// waiting, and the settling may have landed (job.js, review KB-1).
+// THE JOB, WHEN THE OPENING OF THE FORMS THROWS (session 3, reviews LA-1 and MA-1 to MA-4). A screen's request fails,
+// as before. For the job the run is read again, and NO STEP IS TAKEN in this pass whatever it reads as: a pass whose
+// opening threw may be late, and a step begun late reserves and searches before it sees its time is gone (MA-4).
+//   - a step is in flight (a player's own pick began meanwhile): busy, nothing counted (MA-2);
+//   - the run is no longer to be opened. Its forms are there: the opening landed and only its answer was lost, which
+//     is this advance's own move and no try (MA-3); or another request opened or closed the run meanwhile (busy). The
+//     forms' steps are the next pass's;
+//   - the run is still to be opened. The opening ANSWERS a wait for paid research when it can read the ledger; when
+//     it threw it could not say. So the paid-calls switch is asked (the job hands the pass's one reading of it): while
+//     it is not known to be on, the run waits for paid research and no try is spent (the go's item 3, "while it is
+//     off"; MA-1). With it on, this is a try that moved nothing, and the settling below counts it as one of the job's
+//     five ("anything else"): a fault of the store or of the run's documents, or an opening that lost to other
+//     requests on every attempt.
+// KNOWN LIMIT: an opening whose write lands AFTER the run was read again is settled as a try that moved nothing, on a
+// run it did move. The next pass takes the forms' steps, and any move takes the count off.
+// Every OTHER throw of an advance (its reads, its settlings) still spends no try: there the run may only be waiting,
+// and the settling may have landed (job.js, review KB-1).
 //
 // A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and its result was not
 // kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
@@ -158,11 +167,13 @@ export const stepIdAsReadOf = (read) => (stored) => {
  * Advance a run once. `t0` is the request's start; `by` who moves it ('screen', or 'job' from session 3). `paidOn`: the
  * caller read the paid-calls switch and found it on (the job, when a run it advances waits for paid research): a try
  * that ends waiting for paid research all the same is then not the switch's doing, and counts (store.js settleRun).
+ * `paidIsOn`: asks the paid-calls switch when `paidOn` does not say (the job hands its pass's one reading); asked only
+ * when the job's opening of the forms threw (the header). Not handed, the switch is not known to be on.
  * @returns {Promise<{ read: { origin: object, siblings: object[] }, busy: boolean, endings: string[] }>}
  *   `read`: the run's sessions as this advance leaves them; `busy`: a step was in flight, or nothing moved and a step
  *   was already done or is held after a lost save, so the screen waits and reads.
  */
-export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = false }, { step }) {
+export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = false, paidIsOn = async () => false }, { step }) {
   const nowIso = new Date(t0).toISOString();
   let read = await readRun(db, { uid, runId });
   if (!read) throw refuse(404, 'run_not_found');
@@ -178,22 +189,32 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = f
   let moved = false;
   let paused = false;
   if (moves.kind === 'open') {
-    let opened;
+    let opened = null;
     try {
       opened = await openRunForms(db, { uid, runId, nowIso, nowMs: t0, by });
     } catch (err) {
-      // a screen's request fails as before. The job's try moved nothing, and is counted below (the header, review LA-1)
+      // a screen's request fails as before. For the job, see below (the header, review LA-1)
       if (by !== 'job') throw err;
       console.error(`[direction-plans] the forms of run ${runId} could not be opened: ${nameAndCodeOf(err)}`);
-      opened = { opened: 0, why: 'threw' };
     }
     // a step landed on the first session between the read and here: busy, as above
-    if (opened.why === 'busy') return { read, busy: true, endings: [] };
-    moved = opened.opened > 0 || opened.why === 'month';
-    paused = opened.why === 'paused';
+    if (opened?.why === 'busy') return { read, busy: true, endings: [] };
     read = await readRun(db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
     moves = runMovesOf({ ...read, nowMs: t0 });
+    if (opened === null) {
+      // THE JOB'S OPENING THREW (the header). No step is taken in this pass, whatever the run reads as now.
+      // a step in flight: busy, as at the top (review MA-2)
+      if (read.origin.run.open === true && sessionsOf(read).some((s) => inFlight(s, t0))) return { read, busy: true, endings: [] };
+      // no longer to be opened: the opening landed with its answer lost (this advance's own move, and no try: review
+      // MA-3), or another request opened or closed the run meanwhile (busy). The forms' steps are the next pass's (MA-4)
+      if (moves.kind !== 'open') return { read, busy: !(read.origin.run.movedBy === by && read.origin.run.movedAt === nowIso), endings: [] };
+      // still to be opened: a try that moved nothing, unless paid research is not known to be on (review MA-1)
+      paused = !(paidOn === true || (await paidIsOn()) === true);
+    } else {
+      moved = opened.opened > 0 || opened.why === 'month';
+      paused = opened.why === 'paused';
+    }
   }
   const inTurn = turnsOf();
   const run = read.origin.run;
