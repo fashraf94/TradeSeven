@@ -184,8 +184,8 @@ describe.each(GUARDED_HANDLERS)('$file', (entry) => {
 });
 
 describe('the matrix covers THE LIST, and its "no work" is not vacuous', () => {
-  it('has every listed handler, and the list has 56', () => {
-    expect(GUARDED_HANDLERS).toHaveLength(56);
+  it('has every listed handler, and the list has 57', () => {
+    expect(GUARDED_HANDLERS).toHaveLength(57); // 56 → 57: the check on a followed plan (api/cron/plan-check.js, beta task 3.2)
   });
   // The refusal rows say "before any work"; that means something only if the same counters see work once a call is
   // admitted. Every admitted call either started work (a Firestore handle, a request, a model call) or answered on its

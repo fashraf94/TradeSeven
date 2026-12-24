@@ -20,7 +20,7 @@
 //   recordNight      the job: the night's document. A night is `partial` until every symbol was read and every plan's
 //                    writes were applied, then `complete`. A complete night is never written again, and neither is a
 //                    night older than the newest one on record (R-5: a past night is never rewritten).
-//   closeWakesIn     task 3.2, inside its own transaction; nothing calls it yet.
+//   closeWakesIn     task 3.2, inside its own transaction: called by planChecks/store.js (finishCheck, closeLateWakes).
 // No function here writes a plan or an event entry (rule 5): a plan is only read.
 //
 // THE READS are the read contract's, each on one field (or an equality), so the automatic single-field indexes answer
@@ -294,7 +294,7 @@ export async function recordNight(db, { night, nowIso, summary, changes, vendorR
 // ── task 3.2's one write ────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Close the wakes one check answered, inside the caller's transaction (task 3.2's; nothing calls it yet). Two steps, as
+ * Close the wakes one check answered, inside the caller's transaction (task 3.2's: planChecks/store.js). Two steps, as
  * ideaEvents/store.js appendEventsIn: this reads, so it comes before the transaction's first write; the answer's `write()`
  * is called among the writes, beside the plan's own update and its event entry.
  *   { ok: true, closing, already, write }   `closing`: the ids `write()` closes; `already`: ids this same check closed
