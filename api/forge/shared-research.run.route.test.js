@@ -4118,6 +4118,33 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect([ops().length, quotaDoc().stepCalls]).toEqual([RUN_STUCK_TRIES, RUN_STUCK_TRIES]);
     });
 
+    // The same stall one try earlier, where the run stays OPEN. Both runs of the read ended as failed, so nothing but
+    // the moment the stored last step BEGAN tells the stalled request that another request ran the step it read.
+    it('a request reads the run and stalls before its step, while another request pays for the second read and loses it: the run is still open, and the stalled one is refused all the same, so the 35 seconds after a lost save are not skipped', async () => {
+      const runId = (await start(DIRECTION)).body.run.runId;
+      loseReads();
+      await quietly(async () => {
+        await advance(runId);
+        expect([state.turns.length, sessionDoc(runId).run.tries[runId].n]).toEqual([1, 1]);
+        // the form is free again. The first request reads the run, and stalls at its step's own transaction
+        vi.setSystemTime(NOW_MS + 35_000);
+        const hold = holdTransaction(1);
+        const stalled = advance(runId);
+        await hold.reached;
+        expect(state.turns).toHaveLength(1);
+        // 1,500 ms later another request runs the read: paid a second time, lost and counted. The run is not over
+        vi.setSystemTime(NOW_MS + 36_500);
+        await advance(runId);
+        const s = sessionDoc(runId);
+        expect([state.turns.length, s.run.open, s.run.tries[runId].n, s.lastStep.status, s.lastStep.startedAt]).toEqual([2, true, 2, 'failed', iso(NOW_MS + 36_500)]);
+        hold.release();
+        const late = await stalled;
+        expect([late.statusCode, late.body.busy]).toEqual([200, true]);
+      });
+      expect(state.turns.map(kindOfTurn)).toEqual(['read', 'read']);
+      expect([ops().length, quotaDoc().stepCalls, sessionDoc(runId).run.open]).toEqual([2, 2, true]);
+    });
+
     it('a request reads a dead step and stalls, and the step\'s failure is written down after all (a lost save): the stalled request is refused, so the 35 seconds after a lost save are not skipped', async () => {
       const runId = (await start('DE')).body.run.runId;
       await beginAndLeave(sessionDoc(runId));
@@ -4219,6 +4246,30 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       });
       expect([paid, closedAt, sessionDoc(runId).run.tries[runId].n]).toEqual([[0, 35_000, 70_000], 70_000, RUN_STUCK_TRIES]);
       expect((await readRun(runId)).body.run.state).toBe('done');
+    });
+
+    // The stamp is the FORM's: the end of the failed step of the form the count belongs to. By the real step only a
+    // run's first session is ever left so (a read whose save is lost; a plan's step whose save is lost is noted on its
+    // form, which then stands at its next try). So the state is WRITTEN BY HAND here, on the run's second form, to hold
+    // which session the stamp reads. The first session has a last step of its own, which ended at another moment.
+    it('a failed run of a step on the run\'s second form (a state written by hand: the real step leaves only a first session so): its count is stamped with that form\'s own end, not with the end of the first session\'s last step', async () => {
+      const { runId, ids } = await allRunning();
+      const second = ids[1];
+      const s = sessionDoc(second);
+      const [began, ended] = [iso(NOW_MS + 60_000), iso(NOW_MS + 61_000)];
+      const left = { ...s, lastStep: { ...s.lastStep, status: 'failed', error: 'persist_failed', startedAt: began, endedAt: ended } };
+      left.lastStep.stepId = runStepIdOf(left);
+      // the form still stands at the step that failed: the very same step would run again
+      expect(runStepIdOf(left)).toBe(left.lastStep.stepId);
+      env.store.set(`sharedResearchSessions/${second}`, left);
+      expect(sessionDoc(runId).lastStep.endedAt).not.toBe(ended);
+      // an advance one second after it: the form is held (35 seconds after a lost save), so its step is not asked for,
+      // and the failed run is counted once, by the settling. The other forms' steps are refused before they begin
+      vi.setSystemTime(NOW_MS + 62_000);
+      const asked = [];
+      await quietly(() => advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: async (body) => { asked.push(body.sessionId); return { status: 409, body: { error: 'findings_full' } }; } }));
+      expect(asked).not.toContain(second);
+      expect(sessionDoc(runId).run.tries[second]).toMatchObject({ n: 1, seen: began, at: ended });
     });
 
     // KNOWN, pinned (found while fixing KA-2; the rule of review JC-4 at work, not a late settling). A step that DIED
