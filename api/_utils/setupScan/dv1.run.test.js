@@ -1,8 +1,9 @@
 // api/_utils/setupScan/dv1.run.test.js
 //
-// Beta task 5.2, session 4 — THE JOB WITH ITS TWO FAMILIES: the register as it is, on the real run, store and plans, over the
-// small world of __fixtures__/dv1World.js (and scanWorld.js's, for `tf1`). A row for every stock and kind, the cases followed to
-// their endings, the catch-up, sameness, and that a second family changes nothing of the first. The pattern is dv1.test.js's.
+// Beta task 5.2, session 4 — THE JOB WITH ITS FIRST TWO FAMILIES, on the real run, store and plans (the register whole, with
+// the third, is ct1.run.test.js's, session 5), over the small world of __fixtures__/dv1World.js (and scanWorld.js's, for
+// `tf1`). A row for every stock and kind, the cases followed to their endings, the catch-up, sameness, and that a second
+// family changes nothing of the first. The pattern is dv1.test.js's.
 
 import { describe, it, expect, vi } from 'vitest';
 import { DV1 } from './dv1.js';
@@ -19,7 +20,7 @@ import { morningAfter, NIGHTS, S, STOCKS } from './__fixtures__/scanWorld.js';
 
 vi.setConfig({ testTimeout: 60_000 });
 
-const both = { stocks: DV1_STOCKS, families: FAMILIES };
+const both = { stocks: DV1_STOCKS, families: FAMILIES.slice(0, 2) };
 const alone = (i) => ({ stocks: DV1_STOCKS, families: FAMILIES.slice(i, i + 1) });
 const UP = (family, nights) => ({ family, status: 'up_to_date', finished: nights, next: null });
 /** Everything stored of one family, by collection and id. */

@@ -24,6 +24,21 @@ export async function run(db, at, { stocks = STOCKS, stocksAtOnce = 2, families 
   const answer = await runSetupScan({ store: storeOf(db, { stocks }), now: () => at, clockMs: () => 0, handlerStartMs: 0, report: (line, detail) => reports.push([line, detail]), stocksAtOnce, families, ...extra });
   return { answer, reports, tf1: answer.families[0] };
 }
+/** What a store that is away answers with: a name, a number, and a message that must never be told. */
+export const AWAY = Object.freeze({ message: 'a planted message 4471', code: 14 });
+/**
+ * The real store over `db`, with these reads of ONE family's own failing (session 5, rule 9): its series (`readState`), its
+ * held rows (`readHeldRows`) or its held cases (`readHeldCases`). Every other family's, and every other read and write, is the
+ * real one. Hand it to `run` as `store`.
+ */
+export function storeFailingFor(db, family, { stocks = STOCKS, reads = ['readState'] } = {}) {
+  const store = storeOf(db, { stocks });
+  const away = (read) => async (name, ...rest) => {
+    if (name === family) throw Object.assign(new Error(AWAY.message), { code: AWAY.code });
+    return store[read](name, ...rest);
+  };
+  return { ...store, ...Object.fromEntries(reads.map((read) => [read, away(read)])) };
+}
 /** The database as the nightly prices leave it by the morning after `night`, with nothing of the job's in it. */
 export const worldTo = (night, world) => makeScanDb(keptThrough(night, world));
 /** What the nightly prices add: every document as it stands by the morning after `night`. */

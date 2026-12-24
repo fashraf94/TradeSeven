@@ -10,13 +10,20 @@ import { describe, it, expect, vi } from 'vitest';
 import { centralOf, EXIT, linesOf, runCount } from './setup-scan-night.mjs';
 import { FAMILIES } from '../api/_utils/setupScan/families.js';
 import { makeScanDb } from '../api/_utils/setupScan/__fixtures__/scanDb.js';
-import { killAt, reveal, run, stored, worldTo } from '../api/_utils/setupScan/__fixtures__/scanRun.js';
+import { AWAY, killAt, reveal, run, stored, storeFailingFor, worldTo } from '../api/_utils/setupScan/__fixtures__/scanRun.js';
 import { morningAfter, NIGHTS, S, STOCKS } from '../api/_utils/setupScan/__fixtures__/scanWorld.js';
 import { importSpecifiersOf, stripComments } from '../api/_utils/filmRoom/__fixtures__/jsSource.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 const NONE = (family) => `series      ${family}: no night is finished or was found waiting yet. Either the job has not run, or its first night is begun and not finished: the job's log says which`;
+/** The database with one document of it that cannot be read: its `get` throws an error with a planted message and a code. */
+const unreadable = (db, collection, id) => ({ ...db, collection: (name) => { const real = db.collection(name); return { ...real, doc: (d) => (name === collection && d === id ? { ...real.doc(d), get: async () => { throw Object.assign(new Error(AWAY.message), { code: AWAY.code }); } } : real.doc(d)) }; } });
+const AGAIN = 'Run this again: the name and code are those of the read that failed from this machine';
+const UNREAD = (family) => `series      ${family}: COULD NOT BE READ (Error, code ${AWAY.code}). Nothing is known of this family here; each other family has its own lines. ${AGAIN}`;
+const UNREAD_NIGHT = (night) => `night       ${night}: ITS SUMMARY COULD NOT BE READ (Error, code ${AWAY.code}). The series above was read; this night's counts are not known here. ${AGAIN}`;
+/** One family's lines of the count line: from its `series` line to the next family's. */
+const blockOf = (lines, family) => { const at = lines.findIndex((l) => l.startsWith(`series      ${family}`)); const next = lines.findIndex((l, i) => i > at && l.startsWith('series ')); return lines.slice(at, next < 0 ? undefined : next); };
 const DUE = (through, next) => `LOOK AT     nights are due and not finished, through ${through}: the next scheduled run begins with ${next}. If this line says the same tomorrow, the job's log says why`;
 
 /** Of one family, as the runs these rows read are (scanRun.js). `{ families: undefined }` is the register whole, as the script has it. */
@@ -123,11 +130,120 @@ describe('the count line', () => {
     const db = worldTo(NIGHTS[2]);
     await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES });
     const { code, printed } = await go(db, [], { families: undefined });
-    expect([code, printed.filter((l) => l.startsWith('series ')).map((l) => l.slice(0, 50))]).toEqual([EXIT.OK, ['tf1', 'dv1'].map((f) => `series      ${f}: from 2026-12-21; last finished night `.slice(0, 50))]);
-    const second = printed.slice(printed.findIndex((l) => l.startsWith('series      dv1')));
+    expect([code, printed.filter((l) => l.startsWith('series ')).map((l) => l.slice(0, 50))]).toEqual([EXIT.OK, ['tf1', 'dv1', 'ct1'].map((f) => `series      ${f}: from 2026-12-21; last finished night `.slice(0, 50))]);
+    const from = (family) => printed.slice(printed.findIndex((l) => l.startsWith(`series      ${family}`)));
+    const second = from('dv1');
     const { rows } = db.peek(`setupScanNights/${NIGHTS[2]}_dv1`);
     expect(second[2]).toBe(`rows        6 of 6 stocks handed in (0 left the list): setup ${rows.setup}, nothing yet ${rows.nothing_yet}, could not be judged ${rows.not_judged}`);
     expect(second.find((l) => l.startsWith('rules '))).toMatch(/^rules {7}setup-scan\/v1, dv-setup-v1[^,]*, first-close-above-levels\/v0\.1, list [0-9a-f]{12}$/);
+    // the third (session 5): its own night, its own counts, its own rules, and the last lines of the whole
+    const third = from('ct1');
+    const mine = db.peek(`setupScanNights/${NIGHTS[2]}_ct1`).rows;
+    expect(third.slice(0, 3)).toEqual([
+      `series      ct1: from 2026-12-21; last finished night ${NIGHTS[2]} (Dec 24, 5:35 AM Central); last changed Dec 24, 5:35 AM Central`,
+      `night       ${NIGHTS[2]}: finished Dec 24, 5:35 AM Central, on its first morning; reading 0 s, planning 0 s, writing 0 s`,
+      `rows        6 of 6 stocks handed in (0 left the list): setup ${mine.setup}, nothing yet ${mine.nothing_yet}, could not be judged ${mine.not_judged}`,
+    ]);
+    expect(third.find((l) => l.startsWith('rules '))).toMatch(/^rules {7}setup-scan\/v1, ct-setup-v1, failed-breakdown-levels\/v0\.1, list [0-9a-f]{12}$/);
+    expect([third.at(-1), third.length]).toEqual(['LOOK AT     nothing', 8]);
+  });
+  it.each(['tf1', 'dv1', 'ct1'])('a family whose series could not be read at the start of a run (session 5, rule 9) is shown behind by that night: %s, with the other two at their night', async (broken) => {
+    const NAMES = ['tf1', 'dv1', 'ct1'];
+    const db = worldTo(NIGHTS[2]);
+    await run(db, morningAfter(NIGHTS[1]), { families: FAMILIES });
+    const { answer } = await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES, store: storeFailingFor(db, broken) });
+    expect(answer.families.map((f) => [f.family, f.status])).toEqual(NAMES.map((f) => [f, f === broken ? 'failed' : 'up_to_date']));
+    const { code, printed } = await go(db, [], { families: undefined });
+    expect(code).toBe(EXIT.OK);
+    const series = NAMES.map((f) => `series      ${f}: from 2026-12-21; last finished night ${f === broken ? NIGHTS[1] : NIGHTS[2]} (`);
+    expect(printed.filter((l) => l.startsWith('series ')).map((l, i) => l.slice(0, series[i].length))).toEqual(series);
+    const due = printed.filter((l) => l.startsWith('LOOK AT     nights are due'));
+    expect(due).toEqual([DUE(NIGHTS[2], `the night after ${NIGHTS[1]}`)]);
+    // the line is in the block of the family that failed, and in no other
+    const blockOf = (family) => { const at = printed.findIndex((l) => l.startsWith(`series      ${family}`)); const next = printed.findIndex((l, i) => i > at && l.startsWith('series ')); return printed.slice(at, next < 0 ? undefined : next); };
+    expect(NAMES.filter((f) => blockOf(f).includes(due[0]))).toEqual([broken]);
+  });
+  it('and one that failed on the first night ever has no series yet: said for that family alone, with the exit code for it', async () => {
+    const db = worldTo(S);
+    const { answer } = await run(db, morningAfter(S), { families: FAMILIES, store: storeFailingFor(db, 'ct1') });
+    expect(answer.families.map((f) => [f.family, f.status])).toEqual([['tf1', 'up_to_date'], ['dv1', 'up_to_date'], ['ct1', 'failed']]);
+    const { code, printed } = await go(db, [], { families: undefined, now: () => morningAfter(S) });
+    expect([code, printed.at(-1), printed.filter((l) => l.startsWith('series ')).length]).toEqual([EXIT.NO_NIGHT, NONE('ct1'), 3]);
+    expect(printed.filter((l) => l.startsWith('night ')).map((l) => l.slice(0, 40))).toEqual(Array(2).fill(`night       ${S}: finished Dec 22, 5:35 AM`.slice(0, 40)));
+  });
+  it.each(['tf1', 'dv1', 'ct1'].flatMap((f) => [[f, 'series', 'setupScanState', () => f], [f, 'night\'s summary', 'setupScanNights', (night) => `${night}_${f}`]]))('the line reads the families apart too (session 5, rule 9): when the %s %s cannot be read, that is said in its place and the other two are said as they are', async (broken, _what, collection, idOf) => {
+    const NAMES = ['tf1', 'dv1', 'ct1'];
+    const db = worldTo(NIGHTS[2]);
+    await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES });
+    const whole = (await go(db, [], { families: undefined })).printed;
+    const { code, printed } = await go(unreadable(db, collection, idOf(NIGHTS[2])), [], { families: undefined });
+    expect([code, printed[0]]).toEqual([EXIT.FAILED, whole[0]]);
+    for (const f of NAMES.filter((x) => x !== broken)) expect(blockOf(printed, f), f).toEqual(blockOf(whole, f));
+    // its series unreadable: one line, and nothing is known of it. Its night's summary unreadable: the series is said as it is, and the night by its date
+    const mine = collection === 'setupScanState' ? [UNREAD(broken)] : [blockOf(whole, broken)[0], UNREAD_NIGHT(NIGHTS[2])];
+    expect(blockOf(printed, broken)).toEqual(mine);
+    expect([printed.length, printed.join('\n').includes(AWAY.message)]).toEqual([whole.length - blockOf(whole, broken).length + mine.length, false]);
+  });
+  it('a waiting night whose summary cannot be read: the wait is said without its reason, everything else as it is, and the exit code is 1', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(NIGHTS[1]));
+    const whole = (await go(db)).printed;
+    const { code, printed } = await go(unreadable(db, 'setupScanNights', `${NIGHTS[1]}_tf1`));
+    expect([code, whole[2].startsWith('waiting     ')]).toEqual([EXIT.FAILED, true]);
+    expect(printed[2]).toBe(`waiting     the night of ${NIGHTS[1]} was first found waiting Dec 23, 5:35 AM Central and last Dec 23, 5:35 AM Central, on 1 morning, for a reason that COULD NOT BE READ (Error, code ${AWAY.code})`);
+    expect([printed.length, printed.filter((l, i) => i !== 2)]).toEqual([whole.length, whole.filter((l, i) => i !== 2)]);
+    expect(printed.join('\n')).not.toContain(AWAY.message);
+  });
+  it('a night asked for that has no summary, in a family whose waiting night\'s summary cannot be read: both are said, and the exit code is 1', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(NIGHTS[1]));
+    const asked = '2026-12-18';
+    const whole = await go(db, [asked]);
+    const { code, printed } = await go(unreadable(db, 'setupScanNights', `${NIGHTS[1]}_tf1`), [asked]);
+    expect([whole.code, whole.printed]).toEqual([EXIT.NO_NIGHT, ['project     a-made-up-project', `series      tf1: no summary for the night of ${asked}`]]);
+    expect([code, printed]).toEqual([EXIT.FAILED, [...whole.printed, `waiting     the night of ${NIGHTS[1]} was first found waiting Dec 23, 5:35 AM Central and last Dec 23, 5:35 AM Central, on 1 morning, for a reason that COULD NOT BE READ (Error, code ${AWAY.code})`]]);
+  });
+  it('and when that family is stuck, the wait that could not be read is said once, in its STUCK line, and not again under the night asked for', async () => {
+    const db = worldTo(S);
+    for (const day of [1, 2, 3]) await run(db, new Date(morningAfter(NIGHTS[1]).getTime() + day * 86_400_000));
+    const asked = '2026-12-18';
+    const { code, printed } = await go(unreadable(db, 'setupScanNights', `${NIGHTS[1]}_tf1`), [asked]);
+    expect([code, printed.length, printed[1].startsWith('STUCK       tf1: '), printed[1].includes(`, for a reason that COULD NOT BE READ (Error, code ${AWAY.code}). The repair`), printed[2]]).toEqual([EXIT.FAILED, 3, true, true, `series      tf1: no summary for the night of ${asked}`]);
+  });
+  it('a night asked for by its date whose summary cannot be read: said under that family\'s series, the other two as they are, with exit code 1 and not the code of a night that has no summary', async () => {
+    const db = worldTo(NIGHTS[2]);
+    await run(db, morningAfter(NIGHTS[2]), { families: FAMILIES });
+    const whole = (await go(db, [NIGHTS[1]], { families: undefined })).printed;
+    const { code, printed } = await go(unreadable(db, 'setupScanNights', `${NIGHTS[1]}_dv1`), [NIGHTS[1]], { families: undefined });
+    expect([code, blockOf(printed, 'tf1'), blockOf(printed, 'ct1')]).toEqual([EXIT.FAILED, blockOf(whole, 'tf1'), blockOf(whole, 'ct1')]);
+    expect(blockOf(printed, 'dv1')).toEqual([blockOf(whole, 'dv1')[0], UNREAD_NIGHT(NIGHTS[1])]);
+    expect(printed.join('\n')).not.toContain(AWAY.message);
+  });
+  it.each([['waiting night\'s', NIGHTS[1]], ['last finished night\'s', S]])('a stuck night is said first for every family, also for the one whose %s summary cannot be read', async (_what, night) => {
+    const db = worldTo(S);
+    for (const day of [1, 2, 3]) await run(db, new Date(morningAfter(NIGHTS[1]).getTime() + day * 86_400_000), { families: FAMILIES });
+    const whole = (await go(db, [], { families: undefined })).printed;
+    const { code, printed } = await go(unreadable(db, 'setupScanNights', `${night}_tf1`), [], { families: undefined });
+    const stuck = (lines) => lines.slice(1, 4);
+    expect(stuck(whole).map((l) => l.slice(0, 16))).toEqual(['STUCK       tf1:', 'STUCK       dv1:', 'STUCK       ct1:']);
+    const [was] = stuck(whole);
+    const mine = night === S ? was : `${was.split(', for ')[0]}, for a reason that COULD NOT BE READ (Error, code ${AWAY.code}). The repair${was.split('. The repair')[1]}`;
+    expect([code, stuck(printed)]).toEqual([EXIT.FAILED, [mine, ...stuck(whole).slice(1)]]);
+    expect(blockOf(printed, 'tf1')).toEqual(night === S ? [blockOf(whole, 'tf1')[0], UNREAD_NIGHT(S), ...blockOf(whole, 'tf1').filter((l) => l.startsWith('LOOK AT     nights are due'))] : blockOf(whole, 'tf1'));
+    expect([blockOf(printed, 'dv1'), blockOf(printed, 'ct1'), printed.join('\n').includes(AWAY.message)]).toEqual([blockOf(whole, 'dv1'), blockOf(whole, 'ct1'), false]);
+  });
+  it('a family that cannot be read ends the line with exit code 1, whatever the others are; an error with no code is said by its name alone', async () => {
+    const db = worldTo(S);
+    await run(db, morningAfter(S), { families: FAMILIES.slice(0, 2) });
+    // `ct1` has no night yet (exit code 3 by itself) and `tf1` cannot be read: the failure is the code
+    const bad = { ...db, collection: (name) => { const real = db.collection(name); return { ...real, doc: (id) => (name === 'setupScanState' && id === 'tf1' ? { ...real.doc(id), get: async () => { throw new RangeError(AWAY.message); } } : real.doc(id)) }; } };
+    const { code, printed } = await go(bad, [], { families: undefined, now: () => morningAfter(S) });
+    expect([code, printed[1].slice(0, 54), printed.at(-1), printed.join('\n').includes(AWAY.message)]).toEqual([EXIT.FAILED, 'series      tf1: COULD NOT BE READ (RangeError). Nothi', NONE('ct1'), false]);
+    // with every series away each family is said so, and no line speaks of others that are "said as they are"
+    const none = { ...db, collection: (name) => { const real = db.collection(name); return { ...real, doc: (id) => (name === 'setupScanState' ? { ...real.doc(id), get: async () => { throw Object.assign(new Error(AWAY.message), { code: AWAY.code }); } } : real.doc(id)) }; } };
+    const all = await go(none, [], { families: undefined, now: () => morningAfter(S) });
+    expect([all.code, all.printed.slice(1)]).toEqual([EXIT.FAILED, ['tf1', 'dv1', 'ct1'].map(UNREAD)]);
+    expect((await go(db, [], { families: undefined, now: () => morningAfter(S) })).code).toBe(EXIT.NO_NIGHT);
   });
   it('it writes nothing', async () => {
     const db = worldTo(S);

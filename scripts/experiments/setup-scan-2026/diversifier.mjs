@@ -23,7 +23,7 @@ import { spreadOf } from './ranges.mjs';
 import { assertFenced, endingsOf } from './summary.mjs';
 
 const SAID = Object.freeze({ setup: 'found', nothing_yet: 'nothing', not_judged: 'not_judged' });
-const SIDES = Object.freeze({ below: 'tight', inside: 'inside', above: 'wide' });
+export const SIDES = Object.freeze({ below: 'tight', inside: 'inside', above: 'wide' });
 /** The row's reasons a stored split makes: a small one, and one of a tenth or more. (With no stored ratio, both refuse.) */
 const SPLIT_WHYS = Object.freeze(['split_in_window', 'basis_discontinuity']);
 /** Under this share the count's change, in percent to three decimals, is zero. */
@@ -64,10 +64,11 @@ export function levelsApartOf(kase, card) {
   return Object.keys(same).filter((k) => !same[k]);
 }
 
-function viewOf() {
+/** One list of stocks, counted row by row (contrarian.mjs counts its own family's rows with the same three). */
+export function viewOf() {
   return { stockNights: 0, judged: 0, kinds: {}, notJudged: {}, nights: new Map() };
 }
-function addTo(view, row) {
+export function addTo(view, row) {
   view.stockNights += 1;
   const night = view.nights.get(row.session) ?? { judged: 0, setups: 0 };
   view.nights.set(row.session, night);
@@ -78,7 +79,7 @@ function addTo(view, row) {
   else bump(view.kinds, row.failed);
 }
 /** The counts of one list of stocks: its rows, and its cases for what a setup's levels allow. */
-function countsOf(view, cases) {
+export function countsOf(view, cases) {
   const judgedNights = [...view.nights].filter(([, n]) => n.judged > 0);
   const independent = new Map(judgedNights.map(([d]) => [d, 0]));
   for (const c of cases) if (c.independence.counts) independent.set(c.signalSession, independent.get(c.signalSession) + 1);
@@ -96,7 +97,7 @@ function countsOf(view, cases) {
 }
 
 /** Endings by kind and how long they were held, for setups found through 20 Aug, by the first family's own summary: nothing is counted anew here. */
-function endingsThroughAug(cases) {
+export function endingsThroughAug(cases) {
   const through = cases.filter((c) => c.signalSession <= OUTCOME_LAST_SIGNAL);
   return { throughSignalsOf: OUTCOME_LAST_SIGNAL, all: endingsOf(through), independent: endingsOf(through.filter((c) => c.independence.counts)) };
 }
