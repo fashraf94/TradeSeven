@@ -768,6 +768,30 @@
     "src/components/CommandCenter/sections/RunPanel.jsx": {
       "count": 0,
       "authority": "The Plans tab, session 2 (23 Dec 2026): a new file with no motion literal of its own"
+    },
+    "src/components/CommandCenter/hub/planChartModel.js": {
+      "count": 0,
+      "authority": "The plan page, session 1 (the go of 23 Dec 2026): a pure module of places on a chart, with no motion at all. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/planPlayModel.js": {
+      "count": 0,
+      "authority": "The plan page, session 1 (the go of 23 Dec 2026): a pure function of one moment, with no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/usePlanPlay.js": {
+      "count": 0,
+      "authority": "The plan page, session 1 (the go of 23 Dec 2026): the play's clock: whole frames and nothing eased. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/PlanChart.jsx": {
+      "count": 0,
+      "authority": "The plan page, session 1 (the go of 23 Dec 2026): draws one moment of the play; nothing on it is animated. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/PlanPlayer.jsx": {
+      "count": 0,
+      "authority": "The plan page, session 1 (the go of 23 Dec 2026): draws one moment of the play; nothing on it is animated. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/PlanSideCards.jsx": {
+      "count": 0,
+      "authority": "The plan page, session 1 (the go of 23 Dec 2026): two still cards. Zero raw transition literals from birth."
     }
   }
 }
