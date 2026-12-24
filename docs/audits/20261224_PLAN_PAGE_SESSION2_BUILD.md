@@ -10,7 +10,7 @@
 |---|---|
 | A test for every state, at both widths, and for every refusal code | Each of the 53 example pictures and all seven codes, on the phone and the wide layout. All pass (V) |
 | With both switches off, a browser is sent the same as `main` | Yes. The 66 files a browser is sent are the same, byte for byte. Of the 63 debugging maps one differs: it quotes `hubCopy.js`. Section 7 (V) |
-| With the switch off, the route answers the picture's request as off | A 200 with `off`, and no read of any kind (V) |
+| With the switch off, the route answers the picture's request as off | A 200 with `off`, and neither the plan nor the form is read. For an invited player the notice is read first, as on every read of theirs (V) |
 | The page's examples go through the real read's own function | Every one, and an invited player's view of it (V). One exception, named in section 9 |
 | Planted bugs, one at a time, counted | 126 planted, 126 caught, eleven of them only after a test was added or repaired (V) |
 | Fresh reviewers, then a second look at the fixes | Five read the whole change: one "must fix" and seven "should fix", all fixed. A sixth read the fixes and found one more, which a fix had caused. That is fixed too, and the sixth reader checked it. All on Sonnet 5.6, read-only. `20261224_PLAN_PAGE_SESSION2_REVIEW.md` (V) |
@@ -33,7 +33,7 @@
 | The Technical tab: the chart with its switches, the key levels, the steps | `sections/PlanPlayer.jsx` (`PlanTechnical`), `sections/PlanChart.jsx` (`LevelsChart`) |
 | Where every level stands on that chart | `hub/planChartModel.js`, still the only file with arithmetic on prices |
 
-- **Off comes first.** While the picture is off, or for a caller the form's switch does not admit, the answer is `off` and nothing is read: not the plan, not the form.
+- **Off comes first.** While the picture is off, or for a caller the form's switch does not admit, the answer is `off`, and neither the plan nor the form is read. An invited player's notice is checked before that, as the go asks.
 - **The plan before the form.** A plan carries the id of the form it was made from, so one id can name both. An ended plan is answered as the plan it is.
 - **Not yours reads like not there.** A missing id, another player's plan and another player's form get the same answer. A failure of the database is the route's to say, and is never turned into "not found".
 - **One request a page.** The chart is asked for as the page opens, beside the plan's own read, and neither waits for the other. A page that was left, or a plan that was changed, never gets a late chart. "off" is remembered for that player until the app is loaded again, so from then on no page asks.
