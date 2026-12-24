@@ -86,13 +86,16 @@
 //                       or `{ ok: false, reason, model, costUsd, costUnknown, elapsedMs }` when the turn failed. A call
 //                       lost in a crash comes back this way from the caller, settled at what was set aside with
 //                       `costUnknown: true`; the check never asks for a second call (ruling 9). A step that was not
-//                       made comes back with `called: false`; `searched: false` says its search was not made.
-//               The step is also handed `textInHand` (session 2): true when a thing handed to it carries its own
-//                       text (a headline with its article). When the one search does not answer and `textInHand`
-//                       is true, the caller still makes the turn on the things in hand and adds `searchFailed: true`
-//                       to its answer: those things are read, the thing the search was for is not, and the gap says
-//                       so (`reading_not_finished`, `search_failed`). With no text in hand the caller makes no
-//                       call. "Nothing found" is never said for a search that failed.
+//                       made comes back with `called: false`. `searched`: false says its search was not made,
+//                       null that nobody knows (a call lost with an earlier run), anything else that it was.
+//               The step is also handed `textInHand` (session 2): true when a thing the step would read with no
+//                       search carries its own text (a headline with its article). When the one search does not
+//                       answer and `textInHand` is true, the caller calls `build(null, { searchFailed: true })`,
+//                       makes the turn on the things in hand (three of the check's own: the place kept for what the
+//                       search finds is free), and adds `searchFailed: true` to its answer: those things are read,
+//                       the thing the search was for is not, and the gap says so (`reading_not_finished`,
+//                       `search_failed`). With no text in hand the caller makes no call. "Nothing found" is never
+//                       said for a search that failed.
 //   lostCall    true when an earlier run of this plan's and this night's check paid for a step and was lost (the
 //               job's, session 2). The result is then a gap by name (`reading_not_finished`, `call_lost`) whether or
 //               not anything is new tonight (the go of 23 Dec 2026, section 2 point 4). A wrong-if code met still
@@ -248,14 +251,19 @@ function paidGapOf(answer) {
 }
 
 /**
- * A paid step that did not answer: does it count as a failed reading against the things it was to read (ruling 11 on
- * session 1: three failed readings and a thing is given up)? The rule, once:
- *   YES  a call was made and did not finish; the one search failed with nothing else to read; and the check's call
- *        was lost with an earlier run (`call_lost`: what that call was handed is not known, so each thing handed to
- *        the run that finishes the check loses one try, one it first meets tonight included).
- *   NO   the ledger refused the reservation, whatever its code (no call, nothing paid); and the run had no time left
- *        for the step (the job's `out_of_time`, also when its search was already made and paid for). Neither is the
- *        things' fault: three such nights must not give a thing up.
+ * A paid step that did not give a finished reading: does it count as a failed reading against the things it was to
+ * read (ruling 11 on session 1: three failed readings and a thing is given up)? The rule, once: EVERY reason counts,
+ * but the two below.
+ *   NO   the ledger refused the reservation, whatever the ledger's code (no call, nothing paid); and the run had no
+ *        time left for the step (the job's `out_of_time`, also when its search was already made and paid for).
+ *        Neither is the things' fault: three such nights must not give a thing up.
+ *   YES  everything else, whether or not a model call was made: a call that failed or could not be read; a claim code
+ *        refused; a request built larger than its ceiling; a step that threw; a refusal by the check's own store; the
+ *        one search failing with nothing else to read; and a call lost with an earlier run (`call_lost`: what that
+ *        call was handed is not known, so each thing handed to the run that finishes the check loses one try, one it
+ *        first meets tonight included). Three of any of these in a row on the same things stop the paying.
+ * One more failed reading is counted outside this function: when the one search fails and the turn is still made on
+ * the things in hand, the thing the search was for takes one (`search_failed`), and the others are read.
  */
 const READING_NOT_TRIED = ['reservation_refused', 'out_of_time'];
 const readingFailedOf = (gap) => gap.code === 'reading_not_finished' && !READING_NOT_TRIED.includes(gap.why);
@@ -383,8 +391,10 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // waited may not have come back, and nothing else would say so. Recorded, and counted by the night script; never a
   // line.
   const newsWaitingBefore = !first && Number.isSafeInteger(last.newsWaiting) && last.newsWaiting > 0 ? last.newsWaiting : 0;
-  const newsOwedFrom = !first && isIsoDay(last.readFrom?.news) && (last.readFrom.news < last.night || newsWaitingBefore > 0) ? last.readFrom.news : null;
-  if (newsOwedFrom !== null && news.state === 'read' && readings?.news?.cut === true) decide('news_owed', 'cut_while_owed', { owedFrom: newsOwedFrom, waiting: newsWaitingBefore, returned: news.known.length });
+  // the last check's own news read failed (it says so with a null count): every headline since its start is owed
+  const lastNewsNotRead = !first && last.newsWaiting === null;
+  const newsOwedFrom = !first && isIsoDay(last.readFrom?.news) && (last.readFrom.news < last.night || newsWaitingBefore > 0 || lastNewsNotRead) ? last.readFrom.news : null;
+  if (newsOwedFrom !== null && news.state === 'read' && readings?.news?.cut === true) decide('news_owed', 'cut_while_owed', { owedFrom: newsOwedFrom, waiting: newsWaitingBefore, lastReadFailed: lastNewsNotRead, returned: news.known.length });
   decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay: movesSince, three, ...(wakeMoves.length > 0 ? { ofRecord: wakeMoves.map((m) => m.day) } : {}) });
 
   // ── 3 and 4. the paid step ─────────────────────────────────────────────────
@@ -448,28 +458,43 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
 
     if (goOn) {
       const search = canSearch === true ? searchOf(flagged, { symbol, name: plan.choice.name }) : null;
-      const own = flagged.slice(0, search ? STEP_TWO_MAX_ITEMS - 1 : STEP_TWO_MAX_ITEMS);
+      // The step reads three things. With a search the third place is kept for what the search finds, and the thing
+      // the search is for is always one of the check's own: a search is never paid for a thing the step does not read.
+      const ownOf = (n) => {
+        const first = flagged.slice(0, n);
+        return search === null || first.some((t) => t.id === search.for) ? first : [...flagged.slice(0, n - 1), flagged.find((t) => t.id === search.for)];
+      };
+      const own = ownOf(search ? STEP_TWO_MAX_ITEMS - 1 : STEP_TWO_MAX_ITEMS);
+      // when the search does not answer, its place is free again: the step reads three of the check's own
+      const ownAlone = ownOf(STEP_TWO_MAX_ITEMS);
+      let handedOwn = own; // the check's own things in the request as it was built
+      let builtAlone = false; // the request was built after the search did not answer
       let request = null;
       let foundThings = [];
       const answer = await paidStep({
         step: 'two',
         search: search ? { symbol: search.symbol, question: search.question } : null,
-        // a thing in hand carries its own text (only a headline with its article does): a search that does not
-        // answer still leaves something to read
-        textInHand: own.some((t) => t.kind === 'headline' && hasText(t.body)),
-        build: (found) => {
-          foundThings = foundThingsOf(found);
-          const list = [...own, ...foundThings].slice(0, STEP_TWO_MAX_ITEMS);
+        // a thing the step would read with no search carries its own text (only a headline with its article does): a
+        // search that does not answer still leaves something to read
+        textInHand: ownAlone.some((t) => t.kind === 'headline' && hasText(t.body)),
+        build: (found, { searchFailed: alone = false } = {}) => {
+          builtAlone = search !== null && alone === true;
+          handedOwn = builtAlone ? ownAlone : own;
+          foundThings = builtAlone ? [] : foundThingsOf(found);
+          const list = [...handedOwn, ...foundThings].slice(0, STEP_TWO_MAX_ITEMS);
           request = stepTwoRequestOf({ block, things: list, symbol });
           return { system: request.system, user: request.user, schema: request.schema, maxOutputTokens: request.maxOutputTokens, maxBytes: request.maxBytes };
         },
       });
       const checked = answer?.ok === true && request !== null ? checkStepTwo(answer.output, { handed: request.handed, wrongIfKind, universe }) : null;
-      // the search did not answer, and the turn was made on the things in hand all the same (the caller says so)
-      const searchFailed = search !== null && answer?.searchFailed === true;
+      // the search did not answer: the caller says so on its answer, or said so when it had the request built, or
+      // gives it as the step's reason. One of the three is enough: a failed search is never read as "nothing found"
+      const searchFailed = search !== null && (answer?.searchFailed === true || builtAlone || answer?.reason === 'search_failed');
       paid.push(paidEntryOf('two', answer, {
-        // a search was made: one was asked, the money was set aside, and the caller does not say it was not made
-        searched: search !== null && answer?.refused === undefined && answer?.searched !== false, searchFailed, searchFor: search?.for ?? null, searchCostUsd: Number.isFinite(answer?.searchCostUsd) ? answer.searchCostUsd : null,
+        // was a search made? false: none was asked, the ledger refused the money, or the caller says it was not made;
+        // null: nobody knows (a call lost with an earlier run); true: it was
+        searched: search === null || answer?.refused !== undefined || answer?.searched === false ? false : answer?.searched === null ? null : true,
+        searchFailed, searchFor: search?.for ?? null, searchCostUsd: Number.isFinite(answer?.searchCostUsd) ? answer.searchCostUsd : null,
         // the search as asked and each page it found, with its source and date (rule 10); a page's text by length and hash only
         search: search ? { symbol: search.symbol, question: search.question } : null,
         found: foundThings.map((t) => ({ id: t.id, title: t.title, url: t.url, source: t.source, publishedDate: t.publishedDate })),
@@ -483,22 +508,24 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
       if (checked === null) {
         const gap = paidGapOf(answer);
         addGap(gap);
-        if (readingFailedOf(gap)) for (const t of own) failedNow.set(t.id, gap.why);
+        if (readingFailedOf(gap)) for (const t of handedOwn) failedNow.set(t.id, gap.why);
         decide('paid_two', 'not_finished', { gap: gap.code });
       } else if (!checked.ok) {
         // a claim that fails a check is refused by name and never becomes a guess: the reading did not finish
         refusedClaim = checked.code;
-        for (const t of own) failedNow.set(t.id, 'claim_refused');
+        for (const t of handedOwn) failedNow.set(t.id, 'claim_refused');
         addGap({ code: 'reading_not_finished', why: 'claim_refused', refused: checked.code });
         decide('paid_two', 'claim_refused', { refused: checked.code });
       } else {
         if (checked.verdict !== 'none') finding = { verdict: checked.verdict, thing: checked.thing, quote: checked.quote, line: checked.line, removed: checked.removed };
         // A search that failed while the things in hand were read: every thing but the one the search was for is
-        // read. That one is not (unless the finding rests on it): its reading failed, and the gap says so, so the
-        // result is never "nothing found".
+        // read. That one is not (unless the finding rests on it): it takes one failed reading. And the gap is said
+        // whenever the search failed, a finding on the search's own thing included: a failed search is a gap by name,
+        // so the result is never "nothing found", and a read-through beside it is shown under the gap (session 1's
+        // ruling 4a: the item is shown, the health stays, nothing joins "what we know").
         const unreadId = searchFailed && finding?.thing.id !== search.for ? search.for : null;
-        for (const t of own) if (t.id !== unreadId) readingDone.add(t.id);
-        if (unreadId !== null && own.some((t) => t.id === unreadId)) failedNow.set(unreadId, 'search_failed');
+        for (const t of handedOwn) if (t.id !== unreadId) readingDone.add(t.id);
+        if (unreadId !== null) failedNow.set(unreadId, 'search_failed');
         if (searchFailed) addGap({ code: 'reading_not_finished', why: 'search_failed' });
         if (unreadId === null || !moves.some((m) => m.id === unreadId)) movesHandled = true;
         decide('paid_two', checked.verdict, { itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null, ...(searchFailed ? { searchFailed: true, notRead: unreadId } : {}) });
@@ -712,8 +739,9 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     movesSince: movesDone && pricesIn ? night : movesSince,
     moveSaid: saidMove ?? (first ? null : last.moveSaid ?? null),
     readFrom,
-    // the headlines returned tonight that no finished reading covered: the next check owes them (see `news_owed`)
-    newsWaiting: [...news.fresh, ...news.over].filter((i) => !readingDone.has(i.id)).length,
+    // the headlines returned tonight that no finished reading covered: the next check owes them (see `news_owed`).
+    // Null when tonight's news read failed: then every headline since the read's start is owed
+    newsWaiting: news.state === 'read' ? [...news.fresh, ...news.over].filter((i) => !readingDone.has(i.id)).length : null,
   };
 
   // ── the record (rule 10) and the player's update ───────────────────────────

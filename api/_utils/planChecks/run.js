@@ -124,7 +124,9 @@ function paidStepOf(ctx, { checkId, state }) {
   return async ({ step, search, build, textInHand = false }) => {
     const before = state.steps[step];
     // a step an earlier run reserved or made is NEVER made again (rule 5; ruling 9): its answer was lost with that run
-    if (isObject(before)) return before.lost === true ? lostCallAnswerOf() : { ...lostAnswerOf(), costUsd: Number.isFinite(before.costUsd) ? before.costUsd : null };
+    // a step an earlier run paid for: its answer went with that run. What the document knows of it is passed on
+    // (its cost, and whether its search was made); for a call lost in a crash nobody knows either
+    if (isObject(before)) return before.lost === true ? lostCallAnswerOf() : { ...lostAnswerOf(), costUsd: Number.isFinite(before.costUsd) ? before.costUsd : null, searched: typeof before.searched === 'boolean' ? before.searched : null };
     // and once an earlier run paid for ANY step of this check, no paid step of either kind is made by the run that
     // finishes it: what that run read and what this one reads may differ, and a call was already lost
     if (state.earlier) return notMadeAfterLossOf();
@@ -148,6 +150,9 @@ function paidStepOf(ctx, { checkId, state }) {
     let searched = false;
     let called = false;
     let turn = null;
+    let searchFailed = false;
+    // every answer after a search that did not answer says so, the answer of a turn that threw included
+    const said = (answer) => (searchFailed ? { ...answer, searchFailed: true } : answer);
     try {
       if (wantsSearch) {
         searched = true;
@@ -158,16 +163,16 @@ function paidStepOf(ctx, { checkId, state }) {
       // The one search did not answer (it failed, timed out or threw). It is paid for at its set-aside. "The search
       // failed" is a gap by name, never "nothing was found". (A search that answered with no page is a true "nothing
       // found", and the step goes on.)
-      const searchFailed = wantsSearch && usable === null;
+      searchFailed = wantsSearch && usable === null;
       // With nothing in hand that carries its own text (`textInHand`; the check says so), the model is NOT called to
-      // read nothing. With such a thing in hand the turn is still made on what is there, and the answer says the search
+      // read nothing. With such a thing in hand the turn is still made on what is there (the check builds the request on
+      // three of its own things, the place kept for the search's pages being free), and the answer says the search
       // failed: the check counts those things read, and the thing the search was for not read.
       if (searchFailed && textInHand !== true) {
         state.open = { step, settlement: checkSettlementOf({ searched, search: found }), made: stepMadeOf({ searched, found }) };
         return searchFailedAnswerOf();
       }
-      const said = (answer) => (searchFailed ? { ...answer, searchFailed: true } : answer);
-      const request = build(usable);
+      const request = build(usable, { searchFailed });
       if (checkRequestOverOf({ step, system: request.system, user: request.user }) !== null) {
         state.open = { step, settlement: checkSettlementOf({ searched, search: found }), made: stepMadeOf({ searched, found }) };
         return said(tooLargeAnswerOf({ found: usable, searched }));
@@ -188,7 +193,7 @@ function paidStepOf(ctx, { checkId, state }) {
     } catch {
       // a step that threw: whatever it started is settled as not known, and no second call is made
       state.open = { step, settlement: checkSettlementOf({ searched, search: found, called, turn: null }), made: stepMadeOf({ called, searched, found }) };
-      return { ok: false, reason: 'step_threw', called, searched, costUsd: null, costUnknown: called || searched, elapsedMs: null };
+      return said({ ok: false, reason: 'step_threw', called, searched, costUsd: null, costUnknown: called || searched, elapsedMs: null });
     }
   };
 }

@@ -141,10 +141,10 @@ export function stepAnswerOf({ turn, found = null, searched = false }) {
 }
 
 /** The answer for a call lost in a crash (ruling 9): no second call; its cost is not known. */
-export const lostCallAnswerOf = () => ({ ok: false, reason: CALL_LOST, model: MODELS.step, costUsd: null, costUnknown: true, elapsedMs: null });
+export const lostCallAnswerOf = () => ({ ok: false, reason: CALL_LOST, searched: null, model: MODELS.step, costUsd: null, costUnknown: true, elapsedMs: null });
 
 /** The answer for a step whose money is settled and whose answer was lost with the run that made it: no second call. */
-export const lostAnswerOf = () => ({ ok: false, reason: CALL_LOST, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null });
+export const lostAnswerOf = () => ({ ok: false, reason: CALL_LOST, searched: null, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null });
 
 /** The answer for a step of a check an earlier run had already paid a step of, and lost: this step was never made, and is not made now. */
 export const notMadeAfterLossOf = () => ({ ok: false, reason: CALL_LOST, called: false, searched: false, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null });
@@ -153,7 +153,7 @@ export const notMadeAfterLossOf = () => ({ ok: false, reason: CALL_LOST, called:
 export const tooLargeAnswerOf = ({ found = null, searched = false } = {}) => ({ ok: false, reason: REQUEST_TOO_LARGE, called: false, searched: searched === true, model: MODELS.step, costUsd: null, costUnknown: costUnknownOf({ searched, found }), elapsedMs: null, searchCostUsd: searched ? searchCostOf(found) : null });
 
 /** The answer for a step whose one search did not answer: the search is paid for (at its set-aside), and no call was made. */
-export const searchFailedAnswerOf = () => ({ ok: false, reason: SEARCH_FAILED, called: false, searched: true, model: MODELS.step, costUsd: null, costUnknown: true, elapsedMs: null, searchCostUsd: null });
+export const searchFailedAnswerOf = () => ({ ok: false, reason: SEARCH_FAILED, called: false, searched: true, searchFailed: true, model: MODELS.step, costUsd: null, costUnknown: true, elapsedMs: null, searchCostUsd: null });
 
 /** The answer for a step the run had no time left to begin: no call was made; a search made before it is settled as made. */
 export const outOfTimeAnswerOf = ({ found = null, searched = false } = {}) => ({ ok: false, reason: OUT_OF_TIME, called: false, searched: searched === true, model: MODELS.step, costUsd: null, costUnknown: costUnknownOf({ searched, found }), elapsedMs: null, searchCostUsd: searched ? searchCostOf(found) : null });

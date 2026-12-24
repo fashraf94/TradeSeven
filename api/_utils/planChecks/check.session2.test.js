@@ -651,7 +651,7 @@ describe('the vendor\'s list cut at its limit while an earlier check still owed 
   it('owed from before the last check\'s night, and the list came back cut: the record says so, with the day and how many came back', async () => {
     const two = await twoFailed();
     const out = await withCut(quietNightOf(TUESDAY, { items: [] }), { last: two.carry });
-    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: '2027-02-11', waiting: two.carry.newsWaiting, returned: 0 }]]);
+    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: '2027-02-11', waiting: two.carry.newsWaiting, lastReadFailed: false, returned: 0 }]]);
     // it changes nothing a player reads: the same night with the list whole gives the same result and line
     const whole = await withCut(quietNightOf(TUESDAY, { items: [] }), { last: two.carry, cut: false });
     expect(owedOf(whole)).toEqual([]);
@@ -687,7 +687,7 @@ describe('the vendor\'s list cut while a headline of the last check\'s OWN night
     // nothing counts against the headline, and the read's start is the night: only the count says one is owed
     expect([one.carry.readFrom.news, one.carry.night, one.carry.newsWaiting, one.carry.unread]).toEqual([NIGHT, NIGHT, 1, {}]);
     const out = await withCut(quietNightOf(FRIDAY, { items: [] }), { last: one.carry });
-    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: NIGHT, waiting: 1, returned: 0 }]]);
+    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: NIGHT, waiting: 1, lastReadFailed: false, returned: 0 }]]);
     // planted: the same carry with nothing left waiting says nothing (this is what the check said before the count)
     expect(owedOf(await withCut(quietNightOf(FRIDAY, { items: [] }), { last: { ...one.carry, newsWaiting: 0 } }))).toEqual([]);
     // and a carry of an older shape, with no count, is read as none waiting
@@ -716,7 +716,8 @@ describe('the one search did not answer, and a headline in hand carries its own 
       paidStep: async ({ step, search, build, textInHand }) => {
         calls.push({ step, search, textInHand });
         if (step === 'one') { build(); return { ...OK, output: { flagged: [1, 2] } }; }
-        const request = build(null);
+        // as the job builds it: nothing found after a search that answered, or the things in hand after one that failed
+        const request = build(searchFailed ? null : { items: [] }, { searchFailed });
         const nOf = (id) => Number(new RegExp(`(\\d+)\\. \\[headline\\] [^\\n]*orders ${id} \\(`).exec(request.user)[1]);
         return { ...OK, output: typeof two === 'function' ? two(nOf) : two, searched: true, searchCostUsd: null, costUnknown: searchFailed, ...(searchFailed ? { searchFailed: true } : {}) };
       },
@@ -795,7 +796,209 @@ describe('the one search did not answer, and a headline in hand carries its own 
     expect(await searchedOf({ ok: false, reason: 'call_lost', called: false, searched: false, costUnknown: false, costUsd: null })).toBe(false);
     expect(await searchedOf({ ok: false, reason: 'out_of_time', called: false, searched: true, costUnknown: true, costUsd: null })).toBe(true);
     expect(await searchedOf({ ok: false, reason: 'search_failed', called: false, searched: true, costUnknown: true, costUsd: null })).toBe(true);
-    // an answer that does not say (the replay's, a call lost in a crash): a search was asked, and one may have run
-    expect(await searchedOf({ ok: false, reason: 'call_lost', costUnknown: true, costUsd: null })).toBe(true);
+    // a call lost with an earlier run: nobody knows whether its search ran, and the record says exactly that
+    expect(await searchedOf({ ok: false, reason: 'call_lost', searched: null, costUnknown: true, costUsd: null })).toBe(null);
+    // an answer that does not say (the replay's): a search was asked, and it is taken as made
+    expect(await searchedOf({ ok: false, reason: 'timeout', costUnknown: false, costUsd: 0.02 })).toBe(true);
+  });
+
+  it('the record says the search failed whichever way the caller says it: on its answer, by the step\'s reason, or when it had the request built', async () => {
+    const answering = (two) => async ({ step, build }) => { if (step === 'one') { build(); return { ...OK, output: { flagged: [1, 2] } }; } return typeof two === 'function' ? two(build) : two; };
+    const failedOf = async (two) => (await check(night(), { paidStep: answering(two) })).record.paid.find((p) => p.step === 'two').searchFailed;
+    // the step made no call (nothing to read), and gives the reason alone
+    expect(await failedOf({ ok: false, reason: 'search_failed', called: false, searched: true, costUnknown: true, costUsd: null })).toBe(true);
+    // the turn threw after the search failed: the answer carries the flag
+    expect(await failedOf({ ok: false, reason: 'step_threw', called: true, searched: true, searchFailed: true, costUnknown: true, costUsd: null })).toBe(true);
+    // the caller said so only when it had the request built, and its answer forgot: the record still says it, and the gap is there
+    const forgot = await check(night(), { paidStep: answering((build) => { build(null, { searchFailed: true }); return { ...OK, output: NONE, searched: true }; }) });
+    expect(forgot.record.paid.find((p) => p.step === 'two').searchFailed).toBe(true);
+    expect([forgot.result, gapsOf(forgot)]).toEqual(['data_gap', ['search_failed']]);
+    // planted: a search that answered, and a turn that failed for its own reason
+    expect(await failedOf({ ok: false, reason: 'timeout', called: true, searched: true, costUnknown: false, costUsd: 0.02 })).toBe(false);
+  });
+});
+
+describe('a turn made after a failed search for a MOVE: the move is not counted as read, whatever the caller did', () => {
+  // The job makes no call here (nothing in hand carries its own text). The check's own rule still holds if a caller
+  // does: the thing the search was for is not read, so the move is held for the next check and never called "no cause".
+  const NONE = { verdict: 'none', item: null, quote: null, line: null };
+  const OK = { ok: true, model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, usage: null, attempts: 1, found: null, searchCostUsd: null };
+  const answering = (extra) => async ({ build }) => { build(null); return { ...OK, output: NONE, searched: true, ...extra }; };
+  const moveNight = (paidStep) => check(caseOf({ canSearch: true }), { wakes: [moveWake(NIGHT)], paidStep });
+
+  it('the result is a gap by name, the move has one failed reading, and the span the move is read from stays open', async () => {
+    const out = await moveNight(answering({ searchFailed: true, costUnknown: true }));
+    expect([out.result, out.paidSteps]).toEqual(['data_gap', 1]);
+    expect(out.record.gaps).toContainEqual(expect.objectContaining({ code: 'reading_not_finished', why: 'search_failed' }));
+    expect(MOVED_LINES).not.toContain(out.line.code);
+    expect(Object.values(out.carry.unread)).toEqual([{ failed: 1, why: 'search_failed' }]);
+    // exactly what a turn that failed leaves: the move still waits
+    const failed = await moveNight(cannedPaidStepOf({ canned: { two: { fail: 'timeout' } } }).paidStep);
+    expect(out.carry.movesSince).toBe(failed.carry.movesSince);
+    expect(out.carry.movesSince).not.toBe(NIGHT);
+  });
+
+  it('planted: the same turn after a search that answered is a finished reading: quiet, "no public cause", and the span closes on the night', async () => {
+    const out = await moveNight(answering({ costUnknown: false }));
+    expect([out.result, out.reason, out.carry.unread, out.carry.movesSince]).toEqual(['quiet', 'moved_nothing_found', {}, NIGHT]);
+  });
+});
+
+describe('which things step two reads beside a search, and what a failed search leaves (the second fresh reader\'s JG-1, JG-2 and JG-4)', () => {
+  const OK = { ok: true, model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, usage: null, attempts: 1, found: null };
+  const NONE = { verdict: 'none', item: null, quote: null, line: null };
+  const PAGE = { items: [{ url: 'https://markets.example.com/wrap', title: 'Stocks slip at midday', host: 'markets.example.com', publishedDate: NIGHT, highlights: ['(made up) Machinery makers fell with the wider market.'] }] };
+  /**
+   * A paid step as the job makes it (run.js paidStepOf). `flagged`: step one's answer. `search`: 'failed', 'page' (it
+   * found one page) or 'nothing' (it answered with none). `two`: step two's answer, or a function of the item numbers.
+   */
+  const jobOf = ({ flagged, two = NONE, search = 'failed' }) => {
+    const seen = { calls: [], user: null };
+    const paidStep = async ({ step, search: asked, build, textInHand }) => {
+      seen.calls.push({ step, search: asked, textInHand });
+      if (step === 'one') { build(); return { ...OK, output: { flagged } }; }
+      const failed = asked !== null && search === 'failed';
+      // with nothing in hand that carries its own text, the job makes no call after a failed search
+      if (failed && textInHand !== true) return { ok: false, reason: 'search_failed', called: false, searched: true, searchFailed: true, costUnknown: true, costUsd: null };
+      const request = build(failed ? null : search === 'page' ? PAGE : { items: [] }, { searchFailed: failed });
+      seen.user = request.user;
+      const nOf = (id) => Number(new RegExp(`(\\d+)\\. \\[headline\\] [^\\n]*orders ${id} \\(`).exec(request.user)[1]);
+      return { ...OK, output: typeof two === 'function' ? two(nOf) : two, searched: asked !== null, searchCostUsd: null, costUnknown: failed, ...(failed ? { searchFailed: true } : {}) };
+    };
+    return { paidStep, seen };
+  };
+  // the newest first, as the check lists them: a later minute is listed earlier
+  const article = (id, minute) => headline(id, `2027-02-11T14:${minute}:00.000Z`);
+  const bare = (id, minute) => headline(id, `2027-02-11T14:${minute}:00.000Z`, { body: '' });
+  const night = (items) => quietNightOf(NIGHT, { items, canSearch: true });
+  const twoOf = (out) => out.record.paid.find((p) => p.step === 'two');
+  const handedOf = (out) => twoOf(out).handed.map((h) => (h.kind === 'found' ? 'found' : h.id));
+  const gapsOf = (out) => out.record.gaps.filter((g) => g.code === 'reading_not_finished').map((g) => g.why);
+  const seenOf = (out) => [...out.carry.seen.news].sort();
+
+  describe('JG-1: two headlines with a title only stand ahead of one with its article', () => {
+    const items = () => [article('a', 10), bare('b1', 20), bare('b2', 30)];
+
+    it('the search does not answer: its place is free, so the step reads three of the check\'s own, the article among them', async () => {
+      const job = jobOf({ flagged: [1, 2, 3] });
+      const out = await check(night(items()), { paidStep: job.paidStep });
+      expect(job.seen.calls[1]).toEqual({ step: 'two', search: { symbol: 'DE', question: bare('b2', 30).title }, textInHand: true });
+      expect(handedOf(out)).toEqual(['b2', 'b1', 'a']);
+      expect(job.seen.user).toContain(QUOTE);
+      expect([out.result, gapsOf(out)]).toEqual(['data_gap', ['search_failed']]);
+      // the article and the other title are read; the one the search was for is not, and has one failed reading
+      expect(seenOf(out)).toEqual(['a', 'b1']);
+      expect(out.carry.unread).toEqual({ b2: { failed: 1, why: 'search_failed' } });
+      expect(twoOf(out)).toMatchObject({ searched: true, searchFailed: true, searchFor: 'b2', found: [] });
+    });
+
+    it('planted: the search answers: the step reads two of its own beside the page found, and the article waits for the next check', async () => {
+      const job = jobOf({ flagged: [1, 2, 3], search: 'page' });
+      const out = await check(night(items()), { paidStep: job.paidStep });
+      expect(handedOf(out)).toEqual(['b2', 'b1', 'found']);
+      expect(job.seen.user).not.toContain(QUOTE);
+      expect([out.result, gapsOf(out), seenOf(out), out.carry.unread, out.carry.newsWaiting]).toEqual(['quiet', [], ['b1', 'b2'], {}, 1]);
+    });
+
+    it('planted: three titles and no article: nothing in hand has its own text, so no call is made, and the two that were to be read each have one failed reading', async () => {
+      const job = jobOf({ flagged: [1, 2, 3] });
+      const out = await check(night([bare('a', 10), bare('b1', 20), bare('b2', 30)]), { paidStep: job.paidStep });
+      expect(job.seen.calls[1].textInHand).toBe(false);
+      expect(job.seen.user).toBe(null);
+      expect([out.result, out.carry.unread]).toEqual(['data_gap', { b2: { failed: 1, why: 'search_failed' }, b1: { failed: 1, why: 'search_failed' } }]);
+    });
+  });
+
+  describe('JG-2: the thing the search is for is always one of the things the step reads', () => {
+    // newest first: two with their articles, then the one with a title only that the search is for
+    const items = () => [bare('b', 10), article('d', 20), article('a', 30)];
+
+    it('the search answers: the search\'s own headline takes the second place, the page found the third; the other article waits', async () => {
+      const job = jobOf({ flagged: [1, 2, 3], search: 'page' });
+      const out = await check(night(items()), { paidStep: job.paidStep });
+      expect(job.seen.calls[1].search).toEqual({ symbol: 'DE', question: bare('b', 10).title });
+      expect(handedOf(out)).toEqual(['a', 'b', 'found']);
+      // the headline whose search was paid for is read by the step that paid for it: it is not searched again
+      expect([out.result, seenOf(out), out.carry.unread, out.carry.newsWaiting]).toEqual(['quiet', ['a', 'b'], {}, 1]);
+    });
+
+    it('the search does not answer: all three are read from; the two articles are done, and the search\'s own headline has its one failed reading', async () => {
+      const job = jobOf({ flagged: [1, 2, 3] });
+      const out = await check(night(items()), { paidStep: job.paidStep });
+      expect(handedOf(out)).toEqual(['a', 'd', 'b']);
+      expect([out.result, gapsOf(out), seenOf(out)]).toEqual(['data_gap', ['search_failed'], ['a', 'd']]);
+      expect(out.carry.unread).toEqual({ b: { failed: 1, why: 'search_failed' } });
+    });
+
+    it('four flagged, the search\'s own headline last: it still takes a place, with or without the search\'s answer', async () => {
+      const four = () => [bare('b', 10), article('e', 15), article('d', 20), article('a', 30)];
+      const found = await check(night(four()), { paidStep: jobOf({ flagged: [1, 2, 3, 4], search: 'page' }).paidStep });
+      expect(handedOf(found)).toEqual(['a', 'b', 'found']);
+      const failed = await check(night(four()), { paidStep: jobOf({ flagged: [1, 2, 3, 4] }).paidStep });
+      expect(handedOf(failed)).toEqual(['a', 'd', 'b']);
+      expect(failed.carry.unread).toEqual({ b: { failed: 1, why: 'search_failed' } });
+      // the one that was not handed waits, with nothing counted against it
+      expect([seenOf(failed), failed.carry.newsWaiting]).toEqual([['a', 'd'], 2]);
+    });
+
+    it('planted: with no search to make, the step reads the first three as they are listed', async () => {
+      const job = jobOf({ flagged: [1, 2, 3] });
+      const out = await check(quietNightOf(NIGHT, { items: items() }), { paidStep: job.paidStep });
+      expect(job.seen.calls[1].search).toBe(null);
+      expect(handedOf(out)).toEqual(['a', 'd', 'b']);
+    });
+  });
+
+  describe('JG-4: a read-through beside a failed search (session 1\'s ruling 4a: the item is shown, the health stays, nothing joins "what we know")', () => {
+    const items = () => [article('a', 10), bare('b', 30)];
+    const strainedPlan = { health: { state: 'strained', strainedChecks: 1, calmChecks: 0 } };
+
+    it('the read-through rests on the article in hand: the result is the gap, the article is shown under it and is not read again, and a strained plan stays strained', async () => {
+      const job = jobOf({ flagged: [1, 2], two: (nOf) => ({ verdict: 'read_through', item: nOf('a'), quote: QUOTE, line: LINE }) });
+      const out = await check(quietNightOf(NIGHT, { items: items(), canSearch: true, plan: strainedPlan }), { paidStep: job.paidStep });
+      expect([out.result, gapsOf(out)]).toEqual(['data_gap', ['search_failed']]);
+      expect(out.items.map((i) => i.id)).toEqual(['a']);
+      expect(out.known.add).toBe(null);
+      expect([out.health.before.state, out.health.after.state]).toEqual(['strained', 'strained']);
+      expect(out.line.by).toBe('code');
+      expect([seenOf(out), out.carry.unread]).toEqual([['a'], { b: { failed: 1, why: 'search_failed' } }]);
+    });
+
+    it('the read-through rests on the very headline the search was for: everything is read, and the gap is still said, because the search failed', async () => {
+      const job = jobOf({ flagged: [1, 2], two: (nOf) => ({ verdict: 'read_through', item: nOf('b'), quote: 'dealers report cancelled spring tractor orders', line: LINE }) });
+      const out = await check(night(items()), { paidStep: job.paidStep });
+      expect([out.result, gapsOf(out)]).toEqual(['data_gap', ['search_failed']]);
+      expect(out.items.map((i) => i.id)).toEqual(['b']);
+      expect(out.known.add).toBe(null);
+      expect([seenOf(out), out.carry.unread]).toEqual([['a', 'b'], {}]);
+    });
+
+    it('planted: the same read-through after a search that answered joins "what we know", and a strained plan is holding again', async () => {
+      const job = jobOf({ flagged: [1, 2], search: 'nothing', two: (nOf) => ({ verdict: 'read_through', item: nOf('a'), quote: QUOTE, line: LINE }) });
+      const out = await check(quietNightOf(NIGHT, { items: items(), canSearch: true, plan: strainedPlan }), { paidStep: job.paidStep });
+      expect([out.result, gapsOf(out)]).toEqual(['read_through', []]);
+      expect(out.known.add).not.toBe(null);
+      expect([out.health.before.state, out.health.after.state]).toEqual(['strained', 'holding']);
+    });
+  });
+});
+
+describe('a first check on the plan\'s own start day whose news read failed: the next cut read says headlines were owed (JG-6)', () => {
+  const FRIDAY = '2027-02-12';
+  const firstOnStartDay = (o = {}) => caseOf({ lastCheck: null, wokenBy: ['check_date'], prices: { sessions: [S(NIGHT, 509.1)] }, plan: { followedOn: NIGHT }, ...o });
+  const withCut = (c, { last, cut = true }) => { const base = inputsOfCase(c); return runCheck({ ...base, last, readings: { ...base.readings, news: { ...base.readings.news, cut } }, paidStep: never() }); };
+  const owedOf = (out) => out.record.decisions.filter((d) => d.step === 'news_owed').map((d) => [d.code, d.facts]);
+
+  it('the failed read leaves no count (null, not 0), and its start is the night itself; the next read, cut, is said to be cut while owed', async () => {
+    const one = await check(firstOnStartDay({ newsFailed: true }));
+    expect([one.carry.readFrom.news, one.carry.night, one.carry.newsWaiting]).toEqual([NIGHT, NIGHT, null]);
+    const out = await withCut(quietNightOf(FRIDAY, { plan: { followedOn: NIGHT }, items: [] }), { last: one.carry });
+    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: NIGHT, waiting: 0, lastReadFailed: true, returned: 0 }]]);
+  });
+
+  it('planted: the same first check with its news read, then a cut list: nothing was owed', async () => {
+    const one = await check(firstOnStartDay());
+    expect(one.carry.newsWaiting).toBe(0);
+    expect(owedOf(await withCut(quietNightOf(FRIDAY, { plan: { followedOn: NIGHT }, items: [] }), { last: one.carry }))).toEqual([]);
   });
 });

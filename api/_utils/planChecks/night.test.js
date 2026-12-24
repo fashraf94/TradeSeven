@@ -234,16 +234,19 @@ describe('the night\'s money: every stored check, applied or not, from each docu
 
   it('a lost call counts as a step made (it may have been), with no known cost; a search made with no model call is a search and no step', () => {
     const s = countOf([
-      variantOf(QUIET.checks[0], 'plan-lost', (d) => { d.steps = { two: settled({ lost: true, costUnknown: true, called: null, searched: null, costUsd: null }) }; }),
-      variantOf(QUIET.checks[0], 'plan-search-only', (d) => { d.steps = { two: settled({ called: false, searched: true, costUsd: null, searchCostUsd: 0.0071 }) }; }),
-      variantOf(QUIET.checks[0], 'plan-released', (d) => { d.steps = { one: settled({ close: 'release', called: false, costUsd: null }) }; }),
+      // each with the record the job writes beside such a step (run.faults.test.js J, K and run.tooLarge.test.js)
+      variantOf(QUIET.checks[0], 'plan-lost', (d) => { d.steps = { two: settled({ lost: true, costUnknown: true, called: null, searched: null, costUsd: null }) }; d.record.paid = [{ step: 'one', called: false, ok: false, refusedReservation: null, failed: 'call_lost', searched: false }]; }),
+      variantOf(QUIET.checks[0], 'plan-search-only', (d) => { d.steps = { two: settled({ called: false, searched: true, costUsd: null, searchCostUsd: 0.0071 }) }; d.record.paid = [{ step: 'two', called: false, ok: false, refusedReservation: null, failed: 'search_failed', searched: true, searchFailed: true }]; }),
+      variantOf(QUIET.checks[0], 'plan-released', (d) => { d.steps = { one: settled({ close: 'release', called: false, costUsd: null }) }; d.record.paid = [{ step: 'one', called: false, ok: false, refusedReservation: null, failed: 'request_too_large', searched: false }]; }),
     ], none);
     expect(s.money).toEqual({ steps: { one: 0, two: 1 }, searches: 1, knownUsd: expect.closeTo(0.0071, 10), stepsNotApplied: 0, knownNotAppliedUsd: 0, reservedOnDone: 0 });
     expect([s.lostCalls, s.costUnknownSteps]).toEqual([1, 1]);
     // "paid nothing" is about money: a lost call and a search with no model call both paid, though neither is a paid
     // step on the record; a released reservation paid nothing
     expect([s.applied, s.paidSteps, s.paidNothing]).toEqual([3, 0, 1]);
-    expect(lineOf(checkLinesOf(s), 'paid')).toBe('paid        of the 3 applied checks, nothing 1 (33%); paid steps 0 (first 0, second 0, searches 0), 0.00 a check; refused by the ledger: none; steps that failed: none');
+    expect(lineOf(checkLinesOf(s), 'paid')).toBe('paid        of the 3 applied checks, nothing 1 (33%); paid steps 0 (first 0, second 0, searches 1), 0.00 a check; refused by the ledger: none; steps that failed: call_lost 1, request_too_large 1, search_failed 1');
+    // the two lines count the same searches: one made, by the check whose search failed
+    expect(s.searches).toBe(s.money.searches);
     expect(wakeScriptLineOf(s)).toContain('paid nothing 1');
   });
   it('planted: the same three checks with no steps on their documents all paid nothing', () => {
@@ -297,8 +300,9 @@ describe('the paid steps', () => {
         { step: 'two', called: false, ok: false, refusedReservation: null, failed: 'request_too_large', searched: true },
       ];
     })]);
-    expect(s).toMatchObject({ reservationsRefused: { month_limit: 1 }, stepsFailed: { model_error_529: 1, request_too_large: 1 }, stepsCalled: { one: 0, two: 1 }, searches: 1, paidSteps: 1, paidNothing: 0 });
-    expect(lineOf(checkLinesOf(s), 'paid')).toBe('paid        of the 1 applied checks, nothing 0 (0%); paid steps 1 (first 0, second 1, searches 1), 1.00 a check; refused by the ledger: month_limit 1; steps that failed: model_error_529 1, request_too_large 1');
+    // a search that was made is counted whether or not a model call followed it: the too-large step's search too
+    expect(s).toMatchObject({ reservationsRefused: { month_limit: 1 }, stepsFailed: { model_error_529: 1, request_too_large: 1 }, stepsCalled: { one: 0, two: 1 }, searches: 2, paidSteps: 1, paidNothing: 0 });
+    expect(lineOf(checkLinesOf(s), 'paid')).toBe('paid        of the 1 applied checks, nothing 0 (0%); paid steps 1 (first 0, second 1, searches 2), 1.00 a check; refused by the ledger: month_limit 1; steps that failed: model_error_529 1, request_too_large 1');
     // and each is something to look at
     expect(looks(checkLinesOf(countOf([variantOf(QUIET.checks[0], 'plan-refused', (d) => { d.record.paid = [{ step: 'one', called: false, refusedReservation: 'month_limit', failed: null }, { step: 'two', called: true, failed: 'model_error_529' }]; })], { ok: true, plans: [], unreadable: [] })))).toEqual([
       'LOOK AT     paid steps the ledger refused to set money aside for: month_limit 1 (no call was made; the result is a gap)',

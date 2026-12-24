@@ -127,7 +127,8 @@ export function nightChecksOf({ night, checks, woken = null, unfinished = null, 
     s.items += listOf(record.items).length;
     for (const p of listOf(record.paid)) {
       if (p?.called === true && CHECK_STEPS.includes(p.step)) s.stepsCalled[p.step] += 1;
-      if (p?.searched === true && p.called === true) s.searches += 1;
+      // a search that was made, whether or not a model call followed it (the same count as the money line's)
+      if (p?.searched === true) s.searches += 1;
       if (hasText(p?.refusedReservation)) bump(s.reservationsRefused, codeOf(p.refusedReservation));
       if (hasText(p?.failed)) bump(s.stepsFailed, codeOf(p.failed));
     }

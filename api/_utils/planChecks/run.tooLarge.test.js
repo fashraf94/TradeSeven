@@ -79,6 +79,22 @@ describe('a request built larger than its ceiling (rule 6: a reservation is alwa
     expect(check.reason).not.toMatch(/moved/);
   });
 
+  it('step two, built on the things in hand after its search did not answer: no model call; the failed search is settled at its set-aside, and the record says the search failed', async () => {
+    over.steps = ['two'];
+    const db = checkDbOf();
+    const model = modelOf({ one: { flagged: [1, 2] } });
+    const out = await runAt(db, { vendor: vendorOf({ headlines: [headlineOf({ n: 1 }), headlineOf({ n: 2, text: '' })] }), model, search: { search: async () => ({ error: 'retrieval_timeout' }) } });
+    expect(over.asked).toEqual(['one', 'two']);
+    expect(model.calls.map((c) => c.step)).toEqual(['one']);
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, paidSteps: 1 });
+    const check = checkIn(db);
+    expect(check.steps.two).toMatchObject({ state: 'settled', close: 'settle', called: false, searched: true, costUsd: null, searchCostUsd: null, costUnknown: true, ledger: 'ok' });
+    const paid = check.record.paid[1];
+    expect([paid.step, paid.called, paid.searched, paid.searchFailed, paid.failed]).toEqual(['two', false, true, true, 'request_too_large']);
+    expect(opIn(db, 'two')).toMatchObject({ state: 'settled', searchesMade: 1, attemptsMade: 0 });
+    expect(ledgerIn(db).open).toEqual({});
+  });
+
   it('planted: with the size test answering "fits", the same two nights make their model calls', async () => {
     const quiet = checkDbOf();
     const one = modelOf({ one: { flagged: [] } });

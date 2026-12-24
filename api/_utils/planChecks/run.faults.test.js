@@ -21,6 +21,7 @@ import { reservePlayerSpend } from '../playerSpend/store.js';
 import { OPEN_MAX } from '../playerSpend/limits.js';
 import { checkReservationOf } from './spend.js';
 import { checkIdOf, checkOpIdOf, updateIdOf } from './model.js';
+import { nightChecksOf } from './night.js';
 import {
   NIGHT, MORNING, NEXT_NIGHT, NEXT_MORNING, UID, PLAN_ID, KEY,
   planOfNight, seedOf, checkDbOf, headlineOf, vendorOf, modelOf, searchOf, runAt, wakesAfter, moveFactOf, factDocs,
@@ -107,6 +108,23 @@ describe('J. after a lost call no paid step is made, and the check is a gap (rul
     expect(checkIn(db).steps).toMatchObject({ two: { state: 'settled', lost: true, costUnknown: true, called: null, searched: null } });
     expect(checkIn(db).steps.one).toBe(undefined);
     expect(paidOf(db)).toEqual([['one', false, 'call_lost']]);
+  });
+
+  it('a move-only night whose one paid step was lost, finished with the move still there: the record says the step was called (it may have been) and that nobody knows of its search, and the night script\'s two lines count the same searches', async () => {
+    quietConsole();
+    const db = moveOnly();
+    const model = modelOf(NONE_FOUND);
+    const search = searchOf([]);
+    await crashed(db, () => runAt(db, { model, search }));
+    const later = await runAt(db, { at: LATER, model, search });
+    expect(model.calls).toHaveLength(1);
+    expect(search.asked).toHaveLength(1);
+    expect(later).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, lostCalls: 1 });
+    const check = checkIn(db);
+    expect(check.record.paid.map((p) => [p.step, p.called, p.searched, p.failed])).toEqual([['two', true, null, 'call_lost']]);
+    expect(check.steps.two).toMatchObject({ state: 'settled', lost: true, called: null, searched: null });
+    const s = nightChecksOf({ night: NIGHT, checks: [check], nowMs: LATER });
+    expect([s.searches, s.money.searches, s.lostCalls]).toEqual([0, 0, 1]);
   });
 
   it.each([
@@ -522,6 +540,46 @@ describe('K2. the one search does not answer while a headline\'s own article is 
     expect(planIn(db).health.state).toBe('strained');
   });
 
+  it('two headlines with a title only stand ahead of the one with its article: after the failed search the step reads all three (the second fresh reader\'s JG-1)', async () => {
+    const at = (h, hour) => ({ ...h, date: `${NIGHT}T${hour}:30:00+00:00` });
+    const db = night();
+    const model = modelOf({ one: { flagged: [1, 2, 3] }, two: NONE });
+    const headlines = [at(headlineOf({ n: 3, text: '' }), 17), at(headlineOf({ n: 2, text: '' }), 16), at(WITH_TEXT, 15)];
+    const out = await runAt(db, { vendor: vendorOf({ headlines }), model, search: failing });
+    expect(model.calls.map((c) => c.step)).toEqual(['one', 'two']);
+    expect(model.calls[1].user).toContain('orders for large farm equipment rose again this quarter');
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, paidSteps: 2 });
+    const check = checkIn(db);
+    const two = check.record.paid[1];
+    expect(two.handed.map((h) => h.kind)).toEqual(['headline', 'headline', 'headline']);
+    // the article and the second title are read; the newest title, which the search was for, has its one failed reading
+    expect(check.record.carry.seen.news).toHaveLength(2);
+    expect(check.record.carry.seen.news).toContain(idOf(check, WITH_TEXT));
+    expect(check.record.carry.unread).toEqual({ [two.searchFor]: { failed: 1, why: 'search_failed' } });
+    expect(two.searchFor).toBe(two.handed[0].id);
+  });
+
+  it.each([
+    ['fails', { fail: 'model_error_529' }, 'model_error_529'],
+    ['throws', () => { throw new Error('the turn dropped'); }, 'step_threw'],
+  ])('the search did not answer and the turn then %s: both headlines wait with one failed reading each, the record says the search failed, and the money is closed once', async (_label, two, reason) => {
+    const db = night();
+    const model = modelOf({ one: { flagged: [1, 2] }, two });
+    const out = await runAt(db, { vendor: vendor(), model, search: failing });
+    expect(model.calls.map((c) => c.step)).toEqual(['one', 'two']);
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 } });
+    const check = checkIn(db);
+    const paid = check.record.paid[1];
+    // never "a search that found nothing": the record says it was made and that it failed
+    expect([paid.step, paid.called, paid.searched, paid.searchFailed, paid.failed, paid.found]).toEqual(['two', true, true, true, reason, []]);
+    expect(Object.values(check.record.carry.unread).map((u) => u.failed)).toEqual([1, 1]);
+    expect(check.record.carry.seen.news).toEqual([]);
+    expect(check.steps.two).toMatchObject({ state: 'settled', close: 'settle', called: true, searched: true, searchCostUsd: null, costUnknown: true, ledger: 'ok' });
+    expect(opIn(db, 'two')).toMatchObject({ state: 'settled', searchesMade: 1 });
+    expect(ledgerIn(db).open).toEqual({});
+    expect(updateIn(db).line.by).toBe('code');
+  });
+
   it('planted: with no article in hand (both headlines a title only) the model is not called to read nothing, as before', async () => {
     const db = night();
     const model = modelOf({ one: { flagged: [1, 2] }, two: NONE });
@@ -529,7 +587,7 @@ describe('K2. the one search does not answer while a headline\'s own article is 
     expect(model.calls.map((c) => c.step)).toEqual(['one']);
     expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, paidSteps: 1 });
     const check = checkIn(db);
-    expect(check.record.paid.map((p) => [p.step, p.called, p.searched, p.failed])).toEqual([['one', true, undefined, null], ['two', false, true, 'search_failed']]);
+    expect(check.record.paid.map((p) => [p.step, p.called, p.searched, p.searchFailed ?? null, p.failed])).toEqual([['one', true, undefined, null, null], ['two', false, true, true, 'search_failed']]);
     // both were to be read by the step that made no call: each has one failed reading
     expect(Object.values(check.record.carry.unread)).toEqual([{ failed: 1, why: 'search_failed' }, { failed: 1, why: 'search_failed' }]);
   });

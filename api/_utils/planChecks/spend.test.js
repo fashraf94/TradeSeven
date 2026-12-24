@@ -272,7 +272,7 @@ describe('what the pure check is told (check.js paidStep): never the model\'s wo
   it('the answers for a step that was not made: after a lost call, a search that did not answer, no time left', () => {
     // each says whether its search was made, so the record never says "searched" for a search that was not
     expect(notMadeAfterLossOf()).toMatchObject({ ok: false, reason: CALL_LOST, called: false, searched: false, costUnknown: false, costUsd: null });
-    expect(searchFailedAnswerOf()).toMatchObject({ ok: false, reason: SEARCH_FAILED, called: false, searched: true, costUnknown: true, costUsd: null, searchCostUsd: null });
+    expect(searchFailedAnswerOf()).toMatchObject({ ok: false, reason: SEARCH_FAILED, called: false, searched: true, searchFailed: true, costUnknown: true, costUsd: null, searchCostUsd: null });
     expect(outOfTimeAnswerOf()).toMatchObject({ ok: false, reason: OUT_OF_TIME, called: false, searched: false, costUnknown: false, costUsd: null, searchCostUsd: null });
     expect(outOfTimeAnswerOf({ found: { items: [], costDollars: 0.005 }, searched: true })).toMatchObject({ called: false, searched: true, costUnknown: false, searchCostUsd: 0.005 });
     for (const a of [notMadeAfterLossOf(), searchFailedAnswerOf(), outOfTimeAnswerOf()]) expect(a).not.toHaveProperty('output');
@@ -297,10 +297,11 @@ describe('what the pure check is told (check.js paidStep): never the model\'s wo
   });
   it('a call lost in a crash: no second call, its cost not known', () => {
     expect(CALL_LOST).toBe('call_lost');
-    expect(lostCallAnswerOf()).toEqual({ ok: false, reason: 'call_lost', model: MODELS.step, costUsd: null, costUnknown: true, elapsedMs: null });
+    // `searched: null`: whether its search was made went with the run, so nobody knows
+    expect(lostCallAnswerOf()).toEqual({ ok: false, reason: 'call_lost', searched: null, model: MODELS.step, costUsd: null, costUnknown: true, elapsedMs: null });
   });
   it('a step whose money is settled and whose answer was lost with its run: the same reason, its cost known', () => {
-    expect(lostAnswerOf()).toEqual({ ok: false, reason: 'call_lost', model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null });
+    expect(lostAnswerOf()).toEqual({ ok: false, reason: 'call_lost', searched: null, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null });
     // each call makes its own object: one answer changed does not change the next
     const first = lostAnswerOf();
     first.costUsd = 9;
