@@ -298,7 +298,7 @@ function fallOf(prices, session, reasons) {
     return null;
   }
   if (session === null || w.window?.to !== session || w.bars[0]?.date !== session) {
-    reasons.add('fall_window_stale', { input: 'prices.fallWindow', to: w.window?.to ?? null });
+    reasons.add('fall_window_stale', { input: 'prices.fallWindow', to: w.window?.to ?? null, newest: w.bars[0]?.date ?? null });
     return null;
   }
   // The caller says whether a session of the window is on the nights' not-trusted list. Saying nothing is not "trusted".

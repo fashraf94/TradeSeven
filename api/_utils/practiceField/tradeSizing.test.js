@@ -338,6 +338,57 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     expect(sizeTradeOf(ten).money.reasons).toEqual([{ code: 'daily_volume_unknown', input: 'prices.dollarVolume', because: 'not_twenty_sessions' }]);
   });
 
+  it('stale is checked twice for the 61 bars: the end the window states, and the newest bar\'s own date', () => {
+    const stated = sizingInput();
+    stated.prices.fallWindow.window.to = NIGHT_BEFORE;
+    expect(sizeTradeOf(stated).money.reasons).toEqual([{ code: 'fall_window_stale', input: 'prices.fallWindow', to: NIGHT_BEFORE, newest: SIGNAL }]);
+    const newest = sizingInput();
+    newest.prices.fallWindow.bars[0] = { ...newest.prices.fallWindow.bars[0], date: NIGHT_BEFORE };
+    expect(sizeTradeOf(newest).money.reasons).toEqual([{ code: 'fall_window_stale', input: 'prices.fallWindow', to: SIGNAL, newest: NIGHT_BEFORE }]);
+    // a window that ends the night AFTER is not the signal night's either
+    const later = sizingInput();
+    later.prices.fallWindow.window.to = ENTRY;
+    expect(codesOf(sizeTradeOf(later))).toEqual(['fall_window_stale']);
+  });
+
+  it('a dollar volume that is not a positive number is unknown, never a limit of nothing', () => {
+    for (const value of [0, -97_550_000, NaN, Infinity, '97550000', null, undefined]) {
+      const x = sizingInput();
+      x.prices.dollarVolume.value = value;
+      expect(sizeTradeOf(x).money.reasons, String(value)).toEqual([{ code: 'daily_volume_unknown', input: 'prices.dollarVolume', because: 'fact_missing' }]);
+    }
+    expect(size({ prices: { ...sizingInput().prices, dollarVolume: undefined } }).money.reasons).toEqual([{ code: 'daily_volume_unknown', input: 'prices.dollarVolume', because: 'fact_missing' }]);
+    expect(size({ prices: null }).money.reasons.map((r) => r.code)).toEqual(['fall_unknown', 'daily_volume_unknown']);
+  });
+
+  it('a cost of the whole price or more is not a cost: unknown', () => {
+    const at = (slippageBps, spreadProxyBps) => size({ cost: { tier: { capTier: 'mid', slippageBps, spreadProxyBps }, known: true } });
+    expect(codesOf(at(6000, 4000))).toEqual(['cost_unknown']); // 100%
+    expect(codesOf(at(20000, 0))).toEqual(['cost_unknown']);
+    expect(codesOf(at(-1, 2))).toEqual(['cost_unknown']);
+    expect(at(0, 0)).toMatchObject({ money: { answer: 'sized' }, entry: { price: 100.4, costFraction: 0 } }); // no cost at all is a known cost
+  });
+
+  it('the scan\'s close check is believed only when it is whole: passed with a failure listed is that failure; failed with none listed is said', () => {
+    const withCheck = (closeCheck) => size({ setup: { ...sizingInput().setup, closeCheck } });
+    expect(codesOf(withCheck({ passed: true, failed: ['under_1_to_1'], tie: null }))).toEqual(['target_nearer_than_stop']);
+    expect(withCheck({ passed: true, failed: ['under_1_to_1'], tie: null }).target.check).toBe('failed');
+    for (const passed of [false, null]) expect(withCheck({ passed, failed: [], tie: null }).money.reasons, String(passed)).toEqual([{ code: 'close_check_failed', input: 'setup.closeCheck', failed: [] }]);
+    for (const check of [null, {}, { passed: true }, { passed: 'yes', failed: [] }, { passed: true, failed: 'none' }]) expect(codesOf(withCheck(check)), JSON.stringify(check)).toEqual(['close_check_unknown']);
+    // the same failure listed twice is said once
+    expect(codesOf(withCheck({ passed: false, failed: ['no_target', 'no_target'], tie: null }))).toEqual(['no_target']);
+  });
+
+  it('the three sessions must be dates in order: the entry after the signal night, the scheduled sale not before the entry', () => {
+    const withSessions = (entrySession, saleSessionIfDue) => size({ setup: { ...sizingInput().setup, entrySession, saleSessionIfDue } });
+    for (const [entry, sale] of [[SIGNAL, SALE], [NIGHT_BEFORE, SALE], [ENTRY, SIGNAL], [SALE, ENTRY], ['11 Jun 2026', SALE], [ENTRY, 20260626], [ENTRY, null]]) {
+      expect(withSessions(entry, sale).money.reasons, `${entry} ${sale}`).toEqual([{ code: 'schedule_unknown', input: 'setup.entrySession' }]);
+    }
+    expect(size({ setup: { ...sizingInput().setup, signalSession: '10 Jun 2026' } }).money.reasons.map((r) => r.code)).toContain('schedule_unknown');
+    // with no schedule the report cannot be placed: it refuses for the schedule and is not also guessed at
+    expect(codesOf(size({ setup: { ...sizingInput().setup, entrySession: null }, report: { known: true, touches: DUE } }))).toEqual(['schedule_unknown']);
+  });
+
   it('the caller must say the 61 bars are trusted: saying nothing is not "trusted"', () => {
     const silent = sizingInput();
     delete silent.prices.fallWindowTrusted;
