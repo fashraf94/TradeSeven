@@ -12,8 +12,9 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { marketOf, SECTOR_FUNDS, SESSIONS, SPY, STOCKS } from './__fixtures__/market.mjs';
+import { cardOf, cardsOf } from './cards.mjs';
 import { LAB_VERSION, LabError, UNTESTED } from './constants.mjs';
-import { argsOf, outsideInput, outsideRepository, OWN_PACKS, readPacks, REPOSITORY } from './run.mjs';
+import { argsOf, filesOf, outsideInput, outsideRepository, OWN_PACKS, readPacks, REPOSITORY } from './run.mjs';
 import { CODE, independenceOf, medianOf, renderTables, runCards, tablesOf } from './runner.mjs';
 import { INDEPENDENCE_THROUGH, LEVELS_RULE, LIST_VERSION, scheduleOf, sectorIdOf } from './source.mjs';
 
@@ -40,12 +41,15 @@ describe('the counts of a run', () => {
   it.each(cards.map((c, n) => [c.ref, c, n]))('%s: its table is its fire rows counted again', (_, card, n) => {
     const t = tables.cards[n];
     const mine = rowsOf(card);
-    const perNight = m.sessions.map((d) => mine.filter((f) => f.night === d).length);
+    // a night counts when the card could be judged on it for at least one stock
+    const judged = m.sessions.map((_, i) => STOCKS.some((__, at) => run.grids[n][at * N + i] !== CODE.not_judged));
+    const perNight = m.sessions.map((d) => mine.filter((f) => f.night === d).length).filter((_, i) => judged[i]);
     expect(t.fires).toBe(mine.length);
     expect(t.fires + t.judgedNo + t.couldNotBeJudged.total).toBe(STOCKS.length * N);
     expect(sum(t.couldNotBeJudged.byWhy)).toBe(t.couldNotBeJudged.total);
     expect(t.distinctStocks).toBe(new Set(mine.map((f) => f.symbol)).size);
-    expect(t.firesPerNight).toEqual({ median: medianOf(perNight), highest: Math.max(...perNight), nightsWithAFire: perNight.filter((v) => v > 0).length, nights: N });
+    expect(t.firesPerNight).toEqual({ median: medianOf(perNight), highest: Math.max(...perNight), nightsWithAFire: perNight.filter((v) => v > 0).length, nightsJudged: perNight.length, nights: N });
+    expect(perNight.reduce((a, b) => a + b, 0)).toBe(mine.length);
     expect(t.byMonth).toEqual(tally(mine.map((f) => f.night.slice(0, 7)).sort()));
     expect(Object.keys(t.byMonth)).toEqual(Object.keys(t.byMonth).slice().sort());
     expect(Object.fromEntries(Object.entries(t.bySector).sort())).toEqual(Object.fromEntries(Object.entries(tally(mine.map((f) => sectorIdOf(f.symbol)))).sort()));
@@ -62,6 +66,22 @@ describe('the counts of a run', () => {
       if (code === CODE.not_judged) unjudged += 1;
     }));
     expect([fires, unjudged]).toEqual([t.fires, t.couldNotBeJudged.total]);
+  });
+  it('a night the card could be judged on for no stock is not a night of no fires (rule 4)', () => {
+    // the close above its average of 100 sessions: the first 99 nights of the file cannot be judged for any stock
+    const long = cardOf({
+      id: 'long-avg', version: 1, family: 'test', archetype: 'unassigned', name: 'Above a long average', description: 'The close is above its average over 100 sessions.',
+      status: UNTESTED, parent: null, readings: { close: { id: 'close' }, avg: { id: 'sma', params: { n: 100 } } }, conditions: { left: 'close', op: '>', right: 'avg' },
+    });
+    const alone = runCards(m.input, [long]);
+    const t = tablesOf(alone).cards[0];
+    const all = m.sessions.map((d) => alone.fires.filter((f) => f.night === d).length);
+    expect(all.slice(0, 99).every((v) => v === 0)).toBe(true);
+    expect([t.firesPerNight.nightsJudged, t.firesPerNight.nights]).toEqual([N - 99, N]);
+    expect(t.firesPerNight.median).toBe(medianOf(all.slice(99)));
+    // over every night of the file the middle night would be lower: the 99 unknown nights would have counted as none
+    expect(medianOf(all)).toBeLessThan(t.firesPerNight.median);
+    expect(renderTables(tablesOf(alone))).toContain(`on ${t.firesPerNight.nightsWithAFire} of the ${N - 99} nights the card could be judged on (the input holds ${N}).`);
   });
   it('the median of whole numbers', () => {
     expect([medianOf([]), medianOf([4]), medianOf([3, 1, 2]), medianOf([1, 3]), medianOf([0, 0, 5, 9])]).toEqual([null, 4, 2, 2, 2.5]);
@@ -162,6 +182,22 @@ describe('same input, same answer (rule 2)', () => {
     expect(page).toContain('Input SHA-256 `made-up-market`');
     expect(page.match(/untested\./g).length).toBeGreaterThanOrEqual(36);
     for (const c of cards) expect(page).toContain(`## ${c.id}, version ${c.version}: `);
+  });
+  it('the four files of a run: the rows open with a line that says what they are, and the cards are kept exactly as run', () => {
+    const files = filesOf(run, tables, cards);
+    expect(Object.keys(files)).toEqual(['tables.json', 'tables.md', 'cards.json', 'fires.ndjson']);
+    const lines = files['fires.ndjson'].trimEnd().split('\n').map((l) => JSON.parse(l));
+    expect(lines[0]).toEqual({
+      about: 'One row per fire follows: the stock, the night, the card and every reading it used. Counts of where a card fires; nothing dated after the night.',
+      lab: LAB_VERSION, inputSha256: 'made-up-market', listVersion: LIST_VERSION, status: UNTESTED, cards: cards.map((c) => ({ id: c.id, version: c.version })), fires: run.fires.length,
+    });
+    expect(lines.slice(1)).toEqual(JSON.parse(JSON.stringify(run.fires)));
+    expect(lines).toHaveLength(run.fires.length + 1);
+    // the cards file loads again as the same cards: same ids, versions and conditions
+    const again = cardsOf(JSON.parse(files['cards.json']));
+    expect(again.map((c) => c.doc)).toEqual(cards.map((c) => c.doc));
+    expect(JSON.parse(files['tables.json'])).toEqual(JSON.parse(JSON.stringify(tables)));
+    expect(files['tables.md']).toBe(renderTables(tables));
   });
   it('a second run of the same input gives the same tables and rows, to the byte', () => {
     const again = runCards(marketOf().input, readPacks(OWN_PACKS), { grid: true });

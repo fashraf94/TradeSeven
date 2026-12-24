@@ -15,7 +15,9 @@
 //
 // EVERY READING TAKES TWO MORE PARAMS: `ago` (K sessions before the night: "the same, K sessions ago") and, on the
 // outermost reading only, `on` (stock, sector_fund or spy: whose prices). A reading that is about two symbols by its nature
-// (rs_change, sector_fund_place, sector_fund_move) says whose itself and takes no `on`.
+// (rs_change, sector_fund_place, sector_fund_move, and swing_rank, which is about the whole list) says whose itself, takes
+// no `on`, and cannot be used inside another reading: it asks its own prices' questions, so it is compared in a condition
+// of its own (a wrapper of the card form may still move that condition back in time).
 //
 // THE ARITHMETIC IS THE PRODUCT'S, CALLED. An average is calculateSMA, a range calculateATR, the bands
 // calculateBollingerBands, the RSI and the MACD the app's own, the relative strength computeRS, the facts task 5.1's
@@ -40,7 +42,7 @@
 import { LabError, MAX_SESSIONS, ON, ON_PREFIX, SPY, WHY } from './constants.mjs';
 import {
   addDecimal, calculateATR, calculateBollingerBands, calculateMACD, calculateRSISeries, calculateSMA, classifyVolume, compareDecimal, computeRS,
-  divideByInteger, dollarVolumeOf, FACT_WINDOWS, liquidityTierOf, multiplyDecimal, sectorFundFactOf, sectorFundOf, subtractDecimal, swingOf,
+  divideByInteger, dollarVolumeOf, FACT_WINDOWS, liquidityTierOf, multiplyDecimal, SECTOR_FUNDS, sectorFundFactOf, sectorFundOf, subtractDecimal, swingOf,
   TF_SETUP_V1_THRESHOLDS as T, toDecimal, toNumber,
 } from './source.mjs';
 
@@ -117,6 +119,9 @@ function paramOf(kind, value, where) {
   }
   const inner = compile(value, where, false);
   if (inner.label) fail(where, `"${inner.id}" is a label, not a number: it cannot be used inside another reading`);
+  // a reading that says itself whose prices it reads asks those prices' own questions (is the fund's window held tonight?):
+  // inside another reading it would be put to the outer one's prices and kept from one night to the next, so it is refused
+  if (inner.fixed) fail(where, `"${inner.id}" says itself whose prices it reads: it cannot be used inside another reading. Compare it in a condition of its own, or wrap that condition`);
   return inner;
 }
 
@@ -238,7 +243,7 @@ const FAMILIES = {
   highest: extreme('The highest of a reading over the N sessions before the night.', (c) => c > 0),
   lowest: extreme('The lowest of a reading over the N sessions before the night.', (c) => c < 0),
   plus_ranges: {
-    about: 'A reading plus K average ranges of N sessions (K below zero takes them away): a level.',
+    about: 'A reading plus K average ranges of N sessions (K below zero takes them away): a level, made the evaluator\'s way from the two numbers as shown.',
     params: { of: READING('the reading the ranges are added to'), k: NUM('K, how many average ranges'), n: SESSIONS('N, the sessions of the average range') },
     make({ of, k, n }) {
       const range = inner('atr', { n });
@@ -254,18 +259,20 @@ const FAMILIES = {
     },
   },
   times: {
-    about: 'K times a reading: a level.',
+    about: 'K times a reading: a level. The number shown is made the evaluator\'s way, from the reading\'s own number as shown; a comparison with it is exact, K times the reading\'s exact quotient where it is one.',
     params: { of: READING('the reading to multiply'), k: NUM('K, the multiple') },
     make: ({ of, k }) => ({
       ...reach([of, 0]),
       at(s, j, i, stock) {
         const x = of.at(s, j, i, stock);
-        return x.why ? x : val(toNumber(multiplyDecimal(D(k), D(x.v))), x.lo, x.hi);
+        if (x.why) return x;
+        // the multiple of a quotient keeps its exact numerator and denominator, so a tie through `times` is still a tie (rule 3)
+        return val(toNumber(multiplyDecimal(D(k), D(x.v))), x.lo, x.hi, x.r === null ? null : [multiplyDecimal(D(k), x.r[0]), x.r[1]]);
       },
     }),
   },
   distance_pct: {
-    about: 'How far the close is above a level, in percent of the level (below it is a negative number).',
+    about: 'How far the close is above a level, in percent of the level (below it is a negative number). Measured from the level\'s number as shown.',
     params: { from: READING('the level') },
     make: ({ from }) => ({
       ...reach([from, 0]),
@@ -279,7 +286,7 @@ const FAMILIES = {
     }),
   },
   distance_ranges: {
-    about: 'How far the close is above a level, in average ranges of N sessions (below it is a negative number).',
+    about: 'How far the close is above a level, in average ranges of N sessions (below it is a negative number). Measured from the level\'s number as shown.',
     params: { from: READING('the level'), n: SESSIONS('N, the sessions of the average range') },
     make({ from, n }) {
       const range = inner('atr', { n });
@@ -351,13 +358,15 @@ const FAMILIES = {
     }),
   },
   sector_fund_place: {
-    about: 'The place of the stock\'s sector fund among the sector funds by its move over N sessions: 1 is the strongest, and funds level with each other share the better place.',
+    about: 'The place of the stock\'s sector fund among the 11 sector funds by its move over N sessions: 1 is the strongest, and funds level with each other share the better place. Not known unless all 11 are held.',
     params: { n: SESSIONS() },
     series: ON.sectorFund,
     make: ({ n }) => ({
       back: n,
       nomemo: true,
       at(s, j, i) {
+        // a place among the sector funds is a place among all of them: with one missing from the input it is not known
+        if (s.input.sectorFunds.length !== SECTOR_FUNDS.length) return unknown(WHY.fundsMissing);
         const funds = s.input.sectorFunds.map((f) => s.input.reader(f));
         for (const f of funds) {
           const why = f.trust(j - n, i);
@@ -402,8 +411,12 @@ const FAMILIES = {
     make: ({ fast, slow, signal }) => ({
       back: 0,
       prefix: true,
-      need: slow + signal,
-      at: (s, j) => val(calculateMACD(s.take('close', j, j - s.firstIdx + 1), fast, slow, signal).histogram, s.firstIdx, j),
+      // the longer of the two averages must be whole before the signal line starts
+      need: Math.max(fast, slow) + signal,
+      at(s, j) {
+        const macd = calculateMACD(s.take('close', j, j - s.firstIdx + 1), fast, slow, signal);
+        return macd === null || !Number.isFinite(macd.histogram) ? unknown(WHY.tooFew) : val(macd.histogram, s.firstIdx, j);
+      },
     }),
   },
   bb_lower: bands('The lower band: the N-session average of closes less K standard deviations.', 'lower'),
@@ -530,6 +543,7 @@ function compile(spec, where, top) {
     about: family.about,
     key: ago > 0 ? `${nodeKey}@${ago}` : nodeKey,
     whose: family.series ?? on,
+    fixed: family.series !== undefined,
     back: ago + node.back,
     prefix: node.prefix === true,
     need: node.need ?? 1,

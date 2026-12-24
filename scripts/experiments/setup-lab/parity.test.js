@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { marketOf, scanRowsOf, SESSIONS, STOCKS } from './__fixtures__/market.mjs';
 import { cardOf } from './cards.mjs';
 import { LAB_VERSION, WHY } from './constants.mjs';
-import { astraParity, floatTieOf, mergeAstra, NOT_EXPRESSIBLE, scanParity, TF_PATTERNS } from './parity.mjs';
+import { astraParity, classOf, floatTieOf, mergeAstra, NOT_EXPRESSIBLE, scanParity, TF_PATTERNS } from './parity.mjs';
 import { SCAN_READINGS } from './readings.mjs';
 import { OWN_PACKS, readPacks } from './run.mjs';
 
@@ -207,7 +207,7 @@ describe('a stored split: the lab withholds, the scan\'s facts and Astra\'s coun
     expect(listed.length).toBeGreaterThan(0);
     expect(total(astra.cards, (c) => c.differences)).toBe(listed.length);
     for (const d of listed) {
-      expect(d, `${d.key} ${d.night}`).toMatchObject({ symbol: 'AAPL', lab: 'not_judged', labWhy: WHY.split, astra: 'fire', class: 'lab_withholds_across_split', detail: { restated: [{ date: SESSIONS[SPLIT], ratio: 2 }], astraWindow: 'restated' } });
+      expect(d, `${d.key} ${d.night}`).toMatchObject({ symbol: 'AAPL', lab: 'not_judged', labWhy: WHY.split, astra: 'fire', class: 'lab_withholds_across_split', detail: { whose: 'AAPL', restated: [{ date: SESSIONS[SPLIT], ratio: 2 }], astraWindow: 'restated' } });
       expect(d.night >= SESSIONS[SPLIT]).toBe(true);
     }
     for (const c of astra.cards) {
@@ -215,6 +215,54 @@ describe('a stored split: the lab withholds, the scan\'s facts and Astra\'s coun
       // the lab never fires where Astra's count does not
       expect([c.table[1][0], c.table[1][2]], c.key).toEqual([0, 0]);
     }
+  });
+  it.each([['the stock\'s sector fund', 'XLK', `fund_${WHY.split}`], ['SPY', 'SPY', `spy_${WHY.split}`]])('a split of %s: the difference is shown on that symbol\'s own window, not the stock\'s', (_, symbol, why) => {
+    const m = marketOf({
+      bars: (all) => { for (const x of all.get(symbol)) if (x.date < SESSIONS[SPLIT]) Object.assign(x, { open: x.open * 2, high: x.high * 2, low: x.low * 2, close: x.close * 2, volume: Math.round(x.volume / 2) }); },
+      splits: { [symbol]: [{ date: SESSIONS[SPLIT], ratio: 2 }] },
+    });
+    const result = astraParity({ input: m.input, cards: astraCards() });
+    const listed = result.cards.flatMap((c) => c.listed);
+    expect(listed.length).toBeGreaterThan(0);
+    for (const d of listed) expect(d).toMatchObject({ lab: 'not_judged', labWhy: why, astra: 'fire', class: 'lab_withholds_across_split', detail: { whose: symbol, restated: [{ date: SESSIONS[SPLIT], ratio: 2 }], astraWindow: 'restated' } });
+    // the stock's own window restated nothing: read on it, the same difference would have had nothing to show
+    expect(listed.every((d) => d.symbol !== symbol)).toBe(true);
+  }, LONG);
+});
+
+describe('a difference is explained only by what proves it', () => {
+  const [NO, FIRE, NOT_JUDGED] = [0, 1, 2];
+  const restated = [{ date: '2026-05-28', ratio: 2 }];
+  const labAlone = { exactSaysNarrowest: true, floatSaysNarrowest: false, yesterday: [37, 35.91], sessionsBefore: 5, other: [35.91, 34.82], float: [37 - 35.91, 35.91 - 34.82], exactlyEqual: true };
+  const astraAlone = { ...labAlone, exactSaysNarrowest: false, floatSaysNarrowest: true };
+  const kindOf = (a) => classOf({ key: '5', why: null, ...a }).kind;
+
+  it('across a split: the lab could not judge for a split, Astra\'s count fires, and Astra\'s reader restated one', () => {
+    const split = { lab: NOT_JUDGED, astra: FIRE, why: WHY.split, whose: 'AAPL', restated, astraWindow: 'restated' };
+    expect(classOf({ key: '5', ...split })).toEqual({ kind: 'lab_withholds_across_split', detail: { whose: 'AAPL', restated, astraWindow: 'restated' } });
+    expect(kindOf({ ...split, why: `fund_${WHY.split}`, whose: 'XLK' })).toBe('lab_withholds_across_split');
+    expect(kindOf({ ...split, why: `spy_${WHY.split}`, whose: 'SPY' })).toBe('lab_withholds_across_split');
+    // a split refusal with nothing restated in that window proves nothing
+    expect(classOf({ key: '5', ...split, restated: [], astraWindow: 'nothing_restated' })).toEqual({ kind: 'unexplained', detail: { whose: 'AAPL', restated: [], astraWindow: 'nothing_restated' } });
+    expect(kindOf({ ...split, restated: null, astraWindow: 'split_in_window' })).toBe('unexplained');
+    // another reason the lab could not judge is not a split, whatever was restated
+    for (const why of [WHY.volume, WHY.tooFew, WHY.gap, WHY.notTrusted, WHY.splitUnverified, WHY.splitsUnknown, null]) expect(kindOf({ ...split, why }), String(why)).toBe('unexplained');
+    // and it explains only that side: the lab not judged, Astra's count firing
+    expect(kindOf({ ...split, lab: NO })).toBe('unexplained');
+    expect(kindOf({ ...split, lab: FIRE, astra: NO })).toBe('unexplained');
+  });
+
+  it('a tie floating point breaks: a tight-day card, and the tight-day test itself says the two different things', () => {
+    expect(classOf({ key: '3', lab: FIRE, astra: NO, why: null, tie: labAlone })).toEqual({ kind: 'float_tie', detail: labAlone });
+    expect(kindOf({ key: '3v', lab: FIRE, astra: NO, tie: labAlone })).toBe('float_tie');
+    expect(kindOf({ key: '3', lab: NO, astra: FIRE, tie: astraAlone })).toBe('float_tie');
+    // the test says the opposite of what the two sides did: it explains nothing
+    expect(kindOf({ key: '3', lab: FIRE, astra: NO, tie: astraAlone })).toBe('unexplained');
+    expect(kindOf({ key: '3', lab: NO, astra: FIRE, tie: labAlone })).toBe('unexplained');
+    // no such pair of ranges, another card, or Astra's count not judging at all
+    expect(kindOf({ key: '3', lab: FIRE, astra: NO, tie: null })).toBe('unexplained');
+    expect(kindOf({ key: '5', lab: FIRE, astra: NO, tie: labAlone })).toBe('unexplained');
+    expect(kindOf({ key: '3', lab: FIRE, astra: NOT_JUDGED, tie: labAlone })).toBe('unexplained');
   });
 });
 
@@ -226,7 +274,26 @@ describe('a tie that floating point breaks (Astra\'s cards 3 and 3v)', () => {
     bars[9] = { high: 37, low: 35.91 };
     bars[5] = { high: 35.91, low: 34.82 };
     expect(37 - 35.91 > 35.91 - 34.82).toBe(true);
-    expect(floatTieOf(stockOf(bars), 10)).toEqual({ yesterday: [37, 35.91], sessionsBefore: 5, other: [35.91, 34.82], float: [37 - 35.91, 35.91 - 34.82], exactlyEqual: true });
+    // in exact decimals yesterday's range is the narrowest of the seven (level with one of them); the app's own function,
+    // subtracting in floating point, says it is not
+    expect(floatTieOf(stockOf(bars), 10)).toEqual({ exactSaysNarrowest: true, floatSaysNarrowest: false, yesterday: [37, 35.91], sessionsBefore: 5, other: [35.91, 34.82], float: [37 - 35.91, 35.91 - 34.82], exactlyEqual: true });
+  });
+  it('a pair floating point orders wrongly that does not change the answer explains nothing: a narrower day elsewhere decides', () => {
+    const bars = Array.from({ length: 11 }, () => ({ ...wide }));
+    bars[9] = { high: 37, low: 35.91 };
+    bars[5] = { high: 35.91, low: 34.82 };
+    // a day plainly narrower than yesterday: both ways say yesterday is not the narrowest
+    bars[7] = { high: 40, low: 39.5 };
+    expect(floatTieOf(stockOf(bars), 10)).toBeNull();
+  });
+  it('the other way round: floating point calls a wider day level with a narrower one', () => {
+    const bars = Array.from({ length: 11 }, () => ({ ...wide }));
+    // yesterday's range is a hair wider in exact decimals where its floating-point subtraction comes out level or under
+    bars[9] = { high: 35.91, low: 34.82 };
+    bars[5] = { high: 37, low: 35.91 };
+    expect(35.91 - 34.82 <= 37 - 35.91).toBe(true);
+    // exactly equal ranges: both ways say narrowest, so there is nothing to explain
+    expect(floatTieOf(stockOf(bars), 10)).toBeNull();
   });
   it('no such pair: nothing is found, so the difference stays unexplained', () => {
     const bars = Array.from({ length: 11 }, () => ({ ...wide }));

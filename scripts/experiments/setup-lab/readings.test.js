@@ -11,6 +11,7 @@
 import { describe, expect, it } from 'vitest';
 import { marketOf, SECTOR_FUNDS, SESSIONS, SPY, statedSplit, STOCKS } from './__fixtures__/market.mjs';
 import { LabError, WHY } from './constants.mjs';
+import { inputOf } from './input.mjs';
 import { answerOf, catalogue, compareValues, LATER, readingOf, SCAN_READINGS } from './readings.mjs';
 import {
   calculateATR, calculateBollingerBands, calculateMACD, calculateRSISeries, compareDecimal, multiplyDecimal, sectorFundOf, toDecimal,
@@ -316,6 +317,135 @@ describe('nothing dated after the night is read (rule 1)', () => {
   it('later bars removed altogether: the same again', () => {
     expect(signature(marketOf({ sessions: SESSIONS.slice(0, CUT + 1) }))).toEqual(base);
   }, 60_000);
+});
+
+describe('ties, the other symbol\'s own questions, and what a reading may hold (the review\'s rows)', () => {
+  const place = { id: 'sector_fund_place', params: { n: 20 } };
+  const strength = (vs, n = 5) => ({ id: 'rs_change', params: { n, vs } });
+  const without = (symbol, i) => marketOf({ bars: (all) => all.set(symbol, all.get(symbol).filter((x) => x.date !== SESSIONS[i])) });
+
+  it('a close exactly at the level counts only when the reading says a tie counts', () => {
+    // the level is the close itself: every session is a tie
+    const row = (side, orEqual) => cellOf({ id: 'closes_in_row', params: { side, or_equal: orEqual, level: 'close', max: 5 } }).v;
+    expect([row('above', false), row('below', false)]).toEqual([0, 0]);
+    expect([row('above', true), row('below', true)]).toEqual([5, 5]);
+  });
+
+  it('a level that is not known inside the run of closes: the count is not known, it does not end there', () => {
+    const quiet = marketOf({ bars: (all) => { all.get(S)[100].volume = 0; } });
+    // every close is below the average volume, so the count goes on until it meets the session whose average is not known
+    const spec = { id: 'closes_in_row', params: { side: 'below', level: { id: 'volume_avg', params: { n: 2 } }, max: 5 } };
+    expect(cellOf(spec, S, 103, quiet)).toEqual({ why: WHY.volume });
+    expect(cellOf(spec, S, 99, quiet).v).toBe(5);
+  });
+
+  it('two sector funds with the same move share the better place', () => {
+    // the financials fund is given the technology fund's bars: the two move alike every night
+    const tied = marketOf({ bars: (all) => all.set('XLF', all.get('XLK').map((x) => ({ ...x }))) });
+    const moveOf = (f, i) => tied.bars.get(f)[i].close / tied.bars.get(f)[i - 20].close;
+    const places = new Set();
+    for (let i = 30; i < SESSIONS.length; i += 7) {
+      const above = SECTOR_FUNDS.filter((f) => moveOf(f, i) > moveOf('XLK', i)).length;
+      expect([cellOf(place, 'AAPL', i, tied).v, cellOf(place, 'JPM', i, tied).v], String(i)).toEqual([above + 1, above + 1]);
+      places.add(above + 1);
+    }
+    expect(sectorFundOf('JPM')).toBe('XLF');
+    // the pair is at the top on some night, and one below it there is no "second": the next fund is third
+    expect(places.has(1)).toBe(true);
+  });
+
+  it('a place among the sector funds needs all 11: with one missing from the input it is not known', () => {
+    const fewer = inputOf({ sessions: m.sessions, histories: new Map([...m.histories].filter(([s]) => s !== 'XLB')), nights: m.nights });
+    expect(readingOf(place).cell(fewer, fewer.reader(S), I)).toEqual({ why: WHY.fundsMissing });
+    expect(cellOf(place).v).toBeGreaterThanOrEqual(1);
+  });
+
+  it('the relative strength asks the fund\'s own window, and SPY\'s, and says whose is not held', () => {
+    const fundGap = without(fund, 100);
+    expect(cellOf(strength('sector_fund'), S, 100, fundGap)).toEqual({ why: `fund_${WHY.noBar}` });
+    expect(cellOf(strength('sector_fund'), S, 102, fundGap)).toEqual({ why: `fund_${WHY.gap}` });
+    expect(cellOf(strength('sector_fund'), S, 106, fundGap).why).toBeUndefined();
+    expect(cellOf(strength('spy'), S, 102, fundGap).why).toBeUndefined();
+    const spyGap = without(SPY, 100);
+    expect(cellOf(strength('spy'), S, 102, spyGap)).toEqual({ why: `spy_${WHY.gap}` });
+    expect(cellOf(strength('sector_fund'), S, 102, spyGap).why).toBeUndefined();
+    // a stored split of the fund inside the window
+    const fundSplit = marketOf({ splits: { [fund]: [{ date: SESSIONS[100], ratio: 2 }] } });
+    expect(cellOf(strength('sector_fund'), S, 102, fundSplit)).toEqual({ why: `fund_${WHY.split}` });
+    expect(cellOf(strength('sector_fund'), S, 105, fundSplit).why).toBeUndefined();
+  });
+
+  it('the relative strength needs the split answer of its window\'s oldest session: the stock\'s first, then the fund\'s', () => {
+    const blank = marketOf({ nights: (nights) => nights.set(SESSIONS[100], null) });
+    // the window of 9 sessions back from night 109 starts on the night with no answer
+    expect(cellOf(strength('sector_fund', 9), S, 109, blank)).toEqual({ why: WHY.oldestSplitAnswer });
+    expect(cellOf(strength('spy', 9), S, 109, blank)).toEqual({ why: WHY.oldestSplitAnswer });
+    expect(cellOf(strength('sector_fund', 8), S, 109, blank).why).toBeUndefined();
+    // a stock whose first bar kept is that session has nothing before it to restate: the fund still has
+    const young = marketOf({ bars: (all) => all.set(S, all.get(S).filter((x) => x.date >= SESSIONS[100])), nights: (nights) => nights.set(SESSIONS[100], null) });
+    expect(cellOf(strength('sector_fund', 9), S, 109, young)).toEqual({ why: `fund_${WHY.oldestSplitAnswer}` });
+    expect(cellOf(strength('spy', 9), S, 109, young)).toEqual({ why: `spy_${WHY.oldestSplitAnswer}` });
+  });
+
+  it('an average range of zero: a distance in ranges is not known, and a level made of ranges is the reading itself', () => {
+    const flat = marketOf({ bars: (all) => { for (const x of all.get(S)) if (x.date >= SESSIONS[80] && x.date <= SESSIONS[100]) Object.assign(x, { open: 50, high: 50, low: 50, close: 50 }); } });
+    expect(cellOf({ id: 'atr', params: { n: 5 } }, S, 100, flat).v).toBe(0);
+    expect(cellOf({ id: 'distance_ranges', params: { from: { id: 'sma', params: { n: 5 } }, n: 5 } }, S, 100, flat)).toEqual({ why: WHY.zeroRange });
+    expect(cellOf({ id: 'plus_ranges', params: { of: { id: 'sma', params: { n: 5 } }, k: 2, n: 5 } }, S, 100, flat).v).toBe(50);
+    expect(cellOf({ id: 'distance_ranges', params: { from: { id: 'sma', params: { n: 5 } }, n: 5 } }).why).toBeUndefined();
+  });
+
+  it('a multiple of an average that does not divide evenly is still a tie when it is one (rule 3)', () => {
+    const thirds = marketOf({ bars: (all) => { const b = all.get(S); [33, 33, 34].forEach((v, k) => { b[97 + k].volume = v; }); b[100].volume = 100; } });
+    const volume = cellOf('volume', S, 100, thirds);
+    const average = cellOf({ id: 'volume_avg', params: { n: 3 } }, S, 100, thirds);
+    const floor = cellOf({ id: 'times', params: { of: { id: 'volume_avg', params: { n: 3 } }, k: 3 } }, S, 100, thirds);
+    // the number shown is made the evaluator's way, from the average as shown, and floating point puts it a hair over
+    expect(floor.v).toBe(100.00000000000001);
+    expect(volume.v >= floor.v).toBe(false);
+    // the comparison is exact both ways: three times a third of 100 is 100
+    expect(compareValues(volume, 3, average)).toBe(0);
+    expect(compareValues(volume, 1, floor)).toBe(0);
+    expect(compareValues(volume, 1, cellOf({ id: 'times', params: { of: { id: 'volume_avg', params: { n: 3 } }, k: 3.03 } }, S, 100, thirds))).toBe(-1);
+    // and through a highest of such levels
+    expect(compareValues(volume, 1, cellOf({ id: 'highest', params: { of: { id: 'times', params: { of: { id: 'volume_avg', params: { n: 3 } }, k: 3 } }, n: 1, include_night: true } }, S, 100, thirds))).toBe(0);
+  });
+
+  it('the MACD needs the longer of its two averages whole, whichever is written first', () => {
+    const spec = { id: 'macd_hist', params: { fast: 100, slow: 10, signal: 5 } };
+    expect(cellOf(spec, S, 50)).toEqual({ why: WHY.tooFew });
+    expect(cellOf(spec, S, 103)).toEqual({ why: WHY.tooFew });
+    expect(cellOf(spec, S, 104).v).toBe(calculateMACD(newest(S, 'close', 104, 105), 100, 10, 5).histogram);
+  });
+
+  it.each([
+    ['the sector fund\'s move', { id: 'times', params: { of: 'sector_fund_move', k: 1 } }, 'sector_fund_move'],
+    ['the sector fund\'s place', { id: 'highest', params: { of: place, n: 3 } }, 'sector_fund_place'],
+    ['the relative strength', { id: 'lowest', params: { of: strength('spy'), n: 3 } }, 'rs_change'],
+    ['the swing\'s rank on the list', { id: 'highest', params: { of: 'swing_rank', n: 3, on: 'sector_fund' } }, 'swing_rank'],
+    ['one of the scan\'s names for such a reading', { id: 'closes_in_row', params: { side: 'above', level: 'facts/sector_fund_move', max: 3 } }, 'facts/sector_fund_move'],
+    ['such a reading two deep', { id: 'times', params: { of: { id: 'plus_ranges', params: { of: strength('sector_fund'), k: 1, n: 5 } }, k: 2 } }, 'rs_change'],
+  ])('a reading that says itself whose prices it reads is refused inside another: %s', (_, spec, id) => {
+    expect(() => readingOf(spec, 'readings.x')).toThrow(LabError);
+    expect(() => readingOf(spec, 'readings.x')).toThrow(`"${id}" says itself whose prices it reads: it cannot be used inside another reading. Compare it in a condition of its own, or wrap that condition`);
+  });
+
+  it('on its own it is a reading like any other, and is the same whatever was asked before it (rule 2)', () => {
+    // a split with no ratio stated on the fund: the fund's window is not trusted from that night on
+    const stated = () => marketOf({ nights: (nights) => nights.set(SESSIONS[152], statedSplit(fund, SESSIONS[152])) });
+    const fresh = stated();
+    const asked = stated();
+    const spec = strength('sector_fund', 20);
+    // asked on the nights before first, then on the night
+    for (const i of [149, 150, 151]) cellOf(spec, S, i, asked);
+    expect(cellOf(spec, S, 152, asked)).toEqual(cellOf(spec, S, 152, fresh));
+    expect(cellOf(spec, S, 152, fresh)).toEqual({ why: `fund_${WHY.splitUnverified}` });
+    // and the other way round: the night first, then the nights before
+    const turned = stated();
+    cellOf({ id: 'rs_change', params: { n: 20, vs: 'sector_fund', ago: 2 } }, S, 152, turned);
+    expect(cellOf(spec, S, 150, turned)).toEqual(cellOf(spec, S, 150, stated()));
+    expect(cellOf(spec, S, 150, turned).why).toBeUndefined();
+  });
 });
 
 describe('a malformed reading is refused with a line a person can act on', () => {

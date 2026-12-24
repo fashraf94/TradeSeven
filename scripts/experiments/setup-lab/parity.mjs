@@ -31,12 +31,12 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { evaluateCards, idsFor } from '../card-coverage-count/cards.mjs';
 import { checkedWindow, fundAt, ranksAt, readerAt } from '../card-coverage-count/windows.mjs';
-import { LabError, RESULT, SPY, WHY } from './constants.mjs';
+import { LabError, ON, ON_PREFIX, RESULT, SPY, WHY } from './constants.mjs';
 import { loadInput } from './input.mjs';
 import { readingOf, SCAN_READINGS } from './readings.mjs';
 import { OWN_PACKS, outsideInput, outsideRepository, readPacks } from './run.mjs';
 import { CODE, runCards } from './runner.mjs';
-import { ANSWERS, caseOf, MIN_COMPLETED_BARS, sectorFundOf, subtractDecimal, toDecimal, compareDecimal } from './source.mjs';
+import { ANSWERS, calculateNR7, caseOf, compareDecimal, MIN_COMPLETED_BARS, sectorFundOf, subtractDecimal, toDecimal } from './source.mjs';
 
 const NAMES = Object.freeze(['no', 'fire', 'not_judged']);
 const bump = (tally, key, by = 1) => { tally[key] = (tally[key] ?? 0) + by; };
@@ -236,19 +236,59 @@ export function astraDataOf(input) {
 }
 
 const codeOf = (o) => (o.missing !== undefined ? 2 : o.fire ? 1 : 0);
-const SPLIT_WHYS = [WHY.split, `fund_${WHY.split}`, `spy_${WHY.split}`];
+const [NO, FIRE, NOT_JUDGED] = [0, 1, 2];
+/** Whose prices a split refusal is about, by the reason the lab gave. */
+const SPLIT_WHYS = Object.freeze({ [WHY.split]: ON.stock, [`${ON_PREFIX[ON.sectorFund]}${WHY.split}`]: ON.sectorFund, [`${ON_PREFIX[ON.spy]}${WHY.split}`]: ON.spy });
+/** Astra's cards that ask for the narrowest range of seven sessions, ended the session before the night. */
+const TIGHT_DAY_CARDS = Object.freeze(['3', '3v']);
 
-/** The two ranges of a tight-day test whose floating-point subtraction and exact decimals disagree, or null. */
+/**
+ * The tight-day test of Astra's cards 3 and 3v on the seven sessions ended the session before the night, both ways: by
+ * the app's own function, which subtracts in floating point (the one Astra's count calls), and in exact decimals (the lab's
+ * way). Null when the seven are not all held or the two ways agree; else both verdicts and the first pair of ranges the
+ * two ways order differently.
+ */
 export function floatTieOf(stock, i) {
-  const range = (k) => { const b = stock.bar[i - k]; return { float: b.high - b.low, exact: subtractDecimal(toDecimal(b.high), toDecimal(b.low)), high: b.high, low: b.low }; };
-  const day = range(1);
-  for (let k = 2; k <= 7; k += 1) {
-    if (!stock.has(i - k)) return null;
-    const other = range(k);
-    const exact = compareDecimal(day.exact, other.exact) <= 0;
-    if ((day.float <= other.float) !== exact) return { yesterday: [day.high, day.low], sessionsBefore: k, other: [other.high, other.low], float: [day.float, other.float], exactlyEqual: compareDecimal(day.exact, other.exact) === 0 };
+  for (let k = 1; k <= 7; k += 1) if (!stock.has(i - k)) return null;
+  const bars = Array.from({ length: 7 }, (_, k) => stock.bar[i - 1 - k]);
+  const float = calculateNR7(bars.map((b) => b.high), bars.map((b) => b.low)).nr7;
+  const ranges = bars.map((b) => subtractDecimal(toDecimal(b.high), toDecimal(b.low)));
+  const exact = ranges.slice(1).every((r) => compareDecimal(ranges[0], r) <= 0);
+  if (float === exact) return null;
+  const at = ranges.findIndex((r, k) => k > 0 && (bars[0].high - bars[0].low <= bars[k].high - bars[k].low) !== (compareDecimal(ranges[0], r) <= 0));
+  return {
+    exactSaysNarrowest: exact,
+    floatSaysNarrowest: float,
+    yesterday: [bars[0].high, bars[0].low],
+    sessionsBefore: at + 1,
+    other: [bars[at].high, bars[at].low],
+    float: [bars[0].high - bars[0].low, bars[at].high - bars[at].low],
+    exactlyEqual: compareDecimal(ranges[0], ranges[at]) === 0,
+  };
+}
+
+/**
+ * Why the lab and Astra's count differ on a card, a stock and a night, when the lab can show it to the digit; else
+ * "unexplained". Two classes, each with what proves it:
+ *   lab_withholds_across_split   the lab could not judge because a stored split sits inside a window (rules 4 and 5), Astra's
+ *                                count fires, and Astra's own reader of that same symbol's window did restate a split: its
+ *                                date and ratio are given. A split refusal with nothing restated stays unexplained.
+ *   float_tie                    a tight-day card, one side fires and the other says no, and the tight-day test itself says
+ *                                the same two things: narrowest in exact decimals and not by the app's floating-point
+ *                                function where the lab fires, the other way round where Astra's count does.
+ * @param {{ key: string, lab: number, astra: number, why: string|null, restated: Array<{date, ratio}>|null, astraWindow: string|null, whose: string|null, tie: object|null }} a
+ */
+export function classOf({ key, lab, astra, why, whose = null, restated = null, astraWindow = null, tie = null }) {
+  if (lab === NOT_JUDGED && astra === FIRE && Object.hasOwn(SPLIT_WHYS, why ?? '')) {
+    const detail = { whose, restated, astraWindow };
+    return restated !== null && restated.length > 0 ? { kind: 'lab_withholds_across_split', detail } : { kind: 'unexplained', detail };
   }
-  return null;
+  if (TIGHT_DAY_CARDS.includes(key) && tie !== null) {
+    const labFiresAlone = lab === FIRE && astra === NO && tie.exactSaysNarrowest && !tie.floatSaysNarrowest;
+    const astraFiresAlone = lab === NO && astra === FIRE && !tie.exactSaysNarrowest && tie.floatSaysNarrowest;
+    if (labFiresAlone || astraFiresAlone) return { kind: 'float_tie', detail: tie };
+  }
+  return { kind: 'unexplained', detail: null };
 }
 
 /**
@@ -290,16 +330,17 @@ export function astraParity({ input, cards, part = [1, 1], keep = 400 }) {
         t.differences += 1;
         const stock = input.reader(symbol);
         const answer = card.judge(input, stock, i);
-        let kind = 'unexplained';
-        let detail = null;
-        if (answer.result === RESULT.notJudged && SPLIT_WHYS.includes(answer.why)) {
-          const w = checkedWindow(data.history[symbol], day, sizeOf(card, ctx.age), data.nights);
-          kind = 'lab_withholds_across_split';
-          detail = { restated: w.ok ? w.restated.map(({ date, ratio }) => ({ date, ratio })) : null, astraWindow: w.ok ? 'restated' : w.reason };
-        } else if (['3', '3v'].includes(t.key)) {
-          const tie = floatTieOf(stock, i);
-          if (tie) { kind = 'float_tie'; detail = tie; }
+        const why = answer.why ?? null;
+        const seen = { whose: null, restated: null, astraWindow: null };
+        if (answer.result === RESULT.notJudged && Object.hasOwn(SPLIT_WHYS, why ?? '')) {
+          // Astra's own reader of the window the refusal is about: the stock's, or its sector fund's or SPY's (read 55 sessions deep)
+          const on = SPLIT_WHYS[why];
+          seen.whose = on === ON.stock ? symbol : on === ON.spy ? SPY : data.sector[symbol];
+          const w = checkedWindow(data.history[seen.whose], day, on === ON.stock ? sizeOf(card, ctx.age) : MIN_COMPLETED_BARS, data.nights);
+          seen.restated = w.ok ? w.restated.map(({ date, ratio }) => ({ date, ratio })) : null;
+          seen.astraWindow = w.ok ? (w.restated.length > 0 ? 'restated' : 'nothing_restated') : w.reason;
         }
+        const { kind, detail } = classOf({ key: t.key, lab, astra, why, ...seen, tie: TIGHT_DAY_CARDS.includes(t.key) ? floatTieOf(stock, i) : null });
         bump(t.byClass, kind);
         if (t.listed.length < keep || kind === 'unexplained') t.listed.push({ symbol, night: day, lab: NAMES[lab], labWhy: answer.why ?? null, labBy: answer.by ?? null, astra: NAMES[astra], astraMissing: theirs.missing ?? null, class: kind, detail });
       });
@@ -345,6 +386,11 @@ export function mergeAstra(parts) {
     stocks: parts.reduce((a, p) => a + p.stocks, 0),
     stockNights: parts.reduce((a, p) => a + p.stockNights, 0),
     expressed: cards.length,
+    // where neither side fires and the two still say different things: counted, so nothing sits unseen in the tables
+    apartWithoutAFire: {
+      labCouldNotJudgeAstraSaysNo: cards.reduce((a, c) => a + c.table[NOT_JUDGED][NO], 0),
+      labSaysNoAstraCouldNotJudge: cards.reduce((a, c) => a + c.table[NO][NOT_JUDGED], 0),
+    },
     notExpressed: idsFor(true).filter((id) => !keys.has(id)).map((id) => ({ key: id, lacks: NOT_EXPRESSIBLE[id] ?? 'not said' })),
     cards: cards.map((c) => ({ ...c, table: named(c.table, 'lab', 'astra'), listed: c.listed.sort((a, b) => (a.night < b.night ? -1 : a.night > b.night ? 1 : a.symbol < b.symbol ? -1 : 1)) })),
   };
@@ -372,7 +418,7 @@ export async function main([command, ...rest], say = console.log) {
     if (!o.input || !o.rows) throw new LabError('scan needs --input <the saved prices> and --rows <the scan\'s row file>');
     const result = await scanParity({ input: await loadInput(o.input), rows: rowsOfFile(o.rows) });
     write('scan-parity.json', result);
-    say(`${result.rows} rows. Pattern differences: ${result.patterns.map((p) => `${p.pattern} ${p.differences}`).join(', ')}. Readings that differ: ${result.readings.reduce((a, r) => a + r.differentCount, 0)}.`);
+    say(`${result.rows} rows for ${result.stockNights} stock-nights; ${result.stockNightsWithNoRow} stock-nights have no row. Pattern differences: ${result.patterns.map((p) => `${p.pattern} ${p.differences}`).join(', ')}. Readings that differ: ${result.readings.reduce((a, r) => a + r.differentCount, 0)}.`);
   } else if (command === 'astra') {
     if (!o.input) throw new LabError('astra needs --input <the saved prices>');
     const part = (o.part ?? '1/1').split('/').map(Number);
@@ -385,7 +431,7 @@ export async function main([command, ...rest], say = console.log) {
     if (parts.length === 0) throw new LabError(`no astra-part-…json in ${o.out}`);
     const result = mergeAstra(parts);
     write('astra-parity.json', result);
-    say(`${parts.length} parts, ${result.stocks} stocks. Fire differences: ${result.cards.reduce((a, c) => a + c.differences, 0)}, by class: ${JSON.stringify(result.cards.reduce((a, c) => { for (const [kind, v] of Object.entries(c.byClass)) bump(a, kind, v); return a; }, {}))}.`);
+    say(`${parts.length} parts, ${result.stocks} stocks. Fire differences: ${result.cards.reduce((a, c) => a + c.differences, 0)}, by class: ${JSON.stringify(result.cards.reduce((a, c) => { for (const [kind, v] of Object.entries(c.byClass)) bump(a, kind, v); return a; }, {}))}. Neither fires, and they differ: ${JSON.stringify(result.apartWithoutAFire)}.`);
   } else throw new LabError(`"${command}" is not a parity check: scan, astra, astra-merge`);
 }
 

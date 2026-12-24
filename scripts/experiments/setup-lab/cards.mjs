@@ -29,7 +29,7 @@
 //
 // A MALFORMED CARD IS REFUSED with a line a person can act on: where in the document, what is there, what to write.
 
-import { LabError, MAX_SESSIONS, OPS, RESULT, UNTESTED } from './constants.mjs';
+import { LabError, MAX_COMPARISONS, MAX_SESSIONS, OPS, RESULT, UNTESTED } from './constants.mjs';
 import { compareValues, readingOf } from './readings.mjs';
 import { AVERAGE_LEVELS_RULE, LEVELS_RULE } from './source.mjs';
 
@@ -116,6 +116,7 @@ export function cardOf(doc) {
     return at.get(reading.key);
   };
 
+  let compared = 0;
   const build = (node, where, shift) => {
     if (!isPlain(node)) fail(where, `is ${said(node)}: a condition is { "left": …, "op": …, "right": … }, { "all": [ … ] }, { "any": [ … ] }, { "in_a_row": { … } } or { "within": { … } }`);
     const kinds = ['all', 'any', 'in_a_row', 'within', 'left'].filter((k) => Object.hasOwn(node, k));
@@ -126,6 +127,9 @@ export function cardOf(doc) {
       if (k) fail(`${where}.${k}`, `is not part of this condition: it takes ${allowed.join(', ')}`);
     };
     if (node.label !== undefined && (typeof node.label !== 'string' || node.label === '')) fail(`${where}.label`, `is ${said(node.label)}: write a short name for the condition, or leave it out`);
+    // a condition's name is the card's words too (rule 6): read as words, its underscores and hyphens as spaces
+    const boast = node.label === undefined ? null : CLAIMS.exec(node.label.replace(/[_-]+/g, ' '));
+    if (boast) fail(`${where}.label`, `says "${boast[0]}": the lab counts where a card fires and never says a card works; name what the condition looks for`);
 
     if (kind === 'all' || kind === 'any') {
       extra([kind, 'label']);
@@ -144,6 +148,8 @@ export function cardOf(doc) {
       if (!Number.isInteger(w.sessions) || w.sessions < 1 || w.sessions > MAX_SESSIONS) fail(`${here}.sessions`, `is ${said(w.sessions)}: write a whole number of sessions from 1 to ${MAX_SESSIONS}`);
       const ago = w.ago ?? 0;
       if (!Number.isInteger(ago) || ago < 0 || ago > MAX_SESSIONS) fail(`${here}.ago`, `is ${said(w.ago)}: write how many sessions before the night the wrapper starts, from 0 to ${MAX_SESSIONS}, or leave it out`);
+      const deepest = shift + ago + w.sessions - 1;
+      if (deepest > MAX_SESSIONS) fail(here, `reaches ${deepest} sessions before the night: the file holds 243 nights, so the most is ${MAX_SESSIONS}`);
       const parts = Array.from({ length: w.sessions }, (_, k) => build(w.of, `${here}.of`, shift + ago + k));
       return WRAPPERS[kind] === 'every' ? (cells) => parts.every((p) => p(cells)) : (cells) => parts.some((p) => p(cells));
     }
@@ -154,6 +160,8 @@ export function cardOf(doc) {
     const hasValue = Object.hasOwn(node, 'value');
     if (hasRight === hasValue) fail(where, 'compares its left reading with "right" (another reading) or with "value" (a constant): write exactly one of the two');
     const test = TESTS[node.op];
+    compared += 1;
+    if (compared > MAX_COMPARISONS) fail('conditions', `unfold into more than ${MAX_COMPARISONS} comparisons: a wrapper inside a wrapper multiplies; ask for fewer sessions`);
     const a = ask(node.left, shift, `${where}.left`);
     if (hasValue) {
       if (Object.hasOwn(node, 'factor')) fail(`${where}.factor`, 'goes with "right" only: a constant is written whole, in "value"');
@@ -183,13 +191,14 @@ export function cardOf(doc) {
     used,
     /**
      * @returns {{ result: 'fire'|'no'|'not_judged', why?: string, by?: string, cells?: object[] }} `by`: the reading that was
-     *   not known, or "sessions" for the card's own window; `cells`: every reading's number, on a fire or a "no"
+     *   not known, "sessions" for the card's own window, or "night" for the stock's own night when the card names no
+     *   window; `cells`: every reading's number, on a fire or a "no"
      */
     judge(input, stock, i) {
-      if (sessions !== null) {
-        const why = stock.trust(i - sessions + 1, i);
-        if (why) return { result: RESULT.notJudged, why, by: 'sessions' };
-      }
+      // the card's own window of sessions; a card that names none still asks the stock's own night, so a stock with no
+      // price that night is never judged by a card that reads only its sector fund or SPY (rule 4)
+      const why = stock.trust(i - (sessions ?? 1) + 1, i);
+      if (why) return { result: RESULT.notJudged, why, by: sessions === null ? 'night' : 'sessions' };
       const cells = new Array(count);
       for (let n = 0; n < count; n += 1) {
         const cell = used[n].reading.cell(input, stock, i);

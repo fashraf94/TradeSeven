@@ -5,17 +5,18 @@
 //   node scripts/experiments/setup-lab/run.mjs --input <snapshot.ndjson> --out <a folder of your own> [--pack <cards.json>]…
 //
 //   --input    the saved file of the kept prices. It is opened for reading and nothing else
-//   --out      where the tables go: tables.json, tables.md and fires.ndjson. A folder beside or under the input is refused:
-//              nothing is written where the measurement's files are
+//   --out      where the tables go: tables.json, tables.md, fires.ndjson (its first line says what the rows are) and
+//              cards.json (the cards exactly as run). A folder beside or under the input, or inside the repository, is
+//              refused: nothing is written where the measurement's files or the product's are
 //   --pack     a card pack, `{ "cards": [ … ] }`; give it more than once for more. Without one: the lab's own two packs
 //   --stocks   a comma-separated part of the stocks, for a quick look
 //
-// Offline: no network, no store, no model, no clock. The same input and the same packs give the same three files (rule 2).
+// Offline: no network, no store, no model, no clock. The same input and the same packs give the same four files (rule 2).
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { LabError } from './constants.mjs';
+import { LabError, UNTESTED } from './constants.mjs';
 import { cardOf } from './cards.mjs';
 import { loadInput } from './input.mjs';
 import { renderTables, runCards, tablesOf } from './runner.mjs';
@@ -75,6 +76,24 @@ export function argsOf(argv) {
   return a;
 }
 
+/**
+ * The four files of a run, by name, as text: what the command writes. Made apart from the writing so a test reads them.
+ *   tables.json, tables.md   the counts
+ *   cards.json               the cards exactly as they were run, so a card edited without a new version can be told from
+ *                            the one counted here
+ *   fires.ndjson             one row per fire; its first line says what the rows are: of which input, by which lab, which
+ *                            cards, how many rows follow, and that every card is untested
+ */
+export function filesOf(run, tables, cards) {
+  const head = { about: 'One row per fire follows: the stock, the night, the card and every reading it used. Counts of where a card fires; nothing dated after the night.', lab: tables.lab, inputSha256: tables.inputSha256, listVersion: tables.listVersion, status: UNTESTED, cards: cards.map((c) => ({ id: c.id, version: c.version })), fires: run.fires.length };
+  return {
+    'tables.json': `${JSON.stringify(tables, null, 2)}\n`,
+    'tables.md': renderTables(tables),
+    'cards.json': `${JSON.stringify({ cards: cards.map((c) => c.doc) }, null, 2)}\n`,
+    'fires.ndjson': [head, ...run.fires].map((f) => `${JSON.stringify(f)}\n`).join(''),
+  };
+}
+
 export async function main(argv, say = console.log) {
   const a = argsOf(argv);
   const cards = readPacks(a.packs.length > 0 ? a.packs : OWN_PACKS);
@@ -83,9 +102,7 @@ export async function main(argv, say = console.log) {
   const run = runCards(input, cards, { stocks });
   const tables = tablesOf(run);
   mkdirSync(a.out, { recursive: true });
-  writeFileSync(path.join(a.out, 'tables.json'), `${JSON.stringify(tables, null, 2)}\n`);
-  writeFileSync(path.join(a.out, 'tables.md'), renderTables(tables));
-  writeFileSync(path.join(a.out, 'fires.ndjson'), run.fires.map((f) => `${JSON.stringify(f)}\n`).join(''));
+  for (const [name, text] of Object.entries(filesOf(run, tables, cards))) writeFileSync(path.join(a.out, name), text);
   say(`${cards.length} cards on ${run.meta.stocks} stocks and ${run.meta.nights.count} nights: ${run.fires.length} fires. Input SHA-256 ${input.source.sha256}.`);
   return tables;
 }

@@ -22,6 +22,7 @@ export { hashOf } from '../setup-scan-2026/files.mjs';
 export { loadFile, offlineDb } from '../setup-scan-2026/offline.mjs';
 
 export { FACT_WINDOWS } from '../../../api/_utils/dailyBars/constants.js';
+export { SECTOR_FUNDS } from '../../../api/_utils/dailyBars/list.js';
 export { dollarVolumeOf, liquidityTierOf, rankSwings, sectorFundFactOf, splitAnswerAt, swingOf, symbolFactsOf } from '../../../api/_utils/dailyBars/facts.js';
 export { readHistories, readNightAnswers } from '../../../api/_utils/dailyBars/factsRun.js';
 
@@ -41,6 +42,6 @@ export { MIN_COMPLETED_BARS, TF_SETUP_V1_THRESHOLDS } from '../../../api/_utils/
 export { classifyVolume } from '../../../api/_utils/setupEvaluator/volumePolicy.js';
 
 export { computeRS } from '../../../api/_utils/indexIntelligence.js';
-export { calculateATR, calculateBollingerBands, calculateMACD, calculateRSISeries, calculateSMA } from '../../../api/_utils/technicalCalculations.js';
+export { calculateATR, calculateBollingerBands, calculateMACD, calculateNR7, calculateRSISeries, calculateSMA } from '../../../api/_utils/technicalCalculations.js';
 
 export { LEVELS_RULE } from '../../../src/components/Research/ChartRead/setupLevels.js';

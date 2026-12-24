@@ -4,9 +4,13 @@
 // says the stock, the night, the card and its version, and every reading the card used with its value. Nothing in it says
 // what the price did afterwards, and nothing here reads a bar dated after the night it is judging.
 //
-// FOR EVERY CARD: how many fires, on how many stocks, per night (the median over every night of the input and the highest),
-// by month, by liquidity tier and by sector; how many stock-nights could not be judged and why; how many fires are
-// independent. ACROSS CARDS: how often two fire on the same stock and night.
+// FOR EVERY CARD: how many fires, on how many stocks, per night (the median and the highest), by month, by liquidity tier
+// and by sector; how many stock-nights could not be judged and why; how many fires are independent. ACROSS CARDS: how often
+// two fire on the same stock and night.
+//
+// PER NIGHT is over the nights the card could be judged on: a night on which it could be judged for no stock at all (a
+// 200-session average before mid October) is not a night of no fires, it is a night not known (rule 4). The table says
+// how many nights were judged beside how many the input holds.
 //
 // A STOCK-NIGHT is every stock of the input on every night of the input. A stock with no bar that night could not be
 // judged (`no_bar_tonight`): it is counted, never dropped.
@@ -70,7 +74,7 @@ export function independenceOf({ eligible, schedule, prior }) {
 }
 
 const emptyTally = (nights) => ({
-  fires: 0, no: 0, notJudged: 0, byWhy: {}, perNight: new Int32Array(nights), stocks: new Set(), byMonth: {}, byTier: {}, bySector: {},
+  fires: 0, no: 0, notJudged: 0, byWhy: {}, perNight: new Int32Array(nights), judgedPerNight: new Int32Array(nights), stocks: new Set(), byMonth: {}, byTier: {}, bySector: {},
   eligible: 0, independent: 0, withLevels: 0,
 });
 
@@ -104,6 +108,7 @@ export function runCards(input, cards, { rows = true, grid = false, stocks = inp
         const answer = card.judge(input, stock, i);
         if (grids) grids[c][at * N + i] = CODE[answer.result];
         if (answer.result === RESULT.notJudged) { tally.notJudged += 1; bump(tally.byWhy, answer.why); continue; }
+        tally.judgedPerNight[i] += 1;
         if (answer.result === RESULT.no) { tally.no += 1; continue; }
         fired.push(c);
         const night = sessions[i];
@@ -178,7 +183,8 @@ export function tablesOf(run) {
   const stamp = { lab: meta.lab, inputSha256: meta.input?.sha256 ?? null, listVersion: meta.listVersion };
   const cards = meta.cards.map((card, c) => {
     const t = run.tallies[c];
-    const perNight = [...t.perNight];
+    // a night counts when the card could be judged on it for at least one stock
+    const perNight = [...t.perNight].filter((_, i) => t.judgedPerNight[i] > 0);
     return {
       ...stamp,
       card: card.id,
@@ -191,7 +197,7 @@ export function tablesOf(run) {
       stockNights: meta.stockNights,
       fires: t.fires,
       distinctStocks: t.stocks.size,
-      firesPerNight: { median: medianOf(perNight), highest: perNight.length > 0 ? Math.max(...perNight) : null, nightsWithAFire: perNight.filter((n) => n > 0).length, nights: perNight.length },
+      firesPerNight: { median: medianOf(perNight), highest: perNight.length > 0 ? Math.max(...perNight) : null, nightsWithAFire: perNight.filter((n) => n > 0).length, nightsJudged: perNight.length, nights: t.perNight.length },
       byMonth: sorted(t.byMonth),
       byLiquidityTier: byCount(t.byTier),
       bySector: byCount(t.bySector),
@@ -223,9 +229,9 @@ export function renderTables(tables) {
     '',
     `Every card here is ${UNTESTED}. These are counts of where a card fires. Nothing here says what happened afterwards.`,
     '',
-    row(['Card', 'Version', 'Fires', 'Stocks', 'Per night: median', 'Per night: highest', 'Judged, no', 'Could not be judged', 'Independent fires']),
-    row(['---', '---', '---', '---', '---', '---', '---', '---', '---']),
-    ...tables.cards.map((c) => row([c.card, c.version, c.fires, c.distinctStocks, c.firesPerNight.median, c.firesPerNight.highest, c.judgedNo, c.couldNotBeJudged.total, c.independent.independent])),
+    row(['Card', 'Version', 'Fires', 'Stocks', 'Nights judged', 'Per judged night: median', 'Per judged night: highest', 'Judged, no', 'Could not be judged', 'Independent fires']),
+    row(['---', '---', '---', '---', '---', '---', '---', '---', '---', '---']),
+    ...tables.cards.map((c) => row([c.card, c.version, c.fires, c.distinctStocks, c.firesPerNight.nightsJudged, c.firesPerNight.median, c.firesPerNight.highest, c.judgedNo, c.couldNotBeJudged.total, c.independent.independent])),
     '',
   ];
   for (const c of tables.cards) {
@@ -234,8 +240,8 @@ export function renderTables(tables) {
       '',
       `${UNTESTED}. Family ${c.family}, for ${c.archetype}.${c.parent ? ` A variant of ${c.parent.id}, version ${c.parent.version}.` : ''} Input SHA-256 \`${c.inputSha256}\`, lab \`${c.lab}\`.`,
       '',
-      `- Fires: ${c.fires} on ${c.distinctStocks} stocks, on ${c.firesPerNight.nightsWithAFire} of ${c.firesPerNight.nights} nights.`,
-      `- Per night: median ${c.firesPerNight.median}, highest ${c.firesPerNight.highest}.`,
+      `- Fires: ${c.fires} on ${c.distinctStocks} stocks, on ${c.firesPerNight.nightsWithAFire} of the ${c.firesPerNight.nightsJudged} nights the card could be judged on (the input holds ${c.firesPerNight.nights}).`,
+      `- Per night it could be judged on: median ${c.firesPerNight.median}, highest ${c.firesPerNight.highest}.`,
       `- By month: ${tallyLine(c.byMonth)}.`,
       `- By liquidity tier: ${tallyLine(c.byLiquidityTier)}.`,
       `- By sector: ${tallyLine(c.bySector)}.`,

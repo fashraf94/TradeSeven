@@ -152,6 +152,21 @@ describe('could not be judged, never "no" (rule 4)', () => {
     // without the window the same card reads 20 sessions and is judged again as soon as they are on one basis
     expect(cardOf(docOf(X)).judge(split.input, split.input.reader('AAPL'), 120).result).not.toBe(RESULT.notJudged);
   });
+  it('a stock with no price that night is never judged: not by a card with a window, and not by one that reads only SPY', () => {
+    const gone = marketOf({ bars: (all) => all.set('AAPL', all.get('AAPL').filter((x) => x.date !== m.sessions[150])) });
+    const at = (card, i, symbol = 'AAPL') => card.judge(gone.input, gone.input.reader(symbol), i);
+    // a card that reads only SPY's prices and names no window of its own
+    const spyOnly = cardOf(docOf({ left: 'spy_close', op: '>', value: 0 }, { readings: { spy_close: { id: 'close', params: { on: 'spy' } } } }));
+    expect(at(spyOnly, 150)).toEqual({ result: RESULT.notJudged, why: WHY.noBar, by: 'night' });
+    expect([at(spyOnly, 149).result, at(spyOnly, 151).result, at(spyOnly, 150, 'MSFT').result]).toEqual([RESULT.fire, RESULT.fire, RESULT.fire]);
+    // every other night of every stock it fires: the count of its fires is the count of stock-nights with a price
+    const fires = STOCKS.flatMap((s) => gone.sessions.map((_, i) => at(spyOnly, i, s).result)).filter((r) => r === RESULT.fire).length;
+    expect(fires).toBe(STOCKS.length * N - 1 - 2);
+    // a card with a window says the same of that night, by its window
+    const windowed = cardOf(docOf(X, { sessions: 30 }));
+    expect(at(windowed, 150)).toEqual({ result: RESULT.notJudged, why: WHY.noBar, by: 'sessions' });
+    expect(at(windowed, 151)).toEqual({ result: RESULT.notJudged, why: WHY.gap, by: 'sessions' });
+  });
 });
 
 describe('the validator: a malformed card is refused with a line a person can act on', () => {
@@ -191,6 +206,11 @@ describe('the validator: a malformed card is refused with a line a person can ac
     ['a wrapper with a stray field', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 2, nights: 3, of: X } }] } }), /within\.nights is not part of a wrapper: it takes sessions, ago, of/],
     ['a wrapper that starts before the night by a fraction', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 2, ago: 0.5, of: X } }] } }), /within\.ago is 0\.5: write how many sessions before the night the wrapper starts/],
     ['a wrapper with nothing inside', (d) => ({ ...d, conditions: { all: [X, Y, { within: { sessions: 2 } }] } }), /within\.of is undefined: a condition is/],
+    ['a wrapper that reaches past the sessions the file holds', (d) => ({ ...d, conditions: { all: [Y, { in_a_row: { sessions: 200, ago: 60, of: X } }] } }), /in_a_row reaches 259 sessions before the night: the file holds 243 nights, so the most is 250/],
+    ['a wrapper inside a wrapper that reaches past them', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 4, of: { in_a_row: { sessions: 249, of: X } } } }] } }), /in_a_row reaches 251 sessions before the night/],
+    ['wrappers that unfold into too many comparisons', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 100, of: { in_a_row: { sessions: 100, of: X } } } }] } }), /conditions unfold into more than 5000 comparisons: a wrapper inside a wrapper multiplies; ask for fewer sessions/],
+    ['a condition whose name says the card works', (d) => ({ ...d, conditions: { all: [{ ...X, label: 'this_works' }, Y] } }), /conditions\.all\[0\]\.label says "works": the lab counts where a card fires and never says a card works; name what the condition looks for/],
+    ['a condition named for a winner, inside a wrapper', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 2, of: { ...X, label: 'proven-winner' } } }] } }), /within\.of\.label says "proven"/],
   ];
   it('the card the rows start from is a good one', () => {
     expect(cardOf(good).ref).toBe('probe@1');
@@ -219,6 +239,11 @@ describe('untested, and no word that a card works (rule 6)', () => {
   });
   it('plain words about what the card looks for pass', () => {
     expect(cardOf({ ...good, description: 'The close is above the 20-session average, in a network of sectors, with a homework of two closes.' }).id).toBe('probe');
+    expect(cardOf({ ...good, conditions: { ...X, label: 'close_above_fast_network' } }).id).toBe('probe');
+  });
+  it('the largest wrappers the form takes still load', () => {
+    expect(cardOf(docOf({ in_a_row: { sessions: 250, of: X } })).used).toHaveLength(500);
+    expect(cardOf(docOf({ within: { sessions: 50, of: { in_a_row: { sessions: 100, of: X } } } })).used.length).toBeGreaterThan(200);
   });
 });
 

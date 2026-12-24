@@ -32,6 +32,7 @@ export const WHY = Object.freeze({
   zeroRange: 'zero_range',
   zeroLevel: 'level_not_above_zero',
   noFund: 'no_sector_fund',
+  fundsMissing: 'sector_funds_not_all_in_input',
   noSpy: 'spy_not_in_input',
   oldestSplitAnswer: 'oldest_split_answer_missing',
 });
@@ -46,6 +47,9 @@ export const OPS = Object.freeze(['>', '>=', '<', '<=']);
 
 /** The most sessions a window, a shift or a wrapper may ask for: the file holds 243 nights. */
 export const MAX_SESSIONS = 250;
+
+/** The most comparisons a card's conditions may unfold into: a wrapper inside a wrapper multiplies. */
+export const MAX_COMPARISONS = 5000;
 
 /** The reasons a suggestion may give (session 2): a short fixed list, none of them a result. */
 export const SUGGESTION_REASONS = Object.freeze(['fired_too_early', 'fired_too_late', 'fired_too_often', 'fired_too_rarely', 'missed_a_condition', 'one_condition_too_many', 'worth_a_look']);
