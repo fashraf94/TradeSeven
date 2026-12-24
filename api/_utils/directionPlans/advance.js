@@ -78,12 +78,15 @@
 // and the settling (review NA-1: asked after it, a move that landed while the switch was being read was not seen).
 // KNOWN LIMITS. (1) Anything that lands between the run's second read and the settling's own transaction (this
 // advance's opening, late; another request's opening; a step beginning) is settled as a try that moved nothing, or as
-// a wait for paid research, on a run that did move. The next move takes the count and the mark off. (2) A mark of
-// waiting for paid research is taken off by a move only: a run marked while the switch could not be read, whose
-// opening then throws five times with the switch on, is given up with the mark still on it, and its player reads that
-// research is paused (review NA-2; a mark written while the switch really was off stays the same way, which is
-// older). (3) Not changed here: an opening that SUCCEEDS late in a pass goes on to the forms' steps in that advance,
-// for the job as for a screen (the step looks at its time after it has reserved and searched: the route's file).
+// a wait for paid research, on a run that did move. The next move takes the count and the mark off. When that false
+// try is the FIFTH, the job leaves the run alone until a screen moves it or its week ends; and a player's own pick on
+// the older form's screen does not write the run's block, so it does not take the count off (review OA-1). (2) A
+// mark of waiting for paid research is taken off by a move, by another wait written over it, or by the close; a
+// counted try that met no wait leaves it. So a run marked while the switch could not be read, whose opening then
+// throws five times with the switch on, is given up with the mark still on it, and its player reads that research is
+// paused (reviews NA-2 and OA-2; a mark written while the switch really was off stays the same way, which is older).
+// (3) Not changed here: an opening that SUCCEEDS late in a pass goes on to the forms' steps in that advance, for the
+// job as for a screen (the step looks at its time after it has reserved and searched: the route's file).
 // Every OTHER throw of an advance (its reads, its settlings) still spends no try: there the run may only be waiting,
 // and the settling may have landed (job.js, review KB-1).
 //
@@ -214,7 +217,7 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = f
     if (!read) throw refuse(404, 'run_not_found');
     moves = runMovesOf({ ...read, nowMs: t0 });
     if (opened === null) {
-      // THE JOB'S OPENING THREW (the header). No step is taken in this pass, whatever the run reads as now.
+      // THE JOB'S OPENING THREW (the header). No step is taken in this advance, whatever the run reads as now.
       // a step in flight: busy, as at the top (review MA-2)
       if (read.origin.run.open === true && sessionsOf(read).some((s) => inFlight(s, t0))) return { read, busy: true, endings: [] };
       // no longer to be opened: the opening landed with its answer lost (this advance's own move, and no try: review

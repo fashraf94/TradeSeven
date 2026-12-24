@@ -4582,7 +4582,8 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect([state.turns.length - before[0], ops().length - before[1]]).toEqual([ran, ran]);
       expect(JSON.stringify(sessionDoc(held).lastStep ?? null) !== heldBefore).toBe(ran === 1);
       expect(sessionDoc(runId).run.open).toBe(false);
-    });
+      // this row waits on real time for two steps to end; under many workers it ran close to the default five seconds
+    }, 15_000);
 
     // Review KA-2. A failed run's count is stamped with the moment it would have been counted on time. Stamped with a
     // late settling's own moment, it pushed the next count back: the run stayed open after its third paid read, and a

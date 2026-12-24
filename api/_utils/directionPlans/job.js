@@ -63,8 +63,9 @@
 //     SETTLINGS throw every time is still never given up by the job: it takes its turn, and a line in the log. One
 //     whose reads throw is closed at its seven days. One whose settlings throw is not closed by the job either (the
 //     closing is a settling): the player's screen reads it as stopped, and their next start closes it (review MA-5);
-//   - the first try of a run not yet marked as waiting for paid research, when it ends paused. The switch is read only
-//     when a run to advance is marked so, and it is the PASS's reading: such a run is asked six times, not five,
+//   - the first try of a run not yet marked as waiting for paid research, when it ends paused. The pass reads the
+//     switch itself only when a run to advance is marked so (an advance whose opening threw asks the same reading:
+//     step 3 above), and it is the PASS's reading: such a run is asked six times, not five,
 //     unless a marked run stands beside it in the same pass (then its first paused try counts). A wait for the month
 //     written over the mark frees one more asking. A switch turned off after the pass read it can cost one try.
 //
@@ -117,9 +118,9 @@ export const JOB_LOG_PREFIX = '[direction-plans] job';
  * is a try that was counted: also one that ended waiting for paid research with the switch read as on, and one whose
  * opening of the forms threw with paid research on and the forms still to be opened. One `idle` is no try: a closing
  * that found its run moved meanwhile and left it open. `busy` is also, after an opening that threw, a run another
- * request opened meanwhile, or one that is over and still open (the next pass closes it). `closed` is also a run
- * another request closed while this pass's advance stood before its
- * step. `waiting` is also a run whose opening threw while paid research was not known to be on. `failed` spends no
+ * request opened meanwhile, or one that is over and still open (the next pass that takes it closes it). `closed` is
+ * also a run another request closed while this pass's advance stood before its step. `waiting` is also a run whose
+ * opening threw while paid research was not known to be on. `failed` spends no
  * try.
  */
 export const JOB_COUNTS = Object.freeze(['advanced', 'busy', 'waiting', 'closed', 'gaveUp', 'fresh', 'idle', 'notAllowed', 'later', 'failed']);
