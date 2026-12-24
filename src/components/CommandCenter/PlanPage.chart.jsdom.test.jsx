@@ -149,19 +149,23 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     expect(beside()).toEqual(besideOf(ANSWERS[name]));
   });
 
-  it.each(['T1', 'D1', 'T2', 'T4', 'T9', 'naturalPullback', 'naturalBreakout', 'naturalTurn'])('the place over the chart (%s): all that will stand there is in it from the first moment to the last, and one is seen, so the chart never moves', (name) => {
+  it.each(['T1', 'D1', 'T2', 'D2', 'T4', 'T9', 'naturalPullback', 'naturalBreakout', 'naturalTurn'])('the place over the chart (%s): all that stood there, or will, is in it from the first moment to the last, and one is seen, so the chart never moves', (name) => {
     const { steps: all6, through, levels: { stop, target } } = ANSWERS[name];
     const both = stop.value !== null && target.value !== null;
+    // A stop alone is a tile too. The play does not end on it, and it still keeps its place: the chart must not go up as the play opens.
+    const some = stop.value !== null || target.value !== null;
     draw(name, layout);
     const over = () => [...q('[data-hub-plan-top]').children];
-    // At rest there are the two tiles and nothing that waits.
+    const atRest = q('[data-hub-plan-top]').textContent;
+    expect(atRest === '').toBe(!some);
+    // At rest there are the tiles and nothing that waits.
     expect(all('[data-hub-plan-unseen]')).toHaveLength(0);
     const headings = all6.slice(0, through).map((step) => step.heading);
     const wait = () => {
       const all7 = over();
       expect(all7.map((el) => [el.style.gridArea.replace(/ \/ auto/g, ''), el.style.minWidth])).toEqual(all7.map(() => ['1 / 1', '0px']));
       expect(all7.map((el) => el.textContent).filter((words, at) => at < through && !words.includes(headings[at]))).toEqual([]);
-      expect(all7).toHaveLength(through + (both ? 1 : 0));
+      expect(all7.slice(through).map((el) => el.textContent)).toEqual(some ? [atRest] : []);
       // One that is not seen is not read out either, and carries no mark of the one that is.
       for (const el of all7) expect([el.style.visibility === 'hidden', el.getAttribute('aria-hidden') === 'true', el.querySelector('[data-hub-plan-lit], [data-hub-plan-tile], [data-hub-plan-tiles], [data-hub-plan-ratio], [data-hub-plan-tile-under]') === null]).toEqual(Array(3).fill(el.dataset.hubPlanUnseen === ''));
       return all7.findIndex((el) => el.style.visibility !== 'hidden');

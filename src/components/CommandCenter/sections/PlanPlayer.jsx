@@ -61,16 +61,15 @@ function Tile({ name, level, under, tone, seen }) {
   );
 }
 
-/** The two tiles, and beside them (under them on the phone, and where there is no room for a line of it) how the one compares with the other. */
+const isSet = (level) => level?.value !== null && level?.value !== undefined;
+/** A tile for each of the two there is, and beside them (under them on the phone, and where there is no room for a line of it) how the one compares with the other. */
 function Tiles({ picture: { levels, tiles }, phone, seen = true }) {
-  const has = (level) => level?.value !== null && level?.value !== undefined;
-  if (!has(levels?.target) && !has(levels?.stop)) return null;
   const ratio = tiles?.ratio ? <p data-hub-plan-ratio={seen ? '' : undefined} style={{ margin: phone ? '7px 0 0' : 0, minWidth: 0, flex: '1 1 150px', fontSize: 13.5, lineHeight: 1.45, color: C.ink, textWrap: 'pretty' }}>{tiles.ratio}</p> : null;
   return (
     <>
       <div data-hub-plan-tiles={seen ? '' : undefined} style={{ display: 'flex', alignItems: 'center', ...(phone ? { gap: 10 } : { flexWrap: 'wrap', gap: '8px 14px' }) }}>
-        {has(levels.target) ? <Tile name={PLANS.chart.target} level={levels.target} under={tiles?.target} tone="pos" seen={seen} /> : null}
-        {has(levels.stop) ? <Tile name={PLANS.chart.stop} level={levels.stop} under={tiles?.stop} tone="neg" seen={seen} /> : null}
+        {isSet(levels.target) ? <Tile name={PLANS.chart.target} level={levels.target} under={tiles?.target} tone="pos" seen={seen} /> : null}
+        {isSet(levels.stop) ? <Tile name={PLANS.chart.stop} level={levels.stop} under={tiles?.stop} tone="neg" seen={seen} /> : null}
         {phone ? null : ratio}
       </div>
       {phone ? ratio : null}
@@ -216,16 +215,18 @@ function LitStep({ step, phone, seen }) {
 }
 
 /**
- * What stands over the chart. At rest, the two tiles. In the play every step it reaches and, when it ends on them, the tiles all stand in one
- * place and one of them is seen: the place is as tall as the tallest from the first moment to the last, at any width, so the chart stays still.
+ * What stands over the chart. At rest, the tiles there are. In the play every step it reaches and those tiles all stand in one place, and at
+ * most one of them is seen: the place is as tall as the tallest from the first moment to the last, at any width, so the chart stays still. A
+ * tile that is not seen again (a stop alone) keeps its place too: without it the chart would go up as the play opens.
  */
-function OverTheChart({ picture, phone, open, lit, tiles, both }) {
-  if (!open) return <div data-hub-plan-top=""><Tiles picture={picture} phone={phone} /></div>;
+function OverTheChart({ picture, phone, open, lit, tiles }) {
+  const some = isSet(picture.levels?.target) || isSet(picture.levels?.stop);
+  if (!open) return <div data-hub-plan-top="">{some ? <Tiles picture={picture} phone={phone} /> : null}</div>;
   const place = (key, seen, what) => <div key={key} aria-hidden={seen ? undefined : 'true'} data-hub-plan-unseen={seen ? undefined : ''} style={{ gridArea: '1 / 1', minWidth: 0, visibility: seen ? undefined : 'hidden' }}>{what}</div>;
   return (
     <div data-hub-plan-top="" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>
       {picture.steps.slice(0, picture.through).map((step) => place(step.number, !tiles && step === lit, <LitStep step={step} phone={phone} seen={!tiles && step === lit} />))}
-      {both ? place('tiles', tiles, <Tiles picture={picture} phone={phone} seen={tiles} />) : null}
+      {some ? place('tiles', tiles, <Tiles picture={picture} phone={phone} seen={tiles} />) : null}
     </div>
   );
 }
@@ -247,7 +248,7 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
         <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, minWidth: 0, overflowWrap: 'anywhere' }}>{name}{row.name ? <> <Mono style={{ fontSize: 12.5, color: C.ink2 }}>{row.symbol}</Mono></> : null}</span>
         <span>{PLANS.chart.from(formatHubMarketDate(picture.night))}</span>
       </p>
-      <OverTheChart picture={picture} phone={phone} open={player.open} lit={lit} tiles={tiles} both={both} />
+      <OverTheChart picture={picture} phone={phone} open={player.open} lit={lit} tiles={tiles} />
       <PlanChart picture={picture} chart={chart} name={name} phone={phone} frame={frame} />
       {frame ? <AverageNames picture={picture} whole={frame.shown === picture.candles.days.length} /> : null}
       {plays ? <Bar picture={picture} player={player} button={button} /> : null}
