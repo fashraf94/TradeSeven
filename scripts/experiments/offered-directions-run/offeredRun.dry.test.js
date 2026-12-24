@@ -764,7 +764,7 @@ describe('a run that stops on an error of its own', () => {
     }
   });
 
-  it('a record the pages cannot read into counts: the pages are still written for the rest, its form is named as the one the run stopped under, and the error is thrown on with any key\'s value taken out', async () => {
+  it('a record the pages cannot read into counts: the pages are still written for the rest, its form is named as one whose record could not be read, and the error is thrown on with any key\'s value taken out', async () => {
     const MADE_UP = 'sk-made-up-key-for-this-row-0007';
     // a scripted route whose area step names one company; the game's list breaks when asked about the second form's
     let form = null;
@@ -802,10 +802,16 @@ describe('a run that stops on an error of its own', () => {
     const first = readFileSync(path.join(dir, 'first-paragraph.md'), 'utf8');
     expect(first).toContain('THE RUN STOPPED ON AN ERROR OF ITS OWN (the game\'s list broke on [CLAUDE_API_KEY])');
     expect(first).toContain('1 of 3 forms ran whole.');
-    expect(first).toContain('Left no record (never started, or under way when the run stopped): `nuclear-power` (run 1), `streaming-video` (run 1).');
-    expect(first).toContain('Under way when the run stopped, and it may have been charged for: `nuclear-power` (run 1).');
+    // the form that never started left no record; the one whose record is there and could not be read is not said to
+    // have left none, nor to have been under way
+    expect(first).toContain('Left no record (never started, or under way when the run stopped): `streaming-video` (run 1).');
+    expect(first).toContain('Left a record the pages could not read, and may have been charged for: `nuclear-power` (run 1).');
+    expect(first).not.toContain('Under way');
+    expect(first).not.toContain('left out');
+    const countsPage = readFileSync(path.join(dir, 'counts.md'), 'utf8');
+    expect(countsPage).toContain('by catalogue id: `streaming-video` (run 1).\n\nTexts with a form whose record the pages could not read, by catalogue id: `nuclear-power` (run 1).\n');
     const summary = JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8'));
-    expect([summary.facts.map((f) => f.id), summary.under]).toEqual([['card-payments'], { id: 'nuclear-power', run: 1 }]);
+    expect([summary.facts.map((f) => f.id), summary.under, summary.unread]).toEqual([['card-payments'], null, [{ id: 'nuclear-power', run: 1 }]]);
     // the owner's print holds the form that could be read, and not the one that could not
     const owner = readFileSync(path.join(dir, 'for-exam-owner.md'), 'utf8');
     expect([owner.includes('HOLDS'), owner.includes('BREAKS')]).toEqual([true, false]);

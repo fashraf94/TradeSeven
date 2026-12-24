@@ -648,6 +648,24 @@ describe('the keys, by name', () => {
       delete process.env.EXA_API_KEY;
     }
   });
+  it('a refused search whose words said "timeout" keeps that one word with its status, so the route names the failure as it would have; any other keeps its status alone', async () => {
+    // retrieval.js names a failed search by this test of the error's words
+    const namedByRoute = (message) => (/timeout/i.test(String(message)) ? 'retrieval_timeout' : 'retrieval_failed');
+    const cases = [
+      ['Exa API error 504: upstream request Timeout, and the rest of what the vendor said', 'Exa API error 504 (timeout)'],
+      ['Exa API error 502: bad gateway, and the rest of what the vendor said', 'Exa API error 502'],
+    ];
+    for (const [raw, kept] of cases) {
+      seam.searchTransport = async () => { throw new Error(raw); };
+      const thrown = await searchThroughSeam({ query: 'q' }, {}, null).catch((err) => err);
+      expect([thrown.message, seam.searches.at(-1).error.message]).toEqual([kept, kept]);
+      expect(namedByRoute(thrown.message)).toBe(namedByRoute(raw));
+      expect(seam.searches.at(-1).chargedUsd).toBe(0);
+    }
+    expect(cases.map(([raw]) => namedByRoute(raw))).toEqual(['retrieval_timeout', 'retrieval_failed']);
+    // the route's own line, so this row reads the test it copies: the search step names a failure by the word
+    expect(readFileSync(join(ROOT, 'api/_utils/sharedResearch/retrieval.js'), 'utf8')).toContain("/timeout/i.test(String(err?.message)) ? 'retrieval_timeout' : 'retrieval_failed'");
+  });
   it('while a run is under way, a line the process prints has any key\'s value taken out first, whatever printed it; and the console is put back after', () => {
     const MADE_UP = 'sk-made-up-key-for-this-row-0003';
     const methods = ['log', 'info', 'warn', 'error', 'debug'];
@@ -780,6 +798,17 @@ describe('the run\'s folder', () => {
     // nothing in it keeps the fetch it found
     expect(rows).not.toMatch(/(?:real|kept|original)\s*:\s*globalThis\.fetch/);
     expect(rows).not.toMatch(/=\s*globalThis\.fetch\s*;/);
+  });
+  it('the pages are written in one order, the first paragraph first, each through the one wrapper that keeps one page\'s failure from the rest', () => {
+    const run = code(own('run.mjs'));
+    const order = ['first-paragraph.md', 'counts.md', 'summary.json', 'for-exam-owner.md'].map((file) => run.indexOf(`page('${file}'`));
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    // no page is written past the wrapper: the ledger and the records are the only other things the run writes
+    expect([...run.matchAll(/\bput\(([^,)]+)/g)].map((m) => m[1].trim())).toEqual(['LEDGER_FILE', "path.join('records'", 'file']);
+    // and each page's words are made inside the wrapper, so a page that cannot be made keeps no other back either
+    expect(run).toMatch(/page\('first-paragraph\.md', \(\) => \{\s+first = scrubKeys\(firstParagraphOf\(facts, chosen, meta\)\);/);
+    expect(run).toMatch(/page\('counts\.md', \(\) => \{\s+counts = scrubKeys\(countsPageOf\(facts, chosen, meta\)\);/);
   });
 });
 
@@ -937,6 +966,7 @@ describe('the pages', () => {
       fewerThanTwo: [{ id: 'two-text', runs: [1] }],
       didNotRun: [{ id: 'two-text', runs: ['2 (not_run_cap_usd)'] }, { id: 'three-text', runs: ['1 (read_failed_timeout)', '2 (area_step_failed_timeout)'] }],
       noRecord: [],
+      unread: [],
     });
     expect(firstParagraphOf(facts, entries)).toBe('3 of 6 forms ran whole. Not read as a direction: `one-text` (run 2). Brought back fewer than two of the game\'s companies: `two-text` (run 1). Did not run whole: `two-text` (run 2 (not_run_cap_usd)), `three-text` (run 1 (read_failed_timeout); run 2 (area_step_failed_timeout)).');
     const clean = [whole('one-text', 1), whole('one-text', 2)].map((r) => factsOf(r, gameHas));
@@ -997,6 +1027,27 @@ describe('the pages', () => {
     const ended = countsPageOf(facts, entries, meta);
     expect(ended).toContain('by catalogue id: none.\n\n## Each text, each run');
     expect(ended).not.toContain('Under way');
+  });
+  it('a form whose record could not be read back for the pages is named as that, on both pages, and never as having left no record', () => {
+    const unread = [{ id: 'three-text', run: 2 }];
+    expect(flaggedOf(facts.slice(0, 5), entries, [1, 2], unread)).toMatchObject({ noRecord: [], unread: [{ id: 'three-text', runs: [2] }] });
+    // the control: with no such form named, the same facts name it as having left no record
+    expect(flaggedOf(facts.slice(0, 5), entries)).toMatchObject({ noRecord: [{ id: 'three-text', runs: [2] }], unread: [] });
+    const first = firstParagraphOf(facts.slice(0, 5), entries, { crashed: 'the list broke', unread });
+    expect(first).toContain('Left a record the pages could not read, and may have been charged for: `three-text` (run 2).');
+    expect(first).not.toContain('Left no record');
+    expect(first).not.toContain('Under way');
+    expect(first).not.toContain('left out');
+    // such a form alone keeps "no text was left out" off the page: without it the sentence is there
+    const clean = [whole('one-text', 1), whole('one-text', 2)].map((r) => factsOf(r, gameHas));
+    expect(firstParagraphOf([clean[0]], [entries[0]], { unread: [{ id: 'one-text', run: 2 }] })).not.toContain('left out');
+    expect(firstParagraphOf(clean, [entries[0]])).toContain('No text was left out.');
+    const page = countsPageOf(facts.slice(0, 5), entries, { ...meta, crashed: 'the list broke', unread });
+    expect(page).toContain('by catalogue id: none.\n\nTexts with a form whose record the pages could not read, by catalogue id: `three-text` (run 2).\n');
+    // a run with no such form says "none"
+    expect(countsPageOf(facts, entries, meta)).toContain('Texts with a form whose record the pages could not read, by catalogue id: none.');
+    // two of one text, in the order of the runs
+    expect(flaggedOf([], [entries[0]], [1, 2], [{ id: 'one-text', run: 2 }, { id: 'one-text', run: 1 }]).unread).toEqual([{ id: 'one-text', runs: [1, 2] }]);
   });
   it('the owner\'s print holds the route and each company with its role and reason code, and says it is not for the repository', () => {
     const page = ownerPrintOf(records, entries, gameHas, meta);

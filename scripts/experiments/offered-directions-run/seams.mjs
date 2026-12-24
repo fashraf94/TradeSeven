@@ -249,10 +249,12 @@ export async function searchThroughSeam(body, opts, real) {
     // exaClient.js's own wording: `Exa API error <status>: <the vendor's answer, cut at 200 characters>`, `EXA_API_KEY not
     // configured`. THE VENDOR'S ANSWER IS LEFT OUT, of the record and of the error thrown on to the route: the client cut
     // it short before a key's value could be taken out of it whole, so a key the vendor sent back across that cut would
-    // leave a part of itself behind. The status is kept
+    // leave a part of itself behind. The status is kept, and so is the one word the route reads in an error's words
+    // ("timeout": retrieval.js names the failure by it) when the client's words held it, so the route names the failure
+    // as it would have
     const raw = String(err?.message ?? err);
     const m = /^Exa API error (\d{3})\b/.exec(raw);
-    const thrown = m ? new Error(`Exa API error ${m[1]}`) : err;
+    const thrown = m ? new Error(`Exa API error ${m[1]}${/timeout/i.test(raw) ? ' (timeout)' : ''}`) : err;
     rec.error = { message: m ? thrown.message : scrubKeys(raw).slice(0, 300) };
     // a search the vendor refused with a status is not billed; one that ended with no answer may be, and is charged its
     // largest

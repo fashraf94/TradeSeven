@@ -63,14 +63,17 @@ const code = (v) => String(v ?? 'not_started').replace(/[^A-Za-z0-9_]+/g, '_').s
  *   didNotRun     the form left a record that says it did not run whole, with where it stopped
  *   noRecord      a planned form that left no record at all: never started, or under way when the run stopped on an
  *                 error of its own
+ *   unread        a form whose record was written and could not be read back for the pages (`unread`: each as
+ *                 { id, run }): it ran, so it is not said to have left no record
  */
-export function flaggedOf(facts, entries, runs = [1, 2]) {
+export function flaggedOf(facts, entries, runs = [1, 2], unread = []) {
   const by = (pick) => entries.map((e) => ({ id: e.id, runs: facts.filter((f) => f.id === e.id && pick(f)).map((f) => f.run).sort((a, b) => a - b) })).filter((x) => x.runs.length > 0);
   return {
     notDirection: by((f) => f.ranWhole && f.direction === false),
     fewerThanTwo: by((f) => f.areaRan && f.gameProposed < 2),
     didNotRun: entries.map((e) => ({ id: e.id, runs: facts.filter((f) => f.id === e.id && !f.ranWhole).map((f) => `${f.run} (${code(f.stop)})`) })).filter((x) => x.runs.length > 0),
-    noRecord: entries.map((e) => ({ id: e.id, runs: runs.filter((run) => !facts.some((f) => f.id === e.id && f.run === run)) })).filter((x) => x.runs.length > 0),
+    noRecord: entries.map((e) => ({ id: e.id, runs: runs.filter((run) => !facts.some((f) => f.id === e.id && f.run === run) && !unread.some((u) => u.id === e.id && u.run === run)) })).filter((x) => x.runs.length > 0),
+    unread: entries.map((e) => ({ id: e.id, runs: unread.filter((u) => u.id === e.id).map((u) => u.run).sort((a, b) => a - b) })).filter((x) => x.runs.length > 0),
   };
 }
 
@@ -84,16 +87,17 @@ function runsNotAskedLine(runs, allRuns) {
 
 /**
  * The report's first paragraph. Every planned form is accounted for: it ran whole, it is named with where it stopped,
- * or it is named as having left no record.
+ * it is named as having left no record, or it is named as having left one the pages could not read.
  *   dry            a dry run's answers are made up, and the paragraph says so
  *   runs           the runs that were planned
  *   crashed        the run stopped on an error of its own (its words), and the paragraph says that first
  *   under          the form that was under way when it did: { id, run }
  *   catalogueSize  how many texts the catalogue holds; a run asked for fewer says so
  *   allRuns        the runs the run stop is made of; a run asked for fewer says which it was not asked for
+ *   unread         the forms whose record could not be read back for the pages: [{ id, run }]
  */
-export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], allRuns = [1, 2], crashed = null, under = null, catalogueSize = entries.length } = {}) {
-  const flagged = flaggedOf(facts, entries, runs);
+export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], allRuns = [1, 2], crashed = null, under = null, unread = [], catalogueSize = entries.length } = {}) {
+  const flagged = flaggedOf(facts, entries, runs, unread);
   const planned = entries.length * runs.length;
   const whole = facts.filter((f) => f.ranWhole).length;
   const part = entries.length < catalogueSize;
@@ -108,8 +112,9 @@ export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], a
   parts.push(flagged.fewerThanTwo.length ? `Brought back fewer than two of the game's companies: ${list(flagged.fewerThanTwo)}.` : 'Every text whose area step ran brought back at least two of the game\'s companies.');
   if (flagged.didNotRun.length) parts.push(`Did not run whole: ${list(flagged.didNotRun, (r) => r.runs.join('; run '))}.`);
   if (flagged.noRecord.length) parts.push(`Left no record (never started, or under way when the run stopped): ${list(flagged.noRecord)}.`);
+  if (flagged.unread.length) parts.push(`Left a record the pages could not read, and may have been charged for: ${list(flagged.unread)}.`);
   if (under) parts.push(`Under way when the run stopped, and it may have been charged for: \`${under.id}\` (run ${under.run}).`);
-  if (!flagged.didNotRun.length && !flagged.noRecord.length) parts.push(part || fewerRuns ? 'No text that was asked for was left out.' : 'No text was left out.');
+  if (!flagged.didNotRun.length && !flagged.noRecord.length && !flagged.unread.length) parts.push(part || fewerRuns ? 'No text that was asked for was left out.' : 'No text was left out.');
   return parts.join(' ');
 }
 
@@ -169,7 +174,7 @@ const num = (v) => (v === null || v === undefined ? '—' : String(v));
 /** The counts page: counts and catalogue ids only. No company, no symbol, no model sentence. */
 export function countsPageOf(facts, entries, meta) {
   const runs = [...new Set([...(meta.runs ?? []), ...facts.map((f) => f.run)])].sort((a, b) => a - b);
-  const flagged = flaggedOf(facts, entries, runs);
+  const flagged = flaggedOf(facts, entries, runs, meta.unread ?? []);
   const n = (pick) => facts.filter(pick).length;
   const ids = (rows) => (rows.length ? rows.map((r) => `\`${r.id}\` (run ${Array.isArray(r.runs) ? r.runs.join(', ') : r.runs})`).join(', ') : 'none');
   const catalogueSize = meta.catalogueSize ?? entries.length;
@@ -214,6 +219,8 @@ export function countsPageOf(facts, entries, meta) {
     `Texts that did not run whole, by catalogue id: ${ids(flagged.didNotRun)}.`,
     '',
     `Texts with a planned form that left no record (never started, or under way when the run stopped), by catalogue id: ${ids(flagged.noRecord)}.`,
+    '',
+    `Texts with a form whose record the pages could not read, by catalogue id: ${ids(flagged.unread)}.`,
     ...(meta.under ? ['', `Under way when the run stopped, and it may have been charged for: \`${meta.under.id}\` (run ${meta.under.run}).`] : []),
     '',
     '## Each text, each run',

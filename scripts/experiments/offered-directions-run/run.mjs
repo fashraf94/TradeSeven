@@ -179,14 +179,15 @@ export async function runOffered(deps, opts) {
     } finally {
       guard.undo();
     }
-    // a record the pages cannot read is left out of them, and its form is named as the one the run stopped under
+    // a record the pages cannot read is left out of them, and its form is named as one whose record could not be read
     const read = [];
+    const unread = [];
     for (const record of records) {
       try {
         read.push({ record, facts: factsOf(record, gameHas) });
       } catch (err) {
         crashed ??= err;
-        under ??= { id: record.id, run: record.run };
+        unread.push({ id: record.id, run: record.run });
       }
     }
     const facts = read.map((x) => x.facts);
@@ -195,11 +196,11 @@ export async function runOffered(deps, opts) {
       earlier: { spentMicros: earlier.spentMicros, runs: earlier.runs },
       // the error's words with any key's value taken out before they are cut, and the form that was under way
       crashed: crashed ? scrubKeys(String(crashed?.message ?? crashed)).slice(0, 200) : null, under: crashed ? under : null,
+      // the forms whose record was written and could not be read back for the pages
+      unread,
     };
-    // what is handed back is what was written: the entry prints these two
-    const first = scrubKeys(firstParagraphOf(facts, chosen, meta));
-    const counts = scrubKeys(countsPageOf(facts, chosen, meta));
-    // each page is written on its own, the first paragraph first: one that cannot be made or written keeps no other back
+    // each page is made and written on its own, the first paragraph first: one that cannot be made or written keeps no
+    // other back. What is handed back is what was written: the entry prints these two
     const page = (file, make) => {
       try {
         put(file, make());
@@ -207,8 +208,16 @@ export async function runOffered(deps, opts) {
         crashed ??= err;
       }
     };
-    page('first-paragraph.md', () => `${first}\n`);
-    page('counts.md', () => counts);
+    let first = null;
+    let counts = null;
+    page('first-paragraph.md', () => {
+      first = scrubKeys(firstParagraphOf(facts, chosen, meta));
+      return `${first}\n`;
+    });
+    page('counts.md', () => {
+      counts = scrubKeys(countsPageOf(facts, chosen, meta));
+      return counts;
+    });
     page('summary.json', () => json({ ...meta, facts }));
     page('for-exam-owner.md', () => ownerPrintOf(read.map((x) => x.record), chosen, gameHas, meta));
     if (crashed) throw crashed;
