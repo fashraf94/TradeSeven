@@ -5,13 +5,18 @@
 //   1. the folder's shipped files, by name, and what each may import, by name;
 //   2. pure: no clock, no environment, no network, no store, no log line, no timer, no random number. The pure check
 //      (check, free, lines, model, paid, replay, spend, night, gate) names none of them. Of the job's files, three are
-//      named with exactly what they may touch: reader.js and store.js take a database handle, run.js and store.js may
-//      print a log line, run.js sets a time limit on a model turn. readings.js and source.js read only through other
-//      folders' readers, with the handle and the fetch handed in. No file here reads the clock or the environment:
-//      the run is handed its clock, its fetch, its key and its id by the handler;
+//      named with exactly what they may touch: reader.js and store.js name a store themselves (a collection, a
+//      transaction), run.js and store.js may print a log line, run.js sets a time limit on a model turn and on a
+//      check's vendor reads. readings.js and source.js read only through other folders' readers, with the handle and
+//      the fetch handed in. run.js is handed the database too: it passes the handle on, and reads the plan once
+//      through the plan store's own reference (row 2c holds exactly that: it calls nothing on the handle itself). No
+//      file here reads the clock or the environment: the run is handed its clock, its fetch, its key and its id by the
+//      handler. (What this pattern sees is a store named directly. A WRITE anywhere under api/ is the write scan's to
+//      catch, compositionProtectedStores.scan.test.js, and the ledger's importers are named in playerSpend/dark.test.js.)
 //   3. only code ends a plan: the one place a plan's ending is made, that no model's answer can reach it, and that the
 //      store and the run only APPLY the ending the pure check made (they make none, and change none);
-//   4. who loads the check from outside the folder, by name.
+//   4. who loads the check from outside the folder, by name; and who names each of reader.js's readers, function by
+//      function (a check's whole record is never a route's to read).
 // Each rule is planted against: a copy of the source with the fault put in must be caught.
 
 import { describe, it, expect } from 'vitest';
@@ -33,6 +38,8 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
   it('holds exactly these shipped files', () => {
     const files = readdirSync(HERE, { withFileTypes: true }).filter((e) => e.isFile() && !/\.test\.js$/.test(e.name)).map((e) => e.name).sort();
     expect(files).toEqual(SHIPPED);
+    // and no folder but the fixtures': a shipped file in a subfolder would be seen by none of the rows below
+    expect(readdirSync(HERE, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort()).toEqual(['__fixtures__']);
   });
   it.each([
     ['model.js', ['node:crypto']],
@@ -49,7 +56,8 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
     ['reader.js', ['../planWakes/reader.js', './model.js']],
     ['readings.js', ['../evidence/eodhdNews.js', '../planWakes/earnings.js', '../sharedResearch/formMarket.js', '../sharedResearch/session.js', './free.js', './model.js', './source.js']],
     ['store.js', ['../ideaEvents/model.js', '../ideaEvents/store.js', '../ideaPlans/model.js', '../ideaPlans/store.js', '../planWakes/store.js', '../playerSpend/store.js', '../sharedResearch/session.js', '../sharedResearch/store.js', './lines.js', './model.js']],
-    ['run.js', ['../factSheet/reader.js', '../ideaPlans/store.js', '../planWakes/model.js', '../planWakes/reader.js', '../sharedResearch/companies.js', './check.js', './model.js', './readings.js', './source.js', './spend.js', './store.js']],
+    // retrieval.js: the one search's own time limit, a number (the search itself is handed in by the handler)
+    ['run.js', ['../factSheet/reader.js', '../ideaPlans/store.js', '../planWakes/model.js', '../planWakes/reader.js', '../sharedResearch/companies.js', '../sharedResearch/retrieval.js', './check.js', './model.js', './readings.js', './source.js', './spend.js', './store.js']],
   ])('%s imports only what is named here', (name, imports) => {
     expect([...new Set(importSpecifiersOf(textOf(name), name))].sort()).toEqual(imports);
     expect(opaqueImportsOf(textOf(name), name)).toEqual([]);
@@ -70,7 +78,7 @@ const IMPURE = [
   ['clock', /\bDate\s*\.\s*now\b|\bDate\s*\(\s*\)|\bperformance\s*\.\s*now\b/],
   ['environment', /\bprocess\b|\bimport\s*\.\s*meta\b/],
   ['network', /\bfetch\b|\bXMLHttpRequest\b|\bWebSocket\b/],
-  ['store', /firebase|firestore|\brunTransaction\b|\.collection\s*\(/i],
+  ['store', /firebase|firestore|\brunTransaction\b|\.(?:collection|collectionGroup|doc|batch|getAll)\s*\(/i],
   ['log', /\bconsole\b/],
   ['timer', /\bsetTimeout\b|\bsetInterval\b|\bsetImmediate\b|\bAbortSignal\b/],
   ['random', /\bMath\s*\.\s*random\b|\brandomUUID\b|\brandomBytes\b/],
@@ -80,12 +88,30 @@ const IMPURE = [
 const templateCodeOf = (code) => bareOf([...code.matchAll(/\$\{([^}]*)\}/g)].map((m) => m[1]).join('\n'));
 const impureIn = (code) => IMPURE.filter(([, re]) => re.test(bareOf(code)) || re.test(templateCodeOf(code))).map(([name]) => name);
 
+/** What run.js does with the database it is handed: what it calls on the handle itself, every write-shaped call, every document read. */
+function runTouchesOf(code) {
+  const bare = bareOf(code);
+  return {
+    onHandle: bare.match(/\bdb\s*\.\s*\w+/g) ?? [],
+    writes: [...bare.matchAll(/([\w.)\]]+)\s*\.\s*(?:set|update|create|delete|add)\s*\(/g)].map((m) => m[1]).sort(),
+    reads: [...bare.matchAll(/([\w.]+\([^()]*\))\s*\.\s*get\s*\(\s*\)/g)].map((m) => m[1]),
+  };
+}
+
 /** The job's files that are not pure, each with exactly what it may touch. Every other shipped file touches nothing. */
 const SERVER = { 'reader.js': ['store'], 'run.js': ['log', 'timer'], 'store.js': ['store', 'log'] };
 
 describe('2. pure: no clock, no environment, no network, no store, no log line (the build prompt\'s section 3.1)', () => {
   it.each(SHIPPED)('%s', (name) => {
     expect(impureIn(codeOf(name))).toEqual(SERVER[name] ?? []);
+  });
+  it('2c. run.js is handed the database and calls nothing on it itself: it passes the handle on, reads the plan once through the plan store\'s own reference, and writes nothing', () => {
+    const run = codeOf('run.js');
+    expect(runTouchesOf(run)).toEqual({ onHandle: [], writes: ['byPlan', 'ctx.shared'], reads: ['planRefOf(db, planId)'] }); // the two are Maps of the run's own
+    // planted: a collection named on the handle, a write through a reference, a second document read
+    expect(runTouchesOf(`${run}\nawait db.collection('ideaPlans').doc(planId).get();`).onHandle).toEqual(['db.collection']);
+    expect(runTouchesOf(`${run}\nawait planRefOf(db, planId).update({ rev: 2 });`).writes).toEqual(['byPlan', 'ctx.shared', 'planId)']);
+    expect(runTouchesOf(`${run}\nconst w = await wakeRefOf(db, id).get();`).reads).toEqual(['planRefOf(db, planId)', 'wakeRefOf(db, id)']);
   });
   it('no file here reads the clock, the environment, the network or a random number, the job\'s files included', () => {
     for (const name of SHIPPED) expect(impureIn(codeOf(name)).filter((f) => ['clock', 'environment', 'network', 'random', 'dynamic load'].includes(f)), name).toEqual([]);
@@ -203,7 +229,7 @@ describe('3b. the store and the run apply the ending the pure check made: they m
   it('store.js: every ending it names is the check\'s own `out.ends`, handed whole to the plan model\'s one maker; the plan is written once, and the counter only when code ended the plan', () => {
     const e = storeEndingsIn(store);
     expect(e.ends).toBe(e.outEnds + 1); // `ends: out.ends`, the one argument, and nothing else named so
-    expect(e.outEnds).toBe(5);
+    expect(e.outEnds).toBe(7); // five where the ending is applied, and two in the check, before anything is read, that the ending and the result agree
     expect(e.endsArg).toEqual(['out.ends']);
     expect(e.outWritten).toBe(1); // the parameter's own default, `out = null`: nothing assigns to it or into it
     expect(e.makers).toBe(1);
@@ -295,5 +321,34 @@ describe('4. who loads the check from outside its folder, by name', () => {
     expect(importsTheCheck('api/_utils/other/x.js', "export { runCheck } from '../planChecks/check.js';\n")).toBe(true);
     expect(importsTheCheck('scripts/x.mjs', "const m = await import('../api/_utils/planChecks/replay.js');\n")).toBe(true);
     expect(importsTheCheck('api/_utils/other/x.js', "// see ../planChecks/check.js\nconst where = 'api/_utils/planChecks/check.js';\n")).toBe(false);
+  });
+});
+
+// The go of 23 Dec 2026, section 2 point 6: 'Two readers, each named in its census.' reader.js holds four readers, and
+// who may name each is held FUNCTION BY FUNCTION: an importer of the file is not thereby free to call every reader in
+// it. The two night readers return every player's checks; no route and no screen may ever name one.
+const READERS = {
+  readPlayerUpdates: [], // one player's updates. Task 3.3's route will be its first caller, added here by name when it is built
+  readCheckOwed: [], // is a check owed for this plan. The archetype's read (stage 6) will be its first caller
+  readNightChecks: ['scripts/plan-check-night.mjs', 'scripts/plan-wake-night.mjs'], // one night's checks, every player's: the night scripts only
+  readUnfinishedChecks: ['scripts/plan-check-night.mjs'], // the checks still running: the check's night script only
+};
+/** Does this file's code (its comments taken out) name the function? */
+const namesFn = (fn, file, text) => text.includes(fn) && new RegExp(`\\b${fn}\\b`).test(stripComments(text, file));
+
+describe('4b. who names each of reader.js\'s readers, function by function', () => {
+  const shipped = [...OUTSIDE, ...SHIPPED.filter((name) => name !== 'reader.js').map((name) => `${LIB}/${name}`)].filter((f) => !isTestFile(f));
+  const texts = new Map();
+  const textAt = (f) => { if (!texts.has(f)) texts.set(f, readFileSync(path.join(ROOT, f), 'utf8')); return texts.get(f); };
+  it('reader.js exports exactly these readers', () => {
+    expect([...codeOf('reader.js').matchAll(/\bexport\s+(?:async\s+)?function\s+(\w+)/g)].map((m) => m[1]).sort()).toEqual(Object.keys(READERS).sort());
+  });
+  it.each(Object.entries(READERS))('%s is named by exactly these shipped files', (fn, files) => {
+    expect(shipped.filter((f) => namesFn(fn, f, textAt(f))).sort()).toEqual(files);
+  });
+  it('planted: a route that names a night reader is caught, however it loads it; the name in a comment is not a use', () => {
+    expect(namesFn('readNightChecks', 'api/agent/x.js', "import { readPlayerUpdates, readNightChecks } from '../_utils/planChecks/reader.js';\n")).toBe(true);
+    expect(namesFn('readNightChecks', 'api/agent/x.js', "const r = await import('../_utils/planChecks/reader.js');\nawait r.readNightChecks(db, { night });\n")).toBe(true);
+    expect(namesFn('readNightChecks', 'api/agent/x.js', "// never readNightChecks here\nimport { readPlayerUpdates } from '../_utils/planChecks/reader.js';\n")).toBe(false);
   });
 });

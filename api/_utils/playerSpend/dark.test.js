@@ -43,6 +43,7 @@ const IMPORTERS = {
   // (reserveStep, settleStep, finishCheck); no other file of the check names the ledger.
   'api/_utils/planChecks/store.js': ['store'],
   'api/_utils/planChecks/spend.test.js': ['store'], // what the check hands the ledger, run through the ledger's own three functions
+  'api/_utils/planChecks/run.faults.test.js': ['limits', 'store'], // the job's fault rows: a player's open list filled to the ledger's own limit, through the ledger's own reservation; a test only
   'api/_utils/planChecks/planChecks.guards.test.js': ['store'], // the check's own row: of its files, only store.js imports the ledger
 };
 

@@ -106,7 +106,7 @@ describe('A. one woken plan, one check', () => {
     expect(checkIn(db).counted).toEqual({ from: 'wake', symbols: 1 });
     const said = JSON.stringify(out);
     for (const never of [UID, PLAN_ID, '"DE"', 'Deere', CHECK_ID, KEY, updateIn(db).line.text]) expect(said).not.toContain(never);
-    expect(Object.keys(out).sort()).toEqual(['behindUnfinished', 'elapsedMs', 'lateMoveWakesClosed', 'lateWakesClosed', 'lostCalls', 'night', 'nightState', 'notApplied', 'notReached', 'ok', 'outcomes', 'paidSteps', 'plansEnded', 'results', 'runningElsewhere', 'started', 'unfinished', 'unfinishedTaken', 'updatesWritten', 'wakesUnreadable', 'woken']);
+    expect(Object.keys(out).sort()).toEqual(['behindUnfinished', 'elapsedMs', 'lateMoveWakesClosed', 'lateWakesClosed', 'lateWakesLeftOpen', 'lostCalls', 'night', 'nightState', 'notApplied', 'notReached', 'ok', 'outcomes', 'paidSteps', 'plansEnded', 'results', 'runningElsewhere', 'started', 'unfinished', 'unfinishedTaken', 'updatesWritten', 'wakesUnreadable', 'woken']);
   });
 });
 

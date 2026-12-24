@@ -10,7 +10,7 @@ import {
   checkRefOf, updateRefOf, storableOf, storableProblemOf, storedSheetOf, claimCheck, reserveStep, settleStep, closeLateWakes, finishCheck,
   readCheckDoc, readAppliedCheck, readRunningChecks,
 } from './store.js';
-import { checkReservationOf, checkSettlementOf } from './spend.js';
+import { checkReservationOf, checkSettlementOf, stepMadeOf } from './spend.js';
 import { CHECK_RUN_SCHEMA_ID, CLAIM_STALE_MS, CHECK_NOT_APPLIED_CODES, IDEA_CHECKS_COLLECTION, IDEA_UPDATES_COLLECTION, checkIdOf, checkOpIdOf, updateIdOf } from './model.js';
 import { NIGHT, MORNING, UID, PLAN_ID, seedOf, checkDbOf, runAt, planOfNight, wakesAfter, moveFactOf } from './__fixtures__/checkNight.js';
 import { runChain } from './replay.js';
@@ -151,7 +151,7 @@ describe('reserveStep: money is set aside before it is spent', () => {
     expect(r).toEqual({ ok: true, opId: checkOpIdOf({ checkId: CHECK_ID, step: 'two' }) });
     expect(db.log.commits.length).toBe(before + 1);
     expect(opOf(db, 'two')).toMatchObject({ state: 'reserved', line: 'monitoring', purpose: 'check_step_two', uid: UID, sessionId: PLAN_ID, searches: { count: 1 } });
-    expect(docOf(db).steps).toEqual({ two: { state: 'reserved', opId: r.opId, at: NOW, searches: 1 } });
+    expect(docOf(db).steps).toEqual({ two: { state: 'reserved', opId: r.opId, at: NOW, runId: 'run-a', searches: 1 } });
     expect(Object.keys(ledgerOf(db).open)).toEqual([r.opId]);
   });
 
@@ -166,8 +166,28 @@ describe('reserveStep: money is set aside before it is spent', () => {
   it('a step already on the document is never set aside again, whatever its state', async () => {
     const db = await reserved();
     const ledger = JSON.stringify(ledgerOf(db));
-    expect(await reserveStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', reservation: checkReservationOf({ step: 'one' }), nowIso: NOW })).toEqual({ ok: false, code: 'step_already_there' });
+    // asked for at another time: not this call's own reservation
+    expect(await reserveStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', reservation: checkReservationOf({ step: 'one' }), nowIso: iso(MORNING + 1) })).toEqual({ ok: false, code: 'step_already_there' });
     expect(JSON.stringify(ledgerOf(db))).toBe(ledger);
+    // and once it is settled, at any time
+    await settleStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', settlement: checkSettlementOf({}), nowIso: NOW });
+    const after = JSON.stringify(db.everything());
+    expect(await reserveStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', reservation: checkReservationOf({ step: 'one' }), nowIso: NOW })).toEqual({ ok: false, code: 'step_already_there' });
+    expect(JSON.stringify(db.everything())).toBe(after);
+  });
+
+  it('a commit that landed with its answer lost: the function runs again, meets its own reservation, and answers that the step is set aside, once', async () => {
+    // the database re-runs a transaction's function when a commit's answer is lost: the same call, the same run, the same time
+    const db = await reserved();
+    const before = JSON.stringify(db.everything());
+    const again = await reserveStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', reservation: checkReservationOf({ step: 'one' }), nowIso: NOW });
+    expect(again).toEqual({ ok: true, opId: checkOpIdOf({ checkId: CHECK_ID, step: 'one' }), again: true });
+    // nothing is set aside twice and nothing is written again
+    expect(JSON.stringify(db.everything())).toBe(before);
+    expect(Object.keys(ledgerOf(db).open)).toEqual([again.opId]);
+    // another run's call at the same time is not that reservation's own
+    db.put(`ideaChecks/${CHECK_ID}`, { ...docOf(db), claim: { runId: 'run-b', at: NOW } });
+    expect(await reserveStep(db, { checkId: CHECK_ID, runId: 'run-b', step: 'one', reservation: checkReservationOf({ step: 'one' }), nowIso: NOW })).toEqual({ ok: false, code: 'step_already_there' });
   });
 
   it('the ledger\'s refusal is handed back by its code, and nothing is written', async () => {
@@ -191,9 +211,10 @@ describe('settleStep: a reservation is always closed', () => {
     const db = await reserved();
     const before = db.log.commits.length;
     const at = iso(MORNING + 4_000);
-    expect(await settleStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', settlement: checkSettlementOf({ called: true, turn }), nowIso: at, costUsd: 0.008 })).toEqual({ ok: true, ledger: 'ok' });
+    expect(await settleStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', settlement: checkSettlementOf({ called: true, turn }), nowIso: at, made: stepMadeOf({ called: true, turn }) })).toEqual({ ok: true, ledger: 'ok' });
     expect(db.log.commits.length).toBe(before + 1);
-    expect(docOf(db).steps.one).toMatchObject({ state: 'settled', closedAt: at, close: 'settle', costUnknown: false, costUsd: 0.008, lost: false, ledger: 'ok' });
+    // what the step made is kept beside its closed reservation: the night script counts a night's money from it
+    expect(docOf(db).steps.one).toMatchObject({ state: 'settled', closedAt: at, close: 'settle', costUnknown: false, called: true, searched: false, costUsd: 0.008, searchCostUsd: null, lost: false, ledger: 'ok' });
     expect(opOf(db, 'one')).toMatchObject({ state: 'settled', attemptsMade: 1, unknownParts: 0 });
     expect(ledgerOf(db).open).toEqual({});
   });
@@ -209,7 +230,8 @@ describe('settleStep: a reservation is always closed', () => {
   it('a call lost in a crash is settled at the amount set aside, marked cost unknown and lost (ruling 9)', async () => {
     const db = await reserved();
     expect(await settleStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'one', settlement: checkSettlementOf({ lost: true, reservedSearches: 0 }), nowIso: NOW, lost: true })).toEqual({ ok: true, ledger: 'ok' });
-    expect(docOf(db).steps.one).toMatchObject({ state: 'settled', close: 'settle', costUnknown: true, lost: true, costUsd: null });
+    // a lost call's parts are not known: neither "called" nor "not called"
+    expect(docOf(db).steps.one).toMatchObject({ state: 'settled', close: 'settle', costUnknown: true, lost: true, called: null, searched: null, costUsd: null, searchCostUsd: null });
     const op = opOf(db, 'one');
     expect(op.chargeUsd).toBe(op.maxUsd);
   });
@@ -294,7 +316,7 @@ describe('finishCheck: a check that cannot be applied', () => {
     const plan = JSON.stringify(db.peek(`ideaPlans/${PLAN_ID}`));
     const wakes = JSON.stringify(Object.entries(db.everything()).filter(([k]) => k.startsWith('ideaWakes/')));
     const before = db.log.commits.length;
-    const r = await finishCheck(db, { ...base, out: null, notApplied: code, open: { step: 'one', settlement: checkSettlementOf({}), costUsd: null }, extra: { symbol: 'DE', gone: undefined } });
+    const r = await finishCheck(db, { ...base, out: null, notApplied: code, open: { step: 'one', settlement: checkSettlementOf({}), made: stepMadeOf({}) }, extra: { symbol: 'DE', gone: undefined } });
     expect(r).toEqual({ ok: true, applied: false, notApplied: code, wakesClosed: [], wakesRefused: [], updateWritten: false, planEnded: false, ledger: 'ok' });
     expect(db.log.commits.length).toBe(before + 1);
     expect(docOf(db)).toMatchObject({ state: 'done', applied: false, notApplied: code, finishedAt: base.nowIso, claim: { runId: 'run-a', releasedAt: base.nowIso }, steps: { one: { state: 'settled', close: 'release', ledger: 'ok' } }, symbol: 'DE', wakesRefused: [] });
@@ -313,14 +335,58 @@ describe('finishCheck: a check that cannot be applied', () => {
     await expect(finishCheck(db, { ...base, out: { ran: true, checkId: 'another-check', record: {} } })).rejects.toThrow(/not this check's/);
     await expect(finishCheck(db, { ...base, out: { ran: false, why: 'no_wakes' } })).rejects.toThrow(/not this check's/);
     // a record the database could not keep stops the check before any transaction, said
-    await expect(finishCheck(db, { ...base, out: { ran: true, checkId: CHECK_ID, record: { rows: [[1]] } } })).rejects.toThrow(/the record cannot be stored \(record\.rows\[0\]: a list inside a list\)/);
+    await expect(finishCheck(db, { ...base, out: { ran: true, checkId: CHECK_ID, result: 'quiet', ends: null, record: { rows: [[1]] } } })).rejects.toThrow(/the record cannot be stored \(record\.rows\[0\]: a list inside a list\)/);
     expect(JSON.stringify(db.everything())).toBe(before);
+  });
+
+  it.each([
+    ['an ending left out (it must be null or the ending itself)', { result: 'quiet' }],
+    ['an ending beside a result that is not the wrong-if', { result: 'strained', ends: { by: 'code', reason: 'wrong_if_price' } }],
+    ['an ending beside a quiet result', { result: 'quiet', ends: { by: 'code', reason: 'wrong_if_price' } }],
+    ['the wrong-if result with no ending', { result: 'wrong_if', ends: null }],
+    ['an ending that is not an object', { result: 'wrong_if', ends: true }],
+  ])('only code ends a plan, and only with the result that says so: %s is refused before anything is read or written', async (_label, shape) => {
+    const db = await claimed();
+    const before = JSON.stringify(db.everything());
+    const attempts = db.log.attempts; // no transaction is even begun
+    await expect(finishCheck(db, { ...base, out: { ran: true, checkId: CHECK_ID, record: {}, ...shape } })).rejects.toThrow(/ending and its result do not agree/);
+    expect(JSON.stringify(db.everything())).toBe(before);
+    expect(db.log.attempts).toBe(attempts);
+  });
+
+  it('no finished check holds a reservation nobody closes: a step still set aside that this finish does not close stops it before any write', async () => {
+    const db = await reserved();
+    const before = JSON.stringify(db.everything());
+    // the run holds no open reservation in its hand, and the document says one is set aside
+    expect(await finishCheck(db, { ...base, out: null, notApplied: 'plan_gone', open: null })).toEqual({ ok: false, code: 'step_left_reserved' });
+    // and the one it does close is not the one left
+    expect(await reserveStep(db, { checkId: CHECK_ID, runId: 'run-a', step: 'two', reservation: checkReservationOf({ step: 'two' }), nowIso: iso(MORNING + 2_000) })).toMatchObject({ ok: true });
+    const two = JSON.stringify(db.everything());
+    expect(await finishCheck(db, { ...base, out: null, notApplied: 'plan_gone', open: { step: 'two', settlement: checkSettlementOf({}), made: stepMadeOf({}) } })).toEqual({ ok: false, code: 'step_left_reserved' });
+    expect(JSON.stringify(db.everything())).toBe(two);
+    expect(two).not.toBe(before);
+    expect(docOf(db)).toMatchObject({ state: 'running', steps: { one: { state: 'reserved' } } });
+    expect(Object.keys(ledgerOf(db).open)).toContain(checkOpIdOf({ checkId: CHECK_ID, step: 'one' }));
+  });
+
+  it('a finish whose commit landed with its answer lost: the function runs again, meets its own finished document, and answers from it; nothing is written twice', async () => {
+    const db = await reserved();
+    const args = { ...base, out: null, notApplied: 'plan_ended', open: { step: 'one', settlement: checkSettlementOf({}), made: stepMadeOf({}) } };
+    const first = await finishCheck(db, args);
+    expect(first).toMatchObject({ ok: true, applied: false, notApplied: 'plan_ended' });
+    const after = JSON.stringify(db.everything());
+    expect(await finishCheck(db, args)).toEqual({ ok: true, applied: false, notApplied: 'plan_ended', wakesClosed: [], wakesRefused: [], updateWritten: false, planEnded: false, ledger: null, again: true });
+    expect(JSON.stringify(db.everything())).toBe(after);
+    // another run, or the same run at another time, is not that finish's own: the check is not its to finish
+    expect(await finishCheck(db, { ...args, runId: 'run-b' })).toEqual({ ok: false, code: 'claim_lost' });
+    expect(await finishCheck(db, { ...args, nowIso: iso(MORNING + 10_000) })).toEqual({ ok: false, code: 'claim_lost' });
+    expect(JSON.stringify(db.everything())).toBe(after);
   });
 
   it('a run that no longer holds the check writes nothing', async () => {
     const db = await reserved();
     const before = JSON.stringify(db.everything());
-    expect(await finishCheck(db, { ...base, runId: 'run-b', out: null, notApplied: 'plan_gone', open: { step: 'one', settlement: checkSettlementOf({}), costUsd: null } })).toEqual({ ok: false, code: 'claim_lost' });
+    expect(await finishCheck(db, { ...base, runId: 'run-b', out: null, notApplied: 'plan_gone', open: { step: 'one', settlement: checkSettlementOf({}), made: stepMadeOf({}) } })).toEqual({ ok: false, code: 'claim_lost' });
     expect(JSON.stringify(db.everything())).toBe(before);
   });
 });

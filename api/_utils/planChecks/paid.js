@@ -108,8 +108,11 @@ export function textOfThing(thing, { symbol, body = thing.body } = {}) {
 const headOf = (thing, symbol) => {
   if (thing.kind === 'report') return `[figures] ${reportSentenceOf(thing)}`;
   if (thing.kind === 'move') return `[move] ${moveSentenceOf(thing, symbol)}`;
-  return `[headline] ${thing.title} (${publicationNameOf(thing.source ?? 'source not stated')}, ${thing.publishedDate})`;
+  // a page the one search found may carry no date: said, never printed as an empty or a null date
+  return `[headline] ${thing.title} (${publicationNameOf(thing.source ?? 'source not stated')}, ${hasText(thing.publishedDate) ? thing.publishedDate : 'date not stated'})`;
 };
+/** Has this thing a text of its own beside its head line: a headline's article text, or the passages the one search returned for a page. */
+const hasBody = (thing) => thing.kind !== 'report' && thing.kind !== 'move' && hasText(thing.body);
 
 const textOf = (field) => (hasText(field?.text) ? field.text.trim() : 'not stated');
 
@@ -174,7 +177,8 @@ const cutBody = (body, max) => {
 /**
  * Step two's request: at most STEP_TWO_MAX_ITEMS things with their text, numbered from 1. Bodies are cut further, at a
  * word break, until the request fits under STEP_TWO_MAX_BYTES; each handed thing keeps the text it was handed with
- * (`text`), which is the only text a quote may come from.
+ * (`text`), which is the only text a quote may come from. EVERY THING'S TEXT IS SENT: a headline's article text and a
+ * found page's passages alike, so the text a quote is tested against is the text the model was shown.
  * @returns {{ system, user, schema, maxOutputTokens, maxBytes, handed: { n: number, thing: object, text: string }[] }}
  */
 export function stepTwoRequestOf({ block, things, symbol }) {
@@ -182,7 +186,7 @@ export function stepTwoRequestOf({ block, things, symbol }) {
   let max = Math.max(0, ...list.map((t) => (hasText(t.body) ? t.body.length : 0)));
   for (;;) {
     const handed = list.map((thing, i) => ({ n: i + 1, thing, text: textOfThing(thing, { symbol, body: cutBody(thing.body, max) }) }));
-    const user = `${block}\nITEMS TO READ\n${handed.map((h) => `${h.n}. ${headOf(h.thing, symbol)}${h.thing.kind === 'headline' && hasText(h.thing.body) ? `\n${cutBody(h.thing.body, max)}` : ''}`).join('\n---\n')}`;
+    const user = `${block}\nITEMS TO READ\n${handed.map((h) => `${h.n}. ${headOf(h.thing, symbol)}${hasBody(h.thing) ? `\n${cutBody(h.thing.body, max)}` : ''}`).join('\n---\n')}`;
     if (max <= 500 || utf8BytesOf(STEP_TWO_SYSTEM) + utf8BytesOf(user) <= STEP_TWO_MAX_BYTES) {
       return { system: STEP_TWO_SYSTEM, user, schema: STEP_TWO_SCHEMA, maxOutputTokens: STEP_TWO_OUTPUT_TOKENS, maxBytes: STEP_TWO_MAX_BYTES, handed };
     }
@@ -211,11 +215,15 @@ export function lineCheckOf(line, { universe, itemText, itemDate = null, figures
   const held = [{ fact: itemText, ...(itemDate ? { at: `${itemDate}T12:00:00.000Z` } : {}) }];
   const kept = keptLinesOf(line, { scan: { universe }, held, max: LINE_MAX_CHARS, noDates: true });
   if (!(kept.removed.length === 0 && hasText(kept.text))) return { text: null, removed: kept.removedText.map((r) => removedOf(r.code, r.text)) };
-  // the form's rules passed; now this task's own three
+  // the form's rules passed; now this task's own three, on the sentence AS IT WILL BE STORED, folded (dashes of every
+  // kind to a hyphen, every kind of space to one space): an unusual hyphen or a doubled space hides nothing. The
+  // length and the hash kept for a removed sentence stay those of the sentence as the model wrote it.
   const own = line.trim();
-  if (PLAN_WORDS.test(own)) return { text: null, removed: [removedOf('plan_words', own)] };
-  if (SECOND_SENTENCE.test(own)) return { text: null, removed: [removedOf('more_than_one_sentence', own)] };
-  if (figures === true && !FIGURES_WORDS.test(own)) return { text: null, removed: [removedOf('figures_not_named', own)] };
+  const folded = underRule(kept.text);
+  const fails = (rule) => rule.test(folded) || rule.test(own);
+  if (fails(PLAN_WORDS)) return { text: null, removed: [removedOf('plan_words', own)] };
+  if (fails(SECOND_SENTENCE)) return { text: null, removed: [removedOf('more_than_one_sentence', own)] };
+  if (figures === true && !FIGURES_WORDS.test(folded)) return { text: null, removed: [removedOf('figures_not_named', own)] };
   return { text: kept.text, removed: [] };
 }
 

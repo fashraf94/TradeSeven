@@ -38,12 +38,13 @@ describe('the night\'s checks, counted', () => {
       'checks      stored 1: applied 1, not applied 0, still running 0',
       'results     quiet 1, read_through 0, strained 0, wrong_if 0, data_gap 0; plans ended by code 0',
       'woken by    check_date 1 (a check with two reasons counts under each); moves of record 0',
-      'paid        nothing 1 of 1 (100%); paid steps 0 (first 0, second 0, searches 0), 0.00 a check; cost known $0.0000; refused by the ledger: none; steps that failed: none',
+      'paid        of the 1 applied checks, nothing 1 (100%); paid steps 0 (first 0, second 0, searches 0), 0.00 a check; refused by the ledger: none; steps that failed: none',
+      'money       every stored check, applied or not: paid steps 0 (first 0, second 0; a lost call counts as made), searches 0; cost known $0.0000; steps whose cost is not known 0 (charged at the amount set aside); on checks not applied or still running: 0 steps, $0.0000',
       'gaps        results that are a gap, by reason: none; every gap met: none',
       'updates     written 1, not sent: none; items 0, 0.00 a check',
       'headlines   stored 0, with no publication 0; shown with no publication 0; news reads cut at the vendor\'s limit 0',
-      'wakes       closed without a check of their own: none; closed or withdrawn while a check ran 0',
-      'left woken  0 plans: no check started 0, check still running 0, check not applied 0, woken again since their check 0',
+      'wakes       closed without a check of their own: none; closed or withdrawn while a check ran 0; checks that answered a wake of an earlier night 0',
+      'left woken  0 plans: no check started 0, held behind an earlier night\'s unfinished check 0, check still running 0, check not applied 0, woken again since their check 0',
       'other       fact sheet not stored: none; counted the stock alone 0',
       'LOOK AT     nothing',
     ]);
@@ -58,7 +59,8 @@ describe('the night\'s checks, counted', () => {
       search: searchOf([{ url: 'https://www.example.com/a', title: 'Deere dealers report', host: 'www.example.com', publishedDate: NIGHT, highlights: ['Dealers report inventories falling for a third month in a row, the company said.'] }]),
     });
     const { printed } = await go(db, [NIGHT]);
-    expect(lineOf(printed, 'paid')).toBe('paid        nothing 0 of 1 (0%); paid steps 2 (first 1, second 1, searches 1), 2.00 a check; cost known $0.0330; refused by the ledger: none; steps that failed: none');
+    expect(lineOf(printed, 'paid')).toBe('paid        of the 1 applied checks, nothing 0 (0%); paid steps 2 (first 1, second 1, searches 1), 2.00 a check; refused by the ledger: none; steps that failed: none');
+    expect(lineOf(printed, 'money')).toBe('money       every stored check, applied or not: paid steps 2 (first 1, second 1; a lost call counts as made), searches 1; cost known $0.0330; steps whose cost is not known 0 (charged at the amount set aside); on checks not applied or still running: 0 steps, $0.0000');
     expect(lineOf(printed, 'headlines')).toBe('headlines   stored 2, with no publication 0; shown with no publication 0; news reads cut at the vendor\'s limit 0');
     expect(looks(printed)).toEqual(['LOOK AT     nothing']);
   });
@@ -66,13 +68,13 @@ describe('the night\'s checks, counted', () => {
     const db = checkDbOf();
     const { code, printed } = await go(db, [NIGHT]);
     expect(code).toBe(EXIT.OK);
-    expect(printed).toHaveLength(12);
+    expect(printed).toHaveLength(13);
     expect(lineOf(printed, 'checks')).toBe('checks      stored 0: applied 0, not applied 0, still running 0');
-    expect(lineOf(printed, 'paid')).toBe('paid        nothing 0 of 0 (no check yet); paid steps 0 (first 0, second 0, searches 0), ? a check; cost known $0.0000; refused by the ledger: none; steps that failed: none');
-    expect(lineOf(printed, 'left woken')).toBe('left woken  1 plans: no check started 1, check still running 0, check not applied 0, woken again since their check 0');
-    expect(looks(printed)).toEqual(['LOOK AT     woken plans no check was started for: 1 (not reached in the run\'s time, or the player is no longer admitted; their wakes stay open: the next run, five minutes later, takes them up)']);
+    expect(lineOf(printed, 'paid')).toBe('paid        of the 0 applied checks, nothing 0 (no check yet); paid steps 0 (first 0, second 0, searches 0), ? a check; refused by the ledger: none; steps that failed: none');
+    expect(lineOf(printed, 'left woken')).toBe('left woken  1 plans: no check started 1, held behind an earlier night\'s unfinished check 0, check still running 0, check not applied 0, woken again since their check 0');
+    expect(looks(printed)).toEqual(['LOOK AT     woken plans no check was started for: 1 (not reached in the run\'s time, the player no longer admitted, or the plan\'s last check cannot be read; their wakes stay open: a run of the job still to come takes them up)']);
     // after the morning's last run, the same night says the next morning takes them up
-    expect(looks((await go(db, [NIGHT], { now: () => new Date(AFTER_THE_RUNS) })).printed)).toEqual(['LOOK AT     woken plans no check was started for: 1 (not reached in the run\'s time, or the player is no longer admitted; their wakes stay open: the next morning\'s run takes them up; none is paid twice)']);
+    expect(looks((await go(db, [NIGHT], { now: () => new Date(AFTER_THE_RUNS) })).printed)).toEqual(['LOOK AT     woken plans no check was started for: 1 (not reached in the run\'s time, the player no longer admitted, or the plan\'s last check cannot be read; their wakes stay open: no run is left for this night: the next morning\'s run takes them up; none is paid twice)']);
     // planted: once the job has run, the same night has nothing to look at
     await runAt(db);
     expect(looks((await go(db, [NIGHT])).printed)).toEqual(['LOOK AT     nothing']);
@@ -93,7 +95,39 @@ describe('the night\'s checks, counted', () => {
     db.put(`ideaChecks/${stale.checkId}`, stale);
     const second = await go(db, [NIGHT]);
     expect(lineOf(second.printed, 'checks')).toBe('checks      stored 3: applied 1, not applied 0, still running 2');
-    expect(looks(second.printed)).toEqual(['LOOK AT     checks a run left unfinished: 1 (the next run, five minutes later, takes them up; a paid call that was lost is not made again)']);
+    expect(looks(second.printed)).toEqual(['LOOK AT     checks a run left unfinished: 1 (a run of the job still to come takes them up; a paid call that was lost is not made again)']);
+  });
+  it('a plan held behind an EARLIER night\'s unfinished check: the script reads the checks still running, counts the plan by itself, and prints neither the plan nor the night', async () => {
+    const db = checkDbOf();
+    // Thursday night's check of the same plan, left unfinished by a run that failed
+    const earlier = { schema: CHECK_RUN_SCHEMA_ID, checkId: checkIdOf({ planId: PLAN_ID, night: '2026-12-17' }), planId: PLAN_ID, userId: UID, symbol: 'DE', night: '2026-12-17', state: 'running', claim: { runId: 'run-thursday', at: '2026-12-18T13:05:00.000Z' }, startedAt: '2026-12-18T13:05:00.000Z', updatedAt: '2026-12-18T13:05:00.000Z', steps: {}, lateWakes: [] };
+    db.put(`ideaChecks/${earlier.checkId}`, earlier);
+    const { code, printed } = await go(db, [NIGHT]);
+    expect(code).toBe(EXIT.OK);
+    expect(lineOf(printed, 'checks')).toBe('checks      stored 0: applied 0, not applied 0, still running 0');
+    expect(lineOf(printed, 'left woken')).toBe('left woken  1 plans: no check started 0, held behind an earlier night\'s unfinished check 1, check still running 0, check not applied 0, woken again since their check 0');
+    expect(looks(printed)).toEqual(['LOOK AT     checks of an EARLIER night still unfinished: 1, on 1 plans (a plan is not checked again until its earlier check finishes; woken tonight and held behind one: 1). A check that fails the same way on every run stays here until someone looks']);
+    for (const never of [PLAN_ID, UID, '2026-12-17', 'run-thursday', earlier.checkId]) expect(printed.join('\n')).not.toContain(never);
+    // the job's next run takes the earlier check up FIRST (here it has no wake of its own night left to answer, so it
+    // is closed as not applied), and only then checks the plan for tonight: after it, nothing is left to look at
+    const out = await runAt(db, { at: MORNING });
+    expect(out).toMatchObject({ unfinished: 1, unfinishedTaken: 1, behindUnfinished: 0, outcomes: { no_wakes: 1, applied: 1 } });
+    expect(db.peek(`ideaChecks/${earlier.checkId}`)).toMatchObject({ state: 'done', applied: false, notApplied: 'no_wakes_left' });
+    const after = await go(db, [NIGHT]);
+    expect(lineOf(after.printed, 'left woken')).toBe('left woken  0 plans: no check started 0, held behind an earlier night\'s unfinished check 0, check still running 0, check not applied 0, woken again since their check 0');
+    expect(looks(after.printed)).toEqual(['LOOK AT     nothing']);
+  });
+  it('the checks still running cannot be read: it says so, counts the rest, and prints nothing of the failure', async () => {
+    const db = checkDbOf();
+    await runAt(db);
+    let asked = 0;
+    // the night's own checks are read first; the second read of the store, by state, fails
+    const broken = { ...db, collection: (name) => { if (name === 'ideaChecks') { asked += 1; if (asked === 2) throw new Error('secret in here'); } return db.collection(name); } };
+    const { code, printed } = await go(broken, [NIGHT]);
+    expect(code).toBe(EXIT.OK);
+    expect(lineOf(printed, 'checks')).toBe('checks      stored 1: applied 1, not applied 0, still running 0');
+    expect(looks(printed)).toEqual(['LOOK AT     the unfinished checks of earlier nights were not read, so a plan held behind one is counted under "no check started"']);
+    expect(printed.join('\n')).not.toContain('secret');
   });
   it('the latest night when none is named follows the clock: on Tuesday morning it is Monday\'s', async () => {
     const db = checkDbOf();
@@ -166,11 +200,13 @@ describe('it only reads', () => {
     expect(db.everything()).toEqual(before);
     expect(db.log.commits.length).toBe(commits);
     const asked = db.log.queries.slice(queries);
-    expect(asked.map((q) => q.collection)).toEqual(['ideaChecks', 'ideaWakes']);
-    // the checks: one equality on the night; the wakes: the wake reader's own one equality on the state
+    expect(asked.map((q) => q.collection)).toEqual(['ideaChecks', 'ideaWakes', 'ideaChecks']);
+    // the checks: one equality on the night; the wakes: the wake reader's own one equality on the state; then the
+    // checks still running, of any night: one equality on the state
     expect(asked[0]).toEqual({ collection: 'ideaChecks', where: [['night', '==', NIGHT]], orderBy: null, limit: null, select: null });
     expect(asked[1].where).toEqual([['state', '==', 'open']]);
     expect(asked[1].orderBy).toBe(null);
+    expect(asked[2]).toEqual({ collection: 'ideaChecks', where: [['state', '==', 'running']], orderBy: null, limit: null, select: null });
   });
   it('a night with woken plans and no check: it still writes nothing', async () => {
     const db = checkDbOf();

@@ -17,6 +17,9 @@
 //                   never run again.
 //   reserveStep     sets a paid step aside on the player's `monitoring` line and writes the step on the document, in ONE
 //                   transaction. A step already on the document is never reserved, and so never made, a second time.
+//                   (The database can save a commit and lose its answer; the function then runs again and meets its own
+//                   write. The step this very call reserved is answered as reserved, so its call is made once and its
+//                   reservation is closed like any other. finishCheck answers its own finished document the same way.)
 //   settleStep      closes one step's reservation and writes what it cost on the document, in ONE transaction: for the
 //                   first paid step when a second follows, and for a call lost in a crash (ruling 9: no second call; the
 //                   ledger charges every part it cannot know at its maximum, which is the amount set aside).
@@ -24,7 +27,10 @@
 //                   still the revision), the wakes (planWakes/store.js closeWakesIn), the event entries (ideaEvents/
 //                   store.js appendEventsIn) and the update; then closes the last open reservation; then writes the
 //                   wakes' close, the plan (ideaPlans/model.js checkedPlanOf), the plan's counter when code ended the
-//                   plan, the `check_ran` entry, the document and the player's update. All or nothing.
+//                   plan, the `check_ran` entry, the document and the player's update. All or nothing. NO FINISHED
+//                   CHECK HOLDS A RESERVATION NOBODY CLOSES: a step still `reserved` that this transaction does not
+//                   close stops it before any write (`step_left_reserved`); the check stays unfinished, and the run
+//                   that takes it over settles the step as a lost call.
 //
 // THE LEDGER'S CALLING RULE (playerSpend/store.js): at most ONE ledger call in a transaction, after the caller's last read
 // and before its first write. So the last paid step is settled inside finishCheck, and a first step that a second
@@ -143,14 +149,18 @@ export async function reserveStep(db, { checkId, runId, step, reservation, nowIs
   return db.runTransaction(async (tx) => {
     const doc = dataOf(await tx.get(ref));
     if (!isMine(doc, runId)) return { ok: false, code: 'claim_lost' };
-    if (isObject(doc.steps) && doc.steps[step] !== undefined) return { ok: false, code: 'step_already_there' };
+    const there = isObject(doc.steps) ? doc.steps[step] : undefined;
+    // this very call's own reservation, met again after a commit whose answer was lost (see the header): it is open,
+    // nothing is set aside twice, and the step may be made once
+    if (isObject(there) && there.state === 'reserved' && there.runId === runId && there.at === nowIso && hasText(there.opId)) return { ok: true, opId: there.opId, again: true };
+    if (there !== undefined) return { ok: false, code: 'step_already_there' };
     const opId = checkOpIdOf({ checkId, step });
     const reserved = await reservePlayerSpend(tx, db, {
       uid: doc.userId, opId, line: CHECK_SPEND_LINE, purpose: reservation.purpose, sessionId: doc.planId,
       model: reservation.model, searches: reservation.searches, nowIso,
     });
     if (reserved?.ok !== true) return { ok: false, refused: hasText(reserved?.code) ? reserved.code : 'reservation_refused' };
-    tx.update(ref, { [`steps.${step}`]: { state: 'reserved', opId, at: nowIso, searches: reservation.searches }, updatedAt: nowIso });
+    tx.update(ref, { [`steps.${step}`]: { state: 'reserved', opId, at: nowIso, runId, searches: reservation.searches }, updatedAt: nowIso });
     return { ok: true, opId };
   });
 }
@@ -160,22 +170,28 @@ const closeOnLedger = (tx, db, { uid, opId, settlement, nowIso }) => (settlement
   ? releasePlayerSpend(tx, db, { uid, opId, nowIso, modelCalls: 0, searches: 0 })
   : settlePlayerSpend(tx, db, { uid, opId, nowIso, attempts: settlement.attempts, searches: settlement.searches }));
 
-/** A step as the document keeps it once its reservation is closed: what was charged is the ledger's to say, not this file's. */
-const closedStepOf = (before, { settlement, closed, nowIso, lost = false, costUsd = null }) => ({
+/**
+ * A step as the document keeps it once its reservation is closed: what was charged is the ledger's to say, not this
+ * file's. `made` (spend.js stepMadeOf): was the model called, was the search made, and what each reported; the night
+ * script counts a night's paid steps and their cost from these. A lost call's parts are not known: null.
+ */
+const closedStepOf = (before, { settlement, closed, nowIso, lost = false, made = null }) => ({
   ...before, state: 'settled', closedAt: nowIso, close: settlement.close, costUnknown: settlement.costUnknown === true,
-  costUsd: Number.isFinite(costUsd) ? costUsd : null, lost: lost === true,
+  called: lost === true ? null : made?.called === true, searched: lost === true ? null : made?.searched === true,
+  costUsd: Number.isFinite(made?.costUsd) ? made.costUsd : null, searchCostUsd: Number.isFinite(made?.searchCostUsd) ? made.searchCostUsd : null,
+  lost: lost === true,
   ledger: closed?.ok === true ? 'ok' : (hasText(closed?.code) ? closed.code : 'refused'),
 });
 
 /**
  * Close one step's reservation and write the step as settled, in one transaction: the first paid step when a second
  * follows, and a call lost in a crash. `settlement`: spend.js checkSettlementOf's answer. `lost`: the call was lost
- * (ruling 9). `costUsd`: what the call reported, when it did.
+ * (ruling 9). `made`: spend.js stepMadeOf's answer, what the step made and what each part reported.
  *   { ok: true, ledger }   `ledger`: 'ok', or the ledger's refusal code (the step is written as settled either way: a
  *                          settlement the ledger refuses is said on the document, and no call is ever made again)
  *   { ok: false, code }    `claim_lost` or `step_not_reserved`
  */
-export async function settleStep(db, { checkId, runId, step, settlement, nowIso, lost = false, costUsd = null }) {
+export async function settleStep(db, { checkId, runId, step, settlement, nowIso, lost = false, made = null }) {
   const ref = checkRefOf(db, checkId);
   return db.runTransaction(async (tx) => {
     const doc = dataOf(await tx.get(ref));
@@ -183,7 +199,7 @@ export async function settleStep(db, { checkId, runId, step, settlement, nowIso,
     const before = isObject(doc.steps) ? doc.steps[step] : undefined;
     if (!isObject(before) || before.state !== 'reserved' || !hasText(before.opId)) return { ok: false, code: 'step_not_reserved' };
     const closed = await closeOnLedger(tx, db, { uid: doc.userId, opId: before.opId, settlement, nowIso });
-    const after = closedStepOf(before, { settlement, closed, nowIso, lost, costUsd });
+    const after = closedStepOf(before, { settlement, closed, nowIso, lost, made });
     tx.update(ref, { [`steps.${step}`]: after, updatedAt: nowIso });
     return { ok: true, ledger: after.ledger };
   });
@@ -238,14 +254,17 @@ const doneDocOf = (doc, { nowIso, applied, notApplied = null, steps, extra = {} 
  *   notApplied               a CHECK_NOT_APPLIED_CODES code, only with `out: null`
  *   wakeIds                  the wakes the check answered
  *   sheet                    the fact sheet the check acted on, whole, or its refusal `{ ok: false, code }`
- *   open                     the paid step whose reservation is still open: `{ step, settlement, costUsd }`, or null
+ *   open                     the paid step whose reservation is still open: `{ step, settlement, made }`, or null
  *   extra                    plain facts of the run to keep on the document (what was read, what was counted)
  * @returns {Promise<{ ok: true, applied: boolean, notApplied: string|null, wakesClosed: string[], wakesRefused: string[],
- *   updateWritten: boolean, planEnded: boolean, ledger: string|null } | { ok: false, code: 'claim_lost' }>}
+ *   updateWritten: boolean, planEnded: boolean, ledger: string|null } | { ok: false, code: 'claim_lost'|'step_left_reserved' }>}
  */
 export async function finishCheck(db, { checkId, runId, nowIso, planId, userId, planRev, night, nightCloseIso, out = null, notApplied = null, wakeIds = [], sheet = null, open = null, extra = {} }) {
   if (out === null && !CHECK_NOT_APPLIED_CODES.includes(notApplied)) throw new TypeError('finishCheck needs the check\'s answer, or why it is not applied');
   if (out !== null && (out.ran !== true || out.checkId !== checkId)) throw new TypeError('finishCheck: the answer is not this check\'s');
+  // only code ends a plan, and only with the result that says so (rule 8): an ending that is not null or the ending
+  // itself, or one beside any other result, is a caller's fault, refused here before anything is read or written
+  if (out !== null && !(out.ends === null ? out.result !== 'wrong_if' : isObject(out.ends) && out.result === 'wrong_if')) throw new TypeError('finishCheck: the answer\'s ending and its result do not agree');
   // what the database would refuse is found before the transaction: a record it cannot keep stops this check, said; a
   // fact sheet it cannot keep is stored as that refusal, and the check goes on
   const record = out === null ? null : storableOf(out.record);
@@ -257,7 +276,19 @@ export async function finishCheck(db, { checkId, runId, nowIso, planId, userId, 
   return db.runTransaction(async (tx) => {
     // ── every read ────────────────────────────────────────────────────────────
     const doc = dataOf(await tx.get(ref));
+    // this very call's own finished document, met again after a commit whose answer was lost (see the header): every
+    // write landed once, and the answer is read back from it
+    if (doc?.state === 'done' && hasText(runId) && doc.claim?.runId === runId && doc.finishedAt === nowIso) {
+      return {
+        ok: true, applied: doc.applied === true, notApplied: doc.notApplied ?? null, wakesClosed: Array.isArray(doc.wakesClosed) ? doc.wakesClosed : [],
+        wakesRefused: Array.isArray(doc.wakesRefused) ? doc.wakesRefused : [], updateWritten: doc.applied === true && hasText(doc.updateId), planEnded: doc.planEnded === true, ledger: null, again: true,
+      };
+    }
     if (!isMine(doc, runId)) return { ok: false, code: 'claim_lost' };
+    // no finished check holds a reservation nobody closes (see the header): decided before the ledger is called
+    const held = isObject(doc.steps) ? doc.steps : {};
+    const closes = open !== null && isObject(held[open.step]) && held[open.step].state === 'reserved' && hasText(held[open.step].opId) ? open.step : null;
+    if (CHECK_STEPS.some((s) => s !== closes && isObject(held[s]) && held[s].state === 'reserved')) return { ok: false, code: 'step_left_reserved' };
     let why = notApplied;
     let plan = null;
     let index = null;
@@ -309,12 +340,12 @@ export async function finishCheck(db, { checkId, runId, nowIso, planId, userId, 
     }
 
     // ── the one ledger call: the reservation still open ───────────────────────
-    const steps = isObject(doc.steps) ? { ...doc.steps } : {};
+    const steps = { ...held };
     let ledger = null;
-    if (open !== null && isObject(steps[open.step]) && steps[open.step].state === 'reserved' && hasText(steps[open.step].opId)) {
-      const closed = await closeOnLedger(tx, db, { uid: doc.userId, opId: steps[open.step].opId, settlement: open.settlement, nowIso });
-      steps[open.step] = closedStepOf(steps[open.step], { settlement: open.settlement, closed, nowIso, costUsd: open.costUsd ?? null });
-      ledger = steps[open.step].ledger;
+    if (closes !== null) {
+      const closed = await closeOnLedger(tx, db, { uid: doc.userId, opId: steps[closes].opId, settlement: open.settlement, nowIso });
+      steps[closes] = closedStepOf(steps[closes], { settlement: open.settlement, closed, nowIso, made: open.made ?? null });
+      ledger = steps[closes].ledger;
     }
 
     // ── every write ───────────────────────────────────────────────────────────
@@ -326,7 +357,7 @@ export async function finishCheck(db, { checkId, runId, nowIso, planId, userId, 
     tx.update(planRef, after);
     if (following !== null) tx.set(planIndexRefOf(db, userId), { userId, following, updatedAt: nowIso });
     if (sessionRef && isOwnedSession(session, userId)) tx.update(sessionRef, eventGapPatchOf(session));
-    else if (sessionRef) console.error(`[plan-check] the event gap could not be counted: no form session ${planId} of the player's`);
+    else if (sessionRef) console.error('[plan-check] the event gap could not be counted: the plan has no form session of the player\'s');
     appended.write();
     const writeUpdate = out.update !== null && !updateThere;
     tx.set(ref, doneDocOf(doc, {

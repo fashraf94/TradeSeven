@@ -17,8 +17,9 @@ import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth
 withCronTestSecret();
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-// the vendor key, the database's three, the invited list, and the two a paid step would need: the model's and the search's
-const WATCHED = ['EODHD_API_KEY', 'FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY', 'INVITED_PLAYER_UIDS', 'ANTHROPIC_API_KEY', 'EXA_API_KEY'];
+// the vendor key, the database's three, the invited list, and what a paid step would need: the model's key under both
+// of the names the server reads it by (CLAUDE_API_KEY is the one the form's model turn uses), and the search's
+const WATCHED = ['EODHD_API_KEY', 'FIREBASE_PROJECT_ID', 'FIREBASE_CLIENT_EMAIL', 'FIREBASE_PRIVATE_KEY', 'INVITED_PLAYER_UIDS', 'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'EXA_API_KEY'];
 
 describe('the switch off, unmocked', () => {
   it('importing the job, a refused call and the scheduler\'s call: no handle, no request, no key or list read, nothing printed; the answer is exactly { skipped: true }', async () => {

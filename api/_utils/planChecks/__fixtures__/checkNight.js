@@ -158,10 +158,13 @@ export function searchOf(items = [], { costDollars = 0.005 } = {}) {
 
 const quiet = () => ({ log() {}, error() {}, warn() {} });
 
-/** One run of the job at `at`, with the doubles handed in. `clock`: `() => ms`, when a row moves time itself. */
-export function runAt(db, { at = MORNING, clock = null, vendor = vendorOf(), model = modelOf(), search = null, admissionOf = () => 'invited', runId = `run-${at}`, apiKey = KEY, log = quiet() } = {}) {
+/**
+ * One run of the job at `at`, with the doubles handed in. `clock`: `() => ms`, when a row moves time itself.
+ * `vendorTimeoutMs`: a short limit on a check's vendor reads, for a row whose vendor never answers.
+ */
+export function runAt(db, { at = MORNING, clock = null, vendor = vendorOf(), model = modelOf(), search = null, admissionOf = () => 'invited', runId = `run-${at}`, apiKey = KEY, log = quiet(), vendorTimeoutMs = undefined } = {}) {
   return runPlanChecks({
     db, now: clock ?? (() => at), handlerStartMs: at, runId, admissionOf, apiKey, fetchImpl: vendor.fetchImpl,
-    turn: model.turn, search: search === null ? null : search.search, log,
+    turn: model.turn, search: search === null ? null : search.search, log, ...(vendorTimeoutMs === undefined ? {} : { vendorTimeoutMs }),
   });
 }

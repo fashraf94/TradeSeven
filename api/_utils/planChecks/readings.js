@@ -162,8 +162,12 @@ export async function readCheckEarnings({ counted, night, madeSession, last, api
  */
 export async function readCheckNews({ symbol, startDay, last, apiKey, fetchImpl, signal = undefined, nowIso }) {
   const from = last === null ? startDay : earliestOf([isIsoDay(last.readFrom?.news) ? last.readFrom.news : last.night, last.night]);
-  // the key is always handed in, never read from the environment here: none handed in is "skipped", said
-  const answer = await fetchEodhdNews({ symbol, sinceMs: null, fromDate: from, signal, apiKey: hasText(apiKey) ? apiKey : '', fetchImpl, withText: true });
+  // The reader takes a symbol in its DOTTED form (it turns the vendor's own listings into dots before it matches
+  // them), and a plan holds the universe's dashed form ("BRK-B"): handed in as it is, nearly every headline of a
+  // dashed stock would be dropped as not about it, and the read would look like a quiet one. The replay hands the
+  // dotted form in too (replay.js). The earnings read keeps the dashed form: that reader asks by it.
+  // The key is always handed in, never read from the environment here: none handed in is "skipped", said.
+  const answer = await fetchEodhdNews({ symbol: symbol.replace('-', '.'), sinceMs: null, fromDate: from, signal, apiKey: hasText(apiKey) ? apiKey : '', fetchImpl, withText: true });
   if (answer?.status !== 'ok') return { state: 'failed', readAt: nowIso, reason: hasText(answer?.reason) ? answer.reason : 'not_read', from, cut: false, returned: 0, items: [] };
   return {
     state: 'read', readAt: nowIso, reason: null, from, cut: answer.cut === true, returned: Number.isSafeInteger(answer.returned) ? answer.returned : answer.items.length,

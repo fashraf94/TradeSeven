@@ -16,6 +16,7 @@ import { describe, it, expect } from 'vitest';
 import { wakeFactsOf, countedOfWakes, wakeForCheckOf, lastOfCheck, priceSpanOf, readCheckEarnings, readCheckNews, gatherReadings } from './readings.js';
 import { readCheckShared, readCheckPrices, notTrustedOf, sectorFundOfStock, MARKET_FUND } from './source.js';
 import { EARNINGS_UNKNOWN_SYMBOLS } from '../planWakes/earnings.js';
+import { fetchEodhdNews } from '../evidence/eodhdNews.js';
 import { NIGHT, MORNING, KEY, PRICE_WRONG_IF, planOfNight, seedOf, checkDbOf, headlineOf, vendorOf, wakesAfter, moveFactOf, factDocs } from './__fixtures__/checkNight.js';
 
 const NOW = new Date(MORNING).toISOString();
@@ -172,6 +173,19 @@ describe('5. the news read', () => {
     expect(Object.keys(out.items[0]).sort()).toEqual(['body', 'newsId', 'publishedAt', 'source', 'title', 'url']);
     expect(out.items[0]).toMatchObject({ source: 'reuters.com', publishedAt: '2026-12-18T15:30:00.000Z' });
     expect(out.items[0].body).toContain('orders for large farm equipment rose again this quarter');
+  });
+
+  it('a stock with a dash in its symbol is handed to the reader in the dotted form it matches by: a headline the vendor lists under that stock is kept', async () => {
+    // the title names no ticker, so the vendor's own listing decides whether the headline is about the stock
+    const h = { ...headlineOf({ title: 'Greif reports record results in its paper packaging business' }), symbols: ['GEF-B.US'] };
+    const vendor = vendorOf({ headlines: [h] });
+    const out = await readCheckNews({ symbol: 'GEF-B', startDay: '2026-12-11', last: null, apiKey: KEY, fetchImpl: vendor.fetchImpl, nowIso: NOW });
+    expect(out).toMatchObject({ state: 'read', returned: 1 });
+    expect(out.items.map((i) => i.title)).toEqual([h.title]);
+    expect(vendor.asked.news.map((a) => a.symbol)).toEqual(['GEF-B.US']);
+    // planted: the reader handed the dashed form drops the same headline as not about the stock, and the read looks quiet
+    const dashed = await fetchEodhdNews({ symbol: 'GEF-B', sinceMs: null, fromDate: '2026-12-11', apiKey: KEY, fetchImpl: vendorOf({ headlines: [h] }).fetchImpl, withText: true });
+    expect([dashed.status, dashed.items]).toEqual(['ok', []]);
   });
 
   it('a later check reads from the oldest thing left unread, and never later than the last check\'s night', async () => {

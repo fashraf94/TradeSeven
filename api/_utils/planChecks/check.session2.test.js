@@ -503,3 +503,172 @@ describe('the list of unread things holds 60 (section 4 point 2)', () => {
     expect(next.record.decisions.find((d) => d.step === 'unread')).toMatchObject({ code: 'oldest_dropped', facts: { dropped: 1, kept: 60 } });
   });
 });
+
+// ── the rows the review of the job added (docs/audits/20261223_PLAN_CHECK_SESSION2_REVIEW.md) ─────────────────────
+const quietNightOf = (night, o = {}) => caseOf({ night, wokenBy: ['check_date'], prices: { sessions: [S(night, 509.1)] }, ...o });
+const paidCodesOf = (out) => out.record.decisions.filter((d) => d.step === 'paid').map((d) => d.code);
+
+describe('after a lost call (the job\'s `lostCall`): a gap by name, whatever is or is not new (rule 5; ruling 9)', () => {
+  const afterLoss = (c, { paidStep = never(), ...o } = {}) => runCheck({ ...inputsOfCase(c), ...o, lostCall: true, paidStep });
+  const notMade = () => {
+    const calls = [];
+    return { calls, paidStep: async ({ step }) => { calls.push(step); return { ok: false, reason: 'call_lost', called: false, costUnknown: false, costUsd: null }; } };
+  };
+
+  it('nothing new tonight: still a gap with its reason said, and no paid step is asked for', async () => {
+    const out = await afterLoss(quietNightOf(NIGHT));
+    expect([out.result, out.paidSteps, out.costUsd]).toEqual(['data_gap', 0, 0]);
+    expect(out.record.gaps).toContainEqual(expect.objectContaining({ code: 'reading_not_finished', why: 'call_lost' }));
+    expect(paidCodesOf(out)).toEqual(['not_run_call_lost']);
+    expect(out.line.by).toBe('code');
+    // planted: the same night with no lost call is quiet, with nothing said about a reading
+    const calm = await check(quietNightOf(NIGHT));
+    expect([calm.result, paidCodesOf(calm)]).toEqual(['quiet', ['not_run_nothing_new']]);
+    expect(calm.record.gaps.filter((g) => g.code === 'reading_not_finished')).toEqual([]);
+  });
+
+  it('a new headline tonight: the step the job does not make is recorded as not called, the result is a gap, and the headline has one failed reading against it', async () => {
+    const step = notMade();
+    const out = await afterLoss(quietNightOf(NIGHT, { items: [headline('a', '2027-02-11T14:30:00.000Z')] }), { paidStep: step.paidStep });
+    expect(step.calls).toEqual(['one']);
+    expect([out.result, out.paidSteps]).toEqual(['data_gap', 0]);
+    expect(out.record.paid.map((p) => [p.step, p.called, p.failed, p.costUnknown])).toEqual([['one', false, 'call_lost', false]]);
+    expect(out.record.gaps.filter((g) => g.code === 'reading_not_finished')).toEqual([expect.objectContaining({ why: 'call_lost' })]);
+    expect(out.carry.unread).toEqual({ a: { failed: 1, why: 'call_lost' } });
+    // nothing was handed to a model: the record does not say the headline was
+    expect(out.record.inputs.news.items.map((i) => [i.id, i.handed])).toEqual([['a', false]]);
+  });
+
+  it('a move woke the plan, and the job can search: no search and no reading; the gap, never "no public cause found"', async () => {
+    const step = notMade();
+    const out = await afterLoss(caseOf({ canSearch: true }), { wakes: [moveWake(NIGHT)], paidStep: step.paidStep });
+    expect(step.calls).toEqual(['two']);
+    expect([out.result, out.paidSteps]).toEqual(['data_gap', 0]);
+    expect(MOVED_LINES).not.toContain(out.line.code);
+    expect(out.record.paid.map((p) => [p.step, p.called, p.failed])).toEqual([['two', false, 'call_lost']]);
+  });
+});
+
+describe('a step the run had no time left to begin (the job\'s `out_of_time`): a gap, and no failed reading counted', () => {
+  it.each([
+    ['out_of_time', {}],
+    ['search_failed', { a: { failed: 1, why: 'search_failed' } }],
+  ])('%s', async (reason, unread) => {
+    const paidStep = async () => ({ ok: false, reason, called: false, costUnknown: false, costUsd: null });
+    const out = await check(quietNightOf(NIGHT, { items: [headline('a', '2027-02-11T14:30:00.000Z')] }), { paidStep });
+    expect([out.result, out.paidSteps]).toEqual(['data_gap', 0]);
+    expect(out.record.gaps).toContainEqual(expect.objectContaining({ code: 'reading_not_finished', why: reason }));
+    expect(out.carry.unread).toEqual(unread);
+    // either way the headline still waits: the next read starts no later than its day, and it is not marked as seen
+    expect([out.carry.readFrom.news, out.carry.seen.news]).toEqual(['2027-02-11', []]);
+  });
+});
+
+describe('a first check whose read failed: the next read still starts where the plan started', () => {
+  // followed on Saturday 6 Feb 2027: the plan's start day is the 6th, the first market day on or after it Monday the 8th
+  const firstCheck = (o = {}) => caseOf({ lastCheck: null, wokenBy: ['check_date'], prices: { sessions: [S(NIGHT, 509.1)] }, plan: { followedOn: '2027-02-06' }, ...o });
+
+  it('both reads failed: the news read is held to the start day, the earnings read to the first market day', async () => {
+    const out = await check(firstCheck({ newsFailed: true, earningsFailed: true }));
+    expect(out.record.since).toMatchObject({ first: true, startDay: '2027-02-06' });
+    expect(out.carry.readFrom).toEqual({ news: '2027-02-06', earnings: '2027-02-08' });
+  });
+
+  it('each read by itself', async () => {
+    expect((await check(firstCheck({ newsFailed: true }))).carry.readFrom).toEqual({ news: '2027-02-06', earnings: NIGHT });
+    expect((await check(firstCheck({ earningsFailed: true }))).carry.readFrom).toEqual({ news: NIGHT, earnings: '2027-02-08' });
+  });
+
+  it('planted: a first check that read both leaves both reads to start on its own night', async () => {
+    expect((await check(firstCheck())).carry.readFrom).toEqual({ news: NIGHT, earnings: NIGHT });
+  });
+
+  it('and the second check, with the read still down, keeps the day', async () => {
+    const one = await check(firstCheck({ newsFailed: true }));
+    const two = await check(quietNightOf('2027-02-12', { plan: { followedOn: '2027-02-06' }, newsFailed: true }), { last: one.carry });
+    expect(two.carry.readFrom.news).toBe('2027-02-06');
+  });
+});
+
+describe('a move held for a reading is not dropped by a night whose stored prices were not read', () => {
+  const FRIDAY = '2027-02-12';
+  const TUESDAY = '2027-02-16';
+  const NONE = { verdict: 'none', item: null, quote: null, line: null };
+  const moveDay = S(NIGHT, 477.94, WAKE.stock, { unusual: true, fundMove: WAKE.fund, marketMove: WAKE.market });
+
+  it('the reading on the move fails; the next night has no prices; the night after finds the move again and reads it', async () => {
+    // Thursday: the move's wake, and a reading that fails
+    const one = await check(caseOf({ canSearch: true, prices: { sessions: [moveDay] } }), { wakes: [moveWake(NIGHT)], paidStep: cannedPaidStepOf({ canned: { two: { fail: 'timeout' } } }).paidStep });
+    expect([one.result, one.carry.movesSince, one.carry.seen.moves]).toEqual(['data_gap', '2027-02-10', []]);
+    // Friday: the stored prices were not read. The span the moves are read from stays open
+    const two = await check(quietNightOf(FRIDAY, { pricesFailed: true }), { last: one.carry });
+    expect([two.carry.movesSince, two.carry.seen.moves]).toEqual(['2027-02-10', []]);
+    // Tuesday: the prices are back, the move of Thursday is found in them, and one search reads it
+    const paid = cannedPaidStepOf({ canned: { two: NONE } });
+    const three = await check(caseOf({ night: TUESDAY, wokenBy: ['check_date'], canSearch: true, prices: { sessions: [S(TUESDAY, 480.1), S(FRIDAY, 479.2), moveDay] } }), { last: two.carry, paidStep: paid.paidStep });
+    expect(three.record.decisions.find((d) => d.step === 'moves').facts.days).toEqual([NIGHT]);
+    expect(paid.calls.map((c) => c.step)).toEqual(['two']);
+    expect([three.result, three.carry.movesSince]).toEqual(['quiet', TUESDAY]);
+  });
+
+  it('a night with no prices that answered a wake\'s own move keeps that move as seen: the open span does not hand it in a second time', async () => {
+    const last = lastOn('2027-02-10');
+    const paid = cannedPaidStepOf({ canned: { two: NONE } });
+    const one = await check(caseOf({ canSearch: true, pricesFailed: true }), { wakes: [moveWake(NIGHT)], paidStep: paid.paidStep });
+    expect(one.record.gaps).toContainEqual(expect.objectContaining({ code: 'prices_not_in' }));
+    expect([one.carry.movesSince, one.carry.seen.moves]).toEqual([last.night, [`move:${NIGHT}`]]);
+    // the next night, prices back, the same day marked unusual in them: not a new thing
+    const never2 = never();
+    const two = await check(caseOf({ night: FRIDAY, wokenBy: ['check_date'], canSearch: true, prices: { sessions: [S(FRIDAY, 479.2), moveDay] } }), { last: one.carry, paidStep: never2 });
+    expect(two.record.decisions.find((d) => d.step === 'moves').facts.days).toEqual([]);
+    expect(two.carry.movesSince).toBe(FRIDAY);
+  });
+
+  it('planted: with the prices read on the night between, the held move is found that night', async () => {
+    const one = await check(caseOf({ canSearch: true, prices: { sessions: [moveDay] } }), { wakes: [moveWake(NIGHT)], paidStep: cannedPaidStepOf({ canned: { two: { fail: 'timeout' } } }).paidStep });
+    const paid = cannedPaidStepOf({ canned: { two: NONE } });
+    const two = await check(caseOf({ night: FRIDAY, wokenBy: ['check_date'], canSearch: true, prices: { sessions: [S(FRIDAY, 479.2), moveDay] } }), { last: one.carry, paidStep: paid.paidStep });
+    expect(two.record.decisions.find((d) => d.step === 'moves').facts.days).toEqual([NIGHT]);
+    expect(two.carry.movesSince).toBe(FRIDAY);
+  });
+});
+
+describe('the vendor\'s list cut at its limit while an earlier check still owed a headline: recorded, never a line', () => {
+  const FRIDAY = '2027-02-12';
+  const TUESDAY = '2027-02-16';
+  const A = headline('a', '2027-02-11T14:30:00.000Z');
+  const failing = () => cannedPaidStepOf({ canned: { one: { fail: 'timeout' } } }).paidStep;
+  const withCut = (c, { last, cut = true }) => { const base = inputsOfCase(c); return runCheck({ ...base, last, readings: { ...base.readings, news: { ...base.readings.news, cut } }, paidStep: never() }); };
+  const owedOf = (out) => out.record.decisions.filter((d) => d.step === 'news_owed').map((d) => [d.code, d.facts]);
+  /** Two checks that failed to read `a`: the second leaves its read starting before its own night. */
+  const twoFailed = async () => {
+    const one = await check(quietNightOf(NIGHT, { items: [A] }), { paidStep: failing() });
+    const two = await check(quietNightOf(FRIDAY, { items: [A] }), { last: one.carry, paidStep: failing() });
+    expect([two.carry.readFrom.news, two.carry.night]).toEqual(['2027-02-11', FRIDAY]);
+    return two;
+  };
+
+  it('owed from before the last check\'s night, and the list came back cut: the record says so, with the day and how many came back', async () => {
+    const two = await twoFailed();
+    const out = await withCut(quietNightOf(TUESDAY, { items: [] }), { last: two.carry });
+    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: '2027-02-11', returned: 0 }]]);
+    // it changes nothing a player reads: the same night with the list whole gives the same result and line
+    const whole = await withCut(quietNightOf(TUESDAY, { items: [] }), { last: two.carry, cut: false });
+    expect(owedOf(whole)).toEqual([]);
+    expect([out.result, out.line, out.update?.line ?? null]).toEqual([whole.result, whole.line, whole.update?.line ?? null]);
+  });
+
+  it('planted: a cut list with nothing owed from before the last check\'s night says nothing', async () => {
+    const calm = await check(quietNightOf(NIGHT));
+    expect(owedOf(await withCut(quietNightOf(FRIDAY, { items: [] }), { last: calm.carry }))).toEqual([]);
+    // and a first check has no last check to owe from
+    expect(owedOf(await withCut(caseOf({ lastCheck: null, wokenBy: ['check_date'], prices: { sessions: [S(NIGHT, 509.1)] } }), { last: null }))).toEqual([]);
+  });
+
+  it('a night whose news read failed cannot be cut: nothing is said', async () => {
+    const two = await twoFailed();
+    const base = inputsOfCase(quietNightOf(TUESDAY, { newsFailed: true }));
+    const out = await runCheck({ ...base, last: two.carry, readings: { ...base.readings, news: { ...base.readings.news, cut: true } }, paidStep: never() });
+    expect(owedOf(out)).toEqual([]);
+  });
+});

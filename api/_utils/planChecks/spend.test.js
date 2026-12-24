@@ -7,7 +7,8 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  CALL_LOST, REQUEST_TOO_LARGE, checkReservationOf, checkRequestOverOf, checkSettlementOf, stepAnswerOf, lostCallAnswerOf, lostAnswerOf, tooLargeAnswerOf,
+  CALL_LOST, OUT_OF_TIME, REQUEST_TOO_LARGE, SEARCH_FAILED, checkReservationOf, checkRequestOverOf, checkSettlementOf, costUnknownOf, stepAnswerOf, stepMadeOf, lostCallAnswerOf,
+  lostAnswerOf, notMadeAfterLossOf, outOfTimeAnswerOf, searchFailedAnswerOf, tooLargeAnswerOf,
 } from './spend.js';
 import { STEP_ONE_SCHEMA, STEP_TWO_SCHEMA } from './paid.js';
 import { CHECK_SPEND_LINE, CHECK_STEPS, STEP_ONE_MAX_BYTES, STEP_ONE_OUTPUT_TOKENS, STEP_TWO_MAX_BYTES, STEP_TWO_OUTPUT_TOKENS } from './model.js';
@@ -231,13 +232,49 @@ describe('what the pure check is told (check.js paidStep): never the model\'s wo
   it('a turn that answered: the parsed output, the model, the cost, the usage, the attempts and what the search found', () => {
     const found = { items: [{ index: 1, url: 'https://example.com/a', title: 'A page' }], costDollars: 0.005 };
     const answer = stepAnswerOf({ turn: turnOf({ text: 'RAW-WORDS-OF-THE-MODEL', raw: { content: 'RAW-WORDS-OF-THE-MODEL' }, stopReason: 'end_turn' }), found, searched: true });
-    expect(answer).toEqual({ ok: true, output: { flagged: [1] }, model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, searchCostUsd: 0.005, usage: USAGE, attempts: 1, found });
+    expect(answer).toEqual({ ok: true, output: { flagged: [1] }, model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, searchCostUsd: 0.005, usage: USAGE, attempts: 1, found, costUnknown: false });
     // nothing else of the turn is passed on
-    expect(Object.keys(answer).sort()).toEqual(['attempts', 'costUsd', 'elapsedMs', 'found', 'model', 'ok', 'output', 'searchCostUsd', 'usage']);
+    expect(Object.keys(answer).sort()).toEqual(['attempts', 'costUnknown', 'costUsd', 'elapsedMs', 'found', 'model', 'ok', 'output', 'searchCostUsd', 'usage']);
     expect(JSON.stringify(answer)).not.toContain('RAW-WORDS-OF-THE-MODEL');
   });
   it('a turn with no model named, no cost and no attempt count: the form\'s model, and nulls', () => {
-    expect(stepAnswerOf({ turn: { ok: true, output: { flagged: [] } } })).toEqual({ ok: true, output: { flagged: [] }, model: MODELS.step, costUsd: null, elapsedMs: null, searchCostUsd: null, usage: null, attempts: null, found: null });
+    // no usage the ledger can read: the step is charged at its set-aside, and the answer says its cost is not known
+    expect(stepAnswerOf({ turn: { ok: true, output: { flagged: [] } } })).toEqual({ ok: true, output: { flagged: [] }, model: MODELS.step, costUsd: null, elapsedMs: null, searchCostUsd: null, usage: null, attempts: null, found: null, costUnknown: true });
+  });
+  it('the cost is said to be not known exactly when the ledger charges a part at its set-aside: a retried turn, an unread usage, a search with no cost', () => {
+    const turn = turnOf({});
+    const found = { items: [], costDollars: 0.005 };
+    // one attempt, its usage read, no search or a search that reported its cost: every part is known
+    expect(stepAnswerOf({ turn }).costUnknown).toBe(false);
+    expect(stepAnswerOf({ turn, found, searched: true }).costUnknown).toBe(false);
+    // the turn answered on its second attempt: the first attempt's cost is not known (the ledger charges it at its maximum)
+    expect(stepAnswerOf({ turn: { ...turn, attempts: 2 } }).costUnknown).toBe(true);
+    expect(stepAnswerOf({ turn: { ...turn, ok: false, reason: 'model_error_529', attempts: 2 } }).costUnknown).toBe(true);
+    // a search that reported no cost
+    expect(stepAnswerOf({ turn, found: { items: [] }, searched: true }).costUnknown).toBe(true);
+    expect(tooLargeAnswerOf({ found: { items: [] }, searched: true }).costUnknown).toBe(true);
+    expect(tooLargeAnswerOf({ found, searched: true }).costUnknown).toBe(false);
+    // and the flag never disagrees with the settlement the ledger is handed
+    for (const made of [{ called: true, turn }, { called: true, turn: { ...turn, attempts: 2 } }, { called: true, turn, searched: true, found: { items: [] } }, { searched: true, found }, { searched: true, found: { error: 'retrieval_timeout' } }]) {
+      expect(costUnknownOf(made)).toBe(checkSettlementOf({ ...made, search: made.found ?? null }).costUnknown);
+    }
+  });
+  it('what a step made, as the check\'s document keeps it: was the model called, was the search made, and what each reported', () => {
+    const turn = turnOf({});
+    expect(stepMadeOf({})).toEqual({ called: false, searched: false, costUsd: null, searchCostUsd: null });
+    expect(stepMadeOf({ called: true, turn })).toEqual({ called: true, searched: false, costUsd: 0.008, searchCostUsd: null });
+    expect(stepMadeOf({ called: true, turn, searched: true, found: { items: [], costDollars: 0.005 } })).toEqual({ called: true, searched: true, costUsd: 0.008, searchCostUsd: 0.005 });
+    // a search made and no call (the request was too large, the search failed, the time ran out): the search alone
+    expect(stepMadeOf({ searched: true, found: { error: 'retrieval_timeout' } })).toEqual({ called: false, searched: true, costUsd: null, searchCostUsd: null });
+    // a turn's cost is never kept for a call that was not made
+    expect(stepMadeOf({ called: false, turn })).toEqual({ called: false, searched: false, costUsd: null, searchCostUsd: null });
+  });
+  it('the answers for a step that was not made: after a lost call, a search that did not answer, no time left', () => {
+    expect(notMadeAfterLossOf()).toMatchObject({ ok: false, reason: CALL_LOST, called: false, costUnknown: false, costUsd: null });
+    expect(searchFailedAnswerOf()).toMatchObject({ ok: false, reason: SEARCH_FAILED, called: false, costUnknown: true, costUsd: null, searchCostUsd: null });
+    expect(outOfTimeAnswerOf()).toMatchObject({ ok: false, reason: OUT_OF_TIME, called: false, costUnknown: false, costUsd: null, searchCostUsd: null });
+    expect(outOfTimeAnswerOf({ found: { items: [], costDollars: 0.005 }, searched: true })).toMatchObject({ called: false, costUnknown: false, searchCostUsd: 0.005 });
+    for (const a of [notMadeAfterLossOf(), searchFailedAnswerOf(), outOfTimeAnswerOf()]) expect(a).not.toHaveProperty('output');
   });
   it('a turn that failed: its reason, never an output; its cost is unknown exactly when its usage cannot be read', () => {
     const failed = stepAnswerOf({ turn: turnOf({ ok: false, reason: 'model_error_529', output: { flagged: [1] }, text: 'RAW-WORDS-OF-THE-MODEL' }) });

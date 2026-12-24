@@ -58,7 +58,8 @@ const runningOf = (planId, claimedAt, over = {}) => ({
   schema: CHECK_RUN_SCHEMA_ID, checkId: checkIdOf({ planId, night: NIGHT }), planId, userId: 'player-x', symbol: 'DE', night: NIGHT,
   state: 'running', claim: { runId: 'run-x', at: new Date(claimedAt).toISOString() }, startedAt: new Date(claimedAt).toISOString(), updatedAt: new Date(claimedAt).toISOString(), steps: {}, lateWakes: [], ...over,
 });
-const countOf = (checks, woken = null, nowMs = MORNING) => nightChecksOf({ night: NIGHT, checks, woken, nowMs });
+/** The night's counts. `unfinished`: the checks still running of any night, read and none found unless a row says otherwise. */
+const countOf = (checks, woken = null, nowMs = MORNING, unfinished = []) => nightChecksOf({ night: NIGHT, checks, woken, unfinished, nowMs });
 const looks = (lines) => lines.filter((l) => l.startsWith('LOOK AT'));
 const lineOf = (lines, name) => lines.find((l) => l.startsWith(name));
 
@@ -81,12 +82,13 @@ describe('a clean night', () => {
       'checks      stored 1: applied 1, not applied 0, still running 0',
       'results     quiet 1, read_through 0, strained 0, wrong_if 0, data_gap 0; plans ended by code 0',
       'woken by    check_date 1 (a check with two reasons counts under each); moves of record 0',
-      'paid        nothing 1 of 1 (100%); paid steps 0 (first 0, second 0, searches 0), 0.00 a check; cost known $0.0000; refused by the ledger: none; steps that failed: none',
+      'paid        of the 1 applied checks, nothing 1 (100%); paid steps 0 (first 0, second 0, searches 0), 0.00 a check; refused by the ledger: none; steps that failed: none',
+      'money       every stored check, applied or not: paid steps 0 (first 0, second 0; a lost call counts as made), searches 0; cost known $0.0000; steps whose cost is not known 0 (charged at the amount set aside); on checks not applied or still running: 0 steps, $0.0000',
       'gaps        results that are a gap, by reason: none; every gap met: none',
       'updates     written 1, not sent: none; items 0, 0.00 a check',
       'headlines   stored 0, with no publication 0; shown with no publication 0; news reads cut at the vendor\'s limit 0',
-      'wakes       closed without a check of their own: none; closed or withdrawn while a check ran 0',
-      'left woken  0 plans: no check started 0, check still running 0, check not applied 0, woken again since their check 0',
+      'wakes       closed without a check of their own: none; closed or withdrawn while a check ran 0; checks that answered a wake of an earlier night 0',
+      'left woken  0 plans: no check started 0, held behind an earlier night\'s unfinished check 0, check still running 0, check not applied 0, woken again since their check 0',
       'other       fact sheet not stored: none; counted the stock alone 0',
       'LOOK AT     nothing',
     ]);
@@ -100,7 +102,10 @@ describe('a clean night', () => {
     // step one 0.008, step two 0.02, the search 0.005
     expect(s.costUsd).toBeCloseTo(0.033, 10);
     const lines = checkLinesOf(s);
-    expect(lineOf(lines, 'paid')).toBe('paid        nothing 0 of 1 (0%); paid steps 2 (first 1, second 1, searches 1), 2.00 a check; cost known $0.0330; refused by the ledger: none; steps that failed: none');
+    expect(lineOf(lines, 'paid')).toBe('paid        of the 1 applied checks, nothing 0 (0%); paid steps 2 (first 1, second 1, searches 1), 2.00 a check; refused by the ledger: none; steps that failed: none');
+    // the money line is counted from the document's own steps, as the store closed them: the same two steps, search and cost
+    expect(s.money).toEqual({ steps: { one: 1, two: 1 }, searches: 1, knownUsd: expect.closeTo(0.033, 10), stepsNotApplied: 0, knownNotAppliedUsd: 0, reservedOnDone: 0 });
+    expect(lineOf(lines, 'money')).toBe('money       every stored check, applied or not: paid steps 2 (first 1, second 1; a lost call counts as made), searches 1; cost known $0.0330; steps whose cost is not known 0 (charged at the amount set aside); on checks not applied or still running: 0 steps, $0.0000');
     expect(lineOf(lines, 'headlines')).toBe('headlines   stored 2, with no publication 0; shown with no publication 0; news reads cut at the vendor\'s limit 0');
     expect(looks(lines)).toEqual(['LOOK AT     nothing']);
   });
@@ -113,7 +118,7 @@ describe('a clean night', () => {
   it('no check stored and no plan woken: zeros, a share that says so, and nothing to look at', () => {
     const lines = checkLinesOf(countOf([], { ok: true, plans: [], unreadable: [] }));
     expect(lineOf(lines, 'checks')).toBe('checks      stored 0: applied 0, not applied 0, still running 0');
-    expect(lineOf(lines, 'paid')).toContain('nothing 0 of 0 (no check yet); paid steps 0 (first 0, second 0, searches 0), ? a check');
+    expect(lineOf(lines, 'paid')).toContain('of the 0 applied checks, nothing 0 (no check yet); paid steps 0 (first 0, second 0, searches 0), ? a check');
     expect(looks(lines)).toEqual(['LOOK AT     nothing']);
   });
 });
@@ -151,20 +156,22 @@ describe('a mixed night, by result and by state', () => {
     const lines = checkLinesOf(countOf(mixed()), { runLeft: true });
     expect(lineOf(lines, 'checks')).toBe('checks      stored 10: applied 4, not applied 1, still running 2');
     expect(lineOf(lines, 'results')).toBe('results     quiet 2, read_through 0, strained 0, wrong_if 1, data_gap 1; plans ended by code 1');
-    expect(lineOf(lines, 'paid')).toContain('nothing 3 of 4 (75%); paid steps 2 (first 1, second 1, searches 1), 0.50 a check; cost known $0.0330');
+    expect(lineOf(lines, 'paid')).toContain('of the 4 applied checks, nothing 3 (75%); paid steps 2 (first 1, second 1, searches 1), 0.50 a check;');
+    expect(lineOf(lines, 'money')).toContain('paid steps 2 (first 1, second 1; a lost call counts as made), searches 1; cost known $0.0330;');
     expect(lineOf(lines, 'gaps')).toBe('gaps        results that are a gap, by reason: news_not_read 1; every gap met: news_not_read 1, reading_not_finished:call_lost 1');
     expect(lineOf(lines, 'updates')).toBe('updates     written 3, not sent: no_line 1; items 0, 0.00 a check');
     expect(looks(lines)).toEqual([
       'LOOK AT     stored checks that cannot be read: 3',
-      'LOOK AT     checks a run left unfinished: 1 (the next run, five minutes later, takes them up; a paid call that was lost is not made again)',
+      'LOOK AT     checks a run left unfinished: 1 (a run of the job still to come takes them up; a paid call that was lost is not made again)',
       'LOOK AT     the plans still woken were not read, so "not reached" is not known for this night',
       'LOOK AT     checks not applied: plan_changed 1',
     ]);
   });
   it('a result the model does not know is counted as other, and said', () => {
-    const s = countOf([variantOf(QUIET.checks[0], 'plan-mystery', (d) => { d.result = 'mystery'; })]);
+    const s = countOf([variantOf(QUIET.checks[0], 'plan-mystery', (d) => { d.result = 'mystery'; })], { ok: true, plans: [], unreadable: [] });
     expect(s.results.other).toBe(1);
     expect(lineOf(checkLinesOf(s), 'results')).toBe('results     quiet 0, read_through 0, strained 0, wrong_if 0, data_gap 0, other 1; plans ended by code 0');
+    expect(looks(checkLinesOf(s))).toEqual(['LOOK AT     applied checks with a result outside the five: 1']);
   });
   it('every code a check may not be applied for is counted under its own name', () => {
     const s = countOf(CHECK_NOT_APPLIED_CODES.map((code, i) => variantOf(QUIET.checks[0], `plan-na-${i}`, (d) => { Object.assign(d, { applied: false, notApplied: code }); })));
@@ -191,8 +198,8 @@ describe('a check a run left unfinished', () => {
   });
   it('what happens next is said by whether a run is still to come', () => {
     const s = countOf([runningOf('plan-r', MORNING - CLAIM_STALE_MS)], { ok: true, plans: [], unreadable: [] });
-    expect(looks(checkLinesOf(s, { runLeft: true }))).toEqual(['LOOK AT     checks a run left unfinished: 1 (the next run, five minutes later, takes them up; a paid call that was lost is not made again)']);
-    expect(looks(checkLinesOf(s, { runLeft: false }))).toEqual(['LOOK AT     checks a run left unfinished: 1 (the next morning\'s run takes them up; none is paid twice; a paid call that was lost is not made again)']);
+    expect(looks(checkLinesOf(s, { runLeft: true }))).toEqual(['LOOK AT     checks a run left unfinished: 1 (a run of the job still to come takes them up; a paid call that was lost is not made again)']);
+    expect(looks(checkLinesOf(s, { runLeft: false }))).toEqual(['LOOK AT     checks a run left unfinished: 1 (no run is left for this night: the next morning\'s run takes them up; none is paid twice; a paid call that was lost is not made again)']);
   });
   it('the money of a step on an unfinished or not-applied check is still counted', () => {
     const s = countOf([
@@ -200,6 +207,54 @@ describe('a check a run left unfinished', () => {
       variantOf(QUIET.checks[0], 'plan-na', (d) => { Object.assign(d, { applied: false, notApplied: 'plan_ended', steps: { one: { state: 'settled', lost: false, costUnknown: true, ledger: 'ok' } } }); }),
     ]);
     expect(s).toMatchObject({ lostCalls: 1, costUnknownSteps: 2, takenOver: 1, applied: 0 });
+  });
+});
+
+describe('the night\'s money: every stored check, applied or not, from each document\'s own steps', () => {
+  const settled = (o = {}) => ({ state: 'settled', close: 'settle', lost: false, costUnknown: false, ledger: 'ok', called: true, searched: false, costUsd: 0.008, searchCostUsd: null, ...o });
+  const none = { ok: true, plans: [], unreadable: [] };
+
+  it('a step paid on a check that was then not applied, and one on a check still running, are counted and said: the applied checks\' own line does not hold them', () => {
+    const s = countOf([
+      PAID.checks[0],
+      variantOf(QUIET.checks[0], 'plan-dropped', (d) => { Object.assign(d, { applied: false, notApplied: 'plan_changed', steps: { one: settled(), two: settled({ searched: true, costUsd: 0.02, searchCostUsd: 0.005 }) } }); }),
+      runningOf('plan-working', MORNING - 1_000, { steps: { one: settled({ costUsd: 0.009 }) } }),
+    ], none);
+    // the applied checks' line: the paid check alone
+    expect([s.applied, s.paidSteps, s.stepsCalled, s.searches]).toEqual([1, 2, { one: 1, two: 1 }, 1]);
+    // the money line: all three documents (0.033 + 0.033 + 0.009)
+    expect(s.money).toEqual({ steps: { one: 3, two: 2 }, searches: 2, knownUsd: expect.closeTo(0.075, 10), stepsNotApplied: 3, knownNotAppliedUsd: expect.closeTo(0.042, 10), reservedOnDone: 0 });
+    const lines = checkLinesOf(s);
+    expect(lineOf(lines, 'money')).toBe('money       every stored check, applied or not: paid steps 5 (first 3, second 2; a lost call counts as made), searches 2; cost known $0.0750; steps whose cost is not known 0 (charged at the amount set aside); on checks not applied or still running: 3 steps, $0.0420');
+    expect(looks(lines)).toEqual([
+      'LOOK AT     checks not applied: plan_changed 1',
+      'LOOK AT     paid steps on checks that were not applied or are still running: 3 ($0.0420 known): paid for, and the plan got no result from them',
+    ]);
+  });
+
+  it('a lost call counts as a step made (it may have been), with no known cost; a search made with no model call is a search and no step', () => {
+    const s = countOf([
+      variantOf(QUIET.checks[0], 'plan-lost', (d) => { d.steps = { two: settled({ lost: true, costUnknown: true, called: null, searched: null, costUsd: null }) }; }),
+      variantOf(QUIET.checks[0], 'plan-search-only', (d) => { d.steps = { two: settled({ called: false, searched: true, costUsd: null, searchCostUsd: 0.0071 }) }; }),
+      variantOf(QUIET.checks[0], 'plan-released', (d) => { d.steps = { one: settled({ close: 'release', called: false, costUsd: null }) }; }),
+    ], none);
+    expect(s.money).toEqual({ steps: { one: 0, two: 1 }, searches: 1, knownUsd: expect.closeTo(0.0071, 10), stepsNotApplied: 0, knownNotAppliedUsd: 0, reservedOnDone: 0 });
+    expect([s.lostCalls, s.costUnknownSteps]).toEqual([1, 1]);
+  });
+
+  it('a finished check that still holds money set aside is said: it should never happen', () => {
+    const s = countOf([variantOf(QUIET.checks[0], 'plan-held', (d) => { d.steps = { one: { state: 'reserved', opId: 'check-x', searches: 0 } }; })], none);
+    expect(s.money.reservedOnDone).toBe(1);
+    expect(looks(checkLinesOf(s))).toEqual(['LOOK AT     finished checks that still hold money set aside: 1 (this should never happen: the ledger charges it in full later)']);
+    // planted: the same step on a check still running is a run at work, and nothing to look at
+    const working = countOf([runningOf('plan-working', MORNING - 1_000, { steps: { one: { state: 'reserved', opId: 'check-x', searches: 0 } } })], none);
+    expect(working.money.reservedOnDone).toBe(0);
+    expect(looks(checkLinesOf(working))).toEqual(['LOOK AT     nothing']);
+  });
+
+  it('a step of an older shape (no "called" kept) and a cost that is not a number count nothing, and do not break the sum', () => {
+    const s = countOf([variantOf(QUIET.checks[0], 'plan-old', (d) => { d.steps = { one: { state: 'settled', lost: false, costUnknown: false, ledger: 'ok', costUsd: 'a lot' }, two: 'words' }; })], none);
+    expect(s.money).toEqual({ steps: { one: 0, two: 0 }, searches: 0, knownUsd: 0, stepsNotApplied: 0, knownNotAppliedUsd: 0, reservedOnDone: 0 });
   });
 });
 
@@ -216,6 +271,7 @@ describe('the paid steps', () => {
       'LOOK AT     paid calls lost in a crash: 1 (each settled at the amount set aside; none was made again)',
       'LOOK AT     paid steps whose cost was not reported: 1 (charged at the amount set aside)',
       'LOOK AT     settlements the ledger refused: op_closed 1',
+      'LOOK AT     finished checks that still hold money set aside: 1 (this should never happen: the ledger charges it in full later)',
       'LOOK AT     checks taken over from an earlier run: 2',
     ]);
   });
@@ -233,7 +289,12 @@ describe('the paid steps', () => {
       ];
     })]);
     expect(s).toMatchObject({ reservationsRefused: { month_limit: 1 }, stepsFailed: { model_error_529: 1, request_too_large: 1 }, stepsCalled: { one: 0, two: 1 }, searches: 1, paidSteps: 1, paidNothing: 0 });
-    expect(lineOf(checkLinesOf(s), 'paid')).toBe('paid        nothing 0 of 1 (0%); paid steps 1 (first 0, second 1, searches 1), 1.00 a check; cost known $0.0000; refused by the ledger: month_limit 1; steps that failed: model_error_529 1, request_too_large 1');
+    expect(lineOf(checkLinesOf(s), 'paid')).toBe('paid        of the 1 applied checks, nothing 0 (0%); paid steps 1 (first 0, second 1, searches 1), 1.00 a check; refused by the ledger: month_limit 1; steps that failed: model_error_529 1, request_too_large 1');
+    // and each is something to look at
+    expect(looks(checkLinesOf(countOf([variantOf(QUIET.checks[0], 'plan-refused', (d) => { d.record.paid = [{ step: 'one', called: false, refusedReservation: 'month_limit', failed: null }, { step: 'two', called: true, failed: 'model_error_529' }]; })], { ok: true, plans: [], unreadable: [] })))).toEqual([
+      'LOOK AT     paid steps the ledger refused to set money aside for: month_limit 1 (no call was made; the result is a gap)',
+      'LOOK AT     paid steps that did not finish: model_error_529 1',
+    ]);
   });
 });
 
@@ -281,7 +342,7 @@ describe('wakes closed without a check of their own', () => {
     ], { ok: true, plans: [], unreadable: [] });
     expect(s).toMatchObject({ lateWakes: { unusual_move: 2, earnings_own: 1 }, lateMoveWakes: 2, wakesRefused: 2 });
     const lines = checkLinesOf(s);
-    expect(lineOf(lines, 'wakes')).toBe('wakes       closed without a check of their own: earnings_own 1, unusual_move 2; closed or withdrawn while a check ran 2');
+    expect(lineOf(lines, 'wakes')).toBe('wakes       closed without a check of their own: earnings_own 1, unusual_move 2; closed or withdrawn while a check ran 2; checks that answered a wake of an earlier night 0');
     expect(looks(lines)).toEqual(['LOOK AT     move wakes closed without a check of their own (made after the night\'s check ran): 2']);
   });
   it('planted: a late wake of another reason alone is counted and is nothing to look at', () => {
@@ -301,28 +362,62 @@ describe('the plans still woken', () => {
       variantOf(QUIET.checks[0], 'plan-d'),
     ];
     const s = countOf(checks, woken([p('plan-a'), p('plan-a2', true), p('plan-b'), p('plan-c'), p('plan-d')], [{ wakeId: 'bad' }]));
-    expect(s.woken).toEqual({ plans: 5, notStarted: 2, running: 1, notApplied: 1, appliedSince: 1, late: 1, wakesUnreadable: 1 });
+    expect(s.woken).toEqual({ plans: 5, notStarted: 2, held: 0, running: 1, notApplied: 1, appliedSince: 1, late: 1, wakesUnreadable: 1 });
     const lines = checkLinesOf(s, { runLeft: false });
-    expect(lineOf(lines, 'left woken')).toBe('left woken  5 plans: no check started 2, check still running 1, check not applied 1, woken again since their check 1');
+    expect(lineOf(lines, 'left woken')).toBe('left woken  5 plans: no check started 2, held behind an earlier night\'s unfinished check 0, check still running 1, check not applied 1, woken again since their check 1');
     expect(looks(lines)).toEqual([
-      'LOOK AT     woken plans no check was started for: 2 (not reached in the run\'s time, or the player is no longer admitted; their wakes stay open: the next morning\'s run takes them up; none is paid twice)',
+      'LOOK AT     woken plans no check was started for: 2 (not reached in the run\'s time, the player no longer admitted, or the plan\'s last check cannot be read; their wakes stay open: no run is left for this night: the next morning\'s run takes them up; none is paid twice)',
       'LOOK AT     woken plans whose check of the night was not applied: 1 (their wakes stay open for the next night\'s check)',
+      'LOOK AT     plans woken again since their check of the night, with no run left for it: 1 (the next morning\'s run closes those wakes under that check, or answers them)',
       'LOOK AT     stored wakes that cannot be used: 1',
       'LOOK AT     checks not applied: plan_changed 1',
     ]);
+    // with a run of the job still to come, a plan woken again since its check is that run\'s to take up: not said
+    expect(looks(checkLinesOf(s, { runLeft: true })).some((l) => l.includes('woken again since'))).toBe(false);
+  });
+  it('a plan held behind an EARLIER night\'s unfinished check is counted by itself, never under "no check started", and the unfinished checks are said', () => {
+    const unfinished = [
+      { planId: 'plan-h', night: '2026-12-17', claimAt: new Date(MORNING - 86_400_000).toISOString() },
+      { planId: 'plan-h', night: '2026-12-16', claimAt: new Date(MORNING - 2 * 86_400_000).toISOString() },
+      { planId: 'plan-gone', night: '2026-12-15', claimAt: null },
+      { planId: 'plan-tonight', night: NIGHT, claimAt: new Date(MORNING - 1_000).toISOString() }, // tonight\'s own: not an earlier night\'s
+      null, { planId: '', night: '2026-12-17' }, { planId: 'plan-x', night: 'not a day' },
+    ];
+    const s = countOf([], woken([p('plan-h'), p('plan-a'), p('plan-tonight')]), MORNING, unfinished);
+    expect(s.earlierUnfinished).toEqual({ checks: 3, plans: 2, plansWokenTonight: 1 });
+    expect(s.woken).toMatchObject({ plans: 3, notStarted: 2, held: 1 });
+    const lines = checkLinesOf(s, { runLeft: true });
+    expect(lineOf(lines, 'left woken')).toBe('left woken  3 plans: no check started 2, held behind an earlier night\'s unfinished check 1, check still running 0, check not applied 0, woken again since their check 0');
+    expect(looks(lines)).toEqual([
+      'LOOK AT     checks of an EARLIER night still unfinished: 3, on 2 plans (a plan is not checked again until its earlier check finishes; woken tonight and held behind one: 1). A check that fails the same way on every run stays here until someone looks',
+      'LOOK AT     woken plans no check was started for: 2 (not reached in the run\'s time, the player no longer admitted, or the plan\'s last check cannot be read; their wakes stay open: a run of the job still to come takes them up)',
+    ]);
+    // no plan and no night of theirs is printed
+    for (const never of ['plan-h', 'plan-gone', '2026-12-17', '2026-12-16', '2026-12-15']) expect(lines.join('\n')).not.toContain(never);
+  });
+  it('the unfinished checks not read: said, and a plan held behind one is counted under "no check started"', () => {
+    const s = nightChecksOf({ night: NIGHT, checks: [], woken: woken([p('plan-h')]), unfinished: null, nowMs: MORNING });
+    expect(s.earlierUnfinished).toBe(null);
+    expect(s.woken).toMatchObject({ notStarted: 1, held: 0 });
+    expect(looks(checkLinesOf(s, { runLeft: true }))).toEqual([
+      'LOOK AT     the unfinished checks of earlier nights were not read, so a plan held behind one is counted under "no check started"',
+      'LOOK AT     woken plans no check was started for: 1 (not reached in the run\'s time, the player no longer admitted, or the plan\'s last check cannot be read; their wakes stay open: a run of the job still to come takes them up)',
+    ]);
+    // not handed in at all is the same as not read
+    expect(nightChecksOf({ night: NIGHT, checks: [], woken: woken([]), nowMs: MORNING }).earlierUnfinished).toBe(null);
   });
   it('the real reader: before the job runs the plan is woken with no check; after its check its wakes are closed', async () => {
     const db = checkDbOf();
     const before = countOf(await readNightChecks(db, { night: NIGHT }), await readWokenPlans(db, { night: NIGHT }));
     expect(before.woken).toMatchObject({ plans: 1, notStarted: 1 });
-    expect(looks(checkLinesOf(before, { runLeft: true }))).toEqual(['LOOK AT     woken plans no check was started for: 1 (not reached in the run\'s time, or the player is no longer admitted; their wakes stay open: the next run, five minutes later, takes them up)']);
+    expect(looks(checkLinesOf(before, { runLeft: true }))).toEqual(['LOOK AT     woken plans no check was started for: 1 (not reached in the run\'s time, the player no longer admitted, or the plan\'s last check cannot be read; their wakes stay open: a run of the job still to come takes them up)']);
     await runAt(db);
     const after = countOf(await readNightChecks(db, { night: NIGHT }), await readWokenPlans(db, { night: NIGHT }));
-    expect(after.woken).toEqual({ plans: 0, notStarted: 0, running: 0, notApplied: 0, appliedSince: 0, late: 0, wakesUnreadable: 0 });
+    expect(after.woken).toEqual({ plans: 0, notStarted: 0, held: 0, running: 0, notApplied: 0, appliedSince: 0, late: 0, wakesUnreadable: 0 });
     expect(looks(checkLinesOf(after))).toEqual(['LOOK AT     nothing']);
   });
   it.each([['not handed in', undefined], ['null', null], ['a read that was refused', { ok: false, code: 'night_unknown' }]])('the woken plans %s: "not reached" is said to be unknown, never taken for none', (_name, w) => {
-    const s = nightChecksOf({ night: NIGHT, checks: QUIET.checks, woken: w, nowMs: MORNING });
+    const s = nightChecksOf({ night: NIGHT, checks: QUIET.checks, woken: w, unfinished: [], nowMs: MORNING });
     expect(s.woken).toBe(null);
     const lines = checkLinesOf(s);
     expect(lineOf(lines, 'left woken')).toBe('left woken  not read');
@@ -355,6 +450,30 @@ describe('the rest of what a night can hold', () => {
     const lines = checkLinesOf(s);
     expect(lineOf(lines, 'other')).toBe('other       fact sheet not stored: night_not_complete 1, not_stored 1; counted the stock alone 1');
     expect(lineOf(lines, 'woken by')).toBe('woken by    check_date 3 (a check with two reasons counts under each); moves of record 2');
+    expect(looks(checkLinesOf(countOf([variantOf(QUIET.checks[0], 'plan-s1', (d) => { d.sheet = { ok: false, code: 'night_not_complete' }; d.counted = { from: 'stock_alone', symbols: 1 }; })], { ok: true, plans: [], unreadable: [] })))).toEqual([
+      'LOOK AT     checks whose fact sheet was not stored: night_not_complete 1',
+      'LOOK AT     checks that counted the stock alone (the wake held no list of peers): 1',
+    ]);
+  });
+  it('a check that answered a wake opened on an earlier night (a plan an earlier morning did not reach) is counted, and said', () => {
+    const s = countOf([
+      variantOf(QUIET.checks[0], 'plan-carried', (d) => { d.wakesAnswered = [{ wakeId: 'w1', reason: 'check_date', openedNight: '2026-12-17' }, { wakeId: 'w2', reason: 'unusual_move', openedNight: NIGHT }]; }),
+      variantOf(QUIET.checks[0], 'plan-tonight', (d) => { d.wakesAnswered = [{ wakeId: 'w3', reason: 'check_date', openedNight: NIGHT }]; }),
+      variantOf(QUIET.checks[0], 'plan-odd', (d) => { d.wakesAnswered = [{ wakeId: 'w4', openedNight: 'not a day' }, null]; }),
+    ], { ok: true, plans: [], unreadable: [] });
+    expect(s.answeredEarlierNight).toBe(1);
+    const lines = checkLinesOf(s);
+    expect(lineOf(lines, 'wakes')).toBe('wakes       closed without a check of their own: none; closed or withdrawn while a check ran 0; checks that answered a wake of an earlier night 1');
+    expect(looks(lines)).toEqual(['LOOK AT     checks that answered a wake opened on an earlier night: 1 (a plan an earlier morning did not reach, or whose check of that night was not applied; answered now, once)']);
+  });
+  it('a news read cut at the vendor\'s limit is said; one cut while an earlier check still owed a headline is counted beside it', () => {
+    const cut = (planId, owed) => variantOf(QUIET.checks[0], planId, (d) => {
+      d.record.inputs.news.cut = true;
+      if (owed) d.record.decisions.push({ step: 'news_owed', code: 'cut_while_owed', facts: { owedFrom: '2026-12-15', returned: 50 } });
+    });
+    const s = countOf([cut('plan-cut', false), cut('plan-cut-owed', true), QUIET.checks[0]], { ok: true, plans: [], unreadable: [] });
+    expect([s.newsCut, s.newsCutWhileOwed]).toEqual([2, 1]);
+    expect(looks(checkLinesOf(s))).toEqual(['LOOK AT     news reads cut at the vendor\'s limit: 2; of these, while an earlier check still owed a headline: 1 (a headline that waited may not have come back)']);
   });
   it('a check woken for two reasons counts under each', () => {
     const s = countOf([variantOf(QUIET.checks[0], 'plan-two', (d) => { d.record.wokenBy = ['check_date', 'unusual_move']; }), QUIET.checks[0]]);
@@ -536,5 +655,66 @@ describe('a real gap night', () => {
     expect(Object.keys(s.gapReasons)).toHaveLength(1);
     expect(Object.keys(s.gapReasons)).not.toContain('other');
     expect(s.woken).toMatchObject({ plans: 0 });
+  });
+});
+
+describe('a code is known by its shape: anything else is counted as "other", never printed', () => {
+  const none = { ok: true, plans: [], unreadable: [] };
+  const asReason = (reason) => variantOf(QUIET.checks[0], 'plan-shape', (d) => { Object.assign(d, { result: 'data_gap', reason }); });
+  const printedOf = (doc) => { const s = countOf([doc], none); return [...checkLinesOf(s, { runLeft: true }), ...checkLinesOf(s, { runLeft: false }), wakeScriptLineOf(s)].join('\n'); };
+
+  it.each([
+    ['a player\'s id with a hyphen', 'player-one'],
+    ['an id with capitals', 'k7QxPm2Zr'],
+    ['one long run of letters and digits, as a database id is', 'u8f3a9c2e1b7d4a6f'],
+    ['a word with more than three digits', 'plan_20261218'],
+    ['a hash', 'a3f9c2e17b6d4f08'],
+    ['a symbol', 'DE'],
+    ['two colons', 'a:b:c'],
+    ['an empty word', 'model__error'],
+    ['a trailing underscore', 'month_limit_'],
+    ['a space', 'month limit'],
+    ['a dot, as a host or an address has', 'reuters.com'],
+    ['a slash', 'ideaPlans/plan-1'],
+    ['longer than a code is', 'x'.repeat(61)],
+    ['not a text at all', 529],
+  ])('%s is not a code', (_name, value) => {
+    const doc = asReason(value);
+    expect(countOf([doc], none).gapReasons).toEqual({ other: 1 });
+    if (typeof value === 'string') expect(printedOf(doc)).not.toContain(value);
+    expect(printedOf(doc)).toContain('by reason: other 1');
+  });
+
+  it.each(['month_limit', 'model_error_529', 'http_503', 'figures_not_out', 'reading_not_finished', 'earnings_per_share_only', 'not_run_plan_ended_by_code', 'out_of_time', 'search_failed', 'a'])('%s is a code, printed under its own name', (code) => {
+    expect(printedOf(asReason(code))).toContain(`by reason: ${code} 1`);
+  });
+
+  it('a gap\'s code and its why are each held to the shape by themselves', () => {
+    const doc = variantOf(QUIET.checks[0], 'plan-shape', (d) => { d.record.gaps = [{ code: 'reading_not_finished', why: 'player-one' }, { code: 'plan-PLANTED-7731', why: 'timeout' }, { code: 'news_not_read' }]; });
+    expect(countOf([doc], none).gaps).toEqual({ 'reading_not_finished:other': 1, 'other:timeout': 1, news_not_read: 1 });
+    expect(printedOf(doc)).not.toMatch(/player-one|PLANTED/);
+  });
+
+  it('every code the job itself can write for a check that is not applied, a result, a wake and a step passes the shape', () => {
+    const codes = [...CHECK_NOT_APPLIED_CODES, ...CHECK_RESULTS, 'check_date', 'unusual_move', 'earnings_own', 'earnings_peer', 'call_lost', 'request_too_large', 'step_threw', 'no_answer', 'answer_unreadable', 'claim_refused', 'reservation_refused', 'month_limit', 'open_full', 'paid_calls_stopped', 'no_line', 'no_line_with_items', 'strained_quiet', 'night_not_complete', 'sheet_read_failed', 'not_stored', 'op_closed'];
+    for (const code of codes) expect(countOf([asReason(code)], none).gapReasons, code).toEqual({ [code]: 1 });
+  });
+});
+
+describe('the schedule is fixed in UTC: in daylight time the same runs are an hour later by the clock in Chicago, and "a run is left" is still right', () => {
+  // US daylight time starts Sunday 14 Mar 2027. 13:00 to 13:55 UTC is 7:00 to 7:55 AM Central in winter and 8:00 to 8:55 AM
+  // Central from then on; the market's close moves from 21:00 to 20:00 UTC, and the latest finished night at 13:00 UTC
+  // is the day before either way.
+  it.each([
+    ['Friday 12 Mar 2027, the last winter-time morning, before the runs: Thursday night', '2027-03-12T12:00:00.000Z', '2027-03-11', true],
+    ['Tuesday 16 Mar 2027, the first daylight-time runs, before them: Monday night', '2027-03-16T12:00:00.000Z', '2027-03-15', true],
+    ['the same morning, one second before the last run', '2027-03-16T13:54:59.000Z', '2027-03-15', true],
+    ['the same morning, at the last run\'s own minute', '2027-03-16T13:55:00.000Z', '2027-03-15', false],
+    ['Monday 15 Mar 2027 (no run on a Monday), asked about Friday night: Saturday\'s runs were its last', '2027-03-15T12:00:00.000Z', '2027-03-12', false],
+    ['Saturday 13 Mar 2027, before the runs: Friday night', '2027-03-13T12:00:00.000Z', '2027-03-12', true],
+    ['Monday 15 Mar 2027, 20:30 UTC, half an hour after the daylight-time close: Tuesday\'s runs check tonight', '2027-03-15T20:30:00.000Z', '2027-03-15', true],
+    ['Monday 15 Mar 2027, 19:30 UTC, before the close: tonight has not closed, and Tuesday\'s runs will still check it', '2027-03-15T19:30:00.000Z', '2027-03-15', true],
+  ])('%s', (_name, iso, night, left) => {
+    expect(checkRunLeftFor(night, Date.parse(iso))).toBe(left);
   });
 });

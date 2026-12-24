@@ -9,6 +9,12 @@
 //                       shows "check pending" while a wake is open.
 //   readNightChecks     one night's checks, every player's, whole: for the two night scripts only (the founder's own
 //                       look at a night). Never for a route: a check's record is not a player's to read.
+//   readUnfinishedChecks  every check still running, of any night, as its plan, its night and its claim's time: for the
+//                       check's night script only, which counts the plans held behind an earlier night's unfinished
+//                       check. Never for a route.
+//
+// WHO MAY CALL WHICH is held function by function (planChecks.guards.test.js): the two night readers are named by the
+// night scripts and by nothing a route can load; the two player readers by no shipped file yet.
 //
 // ONLY THAT PLAYER. Each is asked with the signed-in player's id, which the caller takes from the request and never
 // from a body field. An update is the player's only when its own `userId` says so, read from the document; a wake, the
@@ -19,7 +25,7 @@
 // being enough, an ordered query with its own index is a later task's (nothing is deployed by this one).
 
 import { readOpenWakesOfPlan } from '../planWakes/reader.js';
-import { IDEA_CHECKS_COLLECTION, IDEA_UPDATES_COLLECTION, UPDATE_SCHEMA_ID, hasText, isIsoDay, isObject } from './model.js';
+import { CHECK_RUN_SCHEMA_ID, IDEA_CHECKS_COLLECTION, IDEA_UPDATES_COLLECTION, UPDATE_SCHEMA_ID, hasText, isIsoDay, isObject } from './model.js';
 
 /** The most updates one read returns. */
 export const UPDATES_READ_MAX = 50;
@@ -77,4 +83,15 @@ export async function readNightChecks(db, { night }) {
   if (!isIsoDay(night)) throw new TypeError('readNightChecks needs the night');
   const snap = await db.collection(IDEA_CHECKS_COLLECTION).where('night', '==', night).get();
   return snap.docs.map((d) => d.data());
+}
+
+/**
+ * Every check still running, of any night: one equality query on `state`. For the check's night script only. Each is
+ * `{ planId, night, claimAt }`: no player, and nothing of the check's record.
+ * @returns {Promise<{ planId: string, night: string, claimAt: string|null }[]>}
+ */
+export async function readUnfinishedChecks(db) {
+  const snap = await db.collection(IDEA_CHECKS_COLLECTION).where('state', '==', 'running').get();
+  return snap.docs.map((d) => d.data()).filter((c) => isObject(c) && c.schema === CHECK_RUN_SCHEMA_ID && hasText(c.planId) && isIsoDay(c.night))
+    .map((c) => ({ planId: c.planId, night: c.night, claimAt: hasText(c.claim?.at) ? c.claim.at : null }));
 }

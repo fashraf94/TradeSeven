@@ -85,7 +85,12 @@
 //                       `{ ok: false, refused: <the ledger's code> }` when the reservation was refused (no call made),
 //                       or `{ ok: false, reason, model, costUsd, costUnknown, elapsedMs }` when the turn failed. A call
 //                       lost in a crash comes back this way from the caller, settled at what was set aside with
-//                       `costUnknown: true`; the check never asks for a second call (ruling 9).
+//                       `costUnknown: true`; the check never asks for a second call (ruling 9). A step that was not
+//                       made comes back with `called: false`.
+//   lostCall    true when an earlier run of this plan's and this night's check paid for a step and was lost (the
+//               job's, session 2). The result is then a gap by name (`reading_not_finished`, `call_lost`) whether or
+//               not anything is new tonight (the go of 23 Dec 2026, section 2 point 4). A wrong-if code met still
+//               comes first, by the order. Off by default: the replay hands in none.
 //
 // ONLY CODE ENDS A PLAN. `ends` is set in exactly one place below, from priceTestOf's `hit`. No model answer reaches
 // it: check.test.js feeds every answer a model could give and the plan never ends.
@@ -238,9 +243,12 @@ function paidGapOf(answer) {
 
 /**
  * A paid step that did not answer: is it a reading that failed (ruling 11 on session 1)? A call was made and it did
- * not finish. A reservation the ledger refused, whatever its code, made no call and paid nothing: it is not one.
+ * not finish. A reservation the ledger refused, whatever its code, made no call and paid nothing: it is not one. Nor
+ * is a step the run had no time left to begin (the job's `out_of_time`): nothing was tried, so nothing counts against
+ * the things it would have read.
  */
-const readingFailedOf = (gap) => gap.code === 'reading_not_finished' && gap.why !== 'reservation_refused';
+const READING_NOT_TRIED = ['reservation_refused', 'out_of_time'];
+const readingFailedOf = (gap) => gap.code === 'reading_not_finished' && !READING_NOT_TRIED.includes(gap.why);
 
 /**
  * Run one check. See the header for what is handed in.
@@ -251,7 +259,7 @@ const readingFailedOf = (gap) => gap.code === 'reading_not_finished' && gap.why 
  *   costUsd: number, priceTest: object|null, carry: object, record: object, update: object|null }>}
  *   `priceTest`: null on a plan with no price wrong-if; else `{ running, why, since }` (ruling 2c on session 1)
  */
-export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIso, admission, counted, universe, last = null, readings, notTrusted = null, canSearch = false, paidStep }) {
+export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIso, admission, counted, universe, last = null, readings, notTrusted = null, canSearch = false, paidStep, lostCall = false }) {
   if (!isIsoDay(night) || !Number.isFinite(Date.parse(nowIso))) throw new TypeError('runCheck needs the night and the check\'s time');
   if (!isObject(plan) || !hasText(plan.planId) || !hasText(plan.choice?.symbol)) throw new TypeError('runCheck needs the stored plan');
   if (plan.status !== 'following') return { ran: false, why: 'plan_ended' };
@@ -354,11 +362,17 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     decide('price', price.hit ? 'hit' : price.gaps.length > 0 ? 'not_judged' : 'not_hit', { level: price.level, levelDay: price.levelDay, direction: price.direction, tested: price.tested, testedTo: price.testedTo, hit: price.hit, restatedBy: price.restatedBy ?? [], gaps: price.gaps.map((g) => g.code), restartedFromLevelDay: restarted, stopped: priceTest.running ? null : { why: stopCause, since: stopSince, metBefore: stopSame || stopHeld, heldUntested: stopHeld } });
   } else decide('price', 'no_price_wrong_if', { kind: wrongIfKind });
   // the night's own price is needed whatever the wrong-if's kind: the moves are read from it
-  if (readings?.prices?.state !== 'read' || !sessions.some((s) => s?.date === night)) addGap({ code: 'prices_not_in', symbol, days: [night] });
+  const pricesIn = readings?.prices?.state === 'read' && sessions.some((s) => s?.date === night);
+  if (!pricesIn) addGap({ code: 'prices_not_in', symbol, days: [night] });
   if (date.applies) decide('date', date.first ? 'reached_now' : date.reached ? 'reached_before' : 'not_reached', { day: date.day, night });
   for (const g of [...reports.gaps, ...news.gaps]) addGap(g);
   decide('reports', reports.fresh.length > 0 ? 'new' : 'none_new', { fresh: reports.fresh.map((r) => r.id), waiting: reports.waiting.map((r) => r.id), earningsState: readings?.earnings?.state ?? null });
   decide('news', news.state !== 'read' ? 'not_read' : news.fresh.length > 0 ? 'new' : 'none_new', { fresh: news.fresh.map((i) => i.id), over: news.over.map((i) => i.id), returned: news.known.length, cut: readings?.news?.cut === true });
+  // The vendor's list was cut at its limit while an earlier check still owed a headline (its read starts before the
+  // last check's night): the one that waited may not have come back, and nothing else would say so. Recorded, and
+  // counted by the night script; never a line.
+  const newsOwedFrom = !first && isIsoDay(last.readFrom?.news) && last.readFrom.news < last.night ? last.readFrom.news : null;
+  if (newsOwedFrom !== null && news.state === 'read' && readings?.news?.cut === true) decide('news_owed', 'cut_while_owed', { owedFrom: newsOwedFrom, returned: news.known.length });
   decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay: movesSince, three, ...(wakeMoves.length > 0 ? { ofRecord: wakeMoves.map((m) => m.day) } : {}) });
 
   // ── 3 and 4. the paid step ─────────────────────────────────────────────────
@@ -374,8 +388,10 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   let movesHandled = moves.length === 0; // stated or read by a finished reading; else held for the next paying check
   const handedIds = new Set(); // what step one was really sent
 
+  // an earlier run of this check paid for a step and was lost: a gap by name, whatever is or is not new tonight
+  if (lostCall === true) addGap({ code: 'reading_not_finished', why: 'call_lost' });
   if (price.hit) decide('paid', 'not_run_plan_ended_by_code', { things: things.length });
-  else if (things.length === 0) decide('paid', 'not_run_nothing_new');
+  else if (things.length === 0) decide('paid', lostCall === true ? 'not_run_call_lost' : 'not_run_nothing_new');
   else if (!turn.allowed) {
     rested = true;
     decide('paid', 'not_run_rest_turn', { ordinal: turn.ordinal, held: things.map((t) => t.id) });
@@ -618,7 +634,13 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const newsSeen = [...priorNews.filter((id) => !returned.has(id)), ...priorNews.filter((id) => returned.has(id)), ...[...news.fresh, ...news.over].filter((i) => readingDone.has(i.id)).map((i) => i.id)];
   const saidMove = MOVED_LINES.includes(line?.code) ? moved.day : null;
   const reportsSeen = [...(first ? [] : last.seen?.reports ?? []), ...reports.fresh.filter((r) => readingDone.has(r.id)).map((r) => r.id)];
-  const movesSeen = [...(first ? [] : last.seen?.moves ?? []), ...givenUp.filter((t) => t.kind === 'move').map((t) => t.id)];
+  // An unusual move that waits to be given up keeps the span it is read from open. So does a night whose stored prices
+  // were not read (or do not hold the night): the days of the span were not looked at, so a move held from an earlier
+  // check, or one in between, is still to be found. The moves this check did handle (a wake's own) are then kept as
+  // seen, so the open span does not hand them in a second time.
+  const movesWaiting = spent.some((t) => t.kind === 'move' && !givenUpIds.has(t.id));
+  const movesDone = movesHandled && !movesWaiting;
+  const movesSeen = [...(first ? [] : last.seen?.moves ?? []), ...givenUp.filter((t) => t.kind === 'move').map((t) => t.id), ...(movesDone && !pricesIn ? moves.map((m) => m.id) : [])];
   // What failed readings have left unread, thing by thing. A count stays until its thing is read or given up: a check
   // that made no reading on it (a rest turn, a refused reservation), or whose readings did not return it (the news
   // was not read, the vendor left the headline out for a night), neither adds to the count nor clears it. A reading
@@ -634,8 +656,6 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const unreadAll = Object.entries(unreadCounts);
   const unread = Object.fromEntries(unreadAll.slice(-UNREAD_MAX));
   if (unreadAll.length > UNREAD_MAX) decide('unread', 'oldest_dropped', { dropped: unreadAll.length - UNREAD_MAX, kept: UNREAD_MAX });
-  // an unusual move that waits to be given up keeps the span it is read from open
-  const movesWaiting = spent.some((t) => t.kind === 'move' && !givenUpIds.has(t.id));
   // What the caller's next two reads must reach back to (the go of 23 Dec 2026, section 4.1). A headline this check left
   // unread (a reading that failed, a rest turn, a thing that waits to be given up) must be handed in again, so the next
   // news read starts no later than its day; a report that waits for its figures, or was left unread, the same for the
@@ -644,7 +664,11 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // returned tonight.
   const tonightIds = new Set([...movesAll, ...reports.fresh, ...reports.waiting, ...news.fresh, ...news.over].map((t) => t.id));
   const owedUnseen = Object.keys(unread).some((id) => !tonightIds.has(id));
-  const heldFromOf = (key, wasRead) => (!first && isObject(last.readFrom) && isIsoDay(last.readFrom[key]) && (!wasRead || owedUnseen) ? [last.readFrom[key]] : []);
+  // A FIRST check whose read failed never read the days since the plan started: the next read still starts there.
+  const heldFromOf = (key, wasRead) => {
+    if (first) return wasRead ? [] : [key === 'news' ? startDay : madeSession];
+    return isObject(last.readFrom) && isIsoDay(last.readFrom[key]) && (!wasRead || owedUnseen) ? [last.readFrom[key]] : [];
+  };
   const earliestOf = (days) => [night, ...days].filter(isIsoDay).sort()[0];
   const readFrom = {
     news: earliestOf([...[...news.fresh, ...news.over].filter((i) => !readingDone.has(i.id)).map((i) => i.publishedDate), ...heldFromOf('news', news.state === 'read')]),
@@ -661,7 +685,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     dateReached: (date.applies && date.reached) || (!first && last.dateReached === true),
     gapRuns: ruled.gapRuns,
     rested,
-    movesSince: movesHandled && !movesWaiting ? night : movesSince,
+    movesSince: movesDone && pricesIn ? night : movesSince,
     moveSaid: saidMove ?? (first ? null : last.moveSaid ?? null),
     readFrom,
   };

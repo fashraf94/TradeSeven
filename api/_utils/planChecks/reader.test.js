@@ -9,7 +9,7 @@
 // __fixtures__/checkNight.js, and what it stored is the base every made-up document is a changed copy of.
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { UPDATES_READ_MAX, readPlayerUpdates, readCheckOwed, readNightChecks } from './reader.js';
+import { UPDATES_READ_MAX, readPlayerUpdates, readCheckOwed, readNightChecks, readUnfinishedChecks } from './reader.js';
 import { CHECK_RUN_SCHEMA_ID, IDEA_CHECKS_COLLECTION, IDEA_UPDATES_COLLECTION, UPDATE_SCHEMA_ID } from './model.js';
 import { IDEA_WAKES_COLLECTION } from '../planWakes/model.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
@@ -281,5 +281,45 @@ describe('one night\'s checks, for the night scripts', () => {
     const before = db.log.queries.length;
     await expect(readNightChecks(db, { night })).rejects.toThrow(new TypeError('readNightChecks needs the night'));
     expect(db.log.queries.length).toBe(before);
+  });
+});
+
+describe('the checks still running, of any night, for the check\'s night script', () => {
+  const running = (over) => ({ schema: CHECK_RUN_SCHEMA_ID, checkId: 'r1', planId: PLAN_ID, userId: UID, symbol: 'DE', night: NIGHT, state: 'running', claim: { runId: 'run-x', at: '2026-12-19T13:05:00.000Z' }, steps: { one: { state: 'reserved', opId: 'op-secret' } }, ...over });
+  function dbOfChecks(checks) {
+    const db = makeWakeDb();
+    for (const c of checks) db.put(`${IDEA_CHECKS_COLLECTION}/${c.checkId}`, c);
+    return db;
+  }
+
+  it('one equality query on the state; each check as its plan, its night and its claim\'s time, and nothing else of it', async () => {
+    const db = dbOfChecks([
+      running({ checkId: 'r1' }),
+      running({ checkId: 'r2', planId: 'plan-2', userId: OTHER, night: '2026-12-17', claim: { runId: 'run-y', at: '2026-12-18T13:10:00.000Z' } }),
+      running({ checkId: 'r3', planId: 'plan-3', claim: null }),
+      { ...structuredClone(REAL_CHECK), checkId: 'd1' }, // finished: not asked for
+    ]);
+    const before = db.log.queries.length;
+    const answer = await readUnfinishedChecks(db);
+    expect(db.log.queries.slice(before)).toEqual([{ collection: IDEA_CHECKS_COLLECTION, where: [['state', '==', 'running']], orderBy: null, limit: null, select: null }]);
+    expect([...answer].sort((a, b) => (a.planId < b.planId ? -1 : 1))).toEqual([
+      { planId: PLAN_ID, night: NIGHT, claimAt: '2026-12-19T13:05:00.000Z' },
+      { planId: 'plan-2', night: '2026-12-17', claimAt: '2026-12-18T13:10:00.000Z' },
+      { planId: 'plan-3', night: NIGHT, claimAt: null },
+    ]);
+    // no player, no stock, no run, no step and no reservation leaves the reader
+    const said = JSON.stringify(answer);
+    for (const never of [UID, OTHER, '"DE"', 'run-x', 'op-secret', 'userId', 'steps', 'checkId']) expect(said).not.toContain(never);
+  });
+
+  it('a stored thing that is not a check, or a check with no plan or no night, is left out', async () => {
+    const db = dbOfChecks([
+      running({ checkId: 'r1', schema: 'another/1' }),
+      running({ checkId: 'r2', planId: '' }),
+      running({ checkId: 'r3', night: 'last night' }),
+      running({ checkId: 'r4', planId: 'plan-4' }),
+    ]);
+    expect(await readUnfinishedChecks(db)).toEqual([{ planId: 'plan-4', night: NIGHT, claimAt: '2026-12-19T13:05:00.000Z' }]);
+    expect(await readUnfinishedChecks(makeWakeDb())).toEqual([]);
   });
 });

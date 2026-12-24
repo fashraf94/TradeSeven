@@ -23,16 +23,25 @@
 //                                  `costUnknown: true`), so its result is a gap. The ledger has the same rule for a
 //                                  reservation nobody closes (a later reservation's sweep charges it in full after ten
 //                                  minutes): a settlement that arrives after that sweep is answered and charges
-//                                  nothing twice.
+//                                  nothing twice. ONCE A CHECK HAS LOST A CALL, the run that finishes it makes no
+//                                  paid step of either kind (run.js): the result is a gap, by name.
+//   A SEARCH THAT DID NOT ANSWER   is paid for at its set-aside, and the model is not called to read nothing: the
+//                                  step answers `search_failed`, a gap by name (never "nothing found").
+//   TOO LITTLE TIME LEFT           no reservation and no call: the step answers `out_of_time`, a gap by name, and
+//                                  counts as no failed reading against the things it would have read.
 
 import { MODELS } from '../sharedResearch/modelTurn.js';
-import { FORM_CALL_ATTEMPTS, OUTPUT_FORMAT_ALLOWANCE_TOKENS, attemptsOf, ledgerUsageOf, searchesOf, utf8BytesOf } from '../sharedResearch/formSpend.js';
+import { FORM_CALL_ATTEMPTS, OUTPUT_FORMAT_ALLOWANCE_TOKENS, attemptsOf, searchesOf, utf8BytesOf } from '../sharedResearch/formSpend.js';
 import { STEP_ONE_SCHEMA, STEP_TWO_SCHEMA } from './paid.js';
 import { CHECK_SPEND_LINE, CHECK_STEPS, STEP_ONE_MAX_BYTES, STEP_ONE_OUTPUT_TOKENS, STEP_TWO_MAX_BYTES, STEP_TWO_OUTPUT_TOKENS, hasText } from './model.js';
 
 /** Why a paid step that was not made, or whose answer is not there, answers as it does. */
 export const CALL_LOST = 'call_lost';
 export const REQUEST_TOO_LARGE = 'request_too_large';
+/** The one search was made and did not answer: nothing was read, and the model is not asked to read nothing. */
+export const SEARCH_FAILED = 'search_failed';
+/** The run had too little time left to begin the step: nothing was set aside for a call and none was made. */
+export const OUT_OF_TIME = 'out_of_time';
 
 const STEP = Object.freeze({
   one: Object.freeze({ maxBytes: STEP_ONE_MAX_BYTES, schema: STEP_ONE_SCHEMA, maxOutputTokens: STEP_ONE_OUTPUT_TOKENS }),
@@ -94,6 +103,24 @@ export function checkSettlementOf({ lost = false, reservedSearches = 0, searched
 const searchCostOf = (search) => (search && !search.error && typeof search.costDollars === 'number' && Number.isFinite(search.costDollars) && search.costDollars > 0 ? search.costDollars : null);
 
 /**
+ * Is some part of what a step made charged at its set-aside and not at a reported cost? An attempt the turn does not
+ * account for (its one retry, or a turn with no readable usage), or a search that reported no cost. The same rule the
+ * settlement follows (checkSettlementOf), so the record's flag and the ledger's charge never disagree.
+ */
+export const costUnknownOf = ({ called = false, turn = null, searched = false, found = null } = {}) => (called && attemptsOf(turn).includes(null)) || (searched && searchCostOf(found) === null);
+
+/**
+ * What a step made, as the check's document keeps it beside its closed reservation (store.js): was the model called,
+ * was the search made, and what each reported. The night script counts a night's paid steps and their cost from these,
+ * whether or not the check was applied.
+ */
+export const stepMadeOf = ({ called = false, turn = null, searched = false, found = null } = {}) => ({
+  called: called === true, searched: searched === true,
+  costUsd: called && Number.isFinite(turn?.costUsd) ? turn.costUsd : null,
+  searchCostUsd: searched ? searchCostOf(found) : null,
+});
+
+/**
  * A model turn's answer as the pure check takes it (check.js `paidStep`). Never the model's words beyond the parsed
  * output, which lives in memory only: nothing here is stored.
  */
@@ -105,8 +132,10 @@ export function stepAnswerOf({ turn, found = null, searched = false }) {
     elapsedMs: Number.isFinite(turn?.elapsedMs) ? turn.elapsedMs : null,
     searchCostUsd,
   };
-  if (turn?.ok === true) return { ok: true, output: turn.output, ...base, usage: turn.usage ?? null, attempts: Number.isSafeInteger(turn.attempts) ? turn.attempts : null, found };
-  return { ok: false, reason: hasText(turn?.reason) ? turn.reason : 'model_error', ...base, costUnknown: ledgerUsageOf(turn?.usage) === null };
+  // `costUnknown`: a part of this step is charged at its set-aside (`costUsd` is then only the part that was reported)
+  const costUnknown = costUnknownOf({ called: true, turn, searched, found });
+  if (turn?.ok === true) return { ok: true, output: turn.output, ...base, usage: turn.usage ?? null, attempts: Number.isSafeInteger(turn.attempts) ? turn.attempts : null, found, costUnknown };
+  return { ok: false, reason: hasText(turn?.reason) ? turn.reason : 'model_error', ...base, costUnknown };
 }
 
 /** The answer for a call lost in a crash (ruling 9): no second call; its cost is not known. */
@@ -115,5 +144,14 @@ export const lostCallAnswerOf = () => ({ ok: false, reason: CALL_LOST, model: MO
 /** The answer for a step whose money is settled and whose answer was lost with the run that made it: no second call. */
 export const lostAnswerOf = () => ({ ok: false, reason: CALL_LOST, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null });
 
+/** The answer for a step of a check an earlier run had already paid a step of, and lost: this step was never made, and is not made now. */
+export const notMadeAfterLossOf = () => ({ ok: false, reason: CALL_LOST, called: false, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null });
+
 /** The answer for a request that was built larger than its ceiling: no call was made. */
-export const tooLargeAnswerOf = ({ found = null, searched = false } = {}) => ({ ok: false, reason: REQUEST_TOO_LARGE, called: false, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null, searchCostUsd: searched ? searchCostOf(found) : null });
+export const tooLargeAnswerOf = ({ found = null, searched = false } = {}) => ({ ok: false, reason: REQUEST_TOO_LARGE, called: false, model: MODELS.step, costUsd: null, costUnknown: costUnknownOf({ searched, found }), elapsedMs: null, searchCostUsd: searched ? searchCostOf(found) : null });
+
+/** The answer for a step whose one search did not answer: the search is paid for (at its set-aside), and no call was made. */
+export const searchFailedAnswerOf = () => ({ ok: false, reason: SEARCH_FAILED, called: false, model: MODELS.step, costUsd: null, costUnknown: true, elapsedMs: null, searchCostUsd: null });
+
+/** The answer for a step the run had no time left to begin: no call was made; a search made before it is settled as made. */
+export const outOfTimeAnswerOf = ({ found = null, searched = false } = {}) => ({ ok: false, reason: OUT_OF_TIME, called: false, model: MODELS.step, costUsd: null, costUnknown: costUnknownOf({ searched, found }), elapsedMs: null, searchCostUsd: searched ? searchCostOf(found) : null });

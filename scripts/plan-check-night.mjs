@@ -2,11 +2,12 @@
 // scripts/plan-check-night.mjs
 //
 // Beta task 3.2, session 2 — ONE NIGHT'S CHECKS on followed plans, counted. READ-ONLY, run by the founder by hand once
-// the job is switched on: it reads the night's stored checks (ideaChecks, one query) and the plans whose wakes are still
-// open (ideaWakes, the wake reader's own query), writes nothing, makes no vendor request, no model call, and never reads
-// a key. It prints: checks by result, how many paid nothing, the paid steps and their cost, the gaps by reason, checks
-// that had items and no line, full "unread" lists, headlines with no publication, move wakes closed without a check of
-// their own, woken plans not reached, and what to look at.
+// the job is switched on: it reads the night's stored checks (ideaChecks, one query), the checks still running of any
+// night (ideaChecks, one query) and the plans whose wakes are still open (ideaWakes, the wake reader's own query),
+// writes nothing, makes no vendor request, no model call, and never reads a key. It prints: checks by result, how many
+// paid nothing, the paid steps and their cost (of every stored check, applied or not), the gaps by reason, checks that
+// had items and no line, full "unread" lists, headlines with no publication, move wakes closed without a check of
+// their own, woken plans not reached or held behind an earlier night's unfinished check, and what to look at.
 //
 // IT PRINTS NO PLAYER, no plan, no stock, no line a player reads, no headline and no model's words: counts, codes the
 // code itself wrote, and dollar amounts (api/_utils/planChecks/night.js).
@@ -22,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { latestNightOf, nightRefusalOf } from '../api/_utils/planWakes/model.js';
 import { readWokenPlans } from '../api/_utils/planWakes/reader.js';
 import { checkLinesOf, checkRunLeftFor, nightChecksOf } from '../api/_utils/planChecks/night.js';
-import { readNightChecks } from '../api/_utils/planChecks/reader.js';
+import { readNightChecks, readUnfinishedChecks } from '../api/_utils/planChecks/reader.js';
 
 export const EXIT = Object.freeze({ OK: 0, FAILED: 1, BAD_ARGS: 2, NO_DB: 4 });
 
@@ -48,7 +49,10 @@ export async function runCheckNight({ argv, loadEnv, getDb, print, now }) {
   // the plans still woken: not read is said in the summary, never guessed
   let woken = null;
   try { woken = await readWokenPlans(db, { night: latest.night }); } catch { woken = null; }
-  const summary = nightChecksOf({ night: latest.night, checks, woken, nowMs });
+  // the checks still running, of any night: not read is said too
+  let unfinished = null;
+  try { unfinished = await readUnfinishedChecks(db); } catch { unfinished = null; }
+  const summary = nightChecksOf({ night: latest.night, checks, woken, unfinished, nowMs });
   for (const line of checkLinesOf(summary, { runLeft: checkRunLeftFor(latest.night, nowMs) })) print(line);
   return EXIT.OK;
 }
