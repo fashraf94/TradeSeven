@@ -240,7 +240,8 @@ describe('the cap', () => {
     await expect(ask({ mode: 'real', founderSaidGo: 'yes' })).rejects.toThrow('the founder\'s own typed "go"');
     await expect(ask({ mode: 'real', founderSaidGo: true })).rejects.toThrow('the one runs\' folder');
     await expect(ask({ mode: 'live' })).rejects.toThrow('the mode must be dry or real');
-    for (const capUsd of [8.01, 80, 0, -1, NaN]) await expect(ask({ capUsd }), String(capUsd)).rejects.toThrow();
+    for (const capUsd of [8.01, 80]) await expect(ask({ capUsd }), String(capUsd)).rejects.toThrow('never raised');
+    for (const capUsd of [0, -1, NaN]) await expect(ask({ capUsd }), String(capUsd)).rejects.toThrow('a dollar figure above 0');
     await expect(ask({ parent: join(ROOT, 'docs') })).rejects.toThrow('outside the repository');
     await expect(ask({ name: '../x' })).rejects.toThrow('OD_OUT');
     await expect(ask({ textIds: ['a', 'a'], founderSaidGo: false })).rejects.toThrow('named once');

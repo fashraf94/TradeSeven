@@ -150,8 +150,9 @@ export async function runOffered(deps, opts) {
     name, dry, startedAt, finishedAt: new Date().toISOString(), catalogueVersion, planned, runs: [...runs], ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally,
     earlier: { spentMicros: earlier.spentMicros, runs: earlier.runs }, crashed: crashed ? String(crashed?.message ?? crashed).slice(0, 200) : null,
   };
-  const first = firstParagraphOf(facts, chosen, meta);
-  const counts = countsPageOf(facts, chosen, meta);
+  // what is handed back is what was written: the entry prints these two
+  const first = scrubKeys(firstParagraphOf(facts, chosen, meta));
+  const counts = scrubKeys(countsPageOf(facts, chosen, meta));
   put('for-exam-owner.md', ownerPrintOf(records, chosen, gameHas, meta));
   put('counts.md', counts);
   put('first-paragraph.md', `${first}\n`);

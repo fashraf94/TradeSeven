@@ -12,8 +12,12 @@
 //   · a request to a third host is refused, and halts the run
 //   · every page is written in the run's folder, outside the repository, with any key's value taken out; the counts page
 //     holds no company and no model line; the pages are written even when the run stops on an error of its own
+//   · and one group in REAL MODE WITH THE NETWORK REPLACED BY A STUB: the route is a scripted one, the process's fetch is
+//     a stub for the length of the row, and no key is in the process, so nothing leaves it. It holds what only a real
+//     run does: its ledger says it was real, the two hosts pass on a cap check, and the next run starts from its spend
 //
-// The module mocks are offered.run.mjs's, declared again here (the test runner hoists them per file).
+// The module mocks are offered.run.mjs's, declared again here (the test runner hoists them per file). One more is this
+// file's own: for the real-mode group only, the folder real runs are made under may be a temporary one.
 
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -32,11 +36,17 @@ vi.mock('@anthropic-ai/sdk', async (importOriginal) => (await import('./mocks.mj
 vi.mock('../../../api/helpers/exaClient.js', async (importOriginal) => (await import('./mocks.mjs')).exaClient(await importOriginal()));
 vi.mock('../../../src/config/sharedResearchFlags.js', async (importOriginal) => (await import('./mocks.mjs')).formFlags(await importOriginal()));
 vi.mock('../../../api/_utils/sharedResearch/formMarket.js', async () => (await import('./mocks.mjs')).formMarket());
+// this file's own: the real-mode rows name a temporary folder as the one real runs are made under. The real one still counts
+const rowsOwn = vi.hoisted(() => ({ runsFolder: null }));
+vi.mock('./runtime.mjs', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, underTheRunsFolder: (dir) => real.underTheRunsFolder(dir) || (rowsOwn.runsFolder !== null && real.underTheRunsFolder(dir, rowsOwn.runsFolder)) };
+});
 
 const { runOffered, seedDocsOf, RUN_PLAYER } = await import('./run.mjs');
 const { fakeModel } = await import('./fakes.mjs');
 const { KEY_NAMES, LEDGER_FILE, earlierSpendOf, prepareEnv } = await import('./runtime.mjs');
-const { seam, SEARCH_LARGEST_USD } = await import('./seams.mjs');
+const { seam, searchThroughSeam, sendThroughSeam, SEARCH_LARGEST_USD } = await import('./seams.mjs');
 
 // no key and no database setting in this process, before the route is loaded
 prepareEnv(null);
@@ -347,6 +357,8 @@ describe('a third host', () => {
     expect(globalThis.fetch).toBe(mine);
     await expect(run({}, { ...deps, makeDb: () => { throw new Error('the store broke'); } })).rejects.toThrow('the store broke');
     expect(globalThis.fetch).toBe(mine);
+    // and a run that ended before it sent or refused anything still left a ledger the next run can read
+    expect(earlierSpendOf(parent).unreadable).toEqual([]);
   });
 });
 
@@ -385,6 +397,123 @@ describe('a key never reaches a file', () => {
     expect(written).toContain('401 invalid x-api-key: [CLAUDE_API_KEY] is not a key');
     // the control: in memory, before the write, the error did hold it
     expect(JSON.stringify(out.records).includes(MADE_UP)).toBe(true);
+  });
+
+  it('nor a line the run prints, nor a page it hands back: here the value is put where a catalogue id goes', async () => {
+    const MADE_UP = 'sk-made-up-key-for-this-row-0002';
+    const lines = [];
+    let out;
+    process.env.CLAUDE_API_KEY = MADE_UP;
+    try {
+      out = await run({ textIds: null, runs: [1], log: (line) => lines.push(line) }, { ...deps, entries: [{ id: MADE_UP, text: textOfId('card-payments') }] });
+    } finally {
+      delete process.env.CLAUDE_API_KEY;
+    }
+    expect(out.records.map((r) => [r.id, r.stop])).toEqual([[MADE_UP, 'after_area_step']]);
+    expect(lines.some((l) => l.includes('[CLAUDE_API_KEY] run 1: after_area_step'))).toBe(true);
+    for (const text of [lines.join('\n'), out.first, out.counts, everyTextIn(out.dir)]) expect(text.includes(MADE_UP)).toBe(false);
+    expect(out.first).toContain('`[CLAUDE_API_KEY]` (run 1)');
+    expect(out.counts).toContain('| `[CLAUDE_API_KEY]` | 1 | after_area_step | direction | 0 | 0 | 0 |');
+  });
+});
+
+describe('a real-mode run, with the network replaced by a stub: nothing leaves the process', () => {
+  /**
+   * A scripted route in place of the real one. Its read makes one search and one model call through the seams, each as
+   * the real client makes it: one request on the process's fetch. `urls`: where those two requests go.
+   */
+  function scriptedRoute({ searchUrl = 'https://api.exa.ai/search', modelUrl = 'https://api.anthropic.com/v1/messages' } = {}) {
+    let form = null;
+    const answers = [];
+    const model = Object.keys(MODEL_PRICES)[0];
+    const route = async (req, res) => {
+      if (req.body.op === 'open') {
+        form = { list: 'research', input: { read: 'sentence' }, route: { state: 'unread' } };
+        return res.status(200).json({ session: { sessionId: 's1', universe: 'research' }, form });
+      }
+      try {
+        await searchThroughSeam({ query: 'a made-up query' }, {}, async () => { answers.push(await fetch(searchUrl, { method: 'POST', redirect: 'follow' })); return { results: [], costDollars: { total: 0.004 } }; });
+        await sendThroughSeam({ model, max_tokens: 500, messages: [{ role: 'user', content: 'made-up words' }] }, {}, async () => {
+          answers.push(await fetch(modelUrl, { method: 'POST', redirect: 'follow' }));
+          return { content: [{ type: 'text', text: '{}' }], stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 100 } };
+        });
+      } catch {
+        return res.status(502).json({ error: 'a_call_failed' });
+      }
+      form = { ...form, route: { state: 'read', kind: 'none', said: 'none', overrode: null, failed: null } };
+      return res.status(200).json({});
+    };
+    const db = { collection: () => ({ doc: () => ({ get: async () => ({ data: () => ({ form }) }) }) }) };
+    return { answers, deps: { ...deps, handler: route, makeDb: () => db } };
+  }
+  /** Run `row` with the process's fetch replaced by a stub that records what reached it, and `folder` as the real runs' folder. */
+  async function withStubbedNetwork(folder, row) {
+    const real = globalThis.fetch;
+    const reached = [];
+    globalThis.fetch = async (url, init) => { reached.push([String(url), init?.redirect]); return 'the stub answered'; };
+    rowsOwn.runsFolder = folder;
+    try {
+      return await row(reached);
+    } finally {
+      rowsOwn.runsFolder = null;
+      globalThis.fetch = real;
+    }
+  }
+  const realRun = (withDeps, over) => runOffered(withDeps, { mode: 'real', founderSaidGo: true, capUsd: 8, textIds: ['card-payments'], runs: [1], log: () => {}, ...over });
+
+  it('no key is in the process for these rows', () => {
+    for (const name of KEY_NAMES) expect(Object.hasOwn(process.env, name), name).toBe(false);
+  });
+
+  it('its ledger says it was real, the two hosts pass on a cap check of their own with no redirect followed, and the next run starts from what it spent', async () => {
+    const mine = freshParent();
+    const route = scriptedRoute();
+    const out = await withStubbedNetwork(mine, async (reached) => {
+      const done = await realRun(route.deps, { parent: mine, name: 'real-1' });
+      expect(reached).toEqual([['https://api.exa.ai/search', 'error'], ['https://api.anthropic.com/v1/messages', 'error']]);
+      return done;
+    });
+    // the seams sent through the calls they were handed, as a real run does: never the dry run's made-up answers
+    expect(route.answers).toEqual(['the stub answered', 'the stub answered']);
+    expect(out.records.map((r) => r.stop)).toEqual(['not_read_as_a_direction']);
+    expect(out.guard).toMatchObject({ allowed: 2, refused: [] });
+    expect(out.first).not.toMatch(/DRY RUN/);
+    expect(out.counts).toContain('Mode: real.');
+    const saved = JSON.parse(readFileSync(path.join(out.dir, LEDGER_FILE), 'utf8'));
+    expect(saved).toMatchObject({ mode: 'real', name: 'real-1', calls: 1, searches: 1, searchMicros: 4000, reservedMicros: 0, spentBeforeMicros: 0 });
+    expect(saved.spentMicros).toBeGreaterThan(4000);
+    // the next run beside it, whichever mode, starts from that spend
+    const next = await run({ parent: mine, textIds: ['card-payments'], runs: [1] });
+    expect(next.earlier).toEqual({ spentMicros: saved.spentMicros, runs: [{ name: 'real-1', mode: 'real', micros: saved.spentMicros }], unreadable: [] });
+    expect(next.ledger.spentBeforeMicros).toBe(saved.spentMicros);
+    const again = await withStubbedNetwork(mine, () => realRun(scriptedRoute().deps, { parent: mine, name: 'real-2' }));
+    expect(again.ledger.spentBeforeMicros).toBe(saved.spentMicros);
+    // and a third counts both real runs, and not the dry one between them
+    expect(earlierSpendOf(mine).spentMicros).toBe(saved.spentMicros + again.ledger.spentMicros);
+  });
+
+  it('a request to a third host is refused before it reaches the network, and halts the run', async () => {
+    const mine = freshParent();
+    const route = scriptedRoute({ modelUrl: 'https://example.com/v1/messages' });
+    const out = await withStubbedNetwork(mine, async (reached) => {
+      const done = await realRun(route.deps, { parent: mine, name: 'real-1', textIds: THREE });
+      expect(reached).toEqual([['https://api.exa.ai/search', 'error']]);
+      return done;
+    });
+    expect(out.guard).toMatchObject({ allowed: 1, refused: ['example.com'] });
+    expect(out.halt).toBe('guard_refused');
+    expect(out.records.map((r) => r.stop)).toEqual(['read_502', 'not_run_guard_refused', 'not_run_guard_refused']);
+  });
+
+  it('with the go and outside the runs\' folder, a real run is refused and makes nothing', async () => {
+    const mine = freshParent();
+    const other = freshParent();
+    await withStubbedNetwork(other, async (reached) => {
+      await expect(realRun(scriptedRoute().deps, { parent: mine, name: 'real-1' })).rejects.toThrow('the one runs\' folder');
+      await expect(realRun(scriptedRoute().deps, { parent: mine, name: 'real-1', founderSaidGo: false })).rejects.toThrow('the founder\'s own typed "go"');
+      expect(reached).toEqual([]);
+    });
+    expect(readdirSync(mine)).toEqual([]);
   });
 });
 
