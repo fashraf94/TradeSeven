@@ -1,0 +1,429 @@
+{
+  "cards": [
+    {
+      "id": "tf1-breakout",
+      "version": 2,
+      "family": "tf1",
+      "archetype": "trend_follower",
+      "name": "Breakout",
+      "description": "Version 1 of \"tf1-breakout\" with one field changed: /conditions/all/3. What version 1 says of itself: In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), the close is at or above the highest high of the 20 sessions before, on volume of at least 1.5 times the average of those 20 sessions, and the close is no more than two average ranges above the 20-session average.",
+      "status": "untested",
+      "parent": {
+        "id": "tf1-breakout",
+        "version": 1
+      },
+      "levelsRule": null,
+      "sessions": 55,
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "volume": {
+          "id": "volume"
+        },
+        "volume_avg20": {
+          "id": "volume_avg",
+          "params": {
+            "n": 20
+          }
+        },
+        "close_before": {
+          "id": "close",
+          "params": {
+            "ago": 1
+          }
+        },
+        "high20_before": {
+          "id": "highest",
+          "params": {
+            "of": "high",
+            "n": 20,
+            "ago": 1
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "held_two_closes",
+            "all": [
+              {
+                "label": "first_close_at_or_above_level",
+                "left": "close_before",
+                "op": ">=",
+                "right": "high20_before"
+              },
+              {
+                "label": "second_close_at_or_above_level",
+                "left": "close",
+                "op": ">=",
+                "right": "high20_before"
+              }
+            ]
+          },
+          {
+            "label": "breakout_volume",
+            "left": "volume",
+            "op": ">=",
+            "right": "volume_avg20",
+            "factor": 1.5
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          }
+        ]
+      },
+      "change": {
+        "field": "/conditions/all/3",
+        "from": {
+          "label": "breakout_close",
+          "left": "close",
+          "op": ">=",
+          "right": "high20"
+        },
+        "to": {
+          "label": "held_two_closes",
+          "all": [
+            {
+              "label": "first_close_at_or_above_level",
+              "left": "close_before",
+              "op": ">=",
+              "right": "high20_before"
+            },
+            {
+              "label": "second_close_at_or_above_level",
+              "left": "close",
+              "op": ">=",
+              "right": "high20_before"
+            }
+          ]
+        },
+        "readingsAdded": {
+          "close_before": {
+            "id": "close",
+            "params": {
+              "ago": 1
+            }
+          },
+          "high20_before": {
+            "id": "highest",
+            "params": {
+              "of": "high",
+              "n": 20,
+              "ago": 1
+            }
+          }
+        },
+        "readingsDropped": [
+          "high20"
+        ],
+        "readBy": []
+      }
+    },
+    {
+      "id": "tf1-pullback-resume",
+      "version": 2,
+      "family": "tf1",
+      "archetype": "trend_follower",
+      "name": "Pullback and Resume",
+      "description": "Version 1 of \"tf1-pullback-resume\" with one field changed: /conditions/all/-. What version 1 says of itself: In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), a low of the last three sessions reached the 20-session average, and the close is no more than two average ranges above that average.",
+      "status": "untested",
+      "parent": {
+        "id": "tf1-pullback-resume",
+        "version": 1
+      },
+      "levelsRule": "pullback-resume-levels/v0.1",
+      "sessions": 55,
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "sma200": {
+          "id": "sma",
+          "params": {
+            "n": 200
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "touched_fast",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma20"
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          },
+          {
+            "label": "above_long_average",
+            "left": "close",
+            "op": ">",
+            "right": "sma200"
+          }
+        ]
+      },
+      "change": {
+        "field": "/conditions/all/-",
+        "from": null,
+        "to": {
+          "label": "above_long_average",
+          "left": "close",
+          "op": ">",
+          "right": "sma200"
+        },
+        "readingsAdded": {
+          "sma200": {
+            "id": "sma",
+            "params": {
+              "n": 200
+            }
+          }
+        },
+        "readingsDropped": [],
+        "readBy": []
+      }
+    },
+    {
+      "id": "tf1-pullback-resume",
+      "version": 3,
+      "family": "tf1",
+      "archetype": "trend_follower",
+      "name": "Pullback and Resume",
+      "description": "Version 1 of \"tf1-pullback-resume\" with one field changed: /conditions/all/-. What version 1 says of itself: In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), a low of the last three sessions reached the 20-session average, and the close is no more than two average ranges above that average.",
+      "status": "untested",
+      "parent": {
+        "id": "tf1-pullback-resume",
+        "version": 1
+      },
+      "levelsRule": "pullback-resume-levels/v0.1",
+      "sessions": 55,
+      "readings": {
+        "close": {
+          "id": "close"
+        },
+        "sma20": {
+          "id": "sma",
+          "params": {
+            "n": 20
+          }
+        },
+        "sma50": {
+          "id": "sma",
+          "params": {
+            "n": 50
+          }
+        },
+        "sma50_before": {
+          "id": "sma",
+          "params": {
+            "n": 50,
+            "ago": 5
+          }
+        },
+        "low3": {
+          "id": "lowest",
+          "params": {
+            "of": "low",
+            "n": 3,
+            "include_night": true
+          }
+        },
+        "guard": {
+          "id": "plus_ranges",
+          "params": {
+            "of": {
+              "id": "sma",
+              "params": {
+                "n": 20
+              }
+            },
+            "k": 2,
+            "n": 14
+          }
+        },
+        "fund_place20": {
+          "id": "sector_fund_place",
+          "params": {
+            "n": 20
+          }
+        }
+      },
+      "conditions": {
+        "all": [
+          {
+            "label": "close_above_fast",
+            "left": "close",
+            "op": ">",
+            "right": "sma20"
+          },
+          {
+            "label": "fast_above_slow",
+            "left": "sma20",
+            "op": ">",
+            "right": "sma50"
+          },
+          {
+            "label": "slow_rising",
+            "left": "sma50",
+            "op": ">",
+            "right": "sma50_before"
+          },
+          {
+            "label": "touched_fast",
+            "left": "low3",
+            "op": "<=",
+            "right": "sma20"
+          },
+          {
+            "label": "not_stretched",
+            "left": "close",
+            "op": "<=",
+            "right": "guard"
+          },
+          {
+            "label": "sector_fund_in_top_three",
+            "left": "fund_place20",
+            "op": "<=",
+            "value": 3
+          }
+        ]
+      },
+      "change": {
+        "field": "/conditions/all/-",
+        "from": null,
+        "to": {
+          "label": "sector_fund_in_top_three",
+          "left": "fund_place20",
+          "op": "<=",
+          "value": 3
+        },
+        "readingsAdded": {
+          "fund_place20": {
+            "id": "sector_fund_place",
+            "params": {
+              "n": 20
+            }
+          }
+        },
+        "readingsDropped": [],
+        "readBy": []
+      }
+    }
+  ]
+}
