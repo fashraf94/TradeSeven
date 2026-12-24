@@ -31,6 +31,16 @@
 // stored. Refused again, the night is left for the next run.
 //
 // A NIGHT THAT WAITS writes no row and no case, and nothing later is tried (ruling 6). The job never skips a night.
+//
+// THE FAMILIES FAIL APART (session 5, rule 9). What is read of one family alone, its series at the start of the run and its
+// held rows and cases, is read for that family alone: when that read fails, the family is answered `failed` with the step
+// (`read state`, `read held`), its error line is written, nothing of it is written, and the other families' nights are
+// still written in the same run. A failure inside a family's own nights was already its own (below). What every family
+// reads together is not a family's. The nights' documents are read once for all, after each family's series and before
+// any family's night: a failure there still stops the run, and nothing is written. The bars are read once, by the first
+// night that comes to read them: a failure there fails that family at the step `read`, and so each family after it whose
+// night comes to read them too, none of them reading again. A family that comes to no such read, because its
+// night waits or the run's time leaves it no night, is answered as ever (`waiting`, `out_of_time`).
 
 import { sessionAfter } from '../practiceField/windows.js';
 import { stateOf } from './case.js';
@@ -216,18 +226,26 @@ async function runSeries(run, { family: f, state: stored, nights, held }, inputs
   return { status: 'up_to_date', finished, next: null };
 }
 
-/** What the run's nights are planned from, read once (see the header for the order). */
+/**
+ * What the run's nights are planned from, read once (see the header for the order). A family whose own held rows or cases
+ * cannot be read is marked failed here (`failure`) and is no longer read for: the others go on.
+ */
 async function inputsOf({ store, target }, due) {
   const from = due.map((d) => d.family.barsFrom(d.nights[0])).sort()[0];
   const sessions = sessionsBack(target, daysBetween(from, target) + 1).filter((d) => d >= from);
   const nights = await store.readNights(sessions);
   for (const d of due) {
-    d.held = { rows: await store.readHeldRows(d.family.family, d.nights[0]), cases: await store.readHeldCases(d.family.family, d.family.casesFrom(d.nights[0])) };
+    try {
+      d.held = { rows: await store.readHeldRows(d.family.family, d.nights[0]), cases: await store.readHeldCases(d.family.family, d.family.casesFrom(d.nights[0])) };
+    } catch (err) {
+      d.failure = { night: d.nights[0], step: 'read held', ...failureOf(err) };
+    }
   }
   let read = null;
   const histories = () => {
     const symbols = new Set([...store.stocks, ...store.sectorFunds]);
-    for (const { held } of due) {
+    for (const { held, failure } of due) {
+      if (failure) continue;
       for (const s of symbolsToFinish(held)) symbols.add(s);
       for (const c of unfinishedOf(held)) if (c.sectorFund) symbols.add(c.sectorFund);
     }
@@ -260,14 +278,23 @@ export async function runSetupScan({ store, now, clockMs, handlerStartMs, report
   const run = { store, now, clockMs, report, deadlineMs: handlerStartMs + budgetMs, target: latest.session, listed: new Set(store.stocks), stocksAtOnce, nightsTried: 0, longestMs: 0, step: 'read', night: null };
   const series = [];
   for (const family of families) {
-    const state = await store.readState(family.family);
-    series.push({ family, state, nights: nightsToDo(family, state, run.target), held: null });
+    try {
+      const state = await store.readState(family.family);
+      series.push({ family, state, nights: nightsToDo(family, state, run.target), held: null, failure: null });
+    } catch (err) {
+      series.push({ family, state: null, nights: [], held: null, failure: { night: null, step: 'read state', ...failureOf(err) } });
+    }
   }
   const due = series.filter((s) => s.nights?.length > 0);
   const inputs = due.length > 0 ? await inputsOf(run, due) : null;
   const out = [];
   for (const s of series) {
     const name = s.family.family;
+    if (s.failure) {
+      report('night failed', { family: name, ...s.failure });
+      out.push({ family: name, status: 'failed', ...s.failure });
+      continue;
+    }
     if (s.nights === null) { out.push({ family: name, status: 'calendar_missing', finished: [], next: null }); continue; }
     try {
       out.push({ family: name, ...(await runSeries(run, s, inputs)) });
