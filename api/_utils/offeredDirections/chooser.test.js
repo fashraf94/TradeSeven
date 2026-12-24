@@ -67,6 +67,13 @@ describe('slot one: the sector whose fund moved furthest from the market fund', 
       expect([missing, offered[0].whyCode, offered[0].blanks]).toEqual([[code], null, null]);
     }
   });
+  it('a sector fund whose move is not known is not in the choice, and the answer says some were not known', () => {
+    const known = moves(11, { XLE: 64, XLK: 22 });
+    const some = choose({ sectorMoves: { ...known, notKnown: ['XLU', 'XLB'] } });
+    expect(some.missing).toEqual(['sector_moves_some_not_known']);
+    expect(some.offered[0]).toMatchObject({ whyCode: 'sector_move', blanks: { sectorId: 'XLE' } });
+    expect(choose({ sectorMoves: { ...known, notKnown: [] } }).missing).toEqual([]);
+  });
   it('the leading sector\'s entries were all offered the night before: the next furthest leads', () => {
     const { offered } = choose({ sectorMoves: moves(0, { XLE: 90, XLU: 40 }), before: inSector('XLE') });
     expect(offered[0].blanks).toEqual({ sectorId: 'XLU', sectorTenths: 40, marketTenths: 0 });
@@ -170,8 +177,28 @@ describe('the night before', () => {
     const enough = chooseOffered({ night: NIGHT, listed: LISTED, before: three, catalogue: six, order: six.map((e) => e.id) });
     expect(enough.offered.map((o) => o.id).sort()).toEqual(six.map((e) => e.id).filter((id) => !three.includes(id)).sort());
   });
+  it('with fewer than three others left, the leading sector\'s entry may lead again with its line, though all of its entries were offered last night', () => {
+    const xlk = inSector('XLK').slice(0, 3);
+    const small = CATALOGUE.filter((e) => xlk.includes(e.id) || inSector('XLV').slice(0, 2).includes(e.id));
+    // five entries, the three of the leading sector offered last night: two others are left, so nothing is barred
+    const few = chooseOffered({ night: NIGHT, listed: LISTED, sectorMoves: moves(0, { XLK: 50 }), before: xlk, catalogue: small, order: small.map((e) => e.id) });
+    expect(few.missing).toEqual([]);
+    expect(few.offered[0]).toMatchObject({ whyCode: 'sector_move', blanks: { sectorId: 'XLK' } });
+    expect(few.offered[0].id).toBe(lowestHash(NIGHT, xlk));
+  });
   it('an id the catalogue does not hold bars nothing', () => {
     expect(choose({ before: ['not-in-the-catalogue', 'nor-this'] })).toEqual(choose({}));
+  });
+  it('nor does it count toward "fewer than three others left": the ids the catalogue does hold stay barred', () => {
+    const six = CATALOGUE.filter((e) => [...inSector('XLK').slice(0, 3), ...inSector('XLV').slice(0, 3)].includes(e.id));
+    const xlk = six.filter((e) => e.sectors.includes('XLK')).map((e) => e.id);
+    // the entry that would lead tonight was offered last night, with one other and two ids no longer in the catalogue:
+    // four others are left, so the two that are in the catalogue stay barred
+    const led = lowestHash(NIGHT, xlk);
+    const before = [led, inSector('XLV')[0], 'gone-from-the-catalogue', 'gone-too'];
+    const { offered } = chooseOffered({ night: NIGHT, listed: LISTED, sectorMoves: moves(0, { XLK: 50 }), before, catalogue: six, order: six.map((e) => e.id) });
+    expect(offered[0]).toMatchObject({ whyCode: 'sector_move', blanks: { sectorId: 'XLK' } });
+    expect(offered.map((o) => o.id).filter((id) => before.includes(id))).toEqual([]);
   });
 });
 

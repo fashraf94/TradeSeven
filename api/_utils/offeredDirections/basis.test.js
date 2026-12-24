@@ -18,6 +18,12 @@ describe('a move as it is shown', () => {
     expect([tenthsOf(100, 100.06), tenthsOf(100, 99.94), tenthsOf(100, 100.04), tenthsOf(100, 99.96)]).toEqual([1, -1, 0, 0]);
     expect([tenthsOf(37.41, 41.02), tenthsOf(41.02, 37.41)]).toEqual([96, -88]);
   });
+  it('a move that is a half in decimals rounds away from zero, whatever the division makes of it', () => {
+    // 100 to 100.05 divides to 0.4999… of a tenth, and 100 to 100.15 to 1.4999…: both are halves as prices are written
+    expect([tenthsOf(100, 100.05), tenthsOf(100, 99.95), tenthsOf(100, 100.15), tenthsOf(100, 99.85), tenthsOf(200, 200.1), tenthsOf(4.77, 4.77 * 1.0025)]).toEqual([1, -1, 2, -2, 1, 3]);
+    // and what is under the half stays under it
+    expect([tenthsOf(100, 100.0499), tenthsOf(100, 99.9501), tenthsOf(100, 100.1499)]).toEqual([0, 0, 1]);
+  });
   it('a move too small to show is zero, never "minus zero"', () => {
     expect(Object.is(tenthsOf(100, 99.99), 0)).toBe(true);
     expect(Object.is(tenthsOf(100, 100), 0)).toBe(true);
@@ -48,6 +54,13 @@ describe('slot two\'s facts: the marked stocks by sector', () => {
     expect(answer.ok).toBe(true);
     expect(answer.bySector).toMatchObject({ XLF: 9, XLV: 6, XLU: 2, XLE: 0, XLK: 0 });
     expect(answer.record).toMatchObject({ marked: 17, counted: 17, notTrusted: 0, notListedStocks: 0 });
+  });
+  it('the fact is read under the name the nightly prices store it by', () => {
+    const [symbol] = stocksOf('XLE', 1);
+    const doc = { schemaVersion: 1, session: NIGHT, symbol, facts: { unusualMove: { ok: true, beyond: true, window: { from: '2026-06-30', to: NIGHT } } } };
+    expect(marksOf({ night: NIGHT, docs: [doc] }).bySector.XLE).toBe(1);
+    // the same mark under another fact's name is not the mark this counts
+    expect(marksOf({ night: NIGHT, docs: [{ ...doc, facts: { gapMove: doc.facts.unusualMove } }] }).ok).toBe(false);
   });
   it('no stock marked: every sector is at zero, and that is a count, not a gap', () => {
     const answer = marksOf({ night: NIGHT, docs: [] });

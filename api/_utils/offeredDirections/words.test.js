@@ -5,11 +5,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { SECTOR_IDS } from './catalogue.js';
-import { DAY_LINE, PERCENT_LINE, SECTOR_NAMES, SIGNS, UNUSUAL_MOVE_FOOTNOTE, WHY_LINES } from './lines.js';
+import { DAY_LINE, LINES_VERSION, PERCENT_LINE, SECTOR_NAMES, SIGNS, UNUSUAL_MOVE_FOOTNOTE, WHY_LINES } from './lines.js';
 import { SECTOR_MOVE_DAYS, WHY_CODES } from './model.js';
 import { whyLineProblemsOf } from './rule2.js';
 import { FACT_WINDOWS, MARKET_FUNDS, SECTOR_FUNDS, UNUSUAL_LINE_RANK } from './source.js';
-import { dayPartsOf, dayText, percentText, whyLineOf } from './words.js';
+import { dayPartsOf, dayText, fill, percentText, whyLineOf } from './words.js';
 
 const NIGHT = '2026-12-22';
 const move = { sectorId: 'XLE', sectorTenths: 64, marketTenths: 11, night: NIGHT };
@@ -48,6 +48,15 @@ describe('the two reason lines', () => {
   it('the lines are these two, by the codes the model names, and slot three has none', () => {
     expect(Object.keys(WHY_LINES).sort()).toEqual(Object.values(WHY_CODES).sort());
     expect([whyLineOf(null, move), whyLineOf('rotation', move), whyLineOf('__proto__', move), whyLineOf('sector_move', null)]).toEqual([null, null, null, null]);
+    // a code that is no line's gets no line, whatever blanks come with it: never slot two's line by default
+    expect(['rotation', '__proto__', 'constructor', 'toString', 'UNUSUAL_MOVES', ''].map((code) => whyLineOf(code, count))).toEqual(Array(6).fill(null));
+  });
+  it('filling a line: every blank must be there, be text and not be empty; only a blank named may be empty', () => {
+    expect(fill('{a} and {b}.', { a: 'one', b: 'two' })).toBe('one and two.');
+    expect([fill('{a} and {b}.', { a: 'one' }), fill('{a} and {b}.', { a: 'one', b: 2 }), fill('{a} and {b}.', { a: 'one', b: null }), fill('{a} and {b}.', { a: 'one', b: '' })]).toEqual([null, null, null, null]);
+    expect([fill('{a}{b}.', { a: '', b: 'two' }, ['a']), fill('{a}{b}.', { a: '', b: 'two' }, ['b'])]).toEqual(['two.', null]);
+    // a blank's name from the object's own keys only
+    expect(fill('{toString}', {})).toBeNull();
   });
   it('a blank that is not there, or not what it must be, gives no line: never a line with a hole', () => {
     for (const key of Object.keys(move)) expect(whyLineOf('sector_move', { ...move, [key]: undefined }), key).toBeNull();
@@ -105,5 +114,11 @@ describe('the footnote is the nightly prices\' own rule, in words', () => {
     expect([FACT_WINDOWS.unusualMove - 2, UNUSUAL_LINE_RANK - 1]).toEqual([120, 2]);
     expect(UNUSUAL_MOVE_FOOTNOTE).toContain('all but two of that stock\'s daily moves over the 120 market days before');
     expect(UNUSUAL_MOVE_FOOTNOTE).toContain('up or down');
+  });
+  it('the footnote as it stands, under the wording\'s version: a reword changes both, here and in lines.js', () => {
+    expect([LINES_VERSION, UNUSUAL_MOVE_FOOTNOTE]).toEqual([
+      'offered-lines/1',
+      'Unusually large means larger, up or down, than all but two of that stock\'s daily moves over the 120 market days before. A stock with less history is not counted.',
+    ]);
   });
 });

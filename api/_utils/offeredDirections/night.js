@@ -15,19 +15,19 @@
 
 import { CATALOGUE_VERSION, offeredEntryOf } from './catalogue.js';
 import { LINES_VERSION } from './lines.js';
-import { MISSING, NIGHT_SCHEMA_VERSION, OFFERED_COUNT, OFFERED_DIRECTIONS_VERSION, STATES, WHY_CODES } from './model.js';
+import { MISSING, NIGHT_SCHEMA_VERSION, OFFERED_COUNT, OFFERED_DIRECTIONS_VERSION, STATES } from './model.js';
 import { LIST_VERSION, NOT_TRUSTED_VERSION } from './source.js';
 import { whyLineOf } from './words.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const LINE_CODES = Object.values(WHY_CODES);
 
 /** One offered direction as an answer carries it, or null when its id is not the catalogue's or its line cannot be filled. */
 export function offeredOf(night, chosen) {
   const entry = isObject(chosen) ? offeredEntryOf(chosen.id) : null;
   if (!entry) return null;
   if (chosen.whyCode === null || chosen.whyCode === undefined) return { id: entry.id, text: entry.text, why: null, whyCode: null };
-  const why = LINE_CODES.includes(chosen.whyCode) && isObject(chosen.blanks) ? whyLineOf(chosen.whyCode, { ...chosen.blanks, night }) : null;
+  // a code that is no line's gets no line from words.js, so the whole stored night is then not understood
+  const why = isObject(chosen.blanks) ? whyLineOf(chosen.whyCode, { ...chosen.blanks, night }) : null;
   return why === null ? null : { id: entry.id, text: entry.text, why, whyCode: chosen.whyCode };
 }
 

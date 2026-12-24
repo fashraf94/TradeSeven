@@ -56,6 +56,7 @@ export const MISSING = Object.freeze({
   factsNotComputed: 'facts_not_computed', // the night's facts are not computed
   marketMove: 'market_move', // the market fund's 20 days could not be read whole
   sectorMoves: 'sector_moves', // no sector fund's 20 days could be read whole
+  sectorMovesSomeNotKnown: 'sector_moves_some_not_known', // one sector fund's or more could not: slot one chose among the rest
   noSectorApart: 'no_sector_apart', // every sector fund moved exactly as the market fund did, as shown
   sectorMoveNoEntry: 'sector_move_no_entry', // no entry left for any sector that moved apart
   unusualMovesUnreadable: 'unusual_moves_unreadable', // a marked stock's document is not in a shape this code knows

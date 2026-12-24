@@ -55,6 +55,9 @@ describe('the catalogue\'s sizes', () => {
     expect(Object.isFrozen(CATALOGUE) && CATALOGUE.every((e) => Object.isFrozen(e) && Object.isFrozen(e.sectors))).toBe(true);
     expect(CATALOGUE_VERSION).toMatch(/^[0-9a-f]{12}$/);
   });
+  it('the catalogue\'s version is of every id with its words and its sectors: a change to any of them changes it here too', () => {
+    expect(CATALOGUE_VERSION).toBe('3cccf8117acf');
+  });
 });
 
 describe('the lookup by id, over the whole catalogue', () => {
@@ -86,6 +89,11 @@ describe('rule 2, the plain part: an area and nothing else', () => {
     ['nothing', '', 'not_text'],
   ])('planted: a text with %s is caught', (_what, text, code) => {
     expect(directionTextProblemsOf(text, TEXT_MAX)).toContain(code);
+  });
+  it(`the limit is exact: ${TEXT_MAX} characters pass and one more does not`, () => {
+    const at = 'Equipment and software '.padEnd(TEXT_MAX, 'x');
+    expect([at.length, directionTextProblemsOf(at, TEXT_MAX)]).toEqual([60, []]);
+    expect(directionTextProblemsOf(`${at}x`, TEXT_MAX)).toEqual(['too_long']);
   });
   it('"surgery" is a word of medicine, not the banned word of a move', () => {
     expect(directionTextProblemsOf('Medical devices used in surgery', TEXT_MAX)).toEqual([]);
@@ -123,6 +131,7 @@ describe('what is wrong with a catalogue is said', () => {
     ['an id that is not lower-case words joined by hyphens', (c) => { c[0].id = 'AI Chips'; }, /id_shape/],
     ['a sector that does not exist', (c) => { c[0].sectors = ['XLZ']; }, /sectors/],
     ['no sector', (c) => { c[0].sectors = []; }, /sectors/],
+    ['a sector named twice on one entry', (c) => { c[0].sectors = ['XLK', 'XLK']; }, /^ai-data-center-chips: sectors$/m],
     ['a text of advice', (c) => { c[0].text = 'Chip makers to buy'; }, /advice_word/],
     ['a sector left with one entry', (c) => { c[4].sectors = ['XLK']; c[5].sectors = ['XLK']; }, /XLV: fewer_than_two/],
     ['an entry taken out (with 35 the rotation\'s step no longer reaches every entry)', (c) => { c.splice(3, 1); }, /rotation: not_every_entry_once/],
@@ -132,6 +141,20 @@ describe('what is wrong with a catalogue is said', () => {
     const c = copy();
     change(c);
     expect(catalogueProblemsOf(c).join('\n')).toMatch(expected);
+  });
+  it('a night\'s first and third share a sector, though no first and second do: caught (a catalogue of 37, where that pair is no other night\'s first and second)', () => {
+    // 37 made-up entries, each one's sector set by its place in the rotation, so no neighbours and no night's three share one
+    const n = 37;
+    const placeOf = (j) => Array.from({ length: n }, (_x, k) => k).find((k) => (k * 5) % n === j);
+    const letters = (j) => `${j < 26 ? 'q' : 'z'}${String.fromCharCode(97 + (j % 26))}`;
+    const made = () => Array.from({ length: n }, (_x, j) => ({ id: `area-${letters(j)}`, text: `Area ${letters(j)}`, sectors: [SECTOR_IDS[placeOf(j) % SECTOR_IDS.length]] }));
+    expect(catalogueProblemsOf(made())).toEqual([]);
+    const c = made();
+    const [first, third] = [c[0], c[(24 * 5) % n]]; // the entries at places 0 and 24: one night's first and third
+    third.sectors = [...third.sectors, first.sectors[0]];
+    const problems = catalogueProblemsOf(c);
+    expect(problems.join('\n')).toMatch(new RegExp(`^rotation: a_night_shares_a_sector \\(${first.id}, [a-z-]+, ${third.id}\\)$`, 'm'));
+    expect(problems.filter((p) => /neighbours/.test(p))).toEqual([]);
   });
   it('the rotation holds every entry once', () => {
     expect([...ROTATION_ORDER].sort()).toEqual(CATALOGUE.map((e) => e.id).sort());

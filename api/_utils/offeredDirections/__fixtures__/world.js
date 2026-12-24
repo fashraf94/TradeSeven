@@ -4,7 +4,7 @@
 // the shapes the nightly prices store them (dailyBarNights, dailyBars, dailyRiskFacts), on the in-memory database. The
 // nightly prices' names and sessions come through this folder's one door (source.js), as the product files get them.
 
-import { MARKET_SYMBOL, MARK_FACT, OFFERED_NIGHTS_COLLECTION, SECTOR_MOVE_DAYS } from '../model.js';
+import { MARKET_SYMBOL, OFFERED_NIGHTS_COLLECTION, SECTOR_MOVE_DAYS } from '../model.js';
 import { COLLECTIONS, LIST_STOCKS, SECTOR_FUNDS, notTrustedIn, sectorIdOf, sessionsBack } from '../source.js';
 import { makeFakeDb } from './fakeDb.js';
 
@@ -26,12 +26,16 @@ const bar = (close) => ({ open: close, high: close, low: close, close, volume: 1
 /** A close that is `pct` percent above 100, written as a price is (four decimals at most). */
 export const closeAt = (pct) => Number((100 * (1 + pct / 100)).toFixed(4));
 
-/** A stock's stored facts for a night, marked for an unusually large move unless `fact` says otherwise. */
+/**
+ * A stock's stored facts for a night, marked for an unusually large move unless `fact` says otherwise. The fact is under
+ * the name the nightly prices store it by, written out here and not taken from this folder's constant: a constant that
+ * drifted from the store's name would otherwise pass every row.
+ */
 export function factDoc(night, symbol, fact = {}, over = {}) {
   return {
     schemaVersion: 1, session: night, symbol, kind: 'stock', computedAt: '2026-12-23T10:20:00.000Z', complete: true,
     facts: {
-      [MARK_FACT]: { ok: true, tonight: 0.081, size: 0.081, smaller: 120, of: 120, line: 0.052, lineRank: 3, beyond: true, priorMoves: [0.011, -0.023], window: { from: '2026-06-30', to: night, sessions: 122, required: 122 }, restated: [], ...fact },
+      unusualMove: { ok: true, tonight: 0.081, size: 0.081, smaller: 120, of: 120, line: 0.052, lineRank: 3, beyond: true, priorMoves: [0.011, -0.023], window: { from: '2026-06-30', to: night, sessions: 122, required: 122 }, restated: [], ...fact },
       move: { ok: true, value: 0.081 },
     },
     ...over,

@@ -57,7 +57,7 @@ const strict = (target, what) => new Proxy(target, {
 
 export function makeFakeDb(initial = {}) {
   const docs = new Map(Object.entries(initial).map(([k, v]) => [k, clone(v)]));
-  const fake = { reads: {}, writes: [], beforeCreate: null, failCreate: null };
+  const fake = { reads: {}, writes: [], queries: [], beforeCreate: null, failCreate: null };
   const collectionOf = (path) => path.split('/')[0];
   const count = (name, n = 1) => { fake.reads[name] = (fake.reads[name] ?? 0) + n; };
 
@@ -98,6 +98,7 @@ export function makeFakeDb(initial = {}) {
       const prefix = `${name}/`;
       const hits = [...docs.keys()].filter((k) => k.startsWith(prefix) && filters.every(([f, v]) => getPath(docs.get(k), f) === v)).sort();
       count(name, Math.max(hits.length, 1));
+      fake.queries.push({ collection: name, filters: clone(filters), fields: fields === null ? null : [...fields] });
       const found = hits.map((k) => strict({ exists: true, id: k.slice(prefix.length), data: () => cut(docs.get(k), fields) }, 'snapshot'));
       return strict({ docs: found, size: found.length, empty: found.length === 0 }, 'query result');
     },

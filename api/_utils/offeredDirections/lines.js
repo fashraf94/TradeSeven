@@ -6,7 +6,10 @@
 //
 // RULE 2. An offered direction states an area and nothing else: no advice, no forecast, no price, no odds, no company's
 // name or ticker, no figure with a unit, no event word. A reason line states a stored fact and nothing else, in percent
-// only. catalogue.test.js and words.test.js hold every line here to that, on the game's list and on the research list.
+// only. catalogue.test.js holds every offered text to that through the research form's own checks, on the game's list
+// and on the research list. words.test.js holds the reason lines and the footnote to no word of advice, no money and no
+// fund's symbol: they never go through the form, and their only blanks are a sector's name from this file, a day, a
+// percent and two counts, so no company can be in one.
 //
 // AN ID IS KEPT. Once an id has been offered it stays in this list with its sectors, so a start by that id still finds
 // its words. To reword an entry, change its text; to drop one, ask first (the rotation is sized for 36).

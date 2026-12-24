@@ -9,8 +9,11 @@ const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const BLANK = /\{(\w+)\}/g;
 const DAY_MS = 86_400_000;
 
-/** `line` with each `{blank}` filled from `blanks` (text only), or null when one is not there. */
-function fill(line, blanks, mayBeEmpty = []) {
+/**
+ * `line` with each `{blank}` filled from `blanks`, or null when one is not there, is not text, or is empty (but for a
+ * blank named in `mayBeEmpty`: a move of zero has no sign).
+ */
+export function fill(line, blanks, mayBeEmpty = []) {
   let whole = true;
   const out = line.replace(BLANK, (_all, name) => {
     const value = Object.hasOwn(blanks, name) ? blanks[name] : null;

@@ -12,7 +12,7 @@ export { latestFetchableSession } from '../dailyBars/run.js';
 export { COLLECTIONS, FACT_WINDOWS, UNUSUAL_LINE_RANK } from '../dailyBars/constants.js';
 
 // the nightly list: its stocks, each one's sector, the sector funds and the market funds, and the list's version
-export { LIST_STOCKS, LIST_VERSION, MARKET_FUNDS, SECTOR_FUNDS, kindOf, sectorIdOf } from '../dailyBars/list.js';
+export { LIST_STOCKS, LIST_VERSION, MARKET_FUNDS, SECTOR_FUNDS, sectorIdOf } from '../dailyBars/list.js';
 
 // the corporate actions no reader may take on trust (the founder's list)
 export { NOT_TRUSTED_VERSION, notTrustedIn } from '../corporateActionsNotTrusted.js';

@@ -4,7 +4,8 @@
 // the catalogue and the stored facts handed in. The same night and the same facts always give the same three.
 //
 //   slot one    the sector whose fund moved furthest from the market fund over the last 20 market days, up or down, on
-//               the numbers as they are shown. Its line states the two moves.
+//               the numbers as they are shown. Its line states the two moves. A sector fund whose move is not known
+//               is not in the choice, and `missing` says some were not known.
 //   slot two    the sector with the highest SHARE of its listed stocks marked for an unusually large move that night,
 //               among sectors with at least UNUSUAL_FLOOR marked, never slot one's sector. Its line states the count.
 //   slot three  the calendar rotation. No line.
@@ -43,7 +44,6 @@ const at = (order, i) => order[((i % order.length) + order.length) % order.lengt
 
 /**
  * The three ids a night with no facts takes when nothing else bars one: slot one's place, slot two's and slot three's.
- * This is also what "offered the night before" means for a night that stored nothing.
  */
 export function rotationOnlyIds(night, order = ROTATION_ORDER) {
   const place = rotationPlaceOf(night);
@@ -80,6 +80,7 @@ export function chooseOffered({ night, sectorMoves = null, marks = null, listed 
 
   // slot one: furthest from the market, on the numbers as shown; a sector that moved exactly with it is not "apart"
   if (sectorMoves?.ok === true) {
+    if (Array.isArray(sectorMoves.notKnown) && sectorMoves.notKnown.length > 0) missing.push(MISSING.sectorMovesSomeNotKnown);
     const apart = sectorMoves.sectors
       .map((s) => ({ ...s, apart: Math.abs(s.tenths - sectorMoves.marketTenths) }))
       .filter((s) => s.apart > 0)

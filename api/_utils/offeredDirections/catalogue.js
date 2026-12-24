@@ -61,7 +61,8 @@ export function catalogueProblemsOf(catalogue = CATALOGUE) {
     for (let i = 0; i < n; i += 1) {
       const [a, next, b, c] = [order[i], order[(i + 1) % n], order[(i + ROTATION_SPREAD) % n], order[(i + 2 * ROTATION_SPREAD) % n]];
       if (sharesASector(a, next)) out.push(`rotation: neighbours_share_a_sector (${a.id}, ${next.id})`);
-      if (sharesASector(a, b) || sharesASector(a, c) || sharesASector(b, c)) out.push(`rotation: a_night_shares_a_sector (${a.id}, ${b.id}, ${c.id})`);
+      // the second and the third of this night are the first and the second of the night ROTATION_SPREAD places on
+      if (sharesASector(a, b) || sharesASector(a, c)) out.push(`rotation: a_night_shares_a_sector (${a.id}, ${b.id}, ${c.id})`);
     }
   }
   return out;
