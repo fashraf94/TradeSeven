@@ -4149,11 +4149,45 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       state.job = true;
       const runId = await toTheOpening();
       refuseOpenings(down(), {
-        first: async () => { expect((await openRunForms(env.db, { uid: UID, runId, nowIso: iso(NOW_MS + 3 * MIN - 500), by: 'screen' })).opened).toBe(3); },
+        // the screen's request began in the pass's own millisecond: the move is told apart by who made it
+        first: async () => { expect((await openRunForms(env.db, { uid: UID, runId, nowIso: iso(NOW_MS + 3 * MIN), by: 'screen' })).opened).toBe(3); },
       });
       const paid = [state.turns.length, ops().length];
       expect((await passAt(runId, 3)).seen).toEqual([0, 0, 1, 0, 0, 'taken', null, null, 3]);
-      expect([sessionDoc(runId).run.movedBy, state.turns.length, ops().length]).toEqual(['screen', ...paid]);
+      expect([sessionDoc(runId).run.movedBy, sessionDoc(runId).run.movedAt, state.turns.length, ops().length]).toEqual(['screen', iso(NOW_MS + 3 * MIN), ...paid]);
+    });
+
+    /** The advance itself, as the job calls it at minute 3, with a step that must not be asked. */
+    const jobAdvance = (runId, more = {}) => {
+      vi.setSystemTime(NOW_MS + 3 * MIN);
+      return quietly(() => advanceRun({ db: state.db, uid: UID, runId, t0: NOW_MS + 3 * MIN, by: 'job', ...more }, { step: async () => { throw new Error('test: no step is asked in a pass whose opening threw'); } }));
+    };
+
+    it('the run was closed by another request between the read and the opening, and its last move was the job\'s own from an earlier pass: busy, not this advance\'s move', async () => {
+      const runId = await toTheOpening();
+      const path = `sharedResearchSessions/${runId}`;
+      // the run's last move reads as the job's, from an earlier pass (written by hand)
+      env.store.set(path, { ...sessionDoc(runId), run: { ...sessionDoc(runId).run, movedBy: 'job' } });
+      refuseOpenings(down(), {
+        first: () => { const s = sessionDoc(runId); env.store.set(path, { ...s, run: { ...s.run, open: false, endedAt: iso(NOW_MS + 3 * MIN - 100) } }); },
+      });
+      const out = await jobAdvance(runId);
+      expect([out.busy, out.read.origin.run.open, out.endings]).toEqual([true, false, []]);
+      expect(Object.hasOwn(sessionDoc(runId).run, 'jobTries')).toBe(false);
+    });
+
+    it.each([
+      ['told the switch is on (paidOn): it does not ask, and the try is counted', true, false, 0, 1, null],
+      ['handed no reading at all: the switch is not known to be on, so the run waits and no try is spent', false, undefined, 0, null, 'paused'],
+      ['handed a reading that says on: asked once, and the try is counted', false, true, 1, 1, null],
+      ['handed a reading that says off: asked once, the run waits and no try is spent', false, false, 1, null, 'paused'],
+    ])('the advance itself, its opening throwing, %s', async (_title, paidOn, on, asks, jobTries, wait) => {
+      const runId = await toTheOpening();
+      refuseOpenings(down());
+      let asked = 0;
+      const out = await jobAdvance(runId, { paidOn, ...(on === undefined ? {} : { paidIsOn: async () => { asked += 1; return on; } }) });
+      const run = sessionDoc(runId).run;
+      expect([out.busy, out.endings, asked, run.jobTries ?? null, run.wait?.code ?? null, run.forms ?? null]).toEqual([false, [], asks, jobTries, wait, null]);
     });
 
     // Reviews MA-3 and MA-4. An opening that landed moved the run: no try, whatever its forms' steps would do. And no
