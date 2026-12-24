@@ -1515,6 +1515,25 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Beta task 3.2, the check on a followed plan (the go for session 2 of
+    // Dec 23, 2026; build record
+    // docs/audits/20261223_PLAN_CHECK_SESSION2_BUILD.md):
+    // ideaChecks/{checkId} is one check's whole record (what was read, what
+    // code decided, what each paid step was handed and what it cost);
+    // ideaUpdates/{updateId} is what a player may read of one check. Both are
+    // written only by the nightly job through the Admin SDK. SERVER-ONLY: a
+    // player reads an update through the server (task 3.3's route), never from
+    // a client, so nobody reads or writes either from a client, the plan's
+    // owner or an admin claim included. These blocks equal the default deny
+    // below, so deploying them changes nothing live. Proven by
+    // test/rules/ideaChecksDenials.rules.mjs (npm run test:rules).
+    match /ideaChecks/{checkId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+    match /ideaUpdates/{updateId} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // Beta task 5.2, the setup scan (session 3's build prompt of Dec 22, 2026;
     // build record docs/audits/20261223_SETUP_SCAN_SESSION3_BUILD.md):
     // setupScanRows/{night_symbol_family} is one stock's answer on one night,

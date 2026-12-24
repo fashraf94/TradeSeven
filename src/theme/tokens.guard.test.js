@@ -323,6 +323,13 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/sections/PlanPage.jsx',
   'src/components/CommandCenter/sections/PlanParts.jsx',
   'src/components/CommandCenter/sections/RunPanel.jsx',
+  // The plan page, session 1 (the go of 23 Dec 2026): the chart, its play and the side cards, each at zero.
+  'src/components/CommandCenter/hub/planChartModel.js',
+  'src/components/CommandCenter/hub/planPlayModel.js',
+  'src/components/CommandCenter/hub/usePlanPlay.js',
+  'src/components/CommandCenter/sections/PlanChart.jsx',
+  'src/components/CommandCenter/sections/PlanPlayer.jsx',
+  'src/components/CommandCenter/sections/PlanSideCards.jsx',
   // Agent form build S0 (the WebGL engine port, its wrapper and the lab): every colour through readToken /
   // cssVar from birth — zero core-palette literals, registered in the commit that introduces them (hazard 34).
   'src/components/AgentForm/engine/armor.js',

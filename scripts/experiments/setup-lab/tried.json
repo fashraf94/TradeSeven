@@ -1,0 +1,197 @@
+{
+  "about": "Every variant the offline setup lab has run, with its sheet's counts and the date of the run. Counts of where cards fire; every card here is untested.",
+  "lab": "setup-lab/1",
+  "tried": [
+    {
+      "date": "2026-12-23",
+      "idea": "tf1-breakout: no longer asks stock:close() >= 1 x stock:highest(include_night=false,n=20,of=high()); asks stock:close() >= 1 x stock:highest(include_night=false,n=20,of=high())@1 | stock:close()@1 >= 1 x stock:highest(include_night=false,n=20,of=high())@1",
+      "parent": {
+        "id": "tf1-breakout",
+        "version": 1
+      },
+      "variant": {
+        "id": "tf1-breakout",
+        "version": 2
+      },
+      "change": {
+        "field": "/conditions/all/3",
+        "from": {
+          "label": "breakout_close",
+          "left": "close",
+          "op": ">=",
+          "right": "high20"
+        },
+        "to": {
+          "label": "held_two_closes",
+          "all": [
+            {
+              "label": "first_close_at_or_above_level",
+              "left": "close_before",
+              "op": ">=",
+              "right": "high20_before"
+            },
+            {
+              "label": "second_close_at_or_above_level",
+              "left": "close",
+              "op": ">=",
+              "right": "high20_before"
+            }
+          ]
+        },
+        "readingsAdded": {
+          "close_before": {
+            "id": "close",
+            "params": {
+              "ago": 1
+            }
+          },
+          "high20_before": {
+            "id": "highest",
+            "params": {
+              "of": "high",
+              "n": 20,
+              "ago": 1
+            }
+          }
+        },
+        "readingsDropped": [
+          "high20"
+        ],
+        "readBy": []
+      },
+      "reason": null,
+      "promptedBy": [],
+      "lab": "setup-lab/1",
+      "inputSha256": "b28da14d1fc5ed3cedb25f0ad1d70ac9a74e82c0202950e8fba062534738355c",
+      "stockNights": 599967,
+      "counts": {
+        "parentFires": 681,
+        "variantFires": 294,
+        "onBoth": 63,
+        "gained": 231,
+        "gainedWhereTheParentSaidNo": 231,
+        "gainedWhereTheParentCouldNotBeJudged": 0,
+        "lost": 618,
+        "lostWhereTheVariantSaysNo": 618,
+        "lostWhereTheVariantCouldNotBeJudged": 0,
+        "nightsMoved": 174,
+        "stocksMoved": 655,
+        "parentCouldNotBeJudged": 144972,
+        "variantCouldNotBeJudged": 144972,
+        "parentIndependentFires": 637,
+        "variantIndependentFires": 281
+      },
+      "timesTried": 1
+    },
+    {
+      "date": "2026-12-23",
+      "idea": "tf1-pullback-resume: asks stock:close() > 1 x stock:sma(n=200)",
+      "parent": {
+        "id": "tf1-pullback-resume",
+        "version": 1
+      },
+      "variant": {
+        "id": "tf1-pullback-resume",
+        "version": 2
+      },
+      "change": {
+        "field": "/conditions/all/-",
+        "from": null,
+        "to": {
+          "label": "above_long_average",
+          "left": "close",
+          "op": ">",
+          "right": "sma200"
+        },
+        "readingsAdded": {
+          "sma200": {
+            "id": "sma",
+            "params": {
+              "n": 200
+            }
+          }
+        },
+        "readingsDropped": [],
+        "readBy": []
+      },
+      "reason": null,
+      "promptedBy": [],
+      "lab": "setup-lab/1",
+      "inputSha256": "b28da14d1fc5ed3cedb25f0ad1d70ac9a74e82c0202950e8fba062534738355c",
+      "stockNights": 599967,
+      "counts": {
+        "parentFires": 44998,
+        "variantFires": 7244,
+        "onBoth": 7244,
+        "gained": 0,
+        "gainedWhereTheParentSaidNo": 0,
+        "gainedWhereTheParentCouldNotBeJudged": 0,
+        "lost": 37754,
+        "lostWhereTheVariantSaysNo": 1194,
+        "lostWhereTheVariantCouldNotBeJudged": 36560,
+        "nightsMoved": 189,
+        "stocksMoved": 2395,
+        "parentCouldNotBeJudged": 143957,
+        "variantCouldNotBeJudged": 496705,
+        "parentIndependentFires": 8157,
+        "variantIndependentFires": 1374
+      },
+      "timesTried": 1
+    },
+    {
+      "date": "2026-12-23",
+      "idea": "tf1-pullback-resume: asks sector_fund:sector_fund_place(n=20) <= 3",
+      "parent": {
+        "id": "tf1-pullback-resume",
+        "version": 1
+      },
+      "variant": {
+        "id": "tf1-pullback-resume",
+        "version": 3
+      },
+      "change": {
+        "field": "/conditions/all/-",
+        "from": null,
+        "to": {
+          "label": "sector_fund_in_top_three",
+          "left": "fund_place20",
+          "op": "<=",
+          "value": 3
+        },
+        "readingsAdded": {
+          "fund_place20": {
+            "id": "sector_fund_place",
+            "params": {
+              "n": 20
+            }
+          }
+        },
+        "readingsDropped": [],
+        "readBy": []
+      },
+      "reason": null,
+      "promptedBy": [],
+      "lab": "setup-lab/1",
+      "inputSha256": "b28da14d1fc5ed3cedb25f0ad1d70ac9a74e82c0202950e8fba062534738355c",
+      "stockNights": 599967,
+      "counts": {
+        "parentFires": 44998,
+        "variantFires": 16367,
+        "onBoth": 16367,
+        "gained": 0,
+        "gainedWhereTheParentSaidNo": 0,
+        "gainedWhereTheParentCouldNotBeJudged": 0,
+        "lost": 28631,
+        "lostWhereTheVariantSaysNo": 28631,
+        "lostWhereTheVariantCouldNotBeJudged": 0,
+        "nightsMoved": 189,
+        "stocksMoved": 2337,
+        "parentCouldNotBeJudged": 143957,
+        "variantCouldNotBeJudged": 143957,
+        "parentIndependentFires": 8157,
+        "variantIndependentFires": 3585
+      },
+      "timesTried": 1
+    }
+  ]
+}

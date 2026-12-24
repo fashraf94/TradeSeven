@@ -385,9 +385,11 @@ function planPartOf({ plan, symbol, fund, histories, night, nights, wakes, known
   const bar = histories.get(symbol).byDate.get(session) ?? null;
   const size = sessionsBack(night, Infinity).filter((d) => d >= session).length;
   const nc = isObject(plan.nextCheck) ? plan.nextCheck : {};
-  const setOn = planSetOn(plan);
+  // The nightly check stores the night its next check was set for (beta task 3.2, `nextCheck.setOn`): that night dates
+  // the date and the rule, whatever was written to the plan since. A plan no check has answered is dated as before.
+  const setOn = isIsoDay(nc.setOn) ? nc.setOn : planSetOn(plan);
   const held = (value, readable = hasText(value)) => (setOn > night ? notKnown('changed_after_the_night') : readable ? known(value, setOn, from) : notKnown('not_on_the_plan'));
-  const healthOn = plan.health?.at ? dayOf(plan.health.at) : setOn;
+  const healthOn = plan.health?.at ? dayOf(plan.health.at) : planSetOn(plan);
   return {
     followed: {
       day: known(day, day, from),
@@ -407,13 +409,31 @@ function planPartOf({ plan, symbol, fund, histories, night, nights, wakes, known
     },
     check: { owed: owedOf({ plan, night, wakes, known }) },
     report: { nextDate: nextReportOf({ plan, symbol, night, wakes, known }) },
+    later: { researchSinceCheck: researchSinceCheckOf({ plan, night, known, from }) },
   };
+}
+
+/**
+ * What research found at the plan's last nightly check (beta task 3.2, session 2; the slot `plan.later.researchSinceCheck`):
+ * the check's result, by its code (one of the check's five: quiet, read_through, strained, wrong_if, data_gap), dated by
+ * the night that check answered. A code, never a sentence of research's. The plan keeps only its newest check, so a sheet
+ * for a night before that check cannot say what an earlier one found (`changed_after_the_night`), and a plan no check has
+ * answered holds none.
+ */
+function researchSinceCheckOf({ plan, night, known, from }) {
+  const last = plan.lastCheck;
+  if (!isObject(last) || !isIsoDay(last.night) || !hasText(last.result)) return notKnown('not_on_the_plan');
+  if (last.night > night) return notKnown('changed_after_the_night');
+  return known(last.result, last.night, from);
 }
 
 // ── the sheet ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** The empty slots of one part. */
 const slotsOf = (part) => allNotKnown(`${part}.later`, Object.keys(EMPTY_SLOTS).filter((p) => p.startsWith(`${part}.later.`)), 'not_built_yet');
+
+/** The plan part with its empty slots beside the facts its group `later` already holds (a slot once filled is a fact). */
+const planWithSlotsOf = (part) => ({ ...part, later: { ...slotsOf('plan'), ...part.later } });
 
 const NO_WAKES = Object.freeze({ night: null, requestsCut: false, mine: Object.freeze([]) });
 
@@ -466,7 +486,7 @@ export function buildSheet({ symbol, night, nights, histories, riskFacts = null,
       notTrusted: notTrustedPartOf(at),
       later: slotsOf('stock'),
     },
-    plan: plan === null ? null : { ...planPartOf({ ...at, plan, wakes }), later: slotsOf('plan') },
+    plan: plan === null ? null : planWithSlotsOf(planPartOf({ ...at, plan, wakes })),
   };
   const paths = factsOf(sheet).map(([p]) => p);
   const named = [...Object.keys(FACT_READERS), ...Object.keys(EMPTY_SLOTS)].filter((p) => plan !== null || !p.startsWith('plan.')).sort();

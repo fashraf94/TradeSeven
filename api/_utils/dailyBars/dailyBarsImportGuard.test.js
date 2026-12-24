@@ -54,6 +54,9 @@ const ALLOWED_OUTSIDE = new Set([
   'api/_utils/planChecks/source.js',
   // Beta task 5.2, session 2: the 2026 measurement's one door (hand-run, read-only, from a local file after one read).
   'scripts/experiments/setup-scan-2026/source.mjs',
+  // The offline setup lab (the plan thread's prompt of 22 Dec 2026): its one door (hand-run, offline, from the measurement's
+  // saved file: the two readers of that file and the facts' own functions, never the store).
+  'scripts/experiments/setup-lab/source.mjs',
   // Beta task 5.3 (the fact sheet): its one door for the pure files, its one reader, its stored fixture and its stock rows.
   'api/_utils/factSheet/source.js',
   'api/_utils/factSheet/reader.js',

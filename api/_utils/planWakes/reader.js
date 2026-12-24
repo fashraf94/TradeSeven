@@ -90,6 +90,28 @@ export const readWokenPlansOf = (db, { uid, night }) => {
   return answerOf(db, night, openWakes(db).where('userId', '==', uid));
 };
 
+/**
+ * ONE PLAN'S OPEN WAKES, WHOLE, IN ONE QUERY (beta task 3.2's job session; the fact sheet's ruling 6 of 22 Dec 2026): two
+ * equalities, answered from the single-field indexes, never a read of every wake. The check goes wake by wake (ONE CHECK
+ * A NIGHT, above), so it reads each wake's `opened.night` and, on a move wake, its `facts.move`.
+ * `{ wakes, unreadable }`: the documents in id order; and the open wakes that cannot be used, by id and why, said and
+ * never skipped.
+ */
+export async function readOpenWakesOfPlan(db, { planId }) {
+  if (typeof planId !== 'string' || !planId) throw new TypeError('readOpenWakesOfPlan needs a plan\'s id');
+  const snap = await openWakes(db).where('planId', '==', planId).get();
+  const wakes = [];
+  const unreadable = [];
+  for (const d of snap.docs) {
+    const w = d.data();
+    const why = wakeProblemOf(w, d.id) ?? (typeof w.userId === 'string' && w.userId ? null : 'owner_missing');
+    if (why === null) wakes.push(w);
+    else unreadable.push({ wakeId: d.id, why });
+  }
+  wakes.sort((a, b) => (a.wakeId < b.wakeId ? -1 : 1));
+  return { wakes, unreadable };
+}
+
 /** One wake, whole, by its id: `{ wake, problem }` (`problem`: a WAKE_PROBLEM_CODES code, or null), or null when there is none. */
 export async function readWake(db, wakeId) {
   if (typeof wakeId !== 'string' || !/^[0-9a-f]{64}$/.test(wakeId)) return null;

@@ -46,18 +46,25 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
   });
   it.each([
     // beta task 5.3: the fact sheet reads a plan's wakes (its reader.js: by id, and a night's record); its source.js passes on pure rules
-    ['store.js', ['api/_utils/factSheet/reader.js', 'scripts/plan-wake-night.mjs']],
+    // beta task 3.2, session 2 (the plan thread's ruling 16 of 22 Dec 2026; the go of 23 Dec 2026): the check's job closes
+    // the wakes it answers through the store's own close (planChecks/store.js), reads the woken plans and one plan's open
+    // wakes through the reader (planChecks/run.js, planChecks/reader.js), and the night script reads the woken plans
+    ['store.js', ['api/_utils/factSheet/reader.js', 'api/_utils/planChecks/store.js', 'scripts/plan-wake-night.mjs']],
     ['run.js', ['api/cron/plan-wake.js']],
-    ['reader.js', ['api/_utils/factSheet/reader.js']],
+    ['reader.js', ['api/_utils/factSheet/reader.js', 'api/_utils/planChecks/reader.js', 'api/_utils/planChecks/run.js', 'scripts/plan-check-night.mjs']],
     ['requestStore.js', []],
     ['gate.js', ['api/cron/plan-wake.js']],
-    ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-wake-night.mjs']],
+    // (task 3.2, session 2: the night a run decides, `latestNightOf`, for the check's run, its night's counts and its script)
+    ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/night.js', 'api/_utils/planChecks/run.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-check-night.mjs', 'scripts/plan-wake-night.mjs']],
     ['rules.js', ['api/_utils/factSheet/source.js']], ['requests.js', ['api/_utils/factSheet/source.js']], ['peers.js', []],
     // The price-move wake's pure decision (rule version plan-wake/2): the hand-run count of Phase 0 adds up its answers.
-    ['moves.js', ['scripts/experiments/plan-wake-moves/count.mjs']],
+    // Beta task 3.2, session 2: the check reads a stored price fact as the wake reads it (`moveAnswerOf`, called, never
+    // copied: one definition of an unusual move and of when one is not known), through its one door to the nightly prices.
+    ['moves.js', ['api/_utils/planChecks/source.js', 'scripts/experiments/plan-wake-moves/count.mjs']],
     // Beta task 3.2 (the check on a followed plan, the plan thread's ruling 16 of 22 Dec 2026): the pure check asks which
     // symbols the earnings calendar does not know, and moves the next check through the wakes' own function.
-    ['earnings.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/free.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
+    // Session 2: the job's own earnings read uses the wake job's window, batches and judgement (planChecks/readings.js).
+    ['earnings.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/free.js', 'api/_utils/planChecks/readings.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
   ])('%s', (module, importers) => {
     expect(importersOf(module)).toEqual(importers);
   });
@@ -76,13 +83,14 @@ describe('no route reaches them: only the nightly job does', () => {
     for (const f of seen) for (const t of importsOf(f)) { const hit = byTarget.get(t) ?? byTarget.get(`${t}/index`); if (hit) seen.add(hit); }
     return seen;
   };
-  it('of every handler under api/, the store, the run and the reader are reached by api/cron/plan-wake.js alone', { timeout: 120_000 }, () => {
+  it('of every handler under api/, the store is reached by the two nightly jobs alone (the wake\'s, and the check\'s since beta task 3.2), the run by the wake\'s job alone and the reader by the check\'s job alone', { timeout: 120_000 }, () => {
     const handlers = FILES.filter((f) => f.startsWith('api/') && !f.startsWith('api/_utils/') && !isTest(f));
     expect(handlers.length).toBeGreaterThan(100);
     const reach = (module) => handlers.filter((h) => closureOf(h).has(`${LIB}/${module}`));
-    expect(reach('store.js')).toEqual(['api/cron/plan-wake.js']);
+    expect(reach('store.js')).toEqual(['api/cron/plan-check.js', 'api/cron/plan-wake.js']);
     expect(reach('run.js')).toEqual(['api/cron/plan-wake.js']);
-    expect(reach('reader.js')).toEqual([]);
+    // the check's job reads the woken plans; no route does (task 3.3's route will read updates, never wakes)
+    expect(reach('reader.js')).toEqual(['api/cron/plan-check.js']);
     expect(reach('requestStore.js')).toEqual([]);
     // the control: the walk does follow a chain (the form's route reaches the plans' store through its imports)
     expect(closureOf('api/forge/shared-research.js').has('api/_utils/ideaPlans/store.js')).toBe(true);

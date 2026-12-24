@@ -12,6 +12,11 @@
 // prove it, and neither can the emulator); `log.commits` every committed transaction's writes, in order.
 // LIMIT: a document that starts to match a transaction's query after it was read is not a conflict here; it is on the
 // real SDK. test/rules/planWakeStore.rules.mjs runs the same store on the emulator.
+//
+// `{ nested: true }` (beta task 3.2, the check's rows): a document may sit in a collection under a document, as the
+// player's ledger keeps its operations (playerSpend/{uid}/ops/{opId}), and a second write to one document in one
+// transaction is refused: the double beneath keeps only the last, where the real SDK applies both. Without the option
+// nothing changes: a path is two parts.
 
 import { makeMandateFakeDb } from '../../__testsupport__/mandateFakeFirestore.js';
 
@@ -56,7 +61,7 @@ const OPS = {
   'not-in': (a, b) => a !== undefined && a !== null && !b.includes(a),
 };
 
-export function makeWakeDb(seed = {}) {
+export function makeWakeDb(seed = {}, { nested = false } = {}) {
   const base = makeMandateFakeDb(seed);
   const log = { queries: [], commits: [], getAlls: [], attempts: 0 };
   const hooks = { failCommitOf: null };
@@ -66,10 +71,13 @@ export function makeWakeDb(seed = {}) {
     return { id: path.split('/').pop(), exists, ref: refOf(path), data: () => (exists ? (fields ? masked(data, fields) : structuredClone(data)) : undefined) };
   };
   const refOf = (path) => {
-    if (path.split('/').length !== 2 || path.split('/').some((p) => !p)) throw new Error(`fake db: not a document path: ${path}`);
-    return { path, id: path.split('/').pop(), get: async () => snapOf(path, base._get(path)) };
+    const parts = path.split('/');
+    if ((nested ? parts.length % 2 !== 0 : parts.length !== 2) || parts.some((p) => !p)) throw new Error(`fake db: not a document path: ${path}`);
+    return { path, id: parts.at(-1), get: async () => snapOf(path, base._get(path)), ...(nested ? { collection: (sub) => colOf(`${path}/${sub}`) } : {}) };
   };
-  const pathsIn = (col) => [...base._store.keys()].filter((p) => p.startsWith(`${col}/`));
+  // a collection's own documents: never those of a collection beneath one of them
+  const pathsIn = (col) => [...base._store.keys()].filter((p) => p.startsWith(`${col}/`) && (!nested || p.split('/').length === col.split('/').length + 1));
+  const colOf = (col) => ({ doc: (id) => refOf(`${col}/${id}`), ...queryOf(col, { where: [], orderBy: null, limit: null, select: null }) });
 
   const queryOf = (col, q) => {
     const next = (patch) => queryOf(col, { ...q, ...patch });
@@ -111,7 +119,12 @@ export function makeWakeDb(seed = {}) {
       const writes = [];
       committed = writes;
       const reading = () => { if (writes.length > 0) throw new Error('fake db: Firestore transactions require all reads to be executed before all writes.'); };
-      const write = (op, ref, data) => { assertStorable(data, ref.path); writes.push({ op, path: ref.path, data: structuredClone(data) }); tx[op](ref, data); };
+      const write = (op, ref, data) => {
+        assertStorable(data, ref.path);
+        if (nested && writes.some((w) => w.path === ref.path)) throw new Error(`fake db: a second write to ${ref.path} in one transaction`);
+        writes.push({ op, path: ref.path, data: structuredClone(data) });
+        tx[op](ref, data);
+      };
       const out = await fn({
         async get(target) {
           reading();
@@ -140,7 +153,7 @@ export function makeWakeDb(seed = {}) {
   return {
     log,
     hooks,
-    collection: (col) => ({ doc: (id) => refOf(`${col}/${id}`), ...queryOf(col, { where: [], orderBy: null, limit: null, select: null }) }),
+    collection: (col) => colOf(col),
     getAll: async (...args) => { const { refs, fields } = getAllArgs(args); return refs.map((r) => snapOf(r.path, base._get(r.path), fields)); },
     runTransaction,
     /** Run `fn` once after the next transaction's reads and writes, before its commit: a rival's write in between. */

@@ -13,6 +13,11 @@
 // the followed plans in one night, and says in words that the nightly prices did not finish when no followed stock had a
 // stored fact. A night decided with the switch off holds no `moves`, and prints as it always did.
 //
+// THE CHECKS (beta task 3.2, session 2). One more read, of the night's stored checks (ideaChecks, one query), and one more
+// line: how many are stored, applied and by result, not applied, still running, and how many paid nothing. The checks' own
+// summary is scripts/plan-check-night.mjs. The `changed` line also says how many wakes only had dates added (the plan
+// thread's ruling of 22 Dec 2026, addition 8).
+//
 // Usage:
 //   node scripts/plan-wake-night.mjs                  the latest night a run would decide
 //   node scripts/plan-wake-night.mjs YYYY-MM-DD       that night
@@ -23,6 +28,8 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { latestNightOf, nightRefusalOf, runLeftFor } from '../api/_utils/planWakes/model.js';
 import { readNight } from '../api/_utils/planWakes/store.js';
+import { nightChecksOf, wakeScriptLineOf } from '../api/_utils/planChecks/night.js';
+import { readNightChecks } from '../api/_utils/planChecks/reader.js';
 
 export const EXIT = Object.freeze({ OK: 0, FAILED: 1, BAD_ARGS: 2, NO_NIGHT: 3, NO_DB: 4 });
 /**
@@ -76,8 +83,8 @@ function moveLooksOf(m, runLeft) {
   ];
 }
 
-/** The night's document as printed lines (pure), read at `nowMs`. */
-export function linesOf(doc, nowMs) {
+/** The night's document as printed lines (pure), read at `nowMs`. `checksLine`: the line of the night's checks, when they were read. */
+export function linesOf(doc, nowMs, checksLine = null) {
   const p = doc.plans ?? {};
   const e = doc.earnings ?? {};
   const c = doc.changes ?? {};
@@ -101,7 +108,8 @@ export function linesOf(doc, nowMs) {
     `woken by    ${parts(doc.wokenBy)} (a plan with two reasons counts under each)`,
     `earnings    ${e.state}: symbols read ${n(e.counts?.read)}, failed ${n(e.counts?.failed)}, unknown ${n(e.counts?.unknown)}; vendor requests ${n(doc.vendorRequests)}; not woken for a report: ${parts(e.suppressed)}`,
     ...moveLinesOf(doc.moves),
-    `changed     (by the runs that recorded the night) wakes made ${n(sum(c.created))} (${parts(c.created)}), opened ${n(c.opened)}, reinstated ${n(c.reinstated)}, withdrawn ${parts(c.withdrawn)}; requests answered ${n(c.requests?.woken)}, closed with their plan ${n(c.requests?.closedPlanEnded)}, waiting ${n(doc.requestsWaiting)}`,
+    `changed     (by the runs that recorded the night) wakes made ${n(sum(c.created))} (${parts(c.created)}), opened ${n(c.opened)}, reinstated ${n(c.reinstated)}, only dates added ${n(c.noted)}, withdrawn ${parts(c.withdrawn)}; requests answered ${n(c.requests?.woken)}, closed with their plan ${n(c.requests?.closedPlanEnded)}, waiting ${n(doc.requestsWaiting)}`,
+    ...(checksLine === null ? [] : [checksLine]),
     ...(look.length > 0 ? look.map((l) => `LOOK AT     ${l}`) : ['LOOK AT     nothing']),
   ];
 }
@@ -125,7 +133,14 @@ export async function runNight({ argv, loadEnv, getDb, print, now }) {
   }
   const { stored } = await readNight(db, latest.night);
   if (!stored) { print(`plan-wake-night: no run has decided the night of ${latest.night}`); return EXIT.NO_NIGHT; }
-  for (const line of linesOf(stored, now().getTime())) print(line);
+  // the night's checks, counted (never a player, a plan or a line a player reads); not read is said
+  let checksLine;
+  try {
+    checksLine = wakeScriptLineOf(nightChecksOf({ night: latest.night, checks: await readNightChecks(db, { night: latest.night }), nowMs: now().getTime() }));
+  } catch {
+    checksLine = 'checks      not read';
+  }
+  for (const line of linesOf(stored, now().getTime(), checksLine)) print(line);
   return EXIT.OK;
 }
 

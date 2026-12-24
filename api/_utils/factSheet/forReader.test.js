@@ -10,8 +10,11 @@ import { forReader } from './forReader.js';
 import { readFactSheet } from './reader.js';
 import { NIGHT, followedPlan, priceDocs, riskFactsDoc, wakeDocsAfter } from './__fixtures__/stored.js';
 
-/** The liquidity tier is for code, on the whole sheet: a printed label has become a model's decision before. */
-const CODE_ONLY = ['stock.risk.liquidityTier'];
+/**
+ * The liquidity tier is for code, on the whole sheet: a printed label has become a model's decision before. So is what
+ * research found at the plan's last check (task 3.2 filled the slot; its readers are not ruled yet, so it reaches none).
+ */
+const CODE_ONLY = ['stock.risk.liquidityTier', 'plan.later.researchSinceCheck'];
 const RESEARCH_AND_PLAYER_ONLY = ['plan.nextCheck.date', 'plan.nextCheck.rule', 'plan.nextCheck.waitsOn'];
 // the next check waits on a PEER's report, so nothing else on the sheet may give its date, its rule or its name away
 const plan = followedPlan({ form: { date: '2026-12-22', rule: 'earnings', earningsSymbol: 'CAT', earningsWithin15: [{ symbol: 'CAT', date: '2026-12-22' }] } });
@@ -35,7 +38,7 @@ function withoutTheRuledOut({ read, stock, plan: planPart, ...head }) {
 }
 
 describe('who may read what (rule 8)', () => {
-  it('every fact is marked for all three readers, but the plan\'s next check (research and the player) and the liquidity tier (code alone)', () => {
+  it('every fact is marked for all three readers, but the plan\'s next check (research and the player), and the liquidity tier and the last check\'s result (code alone)', () => {
     expect(READERS).toEqual(['research', 'archetype', 'player']);
     const markOf = (path) => (CODE_ONLY.includes(path) ? [] : RESEARCH_AND_PLAYER_ONLY.includes(path) ? ['research', 'player'] : READERS);
     for (const [path, readers] of Object.entries(FACT_READERS)) expect(readers, path).toEqual(markOf(path));
@@ -49,6 +52,7 @@ describe('who may read what (rule 8)', () => {
       ...in_('stock.range', 'highestClose lowestClose historyStart'), ...in_('stock.risk', 'swing swingRank move moveOverSwing unusualMove overnightDrops dollarVolume liquidityTier sectorFund'),
       ...in_('stock.notTrusted', 'splits splitAnswersUnknown datesNotTrusted sessionsMissing'),
       ...in_('plan.followed', 'day session close'), ...three('plan.moves'), 'plan.health.state', ...in_('plan.nextCheck', 'date rule waitsOn'), 'plan.check.owed', 'plan.report.nextDate',
+      'plan.later.researchSinceCheck',
     ].sort());
   });
   it('the marks and the empty slots are exactly the facts of a sheet with a plan, and no slot is marked', async () => {
@@ -86,9 +90,11 @@ describe('who may read what (rule 8)', () => {
   it('each empty slot is on the sheet, null, and names the task that fills it', async () => {
     const facts = new Map(factsOf(await sheetOf()));
     expect(Object.keys(EMPTY_SLOTS).sort()).toEqual([
-      'plan.later.researchSinceCheck', 'stock.later.character', 'stock.later.marketStamp', 'stock.later.reportDates', 'stock.later.sectorStamp', 'stock.later.setupCases', 'stock.later.setupLevels', 'stock.later.setupRead',
+      'stock.later.character', 'stock.later.marketStamp', 'stock.later.reportDates', 'stock.later.sectorStamp', 'stock.later.setupCases', 'stock.later.setupLevels', 'stock.later.setupRead',
     ]);
     for (const path of Object.keys(EMPTY_SLOTS)) expect(facts.get(path), path).toEqual({ value: null, why: 'not_built_yet' });
+    // the plan's one slot is filled (task 3.2): on a plan no check has answered it is an answer, "the plan holds none"
+    expect(facts.get('plan.later.researchSinceCheck')).toEqual({ value: null, why: 'not_on_the_plan' });
   });
 });
 

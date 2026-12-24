@@ -52,7 +52,7 @@ export function isCostTier(tier) {
 }
 
 /** The fraction of a mark one fill gives up to modelled slippage and spread, for a tier. */
-const costFractionOf = (tier) => (tier.slippageBps + tier.spreadProxyBps) / 10000;
+export const costFractionOf = (tier) => (tier.slippageBps + tier.spreadProxyBps) / 10000;
 
 /**
  * What selling `shares` at `mark` under `tier` would fetch — THE SALE'S OWN ARITHMETIC (the engine prices a sale at

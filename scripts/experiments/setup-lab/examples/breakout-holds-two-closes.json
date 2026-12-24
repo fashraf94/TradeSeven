@@ -1,0 +1,16 @@
+{
+  "card": "tf1-breakout",
+  "version": 1,
+  "field": "/conditions/all/3",
+  "to": {
+    "label": "held_two_closes",
+    "all": [
+      { "label": "first_close_at_or_above_level", "left": "close_before", "op": ">=", "right": "high20_before" },
+      { "label": "second_close_at_or_above_level", "left": "close", "op": ">=", "right": "high20_before" }
+    ]
+  },
+  "readings": {
+    "close_before": { "id": "close", "params": { "ago": 1 } },
+    "high20_before": { "id": "highest", "params": { "of": "high", "n": 20, "ago": 1 } }
+  }
+}
