@@ -64,7 +64,7 @@ My own measuring had missed it: it compared the moments of the play with each ot
 | Over the chart before Play | As the play opens |
 |---|---|
 | A target and a stop | The chart does not move |
-| A stop alone | Wide: it does not move. Phone: it goes down 31 pixels, because the step's text is taller than the tile |
+| A stop alone | Wide: it does not move. Phone: it goes down 31 to 51 pixels, because the step's text is taller than the tile |
 | Nothing | It goes down by the height of the step's text (40 to 111 pixels). Nothing stood there before |
 
 It goes up nowhere, and from the first moment of the play to the last it never moves. "Back to the plan" puts it back where it was.

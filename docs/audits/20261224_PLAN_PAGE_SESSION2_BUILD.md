@@ -62,13 +62,14 @@ The stored distances are a price less a price, and that leaves a trace: 20.11 le
 
 - **"What has to be true" will be missing on many plans.** It shows the form's claim only when a source showed that it holds. A plan from a direction, or from a question about one company, stores no such claim. Only a plan from an idea can have one.
 - **"What it sells" names each company the form looked at,** the plan's own first. Phase 0 had said the chosen one alone: a question in the stop report.
+- **The list can be longer or shorter than the count above it.** The count is the server's: the sites behind the facts the form cites. The list is every checked fact, one card each.
 - **The plan's story stays under the tabs,** not in Dates, because Follow and Stop write their answer there.
 - **Each number in a tab is the server's own text.** A test reads every tab of every example, on both layouts, with each step picked in turn.
 - **Left out of Technical, against the mockup:** its second "Play" button (the one on the chart is right above it), a percent or a description beside each level (the server sends none but for the stop and the target), support and resistance (the go), and the "too stretched" limit.
 
 ## 5. The play
 
-- **The chart stays still.** Above it stand the lit step and, at the end, the two tiles. Each used to have its own height. All of them now share one place, as tall as the tallest, whatever the width. Measured in Edge at eleven widths from 320 to 1440. A plan without a stop and a target has nothing there before Play, so its chart goes down once, as the play opens, to make room for the step.
+- **The chart stays still.** Above it stand the lit step and, at the end, the two tiles. Each used to have its own height. All of them now share one place, as tall as the tallest, whatever the width. Measured in Edge at eleven widths from 320 to 1440. As the play opens, a plan with a stop and a target does not move. One with neither has nothing there before Play, so its chart goes down by the step's height (40 to 54 pixels wide, 67 to 111 on the phone), and back when the play is left.
 - **The price tags stay still too.** A tag that is not shown yet, or is switched off, keeps its place.
 - **The averages' and the last close's prices** are the last day's, so they appear when that day is on the chart.
 
@@ -85,6 +86,7 @@ Each is a named addition. No check is loosened.
 | `playerView.test.js` | Every field of the picture an invited player may be sent, by name, and `code` |
 | `gate.test.js` | The picture's request among the Plans tab's |
 | `hubCopy.guard.test.js` | Every new line, word for word |
+| `scripts/experiments/archetype-read-practice/linesFile.test.js`, which holds the lines file to the code | Version 3: the file's size and hash, section 15's lines, and the two formats `day` and `size`. It had held the approved text and one added sentence apart; now it holds the whole file, my note on the decimals included |
 
 **The full suite asked for one more list, and I did not add to it.** The founder's standing answer is: "If the full suite shows another list that needs a name… do not add it: say so in the stop report." So one test is red on this branch, and will be red on the pull request.
 
@@ -92,7 +94,7 @@ Each is a named addition. No check is loosened.
 |---|---|
 | The test | `api/forge/shared-research.kb1.route.test.js:611`, "no Shared Research module reaches an agent-memory, learning, Film Room card or Practice Field store, through any chain of imports" |
 | What it found | The route now reaches `api/_utils/practiceField/windows.js` |
-| The path | `shared-research.js` → `planPicture/answer.js` → `reader.js` → `source.js` → `setupScan/schedule.js` → `practiceField/windows.js`. The last three steps are on `main` already. The go's step 3.1, the picture on the route, is what joins them to it |
+| The path | `shared-research.js` → `planPicture/answer.js` → `reader.js` → `source.js` → `setupScan/schedule.js` → `practiceField/windows.js`. The last three steps are on `main` already. There is a second path, also on `main`: the picture's reader → `setupScan/reader.js` → `case.js` → `schedule.js`. So cutting the import in `source.js` would not turn the test green. The go's step 3.1, the picture on the route, is what joins them to it |
 | What that file is | Arithmetic on market days: which session comes after which. It reaches seven other files, and none of them opens a database, calls a web address or reads an environment name (V) |
 | Why not cut the path | The picture takes its days from the setup scan's own schedule on purpose, so that the two can never disagree. Writing them a second time would be worse than a name on a list |
 | What the list needs | One name, `practiceField/windows.js`, with its five imports pinned, as the list already does for `playerList.js`, `spend.js` and `constants.js` |
@@ -159,6 +161,8 @@ The read's lines, version 3. {day} is written "Mon Dec 21".
 | Choice | Why |
 |---|---|
 | Every refusal but `off` has one line, "The chart could not be made from the latest prices." | It is the approved line for "any other reason". A player can do the same about each: nothing |
+| The picture is still called `plan-picture/1`, though it has new fields | They are additions, nothing is stored under that name, and no player has ever been sent one |
+| An id that is no id at all is a 400 for the founder's account, and "not found" for an invited player | As every other read of the route |
 | A plan that has ended is not asked about | It has no picture, by the server's rule. One request less |
 | With the picture switched off, a page says "Loading the chart." for a moment, once each time the app is loaded | The app cannot know before it asks. After the first answer it never asks again |
 | "Try again" on the plan itself keeps the chart that is there | The chart was not what failed |
@@ -178,11 +182,12 @@ In `C:\Users\fashr\Downloads\PLAN_PAGE_SESSION2_SCREENS_DEC24_2026\`:
 - `pictures`: 289 pictures. Every state at 1440 and at 390 wide, at rest and with Technical open; for seven of them every tab, step 3 and the end of the play.
 - `recordings`: the three made-up stocks playing, at both widths, six in all.
 
-The seven refusals and the ten are answers by hand. The 53 pictures are the server's own functions' work.
+The 53 pictures and the seven refusals are the answers of the route's own function, through what an invited player is sent (`planPageAnswers.test.js` makes them and compares them with the saved file). One is not: `none_two_nights`, section 9. The ten are the page's own: five use one of those pictures with another plan around it, one asks for no chart, and two have an answer that never comes or fails. The last two, prices over $1,000 and a test date that has passed, are such a picture **changed on the page**. The plans' facts, their sources, tests and companies, are written by hand in every state.
 
 ## 11. Carries
 
 - **A test's date that has passed.** The page stays as it is. What the row's "Answer by" line says after the day is the row's owner's, with the plan check's results (the go, section 2).
+- **"What would prove it wrong" on the Research screen.** The go gives the new name to the plan page and the building boxes. `sharedResearchCopy.js:275` still has the old one, and the phrase stands in lines 47, 147, 291 and 301, in `sharedResearch/copy.js:47` and in `exploreCopy.js:61`. A question in the stop report.
 - **The Contrarian's steps** need their own dated words when that family comes.
 
 ## 12. Not checked
