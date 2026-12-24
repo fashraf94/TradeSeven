@@ -187,10 +187,15 @@ export function readTried(file = TRIED_FILE) {
   return memory;
 }
 
-/** The only places the lab's memory may be written: its own two files, or a file outside the repository (a test's). */
+/**
+ * The only places the lab's memory may be written: its own two files, or a file outside the repository (a test's).
+ * The path is judged as it was written, before it is resolved: Linux resolves "//name/…" to a plain "/name/…" and
+ * Windows resolves "//x" to a folder on the current drive, so a check of the resolved path would let through on one
+ * system what it refuses on the other.
+ */
 export function assertOwn(file) {
-  const full = path.resolve(file);
-  if (full !== TRIED_FILE && full !== VARIANTS_PACK && !outsideRepository(full)) throw new LabError(`${file}: the lab writes its memory to its own tried.json and cards/variants.json and to nothing else in the repository`);
+  const full = typeof file === 'string' ? path.resolve(file) : null;
+  if (full === null || (full !== TRIED_FILE && full !== VARIANTS_PACK && !outsideRepository(file))) throw new LabError(`${file}: the lab writes its memory to its own tried.json and cards/variants.json and to nothing else in the repository`);
   return full;
 }
 

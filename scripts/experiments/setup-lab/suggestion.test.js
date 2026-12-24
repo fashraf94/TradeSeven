@@ -581,15 +581,19 @@ describe('where the lab may write: a folder is inside by any name', () => {
   });
 
   it('a path written through a device or a network name is refused: it reaches a folder under another name', () => {
-    // every one of these names this machine: the check reads the path's first two characters and opens nothing
-    const sneaky = [`\\\\?\\${REPOSITORY}\\docs`, `\\\\?\\${home}\\sheets`, '\\\\localhost\\c$\\Users\\x', '\\\\.\\C:\\x', '//localhost/c$/x', `//?/${REPOSITORY}/docs`];
+    // every one of these names this machine: the check reads the path's first two characters and opens nothing. The
+    // last two are plain folders once resolved ("//x" is C:\x on Windows and /x on Linux): refused all the same, as written
+    const sneaky = [`\\\\?\\${REPOSITORY}\\docs`, `\\\\?\\${home}\\sheets`, '\\\\localhost\\c$\\Users\\x', '\\\\.\\C:\\x', '//localhost/c$/x', `//?/${REPOSITORY}/docs`, '//x', '\\\\x'];
     for (const p of sneaky) {
       expect(outsideRepository(p), p).toBe(false);
       expect(outsideInput(p, input), p).toBe(false);
       expect(() => assertOwn(p), p).toThrow(LabError);
       expect(() => argsOf(['--input', input, '--variant', 'c.json', '--date', '2026-12-23', '--out', p]), p).toThrow(LabError);
     }
-    for (const p of [undefined, null, 7]) expect(outsideRepository(p), String(p)).toBe(false);
+    for (const p of [undefined, null, 7]) {
+      expect(outsideRepository(p), String(p)).toBe(false);
+      expect(() => assertOwn(p), String(p)).toThrow(LabError);
+    }
   });
 
   it('another checkout or worktree of a repository is a repository too: a folder that holds a .git, or sits under one', () => {
