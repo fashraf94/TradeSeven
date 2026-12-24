@@ -16,20 +16,33 @@
 //                  book. The plan's own reservation is replaced, never counted twice; every other chosen plan stays
 //                  counted in full (A11).
 //   the option     the one the plan was chosen with, read from the book's record of it, not handed in again
-//   the size       never above the chosen one (`chosen_size`), and never above one share in a hundred of those traded
-//                  in the opening half hour (`opening_volume`), which may only reduce. Opening volume unknown: no fill.
-//                  A reading says which session's opening half hour it is of: one of another session, or one that
-//                  does not say, is not this morning's (ruling 10: a stale input is no size).
+//   the size       never above the chosen one (`chosen_size`), and never above this plan's part of one share in a
+//                  hundred of those traded in the opening half hour (`opening_volume`), which may only reduce. The 1%
+//                  is the stock's in this window: it is shared out among the plans the book held for the stock, entry
+//                  session and window before the window, by the shares each was chosen with. Opening volume unknown:
+//                  no fill. A reading says which session's opening half hour it is of: one of another session, or one
+//                  that does not say, is not this morning's (ruling 10: a stale input is no size).
+//   its own        NEVER MORE OF ANYTHING THAN ITS OWN PLAN RESERVED (Astra, 24 Dec 2026, question 1), even with room
+//   reservations   to spare: its claim on cash, its exposure, its planned loss and its stressed loss, each as the
+//                  plan's record gives it, over what a share takes of it this morning. The answer names the one that
+//                  cut the fill (`binding`: `reserved_cash`, `reserved_exposure`, `reserved_planned_loss`,
+//                  `reserved_stressed_loss`). The distance to the stops is not reserved plan by plan: it stays a
+//                  check on the whole book.
 //   the plan       the book's own record of it, as `plannedPositionOf` made it: the setup handed in must carry the stop
-//                  and the target the plan was chosen on (tradeSizing.js, the book at the fill)
+//                  and the target the plan was chosen on, and the record its entry session, its window and the version
+//                  of the rule that chose it (tradeSizing.js, the book at the fill). A record the rule cannot read is
+//                  refused with the fields named (`plan_unusable`).
+//   the versions   a plan chosen under an earlier version is filled by the rule of today: a version change alone
+//                  cancels nothing. The two are kept apart: `plan.version` chose, `version` fills.
 //   the rest       the report is checked again with what is known now (A8); an unknown cost refuses (A9); the plan's
-//                  health, the 61 bars and the dollar volume are read again as the choice read them.
+//                  health, the 61 bars and the dollar volume are read again as the choice read them; the family is
+//                  held to the reviewed three again.
 // A size is only ever reduced at the fill. Nothing is sold to make room.
 
-import { MOMENTS, MONEY_ANSWERS, isAmount, isObject, isPrice, isSession, sizeAt } from './tradeSizing.js';
+import { FILL_WINDOW, MOMENTS, MONEY_ANSWERS, isAmount, isObject, isPrice, isSession, sizeAt } from './tradeSizing.js';
 
-/** The one fill window: 9:00 AM Central on the entry session (P1). */
-export const FILL_WINDOW = '0900_central';
+/** The one fill window: 9:00 AM Central on the entry session (P1). The rule's own constant: a chosen plan's record names it. */
+export { FILL_WINDOW };
 
 /** The fill's own facts, read for `sizeAt`: what could not be read is named, never filled in. */
 function momentOf(fill) {
@@ -75,11 +88,12 @@ export function fillTradeOf(asked) {
  * A sized answer of the fill as the book's record of the position it opens. The planned loss of a share and the
  * allowance are FINAL here, at the actual price paid, and frozen (A3, A5). `price` is the position's mark at the
  * fill, the fill's own price: the caller marks it again at each later valuation. `pricePaid` is what a share cost.
- * `target` is the setup's own and `version` the rule that made the record. Null for an answer with no size, or one
- * that is not the fill's.
+ * `target` is the setup's own. THE TWO VERSIONS ARE KEPT APART (Astra, 24 Dec 2026): `choiceVersion` is the rule that
+ * made the choice, read from the plan's own record, and `fillVersion` the rule that answered this fill. Null for an
+ * answer with no size, or one that is not the fill's.
  */
 export function filledPositionOf(answer) {
-  if (!isObject(answer) || answer.at !== MOMENTS.fill || answer.money?.answer !== MONEY_ANSWERS.sized || !isObject(answer.size)) return null;
+  if (!isObject(answer) || answer.at !== MOMENTS.fill || answer.money?.answer !== MONEY_ANSWERS.sized || !isObject(answer.size) || !isObject(answer.plan)) return null;
   return {
     id: answer.setup.id,
     symbol: answer.setup.symbol,
@@ -92,6 +106,7 @@ export function filledPositionOf(answer) {
     pricePaid: answer.entry.price,
     plannedLossPerShare: answer.perShare.usd,
     allowancePerShare: answer.perShare.allowance,
-    version: answer.version,
+    choiceVersion: answer.plan.version,
+    fillVersion: answer.version,
   };
 }

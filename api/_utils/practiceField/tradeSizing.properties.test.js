@@ -149,16 +149,24 @@ describe('1. a size never exceeds any limit', () => {
 describe('2. removing a limit never reduces a size', () => {
   const others = (before, after, except) => { for (const id of CHOICE_LIMITS.filter((l) => !except.includes(l))) expect(after[id], id).toBe(before[id]); };
   /**
-   * Every case with one held position changed, one position at a time: only `lifted` ceilings may move, and only up.
-   * Hands back how often a ceiling did move, and how often the size rose with it.
+   * Is this position of the book one of the stock's other plans in the setup's own window: a chosen plan in the
+   * setup's stock that fills on the setup's entry session? Its planned dollars are taken off the stock's daily volume
+   * (Astra, 24 Dec 2026, question 2); no other position's are.
    */
-  const withOnePositionChanged = (change, lifted) => {
+  const inTheWindow = (p, x) => p.state === 'chosen' && p.symbol === x.setup.symbol && p.entrySession === x.setup.entrySession;
+  /**
+   * Every case with one held position changed, one position at a time: only `lifted` ceilings may move, and only up.
+   * (`lifted` is a list, or what gives the list for one position of one case.) Hands back how often a ceiling did
+   * move, and how often the size rose with it.
+   */
+  const withOnePositionChanged = (change, liftedFor) => {
     let raised = 0;
     let moved = 0;
     for (let i = 0; i < CASES; i += 1) {
       const x = inputs[i];
       const before = ceilingsOf(answers[i]);
       for (let k = 0; k < x.book.positions.length; k += 1) {
+        const lifted = typeof liftedFor === 'function' ? liftedFor(x.book.positions[k], x) : liftedFor;
         const changed = sizeTradeOf({ ...x, book: { ...x.book, positions: x.book.positions.map((p, j) => (j === k ? change(p) : p)) } });
         const after = ceilingsOf(changed);
         others(before, after, lifted);
@@ -194,8 +202,9 @@ describe('2. removing a limit never reduces a size', () => {
     }
   });
 
-  it('one position fewer lifts only the limits a position counts toward (the stock\'s 20% only when it was in that stock), or leaves them; the size never falls', () => {
+  it('one position fewer lifts only the limits a position counts toward (the stock\'s 20% only when it was in that stock, its daily volume only when it was a plan of that stock in the same window), or leaves them; the size never falls', () => {
     let lifted = 0;
+    let windows = 0;
     for (let i = 0; i < CASES; i += 1) {
       const x = inputs[i];
       const before = ceilingsOf(answers[i]);
@@ -203,14 +212,19 @@ describe('2. removing a limit never reduces a size', () => {
         const fewer = sizeTradeOf({ ...x, book: { ...x.book, positions: x.book.positions.filter((_, j) => j !== k) } });
         const after = ceilingsOf(fewer);
         const sameStock = x.book.positions[k].symbol === x.setup.symbol;
-        const counted = ['planned_risk', 'stop_distance', 'joint_stressed_loss', ...(sameStock ? ['single_position'] : [])];
+        const sameWindow = inTheWindow(x.book.positions[k], x);
+        const counted = ['planned_risk', 'stop_distance', 'joint_stressed_loss', ...(sameStock ? ['single_position'] : []), ...(sameWindow ? ['daily_volume'] : [])];
         others(before, after, counted);
         for (const id of counted) expect(after[id], id).toBeGreaterThanOrEqual(before[id]);
+        // a plan of the stock in the same window had claimed dollars of its daily volume: without it there is more
+        if (sameWindow) { expect(after.daily_volume).toBeGreaterThan(before.daily_volume); windows += 1; }
         expect(sizeOf(fewer)).toBeGreaterThanOrEqual(sizeOf(answers[i]));
         if (sizeOf(fewer) > sizeOf(answers[i])) lifted += 1;
       }
     }
     expect(lifted).toBeGreaterThan(20);
+    // a row that met no plan of the same stock and window would prove nothing of the daily volume
+    expect(windows).toBeGreaterThan(15);
   });
 
   it('the standard option lifts the budget ceiling alone; its size is never below the low option\'s', () => {
@@ -246,8 +260,8 @@ describe('2. removing a limit never reduces a size', () => {
     expect(raised).toBeGreaterThan(80);
   });
 
-  it('a held position moved to another stock lifts the 20% for one stock alone', () => {
-    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, symbol: 'ELSE' }), ['single_position']);
+  it('a held position moved to another stock lifts the 20% for one stock alone; a plan of that stock in the same window lifts its daily volume with it', () => {
+    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, symbol: 'ELSE' }), (p, x) => (inTheWindow(p, x) ? ['single_position', 'daily_volume'] : ['single_position']));
     // every position that was in the setup's own stock lifts it, but for one in a book still past its 20% without it;
     // a row that lifted nothing would prove nothing. On this seed: 204 of the 205, and the size with it for 8
     const inTheStock = inputs.reduce((n, x) => n + x.book.positions.filter((p) => p.symbol === x.setup.symbol).length, 0);
@@ -314,13 +328,13 @@ describe('3. the answer does not depend on the order of its inputs', () => {
     // one refusal for each input a reason names, so no change undoes another (the levels feed several checks: left out;
     // the two report fixtures both write the report). A fixture that makes the whole setup again would undo one that
     // edits the setup by hand, so a mix holds one or the other. And a reason of the price-paid check needs a price
-    // paid: it is not mixed with an unknown cost. Three more pairs where one refusal leaves the other nothing to be
-    // asked of: a setup with no name and the book that holds that name; a window that is not there and one that is not
-    // trusted; a setup with no schedule and a report to place in it.
+    // paid: it is not mixed with an unknown cost. Four more pairs where one refusal leaves the other nothing to be
+    // asked of: a setup with no name, or one under another family's name, and the book that holds the first name; a
+    // window that is not there and one that is not trusted; a setup with no schedule and a report to place in it.
     const mixable = FOLLOW_ONLY_CASES.filter((c) => !['no_room', 'no_levels', 'levels_unusable', 'planned_loss_unknown'].includes(c.reason))
       .map((c) => ({ ...c, onPaid: codes([c])[0].basis === 'price_paid', input: c.remakes ? 'setup, made again' : c.reason.startsWith('report_') ? 'report' : codes([c])[0].input }));
     const apart = [
-      ['cost_unknown', 'stop_too_close'], ['cost_unknown', 'stop_too_far'], ['setup_unreadable', 'book_holds_this_setup'],
+      ['cost_unknown', 'stop_too_close'], ['cost_unknown', 'stop_too_far'], ['setup_unreadable', 'book_holds_this_setup'], ['family_not_supported', 'book_holds_this_setup'],
       ['fall_unknown', 'fall_window_not_trusted'], ['schedule_unknown', 'report_inside_hold'],
     ];
     const clashes = (c, held) => held.some((h) => (c.remakes && h.input.startsWith('setup')) || (h.remakes && c.input.startsWith('setup'))

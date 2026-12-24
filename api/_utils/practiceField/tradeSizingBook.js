@@ -23,28 +23,54 @@
 //                        stays counted at what it reserved: the room it leaves absorbs nothing of another fill.
 // IF THE COMBINED FILLS BREAK A LIMIT EITHER WAY, NONE IS COMMITTED: each fill that had a size is answered Follow it
 // only with `window_over_limit`, naming the limits. Nothing is reduced by a rule of this file's making, and nothing is
-// sold. It takes at least two fills of the window that EACH take more of one limit than their own plans had reserved:
-// one such fill alone always fits in the room no plan had claimed, because its own check counted every other plan at
-// what it reserved. A fill takes more than its plan reserved when a share costs more, or plans to lose more, that
-// morning than the night before: at a higher price paid. A changed equity alone refuses nothing.
-// KNOWN, AND A QUESTION FOR THE PLAN THREAD: on a book that is full on a limit, the room no plan had claimed is what
-// rounding a plan's shares down left over, a few millionths of a dollar. Two fills at new prices round to other
-// remainders and can pass the limit by less than that. Every fill of the window is then refused, and in dollars and
-// cents the row shows the limit met exactly (`withinLimit` and `withinReserved` are judged on the exact figures).
+// sold.
+//
+// A SAFEGUARD SINCE ASTRA'S RULING OF 24 DEC 2026 (question 1). Every fill is now held, by its own check, to what its
+// own plan reserved of cash, of exposure, of planned loss and of stressed loss (tradeSizing.js, the plan's own
+// reservations). So no fill takes more of those than its plan had reserved, the fills together stay within what the
+// plans together had reserved, and both checks of each of those limits are kept. The distance to the stops is not
+// reserved plan by plan, and both of its checks are kept too: each share's stressed loss covers its distance to its
+// stop, both limits are 8%, and a fill that uses more distance than it reserved passed its own stressed-loss check
+// beside every other plan's whole reservation. (Before the ruling two fills at higher prices could pass a limit
+// together: on a book full on a limit, by the millionths of a dollar that rounding had left over.) The combined check
+// stays, and with it the last check of cash on the ledger's whole cents, which is the caller's: if an invariant ever
+// fails, nothing is committed and the limit is named.
+//
+// THE TWO VOLUME LIMITS ARE THE STOCK'S IN THIS WINDOW (Astra, 24 Dec 2026, question 2), across families:
+//   ONE READING A STOCK  the plans of one stock share one opening half hour. Where the readings handed in for one
+//                        stock are not the same reading, none can be trusted for it: each of the stock's plans is
+//                        answered with the opening volume unknown (`readings_differ`).
+//   SHARED OUT           each plan's own check gives it its part of the 1% (by the shares it was chosen with, among
+//                        every plan the book held for the stock in this window) and holds its dollars to the 0.1%
+//                        less what the stock's other plans claim. A plan that fails, is cut, or is not handed in keeps
+//                        its part.
+//   CHECKED AGAIN        the fills of each stock together, before any is committed: their shares against the 1%, and
+//                        their dollars against the 0.1%, a row for each stock.
+// WHICH PLANS ARE IN A STOCK'S WINDOW is read from the book as it stood before the window (each chosen plan's record
+// names its entry session and its window), never from the fills that went through.
 
 import { roundUsd } from '../mandateRounding.js';
-import { addDecimal, compareDecimal, subtractDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
+import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
 import { shareCeilCents, shareLimitCents } from './money.js';
-import { MONEY_ANSWERS, SIZING_SHARES, TRADE_SIZING_VERSION, isObject, positionUseOf } from './tradeSizing.js';
+import { DAILY_VOLUME_ONE_IN, MONEY_ANSWERS, OPENING_VOLUME_ONE_IN, SIZING_SHARES, TRADE_SIZING_VERSION, isObject, positionUseOf } from './tradeSizing.js';
 import { fillTradeOf } from './tradeSizingFill.js';
 
 /** Why a window cannot be read at all: nothing is answered. */
 export const WINDOW_UNREADABLE = Object.freeze(['plans_missing', 'plan_unnamed', 'plan_twice']);
 
-/** The limits the combined fills are checked against, in the order they are listed. One `single_position` row for each stock. */
-export const COMBINED_LIMITS = Object.freeze(['cash_kept_free', 'planned_risk', 'stop_distance', 'joint_stressed_loss', 'single_position']);
+/**
+ * The limits the combined fills are checked against, in the order they are listed. The last three have one row for
+ * each stock a fill is in: the 20%, and the stock's two volume limits in this window.
+ */
+export const COMBINED_LIMITS = Object.freeze(['cash_kept_free', 'planned_risk', 'stop_distance', 'joint_stressed_loss', 'single_position', 'daily_volume', 'opening_volume']);
+
+/** Why a stock's opening volume is unknown to every one of its plans: the readings handed in for it are not one reading. */
+export const READINGS_DIFFER = 'readings_differ';
 
 const ZERO = { m: 0n, e: 0 };
+const D = toDecimal;
+const times = (a, n) => multiplyDecimal(a, D(n));
+const least = (list) => list.reduce((a, b) => (compareDecimal(a, b) <= 0 ? a : b));
 const neverBelowZero = (a) => (a.m < 0n ? ZERO : a);
 const sum = (uses, field) => uses.reduce((total, use) => addDecimal(total, use[field]), ZERO);
 const dollarsOfCents = (cents) => ({ m: BigInt(cents), e: -2 });
@@ -76,7 +102,7 @@ function combinedOf(book, answers) {
   const plans = book.positions.filter(isReservation).map((p) => {
     const reserved = positionUseOf(p);
     const fill = fillOf.get(p.id) ?? null;
-    return { symbol: reserved.symbol, reserved: { ...reserved, cash: dollarsOfCents(reserved.claimCents) }, fill: fill === null ? null : { ...fill, cash: fill.value } };
+    return { symbol: reserved.symbol, entrySession: reserved.entrySession, reserved: { ...reserved, cash: dollarsOfCents(reserved.claimCents) }, fill: fill === null ? null : { ...fill, cash: fill.value } };
   });
   const equity = book.equityCents;
   const shareOf = (share) => dollarsOfCents(shareLimitCents(equity, share));
@@ -101,12 +127,52 @@ function combinedOf(book, answers) {
   const claims = sum(plans.map((plan) => plan.reserved), 'cash');
   const cash = subtractDecimal(addDecimal(dollarsOfCents(book.freeCashCents), claims), dollarsOfCents(shareCeilCents(equity, SIZING_SHARES.cashKeptFree)));
   const stocks = [...new Set(sized.map((a) => a.setup.symbol))].sort();
+  // THE STOCK'S TWO VOLUME LIMITS, CHECKED AGAIN FOR ITS FILLS TOGETHER (Astra, 24 Dec 2026, question 2). Every sized
+  // fill was worked on this book valued on its own entry session, so the window's session is the book's.
+  const session = book.marksSession;
+  const fillsIn = (symbol) => sized.filter((a) => a.setup.symbol === symbol);
+  // The 0.1%: the dollars of the stock's fills, beside what its plans of this window that are not being filled here
+  // still claim, against one dollar in a thousand of its average daily dollar volume (the smallest reading among its
+  // fills, should two differ). Judged both ways, like the limits above. Each side is written thousand-fold, so no
+  // division is made.
+  const dailyRow = (symbol) => {
+    const inWindow = (use) => use.symbol === symbol && use.entrySession === session;
+    const mine = plans.filter(inWindow);
+    const filled = mine.filter((plan) => plan.fill !== null);
+    const volume = least(fillsIn(symbol).map((a) => D(a.inputs.dollarVolume.value)));
+    const held = sum(others.filter((use) => use.state === 'chosen' && inWindow(use)), 'value');
+    const used = addDecimal(held, sum(filled.map((plan) => plan.fill), 'value'));
+    const above = filled.reduce((total, plan) => addDecimal(total, neverBelowZero(subtractDecimal(plan.fill.value, plan.reserved.value))), ZERO);
+    const claimed = addDecimal(held, sum(mine.map((plan) => plan.reserved), 'value'));
+    const withinLimit = compareDecimal(times(used, DAILY_VOLUME_ONE_IN), volume) <= 0;
+    const withinReserved = compareDecimal(times(above, DAILY_VOLUME_ONE_IN), neverBelowZero(subtractDecimal(volume, times(claimed, DAILY_VOLUME_ONE_IN)))) <= 0;
+    const limitUsd = roundUsd(toNumber(volume) / DAILY_VOLUME_ONE_IN);
+    return {
+      id: 'daily_volume', symbol, kept: withinLimit && withinReserved, withinLimit, withinReserved,
+      limitUsd, usedUsd: usdOf(used), roomUsd: roundUsd(toNumber(subtractDecimal(volume, times(used, DAILY_VOLUME_ONE_IN))) / DAILY_VOLUME_ONE_IN),
+      aboveReservedUsd: usdOf(above), freeBeforeUsd: roundUsd(toNumber(neverBelowZero(subtractDecimal(volume, times(claimed, DAILY_VOLUME_ONE_IN)))) / DAILY_VOLUME_ONE_IN),
+    };
+  };
+  // The 1%: the shares of the stock's fills against one share in a hundred of its opening half hour (one reading a
+  // stock: `fillWindowOf` saw to that). A count of shares, not dollars.
+  const openingRow = (symbol) => {
+    const fills = fillsIn(symbol);
+    const opening = least(fills.map((a) => D(a.inputs.fill.openingVolumeShares)));
+    const used = fills.reduce((total, a) => addDecimal(total, { m: BigInt(a.size.microShares), e: -6 }), ZERO);
+    const kept = compareDecimal(times(used, OPENING_VOLUME_ONE_IN), opening) <= 0;
+    return {
+      id: 'opening_volume', symbol, kept, withinLimit: kept, withinReserved: true,
+      limitShares: toNumber(opening) / OPENING_VOLUME_ONE_IN, usedShares: toNumber(used), roomShares: toNumber(subtractDecimal(opening, times(used, OPENING_VOLUME_ONE_IN))) / OPENING_VOLUME_ONE_IN,
+    };
+  };
   const rows = [
     rowOf('cash_kept_free', null, cash, 'cash', []),
     rowOf('planned_risk', null, shareOf(SIZING_SHARES.plannedRisk), 'plannedRisk', others),
     rowOf('stop_distance', null, shareOf(SIZING_SHARES.stopDistance), 'stopDistance', others),
     rowOf('joint_stressed_loss', null, shareOf(SIZING_SHARES.jointStressedLoss), 'jointStressedLoss', others),
     ...stocks.map((symbol) => rowOf('single_position', symbol, shareOf(SIZING_SHARES.singlePosition), 'value', others)),
+    ...stocks.map(dailyRow),
+    ...stocks.map(openingRow),
   ];
   return {
     kept: rows.every((row) => row.kept),
@@ -140,14 +206,25 @@ export function fillWindowOf(asked) {
   if (ids.includes(null)) return { ...out, why: 'plan_unnamed' };
   if (new Set(ids).size !== ids.length) return { ...out, why: 'plan_twice' };
 
-  const alone = plans.map((plan) => fillTradeOf({ ...plan, book })).sort((a, b) => (a.setup.id < b.setup.id ? -1 : 1));
+  // ONE READING A STOCK (Astra, 24 Dec 2026, question 2): the plans of one stock share one opening half hour. Where the
+  // readings handed in for a stock are not the same reading (one missing beside one given, two values, two sessions),
+  // none is trusted for it: every plan of that stock is asked with the opening volume unknown, and says why.
+  const readingOf = (plan) => {
+    const v = isObject(plan.fill) ? plan.fill.openingVolume : null;
+    return JSON.stringify(isObject(v) ? [v.ok === true, v.value ?? null, v.session ?? null] : null);
+  };
+  const readings = new Map();
+  for (const plan of plans) readings.set(plan.setup.symbol, (readings.get(plan.setup.symbol) ?? new Set()).add(readingOf(plan)));
+  const asAsked = (plan) => (readings.get(plan.setup.symbol).size === 1 ? plan : { ...plan, fill: { ...(isObject(plan.fill) ? plan.fill : {}), openingVolume: { ok: false, reason: READINGS_DIFFER } } });
+
+  const alone = plans.map((plan) => fillTradeOf({ ...asAsked(plan), book })).sort((a, b) => (a.setup.id < b.setup.id ? -1 : 1));
   const combined = combinedOf(book, alone);
   if (combined === null || combined.kept) return { ...out, usable: true, answers: alone, combined };
   // The combined fills break a limit: none is committed. Each that had a size keeps its limits, for the record, and
   // takes no money.
   const over = combined.limits.filter((row) => !row.kept);
-  // the limits by name, each once, as `no_room` names them; the stocks whose 20% it is beside them
-  const reason = { code: 'window_over_limit', input: 'plans', limits: [...new Set(over.map((row) => row.id))], stocks: over.filter((row) => row.symbol !== null).map((row) => row.symbol) };
+  // the limits by name, each once, as `no_room` names them; beside them the stocks whose own limit it is, each once
+  const reason = { code: 'window_over_limit', input: 'plans', limits: [...new Set(over.map((row) => row.id))], stocks: [...new Set(over.filter((row) => row.symbol !== null).map((row) => row.symbol))] };
   const refused = (answer) => ({ ...answer, size: null, money: { answer: MONEY_ANSWERS.followOnly, reasons: [{ ...reason, limits: [...reason.limits], stocks: [...reason.stocks] }] } });
   return { ...out, usable: true, answers: alone.map((answer) => (isSized(answer) ? refused(answer) : answer)), combined };
 }

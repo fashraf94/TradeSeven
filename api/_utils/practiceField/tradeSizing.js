@@ -42,10 +42,25 @@
 //                        the stock is taken off first, open positions at their marks and chosen plans at their planned
 //                        prices paid; what is left, never below zero, is divided by the price paid. (A6; the engine's
 //                        own 35% cap is the book's.)
-//   daily_volume         0.1% of the 20-session average dollar volume, the signal night included (A10), for one order
+//   daily_volume         0.1% of the 20-session average dollar volume, the signal night included (A10), FOR THE STOCK
+//                        IN ONE WINDOW OF THE BOOK (Astra, 24 Dec 2026): what earlier chosen plans of the same stock,
+//                        entry session and window already claim, at their planned prices paid, is taken off first
 //   opening_volume       1% of the shares traded in the opening half hour: it cannot be known the night before, so it
-//                        is listed at the choice and applied at the fill only (ruling 5), where it may only reduce
+//                        is listed at the choice and applied at the fill only (ruling 5), where it may only reduce.
+//                        ALSO THE STOCK'S, IN ONE WINDOW: the 1% is shared out among the plans the book held for that
+//                        stock, entry session and window before the window, in proportion to the shares each was
+//                        chosen with. A plan that fails, is cut or is not handed in keeps its part: it is not handed on.
 //   chosen_size          the size the plan was chosen with: at the fill only. A fill is never raised above it.
+// THE PLAN'S OWN RESERVATIONS (Astra, 24 Dec 2026, question 1), at the fill only, each a ceiling of its own: a fill
+// takes no more of anything than its own plan reserved at the choice, even when there is room to spare.
+//   reserved_cash          the plan's claim on cash (`reservedCents`), at the fill's price paid
+//   reserved_exposure      its chosen shares × its planned price paid, before any rounding to the cent
+//   reserved_planned_loss  its chosen shares × the planned loss of a share stored with it
+//   reserved_stressed_loss its chosen shares × the stressed loss of a share stored with it (the planned distance to the
+//                          stop + the stored allowance, capped at the planned price paid)
+// Each is the amount `positionUseOf` gives for the plan's record, divided by what one share takes of it at the fill.
+// THE DISTANCE TO THE STOPS IS NOT RESERVED PLAN BY PLAN: the 8% of distance stays a check on the whole book (A4).
+// So a refused fill, or a smaller one, makes no room for another plan that morning.
 // The limit named as binding is the first in that order among those that give the smallest size; `bindingAll` lists
 // every one that ties. When rising prices alone take the book over a limit, more risk is refused; nothing is sold.
 // The sector cap, the position count and one idea per slot are the calling book's (A7), not this rule's.
@@ -56,17 +71,17 @@
 //
 // A COMPANY REPORT, BY THE SESSION IT AFFECTS (Astra's ruling 2). `report.touches` is that session: a report released
 // after a close affects the next session, and that is the caller's to hand in correctly.
-//   the signal night or before it                        stated as `report_date_unknown`: the next one is not known
-//   between the signal night and the entry session       Follow it only (`report_unreadable`): no trading session
-//   the entry session through the scheduled sale, both   Follow it only
-//   after the scheduled sale                             sized, nothing stated
 //   said to be known, with no date that can be read      Follow it only (`report_unreadable`)
-// NO TRADING SESSION (the plan thread's answer of 24 Dec 2026 to question 8; Astra may overrule). The entry session is
-// the first session after the signal night, so a date strictly between the two is a day the market is closed: a
-// Saturday, a Sunday, a market holiday. A report affects a session, so such a date was not handed in correctly: it is
-// not read as "before the entry", where the session it does affect, the entry session, would refuse. This file reads
-// no calendar: the setup's own two sessions are what tell it. A closed day handed in anywhere else is placed like the
-// next session after it, which gets the same answer: before the signal night, inside the hold, or after the sale.
+//   a date that is no trading session                    Follow it only (`report_unreadable`)
+//   a session before the entry session                   stated as `report_date_unknown`: the next one is not known
+//   the entry session through the scheduled sale, both   Follow it only (`report_inside_hold`)
+//   a session after the scheduled sale                   sized, nothing stated
+// A KNOWN REPORT NAMES A TRADING SESSION (Astra, 24 Dec 2026, question 4). Before any date is compared, the date must
+// be a trading day on the maintained market calendar (`getSessionForDate`). A Saturday, a Sunday, a market holiday, or
+// a date in a year that calendar does not hold, was not handed in as the session the report affects: it is not placed
+// at all. (Under v0.2 any such date was placed like a session; under v0.3 only one between the signal night and the
+// entry session was refused.) The calendar is read for this one question. Every other session an input names is still
+// the caller's to hand in correctly.
 //
 // THE MONEY ANSWER IS JUDGED ON THE PRICE PAID (Astra's ruling 1), at the choice and at the fill. The scan's own
 // answers on the signal close stay what they are, whether there is a setup: its close check must still pass, and its
@@ -88,9 +103,15 @@
 // works out from the stored low (or average) and range; a close check that says it passed must pass when asked again
 // on the stored levels; the stored band side must be the side `stopBandOf` gives. The scan's id names the setup's
 // night, its stock and its family (`{session}_{symbol}_{family}`): one that names another night or stock leaves which
-// stock the 20% is for untold. The family is held to the scan's form only (a word with no underscore in it): WHICH
-// families the scan has is not asked, and a family the scan does not know is sized like any other (a question for the
-// plan thread). A record that contradicts itself in one of those ways has no size.
+// stock the 20% is for untold. A record that contradicts itself in one of those ways has no size.
+//
+// ONLY THE REVIEWED FAMILIES TAKE MONEY (Astra, 24 Dec 2026, question 3): `SIZED_FAMILIES`, three families, each with
+// the one setup version and the one levels rule it was reviewed on, the names read from the scan's own list. The
+// family the id names must be one of them; the scan's own record of what made the setup (`setup.scan`) must name that
+// setup version and that levels rule; and the levels themselves must be of that rule. Any other family, a family on
+// another family's levels, or a version this rule was not reviewed on: Follow it only (`family_not_supported`), until
+// it is added here. The same rule sizes all three, with no allowance of a family's own. For the third family the
+// target is checked too: it is the stored 20-session average when that is above the close, and none when it is not.
 //
 // EXACT ARITHMETIC (ruling 11; A12). L is taken from plannedLoss.js as written, floating point, unrounded. Every
 // number after it is read as the shortest decimal of its double and worked in whole numbers (evidenceValues.js);
@@ -100,9 +121,13 @@
 // THE BOOK IS AN INPUT, valued by the caller at one set of prices: the signal night's at the choice, the fill
 // window's at the fill (`marksSession` is then the entry session).
 //   { equityCents, freeCashCents, marksSession, positions: [{ id, symbol, state: 'open' | 'chosen', shares, stop,
-//     price, plannedLossPerShare, allowancePerShare, option? }] }
+//     price, plannedLossPerShare, allowancePerShare, option?, entrySession?, window? }] }
 // `freeCashCents` is cash no open position and no chosen plan has a claim on, never more than the equity. A chosen
 // plan's claim is its shares at its planned price paid, rounded UP to the cent (`reservedCents` of its record).
+// EVERY CHOSEN PLAN SAYS WHICH WINDOW IT FILLS IN: its `entrySession` and its `window` (Astra, 24 Dec 2026, question
+// 2). The plans of one stock in one window share that stock's two volume limits, and which plans those are is read
+// from the book as it stood before the window, never from the fills that went through. A chosen plan that does not
+// say cannot be read.
 // `price` is the current mark of an open position and the planned price paid of a chosen plan. `shares` is whole
 // micro-shares (six decimals), as the book holds a count; the allowance is above zero and under the planned loss, as
 // a fill makes them. Every position carries its stock's `symbol`, written the one way the research list writes it
@@ -111,16 +136,24 @@
 //   AT THE CHOICE the list must not hold this setup's own plan: the budget would be handed out a second time.
 //   AT THE FILL it must hold it, chosen and not filled, AS `plannedPositionOf` MADE IT: with the `option` it was
 //   chosen with, the setup's own `stop` and `target` (a plan is never filled on a stop or a target other than the
-//   ones it was chosen on), and a `reservedCents` that is its shares at its planned price paid. A record that says
-//   otherwise is not this setup's plan: the book has no size. THE PLAN'S OWN RESERVATION IS REPLACED, NEVER COUNTED
+//   ones it was chosen on), a `reservedCents` that is its shares at its planned price paid, the setup's own entry
+//   session, the one window, and the `version` of the rule that made it. A record the rule cannot read in one of
+//   those is refused, with the fields named (`plan_unusable`). THE PLAN'S OWN RESERVATION IS REPLACED, NEVER COUNTED
 //   TWICE: it is left out of every sum, its claim on cash is given back (free cash and that claim together are never
-//   more than the equity), and its chosen size is the ceiling `chosen_size`. Every other chosen plan stays counted
-//   in full (A11).
+//   more than the equity), and what it reserved is the fill's ceiling (the limits above). Every other chosen plan
+//   stays counted in full (A11).
+//   A VERSION CHANGE ALONE NEVER CANCELS A CHOICE (Astra, 24 Dec 2026): a plan chosen under an earlier version is
+//   filled by the rule of today, on its own option, stop, target, share count and claims, where its record holds
+//   every field the rule of today reads. The two versions are kept apart: the answer's `version` is the rule that
+//   answers, `plan.version` the rule that made the choice.
 
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { roundUsd } from '../mandateRounding.js';
+import { getSessionForDate } from '../marketSchedule.js';
 import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
-import { AVERAGE_LEVELS_RULE, checkAt, ofAKnownRule, ofThisRule, stopBandOf } from '../setupScan/levels.js';
+import { CT1_FAMILY, DV1_FAMILY, FAMILY } from '../setupScan/constants.js';
+import { FAMILIES } from '../setupScan/families.js';
+import { AVERAGE_LEVELS_RULE, BREAKDOWN_LEVELS_RULE, checkAt, ofAKnownRule, ofThisRule, stopBandOf } from '../setupScan/levels.js';
 import { MIN_LEG_USD } from './constants.js';
 import { costFractionOf, isCostTier } from './fills.js';
 import { shareCeilCents, shareLimitCents, toMicroShares } from './money.js';
@@ -128,14 +161,31 @@ import { PLANNED_LOSS_VERSION, plannedLossOf, worstFallOf } from './plannedLoss.
 
 /**
  * The rule's name and version. Provisional: the joint stressed loss is a stress rule until an independent check.
- * v0.3 (24 Dec 2026): a known report date between the signal night and the entry session is no trading session, and
- * refuses as `report_unreadable`; under v0.2 it was read as before the entry, stated and sized.
+ * v0.3 (24 Dec 2026): a known report date between the signal night and the entry session is no trading session.
+ * v0.4 (24 Dec 2026, Astra's rulings on session 2): a fill is held to each of its own plan's reservations; the two
+ * volume limits are the stock's in one window of the book; only the three reviewed families take money, the third
+ * with its target checked; a known report date must be a trading session of the market calendar.
  */
-export const TRADE_SIZING_VERSION = 'trade-sizing/v0.3-provisional';
+export const TRADE_SIZING_VERSION = 'trade-sizing/v0.4-provisional';
 
 /** The two moments the rule is asked at. */
 export const MOMENTS = Object.freeze({ choice: 'choice', fill: 'fill' });
 const CHOICE = Object.freeze({ at: MOMENTS.choice });
+
+/** The one fill window: 9:00 AM Central on the entry session (P1). Every chosen plan's record names it. */
+export const FILL_WINDOW = '0900_central';
+
+/** One reviewed family as the scan's own list registers it today: its setup version and its levels rule. */
+function reviewedOf(family) {
+  const versions = FAMILIES.find((f) => f.family === family).versions();
+  return Object.freeze({ family, setupVersion: versions.ruleSet.setupVersion, levelsRule: versions.levelsRule });
+}
+/**
+ * THE FAMILIES THIS RULE SIZES (Astra, 24 Dec 2026, question 3): each with the setup version and the levels rule it
+ * was reviewed on. The names are the scan's own, read from its list. tradeSizing.test.js holds the three as they were
+ * reviewed: a version the scan moves on to is not sized until it is reviewed and that row is changed.
+ */
+export const SIZED_FAMILIES = Object.freeze([FAMILY, DV1_FAMILY, CT1_FAMILY].map(reviewedOf));
 
 /** The three options: the share of marked equity a trade plans to lose, as an exact fraction. High is never offered. */
 export const RISK_OPTIONS = Object.freeze({
@@ -168,11 +218,14 @@ export const FALL_BASIS = 'close_to_low';
 /** The limits, in the order that names the binding one. */
 export const LIMIT_ORDER = Object.freeze([
   'budget', 'cash_kept_free', 'planned_risk', 'stop_distance', 'joint_stressed_loss', 'single_position', 'daily_volume', 'opening_volume', 'chosen_size',
+  'reserved_cash', 'reserved_exposure', 'reserved_planned_loss', 'reserved_stressed_loss',
 ]);
 /** The limit that is a measure: reported and checked, named as binding only if no limit ties with it. */
 export const MEASURES = Object.freeze(['stop_distance']);
+/** What a plan reserved at the choice, each a ceiling of its fill, in dollars (Astra, 24 Dec 2026, question 1). */
+export const RESERVATION_LIMITS = Object.freeze(['reserved_cash', 'reserved_exposure', 'reserved_planned_loss', 'reserved_stressed_loss']);
 /** The limits that are applied at the fill only. */
-export const FILL_ONLY_LIMITS = Object.freeze(['opening_volume', 'chosen_size']);
+export const FILL_ONLY_LIMITS = Object.freeze(['opening_volume', 'chosen_size', ...RESERVATION_LIMITS]);
 /** Where a limit applies, as an answer says it. */
 export const APPLIES_AT = Object.freeze({ both: 'choice_and_fill', fill: 'fill' });
 
@@ -184,6 +237,7 @@ export const LOCKED_REASON = 'option_locked';
 /** Every reason for Follow it only, in the order an answer lists them. The fill's own are marked. */
 export const FOLLOW_ONLY_REASONS = Object.freeze([
   'setup_unreadable',
+  'family_not_supported', // a family, a setup version or a levels rule this rule was not reviewed on
   'fill_unreadable', // at the fill: its window, its session or its price
   'option_unknown',
   'no_levels', 'levels_unusable',
@@ -198,13 +252,19 @@ export const FOLLOW_ONLY_REASONS = Object.freeze([
   'opening_volume_unknown', // at the fill
   'book_unknown', 'book_marks_stale', 'book_position_unusable', 'book_holds_this_setup',
   'plan_not_chosen', // at the fill: the book holds no chosen plan of this setup
+  'plan_unusable', // at the fill: the book's record of this setup's plan cannot be read, by field
   'planned_loss_unknown',
   'no_room', 'size_out_of_range',
   'window_over_limit', // several plans in one window (tradeSizingBook.js): the combined fills break a limit
 ]);
 
 /** The reasons only a fill, or a window of fills, can give. Every other reason can be given at the choice. */
-export const FILL_REASONS = Object.freeze(['fill_unreadable', 'opening_volume_unknown', 'plan_not_chosen', 'window_over_limit']);
+export const FILL_REASONS = Object.freeze(['fill_unreadable', 'opening_volume_unknown', 'plan_not_chosen', 'plan_unusable', 'window_over_limit']);
+
+/** The fields of the book's record of a setup's own plan, in the order a refused fill names the ones it cannot use. */
+export const PLAN_FIELDS = Object.freeze([
+  'symbol', 'shares', 'stop', 'target', 'price', 'plannedLossPerShare', 'allowancePerShare', 'reservedCents', 'entrySession', 'window', 'version',
+]);
 
 /** What an answer states without refusing. */
 export const STATED = Object.freeze(['plan_check_owed', 'report_date_unknown']);
@@ -240,9 +300,12 @@ export const EXACT_EQUITY_CENTS = 9_007_199_254;
 const SESSION_FORM = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const MONTH_DAYS = Object.freeze([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
 const isLeapYear = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
-/** The last day its month has in its year, worked from the digits: this file reads no clock and no calendar. */
+/** The last day its month has in its year, worked from the digits: this file reads no clock. */
 const lastDayOf = (v) => (v.slice(5, 7) === '02' && !isLeapYear(Number(v.slice(0, 4))) ? 28 : MONTH_DAYS[Number(v.slice(5, 7)) - 1]);
-/** A session is a date the calendar has, written YYYY-MM-DD. Whether the market was open that day is the caller's to know. */
+/**
+ * A session is a date the calendar has, written YYYY-MM-DD. Whether the market was open that day is the caller's to
+ * know, for every session but one: the session a known company report affects is asked of the market calendar (`reportOf`).
+ */
 export const isSession = (v) => typeof v === 'string' && SESSION_FORM.test(v) && Number(v.slice(8)) <= lastDayOf(v);
 /**
  * A stock's symbol, WRITTEN ONE WAY (Astra's ruling 3): the way the research list writes it, capital letters and
@@ -350,6 +413,28 @@ function familyOf(setup) {
   return family.length > 0 && !family.includes('_') ? family : null;
 }
 
+/**
+ * ASTRA, 24 DEC 2026, QUESTION 3: only a reviewed family takes money, on the setup version and the levels rule it was
+ * reviewed on. Three places must agree with the family the id names: the scan's own record of what made the setup
+ * (`setup.scan`: its rule set's setup version and its levels rule) and the levels themselves (`levels.rule`). Anything
+ * else is Follow it only, by this reason's own name, with what did not agree. A setup with no levels has none to
+ * agree: that is said as no levels.
+ */
+function reviewedFamilyOf(setup, family, reasons) {
+  // an id that names no family has been said, as a setup that cannot be read
+  if (family === null) return;
+  const reviewed = SIZED_FAMILIES.find((f) => f.family === family) ?? null;
+  if (reviewed === null) { reasons.add('family_not_supported', { input: 'setup.id', family, because: 'family_not_reviewed' }); return; }
+  const scan = isObject(setup.scan) ? setup.scan : {};
+  const fields = [];
+  if (!isObject(scan.ruleSet) || scan.ruleSet.setupVersion !== reviewed.setupVersion) fields.push('scan.ruleSet.setupVersion');
+  if (scan.levelsRule !== reviewed.levelsRule) fields.push('scan.levelsRule');
+  if (isObject(setup.levels) && setup.levels.rule !== reviewed.levelsRule) fields.push('levels.rule');
+  if (fields.length > 0) {
+    reasons.add('family_not_supported', { input: 'setup', family, because: 'not_as_reviewed', fields, setupVersion: reviewed.setupVersion, levelsRule: reviewed.levelsRule });
+  }
+}
+
 /** What the levels' rule works its stop out from, beside the range: the names are the scan's own (levels.js). */
 const stopInputOf = (levels) => (ofThisRule(levels, AVERAGE_LEVELS_RULE) ? 'average' : 'low');
 
@@ -369,6 +454,13 @@ function levelsOf(setup, reasons) {
   if (levels.target !== null && !isPrice(levels.target)) fields.push('target');
   if (typeof levels.rule !== 'string' || !ofAKnownRule(levels)) fields.push('rule');
   else if (!isPrice(levels[stopInputOf(levels)])) fields.push(stopInputOf(levels));
+  // THE THIRD FAMILY'S TARGET IS ITS RULE'S OWN (Astra, 24 Dec 2026, question 3): the stored 20-session average of
+  // closes when that is above the close, and none when it is not, by the scan's own exact comparison. A target beside
+  // an average that does not give it is not the scan's. A null target the average does give stays a setup with no target.
+  if (fields.length === 0 && ofThisRule(levels, BREAKDOWN_LEVELS_RULE)) {
+    if (!isPrice(levels.average)) fields.push('average');
+    else if (levels.target !== (compareDecimal(D(levels.average), D(levels.close)) > 0 ? levels.average : null)) fields.push('target');
+  }
   if (fields.length === 0) {
     // The scan works the stop out again from the low (or the average) and the range, and every answer below is made
     // on that one. A stored stop that is another number would be sized on one stop and judged on another.
@@ -480,21 +572,23 @@ function healthOf(health, reasons, stated) {
 /**
  * ASTRA'S RULING 2 (and A8): a company report, by the session it affects. Unknown is said by leaving the report out
  * or by `known: false`, and is stated. A report said to be known whose date cannot be read, or one that does not say
- * whether it is known, is not taken for unknown: no size. A known one on the signal night or before it is a report
- * already out, so the next one's date is not known: stated. One strictly between the signal night and the entry
- * session is no trading session (the header says why): no size, as unreadable. One from the entry session through the
- * scheduled sale refuses. Hands back what was read, for the answer's `inputs`.
+ * whether it is known, is not taken for unknown: no size. A KNOWN DATE MUST BE A TRADING SESSION (Astra, 24 Dec 2026,
+ * question 4): before any date is compared it is asked of the maintained market calendar, and a weekend, a market
+ * holiday or a date in a year that calendar does not hold is no size, as unreadable. A session before the entry
+ * session is a report already out, so the next one's date is not known: stated. One from the entry session through
+ * the scheduled sale refuses. Hands back what was read, for the answer's `inputs`.
  */
 function reportOf(report, schedule, reasons, stated) {
   if (report === null || report === undefined || (isObject(report) && report.known === false)) { stated.push('report_date_unknown'); return { known: false, touches: null, place: null }; }
   if (!isObject(report) || report.known !== true || !isSession(report.touches)) { reasons.add('report_unreadable', { input: 'report' }); return null; }
-  // With no schedule the date cannot be placed: the schedule is the reason said.
-  if (schedule === null) return { known: true, touches: report.touches, place: null };
-  // No session lies between the signal night and the entry session: a date there is not the session a report affects.
-  if (report.touches > schedule.signal && report.touches < schedule.entry) {
-    reasons.add('report_unreadable', { input: 'report', because: 'not_a_trading_session', touches: report.touches, after: schedule.signal, before: schedule.entry });
+  // The calendar answers null for a year it does not hold, and says of every day it does hold whether the market trades.
+  const day = getSessionForDate(report.touches);
+  if (!isObject(day) || day.isTradingDay !== true) {
+    reasons.add('report_unreadable', { input: 'report', because: isObject(day) ? 'not_a_trading_session' : 'calendar_does_not_reach', touches: report.touches });
     return null;
   }
+  // With no schedule the date cannot be placed: the schedule is the reason said.
+  if (schedule === null) return { known: true, touches: report.touches, place: null };
   if (report.touches < schedule.entry) { stated.push('report_date_unknown'); return { known: true, touches: report.touches, place: REPORT_PLACES.before }; }
   if (report.touches > schedule.sale) return { known: true, touches: report.touches, place: REPORT_PLACES.after };
   reasons.add('report_inside_hold', { input: 'report.touches', touches: report.touches, from: schedule.entry, through: schedule.sale });
@@ -546,18 +640,57 @@ function dollarVolumeOf(prices, session, reasons) {
   return { value: v.value, from: isSession(v.window.from) ? v.window.from : null, to: v.window.to };
 }
 
-/** One position of the book as exact decimals, or null when any field cannot be used. */
-function positionOf(p) {
-  if (!isObject(p) || !POSITION_STATES.includes(p.state) || !isSymbol(p.symbol)) return null;
-  if (!isPrice(p.shares) || !isPrice(p.stop) || !isPrice(p.price) || !isPrice(p.plannedLossPerShare) || !isPrice(p.allowancePerShare)) return null;
-  const micro = toMicroShares(p.shares);
+/**
+ * One position of the book: its exact decimals, and the fields that cannot be used (it then has no decimals).
+ * A CHOSEN PLAN SAYS WHICH WINDOW IT FILLS IN (Astra, 24 Dec 2026, question 2): its entry session and the one window.
+ */
+function readPosition(p) {
+  if (!isObject(p)) return { exact: null, wrong: ['position'] };
+  const wrong = [];
+  if (!POSITION_STATES.includes(p.state)) wrong.push('state');
+  if (!isSymbol(p.symbol)) wrong.push('symbol');
   // A share count is whole micro-shares, as the book holds it. One with more decimals, a count under one micro-share
   // among them, is not rounded to fit: unusable.
-  if (!Number.isSafeInteger(micro) || sharesNumberOf(micro) !== p.shares) return null;
-  const exact = { symbol: p.symbol, state: p.state, micro: BigInt(micro), stop: D(p.stop), price: D(p.price), plannedLoss: D(p.plannedLossPerShare), allowance: D(p.allowancePerShare) };
+  const micro = isPrice(p.shares) ? toMicroShares(p.shares) : null;
+  if (micro === null || !Number.isSafeInteger(micro) || sharesNumberOf(micro) !== p.shares) wrong.push('shares');
+  for (const name of ['stop', 'price', 'plannedLossPerShare']) if (!isPrice(p[name])) wrong.push(name);
   // The planned loss of a share is its distance to the stop when bought, which is above zero, plus its allowance. A
   // record whose allowance is not under its planned loss is not one this rule or a fill made: unusable.
-  return compareDecimal(exact.allowance, exact.plannedLoss) < 0 ? exact : null;
+  if (!isPrice(p.allowancePerShare) || (isPrice(p.plannedLossPerShare) && compareDecimal(D(p.allowancePerShare), D(p.plannedLossPerShare)) >= 0)) wrong.push('allowancePerShare');
+  const chosen = p.state === 'chosen';
+  if (chosen && !isSession(p.entrySession)) wrong.push('entrySession');
+  if (chosen && p.window !== FILL_WINDOW) wrong.push('window');
+  if (wrong.length > 0) return { exact: null, wrong };
+  return {
+    exact: {
+      symbol: p.symbol, state: p.state, micro: BigInt(micro), stop: D(p.stop), price: D(p.price), plannedLoss: D(p.plannedLossPerShare), allowance: D(p.allowancePerShare),
+      entrySession: chosen ? p.entrySession : null,
+    },
+    wrong,
+  };
+}
+
+/** One position of the book as exact decimals, or null when any field cannot be used. */
+const positionOf = (p) => readPosition(p).exact;
+
+/**
+ * What of the book's record of THIS SETUP'S OWN PLAN the rule cannot use, by field, in the order `PLAN_FIELDS`; none
+ * for the record `plannedPositionOf` made of this setup. One in another stock, one on another stop or target than
+ * the setup's own (a plan is never filled on levels it was not chosen on), one whose claim is not its shares at its
+ * planned price paid, one for another entry session, or one that does not say which rule chose it, is not it.
+ */
+function planFieldsOf(p, read, setup) {
+  const wrong = new Set(read.wrong);
+  if (p.symbol !== setup.symbol) wrong.add('symbol');
+  if (setup.levels !== null && p.stop !== setup.levels.stop) wrong.add('stop');
+  if (setup.levels !== null && p.target !== setup.levels.target) wrong.add('target');
+  // the claim is the plan's shares at its planned price paid, rounded up to the cent: where those two can be read, it
+  // must be that number; where they cannot, it must at least be whole cents
+  const claim = read.exact === null ? null : claimCentsOf(read.exact.micro, read.exact.price);
+  if (!Number.isSafeInteger(p.reservedCents) || (claim !== null && BigInt(p.reservedCents) !== claim)) wrong.add('reservedCents');
+  if (setup.entry !== null && p.entrySession !== setup.entry) wrong.add('entrySession');
+  if (!isWord(p.version)) wrong.add('version');
+  return PLAN_FIELDS.filter((field) => wrong.has(field));
 }
 
 /** What one read position uses of each joint limit and of its stock's 20%, in exact dollars. */
@@ -575,12 +708,14 @@ function takenBy(exact) {
 
 /**
  * One position of a book, read as the rule reads it: its stock, its state, what it uses of each joint limit and of
- * its stock's 20% (exact decimals, `{ m, e }`), and its claim on cash in whole cents. Null when it cannot be read.
- * For tradeSizingBook.js, which checks the combined fills of a window against every limit.
+ * its stock's 20% (exact decimals, `{ m, e }`), its share count the same way, its claim on cash in whole cents, and
+ * for a chosen plan the entry session it fills on. Null when it cannot be read. For tradeSizingBook.js, which checks
+ * the combined fills of a window against every limit.
  */
 export function positionUseOf(p) {
   const exact = positionOf(p);
-  return exact === null ? null : { symbol: exact.symbol, state: exact.state, ...takenBy(exact), claimCents: claimCentsOf(exact.micro, exact.price) };
+  if (exact === null) return null;
+  return { symbol: exact.symbol, state: exact.state, entrySession: exact.entrySession, ...takenBy(exact), shares: sharesOfMicro(exact.micro), claimCents: claimCentsOf(exact.micro, exact.price) };
 }
 
 /**
@@ -605,42 +740,53 @@ function bookOf(book, marks, setup, at, reasons) {
   if (marks === null || book.marksSession !== marks) reasons.add('book_marks_stale', { input: 'book.marksSession', marksSession: isSession(book.marksSession) ? book.marksSession : null });
 
   // The positions are read whatever else is wrong with the book, so each thing wrong is named.
-  const used = { plannedRisk: ZERO, stopDistance: ZERO, jointStressedLoss: ZERO, sameStock: ZERO };
+  const used = { plannedRisk: ZERO, stopDistance: ZERO, jointStressedLoss: ZERO, sameStock: ZERO, sameWindow: ZERO };
   const seen = new Set();
   const unusable = new Set();
   let unnamed = 0;
   let own = null;
+  let ownWrong = null;
+  // THE STOCK'S OTHER PLANS IN THIS WINDOW (Astra, 24 Dec 2026, question 2): the chosen plans the book holds for this
+  // setup's stock and entry session, in the one window, whatever their family. Their planned dollars are taken off the
+  // stock's daily volume, and their chosen shares are in what the opening half hour's 1% is shared out by.
+  let peersMicro = 0n;
   for (const p of Array.isArray(book.positions) ? book.positions : []) {
     const id = isObject(p) && typeof p.id === 'string' && p.id.length > 0 ? p.id : null;
-    const exact = positionOf(p);
     if (id === null) { unnamed += 1; continue; }
-    if (exact === null || seen.has(id)) { unusable.add(id); continue; }
-    seen.add(id);
-    if (atFill && id === setup.id && exact.state === 'chosen') {
+    if (seen.has(id)) { unusable.add(id); continue; }
+    const read = readPosition(p);
+    if (atFill && id === setup.id && p.state === 'chosen') {
       // THE PLAN'S OWN RESERVATION IS REPLACED, NEVER COUNTED TWICE (Astra's ruling 3): it is in no sum, its claim on
-      // cash is given back, and its chosen size is the fill's ceiling. It is the record `plannedPositionOf` made of this
-      // setup: one in another stock, one on another stop or target than the setup's own (a plan is never filled on
-      // levels it was not chosen on), or one whose claim is not its shares at its planned price paid, is not it.
-      const claimCents = claimCentsOf(exact.micro, exact.price);
-      const asChosen = exact.symbol === setup.symbol && (setup.levels === null || (p.stop === setup.levels.stop && p.target === setup.levels.target))
-        && Number.isSafeInteger(p.reservedCents) && BigInt(p.reservedCents) === claimCents;
-      if (!asChosen) { unusable.add(id); continue; }
-      own = { micro: exact.micro, claimCents };
+      // cash is given back, and what it reserved is the fill's ceiling. It is the record `plannedPositionOf` made of
+      // this setup, or it is refused with the fields the rule cannot use.
+      seen.add(id);
+      const fields = planFieldsOf(p, read, setup);
+      if (fields.length > 0) { ownWrong = fields; continue; }
+      own = { micro: read.exact.micro, claimCents: claimCentsOf(read.exact.micro, read.exact.price), reserved: takenBy(read.exact), version: p.version, entrySession: p.entrySession };
       continue;
     }
+    const exact = read.exact;
+    if (exact === null) { unusable.add(id); continue; }
+    seen.add(id);
     const use = takenBy(exact);
     used.plannedRisk = addDecimal(used.plannedRisk, use.plannedRisk);
     used.stopDistance = addDecimal(used.stopDistance, use.stopDistance);
     used.jointStressedLoss = addDecimal(used.jointStressedLoss, use.jointStressedLoss);
     // One stock across the book: an open position at its mark, a chosen plan at its planned price paid.
     if (exact.symbol === setup.symbol) used.sameStock = addDecimal(used.sameStock, use.value);
+    // An open position has traded already: it takes none of this window's volume.
+    if (exact.state === 'chosen' && exact.symbol === setup.symbol && setup.entry !== null && exact.entrySession === setup.entry) {
+      used.sameWindow = addDecimal(used.sameWindow, use.value);
+      peersMicro += exact.micro;
+    }
   }
   if (unnamed > 0 || unusable.size > 0) reasons.add('book_position_unusable', { input: 'book.positions', ids: [...unusable].sort(), unnamed });
+  if (ownWrong !== null) reasons.add('plan_unusable', { input: 'book.positions', id: setup.id, fields: ownWrong });
   // The cash a fill works with is free cash plus the plan's own claim given back: together they are part of equity too.
   if (own !== null && !wrong.includes('equityCents') && !wrong.includes('freeCashCents') && BigInt(book.freeCashCents) + own.claimCents > BigInt(book.equityCents)) wrong.push('freeCashCents');
   if (wrong.length > 0) reasons.add('book_unknown', { input: 'book', because: 'fields', fields: wrong });
-  if (wrong.length > 0 || unnamed > 0 || unusable.size > 0) return null;
-  return { equityCents: book.equityCents, freeCashCents: book.freeCashCents, marksSession: isSession(book.marksSession) ? book.marksSession : null, positions: book.positions.length, used, own };
+  if (wrong.length > 0 || unnamed > 0 || unusable.size > 0 || ownWrong !== null) return null;
+  return { equityCents: book.equityCents, freeCashCents: book.freeCashCents, marksSession: isSession(book.marksSession) ? book.marksSession : null, positions: book.positions.length, used, own, peersMicro };
 }
 
 /**
@@ -662,7 +808,17 @@ function limitsOf({ option, book, paid, stop, lossPerShare, allowance, dollarVol
     stop_distance: { limit: shareOf(SIZING_SHARES.stopDistance), used: book.used.stopDistance, perShare: toStop },
     joint_stressed_loss: { limit: shareOf(SIZING_SHARES.jointStressedLoss), used: book.used.jointStressedLoss, perShare: stressed },
     single_position: { limit: shareOf(SIZING_SHARES.singlePosition), used: book.used.sameStock, perShare: paid },
-    daily_volume: { limit: D(dollarVolume), used: ZERO, perShare: paid, den: BigInt(DAILY_VOLUME_ONE_IN) },
+    // The stock's own in this window: what its other chosen plans already claim, in planned dollars, is taken off
+    // the 0.1%. (Both sides are written as thousand-fold, so the one division by a thousand is exact.)
+    daily_volume: { limit: D(dollarVolume), used: multiplyDecimal(book.used.sameWindow, D(DAILY_VOLUME_ONE_IN)), perShare: paid, den: BigInt(DAILY_VOLUME_ONE_IN) },
+  };
+  // WHAT THE PLAN RESERVED AT THE CHOICE, each the ceiling of its fill (Astra, 24 Dec 2026, question 1): the exact
+  // amount its record gives, over what one share takes of it this morning.
+  const reservations = fill === null ? {} : {
+    reserved_cash: { limit: dollarsOfCents(fill.claimCents), perShare: paid },
+    reserved_exposure: { limit: fill.reserved.value, perShare: paid },
+    reserved_planned_loss: { limit: fill.reserved.plannedRisk, perShare: lossPerShare },
+    reserved_stressed_loss: { limit: fill.reserved.jointStressedLoss, perShare: stressed },
   };
   return LIMIT_ORDER.map((id) => {
     const role = MEASURES.includes(id) ? 'measure' : 'limit';
@@ -671,8 +827,16 @@ function limitsOf({ option, book, paid, stop, lossPerShare, allowance, dollarVol
     const position = (micro) => usdOf(multiplyDecimal(sharesOfMicro(micro), paid));
     if (fillOnly) {
       if (fill === null) return none;
-      // Two ceilings that are a count of shares, not dollars: the size chosen, and one share in a hundred of the opening half hour.
-      const micro = id === 'chosen_size' ? fill.chosenMicro : microSharesWithin(D(fill.openingShares), ONE, 1n, BigInt(OPENING_VOLUME_ONE_IN));
+      if (RESERVATION_LIMITS.includes(id)) {
+        const { limit, perShare } = reservations[id];
+        const micro = microSharesWithin(limit, perShare);
+        // the dollars are the plan's own reservation: nothing else is beside it in this ceiling
+        return { ...none, micro, shares: sharesNumberOf(micro), usd: position(micro), limitUsd: usdOf(limit), perShareUsd: toNumber(perShare) };
+      }
+      // Two ceilings that are a count of shares, not dollars: the size chosen, and this plan's part of one share in a
+      // hundred of the opening half hour. The part is in proportion to the shares it was chosen with, among every plan
+      // the book held for the stock in this window (a plan alone has the whole 1%). Rounded down, the rest left unused.
+      const micro = id === 'chosen_size' ? fill.chosenMicro : microSharesWithin(D(fill.openingShares), ONE, fill.chosenMicro, BigInt(OPENING_VOLUME_ONE_IN) * fill.windowMicro);
       // A ceiling past what a number holds exactly shows no dollars: it holds nothing down.
       return { ...none, micro, shares: sharesNumberOf(micro), usd: micro <= BigInt(Number.MAX_SAFE_INTEGER) ? position(micro) : null };
     }
@@ -683,7 +847,7 @@ function limitsOf({ option, book, paid, stop, lossPerShare, allowance, dollarVol
     const scale = (d) => roundUsd((toNumber(d) * Number(num)) / Number(den));
     // `usd` is the position the ceiling allows, at the price paid; the three after it are in the limit's own dollars
     // (dollars of loss for the budget and the three joint limits, dollars of position for the others).
-    return { ...none, micro, shares: sharesNumberOf(micro), usd: position(micro), limitUsd: scale(limit), usedUsd: usdOf(used), roomUsd: scale(room), perShareUsd: toNumber(perShare) };
+    return { ...none, micro, shares: sharesNumberOf(micro), usd: position(micro), limitUsd: scale(limit), usedUsd: scale(used), roomUsd: scale(room), perShareUsd: toNumber(perShare) };
   });
 }
 
@@ -739,6 +903,8 @@ export function sizeAt(asked, moment = CHOICE) {
   // record it sits in: which stock this setup is in, for the 20%, cannot be told.
   if (nameless.length === 0 && session !== null && family === null) nameless.push('id');
   if (nameless.length > 0) reasons.add('setup_unreadable', { input: 'setup', fields: nameless });
+  // Only a reviewed family takes money, on the setup version and the levels rule it was reviewed on.
+  reviewedFamilyOf(setup, family, reasons);
   // At the fill a book with no chosen plan of this setup says that, once; its option is not also called unknown.
   if (chosen === null && (!atFill || reserved !== null)) reasons.add('option_unknown', { input: atFill ? 'book.positions' : 'option' });
   const levels = levelsOf(setup, reasons);
@@ -764,7 +930,7 @@ export function sizeAt(asked, moment = CHOICE) {
     if (opening.shares === null) reasons.add('opening_volume_unknown', { input: 'fill.openingVolume', because: opening.because });
   }
   // The book is valued on the signal night at the choice, and again at the fill's own prices on the entry session (A1).
-  const held = bookOf(book, atFill ? schedule?.entry ?? null : session, { ...named, levels }, moment.at, reasons);
+  const held = bookOf(book, atFill ? schedule?.entry ?? null : session, { ...named, levels, entry: schedule?.entry ?? null }, moment.at, reasons);
   answer.stated = STATED.filter((s) => stated.includes(s));
   answer.inputs = {
     book: held === null ? null : { equityUsd: usdOf(dollarsOfCents(held.equityCents)), freeCashUsd: usdOf(dollarsOfCents(held.freeCashCents)), marksSession: held.marksSession, positions: held.positions },
@@ -775,7 +941,12 @@ export function sizeAt(asked, moment = CHOICE) {
   };
   if (chosen !== null && held !== null) answer.option.budgetUsd = roundUsd((toNumber(dollarsOfCents(held.equityCents)) * chosen.num) / chosen.den);
   if (atFill && held !== null && held.own !== null) {
-    answer.plan = { option: typeof word === 'string' ? word : null, shares: sharesNumberOf(held.own.micro), microShares: Number(held.own.micro), reservedUsd: usdOf(dollarsOfCents(held.own.claimCents)) };
+    // The plan as the book held it: what was chosen, the window it fills in, and the rule that made the choice. That
+    // version and this answer's own are kept apart: a plan of an earlier version is filled by the rule of today.
+    answer.plan = {
+      option: typeof word === 'string' ? word : null, shares: sharesNumberOf(held.own.micro), microShares: Number(held.own.micro), reservedUsd: usdOf(dollarsOfCents(held.own.claimCents)),
+      entrySession: held.own.entrySession, window: FILL_WINDOW, version: held.own.version,
+    };
   }
 
   // The price paid is the book's own price for a buy: the mark × (1 + the cost). The mark is the signal close at the
@@ -826,7 +997,9 @@ export function sizeAt(asked, moment = CHOICE) {
   const paid = D(paidNumber);
   const lossPerShare = D(plan.perShare);
   const stop = D(levels.stop);
-  const fill = atFill ? { chosenMicro: held.own.micro, claimCents: held.own.claimCents, openingShares: opening.shares } : null;
+  const fill = atFill
+    ? { chosenMicro: held.own.micro, claimCents: held.own.claimCents, reserved: held.own.reserved, windowMicro: held.own.micro + held.peersMicro, openingShares: opening.shares }
+    : null;
   const limits = limitsOf({ option: chosen, book: held, paid, stop, lossPerShare, allowance: D(allowanceNumber), dollarVolume: volume.value, fill });
   const live = limits.filter((l) => l.micro !== null);
   const micro = live.reduce((min, l) => (l.micro < min ? l.micro : min), live[0].micro);
@@ -879,10 +1052,13 @@ export function sizeTradeOf(asked) {
 
 /**
  * A sized answer of the choice as the book's record of a plan chosen and not filled yet: what the next sizing on the
- * same book counts in full, and what the fill reads its option and its chosen size from. `reservedCents` is the plan's
- * claim on cash, to take off the book's free cash. `stop` and `target` are the setup's own: the fill refuses a setup
- * that has others. `version` is the rule that made the record. Null for an answer with no size, or one that is not
- * the choice's.
+ * same book counts in full, and what the fill reads its option, its chosen size and every reservation from.
+ * `reservedCents` is the plan's claim on cash, to take off the book's free cash. `stop` and `target` are the setup's
+ * own: the fill refuses a setup that has others. `entrySession` and `window` say which window it fills in: the plans
+ * of one stock in one window share that stock's volume limits, and are found by these two in the book as it stood
+ * before the window. `version` is the rule that made the choice, kept beside the fill's own when it fills. THE RECORD
+ * IS NOT WRITTEN AGAIN AFTER THE CHOICE: the fill is held to what it says. Null for an answer with no size, or one
+ * that is not the choice's.
  */
 export function plannedPositionOf(answer) {
   if (!isObject(answer) || answer.at !== MOMENTS.choice || answer.money?.answer !== MONEY_ANSWERS.sized || !isObject(answer.size)) return null;
@@ -898,6 +1074,8 @@ export function plannedPositionOf(answer) {
     plannedLossPerShare: answer.perShare.usd,
     allowancePerShare: answer.perShare.allowance,
     reservedCents: Number(claimCentsOf(BigInt(answer.size.microShares), D(answer.entry.price))),
+    entrySession: answer.entry.session,
+    window: FILL_WINDOW,
     version: answer.version,
   };
 }

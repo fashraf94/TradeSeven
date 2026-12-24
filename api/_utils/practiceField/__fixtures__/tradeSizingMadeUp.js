@@ -10,9 +10,12 @@
 // it, in exact fractions of whole numbers, sharing nothing with the rule's own decimals.
 
 import {
-  SIGNAL, DAY_AFTER_SALE, TIERS, sessionsBack, setupOf, pullbackLevels, lowFor, pricePaid,
+  SIGNAL, ENTRY, DAY_AFTER_SALE, TIERS, WINDOW, sessionsBack, setupOf, pullbackLevels, lowFor, pricePaid,
   ratio, whole, plus, less, times, smaller, notBelowZero, centsDown, centsUp,
 } from './tradeSizingCases.js';
+
+/** The session after the made-up setups' entry session: a chosen plan that fills then is in another window than theirs. */
+const DAY_AFTER_ENTRY = '2026-06-12';
 
 /** A fixed sequence of numbers in [0, 1) from a seed (mulberry32): the same cases on every run. */
 export function sequenceOf(seed) {
@@ -80,7 +83,7 @@ export function madeUp(r, n) {
     // as a fill makes them: the planned loss of a share is its distance to the stop when bought plus its allowance
     const allowance = fourPlaces(price * (fallen ? 1.1 + r() : risen ? 0.001 + r() * 0.01 : 0.002 + r() * 0.06));
     const whenBought = fourPlaces(price * (fallen ? 0.2 + r() : risen ? 0.005 + r() * 0.02 : 0.02 + r() * 0.06));
-    return {
+    const made = {
       // now and then the book already holds the setup's own stock, under another setup: the 20% is for the stock
       id: `P${n}_${i}`, symbol: r() < 0.15 ? symbol : `P${i}`, state: r() < 0.3 ? 'chosen' : 'open',
       shares: Math.max(1, Math.floor((worth / price) * 1e6)) / 1e6,
@@ -89,6 +92,10 @@ export function madeUp(r, n) {
       plannedLossPerShare: Math.round((whenBought + allowance) * 10000) / 10000,
       allowancePerShare: allowance,
     };
+    // A chosen plan says which window it fills in. Every other one fills on the setup's own entry session (and, where
+    // it is in the setup's own stock, shares that stock's volume limits with it); the rest fill the session after. No
+    // number is drawn for it, so every case is the one it was before a plan had to say.
+    return made.state === 'chosen' ? { ...made, entrySession: i % 2 === 0 ? ENTRY : DAY_AFTER_ENTRY, window: WINDOW } : made;
   };
   const bookKind = r();
   // a book one risen position has brought to within a tenth of its joint stressed limit: the limit with least room left
@@ -178,6 +185,8 @@ export function roomsOf(x, { mark = x.setup.levels.close, leaveOut = null } = {}
   let distance = whole(0);
   let joint = whole(0);
   let sameStock = whole(0);
+  // the stock's other chosen plans in the setup's own window: their planned dollars are taken off its daily volume
+  let sameWindow = whole(0);
   for (const p of x.book.positions) {
     if (p.id === leaveOut) continue;
     const n = ratio(p.shares);
@@ -187,6 +196,7 @@ export function roomsOf(x, { mark = x.setup.levels.close, leaveOut = null } = {}
     joint = plus(joint, times(n, smaller(plus(gap, ratio(p.allowancePerShare)), ratio(p.price))));
     // one stock across the book: what is already in the setup's own stock, at each position's price
     if (p.symbol === x.setup.symbol) sameStock = plus(sameStock, times(n, ratio(p.price)));
+    if (p.symbol === x.setup.symbol && p.state === 'chosen' && p.entrySession === x.setup.entrySession) sameWindow = plus(sameWindow, times(n, ratio(p.price)));
   }
   const equity = x.book.equityCents;
   return {
@@ -198,7 +208,7 @@ export function roomsOf(x, { mark = x.setup.levels.close, leaveOut = null } = {}
       stop_distance: { room: less(cents(centsDown(equity, 8)), distance), per: toStop },
       joint_stressed_loss: { room: less(cents(centsDown(equity, 8)), joint), per: smaller(plus(toStop, allowance), E) },
       single_position: { room: less(cents(centsDown(equity, 20)), sameStock), per: E },
-      daily_volume: { room: times(ratio(x.prices.dollarVolume.value), whole(1, 1000)), per: E },
+      daily_volume: { room: less(times(ratio(x.prices.dollarVolume.value), whole(1, 1000)), sameWindow), per: E },
     },
   };
 }

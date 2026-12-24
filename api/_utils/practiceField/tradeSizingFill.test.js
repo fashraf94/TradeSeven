@@ -5,21 +5,27 @@
 // boundaries on the price paid (exactly 3%, exactly 8%, the target exactly as far as the stop); a report checked again.
 // Then: a size is only ever reduced; the book valued again with the plan's own reservation replaced; one worked
 // example step by step; and the same properties over the made-up cases on a changed morning, each expected figure
-// worked by the second arithmetic of the fixture files. NO PRICE HERE IS REAL.
+// worked by the second arithmetic of the fixture files. With Astra's rulings of 24 Dec 2026: a fill never takes more
+// of anything than its own plan reserved; a stock's plans of one window share its two volume limits; only a reviewed
+// family is filled; a report date is a calendar session; and the version that chose and the version that fills are
+// kept apart. NO PRICE HERE IS REAL.
 
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importSpecifiersOf, memberNamesOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
-import { sizeAt, sizeTradeOf, plannedPositionOf, LIMIT_ORDER, FILL_ONLY_LIMITS, FILL_REASONS, FOLLOW_ONLY_REASONS, MONEY_ANSWERS } from './tradeSizing.js';
+import {
+  sizeAt, sizeTradeOf, plannedPositionOf, LIMIT_ORDER, FILL_ONLY_LIMITS, RESERVATION_LIMITS, PLAN_FIELDS, FILL_REASONS, FOLLOW_ONLY_REASONS, MONEY_ANSWERS,
+  TRADE_SIZING_VERSION, FILL_WINDOW as RULE_WINDOW,
+} from './tradeSizing.js';
 import { fillTradeOf, filledPositionOf, FILL_WINDOW } from './tradeSizingFill.js';
 import {
-  SIGNAL, NIGHT_BEFORE, ENTRY, DUE, SALE, DAY_AFTER_SALE, SYMBOL, TIERS,
-  sizingInput, paidEdgeInput, roundInput, onLevels, emptyBook, bookBeside, sameStockBook, position, setupOf, breakdownLevels, reserved, planAtFill,
+  SIGNAL, NIGHT_BEFORE, ENTRY, DUE, SALE, DAY_AFTER_SALE, SYMBOL, TIERS, WINDOW,
+  sizingInput, paidEdgeInput, roundInput, onLevels, emptyBook, bookBeside, sameStockBook, position, setupOf, averageLevels, breakdownLevels, reserved, planAtFill,
   ratio, whole, plus, times, against, microWithin,
 } from './__fixtures__/tradeSizingCases.js';
-import { sequenceOf, shuffled, madeUpInputs, roomsOf, cents, microShares } from './__fixtures__/tradeSizingMadeUp.js';
+import { sequenceOf, shuffled, madeUpInputs, roomsOf, usesOf, cents, microShares } from './__fixtures__/tradeSizingMadeUp.js';
 
 // Hundreds of made-up plans are filled, in exact arithmetic: seconds of work on a busy machine, over the default 5.
 vi.setConfig({ testTimeout: 30_000 });
@@ -48,8 +54,11 @@ function morning(input = sizingInput(), { price, openingShares, session, window 
 /** A reservation written by hand, for a setup the choice refused: the fill can then be asked the same question. */
 const planByHand = (input, fields = {}) => ({
   id: input.setup.id, symbol: input.setup.symbol, state: 'chosen', option: 'standard', shares: 10, stop: input.setup.levels.stop, target: input.setup.levels.target, price: 100.2,
-  plannedLossPerShare: 12, allowancePerShare: 5, reservedCents: 100_200, ...fields,
+  plannedLossPerShare: 12, allowancePerShare: 5, reservedCents: 100_200, entrySession: input.setup.entrySession, window: WINDOW, version: TRADE_SIZING_VERSION, ...fields,
 });
+
+/** The four ceilings a plan's own reservations give its fill, with the chosen size before them: at an unchanged price every one but the cash's is the chosen size itself. */
+const AT_THE_CHOSEN_SIZE = ['chosen_size', 'reserved_exposure', 'reserved_planned_loss', 'reserved_stressed_loss'];
 
 describe('an unchanged price and cost give the same answers at the choice and at the fill', () => {
   it('the worked example: chosen at 74.726616 shares, filled at 74.726616 shares, on the same figures', () => {
@@ -68,16 +77,24 @@ describe('an unchanged price and cost give the same answers at the choice and at
     expect(fill.stated).toEqual(choice.stated);
     // every limit of the choice gives the same ceiling: the cash the plan reserved is given back before the floor
     expect(fill.limits.filter(both)).toEqual(choice.limits.filter(both));
-    // and the fill's own two: one share in a hundred of the opening half hour, and the size chosen
-    const fillOnly = (id, shares, usd, microShares) => ({ id, role: 'limit', appliesAt: 'fill', shares, usd, limitUsd: null, usedUsd: null, roomUsd: null, perShareUsd: null, microShares });
+    // and the fill's own: one share in a hundred of the opening half hour, the size chosen, and what the plan reserved
+    const fillOnly = (id, shares, usd, microShares, more = {}) => ({ id, role: 'limit', appliesAt: 'fill', shares, usd, limitUsd: null, usedUsd: null, roomUsd: null, perShareUsd: null, microShares, ...more });
     expect(limitOf(fill, 'opening_volume')).toEqual(fillOnly('opening_volume', 50000, 5025020, 50_000_000_000)); // 5,000,000 ÷ 100, at 100.5004
     expect(limitOf(fill, 'chosen_size')).toEqual(fillOnly('chosen_size', 74.726616, 7510.05, 74_726_616));
+    // THE PLAN'S OWN RESERVATIONS, each over what a share takes of it this morning, which is what it took last night.
+    // The cash: 7,510.06 was claimed (the shares at 100.5004, rounded UP to the cent), so it alone would buy a hair more
+    expect(limitOf(fill, 'reserved_cash')).toEqual(fillOnly('reserved_cash', 74.726667, 7510.06, 74_726_667, { limitUsd: 7510.06, perShareUsd: 100.5004 }));
+    // the exposure, the planned loss and the stressed loss: each is the chosen shares times what a share took, so each gives the chosen shares back
+    expect(limitOf(fill, 'reserved_exposure')).toEqual(fillOnly('reserved_exposure', 74.726616, 7510.05, 74_726_616, { limitUsd: 7510.05, perShareUsd: 100.5004 }));
+    expect(limitOf(fill, 'reserved_planned_loss')).toEqual(fillOnly('reserved_planned_loss', 74.726616, 7510.05, 74_726_616, { limitUsd: 666.67, perShareUsd: fill.perShare.usd }));
+    expect(limitOf(fill, 'reserved_stressed_loss')).toMatchObject({ shares: 74.726616, microShares: 74_726_616, limitUsd: 666.67 });
     expect(fill.limits.map((l) => l.id)).toEqual(LIMIT_ORDER);
-    // the limit named is the one the choice named; the chosen size ties with it and is listed
+    // the limit named is the one the choice named; the chosen size ties with it, and so do the three reservations
+    // that give the chosen shares back: all are listed
     expect([choice.binding, choice.bindingAll]).toEqual(['budget', ['budget']]);
-    expect([fill.binding, fill.bindingAll]).toEqual(['budget', ['budget', 'chosen_size']]);
-    // what the fill read: the plan as chosen, the window, and the book as valued that morning
-    expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06 });
+    expect([fill.binding, fill.bindingAll]).toEqual(['budget', ['budget', ...AT_THE_CHOSEN_SIZE]]);
+    // what the fill read: the plan as chosen (its window, and the version of the rule that chose it), and the book as valued that morning
+    expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06, entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.4-provisional' });
     expect(choice.plan).toBeNull();
     expect(fill.inputs.fill).toEqual({ window: '0900_central', session: ENTRY, price: 100.4, openingVolumeShares: 5_000_000 });
     expect(choice.inputs.fill).toBeNull();
@@ -112,19 +129,30 @@ describe('an unchanged price and cost give the same answers at the choice and at
 
   it('over the made-up cases: every plan chosen fills at its chosen size when nothing changed overnight', () => {
     let filled = 0;
+    let toTheCent = 0;
     for (const x of madeUpInputs(SEED, CASES)) {
       const choice = sizeTradeOf(x);
       if (choice.money.answer !== 'sized') continue;
-      const fill = fillTradeOf({ ...planAtFill(x, { window: FILL_WINDOW, openingShares: 1e9 }), book: reserved(x.book, plannedPositionOf(choice)) });
+      const plan = plannedPositionOf(choice);
+      // (an opening half hour so busy that the plan's part of its 1% holds nothing down, whoever shares it)
+      const fill = fillTradeOf({ ...planAtFill(x, { window: FILL_WINDOW, openingShares: 1e9 }), book: reserved(x.book, plan) });
       expect(fill.money, x.setup.id).toEqual({ answer: 'sized', reasons: [] });
       expect(fill.size).toEqual(choice.size);
       expect([fill.stop, fill.target, fill.perShare, fill.stated]).toEqual([choice.stop, choice.target, choice.perShare, choice.stated]);
       expect(fill.limits.filter(both)).toEqual(choice.limits.filter(both));
       expect(fill.binding).toBe(choice.binding);
-      expect(fill.bindingAll).toEqual([...choice.bindingAll, 'chosen_size']);
+      // The chosen size ties with the choice's limit, and so does each reservation that gives the chosen shares back.
+      // The cash's does only where the claim, rounded up to the cent, buys not one micro-share more.
+      const cashTies = limitOf(fill, 'reserved_cash').microShares === choice.size.microShares;
+      expect(limitOf(fill, 'reserved_cash').microShares).toBeGreaterThanOrEqual(choice.size.microShares);
+      expect(fill.bindingAll, x.setup.id).toEqual([...choice.bindingAll, 'chosen_size', ...(cashTies ? ['reserved_cash'] : []), ...AT_THE_CHOSEN_SIZE.slice(1)]);
+      if (cashTies) toTheCent += 1;
       filled += 1;
     }
-    expect(filled).toBe(412);
+    // 402 of the 600 are sized at the choice (412 before the stock's other plans of the same window were taken off its
+    // daily volume: ten made-up books hold such a plan larger than the stock's whole 0.1%)
+    expect(filled).toBe(402);
+    expect(toTheCent).toBeGreaterThan(20);
   });
 });
 
@@ -202,14 +230,20 @@ describe('a size is only ever reduced at the fill, never raised', () => {
     expect([fill.binding, fill.bindingAll]).toEqual(['chosen_size', ['chosen_size']]);
   });
 
-  it('a higher price: a share plans to lose more, so the budget buys fewer: 64.398314 shares at a fill of 101.80', () => {
-    const { fill } = morning(sizingInput(), { price: 101.8 });
+  it('a higher price: a share plans to lose more, so the planned loss the plan reserved buys fewer: 64.398313 shares at a fill of 101.80 (the budget alone: 64.398314)', () => {
+    const { fill, plan } = morning(sizingInput(), { price: 101.8 });
     expect(fill.entry.price).toBe(101.9018);
     // 5.1559 to the stop + 3.0564 of range + 2.038036 for the worst fall + 0.1019018 to sell
     expect(fill.perShare.usd).toBeCloseTo(10.3522378, 10);
-    expect(fill.size).toMatchObject({ shares: 64.398314, plannedLossUsd: 666.67 });
-    expect(BigInt(fill.size.microShares)).toBe(microWithin(times(whole(100_000), whole(2, 300)), ratio(fill.perShare.usd)));
-    expect(fill.binding).toBe('budget');
+    // THE BUDGET, 666.666… to lose, would buy 64.398314 shares, and v0.3 filled that. But the plan did not reserve the
+    // whole budget: its 74.726616 shares, rounded down, planned to lose 666.666657…, and the fill is held to THAT
+    // (Astra, 24 Dec 2026, question 1): one micro-share fewer
+    expect(limitOf(fill, 'budget').microShares).toBe(64_398_314);
+    expect(BigInt(limitOf(fill, 'budget').microShares)).toBe(microWithin(times(whole(100_000), whole(2, 300)), ratio(fill.perShare.usd)));
+    expect(fill.size).toMatchObject({ shares: 64.398313, microShares: 64_398_313, plannedLossUsd: 666.67 });
+    expect(BigInt(fill.size.microShares)).toBe(microWithin(times(ratio(plan.shares), ratio(plan.plannedLossPerShare)), ratio(fill.perShare.usd)));
+    // the answer says which reservation cut the fill; the stressed loss, the same dollars a share here, ties with it
+    expect([fill.binding, fill.bindingAll]).toEqual(['reserved_planned_loss', ['reserved_planned_loss', 'reserved_stressed_loss']]);
   });
 
   it('a fill exactly at the stop is at it: no money, and the risk is shown as the nothing it is', () => {
@@ -278,14 +312,14 @@ describe('a size is only ever reduced at the fill, never raised', () => {
     expect(limitOf(freed, 'planned_risk')).toMatchObject({ usedUsd: 1999.98, roomUsd: 1000.02 });
     expect(limitOf(freed, 'budget').shares).toBe(74.726616); // the budget would allow the whole standard size now
     expect(freed.size.shares).toBe(37.366297);
-    expect([freed.binding, freed.bindingAll]).toEqual(['chosen_size', ['chosen_size']]);
+    expect([freed.binding, freed.bindingAll]).toEqual(['chosen_size', AT_THE_CHOSEN_SIZE]);
   });
 
   it('the opening half hour: the fill takes at most one share in a hundred of those traded, and that may only reduce', () => {
     const withOpening = (openingShares) => morning(sizingInput(), { openingShares }).fill;
     // 7,472 shares traded: 74.72 may be taken, under the 74.726616 chosen; 7,473: 74.73, over it
     expect(withOpening(7472)).toMatchObject({ money: { answer: 'sized' }, size: { shares: 74.72 }, binding: 'opening_volume', bindingAll: ['opening_volume'] });
-    expect(withOpening(7473)).toMatchObject({ size: { shares: 74.726616 }, binding: 'budget', bindingAll: ['budget', 'chosen_size'] });
+    expect(withOpening(7473)).toMatchObject({ size: { shares: 74.726616 }, binding: 'budget', bindingAll: ['budget', ...AT_THE_CHOSEN_SIZE] });
     expect(limitOf(withOpening(7473), 'opening_volume')).toMatchObject({ shares: 74.73, microShares: 74_730_000 });
     // a count of shares with a fraction is taken as it is, and rounded down once: 123.456 ÷ 100 = 1.23456
     expect(withOpening(123.456).size).toMatchObject({ shares: 1.23456, microShares: 1_234_560 });
@@ -382,7 +416,8 @@ describe('the book at the fill: valued again, the plan\'s own reservation replac
     // unchanged: 10,000 held and 7,500 chosen by another plan are counted, the plan's own 2,500 is not
     expect(limitOf(fill, 'single_position')).toMatchObject({ limitUsd: 20000, usedUsd: 17500, roomUsd: 2500, shares: 24.875522 });
     expect(fill.size.shares).toBe(24.875522);
-    expect([fill.binding, fill.bindingAll]).toEqual(['single_position', ['single_position', 'chosen_size']]);
+    // (the 2,500 the 20% left is whole cents, so the cash claimed buys the chosen shares and not a micro-share more: it ties too)
+    expect([fill.binding, fill.bindingAll]).toEqual(['single_position', ['single_position', 'chosen_size', ...RESERVATION_LIMITS]]);
     // the held 100 shares marked again, with the book's equity: an open position counts at its current mark
     const markedAt = (mark) => morning(input, {
       book: (() => {
@@ -427,11 +462,16 @@ describe('the book at the fill: valued again, the plan\'s own reservation replac
     expect(withPositions([{ ...plan, state: 'open' }]).money).toEqual({ answer: 'follow_only', reasons: [{ code: 'book_holds_this_setup', input: 'book.positions', id }] });
     // both at once: a name used twice is a book that cannot be read, and it is said that the setup is held
     expect(codesOf(withPositions([plan, { ...plan, state: 'open' }]))).toEqual(['book_position_unusable', 'book_holds_this_setup']);
-    // a record under the setup's name in another stock is not its plan
-    expect(withPositions([{ ...plan, symbol: 'OTHR' }]).money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [id], unnamed: 0 }]);
-    // a record that cannot be read is never skipped
-    expect(codesOf(withPositions([{ ...plan, shares: 0 }]))).toEqual(['book_position_unusable']);
-    expect(codesOf(withPositions([plan, position('NOSTOP', { stop: null })]))).toEqual(['book_position_unusable']);
+    // a record under the setup's name in another stock is not its plan: the fill is refused, and what cannot be used is named
+    expect(withPositions([{ ...plan, symbol: 'OTHR' }]).money.reasons).toEqual([{ code: 'plan_unusable', input: 'book.positions', id, fields: ['symbol'] }]);
+    // a record that cannot be read is never skipped: the plan's own by its own reason, another position's as ever
+    expect(withPositions([{ ...plan, shares: 0 }]).money.reasons).toEqual([{ code: 'plan_unusable', input: 'book.positions', id, fields: ['shares'] }]);
+    expect(withPositions([plan, position('NOSTOP', { stop: null })]).money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['NOSTOP'], unnamed: 0 }]);
+    // both at once: each is said, the book's other position first, as the rule lists them
+    expect(withPositions([{ ...plan, symbol: 'OTHR' }, position('NOSTOP', { stop: null })]).money.reasons).toEqual([
+      { code: 'book_position_unusable', input: 'book.positions', ids: ['NOSTOP'], unnamed: 0 },
+      { code: 'plan_unusable', input: 'book.positions', id, fields: ['symbol'] },
+    ]);
     expect(withPositions([plan]).money.answer).toBe('sized');
     // held as an open position under an option that is not offered, it is still a setup the book holds: the option of a
     // record that is not the chosen plan is not read
@@ -443,7 +483,9 @@ describe('the book at the fill: valued again, the plan\'s own reservation replac
     const id = input.setup.id;
     const plan = plannedPositionOf(sizeTradeOf(input));
     expect(plan).toMatchObject({ stop: 96.7459, target: 108.4, reservedCents: 751_006 });
-    const notThePlan = { answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids: [id], unnamed: 0 }] };
+    // refused by the plan's own reason, with the fields of the record the rule cannot use (Astra, 24 Dec 2026, the
+    // fourth confirmation); v0.3 said `book_position_unusable` and named no field
+    const notThePlanFor = (...fields) => ({ answer: 'follow_only', reasons: [{ code: 'plan_unusable', input: 'book.positions', id, fields }] });
     // THE SETUP WAS STORED AGAIN ON OTHER LEVELS, under the same name. At a fill of 99.00 the price paid is 99.099: the
     // stop the plan was chosen on is 2.37% under it, too close. A stop moved down to 93.50 would be 5.65% under it and
     // would fill. It does not: the record says which stop the plan was chosen on.
@@ -451,18 +493,18 @@ describe('the book at the fill: valued again, the plan\'s own reservation replac
     expect(codesOf(filledAt(input.setup))).toEqual(['stop_too_close']);
     const moved = onLevels(sizingInput(), { stop: 93.5, target: 130 }).setup;
     expect(moved.id).toBe(id);
-    expect(filledAt(moved).money).toEqual(notThePlan);
+    expect(filledAt(moved).money).toEqual(notThePlanFor('stop', 'target'));
     expect(filledAt(moved).size).toBeNull();
     // the stop alone, or the target alone
-    expect(filledAt(onLevels(sizingInput(), { stop: 93.5 }).setup).money).toEqual(notThePlan);
-    expect(filledAt(onLevels(sizingInput(), { target: 130 }).setup, 100.4).money).toEqual(notThePlan);
+    expect(filledAt(onLevels(sizingInput(), { stop: 93.5 }).setup).money).toEqual(notThePlanFor('stop'));
+    expect(filledAt(onLevels(sizingInput(), { target: 130 }).setup, 100.4).money).toEqual(notThePlanFor('target'));
     expect(filledAt(input.setup, 100.4).money.answer).toBe('sized');
     // THE RECORD WAS CHANGED. One with no target or no claim, another stop, a claim that is not its shares at its planned
-    // price paid: none is the plan the choice made
+    // price paid: none is the plan the choice made, and each names what is wrong with it
     const withRecord = (fields) => morning(sizingInput(), { change: (asked) => { asked.book.positions[0] = { ...asked.book.positions[0], ...fields }; } }).fill;
-    for (const fields of [{ target: undefined }, { target: null }, { target: 108.41 }, { stop: 96.74 }, { reservedCents: undefined }, { reservedCents: 751_005 }, { reservedCents: 751_007 }, { reservedCents: 7510.06 }, { reservedCents: '751006' }]) {
-      expect(withRecord(fields).money, JSON.stringify(fields)).toEqual(notThePlan);
-    }
+    for (const target of [undefined, null, 108.41]) expect(withRecord({ target }).money, String(target)).toEqual(notThePlanFor('target'));
+    expect(withRecord({ stop: 96.74 }).money).toEqual(notThePlanFor('stop'));
+    for (const reservedCents of [undefined, 751_005, 751_007, 7510.06, '751006']) expect(withRecord({ reservedCents }).money, String(reservedCents)).toEqual(notThePlanFor('reservedCents'));
     // a low plan's record edited to the standard option and twice the shares would fill twice the size chosen: the claim
     // it still carries is not that of twice the shares
     const low = sizingInput();
@@ -470,11 +512,16 @@ describe('the book at the fill: valued again, the plan\'s own reservation replac
     const edited = (fields) => morning(low, { change: (asked) => { asked.book.positions[0] = { ...asked.book.positions[0], ...fields }; } }).fill;
     expect(edited({}).size.shares).toBe(37.363308);
     expect(edited({ option: 'standard' }).size.shares).toBe(37.363308); // the budget is larger, the chosen size is not
-    expect(edited({ option: 'standard', shares: 74.726616 }).money).toEqual(notThePlan);
-    expect(edited({ shares: 74.726616 }).money).toEqual(notThePlan);
+    expect(edited({ option: 'standard', shares: 74.726616 }).money).toEqual(notThePlanFor('reservedCents'));
+    expect(edited({ shares: 74.726616 }).money).toEqual(notThePlanFor('reservedCents'));
     // and a planned price paid ten times the real one would give back ten times the cash
-    expect(edited({ price: 1005.004 }).money).toEqual(notThePlan);
+    expect(edited({ price: 1005.004 }).money).toEqual(notThePlanFor('reservedCents'));
     expect(withRecord({}).money.answer).toBe('sized');
+    // every field wrong at once is every field named, in the record's own order; nothing is sized on any of it
+    const all = withRecord({ symbol: 'OTHR', shares: 1.2345678, stop: 96.74, target: 108.41, price: null, plannedLossPerShare: 0, allowancePerShare: null, reservedCents: 1.5, entrySession: DUE, window: 'later', version: null });
+    expect(all.money).toEqual(notThePlanFor(...PLAN_FIELDS));
+    expect(PLAN_FIELDS).toEqual(['symbol', 'shares', 'stop', 'target', 'price', 'plannedLossPerShare', 'allowancePerShare', 'reservedCents', 'entrySession', 'window', 'version']);
+    expect([all.size, all.limits, all.plan]).toEqual([null, null, null]);
   });
 
   it('free cash is part of equity, and so is free cash with the plan\'s own claim given back', () => {
@@ -527,34 +574,34 @@ describe('asked again at the fill, with what is known then', () => {
     expect(withReport({ known: true, touches: 'this week' }).money.reasons).toEqual([{ code: 'report_unreadable', input: 'report' }]);
   });
 
-  it('question 8 at the fill: a report date between the signal night and the entry session is no trading session, and refuses the fill as unreadable', () => {
+  it('question 8 at the fill: a report date known by the morning must be a trading session too: a Saturday, a Sunday or a holiday refuses the fill as unreadable, wherever it lies', () => {
     // The scan's own schedule: the pullback found on Friday 12 June 2026 enters on Monday the 15th. Nothing was known of
     // a report at the choice; by the morning a date is known
     const input = sizingInput({ signal: '2026-06-12' });
     const entry = input.setup.entrySession;
-    expect([input.setup.signalSession, entry]).toEqual(['2026-06-12', '2026-06-15']);
+    expect([input.setup.signalSession, entry, input.setup.saleSessionIfDue]).toEqual(['2026-06-12', '2026-06-15', '2026-07-01']);
     const plan = plannedPositionOf(sizeTradeOf(input));
+    expect(plan.entrySession).toBe(entry);
     const at = (report) => morning(input, { plan, session: entry, book: reserved(input.book, plan, { marksSession: entry }), change: (asked) => { asked.report = report; } }).fill;
+    const noSession = (touches) => ({ answer: 'follow_only', reasons: [{ code: 'report_unreadable', input: 'report', because: 'not_a_trading_session', touches }] });
     expect(at({ known: false })).toMatchObject({ at: 'fill', money: { answer: 'sized', reasons: [] }, stated: ['report_date_unknown'], size: { shares: 74.726616 } });
-    // Saturday the 13th and Sunday the 14th: no session a report can affect
-    for (const closed of ['2026-06-13', '2026-06-14']) {
+    // Saturday the 13th and Sunday the 14th, between the signal night and the entry; Saturday the 20th and the holiday
+    // of Friday the 19th, inside the hold (v0.3: `report_inside_hold`); Saturday 4 July, after the sale (v0.3: filled)
+    for (const closed of ['2026-06-13', '2026-06-14', '2026-06-19', '2026-06-20', '2026-07-04']) {
       const fill = at({ known: true, touches: closed });
-      expect(fill.money, closed).toEqual({ answer: 'follow_only', reasons: [{ code: 'report_unreadable', input: 'report', because: 'not_a_trading_session', touches: closed, after: '2026-06-12', before: '2026-06-15' }] });
+      expect(fill.money, closed).toEqual(noSession(closed));
       expect([fill.at, fill.size, fill.inputs.report, fill.stated], closed).toEqual(['fill', null, null, []]);
     }
-    // the sessions either side, as ever: the signal night is a report already out, the entry session is inside the hold
+    // a date in a year the calendar does not hold cannot be confirmed as a session either
+    expect(at({ known: true, touches: '2028-01-03' }).money.reasons).toEqual([{ code: 'report_unreadable', input: 'report', because: 'calendar_does_not_reach', touches: '2028-01-03' }]);
+    // the sessions themselves, as ever: the signal night is a report already out, the entry session is inside the
+    // hold, the session after the sale is clear
     expect(at({ known: true, touches: '2026-06-12' })).toMatchObject({ money: { answer: 'sized' }, stated: ['report_date_unknown'], size: { shares: 74.726616 } });
     expect(codesOf(at({ known: true, touches: entry }))).toEqual(['report_inside_hold']);
-    // and a market holiday: found on Thursday 18 June 2026, entered on Monday the 22nd; Friday the 19th is closed
-    const holiday = sizingInput({ signal: '2026-06-18' });
-    const monday = holiday.setup.entrySession;
-    expect(monday).toBe('2026-06-22');
-    const chosen = plannedPositionOf(sizeTradeOf(holiday));
-    const onHoliday = morning(holiday, { plan: chosen, session: monday, book: reserved(holiday.book, chosen, { marksSession: monday }), change: (asked) => { asked.report = { known: true, touches: '2026-06-19' }; } }).fill;
-    expect(onHoliday.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'report_unreadable', input: 'report', because: 'not_a_trading_session', touches: '2026-06-19', after: '2026-06-18', before: '2026-06-22' }] });
+    expect(at({ known: true, touches: '2026-07-02' })).toMatchObject({ money: { answer: 'sized' }, stated: [] });
   });
 
-  it('ct1, as the rule stands today: a chosen plan of the third family is filled like any other, and refused on the price paid at the fill', () => {
+  it('ct1 takes paper money under the same rule: a chosen plan of the third family is filled like any other, and refused on the price paid at the fill', () => {
     // the scan's own levels for the Contrarian's family: the stop is the low less a quarter of the range, the target the 20-session average
     const input = sizingInput();
     input.setup = setupOf(breakdownLevels({ close: 100.4, low: 97.51, atr: 3.0564, average: 108.4 }), { family: 'ct1', pattern: 'failed_breakdown_reclaim' });
@@ -572,6 +619,73 @@ describe('asked again at the fill, with what is known then', () => {
     // a lower morning: 99.00, the price paid 99.099, 2.3531 over the stop, 2.37% of it: too close
     const down = morning(input, { price: 99 });
     expect(down.fill.money.reasons).toMatchObject([{ code: 'stop_too_close', input: 'entry.price', basis: 'price_paid', price: 99.099, bound: 0.03 }]);
+  });
+
+  it('only a reviewed family is filled, on the setup version and the levels rule it was reviewed on: asked again at the fill, whatever the choice answered', () => {
+    // A plan chosen and reserved for a setup that, by the morning, is not one of the three as reviewed: v0.3 filled each
+    const base = sizingInput();
+    const plan = plannedPositionOf(sizeTradeOf(base));
+    const filledAs = (setup, record = plan) => fillTradeOf({ ...planAtFill({ ...base, setup }, { window: FILL_WINDOW }), book: reserved(base.book, record) });
+    expect(filledAs(base.setup)).toMatchObject({ money: { answer: 'sized' }, size: { shares: 74.726616 } });
+    // the scan's record of what made it now names another setup version, or another levels rule
+    const scan = base.setup.scan;
+    const notAs = (...fields) => [{ code: 'family_not_supported', input: 'setup', family: 'tf1', because: 'not_as_reviewed', fields, setupVersion: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.1' }];
+    expect(filledAs({ ...base.setup, scan: { ...scan, ruleSet: { ...scan.ruleSet, setupVersion: 'tf-setup-v2' } } }).money.reasons).toEqual(notAs('scan.ruleSet.setupVersion'));
+    expect(filledAs({ ...base.setup, scan: { ...scan, levelsRule: 'pullback-resume-levels/v0.2' } }).money.reasons).toEqual(notAs('scan.levelsRule'));
+    expect(filledAs({ ...base.setup, scan: null }).money.reasons).toEqual(notAs('scan.ruleSet.setupVersion', 'scan.levelsRule'));
+    // A MADE-UP FAMILY, and A CT1 ID ON TREND FOLLOWER LEVELS, each with a plan in the book under its own name
+    for (const [family, reason] of [
+      ['zzz', { code: 'family_not_supported', input: 'setup.id', family: 'zzz', because: 'family_not_reviewed' }],
+      ['ct1', { code: 'family_not_supported', input: 'setup', family: 'ct1', because: 'not_as_reviewed', fields: ['scan.ruleSet.setupVersion', 'scan.levelsRule', 'levels.rule'], setupVersion: 'ct-setup-v1', levelsRule: 'failed-breakdown-levels/v0.1' }],
+    ]) {
+      const id = `${SIGNAL}_FIXT_${family}`;
+      const fill = filledAs({ ...base.setup, id }, { ...plan, id });
+      expect(fill.money, family).toEqual({ answer: 'follow_only', reasons: [reason] });
+      expect([fill.at, fill.size, fill.limits], family).toEqual(['fill', null, null]);
+      expect(filledPositionOf(fill)).toBeNull();
+    }
+    // A $125 TARGET BESIDE A $108.40 AVERAGE: a ct1 record whose target is not its rule's, with a plan chosen on that target
+    const ct1 = sizingInput();
+    ct1.setup = setupOf(breakdownLevels({ close: 100.4, low: 97.51, atr: 3.0564, average: 108.4 }), { family: 'ct1', pattern: 'failed_breakdown_reclaim' });
+    const ct1Plan = plannedPositionOf(sizeTradeOf(ct1));
+    const far = { ...ct1.setup, levels: { ...ct1.setup.levels, target: 125 } };
+    const crossed = fillTradeOf({ ...planAtFill({ ...ct1, setup: far }, { window: FILL_WINDOW }), book: reserved(ct1.book, { ...ct1Plan, target: 125 }) });
+    expect(crossed.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'levels_unusable', input: 'setup.levels', fields: ['target'] }] });
+    expect(crossed.size).toBeNull();
+    // the second family, made by the scan's own function, is filled as the first is
+    const dv1 = sizingInput();
+    dv1.setup = setupOf(averageLevels({ close: 100.4, average: 99.8, atr: 3.0564, high: 108.4 }), { family: 'dv1' });
+    expect(morning(dv1).fill).toMatchObject({ money: { answer: 'sized', reasons: [] }, setup: { family: 'dv1' } });
+  });
+
+  it('a plan chosen under an earlier version is filled by the rule of today, and the two versions are kept apart (Astra, 24 Dec 2026, the fourth confirmation)', () => {
+    // "A version change alone never cancels a choice. Preserve the choice version and the fill version separately."
+    const base = sizingInput();
+    const plan = plannedPositionOf(sizeTradeOf(base));
+    expect(plan.version).toBe(TRADE_SIZING_VERSION);
+    const filledFrom = (record, at = {}) => fillTradeOf({ ...planAtFill(base, { window: FILL_WINDOW, ...at }), book: reserved(base.book, record) });
+    const today = filledFrom(plan, { price: 101.8 });
+    expect(today).toMatchObject({ money: { answer: 'sized' }, size: { shares: 64.398313 }, plan: { version: TRADE_SIZING_VERSION } });
+    for (const earlier of ['trade-sizing/v0.3-provisional', 'trade-sizing/v0.2-provisional', 'a-rule-of-another-name/v9']) {
+      const fill = filledFrom({ ...plan, version: earlier }, { price: 101.8 });
+      // filled, and the same fill as the plan of today's version: the option, the stop, the target, the shares and the
+      // claims it was chosen with are the record's own, whatever rule wrote it
+      expect(fill.money, earlier).toEqual({ answer: 'sized', reasons: [] });
+      expect(fill.size).toEqual(today.size);
+      expect([fill.binding, fill.bindingAll, fill.limits]).toEqual([today.binding, today.bindingAll, today.limits]);
+      // the answer is the fill's, by the rule of today; the plan it shows says which rule chose it
+      expect(fill.version).toBe(TRADE_SIZING_VERSION);
+      expect(fill.plan).toEqual({ ...today.plan, version: earlier });
+      expect(fill.plan.version).not.toBe(fill.version);
+      // and the position it opens keeps both, each under its own name
+      expect(filledPositionOf(fill)).toEqual({ ...filledPositionOf(today), choiceVersion: earlier, fillVersion: TRADE_SIZING_VERSION });
+    }
+    // a record that does not say which rule chose it cannot be read faithfully: refused, with the field named
+    for (const version of [undefined, null, '', 4, {}]) {
+      const fill = filledFrom({ ...plan, version });
+      expect(fill.money, String(version)).toEqual({ answer: 'follow_only', reasons: [{ code: 'plan_unusable', input: 'book.positions', id: plan.id, fields: ['version'] }] });
+      expect([fill.size, filledPositionOf(fill)]).toEqual([null, null]);
+    }
   });
 
   it('A9: an unknown cost refuses the fill; nothing is filled in', () => {
@@ -655,7 +769,7 @@ describe('asked again at the fill, with what is known then', () => {
     ];
     expect(refusals.map((fill) => codesOf(fill))).toEqual([['stop_too_close'], ['target_nearer_than_stop'], ['no_room'], ['report_inside_hold'], ['cost_unknown'], ['plan_not_chosen']]);
     // a refused fill still shows the plan it read from the book, where the book holds it
-    for (const fill of refusals.slice(0, 5)) expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06 });
+    for (const fill of refusals.slice(0, 5)) expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06, entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.4-provisional' });
     expect(refusals[5].plan).toBeNull();
     for (const fill of refusals) {
       expect(fill.setup).toMatchObject({ found: true, id: `${SIGNAL}_${SYMBOL}_tf1` });
@@ -726,31 +840,53 @@ describe('the fill\'s arithmetic, step by step, on one worked example', () => {
     expect(row('single_position')).toEqual({ shares: 196.856188, limitUsd: 20060, usedUsd: 0, roomUsd: 20060, perShareUsd: 101.9018 });
     // daily volume: 0.1% of 97,550,000; ÷ 101.9018
     expect(row('daily_volume')).toEqual({ shares: 957.294179, limitUsd: 97550, usedUsd: 0, roomUsd: 97550, perShareUsd: 101.9018 });
-    // the opening half hour: 5,200 ÷ 100; and the size chosen
+    // the opening half hour: 5,200 ÷ 100 (no other plan of the stock is in this window, so the whole 1% is this plan's); and the size chosen
     expect(limitOf(fill, 'opening_volume')).toMatchObject({ shares: 52, usd: 5298.89 });
     expect(limitOf(fill, 'chosen_size')).toMatchObject({ shares: 74.726616, usd: 7614.78 });
-    // each of the nine, worked a second way
+    // WHAT THE PLAN RESERVED THE NIGHT BEFORE, each over what a share takes of it this morning:
+    // its cash, 7,510.06 claimed; ÷ 101.9018
+    expect(limitOf(fill, 'reserved_cash')).toMatchObject({ shares: 73.698992, limitUsd: 7510.06, perShareUsd: 101.9018 });
+    // its exposure, 74.726616 × 100.5004 = 7,510.0548… before any rounding to the cent; ÷ 101.9018
+    expect(limitOf(fill, 'reserved_exposure')).toMatchObject({ shares: 73.698941, limitUsd: 7510.05, perShareUsd: 101.9018 });
+    // its planned loss, 74.726616 × 8.9214084 = 666.666657…; ÷ 10.3522378
+    expect(limitOf(fill, 'reserved_planned_loss')).toMatchObject({ shares: 64.398313, limitUsd: 666.67, perShareUsd: L });
+    // its stressed loss, the same 8.9214084 a share the night before (3.7545 to the stop + 5.1669084 of allowance); ÷ 10.3522378
+    expect(limitOf(fill, 'reserved_stressed_loss')).toMatchObject({ shares: 64.398313, limitUsd: 666.67 });
+    // each of the choice's limits, worked a second way
     const { rooms } = roomsOf({ ...input, book }, { mark: 101.8, leaveOut: plan.id });
     for (const id of LIMIT_ORDER.filter((l) => !FILL_ONLY_LIMITS.includes(l))) {
       const room = id === 'cash_kept_free' ? plus(rooms[id].room, cents(plan.reservedCents)) : rooms[id].room;
       expect(BigInt(limitOf(fill, id).microShares), id).toBe(microWithin(room, rooms[id].per));
     }
+    // and the four reservations, by the same second arithmetic: what the plan's record uses, over what a share takes now
+    const own = usesOf([plan]);
+    const second = {
+      reserved_cash: [cents(plan.reservedCents), rooms.cash_kept_free.per], reserved_exposure: [own.value.get('FIXT'), rooms.single_position.per],
+      reserved_planned_loss: [own.risk, rooms.planned_risk.per], reserved_stressed_loss: [own.joint, rooms.joint_stressed_loss.per],
+    };
+    expect(Object.keys(second)).toEqual(RESERVATION_LIMITS);
+    for (const id of RESERVATION_LIMITS) expect(BigInt(limitOf(fill, id).microShares), id).toBe(microWithin(...second[id]));
   });
 
   it('step 5, the fill: the smallest ceiling is the opening half hour\'s: 52 shares, 5,298.89, planning to lose 538.32', () => {
     expect(fill.money).toEqual({ answer: 'sized', reasons: [] });
     expect([fill.binding, fill.bindingAll]).toEqual(['opening_volume', ['opening_volume']]);
     expect(fill.size).toEqual({ shares: 52, microShares: 52_000_000, usd: 5298.89, plannedLossUsd: 538.32, toStopUsd: 268.11, stressedLossUsd: 538.32 });
-    // with a busier open the budget would bind, at 64.591509: fewer than the 74.726616 chosen, because a share plans to lose more
+    // With a busier open the fill is 64.398313: fewer than the 74.726616 chosen, because a share plans to lose more.
+    // What holds it is the planned loss the plan reserved the night before (666.666657…, on a book of 100,000), not the
+    // morning's larger budget (668.67 on 100,300, which would buy 64.591509): a book worth more buys no more than was reserved
     const busy = fillTradeOf({ ...planAtFill(input, { window: FILL_WINDOW, price: 101.8 }), book });
-    expect(busy).toMatchObject({ size: { shares: 64.591509 }, binding: 'budget' });
+    expect(busy).toMatchObject({ size: { shares: 64.398313 }, binding: 'reserved_planned_loss', bindingAll: ['reserved_planned_loss', 'reserved_stressed_loss'] });
   });
 
   it('step 6, the record of the position it opens: the planned loss and the allowance of a share are final, at the actual price paid', () => {
     expect(filledPositionOf(fill)).toEqual({
       id: `${SIGNAL}_FIXT_tf1`, symbol: 'FIXT', state: 'open', option: 'standard', shares: 52, stop: 96.7459, target: 108.4, price: 101.8, pricePaid: 101.9018,
-      plannedLossPerShare: fill.perShare.usd, allowancePerShare: fill.perShare.allowance, version: 'trade-sizing/v0.3-provisional',
+      plannedLossPerShare: fill.perShare.usd, allowancePerShare: fill.perShare.allowance,
+      // the two versions, kept apart: the rule that chose, read from the plan's own record, and the rule that filled
+      choiceVersion: 'trade-sizing/v0.4-provisional', fillVersion: 'trade-sizing/v0.4-provisional',
     });
+    expect([filledPositionOf(fill).choiceVersion, filledPositionOf(fill).fillVersion]).toEqual([plan.version, fill.version]);
   });
 });
 
@@ -758,14 +894,14 @@ describe('the record a fill hands back', () => {
   it('is what the next sizing on that book counts: the position at its mark, the loss and the allowance as made final', () => {
     const { fill, choice } = morning(sizingInput(), { price: 101.8 });
     const opened = filledPositionOf(fill);
-    expect(opened).toMatchObject({ state: 'open', shares: 64.398314, price: 101.8, pricePaid: 101.9018 });
+    expect(opened).toMatchObject({ state: 'open', shares: 64.398313, price: 101.8, pricePaid: 101.9018 });
     // that evening the book holds it; another stock's setup is sized beside it
     const next = sizingInput();
     next.setup = setupOf(next.setup.levels, { symbol: 'OTHR' });
     next.book = { equityCents: 10_000_000, freeCashCents: 10_000_000 - 656_231, marksSession: SIGNAL, positions: [opened] };
     const beside = sizeTradeOf(next);
     expect(beside.money.answer).toBe('sized');
-    expect(limitOf(beside, 'planned_risk').usedUsd).toBe(fill.size.plannedLossUsd); // 64.398314 × 10.3522378
+    expect(limitOf(beside, 'planned_risk').usedUsd).toBe(fill.size.plannedLossUsd); // 64.398313 × 10.3522378
     // marked at 101.80, the shares are 5.0541 above their stop: a little less than the 5.1559 from the price paid
     expect(limitOf(beside, 'stop_distance').usedUsd).toBe(325.48);
     // no record comes from an answer with no size, or from the other moment's answer
@@ -807,15 +943,27 @@ describe('over the made-up cases, on a changed morning: the fill keeps every lim
     const asked = { ...planAtFill(x, { window: FILL_WINDOW, price, openingShares }), book };
     mornings.push({ x, choice, plan, price, openingShares, book, asked, fill: fillTradeOf(asked) });
   }
-  /** What each of the nine limits leaves and what a share takes of it, at the fill, by the second arithmetic. */
-  const roomsAtFill = ({ x, choice, plan, price, openingShares, book }) => {
+  /** The stock's other chosen plans in the plan's own window, as the book held them before the window. */
+  const peersOf = ({ x, plan, book }) => book.positions.filter((p) => p.id !== plan.id && p.state === 'chosen' && p.symbol === x.setup.symbol && p.entrySession === ENTRY);
+  /** What each of the thirteen limits leaves and what a share takes of it, at the fill, by the second arithmetic. */
+  const roomsAtFill = (each) => {
+    const { x, choice, plan, price, openingShares, book } = each;
     const { rooms } = roomsOf({ ...x, book }, { mark: price, leaveOut: plan.id });
+    // the plan's part of the opening half hour's 1%: by the shares it was chosen with, among every plan of the stock in the window
+    const chosen = microShares(choice.size.microShares);
+    const group = peersOf(each).reduce((total, p) => plus(total, ratio(p.shares)), chosen);
+    const own = usesOf([plan]);
     return {
       ...rooms,
       // the plan's own claim on cash is given back before the floor is taken off
       cash_kept_free: { room: plus(rooms.cash_kept_free.room, cents(plan.reservedCents)), per: rooms.cash_kept_free.per },
-      opening_volume: { room: times(ratio(openingShares), whole(1, 100)), per: whole(1) },
-      chosen_size: { room: microShares(choice.size.microShares), per: whole(1) },
+      opening_volume: { room: times(times(ratio(openingShares), whole(1, 100)), chosen), per: group },
+      chosen_size: { room: chosen, per: whole(1) },
+      // what the plan reserved the night before, each over what a share takes of it this morning
+      reserved_cash: { room: cents(plan.reservedCents), per: rooms.cash_kept_free.per },
+      reserved_exposure: { room: own.value.get(plan.symbol), per: rooms.single_position.per },
+      reserved_planned_loss: { room: own.risk, per: rooms.planned_risk.per },
+      reserved_stressed_loss: { room: own.joint, per: rooms.joint_stressed_loss.per },
     };
   };
   const ceilingsOf = (fill) => Object.fromEntries(fill.limits.map((l) => [l.id, l.microShares]));
@@ -829,10 +977,10 @@ describe('over the made-up cases, on a changed morning: the fill keeps every lim
       seen.sized += 1;
       if (fill.size.microShares < choice.size.microShares) seen.reduced += 1;
     }
-    expect(mornings).toHaveLength(412);
-    // on this seed, of the 412 plans: 239 fill (161 of them at a smaller size, 78 at the size chosen); the stop is too
-    // close for 88 and too far for 74; the price is at or under the stop for 8; the target is the nearer for 4; and 10
-    // have no room left (the joint stressed loss 8, cash 2)
+    expect(mornings).toHaveLength(402);
+    // on this seed, of the 402 plans: 223 fill (162 of them at a smaller size, 61 at the size chosen); the stop is too
+    // close for 94 and too far for 73; the target is the nearer for 12; the price is at or under the stop for 6; and 9
+    // have no room left (the joint stressed loss, on a book that a marked-up position has filled)
     expect(seen.sized).toBeGreaterThan(150);
     expect(seen.reduced).toBeGreaterThan(80);
     for (const code of ['stop_too_close', 'stop_too_far']) expect(seen[code] ?? 0, code).toBeGreaterThan(40);
@@ -849,7 +997,7 @@ describe('over the made-up cases, on a changed morning: the fill keeps every lim
     expect(held).toBeGreaterThan(40);
   });
 
-  it('every ceiling is the most whole micro-shares its limit allows, and the size is the least of the nine', () => {
+  it('every ceiling is the most whole micro-shares its limit allows, and the size is the least of the thirteen', () => {
     let checked = 0;
     const named = {};
     for (const each of mornings) {
@@ -871,10 +1019,17 @@ describe('over the made-up cases, on a changed morning: the fill keeps every lim
       for (const id of LIMIT_ORDER) expect(against(times(shares, rooms[id].per), rooms[id].room) <= 0, `${x.setup.id} ${id}`).toBe(true);
       expect(against(times(microShares(fill.size.microShares + 1), rooms[fill.binding].per), rooms[fill.binding].room) > 0, x.setup.id).toBe(true);
     }
-    expect(checked).toBeGreaterThan(9 * 200);
-    // each of the fill's own two limits is the one named somewhere
-    for (const id of FILL_ONLY_LIMITS) expect(named[id] ?? 0, id).toBeGreaterThan(10);
+    expect(checked).toBeGreaterThan(13 * 200);
+    // The opening half hour, the chosen size and the planned loss the plan reserved are each the one named in many
+    // mornings (on this seed 86, 61 and 45). The exposure it reserved is named in two: it is the smallest only for a
+    // share whose allowance is more than its price. The cash and the stressed loss it reserved are never the smallest
+    // alone (the cash claimed is the exposure rounded UP; the stressed loss of a share is its planned loss, or its
+    // price): each has its own row above, and the window's rows hold what each is for.
+    for (const id of ['opening_volume', 'chosen_size', 'reserved_planned_loss']) expect(named[id] ?? 0, id).toBeGreaterThan(10);
+    expect(named.reserved_exposure ?? 0).toBeGreaterThan(0);
     expect(named.stop_distance).toBeUndefined(); // the measure is never the one named
+    // some of these mornings had another plan of the stock in the same window: its part of the opening half hour was not this plan's
+    expect(mornings.filter((each) => peersOf(each).length > 0).length).toBeGreaterThan(5);
   });
 
   it('the answer does not depend on the order of the book\'s positions or of any input\'s fields', () => {

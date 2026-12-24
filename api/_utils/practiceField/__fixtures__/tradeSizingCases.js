@@ -25,9 +25,11 @@
 // night's close set to the levels' close. The bars' dates are weekdays counted back from the signal night, holidays
 // not left out: the sizing reads order and dates, never a calendar.
 
-import { setupLevelsOf } from '../../../../src/components/Research/ChartRead/setupLevels.js';
+import { LEVELS_RULE, setupLevelsOf } from '../../../../src/components/Research/ChartRead/setupLevels.js';
 import { caseOf } from '../../setupScan/case.js';
-import { averageLevelsFor, breakdownLevelsFor } from '../../setupScan/levels.js';
+import { CT1_FAMILY, DV1_FAMILY, FAMILY } from '../../setupScan/constants.js';
+import { FAMILIES } from '../../setupScan/families.js';
+import { AVERAGE_LEVELS_RULE, BREAKDOWN_LEVELS_RULE, averageLevelsFor, breakdownLevelsFor } from '../../setupScan/levels.js';
 
 export const SIGNAL = '2026-06-10';
 export const NIGHT_BEFORE = '2026-06-09';
@@ -138,12 +140,35 @@ export const averageLevels = ({ close, average, atr, high }) => averageLevelsFor
  */
 export const breakdownLevels = ({ close, low, atr, average }) => breakdownLevelsFor({ answer: 'setup', entry: { facts: { C: close, low, ATR: atr, SMA_fast: average } } }).levels;
 
-/** The scan's kept setup for a row with these levels (or with none, said by `levelsWhy`): its own `caseOf`. */
+/**
+ * What made a family's rows, as the scan's own list of families says it today (`versions()`: its rule set with its
+ * setup version, its levels rule): what a row of that family carries as `scan`. A family the scan does not have
+ * carries a made-up record of none of them.
+ */
+export const scanOf = (family) => FAMILIES.find((f) => f.family === family)?.versions() ?? { version: 'fixture' };
+
+/**
+ * The scan's own names, as the scan's own files give them today: its families' ids in the order it lists them, the
+ * levels rule each works its stop out by, and every family it has. For the row that holds the rule reads its three
+ * reviewed families from these and types none again. (Handed on from here: this file is one the scan's import guard
+ * names; the rule's test files are not.)
+ */
+export const SCAN_NAMES = Object.freeze({
+  ids: Object.freeze([FAMILY, DV1_FAMILY, CT1_FAMILY]),
+  levelsRules: Object.freeze([LEVELS_RULE, AVERAGE_LEVELS_RULE, BREAKDOWN_LEVELS_RULE]),
+  families: Object.freeze(FAMILIES.map((f) => f.family)),
+});
+
+/**
+ * The scan's kept setup for a row with these levels (or with none, said by `levelsWhy`): its own `caseOf`. The row
+ * says what made it as a row of its family does. THE LEVELS ARE THE CALLER'S: a test that hands one family's id
+ * another family's levels makes a record the scan could not, and says so.
+ */
 export function setupOf(levels, { symbol = SYMBOL, family = 'tf1', levelsWhy = null, pattern = 'pullback_resume', signal = SIGNAL } = {}) {
   return caseOf({
     prior: null,
     row: {
-      answer: 'setup', id: `${signal}_${symbol}_${family}`, symbol, session: signal, sectorId: null, sectorFund: null, scan: { version: 'fixture' },
+      answer: 'setup', id: `${signal}_${symbol}_${family}`, symbol, session: signal, sectorId: null, sectorFund: null, scan: scanOf(family),
       pattern, patternsSatisfied: [pattern], entry: { checks: [] }, levels, levelsWhy, computedAt: null, reconstruction: true,
     },
   });
@@ -174,8 +199,18 @@ export function onLevels(input, { close = 100.4, stop = null, low = 97.51, atr =
 /** An empty book of $100,000, valued on the signal night. */
 export const emptyBook = (equityCents = 10_000_000) => ({ equityCents, freeCashCents: equityCents, marksSession: SIGNAL, positions: [] });
 
-/** One position of a book, in a stock of its own (its id is its symbol) unless a symbol is given. */
-export const position = (id, fields = {}) => ({ id, symbol: id, state: 'open', shares: 75, stop: 96, price: 100, plannedLossPerShare: 8.8888, allowancePerShare: 4.8888, ...fields });
+/** The one fill window, as a chosen plan's record names it (tradeSizing.js `FILL_WINDOW`; tradeSizingFill.test.js binds the two). */
+export const WINDOW = '0900_central';
+
+/**
+ * One position of a book, in a stock of its own (its id is its symbol) unless a symbol is given. A chosen plan says
+ * which window it fills in: the worked example's entry session and the one window, unless others are given.
+ */
+export const position = (id, fields = {}) => ({
+  id, symbol: id, state: 'open', shares: 75, stop: 96, price: 100, plannedLossPerShare: 8.8888, allowancePerShare: 4.8888,
+  ...(fields.state === 'chosen' ? { entrySession: ENTRY, window: WINDOW } : {}),
+  ...fields,
+});
 
 /**
  * A book beside which a standard trade is cut by the planned-risk limit: `standard` positions of 75 shares bought at 100,
@@ -305,6 +340,8 @@ export function planAtFill(input, { window, price = input.setup.levels.close, op
  */
 export const FOLLOW_ONLY_CASES = Object.freeze([
   { reason: 'setup_unreadable', name: 'a setup with no id', byHand: true, change: (a) => { delete a.setup.id; } },
+  // the id of the scan's third family on the first family's record: its scan metadata and its levels rule are not that family's
+  { reason: 'family_not_supported', name: 'a ct1 id on Trend Follower levels', byHand: true, change: (a) => { a.setup.id = `${SIGNAL}_${SYMBOL}_ct1`; } },
   { reason: 'option_unknown', name: 'an option nobody ruled', change: (a) => { a.option = 'medium'; } },
   { reason: 'no_levels', name: 'a breakout alone, which has no levels', remakes: true, change: (a) => { a.setup = setupOf(null, { levelsWhy: 'no_levels_rule_for_breakout' }); } },
   { reason: 'levels_unusable', name: 'levels whose average range is not a price', byHand: true, change: (a) => { a.setup.levels.atr = null; } },
