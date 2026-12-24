@@ -2441,9 +2441,9 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     // a followed row carries the same evidence, span, risk, idea and direction as it had before it was followed
     for (const row of [nvda, avgo]) {
       const was = before.rows.find((x) => x.symbol === row.symbol);
-      // but for the next check on a plan that ended: it is checked no more, so its row names none
+      // but for the next check on a plan that ended: it is checked no more, so its row names none, in words or as a day
       const ended = row.symbol === 'AVGO';
-      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(ended && k === 'span' ? { group: 'none', words: 'No end date yet.' } : ended && k === 'answerBy' ? null : was[k]);
+      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(ended && k === 'span' ? { group: 'none', words: 'No end date yet.' } : ended && (k === 'answerBy' || k === 'checkDay') ? null : was[k]);
     }
     expect(nvda.span.words).toBe(`No end date yet. The next check is ${ROW.dayOf(checkDay('NVDA'), TODAY)}.`);
     expect(nvda.answerBy).toBe(`Next check ${ROW.weekdayOf(checkDay('NVDA'), TODAY)}`);

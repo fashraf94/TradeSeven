@@ -87,7 +87,7 @@ describe('every line passes the word checks', () => {
   const lines = [
     startedLineOf({ label: DE, nextCheckWords: planDateWordsOf('2026-12-23', '2026-12-16') }),
     startedLineOf({ label: DE, nextCheckWords: planDateWordsOf('2027-01-07', '2026-12-30') }),
-    startedLineOf({ label: DE }),
+    startedLineOf({ label: DE, nextCheckWords: null }),
     stoppedLineOf({ label: DE }),
     ...Object.values(PLAN_REFUSAL_LINES),
   ];

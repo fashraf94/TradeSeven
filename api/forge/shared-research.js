@@ -129,7 +129,7 @@ import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { planRowOf } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
-import { pageFormOf, pagePlanOf } from '../_utils/directionPlans/pageCheckDay.js';
+import { pageFormOf, pagePictureOf, pagePlanOf } from '../_utils/directionPlans/pageCheckDay.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
 
@@ -280,7 +280,7 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   // other caller `plans` is an unknown list and the request goes on below exactly as before
   if (req.query?.list === 'plans' && (invited || sharedResearchFormOnFor(uid))) return readTabOp(res, { db, uid, invited, nowMs: t0 });
   // the plan page (session 2): one plan's or one finished form's picture, by its id, only when no list, run or session is asked for
-  if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined && req.query?.sessionId === undefined) return readPictureOp(req, res, { db, uid, invited });
+  if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined && req.query?.sessionId === undefined) return readPictureOp(req, res, { db, uid, invited, nowMs: t0 });
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
@@ -1458,8 +1458,10 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
   // the map's read failing leaves the date as with no map; it is logged, never stored (review RB-1)
   if (earningsMap && !earningsMap.ok) console.error('[shared-research] the peer map earnings read failed:', earningsMap.reason ?? 'unknown');
   const findingsById = new Map([...currentFindingsOf(record), ...checked.findings].map((f) => [f.findingId, f]));
+  // a search that failed is said on the step, and only then: the step goes on without one, and nothing else of its end tells it
+  // from a step that searched and found nothing (a run's ending asks: directionPlans/run.js)
   const step = {
-    stepId, pass: form.pass, kind, searched: Boolean(r), calls: turn.attempts ?? 1,
+    stepId, pass: form.pass, kind, searched: Boolean(r), ...(r?.error ? { searchFailed: true } : {}), calls: turn.attempts ?? 1,
     costUsd: Math.round(((turn.costUsd ?? 0) + retrievalTally.costDollars) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
   };
   const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso, mapPeers }), checked.notes);
@@ -1717,13 +1719,17 @@ async function readRunOp(req, res, { db, uid, invited, nowMs }) {
   return res.status(200).json({ run: await runAnswerOf(db, { uid, origin: read.origin, siblings: read.siblings, nowMs }) });
 }
 
-/** The plan page's picture (planPicture/answer.js, which reads nothing while it is off, or for a caller the form's switch does not admit). */
-async function readPictureOp(req, res, { db, uid, invited }) {
+/**
+ * The plan page's picture (planPicture/answer.js, which reads nothing while it is off, or for a caller the form's switch does not admit).
+ * A day it marks that has passed by now is left out (directionPlans/pageCheckDay.js).
+ */
+async function readPictureOp(req, res, { db, uid, invited, nowMs }) {
   if (invited) await assertNoticeAccepted(db, { uid });
-  return res.status(200).json(await pictureAnswerOf(() => db, {
+  const { picture, code } = await pictureAnswerOf(() => db, {
     uid, id: invited ? invitedIdOf(req.query.picture) : req.query.picture, admitted: invited || sharedResearchFormOnFor(uid),
     readPlan: (planId) => readPlan(db, { uid, planId }), readForm: (sessionId) => readOwnedSession(db, { uid, sessionId }),
-  }));
+  });
+  return res.status(200).json({ picture: pagePictureOf(picture, etDateOf(new Date(nowMs).toISOString())), code });
 }
 
 /**

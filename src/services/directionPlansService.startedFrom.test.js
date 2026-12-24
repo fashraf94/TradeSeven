@@ -5,6 +5,8 @@
 // without a word. What is read here is made by the server's own functions (run.js runViewOf, row.js), never written out by hand, and the
 // closed lists are walked from the server's, so the two sides cannot drift. The network is fetchWithAuth's stand-in.
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const net = vi.hoisted(() => ({ calls: [], body: null }));
@@ -37,6 +39,12 @@ const rowsRead = (...rows) => plansViewOf({ ...PLANS_ANSWERS.empty, rows, counts
 const runRead = (run) => plansViewOf({ ...PLANS_ANSWERS.empty, run }).run;
 beforeEach(() => { net.calls = []; net.body = { run: runSent(FROM) }; });
 const sent = () => net.calls.map((c) => JSON.parse(c.body));
+
+it('the two closed lists are the server\'s own, no more and no less: the reader keeps no code or place that the server never sends', () => {
+  const source = readFileSync(fileURLToPath(new URL('./directionPlansService.js', import.meta.url)), 'utf8');
+  const listOf = (name) => [...source.matchAll(new RegExp(`^const ${name} = \\[([^\\]]*)\\];`, 'gm'))].map(([, inside]) => [...inside.matchAll(/'([^']*)'/g)].map(([, word]) => word));
+  expect([listOf('RUN_ENDINGS'), listOf('STARTED_FROM_PLACES')]).toEqual([[[...RUN_ENDINGS]], [[...STARTED_FROM_PLACES]]]);
+});
 
 describe('a start', () => {
   it('sends where the thought came from beside the words, or beside an offer\'s id; without one, the request is what it always was', async () => {

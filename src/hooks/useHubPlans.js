@@ -371,7 +371,8 @@ export default function useHubPlans({ noBook = null } = {}) {
       refused();
       return false;
     }
-    const from = startedFrom ? { startedFrom } : {};
+    // By its two names and in one order: the text below says whether two presses are the same one.
+    const from = startedFrom ? { startedFrom: { place: startedFrom.place, thought: startedFrom.thought } } : {};
     const what = JSON.stringify({ ...(offerId ? { offerId } : { text }), ...from });
     const last = UNANSWERED.get(key);
     const requestId = last?.what === what ? last.requestId : newRequestId();

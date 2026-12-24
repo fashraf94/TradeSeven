@@ -9,7 +9,7 @@
 //   2. a board row's check day, as a day, and none once it has passed.
 //   3. one short code for how a run ended.
 //   5. a check day that has passed is not printed: not in the story at Follow, and not on the plan's page, by any of the
-//      five ways its page is answered.
+//      five ways its plan is answered. (The sixth is the chart's own read, held in the chart's folder: answer.route.test.js.)
 // (Item 4, the box that asks the phone for no capital, is the screen's: CommandCenterHub.plansBox.jsdom.test.jsx.)
 //
 // The route's own handler, on the race double (raceFirestore.js) with its masked reads, as in
@@ -23,7 +23,7 @@ import { makeMaskedDb } from '../_utils/directionPlans/__fixtures__/maskedFirest
 const FOUNDER = 'u1';
 const INVITED = 'u2';
 
-const state = vi.hoisted(() => ({ form: 'allowlist', user: { uid: 'u1' }, db: null, turns: [], answer: null, retrievals: [], logs: [], lines: [], earnings: {} }));
+const state = vi.hoisted(() => ({ form: 'allowlist', user: { uid: 'u1' }, db: null, turns: [], answer: null, retrievals: [], search: () => 'items', logs: [], lines: [], earnings: {} }));
 vi.mock('../../src/config/directionPlansFlags.js', () => ({ DIRECTION_PLANS_JOB_ENABLED: false }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
@@ -48,7 +48,12 @@ vi.mock('../_utils/invitedPlayers/noticeContact.js', () => ({ NOTICE_CONTACT_PLA
 vi.mock('../_utils/sharedResearch/modelTurn.js', async (importOriginal) => ({ ...(await importOriginal()), runTurn: async (args) => { state.turns.push(args); return state.answer(args); } }));
 vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  retrieve: async (args) => { state.retrievals.push(args); return { items: ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString() }; },
+  // the search as its own file answers it: what it found, nothing, or that it failed (retrieval.js, its two shapes)
+  retrieve: async (args) => {
+    state.retrievals.push(args);
+    const gives = state.search(args);
+    return gives === 'failed' ? { error: 'retrieval_timeout', elapsedMs: 8000 } : { items: gives === 'nothing' ? [] : ITEMS, costDollars: 0.005, elapsedMs: 300, readAt: new Date().toISOString() };
+  },
 }));
 vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
   readLastClose: async () => ({ ok: true, close: 400, date: '2026-12-16' }),
@@ -152,7 +157,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
   vi.stubEnv('INVITED_PLAYER_UIDS', INVITED);
-  Object.assign(state, { form: 'allowlist', turns: [], retrievals: [], logs: [], lines: [], earnings: {}, answer: answers() });
+  Object.assign(state, { form: 'allowlist', turns: [], retrievals: [], search: () => 'items', logs: [], lines: [], earnings: {}, answer: answers() });
   for (const m of CONSOLE) vi.spyOn(console, m).mockImplementation((...args) => { state.lines.push(args.map((a) => (typeof a === 'string' ? a : a instanceof Error ? `${a.stack} ${JSON.stringify(a)}` : JSON.stringify(a))).join(' ')); });
   freshEnv();
 });
@@ -207,7 +212,7 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
 
       // what was looked at was there: the direction is in the prompts, and each kind of place holds something
       expect(state.turns.some(holds('How can we play them'))).toBe(true);
-      expect([state.turns.length > 3, state.retrievals.length > 1, state.lines.length > 0, pathsUnder('ideaEvents/').length > 5, pathsUnder('researchWork/').length, pathsUnder('ideaPlans/').length]).toEqual([true, true, true, true, 3, 1]);
+      expect([state.turns.length > 3, state.retrievals.length > 1, state.logs.length > 3, state.lines.length > 0, pathsUnder('ideaEvents/').length > 5, pathsUnder('researchWork/').length, pathsUnder('ideaPlans/').length]).toEqual([true, true, true, true, true, 3, 1]);
       expect(seen.at(-1).forms.map((f) => f.state).sort()).toEqual(['finished', 'finished', 'not_finished']);
     });
 
@@ -269,6 +274,27 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
     expect(seen.slice(0, -1).map((r) => r.ending)).toEqual(seen.slice(0, -1).map(() => null));
     expect([seen.at(-1).ending, seen.at(-1).message]).toEqual([ending, message]);
     expect((await tabOf(uid)).run.ending).toBe(ending);
+  });
+
+  // two of the codes say that the research looked and nothing held up, so a search that failed must not read as one that found nothing
+  const inAPlan = ({ symbols }) => symbols.length > 0;
+  const inTheFirstLook = ({ symbols }) => symbols.length === 0;
+  it.each([
+    ['each plan\'s own, which found nothing', 'nothing', inAPlan, {}, 'nothing_verified', L.RUN_NONE_FINISHED_GIVEN_BACK],
+    ['each plan\'s own, which failed', 'failed', inAPlan, {}, 'none_finished', L.RUN_NONE_FINISHED_GIVEN_BACK],
+    ['the first look\'s, which found nothing', 'nothing', inTheFirstLook, { area: areaOf([]) }, 'no_company', FORM_NO_AREA_SELLER],
+    ['the first look\'s, which failed', 'failed', inTheFirstLook, { area: areaOf([]) }, 'first_look_failed', FORM_NO_AREA_SELLER],
+  ])('the search: %s', async (_what, gives, where, fakes, ending, message) => {
+    state.search = (args) => (where(args) ? gives : 'items');
+    state.answer = answers(fakes);
+    const seen = await drive(uid);
+    expect([seen.at(-1).ending, seen.at(-1).message, (await tabOf(uid)).run.ending]).toEqual([ending, message, ending]);
+    // each step whose search failed says so, and every other step has nothing about it: what is stored for it is what it always was
+    const pass = where === inAPlan ? 2 : 1;
+    const steps = sessions().flatMap((s) => s.form.steps);
+    expect(steps.filter((step) => step.searched && step.pass === pass).length).toBeGreaterThan(0);
+    expect(steps.map((step) => ['searchFailed' in step, step.searchFailed])).toEqual(steps.map((step) => (gives === 'failed' && step.searched && step.pass === pass ? [true, true] : [false, undefined])));
+    expect(JSON.stringify(seen)).not.toContain('searchFailed');
   });
 
   // ── items 2 and 5: a check day ─────────────────────────────────────────────

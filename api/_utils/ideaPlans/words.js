@@ -39,7 +39,7 @@ export function planDateWordsOf(day, startDay) {
 export const startedCheckWordsOf = (day, startDay) => (typeof day === 'string' && typeof startDay === 'string' && day < startDay ? null : planDateWordsOf(day, startDay));
 
 /** The story's first line: "You started following {label}. Its next check is {date}." With no day to say, its first sentence alone. */
-export const startedLineOf = ({ label, nextCheckWords = null }) => `You started following ${label}.${nextCheckWords === null ? '' : ` Its next check is ${nextCheckWords}.`}`;
+export const startedLineOf = ({ label, nextCheckWords }) => `You started following ${label}.${nextCheckWords === null ? '' : ` Its next check is ${nextCheckWords}.`}`;
 
 /** The story's line at a stop: "You stopped following {label}. Its research stays here to read." */
 export const stoppedLineOf = ({ label }) => `You stopped following ${label}. Its research stays here to read.`;

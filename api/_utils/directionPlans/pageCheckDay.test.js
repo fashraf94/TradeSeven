@@ -5,7 +5,7 @@
 // the row." The ways a plan leaves the server are held at the route (shared-research.guideGroundwork.route.test.js).
 
 import { describe, it, expect } from 'vitest';
-import { pageFormOf, pagePlanOf } from './pageCheckDay.js';
+import { pageFormOf, pagePictureOf, pagePlanOf } from './pageCheckDay.js';
 import { PLAN_ROW_SCHEMA, rowViewOf } from './row.js';
 
 const TODAY = '2026-12-22';
@@ -59,10 +59,38 @@ describe('a plan file as its page is sent it', () => {
   });
 });
 
+describe('the chart\'s picture as the page is sent it', () => {
+  const marked = (check, report) => freeze({
+    state: 'found', night: '2026-12-18', tiles: { stop: '3.6% below the close' },
+    plan: {
+      wrongIf: { level: 92.37, text: '$92.37', direction: 'falls', setOn: '2026-12-11', why: null }, wrongIfDate: { date: '2026-12-19', why: null },
+      nextCheck: { date: check, why: check ? null : 'not_stored' }, nextReport: { date: report, symbol: report ? 'ETN' : null, why: report ? null : 'no_report_stored' },
+    },
+  });
+  it('a check that waited on a report, and the report itself: both go once that day has passed, each as the picture says it has none; the rest is as it was', () => {
+    const stored = marked('2026-12-21', '2026-12-21');
+    expect(pagePictureOf(stored, TODAY)).toEqual(marked(null, null));
+    expect([stored.plan.nextCheck.date, stored.plan.nextReport.date]).toEqual(['2026-12-21', '2026-12-21']);
+    // two answers never share one mark
+    expect(pagePictureOf(stored, TODAY).plan.nextReport).not.toBe(pagePictureOf(stored, TODAY).plan.nextReport);
+  });
+  it('each by its own day', () => {
+    expect(pagePictureOf(marked('2026-12-29', '2026-12-21'), TODAY)).toEqual(marked('2026-12-29', null));
+    expect(pagePictureOf(marked('2026-12-21', '2027-01-28'), TODAY)).toEqual(marked(null, '2027-01-28'));
+  });
+  it('nothing passed, no mark, or no picture: the same object', () => {
+    for (const picture of [marked(TODAY, TODAY), marked('2026-12-29', '2027-01-28'), marked(null, null), { state: 'not_available', reason: 'missing_bar' }, { plan: null }, { plan: {} }, null, undefined]) expect(pagePictureOf(picture, TODAY)).toBe(picture);
+  });
+});
+
 it('one rule for the board and the page: on every day around the check, and with a day that is no date, the row\'s `checkDay` is what the page is sent', () => {
   const row = (nextCheck) => ({ schema: PLAN_ROW_SCHEMA, lead: 'research', day: '2026-12-17', at: '2026-12-17T15:00:00.000Z', symbol: 'ETN', nextCheck });
   const days = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2027-01-04'];
   for (const check of [...days, 'soon']) {
-    for (const todayEt of days) expect(rowViewOf(row(check), { todayEt }).checkDay, `${check} on ${todayEt}`).toBe(pageFormOf(formWith(check), todayEt).fields.nextCheck.date);
+    for (const todayEt of days) {
+      const { nextCheck, nextReport } = pagePictureOf({ plan: { nextCheck: { date: check }, nextReport: { date: check, symbol: 'ETN' } } }, todayEt).plan;
+      const said = [pageFormOf(formWith(check), todayEt).fields.nextCheck.date, pagePlanOf(planWith(check), todayEt).nextCheck.date, nextCheck.date, nextReport.date];
+      expect(said, `${check} on ${todayEt}`).toEqual(Array(4).fill(rowViewOf(row(check), { todayEt }).checkDay));
+    }
   }
 });

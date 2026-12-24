@@ -81,6 +81,13 @@ describe('a start that says where the thought came from', () => {
     expect(third).toBe(second);
   });
 
+  it('the same place and thought in another order, or with something else beside them: the same press, and the two alone are sent', async () => {
+    await press({ text: TEXT, startedFrom: FROM });
+    await press({ text: TEXT, startedFrom: { thought: FROM.thought, place: FROM.place } });
+    await press({ text: TEXT, startedFrom: { ...FROM, seen: true } });
+    expect([new Set(ids()).size, r.starts.map((s) => s.startedFrom)]).toEqual([1, [FROM, FROM, FROM]]);
+  });
+
   it('and one that comes to a press that had none is a new press too', async () => {
     await press({ text: TEXT });
     await press({ text: TEXT, startedFrom: FROM });

@@ -6,6 +6,7 @@
 //   - item 1, the line that says where a plan's direction started, in the approved words, for every place on the server's list. "The
 //     direction is never shown as the thought. A plan with no `startedFrom` shows no line."
 //   - item 5, the Dates tab when the server has left out a check day that has passed: what the check looks at stays, and no date is drawn.
+//     The chart names a report's day too, there and on the card of what could go wrong: it can be that very day, and goes with it.
 // The rows and the plan are read by the tab's own service, as the page gets them; its network is a stand-in.
 
 import React, { act } from 'react';
@@ -16,6 +17,7 @@ const net = vi.hoisted(() => ({ body: null }));
 vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => net.body }) }));
 
 import { click, mount } from './__fixtures__/hubTestKit';
+import { pictures as CHARTS } from './__fixtures__/planPageAnswers.json';
 import { PLANS_ANSWERS } from './__fixtures__/plansFixtures';
 import { formatHubMarketDate } from './hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
@@ -23,7 +25,7 @@ import { HubLayoutContext } from './HubParts';
 import PlanPage from './sections/PlanPage';
 import { plansViewOf, readFollowedPlan } from '../../services/directionPlansService';
 import { STARTED_FROM_PLACES } from '../../../api/_utils/directionPlans/startedFrom.js';
-import { pagePlanOf } from '../../../api/_utils/directionPlans/pageCheckDay.js';
+import { pagePictureOf, pagePlanOf } from '../../../api/_utils/directionPlans/pageCheckDay.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,12 +53,12 @@ afterEach(() => {
   expect(errors.mock.calls.map(([line]) => String(line).slice(0, 160))).toEqual([]);
   vi.restoreAllMocks();
 });
-const show = (layout, row, facts = null) => {
+const show = (layout, row, facts = null, chart = null) => {
   view?.unmount();
   const page = { kind: row.kind, status: facts ? 'ready' : 'loading', opened: 1, busy: null, error: null, said: null, facts };
   view = mount(
     <HubLayoutContext.Provider value={layout}>
-      <PlanPage page={page} row={row} chart={null} onRetryChart={() => {}} arrive={() => {}} onBack={() => {}} onRetry={() => {}} onFollow={async () => {}} onStop={async () => {}} />
+      <PlanPage page={page} row={row} chart={chart} onRetryChart={() => {}} arrive={() => {}} onBack={() => {}} onRetry={() => {}} onFollow={async () => {}} onStop={async () => {}} />
     </HubLayoutContext.Provider>,
   );
 };
@@ -103,11 +105,11 @@ describe.each(['phone', 'desktop'])('the Dates tab and a check day that has pass
   const WHAT = 'Whether orders are still rising.';
   const CHECK = '2026-12-21';
   /** The plan file as the server answers it on `todayEt`, read as the page reads it. */
-  const factsOn = async (todayEt) => {
+  const factsOn = async (todayEt, fields = {}) => {
     const nextCheck = { date: CHECK, rule: 'earnings', what: WHAT };
     const plan = {
       planId: 'p-1', rev: 1, status: 'following', choice: { symbol: 'NRTL', name: 'Northline Grid' }, nextCheck, known: [], story: [{ day: '2026-12-22', code: 'started', text: 'You started following Northline Grid (NRTL).' }],
-      research: { state: 'complete', fields: { question: { state: 'filled', text: 'Will its orders last?' }, nextCheck: { state: 'filled', ...nextCheck } } },
+      research: { state: 'complete', fields: { question: { state: 'filled', text: 'Will its orders last?' }, nextCheck: { state: 'filled', ...nextCheck }, ...fields } },
     };
     net.body = { plan: pagePlanOf(plan, todayEt) };
     return (await readFollowedPlan({ planId: 'p-1' })).page;
@@ -123,5 +125,26 @@ describe.each(['phone', 'desktop'])('the Dates tab and a check day that has pass
     for (const today of ['2026-12-18', CHECK]) expect(await datesOn(today), today).toEqual([`${formatHubMarketDate(CHECK)}${rest}`]);
     expect(await datesOn('2026-12-22')).toEqual([rest]);
     expect(view.host.textContent).not.toContain(formatHubMarketDate(CHECK));
+  });
+  it('the chart\'s report, on the check day itself: said in the Dates tab and on both cards of what could go wrong until that day has passed, and in none of them after', async () => {
+    const chart = CHARTS.naturalTurn;
+    const marks = { nextCheck: { date: CHECK, why: null }, nextReport: { date: CHECK, symbol: 'NRTL', why: null } };
+    const line = PLANS.chart.reports('NRTL', formatHubMarketDate(CHECK));
+    const saidOn = async (todayEt) => {
+      const facts = await factsOn(todayEt, { wrongIf: { state: 'filled', text: 'Orders fall in its next report.' } });
+      show(layout, rowOf({ kind: 'followed', planId: 'p-1', rev: 1 }), facts, { status: 'ready', picture: pagePictureOf({ ...chart, plan: { ...chart.plan, ...marks } }, todayEt) });
+      const cards = () => all('[data-hub-plan-report]').map((el) => el.textContent);
+      const seen = { beside: cards() };
+      click(view.host.querySelector('[data-hub-plan-tab="risks"]'));
+      seen.risks = cards();
+      click(view.host.querySelector('[data-hub-plan-tab="dates"]'));
+      seen.dates = all('[data-hub-plan-date="report"]').map((el) => el.lastChild.textContent);
+      // the chart itself is there either way
+      expect(all('[data-hub-plan-part="wrongIf"]')).toHaveLength(1);
+      return seen;
+    };
+    for (const today of ['2026-12-18', CHECK]) expect(await saidOn(today), today).toEqual({ beside: [line], risks: [line, line], dates: [line] });
+    expect(await saidOn('2026-12-22')).toEqual({ beside: [], risks: [], dates: [] });
+    expect(view.host.textContent).not.toContain('reports next');
   });
 });
