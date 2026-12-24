@@ -298,10 +298,17 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  * count is written together with the pass that made it (`jobTryPass`), and a settling that finds its own pass on the
  * block adds nothing to the count. `pass` is the same in every run of this function for one settling, and the next
  * pass has another. NOT CHANGED: the run's own count of idle tries (`idleTries`, older than the job; nothing reads it)
- * is still added to by each run of the function.
+ * is still added to by each run of the function. KNOWN: whatever moves the run takes the pass off with the count
+ * (run.js), so a move that lands between this settling's commit and the store running it again lets the second run
+ * count one try anew, on a run that has just moved. The count then stands at one, as it did before the follow-up
+ * (review QA-3).
  * A COUNTED TRY OF THE JOB'S TAKES AN OLD MARK OF WAITING FOR PAID RESEARCH OFF (the same follow-up, question 15;
  * reviews NA-2 and OA-2). A run that is marked so when a pass reads it is advanced only if that pass read the switch as
- * on (job.js), so a try that then moved nothing and met no wait is counted, and the mark, no longer true, goes with it.
+ * on (job.js), so a try that then moved nothing and met no wait is counted, and the mark, which the switch no longer
+ * explains, goes with it. (The mark is also written when the player's own ledger cannot be read. If that fault lasts
+ * and the try ends another way, the mark goes all the same, and the next request that meets the pause writes it
+ * again: review QA-5.) Only a counted try takes it off: the same settling run again, its pass already on the block,
+ * leaves a mark another request wrote meanwhile (review QA-2).
  * A wait this try met is written just after, as before. KNOWN: a mark another request writes between the pass's read
  * and this settling is taken off the same way, with no reading of the switch behind it; the next request that meets
  * the pause writes it again. And a run whose mark was taken off is not marked when the next pass reads it, so that

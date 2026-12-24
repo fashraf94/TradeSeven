@@ -3793,6 +3793,37 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       const run = sessionDoc(runId).run;
       expect([run.jobTries ?? null, run.wait?.code ?? null, run.wait?.at ?? null]).toEqual(want);
     });
+
+    // Review QA-2. Only a COUNTED try takes the mark off. The same settling run again finds its own pass on the block
+    // and counts nothing, so a mark another request wrote between the two runs is not its to take off.
+    it('the same settling runs again after another request marked the run as waiting for paid research: nothing more is counted, and the mark stays', async () => {
+      const { runId } = await allRunning();
+      const at = NOW_MS + 4 * MIN + 2_000;
+      const settle = () => settleRun(env.db, { uid: UID, runId, nowIso: iso(at), nowMs: at, waitAt: PASS_AT, pass: PASS_AT, by: 'job', idle: true });
+      await settle();
+      const s = sessionDoc(runId);
+      expect([s.run.jobTries, s.run.jobTryPass, s.run.wait ?? null]).toEqual([1, PASS_AT, null]);
+      const markedMeanwhile = iso(at + 300);
+      env.store.set(`sharedResearchSessions/${runId}`, { ...s, run: { ...s.run, wait: { code: 'paused', at: markedMeanwhile } } });
+      await settle();
+      const run = sessionDoc(runId).run;
+      expect([run.jobTries, run.jobTryPass, run.wait?.code ?? null, run.wait?.at ?? null]).toEqual([1, PASS_AT, 'paused', markedMeanwhile]);
+    });
+
+    // Review QA-3. KNOWN, pinned, and as it was before the follow-up: whatever moves the run takes the pass off with the
+    // count, so the store running a settling again after such a move counts one try anew, on a run that has just moved.
+    it('KNOWN, pinned: a screen moves the run between a settling\'s commit and the store running that settling again: the move took the count and the pass off, so the second run counts one', async () => {
+      const { runId } = await allRunning();
+      const at = NOW_MS + 4 * MIN + 2_000;
+      const jobSettle = () => settleRun(env.db, { uid: UID, runId, nowIso: iso(at), nowMs: at, pass: PASS_AT, by: 'job', idle: true });
+      const jobOf = () => { const run = sessionDoc(runId).run; return [run.jobTries ?? null, run.jobTryPass ?? null, run.movedBy ?? null]; };
+      await jobSettle();
+      expect(jobOf().slice(0, 2)).toEqual([1, PASS_AT]);
+      await settleRun(env.db, { uid: UID, runId, nowIso: iso(at + 300), nowMs: at + 300, by: 'screen', moved: true });
+      expect(jobOf()).toEqual([null, null, 'screen']);
+      await jobSettle();
+      expect(jobOf()).toEqual([1, PASS_AT, 'screen']);
+    });
   });
 
   describe('the five tries, and what the reviews of session 3 found around them', () => {
