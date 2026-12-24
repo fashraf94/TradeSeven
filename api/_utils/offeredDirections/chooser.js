@@ -14,11 +14,18 @@
 // than three others are left; and the three are from different sectors where that is possible. A tie between sectors, and
 // the entry taken inside a sector, go by a hash of the rule's version, the night and the name (whole strings compared:
 // no remainder is taken of it).
+//
+// A SLOT OF THE ROTATION STEPS ALONG THE NIGHT'S LANE (model.js, THE LANES): from its own place, every ROTATION_LANES-th
+// place on, to the first entry that fits. Only when no entry of the lane fits does it go through the whole order, place
+// by place. With this catalogue and what one night can bar, the lane always has one: a test tries every case.
+//
+// WHAT A NIGHT SHOWS BEFORE ITS FACTS ARE IN (shownEarlyIds) is its three rotation places, stepped past what the market
+// night before STORED and past nothing else. So it can be worked out again on any later day from that one stored night.
 
 import { createHash } from 'node:crypto';
 import { ROTATION_ORDER } from './catalogue.js';
 import { CATALOGUE } from './lines.js';
-import { MISSING, OFFERED_COUNT, OFFERED_DIRECTIONS_VERSION, ROTATION_SPREAD, UNUSUAL_FLOOR, WHY_CODES } from './model.js';
+import { MISSING, OFFERED_COUNT, OFFERED_DIRECTIONS_VERSION, ROTATION_LANES, ROTATION_SPREAD, UNUSUAL_FLOOR, WHY_CODES } from './model.js';
 import { dayPartsOf } from './words.js';
 
 /** The hash a tie is settled by. */
@@ -38,6 +45,12 @@ export function rotationPlaceOf(night) {
   if (!p) return null;
   const sinceMonday = p.days - 4; // 1 Jan 1970 was a Thursday
   return Math.floor(sinceMonday / 7) * 5 + Math.min(((sinceMonday % 7) + 7) % 7, 4);
+}
+
+/** The night's lane in the rotation (model.js, THE LANES): 0 to ROTATION_LANES - 1, or null when it is not a day. */
+export function rotationLaneOf(night) {
+  const place = rotationPlaceOf(night);
+  return place === null ? null : ((place % ROTATION_LANES) + ROTATION_LANES) % ROTATION_LANES;
 }
 
 const at = (order, i) => order[((i % order.length) + order.length) % order.length];
@@ -102,15 +115,18 @@ export function chooseOffered({ night, sectorMoves = null, marks = null, listed 
     else missing.push(atFloor.length === 0 ? MISSING.unusualMovesBelowFloor : others.length === 0 ? MISSING.unusualMovesOnlySlotOne : MISSING.unusualMovesNoEntry);
   } else if (marks?.missing) missing.push(marks.missing);
 
-  // the rotation: slot three always, and any slot above that is still empty, each from its own place
+  // the rotation: slot three always, and any slot above that is still empty, each from its own place. A slot steps along
+  // the night's lane first; the whole order, place by place, is for a catalogue or a night-before list the lane cannot serve
   const starts = { 1: place + ROTATION_SPREAD, 2: place + 2 * ROTATION_SPREAD, 3: place };
-  const passes = [(e) => !used(e) && !barred.has(e.id) && !shown(e), (e) => !used(e) && !barred.has(e.id), (e) => !used(e)];
+  const fresh = (e) => !used(e) && !barred.has(e.id);
+  const apart = (e) => fresh(e) && !shown(e);
+  const walks = [[ROTATION_LANES, apart], [1, apart], [1, fresh], [1, (e) => !used(e)]];
   for (const slot of [1, 2, 3]) {
     if (taken.has(slot)) continue;
     let entry = null;
-    for (const fits of passes) {
-      for (let k = 0; k < order.length && !entry; k += 1) {
-        const e = byId.get(at(order, starts[slot] + k));
+    for (const [stride, fits] of walks) {
+      for (let k = 0; k * stride < order.length && !entry; k += 1) {
+        const e = byId.get(at(order, starts[slot] + k * stride));
         if (e && fits(e)) entry = e;
       }
       if (entry) break;
@@ -120,3 +136,9 @@ export function chooseOffered({ night, sectorMoves = null, marks = null, listed 
 
   return { offered: [1, 2, 3].filter((slot) => taken.has(slot)).map((slot) => ({ slot, id: taken.get(slot).entry.id, whyCode: taken.get(slot).whyCode, blanks: taken.get(slot).blanks })), missing };
 }
+
+/**
+ * The three ids a night shows BEFORE ITS FACTS ARE IN: its rotation places, each stepped along the night's lane past an
+ * entry the market night before stored (`storedBefore`: that night's stored ids, or none). Nothing else moves them.
+ */
+export const shownEarlyIds = (night, storedBefore = []) => chooseOffered({ night, before: storedBefore }).offered.map((o) => o.id);

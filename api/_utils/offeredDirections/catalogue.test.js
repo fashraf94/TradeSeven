@@ -16,7 +16,7 @@ import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js'
 import { FORM_AREA_WORDS_MAX } from '../../../src/constants/sharedResearch.js';
 import { CATALOGUE_VERSION, ROTATION_ORDER, SECTOR_IDS, catalogueProblemsOf, offeredEntryOf, offeredTextOf, rotationOrderOf } from './catalogue.js';
 import { CATALOGUE, SECTOR_NAMES } from './lines.js';
-import { TEXT_MAX } from './model.js';
+import { ROTATION_LANES, TEXT_MAX } from './model.js';
 import { directionTextProblemsOf } from './rule2.js';
 
 const LISTS = [['the game\'s list', gameUniverse], ['the research list', RESEARCH_SESSION_UNIVERSE]];
@@ -142,19 +142,40 @@ describe('what is wrong with a catalogue is said', () => {
     change(c);
     expect(catalogueProblemsOf(c).join('\n')).toMatch(expected);
   });
-  it('a night\'s first and third share a sector, though no first and second do: caught (a catalogue of 37, where that pair is no other night\'s first and second)', () => {
-    // 37 made-up entries, each one's sector set by its place in the rotation, so no neighbours and no night's three share one
-    const n = 37;
+  // `n` made-up entries, each one's sector set by its place in the rotation: with 44 (four lanes of eleven, one of each
+  // sector) no neighbours, no night's three and no lane share a sector
+  const letters = (j) => `${j < 26 ? 'q' : 'z'}${String.fromCharCode(97 + (j % 26))}`;
+  const made = (n) => {
     const placeOf = (j) => Array.from({ length: n }, (_x, k) => k).find((k) => (k * 5) % n === j);
-    const letters = (j) => `${j < 26 ? 'q' : 'z'}${String.fromCharCode(97 + (j % 26))}`;
-    const made = () => Array.from({ length: n }, (_x, j) => ({ id: `area-${letters(j)}`, text: `Area ${letters(j)}`, sectors: [SECTOR_IDS[placeOf(j) % SECTOR_IDS.length]] }));
-    expect(catalogueProblemsOf(made())).toEqual([]);
-    const c = made();
-    const [first, third] = [c[0], c[(24 * 5) % n]]; // the entries at places 0 and 24: one night's first and third
+    return Array.from({ length: n }, (_x, j) => ({ id: `area-${letters(j)}`, text: `Area ${letters(j)}`, sectors: [SECTOR_IDS[placeOf(j) % SECTOR_IDS.length]] }));
+  };
+  /** The made-up entry at a place of the rotation. */
+  const atPlace = (c, place) => c[(place * 5) % c.length];
+  it('a night\'s first and third share a sector, though no first and second do: caught (a catalogue of 44, where that pair is no other night\'s first and second)', () => {
+    expect(catalogueProblemsOf(made(44))).toEqual([]);
+    const c = made(44);
+    const [first, third] = [atPlace(c, 0), atPlace(c, 24)]; // one night's first and third
     third.sectors = [...third.sectors, first.sectors[0]];
     const problems = catalogueProblemsOf(c);
     expect(problems.join('\n')).toMatch(new RegExp(`^rotation: a_night_shares_a_sector \\(${first.id}, [a-z-]+, ${third.id}\\)$`, 'm'));
     expect(problems.filter((p) => /neighbours/.test(p))).toEqual([]);
+  });
+  it('two entries of one lane share a sector, though no night\'s three and no neighbours do: caught, and nothing else is said', () => {
+    const c = made(44);
+    const [first, fourOn] = [atPlace(c, 0), atPlace(c, ROTATION_LANES)]; // one lane, and no night holds both
+    fourOn.sectors = [...fourOn.sectors, first.sectors[0]];
+    expect(catalogueProblemsOf(c)).toEqual([`rotation: a_lane_shares_a_sector (${first.id}, ${fourOn.id})`]);
+  });
+  it('a catalogue that does not fill whole lanes is said so (37 entries: the step reaches every one, and there are enough)', () => {
+    expect(catalogueProblemsOf(made(37))).toEqual(['rotation: not_whole_lanes']);
+  });
+  it('the catalogue as it is: four lanes of nine entries, and each lane\'s nine are from nine sectors', () => {
+    expect(ROTATION_LANES).toBe(4);
+    for (let lane = 0; lane < ROTATION_LANES; lane += 1) {
+      const inLane = ROTATION_ORDER.filter((_id, i) => i % ROTATION_LANES === lane).map((id) => offeredEntryOf(id));
+      expect(inLane).toHaveLength(9);
+      expect(new Set(inLane.flatMap((e) => e.sectors)).size).toBe(9);
+    }
   });
   it('the rotation holds every entry once', () => {
     expect([...ROTATION_ORDER].sort()).toEqual(CATALOGUE.map((e) => e.id).sort());

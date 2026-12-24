@@ -14,30 +14,34 @@
 //
 // WHAT IT READS AND WRITES.
 //   a night already built   ONE document: offeredDirectionNights/{night} (rule 8 allows two).
-//   facts not in yet        that one, the night's own document (two small fields) and the stored nights of the two
-//                           market nights before: four documents (fewer on the first two nights the nightly prices
-//                           hold). The three are rotation only, and NOTHING IS STORED (ruling 6 of 22 Dec).
+//   facts not in yet        that one, the night's own document (two small fields) and the stored night of the market
+//                           night before: three documents (two on the first night the nightly prices hold). The three
+//                           are rotation only, and NOTHING IS STORED (ruling 6 of 22 Dec).
 //   the first request after the facts are in
-//                           those, the 21 nights' documents and split files, the 12 funds' kept prices (the nightly
-//                           prices' own two readers), and one query for the stocks marked that night. Then the night's
-//                           document is CREATED ONCE. Two requests at once: one creates it, the other is told it exists,
-//                           reads it and answers from it, so both give the stored three and one document is left.
+//                           those, the stored night of the market night before that, the 21 nights' documents and split
+//                           files, the 12 funds' kept prices (the nightly prices' own two readers), and one query for
+//                           the stocks marked that night. Then the night's document is CREATED ONCE. Two requests at
+//                           once: one creates it, the other is told it exists, reads it and answers from it, so both
+//                           give the stored three and one document is left.
 //
 // THE NIGHT BEFORE. No entry offered on the market night before is offered again. A night can offer two sets: the three
 // it showed before its facts came in, and the three it stored once they were in (the offers change once that day). Both
 // are barred:
 //   what it stored          its stored three; or, for a stored night this code cannot read, the rotation's own three,
 //                           which is what its answer shows.
-//   what it showed early    its rotation's three, stepped past what the night before IT stored (or showed, when that
-//                           stored night cannot be read), or past that night's own rotation places when it stored none.
-// That is as far back as this looks: what the night before showed early is worked out from one night further back, not
-// from two.
+//   what it showed early    its rotation's three, stepped along its lane past what the night before IT stored (or
+//                           showed, when that stored night cannot be read): chooser.js's shownEarlyIds, the same
+//                           function the early answer itself is made by.
+// TWO STORED NIGHTS TELL ALL OF IT, EXACTLY. What a night shows early steps past what the night before stored and past
+// nothing else, and it never needs to step past what the night before showed early: two market nights running stand in
+// different lanes of the rotation, and a slot that steps stays in its own lane (model.js, THE LANES). So no older night
+// is read, and none could change the answer.
 // Nothing about a player is asked for, read or stored (rule 7). No model is called and no request leaves the process.
 // An error from the database is thrown on to the caller.
 
 import { readHistories, readNightAnswers } from '../dailyBars/factsRun.js';
 import { LISTED_BY_SECTOR, marksOf, sectorMovesOf } from './basis.js';
-import { chooseOffered, rotationOnlyIds } from './chooser.js';
+import { chooseOffered, rotationOnlyIds, shownEarlyIds } from './chooser.js';
 import { offeredDirectionsIsOn } from './mode.js';
 import { MARKET_SYMBOL, MARK_FACT, MARK_FIELDS, MISSING, OFFERED_NIGHTS_COLLECTION, SECTOR_MOVE_DAYS, STATES } from './model.js';
 import { answerOf, nightDocOf, offAnswer, offeredOf, storedNightOf } from './night.js';
@@ -63,8 +67,7 @@ const nightRef = (db, night) => db.collection(OFFERED_NIGHTS_COLLECTION).doc(nig
 function fromStored(night, data) {
   const stored = storedNightOf(night, data);
   if (stored) return answerOf({ night, state: STATES.chosen, offered: stored.offered, missing: stored.missing });
-  const offered = rotationOnlyIds(night).map((id) => offeredOf(night, { id, whyCode: null, blanks: null })).filter(Boolean);
-  return answerOf({ night, state: STATES.storedNotUnderstood, offered, missing: [MISSING.storedNight] });
+  return answerOf({ night, state: STATES.storedNotUnderstood, offered: withoutLines(night, rotationOnlyIds(night)), missing: [MISSING.storedNight] });
 }
 
 /**
@@ -78,17 +81,8 @@ async function storedShownOn(db, night) {
   return stored ? stored.offered.map((o) => o.id) : rotationOnlyIds(night);
 }
 
-/**
- * The ids offered on the market night before (THE NIGHT BEFORE, above): what it stored, then what it showed early,
- * each once. None when the nightly prices hold no night before.
- */
-async function offeredBefore(db, { before, beforeThat }) {
-  if (before === null) return [];
-  const [stored, twoBack] = await Promise.all([storedShownOn(db, before), beforeThat === null ? null : storedShownOn(db, beforeThat)]);
-  const earlier = beforeThat === null ? [] : (twoBack ?? rotationOnlyIds(beforeThat));
-  const early = chooseOffered({ night: before, before: earlier }).offered.map((o) => o.id);
-  return [...new Set([...(stored ?? []), ...early])];
-}
+/** The rotation's entries as an answer carries them: no line. */
+const withoutLines = (night, ids) => ids.map((id) => offeredOf(night, { id, whyCode: null, blanks: null })).filter(Boolean);
 
 export async function offeredDirectionsFor(asked) {
   if (!offeredDirectionsIsOn()) return offAnswer();
@@ -105,12 +99,18 @@ export async function offeredDirectionsFor(asked) {
 
   const [tonight] = await db.getAll(db.collection(COLLECTIONS.nights).doc(night), { fieldMask: ['status', 'facts.status'] });
   const held = tonight.exists ? tonight.data() : null;
-  const before = await offeredBefore(db, at);
-  if (held?.status !== 'complete' || held?.facts?.status !== 'complete') {
-    const chosen = chooseOffered({ night, before });
-    const offered = chosen.offered.map((o) => offeredOf(night, o)).filter(Boolean);
+  const factsIn = held?.status === 'complete' && held?.facts?.status === 'complete';
+  // THE NIGHT BEFORE (above): what it stored, and, once tonight's facts are in, what the night before IT stored
+  const [storedBefore, storedBeforeThat] = await Promise.all([
+    at.before === null ? null : storedShownOn(db, at.before),
+    factsIn && at.beforeThat !== null ? storedShownOn(db, at.beforeThat) : null,
+  ]);
+  if (!factsIn) {
+    const offered = withoutLines(night, shownEarlyIds(night, storedBefore ?? []));
     return answerOf({ night, state: STATES.factsNotIn, offered, missing: [held?.status !== 'complete' ? MISSING.nightNotComplete : MISSING.factsNotComputed] });
   }
+  // what the night before offered: what it stored, then what it showed early, each once
+  const before = at.before === null ? [] : [...new Set([...(storedBefore ?? []), ...shownEarlyIds(at.before, storedBeforeThat ?? [])])];
 
   const sessions = sessionsBack(night, SECTOR_MOVE_DAYS + 1);
   const [nights, histories, marked] = await Promise.all([

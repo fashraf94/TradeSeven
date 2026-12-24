@@ -5,9 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { ROTATION_ORDER, offeredEntryOf } from './catalogue.js';
-import { chooseOffered, hashOf, rotationOnlyIds, rotationPlaceOf } from './chooser.js';
+import { chooseOffered, hashOf, rotationLaneOf, rotationOnlyIds, rotationPlaceOf, shownEarlyIds } from './chooser.js';
 import { CATALOGUE } from './lines.js';
-import { ROTATION_SPREAD, UNUSUAL_FLOOR } from './model.js';
+import { OFFERED_COUNT, ROTATION_LANES, ROTATION_SPREAD, UNUSUAL_FLOOR } from './model.js';
 
 const NIGHT = '2026-12-22';
 const LISTED = { XLK: 372, XLV: 364, XLF: 398, XLE: 154, XLY: 264, XLP: 112, XLI: 343, XLB: 143, XLU: 81, XLRE: 129, XLC: 109 };
@@ -241,5 +241,104 @@ describe('the calendar rotation', () => {
   });
   it('a night that is no day offers nothing and says so', () => {
     expect(chooseOffered({ night: 'tonight', listed: LISTED })).toEqual({ offered: [], missing: ['calendar'] });
+  });
+});
+
+describe('the lanes: a slot that steps stays in the night\'s own lane', () => {
+  const laneOfId = (id) => ROTATION_ORDER.indexOf(id) % ROTATION_LANES;
+  const inLane = (lane) => ROTATION_ORDER.filter((_id, i) => i % ROTATION_LANES === lane);
+  /** Every choice of `most` items or fewer. */
+  const choicesUpTo = (items, most) => items.reduce((sets, item) => [...sets, ...sets.filter((s) => s.length < most).map((s) => [...s, item])], [[]]);
+
+  it('a night\'s three places are in one lane (the spread is a whole number of lanes), and the next weekday is in another', () => {
+    expect(ROTATION_SPREAD % ROTATION_LANES).toBe(0);
+    const days = weekdays(40);
+    for (const night of days) expect(rotationOnlyIds(night).map(laneOfId), night).toEqual(Array(3).fill(rotationLaneOf(night)));
+    expect(days.slice(0, 5).map(rotationLaneOf)).toEqual([0, 1, 2, 3, 0].map((k) => (rotationLaneOf(days[0]) + k) % ROTATION_LANES));
+    // a holiday between two nights, or the market shut two days running: still another lane. Three days running: the same
+    for (let i = 0; i + 4 < days.length; i += 1) {
+      const lane = rotationLaneOf(days[i]);
+      expect([1, 2, 3, 4].map((k) => rotationLaneOf(days[i + k]) === lane)).toEqual([false, false, false, true]);
+    }
+    expect([rotationLaneOf('tonight'), rotationLaneOf(null)]).toEqual([null, null]);
+  });
+
+  it('whatever the night before stored, the early three are three of the night\'s lane, from three sectors, and none of what was stored: every night of the rotation, every three entries of its lane or fewer', () => {
+    const wrong = [];
+    let tried = 0;
+    for (const night of weekdays(ROTATION_ORDER.length)) {
+      const lane = rotationLaneOf(night);
+      for (const stored of choicesUpTo(inLane(lane), OFFERED_COUNT)) {
+        tried += 1;
+        const early = shownEarlyIds(night, stored);
+        const fine = early.length === 3 && new Set(early).size === 3 && early.every((id) => laneOfId(id) === lane && !stored.includes(id)) && new Set(early.map(sectorOf)).size === 3;
+        if (!fine) wrong.push([night, stored, early]);
+      }
+    }
+    expect(tried).toBe(36 * (1 + 9 + 36 + 84));
+    expect(wrong).toEqual([]);
+  });
+
+  it('an entry the night before stored in another lane moves nothing, and each slot steps to the next entry of its lane: four places on', () => {
+    const place = rotationPlaceOf(NIGHT);
+    const at = (k) => ROTATION_ORDER[(place + k) % ROTATION_ORDER.length];
+    const plain = rotationOnlyIds(NIGHT);
+    expect(shownEarlyIds(NIGHT)).toEqual(plain);
+    expect(shownEarlyIds(NIGHT, [at(1), at(2), at(3)])).toEqual(plain);
+    expect(shownEarlyIds(NIGHT, [at(0)])).toEqual([plain[0], plain[1], at(ROTATION_LANES)]);
+    expect(shownEarlyIds(NIGHT, [at(ROTATION_SPREAD)])).toEqual([at(ROTATION_SPREAD + ROTATION_LANES), plain[1], plain[2]]);
+    // two entries running of the lane were stored: the slot steps past both
+    expect(shownEarlyIds(NIGHT, [at(0), at(ROTATION_LANES)])).toEqual([plain[0], plain[1], at(2 * ROTATION_LANES)]);
+  });
+
+  it('the worked case: the night before last stored the entry at last night\'s own place, last night stepped past it, and tonight\'s early three still share nothing with last night\'s', () => {
+    const [twoBack, lastNight, tonight] = weekdays(3);
+    const storedTwoBack = [rotationOnlyIds(lastNight)[2], ...rotationOnlyIds(twoBack).slice(0, 2)];
+    const lastNightShown = shownEarlyIds(lastNight, storedTwoBack);
+    expect(lastNightShown).not.toContain(storedTwoBack[0]);
+    // last night stored nothing, so tonight's early three step past nothing: they are tonight's own places
+    const tonightShown = shownEarlyIds(tonight, []);
+    expect(tonightShown).toEqual(rotationOnlyIds(tonight));
+    expect(tonightShown.filter((id) => lastNightShown.includes(id))).toEqual([]);
+    // a step of one place, and not of a lane, would have put last night on tonight's own place
+    const onePlaceOn = ROTATION_ORDER[(ROTATION_ORDER.indexOf(storedTwoBack[0]) + 1) % ROTATION_ORDER.length];
+    expect(tonightShown).toContain(onePlaceOn);
+  });
+
+  it.each([
+    ['every weekday', () => true],
+    ['a holiday now and then', (i) => i % 9 !== 4],
+    ['holidays, and the market shut two days running', (i) => i % 9 !== 4 && i % 17 !== 5 && i % 17 !== 6],
+  ])('over a year of nights (%s), asked early or not, stored or not: nothing a night showed, early or stored, had been shown by the night before', (_what, open) => {
+    const days = weekdays(260).filter((_d, i) => open(i));
+    const stored = new Map();
+    const early = new Map();
+    const clash = [];
+    const offLane = [];
+    for (let i = 0; i < days.length; i += 1) {
+      const night = days[i];
+      const storedBefore = stored.get(i - 1) ?? [];
+      // what the screen shows before the facts are in: asked for on two nights of three
+      if (i % 3 !== 0) early.set(i, shownEarlyIds(night, storedBefore));
+      // the facts come in and somebody asks, on three nights of four: barred is what the night before stored, and what
+      // it showed early as two stored nights tell it (the reader's own two lines)
+      if (i % 4 !== 1) {
+        const before = i === 0 ? [] : [...new Set([...storedBefore, ...shownEarlyIds(days[i - 1], stored.get(i - 2) ?? [])])];
+        const facts = {
+          sectorMoves: i % 5 === 0 ? { ok: false, missing: 'market_move' } : moves(i % 7, { [SECTORS[i % 11]]: 40 + (i % 9), [SECTORS[(i + 3) % 11]]: -(30 + (i % 13)) }),
+          marks: i % 6 === 0 ? marks({}) : marks({ [SECTORS[(i * 3) % 11]]: 5 + (i % 6), [SECTORS[(i + 5) % 11]]: 7 }),
+        };
+        const { offered } = chooseOffered({ night, listed: LISTED, before, ...facts });
+        stored.set(i, offered.map((o) => o.id));
+        for (const o of offered) if (o.whyCode === null && laneOfId(o.id) !== rotationLaneOf(night)) offLane.push([night, o.id]);
+      }
+      const now = [...(early.get(i) ?? []), ...(stored.get(i) ?? [])];
+      const last = [...(early.get(i - 1) ?? []), ...(stored.get(i - 1) ?? [])];
+      if (now.some((id) => last.includes(id))) clash.push([night, now, last]);
+    }
+    expect(clash).toEqual([]);
+    // and every entry the rotation gave, on a night with its facts in too, was of the night's lane
+    expect(offLane).toEqual([]);
+    expect([stored.size > 120, early.size > 120]).toEqual([true, true]);
   });
 });

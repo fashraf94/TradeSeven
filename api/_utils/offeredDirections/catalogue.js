@@ -8,7 +8,7 @@
 
 import { createHash } from 'node:crypto';
 import { CATALOGUE, SECTOR_NAMES } from './lines.js';
-import { ROTATION_SPREAD, ROTATION_STEP, TEXT_MAX } from './model.js';
+import { ROTATION_LANES, ROTATION_SPREAD, ROTATION_STEP, TEXT_MAX } from './model.js';
 import { directionTextProblemsOf } from './rule2.js';
 
 const BY_ID = new Map(CATALOGUE.map((e) => [e.id, e]));
@@ -34,7 +34,8 @@ const sharesASector = (a, b) => a.sectors.some((s) => b.sectors.includes(s));
 /**
  * What is wrong with a catalogue, one line a problem; empty when nothing is. Its ids and texts are each used once; each
  * text passes rule 2's plain part; each entry names sectors that exist; every sector has at least two entries; and the
- * rotation's order holds every entry once, with no two neighbours and no night's three sharing a sector.
+ * rotation's order holds every entry once, in whole lanes, with no two neighbours, no night's three and no two entries
+ * of a lane sharing a sector.
  */
 export function catalogueProblemsOf(catalogue = CATALOGUE) {
   const out = [];
@@ -57,7 +58,16 @@ export function catalogueProblemsOf(catalogue = CATALOGUE) {
   const order = rotationOrderOf(catalogue).map((id) => catalogue.find((e) => e.id === id));
   if (new Set(order).size !== n) out.push('rotation: not_every_entry_once');
   else if (n < 3 * ROTATION_SPREAD) out.push('rotation: too_few_for_three_apart');
+  else if (n % ROTATION_LANES !== 0) out.push('rotation: not_whole_lanes');
   else {
+    // a lane is every ROTATION_LANES-th place. A slot that steps past an entry steps along its lane, so no two of a
+    // lane's entries may share a sector: the night's three then stay in three sectors wherever a slot lands
+    for (let lane = 0; lane < ROTATION_LANES; lane += 1) {
+      const inLane = order.filter((_e, i) => i % ROTATION_LANES === lane);
+      for (let i = 0; i < inLane.length; i += 1) {
+        for (let j = i + 1; j < inLane.length; j += 1) if (sharesASector(inLane[i], inLane[j])) out.push(`rotation: a_lane_shares_a_sector (${inLane[i].id}, ${inLane[j].id})`);
+      }
+    }
     for (let i = 0; i < n; i += 1) {
       const [a, next, b, c] = [order[i], order[(i + 1) % n], order[(i + ROTATION_SPREAD) % n], order[(i + 2 * ROTATION_SPREAD) % n]];
       if (sharesASector(a, next)) out.push(`rotation: neighbours_share_a_sector (${a.id}, ${next.id})`);

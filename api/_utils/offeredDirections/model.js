@@ -32,9 +32,17 @@ export const MARK_FIELDS = Object.freeze(['schemaVersion', 'session', 'symbol', 
  * Slot three, and any slot whose facts are not in: the calendar rotation. The night's place in it is the count of
  * weekdays up to the night. The order steps through the catalogue ROTATION_STEP entries at a time, and a night with no
  * facts takes the entries at its place, ROTATION_SPREAD on and twice that on: so two nights running share no entry.
+ *
+ * THE LANES. The order is cut into ROTATION_LANES lanes: a place's lane is what is left of it over ROTATION_LANES. A
+ * night's three places are all in the night's own lane (the spread is a whole number of lanes), a slot that has to step
+ * past an entry steps along that lane, and two market nights running are never in the same lane (the market would have
+ * to be shut three weekdays running, or seven: a test walks the whole calendar for it). So what a night shows before
+ * its facts are in is never an entry the night before showed before ITS facts were in, however far either stepped.
+ * That is what lets a later night tell what was shown early from two stored nights, and from nothing older.
  */
 export const ROTATION_STEP = 5;
 export const ROTATION_SPREAD = 12;
+export const ROTATION_LANES = 4;
 
 /** What an answer says of itself. */
 export const STATES = Object.freeze({
