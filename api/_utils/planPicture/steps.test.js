@@ -22,10 +22,10 @@ const trend = (sma20, sma50) => [true, `Its 20-day average (${sma20}) is above i
 const rising = (sma50) => [true, `The 50-day average is ${sma50}, up from $91.55 five sessions ago.`];
 const T = [trend('$97.55', '$93.05'), rising('$93.05')];
 const OVER = [trend('$97.63', '$93.08'), rising('$93.08')];
-const DIP = (average) => [true, `On December 17 its low was $97.51, at or under the average (${average}).`];
-const UNDER = [true, 'Yesterday it closed at $90.20, at or under the average ($95.10).'];
+const DIP = (average) => [true, `On Thu Dec 17 its low was $97.51, at or under the average (${average}).`];
+const UNDER = [true, 'On Fri Dec 18 it closed at $90.20, at or under the average ($95.10).'];
 const BEATS = [true, 'Over 20 sessions it moved +3.51%. Its sector fund moved +0.20%.'];
-const TURNED = [true, 'It closed at $97.30, above the average ($95.05).'];
+const TURNED = [true, 'On Mon Dec 21 it closed at $97.30, above the average ($95.05).'];
 const ADDS = [true, 'Your plans do not cover Technology.'];
 
 /** world → the pattern that plays, the last step to show, and each step's `holds` and sentence. */
@@ -44,14 +44,14 @@ const EXPECTED = {
     [false, 'Not yet. The close ($105.00) is above my limit of $104.22. I do not chase.'], [null, 'Not set.']]],
   T6b: ['pullback_resume', 5, [trend('$97.83', '$93.16'), rising('$93.16'), DIP('$97.83'), [true, 'It closed at $106.00, above the average ($97.83).'],
     [false, 'Not yet. The close ($106.00) is above my limit of $104.41. I do not chase.'], [null, 'Not set.']]],
-  T9: ['pullback_resume', 6, [trend('$2.91', '$2.76'), [true, 'The 50-day average is $2.76, up from $2.71 five sessions ago.'], [true, 'On December 17 its low was $2.48, at or under the average ($2.91).'],
-    [true, 'It closed at $3.00, above the average ($2.91).'], [true, 'The close ($3.00) is at or under my limit of $23.91.'], [false, 'Not set. Tonight\'s numbers give no stop and target.']]],
+  T9: ['pullback_resume', 6, [trend('$2.91', '$2.76'), [true, 'The 50-day average is $2.76, up from $2.71 five sessions ago.'], [true, 'On Thu Dec 17 its low was $2.48, at or under the average ($2.91).'],
+    [true, 'It closed at $3.00, above the average ($2.91).'], [true, 'The close ($3.00) is at or under my limit of $23.91.'], [false, 'Not set. The numbers of Mon Dec 21 give no stop and target.']]],
   D1: ['first_close_above_average', 5, [UNDER, BEATS, TURNED, ADDS, [true, 'Stop $91.65: the average less one usual day\'s range. Target $104.00: the 20-session high.']]],
   D2: ['first_close_above_average', 5, [UNDER, BEATS, TURNED, ADDS, [true, 'Stop $91.65: the average less one usual day\'s range. No target: it already closed at or above its 20-session high ($95.50).']]],
-  D4: ['first_close_above_average', 3, [UNDER, [true, 'Over 20 sessions it moved +0.96%. Its sector fund moved +0.20%.'], [false, 'Not yet. It closed at $94.90, at or under the average ($95.00).'], [null, AFTER], [null, 'Not set.']]],
-  D4a: ['first_close_above_average', 3, [[false, 'Not now. Yesterday it closed at $96.20, already above the average ($95.22).'], [null, AFTER], [null, AFTER], [null, AFTER], [null, 'Not set.']]],
-  D8: ['first_close_above_average', 5, [[true, 'Yesterday it closed at $2.02, at or under the average ($2.51).'], [true, 'Over 20 sessions it moved +8.33%. Its sector fund moved +0.20%.'],
-    [true, 'It closed at $2.60, above the average ($2.50).'], ADDS, [false, 'Not set. Tonight\'s numbers give no stop and target.']]],
+  D4: ['first_close_above_average', 3, [UNDER, [true, 'Over 20 sessions it moved +0.96%. Its sector fund moved +0.20%.'], [false, 'Not yet. On Mon Dec 21 it closed at $94.90, at or under the average ($95.00).'], [null, AFTER], [null, 'Not set.']]],
+  D4a: ['first_close_above_average', 3, [[false, 'Not now. On Fri Dec 18 it closed at $96.20, already above the average ($95.22).'], [null, AFTER], [null, AFTER], [null, AFTER], [null, 'Not set.']]],
+  D8: ['first_close_above_average', 5, [[true, 'On Fri Dec 18 it closed at $2.02, at or under the average ($2.51).'], [true, 'Over 20 sessions it moved +8.33%. Its sector fund moved +0.20%.'],
+    [true, 'On Mon Dec 21 it closed at $2.60, above the average ($2.50).'], ADDS, [false, 'Not set. The numbers of Mon Dec 21 give no stop and target.']]],
 };
 /** world → the stop and the target drawn, or why each is not there. */
 const NEITHER = (why) => [why, why];
@@ -62,7 +62,7 @@ const DRAWN_LEVELS = {
 const HEADINGS = {
   pullback_resume: ['The trend is up', 'The 50-day is rising', 'It dipped to its 20-day average', 'It closed back above', 'It is not stretched', 'That sets the stop and the target'],
   breakout: ['The trend is up', 'The 50-day is rising', 'It closed at a 20-session high', 'On active volume', 'It is not stretched', 'Stop and target'],
-  first_close_above_average: ['It was under its 50-day average', 'It beats its sector', 'Today it closed back above', 'It adds a sector you do not cover', 'That sets the stop and the target'],
+  first_close_above_average: ['It was under its 50-day average', 'It beats its sector', 'It closed back above', 'It adds a sector you do not cover', 'That sets the stop and the target'],
 };
 const CHECKS = {
   pullback_resume: ['regime_stack', 'slow_rising', 'pullback_touch', 'pullback_close', 'extension', 'levels'],
@@ -88,14 +88,14 @@ describe('each step, from its stored world to its sentence', () => {
     const stops = p.steps.findIndex((s) => s.holds !== true) + 1;
     expect(name === 'D4a' ? [stops, through] : [stops === 0 ? p.steps.length : stops, through]).toEqual(name === 'D4a' ? [1, 3] : [through, through]);
   });
-  it('two patterns on one found night: Pullback and Resume plays, as T2 does, with "and a breakout on the same day"; no other night says it', async () => {
+  it('two patterns on one found night: Pullback and Resume plays, as T2 does, and the second is a sentence of its own; no other night says it', async () => {
     const [a, b] = [await pictureFor('T2b'), await pictureFor('T2')];
     expect([a.pattern, a.through, a.steps]).toEqual([b.pattern, b.through, b.steps]);
-    expect(a.sameDayBreakout).toBe('and a breakout on the same day');
+    expect(a.sameDayBreakout).toBe('It also broke out on the same day.');
     for (const name of Object.keys(MADE_OF)) {
       const w = worldOf(name);
       const { picture } = await readPlanPicture(() => w.db, { uid: PLAYER, plan: w.plan });
-      // the archetype read's own sentence is the control: it says the same words on the same nights
+      // the archetype read's own sentence is the control: it says so on the same nights, in its joined form
       const said = (await readOfWorld(w)).stocks[0].line ?? '';
       expect([name, (picture.sameDayBreakout ?? null) !== null]).toEqual([name, said.includes('and a breakout on the same day')]);
     }
@@ -135,7 +135,7 @@ describe('every number in a line is in the answer beside it, and is the stored r
       close: row.readings[`${f}/close`].value, sma20: row.readings['tf1/sma20']?.value, sma50: row.readings[`${f}/sma50`].value, sma50_5ago: row.readings['tf1/sma50_5ago']?.value,
       low3: row.readings['tf1/low3_min']?.value, high20: row.readings[`${f}/high20_prior`].value, extension_limit: row.readings['tf1/extension_guard']?.value,
       close_prev: row.readings['dv1/close_prior']?.value, sma50_prev: row.readings['dv1/sma50_prior']?.value, stock_move_20: row.readings['dv1/move20']?.value, sector_move_20: row.readings['dv1/fund_move20']?.value,
-      stop: row.levels?.stop, target: row.levels?.target, low3_day: '2026-12-17', sector: 'Technology', volume_floor: 1.5,
+      stop: row.levels?.stop, target: row.levels?.target, low3_day: '2026-12-17', day: S, prev_day: '2026-12-18', sector: 'Technology', volume_floor: 1.5,
       volume_multiple: f === 'tf1' ? row.readings['tf1/volume'].value / row.readings['tf1/volume_avg20_prior'].value : undefined,
     };
     let compared = 0;
@@ -143,7 +143,7 @@ describe('every number in a line is in the answer beside it, and is the stored r
       for (const [n, { value, text, from }] of Object.entries(s.numbers)) {
         if (n === 'volume_multiple') expect(value).toBeCloseTo(stored[n], 10); else expect([n, value]).toEqual([n, stored[n]]);
         expect(s.line).toContain(text);
-        expect(from).toBe(n === 'low3_day' ? FROM.bars : FROM.row);
+        expect(from).toBe(['low3_day', 'prev_day'].includes(n) ? FROM.bars : FROM.row);
         compared += 1;
       }
       // what is left of the line's digits is its own words' ("20-day", "50-day", "20 sessions")
@@ -171,9 +171,10 @@ describe('the player\'s other plans', () => {
   });
   it('another followed plan whose sector could not be read: "not judged", and the sector step is not known, never "holds"', async () => {
     const p = await pictureFor('D1', unread);
-    expect([p.state, p.pattern, p.through, p.line]).toEqual(['not_judged', 'first_close_above_average', 4, 'Not judged tonight. A reading is missing: the sector of another plan you follow.']);
+    expect([p.state, p.pattern, p.through, p.line]).toEqual(['not_judged', 'first_close_above_average', 4, 'Not judged on Mon Dec 21. A reading is missing: the sector of another plan you follow.']);
     expect(p.steps.map((s) => [s.holds, s.why])).toEqual([[true, null], [true, null], [true, null], [null, WHY.coverNotKnown], [null, WHY.stepBefore]]);
-    expect(p.steps[3]).toMatchObject({ line: null, numbers: {}, day: null });
+    // it says so, of its night, and names no other plan and no sector
+    expect(p.steps[3]).toMatchObject({ line: 'Not known for Mon Dec 21. The sector of another plan you follow could not be read.', numbers: { day: { value: S, text: 'Mon Dec 21', from: FROM.row } }, day: null });
     expect([p.levels.stop.value, p.levels.target.value]).toEqual([null, null]);
   });
   it('a sector one plan covers is covered, though another plan\'s could not be read', async () => {
@@ -193,10 +194,10 @@ describe('the player\'s other plans', () => {
     expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [true, 'Your plans do not cover Technology.'], [true, 'Stop $91.65: the average less one usual day\'s range. Target $104.00: the 20-session high.']]);
     expect([p.levels.stop.text, p.levels.target.text]).toEqual(['$91.65', '$104.00']);
   });
-  it('a form not followed yet, found without levels: the last step says tonight\'s numbers give none', async () => {
+  it('a form not followed yet, found without levels: the last step says the night\'s numbers give none', async () => {
     const p = await asForm('D8');
     expect([p.state, p.through]).toEqual(['found', 5]);
-    expect(p.steps.slice(3).map((s) => [s.holds, s.line])).toEqual([[true, 'Your plans do not cover Technology.'], [false, 'Not set. Tonight\'s numbers give no stop and target.']]);
+    expect(p.steps.slice(3).map((s) => [s.holds, s.line])).toEqual([[true, 'Your plans do not cover Technology.'], [false, 'Not set. The numbers of Mon Dec 21 give no stop and target.']]);
     expect([p.levels.stop, p.levels.target]).toEqual([{ value: null, text: null, why: LEVELS_WHY.none }, { value: null, text: null, why: LEVELS_WHY.none }]);
   });
   it('a form not followed yet, its sector covered by another plan: it stops at the sector step, with that step\'s ordinary line', async () => {
@@ -207,8 +208,8 @@ describe('the player\'s other plans', () => {
   });
   it('a form not followed yet, another plan\'s sector unread: "not judged", and the sector step is not known, never "holds"', async () => {
     const p = await asForm('D1', unread);
-    expect([p.state, p.through, p.line]).toEqual(['not_judged', 4, 'Not judged tonight. A reading is missing: the sector of another plan you follow.']);
-    expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [null, null], [null, 'Not set.']]);
+    expect([p.state, p.through, p.line]).toEqual(['not_judged', 4, 'Not judged on Mon Dec 21. A reading is missing: the sector of another plan you follow.']);
+    expect(p.steps.map((s) => [s.holds, s.line])).toEqual([UNDER, BEATS, TURNED, [null, 'Not known for Mon Dec 21. The sector of another plan you follow could not be read.'], [null, 'Not set.']]);
     expect([p.steps[3].why, p.levels.stop.value, p.levels.target.value]).toEqual([WHY.coverNotKnown, null, null]);
   });
   it('a form on a stock the player already follows a plan on: that plan covers its sector', async () => {
@@ -304,7 +305,7 @@ describe('the levels rule is pinned', () => {
     const before = linesOf(stepsOf(pure)).slice(0, -1);
     for (const row of [{ ...pure.row, scan }, ...(pure.row.levels ? [{ ...pure.row, levels: { ...pure.row.levels, rule } }, { ...pure.row, scan, levels: { ...pure.row.levels, rule } }] : [])]) {
       const r = stepsOf({ ...pure, row });
-      expect(r.steps.at(-1)).toMatchObject({ holds: null, why: WHY.levelsRuleNotKnown, line: null, numbers: {}, day: null });
+      expect(r.steps.at(-1)).toMatchObject({ holds: null, why: WHY.levelsRuleNotKnown, line: 'Not set. The stop and target cannot be shown for Mon Dec 21.', numbers: { day: { value: S, text: 'Mon Dec 21', from: FROM.row } }, day: null });
       expect(r.levels).toEqual({ stop: null, target: null, stopWhy: WHY.levelsRuleNotKnown, targetWhy: WHY.levelsRuleNotKnown });
       expect(linesOf(r).slice(0, -1)).toEqual(before);
     }

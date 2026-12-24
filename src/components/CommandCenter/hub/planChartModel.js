@@ -11,10 +11,10 @@
 
 export const WIDE = 1000;
 
-/** What a chart takes on each layout, in pixels: its height, the room for the price tags, a tag's height, the volume's strip. */
+/** What a chart takes on each layout, in pixels: its height, the room for the price tags, a tag's height (and one of two lines'), the volume's strip. */
 const ROOM = /* @__PURE__ */ Object.freeze({
-  wide: /* @__PURE__ */ Object.freeze({ height: 392, gutter: 138, tag: 22, volume: 42, ahead: 13, over: 26 }),
-  phone: /* @__PURE__ */ Object.freeze({ height: 300, gutter: 104, tag: 19, volume: 30, ahead: 9, over: 22 }),
+  wide: /* @__PURE__ */ Object.freeze({ height: 392, gutter: 162, tag: 22, two: 34, volume: 42, ahead: 13, over: 26 }),
+  phone: /* @__PURE__ */ Object.freeze({ height: 300, gutter: 104, tag: 19, two: 30, volume: 30, ahead: 9, over: 22 }),
 });
 /** Room over the prices: for a day's tag, and without one. And under them for the months. */
 const OVER = 34;
@@ -56,10 +56,11 @@ export function lineOf(points, count = points.length) {
 export const placeOf = (days, date) => (date ? days.findIndex((day) => day.date === date) : -1);
 
 /**
- * The picture's chart as places. At rest: the closes, the levels and the plan's own line. In the play: the candles and their volume. The
- * scale is set once from everything the chart will hold, so nothing already drawn moves as the days go on.
+ * The picture's chart as places. At rest: the closes, the levels and the plan's own line. In the play: the candles and their volume. In the
+ * Technical tab: the candles, and every level there is. The scale is set once from everything the chart will hold, so nothing already
+ * drawn moves as the days go on or as a group of levels is switched.
  */
-export function chartOf(picture, { phone = false, playing = false } = {}) {
+export function chartOf(picture, { phone = false, playing = false, technical = false } = {}) {
   const { days } = picture.candles;
   const room = phone ? ROOM.phone : ROOM.wide;
   const averages = picture.averages ?? [];
@@ -67,32 +68,42 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
   const [stop, target] = [level('stop'), level('target')];
   const wrong = playing ? null : picture.plan?.wrongIf?.level ?? null;
   // The plan's date has a place on the chart only while it lies ahead of the last day: a day that has come is not drawn as one to come.
-  const test = playing ? null : picture.plan?.wrongIfDate?.date ?? null;
+  const candles = playing || technical;
+  const test = candles ? null : picture.plan?.wrongIfDate?.date ?? null;
   const due = test !== null && test > days[days.length - 1].date ? test : null;
-  const letters = Math.max(LETTERS, ...['stop', 'target'].map((one) => picture.levels?.[one]?.text?.length ?? 0));
+  const beside = technical ? ['stop', 'target', 'high20', 'low20'] : ['stop', 'target'];
+  const texts = [...beside.map((one) => picture.levels?.[one]), ...Object.values(picture.latest ?? {})].map((one) => one?.text?.length ?? 0);
+  const letters = Math.max(LETTERS, ...texts);
 
   const scaled = [
-    ...days.flatMap((day) => (playing ? [day.high, day.low] : [day.close])),
-    ...averages.flatMap((day) => (playing ? [day.sma20, day.sma50] : [day.sma50])),
+    ...days.flatMap((day) => (candles ? [day.high, day.low] : [day.close])),
+    ...averages.flatMap((day) => (candles ? [day.sma20, day.sma50] : [day.sma50])),
     stop, target, wrong,
   ].filter((v) => typeof v === 'number');
   const [high, low] = [Math.max(...scaled), Math.min(...scaled)];
   const spare = (high - low) * 0.05 || 1;
-  const top = playing || due !== null ? OVER : BARE;
-  const floor = room.height - UNDER - (playing ? room.volume + 6 : room.over);
+  const top = candles || due !== null ? OVER : BARE;
+  const floor = room.height - UNDER - (candles ? room.volume + 6 : room.over);
   const y = (v) => round(top + ((high + spare - v) / (high - low + 2 * spare)) * (floor - top));
 
   const step = WIDE / (days.length + (stop !== null || target !== null || due !== null ? room.ahead : 1));
   const x = (at) => round((at + 0.5) * step);
-  const busiest = Math.max(...days.map((day) => day.volume), 1);
+  // A stored day may have no volume: then it has no bar.
+  const busiest = Math.max(...days.map((day) => day.volume ?? 0), 1);
   const last = days.length - 1;
   const [from, to] = [placeOf(days, picture.fund?.moves?.from), placeOf(days, picture.fund?.moves?.to)];
   const peak = placeOf(days, picture.levels?.high20?.day);
+  /** The highest or the lowest of the last sessions, from the day it was set. Its price is one of the candles', so the scale holds it. */
+  const reach = (one) => {
+    const at = placeOf(days, picture.levels?.[one]?.day);
+    return at >= 0 && level(one) !== null ? { x: x(at), y: y(level(one)) } : null;
+  };
 
   return {
     height: room.height,
     gutter: room.gutter + (letters - LETTERS) * LETTER,
     tag: room.tag,
+    two: room.two,
     top,
     floor,
     foot: room.height - UNDER,
@@ -100,7 +111,7 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
     body: round(step * 0.64),
     candles: days.map((day, at) => {
       const [upper, lower] = [y(Math.max(day.open, day.close)), y(Math.min(day.open, day.close))];
-      const tall = round((day.volume / busiest) * room.volume);
+      const tall = round(((day.volume ?? 0) / busiest) * room.volume);
       return {
         x: x(at), high: y(day.high), low: y(day.low), top: upper, tall: round(Math.max(1.5, lower - upper)), tone: day.close >= day.open ? 'pos' : 'neg',
         volume: { top: round(room.height - UNDER - tall), tall },
@@ -118,7 +129,18 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
     due: due === null ? null : WIDE - 2,
     span: from >= 0 && to >= 0 ? { from: x(from), to: x(to), y: floor } : null,
     peak: peak >= 0 && target !== null ? { x: x(peak), y: y(picture.levels.high20.value) } : null,
+    ...(technical ? { high20: reach('high20'), low20: reach('low20') } : null),
   };
+}
+
+/** Which levels there are, from the highest place on the chart to the lowest: their names in the answer, and no number. */
+export function levelsInOrder(picture) {
+  const { levels, latest, plan } = picture;
+  const found = [
+    ['target', levels?.target?.value], ['stop', levels?.stop?.value], ['close', latest?.close?.value], ['sma20', latest?.sma20?.value], ['sma50', latest?.sma50?.value],
+    ['high20', levels?.high20?.value], ['low20', levels?.low20?.value], ['wrong', plan?.wrongIf?.level],
+  ].filter(([, value]) => typeof value === 'number');
+  return found.sort((a, b) => b[1] - a[1]).map(([one]) => one);
 }
 
 /** The ring a step puts on the chart, from its own `day` and `holds`: none without a day on the chart. */
@@ -134,13 +156,13 @@ export function markOf(chart, days, step) {
   };
 }
 
-/** The price tags beside the chart, in the chart's own order and never one over another. `tags`: `{ key, y }`. */
+/** The price tags beside the chart, in the chart's own order and never one over another. `tags`: `{ key, y, two }`, `two` for one of two lines. */
 export function tagsOf(chart, tags) {
-  const gap = chart.tag + 3;
-  const placed = tags.filter((tag) => tag.y !== null).sort((a, b) => a.y - b.y).map((tag) => ({ ...tag, top: tag.y - chart.tag / 2 }));
-  for (let i = 1; i < placed.length; i += 1) placed[i].top = Math.max(placed[i].top, placed[i - 1].top + gap);
+  const tallOf = (tag) => (tag.two ? chart.two : chart.tag);
+  const placed = tags.filter((tag) => tag.y !== null).sort((a, b) => a.y - b.y).map((tag) => ({ ...tag, tall: tallOf(tag), top: tag.y - tallOf(tag) / 2 }));
+  for (let i = 1; i < placed.length; i += 1) placed[i].top = Math.max(placed[i].top, placed[i - 1].top + placed[i - 1].tall + 3);
   let under = chart.foot + UNDER / 2;
-  for (let i = placed.length - 1; i >= 0; i -= 1) { placed[i].top = round(Math.min(placed[i].top, under - chart.tag)); under = placed[i].top - 3; }
+  for (let i = placed.length - 1; i >= 0; i -= 1) { placed[i].top = round(Math.min(placed[i].top, under - placed[i].tall)); under = placed[i].top - 3; }
   return placed;
 }
 

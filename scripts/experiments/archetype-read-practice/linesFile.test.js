@@ -1,8 +1,8 @@
 // scripts/experiments/archetype-read-practice/linesFile.test.js
 //
 // Beta task 6.5 — THE LINES, LETTER FOR LETTER (rule 5). The founder's lines file was attached to the build prompt on
-// 22 Dec 2026; docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md is the copy of record, at version 2
-// since the approval of 23 Dec 2026 (its section 14 says what changed). This holds
+// 22 Dec 2026; docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md is the copy of record, at version 3
+// since the approval of 23 Dec 2026, late evening (its sections 14 and 15 say what changed). This holds
 // api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows the comparison finds a changed
 // letter, a missing row and an added one. When the founder approves a new line, the file and the constants change
 // together, and this row is what says they did.
@@ -36,19 +36,18 @@ function withLine(starts, change, section = null) {
   return lines.filter((l) => l !== null).join('\n');
 }
 
-/** The one sentence added since the approval: the plan thread's, under section 12, ruling 1. It changes no line's words. */
+/** A sentence of the plan thread's, under section 12, ruling 1. It changes no line's words. */
 const ADDED = '\n   Changed by the plan thread on Dec 23, 2026: the step is judged on a finished form as on a followed plan, because the archetype\'s read makes the join with the player\'s other followed plans for both.';
 
 describe('the lines in code against the founder\'s lines file', () => {
-  it('the file kept in docs is the one the founder approved (version 2, 23 Dec 2026) and one dated sentence of the plan thread\'s, and nothing else', () => {
+  it('the file kept in docs is version 3, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, and nothing else', () => {
     expect(TEXT.split(ADDED)).toHaveLength(2);
     expect(TEXT.split(ADDED)[0].split('\n').at(-1)).toMatch(/^1\. Card 5 keeps the step .*\*\*"Not known until you follow this plan\."\*\*$/);
-    const approved = TEXT.replace(ADDED, '');
-    expect([Buffer.byteLength(approved, 'utf8'), createHash('sha256').update(approved, 'utf8').digest('hex')]).toEqual([18800, 'fd9586404c19d5d85984894e789a983d96d93d2f56e134a7c7cd7b9d6ba48d76']);
+    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([21251, '7be0e37b106389da35ab882e8f9bf149704ff15498231d63f669096b9e48839e']);
   });
-  it('says the same, letter for letter, in both directions: 20 read lines and 21 steps of the file, 35 texts in their own places, 133 texts of the code', () => {
+  it('says the same, letter for letter, in both directions: 20 read lines and 21 steps of the file, 46 texts in their own places, 139 texts of the code', () => {
     const { wrong, compared } = compareWith(TEXT);
-    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 20, steps: 21, texts: 133, places: 35 } });
+    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 20, steps: 21, texts: 139, places: 46 } });
   });
   it('reads each line\'s answer off the file: sections 2 and 3 give it in a column, section 4 in its heading', () => {
     expect(compareWith(TEXT).answers).toEqual({
@@ -126,7 +125,16 @@ describe('each text outside a table is held to its own place in the file', () =>
     ['a multiple written as a price', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, volume_floor: 'price' } }, /^\{volume_floor\}'s format: /],
     ['the same-day words without their space', { ...CONSTANTS, SAME_DAY_BREAKOUT: { ...CONSTANTS.SAME_DAY_BREAKOUT, add: CONSTANTS.SAME_DAY_BREAKOUT.add.trim() } }, /^the same-day breakout words and the words they are added after \(section 2\): /],
     ['a seventh shared line', shared({ extra: P.shared.notSet }), /^the shared lines differ: /],
-    ['version 2\'s two lines changing places', shared({ noReadYet: P.shared.notSetNoLevels, notSetNoLevels: P.shared.noReadYet }), /^the shared line noReadYet: /],
+    ['two of the shared lines of sections 14 and 15 changing places', shared({ noReadYet: P.shared.notSetNoLevels, notSetNoLevels: P.shared.noReadYet }), /^the shared line noReadYet: /],
+    ['the two waiting lines of version 3 changing places', shared({ coverNotKnown: P.shared.levelsRuleNotKnown, levelsRuleNotKnown: P.shared.coverNotKnown }), /^the shared line coverNotKnown: /],
+    ['the two tiles\' lines changing places', { ...CONSTANTS, TILE_LINES: { ...CONSTANTS.TILE_LINES, target: CONSTANTS.TILE_LINES.stop, stop: CONSTANTS.TILE_LINES.target } }, /^the tiles' line target: /],
+    ['the two lines beside the tiles changing places', { ...CONSTANTS, TILE_LINES: { ...CONSTANTS.TILE_LINES, ratio: CONSTANTS.TILE_LINES.closer, closer: CONSTANTS.TILE_LINES.ratio } }, /^the tiles' line ratio: /],
+    ['a fifth line of the tiles', { ...CONSTANTS, TILE_LINES: { ...CONSTANTS.TILE_LINES, extra: 'x' } }, /^the tiles' lines differ: /],
+    ['a day written as a price', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, day: 'price' } }, /^\{day\}'s format: /],
+    ['the session before written as something else', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, prev_day: 'name' } }, /^\{prev_day\}'s format: /],
+    ['the size of a distance written with a sign', { ...CONSTANTS, PLACEHOLDER_FORMATS: { ...CONSTANTS.PLACEHOLDER_FORMATS, percent: 'percent' } }, /^\{percent\}'s format: /],
+    ['the wording of version 2', { ...CONSTANTS, READ_LINES: { ...CONSTANTS.READ_LINES, N3: 'Not judged tonight. A reading is missing: {why}.' } }, /^N3: the code holds /],
+    ['the joined words standing beside the steps', { ...CONSTANTS, PLAY_THE_PATTERN: { ...P, sameDayBreakout: 'and a breakout on the same day' } }, /^the same-day breakout words, Part 2 \(section 8\): /],
     ['two of the reasons changing places', { ...CONSTANTS, NOT_JUDGED_WHY: { ...CONSTANTS.NOT_JUDGED_WHY, a_split_ratio: CONSTANTS.NOT_JUDGED_WHY.a_split_check, a_split_check: CONSTANTS.NOT_JUDGED_WHY.a_split_ratio } }, /^the reasons N3 gives, in section 5's order: /],
     ['a reason dropped', { ...CONSTANTS, NOT_JUDGED_WHY: { a_session_price: CONSTANTS.NOT_JUDGED_WHY.a_session_price } }, /^the reasons N3 gives, in section 5's order: /],
     ['the wording of version 1', { ...CONSTANTS, READ_LINES: { ...CONSTANTS.READ_LINES, D5: CONSTANTS.READ_LINES.D5.replace('at or under', 'under') } }, /^D5: the code holds /],

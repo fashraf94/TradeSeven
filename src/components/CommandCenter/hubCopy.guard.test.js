@@ -1035,7 +1035,7 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
 // them word for word, and may reword any, so a reword is a change to these rows and to nothing else. The counts are filled in, so no new number is written.
 describe('the Plans tab: its lines, exactly', () => {
   it('every line of the table, and none beside them', () => {
-    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, from, restated, found, label, step, reports, none, ...chart }, ...rest } = PLANS_HUB_COPY;
+    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, none, ...chart }, ...rest } = PLANS_HUB_COPY;
     expect({ ...rest, pilot, direction, run, board, chart }).toEqual({
       tab: 'Plans',
       nothingBought: 'Nothing has been bought',
@@ -1063,7 +1063,7 @@ describe('the Plans tab: its lines, exactly', () => {
         minutes: 'This can take a few minutes.',
         leave: 'You can leave. It will be here when you come back.',
         stay: 'Keep this page open while your agents work. If you leave, they pick up where they stopped when you come back.',
-        parts: { question: 'The question', fact: 'A dated fact', wrongIf: 'What would prove it wrong', peers: 'Related companies', nextCheck: 'The next check' },
+        parts: { question: 'The question', fact: 'A dated fact', wrongIf: 'What could go wrong', peers: 'Related companies', nextCheck: 'The next check' },
         marks: { done: 'done', open: 'not yet', failed: 'not finished' },
         notFinished: 'Not finished',
       },
@@ -1077,7 +1077,9 @@ describe('the Plans tab: its lines, exactly', () => {
         foot: 'Plans you do not follow leave this list after seven days.',
         noneFollowed: 'You are not following any plans yet.', noneToChoose: 'No plans to choose from right now.',
       },
-      page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.' },
+      page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.',
+        // The tabs (session 2's go, section 4: approved word for word).
+        tabs: { why: 'Why', technical: 'Technical', risks: 'Risks', evidence: 'Evidence', dates: 'Dates' }, whatIsTrue: 'What has to be true', whatItSells: 'What it sells', sources: 'Sources' },
       // The plan page, session 1 (the go of 23 Dec 2026, answer 7): the drafts of the Phase 0 report's item 8, as the go changed them.
       chart: {
         play: 'Play the pattern', playHint: 'Watch it step by step', soFar: 'Play the pattern so far', soFarHint: 'See how far it got',
@@ -1086,8 +1088,10 @@ describe('the Plans tab: its lines, exactly', () => {
         below: 'Below here the idea is wrong', above: 'Above here the idea is wrong',
         risk: 'What could go wrong', riskMeans: 'If that happens, the idea is wrong.',
         loading: 'Loading the chart.', failed: 'The chart could not be loaded.',
+        stopAndTarget: 'Stop and target', averages: 'Averages', keyLevels: 'Key levels', keyLevelsAre: 'The plan\'s and the pattern\'s own numbers.',
       },
     });
+    expect([low(20), highAndLow(20)]).toEqual(['20-session low', '20-session high and low']);
     expect([average(20), average(50), high(20), from('Mon Dec 21'), restated('Wed Aug 12'), found('Mon Dec 14'), reports('NRTL', 'Thu Feb 18')]).toEqual([
       '20-day average', '50-day average', '20-session high', 'From the close on Mon Dec 21.', 'Prices before Wed Aug 12 are restated for a stock split.', 'Setup first found on Mon Dec 14.', 'NRTL reports next on Thu Feb 18.']);
     expect([label('Northline Grid', 60, 'Mon Dec 21'), step(3, 'It closed back above')]).toEqual(['Price chart of Northline Grid, 60 market days to Mon Dec 21.', 'Step 3. It closed back above.']);
@@ -1097,6 +1101,8 @@ describe('the Plans tab: its lines, exactly', () => {
       too_little_history: short, split_check_too_short: short,
       missing_bar: broken, price_unusable: broken, not_trusted: broken, split_no_exact_ratio: broken, splits_unknown: broken,
       no_bar_tonight: latest, two_nights: latest, split_check_not_held: latest, differs_from_the_row: latest, row_not_understood: latest,
+      // A read that was refused, by its code (session 2). "off" has no line: nothing is drawn.
+      not_found: latest, plan_not_followed: latest, plan_unreadable: latest, form_not_finished: latest, form_unreadable: latest, form_already_followed: latest,
     });
     expect([countSpoken(3), used(1, 2), toChoose(3), toChoose(null), followingHalf(2), followingHalf(null)]).toEqual([', 3 to choose from', '1 of 2 today', 'To choose from · 3', 'To choose from', 'Following · 2', 'Following']);
     expect([ready(1, 'Water'), ready(3, 'Water')]).toEqual(['1 plan is ready from "Water".', '3 plans are ready from "Water".']);

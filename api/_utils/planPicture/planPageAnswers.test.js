@@ -1,9 +1,16 @@
 // api/_utils/planPicture/planPageAnswers.test.js
 //
-// The plan page, session 1 (the go of 23 Dec 2026, answer 3) — THE SCREENS' EXAMPLES ARE THIS FOLDER'S OWN ANSWERS. The plan page's
-// tests and its local page draw from one file, src/components/CommandCenter/__fixtures__/planPageAnswers.json. This row makes every
-// answer in it again, with the folder's own pure functions, and compares: an example is never written by hand, and a change of the
-// picture's shape is red here before a screen is wrong.
+// The plan page (the go of 23 Dec 2026, answer 3; since session 2, section 5) — THE SCREENS' EXAMPLES ARE THE REAL READ'S OWN ANSWERS.
+// The plan page's tests and its local page draw from one file, src/components/CommandCenter/__fixtures__/planPageAnswers.json. This row
+// makes every answer in it again and compares: an example is never written by hand, and a change of the picture's shape is red here
+// before a screen is wrong.
+//
+// EACH IS ASKED AS THE ROUTE ASKS: answer.js pictureAnswerOf by an id, over a database that holds the documents of that state, with the
+// two stores' own readers of a plan and of a form. What the file holds is the answer as an INVITED player is sent it (playerView.js): a
+// screen's test cannot lean on a field no player receives. ONE is not made so. `two_nights` needs a night to finish in the middle of an
+// answer, and the reader asks for the night once (reader.test.js), so no database gives it: it is the pure function's own.
+//
+//   pictures   by a state's name, the picture          refusals   by a code, the whole answer: `{ picture: null, code }`
 //   Write the file again after a change that is meant:  WRITE_PLAN_PAGE_ANSWERS=1 npx vitest run api/_utils/planPicture/planPageAnswers.test.js
 //
 // It sits inside the folder because nothing outside may import it (planPictureImportGuard.test.js). It imports nothing of the screens'.
@@ -13,15 +20,22 @@
 // with no clock and no chance in it, one for each pattern on main. Each is run as a stock of the technology fund (the row needs a listed
 // one), and its answer names no stock: the page gives it a made-up name.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+vi.mock('./mode.js', () => ({ PLAN_PICTURE_MODE: 'on', planPictureIsOn: () => true }));
+
+import { readPlan } from '../ideaPlans/store.js';
+import { playerAnswerOf } from '../invitedPlayers/playerView.js';
+import { readOwnedSession } from '../sharedResearch/store.js';
+import { pictureAnswerOf } from './answer.js';
 import { marksSourceOf } from './plan.js';
-import { NO_PICTURE } from './model.js';
+import { NO_PICTURE, REFUSALS } from './model.js';
 import { pictureOf } from './picture.js';
 import {
-  MADE_OF, S, caseFoundOn, dateWrongIf, docsOf, historyFrom, keptBars, makeScanDb, otherPlan, otherRow, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, worldOf,
+  MADE_OF, PLAYER, S, caseFoundOn, dateWrongIf, docsOf, historyFrom, keptBars, makeScanDb, otherPlan, otherRow, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionOn, worldOf,
 } from './__fixtures__/worlds.js';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'src', 'components', 'CommandCenter', '__fixtures__', 'planPageAnswers.json');
@@ -85,40 +99,48 @@ const NATURAL = {
 
 // ── every answer of the page's state table ──────────────────────────────────
 
-/** The answer for one stock's documents and plan, asked as the folder's reader asks: `over` replaces what is handed in. */
-async function answerOf(made, { docs = {}, plan = {}, over = {}, ...more } = {}) {
-  const { symbol, bars, splits, fund, fundSplits } = made;
-  const held = { ...docsOf(made, more), ...docs };
-  const followed = planOn(symbol, { fields: plan });
-  const beside = sectorFundOf(symbol);
-  return pictureOf({
-    read: await readOfWorld({ db: makeScanDb(held), plan: followed }),
-    door: { state: 'computed', night: S, row: held[rowPathOf(held)] },
-    marksFrom: marksSourceOf({ plan: followed }),
-    stock: { history: historyFrom(symbol, bars, splits), facts: held[`dailyRiskFacts/${S}_${symbol}`] },
-    fund: { symbol: beside, history: historyFrom(beside, fund, fundSplits), facts: held[`dailyRiskFacts/${S}_${beside}`] },
-    cases: { night: S, open: [], notFollowed: [], finished: [] },
-    ...over,
+const ID = 'plan-1';
+const PLAN = `ideaPlans/${ID}`;
+const SESSION = `sharedResearchSessions/${ID}`;
+/** What the route answers for one id over a database that holds `docs`; a document that is `undefined` is not there. */
+function askedOf(docs, { id = ID, admitted = true, afterPlanRead = null } = {}) {
+  const db = makeScanDb(Object.fromEntries(Object.entries(docs).filter(([, doc]) => doc !== undefined)));
+  return pictureAnswerOf(() => db, {
+    uid: PLAYER, id, admitted,
+    readPlan: async (planId) => { try { return await readPlan(db, { uid: PLAYER, planId }); } finally { afterPlanRead?.(db); } },
+    readForm: (sessionId) => readOwnedSession(db, { uid: PLAYER, sessionId }),
   });
 }
-const world = (name, more) => () => answerOf(MADE_OF[name], more);
+/** The picture of one stock's documents under a followed plan: `docs` adds or replaces some, `plan` the plan's own fields. */
+async function pictured(made, { docs = {}, plan = {}, ...more } = {}) {
+  const { picture, code } = await askedOf({ ...docsOf(made, more), [PLAN]: planOn(made.symbol, { fields: plan }), ...docs });
+  if (code !== null) throw new Error(`planPageAnswers: refused, ${code}`);
+  return picture;
+}
+const world = (name, more) => () => pictured(MADE_OF[name], more);
 const T1 = worldOf('T1');
-const T1_ROW = T1.docs[rowPathOf(T1.docs)];
+const T1_ROW = rowPathOf(T1.docs);
+const changed = (path, change) => { const doc = structuredClone(T1.docs[path]); change(doc); return { [path]: doc }; };
 /** T1 with its stored row changed by `change`. */
-const onRow = (change) => () => {
-  const row = structuredClone(T1_ROW);
-  change(row);
-  return answerOf(MADE_OF.T1, { over: { door: { state: 'computed', night: S, row } } });
-};
-const openCase = (stage) => ({ over: { cases: { night: S, open: Object.values(caseFoundOn('2026-12-14', stage)), notFollowed: [], finished: [] } } });
-const stockOver = (over) => ({ over: { stock: { history: historyFrom('AAPL', MADE_OF.T1.bars), facts: T1.docs[`dailyRiskFacts/${S}_AAPL`], ...over } } });
+const onRow = (change) => world('T1', { docs: changed(T1_ROW, change) });
+
+/** Two nights, by the pure function (see the header): the scan's row is of the night after the archetype's answer. */
+async function twoNights() {
+  const { bars, fund } = MADE_OF.T1;
+  const beside = sectorFundOf('AAPL');
+  return pictureOf({
+    read: await readOfWorld(T1), door: { state: 'computed', night: '2026-12-22', row: T1.docs[T1_ROW] }, marksFrom: marksSourceOf({ plan: T1.plan }),
+    stock: { history: historyFrom('AAPL', bars), facts: T1.docs[`dailyRiskFacts/${S}_AAPL`] }, fund: { symbol: beside, history: historyFrom(beside, fund), facts: T1.docs[`dailyRiskFacts/${S}_${beside}`] },
+    cases: { night: S, open: [], notFollowed: [], finished: [] },
+  });
+}
 
 /** Why there is no picture: a maker for each of the folder's own reasons. */
 const NONE = {
   no_archetype: world('T1', { docs: { 'agents/agent-1': { ownerId: 'player-9', archetype: 'momentum_chaser' } } }),
   archetype_has_no_family: world('T1', { archetype: 'contrarian' }),
-  two_nights: world('T1', { over: { door: { state: 'computed', night: '2026-12-22', row: T1_ROW } } }),
-  no_bar_tonight: world('T1', stockOver({ history: historyFrom('AAPL', MADE_OF.T1.bars.filter((bar) => bar.date !== S)) })),
+  two_nights: twoNights,
+  no_bar_tonight: world('T1', { docs: changed('dailyBars/AAPL_2026', (year) => { delete year.bars[S]; }) }),
   too_little_history: world('short'),
   split_check_too_short: world('splitCheckShort'),
   missing_bar: world('gap'),
@@ -126,17 +148,32 @@ const NONE = {
   not_trusted: world('listed'),
   split_no_exact_ratio: world('unverified'),
   splits_unknown: world('unknown'),
-  split_check_not_held: world('T1', stockOver({ facts: null })),
+  split_check_not_held: world('T1', { docs: { [`dailyRiskFacts/${S}_AAPL`]: undefined } }),
   differs_from_the_row: onRow((row) => { row.readings['tf1/close'].value += 0.0001; }),
   row_not_understood: onRow((row) => { row.readings['tf1/sma50_5ago'] = { value: null, why: 'made up' }; }),
 };
 
+/** Why there is no picture to ask for: a maker for each code the route can answer with. */
+const FORM = sessionOn('AAPL');
+const REFUSED = {
+  off: () => askedOf({}, { admitted: false }),
+  not_found: () => askedOf({}),
+  plan_not_followed: () => askedOf({ [PLAN]: { ...T1.plan, status: 'ended' } }),
+  plan_unreadable: () => askedOf({ [PLAN]: { ...T1.plan, choice: { ...T1.plan.choice, symbol: null } } }),
+  form_not_finished: () => askedOf({ [SESSION]: sessionOn('DE', { kind: 'incomplete' }) }),
+  form_unreadable: () => askedOf({ [SESSION]: { ...FORM, form: null } }),
+  // followed in the moment between the look for the plan and the form's own
+  form_already_followed: () => askedOf({ [SESSION]: FORM }, { afterPlanRead: (db) => db.put(PLAN, T1.plan) }),
+};
+
 const MAKERS = {
-  ...Object.fromEntries(Object.entries(NATURAL).map(([name, { family, symbol, fund, stock, plan }]) => [name, () => answerOf({ family, symbol, bars: naturalBars(stock), fund: naturalBars(fund) }, { plan })])),
+  ...Object.fromEntries(Object.entries(NATURAL).map(([name, { family, symbol, fund, stock, plan }]) => [name, () => pictured({ family, symbol, bars: naturalBars(stock), fund: naturalBars(fund) }, { plan })])),
   ...Object.fromEntries([
     'T1', 'T2', 'T2b', 'T3', 'T4', 'T5', 'T6', 'T6p', 'T7', 'T8', 'T9', 'D1', 'D2', 'D4', 'D4a', 'D5', 'D6', 'D7', 'D8',
     'T1split', 'D1split', 'splitInside', 'D1fundSplit', 'fundSplit', 'fundGap',
   ].map((name) => [name, world(name)])),
+  // a stored day may have no volume (dailyBars/file.js, 2): its candle is drawn, and it has no bar
+  dayWithoutVolume: world('T1', { docs: changed('dailyBars/AAPL_2026', (year) => { year.bars[MADE_OF.T1.bars[25].date].volume = null; }) }),
   covered: world('D1', { docs: { ...otherPlan('plan-2', 'AAPL'), ...otherRow('AAPL') } }),
   coverNotKnown: world('D1', { docs: otherPlan('plan-2', 'AAPL') }),
   levelsRuleNotKnown: onRow((row) => { row.scan.levelsRule = 'made-up-levels/v9'; }),
@@ -145,24 +182,46 @@ const MAKERS = {
   wrongIfRises: world('T1', { plan: { wrongIf: priceWrongIf({ level: 112.4, direction: 'rises' }) } }),
   wrongIfDate: world('T1', { plan: { wrongIf: dateWrongIf() } }),
   wrongIfWithheld: world('T1split', { plan: { wrongIf: priceWrongIf({ closeDate: '2026-08-10' }) } }),
-  caseWaiting: world('T1', openCase('waiting')),
-  caseFilled: world('T1', openCase('filled')),
+  caseWaiting: world('T1', { docs: caseFoundOn('2026-12-14', 'waiting') }),
+  caseFilled: world('T1', { docs: caseFoundOn('2026-12-14', 'filled') }),
   ...Object.fromEntries(Object.entries(NONE).map(([reason, make]) => [`none_${reason}`, make])),
 };
 
+/** As an invited player is sent it. */
+const sent = (answer) => JSON.parse(JSON.stringify(playerAnswerOf(answer)));
 const made = {};
 for (const [name, make] of Object.entries(MAKERS)) made[name] = await make();
+const refused = {};
+for (const [code, make] of Object.entries(REFUSED)) refused[code] = await make();
+const PICTURES = Object.fromEntries(Object.entries(made).map(([name, picture]) => [name, sent({ picture, code: null }).picture]));
+const REFUSED_AS = Object.fromEntries(Object.entries(refused).map(([code, answer]) => [code, sent(answer)]));
 /** One example a line, so a change shows which ones it moved. */
-const written = `{\n${Object.entries(made).map(([name, answer]) => `${JSON.stringify(name)}: ${JSON.stringify(answer)}`).join(',\n')}\n}\n`;
+const lines = (examples) => Object.entries(examples).map(([name, example]) => `${JSON.stringify(name)}: ${JSON.stringify(example)}`).join(',\n');
+const written = `{\n"pictures": {\n${lines(PICTURES)}\n},\n"refusals": {\n${lines(REFUSED_AS)}\n}\n}\n`;
 if (process.env.WRITE_PLAN_PAGE_ANSWERS === '1') writeFileSync(FILE, written);
 
 describe('the plan page\'s examples', () => {
   const kept = JSON.parse(readFileSync(FILE, 'utf8'));
   it('are the ones named here, and no other', () => {
-    expect(Object.keys(kept)).toEqual(Object.keys(MAKERS));
+    expect([Object.keys(kept), Object.keys(kept.pictures), Object.keys(kept.refusals)]).toEqual([['pictures', 'refusals'], Object.keys(MAKERS), Object.keys(REFUSED)]);
   });
-  it.each(Object.keys(MAKERS))('%s: the file holds what the folder\'s own functions answer', (name) => {
-    expect(kept[name]).toEqual(JSON.parse(JSON.stringify(made[name])));
+  it.each(Object.keys(MAKERS))('%s: the file holds what the route\'s own function answers, as a player is sent it', (name) => {
+    expect(kept.pictures[name]).toEqual(PICTURES[name]);
+  });
+  it.each(Object.keys(REFUSED))('refused, %s: the same', (code) => {
+    expect(refused[code]).toEqual({ picture: null, code });
+    expect(kept.refusals[code]).toEqual({ picture: null, code });
+  });
+  it('hold each code the route can answer with, by its name: the two for another player\'s document are said as "not found"', () => {
+    expect(Object.keys(REFUSED).sort()).toEqual(Object.values(REFUSALS).filter((code) => ![REFUSALS.planNotThePlayers, REFUSALS.formNotThePlayers].includes(code)).sort());
+  });
+  it('what the view leaves out of a picture is these four parts and no other', () => {
+    const pathsOf = (v, at = '') => (Array.isArray(v) ? [...new Set(v.flatMap((x) => pathsOf(x, `${at}[]`)))] : v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [`${at}.${k}`, ...pathsOf(x, `${at}.${k}`)]) : []);
+    const all = (pictures) => new Set(Object.values(pictures).flatMap((p) => pathsOf(JSON.parse(JSON.stringify(p)))));
+    const [whole, cut] = [all(made), all(PICTURES)];
+    const out = [...whole].filter((p) => !cut.has(p));
+    expect(out.filter((p) => !out.some((q) => q !== p && p.startsWith(`${q}.`))).sort()).toEqual(['.family', '.steps[].numbers', '.usualRange', '.versions']);
+    expect([...cut].filter((p) => !whole.has(p))).toEqual([]);
   });
   it('hold each reason there can be no picture for, by its name', () => {
     expect(Object.keys(NONE).sort()).toEqual(Object.values(NO_PICTURE).sort());

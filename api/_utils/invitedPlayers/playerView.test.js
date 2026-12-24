@@ -6,6 +6,7 @@
 // and error, lastError, each note's field and plain reason. The cut never changes what it is handed.
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { pick, playerAnswerOf, playerResponseOf, PLAYER_ANSWER } from './playerView.js';
 
 describe('pick: named keys only, each of its kind', () => {
@@ -132,6 +133,17 @@ describe('a field added later never reaches a player until it is named', () => {
         + 'archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended}]',
       counts: '{toChoose,following,max}',
       blocked: '{code,message}',
+      // the plan page, session 2 (3.2): what the picture's parts draw and say. Its versions, our name of the rule family, a
+      // step's numbers and the empty slot of the usual range are not named
+      picture: '{state,reason,night,answerWord,pattern,title,through,sameDayBreakout,line,candles{restated,splits[{date,ratio,text}],days[{date,open,high,low,close,volume}]},'
+        + 'averages[{date,sma20,sma50}],latest{close{value,text},sma20{value,text},sma50{value,text}},'
+        + 'levels{high20{value,text,day},low20{value,text,day},extensionLimit{value,text,why},stop{value,text,why},target{value,text,why}},tiles{stop,target,ratio},'
+        + 'counts{closesUnderSma50{count,of},low3{value,text,day,why}},'
+        + 'fund{symbol,closes[{date,close}],base{date,close},restated,moves{from,to,stock{value,text},fund{value,text},why},why},'
+        + 'steps[{number,check,heading,holds,why,day,line}],'
+        + 'plan{wrongIf{level,text,direction,setOn,why},wrongIfDate{date,why},nextCheck{date,why},nextReport{date,symbol,why}},'
+        + 'bands{support[{low,high,lowText,highText}],resistance[{low,high,lowText,highText}],why},case{foundOn,filled,daysRun},labels[]}',
+      code: '',
     });
   });
 });
@@ -187,6 +199,29 @@ describe('the Plans tab\'s read, through the view', () => {
   });
   it('`path` is not named: this build sends none', () => {
     expect(playerAnswerOf({ rows: [{ kind: 'choose', path: [1, 2, 3] }] })).toEqual({ rows: [{ kind: 'choose' }] });
+  });
+});
+
+// The plan page, session 2 (the go of 23 Dec 2026, 3.2): "every field of the picture a player may receive is named in the
+// invited players' view. A test shows that a field not named does not pass." The examples are the real read's own answers.
+describe('the plan page\'s picture, through the view', () => {
+  const EXAMPLES = JSON.parse(readFileSync(new URL('../../../src/components/CommandCenter/__fixtures__/planPageAnswers.json', import.meta.url), 'utf8'));
+  const shapeAt = (s) => (s === true ? [] : Array.isArray(s) ? shapeAt(s[0]) : Object.entries(s).flatMap(([k, x]) => [k, ...shapeAt(x).map((y) => `${k}.${y}`)]));
+  const keysAt = (v) => (Array.isArray(v) ? v.flatMap(keysAt) : v && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keysAt(x).map((y) => `${k}.${y}`)]) : []);
+  /** The same answer with something of ours put beside every field at every depth. */
+  const PLANTED = { costUsd: 0.02, userId: 'u', family: 'tf1', numbers: { stop: { value: 1 } }, versions: { lines: 'x' }, usualRange: { low: null }, rowId: 'r', newThing: { deep: true }, loose: 'text' };
+  const planted = (v) => (Array.isArray(v) ? v.map(planted) : v !== null && typeof v === 'object' ? { ...Object.fromEntries(Object.entries(v).map(([k, x]) => [k, planted(x)])), ...PLANTED } : v);
+  it('every named field passes, in every state and for every refusal', () => {
+    for (const [name, picture] of Object.entries(EXAMPLES.pictures)) expect(playerAnswerOf({ picture, code: null }), name).toEqual({ picture, code: null });
+    for (const [code, answer] of Object.entries(EXAMPLES.refusals)) expect(playerAnswerOf(answer), code).toEqual({ picture: null, code });
+  });
+  it('a field that is not named does not, wherever in the picture it is put', () => {
+    for (const [name, picture] of Object.entries(EXAMPLES.pictures)) expect(playerAnswerOf(planted({ picture, code: null })), name).toEqual({ picture, code: null });
+    expect(JSON.stringify(planted(EXAMPLES.pictures.T1)).split('newThing').length).toBeGreaterThan(100);
+  });
+  it('no name is there for a field the picture never sends: together the examples hold every one', () => {
+    const sent = new Set(Object.values(EXAMPLES.pictures).flatMap(keysAt));
+    expect([...new Set(shapeAt(PLAYER_ANSWER.picture))].filter((k) => !sent.has(k))).toEqual([]);
   });
 });
 

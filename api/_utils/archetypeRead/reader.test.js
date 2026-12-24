@@ -85,7 +85,7 @@ describe('the archetype\'s read for a plan, from the database', () => {
     expect([ROWS.D6.sectorFund, ROWS.D1.sectorFund, read.cover]).toEqual(['XLK', 'XLK', { funds: ['XLK'], plans: 1, unknown: [] }]);
     expect(db.log.order.filter((o) => o.includes('_AAPL_'))).toEqual(['read setupScanRows/2026-12-21_AAPL_dv1']);
     expect(codes(read)).toEqual([['stock', 'CSCO', 'nothing_yet', 'D3'], ['candidate', 'MSFT', 'waiting', 'D4'], ['peer', 'ORCL', 'nothing_yet', 'D3']]);
-    expect(read.stocks[0].line).toBe('The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.');
+    expect(read.stocks[0].line).toBe('The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.');
   });
   it.each([
     ['a plan of theirs in another sector', planDoc('plan-2', 'player-1', 'JPM'), { funds: ['XLF'], plans: 1, unknown: [] }],
@@ -106,10 +106,10 @@ describe('the archetype\'s read for a plan, from the database', () => {
     const { read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
     expect(read.cover).toEqual({ funds: [], plans: 1, unknown: ['NOROW'] });
     expect(codes(read)).toEqual([['stock', 'CSCO', 'not_judged', 'N3'], ['candidate', 'MSFT', 'waiting', 'D4'], ['peer', 'ORCL', 'not_judged', 'N3']]);
-    expect(read.stocks[0].line).toBe('Not judged tonight. A reading is missing: the sector of another plan you follow.');
+    expect(read.stocks[0].line).toBe('Not judged on Mon Dec 21. A reading is missing: the sector of another plan you follow.');
     expect(read.stocks[0].notKnown).toEqual([{ what: 'cover', why: 'a_followed_plan_has_no_row' }]);
     const view = playerViewOf(read);
-    expect(JSON.stringify(view)).not.toMatch(/do not cover|Setup today/);
+    expect(JSON.stringify(view)).not.toMatch(/do not cover|Setup on/);
     expect(view.stocks.map((s) => [s.answer, s.word, s.levels, s.pattern])).toEqual([['not_judged', 'Not judged', null, null], ['waiting', 'Waiting', null, 'first_close_above_average'], ['not_judged', 'Not judged', null, null]]);
     // with a plan the join did read in the sector, the answer is D3: that much is known
     const covered = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'), planDoc('plan-2', 'player-1', 'NOROW'), planDoc('plan-3', 'player-1', 'AAPL'), AAPL_ROW);

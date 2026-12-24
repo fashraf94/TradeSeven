@@ -121,7 +121,7 @@ describe('the patterns, the checks and the steps are the scan\'s and the lines f
     expect([lengths.pullback_resume, lengths.breakout, lengths.first_close_above_average]).toEqual([6, 6, 5]);
     // T4 as far as step 3 of Pullback and Resume; T5 step 4 of Breakout; T6 step 5 of either; D4 step 3; D3 step 4
     expect([heading('pullback_resume', 3), heading('breakout', 4), heading('pullback_resume', 5), heading('breakout', 5), heading('first_close_above_average', 3), heading('first_close_above_average', 4)]).toEqual([
-      'It dipped to its 20-day average', 'On active volume', 'It is not stretched', 'It is not stretched', 'Today it closed back above', 'It adds a sector you do not cover',
+      'It dipped to its 20-day average', 'On active volume', 'It is not stretched', 'It is not stretched', 'It closed back above', 'It adds a sector you do not cover',
     ]);
   });
 });
