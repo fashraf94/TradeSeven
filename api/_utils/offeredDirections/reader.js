@@ -14,19 +14,24 @@
 //
 // WHAT IT READS AND WRITES.
 //   a night already built   ONE document: offeredDirectionNights/{night} (rule 8 allows two).
-//   facts not in yet        that one, the night's own document (two small fields) and the night before's stored three
-//                           (and, when that night stored none, the one before it): three or four documents. The three
-//                           are rotation only, and NOTHING IS STORED (ruling 6 of 22 Dec).
+//   facts not in yet        that one, the night's own document (two small fields) and the stored nights of the two
+//                           market nights before: four documents (fewer on the first two nights the nightly prices
+//                           hold). The three are rotation only, and NOTHING IS STORED (ruling 6 of 22 Dec).
 //   the first request after the facts are in
 //                           those, the 21 nights' documents and split files, the 12 funds' kept prices (the nightly
 //                           prices' own two readers), and one query for the stocks marked that night. Then the night's
 //                           document is CREATED ONCE. Two requests at once: one creates it, the other is told it exists,
 //                           reads it and answers from it, so both give the stored three and one document is left.
 //
-// THE NIGHT BEFORE. None of the three offered on the market night before is offered again. That night's three are the
-// ones it stored. When it stored none (nobody asked after its facts came in), they are the three it showed before its
-// facts came in: its rotation's, stepped past what the night before IT stored, or past that night's own rotation places
-// when it stored none either. That is as far back as this looks.
+// THE NIGHT BEFORE. No entry offered on the market night before is offered again. A night can offer two sets: the three
+// it showed before its facts came in, and the three it stored once they were in (the offers change once that day). Both
+// are barred:
+//   what it stored          its stored three; or, for a stored night this code cannot read, the rotation's own three,
+//                           which is what its answer shows.
+//   what it showed early    its rotation's three, stepped past what the night before IT stored (or showed, when that
+//                           stored night cannot be read), or past that night's own rotation places when it stored none.
+// That is as far back as this looks: what the night before showed early is worked out from one night further back, not
+// from two.
 // Nothing about a player is asked for, read or stored (rule 7). No model is called and no request leaves the process.
 // An error from the database is thrown on to the caller.
 
@@ -62,20 +67,27 @@ function fromStored(night, data) {
   return answerOf({ night, state: STATES.storedNotUnderstood, offered, missing: [MISSING.storedNight] });
 }
 
-/** The three ids `night` stored, or null when it stored none this code can read. */
-async function storedIdsOn(db, night) {
+/**
+ * What `night`'s stored document showed: its three ids; the rotation's own three when it is one this code cannot read
+ * (its answer shows those); null when it stored none.
+ */
+async function storedShownOn(db, night) {
   const snap = await nightRef(db, night).get();
-  const stored = snap.exists ? storedNightOf(night, snap.data()) : null;
-  return stored ? stored.offered.map((o) => o.id) : null;
+  if (!snap.exists) return null;
+  const stored = storedNightOf(night, snap.data());
+  return stored ? stored.offered.map((o) => o.id) : rotationOnlyIds(night);
 }
 
-/** The ids offered on the market night before (THE NIGHT BEFORE, above); none when the nightly prices hold no night before. */
+/**
+ * The ids offered on the market night before (THE NIGHT BEFORE, above): what it stored, then what it showed early,
+ * each once. None when the nightly prices hold no night before.
+ */
 async function offeredBefore(db, { before, beforeThat }) {
   if (before === null) return [];
-  const stored = await storedIdsOn(db, before);
-  if (stored) return stored;
-  const earlier = beforeThat === null ? [] : ((await storedIdsOn(db, beforeThat)) ?? rotationOnlyIds(beforeThat));
-  return chooseOffered({ night: before, before: earlier }).offered.map((o) => o.id);
+  const [stored, twoBack] = await Promise.all([storedShownOn(db, before), beforeThat === null ? null : storedShownOn(db, beforeThat)]);
+  const earlier = beforeThat === null ? [] : (twoBack ?? rotationOnlyIds(beforeThat));
+  const early = chooseOffered({ night: before, before: earlier }).offered.map((o) => o.id);
+  return [...new Set([...(stored ?? []), ...early])];
 }
 
 export async function offeredDirectionsFor(asked) {

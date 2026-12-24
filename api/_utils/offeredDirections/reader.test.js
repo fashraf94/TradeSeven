@@ -16,6 +16,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { LISTED_BY_SECTOR } from './basis.js';
 import { chooseOffered, rotationOnlyIds } from './chooser.js';
 import { offeredEntryOf, offeredTextOf } from './catalogue.js';
+import { CATALOGUE } from './lines.js';
 import { OFFERED_DIRECTIONS_VERSION, OFFERED_NIGHTS_COLLECTION } from './model.js';
 import { offeredDirectionsFor } from './reader.js';
 import { COLLECTIONS, MARKET_FUNDS, SECTOR_FUNDS, sessionsBack } from './source.js';
@@ -98,7 +99,7 @@ describe('the first request after the facts are in', () => {
     w.fake.put(factPath(NIGHT, stocksOf('XLK', 2)[1]), factDoc(NIGHT, stocksOf('XLK', 2)[1], { ok: false, reason: 'too_few_sessions', beyond: undefined }));
     await ask(w);
     expect(w.fake.reads).toEqual({
-      [OFFERED_NIGHTS_COLLECTION]: 3, // tonight's, the night before's and, as that one stored none, the one before it
+      [OFFERED_NIGHTS_COLLECTION]: 3, // tonight's, the night before's and the one before that
       [COLLECTIONS.nights]: 1 + 21,
       [COLLECTIONS.splitFiles]: 21,
       [COLLECTIONS.bars]: 12,
@@ -106,11 +107,11 @@ describe('the first request after the facts are in', () => {
     });
   });
 
-  it('with the night before stored, the one before it is not read', async () => {
+  it('the night before stored or not, the one before it is read: what the night before showed early is worked out from it', async () => {
     const w = usual();
     w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, rotationOnlyIds(NIGHT_BEFORE)));
     await ask(w);
-    expect(w.fake.reads[OFFERED_NIGHTS_COLLECTION]).toBe(2);
+    expect(w.fake.reads[OFFERED_NIGHTS_COLLECTION]).toBe(3);
   });
 
   it('the marked stocks are asked for by the night and the mark, and only the fields the count reads', async () => {
@@ -218,8 +219,8 @@ describe('the facts are not in yet', () => {
     expect(answer.offered.map((o) => [o.id, o.why, o.whyCode])).toEqual(rotationOnlyIds(NIGHT).map((id) => [id, null, null]));
     expect(w.fake.writes).toEqual([]);
     expect(w.fake.has(nightPath(NIGHT))).toBe(false);
-    // tonight's stored three (none), the night's own document, the night before's stored three (none) and so the
-    // stored three of the night before that (none): four reads
+    // tonight's stored three (none), the night's own document, and the stored nights of the two nights before (none):
+    // four reads
     expect(w.fake.reads).toEqual({ [OFFERED_NIGHTS_COLLECTION]: 3, [COLLECTIONS.nights]: 1 });
   });
 
@@ -363,7 +364,44 @@ describe('the night before', () => {
     expect(answer.offered.map((o) => o.id).filter((id) => plain.offered.some((o) => o.id === id))).toEqual([]);
     // the sectors still lead: only the entry inside each changes
     expect(sectorsOf(answer).slice(0, 2)).toEqual(['XLE', 'XLF']);
-    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual(plain.offered.map((o) => o.id));
+    // what the night before stored, then what it showed early (its rotation's three), each once
+    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual([...new Set([...plain.offered.map((o) => o.id), ...rotationOnlyIds(NIGHT_BEFORE)])]);
+  });
+
+  it('the night before offered two sets, the three it showed early and the three it stored: none of either is offered again', async () => {
+    // one of the three the night before showed early, and its sector
+    const early = rotationOnlyIds(NIGHT_BEFORE);
+    const shownEarly = early[0];
+    const sector = offeredEntryOf(shownEarly).sectors[0];
+    // the night before then stored that sector's other entries (and, where the sector has only two others, one more)
+    const others = CATALOGUE.filter((e) => e.sectors.includes(sector) && e.id !== shownEarly).map((e) => e.id);
+    const filler = CATALOGUE.filter((e) => !e.sectors.includes(sector) && !early.includes(e.id)).map((e) => e.id);
+    const stored = [...others, ...filler].slice(0, 3);
+    expect(stored.filter((id) => early.includes(id))).toEqual([]);
+    // tonight that sector moved furthest from the market: its only entry not stored the night before was shown early
+    const w = usual({ moves: { XLU: -1.3, XLE: 6.4, [sector]: 9.9 } });
+    w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, stored));
+    const answer = await ask(w);
+    expect(answer.state).toBe('chosen');
+    expect(answer.offered.map((o) => o.id).filter((id) => early.includes(id) || stored.includes(id))).toEqual([]);
+    // so the sector has no entry left tonight, and the next furthest sector leads
+    expect(answer.offered[0].whyCode).toBe('sector_move');
+    expect(sectorsOf(answer)[0]).not.toBe(sector);
+    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual([...stored, ...early]);
+  });
+
+  it('a stored night before that this code cannot read counts as the rotation\'s own three, which its answer shows, and as what it showed early', async () => {
+    // two nights back stored the entry at last night's own place, so what last night showed early stepped past it
+    const places = rotationOnlyIds(NIGHT_BEFORE);
+    const twoBack = [places[2], ...rotationOnlyIds(TWO_NIGHTS_BEFORE).slice(0, 2)];
+    const early = chooseOffered({ night: NIGHT_BEFORE, before: twoBack }).offered.map((o) => o.id);
+    expect(early).not.toContain(places[2]);
+    const w = usual();
+    w.fake.put(nightPath(TWO_NIGHTS_BEFORE), storedNight(TWO_NIGHTS_BEFORE, twoBack));
+    w.fake.put(nightPath(NIGHT_BEFORE), { ...storedNight(NIGHT_BEFORE, places), version: 'offered-directions/0' });
+    const answer = await ask(w);
+    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual([...new Set([...places, ...early])]);
+    expect(answer.offered.map((o) => o.id).filter((id) => places.includes(id) || early.includes(id))).toEqual([]);
   });
 
   it('before the facts are in, too: the rotation steps past what the night before stored', async () => {
