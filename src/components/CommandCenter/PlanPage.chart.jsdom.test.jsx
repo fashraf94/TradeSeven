@@ -431,6 +431,20 @@ describe('the play, on the page', () => {
     expect([lit(), shown(), clock.due.size]).toEqual([picture.through, 60, 0]);
   });
 
+  it('the dated line stands on the day the lit step is about, and on the last day that has come on when it is about none', () => {
+    draw('naturalPullback');
+    press('[data-hub-plan-play]');
+    act(() => clock.frame(0));
+    pass(20 * 45);
+    expect(text('[data-hub-plan-head]')).toBe(day(ANSWERS.naturalPullback.candles.days[shown() - 1].date));
+    press('[data-hub-plan-play]');
+    expect([1, 3, 4].map((n) => { press(`[data-hub-plan-go="${n}"]`); return [shown(), text('[data-hub-plan-head]')]; })).toEqual([[60, 'Mon Dec 21'], [60, 'Fri Dec 18'], [60, 'Mon Dec 21']]);
+    expect(ANSWERS.T9.steps[5].day).toBeNull();
+    draw('T9');
+    press('[data-hub-plan-go="6"]');
+    expect([mark(), text('[data-hub-plan-head]')]).toEqual([null, 'Mon Dec 21']);
+  });
+
   it('turn a step\'s `holds`, and the page turns with it; nothing else on it is read', () => {
     f.reduced = true;
     const with3 = (over) => ({ status: 'ready', picture: { ...ANSWERS.T1, steps: ANSWERS.T1.steps.map((s) => (s.number === 3 ? { ...s, ...over } : s)) } });

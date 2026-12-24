@@ -108,6 +108,8 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
   const adds = lit ? drawnFor(lit.check) : {};
   const mark = lit ? markOf(chart, days, lit) : null;
   const whole = shown === days.length;
+  // The dated line: the day the lit step is about, or the last day that has come on.
+  const head = mark ? mark.at : shown - 1;
   // At rest they are always on; in the play they come with the step that sets them, and stay to the end.
   const levelsOn = !frame || adds.levels === true || frame.ended;
   const text = (key) => levels?.[key]?.text;
@@ -148,8 +150,8 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
         {chart.due !== null ? <Word data-hub-plan-due="" style={{ right: 0, top: chart.top - 26, color: C.ink, border: `1px solid ${tint('red', 0.5)}` }}>{formatHubMarketDate(plan.wrongIfDate.date)}</Word> : null}
         {frame && !frame.ended && shown > 0 ? (
           <>
-            <span style={{ position: 'absolute', left: across(chart.candles[shown - 1].x), top: chart.top - 6, height: chart.foot - chart.top + 6, borderLeft: `1px solid ${HAIR_2}` }} />
-            <Word data-hub-plan-head="" style={{ left: across(chart.candles[shown - 1].x), top: 0, transform: `translateX(${shown > days.length / 4 ? '-88%' : '-12%'})`, fontFamily: MONO, fontSize: 11, color: C.ink, background: C.raised, border: `1px solid ${HAIR_2}` }}>{formatHubMarketDate(days[shown - 1].date)}</Word>
+            <span style={{ position: 'absolute', left: across(chart.candles[head].x), top: chart.top - 6, height: chart.foot - chart.top + 6, borderLeft: `1px solid ${HAIR_2}` }} />
+            <Word data-hub-plan-head="" style={{ left: across(chart.candles[head].x), top: 0, transform: `translateX(${head >= days.length / 4 ? '-88%' : '-12%'})`, fontFamily: MONO, fontSize: 11, color: C.ink, background: C.raised, border: `1px solid ${HAIR_2}` }}>{formatHubMarketDate(days[head].date)}</Word>
           </>
         ) : null}
         {adds.levels && chart.peak ? (
