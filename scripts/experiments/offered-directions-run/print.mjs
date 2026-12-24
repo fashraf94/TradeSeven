@@ -108,8 +108,11 @@ export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], a
   if (part) parts.push(`This run was asked for ${entries.length} of the catalogue's ${catalogueSize} texts; the others were not run.`);
   if (fewerRuns) parts.push(fewerRuns);
   parts.push(`${whole} of ${planned} forms ran whole.`);
-  parts.push(flagged.notDirection.length ? `Not read as a direction: ${list(flagged.notDirection)}.` : 'Every text whose read ran was read as a direction.');
-  parts.push(flagged.fewerThanTwo.length ? `Brought back fewer than two of the game's companies: ${list(flagged.fewerThanTwo)}.` : 'Every text whose area step ran brought back at least two of the game\'s companies.');
+  // a form whose record could not be read may have run its read and its area step: "every text" is then said only of
+  // the records that could be read
+  const ofRead = flagged.unread.length ? ', among the records that could be read,' : '';
+  parts.push(flagged.notDirection.length ? `Not read as a direction: ${list(flagged.notDirection)}.` : `Every text whose read ran${ofRead} was read as a direction.`);
+  parts.push(flagged.fewerThanTwo.length ? `Brought back fewer than two of the game's companies: ${list(flagged.fewerThanTwo)}.` : `Every text whose area step ran${ofRead} brought back at least two of the game's companies.`);
   if (flagged.didNotRun.length) parts.push(`Did not run whole: ${list(flagged.didNotRun, (r) => r.runs.join('; run '))}.`);
   if (flagged.noRecord.length) parts.push(`Left no record (never started, or under way when the run stopped): ${list(flagged.noRecord)}.`);
   if (flagged.unread.length) parts.push(`Left a record the pages could not read, and may have been charged for: ${list(flagged.unread)}.`);
@@ -233,7 +236,9 @@ export function countsPageOf(facts, entries, meta) {
   for (const e of entries) {
     for (const run of runs) {
       const f = facts.find((x) => x.id === e.id && x.run === run) ?? null;
-      out.push(`| \`${e.id}\` | ${run} | ${code(f?.stop)} | ${f?.readRan ? code(f.readAs) : '—'} | ${num(f?.gameProposed)} | ${num(f?.gameKept)} | ${num(f?.gameAll)} |`);
+      // a form whose record was written and could not be read back did start: the table says so
+      const notRead = (meta.unread ?? []).some((u) => u.id === e.id && u.run === run);
+      out.push(`| \`${e.id}\` | ${run} | ${notRead ? 'record_not_read' : code(f?.stop)} | ${f?.readRan ? code(f.readAs) : '—'} | ${num(f?.gameProposed)} | ${num(f?.gameKept)} | ${num(f?.gameAll)} |`);
     }
   }
   out.push('');

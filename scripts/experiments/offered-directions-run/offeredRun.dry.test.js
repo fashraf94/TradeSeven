@@ -810,12 +810,34 @@ describe('a run that stops on an error of its own', () => {
     expect(first).not.toContain('left out');
     const countsPage = readFileSync(path.join(dir, 'counts.md'), 'utf8');
     expect(countsPage).toContain('by catalogue id: `streaming-video` (run 1).\n\nTexts with a form whose record the pages could not read, by catalogue id: `nuclear-power` (run 1).\n');
+    expect(countsPage).toContain('| `nuclear-power` | 1 | record_not_read |');
+    expect(countsPage).toContain('| `streaming-video` | 1 | not_started |');
+    expect(first).toContain('Every text whose read ran, among the records that could be read, was read as a direction.');
     const summary = JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8'));
     expect([summary.facts.map((f) => f.id), summary.under, summary.unread]).toEqual([['card-payments'], null, [{ id: 'nuclear-power', run: 1 }]]);
     // the owner's print holds the form that could be read, and not the one that could not
     const owner = readFileSync(path.join(dir, 'for-exam-owner.md'), 'utf8');
     expect([owner.includes('HOLDS'), owner.includes('BREAKS')]).toEqual([true, false]);
     expect(everyTextIn(dir).includes(MADE_UP)).toBe(false);
+  });
+
+  it('an error thrown before any form started has any key\'s value taken out of its words too', async () => {
+    const MADE_UP = 'sk-made-up-key-for-this-row-0008';
+    n += 1;
+    const name = `row-${n}`;
+    let thrown;
+    process.env.CLAUDE_API_KEY = MADE_UP;
+    try {
+      // the run's first printed line breaks: no form has started
+      thrown = await runOffered(deps, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, log: () => { throw new Error(`the printer broke on ${MADE_UP}`); } }).catch((err) => err);
+    } finally {
+      delete process.env.CLAUDE_API_KEY;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown.message).toBe('the printer broke on [CLAUDE_API_KEY]');
+    expect(String(thrown.stack).includes(MADE_UP)).toBe(false);
+    // no form ran: the run's folder holds its ledger and no record
+    expect(filesOf(path.join(parent, name))).toEqual(['ledger.json', 'records']);
   });
 
   it('a page that cannot be written keeps no other page back, and the run throws on what stopped it', async () => {

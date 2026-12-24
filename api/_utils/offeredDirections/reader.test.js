@@ -278,6 +278,24 @@ describe('two requests at once', () => {
     expect(w.fake.paths(OFFERED_NIGHTS_COLLECTION)).toEqual([nightPath(NIGHT)]);
   });
 
+  it('the one that loses the create and finds a document it cannot read says so, with the rotation stepped past what the night before stored', async () => {
+    const places = rotationOnlyIds(NIGHT);
+    // last night stored the entry at tonight's third place
+    const lastNight = [places[2], ...rotationOnlyIds(NIGHT_BEFORE).slice(0, 2)];
+    const w = usual();
+    w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, lastNight));
+    // the night is created under this request by another version of the rule
+    w.fake.beforeCreate = (path) => w.fake.put(path, { ...storedNight(NIGHT, places), version: 'offered-directions/0' });
+    const answer = await ask(w);
+    expect(answer).toMatchObject({ night: NIGHT, state: 'stored_not_understood', missing: ['areas', 'stored_night'] });
+    expect(answer.offered.map((o) => [o.id, o.why])).toEqual(shownEarlyIds(NIGHT, lastNight).map((id) => [id, null]));
+    expect(answer.offered.map((o) => o.id)).not.toContain(places[2]);
+    // the control: the plain places hold it
+    expect(places).toContain(places[2]);
+    expect(shownEarlyIds(NIGHT, [])).toEqual(places);
+    expect(w.fake.writes).toEqual([]);
+  });
+
   it('really at once, on one database: both give the same three and one create is applied', async () => {
     const w = usual();
     const [a, b] = await Promise.all([ask(w), ask(w)]);

@@ -15,7 +15,10 @@
 // ONLY THE NIGHT `now` NAMES IS EVER CHOSEN AND STORED. A night named that has passed is read: its stored three, or,
 // with nothing stored, what it showed (`not_chosen`), and nothing is chosen for it now. A night named whose prices are
 // not final yet at `now` is no night. So a stored night is always made while it is the night being shown, before the
-// market night after it shows anything: what that next night steps past and bars cannot change under it later.
+// market night after it shows anything: what that next night steps past and bars does not change under it later. (One
+// request can still be finishing a night's choice in the moments after the next night became the one shown, and a caller
+// that passed an old `now` would choose an old night: `now` is the real time of the request. Both are in the build
+// record's known limits.)
 //
 // WHAT IT READS AND WRITES.
 //   a night already built   ONE document: offeredDirectionNights/{night} (rule 8 allows two). When that document is one

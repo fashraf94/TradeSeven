@@ -1044,6 +1044,13 @@ describe('the pages', () => {
     expect(firstParagraphOf(clean, [entries[0]])).toContain('No text was left out.');
     const page = countsPageOf(facts.slice(0, 5), entries, { ...meta, crashed: 'the list broke', unread });
     expect(page).toContain('by catalogue id: none.\n\nTexts with a form whose record the pages could not read, by catalogue id: `three-text` (run 2).\n');
+    // the table's own row for that form says its record was not read, never that it did not start
+    expect(page).toContain('| `three-text` | 2 | record_not_read | — | — | — | — |');
+    expect(countsPageOf(facts.slice(0, 5), entries, { ...meta, crashed: 'the list broke' })).toContain('| `three-text` | 2 | not_started | — | — | — | — |');
+    // and "every text" is said only of the records that could be read: that form's read and area step may have run
+    const oneUnread = firstParagraphOf([clean[0]], [entries[0]], { unread: [{ id: 'one-text', run: 2 }] });
+    expect(oneUnread).toContain('Every text whose read ran, among the records that could be read, was read as a direction. Every text whose area step ran, among the records that could be read, brought back at least two of the game\'s companies.');
+    expect(firstParagraphOf(clean, [entries[0]])).toContain('Every text whose read ran was read as a direction. Every text whose area step ran brought back at least two of the game\'s companies.');
     // a run with no such form says "none"
     expect(countsPageOf(facts, entries, meta)).toContain('Texts with a form whose record the pages could not read, by catalogue id: none.');
     // two of one text, in the order of the runs
