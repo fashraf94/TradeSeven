@@ -38,9 +38,9 @@
 //   3   no filler words: a report and a move have their own fallback lines
 //   10  the check that returns a strained plan to holding after its calm checks says so, once
 //   11  a reading that failed three times on the same new things is not paid for a fourth time: the things are marked
-//       seen, named in the record, and shown as items under "This check could not finish its reading." A failed
-//       reading is one a call was made for (a failed turn, an answer that could not be read, a refused claim); a
-//       reservation the ledger refused paid nothing and is not counted. A thing's count stays until the thing is
+//       seen, named in the record, and shown as items under "This check could not finish its reading." Which
+//       readings count as failed is written once, above `readingFailedOf`: every reason but two (the ledger
+//       refused the money; the run had no time left for the step). A thing's count stays until the thing is
 //       read or given up, whether or not a later night's readings return it. The things are given up, and shown,
 //       by a check that says their own short line: a check with something else to say first (a finding, a wrong-if
 //       code met, a price test met for the first time) leaves them waiting, unread and unpaid, and so does a check
@@ -88,8 +88,8 @@
 //                       `costUnknown: true`; the check never asks for a second call (ruling 9). A step that was not
 //                       made comes back with `called: false`. `searched`: false says its search was not made,
 //                       null that nobody knows (a call lost with an earlier run), anything else that it was.
-//               The step is also handed `textInHand` (session 2): true when a thing the step would read with no
-//                       search carries its own text (a headline with its article). When the one search does not
+//               The step is also handed `textInHand` (session 2): true when a thing the step reads once its
+//                       search has not answered carries its own text (a headline with its article). When the one search does not
 //                       answer and `textInHand` is true, the caller calls `build(null, { searchFailed: true })`,
 //                       makes the turn on the things in hand (three of the check's own: the place kept for what the
 //                       search finds is free), and adds `searchFailed: true` to its answer: those things are read,
@@ -408,6 +408,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const turn = paidTurnOf(before, { restedLast: !first && last.rested === true });
   let rested = false;
   let movesHandled = moves.length === 0; // stated or read by a finished reading; else held for the next paying check
+  let movesNotRead = []; // the flagged moves a finished second step did not read, by id: they keep the moves' span open
+  let movesReadHere = []; // and the moves that check did read, kept as seen so the open span does not hand them in again
   const handedIds = new Set(); // what step one was really sent
 
   // an earlier run of this check paid for a step and was lost: a gap by name, whatever is or is not new tonight
@@ -527,8 +529,16 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
         for (const t of handedOwn) if (t.id !== unreadId) readingDone.add(t.id);
         if (unreadId !== null) failedNow.set(unreadId, 'search_failed');
         if (searchFailed) addGap({ code: 'reading_not_finished', why: 'search_failed' });
-        if (unreadId === null || !moves.some((m) => m.id === unreadId)) movesHandled = true;
-        decide('paid_two', checked.verdict, { itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null, ...(searchFailed ? { searchFailed: true, notRead: unreadId } : {}) });
+        // A flagged move this step did not read keeps the span of the moves open, so the next check finds it again:
+        // one that had no place in the request (the step reads three things, and a search's own thing takes one), or
+        // the one whose search failed. Such a move is never said to have been looked into (the "moved" line, below).
+        movesNotRead = flagged.filter((t) => t.kind === 'move' && (t.id === unreadId || !handedOwn.some((h) => h.id === t.id))).map((t) => t.id);
+        if (movesNotRead.length === 0) movesHandled = true;
+        else movesReadHere = moves.filter((m) => readingDone.has(m.id)).map((m) => m.id);
+        decide('paid_two', checked.verdict, {
+          itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null,
+          ...(searchFailed ? { searchFailed: true, notRead: unreadId } : {}), ...(movesNotRead.length > 0 ? { movesNotRead } : {}),
+        });
       }
     }
   }
@@ -593,9 +603,12 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     reason = ruled.resultGap.code;
     if (ruled.lineGap) line = codeLineOf(gapLineCodeOf(ruled.lineGap), { symbol: ruled.lineGap.symbol ?? symbol, period: ruled.lineGap.period ?? null, day: ruled.lineGap.day ?? null, night });
   } else if (movedSayable) {
-    // the move line wins over the "back to holding" line; the health change is on the update's health fields
-    reason = paidSteps > 0 ? 'moved_nothing_found' : 'moved_no_reading';
-    line = codeLineOf(movedLineCodeOf({ found: paidSteps > 0, fundStored, marketStored }), { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
+    // the move line wins over the "back to holding" line; the health change is on the update's health fields.
+    // "We found no public cause." is said only of a move a paid reading looked into: a flagged move that had no place
+    // in the second step is stated alone, and waits for the next check
+    const looked = paidSteps > 0 && !movesNotRead.includes(moved.id);
+    reason = looked ? 'moved_nothing_found' : 'moved_no_reading';
+    line = codeLineOf(movedLineCodeOf({ found: looked, fundStored, marketStored }), { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
   } else {
     reason = heldUnread ? 'rest_turn' : paidSteps > 0 ? 'nothing_flagged' : 'nothing_new';
     // the check that returns a strained plan to holding says so, once (ruling 10 on session 1). A rest turn that
@@ -691,7 +704,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // seen, so the open span does not hand them in a second time.
   const movesWaiting = spent.some((t) => t.kind === 'move' && !givenUpIds.has(t.id));
   const movesDone = movesHandled && !movesWaiting;
-  const movesSeen = [...(first ? [] : last.seen?.moves ?? []), ...givenUp.filter((t) => t.kind === 'move').map((t) => t.id), ...(movesDone && !pricesIn ? moves.map((m) => m.id) : [])];
+  const movesSeen = [...(first ? [] : last.seen?.moves ?? []), ...givenUp.filter((t) => t.kind === 'move').map((t) => t.id), ...(movesDone && !pricesIn ? moves.map((m) => m.id) : []), ...movesReadHere];
   // What failed readings have left unread, thing by thing. A count stays until its thing is read or given up: a check
   // that made no reading on it (a rest turn, a refused reservation), or whose readings did not return it (the news
   // was not read, the vendor left the headline out for a night), neither adds to the count nor clears it. A reading

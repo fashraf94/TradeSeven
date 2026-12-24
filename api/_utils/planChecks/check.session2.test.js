@@ -1002,3 +1002,78 @@ describe('a first check on the plan\'s own start day whose news read failed: the
     expect(owedOf(await withCut(quietNightOf(FRIDAY, { plan: { followedOn: NIGHT }, items: [] }), { last: one.carry }))).toEqual([]);
   });
 });
+
+describe('a flagged move that had no place in the second step is not called answered, and the next check finds it again (the third fresh reader\'s JH-1)', () => {
+  const EARLIER = '2027-02-10';
+  const FRIDAY = '2027-02-12';
+  const NONE = { verdict: 'none', item: null, quote: null, line: null };
+  const PAGE = { items: [{ url: 'https://markets.example.com/wrap', title: 'Stocks slip at midday', host: 'markets.example.com', publishedDate: NIGHT, highlights: ['(made up) Machinery makers fell with the wider market.'] }] };
+  const NO_CAUSE = ' We found no public cause.';
+  // both days are unusual in the stored prices too, so a later check with no wake still finds them
+  const sessions = () => [S(EARLIER, 498.3, -0.0212, { unusual: true, fundMove: 0.0017, marketMove: 0.0009 }), OWN_SESSION(NIGHT, { unusual: true })];
+  const handedOf = (out) => out.record.paid.find((p) => p.step === 'two').handed.map((h) => (h.kind === 'found' ? 'found' : h.id));
+  const twoFacts = (out) => out.record.decisions.find((d) => d.step === 'paid_two').facts;
+  const daysOf = (out) => out.record.decisions.find((d) => d.step === 'moves').facts.days;
+  const stepOf = (canned) => cannedPaidStepOf({ canned: { two: NONE, found: PAGE, ...canned } });
+
+  describe('two move nights and a headline with a title only: the one search is for the headline, which takes the second place', () => {
+    const B = headline('b', '2027-02-11T15:30:00.000Z', { body: '' });
+    const twoMoves = () => caseOf({ lastCheck: lastOn('2027-02-09'), canSearch: true, items: [B], prices: { sessions: sessions() } });
+    const wakes = () => [moveWake(EARLIER, { stock: 0.0584, fund: 0.0041, market: 0.0029 }), moveWake(NIGHT)];
+    const tonight = () => check(twoMoves(), { wakes: wakes(), paidStep: stepOf({ one: { flagged: [1, 2, 3] } }).paidStep });
+
+    it('the earlier night\'s move is not in the request: it is named as not read, the span it is read from stays open, and the move that was read is kept as seen', async () => {
+      const out = await tonight();
+      expect(handedOf(out)).toEqual(['move:2027-02-11', 'b', 'found']);
+      expect(twoFacts(out).movesNotRead).toEqual(['move:2027-02-10']);
+      // the line is about the night's own move, which the reading did look into
+      expect([out.result, out.reason, out.line.text]).toEqual(['quiet', 'moved_nothing_found', `${WAKE_LINE}${NO_CAUSE}`]);
+      expect(out.carry.movesSince).toBe('2027-02-09');
+      expect(out.carry.seen.moves).toEqual(['move:2027-02-11']);
+      // nothing failed: no gap, and no failed reading against anything
+      expect([out.record.gaps.filter((g) => g.code === 'reading_not_finished'), out.carry.unread]).toEqual([[], {}]);
+    });
+
+    it('the next check is handed the move that waited, and not the one already read; once it is read the span closes', async () => {
+      const one = await tonight();
+      const next = stepOf({});
+      const friday = caseOf({ night: FRIDAY, wokenBy: ['check_date'], canSearch: true, items: [B], prices: { sessions: [...sessions(), S(FRIDAY, 509.1)] } });
+      const two = await check(friday, { last: one.carry, paidStep: next.paidStep });
+      expect(daysOf(two)).toEqual([EARLIER]);
+      expect(handedOf(two)).toEqual(['move:2027-02-10', 'found']);
+      expect([two.result, two.reason, two.carry.movesSince]).toEqual(['quiet', 'moved_nothing_found', FRIDAY]);
+      expect(twoFacts(two).movesNotRead).toBe(undefined);
+    });
+
+    it('planted: with the headline carrying its article no search is asked: all three are read, and the span closes on the night', async () => {
+      const c = caseOf({ lastCheck: lastOn('2027-02-09'), canSearch: true, items: [headline('b', '2027-02-11T15:30:00.000Z')], prices: { sessions: sessions() } });
+      const out = await check(c, { wakes: wakes(), paidStep: stepOf({ one: { flagged: [1, 2, 3] } }).paidStep });
+      expect(handedOf(out)).toEqual(['move:2027-02-11', 'move:2027-02-10', 'b']);
+      expect([twoFacts(out).movesNotRead, out.carry.movesSince, out.reason]).toEqual([undefined, NIGHT, 'moved_nothing_found']);
+    });
+  });
+
+  describe('two reports stand ahead of the night\'s move, and a headline is flagged too (so the one search is for the first report): the move the line is about was not read', () => {
+    const report = (symbol) => ({ symbol, date: NIGHT, timing: 'BeforeMarket', period: '2026-12-31', epsActual: 4.77, epsEstimate: 4.2 });
+    const peers = [{ symbol: 'CAT', why: 'sells to the same farms and builders' }];
+    const withReports = (reports) => caseOf({ canSearch: true, plan: { peers }, reports, items: [headline('a', '2027-02-11T14:30:00.000Z')], prices: { sessions: [OWN_SESSION(NIGHT, { unusual: true })] } });
+
+    it('the move is stated alone, never with "We found no public cause.", and it waits for the next check', async () => {
+      // the stock's own report and its peer's, both out before the night's open
+      const out = await check(withReports([report('DE'), report('CAT')]), { wakes: [moveWake(NIGHT)], paidStep: stepOf({ one: { flagged: [1, 2, 3, 4] } }).paidStep });
+      expect(out.record.paid[1].searchFor).toBe('DE|2026-12-31|2027-02-11');
+      expect(handedOf(out)).toEqual(['DE|2026-12-31|2027-02-11', 'CAT|2026-12-31|2027-02-11', 'found']);
+      expect(twoFacts(out).movesNotRead).toEqual(['move:2027-02-11']);
+      expect([out.result, out.reason, out.line]).toEqual(['quiet', 'moved_no_reading', { text: WAKE_LINE, by: 'code', code: 'quiet_moved_no_reading' }]);
+      expect(out.line.text).not.toContain('public cause');
+      expect(out.carry.movesSince).not.toBe(NIGHT);
+      expect(out.carry.seen.moves).toEqual([]);
+    });
+
+    it('planted: with one report the move has its place: it is read, and the line says no public cause was found', async () => {
+      const out = await check(withReports([report('CAT')]), { wakes: [moveWake(NIGHT)], paidStep: stepOf({ one: { flagged: [1, 2, 3] } }).paidStep });
+      expect(handedOf(out)).toEqual(['CAT|2026-12-31|2027-02-11', 'move:2027-02-11', 'found']);
+      expect([twoFacts(out).movesNotRead, out.reason, out.line.text, out.carry.movesSince]).toEqual([undefined, 'moved_nothing_found', `${WAKE_LINE}${NO_CAUSE}`, NIGHT]);
+    });
+  });
+});

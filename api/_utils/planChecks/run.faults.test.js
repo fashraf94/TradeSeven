@@ -580,6 +580,23 @@ describe('K2. the one search does not answer while a headline\'s own article is 
     expect(updateIn(db).line.by).toBe('code');
   });
 
+  it('the search did not answer and came back with too little of the run left for the model: no call is made, nothing is counted as read or as failed, and the record still says the search failed', async () => {
+    const db = night();
+    const t = { ms: MORNING };
+    const model = modelOf({ one: { flagged: [1, 2] }, two: NONE });
+    const search = { search: async () => { t.ms = MORNING + RUN_BUDGET_MS - STEP_CALL_MIN_MS + 1; return { error: 'retrieval_timeout' }; } };
+    const out = await runAt(db, { clock: () => t.ms, vendor: vendor(), model, search });
+    expect(model.calls.map((c) => c.step)).toEqual(['one']);
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, paidSteps: 1 });
+    const check = checkIn(db);
+    const paid = check.record.paid[1];
+    expect([paid.step, paid.called, paid.searched, paid.searchFailed, paid.failed]).toEqual(['two', false, true, true, 'out_of_time']);
+    // a step not begun for lack of time is no failed reading: both headlines wait, and are handed in again
+    expect([check.record.carry.seen.news, check.record.carry.unread, check.record.carry.newsWaiting]).toEqual([[], {}, 2]);
+    expect(check.steps.two).toMatchObject({ state: 'settled', close: 'settle', called: false, searched: true, searchCostUsd: null, costUnknown: true, ledger: 'ok' });
+    expect(ledgerIn(db).open).toEqual({});
+  });
+
   it('planted: with no article in hand (both headlines a title only) the model is not called to read nothing, as before', async () => {
     const db = night();
     const model = modelOf({ one: { flagged: [1, 2] }, two: NONE });
