@@ -20,7 +20,9 @@
 //      Host header.
 //   5. Redirects are never followed automatically: at most three, by hand.
 //   6. The answer: one time limit for the whole read, a size cap enforced
-//      while reading, and only text/html or text/plain.
+//      while reading, and only text/html or text/plain. The request asks for
+//      a plain body; one that arrives compressed anyway (gzip, deflate, br)
+//      is unpacked as it is read, and the cap counts the unpacked text.
 //
 // The result is { ok: true, text } or { ok: false, reason }. `reason` is one
 // of a closed set of codes and never holds the address, a host name or an
@@ -28,6 +30,8 @@
 
 import https from 'node:https';
 import net from 'node:net';
+import zlib from 'node:zlib';
+import { pipeline } from 'node:stream';
 import { lookup } from 'node:dns/promises';
 
 export const MAX_REDIRECTS = 3;
@@ -37,6 +41,23 @@ const REFUSED_SUFFIXES = ['.local', '.internal', '.localhost'];
 const USER_AGENT = 'FantasyTrades-SignalDrop/1.0';
 const DEFAULT_TIMEOUT_MS = 3000;
 const DEFAULT_CAP_CHARS = 200_000;
+
+// How a compressed body is unpacked, by its Content-Encoding. The settings
+// accept a body that ends a little short, as the old fetch did and browsers
+// do. A Map, not an object: the header is the server's to choose, and a
+// name like `constructor` must find nothing.
+const ZLIB_SHORT_OK = { flush: zlib.constants.Z_SYNC_FLUSH, finishFlush: zlib.constants.Z_SYNC_FLUSH };
+const BROTLI_SHORT_OK = {
+  flush: zlib.constants.BROTLI_OPERATION_FLUSH,
+  finishFlush: zlib.constants.BROTLI_OPERATION_FLUSH,
+};
+const UNPACKERS = new Map([
+  ['gzip', () => zlib.createGunzip(ZLIB_SHORT_OK)],
+  ['x-gzip', () => zlib.createGunzip(ZLIB_SHORT_OK)],
+  ['deflate', () => zlib.createInflate(ZLIB_SHORT_OK)],
+  ['br', () => zlib.createBrotliDecompress(BROTLI_SHORT_OK)],
+]);
+const BYTE_ORDER_MARK = 0xfeff;
 
 const refuse = (reason) => ({ ok: false, reason });
 
@@ -274,20 +295,47 @@ function mediaType(header) {
   return typeof header === 'string' ? header.split(';', 1)[0].trim().toLowerCase() : '';
 }
 
+// A redirect's Location as the address it names. Node hands a header over
+// one character per byte; an address sent as raw UTF-8 is read back as
+// UTF-8 here, as the old fetch read it. Plain ASCII comes back unchanged.
+function locationText(location) {
+  return Buffer.from(location, 'latin1').toString('utf8');
+}
+
+// The body with its compression taken off as it arrives. Nothing is
+// unpacked ahead of the reader: the unpacker fills only its own small
+// buffer, so a tiny body that unpacks to a huge one costs no more than the
+// cap. A broken body ends the read through the unpacker's own error.
+function unpackedBody(body, unpacker) {
+  // Kept so an error after the read has stopped can never go unhandled.
+  unpacker.on('error', () => {});
+  pipeline(body, unpacker, () => {});
+  return unpacker;
+}
+
 // The first `capChars` characters of the body, decoded as UTF-8 the way
-// `Response.text()` decodes it. Reading stops as soon as that many have
+// `Response.text()` decoded it: malformed bytes become U+FFFD, and up to
+// two leading byte-order marks are dropped (the decoder drops the first,
+// the line below the second). Reading stops as soon as `capChars` have
 // arrived: the rest of the body is never pulled.
 async function readCapped(body, capChars, within) {
   const decoder = new TextDecoder('utf-8');
   const chunks = body[Symbol.asyncIterator]();
   let text = '';
+  let atStart = true;
+  const add = (piece) => {
+    if (piece === '') return;
+    if (atStart && piece.charCodeAt(0) === BYTE_ORDER_MARK) text += piece.slice(1);
+    else text += piece;
+    atStart = false;
+  };
   while (text.length < capChars) {
     const step = await within(chunks.next());
     if (step.done) {
-      text += decoder.decode();
+      add(decoder.decode());
       break;
     }
-    text += decoder.decode(step.value, { stream: true });
+    add(decoder.decode(step.value, { stream: true }));
   }
   return text.slice(0, capChars);
 }
@@ -313,6 +361,7 @@ export async function readPublicLink(link, options = {}) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let response = null;
+  let unpacker = null;
   try {
     let current = link;
     for (let followed = 0; ; followed += 1) {
@@ -335,7 +384,7 @@ export async function readPublicLink(link, options = {}) {
       response = null;
       if (typeof location !== 'string' || location === '') return refuse('redirect_location');
       try {
-        current = new URL(location, checked.url).href;
+        current = new URL(locationText(location), checked.url).href;
       } catch {
         return refuse('redirect_location');
       }
@@ -345,17 +394,25 @@ export async function readPublicLink(link, options = {}) {
     if (!ACCEPTED_TYPES.has(mediaType(response.headers?.['content-type']))) {
       return refuse('content_type');
     }
-    // The request asks for an uncompressed body. A compressed one is refused
-    // instead of being handed to the model as bytes.
+    // The request asks for a plain body. One that arrives compressed anyway
+    // is unpacked as it is read; a compression this reader does not know,
+    // or more than one, is refused instead of handing the model raw bytes.
     const encoding = String(response.headers?.['content-encoding'] ?? '').trim().toLowerCase();
-    if (encoding !== '' && encoding !== 'identity') return refuse('content_encoding');
+    let body = response.body;
+    if (encoding !== '' && encoding !== 'identity') {
+      const makeUnpacker = UNPACKERS.get(encoding);
+      if (!makeUnpacker) return refuse('content_encoding');
+      unpacker = makeUnpacker();
+      body = unpackedBody(body, unpacker);
+    }
 
-    const text = await readCapped(response.body, capChars, within);
+    const text = await readCapped(body, capChars, within);
     return { ok: true, text };
   } catch {
     return refuse(controller.signal.aborted ? 'timeout' : 'network');
   } finally {
     clearTimeout(timer);
+    unpacker?.destroy();
     closeQuietly(response);
     controller.abort();
   }

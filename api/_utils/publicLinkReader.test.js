@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
+import zlib from 'node:zlib';
 
 const { dnsState, httpsState } = vi.hoisted(() => ({
   dnsState: { lookup: null, calls: [] },
@@ -592,6 +593,23 @@ describe('publicLinkReader: check 4, the request goes to the checked address', (
     );
   });
 
+  it('openPinned keeps listening for request errors after it has settled, so a late one is never unhandled', async () => {
+    // An emitter with no listener throws on `error`: that would be an
+    // uncaught exception in the server process.
+    httpsState.request = fakeRequest(() => page());
+    await openPinned({ name: 'example.com', address: PUBLIC_V4, path: '/' });
+    const answered = fakeRequest.last;
+    expect(() => answered.emit('error', new Error('socket hang up'))).not.toThrow();
+    expect(() => answered.emit('error', new Error('socket hang up, again'))).not.toThrow();
+
+    httpsState.request = fakeRequest(() => new Error('connect ECONNREFUSED'));
+    await expect(openPinned({ name: 'example.com', address: PUBLIC_V4, path: '/' })).rejects.toThrow(
+      /ECONNREFUSED/,
+    );
+    const failed = fakeRequest.last;
+    expect(() => failed.emit('error', new Error('a second error'))).not.toThrow();
+  });
+
   it('with no stand-ins: asks the resolver for every address, then requests the checked one', async () => {
     dnsState.lookup = async () => [
       { address: PUBLIC_V6, family: 6 },
@@ -662,6 +680,32 @@ describe('publicLinkReader: check 5, redirects are followed by hand, at most thr
 
     expect(result.ok).toBe(true);
     expect(net.calls[1]).toEqual({ name: 'example.com', address: PUBLIC_V4, path: '/a/moved/here?x=1' });
+  });
+
+  it('reads a Location sent as raw UTF-8 bytes as the address it names, as the old fetch did', async () => {
+    // Node hands a header over one character per byte, so a raw UTF-8
+    // e-acute arrives as two characters. Built from a code point so this
+    // file stays plain ASCII.
+    const written = `/caf${String.fromCodePoint(0xe9)}/menu?dish=cr${String.fromCodePoint(0xea)}pe`;
+    const asNodeHandsItOver = Buffer.from(written, 'utf8').toString('latin1');
+    expect(asNodeHandsItOver).not.toBe(written);
+    const { resolve } = resolverOf({ 'example.com': [PUBLIC_V4] });
+    const net = networkOf((_request, n) => (n === 1 ? redirectTo(asNodeHandsItOver) : page()));
+
+    const result = await readPublicLink('https://example.com/start', { resolve, open: net.open });
+
+    expect(result.ok).toBe(true);
+    expect(net.calls[1].path).toBe('/caf%C3%A9/menu?dish=cr%C3%AApe');
+  });
+
+  it('leaves a Location that is already plain ASCII exactly as it was sent', async () => {
+    const { resolve } = resolverOf({ 'example.com': [PUBLIC_V4] });
+    const net = networkOf((_request, n) => (n === 1 ? redirectTo('/caf%C3%A9/menu?dish=cr%C3%AApe&q=a%20b~c') : page()));
+
+    const result = await readPublicLink('https://example.com/start', { resolve, open: net.open });
+
+    expect(result.ok).toBe(true);
+    expect(net.calls[1].path).toBe('/caf%C3%A9/menu?dish=cr%C3%AApe&q=a%20b~c');
   });
 
   it('resolves the same name again on each hop and uses that hop\'s own checked address', async () => {
@@ -806,18 +850,230 @@ describe('publicLinkReader: check 6, the answer', () => {
     });
   }
 
-  it('refuses a compressed body and reads none of it; an identity one is read', async () => {
-    for (const encoding of ['gzip', 'br', 'deflate', 'GZIP', 'zstd']) {
-      const net = networkOf(() => page({ headers: { ...HTML, 'content-encoding': encoding } }));
+  // ----- a body that arrives compressed although a plain one was asked for -----
+
+  const STORY = `<html><body>${'<p>Apple beat on services revenue this quarter.</p>'.repeat(40)}</body></html>`;
+  const STORY_BYTES = Buffer.from(STORY, 'utf8');
+  const inPieces = (bytes, size) => {
+    const pieces = [];
+    for (let at = 0; at < bytes.length; at += size) pieces.push(bytes.subarray(at, at + size));
+    return pieces;
+  };
+  const packed = (encoding, chunks) => page({ headers: { ...HTML, 'content-encoding': encoding }, chunks });
+
+  const packings = [
+    { encoding: 'gzip', pack: (bytes) => zlib.gzipSync(bytes) },
+    { encoding: 'x-gzip', pack: (bytes) => zlib.gzipSync(bytes) },
+    { encoding: 'GZIP', pack: (bytes) => zlib.gzipSync(bytes) },
+    { encoding: ' gzip ', pack: (bytes) => zlib.gzipSync(bytes) },
+    { encoding: 'deflate', pack: (bytes) => zlib.deflateSync(bytes) },
+    { encoding: 'br', pack: (bytes) => zlib.brotliCompressSync(bytes) },
+  ];
+  for (const { encoding, pack } of packings) {
+    it(`unpacks a body sent as ${JSON.stringify(encoding)} and gives the same text as the plain body`, async () => {
+      const net = networkOf(() => packed(encoding, inPieces(pack(STORY_BYTES), 7)));
       const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
-      expect(result, encoding).toEqual({ ok: false, reason: 'content_encoding' });
-      expect(net.bodies[0].pulled, encoding).toBe(0);
-    }
+      expect(result).toEqual({ ok: true, text: STORY });
+      expect(net.closedCount()).toBe(1);
+    });
+  }
+
+  it('reads an identity body, or one with an empty Content-Encoding, as it is', async () => {
     for (const encoding of ['identity', 'Identity', '']) {
-      const net = networkOf(() => page({ headers: { ...HTML, 'content-encoding': encoding } }));
+      const net = networkOf(() => packed(encoding, ['<p>hello</p>']));
       const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
       expect(result, encoding).toEqual({ ok: true, text: '<p>hello</p>' });
     }
+  });
+
+  it('refuses a compression it does not know, or more than one, and reads none of the body', async () => {
+    const unknown = [
+      'zstd', 'compress', 'gzip, br', 'identity, gzip', 'gzip,gzip', 'gzipx', 'x-deflate',
+      // Names every object has: a lookup that trusted the header would find these.
+      'constructor', '__proto__', 'toString', 'hasOwnProperty',
+      ['gzip', 'gzip'],
+    ];
+    for (const encoding of unknown) {
+      const net = networkOf(() => packed(encoding, inPieces(zlib.gzipSync(STORY_BYTES), 64)));
+      const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
+      expect(result, String(encoding)).toEqual({ ok: false, reason: 'content_encoding' });
+      expect(net.bodies[0].pulled, String(encoding)).toBe(0);
+      expect(net.closedCount(), String(encoding)).toBe(1);
+    }
+  });
+
+  it('gives network, not garbage, when a body is not packed the way its header says', async () => {
+    const mismatches = [
+      { encoding: 'gzip', bytes: zlib.deflateSync(STORY_BYTES) },
+      { encoding: 'gzip', bytes: zlib.brotliCompressSync(STORY_BYTES) },
+      { encoding: 'gzip', bytes: STORY_BYTES },
+      { encoding: 'deflate', bytes: zlib.gzipSync(STORY_BYTES) },
+      { encoding: 'deflate', bytes: STORY_BYTES },
+      { encoding: 'br', bytes: zlib.gzipSync(STORY_BYTES) },
+      { encoding: 'br', bytes: STORY_BYTES },
+    ];
+    for (const { encoding, bytes } of mismatches) {
+      const net = networkOf(() => packed(encoding, inPieces(bytes, 64)));
+      const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
+      expect(result, encoding).toEqual({ ok: false, reason: 'network' });
+      expect(net.closedCount(), encoding).toBe(1);
+    }
+  });
+
+  it('reads a compressed body that ends a little short as far as it goes, as the old fetch did', async () => {
+    const shortBy = (bytes, count) => bytes.subarray(0, bytes.length - count);
+    const cases = [
+      { encoding: 'gzip', bytes: shortBy(zlib.gzipSync(STORY_BYTES), 12), atLeast: 1 },
+      { encoding: 'deflate', bytes: shortBy(zlib.deflateSync(STORY_BYTES), 6), atLeast: 1 },
+      { encoding: 'br', bytes: shortBy(zlib.brotliCompressSync(STORY_BYTES), 6), atLeast: 0 },
+      { encoding: 'gzip', bytes: Buffer.alloc(0), atLeast: 0 },
+    ];
+    for (const { encoding, bytes, atLeast } of cases) {
+      const net = networkOf(() => packed(encoding, inPieces(bytes, 64)));
+      const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
+      expect(result.ok, encoding).toBe(true);
+      expect(STORY.startsWith(result.text), encoding).toBe(true);
+      expect(result.text.length, encoding).toBeGreaterThanOrEqual(atLeast);
+    }
+  });
+
+  // Text that barely compresses, so its compressed body is long too. The
+  // same every run.
+  function noisyText(length) {
+    const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_';
+    let state = 20261224;
+    let out = '';
+    for (let i = 0; i < length; i += 1) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      out += letters[state >>> 26];
+    }
+    return out;
+  }
+
+  it('counts the cap on the unpacked text and stops pulling a compressed body early', async () => {
+    const noisy = noisyText(600_000);
+    const chunks = inPieces(zlib.gzipSync(Buffer.from(noisy, 'utf8')), 2048);
+    const net = networkOf(() => packed('gzip', chunks));
+
+    const result = await readPublicLink('https://example.com/', { resolve, open: net.open, capChars: 5000 });
+
+    expect(result).toEqual({ ok: true, text: noisy.slice(0, 5000) });
+    // The unpacker keeps a small buffer of its own, so a few chunks past the
+    // cap are pulled, but nowhere near all of them.
+    expect(chunks.length).toBeGreaterThan(150);
+    expect(net.bodies[0].pulled).toBeLessThan(chunks.length / 2);
+    expect(net.closedCount()).toBe(1);
+  });
+
+  it('unpacks only as far as the cap when a tiny body would unpack to 40 MB', async () => {
+    const bomb = zlib.gzipSync(Buffer.alloc(40_000_000, 0x61)); // about 39 KB of gzip
+    expect(bomb.length).toBeLessThan(100_000);
+    // Count what the gzip unpacker produces, and that it is shut down,
+    // without reading from it: its two inherited methods are wrapped on its
+    // own prototype for this row, and taken off again after.
+    const proto = zlib.Gunzip.prototype;
+    expect(Object.hasOwn(proto, 'push')).toBe(false);
+    expect(Object.hasOwn(proto, 'destroy')).toBe(false);
+    const inheritedPush = proto.push;
+    const inheritedDestroy = proto.destroy;
+    let produced = 0;
+    let destroyed = 0;
+    let unpacker = null;
+    Object.defineProperty(proto, 'push', {
+      configurable: true,
+      writable: true,
+      value(chunk, ...rest) {
+        unpacker = this;
+        if (chunk) produced += chunk.length;
+        return inheritedPush.call(this, chunk, ...rest);
+      },
+    });
+    Object.defineProperty(proto, 'destroy', {
+      configurable: true,
+      writable: true,
+      value(...rest) {
+        destroyed += 1;
+        return inheritedDestroy.apply(this, rest);
+      },
+    });
+    try {
+      const net = networkOf(() => packed('gzip', [bomb]));
+
+      const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
+
+      expect(result.ok).toBe(true);
+      expect(result.text).toHaveLength(200_000);
+      expect(result.text).toBe('a'.repeat(200_000));
+      // The cap, plus the unpacker's own buffer: a small part of the 40 MB.
+      expect(produced).toBeGreaterThanOrEqual(200_000);
+      expect(produced).toBeLessThan(2_000_000);
+      expect(destroyed).toBeGreaterThanOrEqual(1);
+      expect(unpacker.destroyed).toBe(true);
+      // An error on the unpacker after the read is over is never unhandled.
+      expect(() => unpacker.emit('error', new Error('late'))).not.toThrow();
+    } finally {
+      delete proto.push;
+      delete proto.destroy;
+    }
+    expect(proto.push).toBe(inheritedPush);
+    expect(proto.destroy).toBe(inheritedDestroy);
+  });
+
+  it('gives timeout when a compressed body stalls part-way, and closes the connection', async () => {
+    const whole = zlib.gzipSync(Buffer.from(noisyText(50_000), 'utf8'));
+    let closed = 0;
+    let pulled = 0;
+    const open = async () => ({
+      status: 200,
+      headers: { ...HTML, 'content-encoding': 'gzip' },
+      body: {
+        [Symbol.asyncIterator]() {
+          return {
+            next: () => {
+              pulled += 1;
+              return pulled === 1 ? Promise.resolve({ done: false, value: whole.subarray(0, 200) }) : never();
+            },
+          };
+        },
+      },
+      close: () => {
+        closed += 1;
+      },
+    });
+
+    const result = await readPublicLink('https://example.com/', { resolve, open, timeoutMs: 40 });
+
+    expect(result).toEqual({ ok: false, reason: 'timeout' });
+    expect(closed).toBe(1);
+  });
+
+  it('gives network when the connection breaks under a compressed body', async () => {
+    const whole = zlib.gzipSync(Buffer.from(noisyText(50_000), 'utf8'));
+    let closed = 0;
+    let pulled = 0;
+    const open = async () => ({
+      status: 200,
+      headers: { ...HTML, 'content-encoding': 'gzip' },
+      body: {
+        [Symbol.asyncIterator]() {
+          return {
+            next: async () => {
+              pulled += 1;
+              if (pulled === 1) return { done: false, value: whole.subarray(0, 200) };
+              throw new Error('socket hang up');
+            },
+          };
+        },
+      },
+      close: () => {
+        closed += 1;
+      },
+    });
+
+    const result = await readPublicLink('https://example.com/', { resolve, open });
+
+    expect(result).toEqual({ ok: false, reason: 'network' });
+    expect(closed).toBe(1);
   });
 
   it('cuts the body at the cap mid-stream: the chunks past the cap are never pulled', async () => {
@@ -881,6 +1137,88 @@ describe('publicLinkReader: check 6, the answer', () => {
     const net = networkOf(() => page({ chunks }));
     const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
     expect(result).toEqual({ ok: true, text: '<p>bom</p>' });
+  });
+
+  it('drops a second leading byte-order mark too, as Response.text() did, and keeps any other', async () => {
+    const BOM = [0xef, 0xbb, 0xbf];
+    const mark = String.fromCodePoint(0xfeff);
+    const bytesOf = (text) => [...Buffer.from(text, 'utf8')];
+    const cases = [
+      { title: 'two marks', bytes: [...BOM, ...BOM, ...bytesOf('<p>x</p>')], text: '<p>x</p>' },
+      { title: 'three marks', bytes: [...BOM, ...BOM, ...BOM, ...bytesOf('<p>x</p>')], text: `${mark}<p>x</p>` },
+      { title: 'a mark after the first character', bytes: [...bytesOf('a'), ...BOM, ...bytesOf('b')], text: `a${mark}b` },
+      { title: 'a mark after one leading mark and a character', bytes: [...BOM, ...bytesOf('a'), ...BOM, ...bytesOf('b')], text: `a${mark}b` },
+      { title: 'two marks and nothing else', bytes: [...BOM, ...BOM], text: '' },
+    ];
+    for (const row of cases) {
+      // Whole, then one byte per chunk: the marks are split across chunks.
+      for (const chunks of [[Buffer.from(row.bytes)], row.bytes.map((byte) => Buffer.from([byte]))]) {
+        const net = networkOf(() => page({ chunks }));
+        const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
+        expect(result, `${row.title}, ${chunks.length} chunk(s)`).toEqual({ ok: true, text: row.text });
+      }
+    }
+  });
+
+  it('counts the cap after the leading marks are dropped', async () => {
+    const BOM = [0xef, 0xbb, 0xbf];
+    const bytes = [...BOM, ...BOM, ...Buffer.from('abcdefgh', 'utf8')];
+    const net = networkOf(() => page({ chunks: bytes.map((byte) => Buffer.from([byte])) }));
+    const result = await readPublicLink('https://example.com/', { resolve, open: net.open, capChars: 3 });
+    expect(result).toEqual({ ok: true, text: 'abc' });
+    expect(net.bodies[0].pulled).toBe(9); // six bytes of marks, then a, b, c
+  });
+
+  it('gives up after 3,000 ms by default, and not a moment before', async () => {
+    vi.useFakeTimers();
+    try {
+      let settled = null;
+      const reading = readPublicLink('https://example.com/', { resolve, open: never }).then((result) => {
+        settled = result;
+      });
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(settled).toBe(null);
+      await vi.advanceTimersByTimeAsync(1);
+      await reading;
+      expect(settled).toEqual({ ok: false, reason: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves no timer running once a read is over, however it ended', async () => {
+    vi.useFakeTimers();
+    try {
+      const reads = [
+        { link: 'https://example.com/', answer: () => page() },
+        { link: 'http://example.com/', answer: () => page() },
+        { link: 'https://example.com/', answer: () => page({ status: 500 }) },
+        { link: 'https://example.com/', answer: () => new Error('connect ECONNREFUSED') },
+        { link: 'https://example.com/', answer: (_request, n) => redirectTo(`/hop-${n}`) },
+      ];
+      for (const read of reads) {
+        const net = networkOf(read.answer);
+        await readPublicLink(read.link, { resolve, open: net.open });
+        expect(vi.getTimerCount(), read.link).toBe(0);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('aborts the signal it gave the request once the read is over, so nothing stays open behind it', async () => {
+    const net = networkOf(() => page());
+    let seenSignal = null;
+    const open = (request) => {
+      seenSignal = request.signal;
+      expect(seenSignal.aborted).toBe(false);
+      return net.open(request);
+    };
+
+    const result = await readPublicLink('https://example.com/', { resolve, open });
+
+    expect(result).toEqual({ ok: true, text: '<p>hello</p>' });
+    expect(seenSignal.aborted).toBe(true);
   });
 
   it('gives timeout when the request never answers, and aborts it', async () => {

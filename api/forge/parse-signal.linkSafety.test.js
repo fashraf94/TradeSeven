@@ -16,6 +16,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
+import zlib from 'node:zlib';
 
 // ==================== HOISTED MOCK STATE ====================
 
@@ -152,6 +153,7 @@ function makeFakeFirestore() {
     },
   });
   return {
+    docs,
     collection: (name) => ({
       doc: (id) => {
         if (name === 'signalDropCache') return ref(`cache/${id}`);
@@ -193,8 +195,22 @@ function resolveWith(map) {
 const page = (text = ARTICLE, headers = HTML) => ({ status: 200, headers, body: [Buffer.from(text, 'utf8')] });
 const redirectTo = (location) => ({ status: 302, headers: { location }, body: [] });
 
+// The fields whose value is the clock's, not the drop's.
+const CLOCK_FIELDS = ['droppedAt', 'createdAt', 'expiresAt'];
+
+// Every document the route stored, by path, with the clock's fields set
+// aside: [path, the document's field names, the document without them].
+function storedDocs(firestore) {
+  return [...firestore.docs.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([path, data]) => {
+      const rest = Object.fromEntries(Object.entries(data).filter(([field]) => !CLOCK_FIELDS.includes(field)));
+      return { path, fields: Object.keys(data).sort(), rest };
+    });
+}
+
 // One fresh drop through the route. Returns what the player got, what the
-// model got and what was logged.
+// model got, what was logged and what was stored.
 async function drop(url, dropId = 'drop-link') {
   activeFirestore = makeFakeFirestore();
   haikuCallArgs.current = [];
@@ -208,6 +224,7 @@ async function drop(url, dropId = 'drop-link') {
     prompt: haikuCallArgs.current[0]?.messages?.[0]?.content ?? null,
     modelCall: haikuCallArgs.current[0] ?? null,
     log,
+    stored: storedDocs(activeFirestore),
   };
 }
 
@@ -286,6 +303,26 @@ describe('parse-signal link safety: an allowed public link', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it('reads a page that arrives gzip-compressed although a plain one was asked for', async () => {
+    resolveWith({ 'news.example.com': [PUBLIC_V4] });
+    httpsState.respond = () => ({
+      status: 200,
+      headers: { ...HTML, 'content-encoding': 'gzip' },
+      body: [zlib.gzipSync(Buffer.from(ARTICLE, 'utf8'))],
+    });
+
+    const result = await drop('https://news.example.com/apple-earnings');
+
+    expect(result.log.urlFetchSucceeded).toBe(true);
+    expect(result.log.readabilityOutcome).toBe('extracted');
+    expect(result.prompt).toContain(BODY_MARK);
+    expect(result.prompt).toContain('Apple Inc. reported services revenue');
+    expect(result.prompt).not.toContain(FAILED_MARK);
+    expect(httpsState.calls[0].headers['Accept-Encoding']).toBe('identity');
+    expect(httpsState.requests[0].destroyCount).toBeGreaterThanOrEqual(1);
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
   it('stops reading a long page at the cap instead of pulling the whole body', async () => {
     resolveWith({ 'news.example.com': [PUBLIC_V4] });
     let yielded = 0;
@@ -351,6 +388,46 @@ describe('parse-signal link safety: a refused link is the same outcome as a fail
       ['cached', 'contentHash', 'dropId', 'parse', 'shouldBailout', 'shouldHardCheckpoint', 'validation'],
     );
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('stores the same two documents as a failed fetch, with the same fields: no reason, no trace of why', async () => {
+    const url = 'https://inside.example.com/admin?token=abc';
+
+    resolveWith({ 'inside.example.com': ['10.0.0.5'] });
+    httpsState.respond = () => page('SECRET INTERNAL PAGE');
+    const refused = await drop(url);
+
+    resolveWith({ 'inside.example.com': [PUBLIC_V4] });
+    httpsState.respond = () => new Error('connect ECONNREFUSED');
+    const failed = await drop(url);
+
+    httpsState.respond = () => ({ status: 500, headers: HTML, body: [Buffer.from('oops')] });
+    const serverError = await drop(url);
+
+    // The field lists are written out, so a field added to what is stored
+    // fails here even if every kind of failed read gets it.
+    expect(refused.stored.map((doc) => [doc.path, doc.fields])).toEqual([
+      [
+        `cache/${refused.body.contentHash}`,
+        ['contentHash', 'createdAt', 'expiresAt', 'parse', 'shouldBailout', 'shouldHardCheckpoint', 'validation'],
+      ],
+      [
+        'users/test-user/signalDrops/drop-link',
+        [
+          'cacheHit', 'contentHash', 'dropId', 'droppedAt', 'expansion', 'input', 'outcome', 'parse',
+          'shouldBailout', 'shouldHardCheckpoint', 'userId', 'validation',
+        ],
+      ],
+    ]);
+    expect(refused.stored).toEqual(failed.stored);
+    expect(refused.stored).toEqual(serverError.stored);
+    // The drop record keeps the link as the player sent it, as it always has.
+    expect(refused.stored[1].rest.input).toEqual({ type: 'url', note: null, url });
+    // Nothing stored names a reason code or the address the name pointed to.
+    const everything = JSON.stringify(refused.stored);
+    expect(everything).not.toContain('address_private');
+    expect(everything).not.toContain('10.0.0.5');
+    expect(everything).not.toContain('SECRET');
   });
 
   // Each refused form, through the route. `requests` is how many requests
