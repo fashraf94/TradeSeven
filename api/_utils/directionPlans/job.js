@@ -67,7 +67,12 @@
 //     switch itself only when a run to advance is marked so (an advance whose opening threw asks the same reading:
 //     step 3 above), and it is the PASS's reading: such a run is asked six times, not five,
 //     unless a marked run stands beside it in the same pass (then its first paused try counts). A wait for the month
-//     written over the mark frees one more asking. A switch turned off after the pass read it can cost one try.
+//     written over the mark frees one more asking. So does a counted try that met no wait: it takes the mark off (the
+//     follow-up of 24 Dec 2026, question 15; store.js settleRun), so a run whose tries end paused and otherwise in
+//     turn can be asked up to ten times, not six. Nothing is paid by any of them. A switch turned off after the pass
+//     read it can cost one try.
+// ONE PASS, ONE TRY (the same follow-up, question 13): the settling counts a try together with the pass that made it,
+// by the function's start, so the store running the settling again adds nothing (store.js settleRun).
 //
 // Server only. The lease's document holds two times and nothing of a player.
 

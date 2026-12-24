@@ -256,6 +256,9 @@ describe('beginStep reserves the step (the go\'s items 1, 3 and 7)', () => {
     expect(out).toMatchObject({ status: 503, code: 'research_paused', spendRefusal: 'read_failed' });
     expect(snapshotOf(db)).toBe(before);
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
+    // by its session, the failure's name and code: no player id, and no message (the follow-up of 24 Dec 2026 to plans
+    // from a direction)
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toEqual([['error', `[shared-research] PLAYER_SPEND_READ_FAILED beginStep ${S}: Error 14; the step is refused, never run`]]);
   });
 
   it('the SDK\'s one codeless read failure (a document the store never sent back) is a failed read too: the research_paused line (review SD-16)', async () => {
@@ -265,6 +268,10 @@ describe('beginStep reserves the step (the go\'s items 1, 3 and 7)', () => {
     expect(out).toMatchObject({ status: 503, code: 'research_paused', spendRefusal: 'read_failed' });
     expect(snapshotOf(db)).toBe(before);
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toHaveLength(1);
+    // a failure with no code is logged by its name alone; its message, which names a document, is not printed (the
+    // follow-up of 24 Dec 2026 to plans from a direction)
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_READ_FAILED'))).toEqual([['error', `[shared-research] PLAYER_SPEND_READ_FAILED beginStep ${S}: Error; the step is refused, never run`]]);
+    expect(lines.some(([, l]) => l.includes('Did not receive document'))).toBe(false);
     // the installed SDK throws exactly that message (fix check: the row's own string is not proof)
     // found as Node finds the package from here: the nearest node_modules above this file (a worktree runs its parent's).
     // Read as a file, never loaded: the event census (ideaEvents/read.test.js) refuses a module loader in a test that
@@ -420,6 +427,8 @@ describe('recordStep settles the step (the go\'s items 4 and 6)', () => {
     expect(db._get(opPath())).toMatchObject({ state: 'reserved' });
     expect(db._get(`sharedResearchSessions/${S}`).lastStep.status).toBe('completed');
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toHaveLength(1);
+    // by its session and its step, with no player id (the follow-up of 24 Dec 2026 to plans from a direction)
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toEqual([['error', `[shared-research] PLAYER_SPEND_NOT_CLOSED ${S} ${STEP}: no attempt to find its reservation by; left open`]]);
     expect(db.txs.at(-1).filter(([, p]) => isSpend(p))).toEqual([]);
   });
 
@@ -584,6 +593,10 @@ describe('the close of a step whose request threw before a writer took it (revie
     expect(out).toBe(false);
     expect(inner._get(opPath())).toMatchObject({ state: 'reserved' });
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toHaveLength(1);
+    // by its session and its step, the failure's name and code: no player id, and no message (the follow-up of 24 Dec
+    // 2026 to plans from a direction). The ledger whose read failed here is the player's own document
+    expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toEqual([['error', `[shared-research] PLAYER_SPEND_NOT_CLOSED ${S} ${STEP}: the close of a thrown step failed; left open: Error 14`]]);
+    expect(lines.some(([, l]) => l.includes(LEDGER) || l.includes('the read failed'))).toBe(false);
   });
   it('one attempt only, as failStep: its transaction is run with maxAttempts 1 (fix check M14)', () => {
     const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'store.js'), 'utf8').replace(/\r\n/g, '\n');

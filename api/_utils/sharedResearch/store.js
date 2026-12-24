@@ -100,6 +100,12 @@ export const LIST_OPEN_MAX = 3;
 export const sessionRefOf = (db, sessionId) => db.collection(SESSIONS_COLLECTION).doc(sessionId);
 export const quotaRefOf = (db, id) => db.collection(QUOTA_COLLECTION).doc(id);
 const dataOf = (snap) => (snap?.exists ? snap.data() : null);
+/**
+ * What a failure may say in the log: its name and a numeric code, never its message. A store's message can carry a
+ * document's path, and the ledger's path is the player's id (the follow-up of 24 Dec 2026 to plans from a direction;
+ * as directionPlans/advance.js prints a step that threw).
+ */
+const nameAndCodeOf = (err) => `${String(err?.name ?? 'Error').slice(0, 40)} ${Number.isInteger(err?.code) ? err.code : ''}`.trimEnd();
 
 /** The app's daily step ceiling, NOW: the environment's whole number (0 pauses steps), else the default. Never cached. */
 export function globalStepCeiling() {
@@ -643,7 +649,7 @@ export async function beginStep(db, { uid, sessionId, stepId, intent, directionE
     // (the go's item 3). Known by identity, after runTransaction has retried what it retries (the SDK rejects with the
     // callback's own error object), so a contention retry is kept.
     if (seen.failed !== null && err === seen.failed) {
-      console.error(`[shared-research] PLAYER_SPEND_READ_FAILED beginStep ${uid} ${sessionId}: ${err?.message || err}; the step is refused, never run`);
+      console.error(`[shared-research] PLAYER_SPEND_READ_FAILED beginStep ${sessionId}: ${nameAndCodeOf(err)}; the step is refused, never run`);
       throw spendRefusalOf('read_failed');
     }
     throw err;
@@ -697,7 +703,7 @@ async function reserveFormStepIn(tx, db, { uid, sessionId, stepId, nowIso, kind,
 async function closeFormStepIn(tx, db, { uid, sessionId, stepId, attempt, nowIso, close }) {
   if (close.close === 'open') return null;
   if (typeof attempt !== 'string') {
-    console.error(`[shared-research] PLAYER_SPEND_NOT_CLOSED ${uid} ${sessionId} ${stepId}: no attempt to find its reservation by; left open`);
+    console.error(`[shared-research] PLAYER_SPEND_NOT_CLOSED ${sessionId} ${stepId}: no attempt to find its reservation by; left open`);
     return null;
   }
   const args = { uid, opId: formSpendOpIdOf({ sessionId, stepId, attempt }), nowIso };
@@ -951,7 +957,7 @@ export async function closeThrownFormStep(db, { uid, sessionId, stepId, attempt,
     }
     return out === 'closed';
   } catch (err) {
-    console.error(`[shared-research] PLAYER_SPEND_NOT_CLOSED ${uid} ${sessionId} ${stepId}: the close of a thrown step failed; left open:`, err?.message || err);
+    console.error(`[shared-research] PLAYER_SPEND_NOT_CLOSED ${sessionId} ${stepId}: the close of a thrown step failed; left open: ${nameAndCodeOf(err)}`);
     return false;
   } finally {
     if (timer) clearTimeout(timer);

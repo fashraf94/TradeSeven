@@ -24,6 +24,10 @@
 // the run (the settling of an advance, and the opening of its forms), so a run only screens ever moved never holds the
 // field. A try that ended waiting for the day is not counted, nor one that ended waiting for paid research unless the
 // job read the switch as on: waiting is not failing (the go of 23 Dec 2026, section 4, item 3; store.js settleRun).
+// `jobTryPass` (the follow-up of 24 Dec 2026, question 13): which pass counted the last of those tries, by the moment
+// that pass began. It is written with the count and taken off with it. One pass counts one try on a run at the most:
+// the store runs a settling's function again when its commit's answer is lost, and without this mark each run of it
+// added one more (store.js settleRun).
 // NOT ONLY THE JOB'S FIELD CHANGED IN SESSION 3: the count of a form's tries below takes a failed run of a step once,
 // by the moment it began (`tries[id].seen`), for a screen's advance too, with the job's switch on or off (the go's
 // item 7).
@@ -135,11 +139,15 @@ export const newRunOf = ({ id, nowIso }) => ({
 export const jobTriesOf = (run) => (Number.isInteger(run?.jobTries) && run.jobTries > 0 ? run.jobTries : 0);
 /** The job gave the run up: it leaves it alone until a screen moves it or its week runs out. */
 export const jobGaveUp = (run) => jobTriesOf(run) >= RUN_JOB_TRIES;
-/** The block with the job's count taken off: what a move leaves. A block that has none is handed back as it is. */
+/**
+ * The block with the job's count taken off, and with it the pass that counted last: what a move leaves. A block that
+ * has neither is handed back as it is.
+ */
 export function withoutJobTries(run) {
-  if (!Object.hasOwn(run, 'jobTries')) return run;
+  if (!Object.hasOwn(run, 'jobTries') && !Object.hasOwn(run, 'jobTryPass')) return run;
   const out = { ...run };
   delete out.jobTries;
+  delete out.jobTryPass;
   return out;
 }
 
