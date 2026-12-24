@@ -16,7 +16,7 @@ Date: 23 Dec 2026, US Central. Branch `claude/plan-check-job`. The build record 
 | What the later reads found, in one line | Each round's cure for a rare case opened a smaller rare case beside it, all in one place: what the second paid step reads when its one search fails or its three places are full. None of it lets a check pay twice, write twice, end a plan, or store removed text. What is left is listed in the build record, section 13 |
 | One more fresh reader, for the three test rows the planted bugs led to | Yes: one on Opus, on full copies before and after commit `44ff5a3ae` (test files only). No must fix, no should fix, 4 notes. It was also told to try to break three claims that a state cannot happen. All three hold, two of them for a better reason than the builder had written, so those comments were made exact (`14dc1bbfd`). **One of its notes is older than this session and matters: an invisible character inside a word hides it from the rules on the model's one sentence.** It is question 6 in the build record, section 4. Section 4f |
 | Planted bugs on the final code | 241 planted, one at a time: 240 caught, 1 not caught, none crashed. The first run missed four; three now have a row each, and the fourth cannot be seen by any row (section 7; the build record, section 11) |
-| The app's build is the same with and without this branch | TODO-BUILD |
+| The app's build is the same with and without this branch | Yes: 129 built files, the same names and the same bytes, at the final commit and at `main` (section 5) |
 | Limits the reviewers broke | Six readers of fourteen each broke one or more, each reported by the reviewer that made it, none touching a file. **One matters:** the third fix reader's file-compare command opened seven exam case packs and one answer key, byte for byte, without printing or reading them (section 6) |
 
 ## 2. How the review was run
@@ -236,7 +236,9 @@ no further reader was run.
 
 ## 5. The app's build
 
-TODO-BUILD-SECTION
+`vite build` was run explicitly, in Linux (Node 20), on two full trees: `main` at `260ed4637`, and this branch at `51b2ba84e` (the final code and the two records). Each made 129 files. Every file has the same name and the same bytes in both.
+
+That is expected. No file of the app imports anything this branch adds or changes. The one new file under `src/` is the switch (`src/config/planCheckFlags.js`), and only the server's job reads it (`api/_utils/planChecks/gate.js`). The same comparison at `cd3261aa5`, before the review's fixes, gave the same answer.
 
 ## 6. Limits the reviewers broke
 

@@ -1,6 +1,7 @@
 # Beta task 3.2, the check on a followed plan: session 2's build record (the store, the job, the switch)
 
 Date: 23 Dec 2026, US Central. Branch `claude/plan-check-job`, cut from `origin/main` after pull request 1225.
+`main` was merged in twice since, the last time at `260ed4637` (pull request 1227), after the product code was frozen.
 The go: "Task 3.2, the check on a followed plan: the go for session 2 (the store, the job, the switch)", 23 Dec 2026.
 The review record is `20261223_PLAN_CHECK_SESSION2_REVIEW.md`. Session 1's records are
 `20261223_PLAN_CHECK_SESSION1_BUILD.md` and `20261223_PLAN_CHECK_SESSION1_RULINGS_BUILD.md`.
@@ -14,15 +15,16 @@ stand-in in every test. Cost: $0.
 | Check | Result |
 |---|---|
 | Build | Done: the two stores, the job, the switch, the readers, the two night scripts and the dashed-symbols script. One draft pull request, on Hold |
-| Full suite, once, in Linux (WSL, Node 20, `TZ=UTC`, 8 workers) | TODO-SUITE |
-| Rules suite on the emulator (`npm run test:rules`) | TODO-RULES |
+| Full suite, once, in Linux (WSL, Node 20, `TZ=UTC`, 8 workers) | **Exit code 0. The `Test Files` line: 2000 passed, 16 skipped, of 2016.** Tests: 52,708 passed, 231 skipped, of 52,939. Run once, on the final code (the two lines are quoted under this table) |
+| Rules suite on the emulator (`npm run test:rules`) | Exit code 0. 63 files passed of 63; 1,085 tests passed. In Linux, Java 21, on the same commit |
+| Lint gate, whole tree (`npm run lint:gate`) | Exit code 0, in Linux, on the same commit |
 | The switch off | `PLAN_CHECK_ENABLED` ships `false`. With it off the job answers exactly `{ skipped: true }` before it takes a database handle, reads the key or the admission list, or makes a request, and prints nothing (`api/cron/plan-check.dark.test.js`, with nothing mocked; `api/cron/plan-check.test.js` "auth and the switch": only a literal `true` is on) |
 | A call without the secret | Refused (401) before the switch is asked. The handler is on the guard's census (`api/_utils/cronSecretAuth.census.test.js`) and on the scheduler guard's list |
 | Only code ends a plan | Held three ways: the pure check (`planChecks.guards.test.js` section 3), the store and the run, which apply the ending the check made and make none (section 3b; `store.test.js` "only code ends a plan, and only with the result that says so"), and the job end to end (`run.test.js` D: a model that claims the wrong-if leaves the plan strained and followed). No path lets a model's answer end a plan |
 | One plan and one night, one paid check at most | `run.test.js` C: two overlapping runs pay once; a check run twice writes once; a crash between the reservation and the settlement is settled once and its call is not made again. The same on the real database library, against the emulator (`test/rules/planCheckStore.rules.mjs`) |
 | The allowlist diff, whole | Section 10 |
 | The rules diff, whole | Section 10 |
-| The schedule entry | `{ "path": "/api/cron/plan-check", "schedule": "*/5 13 * * 2-6" }`: twelve runs, 7:00 to 7:55 AM Central standard time, Tuesday to Saturday, after the wake job's last run at 6:45. The file holds 51 (`main` holds 50). `main` moved once more while the last checks ran (pull request 1227, a different build, none of this branch's files); it was merged in and the count did not change schedules |
+| The schedule entry | `{ "path": "/api/cron/plan-check", "schedule": "*/5 13 * * 2-6" }`: twelve runs, 7:00 to 7:55 AM Central standard time, Tuesday to Saturday, after the wake job's last run at 6:45. The file holds 51 schedules (`main` holds 50). `main` moved once more while the last checks ran (pull request 1227, a different build, none of this branch's files); it was merged in and the count did not change |
 | How `replay.js` reads a case | **Not changed.** `replay.js`, `__fixtures__/replayCases.js` and `replay.test.js` are byte for byte what `main` holds |
 | The replay's two numbers | The same: 32 of 51 checks paid nothing (62.7%); 31 paid steps, 0.61 a check (section 5) |
 | Size | Product code: **2,520 lines added and 90 removed in 29 files** (1,468 lines of code, 928 of comments, 124 blank). The go says to split "if the diff passes about 2,500 lines of product code". It is at that line; it is kept as one pull request and the split is offered (section 4, question 5). Beside the product code: 22 lines added and 5 removed in the two JSON files (the write allowlist and `vercel.json`), about 7,850 lines of tests and fixtures in 53 files, one budget line in `docs/BUILD_RULES.md`, and these two records |
@@ -30,9 +32,19 @@ stand-in in every test. Cost: $0.
 | **A gap the last reader found, older than this session** | **An invisible (zero-width) character inside a word hides it from the three rules on the model's one sentence.** Tried on the real code: it is real. Nothing can reach a player while the switch is off. Not changed here; the cure is one line. Section 4, question 6 |
 | **A limit a reviewer broke** | **One reader's file-compare command opened seven exam case packs and one answer key**, byte for byte, without printing or reading them. Rule 13 says not to open them. The builder opened none. Review record, section 6 |
 | Planted bugs on the final code | 241 planted, one at a time: **240 caught, 1 not caught, none crashed.** The first run missed four; three now have a row each (test files only), and the fourth cannot be seen by any row and is said. Every rule of the prompt's section 1 that code enforces has one or more (section 11) |
-| The app's build | TODO-BUILD |
+| The app's build | Byte for byte the same with and without this branch: 129 built files, the same names and the same bytes, built in Linux at `51b2ba84e` and at `main` (`260ed4637`). Expected: no file of the app imports anything of this branch; the one new file under `src/` is the switch, and only the server's job reads it |
 | Lines a player reads | No approved line changed. One DRAFT line, for the founder's yes (section 4, question 3) |
-| Pull request | TODO-PR |
+| Pull request | Draft, on Hold, from branch `claude/plan-check-job`. Its link is in the stop report. The founder reads CI, marks ready and merges |
+
+The full suite's own two lines, word for word (exit code 0; 23 Dec, 9:08 to 9:24 PM Central):
+
+```
+ Test Files  2000 passed | 16 skipped (2016)
+      Tests  52708 passed | 231 skipped (52939)
+```
+
+It ran on commit `51b2ba84e`: the final code and these two records. The commit after it changes only these two
+records' own lines (this result, the rules suite's, the build's and the pull request's).
 
 ## 2. What was built, by the go's section 2
 
