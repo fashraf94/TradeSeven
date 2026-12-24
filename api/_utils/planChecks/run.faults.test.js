@@ -130,8 +130,9 @@ describe('J. after a lost call no paid step is made, and the check is a gap (rul
 
   it('a second step an earlier run made with no search and closed before the run was lost: the run that finishes the check passes on that no search was made, and none is counted', async () => {
     quietConsole();
-    // No run leaves this today: a second step's money is closed only inside the check's one transaction. It is made
-    // here through the store's own functions, as an earlier run would have written it.
+    // No run leaves this today: a second step that was NOT lost has its money closed only inside the check's one
+    // transaction, which finishes the check with it (a lost one is closed outside it, by the run that takes over). It
+    // is made here through the store's own functions, as an earlier run would have written it.
     const db = moveOnly();
     const earlier = { checkId: CHECK_ID, runId: 'an-earlier-run' };
     const at = new Date(MORNING).toISOString();

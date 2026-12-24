@@ -187,8 +187,9 @@ describe('the wake\'s move is the move of record (the go for session 2, section 
   });
 
   it('a wake\'s move that three readings already failed on: the night\'s own stored figure is still not looked at, and what is not known about the move is the wake\'s to say', async () => {
-    // No run of the job hands this in today: the first check that answers a wake closes it, so a wake still open
-    // cannot carry a move with three failed readings against it. The check holds the rule all the same.
+    // No run of the job hands this in today: a wake handed to a check was opened after the last check's night
+    // (run.js keeps only those), and a move wake carries the move of the night it was opened on, so the last check
+    // cannot hold a failed reading against that move. The check holds the rule all the same.
     const LATER = '2027-02-17';
     const spent = lastOn('2027-02-16', { unread: { [`move:${NIGHT}`]: { failed: 3, why: 'timeout' } } });
     const later = (o = {}) => caseOf({ night: LATER, lastCheck: spent, prices: { sessions: [OWN_SESSION(LATER)] }, ...o });

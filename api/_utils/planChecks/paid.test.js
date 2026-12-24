@@ -293,12 +293,14 @@ describe('the task\'s own three rules read the sentence as it will be stored: an
     expect(lineOf('Deere reported 4.77 for the quarter.', { itemText: text, figures: true }).removed.map((r) => r.code)).toEqual(['figures_not_named']);
   });
 
-  it('an invisible character after the full stop: the sentence as the model wrote it is read too, so nothing rides behind the end mark into what is stored', () => {
+  it('a space and then a soft hyphen after the full stop: the sentence as the model wrote it is read too, and it is removed', () => {
     const SOFT_HYPHEN = ch(0xad);
     const plain = 'Deere dealers said farms cancelled orders for large tractors.';
     const line = `${plain} ${SOFT_HYPHEN}`;
     // folded, this reads as one sentence (the fold drops a soft hyphen): only the sentence as it was written shows
-    // that its full stop has something after it
+    // that its full stop has something after it. This row holds that one case and no more: an invisible character
+    // with no space before it, or a zero-width one inside a word, is NOT caught by these three rules (the build
+    // record of session 2, section 4, question 6).
     const out = lineOf(line);
     expect(out.text).toBe(null);
     expect(out.removed).toEqual([{ code: 'more_than_one_sentence', length: line.length, hash: sha256(line) }]);
