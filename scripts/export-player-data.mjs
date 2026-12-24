@@ -20,8 +20,8 @@
 // player's documents in each the way the removal finds them, and writes ONE FILE of the player's work with a short
 // plain-text page beside it, under scripts/output/player-export/ (git-ignored):
 //
-//   <time>-player-copy-<uid>.json   the player's work: forms, research, plans, plan updates, check requests, history,
-//                                   and the notice's acceptance (model.js lists every field that goes in, per store)
+//   <time>-player-copy-<uid>.json   the player's work: forms, research, plans and what each check on a followed plan
+//                                   had to tell them (model.js lists every field that goes in, per store)
 //   <time>-player-copy-<uid>.txt    what the file is and what each part holds, in plain words
 //
 // A second run writes two new files and never overwrites: the name holds the run's time, each file is created only if
@@ -30,8 +30,10 @@
 // WHAT STAYS OUT of the file: any other player's data or id, keys and secrets, our cost and model-call records (the
 // spend ledger, its reservations and refusal counts, a check's whole record), our counters and scheduling (the day's
 // counts, the plans' counter, the wakes), the shadow log, our rules' versions, and every field the app's own lists of
-// what an invited player may read leave out. The stores that stay out whole are read with the removal's field mask
-// (the owner fields only), counted, and never loaded.
+// what an invited player may read leave out. Three more stores stay out because the build prompt's list of what goes in
+// does not name them (the notice's acceptance, the "check now" requests, the dated history): putting one in is the
+// founder's decision. The stores that stay out whole are read with the removal's field mask (the owner fields only),
+// counted, and never loaded.
 //
 // THE REFUSALS (exit 2, nothing written): the uid gates above; an emulator setting in the environment (this command
 // copies live data only); a session that is not a research form, or a research record of another origin (a history
@@ -54,6 +56,7 @@
 // Tests: scripts/export-player-data.test.js (a database double: never the real command, never an environment file).
 
 import process from 'node:process';
+import { Buffer } from 'node:buffer';
 import { mkdirSync, openSync, writeSync, fsyncSync, closeSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -125,7 +128,7 @@ const pad = (s, n) => String(s).padEnd(n);
 const num = (n, w = 7) => String(n).padStart(w);
 
 const NOTHING_FOUND_LINE = 'NOTHING FOUND for this id in any store. Stop: the id is wrong, this is not the live database, or their data was removed. No file was written.';
-const NOTHING_TO_COPY_LINE = 'NOTHING TO COPY: the documents found for this id are all our own bookkeeping, and none goes in a file. No file was written.';
+const NOTHING_TO_COPY_LINE = 'NOTHING TO COPY: documents were found for this id, but none is work that goes in a file (no form, research, plan or update). No file was written.';
 // the route asks for the notice before any form or plan is written, so a player who used the pilot always has one
 const NO_NOTICE_LINE = 'NO NOTICE for this id: an invited player accepts it before anything else is written. Check the id against the request before you send this file.';
 
@@ -162,9 +165,11 @@ export async function runCommand(parsed, deps) {
   const read = await readPlayerStores(db, uid);
   const { file, rows, unshaped, copied } = copyOf({ stores: read.stores, madeAt });
   for (const line of tableLines({ uid, target: deps.target, madeAt, rows })) print(line);
+  // a document already refused as an anomaly is named once, by that reason
+  const anomalous = new Set(read.anomalies.map((a) => a.path));
   const refusals = [
     ...read.anomalies.map((a) => `REFUSED  ${a.path}: ${ANOMALY_LINES[a.why] ?? a.why}`),
-    ...unshaped.map((u) => `REFUSED  ${u.path}: a document that cannot be read as one of ${u.store}`),
+    ...unshaped.filter((u) => !anomalous.has(u.path)).map((u) => `REFUSED  ${u.path}: a document that cannot be read as one of ${u.store}`),
   ];
   if (refusals.length > 0) {
     print('');
@@ -183,11 +188,18 @@ export async function runCommand(parsed, deps) {
   return EXIT.DONE;
 }
 
-/** Write `text` to a file that must not exist yet (it is never overwritten), and flush it to the disk. */
+/** Write `text` to a file that must not exist yet (it is never overwritten), all of it, and flush it to the disk. */
 function writeNew(file, text) {
+  const bytes = Buffer.from(text, 'utf8');
   const fd = openSync(file, 'wx');
   try {
-    writeSync(fd, text);
+    // one write may take less than it was given (a full disk): go on from where it stopped, and fail rather than
+    // call a part-written file whole (the review's NC-3)
+    for (let at = 0; at < bytes.length;) {
+      const taken = writeSync(fd, bytes, at, bytes.length - at);
+      if (!(taken > 0)) throw new Error('the file could not be written whole');
+      at += taken;
+    }
     fsyncSync(fd);
   } finally {
     closeSync(fd);

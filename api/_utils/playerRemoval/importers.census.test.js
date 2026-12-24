@@ -9,7 +9,7 @@
 // over api/_utils/playerExport/) walks the removal's own list of stores, so that a store cannot be deletable and not
 // copyable. It is named here with its limits: its two shipped modules load the removal's model.js and nothing else of
 // it (never firestore.js or shadow.js, which delete), its test data loads the removal's database double, and outside
-// its own folder only its command and the command's test load it. Nothing loads that command but its test.
+// its own folder only its command and the command's test load it. Nothing loads that command but its two tests.
 //
 // Every module under api/, src/, scripts/ and test/ is read with the shared lexer (filmRoom/__fixtures__/jsSource.js):
 // a static import, a re-export, a dynamic `import()` with a literal, and a `require()` each count, and each is resolved
@@ -99,10 +99,10 @@ describe('the removal is loaded by the founder\'s command alone (review R-6)', (
     expect(others.sort()).toEqual([`${COPY_FOLDER}__fixtures__/copySeed.js`, `${COPY_FOLDER}firestore.js`, `${COPY_FOLDER}model.js`]);
   });
 
-  it('outside its folder, only the copy\'s command and that command\'s test load the copy; nothing loads the copy\'s command but its test', { timeout: 120_000 }, () => {
+  it('outside its folder, only the copy\'s command and that command\'s test load the copy; nothing loads the copy\'s command but its two tests', { timeout: 120_000 }, () => {
     const loads = (r, target) => importsOf(r).resolved.some(target);
     expect(TREE.filter((r) => !r.startsWith(COPY_FOLDER) && loads(r, (i) => i.startsWith(COPY_FOLDER))).sort()).toEqual([COPY_COMMAND, 'scripts/export-player-data.test.js']);
-    expect(TREE.filter((r) => loads(r, (i) => i === COPY_COMMAND))).toEqual(['scripts/export-player-data.test.js']);
+    expect(TREE.filter((r) => loads(r, (i) => i === COPY_COMMAND)).sort()).toEqual(['scripts/export-player-data.shortWrite.test.js', 'scripts/export-player-data.test.js']);
     const opaque = TREE.filter((r) => importsOf(r).opaque.length > 0);
     for (const r of opaque) expect(read(r), r).not.toMatch(/playerExport|export-player-data/);
     const dangling = TREE.flatMap((r) => importsOf(r).unresolved.map((spec) => `${r} -> ${spec}`));

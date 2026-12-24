@@ -195,11 +195,13 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
     [`ideaPlanIndex/${uid}`]: { userId: uid, following: [sid], note: h('plan-index'), updatedAt: at('10:00') },
     [`researchWork/${rw}`]: recordOf(rw, sid, 1),
     [`researchWork/${rw2}`]: recordOf(rw2, sid2, 2),
-    // seeded newest first: the copy puts the history in its own order (the entry's order number), oldest first
-    [`${IDEA_EVENTS_COLLECTION}/ev_${tag}_3`]: eventOf(3, Date.parse(at('10:03')) * 10, { kind: 'later_stage_kind', by: 'code', summary: k('event-unknown-summary'), detail: { secret: h('event-unknown-detail') } }),
-    [`${IDEA_EVENTS_COLLECTION}/ev_${tag}_2`]: eventOf(2, Date.parse(at('10:02')) * 10, { kind: 'plan_followed', by: 'player', summary: k('event-followed-summary'), detail: { planId: sid, extra: h('event-extra-detail') } }),
+    // the dated history stays out of the copy whole, so every text in it is a `held` one; a check's entry holds the
+    // check's id and what woke it (ideaEvents/model.js EVENT_DETAIL_SHAPES check_ran)
+    [`${IDEA_EVENTS_COLLECTION}/ev_${tag}_4`]: eventOf(4, Date.parse(at('10:04')) * 10, { kind: 'check_ran', by: 'monitor', summary: h('event-check-summary'), detail: { woke: h('event-check-woke'), outcome: 'quiet', checkId: h('event-check-id') } }),
+    [`${IDEA_EVENTS_COLLECTION}/ev_${tag}_3`]: eventOf(3, Date.parse(at('10:03')) * 10, { kind: 'later_stage_kind', by: 'code', summary: h('event-unknown-summary'), detail: { secret: h('event-unknown-detail') } }),
+    [`${IDEA_EVENTS_COLLECTION}/ev_${tag}_2`]: eventOf(2, Date.parse(at('10:02')) * 10, { kind: 'plan_followed', by: 'player', summary: h('event-followed-summary'), detail: { planId: sid, extra: h('event-extra-detail') } }),
     [`${IDEA_EVENTS_COLLECTION}/ev_${tag}_1`]: eventOf(1, Date.parse(at('10:01')) * 10, {
-      kind: 'step_ran', by: 'research', stepId: `step_${tag}_1`, summary: k('event-step-summary'),
+      kind: 'step_ran', by: 'research', stepId: `step_${tag}_1`, summary: h('event-step-summary'),
       detail: { kind: 'find', searched: true, failed: null, blocked: null },
       run: { model: h('event-run-model'), costUsd: 0.01, tokens: { input: 10, output: 5 } },
       removed: [{ kind: 'sentence', field: 'plain', code: 'forbidden', text: h('event-removed-text'), length: 20, hash: h('event-removed-hash') }],

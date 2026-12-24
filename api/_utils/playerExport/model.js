@@ -15,14 +15,15 @@
 // THE STORES, in the removal's order (playerRemoval/model.js STORES; model.test.js holds the two lists equal, so a store
 // added later cannot be deletable and not copyable). "whole" is read with every field; the rest is read with the
 // removal's own field mask (the owner fields only), counted, and never copied.
-//   notice         IN   the version accepted and when. Out: the player's id.
+//   notice         OUT  which version of the notice was accepted, and when: an act of the player's, but not work they
+//                       made, and not in the build prompt's list of what goes in (a question for the founder).
 //   refusals       OUT  our count of the times a spend limit refused a step: a cost record.
 //   ops            OUT  the spend ledger's reservations: a cost record.
 //   ledger         OUT  the month's spend ledger: a cost record.
 //   quota          OUT  one day's usage counts, reset each day: a counter of ours, nothing the player made.
 //   wakes          OUT  why a plan is checked again: our scheduling (planWakes/model.js: "a wake is internal").
-//   checkRequests  IN   the player's own "check now" requests: the plan, each request's time, its session and how it
-//                       ended. Out: the player's id, the request and wake ids, the rule version, the schema.
+//   checkRequests  OUT  the player's "check now" requests: an act of theirs, but not work they made, and not in the
+//                       build prompt's list (a question for the founder).
 //   checks         OUT  a check's whole record: its inputs, its model calls and their cost ("never read by a player's
 //                       route", planChecks/store.js). What a player may read of a check is its update, below.
 //   updates        IN   what a check had to tell the player (planChecks/store.js: "what a player may read of a check"):
@@ -40,10 +41,10 @@
 //                       (sharedResearch/companies.js projectionOf) cut to PLAYER_ANSWER.record, less `age` (days since
 //                       the summary, counted from the moment of a read: it would be stale in a file). Out: every id,
 //                       the findings that a later finding replaced, our telemetry and cost.
-//   events         IN   the dated history as a player may read it: the event record's own player view
-//                       (ideaEvents/model.js playerViewOf): kind, by, at, summary, detail, and what a check took out as
-//                       reason codes. Out: the run (model, tokens, cost), the work (queries, links), any removed text,
-//                       every id of the entry, its order number. A kind this build does not know keeps no detail here.
+//   events         OUT  the dated history of forms and plans. No route shows it to a player yet; a check's entry holds
+//                       the check's id and what woke it, which are ours (the review's NC-1); and it is not in the build
+//                       prompt's list (a question for the founder). What happened to a plan is in the plan's own
+//                       story, and each step of a form is in the form, with its time: both go in.
 //   sessions       IN   the research form and its session as an invited player reads them: the route's own views
 //                       (session.js sessionViewOf, form.js formViewOf) cut to PLAYER_ANSWER.session and
 //                       PLAYER_ANSWER.form. Out: the player's id, the request and item keys, the exchange ids, the
@@ -56,15 +57,18 @@
 //
 // ONE SOURCE FOR WHAT A PLAYER MAY READ. Where the app already has a list of the fields an invited player may read
 // (invitedPlayers/playerView.js), this module uses it, through the same views the route sends: a field added to a form
-// or a plan reaches a copy only once it is named there. Two stores have no such list yet (the updates and the requests:
-// no route answers a player with either), so their lists are here, named field by field.
+// or a plan reaches a copy only once it is named there. One store has no such list yet (the updates: no route answers a
+// player with one), so its list is here, named field by field.
+//
+// THE LETTER. The build prompt lists what goes in: what the player typed or dropped in, the research done for them, the
+// plans they follow or followed, and the checks' updates. Four stores hold that, and only those four go in. Putting
+// another store in the file is the founder's decision, never a default: model.test.js names each store in or out.
 
 import { STORES, ANOMALY, uidProblemOf, errorLineOf } from '../playerRemoval/model.js';
 import { PLAYER_ANSWER, pick } from '../invitedPlayers/playerView.js';
 import { sessionViewOf } from '../sharedResearch/session.js';
 import { formViewOf } from '../sharedResearch/form.js';
 import { projectionOf } from '../sharedResearch/companies.js';
-import { playerViewOf as eventViewOf, EVENT_DETAIL_SHAPES, RESERVED_EVENT_KINDS } from '../ideaEvents/model.js';
 
 // the removal's own list, id check, refusal codes and failure line, handed on: the command and the tests reach them
 // through here, so the removal's folder has one door for the copy (playerRemoval/importers.census.test.js names it)
@@ -76,16 +80,13 @@ export const COPY_VERSION = 1;
 /** A leaf of a list: kept when it is a string, a number, a boolean or null (playerView.js pick reads `true` so). */
 const P = true;
 const isRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isLeaf = (v) => v === null || typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v));
+const hasText = (v) => typeof v === 'string' && v.length > 0;
 
 /** `value` cut to `shape` (playerView.js pick); null when what comes back is not a record. */
 function cut(value, shape) {
   const out = pick(value, shape);
   return isRecord(out) ? out : null;
 }
-
-/** The notice's acceptance: which words, and when. */
-const NOTICE = Object.freeze({ version: P, acceptedAt: P });
 
 /** One side of the three moves (planChecks/free.js pairOf): the symbol, the two closes and the move between them. */
 const SIDE = Object.freeze({ symbol: P, fromClose: P, toClose: P, move: P });
@@ -103,59 +104,52 @@ const UPDATE = Object.freeze({
   knownAdded: P, planEnded: P, nextCheckDate: P,
 });
 
-/** A plan's "check now" requests (planWakes/requests.js): the one still open, and the recent ones. */
-const REQUESTS = Object.freeze({
-  planId: P,
-  open: { at: P, session: P },
-  recent: [{ at: P, session: P, outcome: P, night: P }],
-});
-
 /** The research record's list, less `age`: days counted from the moment of a read, stale in a file. */
 const RECORD = Object.freeze(Object.fromEntries(Object.entries(PLAYER_ANSWER.record).filter(([k]) => k !== 'age')));
 
-/**
- * An entry of the history as a player may read it (the event record's own view), with nothing in it but plain values.
- * A kind this build does not know keeps no detail: the event record hands such a detail back as stored, which is right
- * for a later stage's route and wrong for a file that leaves the building.
- */
-function historyEntryOf(entry) {
-  if (!isRecord(entry)) return null;
-  // the view is built from named fields: kind, by, at and summary are text or null, `removed` is reason codes or null
-  const view = eventViewOf(entry);
-  if (view.kind === null) return null;
-  const known = Object.hasOwn(EVENT_DETAIL_SHAPES, view.kind) || Object.hasOwn(RESERVED_EVENT_KINDS, view.kind);
-  const plain = (v) => isLeaf(v) || (Array.isArray(v) && v.every(isLeaf));
-  const detail = known && isRecord(view.detail) ? Object.fromEntries(Object.entries(view.detail).filter(([, v]) => plain(v))) : null;
-  return { kind: view.kind, by: view.by, at: view.at, summary: view.summary, detail, removed: view.removed };
-}
-
 const text = (v) => (typeof v === 'string' ? v : '');
-const number = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
 /**
  * What the copy does with each of the removal's stores, in the removal's order. `part`: the file's part its documents
- * go to, or null for a store that stays out whole (read with the removal's field mask, counted, never copied). `one`:
- * the part is one document, not a list. `shape`: the stored document as it goes in the file (null: it could not be
- * read as one, and the whole copy is refused). `order`: what the part is sorted by, oldest first. `why`: one line for
- * the command's table.
+ * go to, or null for a store that stays out whole (read with the removal's field mask, counted, never copied).
+ * `shape`: the stored document as it goes in the file (null: it could not be read as one). `whole`: does what came out
+ * hold the fields every document of its store has? A document that fails either refuses the whole copy: a half-read
+ * or an empty one never goes in a file. `order`: what the part is sorted by, oldest first. `why`: one line for the
+ * command's table.
  */
 export const COPY_STORES = Object.freeze([
-  { key: 'notice', part: 'notice', one: true, why: 'the version accepted and when', shape: (d) => cut(d, NOTICE), order: (d) => [text(d?.acceptedAt)] },
+  { key: 'notice', part: null, why: 'the notice\'s acceptance: not work the player made' },
   { key: 'refusals', part: null, why: 'our count of refused spend: a cost record' },
   { key: 'ops', part: null, why: 'the spend ledger\'s reservations: a cost record' },
   { key: 'ledger', part: null, why: 'the month\'s spend ledger: a cost record' },
   { key: 'quota', part: null, why: 'one day\'s usage counts: a counter of ours' },
   { key: 'wakes', part: null, why: 'why a plan is checked again: our scheduling' },
-  { key: 'checkRequests', part: 'checkRequests', why: 'the player\'s own "check now" requests', shape: (d) => cut(d, REQUESTS), order: (d) => [text(d?.planId)] },
+  { key: 'checkRequests', part: null, why: 'the "check now" requests: not work the player made' },
   { key: 'checks', part: null, why: 'a check\'s whole record: inputs, model calls, cost' },
-  { key: 'updates', part: 'planUpdates', why: 'what each check had to tell the player', shape: (d) => cut(d, UPDATE), order: (d) => [text(d?.night), text(d?.at)] },
-  { key: 'plans', part: 'plans', why: 'the plans followed, as the player reads them', shape: (d) => cut(d, PLAYER_ANSWER.plan), order: (d) => [text(d?.createdAt)] },
+  {
+    key: 'updates', part: 'planUpdates', why: 'what each check had to tell the player',
+    shape: (d) => cut(d, UPDATE),
+    whole: (b) => hasText(b.planId) && hasText(b.at),
+    order: (d) => [text(d?.night), text(d?.at)],
+  },
+  {
+    key: 'plans', part: 'plans', why: 'the plans followed, as the player reads them',
+    shape: (d) => cut(d, PLAYER_ANSWER.plan),
+    whole: (b) => hasText(b.planId) && hasText(b.createdAt),
+    order: (d) => [text(d?.createdAt)],
+  },
   { key: 'planIndex', part: null, why: 'the count of plans followed: a counter of ours' },
-  { key: 'records', part: 'research', why: 'the research records, as the player reads them', shape: (d, { madeAt }) => cut(projectionOf(d, { nowIso: madeAt }), RECORD), order: (d) => [text(d?.createdAt)] },
-  { key: 'events', part: 'history', why: 'the dated history, as the player may read it', shape: (d) => historyEntryOf(d), order: (d) => [number(d?.seq), text(d?.entryId)] },
+  {
+    key: 'records', part: 'research', why: 'the research records, as the player reads them',
+    shape: (d, { madeAt }) => cut(projectionOf(d, { nowIso: madeAt }), RECORD),
+    whole: (b) => hasText(b.createdAt) && hasText(b.state),
+    order: (d) => [text(d?.createdAt)],
+  },
+  { key: 'events', part: null, why: 'the dated history: not shown to a player yet, holds our ids' },
   {
     key: 'sessions', part: 'forms', why: 'the research forms, as the player reads them',
     shape: (d) => cut({ session: sessionViewOf(d), form: formViewOf(isRecord(d) ? d.form ?? null : null) }, { session: PLAYER_ANSWER.session, form: PLAYER_ANSWER.form }),
+    whole: (b) => isRecord(b.form) && isRecord(b.session) && hasText(b.session.sessionId) && hasText(b.session.createdAt),
     order: (d) => [text(d?.createdAt)],
   },
 ].map((s) => Object.freeze(s)));
@@ -169,9 +163,6 @@ export const COPY_PARTS = Object.freeze([
   { part: 'research', words: 'The research record behind each form: your question, the findings with their sources and dates, and the summary.' },
   { part: 'plans', words: 'Each plan you follow or followed: the stock you chose, the research as it stood when you chose to follow it, what was learned since, and the plan\'s story, each line with its time.' },
   { part: 'planUpdates', words: 'What each check on a followed plan had to tell you: its line, what it found, and its date.' },
-  { part: 'checkRequests', words: 'Each time you asked for a plan to be checked, with its time.' },
-  { part: 'history', words: 'The dated history of your forms and plans: one entry for each thing that happened, oldest first.' },
-  { part: 'notice', words: 'The note on your work that you accepted before you started: which version, and when.' },
 ].map((p) => Object.freeze(p)));
 
 /**
@@ -229,25 +220,23 @@ export function copyOf({ stores, madeAt }) {
     const shaped = [];
     for (const d of docs) {
       let body = null;
-      // a document a view cannot read, or one that holds no field its list names, is named by its path and refuses
-      // the copy: never a half-read or an empty one in the file
+      // a document a view cannot read, or one without the fields every document of its store has (`whole`: so one
+      // that holds no field its list names, too), is named by its path and refuses the copy: never a half-read or
+      // an empty one in the file
       try { body = spec.shape(d.data, { madeAt }); } catch { body = null; }
-      if (!isRecord(body) || Object.keys(body).length === 0) unshaped.push({ store: s.label, path: d.path });
+      if (!isRecord(body) || !spec.whole(body)) unshaped.push({ store: s.label, path: d.path });
       else shaped.push({ path: d.path, order: spec.order(d.data), body });
     }
     shaped.sort(compareOrder);
     for (const d of shaped) parts[spec.part].push(d.body);
     rows.push({ key: s.key, label: s.label, found: docs.length, copied: shaped.length, part: spec.part, why: spec.why });
   }
-  for (const spec of COPY_STORES) {
-    if (spec.one) parts[spec.part] = parts[spec.part].length > 0 ? parts[spec.part][0] : null;
-  }
   const file = { kind: COPY_KIND, version: COPY_VERSION, madeAt, parts };
   return { file, rows, unshaped, copied: rows.reduce((n, r) => n + r.copied, 0) };
 }
 
 /** How many documents a part of the file holds. */
-const partCountOf = (file, part) => (Array.isArray(file.parts[part]) ? file.parts[part].length : file.parts[part] === null ? 0 : 1);
+const partCountOf = (file, part) => (Array.isArray(file.parts[part]) ? file.parts[part].length : 0);
 
 /**
  * The short plain-text page that goes with the file: what the file is, how to open it, and what each part holds.

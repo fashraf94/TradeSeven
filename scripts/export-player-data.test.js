@@ -198,7 +198,8 @@ describe('the run: it reads, prints a row per store, writes one file and its pag
       `its page    ${OUT_DIR}/${STEM_A}.txt`,
       `Both are whole, and nothing in the database was changed. Next: ${RUNBOOK}, step 3 (read the file before you send it).`,
     ]);
-    expect(w.printed.filter((l) => l.includes('stays out'))).toHaveLength(7);
+    expect(w.printed.filter((l) => l.includes('stays out'))).toHaveLength(10);
+    expect(w.printed.filter((l) => / as "/.test(l)).map((l) => l.split('"')[1])).toEqual(['planUpdates', 'plans', 'research', 'forms']);
     expect(w.snapshot()).toBe(before);
     expect(w.db.writeAttempts).toEqual([]);
     expect([w.base.calls.commits, w.base.calls.deletes]).toEqual([[], []]);
@@ -213,7 +214,7 @@ describe('the run: it reads, prints a row per store, writes one file and its pag
     const file = JSON.parse(json);
     expect(Object.keys(file)).toEqual(['kind', 'version', 'madeAt', 'parts']);
     expect([file.kind, file.version, file.madeAt]).toEqual([COPY_KIND, COPY_VERSION, NOW]);
-    expect(Object.keys(file.parts).sort()).toEqual(['checkRequests', 'forms', 'history', 'notice', 'plans', 'planUpdates', 'research'].sort());
+    expect(Object.keys(file.parts)).toEqual(['forms', 'research', 'plans', 'planUpdates']);
     expect(seedA.kept.length).toBeGreaterThan(30);
     expect(seedA.held.length).toBeGreaterThan(30);
     for (const m of seedA.kept) expect(json.includes(m), m).toBe(true);
@@ -261,10 +262,11 @@ describe('the run: it reads, prints a row per store, writes one file and its pag
     expect(w.printed[at]).toContain('Check the id against the request before you send this file.');
     expect(w.printed[at + 1]).toMatch(/^the file {4}/);
     expect(w.files).toHaveLength(1);
-    expect(JSON.parse(w.files[0].json).parts.notice).toBeNull();
     const withIt = world();
     await run(withIt, UID);
     expect(withIt.text()).not.toContain('NO NOTICE');
+    // the notice's acceptance is not in the file either way, so the two files are the same
+    expect(w.files[0].json).toBe(withIt.files[0].json);
   });
 });
 
@@ -276,6 +278,8 @@ describe('the refusals: printed, exit 2, and no file is written', () => {
     ['a day counter with the app-wide counter\'s shape', { [`sharedResearchQuota/${A}`]: { etDate: 'x', steps: 1, framings: 1, investigationsOpened: 1 } }, `sharedResearchQuota/${A}: a day counter without a player's day's shape`],
     ['a subcollection this copy does not know', { 'ideaPlans/s_a_1/notes/n1': { text: 'held-a-stray' } }, 'ideaPlans/s_a_1/notes: a subcollection this copy does not know'],
     ['an update with nothing a player was shown', { 'ideaUpdates/u_empty': { userId: A } }, 'ideaUpdates/u_empty: a document that cannot be read as one of ideaUpdates'],
+    ['a session with no form in it', { 'sharedResearchSessions/s_bare': { userId: A, shape: 'form', sessionId: 's_bare', createdAt: '2026-12-19T09:30:00.000Z', updatedAt: '2026-12-19T09:30:00.000Z' } }, 'sharedResearchSessions/s_bare: a document that cannot be read as one of sharedResearchSessions'],
+    ['a research record with the owner\'s fields alone', { 'researchWork/rw_bare': { userId: A, origin: 'shared_research' } }, 'researchWork/rw_bare: a document that cannot be read as one of researchWork'],
   ])('%s', async (_, extra, line) => {
     const w = world({ ...BOTH, ...extra });
     const before = w.snapshot();
@@ -305,17 +309,27 @@ describe('nothing to copy: exit 3, and no file is written', () => {
     expect(w.printed.filter((l) => /^total/.test(l))).toEqual([`${'total'.padEnd(34)}${'0'.padStart(7)}   0`]);
     expect(w.deps.writeFiles).not.toHaveBeenCalled();
   });
+  const NOTHING_TO_COPY = 'NOTHING TO COPY: documents were found for this id, but none is work that goes in a file (no form, research, plan or update). No file was written.';
   it('only our own bookkeeping for the id (a ledger, a day\'s counts): NOTHING TO COPY', async () => {
     const w = world({ [`playerSpend/${A}`]: seedA.docs[`playerSpend/${A}`], [`sharedResearchQuota/${A}`]: seedA.docs[`sharedResearchQuota/${A}`], ...seedB.docs });
     expect(await run(w, UID)).toBe(EXIT.NOTHING);
-    expect(w.printed.at(-1)).toBe('NOTHING TO COPY: the documents found for this id are all our own bookkeeping, and none goes in a file. No file was written.');
+    expect(w.printed.at(-1)).toBe(NOTHING_TO_COPY);
     expect(w.deps.writeFiles).not.toHaveBeenCalled();
     expect(w.text()).not.toContain('NO NOTICE');
   });
-  it('the notice alone is a copy: a player who accepted and did nothing else gets a file', async () => {
+  it('a player who accepted the notice and did nothing else has no work to copy: NOTHING TO COPY', async () => {
     const w = world({ [`playerNotices/${A}`]: seedA.docs[`playerNotices/${A}`] });
-    expect(await run(w, UID)).toBe(EXIT.DONE);
-    expect(JSON.parse(w.files[0].json).parts.notice).toEqual({ version: 2, acceptedAt: seedA.docs[`playerNotices/${A}`].acceptedAt });
+    expect(await run(w, UID)).toBe(EXIT.NOTHING);
+    expect(w.printed.at(-1)).toBe(NOTHING_TO_COPY);
+    expect(w.deps.writeFiles).not.toHaveBeenCalled();
+  });
+  it('everything of the player\'s but the four stores that go in (the notice, the requests, the history, our bookkeeping): NOTHING TO COPY', async () => {
+    const out = Object.fromEntries(Object.entries(seedA.docs).filter(([p]) => !/^(sharedResearchSessions|researchWork|ideaPlans|ideaUpdates)\//.test(p)));
+    expect(Object.keys(out).length).toBeGreaterThan(10);
+    const w = world(out);
+    expect(await run(w, UID)).toBe(EXIT.NOTHING);
+    expect(w.printed.at(-1)).toBe(NOTHING_TO_COPY);
+    expect(w.deps.writeFiles).not.toHaveBeenCalled();
   });
 });
 
@@ -429,7 +443,7 @@ describe('the command\'s source: what it loads, where it writes, and that import
   const CODE = stripComments(SOURCE);
   it('it loads the copy\'s two modules and node\'s own; the environment file and the database client only inside the functions a direct run hands in', () => {
     expect(importSpecifiersOf(SOURCE, 'export-player-data.mjs')).toEqual([
-      'node:process', 'node:fs', 'node:path', 'node:url',
+      'node:process', 'node:buffer', 'node:fs', 'node:path', 'node:url',
       '../api/_utils/playerExport/model.js', '../api/_utils/playerExport/firestore.js',
       './loadLocalEnv.js', './loadLocalEnv.js', '../api/_utils/firebaseAdmin.js',
     ]);
@@ -466,6 +480,6 @@ describe('the command\'s source: what it loads, where it writes, and that import
     expect(isDirectRun(url, path.join(os.tmpdir(), 'export-player-data.mjs'))).toBe(false);
     expect(isDirectRun(url, undefined)).toBe(false);
     expect(isDirectRun(url, '')).toBe(false);
-    expect(IN_FILE).toHaveLength(7);
+    expect(IN_FILE).toEqual(['updates', 'plans', 'records', 'sessions']);
   });
 });

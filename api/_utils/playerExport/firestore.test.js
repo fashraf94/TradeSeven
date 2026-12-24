@@ -50,7 +50,11 @@ describe('each store is found the way the removal finds it', () => {
     }
     // nothing of a store that stays out reaches what is handed on: not one of its planted texts
     const handed = JSON.stringify(read);
-    for (const out of ['refusals', 'ledger', 'op-model', 'wake', 'check-model', 'check-line', 'plan-index']) expect(handed.includes(`held-a-${out}`), out).toBe(false);
+    for (const out of ['refusals', 'ledger', 'op-model', 'wake', 'check-model', 'check-line', 'plan-index', 'request-open-id', 'request-wake-id', 'event-step-summary', 'event-check-id', 'event-check-woke', 'event-run-model']) expect(handed.includes(`held-a-${out}`), out).toBe(false);
+    // nor the notice's acceptance, whose only text is its time
+    expect(seedA.docs[`playerNotices/${A}`].acceptedAt).toBe('2026-12-19T09:00:00.000Z');
+    expect(handed).not.toContain('T09:00:00.000Z');
+    expect(WHOLE).toEqual(['updates', 'plans', 'records', 'sessions']);
   });
 
   it('every document of the player\'s, and no other: not the second player\'s, not the app-wide day counter', async () => {
@@ -164,7 +168,7 @@ describe('it reads and writes nothing', () => {
     const specs = (file) => importSpecifiersOf(readFileSync(path.join(REPO, file), 'utf8'), file);
     expect(specs('api/_utils/playerExport/firestore.js')).toEqual(['../playerRemoval/model.js', './model.js']);
     expect(specs('api/_utils/playerExport/model.js')).toEqual([
-      '../playerRemoval/model.js', '../invitedPlayers/playerView.js', '../sharedResearch/session.js', '../sharedResearch/form.js', '../sharedResearch/companies.js', '../ideaEvents/model.js',
+      '../playerRemoval/model.js', '../invitedPlayers/playerView.js', '../sharedResearch/session.js', '../sharedResearch/form.js', '../sharedResearch/companies.js',
     ]);
   });
 });
