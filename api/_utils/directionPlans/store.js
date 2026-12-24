@@ -30,7 +30,7 @@ import { RESEARCH_WORK_COLLECTION, isOwnedRecord } from '../researchRecords/mode
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import {
   isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately, runStepIdOf,
-  failedRunOf, jobTriesOf, withoutJobTries,
+  failedRunOf, failedRunCountAt, jobTriesOf, withoutJobTries,
 } from './run.js';
 import { fanOutOf, formsWantedOf, leftOutOf } from './fanOut.js';
 import { runStartAskOf, runFormsAskOf } from './money.js';
@@ -279,9 +279,12 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *     the step, never four (session 3, the go's item 7; the review's FX-5). It is counted 35 seconds apart from the
  *     count before it, as every try is (review JC-4): when a try of the form was counted less than that ago, this one
  *     is counted by the first settling after the 35 seconds, and until it is counted an advance does not ask for the
- *     step again (advance.js; the form is held 35 seconds after the failure in any case, run.js heldAfterLostSave). A
- *     request that asked for the step and began no new run of it (it was refused before it began) is counted as
- *     before, 35 seconds apart.
+ *     step again (advance.js; the form is held 35 seconds after the failure in any case, run.js heldAfterLostSave). Its
+ *     stamp is the moment it would have been counted had every settling come on time: its own end, or 35 seconds after
+ *     the count before it, whichever is later (run.js failedRunCountAt; review KA-2). So a settling that was lost, or
+ *     came late, does not push the next count back, and the run is closed at its third paid try as it is with nothing
+ *     lost. A request that asked for the step and began no new run of it (it was refused before it began) is counted
+ *     as before, 35 seconds apart.
  * THE JOB'S OWN COUNT (session 3): a try by the job that moved nothing adds one to `jobTries`, unless the run only
  * waits for the day, or for paid research with the switch not known to be on. Paid research answers "paused" for the
  * switch and for every fault of the player's ledger alike; the go's item 3 spends no try "while it is off", so a try
@@ -331,8 +334,9 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
         else if (stood && stuckIds.includes(id) && !lately) tries[id] = { n: n + 1, seen: tries[id].seen, at: nowIso, step };
       } else if (ran !== null && tries[id]?.seen !== ran) {
         // the step ran, failed and left the form where it stood: that run of it is one try, counted once, and 35
-        // seconds apart from the count before it (a later settling takes it then; the step is not asked meanwhile)
-        if (!lately) tries[id] = { n: n + 1, seen: ran, at: nowIso, step };
+        // seconds apart from the count before it (a later settling takes it then; the step is not asked meanwhile).
+        // Its stamp is the moment it would have been counted on time, not this settling's own (review KA-2)
+        if (!lately) tries[id] = { n: n + 1, seen: ran, at: failedRunCountAt(s, tries[id]?.at, nowIso), step };
       } else if (stood && s.lastStep?.status !== 'running' && !lately) {
         tries[id] = { n: n + 1, seen: tries[id]?.seen ?? null, at: nowIso, step };
       }

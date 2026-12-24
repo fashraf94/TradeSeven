@@ -25,16 +25,21 @@
 //   4. With nothing to close and nothing to advance the pass ends here: it has written nothing. So does a pass that
 //      reaches this point with its five seconds already gone: it would take no run, so it takes no lease.
 //   5. THE LEASE: one document, taken for 50 seconds in a transaction. A pass that finds it held does nothing more, so
-//      two passes never work side by side (a pass comes every 60 seconds, and a function lives 30). A lease that reads
-//      further ahead than a pass could have written it is nobody's, and is taken.
+//      two passes never work side by side (a pass comes every 60 seconds, and a function lives 30). The lease is judged
+//      by the clock as it reads inside that transaction, after the lease was read. A lease that reads minutes further
+//      ahead than a pass could have written it is nobody's, and is taken.
 //   6. THE PLAYER MUST STILL BE ALLOWED IN. Before each advance the job asks what the route asks for that player: the
 //      form's switch and the lists (sharedResearch/gate.js researchFormAdmissionOf), and for an invited player the
 //      notice accepted. A player who is no longer admitted gets no step from the job. Closing a run at seven days asks
 //      nothing: it takes no step and costs the player nothing.
-//   7. At most three runs are advanced, side by side; at most three are closed. THE ORDER: the one that moved longest
-//      ago first, begun at a place that moves on by one each pass (fromTurn). A run that never moves (its advance
-//      throws, or is busy, every time) keeps the oldest move for ever, so with a fixed order three of them would hold
-//      the three places against every other player's run for seven days (review JA-2, JB-2).
+//   7. At most three runs are advanced, side by side; at most three are closed. THE ORDER OF THE ADVANCES
+//      (passOrderOf): two places go to the two runs that moved longest ago; the third goes to the others in turn, begun
+//      at a place that moves on by one each pass. A run that never moves (its advance throws, or is busy, every time)
+//      keeps the oldest move for ever, so with all three places given oldest first, three of them would hold the three
+//      places against every other player's run for seven days (review JA-2, JB-2). Two such runs still hold the two
+//      first places; the third place is what the others then share. NO BOUND IS PROMISED: the place is the minute
+//      divided by how many runs wait, and that number changes as runs come and go, so a run's turn can be passed over
+//      (review KB-3). The closings go round the same way, all three places, in the order the query gave them.
 //      No run is taken once five seconds of the function have gone, so every step has its deadlines as the route's
 //      steps have them: they count from the function's start, and the function's limit is the route's (30 seconds).
 //   8. One count line for the log, and the same counts as the answer: no player id, no run id, nothing a player typed.
@@ -43,9 +48,17 @@
 // WAITING IS NOT FAILING (the ruling's first change). A try of the job's that ends waiting for the day, or for paid
 // research while the switch is not known to be on, is not counted (store.js settleRun), and a run that waits for the
 // day is not advanced at all. THE FIVE TRIES: a try that moved nothing for another reason is counted by the advance's
-// own settling; a try whose advance THREW is counted by one more settling, where the store takes it (advanceOne). Not
-// counted: a try that found a step in flight (busy), and the first try of a run not yet marked as waiting for paid
-// research, when it ends paused (the switch is read only for a run marked so): that run gets six tries, not five.
+// own settling, and by nothing else. NOT COUNTED:
+//   - a try that found a step in flight (busy);
+//   - a try whose advance THREW (review KB-1). The pass cannot tell what the advance knew when it threw: the run may
+//     only wait for the day or for paid research, a step of it may be in flight, or its settling may have landed with
+//     only the answer lost. Counting it would spend a try the go's item 3 says is not spent. So a run whose advance
+//     throws every time is never given up by the job: it takes its turn, and two lines in the log, until its seven
+//     days close it;
+//   - the first try of a run not yet marked as waiting for paid research, when it ends paused. The switch is read only
+//     when a run to advance is marked so, and it is the PASS's reading: such a run is asked six times, not five,
+//     unless a marked run stands beside it in the same pass (then its first paused try counts). A wait for the month
+//     written over the mark frees one more asking. A switch turned off after the pass read it can cost one try.
 //
 // Server only. The lease's document holds two times and nothing of a player.
 
@@ -59,6 +72,8 @@ import { settleRun } from './store.js';
 export const JOB_STALLED_MS = 2 * 60_000;
 /** The runs one pass advances, side by side: three (nine model calls at once at most). */
 export const JOB_RUNS_A_PASS = 3;
+/** Of those three places, the ones that go to the runs that moved longest ago: two. The third goes round (passOrderOf). */
+export const JOB_OLDEST_PLACES = 2;
 /** The runs one pass closes at seven days: three. */
 export const JOB_CLOSES_A_PASS = 3;
 /** No run is taken once this much of the function has gone: five seconds. */
@@ -68,9 +83,11 @@ export const JOB_LEASE_MS = 50_000;
 /**
  * A lease is never written further ahead than its 50 seconds. One that reads further ahead than that, by more than this
  * allowance for two machines' clocks, is no pass's (a hand's edit, a broken clock): it is taken, so it can never stop
- * the job for good (review JA-4).
+ * the job for good (review JA-4). FIVE MINUTES, not seconds (review KB-2): an allowance of seconds let a pass whose
+ * clock ran a few seconds behind another's take a lease the other had just written, and work beside it. The price is
+ * that a wrong lease up to five minutes and 50 seconds ahead stops the job for that long.
  */
-export const JOB_LEASE_AHEAD_MS = 10_000;
+export const JOB_LEASE_AHEAD_MS = 5 * 60_000;
 /** The most open runs one pass reads. A queue is looked at when about 20 are open at once (the ruling). */
 export const JOB_OPEN_READ = 200;
 /** Where the lease lives: one document, server only (firestore.rules denies every collection it does not name). */
@@ -89,7 +106,8 @@ export const JOB_LOG_PREFIX = '[direction-plans] job';
  *   failed      the advance or the closing threw (the log has its name and code)
  * `advanced` is every move this pass made: a step that ran, a paid step that ran and failed, the forms opened, and a
  * run this pass's advance ended (its last plan finished, or the month had no room when its forms were opened). `idle`
- * is a try that was counted: also one that ended waiting for paid research with the switch read as on.
+ * is a try that was counted: also one that ended waiting for paid research with the switch read as on. One `idle` is
+ * no try: a closing that found its run moved meanwhile and left it open. `failed` spends no try.
  */
 export const JOB_COUNTS = Object.freeze(['advanced', 'busy', 'waiting', 'closed', 'gaveUp', 'fresh', 'idle', 'notAllowed', 'later', 'failed']);
 const newCounts = () => ({ open: 0, ...Object.fromEntries(JOB_COUNTS.map((k) => [k, 0])), lease: 'none', full: false });
@@ -111,11 +129,16 @@ export function jobTurnOf(origin, { nowMs }) {
   return 'advance';
 }
 
-/** The lease: true when this pass took it, false while another pass holds it. One transaction, one document. */
-export async function takeJobLease(db, { nowMs }) {
+/**
+ * The lease: true when this pass took it, false while another pass holds it. One transaction, one document. `now` is
+ * the clock, read INSIDE the transaction after the lease was read, and again each time the transaction is run again: a
+ * transaction that waited does not judge the lease another pass wrote meanwhile by an old time (review KB-2).
+ */
+export async function takeJobLease(db, { now }) {
   const ref = db.collection(JOB_COLLECTION).doc(JOB_LEASE_ID);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
+    const nowMs = now();
     const until = Date.parse(snap.exists ? snap.data()?.until : null);
     // held: a time still to come, and no further ahead than a pass could have written it
     if (Number.isFinite(until) && until > nowMs && until <= nowMs + JOB_LEASE_MS + JOB_LEASE_AHEAD_MS) return false;
@@ -160,10 +183,9 @@ const failureOf = (err) => ({
 /**
  * One run, advanced once: which count it lands in. `paidOn`: this pass read the paid-calls switch and found it on.
  */
-async function advanceOne({ db, t0, now, step, paidOn }, origin) {
-  const mine = { db, uid: origin.userId, runId: origin.sessionId };
+async function advanceOne({ db, t0, step, paidOn }, origin) {
   try {
-    const out = await advanceRun({ ...mine, t0, by: 'job', paidOn }, { step });
+    const out = await advanceRun({ db, uid: origin.userId, runId: origin.sessionId, t0, by: 'job', paidOn }, { step });
     if (out.busy) return 'busy';
     const settled = out.read.origin;
     // the run was stalled when the pass read it, so a move by the job since the function began is this pass's own
@@ -175,15 +197,8 @@ async function advanceOne({ db, t0, now, step, paidOn }, origin) {
     return waits ? 'waiting' : 'idle';
   } catch (err) {
     console.error(`${JOB_LOG_PREFIX}: a run could not be advanced`, JSON.stringify(failureOf(err)));
-    // "Anything else: your five tries" (the go's item 3). The advance threw before it settled the run, so its try is
-    // counted here, by the run's own settling, where the store takes the write. Where it does not, the try stays
-    // uncounted and the run's turn comes round again (the pass's order, fromTurn).
-    try {
-      const nowMs = now();
-      await settleRun(mine.db, { uid: mine.uid, runId: mine.runId, nowIso: new Date(nowMs).toISOString(), nowMs, by: 'job', idle: true });
-    } catch (again) {
-      console.error(`${JOB_LOG_PREFIX}: a failed try could not be counted`, JSON.stringify(failureOf(again)));
-    }
+    // no try is spent, and nothing more is written (the header, "NOT COUNTED"; review KB-1): the advance's own settling
+    // is the only thing that counts a try, and the pass cannot tell whether it landed
     return 'failed';
   }
 }
@@ -213,12 +228,21 @@ async function allowedIn(uid, { admissionOf, noticeAcceptedOf }) {
 
 /**
  * The same list, begun at the place pass number `turn` starts from: the place moves on by one each pass, and the list
- * goes round. Every run in it is first once in as many passes as the list is long.
+ * goes round. While the list keeps its length, every run in it is first once in as many passes as it is long; when the
+ * length changes between passes the place jumps, and no such count holds (review KB-3).
  */
 export const fromTurn = (list, turn) => {
   const from = list.length > 0 ? turn % list.length : 0;
   return [...list.slice(from), ...list.slice(0, from)];
 };
+
+/**
+ * The order one pass takes its runs to advance in. `oldestFirst` is the runs, the one that moved longest ago first.
+ * The first two keep their places; the others follow, begun at this pass's place (fromTurn). So the two oldest are
+ * first in line every pass, and the third place is the one that goes round. (A run whose player is no longer allowed
+ * in takes no place: the next in this order has it.)
+ */
+export const passOrderOf = (oldestFirst, turn) => [...oldestFirst.slice(0, JOB_OLDEST_PLACES), ...fromTurn(oldestFirst.slice(JOB_OLDEST_PLACES), turn)];
 
 /**
  * One pass. `t0` is the function's start (every deadline of every step counts from it); `step` is the route's form step
@@ -259,33 +283,33 @@ export async function runJobPass({ db, t0, now = () => Date.now(), step, admissi
     counts.later += toClose.length + toAdvance.length;
     return counts;
   }
-  if (!(await takeJobLease(db, { nowMs: now() }))) {
+  if (!(await takeJobLease(db, { now }))) {
     counts.lease = 'held';
     counts.later += toClose.length + toAdvance.length;
     return counts;
   }
   counts.lease = 'taken';
-  // which pass this is: the minute of the function's start. The place both lists are begun at moves on with it
+  // which pass this is: the minute of the function's start. The place both lists go round from moves on with it
   const turn = Math.floor(t0 / 60_000);
   const work = [];
-  // the runs past their seven days: closed one after another, beside the advances
+  // the runs past their seven days: closed one after another, beside the advances; all three places go round
   work.push((async () => {
     for (const [i, origin] of fromTurn(toClose, turn).entries()) {
       if (i >= JOB_CLOSES_A_PASS || !inTime()) counts.later += 1;
       else counts[await closeOne({ db, now }, origin)] += 1;
     }
   })());
-  // the runs to advance: the one that moved longest ago first, begun at this pass's place; three at most, side by side
+  // the runs to advance: the two that moved longest ago, then the others in turn; three at most, side by side
   toAdvance.sort((a, b) => (a.run.movedAt < b.run.movedAt ? -1 : a.run.movedAt > b.run.movedAt ? 1 : 0));
   let taken = 0;
-  for (const origin of fromTurn(toAdvance, turn)) {
+  for (const origin of passOrderOf(toAdvance, turn)) {
     if (taken >= JOB_RUNS_A_PASS || !inTime()) { counts.later += 1; continue; }
     const allowed = await allowedIn(origin.userId, { admissionOf, noticeAcceptedOf });
     if (!allowed) counts.notAllowed += 1;
     // the question took time (a notice's read): the five seconds are looked at again before the run is taken
     else if (inTime()) {
       taken += 1;
-      work.push(advanceOne({ db, t0, now, step, paidOn }, origin).then((count) => { counts[count] += 1; }));
+      work.push(advanceOne({ db, t0, step, paidOn }, origin).then((count) => { counts[count] += 1; }));
     } else counts.later += 1;
   }
   await Promise.all(work);

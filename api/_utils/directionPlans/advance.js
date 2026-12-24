@@ -51,6 +51,12 @@
 // last step is another one than the one read here, or ended since, the step's admission refuses this request as in
 // flight, before anything is counted or reserved. So a request that stalls between its read and its step, while another
 // request runs the step, fails and counts the last try, never runs the step a fourth time.
+// THE RUN CLOSED MEANWHILE (review KA-1). The same id maker gives no id once the stored session's run reads closed, so
+// a request that stalled while the run was closed (its week ran out, the month stopped it, its form was given up) is
+// refused before its step begins. KNOWN LIMIT: only a run's first session holds the run. A stalled request for a step
+// of another session of the run (the second and the third stock's form) cannot see the close from that form's
+// session, and the step's admission reads no other document: that step still runs once, is paid, and its result is
+// saved on a run already closed. It is never a fourth payment of one step.
 //
 // A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and its result was not
 // kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
@@ -126,6 +132,9 @@ async function endingOf(step, body, ctx) {
  * one read here (another began since, or it ended since). The step's admission compares it with the id asked for.
  */
 export const stepIdAsReadOf = (read) => (stored) => {
+  // the run was closed since this advance read it: no step of a closed run is begun (review KA-1). Only a run's first
+  // session holds the run, so this is seen for that session's steps and not for the run's other forms (the header)
+  if (stored?.run?.open === false) return null;
   const [was, is] = [read?.lastStep ?? null, stored?.lastStep ?? null];
   return (was?.startedAt ?? null) === (is?.startedAt ?? null) && (was?.status ?? null) === (is?.status ?? null) ? runStepIdOf(stored) : null;
 };

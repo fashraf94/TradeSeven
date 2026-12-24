@@ -3790,44 +3790,132 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect((await readRun(runId)).body.run).toMatchObject({ state: 'stopped', message: L.RUN_STOPPED_MONTH_NO_PLAN });
     });
 
-    // Review JB-2: "anything else: your five tries" holds for an advance that threw, where the store takes the count.
-    it('the settling of the job\'s advance is lost once: the pass says failed, the try is counted by a second settling, and the next pass goes on and takes the count off', async () => {
+    // Review KB-1 (it overturned the second settling review JB-2 had brought). A try is counted by the advance's own
+    // settling, or not at all: the pass cannot tell what an advance knew when it threw, so it settles nothing itself.
+    // These rows go through the real handler, the real advance and the real step.
+    /**
+     * The settling of a run (the write of its `run` block alone) fails `times` times from here on. `landed`: the
+     * write lands, and only its answer is lost. Returns what puts the store back.
+     */
+    const loseSettlings = (times, { landed = false } = {}) => {
+      const inner = state.db;
+      let left = times;
+      state.db = {
+        ...inner,
+        runTransaction: async (fn, options) => {
+          let settling = false;
+          const out = await inner.runTransaction((tx) => fn({
+            ...tx,
+            update: (ref, data) => {
+              if (ref.path.startsWith('sharedResearchSessions/') && Object.keys(data).join() === 'run') {
+                settling = true;
+                if (!landed && left > 0) { left -= 1; throw Object.assign(new Error('test: the settling of a run is lost'), { code: 10 }); }
+              }
+              return tx.update(ref, data);
+            },
+          }), options);
+          if (settling && landed && left > 0) { left -= 1; throw Object.assign(new Error('test: the answer of a settling is lost'), { code: 4 }); }
+          return out;
+        },
+      };
+      return () => { state.db = inner; };
+    };
+    /** A pass, with what it printed as errors. */
+    const passWithErrors = async (ms) => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const p = await jobPass(ms);
+        return [p, spy.mock.calls.map((c) => c.join(' ')).filter((l) => l.startsWith(JOB_LOG_PREFIX))];
+      } finally {
+        spy.mockRestore();
+        warn.mockRestore();
+      }
+    };
+    const triesOf = (runId) => { const run = sessionDoc(runId).run; return [Object.hasOwn(run, 'jobTries') ? run.jobTries : null, run.wait?.code ?? null, run.idleTries]; };
+
+    it('the settling of the job\'s advance is lost once: the pass says failed and spends no try, the step that ran is kept, and the next pass goes on', async () => {
       state.answer = DIRECTION_ANSWERS();
       state.job = true;
       const runId = (await start(DIRECTION)).body.run.runId;
-      const inner = state.db;
-      let lost = 0;
-      state.db = {
-        ...inner,
-        runTransaction: (fn, options) => inner.runTransaction((tx) => fn({
-          ...tx,
-          update: (ref, data) => {
-            // the settling of the run: its `run` block alone
-            if (lost === 0 && ref.path.startsWith('sharedResearchSessions/') && Object.keys(data).join() === 'run') {
-              lost += 1;
-              throw Object.assign(new Error(`test: the settling of ${runId} is lost`), { code: 10 });
-            }
-            return tx.update(ref, data);
-          },
-        }), options),
-      };
-      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-      let printed;
-      let p;
-      try {
-        p = await jobPass(3 * MIN);
-        printed = spy.mock.calls.map((c) => c.join(' '));
-      } finally {
-        spy.mockRestore();
-      }
-      state.db = inner;
+      const restore = loseSettlings(1);
+      const before = JSON.stringify(sessionDoc(runId).run);
+      const [p, printed] = await passWithErrors(3 * MIN);
+      restore();
       expect([p.status, p.body]).toEqual([200, { ...NO_WORK, open: 1, failed: 1, lease: 'taken' }]);
       expect(printed).toEqual([`${JOB_LOG_PREFIX}: a run could not be advanced {"name":"Error","code":10}`]);
-      // the read ran and was kept; the settling that was lost is made again as a try that moved nothing
-      expect(state.turns.map(kindOfTurn)).toEqual(['read']);
-      expect(sessionDoc(runId).run).toMatchObject({ open: true, jobTries: 1, idleTries: 1, movedAt: NOW, movedBy: 'screen' });
+      // the read ran and was kept; its settling was lost, and the pass does not make it again: the run's block is as
+      // the start left it, with no try on it
+      expect([state.turns.map(kindOfTurn), sessionDoc(runId).lastStep.status]).toEqual([['read'], 'completed']);
+      expect(JSON.stringify(sessionDoc(runId).run)).toBe(before);
+      expect(triesOf(runId)).toEqual([null, null, 0]);
       expect((await jobPass(4 * MIN)).body).toMatchObject({ advanced: 1, failed: 0 });
       expect(Object.hasOwn(sessionDoc(runId).run, 'jobTries')).toBe(false);
+    });
+
+    it('the day\'s steps are used up and the settling that would write the wait is lost, five passes running: no try is spent and the run is not given up; then the wait is written, still with no try', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      env.store.set(`sharedResearchQuota/${UID}`, { ...quotaDoc(), stepCalls: FORM_STEP_CALLS_PER_DAY });
+      const restore = loseSettlings(RUN_JOB_TRIES);
+      for (let k = 0; k < RUN_JOB_TRIES; k += 1) {
+        const [p, printed] = await passWithErrors((3 + k) * MIN);
+        expect(p.body).toEqual({ ...NO_WORK, open: 1, failed: 1, lease: 'taken' });
+        expect(printed).toHaveLength(1);
+        expect(triesOf(runId)).toEqual([null, null, 0]);
+      }
+      restore();
+      expect((await quietly(() => jobPass(8 * MIN))).body).toEqual({ ...NO_WORK, open: 1, waiting: 1, lease: 'taken' });
+      expect(sessionDoc(runId).run.wait).toEqual({ code: 'day', at: iso(NOW_MS + 8 * MIN) });
+      expect(triesOf(runId)).toEqual([null, 'day', 1]);
+      expect([state.turns.length, ops().length, (await readRun(runId)).body.run.finishesAlone]).toEqual([0, 0, true]);
+    });
+
+    it('paid research is switched off, the run not yet marked, and the settling that would mark it is lost five passes running: no try, not given up; switched back on, the job goes on', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      env.store.set(SWITCH, { paidCalls: 'stopped' });
+      const restore = loseSettlings(RUN_JOB_TRIES);
+      for (let k = 0; k < RUN_JOB_TRIES; k += 1) {
+        const [p] = await passWithErrors((3 + k) * MIN);
+        expect(p.body).toEqual({ ...NO_WORK, open: 1, failed: 1, lease: 'taken' });
+        expect(triesOf(runId)).toEqual([null, null, 0]);
+      }
+      restore();
+      env.store.delete(SWITCH);
+      expect((await jobPass(8 * MIN)).body).toMatchObject({ advanced: 1, failed: 0 });
+      expect([state.turns.map(kindOfTurn), Object.hasOwn(sessionDoc(runId).run, 'jobTries')]).toEqual([['read'], false]);
+    });
+
+    it('a wait for the day is written and only the settling\'s answer is lost: the wait is there, no try was spent, and the next pass skips the run', async () => {
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      env.store.set(`sharedResearchQuota/${UID}`, { ...quotaDoc(), stepCalls: FORM_STEP_CALLS_PER_DAY });
+      const restore = loseSettlings(1, { landed: true });
+      const [p] = await passWithErrors(3 * MIN);
+      restore();
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, failed: 1, lease: 'taken' });
+      expect(sessionDoc(runId).run.wait).toEqual({ code: 'day', at: iso(NOW_MS + 3 * MIN) });
+      expect(triesOf(runId)).toEqual([null, 'day', 1]);
+      expect((await jobPass(4 * MIN)).body).toEqual({ ...NO_WORK, open: 1, waiting: 1 });
+    });
+
+    it('a counted try whose settling lands and whose answer is lost is one try, not two', async () => {
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      // paid research is on and the player's ledger cannot be read: the first refusal marks the run, the next is a try
+      env.store.set(`playerSpend/${UID}`, { not: 'a ledger' });
+      expect((await quietly(() => jobPass(3 * MIN))).body).toMatchObject({ waiting: 1 });
+      expect(triesOf(runId)).toEqual([null, 'paused', 1]);
+      const restore = loseSettlings(1, { landed: true });
+      const [p] = await passWithErrors(4 * MIN);
+      restore();
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, failed: 1, lease: 'taken' });
+      expect(triesOf(runId)).toEqual([1, 'paused', 2]);
+      expect((await quietly(() => jobPass(5 * MIN))).body).toMatchObject({ idle: 1 });
+      expect(triesOf(runId)).toEqual([2, 'paused', 3]);
     });
   });
 
@@ -3873,12 +3961,13 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
     /**
      * The store loses the write that saves a read, every time; the failure IS written down. `gaps`: after each failure
      * is written, the clock moves on by so many milliseconds before the run is settled (a slow store), in order.
-     * `loseSettle`: the settling that follows a failure is lost too, every time.
+     * `loseSettle`: the settling that follows a failure is lost too: every time (`true`), or so many times (a number).
      */
     const loseReads = ({ gaps = [], loseSettle = false } = {}) => {
       const inner = state.db;
       let failures = 0;
       let justFailed = false;
+      let toLose = loseSettle === true ? Infinity : Number(loseSettle) || 0;
       state.db = {
         ...inner,
         runTransaction: async (fn, options) => {
@@ -3890,7 +3979,7 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
               if (session && data?.lastStep?.status === 'completed') throw new Error('test: the write that saves a step is lost');
               if (session && data?.lastStep?.status === 'failed') noted = true;
               // the settling of the run: its `run` block alone
-              if (session && loseSettle && justFailed && Object.keys(data).join() === 'run') { justFailed = false; throw new Error('test: the settling of the run is lost'); }
+              if (session && toLose > 0 && justFailed && Object.keys(data).join() === 'run') { justFailed = false; toLose -= 1; throw new Error('test: the settling of the run is lost'); }
               return tx.update(ref, data);
             },
           }), options);
@@ -4053,11 +4142,119 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect([state.turns.length, ops().length]).toEqual(before);
     });
 
+    // Review KA-1. The run is closed while a request stands between its read and its step. The id maker a step is
+    // handed gives no id once the stored session's run reads closed, so the step's admission refuses the request.
+    it('a screen reads the run and stalls before its step; the run\'s week runs out and the job closes it; the stalled request is refused: nothing is run or paid on the closed run', async () => {
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      // one second before the run's week is over: the request reads the run, open, and stalls at its step's own transaction
+      vi.setSystemTime(NOW_MS + RUN_IDLE_MS - 1_000);
+      const hold = holdTransaction(1);
+      const stalled = advance(runId);
+      await hold.reached;
+      // the job's pass, three minutes on: the week is over, and the run is closed with no step
+      const p = await jobPass(RUN_IDLE_MS + 3 * MIN);
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, closed: 1, lease: 'taken' });
+      expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: { code: 'week' } });
+      hold.release();
+      const late = await quietly(() => stalled);
+      expect([late.statusCode, late.body.busy, late.body.run.state]).toEqual([200, true, 'stopped']);
+      expect([state.turns.length, ops().length, quotaDoc().stepCalls ?? 0, sessionDoc(runId).lastStep ?? null]).toEqual([0, 0, 0, null]);
+    });
+
+    // The same close, seen from each of a run's sessions. Only the first holds the run: the others cannot see it closed.
+    // The close is written here as another request's settling leaves it (the month stopped the run).
+    it.each([
+      ['the run\'s first session: refused, and its step is not run', 1, 0],
+      ['KNOWN LIMIT, pinned: the run\'s second form cannot see the close: its step runs once more, and is paid, on the closed run', 2, 1],
+    ])('a request stalls before a step while the run is closed, %s', async (_title, nth, ran) => {
+      const { runId, ids } = await allRunning();
+      expect(ids[0]).toBe(runId);
+      vi.setSystemTime(NOW_MS + 40_000);
+      // this advance begins its three steps one after another: the first session's, then the second form's, then the third's
+      const held = ids[nth - 1];
+      const others = ids.filter((id) => id !== held);
+      const turns0 = state.turns.length;
+      const hold = holdTransaction(nth);
+      const stalled = advance(runId);
+      await hold.reached;
+      // the two other steps of this advance run to their end meanwhile
+      const done = () => others.every((id) => sessionDoc(id).lastStep?.status === 'completed' && sessionDoc(id).lastStep.startedAt === iso(NOW_MS + 40_000));
+      for (let i = 0; i < 400 && !done(); i += 1) await new Promise((r) => setTimeout(r, 5));
+      expect([done(), state.turns.length - turns0]).toEqual([true, 2]);
+      const before = [state.turns.length, ops().length];
+      const s = sessionDoc(runId);
+      env.store.set(`sharedResearchSessions/${runId}`, { ...s, run: { ...s.run, open: false, endedAt: iso(NOW_MS + 41_000), stop: { code: 'month', at: iso(NOW_MS + 41_000) } } });
+      const heldBefore = JSON.stringify(sessionDoc(held).lastStep ?? null);
+      hold.release();
+      const late = await quietly(() => stalled);
+      expect(late.statusCode).toBe(200);
+      expect([state.turns.length - before[0], ops().length - before[1]]).toEqual([ran, ran]);
+      expect(JSON.stringify(sessionDoc(held).lastStep ?? null) !== heldBefore).toBe(ran === 1);
+      expect(sessionDoc(runId).run.open).toBe(false);
+    });
+
+    // Review KA-2. A failed run's count is stamped with the moment it would have been counted on time. Stamped with a
+    // late settling's own moment, it pushed the next count back: the run stayed open after its third paid read, and a
+    // new start was refused meanwhile.
+    it.each([
+      ['nothing is lost or late', {}],
+      ['the first settling is lost', { loseSettle: 1 }],
+      ['the first settling comes 6 seconds late', { gaps: [6_000] }],
+      ['the first settling comes 1 ms late', { gaps: [1] }],
+      ['every settling comes 4 seconds late', { gaps: [4_000, 4_000, 4_000] }],
+    ])('a screen advances every 5 seconds while every read is lost, and %s: the run is closed at its third paid read, 70 seconds in', async (_title, how) => {
+      const runId = (await start(DIRECTION)).body.run.runId;
+      loseReads(how);
+      const paid = [];
+      let closedAt = null;
+      await quietly(async () => {
+        for (let ms = 0; ms <= 150_000 && closedAt === null; ms += 5_000) {
+          if (Date.now() < NOW_MS + ms) vi.setSystemTime(NOW_MS + ms);
+          const turns = state.turns.length;
+          await advance(runId);
+          if (state.turns.length > turns) paid.push(ms);
+          if (!sessionDoc(runId).run.open) closedAt = ms;
+        }
+      });
+      expect([paid, closedAt, sessionDoc(runId).run.tries[runId].n]).toEqual([[0, 35_000, 70_000], 70_000, RUN_STUCK_TRIES]);
+      expect((await readRun(runId)).body.run.state).toBe('done');
+    });
+
+    // KNOWN, pinned (found while fixing KA-2; the rule of review JC-4 at work, not a late settling). A step that DIED
+    // is counted when it is found dead, and taken again in the same advance. When that retake's save is lost at once,
+    // its count is less than 35 seconds after the death's, so it waits; and so does the next one's. The run is closed
+    // 35 seconds after its third try, not at it. Nothing more is run or paid in between.
+    it('KNOWN, pinned: a step that died, then reads that are lost: each count comes 35 seconds after the one before, so the run is closed 35 seconds after its third try', async () => {
+      const runId = (await start(DIRECTION)).body.run.runId;
+      await beginAndLeave(sessionDoc(runId));
+      loseReads();
+      const seen = [];
+      await quietly(async () => {
+        let last = '';
+        for (let ms = 5_000; ms <= 150_000 && sessionDoc(runId).run.open; ms += 5_000) {
+          vi.setSystemTime(NOW_MS + ms);
+          await advance(runId);
+          const run = sessionDoc(runId).run;
+          const now = [state.turns.length, run.tries?.[runId]?.n ?? 0, run.tries?.[runId]?.at ?? null, run.open];
+          if (JSON.stringify(now) !== last) seen.push([ms, ...now]);
+          last = JSON.stringify(now);
+        }
+      });
+      // [the advance's moment, paid reads so far (the dead step is the first try; the row's double began it with no model call), tries counted, the last count's stamp, the run open]
+      expect(seen).toEqual([
+        [5_000, 0, 0, null, true],
+        [40_000, 1, 1, iso(NOW_MS + 40_000), true], // found dead and counted; the read runs, and is lost
+        [75_000, 2, 2, iso(NOW_MS + 75_000), true], // its count, 35 seconds after the death's; the read runs again: the third try
+        [110_000, 2, 3, iso(NOW_MS + 110_000), false], // the third try's count, 35 seconds on: closed
+      ]);
+    });
+
     // Review JC-4. Every count of a form's tries is 35 seconds from the one before it (ruling 3.7: "more than a minute
     // of failing, never a blip"), a paid failure's count too: when a try was counted less than that ago, the failed run
     // is counted by the first settling after the 35 seconds, and the step is not asked for meanwhile.
     const refused = async () => ({ status: 409, body: { error: 'findings_full' } });
-    it('a try refused before it began, then paid reads that are lost: each count comes 35 seconds after the one before, so the first look is given up after 71 seconds and two paid reads, not after 36', async () => {
+    it('a try refused before it began, then paid reads that are lost: each count comes 35 seconds after the one before, so the first look is given up after 70 seconds and two paid reads, not after 36', async () => {
       const runId = (await start(DIRECTION)).body.run.runId;
       await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step: refused });
       expect(sessionDoc(runId).run.tries[runId]).toMatchObject({ n: 1, seen: null, at: NOW });
@@ -4065,7 +4262,7 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       const seen = [];
       const counted = [];
       await quietly(async () => {
-        for (const ms of [1_000, 20_000, 36_000, 36_001, 70_999, 71_000]) {
+        for (const ms of [1_000, 20_000, 36_000, 36_001, 69_999, 70_000]) {
           vi.setSystemTime(NOW_MS + ms);
           const r = await advance(runId);
           const run = sessionDoc(runId).run;
@@ -4077,16 +4274,17 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect(seen).toEqual([
         [1_000, false, 1, 1, true], // the read runs and is lost: its count waits, a try was counted a second ago
         [20_000, true, 1, 1, true], // held after the lost save, and its count still waits
-        [36_000, false, 2, 2, true], // 35 seconds after the first count: counted, then the read runs again, and is lost
+        [36_000, false, 2, 2, true], // past 35 seconds after the first count: counted, then the read runs again, and is lost
         [36_001, true, 2, 2, true],
-        [70_999, true, 2, 2, true],
-        [71_000, false, 2, 3, false], // 35 seconds after the second count: counted, and the first look is given up
+        [69_999, true, 2, 2, true],
+        [70_000, false, 2, 3, false], // 35 seconds after the second count's stamp: counted, and the first look is given up
       ]);
-      // a count names the failed run by the moment it BEGAN, and is stamped with the moment it was counted
+      // a count names the failed run by the moment it BEGAN. Its stamp is the moment it would have been counted on time
+      // (review KA-2): 35 seconds after the count before it, though the settling that counted it came a second later
       expect(counted).toEqual([
         [null, NOW], [null, NOW],
-        [iso(NOW_MS + 1_000), iso(NOW_MS + 36_000)], [iso(NOW_MS + 1_000), iso(NOW_MS + 36_000)], [iso(NOW_MS + 1_000), iso(NOW_MS + 36_000)],
-        [iso(NOW_MS + 36_000), iso(NOW_MS + 71_000)],
+        [iso(NOW_MS + 1_000), iso(NOW_MS + 35_000)], [iso(NOW_MS + 1_000), iso(NOW_MS + 35_000)], [iso(NOW_MS + 1_000), iso(NOW_MS + 35_000)],
+        [iso(NOW_MS + 36_000), iso(NOW_MS + 70_000)],
       ]);
       expect([ops().length, quotaDoc().stepCalls]).toEqual([2, 2]);
     });
@@ -4171,12 +4369,15 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
     // save. HOW SOON (review JC-2 corrected the first count of this): the route's 28 seconds (DEADLINE_MS) are looked at
     // right after the model's turn; the names, the market reads and the save itself come after that look, and the
     // function lives 30 seconds. So a save can fail until just under 30 seconds after its step began, and the next try
-    // then comes about FIVE seconds after the failed save, not 35 (the second case below: 5,101 ms). It is never a
+    // then comes about FIVE seconds after the failed save, not 35. The cases below are chosen moments, not the floor
+    // (review KA-5): 5,101 ms, and 5,002 ms for a save that fails in the function's last millisecond. The floor is
+    // 35,001 ms less the longest a function lives after its start: 5,001 ms at the 30-second limit. It is never a
     // fourth payment: each dead step is one try. NOT FIXED in session 3 (the record says why): these rows hold what
     // happens, so a change to it is seen.
     it.each([
       ['at once', 0, 28_000, 7_001],
       ['after 1,900 ms more (the function\'s 30 seconds are nearly up)', 1_900, 29_900, 5_101],
+      ['after 1,999 ms more (the function\'s last millisecond)', 1_999, 29_999, 5_002],
     ])('a step whose model took 28 seconds and whose save was tried %s, the save and its note lost: taken again 35 seconds after it BEGAN; three payments, never a fourth', async (_title, slow, failedAt, gap) => {
       const runId = (await start('DE')).body.run.runId;
       const inner = state.db;

@@ -221,6 +221,19 @@ export function uncountedFailure(run, s) {
   const ran = failedRunOf(s);
   return ran !== null && run?.tries?.[s.sessionId]?.seen !== ran;
 }
+/**
+ * The moment a failed run's try counts from (session 3, review KA-2): the moment it would have been counted had the
+ * run been settled on time. That is the failure's own end, or RUN_TRY_GAP_MS after the count before it (`hadAt`),
+ * whichever is later. A settling can come late (the one before it was lost): stamped with its own moment, the try
+ * would push the next count back by that lateness, and the run would stay open after its third paid try. Never later
+ * than the settling itself (`nowIso`), which is also the answer when neither time can be read.
+ */
+export function failedRunCountAt(s, hadAt, nowIso) {
+  const ended = Date.parse(s?.lastStep?.endedAt);
+  const after = Date.parse(hadAt) + RUN_TRY_GAP_MS;
+  const at = Math.max(Number.isFinite(ended) ? ended : -Infinity, Number.isFinite(after) ? after : -Infinity);
+  return Number.isFinite(at) && at <= Date.parse(nowIso) ? new Date(at).toISOString() : nowIso;
+}
 
 /**
  * The part of its work the first session is in:

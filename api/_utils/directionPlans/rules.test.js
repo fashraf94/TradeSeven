@@ -14,10 +14,10 @@ import { mintRecord } from '../sharedResearch/store.js';
 import {
   RUN_SCHEMA, RUN_IDLE_MS, RUN_OFFERS, runOfferOf, runFormIdOf, runStepIdOf, newRunOf, runFormBlockOf, isRunOrigin, isRunFormOf,
   runPhaseOf, runStandingOf, runMovesOf, runViewOf, closedRunOf, ranEmpty, RUN_STUCK_TRIES, RUN_TRY_GAP_MS, inFlight, diedStep, gaveUpOn, movableIn, runTriesOf, triedLately,
-  heldAfterLostSave, RUN_LOST_SAVE,
+  heldAfterLostSave, RUN_LOST_SAVE, failedRunCountAt,
 } from './run.js';
 import { agentChoiceOf, formsWantedOf, fanOutOf, leftOutOf } from './fanOut.js';
-import { turnsOf, stepEndingOf, TURN_HOLD_MAX_MS } from './advance.js';
+import { turnsOf, stepEndingOf, stepIdAsReadOf, TURN_HOLD_MAX_MS } from './advance.js';
 import { RUN_FORM_STEP_KIND, RUN_FORM_OTHER_STEPS_CENTS, RUN_FIRST_LOOK_CENTS } from './money.js';
 import * as L from './lines.js';
 import { SR_SERVER_COPY, SR_FORM_STEP_COPY } from '../sharedResearch/copy.js';
@@ -584,6 +584,59 @@ describe('the run as the screens read it (the contract, section 2)', () => {
     const stranger = { ...run.siblings[1], run: runFormBlockOf({ id: 'another-run', index: 2 }) };
     expect(view({ origin: run.origin, siblings: [run.siblings[0], stranger] }).forms.map((x) => x.symbol)).toEqual(['NVDA', 'AVGO']);
     expect(view({ origin: run.origin, siblings: [] }).forms.map((x) => x.symbol)).toEqual(['NVDA']);
+  });
+});
+
+describe('session 3, the second reading: a failed run\'s stamp, and the id a step is handed', () => {
+  const at = (ms) => new Date(NOW_MS + ms).toISOString();
+  const failedAt = (ms) => ({ lastStep: { status: 'failed', startedAt: at(ms - 500), endedAt: at(ms) } });
+
+  // Review KA-2: the moment a failed run would have been counted had the run been settled on time.
+  it.each([
+    ['no count before it: its own end, however late the settling', failedAt(1_000), null, 9_000, 1_000],
+    ['the count before it was more than 35 seconds before its end: its own end', failedAt(40_000), at(0), 46_000, 40_000],
+    ['the count before it was less than 35 seconds before its end: 35 seconds after that count', failedAt(1_000), at(0), 36_000, 35_000],
+    ['exactly 35 seconds after the count before it: the two agree', failedAt(35_000), at(0), 35_000, 35_000],
+    ['settled exactly on time: the settling\'s own moment', failedAt(2_000), null, 2_000, 2_000],
+    ['an end that reads later than the settling (another machine\'s clock): never later than the settling', failedAt(9_000), null, 5_000, 5_000],
+    ['a count before it stamped ahead of the settling: never later than the settling', failedAt(1_000), at(20_000), 30_000, 30_000],
+    ['no end that can be read, and no count before: the settling\'s own moment', { lastStep: { status: 'failed' } }, null, 7_000, 7_000],
+    ['no end that can be read: 35 seconds after the count before it', { lastStep: { status: 'failed', endedAt: 'not a time' } }, at(0), 50_000, 35_000],
+    ['a count before it that cannot be read: its own end', failedAt(3_000), 'not a time', 8_000, 3_000],
+    ['no session at all: the settling\'s own moment', null, undefined, 4_000, 4_000],
+  ])('failedRunCountAt, %s', (_title, session, hadAt, nowMs, want) => {
+    expect(failedRunCountAt(session, hadAt, at(nowMs))).toBe(at(want));
+  });
+
+  it('the 35 seconds are the gap between two tries, to the millisecond', () => {
+    expect(RUN_TRY_GAP_MS).toBe(35_000);
+    expect(failedRunCountAt(failedAt(0), at(0), at(60_000))).toBe(at(RUN_TRY_GAP_MS));
+    expect(failedRunCountAt(failedAt(0), at(-1), at(60_000))).toBe(at(RUN_TRY_GAP_MS - 1));
+  });
+
+  // Review JC-1 and KA-1: the id maker a step is handed for the form as the advance read it.
+  const session = (over = {}) => sessionOf(unread(), { over });
+  const OPEN = newRunOf({ id: RUN_ID, nowIso: NOW });
+  const CLOSED = { ...OPEN, open: false, endedAt: at(60_000) };
+  const OTHER_FORM = runFormBlockOf({ id: RUN_ID, index: 1 });
+  it.each([
+    ['the session as it was read: the step\'s id', {}, {}, true],
+    ['the same last step, read and stored: the step\'s id', { lastStep: { startedAt: at(0), status: 'failed' } }, { lastStep: { startedAt: at(0), status: 'failed' } }, true],
+    ['another step began since: none', { lastStep: { startedAt: at(0), status: 'failed' } }, { lastStep: { startedAt: at(900), status: 'running' } }, false],
+    ['the step read as running ended since: none', { lastStep: { startedAt: at(0), status: 'running' } }, { lastStep: { startedAt: at(0), status: 'failed' } }, false],
+    ['a step began where none was read: none', {}, { lastStep: { startedAt: at(0), status: 'running' } }, false],
+    ['the run reads closed in the stored session (review KA-1): none', { run: OPEN }, { run: CLOSED }, false],
+    ['the run reads open in the stored session: the step\'s id', { run: OPEN }, { run: OPEN }, true],
+    ['a run\'s other form holds no run of its own, so no close can be read there: the step\'s id', { run: OTHER_FORM }, { run: OTHER_FORM }, true],
+    ['a session with no run block at all: the step\'s id', { run: undefined }, { run: undefined }, true],
+  ])('stepIdAsReadOf, %s', (_title, read, stored, has) => {
+    const s = session(stored);
+    expect(runStepIdOf(s)).toEqual(expect.any(String));
+    expect(stepIdAsReadOf(session(read))(s)).toBe(has ? runStepIdOf(s) : null);
+  });
+  it('a run\'s other form: its block says which run and which place, and nothing of open or closed', () => {
+    expect(Object.hasOwn(OTHER_FORM, 'open')).toBe(false);
+    expect([OPEN.open, CLOSED.open]).toEqual([true, false]);
   });
 });
 
