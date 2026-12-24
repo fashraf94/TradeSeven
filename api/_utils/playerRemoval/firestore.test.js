@@ -50,7 +50,7 @@ describe('the plan: every store of the player\'s, nothing of anyone else\'s, and
     const plan = await planFirestore(db, A);
     expect(plan.anomalies).toEqual([]);
     expect(plan.stores.flatMap((s) => s.found.map((f) => f.path)).sort()).toEqual(EVERY_A);
-    expect(countsOf(plan)).toEqual({ notice: 1, refusals: 2, ops: 2, ledger: 1, quota: 1, wakes: 2, checkRequests: 1, plans: 2, planIndex: 1, records: 2, events: 2, sessions: 2 });
+    expect(countsOf(plan)).toEqual({ notice: 1, refusals: 2, ops: 2, ledger: 1, quota: 1, wakes: 2, checkRequests: 1, checks: 2, updates: 1, plans: 2, planIndex: 1, records: 2, events: 2, sessions: 2 });
     expect(plan.window).toEqual({ first: '2026-12-19T09:30:00.000Z', last: '2026-12-19T16:00:00.000Z' });
     expect(db.calls.commits).toEqual([]);
     expect(snapshotOf(db, db.paths())).toEqual(before);
@@ -181,7 +181,7 @@ describe('the delete: A\'s documents, in batches, store by store; B\'s untouched
     await deleteFound(db, await planFirestore(db, A));
     const firstOf = (prefix) => db.calls.deletes.findIndex((p) => p.startsWith(prefix));
     expect(firstOf(`playerSpend/${A}/ops/`)).toBeLessThan(db.calls.deletes.indexOf(`playerSpend/${A}`));
-    for (const child of ['ideaWakes/', 'ideaCheckRequests/']) {
+    for (const child of ['ideaWakes/', 'ideaCheckRequests/', 'ideaChecks/', 'ideaUpdates/']) {
       const last = db.calls.deletes.findLastIndex((p) => p.startsWith(child));
       expect(last, child).toBeGreaterThan(-1);
       expect(last, child).toBeLessThan(firstOf('ideaPlans/'));

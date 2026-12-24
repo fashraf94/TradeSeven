@@ -30,7 +30,9 @@
 // WHO MAY READ WHAT (rule 8) is FACT_READERS below: one entry for each fact that has a ruling, by its path. A ruling that
 // changes a mark changes this constant and its test, and nothing else. A fact with no entry reaches no reader.
 
-export const FACT_SHEET_VERSION = 'fact-sheet/1';
+// VERSION 2 (beta task 3.2's job session, 23 Dec 2026): the slot `plan.later.researchSinceCheck` is filled (build.js), and
+// a plan a nightly check has answered dates its next check by the night the check stored for it (`nextCheck.setOn`).
+export const FACT_SHEET_VERSION = 'fact-sheet/2';
 
 /** The three readers a fact can be marked for. */
 export const READERS = Object.freeze(['research', 'archetype', 'player']);
@@ -106,7 +108,6 @@ export const EMPTY_SLOTS = Object.freeze({
   'stock.later.sectorStamp': '5.5: the sector stamp',
   'stock.later.character': '6.6: character facts such as size and valuation',
   'stock.later.reportDates': 'a later small task: the report dates for the whole list',
-  'plan.later.researchSinceCheck': '3.2: what research found since the last check, with its date',
 });
 
 /** Every fact of the sheet but the empty slots, by its path, and who may read it (the prompt's section 2 and the rulings). */
@@ -126,6 +127,9 @@ export const FACT_READERS = Object.freeze(Object.fromEntries([
   ...each(['date', 'rule', 'waitsOn'].map((n) => `plan.nextCheck.${n}`), RESEARCH_AND_PLAYER),
   ...each(['plan.check.owed'], ALL),
   ...each(['plan.report.nextDate'], ALL),
+  // Filled by task 3.2's job session (version fact-sheet/2): the result of the plan's last nightly check, by code, dated by
+  // its night. Its readers are not ruled yet, so it reaches none: it is on the whole sheet only, which code reads.
+  ...each(['plan.later.researchSinceCheck'], CODE_ONLY),
 ]));
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);

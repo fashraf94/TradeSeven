@@ -99,12 +99,21 @@ describe('the fact sheet\'s boundary', () => {
   it('no price is restated and no vendor-adjusted close is read (rule 7)', () => {
     for (const f of product) expect(code(f.path.slice(LIB.length)), f.path).not.toMatch(/restateBars|adjustedClose|adjusted_close|\.ratio\s*[*/]|[*/]\s*\w*\.ratio/);
   });
-  it('nothing outside the folder names it but the guards\' lists and its own practice run, and only the practice run imports it', () => {
+  // Beta task 3.2, session 2 (the go of 23 Dec 2026, section 2 point 5: "The check's record stores the whole fact sheet
+  // it acted on"): the check's job reads the sheet through the fact sheet's own reader (planChecks/run.js), and its
+  // tests use the fact sheet's stored-night fixture.
+  it('nothing outside the folder names it but the guards\' lists, its own practice run and the check on a followed plan, and only the practice run and the check\'s job import it', () => {
     const naming = FILES.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('factsheet') && stripComments(f.text, f.path).toLowerCase().includes('factsheet'));
     expect(naming.map((f) => f.path).sort()).toEqual([
-      'api/_utils/dailyBars/dailyBarsImportGuard.test.js', 'api/_utils/planWakes/planWakes.census.test.js', 'api/_utils/researchUniverse.boundary.test.js',
+      'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
+      'api/_utils/planChecks/__fixtures__/checkNight.js', 'api/_utils/planChecks/planChecks.guards.test.js', 'api/_utils/planChecks/readings.test.js',
+      'api/_utils/planChecks/run.js', 'api/_utils/planChecks/run.test.js',
+      'api/_utils/planWakes/planWakes.census.test.js', 'api/_utils/researchUniverse.boundary.test.js',
       'api/_utils/setupScan/setupScanImportGuard.test.js', 'scripts/experiments/fact-sheet-practice/practice.mjs',
     ]);
-    expect(naming.filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path)).toEqual(['scripts/experiments/fact-sheet-practice/practice.mjs']);
+    const importing = naming.filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort();
+    // of the shipped files, the check's job alone; the rest are its tests, their fixture and the practice run
+    expect(importing.filter((p) => !/\.test\.|__fixtures__\//.test(p))).toEqual(['api/_utils/planChecks/run.js', 'scripts/experiments/fact-sheet-practice/practice.mjs']);
+    expect(importing.filter((p) => /\.test\.|__fixtures__\//.test(p))).toEqual(['api/_utils/planChecks/__fixtures__/checkNight.js', 'api/_utils/planChecks/readings.test.js', 'api/_utils/planChecks/run.test.js']);
   });
 });

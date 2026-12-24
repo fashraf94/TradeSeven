@@ -5,6 +5,12 @@
 // ONLY keys the capture shows: `date`, `title`, `link`, `symbols` (never `source`, which
 // the payload does not carry, never an item id, which it does not have).
 //
+// THE ADDED OPTION `withText` (beta task 3.2, the plan thread's ruling 4 and its small default of 22 Dec 2026): asked
+// with it, and only then, the fetch asks for up to NEWS_LIMIT_WITH_TEXT headlines, each kept item also carries `body`
+// (the capture's `content` key: the vendor's own article text, or null when the row gives none), and the answer says
+// `returned` (the rows the vendor sent) and `cut` (it sent as many as were asked, so there may be more). Without it
+// every caller's request and answer are byte for byte as before (eodhdNews.withText.test.js holds both).
+//
 // One news item (C1):
 //   newsId        the first 16 hex characters of a SHA-256 of the normalized url (EODHD
 //                 carries no id; the app's `news-${Date.now()}-${index}` id at
@@ -29,6 +35,8 @@ export const PRESS_WIRE_HOSTS = Object.freeze([
   'globenewswire.com', 'businesswire.com', 'prnewswire.com', 'accessnewswire.com', 'accesswire.com', 'newsfilecorp.com',
 ]);
 export const NEWS_LIMIT = 10;
+/** The most headlines one read asks for when it is asked `withText` (the plan check's read; ruling 4's small default). */
+export const NEWS_LIMIT_WITH_TEXT = 50;
 export const NEWS_DROP_REASONS = Object.freeze({ NO_URL: 'no_url', NO_PUBLICATION_TIME: 'no_publication_time', NO_TITLE: 'no_title', NOT_ABOUT_SYMBOL: 'not_about_symbol', BEFORE_WINDOW: 'before_window' });
 
 const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
@@ -87,7 +95,7 @@ export function isAboutSymbol(item, symbol) {
  * One payload item → a C1 news item, or the reason it was dropped.
  * @returns {{ item: object } | { drop: string }}
  */
-export function parseEodhdNewsItem(raw, { symbol, sinceMs = null }) {
+export function parseEodhdNewsItem(raw, { symbol, sinceMs = null, withText = false }) {
   const url = normalizeUrl(raw?.link);
   if (!url) return { drop: NEWS_DROP_REASONS.NO_URL };
   const publishedMs = typeof raw?.date === 'string' ? Date.parse(raw.date) : NaN;
@@ -108,38 +116,45 @@ export function parseEodhdNewsItem(raw, { symbol, sinceMs = null }) {
       title,
       url,
       primaryReleaseUrl: null,
+      ...(withText === true ? { body: typeof raw?.content === 'string' && raw.content.trim() ? raw.content : null } : {}),
     },
   };
 }
 
-/** Parse a whole payload: kept items (deduped by newsId, newest first, at most NEWS_LIMIT) and drops. */
-export function parseEodhdNews(payload, { symbol, sinceMs = null }) {
+/**
+ * Parse a whole payload: kept items (deduped by newsId, newest first, at most NEWS_LIMIT) and drops. Asked `withText`:
+ * at most NEWS_LIMIT_WITH_TEXT, each with its `body`.
+ */
+export function parseEodhdNews(payload, { symbol, sinceMs = null, withText = false }) {
   const items = [];
   const drops = [];
   const seen = new Set();
   for (const raw of Array.isArray(payload) ? payload : []) {
-    const r = parseEodhdNewsItem(raw, { symbol, sinceMs });
+    const r = parseEodhdNewsItem(raw, withText === true ? { symbol, sinceMs, withText: true } : { symbol, sinceMs });
     if (r.drop) { drops.push({ source: 'eodhd', reason: r.drop }); continue; }
     if (seen.has(r.item.newsId)) continue;
     seen.add(r.item.newsId);
     items.push(r.item);
   }
   items.sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : a.publishedAt > b.publishedAt ? -1 : 0));
-  return { items: items.slice(0, NEWS_LIMIT), drops };
+  return { items: items.slice(0, withText === true ? NEWS_LIMIT_WITH_TEXT : NEWS_LIMIT), drops };
 }
 
 /**
- * Fetch one symbol's news since a date (one call, abortable). Never throws.
- * @returns {Promise<{ status: 'ok'|'error'|'skipped', items: object[], drops: object[], reason?: string }>}
+ * Fetch one symbol's news since a date (one call, abortable). Never throws. Asked `withText` (see the header): up to
+ * NEWS_LIMIT_WITH_TEXT headlines with their text, and an `ok` answer also says `returned` and `cut`.
+ * @returns {Promise<{ status: 'ok'|'error'|'skipped', items: object[], drops: object[], reason?: string, returned?: number, cut?: boolean }>}
  */
-export async function fetchEodhdNews({ symbol, sinceMs, fromDate, signal, apiKey = process.env.EODHD_API_KEY, fetchImpl = fetch }) {
+export async function fetchEodhdNews({ symbol, sinceMs, fromDate, signal, apiKey = process.env.EODHD_API_KEY, fetchImpl = fetch, withText = false }) {
   if (!apiKey) return { status: 'skipped', items: [], drops: [], reason: 'no_api_key' };
-  const url = `https://eodhd.com/api/news?s=${encodeURIComponent(eodhdTickerOf(symbol))}&limit=${NEWS_LIMIT}&fmt=json${fromDate ? `&from=${fromDate}` : ''}&api_token=${apiKey}`;
+  const limit = withText === true ? NEWS_LIMIT_WITH_TEXT : NEWS_LIMIT;
+  const url = `https://eodhd.com/api/news?s=${encodeURIComponent(eodhdTickerOf(symbol))}&limit=${limit}&fmt=json${fromDate ? `&from=${fromDate}` : ''}&api_token=${apiKey}`;
   try {
     const res = await fetchImpl(url, { signal });
     if (!res.ok) return { status: 'error', items: [], drops: [], reason: `http_${res.status}` };
     const payload = await res.json();
     if (!Array.isArray(payload)) return { status: 'error', items: [], drops: [], reason: 'not_an_array' };
+    if (withText === true) return { status: 'ok', ...parseEodhdNews(payload, { symbol, sinceMs, withText: true }), returned: payload.length, cut: payload.length >= limit };
     return { status: 'ok', ...parseEodhdNews(payload, { symbol, sinceMs }) };
   } catch (err) {
     return { status: 'error', items: [], drops: [], reason: err?.name === 'AbortError' ? 'aborted' : 'request_failed' };

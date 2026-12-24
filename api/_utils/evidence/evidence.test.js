@@ -34,7 +34,9 @@ describe('EODHD /news against the committed capture (C §C13)', () => {
   it('the fetcher reads only keys the capture shows (no phantom field names)', () => {
     // every vendor item is named `raw` in the parser (isAboutSymbol's `item` is the same vendor item)
     const read = [...new Set([...NEWS_CODE.matchAll(/\braw\??\.(\w+)/g), ...NEWS_CODE.matchAll(/(?<![.\w])item\??\.(\w+)/g)].map((m) => m[1]))].sort();
-    expect(read).toEqual(['date', 'link', 'symbols', 'title']);
+    // `content` (the article's own text, on every captured item) is read only when a caller asks `withText`: the plan
+    // check's read (beta task 3.2, the plan thread's ruling 4 of 22 Dec 2026); every other caller's answer is as before
+    expect(read).toEqual(['content', 'date', 'link', 'symbols', 'title']);
     for (const key of read) expect(OBSERVED_KEYS, key).toContain(key);
     // no `source` key is read off a vendor item (the payload has none)
     expect(NEWS_CODE).not.toMatch(/\b(?:raw|item)\??\.source\b/);

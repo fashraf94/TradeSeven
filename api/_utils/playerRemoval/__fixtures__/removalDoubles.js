@@ -28,7 +28,8 @@ export const PLAYER_WORDS = 'zebra-quartz: what the player typed';
 
 /**
  * One invited player's full pilot data, as paths and documents: the notice, two months of refusal counts, the ledger
- * and two ops, the day counter, two plans and their index, two records, two events, two form sessions. `tag` keeps
+ * and two ops, the day counter, two plans and their index, two records, two events, two form sessions; and, of the
+ * nightly jobs, the plans' wakes and check requests (beta task 3.1) and their checks and updates (beta task 3.2). `tag` keeps
  * two players' document ids apart; `day` dates the sessions and the events.
  */
 export function pilotSeed(uid, tag, { day = '2026-12-19' } = {}) {
@@ -43,6 +44,9 @@ export function pilotSeed(uid, tag, { day = '2026-12-19' } = {}) {
     [`ideaWakes/wake_${tag}_1`]: { userId: uid, planId: `plan_${tag}_1`, reason: 'check_date', state: 'open' },
     [`ideaWakes/wake_${tag}_2`]: { userId: uid, planId: `plan_${tag}_2`, reason: 'earnings', state: 'withdrawn' },
     [`ideaCheckRequests/plan_${tag}_1`]: { userId: uid, planId: `plan_${tag}_1`, open: null },
+    [`ideaChecks/check_${tag}_1`]: { userId: uid, planId: `plan_${tag}_1`, night: '2026-12-18', state: 'done', record: { line: { text: PLAYER_WORDS } } },
+    [`ideaChecks/check_${tag}_2`]: { userId: uid, planId: `plan_${tag}_2`, night: '2026-12-18', state: 'running' },
+    [`ideaUpdates/update_${tag}_1`]: { userId: uid, planId: `plan_${tag}_1`, night: '2026-12-18', line: { text: PLAYER_WORDS } },
     [`ideaPlans/plan_${tag}_1`]: { userId: uid, status: 'following', note: PLAYER_WORDS },
     [`ideaPlans/plan_${tag}_2`]: { userId: uid, status: 'closed', note: PLAYER_WORDS },
     [`ideaPlanIndex/${uid}`]: { userId: uid, following: [`plan_${tag}_1`], updatedAt: `${day}T12:00:00.000Z` },

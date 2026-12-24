@@ -17,6 +17,8 @@
 //
 // The kinds a later stage writes (model.js RESERVED_EVENT_KINDS) have NO line here: their words are written by that
 // stage (ruling Q-H). The Phase 0 drafts for them are kept in the build record only, so no draft can reach a player.
+// The nightly check's two kinds (`check_ran`, `known_entry_added`, opened by beta task 3.2) have theirs in the check's
+// own lines file, planChecks/lines.js (CHECK_RAN_LINE, KNOWN_ENTRY_ADDED_LINE), approved 22 Dec 2026: none is here.
 //
 // Pure: no clock, no store, no network.
 
