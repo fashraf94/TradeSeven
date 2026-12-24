@@ -69,11 +69,11 @@ Exactly the ones in the accepted report's item 11 for session 1. Each is a named
 | `portfolioHub.flagOffBundle.test.js` | The six new files, on both of its lists of what must not be in a build with the switch off |
 | `src/theme/tokens.guard.test.js`, `motion.guard.test.js` and their two baselines | The six new files, each at zero |
 
-One existing row was changed, because the approved title changed: in `CommandCenterHub.plansBoard.jsdom.test.jsx` the card "What would prove it wrong" is now "What could go wrong".
+One existing row was changed, because the approved title changed: in `CommandCenterHub.plansBoard.jsdom.test.jsx:240` the card "What would prove it wrong" is now "What could go wrong". The run's own boxes still say "What would prove it wrong": the go does not name them. A question in the stop report.
 
 **The full suite asked for no other list.** Run on `587f80b14`, Node 20.20.2, `TZ=UTC`, 8 workers.
 
-**The one failure.** `src/components/League/backing/backingDark.test.jsx`, the row DARK-M1. It took 5,115 milliseconds, and a row has 5,000. No check in it failed. The machine was busy: the suite took 13 and a half minutes. I ran that file alone, twice on this branch and once on `main`, and all 64 rows passed each time, the whole file in about three seconds. The suite was not run a second time: the go says once.
+**The one failure.** `src/components/League/backing/backingDark.test.jsx`, the row DARK-M1. Its message is "Test timed out in 5000ms": it took 5,115 milliseconds, and no check in it failed. The machine was busy: the suite took 13 and a half minutes. I ran that file alone, twice on this branch and once on `main`, and all 64 rows passed each time, the whole file in about three seconds. The suite was not run a second time: the go says once.
 
 ## 6. The build with the switch off
 

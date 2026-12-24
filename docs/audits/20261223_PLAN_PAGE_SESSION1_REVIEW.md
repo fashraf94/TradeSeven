@@ -50,6 +50,8 @@ Also changed from the notes: on the wide layout a step that fails now says "Does
 | Point | Why |
 |---|---|
 | A step nobody could judge has its heading and no sentence, so the large words "It adds a sector you do not cover" stand alone, in white and with a dashed number | Section 5 of the build prompt: no sentence until the server sends one. Its two waiting lines come with session 2 |
+| A plan that is found but has no stop and target (T9, D8) says "That sets the stop and the target" in large letters, with "Does not hold" in red under it on the wide layout | It follows the server's heading and its `holds`. On the phone the server's own sentence stands there instead. A question in the stop report |
+| Once a test's date has passed, the page's head still says "Answer by Fri Dec 18" | It is the row's own line, from the server. A question in the stop report |
 | "Look only" is not on the page when there is no picture at all | The rule is "wherever the pattern is shown", and nothing is shown |
 | "and a breakout on the same day" stands alone, in small letters | It is the server's line, drawn as sent. A question in the stop report |
 | The drawing file compares the plan's date with the last day | It decides whether there is a place for the mark, not a fact. No word or number comes out of it. Named in the stop report, because it is close to the letter of answer 4 |
