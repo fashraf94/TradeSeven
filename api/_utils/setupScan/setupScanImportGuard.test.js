@@ -68,7 +68,7 @@ describe('the setup scan\'s boundary', () => {
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2), the archetype\'s read (beta task 6.5), the plan page\'s picture (pilot build S3) and the offline setup lab\'s one door, however the path is written', () => {
+  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2), the archetype\'s read (beta task 6.5), the plan page\'s picture (pilot build S3), the offline setup lab\'s one door, the sizing rule with its fixture (beta task 6.2) and the offline count\'s one door, however the path is written', () => {
     expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort()).toEqual([
       // Beta task 6.5 (the archetype's read on a followed plan): its reader calls the read door, its one door for the pure
       // files takes the scan's constants, and its fixture makes rows with the scan's own functions. Nothing in the app imports it.

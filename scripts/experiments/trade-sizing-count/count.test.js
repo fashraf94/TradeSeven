@@ -298,6 +298,16 @@ describe('nothing dated after a setup\'s signal night is read', () => {
     // and inside both for session 60: each is missing, by task 5.1's own reason
     expect(pricesOf({ symbol: 'AAPL', history: gap, session: at(60), nights: NIGHTS })).toMatchObject({ fallWindow: { ok: false, reason: 'gap_in_window' }, fallWindowTrusted: null, dollarVolume: { ok: false, reason: 'gap_in_window' } });
   });
+  it('a "not trusted" date AFTER the signal night is not asked about: a stock listed for 29 Jun is trusted on the night of the 26th', () => {
+    // HON is on the list of record for 2026-06-29, and the made-up calendar runs a month past it. The 61 bars that end
+    // on Friday the 26th stop short of the date; those that end on the 29th, or after it, hold it. The gate asked about
+    // any later night would say "not trusted" on the 26th too.
+    const history = historiesOf(new Map([['HON', lineBars()]])).get('HON');
+    const on = (session) => pricesOf({ symbol: 'HON', history, session, nights: NIGHTS });
+    expect(SESSIONS.includes('2026-06-26') && SESSIONS.includes('2026-06-29') && LAST > '2026-06-29').toBe(true);
+    expect(['2026-06-25', '2026-06-26', '2026-06-29', '2026-06-30', LAST].map((session) => on(session).fallWindowTrusted)).toEqual([true, true, false, false, false]);
+    expect(on('2026-06-26').fallWindow).toMatchObject({ ok: true, window: { to: '2026-06-26', sessions: 61 } });
+  });
 });
 
 describe('the setups are the scan\'s own', () => {
@@ -404,7 +414,7 @@ describe('a tally is a sum', () => {
 describe('the tables', () => {
   it('one family and option: the three cost cases side by side, the first reasons in one order', () => {
     expect(tableOf(TALLY.families.tf1.sizings, 'standard').split('\n')).toEqual([
-      '|  | Cost unknown (the product\'s answer) | No cost | Widest cost |',
+      '|  | Cost unknown | No cost | Widest cost |',
       '| --- | ---: | ---: | ---: |',
       '| Setups | 13 | 13 | 13 |',
       '| **Sized** | **0** | **3** | **3** |',
@@ -417,19 +427,99 @@ describe('the tables', () => {
       '| carries `cost_unknown`, first or not | 13 | 0 | 0 |',
       '| sized, held by `budget` | 0 | 2 | 2 |',
       '| sized, held by `daily_volume` | 0 | 1 | 1 |',
+      // no report date is taken as known: the rule states that beside every answer, sized or not
+      '| states `report_date_unknown`, sized or not (never a refusal) | 13 | 13 | 13 |',
     ]);
     expect(tableOf(TALLY.families.tf1.sizings, 'low', 'independent').split('\n').slice(2, 5)).toEqual(['| Setups | 6 | 6 | 6 |', '| **Sized** | **0** | **3** | **3** |', '| **Follow it only** | **6** | **3** | **3** |']);
   });
-  it('the report: what was counted, from what, and a table for each family, option and kind of case', () => {
-    const planned = Object.fromEntries(FAMILY_NAMES.map((name) => [name, { nights: 145, first: at(0), last: LAST }]));
-    const text = reportOf({ version: COUNT_VERSION, rule: 'the-rule/v9', source: { file: 'made-up.ndjson', bytes: 1234567, sha256: 'abc', lastNight: LAST_NIGHT }, book: { equityUsd: 100000 }, costCases: COST_CASES, planned, tally: TALLY });
-    expect(text).toContain('Rule `the-rule/v9`, count `trade-sizing-count/v1`. From `made-up.ndjson` (1,234,567 bytes, SHA-256 `abc`), nights through 2026-12-18.');
-    expect(text).toContain('7 stocks. An empty book of $100,000. Cost cases: cost unknown (the product\'s answer) = not known; no cost = 0% a side; widest cost = 0.2% a side.');
-    expect(text).toContain('13 setups over 145 nights (2026-01-02 to 2026-07-31); 6 are independent cases.');
-    expect(text).toContain('the close check passed for 8, failed for 5, no levels for 0; the stop inside the band for 5, too close for 5, too far for 3.');
-    expect(text.match(/^### .*$/gm)).toEqual(FAMILY_NAMES.flatMap((name) => OPTIONS.flatMap((option) => [`### \`${name}\`, the ${option} option, every setup`, `### \`${name}\`, the ${option} option, independent cases only`])));
-    expect(text).toContain(tableOf(TALLY.families.dv1.sizings, 'standard', 'independent'));
-    expect(text.endsWith('\n')).toBe(true);
+
+  // A TALLY WRITTEN BY HAND IN WHICH NO TWO CELLS HOLD THE SAME NUMBER: a figure printed in another's place, or a table
+  // under another's heading, shows. (In the made-up prices many cells are equal, the low option's with the standard's.)
+  const madeTally = () => {
+    let last = 1000;
+    const cell = () => { last += 7; return last; };
+    const lines = () => ({
+      setups: cell(), sized: cell(), followOnly: cell(), other: 0,
+      first: { cost_unknown: cell(), 'stop_too_far: on price_paid': cell() }, any: { cost_unknown: cell(), 'stop_too_far: on price_paid': cell() },
+      binding: { budget: cell(), daily_volume: cell() }, stated: { report_date_unknown: cell() },
+    });
+    const family = () => ({
+      setups: cell(), independent: cell(), closeCheck: { passed: cell(), failed: cell(), noLevels: cell() }, scanBand: { inside: cell(), below: cell(), above: cell(), none: 0 },
+      sizings: Object.fromEntries(COST_CASE_NAMES.map((name) => [name, Object.fromEntries(OPTIONS.map((option) => [option, { all: lines(), independent: lines() }]))])),
+    });
+    return { stocks: cell(), families: Object.fromEntries(FAMILY_NAMES.map((name) => [name, family()])) };
+  };
+
+  it('a table is its own family\'s, option\'s and kind of case\'s, cell by cell', () => {
+    const made = madeTally();
+    // the Trend Follower's cells are numbered first: its three closeCheck and three band cells, then cost unknown (low:
+    // all, independent; standard: all, independent), no cost, widest cost, ten cells a table
+    expect(tableOf(made.families.tf1.sizings, 'low', 'independent').split('\n')).toEqual([
+      '|  | Cost unknown | No cost | Widest cost |',
+      '| --- | ---: | ---: | ---: |',
+      '| Setups | 1,140 | 1,420 | 1,700 |',
+      '| **Sized** | **1,147** | **1,427** | **1,707** |',
+      '| **Follow it only** | **1,154** | **1,434** | **1,714** |',
+      '| first reason: `cost_unknown` | 1,161 | 1,441 | 1,721 |',
+      '| first reason: `stop_too_far: on price_paid` | 1,168 | 1,448 | 1,728 |',
+      '| carries `cost_unknown`, first or not | 1,175 | 1,455 | 1,735 |',
+      '| sized, held by `budget` | 1,189 | 1,469 | 1,749 |',
+      '| sized, held by `daily_volume` | 1,196 | 1,476 | 1,756 |',
+      '| states `report_date_unknown`, sized or not (never a refusal) | 1,203 | 1,483 | 1,763 |',
+    ]);
+    const tables = FAMILY_NAMES.flatMap((name) => OPTIONS.flatMap((option) => ['all', 'independent'].map((which) => tableOf(made.families[name].sizings, option, which))));
+    expect(new Set(tables).size).toBe(8);
+    expect(tableOf(made.families.tf1.sizings, 'standard')).toBe(tableOf(made.families.tf1.sizings, 'standard', 'all'));
+  });
+
+  it('the report, whole: what was counted, from what, what every count takes as given, and each table under its own heading', () => {
+    const made = madeTally();
+    const planned = { tf1: { nights: 201, first: '2026-01-05', last: '2026-11-30' }, dv1: { nights: 187, first: '2026-02-03', last: '2026-12-18' } };
+    const text = reportOf({ version: COUNT_VERSION, rule: 'the-rule/v9', source: { file: 'made-up.ndjson', bytes: 1234567, sha256: 'abc', lastNight: LAST_NIGHT }, book: { equityUsd: 100000 }, costCases: COST_CASES, planned, tally: made });
+    const n = (v) => v.toLocaleString('en-US');
+    const head = [
+      '# The offline count: stored setups, sized or Follow it only',
+      '',
+      'Rule `the-rule/v9`, count `trade-sizing-count/v1`. From `made-up.ndjson` (1,234,567 bytes, SHA-256 `abc`), nights through 2026-12-18.',
+      '1,007 stocks. Counts only. No outcome is read: no bar dated after a setup\'s signal night, and no file of an earlier run.',
+      '',
+      '## What every count here takes as given',
+      '',
+      '- **The book** is empty: $100,000, valued on each setup\'s own signal night. It holds no position and no other plan, so no limit is strained by anything already held.',
+      '- **The plan** is taken as "not checked yet", which passes. A plan found strained or broken takes no money.',
+      '- **The report date** is taken as not known. The rule states `report_date_unknown` beside every such answer and sizing is allowed. A report known to fall inside the hold is Follow it only.',
+      '- **The cost.** Cost unknown: not known. No cost: 0% a side. Widest cost: 0.2% a side.',
+      '- **Why the cost is unknown.** A stock\'s cost tier is read from its company size, and the saved file holds none. In the product an unknown cost is Follow it only, so the first column sizes nothing. It is the product\'s answer for a stock whose cost it does not know, not for one whose size it knows.',
+      '- **The other two columns** put the cost at nothing and at the book\'s widest tier, on both sides. Neither makes a stock eligible in the product.',
+      '- **The product\'s answer need not lie between them.** A setup can be refused with no cost (its stop too close), pass at a tier between the two, and be refused at the widest (its target nearer than its stop).',
+      '- **So within its column "Sized" is the most that could be sized.** Everything a real book, a checked plan or a known report date could refuse is left out.',
+      '- **The nights** are every night the scan\'s plan does not wait for. The earliest of them have too few sessions behind them to keep a setup, and are counted as nights all the same.',
+      '',
+    ];
+    const section = (name) => {
+      const f = made.families[name];
+      const j = planned[name];
+      return [
+        `## Family \`${name}\``, '',
+        `${n(f.setups)} setups over ${j.nights} nights (${j.first} to ${j.last}); ${n(f.independent)} are independent cases.`,
+        `The scan's own answers on the signal close: the close check passed for ${n(f.closeCheck.passed)}, failed for ${n(f.closeCheck.failed)}, no levels for ${n(f.closeCheck.noLevels)}; the stop inside the band for ${n(f.scanBand.inside)}, too close for ${n(f.scanBand.below)}, too far for ${n(f.scanBand.above)}.`,
+        '',
+        ...OPTIONS.flatMap((option) => [
+          `### \`${name}\`, the ${option} option, every setup`, '', tableOf(f.sizings, option, 'all'), '',
+          `### \`${name}\`, the ${option} option, independent cases only`, '', tableOf(f.sizings, option, 'independent'), '',
+        ]),
+      ];
+    };
+    expect(text).toBe(`${[...head, ...FAMILY_NAMES.flatMap(section)].join('\n')}\n`);
+    // the Trend Follower's own line, figure by figure: the first cells of the hand-written tally
+    expect(text).toContain('1,014 setups over 201 nights (2026-01-05 to 2026-11-30); 1,021 are independent cases.');
+    expect(text).toContain('the close check passed for 1,028, failed for 1,035, no levels for 1,042; the stop inside the band for 1,049, too close for 1,056, too far for 1,063.');
+    // and on the made-up prices, the count's own tally
+    const real = reportOf({ version: COUNT_VERSION, rule: 'the-rule/v9', source: { file: 'made-up.ndjson', bytes: 1234567, sha256: 'abc', lastNight: LAST_NIGHT }, book: { equityUsd: 100000 }, costCases: COST_CASES, planned: Object.fromEntries(FAMILY_NAMES.map((name) => [name, { nights: 145, first: at(0), last: LAST }])), tally: TALLY });
+    expect(real).toContain('7 stocks. Counts only.');
+    expect(real).toContain('13 setups over 145 nights (2026-01-02 to 2026-07-31); 6 are independent cases.');
+    expect(real).toContain('the close check passed for 8, failed for 5, no levels for 0; the stop inside the band for 5, too close for 5, too far for 3.');
+    expect(real.match(/^### .*$/gm)).toEqual(FAMILY_NAMES.flatMap((name) => OPTIONS.flatMap((option) => [`### \`${name}\`, the ${option} option, every setup`, `### \`${name}\`, the ${option} option, independent cases only`])));
   });
 });
 
@@ -453,6 +543,14 @@ describe('the saved file, and the run', () => {
     const part = await tallyOfShard({ file, sessions: SESSIONS, stocks: ['CSCO'] });
     expect([part.stocks, part.families.tf1.setups, part.families.dv1.setups]).toEqual([1, 5, 1]);
     expect(await plannedOfFile({ file, sessions: SESSIONS })).toEqual({ tf1: { nights: 145, first: '2026-01-02', last: LAST }, dv1: { nights: 145, first: '2026-01-02', last: LAST } });
+  });
+  it('a file whose first two nights are not complete: each family\'s planned nights are its own, from the first night its own window is whole', async () => {
+    // the Trend Follower's window is 55 sessions and the Diversifier's 51: they begin four nights apart, and neither
+    // counts every night of the file
+    const late = path.join(root, 'late.ndjson');
+    writeFileSync(late, savedFileOf(barsOf(), { partial: [at(0), at(1)] }));
+    expect(await plannedOfFile({ file: late, sessions: SESSIONS })).toEqual({ tf1: { nights: 89, first: at(56), last: LAST }, dv1: { nights: 93, first: at(52), last: LAST } });
+    expect(SESSIONS).toHaveLength(145);
   });
   it('the nights are put in the calendar\'s order, whatever the order of the file\'s lines', () => {
     const lines = text.trimEnd().split('\n');
@@ -535,14 +633,13 @@ describe('the folder: one door, and no outcome named', () => {
       '../../../api/_utils/dailyBars/factsRun.js',
       '../../../api/_utils/setupScan/families.js',
       '../../../api/_utils/setupScan/gate.js',
-      '../../../api/_utils/setupScan/row.js',
       '../../../api/_utils/setupScan/source.js',
       '../../../api/_utils/mandateConfig.js',
       '../../../api/_utils/practiceField/constants.js',
       '../../../api/_utils/practiceField/tradeSizing.js',
     ]);
     expect(Object.keys(await import('./source.mjs')).sort()).toEqual([
-      'FAMILIES', 'FOLLOW_ONLY_REASONS', 'IDEA_BOOK_STARTING_CAPITAL_USD', 'LIMIT_ORDER', 'LIST_VERSION', 'MANDATE_FRICTION_TIERS', 'MONEY_ANSWERS', 'RISK_OPTIONS', 'ROW_FACTS', 'TRADE_SIZING_VERSION',
+      'FAMILIES', 'IDEA_BOOK_STARTING_CAPITAL_USD', 'LIST_VERSION', 'MANDATE_FRICTION_TIERS', 'MONEY_ANSWERS', 'TRADE_SIZING_VERSION',
       'dollarVolumeOf', 'hashOf', 'historyOf', 'kindOf', 'loadFile', 'offlineDb', 'rankSwings', 'readHistories', 'readNightAnswers', 'sectorFundOf', 'sessionsBack', 'sizeTradeOf', 'splitAnswerAt', 'symbolFactsOf',
       'windowOf', 'windowRefusalOf',
     ]);

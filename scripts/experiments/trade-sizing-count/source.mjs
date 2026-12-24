@@ -27,9 +27,8 @@ export { readHistories, readNightAnswers } from '../../../api/_utils/dailyBars/f
 
 export { FAMILIES } from '../../../api/_utils/setupScan/families.js';
 export { windowRefusalOf } from '../../../api/_utils/setupScan/gate.js';
-export { ROW_FACTS } from '../../../api/_utils/setupScan/row.js';
 export { historyOf, kindOf, LIST_VERSION, sectorFundOf, sessionsBack, splitAnswerAt } from '../../../api/_utils/setupScan/source.js';
 
 export { MANDATE_FRICTION_TIERS } from '../../../api/_utils/mandateConfig.js';
 export { IDEA_BOOK_STARTING_CAPITAL_USD } from '../../../api/_utils/practiceField/constants.js';
-export { FOLLOW_ONLY_REASONS, LIMIT_ORDER, MONEY_ANSWERS, RISK_OPTIONS, TRADE_SIZING_VERSION, sizeTradeOf } from '../../../api/_utils/practiceField/tradeSizing.js';
+export { MONEY_ANSWERS, TRADE_SIZING_VERSION, sizeTradeOf } from '../../../api/_utils/practiceField/tradeSizing.js';

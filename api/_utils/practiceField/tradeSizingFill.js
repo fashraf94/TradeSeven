@@ -18,6 +18,10 @@
 //   the option     the one the plan was chosen with, read from the book's record of it, not handed in again
 //   the size       never above the chosen one (`chosen_size`), and never above one share in a hundred of those traded
 //                  in the opening half hour (`opening_volume`), which may only reduce. Opening volume unknown: no fill.
+//                  A reading says which session's opening half hour it is of: one of another session, or one that
+//                  does not say, is not this morning's (ruling 10: a stale input is no size).
+//   the plan       the book's own record of it, as `plannedPositionOf` made it: the setup handed in must carry the stop
+//                  and the target the plan was chosen on (tradeSizing.js, the book at the fill)
 //   the rest       the report is checked again with what is known now (A8); an unknown cost refuses (A9); the plan's
 //                  health, the 61 bars and the dollar volume are read again as the choice read them.
 // A size is only ever reduced at the fill. Nothing is sold to make room.
@@ -36,11 +40,12 @@ function momentOf(fill) {
   if (f.window !== FILL_WINDOW) unreadable.push('window');
   if (session === null) unreadable.push('session');
   if (mark === null) unreadable.push('price');
-  // The opening half hour's share volume, as the caller's own reading of it answers: `{ ok: true, value }`, or why not.
+  // The opening half hour's share volume, as the caller's own reading of it answers: `{ ok: true, value, session }`, or
+  // why not. `session` is the session whose open the reading is of: the rule holds it against the plan's entry session.
   const v = f.openingVolume;
   const known = isObject(v) && v.ok === true && isAmount(v.value);
   const because = known ? null : isObject(v) && typeof v.reason === 'string' && v.reason.length > 0 ? v.reason : 'volume_missing';
-  return { at: MOMENTS.fill, window: f.window === FILL_WINDOW ? FILL_WINDOW : null, session, mark, unreadable, opening: { shares: known ? v.value : null, because } };
+  return { at: MOMENTS.fill, window: f.window === FILL_WINDOW ? FILL_WINDOW : null, session, mark, unreadable, opening: { shares: known ? v.value : null, because, session: known && isSession(v.session) ? v.session : null } };
 }
 
 /**
@@ -48,8 +53,8 @@ function momentOf(fill) {
  *
  * @param {object} a
  * @param {object} a.setup    the scan's kept setup the plan was chosen on, as stored
- * @param {object} a.fill     `{ window: FILL_WINDOW, session, price, openingVolume: { ok: true, value } }`: the entry
- *   session, the fill's price (before the cost), and the shares traded in the opening half hour
+ * @param {object} a.fill     `{ window: FILL_WINDOW, session, price, openingVolume: { ok: true, value, session } }`: the
+ *   entry session, the fill's price (before the cost), and the shares traded in that session's opening half hour
  * @param {object} a.book     the book AS IT STOOD BEFORE THE WINDOW, valued at the window's prices: `marksSession` is
  *   the entry session; `positions` holds every open position, every other chosen plan, and this plan's own record as
  *   `plannedPositionOf` made it (state `chosen`, with its `option`)
@@ -57,8 +62,9 @@ function momentOf(fill) {
  * @param {object} a.cost     the stock's cost tier, as known now
  * @param {object} a.health   the plan's health, as known now
  * @param {object} [a.report] the session the next company report affects, as known now
- * @returns {object} the choice's answer shape with `at: 'fill'`: `money.answer` is `sized` (fill `size.microShares`)
- *   or `follow_only` (no fill; `reasons`)
+ * @returns {object} the choice's answer shape with `at: 'fill'`. `money.answer` is `sized` (fill `size.microShares`) or
+ *   `follow_only` (no fill; `reasons`). Two more a caller's mistake can bring, neither a fill: `not_asked` when no setup
+ *   is handed in, and `locked` when the book's record of the plan carries the option that is not offered.
  */
 export function fillTradeOf(asked) {
   const { fill = null, ...rest } = isObject(asked) ? asked : {};
@@ -69,7 +75,8 @@ export function fillTradeOf(asked) {
  * A sized answer of the fill as the book's record of the position it opens. The planned loss of a share and the
  * allowance are FINAL here, at the actual price paid, and frozen (A3, A5). `price` is the position's mark at the
  * fill, the fill's own price: the caller marks it again at each later valuation. `pricePaid` is what a share cost.
- * Null for an answer with no size, or one that is not the fill's.
+ * `target` is the setup's own and `version` the rule that made the record. Null for an answer with no size, or one
+ * that is not the fill's.
  */
 export function filledPositionOf(answer) {
   if (!isObject(answer) || answer.at !== MOMENTS.fill || answer.money?.answer !== MONEY_ANSWERS.sized || !isObject(answer.size)) return null;
@@ -80,9 +87,11 @@ export function filledPositionOf(answer) {
     option: answer.option.id,
     shares: answer.size.shares,
     stop: answer.stop.price,
+    target: answer.target.price,
     price: answer.entry.mark,
     pricePaid: answer.entry.price,
     plannedLossPerShare: answer.perShare.usd,
     allowancePerShare: answer.perShare.allowance,
+    version: answer.version,
   };
 }

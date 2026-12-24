@@ -141,11 +141,20 @@ export function setupCase({ scale = 1 } = {}) {
   return setupOf(pullbackLevels({ close: 100.4 * scale, low: 97.51 * scale, atr: 3.0564 * scale, high: 108.4 * scale }));
 }
 
-/** A sizing input's setup made again on other figures, each left out staying the pullback's; the signal night's bar takes the close. */
+/**
+ * A sizing input's setup made again on other figures, each left out staying the pullback's; the signal night's bar takes
+ * the close, and the dollar volume is the bars' own again (where it was the bars' own before: a case that made it
+ * something else keeps what it made).
+ */
 export function onLevels(input, { close = 100.4, stop = null, low = 97.51, atr = 3.0564, target = 108.4 } = {}) {
   input.setup = setupOf(pullbackLevels({ close, low: stop === null ? low : lowFor(stop, atr), atr, high: target }));
-  const newest = input.prices?.fallWindow?.bars?.[0];
-  if (newest) Object.assign(newest, { open: close, close }); // a window with no bars has none to take it
+  const bars = input.prices?.fallWindow?.bars;
+  const newest = bars?.[0];
+  if (newest) { // a window with no bars has none to take it
+    const wasTheBars = JSON.stringify(input.prices.dollarVolume) === JSON.stringify(dollarVolume(bars));
+    Object.assign(newest, { open: close, close });
+    if (wasTheBars) input.prices.dollarVolume = dollarVolume(bars);
+  }
   return input;
 }
 
@@ -244,10 +253,12 @@ export function roundInput() {
 
 /**
  * ASTRA'S THREE CASES ON THE PRICE PAID (23 Dec 2026): a small company, cost 0.20%, close $100, so the price paid is
- * $100.20; the pullback's range and bars. `stop` and `target` are the setup's own, made by the scan's rule.
+ * $100.20; the pullback's range and bars. `stop` and `target` are the setup's own, made by the scan's rule. `atr` is
+ * given where the pullback's range would put the low the stop is worked out from above the close: a stop a few cents
+ * under the close needs a range to match, as the scan would have it.
  */
-export function paidEdgeInput({ stop, target }) {
-  const input = onLevels(sizingInput(), { close: 100, stop, target });
+export function paidEdgeInput({ stop, target, atr }) {
+  const input = onLevels(sizingInput(), { close: 100, stop, target, ...(atr === undefined ? {} : { atr }) });
   input.cost = { tier: { ...TIERS.small }, known: true };
   return input;
 }
@@ -265,7 +276,7 @@ export function reserved(book, plan, { marksSession = ENTRY } = {}) {
 export function planAtFill(input, { window, price = input.setup.levels.close, openingShares = 5_000_000, session = ENTRY } = {}) {
   return {
     setup: input.setup,
-    fill: { window, session, price, openingVolume: { ok: true, value: openingShares } },
+    fill: { window, session, price, openingVolume: { ok: true, value: openingShares, session } },
     prices: input.prices, cost: input.cost, health: input.health, report: input.report,
   };
 }

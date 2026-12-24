@@ -96,11 +96,11 @@ export function barsOf(over = {}) {
  * The made-up prices as a saved file of the measurement's form (its loader's header says what that is): a first line that
  * names the last night and counts the documents, one line for each document, and an end line with the same count. Every
  * night is complete with a splits file that names nothing; each symbol's bars are its one document of 2026.
- * `extra`: more document lines, as objects.
+ * `extra`: more document lines, as objects. `partial`: nights that are not complete.
  */
-export function savedFileOf(bars = barsOf(), { lastNight = '2026-12-18', extra = [] } = {}) {
+export function savedFileOf(bars = barsOf(), { lastNight = '2026-12-18', extra = [], partial = [] } = {}) {
   const docs = [
-    ...SESSIONS.map((id) => ({ c: 'dailyBarNights', id, data: { status: 'complete' } })),
+    ...SESSIONS.map((id) => ({ c: 'dailyBarNights', id, data: { status: partial.includes(id) ? 'partial' : 'complete' } })),
     ...SESSIONS.map((id) => ({ c: 'dailySplitFiles', id, data: { rejected: [], splits: [] } })),
     ...[...bars].map(([symbol, list]) => ({ c: 'dailyBars', id: `${symbol}_2026`, data: { symbol, bars: Object.fromEntries(list.map(({ date, ...bar }) => [date, bar])), splits: {} } })),
     ...extra,
