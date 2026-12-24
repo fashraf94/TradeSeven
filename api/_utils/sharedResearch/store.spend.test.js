@@ -91,6 +91,23 @@ function logged(db, { failGet = null, failCode = 14, failMessage = 'UNAVAILABLE:
     }, opts),
   };
 }
+/**
+ * A database whose every transaction fails as a store's write does: at once, or after `afterMs` of real time. The
+ * failure's message names the player's ledger, as a store's message can. `settled` ends once the failure was handed on.
+ */
+function failingDb(inner, { afterMs = 0 } = {}) {
+  let ended;
+  const settled = new Promise((r) => { ended = r; });
+  const failure = () => Object.assign(new Error(`UNAVAILABLE: the write of ${LEDGER} failed`), { code: 14 });
+  return {
+    ...inner,
+    settled,
+    runTransaction: () => new Promise((_, reject) => {
+      const go = () => { reject(failure()); ended(); };
+      if (afterMs) setTimeout(go, afterMs); else go();
+    }),
+  };
+}
 /** Every stored document, by path, as JSON. */
 const snapshotOf = (db) => JSON.stringify([...db._store.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([p, e]) => [p, e.data]));
 /** A transaction's ledger calls: each one reads the ledger once, so its reads of the ledger are its calls. */
@@ -557,6 +574,35 @@ describe('failStep closes the reservation as the go\'s item 5 says', () => {
     await linesOf(() => fail(lost, { spend: { turn: null, search: null }, reason: 'deadline', refundCall: true }));
     expect(inner._get(opPath())).toMatchObject({ state: 'reserved' });
   });
+  // The follow-up of 24 Dec 2026 to plans from a direction (the plan thread's second ruling on review QA-1). This write
+  // touches the player's count and closes the ledger's step, so a store's message here can carry a path that holds the
+  // player's id: the failure is logged by its name and its code.
+  it('failStep itself failing is logged by the failure\'s name and its code: no message, which here names the player\'s ledger', async () => {
+    const inner = stepDb();
+    await begin(inner);
+    const { out, lines } = await linesOf(() => fail(failingDb(inner), { spend: { turn: null, search: null }, reason: 'deadline', refundCall: true }));
+    expect(out).toBe(false);
+    expect(lines).toEqual([['error', '[shared-research] step failure not noted: Error 14']]);
+    expect(inner._get(opPath())).toMatchObject({ state: 'reserved' });
+  });
+  it('a failStep whose write fails after its deadline: the late failure is logged the same way, by its name and its code', async () => {
+    const inner = stepDb();
+    await begin(inner);
+    const { out, lines } = await linesOf(async () => {
+      const db = failingDb(inner, { afterMs: 150 });
+      const noted = await fail(db, { spend: { turn: null, search: null }, reason: 'deadline', refundCall: true, deadlineMs: 5 });
+      // the write fails later than the deadline: wait for it, and for the line it logs, inside the capture
+      await db.settled;
+      await new Promise((r) => { setTimeout(r, 0); });
+      return noted;
+    });
+    expect(out).toBe(false);
+    expect(lines).toEqual([
+      ['error', '[shared-research] step failure unconfirmed after 5 ms'],
+      ['error', '[shared-research] late step-failure write failed: Error 14'],
+    ]);
+    expect(inner._get(opPath())).toMatchObject({ state: 'reserved' });
+  });
 });
 
 describe('the close of a step whose request threw before a writer took it (review SA-1, SB-2)', () => {
@@ -597,6 +643,24 @@ describe('the close of a step whose request threw before a writer took it (revie
     // 2026 to plans from a direction). The ledger whose read failed here is the player's own document
     expect(lines.filter(([, l]) => l.includes('PLAYER_SPEND_NOT_CLOSED'))).toEqual([['error', `[shared-research] PLAYER_SPEND_NOT_CLOSED ${S} ${STEP}: the close of a thrown step failed; left open: Error 14`]]);
     expect(lines.some(([, l]) => l.includes(LEDGER) || l.includes('the read failed'))).toBe(false);
+  });
+  // The same ruling, for the close that fails after its deadline: this write closes the ledger's step
+  it('a close whose write fails after its deadline: the late failure is logged by its name and its code, no message', async () => {
+    const inner = stepDb();
+    await begin(inner);
+    const { out, lines } = await linesOf(async () => {
+      const db = failingDb(inner, { afterMs: 150 });
+      const closed = await closeThrownFormStep(db, { uid: UID, sessionId: S, stepId: STEP, attempt: NOW, nowIso: LATER, spend: { searched: false, search: null, called: false, turn: null }, deadlineMs: 5 });
+      await db.settled;
+      await new Promise((r) => { setTimeout(r, 0); });
+      return closed;
+    });
+    expect(out).toBe(false);
+    expect(lines).toEqual([
+      ['error', '[shared-research] the close of a thrown step unconfirmed after 5 ms'],
+      ['error', '[shared-research] late close of a thrown step failed: Error 14'],
+    ]);
+    expect(inner._get(opPath())).toMatchObject({ state: 'reserved' });
   });
   it('one attempt only, as failStep: its transaction is run with maxAttempts 1 (fix check M14)', () => {
     const src = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'store.js'), 'utf8').replace(/\r\n/g, '\n');

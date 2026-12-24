@@ -917,12 +917,12 @@ export async function failStep(db, { uid, sessionId, stepId, reason, nowIso, ref
     }, { maxAttempts: 1 });
     const out = await Promise.race([write, new Promise((r) => { timer = setTimeout(() => r('unconfirmed'), deadlineMs); })]);
     if (out === 'unconfirmed') {
-      write.catch((err) => console.error('[shared-research] late step-failure write failed:', err?.message || err));
+      write.catch((err) => console.error('[shared-research] late step-failure write failed:', nameAndCodeOf(err)));
       console.error(`[shared-research] step failure unconfirmed after ${deadlineMs} ms`);
     }
     return out !== 'unconfirmed';
   } catch (err) {
-    console.error('[shared-research] step failure not noted:', err?.message || err);
+    console.error('[shared-research] step failure not noted:', nameAndCodeOf(err));
     return false;
   } finally {
     if (timer) clearTimeout(timer);
@@ -952,7 +952,7 @@ export async function closeThrownFormStep(db, { uid, sessionId, stepId, attempt,
     }, { maxAttempts: 1 });
     const out = await Promise.race([write, new Promise((r) => { timer = setTimeout(() => r('unconfirmed'), deadlineMs); })]);
     if (out === 'unconfirmed') {
-      write.catch((err) => console.error('[shared-research] late close of a thrown step failed:', err?.message || err));
+      write.catch((err) => console.error('[shared-research] late close of a thrown step failed:', nameAndCodeOf(err)));
       console.error(`[shared-research] the close of a thrown step unconfirmed after ${deadlineMs} ms`);
     }
     return out === 'closed';
