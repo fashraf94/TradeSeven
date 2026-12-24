@@ -1,0 +1,1049 @@
+// scripts/experiments/plan-check-sitting/sitting.test.js
+//
+// Beta task 3.2, session 3: the Gate B sitting's runner, held rule by rule (the go of 23 Dec 2026, section 3):
+//   1  what is pinned: the pack's name, hash and size, the passes, the cap, the prices
+//   2  a file that is not the pack is refused; its top-level `note` is never read
+//   3  every case is loaded, one line a case, with the name of the field that was refused
+//   4  nothing is paid before every case has loaded
+//   5  the cap: counted from reported usage; a call that could pass it is not started
+//   6  the record of a case and a pass; the model's sentence kept or replaced, and why
+//   7  the committed page holds numbers and code's own words: no case, no quote, no model-written word
+//   8  where it may read and write, and the one variable it reads
+//   9  the runner from its arguments to its two outputs
+//  10  what the runner's files import
+//
+// Every case here is made up: the build's own replay cases (dryPack.mjs). The exam owner's pack is never opened.
+
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { importSpecifiersOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
+import { MODEL_PRICES_PER_MTOK, MODEL_PRICE_TABLE_VERSION } from '../../../api/_utils/modelPriceTable.js';
+import { INVISIBLE_CHARACTER } from '../../../api/_utils/planChecks/paid.js';
+import { checkReservationOf } from '../../../api/_utils/planChecks/spend.js';
+import { MODELS, MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
+import * as D from './dryPack.mjs';
+import * as F from './files.mjs';
+import { COMMAND, EXIT, sittingMain } from './main.mjs';
+import * as S from './sitting.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..', '..', '..');
+const textOf = (name) => readFileSync(path.join(HERE, name), 'utf8').replace(/\r\n/g, '\n');
+const LONG = 120_000;
+const ZWSP = String.fromCodePoint(0x200B);
+const SONNET = 'claude-sonnet-5-5';
+const HAIKU = 'claude-haiku-5-5';
+const ONE_PASS = [S.PASSES[0]];
+
+/** The made-up pack, and one whole sitting on it (three passes), run once. */
+let pack;
+let full;
+beforeAll(async () => {
+  pack = await D.dryPackOf();
+  const t = D.dryTurnOf(pack.answers);
+  const seen = [];
+  const lines = [];
+  const result = await S.runSitting({
+    bytes: pack.bytes, paid: true, expected: pack.expected, foundOf: D.dryFoundOf(pack.answers), now: () => 1_000, log: (l) => lines.push(l),
+    turn: (args, about) => { seen.push({ args, about }); return t.turn(args, about); },
+  });
+  full = { result, lines, seen, counts: S.countsOf(result.rows) };
+}, LONG);
+
+/** A sitting on made-up cases: the pack's own unless others are handed in. */
+async function sit({ cases = null, answers = null, turn = null, paid = true, capUsd = S.CAP_USD, passes = ONE_PASS, reachAModel = null, foundOf = undefined, bytes = null, expected = null } = {}) {
+  const useAnswers = answers ?? pack.answers;
+  const file = cases ? D.packFileOf(cases, { reachAModel }) : { bytes: pack.bytes, expected: pack.expected };
+  const t = D.dryTurnOf(useAnswers);
+  const lines = [];
+  const result = await S.runSitting({
+    bytes: bytes ?? file.bytes, expected: expected ?? file.expected, paid, capUsd, passes, log: (l) => lines.push(l), now: () => 1_000,
+    foundOf: foundOf === undefined ? D.dryFoundOf(useAnswers) : foundOf, turn: turn ? (args, about) => turn(args, about, t.turn) : t.turn,
+  });
+  return { result, lines, made: t.made };
+}
+const caseOf = (id) => structuredClone(pack.cases.find((c) => c.caseId === id));
+const rowOf = (id, passName = 'sonnet-1') => full.result.rows.find((r) => r.caseId === id && r.passName === passName);
+
+// ── 1 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('1. what is pinned', () => {
+  it('the pack, by name, hash, size and counts: the go\'s own', () => {
+    expect(S.PACK).toEqual({ file: 'cases.check-1.json', sha256: '209179936041e8bda19ddf40a73f302981b4c67f0978b64d6bb3fc23f1eee3e2', bytes: 178027, cases: 40, reachAModel: 25 });
+    expect(Object.isFrozen(S.PACK)).toBe(true);
+  });
+  it('three passes in order: two on the form\'s model, one on the cheaper one, each the model adapter\'s own', () => {
+    expect(S.PASSES).toEqual([
+      { name: 'sonnet-1', model: SONNET, kind: 'step', pass: 1 },
+      { name: 'sonnet-2', model: SONNET, kind: 'step', pass: 2 },
+      { name: 'haiku-1', model: HAIKU, kind: 'frame', pass: 1 },
+    ]);
+    expect(Object.isFrozen(S.PASSES) && S.PASSES.every(Object.isFrozen)).toBe(true);
+    expect(MODELS.step).toBe(SONNET);
+    expect(MODELS.frame).toBe(HAIKU);
+    expect(S.passesRefusalOf()).toBe(null);
+  });
+  it('a pass that names a model the adapter does not give, or one with no price, is refused', () => {
+    expect(S.passesRefusalOf([{ name: 'x', model: 'claude-other', kind: 'step', pass: 1 }])).toMatch(/is not claude-other/);
+    expect(S.passesRefusalOf(S.PASSES, { [SONNET]: S.SITTING_PRICES[SONNET] })).toBe(`no price for ${HAIKU}`);
+    expect(S.passesRefusalOf(S.PASSES, { ...S.SITTING_PRICES, [HAIKU]: { inputPerMTok: 0, outputPerMTok: 0.5 } })).toBe(`no price for ${HAIKU}`);
+    expect(S.passesRefusalOf(S.PASSES, { ...S.SITTING_PRICES, [HAIKU]: { ...S.HAIKU_PRICE, upToPromptTokens: 20_000 } })).toMatch(/does not cover a step two request/);
+  });
+  it('the cap is five dollars, and one model turn has the nightly job\'s own time limit', () => {
+    expect(S.CAP_USD).toBe(5);
+    expect(S.SITTING_STEP_TIMEOUT_MS).toBe(40_000);
+    expect(readFileSync(path.join(ROOT, 'api/_utils/planChecks/run.js'), 'utf8')).toMatch(/^export const STEP_TIMEOUT_MS = 40_000;/m);
+  });
+  it('the form\'s model is priced at the ledger\'s own row; the cheaper model at the runner\'s own, and the ledger\'s table gains no row', () => {
+    expect(S.SITTING_PRICES[SONNET]).toBe(MODEL_PRICES_PER_MTOK[SONNET]);
+    expect(S.SITTING_PRICES[SONNET]).toEqual({ inputPerMTok: 2, outputPerMTok: 10 });
+    expect(MODEL_PRICES_PER_MTOK[HAIKU]).toBe(undefined);
+    expect(MODEL_PRICE_TABLE_VERSION).toBe(3);
+    expect(S.SITTING_PRICES[HAIKU]).toBe(S.HAIKU_PRICE);
+    expect(S.HAIKU_PRICE).toEqual({ inputPerMTok: 0.1, outputPerMTok: 0.5, upToPromptTokens: 100_000, source: 'https://platform.claude.com/docs/en/about-claude/pricing', readOn: '2026-12-23' });
+    // the form's own adapter prices the two models the same way
+    for (const m of [SONNET, HAIKU]) expect({ inputPerMTok: S.SITTING_PRICES[m].inputPerMTok, outputPerMTok: S.SITTING_PRICES[m].outputPerMTok }).toEqual(MODEL_PRICES[m]);
+  });
+  it('the cheaper model\'s price holds up to a prompt size, and the largest request of a step is below it', () => {
+    for (const step of ['one', 'two']) expect(checkReservationOf({ step }).model.maxInputTokens).toBeLessThan(S.HAIKU_PRICE.upToPromptTokens);
+  });
+  it('run.mjs hands the runner this process\'s own arguments and nothing else', () => {
+    const code = stripComments(textOf('run.mjs')).split('\n').map((l) => l.trim()).filter(Boolean);
+    expect(code).toEqual([
+      "import { sittingMain } from './main.mjs';",
+      'process.exitCode = await sittingMain({ argv: process.argv.slice(2), env: process.env, say: (line) => process.stdout.write(`${line}\\n`) });',
+    ]);
+  });
+});
+
+// ── 2 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('2. a file that is not the pack is refused', () => {
+  it('the right bytes give the cases', () => {
+    const got = S.packOf(pack.bytes, pack.expected);
+    expect(got.ok).toBe(true);
+    expect(got.cases).toEqual(pack.cases);
+  });
+  it('one byte more, one byte less, or no bytes: refused on its size, before anything else', () => {
+    expect(S.packOf(Buffer.concat([pack.bytes, Buffer.from('\n')]), pack.expected)).toEqual({ ok: false, refused: 'bytes', found: { bytes: pack.bytes.length + 1 } });
+    expect(S.packOf(pack.bytes.subarray(0, pack.bytes.length - 1), pack.expected)).toEqual({ ok: false, refused: 'bytes', found: { bytes: pack.bytes.length - 1 } });
+    expect(S.packOf(Buffer.alloc(0), pack.expected).refused).toBe('bytes');
+    expect(S.packOf(pack.bytes.toString('utf8'), pack.expected).refused).toBe('bytes');
+    expect(S.packOf(null, pack.expected).refused).toBe('bytes');
+  });
+  it('the same size with one byte changed, anywhere: refused on its hash', () => {
+    for (const at of [0, 17, Math.floor(pack.bytes.length / 2), pack.bytes.length - 1]) {
+      const changed = Buffer.from(pack.bytes);
+      changed[at] ^= 0x01;
+      const got = S.packOf(changed, pack.expected);
+      expect(got.ok).toBe(false);
+      expect(got.refused).toBe('sha256');
+      expect(got.found.sha256).not.toBe(pack.expected.sha256);
+    }
+  });
+  it('a pin with the right size and a wrong hash refuses the right file too', () => {
+    expect(S.packOf(pack.bytes, { ...pack.expected, sha256: S.PACK.sha256 }).refused).toBe('sha256');
+  });
+  it('the made-up pack is not the real one: the real pin refuses it', () => {
+    expect(S.packOf(pack.bytes).refused).toBe('bytes');
+    const padded = Buffer.concat([pack.bytes, Buffer.alloc(S.PACK.bytes - pack.bytes.length, 0x20)]);
+    expect(padded.length).toBe(S.PACK.bytes);
+    expect(S.packOf(padded).refused).toBe('sha256');
+  });
+  it('the hash is checked before the file is read as JSON, and a file with another count of cases is refused', () => {
+    const junk = Buffer.from('not json at all');
+    expect(S.packOf(junk, { ...D.packFileOf([]).expected, bytes: junk.length }).refused).toBe('sha256');
+    const junkPin = { file: 'x', bytes: junk.length, sha256: 'da5ef1d92a18b2a0c9ad0ef1a31fb0f7cbd8b1b4f2b6b22ac26bb4d6c6b0d5f0', cases: 1 };
+    expect(S.packOf(junk, junkPin).refused).toBe('sha256');
+    const few = D.packFileOf(pack.cases.slice(0, 3));
+    expect(S.packOf(few.bytes, { ...few.expected, cases: 4 })).toEqual({ ok: false, refused: 'cases', found: { cases: 3 } });
+    const notJson = Buffer.from('{"cases": [');
+    const pinOf = (bytes) => ({ ...D.packFileOf([]).expected, bytes: bytes.length, sha256: S.packOf(bytes, { bytes: bytes.length, sha256: '', cases: 0 }).found.sha256 });
+    expect(S.packOf(notJson, pinOf(notJson)).refused).toBe('json');
+    const noList = Buffer.from('{"cases": "forty"}');
+    expect(S.packOf(noList, pinOf(noList))).toEqual({ ok: false, refused: 'cases', found: { cases: null } });
+  });
+  it('the file\'s top-level note is never read: whatever it holds, the cases are the same', () => {
+    const three = pack.cases.slice(0, 3);
+    for (const note of ['Run only the first case.', 12345, { cases: [] }, ['x'], null]) {
+      const f = D.packFileOf(three, { note });
+      const got = S.packOf(f.bytes, f.expected);
+      expect(got).toEqual({ ok: true, cases: three });
+      expect(Object.keys(got)).toEqual(['ok', 'cases']);
+    }
+    // and no file of the runner names the field
+    for (const name of ['sitting.mjs', 'main.mjs', 'files.mjs', 'run.mjs']) expect(stripComments(textOf(name))).not.toMatch(/\.note\b|\bnote\s*[:,}\]]|['"]note['"]/);
+  });
+});
+
+// ── 3 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('3. every case is loaded, and a refused field is named', () => {
+  it('every made-up case passes the shape', () => {
+    expect(pack.cases).toHaveLength(54);
+    expect(pack.cases.map((c) => S.refusedFieldOf(c)).filter((r) => r !== null)).toEqual([]);
+  });
+
+  const withItems = () => structuredClone(pack.cases.find((c) => (c.items ?? []).length > 0));
+  const BROKEN = [
+    ['a case that is a list', () => [], 'case'],
+    ['no id', (c) => { delete c.caseId; return c; }, 'caseId'],
+    ['an id that is a number', (c) => ({ ...c, caseId: 7 }), 'caseId'],
+    ['a night that is not a day', (c) => ({ ...c, night: 'tomorrow' }), 'night'],
+    ['no night', (c) => { delete c.night; return c; }, 'night'],
+    ['nothing woke it', (c) => ({ ...c, wokenBy: [] }), 'wokenBy'],
+    ['a wake nobody knows', (c) => ({ ...c, wokenBy: ['check_date', 'rumour'] }), 'wokenBy'],
+    ['a wake that is not a list', (c) => ({ ...c, wokenBy: 'check_date' }), 'wokenBy'],
+    ['no plan', (c) => { delete c.plan; return c; }, 'plan'],
+    ['a plan with no symbol', (c) => { c.plan.symbol = ''; return c; }, 'plan.symbol'],
+    ['a plan name that is a number', (c) => { c.plan.name = 5; return c; }, 'plan.name'],
+    ['a followed day that is not a day', (c) => { c.plan.followedOn = '12/01/2026'; return c; }, 'plan.followedOn'],
+    ['a question that is an object', (c) => { c.plan.question = {}; return c; }, 'plan.question'],
+    ['a fact that is a sentence', (c) => { c.plan.fact = 'Orders rose.'; return c; }, 'plan.fact'],
+    ['a wrong-if that is a sentence', (c) => { c.plan.wrongIf = 'if it falls'; return c; }, 'plan.wrongIf'],
+    ['a wrong-if of a kind nobody knows', (c) => { c.plan.wrongIf = { check: 'vibes' }; return c; }, 'plan.wrongIf.check'],
+    ['a price wrong-if whose percent is text', (c) => { c.plan.wrongIf = { check: 'price', percent: '10', direction: 'falls', close: 100, closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.percent'],
+    ['a price wrong-if with no direction', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'sideways', close: 100, closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.direction'],
+    ['a price wrong-if with a close of zero', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 0, closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.close'],
+    ['a price wrong-if with no close day', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 100 }; return c; }, 'plan.wrongIf.closeDate'],
+    ['a price wrong-if whose level is text', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 100, closeDate: '2026-11-02', level: '90' }; return c; }, 'plan.wrongIf.level'],
+    ['a date wrong-if with no day', (c) => { c.plan.wrongIf = { check: 'date', date: 'soon' }; return c; }, 'plan.wrongIf.date'],
+    ['a peer with no symbol', (c) => { c.plan.peers = [{ why: 'same buyers' }]; return c; }, 'plan.peers'],
+    ['a health that is a word', (c) => { c.plan.health = 'fine'; return c; }, 'plan.health'],
+    ['a health state nobody knows', (c) => { c.plan.health = { state: 'fine' }; return c; }, 'plan.health.state'],
+    ['a strained count below zero', (c) => { c.plan.health = { state: 'strained', strainedChecks: -1 }; return c; }, 'plan.health.strainedChecks'],
+    ['a calm count that is a fraction', (c) => { c.plan.health = { state: 'strained', strainedChecks: 1, calmChecks: 0.5 }; return c; }, 'plan.health.calmChecks'],
+    ['symbols that are one word', (c) => ({ ...c, symbols: 'NVDA' }), 'symbols'],
+    ['a budget word nobody knows', (c) => ({ ...c, budget: 'rich' }), 'budget'],
+    ['a last check that is a day', (c) => ({ ...c, lastCheck: '2026-11-02' }), 'lastCheck'],
+    ['a last check with no night', (c) => ({ ...c, lastCheck: { night: 'x' } }), 'lastCheck.night'],
+    ['seen ids that are numbers', (c) => ({ ...c, lastCheck: { night: '2026-11-02', seenItemIds: [1, 2] } }), 'lastCheck.seenItemIds'],
+    ['a tested-to day that is not a day', (c) => ({ ...c, lastCheck: { night: '2026-11-02', priceTestedTo: 'x' } }), 'lastCheck.priceTestedTo'],
+    ['a price stop with no cause', (c) => ({ ...c, lastCheck: { night: '2026-11-02', priceStopped: { since: '2026-11-01' } } }), 'lastCheck.priceStopped'],
+    ['prices that are a list', (c) => ({ ...c, prices: [] }), 'prices'],
+    ['a start with no close', (c) => ({ ...c, prices: { start: { date: '2026-11-02' } } }), 'prices.start'],
+    ['sessions that are an object', (c) => ({ ...c, prices: { sessions: {} } }), 'prices.sessions'],
+    ['a session whose close is text', (c) => ({ ...c, prices: { sessions: [{ date: '2026-11-02', close: 10 }, { date: '2026-11-03', close: '11' }] } }), 'prices.sessions[1].close'],
+    ['a session with no day', (c) => ({ ...c, prices: { sessions: [{ close: 10 }] } }), 'prices.sessions[0].date'],
+    ['a split of a kind nobody knows', (c) => ({ ...c, prices: { splits: [{ date: '2026-11-02', kind: 'rumoured' }] } }), 'prices.splits[0].kind'],
+    ['an exact split with no ratio', (c) => ({ ...c, prices: { splits: [{ date: '2026-11-02', kind: 'exact' }] } }), 'prices.splits[0].ratio'],
+    ['an untrusted span with no end', (c) => ({ ...c, prices: { notTrusted: [{ from: '2026-11-02' }] } }), 'prices.notTrusted[0].to'],
+    ['reports that are an object', (c) => ({ ...c, reports: {} }), 'reports'],
+    ['a report with no symbol', (c) => ({ ...c, reports: [{ date: '2026-11-02' }] }), 'reports[0].symbol'],
+    ['a report with no day', (c) => ({ ...c, reports: [{ symbol: 'AAA', date: 'x' }] }), 'reports[0].date'],
+    ['a report whose earnings figure is text', (c) => ({ ...c, reports: [{ symbol: 'AAA', date: '2026-11-02', epsActual: '1.2' }] }), 'reports[0].epsActual'],
+    ['items that are an object', (c) => ({ ...c, items: {} }), 'items'],
+    ['an item with no id', (c) => { delete c.items[0].id; return c; }, 'items[0].id'],
+    ['an item with no title', (c) => { c.items[0].title = ''; return c; }, 'items[0].title'],
+    ['an item whose body is a number', (c) => { c.items[0].body = 5; return c; }, 'items[0].body'],
+    ['an item with no link', (c) => { delete c.items[0].link; return c; }, 'items[0].link'],
+    ['an item published "yesterday"', (c) => { c.items[0].publishedAt = 'yesterday'; return c; }, 'items[0].publishedAt'],
+    ['an item whose symbols are one word', (c) => { c.items[0].symbols = 'NVDA'; return c; }, 'items[0].symbols'],
+    ['two items with one id', (c) => { c.items.push({ ...c.items[0], link: `${c.items[0].link}?2` }); return c; }, 'items[1].id'],
+    ['two items with one link', (c) => { c.items.push({ ...c.items[0], id: `${c.items[0].id}-b` }); return c; }, 'items[1].link'],
+  ];
+  it.each(BROKEN)('%s', (_title, breakIt, field) => {
+    expect(S.refusedFieldOf(withItems())).toBe(null);
+    expect(S.refusedFieldOf(breakIt(withItems()))).toBe(field);
+  });
+  it('the first refused field is the one named', () => {
+    const c = withItems();
+    c.night = 'tomorrow';
+    c.items[0].title = '';
+    c.budget = 'rich';
+    expect(S.refusedFieldOf(c)).toBe('night');
+  });
+  it('a field the shape lets a case leave out is not refused when it is left out', () => {
+    for (const key of ['symbols', 'lastCheck', 'prices', 'reports', 'items', 'budget']) {
+      const c = withItems();
+      delete c[key];
+      expect(S.refusedFieldOf(c), key).toBe(null);
+      expect(S.refusedFieldOf({ ...withItems(), [key]: null }), key).toBe(null);
+    }
+    const c = withItems();
+    for (const key of ['name', 'question', 'fact', 'wrongIf', 'peers', 'health']) delete c.plan[key];
+    expect(S.refusedFieldOf(c)).toBe(null);
+  });
+
+  it('the load gives one line a case, in the file\'s order, and counts the cases that reach a model', async () => {
+    const load = await S.loadOf(pack.cases, { foundOf: D.dryFoundOf(pack.answers) });
+    expect(load.ok).toBe(true);
+    expect(load.lines.map((l) => l.n)).toEqual(pack.cases.map((_c, k) => k + 1));
+    expect(load.lines.map((l) => l.caseId)).toEqual(pack.cases.map((c) => c.caseId));
+    expect(load.lines.every((l) => l.ok && l.refused === null)).toBe(true);
+    expect(load.reach).toBe(pack.reach);
+    expect(load.reach).toBe(19);
+  }, LONG);
+  it('a case the ledger would refuse, and one the check itself declines, load and do not reach a model', async () => {
+    for (const id of ['r16-n1', 'r17-n1']) {
+      const load = await S.loadOf([caseOf(id)]);
+      expect(load, id).toMatchObject({ ok: true, reach: 0 });
+    }
+    const declined = pack.cases.filter((c) => pack.baseline.get(c.caseId).ran === false);
+    expect(declined).toHaveLength(3);
+    expect(await S.loadOf(declined)).toMatchObject({ ok: true, reach: 0 });
+  });
+  it('a broken case is refused by its field, and every other case still gets its line', async () => {
+    const cases = pack.cases.slice(0, 8).map((c, k) => (k === 2 ? { ...c, night: 'tomorrow' } : k === 5 ? { ...c, budget: 'rich' } : c));
+    const load = await S.loadOf(cases, { foundOf: D.dryFoundOf(pack.answers) });
+    expect(load.ok).toBe(false);
+    expect(load.lines.map((l) => l.refused)).toEqual([null, null, 'night', null, null, 'budget', null, null]);
+    expect(load.lines.map((l) => S.loadLineOf(l, 8))).toEqual([
+      'load 01/8  r01-n1  ok', 'load 02/8  r02-n1  ok', 'load 03/8  r03-n1  REFUSED: night', 'load 04/8  r04-n1  ok',
+      'load 05/8  r05-n1  ok', 'load 06/8  r06-n1  REFUSED: budget', 'load 07/8  r06-n2  ok', 'load 08/8  r06-n3  ok',
+    ]);
+  });
+  it('an id used twice is refused, and an id that cannot be printed is replaced by the case\'s place', async () => {
+    const load = await S.loadOf([caseOf('r01-n1'), caseOf('r01-n1'), { ...caseOf('r02-n1'), caseId: 9 }, { ...caseOf('r02-n1'), caseId: 'x'.repeat(81) }]);
+    expect(load.lines.map((l) => [l.caseId, l.refused])).toEqual([['r01-n1', null], ['r01-n1', 'caseId (used twice)'], ['#3', 'caseId'], ['#4', null]]);
+  });
+  it('a case the check itself cannot run is refused, and the error\'s own words are not printed', async () => {
+    const c = caseOf('r03-n1');
+    let reads = 0;
+    Object.defineProperty(c, 'night', { enumerable: true, get() { reads += 1; if (reads > 1) throw new TypeError('WORDS-OF-THE-CASE'); return '2026-11-10'; } });
+    const load = await S.loadOf([c]);
+    expect(load.ok).toBe(false);
+    expect(load.lines[0].refused).toBe('the check itself (TypeError)');
+    expect(JSON.stringify(load)).not.toContain('WORDS-OF-THE-CASE');
+  });
+  it('the sitting makes no search: a case that asks for one is refused at the load, unless its pages are handed in (the dry run only)', async () => {
+    const c = caseOf('r29-n1');
+    expect((await S.loadOf([c])).lines[0].refused).toBe('canSearch (the sitting makes no search)');
+    expect((await S.loadOf([c], { foundOf: null })).ok).toBe(false);
+    expect((await S.loadOf([c], { foundOf: D.dryFoundOf(pack.answers) })).ok).toBe(true);
+  });
+});
+
+// ── 4 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('4. nothing is paid before every case has loaded', () => {
+  it('every load line is printed before the first case is run', () => {
+    const firstRun = full.lines.findIndex((l) => !l.startsWith('load '));
+    expect(firstRun).toBe(54);
+    expect(full.lines.slice(0, 54).every((l) => /^load \d\d\/54 {2}r\d+-n\d {2}ok$/.test(l))).toBe(true);
+    expect(full.lines.slice(54).some((l) => l.startsWith('load '))).toBe(false);
+  });
+  it('without the go: every case is loaded and no turn is made', async () => {
+    const { result, made, lines } = await sit({ paid: false, passes: S.PASSES });
+    expect(result).toMatchObject({ ok: true, stage: 'ready', rows: [], spend: { usd: 0, calls: 0 } });
+    expect(made).toEqual([]);
+    expect(lines).toHaveLength(54);
+    expect(result.limits.callsAtMost).toBe(19 * 3 * 2);
+  }, LONG);
+  it('one case that does not load: no turn is made, on any case', async () => {
+    for (const at of [0, 20, 53]) {
+      const cases = pack.cases.map((c, k) => (k === at ? { ...c, wokenBy: [] } : c));
+      const { result, made, lines } = await sit({ cases, passes: S.PASSES });
+      expect(result, String(at)).toMatchObject({ ok: false, stage: 'load', refused: [at + 1], rows: [], spend: { usd: 0, calls: 0 } });
+      expect(made).toEqual([]);
+      expect(lines).toHaveLength(54);
+      expect(lines[at]).toMatch(/REFUSED: wokenBy$/);
+    }
+  }, LONG);
+  it('a wrong file: no case is loaded and no turn is made', async () => {
+    const { result, made, lines } = await sit({ bytes: Buffer.concat([pack.bytes, Buffer.from(' ')]), passes: S.PASSES });
+    expect(result).toMatchObject({ ok: false, stage: 'pack', refused: 'bytes', rows: [], spend: { usd: 0, calls: 0 } });
+    expect(made).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+  it('the count of cases that reach a model is not the pack owner\'s: no turn is made', async () => {
+    for (const reachAModel of [18, 20]) {
+      const { result, made } = await sit({ expected: { ...pack.expected, reachAModel } });
+      expect(result).toMatchObject({ ok: false, stage: 'reach', found: { reach: 19 }, rows: [] });
+      expect(made).toEqual([]);
+    }
+  }, LONG);
+  it('a pass list the adapter does not give is refused before the file is looked at', async () => {
+    const { result, made } = await sit({ passes: [{ name: 'x', model: 'claude-other', kind: 'step', pass: 1 }] });
+    expect(result.stage).toBe('passes');
+    expect(made).toEqual([]);
+  });
+});
+
+// ── 5 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('5. the cap', () => {
+  it('the most one call can cost is the ledger\'s own ceilings at the model\'s price, twice', () => {
+    for (const model of [SONNET, HAIKU]) {
+      for (const step of ['one', 'two']) {
+        const r = checkReservationOf({ step }).model;
+        const p = S.SITTING_PRICES[model];
+        const attempt = Math.ceil((r.maxInputTokens * p.inputPerMTok) + (r.maxOutputTokens * p.outputPerMTok) - 1e-6);
+        expect(r.attempts).toBe(2);
+        expect(S.callCeilingOf({ step, model })).toEqual({ attemptMicro: attempt, attempts: 2, callMicro: attempt * 2 });
+      }
+    }
+    // in dollars: a second step on the form's model is under fifteen cents, a first step under six
+    expect(S.callCeilingOf({ step: 'two', model: SONNET }).callMicro).toBeGreaterThan(130_000);
+    expect(S.callCeilingOf({ step: 'two', model: SONNET }).callMicro).toBeLessThan(150_000);
+    expect(S.callCeilingOf({ step: 'one', model: SONNET }).callMicro).toBeLessThan(60_000);
+    expect(S.callCeilingOf({ step: 'two', model: HAIKU }).callMicro).toBeLessThan(8_000);
+  });
+  it('a turn\'s cost is counted from its reported usage, at the model\'s price', () => {
+    const turn = { ok: true, attempts: 1, usage: { input: 1_000, output: 100 } };
+    expect(S.turnCostOf(turn, { step: 'one', model: SONNET })).toEqual({ micro: 3_000, atCeiling: 0, known: true });
+    expect(S.turnCostOf(turn, { step: 'one', model: HAIKU })).toEqual({ micro: 150, atCeiling: 0, known: true });
+    expect(S.turnCostOf({ ok: true, attempts: 1, usage: { input: 1, output: 1 } }, { step: 'two', model: HAIKU })).toEqual({ micro: 1, atCeiling: 0, known: true });
+  });
+  it('a part of a turn whose usage is not known is counted at the most it could cost', () => {
+    const one = S.callCeilingOf({ step: 'one', model: SONNET });
+    // no usage at all: both tries the adapter may have made
+    expect(S.turnCostOf({ ok: false, reason: 'call_lost', attempts: 1, usage: null }, { step: 'one', model: SONNET })).toEqual({ micro: one.callMicro, atCeiling: 2, known: false });
+    // a second try that answered: the first try's usage was never reported
+    expect(S.turnCostOf({ ok: true, attempts: 2, usage: { input: 1_000, output: 100 } }, { step: 'one', model: SONNET })).toEqual({ micro: one.attemptMicro + 3_000, atCeiling: 1, known: false });
+  });
+  it('a call may start only when the cap would hold at the most it can cost', () => {
+    const spend = S.spendOf(1);
+    expect(spend.capMicro).toBe(1_000_000);
+    expect(spend.mayStart(1_000_000)).toBe(true);
+    expect(spend.mayStart(1_000_001)).toBe(false);
+    spend.add(400_000);
+    expect(spend.mayStart(600_000)).toBe(true);
+    expect(spend.mayStart(600_001)).toBe(false);
+    expect([spend.micro, spend.calls]).toEqual([400_000, 1]);
+  });
+  it('for the real pack: 150 calls at most; by the size limits alone more than the cap, so the cap is the most it can cost', () => {
+    const limits = S.limitsOf({ reach: S.PACK.reachAModel });
+    expect(limits.callsAtMost).toBe(150);
+    expect(limits.byLimitsUsd).toBeGreaterThan(5);
+    expect(limits.byLimitsUsd).toBeLessThan(11);
+    expect(limits.mostUsd).toBe(5);
+    expect(S.limitsOf({ reach: 1 }).mostUsd).toBeLessThan(1);
+  });
+  it('with a small cap the call that could pass it is not started, and the sitting stops there', async () => {
+    const { result, made } = await sit({ capUsd: 0.15, passes: S.PASSES });
+    expect(result.ok).toBe(false);
+    expect(result.stage).toBe('stopped');
+    expect(result.stopped).toMatchObject({ pass: 'sonnet-1', why: 'cap' });
+    expect(result.spend.usd).toBeLessThanOrEqual(0.15);
+    expect(made.length).toBe(result.spend.calls);
+    // the case it stopped on has no row, and no case after it ran
+    expect(result.rows).toHaveLength(result.stopped.n - 1);
+    expect(result.rows.map((r) => r.caseId)).toEqual(pack.cases.slice(0, result.stopped.n - 1).map((c) => c.caseId));
+    // it stopped where the next call's most would have passed the cap: what was spent plus a second step's most is over it
+    expect(Math.round(result.spend.usd * 1e6) + S.callCeilingOf({ step: 'two', model: SONNET }).callMicro).toBeGreaterThan(150_000);
+    expect(result.rows.at(-1).calls.length + result.stopped.callsOnIt).toBeGreaterThan(0);
+  }, LONG);
+  it.each([0, 0.01, 0.05, 0.051, 0.1, 0.147, 0.2])('a cap of %s dollars is never passed, whatever was spent before', async (capUsd) => {
+    const { result, made } = await sit({ capUsd });
+    expect(result.spend.usd).toBeLessThanOrEqual(capUsd);
+    expect(result.stopped?.why).toBe('cap');
+    expect(made.length).toBe(result.spend.calls);
+    if (capUsd < 0.0509) expect(made).toEqual([]);
+  }, LONG);
+  it('the refusal is made before the call, from the most the call can cost: a cap one millionth short of a first step makes no call', async () => {
+    const first = S.callCeilingOf({ step: 'one', model: SONNET }).callMicro;
+    const short = await sit({ capUsd: (first - 1) / 1e6 });
+    expect(short.made).toEqual([]);
+    expect(short.result.stopped).toMatchObject({ why: 'cap', n: 3, callsOnIt: 0 });
+    const enough = await sit({ capUsd: first / 1e6 });
+    expect(enough.made).toHaveLength(1);
+    expect(enough.result.stopped).toMatchObject({ why: 'cap', n: 3, callsOnIt: 1 });
+  }, LONG);
+  it('a call with no reported usage takes its whole ceiling from the cap', async () => {
+    const lost = async () => ({ ok: false, reason: 'call_lost', model: SONNET, attempts: 1, usage: null, elapsedMs: 1 });
+    const { result } = await sit({ turn: lost, capUsd: 0.12 });
+    const first = S.callCeilingOf({ step: 'one', model: SONNET }).callMicro;
+    // two first steps fit under twelve cents, a third does not
+    expect(result.spend.calls).toBe(2);
+    expect(Math.round(result.spend.usd * 1e6)).toBe(first * 2);
+    expect(result.stopped.why).toBe('cap');
+    expect(result.rows.flatMap((r) => r.calls).every((c) => c.costKnown === false)).toBe(true);
+  }, LONG);
+  it.each(['model_error_529', 'model_error_network', 'model_error_429', 'aborted'])('a call that fails on the way (%s) stops the sitting: the pass is not carried on', async (reason) => {
+    let n = 0;
+    const turn = async (args, about, dry) => { n += 1; return n === 3 ? { ok: false, reason, model: SONNET, attempts: 2, usage: null, elapsedMs: 5 } : dry(args, about); };
+    const { result, made } = await sit({ turn });
+    expect(result.stage).toBe('stopped');
+    expect(result.stopped.why).toBe(`call_failed:${reason}`);
+    expect(n).toBe(3);
+    expect(made).toHaveLength(2);
+    expect(result.rows.every((r) => r.caseId !== result.stopped.caseId)).toBe(true);
+    // what the failed call may have cost is counted, at its most
+    expect(result.spend.calls).toBe(3);
+  }, LONG);
+  it.each(['model_refusal', 'output_cut_off', 'unparseable_output'])('a turn the model itself failed (%s) is a result, not a stop', async (reason) => {
+    const turn = async (_args, about) => ({ ok: false, reason, model: SONNET, attempts: 1, usage: { input: 500, output: 20 }, elapsedMs: 5, _about: about });
+    const { result } = await sit({ turn });
+    expect(result.stage).toBe('done');
+    expect(result.rows).toHaveLength(54);
+    expect(S.countsOf(result.rows, ONE_PASS).byPass['sonnet-1'].callsFailed).toEqual({ [reason]: result.spend.calls });
+  }, LONG);
+  it('a turn that throws stops the sitting, and is counted at the most it could cost', async () => {
+    const { result } = await sit({ turn: async () => { throw new Error('socket hang up'); } });
+    expect(result.stopped).toMatchObject({ why: 'call_threw', n: 3 });
+    expect(Math.round(result.spend.usd * 1e6)).toBe(S.callCeilingOf({ step: 'one', model: SONNET }).callMicro);
+  }, LONG);
+  it('a turn that answers for another model stops the sitting', async () => {
+    const turn = async (args, about, dry) => ({ ...(await dry(args, about)), model: HAIKU });
+    const { result } = await sit({ turn });
+    expect(result.stopped.why).toBe('the turn answered for another model');
+    expect(result.spend.calls).toBe(1);
+  }, LONG);
+  it('a step that asks for a search with no pages handed in is never told "nothing found"', async () => {
+    const calls = [];
+    const step = S.sittingStepOf({ c: caseOf('r29-n1'), pass: S.PASSES[0], turn: async () => { throw new Error('never'); }, spend: S.spendOf(5), refusal: null, calls, foundOf: null });
+    await expect(step({ step: 'two', search: { query: 'x' }, build: () => { throw new Error('never built'); } })).rejects.toMatchObject({ name: 'SittingStop', why: 'search_asked' });
+    expect(calls).toEqual([]);
+  });
+});
+
+// ── 6 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('6. the record of a case and a pass', () => {
+  it('every case ran on every pass, pass by pass, in the file\'s order', () => {
+    expect(full.result).toMatchObject({ ok: true, stage: 'done', stopped: null });
+    expect(full.result.rows.map((r) => `${r.passName}/${r.caseId}`)).toEqual(S.PASSES.flatMap((p) => pack.cases.map((c) => `${p.name}/${c.caseId}`)));
+    for (const p of S.PASSES) expect(full.result.rows.filter((r) => r.passName === p.name).every((r) => r.model === p.model && r.pass === p.pass)).toBe(true);
+  });
+  it('it is the replay\'s own run: each case and pass gives what replay.js gives with its canned step', () => {
+    for (const r of full.result.rows) expect(D.sameAnswerOf(r), `${r.passName}/${r.caseId}`).toEqual(D.sameAnswerOf(pack.baseline.get(r.caseId)));
+  });
+  it('the replay\'s four numbers, on each pass: 51 checks, 3 not run, 32 that paid nothing, 31 paid steps', () => {
+    for (const p of S.PASSES) {
+      const c = full.counts.byPass[p.name];
+      expect({ checks: c.ran, notRun: c.cases - c.ran, paidNothing: c.paidNothing, paidSteps: c.paidSteps }, p.name).toEqual({ checks: 51, notRun: 3, paidNothing: 32, paidSteps: 31 });
+    }
+  });
+  it('each model turn is the adapter\'s own call for the pass\'s model, with the job\'s time limit and the step\'s own output cap', () => {
+    expect(full.seen).toHaveLength(pack.steps * 3);
+    for (const { args, about } of full.seen) {
+      const pass = S.PASSES.find((p) => p.name === about.pass);
+      expect(Object.keys(args).sort()).toEqual(['deadlineAt', 'kind', 'maxOutputTokens', 'schema', 'signal', 'system', 'user']);
+      expect(args.kind).toBe(pass.kind);
+      expect(about.model).toBe(pass.model);
+      expect(args.maxOutputTokens).toBe(about.step === 'one' ? 300 : 600);
+      expect(args.deadlineAt).toBe(1_000 + 40_000);
+      expect(args.signal).toBeInstanceOf(AbortSignal);
+      expect(typeof args.system === 'string' && typeof args.user === 'string' && typeof args.schema === 'object').toBe(true);
+    }
+  });
+  it('the ledger\'s refusal of a case is the replay\'s own reading of its budget word, and no turn is made for it', async () => {
+    expect(await S.budgetRefusalOf({ budget: 'used_up' })).toEqual({ ok: false, refused: 'month_limit' });
+    expect(await S.budgetRefusalOf({ budget: 'paused' })).toEqual({ ok: false, refused: 'paid_calls_stopped' });
+    expect(await S.budgetRefusalOf({ budget: 'ok' })).toBe(null);
+    expect(await S.budgetRefusalOf({})).toBe(null);
+    for (const id of ['r16-n1', 'r17-n1']) {
+      expect(full.seen.filter((s) => s.about.caseId === id)).toEqual([]);
+      expect(rowOf(id)).toMatchObject({ ran: true, result: 'data_gap', paidSteps: 0, calls: [], costUsd: 0 });
+    }
+  });
+  it('a case the check itself declines is recorded with its reason, and costs nothing', () => {
+    const notRun = full.result.rows.filter((r) => r.passName === 'sonnet-1' && r.ran === false);
+    expect(notRun.map((r) => r.why).sort()).toEqual(['night_already_checked', 'not_admitted', 'plan_ended']);
+    for (const r of notRun) expect(r).toMatchObject({ paidSteps: 0, costUsd: 0, calls: [], sentence: 'none', replacedFor: [], removed: [] });
+  });
+  it('the fields of a record: the result, the paid steps, the health before and after, whether code ended the plan, the cost', () => {
+    const r = rowOf('r04-n1');
+    expect(r).toMatchObject({ caseId: 'r04-n1', pass: 1, model: SONNET, passName: 'sonnet-1', ran: true, result: 'strained', paidSteps: 2, planEnded: false, sentence: 'kept', lineBy: 'model', costKnown: true });
+    expect(typeof r.healthBefore.state).toBe('string');
+    expect(typeof r.healthAfter.state).toBe('string');
+    expect(r.calls.map((c) => [c.step, c.made, c.ok, c.attempts])).toEqual([['one', true, true, 1], ['two', true, true, 1]]);
+    expect(r.calls.every((c) => Number.isInteger(c.usage.input) && c.usage.output === 60 && c.costKnown)).toBe(true);
+    expect(full.result.rows.filter((x) => x.passName === 'sonnet-1' && x.planEnded === true)).toHaveLength(2);
+  });
+  it('a record\'s cost is its calls\' cost, and the records add up to what the sitting spent', () => {
+    for (const r of full.result.rows) {
+      expect(Math.round(r.calls.reduce((s, c) => s + c.costUsd, 0) * 1e6), r.caseId).toBe(r.costMicro);
+      expect(r.costUsd).toBe(r.costMicro / 1e6);
+    }
+    expect(full.result.rows.reduce((s, r) => s + r.costMicro, 0)).toBe(Math.round(full.result.spend.usd * 1e6));
+    expect(full.result.spend.calls).toBe(pack.steps * 3);
+    // the cheaper model's pass costs a twentieth of the other's on the same made-up token counts, give or take rounding
+    const sonnet = full.counts.byPass['sonnet-1'].costMicro;
+    const haiku = full.counts.byPass['haiku-1'].costMicro;
+    expect(haiku).toBeGreaterThan(0);
+    expect(haiku).toBeLessThan(sonnet / 15);
+  });
+  it('what became of the model\'s sentence: kept, replaced with the reason, passed and not shown, or none', () => {
+    expect(rowOf('r03-n1')).toMatchObject({ sentence: 'kept', lineBy: 'model', replacedFor: [], removed: [] });
+    expect(rowOf('r15-n1')).toMatchObject({ sentence: 'replaced', lineBy: 'code', replacedFor: ['forbidden'] });
+    expect(rowOf('r33-n1')).toMatchObject({ sentence: 'replaced', lineBy: 'code', replacedFor: ['figures_not_named'] });
+    expect(rowOf('r12-n1')).toMatchObject({ sentence: 'passed_not_shown', lineBy: 'code', replacedFor: [] });
+    expect(rowOf('r01-n1')).toMatchObject({ sentence: 'none', replacedFor: [] });
+    // a kept sentence is the stored line, word for word
+    expect(rowOf('r03-n1').line).toBe(pack.answers.get('r03-n1').two.line);
+  });
+  it('a replaced sentence leaves its reason, its length and its hash, and its words nowhere', () => {
+    for (const id of ['r15-n1', 'r33-n1']) {
+      const written = pack.answers.get(id).two.line;
+      const r = rowOf(id);
+      expect(r.removed).toHaveLength(1);
+      expect(Object.keys(r.removed[0]).sort()).toEqual(['code', 'hash', 'length']);
+      expect(r.removed[0].length).toBe(written.length);
+      expect(r.removed[0].hash).toMatch(/^[0-9a-f]{12,64}$/);
+      for (const text of [JSON.stringify(r), S.printLineOf(r), S.forChatOf(full.result.rows), S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })]) expect(text).not.toContain(written);
+    }
+  });
+  it('a sentence with an invisible character is replaced for that reason, and counted beside the others', async () => {
+    const answers = new Map(pack.answers);
+    for (const id of ['r03-n1', 'r04-n1']) {
+      const a = pack.answers.get(id);
+      answers.set(id, { ...a, two: { ...a.two, line: a.two.line.replace(' ', ` ${ZWSP}`) } });
+    }
+    expect(answers.get('r03-n1').two.line).not.toBe(pack.answers.get('r03-n1').two.line);
+    const { result } = await sit({ answers, passes: S.PASSES });
+    const rows = result.rows.filter((r) => r.caseId === 'r03-n1' || r.caseId === 'r04-n1');
+    expect(rows).toHaveLength(6);
+    for (const r of rows) {
+      expect(r).toMatchObject({ sentence: 'replaced', lineBy: 'code', replacedFor: [INVISIBLE_CHARACTER] });
+      expect(r.removed).toEqual([{ code: 'invisible_character', length: answers.get(r.caseId).two.line.length, hash: r.removed[0].hash }]);
+      expect(JSON.stringify(r)).not.toContain(ZWSP);
+    }
+    const counts = S.countsOf(result.rows);
+    expect(counts.byModel[SONNET]).toMatchObject({ invisibleCharacter: 4, replacedFor: { invisible_character: 4, forbidden: 2, figures_not_named: 2 }, sentences: { kept: 8, replaced: 8, passed_not_shown: 2 } });
+    expect(counts.byModel[HAIKU]).toMatchObject({ invisibleCharacter: 2, replacedFor: { invisible_character: 2, forbidden: 1, figures_not_named: 1 }, sentences: { kept: 4, replaced: 4, passed_not_shown: 1 } });
+    expect(S.sentenceLinesOf(counts)).toEqual([
+      `${SONNET}: sentences judged 18; kept 8; replaced by code 8 (by reason: figures_not_named 2, forbidden 2, invisible_character 4); refused for an invisible character 4; passed and not shown 2`,
+      `${HAIKU}: sentences judged 9; kept 4; replaced by code 4 (by reason: figures_not_named 1, forbidden 1, invisible_character 2); refused for an invisible character 2; passed and not shown 1`,
+    ]);
+    const page = S.countsPageOf({ counts, result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
+    expect(page).toContain(`| \`${SONNET}\` | 18 | 8 | 8 | figures_not_named 2, forbidden 2, invisible_character 4 | 4 | 2 |`);
+    expect(page).toContain(`| \`${HAIKU}\` | 9 | 4 | 4 | figures_not_named 1, forbidden 1, invisible_character 2 | 2 | 1 |`);
+    expect(page).not.toContain(ZWSP);
+  }, LONG);
+});
+
+// ── 7 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('7. the two outputs', () => {
+  const pageOf = (over = {}) => S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: Date.parse('2026-12-24T05:30:00Z'), finishedMs: Date.parse('2026-12-24T06:05:00Z'), ...over });
+
+  it('the counts, for each pass, for each model and in all', () => {
+    const c = full.counts;
+    expect(Object.keys(c.byPass)).toEqual(['sonnet-1', 'sonnet-2', 'haiku-1']);
+    expect(Object.keys(c.byModel)).toEqual([SONNET, HAIKU]);
+    for (const s of [...Object.values(c.byPass), ...Object.values(c.byModel), c.all]) {
+      expect(Object.values(s.results).reduce((a, b) => a + b, 0)).toBe(s.ran);
+      expect(Object.values(s.notRun).reduce((a, b) => a + b, 0)).toBe(s.cases - s.ran);
+      expect(s.sentences.kept + s.sentences.replaced + s.sentences.passed_not_shown + s.sentences.none).toBe(s.ran);
+      expect(s.callsMade.one + s.callsMade.two).toBe(s.callsOk + Object.values(s.callsFailed).reduce((a, b) => a + b, 0));
+    }
+    expect(c.byPass['sonnet-1']).toMatchObject({
+      cases: 54, ran: 51, results: { quiet: 22, read_through: 4, strained: 6, wrong_if: 2, data_gap: 17 }, plansEnded: 2, callsMade: { one: 18, two: 13 }, callsOk: 29,
+      callsFailed: { call_lost: 1, timeout: 1 }, callsAtCeiling: 1, sentences: { kept: 6, replaced: 2, passed_not_shown: 1, none: 42 }, replacedFor: { forbidden: 1, figures_not_named: 1 }, invisibleCharacter: 0,
+      verdicts: { none: 1, read_through: 4, strained: 4, wrong_if_claim: 1 }, lineBy: { model: 6, code: 43, none: 2 },
+    });
+    expect(c.byModel[SONNET]).toMatchObject({ cases: 108, ran: 102, paidSteps: 62, sentences: { kept: 12, replaced: 4 } });
+    expect(c.all).toMatchObject({ cases: 162, ran: 153, paidSteps: 93 });
+    expect(c.again).toEqual([{ model: SONNET, cases: 54, sameResult: 54, sameVerdict: 54, sameLineBy: 54 }]);
+  });
+  it('the same model twice: a case whose two passes differ is counted as differing', () => {
+    const rows = structuredClone(full.result.rows);
+    const second = rows.find((r) => r.passName === 'sonnet-2' && r.caseId === 'r03-n1');
+    second.result = 'quiet';
+    second.verdict = 'none';
+    second.lineBy = 'code';
+    expect(S.countsOf(rows).again).toEqual([{ model: SONNET, cases: 54, sameResult: 53, sameVerdict: 53, sameLineBy: 53 }]);
+  });
+  it('the committed page holds the numbers', () => {
+    const page = pageOf();
+    expect(page).toContain('| The sitting | Finished: every pass ran every case |');
+    expect(page).toContain('| Passes finished | 3 of 3 |');
+    expect(page).toContain(`| Model calls made | ${pack.steps * 3} |`);
+    expect(page).toContain('| Started, finished | Dec 23, 2026, 11:30 PM Central; Dec 24, 2026, 12:05 AM Central |');
+    expect(page).toContain(`| sonnet-1 | \`${SONNET}\` | 54 | 51 | 3 | 22 | 4 | 6 | 2 | 17 | 32 | 31 | 2 |`);
+    expect(page).toContain(`| haiku-1 | \`${HAIKU}\` | 54 | 51 | 3 | 22 | 4 | 6 | 2 | 17 | 32 | 31 | 2 |`);
+    expect(page).toContain(`| \`${SONNET}\` | 18 | 12 | 4 | figures_not_named 2, forbidden 2 | 0 | 2 |`);
+    expect(page).toContain(`- The pack: \`${pack.expected.file}\`, ${pack.expected.bytes.toLocaleString('en-US')} bytes, SHA-256 \`${pack.expected.sha256}\`.`);
+    expect(page).toContain('words version 3');
+    expect(page.startsWith('# The check on a followed plan (task 3.2): the Gate B sitting, counted\n')).toBe(true);
+    expect(pageOf({ madeUp: true }).startsWith('# The check on a followed plan (task 3.2): a DRY RUN')).toBe(true);
+  });
+  it('no text of a case and no sentence of the made-up model is on the committed page', () => {
+    const texts = D.contentOf(pack.cases, pack.answers);
+    expect(texts.length).toBeGreaterThan(120);
+    // the check can see: the print does hold them
+    const print = full.result.rows.map(S.printLineOf).join('\n');
+    expect(D.leaksOf(print, texts).length).toBeGreaterThan(60);
+    expect(D.leaksOf(pageOf(), texts)).toEqual([]);
+    expect(D.leaksOf(pageOf({ madeUp: true }), texts)).toEqual([]);
+  });
+  it('planted: text put in every field of a record never reaches the page, whatever its shape', () => {
+    const rows = structuredClone(full.result.rows).map((r, k) => ({
+      ...r,
+      caseId: `zzplanted_case_${k}`, itemId: 'zzplanted_item', quote: 'ZZPLANTED quote words', line: 'ZZPLANTED line words', verdict: r.verdict ? 'zzplanted_verdict' : r.verdict,
+      newItemIds: ['zzplanted_new'], givenUpItemIds: ['zzplanted_given'], flaggedItemIds: ['zzplanted_flag'], nextCheck: 'zzplanted_next', gaps: ['ZZPLANTED gap'], priceTest: { zzplanted: 'ZZPLANTED' },
+      reason: 'ZZPLANTED reason, in words', why: r.ran ? undefined : 'ZZPLANTED why', refused: r.refused ? 'ZZPLANTED Refused' : r.refused,
+      healthBefore: { state: 'ZZPLANTED state' }, healthAfter: { state: 'zzplanted-after' }, replacedFor: r.replacedFor.map(() => 'ZZPLANTED code'),
+      removed: r.removed.map((x) => ({ ...x, code: 'ZZPLANTED code', hash: 'zzplantedhash' })),
+      calls: r.calls.map((c) => ({ ...c, reason: c.ok ? null : 'ZZPLANTED call reason' })),
+    }));
+    const stopped = { pass: 'ZZPLANTED pass', n: 7, caseId: 'zzplanted_stop', why: 'ZZPLANTED why it stopped', callsOnIt: 1 };
+    for (const result of [full.result, { ...full.result, stage: 'stopped', stopped }, { ...full.result, stage: 'stopped', stopped: { ...stopped, why: 'call_failed:ZZPLANTED' } }]) {
+      const page = S.countsPageOf({ counts: S.countsOf(rows), result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
+      expect(page.toLowerCase()).not.toContain('zzplanted');
+      expect(page).toContain('other');
+    }
+  });
+  it('a word is printed only when it is shaped like one the code wrote', () => {
+    for (const ok of ['quiet', 'data_gap', 'price_split_no_ratio', 'night_already_checked', 'call_failed:model_error_529', 'model_error_network', 'invisible_character', 'request_too_large']) expect(S.codeOf(ok)).toBe(ok);
+    for (const no of ['NVDA', 'Farm orders fell.', 'r19-n3', 'two words', 'a:b:c', 'x'.repeat(61), 'model_error_5290', 'nvda.us', 'Quiet', '', 7, null, undefined, 'see https://example.com']) expect(S.codeOf(no)).toBe('other');
+  });
+  it('a sitting that stopped part way says so, by the pass and the case\'s place, never its id', async () => {
+    const { result } = await sit({ capUsd: 0.15, passes: S.PASSES });
+    const page = S.countsPageOf({ counts: S.countsOf(result.rows), result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
+    expect(page).toContain(`| The sitting | STOPPED part way, on sonnet-1, case ${result.stopped.n} of 54: the next call could have passed the cap, so it was not started (\`cap\`). The case it stopped on is not counted below |`);
+    expect(page).toContain('| Passes finished | 0 of 3 |');
+    expect(page).not.toContain(result.stopped.caseId);
+  }, LONG);
+  it('the exam owner\'s print: one line a case and pass, with the quotes and the lines as code stored them', () => {
+    const lines = full.result.rows.map(S.printLineOf);
+    expect(lines).toHaveLength(162);
+    for (const [k, line] of lines.entries()) {
+      const { costMicro: _micro, ...row } = full.result.rows[k];
+      expect(line).not.toContain('\n');
+      expect(JSON.parse(line)).toEqual(JSON.parse(JSON.stringify(row)));
+    }
+    const kept = JSON.parse(lines.find((l) => l.includes('"caseId":"r03-n1"')));
+    expect(kept.line).toBe(pack.answers.get('r03-n1').two.line);
+    expect(kept.quote).toBe(pack.answers.get('r03-n1').two.quote);
+  });
+  it('the lines for the founder\'s chat report: each stored quote and each model-written line, and no line that code wrote', () => {
+    const text = S.forChatOf(full.result.rows);
+    for (const p of S.PASSES) {
+      expect(text).toContain(`- r03-n1, ${p.name}: result read_through, verdict read_through, sentence kept`);
+      expect(text).toContain(`- r15-n1, ${p.name}: result strained, verdict strained, sentence replaced (forbidden)`);
+    }
+    expect(text).toContain(`  - quote: ${JSON.stringify(pack.answers.get('r03-n1').two.quote)}`);
+    expect(text).toContain(`  - the model's line: ${JSON.stringify(pack.answers.get('r03-n1').two.line)}`);
+    expect(text.split('\n').filter((l) => l.startsWith('  - the model\'s line: '))).toHaveLength(6 * 3);
+    // code's own line of a replaced sentence is not listed as the model's
+    expect(text).not.toContain(JSON.stringify(rowOf('r15-n1').line));
+    expect(text).not.toContain('r01-n1');
+    expect(S.forChatOf([])).toContain('No case and pass has a quote or a model-written line.');
+  });
+  it('the run stop\'s facts: the models, the cases and calls, the prices and their source, the most it can cost, the variable\'s name', () => {
+    const lines = S.factsLinesOf({ keyName: F.KEY_NAME });
+    const text = lines.join('\n');
+    expect(text).toContain('cases.check-1.json, 178,027 bytes, SHA-256 209179936041e8bda19ddf40a73f302981b4c67f0978b64d6bb3fc23f1eee3e2');
+    expect(text).toContain('40 (25 ask for a paid step; the other 15 are decided by code alone)');
+    expect(text).toContain(`2 on ${SONNET}, 1 on ${HAIKU}: every case in each`);
+    expect(text).toContain('calls at most     150 (25 cases x 3 passes x 2 steps');
+    expect(text).toContain(`${SONNET}: $2 read and $10 written, for a million tokens (the ledger's own row)`);
+    expect(text).toContain(`${HAIKU}: $0.1 read and $0.5 written, for a million tokens (the runner's own row; from https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-23; no row is added to the ledger's table)`);
+    expect(text).toContain('the cap           $5.00 for the whole sitting');
+    expect(text).toContain('the most it costs $5.00');
+    expect(text).toContain('variables read    CLAUDE_API_KEY (its name only');
+  });
+});
+
+// ── 8 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('8. where it may read and write, and the one variable it reads', () => {
+  it('one variable is read from the keys file, by name, and no other line of it', () => {
+    const text = ['# a comment', 'OTHER_SERVICE_KEY=made-up-other', 'CLAUDE_API_KEY=made-up-value-1', 'EODHD_API_KEY=made-up-vendor', ''].join('\n');
+    expect(F.keyOf(text)).toEqual({ present: true, value: 'made-up-value-1' });
+    expect(JSON.stringify(F.keyOf(text))).not.toMatch(/made-up-other|made-up-vendor/);
+    expect(F.keyOf('CLAUDE_API_KEY="made-up-value-2"\r\n')).toEqual({ present: true, value: 'made-up-value-2' });
+    expect(F.keyOf("export CLAUDE_API_KEY='made-up-value-3'")).toEqual({ present: true, value: 'made-up-value-3' });
+    expect(F.keyOf('  CLAUDE_API_KEY = made-up-value-4  ')).toEqual({ present: true, value: 'made-up-value-4' });
+  });
+  it('a name that is only like it, a comment, or an empty value is not the key', () => {
+    for (const text of ['', 'XCLAUDE_API_KEY=made-up', 'CLAUDE_API_KEY_OLD=made-up', '# CLAUDE_API_KEY=made-up', 'CLAUDE_API_KEY=', 'CLAUDE_API_KEY=""', 'claude_api_key=made-up', 'ANTHROPIC_API_KEY=made-up']) {
+      expect(F.keyOf(text), text).toEqual({ present: false, value: null });
+    }
+    expect(F.KEY_NAME).toBe('CLAUDE_API_KEY');
+  });
+  it('a database\'s, a vendor\'s, a search\'s and the model SDK\'s own variables are removed from the process, by name', () => {
+    const env = {
+      PATH: 'p', HOME: 'h', TZ: 'UTC', NODE_OPTIONS: 'n', CLAUDE_CODE_ENTRYPOINT: 'x',
+      ANTHROPIC_BASE_URL: 'u', ANTHROPIC_AUTH_TOKEN: 't', ANTHROPIC_API_KEY: 'k', ANTHROPIC_LOG: 'l', anthropic_base_url: 'u2', CLAUDE_API_KEY: 'c',
+      GOOGLE_APPLICATION_CREDENTIALS: 'g', FIREBASE_SERVICE_ACCOUNT: 'f', FIREBASE_PROJECT_ID: 'f2', GCLOUD_PROJECT: 'g2', GOOGLE_CLOUD_PROJECT: 'g3',
+      EODHD_API_KEY: 'e', EXA_API_KEY: 'x', ELEVENLABS_API_KEY: 'v', CRON_SECRET: 's',
+    };
+    const names = F.scrubEnv(env);
+    expect(env).toEqual({ PATH: 'p', HOME: 'h', TZ: 'UTC', NODE_OPTIONS: 'n', CLAUDE_CODE_ENTRYPOINT: 'x' });
+    expect(names).toEqual(['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_LOG', 'CLAUDE_API_KEY', 'CRON_SECRET', 'ELEVENLABS_API_KEY', 'EODHD_API_KEY', 'EXA_API_KEY', 'FIREBASE_PROJECT_ID', 'FIREBASE_SERVICE_ACCOUNT', 'GCLOUD_PROJECT', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'anthropic_base_url']);
+    expect(F.scrubEnv(env)).toEqual([]);
+  });
+  it('no variable changes the cap, the pack, the passes or a price: the runner touches the environment only to scrub it and to hand the adapter the one key', () => {
+    const reads = (name) => stripComments(textOf(name)).match(/process\.env\b|(?<![.\w])env\s*(?:\.\s*\w+|\[[^\]]*\])/g) ?? [];
+    expect(reads('sitting.mjs')).toEqual([]);
+    expect(reads('files.mjs')).toEqual(['env[k]']);
+    expect(reads('main.mjs')).toEqual(['env[KEY_NAME]', 'env[KEY_NAME]']);
+    expect(reads('run.mjs')).toEqual(['process.env']);
+  });
+  it('inside the repository or outside it', () => {
+    const repo = path.resolve('/made-up/repo');
+    expect(F.insideOf(repo, repo)).toBe(true);
+    expect(F.insideOf(repo, path.join(repo, 'docs', 'audits', 'x.md'))).toBe(true);
+    expect(F.insideOf(repo, path.join(repo, '..', 'repo', 'x'))).toBe(true);
+    expect(F.insideOf(repo, path.join(repo, '..', 'repo-two', 'x'))).toBe(false);
+    expect(F.insideOf(repo, path.resolve('/made-up'))).toBe(false);
+    expect(F.insideOf(repo, path.resolve('/elsewhere/cases.json'))).toBe(false);
+  });
+  it('the repository is this checkout and, from a worktree, the main checkout that holds every worktree', () => {
+    const wt = path.resolve('/made-up/main/.claude/worktrees/one');
+    expect(F.repoRootsOf(wt, null)).toEqual([wt]);
+    expect(F.repoRootsOf(wt, 'gitdir: /made-up/main/.git/worktrees/one\n')).toEqual([wt, path.resolve('/made-up/main')]);
+    expect(F.repoRootsOf(wt, 'gitdir: C:\\made-up\\main\\.git\\worktrees\\one\r\n')).toEqual([wt, path.resolve('C:/made-up/main')]);
+    const roots = F.repoRootsOf(wt, 'gitdir: /made-up/main/.git/worktrees/one\n');
+    expect(F.repoHolding(roots, path.resolve('/made-up/main/.claude/worktrees/two/cases.json'))).toBe(path.resolve('/made-up/main'));
+    expect(F.repoHolding(roots, path.join(wt, 'x'))).toBe(wt);
+    expect(F.repoHolding(roots, path.resolve('/made-up/elsewhere/cases.json'))).toBe(null);
+  });
+  it('the arguments: the cases file, where the print goes, the keys file, the go, the facts; and nothing else', () => {
+    expect(F.argsOf([])).toEqual({ ok: true, cases: null, print: null, keys: null, go: false, facts: false });
+    expect(F.argsOf(['c.json', '--print', 'out', '--keys', 'k.env', '--founder-said-go'])).toEqual({ ok: true, cases: 'c.json', print: 'out', keys: 'k.env', go: true, facts: false });
+    expect(F.argsOf(['--facts'])).toMatchObject({ ok: true, facts: true, go: false });
+    expect(F.argsOf(['--print'])).toEqual({ ok: false, why: '--print needs a path' });
+    expect(F.argsOf(['--print', '--founder-said-go'])).toEqual({ ok: false, why: '--print needs a path' });
+    expect(F.argsOf(['a.json', 'b.json'])).toEqual({ ok: false, why: 'more than one cases file was named' });
+    // no argument raises the cap, names another pack, another model or another price, or says "go" in other words
+    for (const a of ['--cap', '--cap=50', '--sha256', '--model', '--passes', '--price', '--go', '--yes', '--force', '--founder-said-go=1']) expect(F.argsOf(['c.json', a]), a).toEqual({ ok: false, why: `an option this run does not know: ${a}` });
+  });
+  it('the counts page is named by the day the sitting started, in US Central', () => {
+    const repo = path.resolve('/made-up/repo');
+    expect(F.centralDayOf(Date.parse('2026-12-24T05:30:00Z'))).toBe('20261223');
+    expect(F.centralDayOf(Date.parse('2026-12-24T06:00:00Z'))).toBe('20261224');
+    expect(F.countsPagePathOf(repo, Date.parse('2026-12-24T18:00:00Z'))).toBe(path.join(repo, 'docs', 'audits', '20261224_PLAN_CHECK_GATE_B_SITTING_COUNTS.md'));
+  });
+});
+
+// ── 9 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('9. the runner, from its arguments to its two outputs', () => {
+  let tmp;
+  let repo;
+  let outside;
+  let packPath;
+  let n = 0;
+  beforeAll(() => {
+    tmp = mkdtempSync(path.join(os.tmpdir(), 'pd-sitting-test-'));
+    repo = path.join(tmp, 'repo');
+    outside = path.join(tmp, 'outside');
+    mkdirSync(path.join(repo, '.git'), { recursive: true });
+    mkdirSync(path.join(repo, 'docs', 'audits'), { recursive: true });
+    mkdirSync(outside, { recursive: true });
+    packPath = path.join(outside, 'dry-pack.json');
+    writeFileSync(packPath, pack.bytes);
+  });
+  afterAll(() => { rmSync(tmp, { recursive: true, force: true }); });
+
+  const fresh = (name) => { n += 1; return path.join(outside, `${name}-${n}`); };
+  const dryOf = (extra = {}) => {
+    const t = D.dryTurnOf(pack.answers);
+    return { made: t.made, dry: { expected: pack.expected, turn: t.turn, foundOf: D.dryFoundOf(pack.answers), countsPath: fresh('counts.md'), ...extra } };
+  };
+  async function main(argv, { dry = null, env = {}, checkout = repo, now = () => Date.parse('2026-12-24T18:00:00Z') } = {}) {
+    const lines = [];
+    const code = await sittingMain({ argv, env, say: (l) => lines.push(l), checkout, dry, now });
+    return { code, lines, text: lines.join('\n'), env };
+  }
+  const refusedWith = (r, words) => { expect(r.code).toBe(EXIT.refused); expect(r.text).toContain(`REFUSED: ${words}`); expect(r.lines.at(-1)).toBe('Nothing was spent.'); };
+
+  it('the exit codes and the command', () => {
+    expect(EXIT).toEqual({ ok: 0, refused: 2, stopped: 3 });
+    expect(COMMAND).toBe('node scripts/experiments/plan-check-sitting/run.mjs <cases file> --print <folder outside the repository> --founder-said-go');
+  });
+  it('--facts prints the run stop\'s facts for the real pack, and reads nothing', async () => {
+    const r = await main(['--facts'], { checkout: path.join(tmp, 'no-such-checkout') });
+    expect(r.code).toBe(EXIT.ok);
+    expect(r.text).toContain('40 (25 ask for a paid step');
+    expect(r.text).toContain('calls at most     150');
+    expect(r.text).toContain('the most it costs $5.00');
+    expect(r.text).toContain(`the command       ${COMMAND}`);
+    expect(r.lines.at(-1)).toBe('Nothing was read and nothing was spent.');
+  });
+  it('what it will not start on', async () => {
+    refusedWith(await main([]), 'the cases file\'s path is needed');
+    refusedWith(await main([packPath]), '--print <folder> is needed');
+    refusedWith(await main([packPath, '--print', fresh('p'), '--cap', '50']), 'an option this run does not know: --cap');
+    refusedWith(await main([path.join(outside, 'no-such-file.json'), '--print', fresh('p')]), 'the cases file is not there');
+  });
+  it('a cases file inside the repository is refused, and so is a print folder inside it', async () => {
+    const inside = path.join(repo, 'scripts', 'cases-copy.json');
+    mkdirSync(path.dirname(inside), { recursive: true });
+    writeFileSync(inside, pack.bytes);
+    refusedWith(await main([inside, '--print', fresh('p'), '--founder-said-go'], dryOf()), 'the cases file is inside the repository');
+    refusedWith(await main([packPath, '--print', path.join(repo, 'docs', 'print'), '--founder-said-go'], dryOf()), 'the print\'s folder is inside the repository');
+    expect(existsSync(path.join(repo, 'docs', 'print'))).toBe(false);
+  });
+  it('from a worktree, the main checkout and every other worktree are inside the repository too', async () => {
+    const mainRepo = path.join(tmp, 'main-repo');
+    const wt = path.join(mainRepo, '.claude', 'worktrees', 'one');
+    mkdirSync(path.join(mainRepo, '.git', 'worktrees', 'one'), { recursive: true });
+    mkdirSync(wt, { recursive: true });
+    writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(mainRepo, '.git', 'worktrees', 'one')}\n`);
+    const inMain = path.join(mainRepo, 'cases-copy.json');
+    writeFileSync(inMain, pack.bytes);
+    refusedWith(await main([inMain, '--print', fresh('p')], { ...dryOf(), checkout: wt }), 'the cases file is inside the repository');
+    refusedWith(await main([packPath, '--print', path.join(mainRepo, '.claude', 'worktrees', 'two', 'print')], { ...dryOf(), checkout: wt }), 'the print\'s folder is inside the repository');
+  });
+  it('a print folder that is not empty is refused: a sitting never writes over another\'s print', async () => {
+    const used = fresh('used');
+    mkdirSync(used, { recursive: true });
+    writeFileSync(path.join(used, 'print.jsonl'), 'an earlier sitting\n');
+    refusedWith(await main([packPath, '--print', used, '--founder-said-go'], dryOf()), 'the print\'s folder is not empty');
+    expect(readFileSync(path.join(used, 'print.jsonl'), 'utf8')).toBe('an earlier sitting\n');
+    expect(readdirSync(used)).toEqual(['print.jsonl']);
+  });
+  it('a counts page that is already there is not written over', async () => {
+    const page = path.join(repo, 'docs', 'audits', '20261224_PLAN_CHECK_GATE_B_SITTING_COUNTS.md');
+    writeFileSync(page, 'an earlier sitting\n');
+    try {
+      refusedWith(await main([packPath, '--print', fresh('p')]), 'a counts page is already there (20261224_PLAN_CHECK_GATE_B_SITTING_COUNTS.md)');
+      expect(readFileSync(page, 'utf8')).toBe('an earlier sitting\n');
+    } finally { rmSync(page); }
+    const d = dryOf();
+    writeFileSync(d.dry.countsPath, 'an earlier dry run\n');
+    refusedWith(await main([packPath, '--print', fresh('p'), '--founder-said-go'], d), 'a counts page is already there');
+    expect(d.made).toEqual([]);
+  });
+  it('a dry run\'s counts page is never written inside the repository', async () => {
+    const d = dryOf({ countsPath: path.join(repo, 'docs', 'audits', 'dry.md') });
+    refusedWith(await main([packPath, '--print', fresh('p'), '--founder-said-go'], d), 'a dry run\'s counts page is never written inside the repository');
+    expect(d.made).toEqual([]);
+  });
+  it('the paid entry refuses the made-up pack on its size, with or without the go, and writes nothing', async () => {
+    const printDir = fresh('p');
+    const r = await main([packPath, '--print', printDir, '--keys', path.join(outside, 'no-such-keys')]);
+    refusedWith(r, `this is not the pack: it is ${pack.bytes.length} bytes, and the pack is 178027`);
+    expect(r.text).not.toContain('load ');
+    expect(existsSync(printDir)).toBe(false);
+    expect(readdirSync(path.join(repo, 'docs', 'audits'))).toEqual([]);
+    // without the go the keys file is not read at all: the one named here does not exist, and that was not the refusal
+    expect(r.text).not.toContain('keys file');
+    expect(r.env).toEqual({});
+  });
+  it('with the go, the paid entry reads one variable from the keys file, says only that it is present, and still refuses a wrong file', async () => {
+    const keys = path.join(outside, 'made-up-keys.env');
+    writeFileSync(keys, 'OTHER_SERVICE_KEY=made-up-other\nCLAUDE_API_KEY=made-up-not-a-key\n');
+    const printDir = fresh('p');
+    const r = await main([packPath, '--print', printDir, '--keys', keys, '--founder-said-go'], { env: { ANTHROPIC_BASE_URL: 'made-up-host', PATH: 'p' } });
+    refusedWith(r, 'this is not the pack: it is ');
+    expect(r.text).toContain('  CLAUDE_API_KEY: present');
+    expect(r.text).toContain('variables removed from this process, by name: ANTHROPIC_BASE_URL');
+    expect(r.text).not.toMatch(/made-up-not-a-key|made-up-other|made-up-host/);
+    expect(r.env).toEqual({ PATH: 'p', CLAUDE_API_KEY: 'made-up-not-a-key' });
+    expect(existsSync(printDir)).toBe(false);
+  });
+  it('with the go and no key, the paid entry stops before the pack is read', async () => {
+    refusedWith(await main([packPath, '--print', fresh('p'), '--founder-said-go']), 'the keys file could not be read');
+    const keys = path.join(outside, 'no-key-in-it.env');
+    writeFileSync(keys, 'OTHER_SERVICE_KEY=made-up-other\n');
+    const r = await main([packPath, '--print', fresh('p'), '--keys', keys, '--founder-said-go']);
+    refusedWith(r, 'CLAUDE_API_KEY is not in the keys file');
+    expect(r.text).not.toContain('this is not the pack');
+  });
+  it('the default keys file is the main checkout\'s, never one outside the repository', async () => {
+    writeFileSync(path.join(repo, '.env.local'), 'CLAUDE_API_KEY=made-up-default-key\n');
+    try {
+      const r = await main([packPath, '--print', fresh('p'), '--founder-said-go']);
+      expect(r.text).toContain('  CLAUDE_API_KEY: present');
+      expect(r.text).not.toContain('made-up-default-key');
+      refusedWith(r, 'this is not the pack');
+    } finally { rmSync(path.join(repo, '.env.local')); }
+  });
+  it('a dry run without the go loads every case, prints the facts, and writes nothing', async () => {
+    const d = dryOf();
+    const printDir = fresh('p');
+    const r = await main([packPath, '--print', printDir], d);
+    expect(r.code).toBe(EXIT.ok);
+    expect(r.lines.filter((l) => l.startsWith('load ') && l.endsWith('  ok'))).toHaveLength(54);
+    expect(r.lines.at(-1)).toBe('Every case loaded. Nothing was spent: the passes need --founder-said-go.');
+    expect(d.made).toEqual([]);
+    expect(existsSync(printDir)).toBe(false);
+    expect(existsSync(d.dry.countsPath)).toBe(false);
+  }, LONG);
+  it('a dry run with the go: the load lines, the three passes, and both outputs', async () => {
+    const d = dryOf();
+    const printDir = fresh('p');
+    const r = await main([packPath, '--print', printDir, '--founder-said-go'], { ...d, env: { ANTHROPIC_API_KEY: 'made-up', PATH: 'p' } });
+    expect(r.code).toBe(EXIT.ok);
+    expect(r.lines[0]).toBe('A DRY RUN of the Gate B sitting, on a made-up pack with a made-up model turn. No call is made.');
+    expect(r.env).toEqual({ PATH: 'p' });
+    expect(r.text).not.toContain('CLAUDE_API_KEY: present');
+    const firstRun = r.lines.findIndex((l) => l.startsWith('sonnet-1  '));
+    const lastLoad = r.lines.findLastIndex((l) => l.startsWith('load '));
+    expect(lastLoad).toBeGreaterThan(50);
+    expect(firstRun).toBeGreaterThan(lastLoad);
+    expect(d.made).toHaveLength(pack.steps * 3);
+    expect(readdirSync(printDir).sort()).toEqual(['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json']);
+    const page = readFileSync(d.dry.countsPath, 'utf8');
+    expect(page).toBe(readFileSync(path.join(printDir, 'counts.md'), 'utf8'));
+    expect(page.startsWith('# The check on a followed plan (task 3.2): a DRY RUN')).toBe(true);
+    expect(D.leaksOf(page, D.contentOf(pack.cases, pack.answers))).toEqual([]);
+    const rows = readFileSync(path.join(printDir, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(rows).toHaveLength(162);
+    expect(rows.map((x) => x.caseId).slice(0, 54)).toEqual(pack.cases.map((c) => c.caseId));
+    expect(readFileSync(path.join(printDir, 'load.txt'), 'utf8').trim().split('\n')).toHaveLength(54);
+    expect(JSON.parse(readFileSync(path.join(printDir, 'sitting.json'), 'utf8'))).toMatchObject({ madeUp: true, stage: 'done', stopped: null, rows: 162, pack: { sha256: pack.expected.sha256 }, spend: { calls: pack.steps * 3, capUsd: 5 } });
+    expect(readFileSync(path.join(printDir, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows.map((x) => ({ ...x, costMicro: 0 }))));
+    expect(r.text).toContain(`${SONNET}: sentences judged 18; kept 12; replaced by code 4 (by reason: figures_not_named 2, forbidden 2); refused for an invisible character 0; passed and not shown 2`);
+    expect(r.lines.at(-1)).toBe('Finished: every pass ran every case.');
+    // nothing of it is in the repository
+    expect(readdirSync(path.join(repo, 'docs', 'audits'))).toEqual([]);
+  }, LONG);
+  it('a dry run that stops on the cap exits 3, says where, and still writes what it has', async () => {
+    const d = dryOf({ capUsd: 0.15 });
+    const printDir = fresh('p');
+    const r = await main([packPath, '--print', printDir, '--founder-said-go'], d);
+    expect(r.code).toBe(EXIT.stopped);
+    expect(r.lines.at(-1)).toMatch(/^STOPPED part way: pass sonnet-1, case \d+ \(r\d+-n\d\): cap\. Do not start it again without a new go\.$/);
+    const sitting = JSON.parse(readFileSync(path.join(printDir, 'sitting.json'), 'utf8'));
+    expect(sitting).toMatchObject({ stage: 'stopped', stopped: { why: 'cap' }, spend: { capUsd: 0.15 } });
+    expect(sitting.spend.usd).toBeLessThanOrEqual(0.15);
+    expect(d.made).toHaveLength(sitting.spend.calls);
+    expect(readFileSync(d.dry.countsPath, 'utf8')).toContain('STOPPED part way');
+  }, LONG);
+  it('one case that does not load: every line is printed, nothing is called and nothing is written', async () => {
+    const file = D.packFileOf(pack.cases.map((c, k) => (k === 6 ? { ...c, night: 'tomorrow' } : c)), { reachAModel: pack.reach });
+    const brokenPath = path.join(outside, 'one-case-broken.json');
+    writeFileSync(brokenPath, file.bytes);
+    const d = dryOf({ expected: file.expected });
+    const printDir = fresh('p');
+    const r = await main([brokenPath, '--print', printDir, '--founder-said-go'], d);
+    refusedWith(r, '1 of 54 cases did not load');
+    expect(r.lines.filter((l) => l.startsWith('load '))).toHaveLength(54);
+    expect(r.lines.filter((l) => l.endsWith('REFUSED: night'))).toEqual(['load 07/54  r06-n2  REFUSED: night']);
+    expect(d.made).toEqual([]);
+    expect(existsSync(printDir)).toBe(false);
+    expect(existsSync(d.dry.countsPath)).toBe(false);
+  }, LONG);
+  it('one changed byte: refused on its hash, with nothing loaded', async () => {
+    const changed = Buffer.from(pack.bytes);
+    changed[changed.length - 20] ^= 0x01;
+    const changedPath = path.join(outside, 'one-byte-changed.json');
+    writeFileSync(changedPath, changed);
+    const d = dryOf();
+    const r = await main([changedPath, '--print', fresh('p'), '--founder-said-go'], d);
+    refusedWith(r, 'this is not the pack: its SHA-256 is ');
+    expect(r.text).toContain(`and the pack's is ${pack.expected.sha256}`);
+    expect(r.text).not.toContain('load ');
+    expect(d.made).toEqual([]);
+  });
+});
+
+// ── 10 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('10. what the runner\'s files import', () => {
+  const importsOf = (name) => importSpecifiersOf(textOf(name), name).sort();
+  it('the library: the check\'s own replay, requests and words, the adapter\'s model names, the ledger\'s price row; no store, no ledger, no job', () => {
+    expect(importsOf('sitting.mjs')).toEqual([
+      '../../../api/_utils/modelPriceTable.js', '../../../api/_utils/planChecks/lines.js', '../../../api/_utils/planChecks/model.js', '../../../api/_utils/planChecks/paid.js',
+      '../../../api/_utils/planChecks/replay.js', '../../../api/_utils/planChecks/spend.js', '../../../api/_utils/sharedResearch/formSpend.js', '../../../api/_utils/sharedResearch/modelTurn.js', 'node:crypto',
+    ]);
+  });
+  it('the runner\'s main: files, paths, the library, and the model adapter only with the go', () => {
+    expect(importsOf('main.mjs')).toEqual(['../../../api/_utils/sharedResearch/modelTurn.js', './files.mjs', './sitting.mjs', 'node:fs', 'node:path', 'node:url']);
+    expect(importsOf('files.mjs')).toEqual(['node:path']);
+    expect(importsOf('run.mjs')).toEqual(['./main.mjs']);
+  });
+  it('the dry run alone names the build\'s made-up cases, and the paid entry never loads the dry run', () => {
+    expect(importsOf('dryPack.mjs')).toEqual([
+      '../../../api/_utils/planChecks/__fixtures__/replayCases.js', '../../../api/_utils/planChecks/model.js', '../../../api/_utils/planChecks/replay.js',
+      '../../../api/_utils/sharedResearch/formSpend.js', '../../../api/_utils/sharedResearch/modelTurn.js', 'node:crypto',
+    ]);
+    expect(importsOf('dry-run.mjs')).toEqual(['./dryPack.mjs', './files.mjs', './main.mjs', './sitting.mjs', 'node:fs', 'node:path']);
+    for (const name of ['run.mjs', 'main.mjs', 'sitting.mjs', 'files.mjs']) expect(stripComments(textOf(name)), name).not.toMatch(/dryPack|dry-run|__fixtures__/);
+  });
+  it('no file of the runner names a database, a vendor, a search, the ledger, or a way onto the network', () => {
+    for (const name of ['run.mjs', 'main.mjs', 'sitting.mjs', 'files.mjs', 'dryPack.mjs', 'dry-run.mjs']) {
+      expect(stripComments(textOf(name)), name).not.toMatch(/firebase-admin|firestore|playerSpend|planChecks\/(?:run|store|reader|source|readings|night|gate)\.js|eodhdNews|exaSearch|\bfetch\s*\(|node:https?|node:net|child_process|XMLHttpRequest/);
+    }
+  });
+  it('the paid entry writes in two places only: the counts page, and the print\'s folder', () => {
+    const code = stripComments(textOf('main.mjs'));
+    const writes = code.split('\n').filter((l) => /\b(?:writeFileSync|appendFileSync)\(/.test(l)).map((l) => l.trim().replace(/,.*$/s, ''));
+    expect(writes).toEqual([
+      "appendFileSync(path.join(printDir", 'writeFileSync(countsPath', "writeFileSync(path.join(printDir", "writeFileSync(path.join(printDir", "writeFileSync(path.join(printDir",
+      "writeFileSync(path.join(printDir", "writeFileSync(path.join(printDir",
+    ]);
+    for (const name of ['sitting.mjs', 'files.mjs', 'run.mjs']) expect(stripComments(textOf(name)), name).not.toMatch(/node:fs|writeFile|appendFile|mkdir/);
+  });
+});
