@@ -42,8 +42,9 @@ const sent = () => net.calls.map((c) => JSON.parse(c.body));
 
 it('the two closed lists are the server\'s own, no more and no less: the reader keeps no code or place that the server never sends', () => {
   const source = readFileSync(fileURLToPath(new URL('./directionPlansService.js', import.meta.url)), 'utf8');
-  const listOf = (name) => [...source.matchAll(new RegExp(`^const ${name} = \\[([^\\]]*)\\];`, 'gm'))].map(([, inside]) => [...inside.matchAll(/'([^']*)'/g)].map(([, word]) => word));
-  expect([listOf('RUN_ENDINGS'), listOf('STARTED_FROM_PLACES')]).toEqual([[[...RUN_ENDINGS]], [[...STARTED_FROM_PLACES]]]);
+  // read as the list it is, in whatever quotes: anything in it but a plain word throws
+  const listOf = (name) => JSON.parse(source.match(new RegExp(`^const ${name} = (\\[[^\\]]*\\]);`, 'm'))[1].replaceAll("'", '"'));
+  expect([listOf('RUN_ENDINGS'), listOf('STARTED_FROM_PLACES')]).toEqual([[...RUN_ENDINGS], [...STARTED_FROM_PLACES]]);
 });
 
 describe('a start', () => {
