@@ -220,6 +220,22 @@ describe('a size is only ever reduced at the fill, never raised', () => {
     const level = morning(roundInput(), { price: 107.5 }).fill;
     expect(level.target).toMatchObject({ check: 'passed', reward: 12.5, risk: 12.5, tie: { at: ['one_to_one'], agrees: true } });
     expect(codesOf(level)).toEqual(['stop_too_far']);
+    // A STOP STORED A LAST DIGIT FROM THE EXACT ONE. The pullback's rule works this stop out as 10.198933505 less a
+    // quarter of 0.1411, which is 10.163658505 exactly, and stores the nearest number under it. A fill that pays
+    // 10.163658505 is AT the stop by the exact check, though the two stored numbers differ: the risk and the distance
+    // shown are the nothing they exactly are, not the last digit between the two (which no reason may show as a risk).
+    const digit = onLevels(sizingInput(), { close: 10.6879, low: 10.198933505, atr: 0.1411, target: 11.233517295 });
+    digit.cost = roundInput().cost;
+    expect(digit.setup.levels.stop).toBe(10.163658504999999);
+    expect(10.163658505 - digit.setup.levels.stop).toBeGreaterThan(0);
+    const atIt = morning(digit, { price: 10.163658505 });
+    expect(atIt.choice.money.answer).toBe('sized');
+    expect(atIt.fill.money.reasons).toEqual([
+      { code: 'price_at_or_below_stop', input: 'entry.price', basis: 'price_paid', price: 10.163658505, distance: 0, bound: 0 },
+      { code: 'stop_too_close', input: 'entry.price', basis: 'price_paid', price: 10.163658505, distance: 0, bound: 0.03 },
+    ]);
+    expect(atIt.fill.target).toEqual({ price: 11.233517295, basis: 'price_paid', check: 'failed', reward: 1.06985879, risk: 0, tie: { at: ['stop'], agrees: false }, scan: 'passed' });
+    expect(atIt.fill.stop).toMatchObject({ price: 10.163658504999999, distance: 0, side: 'below', forBook: null });
   });
 
   it('the price paid is the actual one, to its last digit: a fill at 100.4567 pays 100.5571567, not a price cut to the cent', () => {
@@ -270,6 +286,12 @@ describe('a size is only ever reduced at the fill, never raised', () => {
     expect(withOpening(123.45678912).size.microShares).toBe(1_234_567);
     // however much traded, the fill is never above the chosen size
     for (const openingShares of [1e7, 1e9, 1e12]) expect(withOpening(openingShares).size.shares, String(openingShares)).toBe(74.726616);
+    // the ceiling is shown in dollars at the price paid (74.73 × 100.5004); one past what a number holds exactly (ten
+    // thousand million shares, and a count no price could ever reach) holds nothing down, and shows no dollars and no count
+    expect(limitOf(withOpening(7473), 'opening_volume').usd).toBe(7510.39);
+    expect(limitOf(withOpening(1e12), 'opening_volume')).toMatchObject({ shares: 1e10, usd: null, microShares: null });
+    expect(limitOf(withOpening(1e308), 'opening_volume')).toMatchObject({ shares: 1e306, usd: null, microShares: null });
+    expect(withOpening(1e308)).toMatchObject({ money: { answer: 'sized' }, size: { shares: 74.726616 } });
     // nothing traded, or too little for the book's smallest leg: no room, naming the limit
     for (const openingShares of [0, 0.00004, 0.9]) {
       expect(withOpening(openingShares).money, String(openingShares)).toEqual({ answer: 'follow_only', reasons: [{ code: 'no_room', limit: 'opening_volume', limits: ['opening_volume'] }] });
@@ -457,6 +479,11 @@ describe('the book at the fill: valued again, the plan\'s own reservation replac
     expect(withCash((book) => book.equityCents).money).toEqual(unknown);
     expect(withCash((book) => book.equityCents - 751_006 + 1).money).toEqual(unknown);
     expect(withCash((book) => book.equityCents - 751_006).money.answer).toBe('sized');
+    // A book that does not hold the plan gives no claim back, and is held to the same: free cash above the equity is
+    // named beside the missing plan.
+    const stray = morning(sizingInput(), { change: (asked) => { asked.book.positions = []; asked.book.freeCashCents = asked.book.equityCents + 1; } }).fill;
+    expect(codesOf(stray).sort()).toEqual(['book_unknown', 'plan_not_chosen']);
+    expect(stray.money.reasons.find((reason) => reason.code === 'book_unknown')).toEqual(unknown.reasons[0]);
   });
 
   it('the option is the one the plan was chosen with, read from the book\'s record: a fill is never worked on another budget', () => {

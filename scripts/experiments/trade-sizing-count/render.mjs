@@ -44,6 +44,7 @@ export function reportOf(result) {
     '',
     '## What every count here takes as given',
     '',
+    '- **The moment** is the choice, the night before the entry: the rule\'s answer on the price paid as planned from the signal night\'s close. The check at the 9:00 AM Central fill is not counted. The next morning\'s price, the opening half hour\'s volume and what is known by then can still cut or refuse every setup counted as sized here.',
     `- **The book** is empty: $${n(result.book.equityUsd)}, valued on each setup's own signal night. It holds no position and no other plan, so no limit is strained by anything already held.`,
     '- **The plan** is taken as "not checked yet", which passes. A plan found strained or broken takes no money.',
     '- **The report date** is taken as not known. The rule states `report_date_unknown` beside every such answer and sizing is allowed. A report known to fall inside the hold is Follow it only.',
@@ -51,7 +52,7 @@ export function reportOf(result) {
     '- **Why the cost is unknown.** A stock\'s cost tier is read from its company size, and the saved file holds none. In the product an unknown cost is Follow it only, so the first column sizes nothing. It is the product\'s answer for a stock whose cost it does not know, not for one whose size it knows.',
     '- **The other two columns** put the cost at nothing and at the book\'s widest tier, on both sides. Neither makes a stock eligible in the product.',
     '- **The product\'s answer need not lie between them.** A setup can be refused with no cost (its stop too close), pass at a tier between the two, and be refused at the widest (its target nearer than its stop).',
-    '- **So within its column "Sized" is the most that could be sized.** Everything a real book, a checked plan or a known report date could refuse is left out.',
+    '- **So within its column "Sized" is the most that could be sized.** Everything a real book, a checked plan, a known report date or the next morning\'s fill could refuse is left out.',
     '- **The nights** are every night the scan\'s plan does not wait for. The earliest of them have too few sessions behind them to keep a setup, and are counted as nights all the same.',
     '',
   ];

@@ -81,7 +81,9 @@
 // works out from the stored low (or average) and range; a close check that says it passed must pass when asked again
 // on the stored levels; the stored band side must be the side `stopBandOf` gives. The scan's id names the setup's
 // night, its stock and its family (`{session}_{symbol}_{family}`): one that names another night or stock leaves which
-// stock the 20% is for untold. A record that contradicts itself in one of those ways has no size.
+// stock the 20% is for untold. The family is held to the scan's form only (a word with no underscore in it): WHICH
+// families the scan has is not asked, and a family the scan does not know is sized like any other (a question for the
+// plan thread). A record that contradicts itself in one of those ways has no size.
 //
 // EXACT ARITHMETIC (ruling 11; A12). L is taken from plannedLoss.js as written, floating point, unrounded. Every
 // number after it is read as the shortest decimal of its double and worked in whole numbers (evidenceValues.js);
@@ -330,7 +332,11 @@ const blankAnswer = (at) => ({
 function familyOf(setup) {
   if (!isWord(setup.id) || !isWord(setup.symbol) || !isSession(setup.signalSession)) return null;
   const prefix = `${setup.signalSession}_${setup.symbol}_`;
-  return setup.id.startsWith(prefix) && setup.id.length > prefix.length ? setup.id.slice(prefix.length) : null;
+  if (!setup.id.startsWith(prefix)) return null;
+  // The scan reads a family as what follows the id's LAST underscore (series.js), so a family holds none: with one more
+  // in it, the scan's own reading of this id would name another stock.
+  const family = setup.id.slice(prefix.length);
+  return family.length > 0 && !family.includes('_') ? family : null;
 }
 
 /** What the levels' rule works its stop out from, beside the range: the names are the scan's own (levels.js). */
@@ -416,8 +422,9 @@ function paidCheckOf(levels, paid, reasons) {
   // is: nothing when the price paid is the stop, the reward when the target is exactly as far as the stop.
   const reward = toNumber(subtractDecimal(D(levels.target), D(paid)));
   const risk = ties.includes('stop') ? 0 : ties.includes('one_to_one') ? reward : toNumber(subtractDecimal(D(paid), D(levels.stop)));
-  // A distance past what a number holds (a price next to nothing) is shown as unknown, not as an infinity.
-  const distance = Number.isFinite(band.distance) ? band.distance : null;
+  // A distance past what a number holds (a price next to nothing) is shown as unknown, not as an infinity. And a price
+  // paid that IS the stop is no distance from it: the last digit between the stored stop and the exact one is not shown.
+  const distance = ties.includes('stop') ? 0 : Number.isFinite(band.distance) ? band.distance : null;
   const said = (far, bound) => ({ input: 'entry.price', basis: PRICE_BASES.paid, price: paid, distance: far, bound });
   const unnamed = [];
   for (const code of check.failed) {

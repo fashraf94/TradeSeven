@@ -420,6 +420,9 @@ describe('the combined fills are checked against every limit before any is commi
     expect(window.combined.kept).toBe(false);
     expect(reasonOfRows(overOf(window))).toEqual(togetherReason(limits, stocks));
     for (const answer of window.answers) expect(answer.money).toEqual({ answer: 'follow_only', reasons: [togetherReason(limits, stocks)] });
+    // each answer's reason is its own, and so are its lists: a caller that changes one answer changes no other
+    const said = window.answers.map((answer) => answer.money.reasons[0]);
+    for (const part of [(reason) => reason, (reason) => reason.limits, (reason) => reason.stocks]) expect(new Set(said.map(part)).size).toBe(said.length);
   };
   /** A row the combined fills pass both ways: the book after the window is over the limit, and more is taken than was free. */
   const passedRow = (id, symbol, limitUsd, usedUsd, roomUsd, aboveReservedUsd, freeBeforeUsd) => ({ id, symbol, kept: false, withinLimit: false, withinReserved: false, limitUsd, usedUsd, roomUsd, aboveReservedUsd, freeBeforeUsd });
@@ -454,6 +457,13 @@ describe('the combined fills are checked against every limit before any is commi
     const apart = windowOf({ others: [held], made: [byHand('FIXT', 'tf1', 49), byHand('OTHR', 'tf1', 49)] }).window;
     expect(apart.combined.limits.filter((l) => l.id === 'single_position').map((l) => [l.symbol, l.kept, l.usedUsd])).toEqual([['FIXT', true, 14998.07], ['OTHR', true, 5071.67]]);
     expect(apart.combined.kept).toBe(true);
+    // two stocks over their 20% in one window: the limit is named once, and each stock whose 20% it is. (The two held
+    // positions plan to lose little here, so that four fills beside them stay inside the 3%: the 20% alone is passed.)
+    const light = (id, symbol) => position(id, { symbol, shares: 96, price: 103.4, plannedLossPerShare: 2, allowancePerShare: 1 });
+    const both = windowOf({ others: [light('HELD', 'FIXT'), light('HEL2', 'OTHR')], made: [byHand('FIXT', 'tf1', 49), byHand('FIXT', 'dv1', 49), byHand('OTHR', 'tf1', 49), byHand('OTHR', 'dv1', 49)] });
+    for (const answer of both.alone) expect(answer).toMatchObject({ money: { answer: 'sized' }, size: { shares: 49 } });
+    expect(both.window.combined.limits.filter((l) => !l.kept).map((l) => [l.id, l.symbol])).toEqual([['single_position', 'FIXT'], ['single_position', 'OTHR']]);
+    refusedTogether(both.window, ['single_position'], ['FIXT', 'OTHR']);
   });
 
   it('the joint stressed loss: two plans of 30 shares beside a position that leaves 650 of the 8%', () => {

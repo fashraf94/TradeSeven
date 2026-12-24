@@ -1307,6 +1307,12 @@ describe('the answer\'s shape', () => {
     for (const id of [`${SIGNAL}_ZZZZ_tf1`, `${NIGHT_BEFORE}_FIXT_tf1`, `${SIGNAL}_FIXT_`, `${SIGNAL}_FIXT`, `${SIGNAL}_FIX_tf1`, `${SIGNAL}_FIXT-B_tf1`, `x${SIGNAL}_FIXT_tf1`, 'something_else']) {
       expect(at({ id }).money, id).toEqual(unreadable);
     }
+    // The scan reads a family as what follows the id's last underscore, so a family holds none: by the scan's own
+    // reading, `..._FIXT_tf1_x` is family `x` of a stock `FIXT_tf1`, which is not this record's.
+    for (const id of [`${SIGNAL}_FIXT_tf1_x`, `${SIGNAL}_FIXT__`, `${SIGNAL}_FIXT__tf1`]) expect(at({ id }).money, id).toEqual(unreadable);
+    // WHICH families the scan has is not asked (the rule reads no list of them): a family word the scan does not know
+    // is sized like any other, and named as it stands. A question for the plan thread, held here as built.
+    expect(at({ id: `${SIGNAL}_FIXT_zzz` })).toMatchObject({ money: { answer: 'sized' }, setup: { family: 'zzz' }, size: { shares: 24.875522 } });
     // the record as the scan names it: sized, the 20% counted in its own stock
     expect(at({})).toMatchObject({ money: { answer: 'sized' }, setup: { family: 'tf1' }, size: { shares: 24.875522 } });
     expect(at({ id: `${SIGNAL}_FIXT_dv1` })).toMatchObject({ money: { answer: 'sized' }, setup: { family: 'dv1' } });

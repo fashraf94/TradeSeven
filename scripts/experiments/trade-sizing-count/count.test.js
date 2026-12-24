@@ -438,14 +438,16 @@ describe('the tables', () => {
   const madeTally = () => {
     let last = 1000;
     const cell = () => { last += 7; return last; };
-    const lines = () => ({
+    // Each cost case also has a first reason, a limit and a stated code that the other two do not: a table that gathered
+    // its rows from fewer than all three cases would lose a line. (In the real count the widest cost has reasons of its own.)
+    const lines = (name) => ({
       setups: cell(), sized: cell(), followOnly: cell(), other: 0,
-      first: { cost_unknown: cell(), 'stop_too_far: on price_paid': cell() }, any: { cost_unknown: cell(), 'stop_too_far: on price_paid': cell() },
-      binding: { budget: cell(), daily_volume: cell() }, stated: { report_date_unknown: cell() },
+      first: { cost_unknown: cell(), 'stop_too_far: on price_paid': cell(), [`only_${name}`]: cell() }, any: { cost_unknown: cell(), 'stop_too_far: on price_paid': cell() },
+      binding: { budget: cell(), daily_volume: cell(), [`limit_of_${name}`]: cell() }, stated: { report_date_unknown: cell(), [`stated_in_${name}`]: cell() },
     });
     const family = () => ({
       setups: cell(), independent: cell(), closeCheck: { passed: cell(), failed: cell(), noLevels: cell() }, scanBand: { inside: cell(), below: cell(), above: cell(), none: 0 },
-      sizings: Object.fromEntries(COST_CASE_NAMES.map((name) => [name, Object.fromEntries(OPTIONS.map((option) => [option, { all: lines(), independent: lines() }]))])),
+      sizings: Object.fromEntries(COST_CASE_NAMES.map((name) => [name, Object.fromEntries(OPTIONS.map((option) => [option, { all: lines(name), independent: lines(name) }]))])),
     });
     return { stocks: cell(), families: Object.fromEntries(FAMILY_NAMES.map((name) => [name, family()])) };
   };
@@ -453,19 +455,29 @@ describe('the tables', () => {
   it('a table is its own family\'s, option\'s and kind of case\'s, cell by cell', () => {
     const made = madeTally();
     // the Trend Follower's cells are numbered first: its three closeCheck and three band cells, then cost unknown (low:
-    // all, independent; standard: all, independent), no cost, widest cost, ten cells a table
+    // all, independent; standard: all, independent), no cost, widest cost, thirteen cells a table. A line that only one
+    // cost case has is printed once, in the codes' own order, with nothing in the other two columns.
     expect(tableOf(made.families.tf1.sizings, 'low', 'independent').split('\n')).toEqual([
       '|  | Cost unknown | No cost | Widest cost |',
       '| --- | ---: | ---: | ---: |',
-      '| Setups | 1,140 | 1,420 | 1,700 |',
-      '| **Sized** | **1,147** | **1,427** | **1,707** |',
-      '| **Follow it only** | **1,154** | **1,434** | **1,714** |',
-      '| first reason: `cost_unknown` | 1,161 | 1,441 | 1,721 |',
-      '| first reason: `stop_too_far: on price_paid` | 1,168 | 1,448 | 1,728 |',
-      '| carries `cost_unknown`, first or not | 1,175 | 1,455 | 1,735 |',
-      '| sized, held by `budget` | 1,189 | 1,469 | 1,749 |',
-      '| sized, held by `daily_volume` | 1,196 | 1,476 | 1,756 |',
-      '| states `report_date_unknown`, sized or not (never a refusal) | 1,203 | 1,483 | 1,763 |',
+      '| Setups | 1,161 | 1,525 | 1,889 |',
+      '| **Sized** | **1,168** | **1,532** | **1,896** |',
+      '| **Follow it only** | **1,175** | **1,539** | **1,903** |',
+      '| first reason: `cost_unknown` | 1,182 | 1,546 | 1,910 |',
+      '| first reason: `only_cost_unknown` | 1,196 | 0 | 0 |',
+      '| first reason: `only_no_cost` | 0 | 1,560 | 0 |',
+      '| first reason: `only_widest_cost` | 0 | 0 | 1,924 |',
+      '| first reason: `stop_too_far: on price_paid` | 1,189 | 1,553 | 1,917 |',
+      '| carries `cost_unknown`, first or not | 1,203 | 1,567 | 1,931 |',
+      '| sized, held by `budget` | 1,217 | 1,581 | 1,945 |',
+      '| sized, held by `daily_volume` | 1,224 | 1,588 | 1,952 |',
+      '| sized, held by `limit_of_cost_unknown` | 1,231 | 0 | 0 |',
+      '| sized, held by `limit_of_no_cost` | 0 | 1,595 | 0 |',
+      '| sized, held by `limit_of_widest_cost` | 0 | 0 | 1,959 |',
+      '| states `report_date_unknown`, sized or not (never a refusal) | 1,238 | 1,602 | 1,966 |',
+      '| states `stated_in_cost_unknown`, sized or not (never a refusal) | 1,245 | 0 | 0 |',
+      '| states `stated_in_no_cost`, sized or not (never a refusal) | 0 | 1,609 | 0 |',
+      '| states `stated_in_widest_cost`, sized or not (never a refusal) | 0 | 0 | 1,973 |',
     ]);
     const tables = FAMILY_NAMES.flatMap((name) => OPTIONS.flatMap((option) => ['all', 'independent'].map((which) => tableOf(made.families[name].sizings, option, which))));
     expect(new Set(tables).size).toBe(8);
@@ -485,6 +497,7 @@ describe('the tables', () => {
       '',
       '## What every count here takes as given',
       '',
+      '- **The moment** is the choice, the night before the entry: the rule\'s answer on the price paid as planned from the signal night\'s close. The check at the 9:00 AM Central fill is not counted. The next morning\'s price, the opening half hour\'s volume and what is known by then can still cut or refuse every setup counted as sized here.',
       '- **The book** is empty: $100,000, valued on each setup\'s own signal night. It holds no position and no other plan, so no limit is strained by anything already held.',
       '- **The plan** is taken as "not checked yet", which passes. A plan found strained or broken takes no money.',
       '- **The report date** is taken as not known. The rule states `report_date_unknown` beside every such answer and sizing is allowed. A report known to fall inside the hold is Follow it only.',
@@ -492,7 +505,7 @@ describe('the tables', () => {
       '- **Why the cost is unknown.** A stock\'s cost tier is read from its company size, and the saved file holds none. In the product an unknown cost is Follow it only, so the first column sizes nothing. It is the product\'s answer for a stock whose cost it does not know, not for one whose size it knows.',
       '- **The other two columns** put the cost at nothing and at the book\'s widest tier, on both sides. Neither makes a stock eligible in the product.',
       '- **The product\'s answer need not lie between them.** A setup can be refused with no cost (its stop too close), pass at a tier between the two, and be refused at the widest (its target nearer than its stop).',
-      '- **So within its column "Sized" is the most that could be sized.** Everything a real book, a checked plan or a known report date could refuse is left out.',
+      '- **So within its column "Sized" is the most that could be sized.** Everything a real book, a checked plan, a known report date or the next morning\'s fill could refuse is left out.',
       '- **The nights** are every night the scan\'s plan does not wait for. The earliest of them have too few sessions behind them to keep a setup, and are counted as nights all the same.',
       '',
     ];
