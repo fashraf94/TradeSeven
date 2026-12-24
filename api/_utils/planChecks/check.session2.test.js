@@ -185,6 +185,27 @@ describe('the wake\'s move is the move of record (the go for session 2, section 
     await check(caseOf({ canSearch: true, prices: { sessions: [OWN_SESSION(NIGHT, { unusual: true })] } }), { wakes: [bareWake(NIGHT)], paidStep: own.paidStep });
     expect(own.calls[0].request.user).toContain('1. [move] DE closed -4.3% on 2027-02-11. Its sector fund XLI moved -0.2% and the market SPY +0.1%.');
   });
+
+  it('a wake\'s move that three readings already failed on: the night\'s own stored figure is still not looked at, and what is not known about the move is the wake\'s to say', async () => {
+    // No run of the job hands this in today: the first check that answers a wake closes it, so a wake still open
+    // cannot carry a move with three failed readings against it. The check holds the rule all the same.
+    const LATER = '2027-02-17';
+    const spent = lastOn('2027-02-16', { unread: { [`move:${NIGHT}`]: { failed: 3, why: 'timeout' } } });
+    const later = (o = {}) => caseOf({ night: LATER, lastCheck: spent, prices: { sessions: [OWN_SESSION(LATER)] }, ...o });
+    const movesGapOf = (out) => out.record.gaps.filter((g) => g.code === 'moves_not_stored').map((g) => [g.day, g.fundStored, g.marketStored]);
+    // the wake says its sector fund's move is not known, while the night's stored prices hold one for their own day
+    const notKnown = await check(later(), { wakes: [moveWake(NIGHT, { fund: null })] });
+    expect([notKnown.result, notKnown.reason, notKnown.paidSteps]).toEqual(['data_gap', 'reading_given_up', 0]);
+    expect(notKnown.items).toEqual([moveView(NIGHT, { fundMove: null })]);
+    expect(movesGapOf(notKnown)).toEqual([[NIGHT, false, true]]);
+    // the wake knows every part, while the night's stored prices hold no fund move for their own day
+    const noFund = { ...OWN_SESSION(LATER), fund: { symbol: 'XLI', close: 141.3, move: null } };
+    const known = await check(later({ prices: { sessions: [noFund] } }), { wakes: [moveWake(NIGHT)] });
+    expect([known.result, known.reason]).toEqual(['data_gap', 'reading_given_up']);
+    expect(known.items).toEqual([moveView(NIGHT)]);
+    expect(movesGapOf(known)).toEqual([]);
+    for (const out of [notKnown, known]) for (const n of OWN_NUMBERS) expect(numbersIn(out.update), `the night's own ${n}`).not.toContain(n);
+  });
 });
 
 describe('a part the wake says is not known stays not known (section 3 point 3)', () => {

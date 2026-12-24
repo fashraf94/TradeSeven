@@ -19,7 +19,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { CHECK_START_RESERVE_MS, RUN_BUDGET_MS, STEP_CALL_MIN_MS, STEP_START_MIN_MS, STEP_TIMEOUT_MS, runPlanChecks } from './run.js';
 import { reservePlayerSpend } from '../playerSpend/store.js';
 import { OPEN_MAX } from '../playerSpend/limits.js';
-import { checkReservationOf } from './spend.js';
+import { checkReservationOf, checkSettlementOf, stepMadeOf } from './spend.js';
+import { claimCheck, reserveStep, settleStep } from './store.js';
 import { checkIdOf, checkOpIdOf, updateIdOf } from './model.js';
 import { nightChecksOf } from './night.js';
 import {
@@ -125,6 +126,32 @@ describe('J. after a lost call no paid step is made, and the check is a gap (rul
     expect(check.steps.two).toMatchObject({ state: 'settled', lost: true, called: null, searched: null });
     const s = nightChecksOf({ night: NIGHT, checks: [check], nowMs: LATER });
     expect([s.searches, s.money.searches, s.lostCalls]).toEqual([0, 0, 1]);
+  });
+
+  it('a second step an earlier run made with no search and closed before the run was lost: the run that finishes the check passes on that no search was made, and none is counted', async () => {
+    quietConsole();
+    // No run leaves this today: a second step's money is closed only inside the check's one transaction. It is made
+    // here through the store's own functions, as an earlier run would have written it.
+    const db = moveOnly();
+    const earlier = { checkId: CHECK_ID, runId: 'an-earlier-run' };
+    const at = new Date(MORNING).toISOString();
+    expect(await claimCheck(db, { planId: PLAN_ID, userId: UID, symbol: 'DE', night: NIGHT, runId: earlier.runId, nowIso: at })).toMatchObject({ ok: true, checkId: CHECK_ID, taken: 'new' });
+    expect(await reserveStep(db, { ...earlier, step: 'two', reservation: checkReservationOf({ step: 'two', search: false }), nowIso: at })).toMatchObject({ ok: true });
+    const turn = { ok: true, output: {}, usage: { input: 1_200, output: 90 }, model: 'model-of-the-row', attempts: 1, elapsedMs: 5, costUsd: 0.02, stopReason: 'end_turn' };
+    expect(await settleStep(db, { ...earlier, step: 'two', settlement: checkSettlementOf({ called: true, turn }), nowIso: at, made: stepMadeOf({ called: true, turn }) })).toEqual({ ok: true, ledger: 'ok' });
+    expect(checkIn(db)).toMatchObject({ state: 'running', steps: { two: { state: 'settled', lost: false, called: true, searched: false, costUsd: 0.02 } } });
+
+    // the run that takes the check over would search for the move's cause: it makes no call and no search
+    const model = modelOf(NONE_FOUND);
+    const search = searchOf([]);
+    const later = await runAt(db, { at: LATER, model, search });
+    expect(model.calls).toEqual([]);
+    expect(search.asked).toEqual([]);
+    expect(later).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, lostCalls: 0 });
+    const check = checkIn(db);
+    expect(check.record.paid.map((p) => [p.step, p.searched, p.failed, p.costUsd])).toEqual([['two', false, 'call_lost', 0.02]]);
+    const s = nightChecksOf({ night: NIGHT, checks: [check], nowMs: LATER });
+    expect([s.searches, s.money.searches]).toEqual([0, 0]);
   });
 
   it.each([
