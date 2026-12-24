@@ -159,6 +159,29 @@ export const gaveUpOn = (run, s) => runTriesOf(run, s) >= RUN_STUCK_TRIES;
 export const triedLately = (run, id, nowMs) => Date.parse(run?.tries?.[id]?.at) > nowMs - RUN_TRY_GAP_MS;
 /** A form session the run can still move: it has a step to take, and the run did not give it up. */
 export const movableIn = (run, s) => canMove(s) && !gaveUpOn(run, s);
+/** The reason the form's route writes on a step whose result the store did not take (api/forge/shared-research.js). */
+export const RUN_LOST_SAVE = 'persist_failed';
+/**
+ * A step whose result could not be saved (the founder's ruling of 23 Dec 2026, question 7: "such a plan's step does not
+ * run again until 35 seconds after the failed save"). The step ran and its result was not kept; the failure was written
+ * down, and when. The store tells it in two ways, and either holds the form:
+ *   - the failure was written with the lost-save reason. A plan's step, and the first look's, is noted on its form when
+ *     its save is lost, so the form stands at its NEXT try: that try is the one held;
+ *   - the form still stands at the step that failed, whatever reason was written: nothing was kept and nothing noted, so
+ *     the very same step would run again. A lost READ leaves its form so. It is written with the lost-save reason, so
+ *     the first way holds it already: this second way is a safeguard, for a failure written with another reason that
+ *     leaves its form where it stood. The form's step is not known to leave one today.
+ * An advance does not ask a held form for a step until RUN_TRY_GAP_MS after the failure was written (advance.js). The
+ * form can still move: it reads as running, and the run is not over for it.
+ *
+ * Not held: a step that failed for another reason and was noted on its form (the model's answer, say): its next try
+ * comes at the next advance, as before, and two failures end the plan. And a step whose failure could not be written
+ * down either: it stays written as running, and waits by ruling 3.7's own 35 seconds, counted from its start, which
+ * can be sooner than 35 seconds after the failed save.
+ */
+export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed'
+  && (s.lastStep.error === RUN_LOST_SAVE || s.lastStep.stepId === runStepIdOf(s))
+  && nowMs < Date.parse(s.lastStep.endedAt) + RUN_TRY_GAP_MS;
 
 /**
  * The part of its work the first session is in:
@@ -279,12 +302,13 @@ function noFormLineOf(origin) {
 
 function messageOf({ origin, at, forms, nowMs, givenBack }) {
   const run = origin.run;
-  // "for a month that covers no plan when the plans would open" (rulings of 23 Dec, section 3): that stop alone writes how
-  // many companies were found on a run with no forms (store.js openRunForms). The month stopping a run anywhere else,
-  // its first look included, keeps the line of 22 Dec ("The month ends a run").
+  // The month stops a run with one of two lines, by whether a plan of that run has finished (the founder's ruling of
+  // 23 Dec 2026, question 2): with none finished, wherever the month stopped it (its first look, the opening of its
+  // plans, a plan's own step), "What they finished is kept" would be untrue, so it says the run stopped before a plan
+  // was made; with at least one finished it keeps the line of 22 Dec.
   if (at.state === 'stopped') {
     if (at.stop.code !== 'month') return RUN_STOPPED_WEEK;
-    return !Array.isArray(run.forms) && Number.isInteger(run.found) ? RUN_STOPPED_MONTH_NO_PLAN : RUN_STOPPED_MONTH;
+    return at.finished === 0 ? RUN_STOPPED_MONTH_NO_PLAN : RUN_STOPPED_MONTH;
   }
   if (at.state === 'done') {
     if (forms.length === 0) return noFormLineOf(origin);
