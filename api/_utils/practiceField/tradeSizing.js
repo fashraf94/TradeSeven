@@ -124,10 +124,15 @@
 //     price, plannedLossPerShare, allowancePerShare, option?, entrySession?, window? }] }
 // `freeCashCents` is cash no open position and no chosen plan has a claim on, never more than the equity. A chosen
 // plan's claim is its shares at its planned price paid, rounded UP to the cent (`reservedCents` of its record).
+// EVERY CHOSEN PLAN'S RECORD MUST SAY THAT CLAIM, this setup's own and every other: a record whose `reservedCents` is
+// not what its shares at its price work out to was changed after the rule made it, its shares (which its stock's
+// volume is shared out by) are no more to be trusted than its claim, and it cannot be read.
 // EVERY CHOSEN PLAN SAYS WHICH WINDOW IT FILLS IN: its `entrySession` and its `window` (Astra, 24 Dec 2026, question
 // 2). The plans of one stock in one window share that stock's two volume limits, and which plans those are is read
 // from the book as it stood before the window, never from the fills that went through. A chosen plan that does not
-// say cannot be read.
+// say cannot be read. A BOOK IN WHICH ONE OF THE WINDOW'S PLANS IS ALREADY AN OPEN POSITION IS NOT THE BOOK BEFORE THE
+// WINDOW: an open position is in no stock's group, so the plans still to fill would be shared out without it. A
+// caller fills a whole window from the one book (tradeSizingBook.js), or keeps that book until the window is done.
 // `price` is the current mark of an open position and the planned price paid of a chosen plan. `shares` is whole
 // micro-shares (six decimals), as the book holds a count; the allowance is above zero and under the planned loss, as
 // a fill makes them. Every position carries its stock's `symbol`, written the one way the research list writes it
@@ -182,8 +187,12 @@ function reviewedOf(family) {
 }
 /**
  * THE FAMILIES THIS RULE SIZES (Astra, 24 Dec 2026, question 3): each with the setup version and the levels rule it
- * was reviewed on. The names are the scan's own, read from its list. tradeSizing.test.js holds the three as they were
- * reviewed: a version the scan moves on to is not sized until it is reviewed and that row is changed.
+ * was reviewed on. The names are the scan's own, read from its list as it stands, and typed nowhere in this file. SO
+ * THIS LIST MOVES WHEN THE SCAN MOVES: what holds it to the three pairs that were reviewed is the row of
+ * tradeSizing.test.js that names them letter for letter, which goes red when the scan moves a family on, and stays
+ * red until the new pair is reviewed and that row is changed. Nothing in this file refuses a version the scan has
+ * moved to. (Reading the list brings the scan's own modules in with it, the nightly prices' reader among them. Of
+ * those this file calls each family's `versions()`, which reads names, and nothing else.)
  */
 export const SIZED_FAMILIES = Object.freeze([FAMILY, DV1_FAMILY, CT1_FAMILY].map(reviewedOf));
 
@@ -658,6 +667,14 @@ function readPosition(p) {
   // record whose allowance is not under its planned loss is not one this rule or a fill made: unusable.
   if (!isPrice(p.allowancePerShare) || (isPrice(p.plannedLossPerShare) && compareDecimal(D(p.allowancePerShare), D(p.plannedLossPerShare)) >= 0)) wrong.push('allowancePerShare');
   const chosen = p.state === 'chosen';
+  // A CHOSEN PLAN'S CLAIM ON CASH is its shares at its planned price paid, rounded up to the cent: where those two can
+  // be read, its record must say that number; where they cannot, it must at least say whole cents. For every chosen
+  // plan of the book, not this setup's own alone: a plan whose record was changed keeps no part of a limit it can be
+  // trusted on, so the book has no size (and no other plan is handed the room its record gave up).
+  if (chosen) {
+    const claim = wrong.includes('shares') || wrong.includes('price') ? null : claimCentsOf(BigInt(micro), D(p.price));
+    if (!Number.isSafeInteger(p.reservedCents) || (claim !== null && BigInt(p.reservedCents) !== claim)) wrong.push('reservedCents');
+  }
   if (chosen && !isSession(p.entrySession)) wrong.push('entrySession');
   if (chosen && p.window !== FILL_WINDOW) wrong.push('window');
   if (wrong.length > 0) return { exact: null, wrong };
@@ -677,17 +694,14 @@ const positionOf = (p) => readPosition(p).exact;
  * What of the book's record of THIS SETUP'S OWN PLAN the rule cannot use, by field, in the order `PLAN_FIELDS`; none
  * for the record `plannedPositionOf` made of this setup. One in another stock, one on another stop or target than
  * the setup's own (a plan is never filled on levels it was not chosen on), one whose claim is not its shares at its
- * planned price paid, one for another entry session, or one that does not say which rule chose it, is not it.
+ * planned price paid (`readPosition` holds that for every chosen plan), one for another entry session, or one that
+ * does not say which rule chose it, is not it.
  */
 function planFieldsOf(p, read, setup) {
   const wrong = new Set(read.wrong);
   if (p.symbol !== setup.symbol) wrong.add('symbol');
   if (setup.levels !== null && p.stop !== setup.levels.stop) wrong.add('stop');
   if (setup.levels !== null && p.target !== setup.levels.target) wrong.add('target');
-  // the claim is the plan's shares at its planned price paid, rounded up to the cent: where those two can be read, it
-  // must be that number; where they cannot, it must at least be whole cents
-  const claim = read.exact === null ? null : claimCentsOf(read.exact.micro, read.exact.price);
-  if (!Number.isSafeInteger(p.reservedCents) || (claim !== null && BigInt(p.reservedCents) !== claim)) wrong.add('reservedCents');
   if (setup.entry !== null && p.entrySession !== setup.entry) wrong.add('entrySession');
   if (!isWord(p.version)) wrong.add('version');
   return PLAN_FIELDS.filter((field) => wrong.has(field));

@@ -47,7 +47,14 @@
 //   CHECKED AGAIN        the fills of each stock together, before any is committed: their shares against the 1%, and
 //                        their dollars against the 0.1%, a row for each stock.
 // WHICH PLANS ARE IN A STOCK'S WINDOW is read from the book as it stood before the window (each chosen plan's record
-// names its entry session and its window), never from the fills that went through.
+// names its entry session and its window), never from the fills that went through. So the book handed in must be that
+// book: one in which a plan of this window is already an open position has lost that plan from its stock's group.
+//   A RECORD THAT PUTS ITS PLAN IN ANOTHER ENTRY SESSION THAN ITS SETUP DOES  is refused by its own check
+//                        (`plan_unusable`, naming `entrySession`). By the book it was no plan of this window, so the
+//                        stock's other plans were shared out without it; by its setup it is one. Which is right
+//                        cannot be told here, so the stock's group cannot be named: none of the stock's other plans
+//                        is filled, and each names the record (`book_position_unusable`, `GROUP_NOT_AS_RECORDED`).
+//                        A plan that fails keeps its part of the stock's volume, and here its part cannot be worked.
 
 import { roundUsd } from '../mandateRounding.js';
 import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
@@ -66,6 +73,12 @@ export const COMBINED_LIMITS = Object.freeze(['cash_kept_free', 'planned_risk', 
 
 /** Why a stock's opening volume is unknown to every one of its plans: the readings handed in for it are not one reading. */
 export const READINGS_DIFFER = 'readings_differ';
+
+/**
+ * Why a stock's other plans are not filled: a plan handed in for this window is, by its own record in the book, a plan
+ * of another entry session, so the plans the stock's volume is shared among cannot be named.
+ */
+export const GROUP_NOT_AS_RECORDED = 'record_names_another_entry_session';
 
 const ZERO = { m: 0n, e: 0 };
 const D = toDecimal;
@@ -131,10 +144,11 @@ function combinedOf(book, answers) {
   // fill was worked on this book valued on its own entry session, so the window's session is the book's.
   const session = book.marksSession;
   const fillsIn = (symbol) => sized.filter((a) => a.setup.symbol === symbol);
-  // The 0.1%: the dollars of the stock's fills, beside what its plans of this window that are not being filled here
-  // still claim, against one dollar in a thousand of its average daily dollar volume (the smallest reading among its
-  // fills, should two differ). Judged both ways, like the limits above. Each side is written thousand-fold, so no
-  // division is made.
+  // The 0.1%: the dollars of the stock's fills, beside what its plans of this window that were NOT HANDED IN still
+  // claim, against one dollar in a thousand of its average daily dollar volume (the smallest reading among its fills,
+  // should two differ). A plan that was handed in and takes no fill is not in `used`, as in every row above: its claim
+  // is counted in the second check, where the room it leaves absorbs nothing. Judged both ways, like the limits above.
+  // Each side is written thousand-fold, so no division is made.
   const dailyRow = (symbol) => {
     const inWindow = (use) => use.symbol === symbol && use.entrySession === session;
     const mine = plans.filter(inWindow);
@@ -209,15 +223,25 @@ export function fillWindowOf(asked) {
   // ONE READING A STOCK (Astra, 24 Dec 2026, question 2): the plans of one stock share one opening half hour. Where the
   // readings handed in for a stock are not the same reading (one missing beside one given, two values, two sessions),
   // none is trusted for it: every plan of that stock is asked with the opening volume unknown, and says why.
+  // (A reading is told from another by words made here, never by writing the caller's own values out: a value that
+  // cannot be written out, a whole number of the big kind among them, is no reading, and each plan's own check says so.)
+  const partOf = (x) => (x === undefined || x === null ? 'none' : ['number', 'string', 'boolean'].includes(typeof x) ? `${typeof x} ${String(x)}` : typeof x);
   const readingOf = (plan) => {
     const v = isObject(plan.fill) ? plan.fill.openingVolume : null;
-    return JSON.stringify(isObject(v) ? [v.ok === true, v.value ?? null, v.session ?? null] : null);
+    return JSON.stringify(isObject(v) ? [v.ok === true, partOf(v.value), partOf(v.session)] : null);
   };
   const readings = new Map();
   for (const plan of plans) readings.set(plan.setup.symbol, (readings.get(plan.setup.symbol) ?? new Set()).add(readingOf(plan)));
   const asAsked = (plan) => (readings.get(plan.setup.symbol).size === 1 ? plan : { ...plan, fill: { ...(isObject(plan.fill) ? plan.fill : {}), openingVolume: { ok: false, reason: READINGS_DIFFER } } });
 
-  const alone = plans.map((plan) => fillTradeOf({ ...asAsked(plan), book })).sort((a, b) => (a.setup.id < b.setup.id ? -1 : 1));
+  const each = plans.map((plan) => fillTradeOf({ ...asAsked(plan), book })).sort((a, b) => (a.setup.id < b.setup.id ? -1 : 1));
+  // A PLAN HANDED IN HERE THAT ITS OWN RECORD PUTS IN ANOTHER ENTRY SESSION (the header): its own check has refused it,
+  // naming `entrySession`. The stock's other plans were shared out without it, so none of them is filled: each says
+  // which record, and keeps the rest of its answer for the record.
+  const strays = each.filter((a) => a.money.reasons.some((r) => r.code === 'plan_unusable' && r.fields.includes('entrySession')));
+  const straysBeside = (answer) => strays.filter((s) => s.setup.symbol === answer.setup.symbol && s.setup.id !== answer.setup.id).map((s) => s.setup.id);
+  const ungrouped = (answer, ids) => ({ ...answer, size: null, money: { answer: MONEY_ANSWERS.followOnly, reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: GROUP_NOT_AS_RECORDED }] } });
+  const alone = each.map((answer) => (isSized(answer) && straysBeside(answer).length > 0 ? ungrouped(answer, straysBeside(answer)) : answer));
   const combined = combinedOf(book, alone);
   if (combined === null || combined.kept) return { ...out, usable: true, answers: alone, combined };
   // The combined fills break a limit: none is committed. Each that had a size keeps its limits, for the record, and

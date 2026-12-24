@@ -11,7 +11,7 @@
 
 import {
   SIGNAL, ENTRY, DAY_AFTER_SALE, TIERS, WINDOW, sessionsBack, setupOf, pullbackLevels, lowFor, pricePaid,
-  ratio, whole, plus, less, times, smaller, notBelowZero, centsDown, centsUp,
+  ratio, whole, plus, less, times, smaller, notBelowZero, centsDown, centsUp, claimOf,
 } from './tradeSizingCases.js';
 
 /** The session after the made-up setups' entry session: a chosen plan that fills then is in another window than theirs. */
@@ -94,8 +94,9 @@ export function madeUp(r, n) {
     };
     // A chosen plan says which window it fills in. Every other one fills on the setup's own entry session (and, where
     // it is in the setup's own stock, shares that stock's volume limits with it); the rest fill the session after. No
-    // number is drawn for it, so every case is the one it was before a plan had to say.
-    return made.state === 'chosen' ? { ...made, entrySession: i % 2 === 0 ? ENTRY : DAY_AFTER_ENTRY, window: WINDOW } : made;
+    // number is drawn for it, so every case is the one it was before a plan had to say. It says its claim on cash too:
+    // its shares at its price, rounded up to the cent.
+    return made.state === 'chosen' ? { ...made, entrySession: i % 2 === 0 ? ENTRY : DAY_AFTER_ENTRY, window: WINDOW, reservedCents: claimOf(made) } : made;
   };
   const bookKind = r();
   // a book one risen position has brought to within a tenth of its joint stressed limit: the limit with least room left

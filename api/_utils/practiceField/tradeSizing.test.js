@@ -21,7 +21,7 @@ import { shareCeilCents, shareLimitCents, toMicroShares } from './money.js';
 import {
   sizeTradeOf, plannedPositionOf, TRADE_SIZING_VERSION, RISK_OPTIONS, SIZING_SHARES, DAILY_VOLUME_ONE_IN, DAILY_VOLUME_SESSIONS, FALL_BASIS,
   LIMIT_ORDER, MEASURES, FILL_ONLY_LIMITS, MONEY_ANSWERS, LOCKED_REASON, FOLLOW_ONLY_REASONS, FILL_REASONS, STATED, PLAN_HEALTH, POSITION_STATES, EXACT_EQUITY_CENTS,
-  OPENING_VOLUME_ONE_IN, APPLIES_AT, PRICE_BASES, MARK_BASES, REPORT_PLACES, MOMENTS, isSymbol, FILL_WINDOW, RESERVATION_LIMITS, SIZED_FAMILIES,
+  OPENING_VOLUME_ONE_IN, APPLIES_AT, PRICE_BASES, MARK_BASES, REPORT_PLACES, MOMENTS, isSymbol, FILL_WINDOW, RESERVATION_LIMITS, SIZED_FAMILIES, positionUseOf,
 } from './tradeSizing.js';
 import {
   SIGNAL, NIGHT_BEFORE, ENTRY, DUE, SALE, DAY_AFTER_SALE, SYMBOL, TIERS, FOLLOW_ONLY_CASES,
@@ -803,9 +803,24 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     for (const fields of [{ entrySession: null }, { entrySession: undefined }, { entrySession: '2026-6-11' }, { entrySession: '2026-06-31' }, { entrySession: 20260611 }, { window: null }, { window: undefined }, { window: '1200_central' }]) {
       expect(withPositions([{ ...chosen, ...fields }]).money.reasons, JSON.stringify(fields)).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['A'], unnamed: 0 }]);
     }
-    // an open position has traded already and says neither
+    // A CHOSEN PLAN SAYS ITS CLAIM ON CASH, its shares at its planned price paid rounded up to the cent, whichever
+    // setup is being sized: 75 shares at 100 claim 7,500.00. One that says another claim, or none, was changed after
+    // the rule made it, and its shares are no more to be trusted than its claim. (v0.4 as first built held only the
+    // plan being filled to its claim, and counted every other plan at whatever shares its record said.)
+    expect(chosen.reservedCents).toBe(750_000);
+    for (const fields of [{ reservedCents: 750_001 }, { reservedCents: 749_999 }, { reservedCents: 0 }, { reservedCents: null }, { reservedCents: undefined }, { reservedCents: '750000' }, { reservedCents: 750_000.5 }, { shares: 74 }, { price: 100.01 }]) {
+      expect(withPositions([{ ...chosen, ...fields }]).money.reasons, JSON.stringify(fields)).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['A'], unnamed: 0 }]);
+      expect(positionUseOf({ ...chosen, ...fields }), JSON.stringify(fields)).toBeNull();
+    }
+    // the claim is rounded UP: 75.000001 shares at 100.01 are 7,500.7501 dollars, and claim 7,500.76
+    expect(withPositions([{ ...chosen, shares: 75.000001, price: 100.01, reservedCents: 750_076 }]).money.answer).toBe('sized');
+    expect(codesOf(withPositions([{ ...chosen, shares: 75.000001, price: 100.01, reservedCents: 750_075 }]))).toEqual(['book_position_unusable']);
+    expect(positionUseOf(chosen)).toMatchObject({ symbol: 'A', state: 'chosen', claimCents: 750_000n, entrySession: ENTRY });
+    // an open position has traded already and says none of the three
     expect(Object.keys(position('A'))).not.toContain('entrySession');
     expect(Object.keys(position('A'))).not.toContain('window');
+    expect(Object.keys(position('A'))).not.toContain('reservedCents');
+    expect(withPositions([{ ...position('A'), reservedCents: 1 }]).money.answer).toBe('sized');
     // and the book's own fields: each is named
     expect(size({ book: null }).money.reasons).toEqual([{ code: 'book_unknown', input: 'book', because: 'book_missing' }]);
     expect(size({ book: { equityCents: -1, freeCashCents: 1.5, marksSession: SIGNAL } }).money.reasons).toEqual([{ code: 'book_unknown', input: 'book', because: 'fields', fields: ['equityCents', 'freeCashCents', 'positions'] }]);
@@ -977,6 +992,24 @@ describe('stated, never blocking', () => {
     // and on the worked example the sessions themselves are placed as ever
     expect(codesOf(size({ report: { known: true, touches: SIGNAL } }))).toEqual([]);
     expect(codesOf(size({ report: { known: true, touches: ENTRY } }))).toEqual(['report_inside_hold']);
+  });
+
+  it('question 8: a session the market closes early is a trading session: a report on it is placed by the schedule like any other', () => {
+    // The day after Thanksgiving and Christmas Eve close at 1:00 PM Eastern, and trade. After the worked example's
+    // sale each is clear: sized, and nothing stated
+    for (const early of ['2026-11-27', '2026-12-24', '2027-11-26']) {
+      expect(size({ report: { known: true, touches: early } }), early).toMatchObject({ money: { answer: 'sized', reasons: [] }, stated: [], size: { shares: 74.726616 }, inputs: { report: { known: true, touches: early, place: 'after_hold' } } });
+    }
+    // INSIDE A HOLD it blocks like any session: the pullback found on Tuesday 24 November enters on Wednesday the 25th
+    const tuesday = (report) => sizeTradeOf({ ...sizingInput({ signal: '2026-11-24' }), report });
+    expect(sizingInput({ signal: '2026-11-24' }).setup).toMatchObject({ signalSession: '2026-11-24', entrySession: '2026-11-25', saleSessionIfDue: '2026-12-11' });
+    expect(tuesday({ known: true, touches: '2026-11-27' }).money).toEqual({ answer: 'follow_only', reasons: [{ code: 'report_inside_hold', input: 'report.touches', touches: '2026-11-27', from: '2026-11-25', through: '2026-12-11' }] });
+    // Thanksgiving itself, the day before it, is no session
+    expect(tuesday({ known: true, touches: '2026-11-26' }).money).toEqual(noSession('2026-11-26'));
+    // AND IT IS AN ENTRY SESSION LIKE ANY OTHER: the pullback found on Wednesday the 25th enters on Friday the 27th
+    const wednesday = sizingInput({ signal: '2026-11-25' });
+    expect(wednesday.setup).toMatchObject({ entrySession: '2026-11-27' });
+    expect(sizeTradeOf({ ...wednesday, report: { known: true, touches: '2026-11-27' } }).money.reasons).toMatchObject([{ code: 'report_inside_hold', touches: '2026-11-27', from: '2026-11-27' }]);
   });
 
   it('question 8: the calendar is the maintained one; a date in a year it does not hold is unsupported, and no size; a real session is placed by the setup\'s own schedule', () => {

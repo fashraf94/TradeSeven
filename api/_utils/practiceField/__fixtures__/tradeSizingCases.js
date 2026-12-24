@@ -203,14 +203,26 @@ export const emptyBook = (equityCents = 10_000_000) => ({ equityCents, freeCashC
 export const WINDOW = '0900_central';
 
 /**
- * One position of a book, in a stock of its own (its id is its symbol) unless a symbol is given. A chosen plan says
- * which window it fills in: the worked example's entry session and the one window, unless others are given.
+ * A chosen plan's claim on cash in whole cents, by this file's own fractions: its shares at its planned price paid,
+ * rounded up to the cent. Every chosen plan of a book says it (`reservedCents`), and the rule holds each one to it.
  */
-export const position = (id, fields = {}) => ({
-  id, symbol: id, state: 'open', shares: 75, stop: 96, price: 100, plannedLossPerShare: 8.8888, allowancePerShare: 4.8888,
-  ...(fields.state === 'chosen' ? { entrySession: ENTRY, window: WINDOW } : {}),
-  ...fields,
-});
+export const claimOf = ({ shares, price }) => { const worth = times(ratio(shares), ratio(price)); return Number((worth.n * 100n + worth.d - 1n) / worth.d); };
+
+const isCount = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+/**
+ * One position of a book, in a stock of its own (its id is its symbol) unless a symbol is given. A chosen plan says
+ * which window it fills in (the worked example's entry session and the one window, unless others are given) and its
+ * claim on cash (its shares at its price, unless another is given, or its shares or its price are no numbers).
+ */
+export const position = (id, fields = {}) => {
+  const made = {
+    id, symbol: id, state: 'open', shares: 75, stop: 96, price: 100, plannedLossPerShare: 8.8888, allowancePerShare: 4.8888,
+    ...(fields.state === 'chosen' ? { entrySession: ENTRY, window: WINDOW } : {}),
+    ...fields,
+  };
+  const claims = made.state === 'chosen' && !Object.hasOwn(fields, 'reservedCents') && isCount(made.shares) && isCount(made.price);
+  return claims ? { ...made, reservedCents: claimOf(made) } : made;
+};
 
 /**
  * A book beside which a standard trade is cut by the planned-risk limit: `standard` positions of 75 shares bought at 100,

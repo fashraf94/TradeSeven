@@ -388,6 +388,28 @@ describe('fills at the size chosen, whatever the morning allows: the stock\'s tw
     refusedTogether(thin, ['daily_volume', 'opening_volume'], ['FIXT']);
     expect(COMBINED_LIMITS.slice(-2)).toEqual(['daily_volume', 'opening_volume']);
   });
+
+  it('the day\'s volume, far within the allowance and refused all the same: a fill that takes more dollars than its plan claimed, out of room another plan claims', () => {
+    // 8,000 a day is the stock's allowance. The pullback's plan claims 3,015.01 of it (30 shares) and the second
+    // family's 4,924.52 (49 shares): 60.47 is free of every claim. The second fails this morning. The first, filled
+    // whole at 103.40, costs 3,105.10, which is 90.09 more than it claimed: the stock is 4,894.90 within its
+    // allowance, and 29.62 of the fill would come out of the claim of a plan that took no fill
+    // (the pullback with its target at 120, so that the higher price still leaves it room to its target)
+    const made = [byHand(trading(inStock('FIXT', usual()), 8_000_000), 30), byHand(trading(averageIn('FIXT'), 8_000_000), 49)];
+    const { alone, window } = windowOf({ made, amend: (plan, i) => (i === 1 ? { ...plan, health: { state: 'broken' } } : plan) });
+    expect(alone.map((a) => [a.setup.family, a.money.answer, a.size?.shares ?? null, a.size?.usd ?? null])).toEqual([['tf1', 'sized', 30, 3105.1], ['dv1', 'follow_only', null, null]]);
+    expect(rowOf(window.combined, 'daily_volume', 'FIXT')).toEqual({ id: 'daily_volume', symbol: 'FIXT', kept: false, withinLimit: true, withinReserved: false, limitUsd: 8000, usedUsd: 3105.1, roomUsd: 4894.9, aboveReservedUsd: 90.09, freeBeforeUsd: 60.47 });
+    // it is the only limit not kept: the stock's 20% has the same 90.09 above its plan, and room for it
+    expect(overOf(window)).toEqual([{ id: 'daily_volume', symbol: 'FIXT' }]);
+    expect(rowOf(window.combined, 'single_position', 'FIXT')).toMatchObject({ kept: true, withinReserved: true, aboveReservedUsd: 90.09 });
+    // the fill is refused by the check of the fills together; the plan that failed keeps its own reasons
+    expect(window.answers.map((a) => [a.setup.family, a.size, codesOf(a).includes('plan_broken'), codesOf(a).includes('window_over_limit')])).toEqual([['dv1', null, true, false], ['tf1', null, false, true]]);
+    expect(window.answers[1].money.reasons).toEqual([togetherReason(['daily_volume'], ['FIXT'])]);
+    // with 100 of room no plan claims, the same fill is kept: 90.09 against 100
+    const roomy = windowOf({ made: [byHand(trading(inStock('FIXT', usual()), 8_039_530), 30), byHand(trading(averageIn('FIXT'), 8_039_530), 49)], amend: (plan, i) => (i === 1 ? { ...plan, health: { state: 'broken' } } : plan) }).window;
+    expect(rowOf(roomy.combined, 'daily_volume', 'FIXT')).toMatchObject({ kept: true, withinLimit: true, withinReserved: true, aboveReservedUsd: 90.09, freeBeforeUsd: 100 });
+    expect(roomy.combined.kept).toBe(true);
+  });
 });
 
 describe('fills at the size chosen, where two readings of one stock\'s daily dollar volume are handed in', () => {
