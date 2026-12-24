@@ -121,7 +121,7 @@ function sharedOf(ctx, night) {
  */
 function paidStepOf(ctx, { checkId, state }) {
   const { db, runId } = ctx;
-  return async ({ step, search, build }) => {
+  return async ({ step, search, build, textInHand = false }) => {
     const before = state.steps[step];
     // a step an earlier run reserved or made is NEVER made again (rule 5; ruling 9): its answer was lost with that run
     if (isObject(before)) return before.lost === true ? lostCallAnswerOf() : { ...lostAnswerOf(), costUsd: Number.isFinite(before.costUsd) ? before.costUsd : null };
@@ -141,7 +141,7 @@ function paidStepOf(ctx, { checkId, state }) {
     if (reserved.ok !== true) {
       // refused by the ledger: nothing was set aside, so nothing may be called (rule 6)
       if (hasText(reserved.refused)) return { ok: false, refused: reserved.refused };
-      return { ok: false, reason: reserved.code, called: false, costUnknown: false, costUsd: null };
+      return { ok: false, reason: reserved.code, called: false, searched: false, costUnknown: false, costUsd: null };
     }
     state.steps[step] = { state: 'reserved' };
     let found = null;
@@ -151,26 +151,32 @@ function paidStepOf(ctx, { checkId, state }) {
     try {
       if (wantsSearch) {
         searched = true;
-        found = await ctx.search({ question: search.question, symbols: [search.symbol] });
+        // a search that throws did not answer, as one that answers with an error did not
+        try { found = await ctx.search({ question: search.question, symbols: [search.symbol] }); } catch { found = { error: 'threw' }; }
       }
       const usable = isObject(found) && !found.error ? found : null;
-      // The one search did not answer (it failed, or timed out). It is paid for at its set-aside, and the model is NOT
-      // called to read nothing: "the search failed" is a gap by name, never "nothing was found". (A search that
-      // answered with no page is a true "nothing found", and the step goes on.)
-      if (wantsSearch && usable === null) {
+      // The one search did not answer (it failed, timed out or threw). It is paid for at its set-aside. "The search
+      // failed" is a gap by name, never "nothing was found". (A search that answered with no page is a true "nothing
+      // found", and the step goes on.)
+      const searchFailed = wantsSearch && usable === null;
+      // With nothing in hand that carries its own text (`textInHand`; the check says so), the model is NOT called to
+      // read nothing. With such a thing in hand the turn is still made on what is there, and the answer says the search
+      // failed: the check counts those things read, and the thing the search was for not read.
+      if (searchFailed && textInHand !== true) {
         state.open = { step, settlement: checkSettlementOf({ searched, search: found }), made: stepMadeOf({ searched, found }) };
         return searchFailedAnswerOf();
       }
+      const said = (answer) => (searchFailed ? { ...answer, searchFailed: true } : answer);
       const request = build(usable);
       if (checkRequestOverOf({ step, system: request.system, user: request.user }) !== null) {
         state.open = { step, settlement: checkSettlementOf({ searched, search: found }), made: stepMadeOf({ searched, found }) };
-        return tooLargeAnswerOf({ found: usable, searched });
+        return said(tooLargeAnswerOf({ found: usable, searched }));
       }
       // the turn gets what is left of the run, at most its own limit; with too little left it is not made
       const left = Math.min(STEP_TIMEOUT_MS, ctx.deadlineAt - ctx.now());
       if (left < STEP_CALL_MIN_MS) {
         state.open = { step, settlement: checkSettlementOf({ searched, search: found }), made: stepMadeOf({ searched, found }) };
-        return outOfTimeAnswerOf({ found: usable, searched });
+        return said(outOfTimeAnswerOf({ found: usable, searched }));
       }
       called = true;
       turn = await ctx.turn({
@@ -178,11 +184,11 @@ function paidStepOf(ctx, { checkId, state }) {
         signal: AbortSignal.timeout(left), deadlineAt: ctx.now() + left,
       });
       state.open = { step, settlement: checkSettlementOf({ searched, search: found, called: true, turn }), made: stepMadeOf({ called: true, turn, searched, found }) };
-      return stepAnswerOf({ turn, found: usable, searched });
+      return said(stepAnswerOf({ turn, found: usable, searched }));
     } catch {
       // a step that threw: whatever it started is settled as not known, and no second call is made
       state.open = { step, settlement: checkSettlementOf({ searched, search: found, called, turn: null }), made: stepMadeOf({ called, searched, found }) };
-      return { ok: false, reason: 'step_threw', called, costUsd: null, costUnknown: called || searched, elapsedMs: null };
+      return { ok: false, reason: 'step_threw', called, searched, costUsd: null, costUnknown: called || searched, elapsedMs: null };
     }
   };
 }

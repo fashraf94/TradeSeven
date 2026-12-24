@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   LINES, LINE_CODES, LINES_PROMISING_NEXT_DAY, LINE_WITHOUT_PROMISE, MOVED_LINES, CHECK_RAN_LINE, KNOWN_ENTRY_ADDED_LINE, PLAN_CHECK_WORDS_VERSION,
-  codeLineOf, fallbackLineCodeOf, movedLineCodeOf, storyEndedLineOf, percentWordsOf, dollarsOf, dayWordsOf, periodWordsOf,
+  codeLineOf, fallbackLineCodeOf, movedLineCodeOf, storyEndedLineOf, percentWordsOf, dollarsOf, dayWordsOf, periodWordsOf, DATE_NOT_STATED_WORDS,
 } from './lines.js';
 import { CALM_CHECKS_TO_HOLDING } from './model.js';
 
@@ -89,6 +89,18 @@ describe('the approved lines, word for word', () => {
     for (const [verdict, kind, code] of fallbackKeys) expect(fallbackLineCodeOf({ verdict, kind }), `${verdict} ${kind}`).toBe(code);
     // every key these two can give is a line
     for (const code of [...movedKeys.map((k) => k[3]), ...fallbackKeys.map((k) => k[2])]) expect(Object.hasOwn(LINES, code), code).toBe(true);
+  });
+
+  // DRAFT words (session 2; they await the founder's yes): a page the one search found may state no date
+  it.each([null, undefined, ''])('a found page that states no date (%o): the item\'s line says so in the date\'s place, and never ends ", ."', (publishedDate) => {
+    expect(DATE_NOT_STATED_WORDS).toBe('date not stated');
+    for (const [code, start] of [['read_through_item', 'A new item may relate to your reason: '], ['strained_item', 'A new item may go against your reason: '], ['strained_wrong_if_item', 'A new item may match your wrong-if. It is not confirmed: ']]) {
+      const text = codeLineOf(code, { item: { ...item, publishedDate }, night }).text;
+      expect(text, code).toBe(`${start}Deere dealers report cancelled spring orders, finance.example.com, date not stated.`);
+      expect(text, code).not.toMatch(/, \.$/);
+    }
+    // planted: a stated date is said as before
+    expect(codeLineOf('read_through_item', { item, night }).text).toMatch(/finance\.example\.com, Thursday, February 11\.$/);
   });
 
   it('no filler words: a report\'s line and a move\'s line hold no title and no publication', () => {

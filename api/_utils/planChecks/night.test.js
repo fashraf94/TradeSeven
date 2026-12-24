@@ -228,7 +228,7 @@ describe('the night\'s money: every stored check, applied or not, from each docu
     expect(lineOf(lines, 'money')).toBe('money       every stored check, applied or not: paid steps 5 (first 3, second 2; a lost call counts as made), searches 2; cost known $0.0750; steps whose cost is not known 0 (charged at the amount set aside); on checks not applied or still running: 3 steps, $0.0420');
     expect(looks(lines)).toEqual([
       'LOOK AT     checks not applied: plan_changed 1',
-      'LOOK AT     paid steps on checks that were not applied or are still running: 3 ($0.0420 known): paid for, and the plan got no result from them',
+      'LOOK AT     paid steps on checks that were not applied or are not finished: 3 ($0.0420 known): paid for, with no result on the plan so far (a check still running may yet give one)',
     ]);
   });
 
@@ -240,6 +240,15 @@ describe('the night\'s money: every stored check, applied or not, from each docu
     ], none);
     expect(s.money).toEqual({ steps: { one: 0, two: 1 }, searches: 1, knownUsd: expect.closeTo(0.0071, 10), stepsNotApplied: 0, knownNotAppliedUsd: 0, reservedOnDone: 0 });
     expect([s.lostCalls, s.costUnknownSteps]).toEqual([1, 1]);
+    // "paid nothing" is about money: a lost call and a search with no model call both paid, though neither is a paid
+    // step on the record; a released reservation paid nothing
+    expect([s.applied, s.paidSteps, s.paidNothing]).toEqual([3, 0, 1]);
+    expect(lineOf(checkLinesOf(s), 'paid')).toBe('paid        of the 3 applied checks, nothing 1 (33%); paid steps 0 (first 0, second 0, searches 0), 0.00 a check; refused by the ledger: none; steps that failed: none');
+    expect(wakeScriptLineOf(s)).toContain('paid nothing 1');
+  });
+  it('planted: the same three checks with no steps on their documents all paid nothing', () => {
+    const s = countOf(['plan-lost', 'plan-search-only', 'plan-released'].map((id) => variantOf(QUIET.checks[0], id, (d) => { d.steps = {}; })), none);
+    expect([s.applied, s.paidNothing]).toEqual([3, 3]);
   });
 
   it('a finished check that still holds money set aside is said: it should never happen', () => {

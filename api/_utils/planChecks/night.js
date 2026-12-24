@@ -38,8 +38,9 @@ const listOf = (v) => (Array.isArray(v) ? v : []);
 /**
  * A code the code wrote, BY ITS SHAPE: short lower-case words joined by underscores (a word of up to three digits is
  * allowed, as in a vendor's status), at most one colon, at most three digits in all. Anything else is counted as
- * `other`, never printed. An id of a player or a plan is not shaped like this (it is long, or has a hyphen, a capital
- * or a run of digits), so one that ever landed in a field read here would be counted, not printed.
+ * `other`, never printed. An id of a player or a plan, as this app makes them, is not shaped like this (it is long, or
+ * has a hyphen, a capital or a run of digits), so one that ever landed in a field read here would be counted, not
+ * printed. (A short all-lower-case word in a code's place would be printed: the shape cannot tell it from a code.)
  */
 const CODE_WORD = /^(?:[a-z][a-z0-9]{0,13}|\d{1,3})$/;
 const codeOf = (v) => (typeof v === 'string' && v.length <= 60 && v.split(':').length <= 2 && (v.match(/\d/g) ?? []).length <= 3
@@ -85,6 +86,7 @@ export function nightChecksOf({ night, checks, woken = null, unfinished = null, 
     // the money of a step is the document's own, whether or not the check was applied: a step whose model call was
     // made (a lost call counts as made: it may have been), a search made, and what each reported
     const counted = doc.state === 'done' && doc.applied === true;
+    let paidAny = false; // this check paid for something: a model call made (or lost), or a search
     for (const step of CHECK_STEPS) {
       const st = doc.steps?.[step];
       if (!isObject(st)) continue;
@@ -96,6 +98,7 @@ export function nightChecksOf({ night, checks, woken = null, unfinished = null, 
       const made = st.called === true || st.lost === true;
       if (made) s.money.steps[step] += 1;
       if (st.searched === true) s.money.searches += 1;
+      if (made || st.searched === true) paidAny = true;
       s.money.knownUsd += known;
       if (!counted) {
         if (made) s.money.stepsNotApplied += 1;
@@ -117,7 +120,9 @@ export function nightChecksOf({ night, checks, woken = null, unfinished = null, 
     for (const reason of listOf(record.wokenBy)) bump(s.wokenBy, codeOf(reason));
     const paidSteps = Number.isSafeInteger(doc.paidSteps) ? doc.paidSteps : 0;
     s.paidSteps += paidSteps;
-    if (paidSteps === 0) s.paidNothing += 1;
+    // "paid nothing": no model call answered, AND nothing else was paid for either (a search whose step made no
+    // call, or a call lost with an earlier run, is money spent with no paid step on the record)
+    if (paidSteps === 0 && !paidAny) s.paidNothing += 1;
     s.costUsd += Number.isFinite(doc.costUsd) ? doc.costUsd : 0;
     s.items += listOf(record.items).length;
     for (const p of listOf(record.paid)) {
@@ -206,7 +211,7 @@ export function checkLooksOf(s, { runLeft = false } = {}) {
     ...(s.costUnknownSteps - s.lostCalls > 0 ? [`paid steps whose cost was not reported: ${n(s.costUnknownSteps - s.lostCalls)} (charged at the amount set aside)`] : []),
     ...(sum(s.settleRefused) > 0 ? [`settlements the ledger refused: ${parts(s.settleRefused)}`] : []),
     ...(m.reservedOnDone > 0 ? [`finished checks that still hold money set aside: ${n(m.reservedOnDone)} (this should never happen: the ledger charges it in full later)`] : []),
-    ...(m.stepsNotApplied > 0 || m.knownNotAppliedUsd > 0 ? [`paid steps on checks that were not applied or are still running: ${n(m.stepsNotApplied)} (${usd(m.knownNotAppliedUsd)} known): paid for, and the plan got no result from them`] : []),
+    ...(m.stepsNotApplied > 0 || m.knownNotAppliedUsd > 0 ? [`paid steps on checks that were not applied or are not finished: ${n(m.stepsNotApplied)} (${usd(m.knownNotAppliedUsd)} known): paid for, with no result on the plan so far (a check still running may yet give one)`] : []),
     ...(sum(s.reservationsRefused) > 0 ? [`paid steps the ledger refused to set money aside for: ${parts(s.reservationsRefused)} (no call was made; the result is a gap)`] : []),
     ...(sum(s.stepsFailed) > 0 ? [`paid steps that did not finish: ${parts(s.stepsFailed)}`] : []),
     ...((s.results.other ?? 0) > 0 ? [`applied checks with a result outside the five: ${n(s.results.other)}`] : []),

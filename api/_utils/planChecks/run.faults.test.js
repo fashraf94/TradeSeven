@@ -8,6 +8,8 @@
 //      gap whatever is or is not new; a crashed check that can no longer be applied has its money settled and counted
 //   K  the money when a step half-happens: a search that does not answer, a second step refused, a full open list, a
 //      claim lost while a call is out
+//   K2 a search that does not answer while a headline's own article is in hand: the article is still read
+//   J2 an applied finish whose commit landed with its answer lost: nothing is written twice
 //   L  time: the vendor reads are cut off; no paid step is begun, and no model call made, without time for it
 //   M  what stops a check before it claims, and what changes under it: a last check that cannot be read, a wake
 //      withdrawn while the check runs, a plan no run reached
@@ -142,7 +144,8 @@ describe('J. after a lost call no paid step is made, and the check is a gap (rul
 describe('K. the money when a step half-happens (rule 6)', () => {
   it.each([
     ['answers that it failed', async () => ({ error: 'retrieval_timeout' }), 'search_failed'],
-    ['throws', async () => { throw new Error('the search dropped'); }, 'step_threw'],
+    // a search that throws did not answer either: one name for both
+    ['throws', async () => { throw new Error('the search dropped'); }, 'search_failed'],
   ])('a search that %s: the model is not called to read nothing, the search is settled at its set-aside, and the result is a gap, never "no public cause found"', async (_label, search, failed) => {
     const db = moveOnly();
     const model = modelOf({});
@@ -469,5 +472,125 @@ describe('N. what the model is shown, and what the next read reaches back to', (
     expect([...new Set(up.asked.news.map((a) => a.from))]).toEqual([start]);
     expect(model.calls[0].user).toContain(old.title);
     expect(updateIn(db, NEXT_NIGHT).items.map((i) => [i.kind, i.publishedDate])).toEqual([['headline', '2026-12-15']]);
+  });
+});
+
+describe('K2. the one search does not answer while a headline\'s own article is in hand: the article is still read (the fresh reader\'s JF-1)', () => {
+  // two new headlines: the first carries its article, the second a title only, so the one search is asked for the second
+  const WITH_TEXT = headlineOf({ n: 1 });
+  const TITLE_ONLY = headlineOf({ n: 2, text: '' });
+  const night = () => checkDbOf();
+  const vendor = () => vendorOf({ headlines: [WITH_TEXT, TITLE_ONLY] });
+  const NONE = { verdict: 'none', item: null, quote: null, line: null };
+  const idOf = (check, headline) => check.record.inputs.news.items.find((i) => i.title === headline.title).id;
+  const failing = { search: async () => ({ error: 'retrieval_timeout' }) };
+
+  it.each([
+    ['answers that it failed', async () => ({ error: 'retrieval_timeout' })],
+    ['throws', async () => { throw new Error('the search dropped'); }],
+  ])('a search that %s: the model is still called on the article in hand; that headline is read, the other has one failed reading; the search is settled at its set-aside and the result is a gap by name', async (_label, search) => {
+    const db = night();
+    const model = modelOf({ one: { flagged: [1, 2] }, two: NONE });
+    const out = await runAt(db, { vendor: vendor(), model, search: { search } });
+    expect(model.calls.map((c) => c.step)).toEqual(['one', 'two']);
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, paidSteps: 2 });
+    const check = checkIn(db);
+    const [read, waiting] = [idOf(check, WITH_TEXT), idOf(check, TITLE_ONLY)];
+    // the article was in the request, and nothing a search found was
+    expect(model.calls[1].user).toContain('orders for large farm equipment rose again this quarter');
+    expect(check.record.paid.map((p) => [p.step, p.called, p.searched, p.searchFailed ?? null, p.searchFor ?? null, p.failed])).toEqual([['one', true, undefined, null, null, null], ['two', true, true, true, waiting, null]]);
+    expect(check.record.gaps.filter((g) => g.code === 'reading_not_finished')).toEqual([expect.objectContaining({ why: 'search_failed' })]);
+    expect(check.record.carry.unread).toEqual({ [waiting]: { failed: 1, why: 'search_failed' } });
+    expect(check.record.carry.seen.news).toEqual([read]);
+    expect(check.record.carry.newsWaiting).toBe(1);
+    // the money: the turn at what it reported, the search at its set-aside (its cost is not known)
+    expect(check.steps.two).toMatchObject({ state: 'settled', close: 'settle', called: true, searched: true, costUsd: 0.02, searchCostUsd: null, costUnknown: true, ledger: 'ok' });
+    expect(opIn(db, 'two')).toMatchObject({ state: 'settled', searchesMade: 1, attemptsMade: 1 });
+    expect(ledgerIn(db).open).toEqual({});
+    expect(updateIn(db).line.by).toBe('code');
+  });
+
+  it('something in the article that may go against the reason: the plan is strained on that headline; the failed search is still on the record, and its headline still waits', async () => {
+    const db = night();
+    const model = modelOf({ one: { flagged: [1, 2] }, two: ({ user }) => ({ verdict: 'strained', item: Number(/(\d+)\. \[headline\] [^\n]*part 1 \(/.exec(user)[1]), quote: 'orders for large farm equipment rose again this quarter', line: 'Deere said orders for large farm equipment rose again.' }) });
+    const out = await runAt(db, { vendor: vendor(), model, search: failing });
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { strained: 1 }, paidSteps: 2 });
+    const check = checkIn(db);
+    expect(check.record.items.map((i) => i.id)).toEqual([idOf(check, WITH_TEXT)]);
+    expect(check.record.gaps.filter((g) => g.code === 'reading_not_finished')).toEqual([expect.objectContaining({ why: 'search_failed' })]);
+    expect(check.record.carry.unread).toEqual({ [idOf(check, TITLE_ONLY)]: { failed: 1, why: 'search_failed' } });
+    expect(planIn(db).health.state).toBe('strained');
+  });
+
+  it('planted: with no article in hand (both headlines a title only) the model is not called to read nothing, as before', async () => {
+    const db = night();
+    const model = modelOf({ one: { flagged: [1, 2] }, two: NONE });
+    const out = await runAt(db, { vendor: vendorOf({ headlines: [headlineOf({ n: 1, text: '' }), TITLE_ONLY] }), model, search: failing });
+    expect(model.calls.map((c) => c.step)).toEqual(['one']);
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { data_gap: 1 }, paidSteps: 1 });
+    const check = checkIn(db);
+    expect(check.record.paid.map((p) => [p.step, p.called, p.searched, p.failed])).toEqual([['one', true, undefined, null], ['two', false, true, 'search_failed']]);
+    // both were to be read by the step that made no call: each has one failed reading
+    expect(Object.values(check.record.carry.unread)).toEqual([{ failed: 1, why: 'search_failed' }, { failed: 1, why: 'search_failed' }]);
+  });
+
+  it('planted: the same night with a search that answers and finds nothing is a finished reading of both: quiet, nothing waits', async () => {
+    const db = night();
+    const model = modelOf({ one: { flagged: [1, 2] }, two: NONE });
+    const out = await runAt(db, { vendor: vendor(), model, search: searchOf([]) });
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { quiet: 1 }, paidSteps: 2 });
+    const check = checkIn(db);
+    expect([check.record.carry.unread, check.record.carry.newsWaiting, check.record.carry.seen.news.length]).toEqual([{}, 0, 2]);
+    expect(check.record.paid[1]).toMatchObject({ searched: true, searchFailed: false });
+  });
+});
+
+describe('J2. an APPLIED finish whose commit landed with its answer lost: the function runs again and writes nothing twice (rule 5; the review\'s JT-5)', () => {
+  /** The database saves the finish and loses its answer: the SDK then runs the same function again (store.js header). */
+  const losingTheFinishAnswer = (db) => {
+    const real = db.runTransaction.bind(db);
+    const seen = { reruns: 0, afterFirst: null, second: null };
+    db.runTransaction = async (fn) => {
+      const out = await real(fn);
+      if (out?.applied !== true || out.again === true) return out;
+      seen.reruns += 1;
+      seen.afterFirst = JSON.stringify(db.everything());
+      seen.second = await real(fn);
+      return seen.second;
+    };
+    return seen;
+  };
+
+  it('a paid check that read through: one update, one `check_ran`, the plan moved once, the money settled once, and the run counts it applied', async () => {
+    const db = checkDbOf();
+    const seen = losingTheFinishAnswer(db);
+    const model = modelOf(READS_THROUGH);
+    const out = await runAt(db, { vendor: vendorOf({ headlines: [headlineOf()] }), model });
+    expect(seen.reruns).toBe(1);
+    // the second run of the function met its own finished document and wrote nothing
+    expect(seen.second).toMatchObject({ ok: true, applied: true, again: true, updateWritten: true, planEnded: false });
+    expect(JSON.stringify(db.everything())).toBe(seen.afterFirst);
+    expect(out).toMatchObject({ outcomes: { applied: 1 }, results: { read_through: 1 }, paidSteps: 2, updatesWritten: 1 });
+    expect(model.calls.map((c) => c.step)).toEqual(['one', 'two']);
+    expect(docsOf(db, 'ideaUpdates/')).toHaveLength(1);
+    expect(docsOf(db, 'ideaEvents/').map((e) => e.kind).sort()).toEqual(['check_ran', 'known_entry_added']);
+    expect(checkIn(db)).toMatchObject({ state: 'done', applied: true, result: 'read_through' });
+    expect(ledgerIn(db).open).toEqual({});
+    expect(opsIn(db).map((op) => op.state)).toEqual(['settled', 'settled']);
+    // and the next run finds the night finished: nothing is paid or written again
+    const after = JSON.stringify(db.everything());
+    const again = await runAt(db, { at: MORNING + FIVE_MIN, vendor: vendorOf({ headlines: [headlineOf()] }), model });
+    expect(again).toMatchObject({ paidSteps: 0, updatesWritten: 0 });
+    expect(model.calls).toHaveLength(2);
+    expect(JSON.stringify(db.everything())).toBe(after);
+  });
+
+  it('planted: the same night with no answer lost writes the same documents (the lost answer changed nothing stored)', async () => {
+    const lost = checkDbOf();
+    losingTheFinishAnswer(lost);
+    await runAt(lost, { vendor: vendorOf({ headlines: [headlineOf()] }), model: modelOf(READS_THROUGH) });
+    const whole = checkDbOf();
+    await runAt(whole, { vendor: vendorOf({ headlines: [headlineOf()] }), model: modelOf(READS_THROUGH) });
+    expect(JSON.stringify(lost.everything())).toBe(JSON.stringify(whole.everything()));
   });
 });

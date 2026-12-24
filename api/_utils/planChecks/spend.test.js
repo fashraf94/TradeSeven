@@ -232,14 +232,14 @@ describe('what the pure check is told (check.js paidStep): never the model\'s wo
   it('a turn that answered: the parsed output, the model, the cost, the usage, the attempts and what the search found', () => {
     const found = { items: [{ index: 1, url: 'https://example.com/a', title: 'A page' }], costDollars: 0.005 };
     const answer = stepAnswerOf({ turn: turnOf({ text: 'RAW-WORDS-OF-THE-MODEL', raw: { content: 'RAW-WORDS-OF-THE-MODEL' }, stopReason: 'end_turn' }), found, searched: true });
-    expect(answer).toEqual({ ok: true, output: { flagged: [1] }, model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, searchCostUsd: 0.005, usage: USAGE, attempts: 1, found, costUnknown: false });
+    expect(answer).toEqual({ ok: true, output: { flagged: [1] }, model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, searchCostUsd: 0.005, searched: true, usage: USAGE, attempts: 1, found, costUnknown: false });
     // nothing else of the turn is passed on
-    expect(Object.keys(answer).sort()).toEqual(['attempts', 'costUnknown', 'costUsd', 'elapsedMs', 'found', 'model', 'ok', 'output', 'searchCostUsd', 'usage']);
+    expect(Object.keys(answer).sort()).toEqual(['attempts', 'costUnknown', 'costUsd', 'elapsedMs', 'found', 'model', 'ok', 'output', 'searchCostUsd', 'searched', 'usage']);
     expect(JSON.stringify(answer)).not.toContain('RAW-WORDS-OF-THE-MODEL');
   });
   it('a turn with no model named, no cost and no attempt count: the form\'s model, and nulls', () => {
     // no usage the ledger can read: the step is charged at its set-aside, and the answer says its cost is not known
-    expect(stepAnswerOf({ turn: { ok: true, output: { flagged: [] } } })).toEqual({ ok: true, output: { flagged: [] }, model: MODELS.step, costUsd: null, elapsedMs: null, searchCostUsd: null, usage: null, attempts: null, found: null, costUnknown: true });
+    expect(stepAnswerOf({ turn: { ok: true, output: { flagged: [] } } })).toEqual({ ok: true, output: { flagged: [] }, model: MODELS.step, costUsd: null, elapsedMs: null, searchCostUsd: null, searched: false, usage: null, attempts: null, found: null, costUnknown: true });
   });
   it('the cost is said to be not known exactly when the ledger charges a part at its set-aside: a retried turn, an unread usage, a search with no cost', () => {
     const turn = turnOf({});
@@ -270,21 +270,22 @@ describe('what the pure check is told (check.js paidStep): never the model\'s wo
     expect(stepMadeOf({ called: false, turn })).toEqual({ called: false, searched: false, costUsd: null, searchCostUsd: null });
   });
   it('the answers for a step that was not made: after a lost call, a search that did not answer, no time left', () => {
-    expect(notMadeAfterLossOf()).toMatchObject({ ok: false, reason: CALL_LOST, called: false, costUnknown: false, costUsd: null });
-    expect(searchFailedAnswerOf()).toMatchObject({ ok: false, reason: SEARCH_FAILED, called: false, costUnknown: true, costUsd: null, searchCostUsd: null });
-    expect(outOfTimeAnswerOf()).toMatchObject({ ok: false, reason: OUT_OF_TIME, called: false, costUnknown: false, costUsd: null, searchCostUsd: null });
-    expect(outOfTimeAnswerOf({ found: { items: [], costDollars: 0.005 }, searched: true })).toMatchObject({ called: false, costUnknown: false, searchCostUsd: 0.005 });
+    // each says whether its search was made, so the record never says "searched" for a search that was not
+    expect(notMadeAfterLossOf()).toMatchObject({ ok: false, reason: CALL_LOST, called: false, searched: false, costUnknown: false, costUsd: null });
+    expect(searchFailedAnswerOf()).toMatchObject({ ok: false, reason: SEARCH_FAILED, called: false, searched: true, costUnknown: true, costUsd: null, searchCostUsd: null });
+    expect(outOfTimeAnswerOf()).toMatchObject({ ok: false, reason: OUT_OF_TIME, called: false, searched: false, costUnknown: false, costUsd: null, searchCostUsd: null });
+    expect(outOfTimeAnswerOf({ found: { items: [], costDollars: 0.005 }, searched: true })).toMatchObject({ called: false, searched: true, costUnknown: false, searchCostUsd: 0.005 });
     for (const a of [notMadeAfterLossOf(), searchFailedAnswerOf(), outOfTimeAnswerOf()]) expect(a).not.toHaveProperty('output');
   });
   it('a turn that failed: its reason, never an output; its cost is unknown exactly when its usage cannot be read', () => {
     const failed = stepAnswerOf({ turn: turnOf({ ok: false, reason: 'model_error_529', output: { flagged: [1] }, text: 'RAW-WORDS-OF-THE-MODEL' }) });
-    expect(failed).toEqual({ ok: false, reason: 'model_error_529', model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, searchCostUsd: null, costUnknown: false });
+    expect(failed).toEqual({ ok: false, reason: 'model_error_529', model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, searchCostUsd: null, searched: false, costUnknown: false });
     expect(JSON.stringify(failed)).not.toContain('RAW-WORDS-OF-THE-MODEL');
     expect(failed).not.toHaveProperty('output');
-    expect(stepAnswerOf({ turn: turnOf({ ok: false, reason: 'aborted', usage: null, costUsd: null }) })).toEqual({ ok: false, reason: 'aborted', model: 'model-of-the-row', costUsd: null, elapsedMs: 5, searchCostUsd: null, costUnknown: true });
+    expect(stepAnswerOf({ turn: turnOf({ ok: false, reason: 'aborted', usage: null, costUsd: null }) })).toEqual({ ok: false, reason: 'aborted', model: 'model-of-the-row', costUsd: null, elapsedMs: 5, searchCostUsd: null, searched: false, costUnknown: true });
     // no reason given, or no turn at all: a model error, said
     expect(stepAnswerOf({ turn: turnOf({ ok: false, reason: '' }) }).reason).toBe('model_error');
-    expect(stepAnswerOf({ turn: null })).toEqual({ ok: false, reason: 'model_error', model: MODELS.step, costUsd: null, elapsedMs: null, searchCostUsd: null, costUnknown: true });
+    expect(stepAnswerOf({ turn: null })).toEqual({ ok: false, reason: 'model_error', model: MODELS.step, costUsd: null, elapsedMs: null, searchCostUsd: null, searched: false, costUnknown: true });
   });
   it('the search\'s cost is said only when a search was made and reported one', () => {
     const found = { items: [], costDollars: 0.005 };
@@ -307,7 +308,8 @@ describe('what the pure check is told (check.js paidStep): never the model\'s wo
   });
   it('a request built larger than its ceiling: no call was made, and the search made before it keeps its cost', () => {
     expect(REQUEST_TOO_LARGE).toBe('request_too_large');
-    expect(tooLargeAnswerOf()).toEqual({ ok: false, reason: 'request_too_large', called: false, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null, searchCostUsd: null });
+    expect(tooLargeAnswerOf()).toEqual({ ok: false, reason: 'request_too_large', called: false, searched: false, model: MODELS.step, costUsd: null, costUnknown: false, elapsedMs: null, searchCostUsd: null });
+    expect(tooLargeAnswerOf({ found: { items: [], costDollars: 0.005 }, searched: true }).searched).toBe(true);
     expect(tooLargeAnswerOf({ found: { items: [], costDollars: 0.005 }, searched: true }).searchCostUsd).toBe(0.005);
     expect(tooLargeAnswerOf({ found: { items: [], costDollars: 0.005 }, searched: false }).searchCostUsd).toBe(null);
   });

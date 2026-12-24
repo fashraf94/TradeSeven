@@ -33,7 +33,13 @@ export const percentWordsOf = (move) => {
 };
 export const dollarsOf = (n) => Number(n).toFixed(2);
 export const periodWordsOf = (period, night) => (planDateWordsOf(period, night) ? `the period ending ${planDateWordsOf(period, night)}` : 'its latest period');
-const itemWordsOf = ({ title, source, publishedDate }, night) => `${title}, ${publicationNameOf(source)}, ${dayWordsOf(publishedDate, night)}`;
+/**
+ * DRAFT (session 2; awaits the founder's yes): the words in a date's place when a found page states no date. A
+ * headline from the vendor always carries its date; a page the one search found may not. Without these words the
+ * item's line would end ", ." Nothing here reaches a player while PLAN_CHECK_ENABLED is off.
+ */
+export const DATE_NOT_STATED_WORDS = 'date not stated';
+const itemWordsOf = ({ title, source, publishedDate }, night) => `${title}, ${publicationNameOf(source)}, ${publishedDate === null || publishedDate === undefined || publishedDate === '' ? DATE_NOT_STATED_WORDS : dayWordsOf(publishedDate, night)}`;
 
 /** The key of each line, in the founder's table's order. A result's line is recorded with its key. */
 export const LINE_CODES = Object.freeze([

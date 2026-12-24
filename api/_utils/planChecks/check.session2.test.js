@@ -651,7 +651,7 @@ describe('the vendor\'s list cut at its limit while an earlier check still owed 
   it('owed from before the last check\'s night, and the list came back cut: the record says so, with the day and how many came back', async () => {
     const two = await twoFailed();
     const out = await withCut(quietNightOf(TUESDAY, { items: [] }), { last: two.carry });
-    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: '2027-02-11', returned: 0 }]]);
+    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: '2027-02-11', waiting: two.carry.newsWaiting, returned: 0 }]]);
     // it changes nothing a player reads: the same night with the list whole gives the same result and line
     const whole = await withCut(quietNightOf(TUESDAY, { items: [] }), { last: two.carry, cut: false });
     expect(owedOf(whole)).toEqual([]);
@@ -670,5 +670,132 @@ describe('the vendor\'s list cut at its limit while an earlier check still owed 
     const base = inputsOfCase(quietNightOf(TUESDAY, { newsFailed: true }));
     const out = await runCheck({ ...base, last: two.carry, readings: { ...base.readings, news: { ...base.readings.news, cut: true } }, paidStep: never() });
     expect(owedOf(out)).toEqual([]);
+  });
+});
+
+describe('the vendor\'s list cut while a headline of the last check\'s OWN night was left unread (the count the last check kept)', () => {
+  const FRIDAY = '2027-02-12';
+  const A = headline('a', '2027-02-11T14:30:00.000Z');
+  const withCut = (c, { last, cut = true }) => { const base = inputsOfCase(c); return runCheck({ ...base, last, readings: { ...base.readings, news: { ...base.readings.news, cut } }, paidStep: never() }); };
+  const owedOf = (out) => out.record.decisions.filter((d) => d.step === 'news_owed').map((d) => [d.code, d.facts]);
+
+  it.each([
+    ['the ledger refused the money', async () => ({ ok: false, refused: 'month_limit' })],
+    ['the run had no time for the step', async () => ({ ok: false, reason: 'out_of_time', called: false, searched: false, costUnknown: false, costUsd: null })],
+  ])('%s: the read still starts on the night itself, the count says one waits, and the next cut read says a headline was owed', async (_why, paidStep) => {
+    const one = await check(quietNightOf(NIGHT, { items: [A] }), { paidStep });
+    // nothing counts against the headline, and the read's start is the night: only the count says one is owed
+    expect([one.carry.readFrom.news, one.carry.night, one.carry.newsWaiting, one.carry.unread]).toEqual([NIGHT, NIGHT, 1, {}]);
+    const out = await withCut(quietNightOf(FRIDAY, { items: [] }), { last: one.carry });
+    expect(owedOf(out)).toEqual([['cut_while_owed', { owedFrom: NIGHT, waiting: 1, returned: 0 }]]);
+    // planted: the same carry with nothing left waiting says nothing (this is what the check said before the count)
+    expect(owedOf(await withCut(quietNightOf(FRIDAY, { items: [] }), { last: { ...one.carry, newsWaiting: 0 } }))).toEqual([]);
+    // and a carry of an older shape, with no count, is read as none waiting
+    const { newsWaiting: _dropped, ...older } = one.carry;
+    expect(owedOf(await withCut(quietNightOf(FRIDAY, { items: [] }), { last: older }))).toEqual([]);
+  });
+
+  it('the count is 0 after a reading that finished, and after a night with nothing new', async () => {
+    const read = await check(quietNightOf(NIGHT, { items: [A] }), { paidStep: cannedPaidStepOf({ canned: { one: { flagged: [] } } }).paidStep });
+    expect([read.paidSteps, read.carry.newsWaiting, read.carry.seen.news]).toEqual([1, 0, ['a']]);
+    expect((await check(quietNightOf(NIGHT))).carry.newsWaiting).toBe(0);
+  });
+});
+
+describe('the one search did not answer, and a headline in hand carries its own article (the job\'s `searchFailed`)', () => {
+  // `a` has its article; `b` has a title only, so the one search is asked for `b`
+  const A = headline('a', '2027-02-11T14:30:00.000Z');
+  const B = headline('b', '2027-02-11T15:30:00.000Z', { body: '' });
+  const night = (o = {}) => quietNightOf(NIGHT, { items: [A, B], canSearch: true, ...o });
+  const OK = { ok: true, model: 'model-of-the-row', costUsd: 0.008, elapsedMs: 5, usage: null, attempts: 1, found: null, costUnknown: false };
+  /** A paid step as the job makes it: step one flags both; step two is built from what is in hand, and answers `two`. */
+  const stepOf = ({ two, searchFailed = true }) => {
+    const calls = [];
+    return {
+      calls,
+      paidStep: async ({ step, search, build, textInHand }) => {
+        calls.push({ step, search, textInHand });
+        if (step === 'one') { build(); return { ...OK, output: { flagged: [1, 2] } }; }
+        const request = build(null);
+        const nOf = (id) => Number(new RegExp(`(\\d+)\\. \\[headline\\] [^\\n]*orders ${id} \\(`).exec(request.user)[1]);
+        return { ...OK, output: typeof two === 'function' ? two(nOf) : two, searched: true, searchCostUsd: null, costUnknown: searchFailed, ...(searchFailed ? { searchFailed: true } : {}) };
+      },
+    };
+  };
+  const NONE = { verdict: 'none', item: null, quote: null, line: null };
+  const gapsOf = (out) => out.record.gaps.filter((g) => g.code === 'reading_not_finished').map((g) => g.why);
+
+  it('the step is told that a thing in hand carries its own text; the search is asked for the headline that has none', async () => {
+    const step = stepOf({ two: NONE });
+    await check(night(), { paidStep: step.paidStep });
+    expect(step.calls).toEqual([
+      { step: 'one', search: null, textInHand: undefined },
+      { step: 'two', search: { symbol: 'DE', question: B.title }, textInHand: true },
+    ]);
+    // two headlines with a title only: nothing in hand has its own text
+    const bare = stepOf({ two: NONE });
+    await check(night({ items: [{ ...A, body: '' }, B] }), { paidStep: bare.paidStep });
+    expect(bare.calls[1].textInHand).toBe(false);
+    // a move alone: nothing in hand has its own text
+    const move = stepOf({ two: NONE });
+    await check(caseOf({ canSearch: true }), { wakes: [moveWake(NIGHT)], paidStep: move.paidStep });
+    expect(move.calls).toEqual([{ step: 'two', search: expect.objectContaining({ symbol: 'DE' }), textInHand: false }]);
+  });
+
+  it('nothing found in what was read: the headline with its article is read and done; the one the search was for is not, with one failed reading; the result is a gap by name', async () => {
+    const step = stepOf({ two: NONE });
+    const out = await check(night(), { paidStep: step.paidStep });
+    expect([out.result, out.paidSteps]).toEqual(['data_gap', 2]);
+    expect(gapsOf(out)).toEqual(['search_failed']);
+    expect(out.carry.unread).toEqual({ b: { failed: 1, why: 'search_failed' } });
+    expect(out.carry.seen.news).toEqual(['a']);
+    expect(out.carry.newsWaiting).toBe(1);
+    expect(out.record.paid.map((p) => [p.step, p.called, p.searched, p.searchFailed ?? null, p.failed])).toEqual([['one', true, undefined, null, null], ['two', true, true, true, null]]);
+    expect(out.record.decisions.find((d) => d.step === 'paid_two')).toMatchObject({ code: 'none', facts: { searchFailed: true, notRead: 'b' } });
+    expect(MOVED_LINES).not.toContain(out.line.code);
+    // the next check takes `b` up again as new, and never `a`
+    const noTime = async () => ({ ok: false, reason: 'out_of_time', called: false, searched: false, costUnknown: false, costUsd: null });
+    const after = await check(quietNightOf('2027-02-12', { items: [A, B], canSearch: true }), { last: out.carry, paidStep: noTime });
+    expect(after.record.inputs.news.items.map((i) => [i.id, i.new])).toEqual([['b', true]]);
+  });
+
+  it('something that may go against the reason, read in the article in hand: the result is strained on that headline; the failed search is still recorded, and its headline still waits', async () => {
+    const step = stepOf({ two: (nOf) => ({ verdict: 'strained', item: nOf('a'), quote: QUOTE, line: LINE }) });
+    const out = await check(night(), { paidStep: step.paidStep });
+    expect([out.result, out.reason]).toEqual(['strained', 'model_strained']);
+    expect(out.items.map((i) => i.id)).toEqual(['a']);
+    expect(gapsOf(out)).toEqual(['search_failed']);
+    expect(out.carry.unread).toEqual({ b: { failed: 1, why: 'search_failed' } });
+    expect(out.carry.seen.news).toEqual(['a']);
+  });
+
+  it('a finding that rests on the very headline the search was for: that headline is read too, and nothing counts against it', async () => {
+    const step = stepOf({ two: (nOf) => ({ verdict: 'strained', item: nOf('b'), quote: 'dealers report cancelled spring tractor orders', line: LINE }) });
+    const out = await check(night(), { paidStep: step.paidStep });
+    expect(out.result).toBe('strained');
+    expect(out.items.map((i) => i.id)).toEqual(['b']);
+    expect(out.carry.unread).toEqual({});
+    expect([...out.carry.seen.news].sort()).toEqual(['a', 'b']);
+    expect(gapsOf(out)).toEqual(['search_failed']);
+  });
+
+  it('planted: the same answers from a search that DID answer (and found nothing) are a finished reading of both: quiet, no gap', async () => {
+    const step = stepOf({ two: NONE, searchFailed: false });
+    const out = await check(night(), { paidStep: step.paidStep });
+    expect([out.result, gapsOf(out), out.carry.unread]).toEqual(['quiet', [], {}]);
+    expect([...out.carry.seen.news].sort()).toEqual(['a', 'b']);
+    expect(out.record.paid[1]).toMatchObject({ searched: true, searchFailed: false });
+  });
+
+  it('the record says "searched" only for a search that was made', async () => {
+    const answering = (two) => async ({ step, build }) => { if (step === 'one') { build(); return { ...OK, output: { flagged: [1, 2] } }; } return two; };
+    const searchedOf = async (two) => (await check(night(), { paidStep: answering(two) })).record.paid.find((p) => p.step === 'two').searched;
+    expect(await searchedOf({ ok: false, refused: 'month_limit' })).toBe(false);
+    expect(await searchedOf({ ok: false, reason: 'out_of_time', called: false, searched: false, costUnknown: false, costUsd: null })).toBe(false);
+    expect(await searchedOf({ ok: false, reason: 'call_lost', called: false, searched: false, costUnknown: false, costUsd: null })).toBe(false);
+    expect(await searchedOf({ ok: false, reason: 'out_of_time', called: false, searched: true, costUnknown: true, costUsd: null })).toBe(true);
+    expect(await searchedOf({ ok: false, reason: 'search_failed', called: false, searched: true, costUnknown: true, costUsd: null })).toBe(true);
+    // an answer that does not say (the replay's, a call lost in a crash): a search was asked, and one may have run
+    expect(await searchedOf({ ok: false, reason: 'call_lost', costUnknown: true, costUsd: null })).toBe(true);
   });
 });
