@@ -1,8 +1,9 @@
 // api/_utils/playerRemoval/model.js
 //
 // THE BY-HAND REMOVAL OF ONE INVITED PLAYER'S DATA (ruling R7 of 17 Dec 2026; its build prompt of 18 Dec 2026). The
-// pilot's notice tells an invited player "To have what we keep deleted, write to [contact]. We will delete it and tell
-// you when it is done." This module is the list of what is kept and the checks, and nothing else. It is pure: it reads
+// pilot's notice tells an invited player "Want it gone? Ask and we delete it, and tell you when it is done. Either way,
+// write to [contact]." (its words since version 2, 24 Dec 2026; version 1 said "To have what we keep deleted, write to
+// [contact]"). This module is the list of what is kept and the checks, and nothing else. It is pure: it reads
 // no clock, no store, no network and no environment. firestore.js reads and deletes; shadow.js reads and deletes the
 // shadow log's files; scripts/remove-player-data.mjs is the founder's door.
 //

@@ -115,9 +115,9 @@ describe('when it asks', () => {
   it('a read that falls due while hidden (the note taken just as the player looks away) is made on the return, however soon that is', async () => {
     mountProbe();
     await land(0, ok(PLANS_ANSWERS.noticeDue));
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     hidden = true;
-    await act(async () => { r.accepts[0].resolve({ ok: true, notice: { version: 1 } }); await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { r.accepts[0].resolve({ ok: true, notice: { version: 2 } }); await Promise.resolve(); await Promise.resolve(); });
     expect([seen.read.view.notice.accepted, r.reads.length]).toEqual([true, 1]);
     hidden = false;
     comeBack();
@@ -194,7 +194,7 @@ describe('a 404, wherever it lands, is remembered', () => {
   it.each([
     ['a return to the app', () => { later(60_000); comeBack(); }],
     ['Try again', () => act(() => { seen.refresh(); })],
-    ['accepting', () => act(() => { seen.accept(1); })],
+    ['accepting', () => act(() => { seen.accept(2); })],
   ])('to a hub that has gone while a newer one is open: the open one takes it at its next step (%s), and nothing is sent', async (_what, step) => {
     mountProbe().unmount();
     mountProbe();
@@ -212,7 +212,7 @@ describe('a 404, wherever it lands, is remembered', () => {
   it('to the acceptance: the tab goes, and nothing is asked again', async () => {
     mountProbe();
     await land(0, ok(PLANS_ANSWERS.noticeDue));
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     await act(async () => { r.accepts[0].resolve({ ok: false, off: true }); await Promise.resolve(); await Promise.resolve(); });
     expect([seen.read.status, seen.accepting.busy, seen.accepting.error]).toEqual(['off', false, null]);
     later(60_000);
@@ -374,11 +374,11 @@ describe('accepting the notice', () => {
 
   it('sends the version shown, once; on the server\'s yes the note is accepted at once and the tab is read again', async () => {
     await due();
-    act(() => { seen.accept(1); seen.accept(1); });
-    expect(r.accepts.map((a) => a.args)).toEqual([{ version: 1 }]);
+    act(() => { seen.accept(2); seen.accept(2); });
+    expect(r.accepts.map((a) => a.args)).toEqual([{ version: 2 }]);
     expect(seen.accepting.busy).toBe(true);
     expect(seen.read.view.notice.accepted).toBe(false);
-    await settle(0, { ok: true, notice: { version: 1 } });
+    await settle(0, { ok: true, notice: { version: 2 } });
     expect([seen.read.view.notice.accepted, seen.accepting, r.reads.length]).toEqual([true, { key: null, busy: false, error: null }, 2]);
     // The read behind it fails: the note stays accepted.
     await land(1, PLANS_REQUESTS.cut);
@@ -388,18 +388,18 @@ describe('accepting the notice', () => {
   it('a read asked for before the acceptance, answering after it, does not bring the note back', async () => {
     await due();
     act(() => { seen.refresh(); });
-    act(() => { seen.accept(1); });
-    await settle(0, { ok: true, notice: { version: 1 } });
+    act(() => { seen.accept(2); });
+    await settle(0, { ok: true, notice: { version: 2 } });
     await land(1, ok(PLANS_ANSWERS.noticeDue));
     expect(seen.read.view.notice.accepted).toBe(true);
   });
 
   it('a refusal says why, accepts nothing and reads again (a new note may be the reason); a cut connection only says so', async () => {
     await due();
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     await settle(0, { ok: false, message: 'The note changed.' });
     expect([seen.accepting.busy, seen.accepting.error, seen.read.view.notice.accepted, r.reads.length]).toEqual([false, { network: false, message: 'The note changed.' }, false, 2]);
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     expect(seen.accepting.error).toBeNull();
     await settle(1, { ok: false, network: true });
     expect([seen.accepting.error, seen.read.view.notice.accepted, r.reads.length]).toEqual([{ network: true, message: null }, false, 2]);
@@ -408,13 +408,13 @@ describe('accepting the notice', () => {
   it('a hub opened again while it is out follows the same request: never a second one, and the yes is drawn there', async () => {
     mountProbe();
     await land(0, ok(PLANS_ANSWERS.noticeDue));
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     roots[0].unmount();
     mountProbe();
     expect([seen.accepting.busy, seen.read.view.notice.accepted]).toEqual([true, false]);
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     expect(r.accepts).toHaveLength(1);
-    await settle(0, { ok: true, notice: { version: 1 } });
+    await settle(0, { ok: true, notice: { version: 2 } });
     expect([seen.read.view.notice.accepted, seen.accepting.busy]).toEqual([true, false]);
     // The reads: the first hub's, the second's as it opened, and the second's after the yes. The hub that had gone asks for nothing.
     expect(r.reads).toHaveLength(3);
@@ -425,9 +425,9 @@ describe('accepting the notice', () => {
   it('answered with no hub open: the next one starts with it accepted, and nothing was asked meanwhile', async () => {
     mountProbe();
     await land(0, ok(PLANS_ANSWERS.noticeDue));
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     roots[0].unmount();
-    await settle(0, { ok: true, notice: { version: 1 } });
+    await settle(0, { ok: true, notice: { version: 2 } });
     expect(r.reads).toHaveLength(1);
     mountProbe();
     expect([seen.read.view.notice.accepted, seen.accepting.busy]).toEqual([true, false]);
@@ -435,24 +435,24 @@ describe('accepting the notice', () => {
 
   it('a yes to one version never accepts another that came meanwhile', async () => {
     await due();
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     act(() => { seen.refresh(); });
-    await land(1, ok({ ...PLANS_ANSWERS.noticeDue, notice: { ...PLANS_ANSWERS.noticeDue.notice, version: 2 } }));
-    await settle(0, { ok: true, notice: { version: 1 } });
-    expect(seen.read.view.notice).toMatchObject({ version: 2, accepted: false });
+    await land(1, ok({ ...PLANS_ANSWERS.noticeDue, notice: { ...PLANS_ANSWERS.noticeDue.notice, version: 3 } }));
+    await settle(0, { ok: true, notice: { version: 2 } });
+    expect(seen.read.view.notice).toMatchObject({ version: 3, accepted: false });
   });
 
   it('an acceptance answered after the owner changed touches nothing of the next one', async () => {
     await due();
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     r.identity = who('uid-B');
     roots[0].rerender();
     expect(seen.accepting).toEqual({ key: null, busy: false, error: null });
     await land(1, ok(PLANS_ANSWERS.noticeDue));
     // The next owner is accepting their own as the first one's answer lands: theirs stays in flight, and nothing is read for the first.
-    act(() => { seen.accept(1); });
+    act(() => { seen.accept(2); });
     expect(r.accepts).toHaveLength(2);
-    await settle(0, { ok: true, notice: { version: 1 } });
+    await settle(0, { ok: true, notice: { version: 2 } });
     expect([seen.read.view.notice.accepted, seen.accepting.busy, r.reads.length]).toEqual([false, true, 2]);
   });
 });

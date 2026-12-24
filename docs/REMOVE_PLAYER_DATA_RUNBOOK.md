@@ -1,7 +1,8 @@
 # Removing one invited player's data, by hand (runbook)
 
-**What this is.** The pilot's notice tells an invited player: *"To have what we keep deleted, write to [contact]. We
-will delete it and tell you when it is done."* When one writes, you follow this page. The command is
+**What this is.** The pilot's notice tells an invited player: *"Want it gone? Ask and we delete it, and tell you when
+it is done. Either way, write to [contact]."* (its words since version 2, 24 Dec 2026). When one writes, you follow
+this page. A player who asks for a copy instead gets `docs/EXPORT_PLAYER_DATA_RUNBOOK.md`. The command is
 `scripts/remove-player-data.mjs` (ruling R7 of 17 Dec 2026). The build record is
 `docs/audits/20261221_PLAYER_REMOVAL_BUILD.md`, and its review is `docs/audits/20261221_PLAYER_REMOVAL_REVIEW.md`. It
 deletes the research data the pilot keeps for that one player, and nothing of the game's.
