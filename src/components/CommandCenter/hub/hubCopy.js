@@ -915,6 +915,11 @@ export const PLANS_HUB_COPY = Object.freeze({
     keep: 'Keep following',
     nothingIsBought: 'Nothing is bought.',
     loading: 'Loading this plan.',
+    /** Its tabs and their own headings (approved by the founder, Dec 23, 2026). A part that had a name before keeps it. */
+    tabs: Object.freeze({ why: 'Why', technical: 'Technical', risks: 'Risks', evidence: 'Evidence', dates: 'Dates' }),
+    whatIsTrue: 'What has to be true',
+    whatItSells: 'What it sells',
+    sources: 'Sources',
   }),
   /**
    * The plan page's chart and "Play the pattern" (the go of 23 Dec 2026, answer 7: built with the drafts, each pinned). The steps' headings
@@ -938,6 +943,13 @@ export const PLANS_HUB_COPY = Object.freeze({
     lastClose: 'Last close',
     average: (days) => `${days}-day average`,
     high: (sessions) => `${sessions}-session high`,
+    low: (sessions) => `${sessions}-session low`,
+    /** The Technical tab: the switches for groups of levels, and the list of them all. */
+    stopAndTarget: 'Stop and target',
+    averages: 'Averages',
+    highAndLow: (sessions) => `${sessions}-session high and low`,
+    keyLevels: 'Key levels',
+    keyLevelsAre: 'The plan\'s and the pattern\'s own numbers.',
     from: (day) => `From the close on ${day}.`,
     below: 'Below here the idea is wrong',
     above: 'Above here the idea is wrong',

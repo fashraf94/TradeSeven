@@ -177,16 +177,22 @@ function linkOf(v) {
 }
 
 /**
- * The five parts of a research form as they were saved, each only when the server says it is filled. The form also holds prices, codes
- * and reasons: none is taken.
+ * The five parts of a research form as they were saved, each only when the server says it is filled; its line on what has to be true, only
+ * when a source showed it; and what each company it looked at sells, the plan's own first. The form also holds prices, codes and reasons:
+ * none is taken.
  */
 function savedOf(form) {
   const fields = isObject(form?.fields) ? form.fields : {};
   const filled = (key) => (isObject(fields[key]) && fields[key].state === 'filled' ? fields[key] : null);
   const fact = filled('fact');
   const next = filled('nextCheck');
+  const shown = isObject(form?.premise) && form.premise.state === 'shown' && text(form.premise.line) ? form.premise : null;
+  const sells = listOf(form?.candidates, (c) => (isObject(c) && (text(c.name) || text(c.symbol)) && text(c.sells) ? { ...namedOf(c), sells: c.sells } : null));
+  const own = (c) => c.symbol !== null && c.symbol === text(form?.choice?.symbol);
   return {
     question: text(filled('question')?.text),
+    isTrue: shown ? { text: shown.line, day: dayOf(shown.date) } : null,
+    sells: [...sells.filter(own), ...sells.filter((c) => !own(c))],
     fact: fact && text(fact.text) ? { text: fact.text, link: linkOf(fact.url), day: dayOf(fact.publishedDate) } : null,
     wrongIf: text(filled('wrongIf')?.text),
     peers: listOf(filled('peers')?.items, (p) => (isObject(p) && (text(p.name) || text(p.symbol)) ? { ...namedOf(p), why: text(p.why) } : null)),
@@ -194,12 +200,19 @@ function savedOf(form) {
   };
 }
 
+/** One source behind a plan: what it says, where, its day, and the stock it is about. Without words or a web address it is none. */
+const sourceOf = (said, url, day, symbol) => (text(said) && linkOf(url) ? { text: said, link: linkOf(url), day: dayOf(day), symbol: text(symbol) } : null);
+/** Of a research session's findings, the ones a search showed: none that was only inferred or is not verified. */
+const foundOf = (f) => (isObject(f) && f.status === 'verified' && f.kind !== 'inference' ? sourceOf(f.fact, f.source?.url, f.asOf, f.symbol) : null);
+/** What a followed plan knows of its stock. */
+const knownOf = (k) => (isObject(k) ? sourceOf(k.text, k.source?.url, k.source?.publishedDate, k.symbol) : null);
+
 /** A plan to choose, from its research session's read (`GET ?sessionId=`), or null when it holds no chosen stock. */
 function choosePageOf(body, sessionId) {
   const form = isObject(body.form) ? body.form : null;
   const choice = isObject(form?.choice) ? form.choice : null;
   if (!text(choice?.symbol)) return null;
-  return { kind: 'choose', id: sessionId, rev: null, following: false, ...namedOf(choice), saved: savedOf(form), story: [] };
+  return { kind: 'choose', id: sessionId, rev: null, following: false, ...namedOf(choice), saved: savedOf(form), sources: listOf(body.record?.findings, foundOf), story: [] };
 }
 
 /** A plan the player follows, or followed (the `plan` of a read, a save or a stop), or null. Its next check is the plan's own. */
@@ -210,6 +223,7 @@ function planPageOf(plan) {
   return {
     kind: 'followed', id: plan.planId, rev: plan.rev, following: plan.status === 'following', ...namedOf(plan.choice),
     saved: { ...saved, nextCheck: next && (next.day || next.what) ? next : saved.nextCheck },
+    sources: listOf(plan.known, knownOf),
     story: listOf(plan.story, (l) => (isObject(l) && text(l.text) ? { day: dayOf(l.day), text: l.text } : null)),
   };
 }
@@ -364,6 +378,8 @@ function madeAs(shape, v) {
 }
 /** A number the page draws: never one without the text a player reads. */
 const isLevel = (v) => isObject(v) && (isNone(v.value) || (isNumber(v.value) && text(v.text) !== null));
+/** One that was set on a day of its own. */
+const isLevelOfADay = (v) => isLevel(v) && orNone(isDay)(v.day);
 /** Every part of a picture that the page draws or reads. A function, not a table: with the switch off nothing of it stays in the app. */
 const chartShape = () => ({
   night: isDay,
@@ -371,7 +387,7 @@ const chartShape = () => ({
   candles: { splits: [{ date: isDay }], days: [{ date: isDay, open: isNumber, high: isNumber, low: isNumber, close: isNumber, volume: isNumber }] },
   averages: [{ sma20: orNone(isNumber), sma50: orNone(isNumber) }],
   latest: { close: isLevel, sma20: isLevel, sma50: isLevel },
-  levels: { stop: isLevel, target: isLevel, high20: isLevel, low20: isLevel },
+  levels: { stop: isLevel, target: isLevel, high20: isLevelOfADay, low20: isLevelOfADay },
   tiles: { stop: orNone(isText), target: orNone(isText), ratio: orNone(isText) },
   steps: [{ number: isNumber, heading: isText, holds: orNone(isTrueOrFalse), day: orNone(isDay), line: orNone(isText) }],
   plan: {

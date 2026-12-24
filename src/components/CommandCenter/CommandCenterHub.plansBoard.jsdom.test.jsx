@@ -80,6 +80,17 @@ const actions = () => all('[data-hub-plan-action]').map((el) => [el.dataset.hubP
 const awayAndBack = async () => { const tabs = () => all('[data-hub-book-tabs] [role="tab"]'); await tap(tabs()[1]); await tap(tabs()[2]); };
 /** Stop asks first: both presses. */
 const stopIt = async () => { await tap('[data-hub-plan-action="stop"]'); await tap('[data-hub-plan-action="stop-yes"]'); };
+/** Every part of the research on the page, whichever tab holds it: its heading, and its words. */
+async function partsOf() {
+  const parts = {};
+  const read = () => {
+    for (const el of all('[data-hub-plan-part]')) parts[el.querySelector('h3').textContent] = el.querySelector('div').textContent;
+    for (const el of all('[data-hub-plan-date="nextCheck"]')) { const [when, heading, words] = [...el.children].map((x) => x.textContent); parts[heading] = `${when}${words}`; }
+  };
+  for (const tab of all('[data-hub-plan-tab]').map((el) => el.dataset.hubPlanTab)) { await tap(`[data-hub-plan-tab="${tab}"]`); read(); }
+  await tap('[data-hub-plan-tab="why"]');
+  return parts;
+}
 const NOT_ODDS = 'Confidence is how much research is behind a plan. It is not the odds of a profit.';
 const planOf = (row_, over = {}) => ({ ...P.followed.plan, planId: row_.planId, ...over });
 const [NORTHLINE, COPPERVALE] = A.boardChoose.rows;
@@ -234,7 +245,8 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     await openRow('form-northline');
     expect([q('[data-hub-plans-box]'), q('[data-hub-plans-board]'), page().dataset.hubPlanPage]).toEqual([null, null, 'choose']);
     expect(f.route.named('readSession').map((c) => c.url)).toEqual(['/api/forge/shared-research?sessionId=form-northline']);
-    expect(Object.fromEntries(all('[data-hub-plan-part]').map((el) => [el.querySelector('h3').textContent, el.querySelector('div').textContent]))).toEqual({
+    expect(all('[data-hub-plan-tab]').map((el) => el.textContent)).toEqual(['Why', 'Risks', 'Evidence', 'Dates']);
+    expect(await partsOf()).toEqual({
       'The question': 'Will its new orders outlast this year?',
       'A dated fact': 'It reported a third more switchgear orders than a year ago.news.example.com · Wed Dec 9',
       'What could go wrong': 'orders fall below last quarter in its next report',
@@ -267,7 +279,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect([textOf('[data-hub-plan-error]'), document.activeElement === page()]).toEqual(['The connection dropped. This is the last update we have.Try again', true]);
     f.route.on.readSession = good(P.free);
     await tap(q('[data-hub-plan-error] button'));
-    expect([q('[data-hub-plan-error]'), all('[data-hub-plan-part]').length]).toEqual([null, 5]);
+    expect([q('[data-hub-plan-error]'), Object.keys(await partsOf()).length]).toEqual([null, 5]);
   });
 
   it('Follow is one tap and one request; the plan is then followed, and back on the board it is in the other half', async () => {
@@ -319,7 +331,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }) });
     await open(site, A.boardFollowing);
     await openRow('plan-tidewater');
-    expect([page().dataset.hubPlanPage, q('[data-hub-plan-action="follow"]'), all('[data-hub-plan-part]').length]).toEqual(['followed', null, 5]);
+    expect([page().dataset.hubPlanPage, q('[data-hub-plan-action="follow"]'), Object.keys(await partsOf()).length]).toEqual(['followed', null, 5]);
     // A check raised its revision since the page was opened.
     f.route.on.readPlan = good({ plan: planOf(TIDEWATER, { rev: 7 }) });
     await tap('[data-hub-plan-action="stop"]');

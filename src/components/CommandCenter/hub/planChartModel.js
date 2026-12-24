@@ -56,10 +56,11 @@ export function lineOf(points, count = points.length) {
 export const placeOf = (days, date) => (date ? days.findIndex((day) => day.date === date) : -1);
 
 /**
- * The picture's chart as places. At rest: the closes, the levels and the plan's own line. In the play: the candles and their volume. The
- * scale is set once from everything the chart will hold, so nothing already drawn moves as the days go on.
+ * The picture's chart as places. At rest: the closes, the levels and the plan's own line. In the play: the candles and their volume. In the
+ * Technical tab: the candles, and every level there is. The scale is set once from everything the chart will hold, so nothing already
+ * drawn moves as the days go on or as a group of levels is switched.
  */
-export function chartOf(picture, { phone = false, playing = false } = {}) {
+export function chartOf(picture, { phone = false, playing = false, technical = false } = {}) {
   const { days } = picture.candles;
   const room = phone ? ROOM.phone : ROOM.wide;
   const averages = picture.averages ?? [];
@@ -67,20 +68,22 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
   const [stop, target] = [level('stop'), level('target')];
   const wrong = playing ? null : picture.plan?.wrongIf?.level ?? null;
   // The plan's date has a place on the chart only while it lies ahead of the last day: a day that has come is not drawn as one to come.
-  const test = playing ? null : picture.plan?.wrongIfDate?.date ?? null;
+  const candles = playing || technical;
+  const test = candles ? null : picture.plan?.wrongIfDate?.date ?? null;
   const due = test !== null && test > days[days.length - 1].date ? test : null;
-  const texts = [...['stop', 'target'].map((one) => picture.levels?.[one]), ...Object.values(picture.latest ?? {})].map((one) => one?.text?.length ?? 0);
+  const beside = technical ? ['stop', 'target', 'high20', 'low20'] : ['stop', 'target'];
+  const texts = [...beside.map((one) => picture.levels?.[one]), ...Object.values(picture.latest ?? {})].map((one) => one?.text?.length ?? 0);
   const letters = Math.max(LETTERS, ...texts);
 
   const scaled = [
-    ...days.flatMap((day) => (playing ? [day.high, day.low] : [day.close])),
-    ...averages.flatMap((day) => (playing ? [day.sma20, day.sma50] : [day.sma50])),
+    ...days.flatMap((day) => (candles ? [day.high, day.low] : [day.close])),
+    ...averages.flatMap((day) => (candles ? [day.sma20, day.sma50] : [day.sma50])),
     stop, target, wrong,
   ].filter((v) => typeof v === 'number');
   const [high, low] = [Math.max(...scaled), Math.min(...scaled)];
   const spare = (high - low) * 0.05 || 1;
-  const top = playing || due !== null ? OVER : BARE;
-  const floor = room.height - UNDER - (playing ? room.volume + 6 : room.over);
+  const top = candles || due !== null ? OVER : BARE;
+  const floor = room.height - UNDER - (candles ? room.volume + 6 : room.over);
   const y = (v) => round(top + ((high + spare - v) / (high - low + 2 * spare)) * (floor - top));
 
   const step = WIDE / (days.length + (stop !== null || target !== null || due !== null ? room.ahead : 1));
@@ -89,6 +92,11 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
   const last = days.length - 1;
   const [from, to] = [placeOf(days, picture.fund?.moves?.from), placeOf(days, picture.fund?.moves?.to)];
   const peak = placeOf(days, picture.levels?.high20?.day);
+  /** The highest or the lowest of the last sessions, from the day it was set. Its price is one of the candles', so the scale holds it. */
+  const reach = (one) => {
+    const at = placeOf(days, picture.levels?.[one]?.day);
+    return at >= 0 && level(one) !== null ? { x: x(at), y: y(level(one)) } : null;
+  };
 
   return {
     height: room.height,
@@ -120,7 +128,18 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
     due: due === null ? null : WIDE - 2,
     span: from >= 0 && to >= 0 ? { from: x(from), to: x(to), y: floor } : null,
     peak: peak >= 0 && target !== null ? { x: x(peak), y: y(picture.levels.high20.value) } : null,
+    ...(technical ? { high20: reach('high20'), low20: reach('low20') } : null),
   };
+}
+
+/** Which levels there are, from the highest place on the chart to the lowest: their names in the answer, and no number. */
+export function levelsInOrder(picture) {
+  const { levels, latest, plan } = picture;
+  const found = [
+    ['target', levels?.target?.value], ['stop', levels?.stop?.value], ['close', latest?.close?.value], ['sma20', latest?.sma20?.value], ['sma50', latest?.sma50?.value],
+    ['high20', levels?.high20?.value], ['low20', levels?.low20?.value], ['wrong', plan?.wrongIf?.level],
+  ].filter(([, value]) => typeof value === 'number');
+  return found.sort((a, b) => b[1] - a[1]).map(([one]) => one);
 }
 
 /** The ring a step puts on the chart, from its own `day` and `holds`: none without a day on the chart. */

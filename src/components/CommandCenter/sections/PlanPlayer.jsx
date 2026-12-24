@@ -14,23 +14,24 @@
 //   - The labels ("Look only" and what goes with it) are on the card in every state but no picture at all.
 //   - With reduced motion nothing travels: the play opens on its last moment, a step's button goes to that step, and the one button goes on
 //     by a step at a time.
+// `PlanTechnical` is the Technical tab (session 2), below: the same picture with every level on it, the list of them, and the pattern's steps.
 // No timer, listener or observer; the frames are hub/usePlanPlay.js's.
 
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { cssVar } from '../../../theme/cssTokens';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
-import { chartOf, drawnFor } from '../hub/planChartModel';
+import { chartOf, drawnFor, levelsInOrder, placeOf } from '../hub/planChartModel';
 import { playOf } from '../hub/planPlayModel';
 import usePlanPlay from '../hub/usePlanPlay';
 import { Card, HubButton, HubLink, Label, LoadingLine, Mono, useHubComposition } from '../HubParts';
-import PlanChart, { AverageNames, BesideFund } from './PlanChart';
+import PlanChart, { AverageNames, BesideFund, LevelsChart } from './PlanChart';
 import { Unseen } from './PlanParts';
 
-/** While the pattern runs, the page's head steps back. A style that goes when it stops; nothing travels. */
-const QUIET_CSS = '[data-hub-plan-page]:has([data-hub-plan-running]) > header { opacity: 0.6; }';
+/** While the pattern runs, the page's head and its tabs step back. A style that goes when it stops; nothing travels. */
+const QUIET_CSS = '[data-hub-plan-page]:has([data-hub-plan-running]) > :is(header, [data-hub-plan-tabs]) { opacity: 0.6; }';
 
 /** The chart beside the cards while there is room for both, one under the other when there is not. */
 const BESIDE = /* @__PURE__ */ Object.freeze({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 14, minWidth: 0 });
@@ -139,6 +140,23 @@ function Bar({ picture, player, button }) {
   );
 }
 
+/** Whether a step holds, in words; none for one that was not judged. */
+const holdsWord = (step) => (step.holds === true ? PLANS.chart.holds : step.holds === false ? PLANS.chart.doesNotHold : null);
+
+/** A step's own words: its heading, whether it holds, its sentence, and the stock beside its fund when it is about the two. Spans: it sits in a button too. */
+function StepWords({ step, picture, row, tag, strong, on, beside }) {
+  return (
+    <span style={{ display: 'block', flex: 1, minWidth: 0 }}>
+      <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '2px 10px' }}>
+        <span style={{ minWidth: 0, fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, color: strong ? C.ink : C.ink2 }}>{step.heading}</span>
+        {tag ? <span data-hub-plan-holds={String(step.holds)} style={{ fontSize: 12, fontWeight: 600, color: step.holds ? C.gold : C.neg }}>{tag}</span> : null}
+      </span>
+      {step.line ? <span style={{ display: 'block', marginTop: 3, fontSize: 13.5, lineHeight: 1.5, color: on ? C.ink : C.ink2, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{step.line}</span> : null}
+      {beside && step.holds !== null && drawnFor(step.check).beside ? <BesideFund picture={picture} symbol={row.symbol} /> : null}
+    </span>
+  );
+}
+
 /** The steps, each with its own words. Read by a screen reader at rest; on screen beside the chart while the play is open. */
 function Steps({ picture, row, player }) {
   const lit = player.frame?.lit ?? -1;
@@ -147,18 +165,11 @@ function Steps({ picture, row, player }) {
       {picture.steps.map((step, at) => {
         const [on, reached] = [at === lit, at <= lit];
         // In the play a step says whether it holds from the moment it lights; at rest, for a screen reader, each one does.
-        const tag = player.open && !reached ? null : step.holds === true ? PLANS.chart.holds : step.holds === false ? PLANS.chart.doesNotHold : null;
+        const tag = player.open && !reached ? null : holdsWord(step);
         return (
           <li key={step.number} data-hub-plan-step={step.number} data-hub-plan-step-lit={on ? '' : undefined} style={{ display: 'flex', gap: 11, padding: '9px 10px', borderRadius: 12, border: `1px solid ${on ? tint('gold', 0.42) : 'transparent'}`, background: on ? tint('gold', 0.09) : undefined }}>
             <StepNumber step={step} reached={reached} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '2px 10px' }}>
-                <span style={{ minWidth: 0, fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, color: reached ? C.ink : C.ink2 }}>{step.heading}</span>
-                {tag ? <span data-hub-plan-holds={String(step.holds)} style={{ fontSize: 12, fontWeight: 600, color: step.holds ? C.gold : C.neg }}>{tag}</span> : null}
-              </div>
-              {step.line ? <p style={{ margin: '3px 0 0', fontSize: 13.5, lineHeight: 1.5, color: on ? C.ink : C.ink2, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{step.line}</p> : null}
-              {player.open && reached && step.holds !== null && drawnFor(step.check).beside ? <BesideFund picture={picture} symbol={row.symbol} /> : null}
-            </div>
+            <StepWords step={step} picture={picture} row={row} tag={tag} strong={reached} on={on} beside={player.open && reached} />
           </li>
         );
       })}
@@ -207,7 +218,8 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
         <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, minWidth: 0, overflowWrap: 'anywhere' }}>{name}{row.name ? <> <Mono style={{ fontSize: 12.5, color: C.ink2 }}>{row.symbol}</Mono></> : null}</span>
         <span>{PLANS.chart.from(formatHubMarketDate(picture.night))}</span>
       </p>
-      <div data-hub-plan-top="" style={player.open ? { minHeight: phone ? 104 : 76 } : undefined}>
+      {/* The tallest thing that stands here in the play: the two tiles with their lines, or a step's own. Less, and the chart moves as the play ends. */}
+      <div data-hub-plan-top="" style={player.open ? { minHeight: phone ? 112 : 80 } : undefined}>
         {tiles ? <Tiles picture={picture} phone={phone} /> : null}
         {!tiles && lit ? (
           // The list beside it says the same to a screen reader.
@@ -286,6 +298,122 @@ export default function PlanStage({ chart, onRetryChart, row, clock, children })
     <div data-hub-plan-stage={shown ?? 'none'} style={{ ...BESIDE, alignItems: 'stretch' }}>
       {shown === null ? null : <InPlace chart={chart} shown={shown} onRetry={onRetryChart} />}
       {shown === null ? React.Children.toArray(children).map((card) => <div key={card.key} style={{ flex: '1 1 290px', minWidth: 0, display: 'grid' }}>{card}</div>) : <div style={{ flex: '1 1 290px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>}
+    </div>
+  );
+}
+
+// ── the Technical tab ───────────────────────────────────────────────────────
+
+/** A switch for one group of levels: a press takes the group off the chart, or puts it back. */
+function Switch({ name, on, onPress, colors }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onPress} data-hub-plan-switch={name.key} style={{
+      appearance: 'none', font: 'inherit', cursor: 'pointer', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: PHONE_TARGET, padding: '0 13px', borderRadius: 11, whiteSpace: 'nowrap',
+      border: `1px solid ${on ? HAIR_2 : HAIR}`, background: on ? C.raised : 'transparent', color: on ? C.ink : C.ink2,
+    }}>
+      <span aria-hidden="true" style={{ width: 14, height: 4, borderRadius: 2, background: `linear-gradient(90deg, ${colors[0]} 50%, ${colors[1]} 50%)`, opacity: on ? 1 : 0.35 }} />
+      <Label size={12.5} weight={600}>{name.words}</Label>
+    </button>
+  );
+}
+
+/** Every level there is, from the highest to the lowest: its name, its own `text`, and what the server says beside it. */
+function KeyLevels({ picture }) {
+  const { levels, latest, plan, tiles, night } = picture;
+  const words = PLANS.chart;
+  const violet = cssVar('purple');
+  const day = (date) => (date ? formatHubMarketDate(date) : null);
+  const rows = {
+    target: [words.target, levels.target, tiles?.target, C.pos],
+    stop: [words.stop, levels.stop, tiles?.stop, C.neg],
+    close: [words.lastClose, latest.close, day(night), C.ink],
+    sma20: [words.average(20), latest.sma20, null, cssVar('teal-2')],
+    sma50: [words.average(50), latest.sma50, null, C.gold],
+    high20: [words.high(20), levels.high20, day(levels.high20.day), violet],
+    low20: [words.low(20), levels.low20, day(levels.low20.day), violet],
+    wrong: [plan?.wrongIf?.direction === 'rises' ? words.above : words.below, plan?.wrongIf, null, C.neg],
+  };
+  return (
+    <Card data-hub-plan-key-levels="" style={{ minWidth: 0 }}>
+      <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, lineHeight: 1.3, color: C.ink }}>{words.keyLevels}</h3>
+      <p style={{ margin: '2px 0 8px', fontSize: 12.5, lineHeight: 1.45, color: C.ink2 }}>{words.keyLevelsAre}</p>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        {levelsInOrder(picture).map((key) => {
+          const [name, level, under, color] = rows[key];
+          if (!level?.text) return null;
+          return (
+            <li key={key} data-hub-plan-key-level={key} style={{ display: 'flex', alignItems: 'center', gap: 11, minHeight: 46, padding: '5px 2px', borderTop: `1px solid ${HAIR}` }}>
+              <span aria-hidden="true" style={{ alignSelf: 'stretch', width: 4, borderRadius: 2, flexShrink: 0, background: color }} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 14, fontWeight: 600, lineHeight: 1.35, color: C.ink }}>{name}</span>
+                {under ? <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.4, color: C.ink2 }}>{under}</span> : null}
+              </span>
+              <Mono style={{ fontSize: 13.5, fontWeight: 600, color: C.ink }}>{level.text}</Mono>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
+/** The pattern's steps. One with a day on the chart is a button that puts its ring there; a second press takes the ring off. */
+function PatternCard({ picture, row, picked, onPick }) {
+  const { steps, candles: { days } } = picture;
+  const found = picture.state === 'found';
+  return (
+    <Card data-hub-plan-pattern="" style={{ flex: '1 1 290px', minWidth: 0 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
+        <h3 style={{ margin: 0, minWidth: 0, fontSize: 16, fontWeight: 600, lineHeight: 1.35, color: C.ink, textWrap: 'balance', overflowWrap: 'anywhere' }}>{picture.title}</h3>
+        {picture.answerWord ? <span data-hub-plan-answer="" style={{ flexShrink: 0, padding: '4px 11px', borderRadius: 9, fontSize: 12.5, fontWeight: 600, lineHeight: 1.4, border: '1px solid', borderColor: found ? C.gold : HAIR_2, background: found ? C.gold : 'transparent', color: found ? C.bg : C.ink }}>{picture.answerWord}</span> : null}
+      </div>
+      <ol data-hub-plan-pattern-steps="" style={{ listStyle: 'none', margin: '10px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        {steps.map((step) => {
+          const on = step.number === picked;
+          const box = { boxSizing: 'border-box', width: '100%', display: 'flex', gap: 11, padding: '9px 10px', borderRadius: 12, textAlign: 'left', border: `1px solid ${on ? tint('gold', 0.42) : 'transparent'}`, background: on ? tint('gold', 0.09) : 'transparent' };
+          const inside = <><StepNumber step={step} reached /><StepWords step={step} picture={picture} row={row} tag={holdsWord(step)} strong on={on} beside /></>;
+          return (
+            <li key={step.number} data-hub-plan-pattern-step={step.number}>
+              {placeOf(days, step.day) >= 0 ? <button type="button" aria-pressed={on} onClick={() => onPick(on ? null : step.number)} data-hub-plan-pick={step.number} style={{ ...box, appearance: 'none', font: 'inherit', cursor: 'pointer', minHeight: PHONE_TARGET }}>{inside}</button> : <div style={box}>{inside}</div>}
+            </li>
+          );
+        })}
+      </ol>
+      <div style={{ marginTop: 10 }}><Labels labels={picture.labels} /></div>
+    </Card>
+  );
+}
+
+/** @param {object} p.picture  one with days to draw */
+export function PlanTechnical({ picture, row }) {
+  const phone = useHubComposition() === 'phone';
+  const chart = useMemo(() => chartOf(picture, { phone, technical: true }), [picture, phone]);
+  const [on, setOn] = useState({ levels: true, averages: true, reach: true });
+  // The step the play ends on is the one with its ring at first.
+  const [picked, setPicked] = useState(() => (picture.pattern ? picture.steps[picture.through - 1].number : null));
+  const { levels } = picture;
+  const has = (level) => typeof level?.value === 'number';
+  const violet = cssVar('purple');
+  const switches = [
+    has(levels.stop) || has(levels.target) ? { key: 'levels', words: PLANS.chart.stopAndTarget, colors: [C.pos, C.neg] } : null,
+    { key: 'averages', words: PLANS.chart.averages, colors: [cssVar('teal-2'), C.gold] },
+    has(levels.high20) || has(levels.low20) ? { key: 'reach', words: PLANS.chart.highAndLow(20), colors: [violet, violet] } : null,
+  ].filter(Boolean);
+  const drawing = (
+    <Card pad={phone ? 12 : 16} data-hub-plan-technical-chart="" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div role="group" aria-label={PLANS.chart.keyLevels} style={{ display: 'flex', gap: 8, minWidth: 0, ...(phone ? { overflowX: 'auto', paddingBottom: 2 } : { flexWrap: 'wrap' }) }}>
+        {switches.map((name) => <Switch key={name.key} name={name} colors={name.colors} on={on[name.key]} onPress={() => setOn((was) => ({ ...was, [name.key]: !was[name.key] }))} />)}
+      </div>
+      <LevelsChart picture={picture} chart={chart} name={row.name || row.symbol} phone={phone} on={on} step={picture.steps.find((step) => step.number === picked) ?? null} />
+    </Card>
+  );
+  const pattern = picture.pattern ? <PatternCard picture={picture} row={row} picked={picked} onPick={setPicked} /> : null;
+  const list = <KeyLevels picture={picture} />;
+  if (phone) return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>{drawing}{pattern}{list}</div>;
+  return (
+    <div style={BESIDE}>
+      <div style={{ flex: '1.9 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>{drawing}{list}</div>
+      {pattern}
     </div>
   );
 }

@@ -1,10 +1,12 @@
 // src/components/CommandCenter/sections/PlanChart.jsx
 //
-// The plan page, session 1 — ONE STOCK'S CHART, drawn by hand (the go of 23 Dec 2026, answer 6). hub/planChartModel.js gives the places and
-// this file draws them; every number a player reads on it is a `text` of the answer's, as it was sent.
+// The plan page — ONE STOCK'S CHART, drawn by hand (the go of 23 Dec 2026, answer 6). hub/planChartModel.js gives the places and this file
+// draws them; every number a player reads on it is a `text` of the answer's, as it was sent. The default export is the plan's own chart, at
+// rest and in the play; `LevelsChart` is the Technical tab's.
 //   - At rest: the closes, the stop and the target ahead of the last day, the 50-day average, and the plan's own line or dated mark.
 //   - In the play (`frame`): only the days that are on, as candles with their volume; the lit step's ring on its own day, and what that step
 //     adds when this screen knows it. The stop and the target come with the step that sets them.
+//   - In the Technical tab: every candle, the groups of levels that are switched on, and the ring of the one step the player picked.
 //   - The shapes are an SVG stretched to the width it has; the words, rings and tags stand over it, so nothing is measured and no letter is
 //     stretched. A screen reader is given one sentence for the whole; the steps beside it say the rest.
 // No effect, timer, listener or observer.
@@ -41,6 +43,20 @@ const Candles = /* @__PURE__ */ memo(function Candles({ chart, shown }) {
     </g>
   ));
 });
+
+/** The first day of each month: a faint line up the chart, and its name at the foot. */
+const monthLines = (chart) => chart.months.map((month) => <Stroke key={month.at} d={`M${month.x} ${chart.top}L${month.x} ${chart.foot}`} color={tint('scrim', 0.06)} width={1} />);
+const monthNames = (chart, days) => chart.months.map((month) => <span key={month.at} style={{ position: 'absolute', left: across(month.x), bottom: 0, paddingLeft: 4, fontFamily: MONO, fontSize: 11, lineHeight: 1.4, color: C.ink2 }}>{monthOf(days[month.at].date)}</span>);
+
+/** The bracket under the days a step is about. */
+const Span = ({ span }) => <Stroke d={`M${span.from} ${span.y - 8}L${span.from} ${span.y}L${span.to} ${span.y}L${span.to} ${span.y - 8}`} color={C.gold} width={2} />;
+
+/** The price that would prove the plan wrong: its line, and its words on the side it is on. */
+const WrongLine = ({ at }) => <Stroke d={`M0 ${at}L${WIDE} ${at}`} color={C.neg} width={1.6} dash="7 6" />;
+const WrongWords = ({ at, plan }) => {
+  const rises = plan?.wrongIf?.direction === 'rises';
+  return <Word data-hub-plan-wrong={rises ? 'rises' : 'falls'} style={{ left: 0, top: rises ? at - 22 : at + 5, color: C.ink }}>{rises ? PLANS.chart.above : PLANS.chart.below}</Word>;
+};
 
 /** Words standing on the chart, on the card's own colour so a line behind them stays behind. */
 function Word({ children, style, ...rest }) {
@@ -116,7 +132,6 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
   const levelsOn = !frame || adds.levels === true || frame.ended;
   const text = (key) => levels?.[key]?.text;
   const now = (key) => ({ text: latest?.[key]?.text, two: phone });
-  const rises = plan?.wrongIf?.direction === 'rises';
   const tags = [
     levelsOn && { key: 'target', y: chart.target, color: C.pos, name: PLANS.chart.target, text: text('target') },
     whole && { key: 'close', y: chart.close.y, color: C.ink, name: PLANS.chart.lastClose, ...now('close') },
@@ -129,11 +144,11 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
       <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: chart.gutter }}>
         {levelsOn ? <Levels chart={chart} /> : null}
         <svg viewBox={`0 0 ${WIDE} ${chart.height}`} preserveAspectRatio="none" style={fillsPlace}>
-          {chart.months.map((month) => <Stroke key={month.at} d={`M${month.x} ${chart.top}L${month.x} ${chart.foot}`} color={tint('scrim', 0.06)} width={1} />)}
+          {monthLines(chart)}
           {frame ? (
             <>
               <Candles chart={chart} shown={shown} />
-              {adds.beside && chart.span ? <Stroke d={`M${chart.span.from} ${chart.span.y - 8}L${chart.span.from} ${chart.span.y}L${chart.span.to} ${chart.span.y}L${chart.span.to} ${chart.span.y - 8}`} color={C.gold} width={2} /> : null}
+              {adds.beside && chart.span ? <Span span={chart.span} /> : null}
               <Stroke d={lineOf(chart.sma20, shown)} color={cssVar('teal-2')} width={adds.sma20 ? 3.4 : 1.4} />
               <Stroke d={lineOf(chart.sma50, shown)} color={C.gold} width={adds.sma50 ? 3.4 : 1.4} />
               {adds.levels && chart.peak ? <Stroke d={`M${chart.peak.x} ${chart.peak.y}L${chart.close.x} ${chart.target}`} color={C.pos} width={1.8} dash="6 5" /> : null}
@@ -142,14 +157,14 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
             <>
               <Stroke d={lineOf(chart.sma50)} color={C.gold} width={2} dash="1 5" />
               <Stroke d={lineOf(chart.closes)} color={C.ink} width={2.2} />
-              {chart.wrong !== null ? <Stroke d={`M0 ${chart.wrong}L${WIDE} ${chart.wrong}`} color={C.neg} width={1.6} dash="7 6" /> : null}
+              {chart.wrong !== null ? <WrongLine at={chart.wrong} /> : null}
               {chart.due !== null ? <Stroke d={`M${chart.due} ${chart.top}L${chart.due} ${chart.foot}`} color={C.neg} width={1.6} dash="7 6" /> : null}
             </>
           )}
         </svg>
-        {chart.months.map((month) => <span key={month.at} style={{ position: 'absolute', left: across(month.x), bottom: 0, paddingLeft: 4, fontFamily: MONO, fontSize: 11, lineHeight: 1.4, color: C.ink2 }}>{monthOf(days[month.at].date)}</span>)}
+        {monthNames(chart, days)}
         {frame ? null : <span data-hub-plan-dot="" style={{ position: 'absolute', left: across(chart.close.x), top: chart.close.y - 5, width: 10, height: 10, marginLeft: -5, borderRadius: '50%', background: C.ink, boxShadow: `0 0 0 5px ${tint('scrim', 0.12)}` }} />}
-        {chart.wrong !== null ? <Word data-hub-plan-wrong={rises ? 'rises' : 'falls'} style={{ left: 0, top: rises ? chart.wrong - 22 : chart.wrong + 5, color: C.ink }}>{rises ? PLANS.chart.above : PLANS.chart.below}</Word> : null}
+        {chart.wrong !== null ? <WrongWords at={chart.wrong} plan={plan} /> : null}
         {chart.due !== null ? <Word data-hub-plan-due="" style={{ right: 0, top: chart.top - 26, color: C.ink, border: `1px solid ${tint('red', 0.5)}` }}>{formatHubMarketDate(plan.wrongIfDate.date)}</Word> : null}
         {frame && !frame.ended && shown > 0 ? (
           <>
@@ -165,6 +180,53 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
           </>
         ) : null}
         {mark ? <Mark mark={mark} number={lit.number} phone={phone} /> : null}
+      </div>
+      <Tags chart={chart} tags={tags} phone={phone} />
+    </div>
+  );
+}
+
+/**
+ * The Technical tab's chart. Nothing on it moves: a group that is switched off leaves its place as it was.
+ * @param {object} p.chart   chartOf(picture, { technical: true, … })
+ * @param {object} p.on      `{ levels, averages, reach }`: which groups are switched on
+ * @param {object} [p.step]  the step whose ring is on the chart
+ */
+export function LevelsChart({ picture, chart, name, phone, on, step = null }) {
+  const { candles: { days }, levels, latest, plan } = picture;
+  // As in the play: a step the server did not judge has its ring and nothing more.
+  const adds = step && step.holds !== null ? drawnFor(step.check) : {};
+  const mark = step ? markOf(chart, days, step) : null;
+  const violet = cssVar('purple');
+  const end = (points) => points[points.length - 1]?.[1] ?? null;
+  const tag = (key, y, color, words, from) => ({ key, y, color, name: words, text: from?.text, two: phone });
+  const tags = [
+    ...(on.levels ? [tag('target', chart.target, C.pos, PLANS.chart.target, levels.target), tag('stop', chart.stop, C.neg, PLANS.chart.stop, levels.stop)] : []),
+    tag('close', chart.close.y, C.ink, PLANS.chart.lastClose, latest.close),
+    ...(on.averages ? [tag('sma20', end(chart.sma20), cssVar('teal-2'), PLANS.chart.average(20), latest.sma20), tag('sma50', end(chart.sma50), C.gold, PLANS.chart.average(50), latest.sma50)] : []),
+    ...(on.reach ? [tag('high20', chart.high20?.y ?? null, violet, PLANS.chart.high(20), levels.high20), tag('low20', chart.low20?.y ?? null, violet, PLANS.chart.low(20), levels.low20)] : []),
+    { key: 'wrong', y: chart.wrong, color: C.neg, text: plan?.wrongIf?.text },
+  ];
+  return (
+    <div role="img" aria-label={PLANS.chart.label(name, CHART_DAYS, formatHubMarketDate(days[days.length - 1].date))} data-hub-plan-levels-chart="" style={{ position: 'relative', height: chart.height, minWidth: 0, userSelect: 'none' }}>
+      <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: chart.gutter }}>
+        {on.levels ? <Levels chart={chart} /> : null}
+        <svg viewBox={`0 0 ${WIDE} ${chart.height}`} preserveAspectRatio="none" style={fillsPlace}>
+          {monthLines(chart)}
+          <Candles chart={chart} shown={days.length} />
+          {adds.beside && chart.span ? <Span span={chart.span} /> : null}
+          {on.averages ? (
+            <>
+              <Stroke d={lineOf(chart.sma20)} color={cssVar('teal-2')} width={adds.sma20 ? 3.4 : 1.6} />
+              <Stroke d={lineOf(chart.sma50)} color={C.gold} width={adds.sma50 ? 3.4 : 2} />
+            </>
+          ) : null}
+          {on.reach ? ['high20', 'low20'].map((one) => (chart[one] ? <Stroke key={one} d={`M${chart[one].x} ${chart[one].y}L${WIDE} ${chart[one].y}`} color={violet} width={1.6} dash="6 5" /> : null)) : null}
+          {chart.wrong !== null ? <WrongLine at={chart.wrong} /> : null}
+        </svg>
+        {monthNames(chart, days)}
+        {chart.wrong !== null ? <WrongWords at={chart.wrong} plan={plan} /> : null}
+        {mark ? <Mark mark={mark} number={step.number} phone={phone} /> : null}
       </div>
       <Tags chart={chart} tags={tags} phone={phone} />
     </div>

@@ -202,7 +202,7 @@ describe('too many requests in the minute', () => {
 
 describe('one plan: its saved facts', () => {
   const SAVED = {
-    question: 'Will its new orders outlast this year?',
+    question: 'Will its new orders outlast this year?', isTrue: null, sells: [],
     fact: { text: 'It reported a third more switchgear orders than a year ago.', link: 'https://news.example.com/northline-orders', day: '2026-12-09' },
     wrongIf: 'orders fall below last quarter in its next report',
     peers: [{ symbol: 'CPVL', name: 'Coppervale Cable', why: 'It sells Northline the heavy cable inside each unit.' }, { symbol: 'HLDN', name: 'Halden Cooling', why: null }],
@@ -211,13 +211,13 @@ describe('one plan: its saved facts', () => {
 
   it('a plan to choose is read from its session, by its id in the address', async () => {
     net.next = answer(200, PLANS_PAGES.free);
-    expect(await readPlanToChoose({ sessionId: 'form-northline' })).toEqual({ ok: true, page: { kind: 'choose', id: 'form-northline', rev: null, following: false, symbol: 'NRTL', name: 'Northline Grid', saved: SAVED, story: [] } });
+    expect(await readPlanToChoose({ sessionId: 'form-northline' })).toEqual({ ok: true, page: { kind: 'choose', id: 'form-northline', rev: null, following: false, symbol: 'NRTL', name: 'Northline Grid', saved: SAVED, sources: [], story: [] } });
     expect(last()).toEqual([`${ROUTE}?sessionId=form-northline`, 'GET', undefined]);
   });
 
   it('a followed plan is read, followed and stopped by the plan action, each with only what it needs', async () => {
     net.next = answer(200, PLANS_PAGES.checked);
-    const page = { kind: 'followed', id: 'form-northline', rev: 2, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: SAVED, story: [{ day: '2026-12-22', text: 'You started following NRTL. Its next check is Feb 18.' }, { day: '2026-12-23', text: 'Nothing new on NRTL since you followed it.' }] };
+    const page = { kind: 'followed', id: 'form-northline', rev: 2, following: true, symbol: 'NRTL', name: 'Northline Grid', saved: SAVED, sources: [], story: [{ day: '2026-12-22', text: 'You started following NRTL. Its next check is Feb 18.' }, { day: '2026-12-23', text: 'Nothing new on NRTL since you followed it.' }] };
     expect(await readFollowedPlan({ planId: 'form-northline' })).toEqual({ ok: true, page });
     expect(last()).toEqual([ROUTE, 'POST', { action: 'plan', op: 'read', planId: 'form-northline' }]);
     expect(await followPlan({ sessionId: 'form-northline' })).toEqual({ ok: true, page });
@@ -248,9 +248,60 @@ describe('one plan: its saved facts', () => {
     const { form } = PLANS_PAGES.free;
     const fields = Object.fromEntries(Object.entries(form.fields).map(([k, v]) => [k, { ...v, state: 'not_verified' }]));
     net.next = answer(200, { form: { ...form, fields } });
-    expect((await readPlanToChoose({ sessionId: 's' })).page.saved).toEqual({ question: null, fact: null, wrongIf: null, peers: [], nextCheck: null });
+    expect((await readPlanToChoose({ sessionId: 's' })).page.saved).toEqual({ question: null, isTrue: null, sells: [], fact: null, wrongIf: null, peers: [], nextCheck: null });
     net.next = answer(200, { form: { choice: null } });
     expect((await readPlanToChoose({ sessionId: 's' })).ok).toBe(false);
+  });
+});
+
+describe('one plan: what its tabs read beside the five parts', () => {
+  const SECRETS = /secret|made-up|187\.2|171\.4|0\.42|gains|coverage|inference|verified|retrieval|quoted|supplier|customer\b/;
+  const choose = async (body) => { net.next = answer(200, body); return (await readPlanToChoose({ sessionId: 'form-northline' })).page; };
+  const R = PLANS_PAGES.researched;
+  const withForm = (over) => ({ ...R, form: { ...R.form, ...over } });
+
+  it('what has to be true is the research\'s own sentence, with its day; never the claim\'s code word', async () => {
+    const page = await choose(R);
+    expect(page.saved.isTrue).toEqual({ text: 'A trade paper reports a year\'s wait for switchgear.', day: '2026-12-08' });
+    expect(JSON.stringify(page)).not.toMatch(SECRETS);
+  });
+
+  it('it is there only when a source showed it: no other state, and no state without a sentence', async () => {
+    const { premise } = R.form;
+    for (const state of ['not_applicable', 'unconfirmed', 'not_shown', 'stale', null, undefined, 'SHOWN']) expect((await choose(withForm({ premise: { ...premise, state } }))).saved.isTrue, String(state)).toBeNull();
+    for (const line of ['', ' ', null, 7]) expect((await choose(withForm({ premise: { ...premise, line } }))).saved.isTrue, String(line)).toBeNull();
+    for (const none of [null, undefined, 'shown', []]) expect((await choose(withForm({ premise: none }))).saved.isTrue).toBeNull();
+    expect((await choose(withForm({ premise: { ...premise, date: null } }))).saved.isTrue.day).toBeNull();
+  });
+
+  it('what each company sells: the plan\'s own first, the others as they came; none without a line or a name', async () => {
+    const both = [{ symbol: 'NRTL', name: 'Northline Grid', sells: 'It sells the switchgear.' }, { symbol: 'CPVL', name: 'Coppervale Cable', sells: 'It sells the heavy cable inside each unit.' }];
+    expect((await choose(R)).saved.sells).toEqual(both);
+    const [cable, grid] = R.form.candidates;
+    const HALDEN = { symbol: 'HLDN', name: 'Halden Cooling', sells: 'It sells the cooling.' };
+    expect((await choose(withForm({ candidates: [HALDEN, cable, grid] }))).saved.sells.map((c) => c.symbol)).toEqual(['NRTL', 'HLDN', 'CPVL']);
+    expect((await choose(withForm({ candidates: [{ ...cable, sells: null }, { ...grid, symbol: null, name: null }, null, 'x', { ...HALDEN, name: null }] }))).saved.sells).toEqual([{ ...HALDEN, name: null }]);
+    for (const none of [undefined, null, {}, []]) expect((await choose(withForm({ candidates: none }))).saved.sells).toEqual([]);
+  });
+
+  it('a plan to choose has its session\'s sources: verified, not inferred, each with a web address; a corrected one is not there', async () => {
+    expect((await choose(R)).sources).toEqual([
+      { text: 'Orders grew by a third.', link: 'https://news.example.com/orders', day: '2026-12-09', symbol: 'NRTL' },
+      { text: 'It names Northline among its customers.', link: 'https://www.filings.example.com/cpvl', day: null, symbol: 'CPVL' },
+    ]);
+    for (const record of [null, undefined, {}, { findings: null }, { findings: [null, 'x', {}] }]) expect((await choose({ ...R, record })).sources).toEqual([]);
+  });
+
+  it('a followed plan has what it knows, each with its own source', async () => {
+    net.next = answer(200, PLANS_PAGES.researchedFollowed);
+    const { page } = await readFollowedPlan({ planId: 'form-northline' });
+    expect(page.sources).toEqual([
+      { text: 'Orders grew by a third.', link: 'https://news.example.com/orders', day: '2026-12-09', symbol: 'NRTL' },
+      { text: 'It sells Northline the heavy cable.', link: 'https://filings.example.com/cpvl', day: null, symbol: 'CPVL' },
+    ]);
+    expect([page.saved.isTrue.day, page.saved.sells.length]).toEqual(['2026-12-08', 2]);
+    expect(JSON.stringify(page)).not.toMatch(SECRETS);
+    for (const known of [undefined, null, {}, [null, 7]]) { net.next = answer(200, { plan: { ...PLANS_PAGES.researchedFollowed.plan, known } }); expect((await readFollowedPlan({ planId: 'x' })).page.sources).toEqual([]); }
   });
 });
 
@@ -321,6 +372,7 @@ describe('one plan\'s chart', () => {
   });
 
   it('a level with a number and no text for it is not one: the page never prints a number of its own', async () => {
+    for (const day of ['Mon', 7, {}]) for (const level of ['high20', 'low20']) expect(await ask({ picture: { ...T1, levels: { ...T1.levels, [level]: { ...T1.levels[level], day } } }, code: null }), level).toEqual(FAILED);
     for (const level of ['stop', 'target', 'high20', 'low20']) expect(await ask({ picture: { ...T1, levels: { ...T1.levels, [level]: { value: 101.5, text: null } } }, code: null }), level).toEqual(FAILED);
   });
 });

@@ -6,7 +6,7 @@
 // drawn with the answers the server's own functions made (__fixtures__/planPageAnswers.json) and the play is stepped by hand, so no time
 // passes. Then what holds for all of them: every number a player reads is the answer's own words, no step is lit before its own candle, a
 // step holds only when it says so, and the labels never leave.
-// That the app asks for the picture in one place, and what it does with each answer, is CommandCenterHub.planChart.jsdom.test.jsx's.
+// The tabs under it are PlanPage.tabs.jsdom.test.jsx's. That the app asks for the picture in one place, and what it does with each answer, is CommandCenterHub.planChart.jsdom.test.jsx's.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -35,8 +35,8 @@ const ROW = {
   risk: { word: 'Average', usualMove: 'Usually moves 1.8% in a day' }, answerBy: 'Next report Thu Feb 18', health: { words: 'Not checked yet' }, archetype: null, ended: null,
   evidence: { level: 'well', words: 'Well supported', counts: '6 sources, 4 from the last 30 days, 1 peer' },
 };
-const SAVED = { question: 'Will its orders last?', fact: null, wrongIf: 'Orders fall below last quarter in its next report.', peers: [], nextCheck: null };
-const PAGE = { kind: 'followed', status: 'ready', opened: 1, busy: null, error: null, said: null, facts: { following: true, story: [], saved: SAVED } };
+const SAVED = { question: 'Will its orders last?', isTrue: null, sells: [], fact: null, wrongIf: 'Orders fall below last quarter in its next report.', peers: [], nextCheck: null };
+const PAGE = { kind: 'followed', status: 'ready', opened: 1, busy: null, error: null, said: null, facts: { following: true, story: [], sources: [], saved: SAVED } };
 
 let view;
 let clock;
