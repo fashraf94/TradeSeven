@@ -16,13 +16,15 @@
 //      line the paid run would refuse is found for free; with the go it is read into this process. All of it before
 //      the first call;
 //   6  with the go only: the passes, each finished case written to the print as it goes;
-//   7  write the exam owner's print whole, from this process's own memory (outside the repository; a file of it that
-//      cannot be written goes to this machine's temporary folder), then the committed counts page (numbers only).
+//   7  make the exam owner's print whole, from this process's own memory (outside the repository). Its lines are
+//      written again only when the file does not hold them all already, and then into a new file that takes the
+//      name once it is complete. A file of the print that cannot be written goes to this machine's temporary folder.
+//      Then the committed counts page (numbers only).
 //
 // Exit codes: 0 finished (or loaded, with nothing spent); 2 refused or failed before anything was spent; 3 stopped
 // part way, or finished with a file that could not be written.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -143,8 +145,8 @@ export async function paidTurnOf({ keysPath, env, say }) {
  *             With `dry.turn` no keys file is looked at and no model is called. A test may leave `turn` out: the
  *             paid sitting's own turn is then used on the made-up pack (the key read from the keys file, the form's
  *             adapter), with the network replaced by the test.
- *   io        tests only: `{ appendFileSync, writeFileSync, waitMs }` in place of the file system's own, to make a
- *             write fail. run.mjs hands in none.
+ *   io        tests only: `{ appendFileSync, writeFileSync, renameSync, waitMs }` in place of the file system's own,
+ *             to make a write fail. run.mjs hands in none.
  * @returns {Promise<number>} the exit code
  */
 export async function sittingMain({ argv, env, say, checkout = CHECKOUT, dry = null, now = Date.now, io = null }) {
@@ -217,6 +219,7 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   say(`  variables removed from this process, by name: ${scrubbed.length === 0 ? 'none' : scrubbed.join(', ')}`);
   const append = io?.appendFileSync ?? appendFileSync;
   const write = io?.writeFileSync ?? writeFileSync;
+  const rename = io?.renameSync ?? renameSync;
   const retry = { waitMs: typeof io?.waitMs === 'number' ? io.waitMs : WRITE_WAIT_MS };
   if (args.go) {
     // BEFORE anything is spent: both places the sitting writes to are made and written to once
@@ -290,13 +293,23 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   const counts = S.countsOf(result.rows);
   const page = S.countsPageOf({ counts, result, expected, startedMs, finishedMs, madeUp: Boolean(dry) });
   const notWritten = [];
-  const put = (file, text) => {
-    try { writing(() => write(file, text), retry); return true; } catch (err) { notWritten.push(`${path.basename(file)} (${nameOf(err)})`); return false; }
+  const failed = (name, err) => { notWritten.push(`${name} (${nameOf(err)})`); return false; };
+  const put = (file, text, name = path.basename(file)) => {
+    try { writing(() => write(file, text), retry); return true; } catch (err) { return failed(name, err); }
   };
-  // the print, whole, from this process's own memory: a line an append left half written, or a file that went away
-  // part way, is made good here, whatever the sitting's end
+  // print.jsonl holds each finished case already, added as the sitting went. It is opened for writing again only when
+  // it does not hold exactly the lines in this process's memory (a line an append left half written, a file that went
+  // away part way), and then never in place: the whole text goes into a new file beside it, which takes its name only
+  // once it is complete. Until then the lines added during the run stay as they are
+  const holds = (file, text) => { try { return readFileSync(file, 'utf8') === text; } catch { return false; } };
+  const beside = `${printFile}.whole`;
+  const putWhole = (file, text) => {
+    if (holds(file, text)) return true;
+    if (!put(beside, text, path.basename(file))) return false;
+    try { writing(() => rename(beside, file), retry); return true; } catch (err) { return failed(path.basename(file), err); }
+  };
+  const printText = result.rows.map((row) => `${S.printLineOf(row)}\n`).join('');
   const printFiles = [
-    ['print.jsonl', result.rows.map((row) => `${S.printLineOf(row)}\n`).join('')],
     ['counts.md', page],
     ['counts.json', `${JSON.stringify(counts, null, 1)}\n`],
     ['load.txt', `${loadLines.join('\n')}\n`],
@@ -305,8 +318,10 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
       ...header(), finishedAt: new Date(finishedMs).toISOString(), stage: result.stage, stopped: result.stopped, spend: result.spend, rows: result.rows.length,
     }, null, 1)}\n`],
   ];
-  const missed = printFiles.filter(([name, text]) => !put(path.join(printDir, name), text));
-  // a file of the print that could not be written goes to a last place: this machine's temporary folder, never the repository
+  const printMissed = !putWhole(printFile, printText);
+  const missed = [...(printMissed ? [['print.jsonl', printText]] : []), ...printFiles.filter(([name, text]) => !put(path.join(printDir, name), text))];
+  // a file of the print that could not be written goes to a last place: this machine's temporary folder, never the
+  // repository. It is the last chance for a paid record, so each write there is tried again like every other
   const rescued = [];
   let rescueDir = null;
   if (missed.length > 0) {
@@ -315,20 +330,31 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
       if (!inRepository(roots, dir)) {
         mkdirSync(dir, { recursive: true });
         rescueDir = dir;
-        for (const [name, text] of missed) { try { writeFileSync(path.join(dir, name), text); rescued.push(name); } catch { /* said below: in no file */ } }
+        for (const [name, text] of missed) { try { writing(() => write(path.join(dir, name), text), retry); rescued.push(name); } catch { /* said below: in no file */ } }
       }
     } catch { /* said below: in no file */ }
   }
-  const inNoFile = missed.map(([name]) => name).filter((name) => !rescued.includes(name));
   const pageWritten = put(countsPath, page);
+  // what is said of a missed file is only what is so. Its text may still be held: print.jsonl's by the new file beside
+  // it (when only the last step, taking the name, failed) or, as the run left them, by the lines added during the run;
+  // counts.md's by the counts page
+  const missedNames = missed.map(([name]) => name);
+  const wholeBeside = printMissed && holds(beside, printText);
+  const linesKept = printMissed && existsSync(printFile);
+  const pageHolds = missedNames.includes('counts.md') && !rescued.includes('counts.md') && pageWritten;
+  const inNoFile = missedNames.filter((name) => !rescued.includes(name) && !(name === 'print.jsonl' && (wholeBeside || linesKept)) && !(name === 'counts.md' && pageHolds));
+  const countsMdAt = !missedNames.includes('counts.md') ? 'with the print' : rescued.includes('counts.md') ? 'in this machine\'s temporary folder (below)' : null;
 
   say('');
   for (const line of S.sentenceLinesOf(counts)) say(line);
   say(`calls made ${result.spend.calls}; ${dry ? 'would have spent' : 'spent'} $${result.spend.usd.toFixed(4)} of the $${result.spend.capUsd.toFixed(2)} cap`);
-  say(pageWritten ? `the counts page${dry ? '' : ' (to commit)'}: ${countsPath}` : 'the counts page was NOT written. Its text is counts.md, with the print');
+  say(pageWritten ? `the counts page${dry ? '' : ' (to commit)'}: ${countsPath}` : `the counts page was NOT written. ${countsMdAt === null ? 'Its text is in no file' : `Its text is counts.md, ${countsMdAt}`}`);
   say(`the exam owner's print (never committed): ${printDir}`);
   if (notWritten.length > 0) say(`NOT WRITTEN: ${notWritten.join(', ')}`);
   if (rescued.length > 0) say(`written to this machine's temporary folder instead (never committed): ${rescueDir} (${rescued.join(', ')})`);
+  if (wholeBeside) say(`print.jsonl could not take its whole text. That text is beside it, whole: ${beside}`);
+  if (linesKept) say(`print.jsonl was not written again whole. The lines added to it during the run are still there, as the run left them: ${printFile}`);
+  if (pageHolds) say('counts.md is not with the print. Its text is the counts page');
   if (inNoFile.length > 0) say(`in NO file: ${inNoFile.join(', ')}. Only the lines above hold what they would have held`);
   if (result.stage === 'stopped') {
     const s = result.stopped;

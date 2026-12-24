@@ -154,6 +154,28 @@ function wrongIfRefusalOf(w) {
   return firstBad([['plan.wrongIf.text', textOrGone(w.text)], ...byKind[w.check]]);
 }
 
+/**
+ * The seen reports of a last check, as one row for `firstBad`: the name of the first part that is refused, or the
+ * list's own name, holding. A seen report is its id as text, or an object with at least its day: replay.js makes the
+ * id from the object's symbol, period and day. In the object a symbol left out or `null` is the plan's own. The empty
+ * text is NOT read that way (the id would start with no symbol, and a report already seen would count as new), so it
+ * is refused here, by its name. A period is text, as a report's own is: one that is not a day reads as no period.
+ */
+function seenReportsRow(list) {
+  const name = 'lastCheck.seenReports';
+  if (unstated(list)) return [name, true];
+  if (!Array.isArray(list)) return [name, false];
+  for (let k = 0; k < list.length; k += 1) {
+    const r = list[k];
+    const at = `${name}[${k}]`;
+    if (hasText(r)) continue;
+    if (!isObject(r)) return [at, false];
+    const bad = firstBad([[`${at}.date`, isIsoDay(r.date)], [`${at}.symbol`, gone(r.symbol) || hasText(r.symbol)], [`${at}.period`, textOrGone(r.period)]]);
+    if (bad !== null) return [bad, false];
+  }
+  return [name, true];
+}
+
 function lastCheckRefusalOf(l) {
   if (unstated(l)) return null;
   if (!isObject(l)) return 'lastCheck';
@@ -161,8 +183,7 @@ function lastCheckRefusalOf(l) {
     // a last check that states no night is read by the check as no last check at all
     ['lastCheck.night', dayOrGone(l.night)], ['lastCheck.checkId', textOrGone(l.checkId)],
     ['lastCheck.seenItemIds', textsOrGone(l.seenItemIds)],
-    // a seen report is its id as text, or an object with at least its day (replay.js makes the id from it)
-    ['lastCheck.seenReports', unstated(l.seenReports) || (Array.isArray(l.seenReports) && l.seenReports.every((r) => hasText(r) || (isObject(r) && isIsoDay(r.date))))],
+    seenReportsRow(l.seenReports),
     ['lastCheck.seenMoves', textsOrGone(l.seenMoves)],
     ['lastCheck.closes', objectOrGone(l.closes)], ['lastCheck.priceTestedTo', dayOrGone(l.priceTestedTo)],
     ['lastCheck.dateReached', boolOrGone(l.dateReached)], ['lastCheck.rested', boolOrGone(l.rested)],
@@ -215,12 +236,14 @@ function pricesRefusalOfCase(pr) {
  *     `plan.followedOn`; and so must what makes an entry of a list an entry: an item's `id`, `title`, `link` and
  *     `publishedAt`, a report's `symbol` and `date`, a session's `date`, a split's `date` and `kind` (and its `ratio`
  *     when exact), a not-trusted span's `from` and `to`, a peer's `symbol`, and the `date` of a seen report that is
- *     written as an object;
+ *     written as an object. An entry of `wokenBy` and of the seen reports must itself be there;
  *   - every other field is refused only when it STATES something of the wrong type: a number where text belongs, a
  *     text that is not a day where a day belongs, a word outside its list
  *     (docs/audits/20261223_PLAN_CHECK_GATE_B_CASE_SHAPE.md, section a);
  *   - a field left out, `null` or the empty text is "not stated", whatever its type, and is never refused. So is an
- *     entry of a list of texts. One exception: `plan.peers` written as the empty text, which the check cannot read.
+ *     entry of a list of texts (the symbols, an item's tags, the seen item ids, the seen moves). Two exceptions, each
+ *     refused by its name because the empty text is not read as `null` is: `plan.peers` (the check cannot read it)
+ *     and the `symbol` of a seen report written as an object (the report would count as new).
  * A field that is not stated is read as replay.js and the check read it. Nothing here changes how a case is read; the
  * load's free run of the check itself (loadOf) has the last word on a case this lets through.
  */

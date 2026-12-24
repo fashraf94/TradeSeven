@@ -19,7 +19,8 @@
 // What it writes:
 //   committed later by the builder   docs/audits/<day>_PLAN_CHECK_GATE_B_SITTING_COUNTS.md: numbers only
 //   never committed, in <folder>     started.json (before the first call), print.jsonl (one line a case and pass, for
-//                                    the exam owner: added to as the sitting goes, written again whole at the end),
+//                                    the exam owner: added to as the sitting goes; at the end, written again only
+//                                    if it does not hold every line, into a new file that then takes its name),
 //                                    load.txt, counts.md, counts.json, sitting.json, and for-chat.md (the quotes and
 //                                    the model-written lines as code stored them, for the founder's chat report and
 //                                    nowhere else)
