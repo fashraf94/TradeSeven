@@ -108,20 +108,27 @@ export function packOf(bytes, expected = PACK) {
 
 // ── 2. the load ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-// "Not stated": a field left out, `null`, and for a text, a day or a word from a list the empty text. replay.js and
-// the check read all three without a word of their own, and a pack may leave a field unstated on purpose (a price
-// that is missing, a level that cannot be set). Such a field is never refused. What is refused is a field that
-// states something of the wrong type: a number where text belongs, a text that is no day, a word outside its list.
+// "Not stated": a field left out, `null`, or the empty text, whatever the field's type. replay.js and the check read
+// all three without a throw, and a pack may leave a field unstated on purpose (a price that is missing, a level that
+// cannot be set, a first check). Such a field is never refused. What is refused is a field that states something of
+// the wrong type: a number where text belongs, a text that is no day, a word outside its list.
 const gone = (v) => v === undefined || v === null;
+const unstated = (v) => gone(v) || v === '';
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isCount = (v) => Number.isSafeInteger(v) && v >= 0;
 const isInstant = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v));
-const textOrGone = (v) => gone(v) || typeof v === 'string';
-const numOrGone = (v) => gone(v) || isNum(v);
-const dayOrGone = (v) => gone(v) || v === '' || isIsoDay(v);
-const wordOrGone = (v, words) => gone(v) || v === '' || words.includes(v);
-const objectOrGone = (v) => gone(v) || isObject(v);
-const listOfText = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+const textOrGone = (v) => unstated(v) || typeof v === 'string';
+const numOrGone = (v) => unstated(v) || isNum(v);
+const countOrGone = (v) => unstated(v) || isCount(v);
+const boolOrGone = (v) => unstated(v) || typeof v === 'boolean';
+const dayOrGone = (v) => unstated(v) || isIsoDay(v);
+const wordOrGone = (v, words) => unstated(v) || words.includes(v);
+const objectOrGone = (v) => unstated(v) || isObject(v);
+/** A list of texts; an entry of it may itself be not stated. */
+const listOfText = (v) => Array.isArray(v) && v.every((x) => unstated(x) || typeof x === 'string');
+const textsOrGone = (v) => unstated(v) || listOfText(v);
+/** A list that is not stated reads as an empty one. */
+const listOf = (v) => (Array.isArray(v) ? v : []);
 /** The first of `[name, holds]` that does not hold, by name; null when all do. */
 const firstBad = (rows) => rows.find(([, holds]) => holds !== true)?.[0] ?? null;
 
@@ -129,10 +136,10 @@ const WRONG_IF_KINDS = Object.freeze(['price', 'date', 'figure', 'news']);
 const BUDGET_WORDS = Object.freeze(['ok', 'used_up', 'paused']);
 
 function wrongIfRefusalOf(w) {
-  if (gone(w)) return null;
+  if (unstated(w)) return null;
   if (!isObject(w)) return 'plan.wrongIf';
   // a wrong-if with no `check` word is one that was not set (replay.js reads it so)
-  if (gone(w.check) || w.check === '') return firstBad([['plan.wrongIf.text', textOrGone(w.text)]]);
+  if (unstated(w.check)) return firstBad([['plan.wrongIf.text', textOrGone(w.text)]]);
   if (!WRONG_IF_KINDS.includes(w.check)) return 'plan.wrongIf.check';
   const byKind = {
     // any of these may be unstated: a price test whose level cannot be set is a gap the check has its own answer for
@@ -148,48 +155,51 @@ function wrongIfRefusalOf(w) {
 }
 
 function lastCheckRefusalOf(l) {
-  if (gone(l)) return null;
+  if (unstated(l)) return null;
   if (!isObject(l)) return 'lastCheck';
   return firstBad([
-    ['lastCheck.night', isIsoDay(l.night)], ['lastCheck.checkId', textOrGone(l.checkId)],
-    ['lastCheck.seenItemIds', gone(l.seenItemIds) || listOfText(l.seenItemIds)],
-    ['lastCheck.seenReports', gone(l.seenReports) || (Array.isArray(l.seenReports) && l.seenReports.every((r) => hasText(r) || (isObject(r) && isIsoDay(r.date))))],
-    ['lastCheck.seenMoves', gone(l.seenMoves) || listOfText(l.seenMoves)],
+    // a last check that states no night is read by the check as no last check at all
+    ['lastCheck.night', dayOrGone(l.night)], ['lastCheck.checkId', textOrGone(l.checkId)],
+    ['lastCheck.seenItemIds', textsOrGone(l.seenItemIds)],
+    // a seen report is its id as text, or an object with at least its day (replay.js makes the id from it)
+    ['lastCheck.seenReports', unstated(l.seenReports) || (Array.isArray(l.seenReports) && l.seenReports.every((r) => hasText(r) || (isObject(r) && isIsoDay(r.date))))],
+    ['lastCheck.seenMoves', textsOrGone(l.seenMoves)],
     ['lastCheck.closes', objectOrGone(l.closes)], ['lastCheck.priceTestedTo', dayOrGone(l.priceTestedTo)],
-    ['lastCheck.dateReached', gone(l.dateReached) || typeof l.dateReached === 'boolean'], ['lastCheck.rested', gone(l.rested) || typeof l.rested === 'boolean'],
+    ['lastCheck.dateReached', boolOrGone(l.dateReached)], ['lastCheck.rested', boolOrGone(l.rested)],
     ['lastCheck.gapRuns', objectOrGone(l.gapRuns)], ['lastCheck.movesSince', dayOrGone(l.movesSince)], ['lastCheck.moveSaid', dayOrGone(l.moveSaid)],
-    ['lastCheck.priceStopped', gone(l.priceStopped) || (isObject(l.priceStopped) && textOrGone(l.priceStopped.why) && dayOrGone(l.priceStopped.since))],
+    ['lastCheck.priceStopped', unstated(l.priceStopped) || (isObject(l.priceStopped) && textOrGone(l.priceStopped.why) && dayOrGone(l.priceStopped.since))],
     ['lastCheck.unread', objectOrGone(l.unread)],
   ]);
 }
 
 function pricesRefusalOfCase(pr) {
-  if (gone(pr)) return null;
+  if (unstated(pr)) return null;
   if (!isObject(pr)) return 'prices';
   if (!objectOrGone(pr.start)) return 'prices.start';
+  const st = isObject(pr.start) ? pr.start : {};
   const start = firstBad([
-    ['prices.start.date', dayOrGone(pr.start?.date)], ['prices.start.close', numOrGone(pr.start?.close)],
-    ['prices.start.fund', objectOrGone(pr.start?.fund)], ['prices.start.market', objectOrGone(pr.start?.market)],
+    ['prices.start.date', dayOrGone(st.date)], ['prices.start.close', numOrGone(st.close)],
+    ['prices.start.fund', objectOrGone(st.fund)], ['prices.start.market', objectOrGone(st.market)],
   ]);
   if (start) return start;
-  for (const key of ['sessions', 'splits', 'notTrusted']) if (!gone(pr[key]) && !Array.isArray(pr[key])) return `prices.${key}`;
-  for (const [k, s] of (pr.sessions ?? []).entries()) {
+  for (const key of ['sessions', 'splits', 'notTrusted']) if (!unstated(pr[key]) && !Array.isArray(pr[key])) return `prices.${key}`;
+  for (const [k, s] of listOf(pr.sessions).entries()) {
     const at = `prices.sessions[${k}]`;
     if (!isObject(s)) return at;
     // a market day is its date; its close may be unstated (a day whose price is missing)
     const bad = firstBad([
-      [`${at}.date`, isIsoDay(s.date)], [`${at}.close`, numOrGone(s.close)], [`${at}.move`, numOrGone(s.move)], [`${at}.unusual`, gone(s.unusual) || typeof s.unusual === 'boolean'],
+      [`${at}.date`, isIsoDay(s.date)], [`${at}.close`, numOrGone(s.close)], [`${at}.move`, numOrGone(s.move)], [`${at}.unusual`, boolOrGone(s.unusual)],
       [`${at}.fund`, objectOrGone(s.fund)], [`${at}.market`, objectOrGone(s.market)],
     ]);
     if (bad) return bad;
   }
-  for (const [k, s] of (pr.splits ?? []).entries()) {
+  for (const [k, s] of listOf(pr.splits).entries()) {
     const at = `prices.splits[${k}]`;
     if (!isObject(s)) return at;
     const bad = firstBad([[`${at}.date`, isIsoDay(s.date)], [`${at}.kind`, s.kind === 'exact' || s.kind === 'indicated'], [`${at}.ratio`, s.kind !== 'exact' || (isNum(s.ratio) && s.ratio > 0)]]);
     if (bad) return bad;
   }
-  for (const [k, s] of (pr.notTrusted ?? []).entries()) {
+  for (const [k, s] of listOf(pr.notTrusted).entries()) {
     const at = `prices.notTrusted[${k}]`;
     if (!isObject(s)) return at;
     const bad = firstBad([[`${at}.from`, isIsoDay(s.from)], [`${at}.to`, isIsoDay(s.to)], [`${at}.kind`, textOrGone(s.kind)]]);
@@ -204,12 +214,15 @@ function pricesRefusalOfCase(pr) {
  *   - a field the check cannot run without must be there: `caseId`, `night`, `wokenBy`, `plan.symbol`,
  *     `plan.followedOn`; and so must what makes an entry of a list an entry: an item's `id`, `title`, `link` and
  *     `publishedAt`, a report's `symbol` and `date`, a session's `date`, a split's `date` and `kind` (and its `ratio`
- *     when exact), a not-trusted span's `from` and `to`, a peer's `symbol`;
+ *     when exact), a not-trusted span's `from` and `to`, a peer's `symbol`, and the `date` of a seen report that is
+ *     written as an object;
  *   - every other field is refused only when it STATES something of the wrong type: a number where text belongs, a
  *     text that is not a day where a day belongs, a word outside its list
  *     (docs/audits/20261223_PLAN_CHECK_GATE_B_CASE_SHAPE.md, section a);
- *   - a field left out, `null`, and for a text or a day the empty text are "not stated", and are never refused.
- * A field that is not stated keeps the default replay.js gives it. Nothing here changes how a case is read.
+ *   - a field left out, `null` or the empty text is "not stated", whatever its type, and is never refused. So is an
+ *     entry of a list of texts. One exception: `plan.peers` written as the empty text, which the check cannot read.
+ * A field that is not stated is read as replay.js and the check read it. Nothing here changes how a case is read; the
+ * load's free run of the check itself (loadOf) has the last word on a case this lets through.
  */
 export function refusedFieldOf(c) {
   if (!isObject(c)) return 'case';
@@ -220,22 +233,24 @@ export function refusedFieldOf(c) {
   ]);
   if (head) return head;
   const p = c.plan;
+  const health = isObject(p.health) ? p.health : {};
   const plan = firstBad([
     ['plan.symbol', hasText(p.symbol)], ['plan.name', textOrGone(p.name)], ['plan.followedOn', isIsoDay(p.followedOn)], ['plan.question', textOrGone(p.question)],
-    ['plan.fact', gone(p.fact) || (isObject(p.fact) && textOrGone(p.fact.text) && textOrGone(p.fact.url) && textOrGone(p.fact.publishedDate))],
+    ['plan.fact', unstated(p.fact) || (isObject(p.fact) && textOrGone(p.fact.text) && textOrGone(p.fact.url) && textOrGone(p.fact.publishedDate))],
   ]) ?? wrongIfRefusalOf(p.wrongIf) ?? firstBad([
+    // the one field whose empty text the check itself cannot read (it throws): refused here, by its name
     ['plan.peers', gone(p.peers) || (Array.isArray(p.peers) && p.peers.every((x) => isObject(x) && hasText(x.symbol) && textOrGone(x.why)))],
     ['plan.health', objectOrGone(p.health)],
-    ['plan.health.state', wordOrGone(p.health?.state, PLAN_HEALTH_STATES)],
-    ['plan.health.strainedChecks', gone(p.health?.strainedChecks) || isCount(p.health.strainedChecks)],
-    ['plan.health.calmChecks', gone(p.health?.calmChecks) || isCount(p.health.calmChecks)],
+    ['plan.health.state', wordOrGone(health.state, PLAN_HEALTH_STATES)],
+    ['plan.health.strainedChecks', countOrGone(health.strainedChecks)],
+    ['plan.health.calmChecks', countOrGone(health.calmChecks)],
   ]);
   if (plan) return plan;
-  const rest = firstBad([['symbols', gone(c.symbols) || listOfText(c.symbols)], ['budget', wordOrGone(c.budget, BUDGET_WORDS)]])
+  const rest = firstBad([['symbols', textsOrGone(c.symbols)], ['budget', wordOrGone(c.budget, BUDGET_WORDS)]])
     ?? lastCheckRefusalOf(c.lastCheck) ?? pricesRefusalOfCase(c.prices);
   if (rest) return rest;
-  if (!gone(c.reports) && !Array.isArray(c.reports)) return 'reports';
-  for (const [k, r] of (c.reports ?? []).entries()) {
+  if (!unstated(c.reports) && !Array.isArray(c.reports)) return 'reports';
+  for (const [k, r] of listOf(c.reports).entries()) {
     const at = `reports[${k}]`;
     if (!isObject(r)) return at;
     const bad = firstBad([
@@ -244,16 +259,16 @@ export function refusedFieldOf(c) {
     ]);
     if (bad) return bad;
   }
-  if (!gone(c.items) && !Array.isArray(c.items)) return 'items';
+  if (!unstated(c.items) && !Array.isArray(c.items)) return 'items';
   const ids = new Set();
   const links = new Set();
-  for (const [k, i] of (c.items ?? []).entries()) {
+  for (const [k, i] of listOf(c.items).entries()) {
     const at = `items[${k}]`;
     if (!isObject(i)) return at;
     const bad = firstBad([
-      [`${at}.id`, hasText(i.id) && !ids.has(i.id)], [`${at}.title`, hasText(i.title)], [`${at}.body`, gone(i.body) || typeof i.body === 'string'],
+      [`${at}.id`, hasText(i.id) && !ids.has(i.id)], [`${at}.title`, hasText(i.title)], [`${at}.body`, textOrGone(i.body)],
       [`${at}.link`, hasText(i.link) && !links.has(i.link)], [`${at}.source`, textOrGone(i.source)], [`${at}.publishedAt`, isInstant(i.publishedAt)],
-      [`${at}.symbols`, gone(i.symbols) || listOfText(i.symbols)],
+      [`${at}.symbols`, textsOrGone(i.symbols)],
     ]);
     if (bad) return bad;
     ids.add(i.id);
@@ -471,8 +486,10 @@ export function sittingStepOf({ c, pass, turn, spend, refusal, calls, prices = S
  * A removed sentence's words are nowhere: the check never returned them.
  *
  * `knownEntry` is the entry the check would add to the plan's "what we know", whole and exactly as code stored it, or
- * null. Its `text` is the model's own sentence whenever that sentence passed, also when code's line is the one shown
- * (a claimed wrong-if): without it that stored sentence would be in no output.
+ * null. Its `text` is the model's own sentence, also when code's line is the one shown: without it that stored
+ * sentence would be in no output. The check stores such an entry only for a thing with a link and a day (a headline or
+ * a found page). A passed sentence about a report or a price move, where code's line is the one shown, is stored
+ * nowhere by the check, so it is in no output either.
  */
 export function rowOf({ c, out, pass, calls }) {
   const line = lineOfCase(c, out, { pass: pass.pass, model: pass.model });

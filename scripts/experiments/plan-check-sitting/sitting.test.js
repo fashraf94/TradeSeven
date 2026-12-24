@@ -14,6 +14,8 @@
 //
 // Every case here is made up: the build's own replay cases (dryPack.mjs). The exam owner's pack is never opened.
 
+import { spawn } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,7 +28,7 @@ import { checkReservationOf } from '../../../api/_utils/planChecks/spend.js';
 import { MODELS, MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import * as D from './dryPack.mjs';
 import * as F from './files.mjs';
-import { COMMAND, EXIT, sittingMain } from './main.mjs';
+import { COMMAND, EXIT, keepPrinting, sittingMain } from './main.mjs';
 import * as S from './sitting.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -112,7 +114,10 @@ describe('1. what is pinned', () => {
   it('run.mjs hands the runner this process\'s own arguments and nothing else', () => {
     const code = stripComments(textOf('run.mjs')).split('\n').map((l) => l.trim()).filter(Boolean);
     expect(code).toEqual([
-      "import { sittingMain } from './main.mjs';",
+      "import { keepPrinting, sittingMain } from './main.mjs';",
+      // if the printed output loses its reader part way, the sitting goes on
+      'keepPrinting(process.stdout);',
+      'keepPrinting(process.stderr);',
       'process.exitCode = await sittingMain({ argv: process.argv.slice(2), env: process.env, say: (line) => process.stdout.write(`${line}\\n`) });',
     ]);
   });
@@ -248,6 +253,11 @@ describe('3. every case is loaded, and a refused field is named', () => {
     ['two items with one link', (c) => { c.items.push({ ...c.items[0], id: `${c.items[0].id}-b` }); return c; }, 'items[1].link'],
     ['a symbol that is a number', (c) => ({ ...c, symbols: ['AAA', 7] }), 'symbols'],
     ['a market day whose day is the empty text', (c) => ({ ...c, prices: { sessions: [{ date: '', close: 10 }] } }), 'prices.sessions[0].date'],
+    // the one field whose empty text the check itself cannot read: refused by its name, not as "the check itself"
+    ['peers that are the empty text', (c) => { c.plan.peers = ''; return c; }, 'plan.peers'],
+    ['a seen report written as an object with no day', (c) => ({ ...c, lastCheck: { night: '2026-11-02', seenReports: [{ symbol: 'AAA' }] } }), 'lastCheck.seenReports'],
+    ['a reached-date mark that is a word', (c) => ({ ...c, lastCheck: { night: '2026-11-02', dateReached: 'yes' } }), 'lastCheck.dateReached'],
+    ['a market day whose unusual mark is a word', (c) => ({ ...c, prices: { sessions: [{ date: '2026-11-02', close: 10, unusual: 'yes' }] } }), 'prices.sessions[0].unusual'],
   ];
   it.each(BROKEN)('%s', (_title, breakIt, field) => {
     expect(S.refusedFieldOf(withItems())).toBe(null);
@@ -292,6 +302,19 @@ describe('3. every case is loaded, and a refused field is named', () => {
     ['an item with an empty source, an empty body and an empty tag', (c) => { c.items[0].source = ''; c.items[0].body = ''; c.items[0].symbols = ['']; return c; }],
     ['a plan whose health is the check\'s own "broken"', (c) => { c.plan.health = { state: 'broken' }; return c; }],
     ['a word from a list left as the empty text: the health state, the budget word, a price wrong-if\'s direction', (c) => { c.plan.health = { state: '' }; c.plan.wrongIf = { check: 'price', percent: 10, direction: '', close: 100, closeDate: '2026-11-02' }; return { ...c, budget: '' }; }],
+    // "not stated" holds for a field of any type: the empty text where a number, a yes or no, an object or a list belongs
+    ['a last check that is the empty text', (c) => ({ ...c, lastCheck: '' })],
+    ['a last check that states nothing, not even its night', (c) => ({ ...c, lastCheck: {} })],
+    ['a last check whose night is null', (c) => ({ ...c, lastCheck: { night: null, seenItemIds: [] } })],
+    ['a last check whose every other field is the empty text', (c) => ({ ...c, lastCheck: { night: '2026-11-02', checkId: '', seenItemIds: '', seenReports: '', seenMoves: '', closes: '', priceTestedTo: '', dateReached: '', rested: '', gapRuns: '', movesSince: '', moveSaid: '', priceStopped: '', unread: '' } })],
+    ['null among the symbols, an item\'s tags, the seen ids and the seen moves', (c) => { c.items[0].symbols = [null, '']; return { ...c, symbols: [null], lastCheck: { night: '2026-11-02', seenItemIds: [null], seenMoves: [null] } }; }],
+    ['the empty text where a number or a yes or no belongs', (c) => {
+      c.plan.health = { state: '', strainedChecks: '', calmChecks: '' };
+      c.plan.wrongIf = { check: 'price', percent: '', direction: 'falls', close: '', closeDate: '', level: '' };
+      return { ...c, reports: [{ symbol: 'AAA', date: '2026-11-02', epsActual: '', epsEstimate: '' }], prices: { ...c.prices, start: { date: '2026-11-02', close: '', fund: '', market: '' }, sessions: [{ date: '2026-11-03', close: '', move: '', unusual: '', fund: '', market: '' }] } };
+    }],
+    ['the empty text where an object or a list belongs: the fact, the wrong-if, the health, the symbols, the reports, each part of the prices', (c) => { c.plan.fact = ''; c.plan.wrongIf = ''; c.plan.health = ''; return { ...c, symbols: '', reports: '', prices: { start: '', sessions: '', splits: '', notTrusted: '' } }; }],
+    ['prices and items that are the empty text', (c) => ({ ...c, prices: '', items: '' })],
   ];
   it.each(NOT_STATED)('not stated, so not refused: %s', async (_title, change) => {
     const c = change(withItems());
@@ -299,6 +322,19 @@ describe('3. every case is loaded, and a refused field is named', () => {
     // and the check itself reads it: the load's free run does not throw, so the line says ok
     const load = await S.loadOf([c], { foundOf: D.dryFoundOf(pack.answers) });
     expect(load.lines[0]).toMatchObject({ ok: true, refused: null });
+    // and a whole pass finishes on it, on a case that pays for both steps too, whatever the model answers: nothing the
+    // load lets through makes the check throw after a call was paid for
+    for (const paying of [c, change(caseOf('r04-n1'))]) {
+      const quote = ((Array.isArray(paying.items) ? paying.items : []).map((i) => i.body ?? '').find((b) => b.length >= 90) ?? 'a quote that is in no item').slice(20, 80);
+      for (const two of [{ verdict: 'strained', item: 1, quote, line: 'The company said its orders had fallen behind last year.' }, { verdict: 'none', item: null, quote: null, line: null }]) {
+        const turn = async ({ kind }, about) => ({ ok: true, output: about.step === 'one' ? { flagged: [1, 2, 3] } : two, usage: { input: 100, output: 50 }, model: kind === 'step' ? SONNET : HAIKU, attempts: 1, elapsedMs: 1, costUsd: null, stopReason: 'end_turn' });
+        const { result } = await sit({ cases: [paying], turn });
+        expect(result).toMatchObject({ stage: 'done', stopped: null });
+        expect(result.rows).toHaveLength(1);
+        expect(() => S.countsPageOf({ counts: S.countsOf(result.rows, ONE_PASS), result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 })).not.toThrow();
+        expect(() => `${S.printLineOf(result.rows[0])}${S.forChatOf(result.rows)}`).not.toThrow();
+      }
+    }
   });
 
   it('the load gives one line a case, in the file\'s order, and counts the cases that reach a model', async () => {
@@ -821,6 +857,10 @@ describe('7. the two outputs', () => {
     expect(plant((r) => (r.ran ? { ...r, result: 'zzplanted', verdict: r.verdict ? 'zzplanted' : r.verdict, healthBefore: { state: 'zzplanted' }, healthAfter: { state: 'zzplanted' } } : r))).not.toContain('zzplanted');
     // read as code's own words and only shape-tested: a lower-case word put there WOULD print. The check writes each of these itself
     for (const field of ['reason', 'refused']) expect(plant((r) => (r.ran ? { ...r, [field]: 'zzplanted' } : r)), field).toContain('zzplanted');
+    // and so are: why a case did not run, why a sentence was replaced, and why a call failed
+    expect(plant((r) => (r.ran ? r : { ...r, why: 'zzplanted' })), 'why').toContain('zzplanted');
+    expect(plant((r) => ({ ...r, replacedFor: r.replacedFor.map(() => 'zzplanted') })), 'replacedFor').toContain('zzplanted');
+    expect(plant((r) => ({ ...r, calls: r.calls.map((c) => ({ ...c, ok: false, reason: 'zzplanted' })) })), 'a call\'s reason').toContain('zzplanted');
     expect(plant((r) => r)).toContain('The reason `no_line` is a verdict that came with no sentence at all');
   });
   it('a word is printed only when it is shaped like one the code wrote', () => {
@@ -1415,7 +1455,8 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       const r = await main([packPath, '--print', dir, '--founder-said-go'], { ...d, io, now: () => started });
       expect(r.code).toBe(EXIT.stopped);
       expect(r.text).toContain('NOT WRITTEN: print.jsonl (Error EBUSY)');
-      expect(r.lines.some((l) => l.startsWith('every finished case was written here instead (never committed): '))).toBe(true);
+      expect(r.lines.find((l) => l.startsWith('written to this machine\'s temporary folder instead (never committed): '))).toMatch(/\(print\.jsonl\)$/);
+      expect(r.text).not.toContain('in NO file');
       const rows = readFileSync(path.join(rescue, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
       expect(rows.map((x) => x.caseId)).toEqual([pack.cases[0].caseId]);
       expect(existsSync(path.join(dir, 'print.jsonl'))).toBe(false);
@@ -1430,12 +1471,253 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     const dir = fresh('p');
     const r = await main([packPath, '--print', dir, '--founder-said-go'], { ...d, io });
     expect(r.code).toBe(EXIT.stopped);
-    expect(r.text).toContain('the counts page was NOT written. Its text is counts.md in the print\'s folder');
+    expect(r.text).toContain('the counts page was NOT written. Its text is counts.md, with the print');
     expect(r.text).toContain(`NOT WRITTEN: ${name} (Error EACCES)`);
     expect(r.lines.at(-1)).toBe('Every pass ran every case, but not every file was written (the lines above).');
     expect(readdirSync(dir).sort()).toEqual(['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json', 'started.json']);
     expect(existsSync(d.dry.countsPath)).toBe(false);
   }, LONG);
+  it('the write test is a real write: a folder that takes no file is refused before the pack is read, the print\'s and the counts page\'s alike', async () => {
+    for (const which of ['print', 'counts']) {
+      const d = dryOf();
+      const printDir = fresh('p');
+      const inTheWay = (file) => path.basename(file).startsWith('.sitting-write-test-') && path.basename(path.dirname(file)) === (which === 'print' ? path.basename(printDir) : path.basename(outside));
+      const io = { waitMs: 0, writeFileSync: (file, text) => { if (inTheWay(file)) throw Object.assign(new Error('WORDS-OF-A-FAILURE'), { code: 'EACCES' }); writeFileSync(file, text); } };
+      const r = await main([packPath, '--print', printDir, '--founder-said-go'], { ...d, io });
+      refusedWith(r, which === 'print' ? 'the print\'s folder cannot be written (Error EACCES)' : 'the counts page\'s folder cannot be written (Error EACCES)');
+      expect(r.text).not.toContain('load ');
+      expect(r.text).not.toContain('WORDS-OF-A-FAILURE');
+      expect(d.made).toEqual([]);
+      // the folder the run made for the print is taken away again, and no test file is left anywhere
+      expect(existsSync(printDir)).toBe(false);
+      expect(readdirSync(outside).filter((f) => f.startsWith('.sitting-write-test-'))).toEqual([]);
+    }
+    // without the go nothing is written, so nothing is tested
+    const seen = [];
+    const r = await main([packPath, '--print', fresh('p')], { ...dryOf(), io: { waitMs: 0, writeFileSync: (file) => { seen.push(file); throw new Error('no'); } } });
+    expect(r.code).toBe(EXIT.ok);
+    expect(seen).toEqual([]);
+  }, LONG);
+  it('a refusal after the key was read leaves no key in the process: nothing was spent, and the passes never started', async () => {
+    const q = quiet();
+    const keys = path.join(outside, 'kept-nowhere-keys.env');
+    writeFileSync(keys, 'CLAUDE_API_KEY=made-up-key-kept-nowhere\n');
+    const env = { PATH: 'p' };
+    const printDir = fresh('p');
+    const io = { waitMs: 0, writeFileSync: (file, text) => { if (path.basename(file) === 'started.json') throw Object.assign(new Error('no'), { code: 'EACCES' }); writeFileSync(file, text); } };
+    const r = await main([q.path, '--print', printDir, '--keys', keys, '--founder-said-go'], { dry: q.dry, env, io });
+    refusedWith(r, 'the print\'s folder cannot be written (Error EACCES)');
+    // the key had been read: the run said so, and then took it out of the process again
+    expect(r.text).toContain('  CLAUDE_API_KEY: present');
+    expect(env).toEqual({ PATH: 'p' });
+    expect(r.text).not.toContain('made-up-key-kept-nowhere');
+    expect(r.text).not.toContain('The passes start now');
+    expect(existsSync(printDir)).toBe(false);
+  });
+  it('the last place for the rows is never inside the repository: with the temporary folder set there, nothing of a case is written to it', async () => {
+    const names = ['TEMP', 'TMP', 'TMPDIR'];
+    const before = Object.fromEntries(names.map((k) => [k, process.env[k]]));
+    const inside = path.join(repo, 'a-temp-folder-inside');
+    mkdirSync(inside, { recursive: true });
+    const held = () => Object.assign(new Error('held'), { code: 'EBUSY' });
+    const io = { waitMs: 0, appendFileSync: () => { throw held(); }, writeFileSync: (file, text) => { if (path.basename(file) === 'print.jsonl') throw held(); writeFileSync(file, text); } };
+    const d = dryOf();
+    try {
+      for (const k of names) process.env[k] = inside;
+      expect(path.resolve(os.tmpdir())).toBe(path.resolve(inside));
+      const r = await main([packPath, '--print', fresh('p'), '--founder-said-go'], { ...d, io });
+      expect(r.code).toBe(EXIT.stopped);
+      expect(r.text).toContain('NOT WRITTEN: print.jsonl (Error EBUSY)');
+      expect(r.text).not.toContain('temporary folder instead');
+      expect(r.text).toContain('in NO file: print.jsonl. Only the lines above hold what they would have held');
+      expect(readdirSync(inside)).toEqual([]);
+    } finally {
+      for (const k of names) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; }
+    }
+  }, LONG);
+  it('the print is written again whole at the end, from the run\'s own memory: a half-written line and a file that went away part way are made good', async () => {
+    // one append writes half its line and fails; the second try goes through: the file then holds a broken line
+    let n = 0;
+    const halfDir = fresh('p');
+    const r1 = await main([packPath, '--print', halfDir, '--founder-said-go'], {
+      ...dryOf(), io: { waitMs: 0, appendFileSync: (file, text) => { n += 1; if (n === 7) { appendFileSync(file, text.slice(0, 40)); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); } appendFileSync(file, text); } },
+    });
+    expect(r1.code).toBe(EXIT.ok);
+    const lines1 = readFileSync(path.join(halfDir, 'print.jsonl'), 'utf8').trim().split('\n');
+    expect(lines1).toHaveLength(162);
+    expect(lines1.map((l) => JSON.parse(l).caseId).slice(0, 54)).toEqual(pack.cases.map((c) => c.caseId));
+    // the file is taken away after the 80th row: the next append starts a new one, and the end makes it whole again
+    let m = 0;
+    const goneDir = fresh('p');
+    const r2 = await main([packPath, '--print', goneDir, '--founder-said-go'], {
+      ...dryOf(), io: { waitMs: 0, appendFileSync: (file, text) => { m += 1; if (m === 81) rmSync(file); appendFileSync(file, text); } },
+    });
+    expect(r2.code).toBe(EXIT.ok);
+    const lines2 = readFileSync(path.join(goneDir, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(lines2.map((x) => `${x.passName}/${x.caseId}`)).toEqual(S.PASSES.flatMap((p) => pack.cases.map((c) => `${p.name}/${c.caseId}`)));
+    expect(r2.lines.at(-1)).toBe('Finished: every pass ran every case.');
+  }, LONG);
+  it('a print folder lost after the last case: every file of the print goes to this machine\'s temporary folder, the run names each, and the counts page is still written', async () => {
+    const started = Date.parse('2026-12-24T18:00:11Z');
+    const rescue = path.join(os.tmpdir(), `plan-check-sitting-print-${started}`);
+    const d = dryOf();
+    const dir = fresh('p');
+    // once the passes are over, no file can be written into the print's folder any more
+    const lost = (file) => path.basename(path.dirname(file)) === path.basename(dir) && path.basename(file) !== 'started.json' && !path.basename(file).startsWith('.sitting-write-test-');
+    const io = { waitMs: 0, writeFileSync: (file, text) => { if (lost(file)) throw Object.assign(new Error('gone'), { code: 'ENOENT' }); writeFileSync(file, text); } };
+    try {
+      const r = await main([packPath, '--print', dir, '--founder-said-go'], { ...d, io, now: () => started });
+      expect(r.code).toBe(EXIT.stopped);
+      const names = ['print.jsonl', 'counts.md', 'counts.json', 'load.txt', 'for-chat.md', 'sitting.json'];
+      expect(r.text).toContain(`NOT WRITTEN: ${names.map((f) => `${f} (Error ENOENT)`).join(', ')}`);
+      expect(r.lines.find((l) => l.startsWith('written to this machine\'s temporary folder instead (never committed): '))).toMatch(/\(print\.jsonl, counts\.md, counts\.json, load\.txt, for-chat\.md, sitting\.json\)$/);
+      expect(r.text).not.toContain('in NO file');
+      expect(readdirSync(rescue).sort()).toEqual([...names].sort());
+      const rows = readFileSync(path.join(rescue, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      expect(rows).toHaveLength(162);
+      expect(readFileSync(path.join(rescue, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows));
+      expect(JSON.parse(readFileSync(path.join(rescue, 'sitting.json'), 'utf8'))).toMatchObject({ stage: 'done', rows: 162 });
+      // the counts page is somewhere else, and was written
+      expect(existsSync(d.dry.countsPath)).toBe(true);
+      expect(r.lines.at(-1)).toBe('Every pass ran every case, but not every file was written (the lines above).');
+    } finally { rmSync(rescue, { recursive: true, force: true }); }
+  }, LONG);
+  it('a line that cannot be printed stops nothing: the sitting finishes and its files are whole', async () => {
+    const d = dryOf();
+    const dir = fresh('p');
+    const silent = () => { throw new Error('the output is gone'); };
+    const code = await sittingMain({ argv: [packPath, '--print', dir, '--founder-said-go'], env: {}, say: silent, checkout: repo, dry: d.dry, now: () => Date.parse('2026-12-24T18:00:00Z') });
+    expect(code).toBe(EXIT.ok);
+    expect(readdirSync(dir).sort()).toEqual(['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json', 'started.json']);
+    expect(JSON.parse(readFileSync(path.join(dir, 'sitting.json'), 'utf8'))).toMatchObject({ stage: 'done', rows: 162 });
+    expect(readFileSync(path.join(dir, 'load.txt'), 'utf8').trim().split('\n')).toHaveLength(54);
+    expect(existsSync(d.dry.countsPath)).toBe(true);
+    // a refusal that cannot be printed is still a refusal
+    expect(await sittingMain({ argv: ['--no-such-option'], env: {}, say: silent, checkout: repo, dry: dryOf().dry })).toBe(EXIT.refused);
+  }, LONG);
+  it('the run\'s printed output may lose its reader: an error on the stream no longer ends the process', async () => {
+    // a stream with nobody listening for its errors throws them; with keepPrinting it does not
+    const bare = new EventEmitter();
+    expect(() => bare.emit('error', new Error('EPIPE'))).toThrow('EPIPE');
+    const kept = new EventEmitter();
+    keepPrinting(kept);
+    expect(() => kept.emit('error', new Error('EPIPE'))).not.toThrow();
+    // and for real: a process that prints into a pipe whose reader goes away. Without keepPrinting it dies part way
+    const script = path.join(outside, 'prints-into-a-pipe.mjs');
+    // it prints until it is told (by a file) that its reader is gone, then fifty lines more, then says it finished.
+    // It adds no listener of its own: without keepPrinting, the first error on its output ends it
+    writeFileSync(script, [
+      "import { existsSync, writeFileSync } from 'node:fs';",
+      "import { pathToFileURL } from 'node:url';",
+      'const [mainPath, marker, keep, flag] = process.argv.slice(2);',
+      "if (keep === 'keep') { const { keepPrinting } = await import(pathToFileURL(mainPath).href); keepPrinting(process.stdout); keepPrinting(process.stderr); }",
+      'const until = Date.now() + 20000;',
+      'let after = 0;',
+      "for (let k = 0; Date.now() < until && after < 50; k += 1) { process.stdout.write(`line ${k} ${'x'.repeat(300)}\\n`); if (existsSync(flag)) after += 1; await new Promise((r) => setTimeout(r, 4)); }",
+      "writeFileSync(marker, after >= 50 ? 'finished after its reader went away' : 'was never told its reader went away');",
+      '',
+    ].join('\n'));
+    const run = (keep) => new Promise((resolve) => {
+      const marker = fresh('marker');
+      const flag = fresh('reader-gone');
+      const child = spawn(process.execPath, [script, path.join(HERE, 'main.mjs'), marker, keep, flag], { stdio: ['ignore', 'pipe', 'ignore'] });
+      child.stdout.once('data', () => { child.stdout.destroy(); writeFileSync(flag, 'gone'); });
+      child.on('exit', (code) => resolve({ code, said: existsSync(marker) ? readFileSync(marker, 'utf8') : null }));
+    });
+    expect(await run('keep')).toEqual({ code: 0, said: 'finished after its reader went away' });
+    const bare2 = await run('no');
+    expect(bare2.said).toBe(null);
+    expect(bare2.code).not.toBe(0);
+  }, LONG);
+  it('without the go the key\'s line is only looked at: a line the paid run would refuse is found for free, and a good one goes nowhere', async () => {
+    const q = quiet();
+    const keys = path.join(outside, 'looked-at-keys.env');
+    writeFileSync(keys, 'CLAUDE_API_KEY=made-up-key-only-looked-at\n');
+    const env = { PATH: 'p' };
+    const printDir = fresh('p');
+    const ok = await main([q.path, '--print', printDir, '--keys', keys], { dry: q.dry, env });
+    expect(ok.code).toBe(EXIT.ok);
+    expect(ok.text).toContain('  CLAUDE_API_KEY: present (not used: no call is made without --founder-said-go)');
+    expect(ok.lines.at(-1)).toBe('Every case loaded. Nothing was spent: the passes need --founder-said-go.');
+    expect(ok.text).not.toContain('made-up-key-only-looked-at');
+    expect(env).toEqual({ PATH: 'p' });
+    // nothing is written without the go: no folder, no file
+    expect(existsSync(printDir)).toBe(false);
+    expect(existsSync(q.dry.countsPath)).toBe(false);
+    for (const [text, words] of [
+      [null, 'the keys file could not be read'],
+      ['OTHER_SERVICE_KEY=made-up-other\n', 'CLAUDE_API_KEY is not in the keys file'],
+      // a value pasted with a line break, as some tools write it: a backslash and an n inside the quotes
+      ['CLAUDE_API_KEY="made-up-value\\n"\n', 'the line that sets CLAUDE_API_KEY is not in a form this runner reads with certainty'],
+      ['CLAUDE_API_KEY=made-up-1\nCLAUDE_API_KEY=made-up-2\n', 'CLAUDE_API_KEY is set twice in the keys file, to two different values'],
+    ]) {
+      const q2 = quiet();
+      const file = path.join(outside, text === null ? 'no-such-keys.env' : 'not-ready-keys.env');
+      if (text !== null) writeFileSync(file, text);
+      const r = await main([q2.path, '--print', fresh('p'), '--keys', file], { dry: q2.dry });
+      expect(r.code).toBe(EXIT.refused);
+      expect(r.text).toContain(`REFUSED: every case loaded, but the key is not ready: ${words}`);
+      expect(r.text).toContain('The paid run would stop here, before any call');
+      expect(r.lines.at(-1)).toBe('Nothing was spent.');
+      expect(r.text).not.toMatch(/made-up-value|made-up-1|made-up-2|made-up-other/);
+      expect(r.text).toContain('load 01/1  r01-n1  ok');
+    }
+    // the dry run, with its made-up turn, looks at no keys file at all
+    const dry = await main([packPath, '--print', fresh('p'), '--keys', path.join(outside, 'no-such-keys.env')], dryOf());
+    expect(dry.code).toBe(EXIT.ok);
+    expect(dry.text).not.toContain('CLAUDE_API_KEY: present');
+  }, LONG);
+  it('the write test is tried again, like every other write: a folder that refuses the first try is still used', async () => {
+    const q = quiet();
+    let tries = 0;
+    const held = (file) => { if (!path.basename(file).startsWith('.sitting-write-test-')) return false; tries += 1; return tries === 1 || tries === 3; };
+    const io = { waitMs: 0, writeFileSync: (file, text) => { if (held(file)) throw Object.assign(new Error('held'), { code: 'EBUSY' }); writeFileSync(file, text); } };
+    const dir = fresh('p');
+    const r = await main([q.path, '--print', dir, '--founder-said-go'], { dry: { ...q.dry, turn: D.dryTurnOf(pack.answers).turn }, io });
+    expect(r.code).toBe(EXIT.ok);
+    // the print's folder: refused once, then written; the counts page's folder: the same
+    expect(tries).toBe(4);
+    expect(r.lines.at(-1)).toBe('Finished: every pass ran every case.');
+    expect(readdirSync(dir).filter((f) => f.startsWith('.sitting-write-test-'))).toEqual([]);
+  });
+  it('this machine\'s temporary folder is not touched when every file of the print was written', async () => {
+    const started = Date.parse('2026-12-24T18:00:23Z');
+    const rescue = path.join(os.tmpdir(), `plan-check-sitting-print-${started}`);
+    rmSync(rescue, { recursive: true, force: true });
+    const q = quiet();
+    try {
+      const r = await main([q.path, '--print', fresh('p'), '--founder-said-go'], { dry: { ...q.dry, turn: D.dryTurnOf(pack.answers).turn }, now: () => started });
+      expect(r.code).toBe(EXIT.ok);
+      expect(existsSync(rescue)).toBe(false);
+      expect(r.text).not.toContain('temporary folder');
+    } finally { rmSync(rescue, { recursive: true, force: true }); }
+  });
+  it('a refused run takes away every folder it made for the print, and no folder that was there before', async () => {
+    const q = quiet();
+    const top = fresh('nest');
+    mkdirSync(top);
+    // the one-case file is not this pin's pack: refused on its size, with the go, after the folders were made
+    const r = await main([q.path, '--print', path.join(top, 'n1', 'n2', 'print'), '--founder-said-go'], dryOf());
+    refusedWith(r, 'this is not the pack: it is ');
+    expect(readdirSync(top)).toEqual([]);
+    expect(existsSync(top)).toBe(true);
+  });
+  it('a path on a drive that is not there is refused in plain words (Windows only)', async () => {
+    if (process.platform !== 'win32') return;
+    const letter = [...'ZYXWVUTSRQ'].find((l) => !existsSync(`${l}:\\`));
+    if (!letter) return;
+    refusedWith(await main([packPath, '--print', `${letter}:\\no-such-folder\\print`, '--founder-said-go'], dryOf()), 'the print\'s folder is on a drive or a path that cannot be reached (Error E');
+  });
+  it('a repository reached by a Windows short name is still the repository (shown only where the disk keeps short names)', async () => {
+    const long = path.join(tmp, 'a-long-parent-folder-name');
+    const short = path.join(tmp, 'A-LONG~1');
+    mkdirSync(path.join(long, 'repo2', '.git'), { recursive: true });
+    if (!existsSync(short)) return; // no short names on this disk, or not Windows: nothing to show here
+    const viaShort = await main([packPath, '--print', path.join(short, 'repo2', 'print'), '--founder-said-go'], { ...dryOf(), checkout: path.join(long, 'repo2') });
+    refusedWith(viaShort, 'the print\'s folder is inside the repository');
+    const fromShort = await main([packPath, '--print', path.join(long, 'repo2', 'print'), '--founder-said-go'], { ...dryOf(), checkout: path.join(short, 'repo2') });
+    refusedWith(fromShort, 'the print\'s folder is inside the repository');
+  });
   it('a failure of the runner itself is said by its name, never its words, with what was spent: before any call, and after the passes', async () => {
     const before = await main([packPath, '--print', fresh('p'), '--founder-said-go'], { ...dryOf(), now: () => { throw new TypeError('WORDS-OF-A-FAILURE'); } });
     expect(before.code).toBe(EXIT.refused);
@@ -1488,22 +1770,26 @@ describe('10. what the runner\'s files import', () => {
     const calls = [...code.matchAll(/(?<![.\w])(writeFileSync|appendFileSync|mkdirSync|write|append|put|writeTest)\(\s*(path\.(?:join|dirname)\([^)]*\)|[A-Za-z_.]+)/g)].map((m) => `${m[1]}(${m[2]}`);
     expect(calls).toEqual([
       // the write test: one small file into the folder it is given, taken away again
-      'writeTest(dir', 'writeFileSync(file',
+      'writeTest(dir', 'write(file',
       // before anything is read or spent: the print's folder, and the counts page's folder
       'mkdirSync(printDir', 'writeTest(printDir', 'mkdirSync(path.dirname(countsPath)', 'writeTest(path.dirname(countsPath)',
       // as the sitting goes: the print's folder
       "write(path.join(printDir, 'started.json')", 'append(printFile',
-      // at the end: `put` writes the file it is given, and it is given the print's files and the counts page
-      'write(file', 'put(printFile',
-      // the last place for the rows, when the print's own folder cannot be written
-      'mkdirSync(dir', "writeFileSync(path.join(dir, 'print.jsonl')",
-      "put(path.join(printDir, 'counts.md')", "put(path.join(printDir, 'counts.json')", "put(path.join(printDir, 'load.txt')", "put(path.join(printDir, 'for-chat.md')", "put(path.join(printDir, 'sitting.json')",
+      // at the end: `put` writes the file it is given, and it is given each file of the print, in the print's folder
+      'write(file', 'put(path.join(printDir, name)',
+      // the last place for a file of the print that its own folder would not take
+      'mkdirSync(dir', 'writeFileSync(path.join(dir, name)',
+      // and the counts page
       'put(countsPath',
     ]);
     expect(code).toContain('const dir = realOf(path.join(os.tmpdir(), `plan-check-sitting-print-${startedMs}`));');
+    expect(code).toContain('if (!inRepository(roots, dir)) {');
     expect(code).toContain('const printFile = path.join(printDir, \'print.jsonl\');');
-    // what it takes away: its own write test, and a print folder it made itself when nothing was spent. Never a tree
-    expect([...code.matchAll(/(?<![.\w])(unlinkSync|rmdirSync|rmSync|rm)\(\s*([A-Za-z_.]+)/g)].map((m) => `${m[1]}(${m[2]}`)).toEqual(['unlinkSync(file', 'rmdirSync(state.made']);
+    expect(code).toContain('const missed = printFiles.filter(([name, text]) => !put(path.join(printDir, name), text));');
+    // what it takes away: its own write test, and the folders it made itself for the print when nothing was spent
+    // (each only while it is empty). Never a tree
+    expect([...code.matchAll(/(?<![.\w])(unlinkSync|rmdirSync|rmSync|rm)\(\s*([A-Za-z_.]+)/g)].map((m) => `${m[1]}(${m[2]}`)).toEqual(['unlinkSync(file', 'rmdirSync(dir']);
+    expect(code).toContain('for (const dir of state.made) { try { rmdirSync(dir); } catch {');
     expect(code).not.toMatch(/recursive:\s*true[^}]*force|rmSync/);
     for (const name of ['sitting.mjs', 'files.mjs', 'run.mjs']) expect(stripComments(textOf(name)), name).not.toMatch(/node:fs|writeFile|appendFile|mkdir/);
   });

@@ -11,10 +11,13 @@
 //   3  with the go only: make the print's folder and write to it once, and to the counts page's folder once, so a
 //      place that cannot be written is found while nothing has been spent;
 //   4  read the pack's bytes (the one read of it), check its size and hash, load every case, print one line a case;
-//   5  when every case has loaded: print the run stop's facts (the most the sitting can cost among them), and with
-//      the go only read ONE variable, by name, from the keys file. All of it before the first call;
+//   5  when every case has loaded: print the run stop's facts (the most the sitting can cost among them), then look
+//      at the ONE variable the sitting reads, by name, in the keys file. Without the go its line is only checked, so a
+//      line the paid run would refuse is found for free; with the go it is read into this process. All of it before
+//      the first call;
 //   6  with the go only: the passes, each finished case written to the print as it goes;
-//   7  write the exam owner's print (outside the repository), then the committed counts page (numbers only).
+//   7  write the exam owner's print whole, from this process's own memory (outside the repository; a file of it that
+//      cannot be written goes to this machine's temporary folder), then the committed counts page (numbers only).
 //
 // Exit codes: 0 finished (or loaded, with nothing spent); 2 refused or failed before anything was spent; 3 stopped
 // part way, or finished with a file that could not be written.
@@ -41,6 +44,15 @@ const refuse = (line) => { throw new Refusal(line); };
 
 /** An error by its name and its code, never its words: they can hold a path, or a piece of a text that was being read. */
 const nameOf = (err) => `${typeof err?.name === 'string' && /^[A-Za-z]{1,40}$/.test(err.name) ? err.name : 'Error'}${typeof err?.code === 'string' && /^[A-Z0-9_]{1,30}$/.test(err.code) ? ` ${err.code}` : ''}`;
+
+/**
+ * The run's printed output may lose its reader part way (a pipe whose other end closes). That arrives as an `error`
+ * event on the stream, and an event nobody listens for ends the process: after money was spent, with no counts page.
+ * With this the sitting goes on, and its files say what happened.
+ */
+export function keepPrinting(stream) {
+  stream.on('error', () => { /* the reader is gone: nothing more is shown, and nothing stops */ });
+}
 
 /**
  * A path with every link in its existing part followed, so a folder linked into the repository is seen as inside it.
@@ -82,11 +94,11 @@ function writing(what, { tries = WRITE_TRIES, waitMs = WRITE_WAIT_MS } = {}) {
   }
 }
 
-/** Write one small file into a folder and take it away again: the folder can be written. */
-function writeTest(dir) {
+/** Write one small file into a folder and take it away again: the folder can be written. Each half is tried again when it fails. */
+function writeTest(dir, write, retry) {
   const file = path.join(dir, `.sitting-write-test-${process.pid}`);
-  writeFileSync(file, 'a write test of the sitting\'s runner; safe to delete\n');
-  unlinkSync(file);
+  writing(() => write(file, 'a write test of the sitting\'s runner; safe to delete\n'), retry);
+  writing(() => unlinkSync(file), retry);
 }
 
 const KEY_REFUSALS = Object.freeze({
@@ -96,15 +108,24 @@ const KEY_REFUSALS = Object.freeze({
 });
 
 /**
+ * The line of the keys file that sets the ONE variable the sitting reads: can it be read, and if not, why. The value
+ * goes to the caller and nowhere else; only `ok` and `why` are ever printed.
+ */
+function keyLineOf(keysPath) {
+  let text = null;
+  try { text = readFileSync(keysPath, 'utf8'); } catch { return { ok: false, why: 'the keys file could not be read', value: null }; }
+  const key = keyOf(text);
+  return key.present ? { ok: true, why: null, value: key.value } : { ok: false, why: KEY_REFUSALS[key.why], value: null };
+}
+
+/**
  * The paid sitting's model turn: ONE variable, read by name from the keys file into this process's environment, then
  * the form's own adapter with its own arguments and no other (its test seams stay shut). Refuses, before any call, a
  * keys file that cannot be read and a key line it cannot read with certainty. Says only that the key is present.
  */
 export async function paidTurnOf({ keysPath, env, say }) {
-  let text = null;
-  try { text = readFileSync(keysPath, 'utf8'); } catch { refuse('the keys file could not be read'); }
-  const key = keyOf(text);
-  if (!key.present) refuse(KEY_REFUSALS[key.why]);
+  const key = keyLineOf(keysPath);
+  if (!key.ok) refuse(key.why);
   env[KEY_NAME] = key.value;
   say(`  ${KEY_NAME}: present`);
   const { runTurn } = await import('../../../api/_utils/sharedResearch/modelTurn.js');
@@ -115,33 +136,34 @@ export async function paidTurnOf({ keysPath, env, say }) {
  * @param {object} p
  *   argv      the arguments (files.mjs argsOf)
  *   env       the process's environment: scrubbed here, and given the one key with the go
- *   say       prints one line
+ *   say       prints one line (a line that cannot be printed stops nothing)
  *   checkout  the checkout's root (tests hand in a made-up one)
  *   dry       null for the paid sitting. The dry run hands in `{ expected, turn, foundOf, countsPath, capUsd? }`:
  *             a made-up pack's pin, a made-up model turn, and where its counts page goes (never docs/audits).
- *             With `dry.turn` no key is read and no model is called. A test may leave `turn` out: the paid
- *             sitting's own turn is then used on the made-up pack (the key read from the keys file, the form's
+ *             With `dry.turn` no keys file is looked at and no model is called. A test may leave `turn` out: the
+ *             paid sitting's own turn is then used on the made-up pack (the key read from the keys file, the form's
  *             adapter), with the network replaced by the test.
  *   io        tests only: `{ appendFileSync, writeFileSync, waitMs }` in place of the file system's own, to make a
  *             write fail. run.mjs hands in none.
  * @returns {Promise<number>} the exit code
  */
 export async function sittingMain({ argv, env, say, checkout = CHECKOUT, dry = null, now = Date.now, io = null }) {
-  // what the catch below needs to know: was a folder made here, did the passes start, and what came of them
-  const state = { made: null, stage: 'before', result: null };
+  // what the catch below needs to know: which folders were made here, did the passes start, and what came of them
+  const state = { made: [], stage: 'before', result: null };
+  const out = (line) => { try { say(line); } catch { /* a line that cannot be printed stops nothing: the files say what happened */ } };
   try {
-    return await mainOf({ argv, env, say, checkout, dry, now, io, state });
+    return await mainOf({ argv, env, say: out, checkout, dry, now, io, state });
   } catch (err) {
     if (state.stage === 'before') {
-      // nothing was spent: a folder made here for the print is taken away again (only when it is still empty)
-      if (state.made !== null) { try { rmdirSync(state.made); } catch { /* not empty, or gone: left as it is */ } }
-      say(err instanceof Refusal ? `REFUSED: ${err.message}` : `FAILED before any call: the runner itself (${nameOf(err)})`);
-      say('Nothing was spent.');
+      // nothing was spent: the folders made here for the print are taken away again, deepest first, each only while it is empty
+      for (const dir of state.made) { try { rmdirSync(dir); } catch { /* not empty, or not there: left as it is */ } }
+      out(err instanceof Refusal ? `REFUSED: ${err.message}` : `FAILED before any call: the runner itself (${nameOf(err)})`);
+      out('Nothing was spent.');
       return EXIT.refused;
     }
     // the passes started, and the runner itself failed: said by name, with what is known of the spend
     const spend = state.result?.spend ?? null;
-    say(`FAILED: the runner itself (${nameOf(err)}), after the passes started. ${spend ? `Calls made ${spend.calls}; spent $${spend.usd.toFixed(4)} of the $${spend.capUsd.toFixed(2)} cap.` : 'What was spent is not known here: the print\'s folder holds each finished case, with its cost.'} Do not start it again without a new go.`);
+    out(`FAILED: the runner itself (${nameOf(err)}), after the passes started. ${spend ? `Calls made ${spend.calls}; spent $${spend.usd.toFixed(4)} of the $${spend.capUsd.toFixed(2)} cap.` : 'What was spent is not known here: the print\'s folder holds each finished case, with its cost.'} Do not start it again without a new go.`);
     return EXIT.stopped;
   } finally {
     delete env[KEY_NAME];
@@ -173,39 +195,46 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   let gitFileText = null;
   try { gitFileText = readFileSync(path.join(checkout, '.git'), 'utf8'); } catch { gitFileText = null; } // a folder: this is the main checkout
   const roots = repoRootsOf(checkout, gitFileText).map(realOf);
+  // a path on a drive or a share that is not there cannot be followed: said in plain words
+  const real = (p, what) => {
+    try { return realOf(p); } catch (err) { throw new Refusal(`${what} is on a drive or a path that cannot be reached (${nameOf(err)})`); }
+  };
   if (!existsSync(args.cases)) refuse('the cases file is not there');
-  const casesPath = realOf(args.cases);
+  const casesPath = real(args.cases, 'the cases file');
   if (!statSync(casesPath).isFile()) refuse('the cases file\'s path is a folder, not a file');
   if (inRepository(roots, casesPath)) refuse('the cases file is inside the repository. It must stay outside it');
-  const printDir = realOf(args.print);
+  const printDir = real(args.print, 'the print\'s folder');
   if (inRepository(roots, printDir)) refuse('the print\'s folder is inside the repository. It must be outside it');
   if (existsSync(printDir)) {
     if (!statSync(printDir).isDirectory()) refuse('the print\'s path is a file, not a folder');
     if (readdirSync(printDir).length > 0) refuse('the print\'s folder is not empty: a sitting never writes over another\'s print');
   }
   const startedMs = now();
-  const countsPath = dry ? realOf(dry.countsPath) : countsPagePathOf(checkout, startedMs);
+  const countsPath = dry ? real(dry.countsPath, 'the counts page') : countsPagePathOf(checkout, startedMs);
   if (dry && inRepository(roots, countsPath)) refuse('a dry run\'s counts page is never written inside the repository');
   if (existsSync(countsPath)) refuse(`a counts page is already there (${path.basename(countsPath)}). Move it first: it is not written over`);
 
   say(`  variables removed from this process, by name: ${scrubbed.length === 0 ? 'none' : scrubbed.join(', ')}`);
-  if (args.go) {
-    // BEFORE anything is spent: both places the sitting writes to are made and written to once
-    try {
-      const wasThere = existsSync(printDir);
-      mkdirSync(printDir, { recursive: true });
-      if (!wasThere) state.made = printDir;
-      writeTest(printDir);
-    } catch (err) { refuse(`the print's folder cannot be written (${nameOf(err)})`); }
-    try {
-      mkdirSync(path.dirname(countsPath), { recursive: true });
-      writeTest(path.dirname(countsPath));
-    } catch (err) { refuse(`the counts page's folder cannot be written (${nameOf(err)})`); }
-  }
   const append = io?.appendFileSync ?? appendFileSync;
   const write = io?.writeFileSync ?? writeFileSync;
   const retry = { waitMs: typeof io?.waitMs === 'number' ? io.waitMs : WRITE_WAIT_MS };
+  if (args.go) {
+    // BEFORE anything is spent: both places the sitting writes to are made and written to once
+    try {
+      // every folder of the print's path that is not there yet, deepest first: taken away again if the run is refused
+      const missing = [];
+      for (let at = printDir; !existsSync(at) && path.dirname(at) !== at; at = path.dirname(at)) missing.push(at);
+      state.made = missing;
+      mkdirSync(printDir, { recursive: true });
+      writeTest(printDir, write, retry);
+    } catch (err) { refuse(`the print's folder cannot be written (${nameOf(err)})`); }
+    try {
+      mkdirSync(path.dirname(countsPath), { recursive: true });
+      writeTest(path.dirname(countsPath), write, retry);
+    } catch (err) { refuse(`the counts page's folder cannot be written (${nameOf(err)})`); }
+  }
   const printFile = path.join(printDir, 'print.jsonl');
+  const keysPath = args.keys ?? path.join(roots[roots.length - 1], '.env.local');
   const header = () => ({
     pack: { file: expected.file, sha256: expected.sha256, bytes: expected.bytes, cases: expected.cases }, madeUp: Boolean(dry), build: S.BUILD, passes: S.PASSES, prices: S.SITTING_PRICES,
     capUsd, startedAt: new Date(startedMs).toISOString(),
@@ -219,11 +248,20 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   const result = await S.runSitting({
     bytes, turn: (turnArgs, about) => turn(turnArgs, about), paid: args.go, expected, capUsd, foundOf: dry ? dry.foundOf : null, now,
     log: (line) => { say(line); if (line.startsWith('load ')) loadLines.push(line); },
-    // every case has loaded, and nothing has been spent: the run stop's facts first, then (with the go) the key
+    // every case has loaded, and nothing has been spent: the run stop's facts first, then the key
     onReady: async ({ load, paid }) => {
       for (const line of S.factsLinesOf({ expected, capUsd, keyName: KEY_NAME, reach: load.reach })) say(`  ${line}`);
-      if (!paid) return;
-      turn = dry?.turn ?? await paidTurnOf({ keysPath: args.keys ?? path.join(roots[roots.length - 1], '.env.local'), env, say });
+      if (!paid) {
+        // without the go no call is made and the key goes nowhere: its line is only looked at, so a line the paid
+        // run would refuse is found now, for free. (A made-up turn needs no key: the dry run looks at no keys file.)
+        if (!dry?.turn) {
+          const line = keyLineOf(keysPath);
+          if (!line.ok) refuse(`every case loaded, but the key is not ready: ${line.why}. The paid run would stop here, before any call`);
+          say(`  ${KEY_NAME}: present (not used: no call is made without --founder-said-go)`);
+        }
+        return;
+      }
+      turn = dry?.turn ?? await paidTurnOf({ keysPath, env, say });
       try { writing(() => write(path.join(printDir, 'started.json'), `${JSON.stringify(header(), null, 1)}\n`), retry); } catch (err) { refuse(`the print's folder cannot be written (${nameOf(err)})`); }
       state.stage = 'passes';
       say('Every case loaded. The passes start now.');
@@ -255,31 +293,43 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   const put = (file, text) => {
     try { writing(() => write(file, text), retry); return true; } catch (err) { notWritten.push(`${path.basename(file)} (${nameOf(err)})`); return false; }
   };
-  const wholePrint = result.rows.map((row) => `${S.printLineOf(row)}\n`).join('');
-  let rescued = null;
-  if (result.stopped?.why === 'print_not_written' && !put(printFile, wholePrint)) {
-    // a row that was paid for is in no file: a last place for the rows, this machine's temporary folder, never the repository
-    const dir = realOf(path.join(os.tmpdir(), `plan-check-sitting-print-${startedMs}`));
-    if (!inRepository(roots, dir)) {
-      try { mkdirSync(dir, { recursive: true }); writeFileSync(path.join(dir, 'print.jsonl'), wholePrint); rescued = dir; } catch { rescued = null; }
-    }
+  // the print, whole, from this process's own memory: a line an append left half written, or a file that went away
+  // part way, is made good here, whatever the sitting's end
+  const printFiles = [
+    ['print.jsonl', result.rows.map((row) => `${S.printLineOf(row)}\n`).join('')],
+    ['counts.md', page],
+    ['counts.json', `${JSON.stringify(counts, null, 1)}\n`],
+    ['load.txt', `${loadLines.join('\n')}\n`],
+    ['for-chat.md', S.forChatOf(result.rows)],
+    ['sitting.json', `${JSON.stringify({
+      ...header(), finishedAt: new Date(finishedMs).toISOString(), stage: result.stage, stopped: result.stopped, spend: result.spend, rows: result.rows.length,
+    }, null, 1)}\n`],
+  ];
+  const missed = printFiles.filter(([name, text]) => !put(path.join(printDir, name), text));
+  // a file of the print that could not be written goes to a last place: this machine's temporary folder, never the repository
+  const rescued = [];
+  let rescueDir = null;
+  if (missed.length > 0) {
+    try {
+      const dir = realOf(path.join(os.tmpdir(), `plan-check-sitting-print-${startedMs}`));
+      if (!inRepository(roots, dir)) {
+        mkdirSync(dir, { recursive: true });
+        rescueDir = dir;
+        for (const [name, text] of missed) { try { writeFileSync(path.join(dir, name), text); rescued.push(name); } catch { /* said below: in no file */ } }
+      }
+    } catch { /* said below: in no file */ }
   }
-  put(path.join(printDir, 'counts.md'), page);
-  put(path.join(printDir, 'counts.json'), `${JSON.stringify(counts, null, 1)}\n`);
-  put(path.join(printDir, 'load.txt'), `${loadLines.join('\n')}\n`);
-  put(path.join(printDir, 'for-chat.md'), S.forChatOf(result.rows));
-  put(path.join(printDir, 'sitting.json'), `${JSON.stringify({
-    ...header(), finishedAt: new Date(finishedMs).toISOString(), stage: result.stage, stopped: result.stopped, spend: result.spend, rows: result.rows.length,
-  }, null, 1)}\n`);
+  const inNoFile = missed.map(([name]) => name).filter((name) => !rescued.includes(name));
   const pageWritten = put(countsPath, page);
 
   say('');
   for (const line of S.sentenceLinesOf(counts)) say(line);
   say(`calls made ${result.spend.calls}; ${dry ? 'would have spent' : 'spent'} $${result.spend.usd.toFixed(4)} of the $${result.spend.capUsd.toFixed(2)} cap`);
-  say(pageWritten ? `the counts page${dry ? '' : ' (to commit)'}: ${countsPath}` : 'the counts page was NOT written. Its text is counts.md in the print\'s folder');
+  say(pageWritten ? `the counts page${dry ? '' : ' (to commit)'}: ${countsPath}` : 'the counts page was NOT written. Its text is counts.md, with the print');
   say(`the exam owner's print (never committed): ${printDir}`);
   if (notWritten.length > 0) say(`NOT WRITTEN: ${notWritten.join(', ')}`);
-  if (rescued !== null) say(`every finished case was written here instead (never committed): ${rescued}`);
+  if (rescued.length > 0) say(`written to this machine's temporary folder instead (never committed): ${rescueDir} (${rescued.join(', ')})`);
+  if (inNoFile.length > 0) say(`in NO file: ${inNoFile.join(', ')}. Only the lines above hold what they would have held`);
   if (result.stage === 'stopped') {
     const s = result.stopped;
     say(`STOPPED part way: pass ${s.pass}, case ${s.n} (${s.caseId}): ${s.why}. ${s.counted ? 'That case is counted.' : `That case has no row${s.callsOnIt > 0 ? `; the ${s.callsOnIt} call(s) already made on it cost $${s.costUsd.toFixed(4)}` : ''}.`} Do not start it again without a new go.`);
