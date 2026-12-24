@@ -1,6 +1,6 @@
 # Build record: the plan page with "Play the pattern", session 2 of 2 (the server's part and the tabs)
 
-**Date:** 24 Dec 2026. **Branch:** `claude/plan-page-server`, cut from `main` at `ed45caed1`, with `main` at `3567ce189` merged in. **Switches:** `SHARED_RESEARCH_FORM_MODE` and `PLAN_PICTURE_MODE`, both still `'off'`. **Status:** draft pull request on Hold. The founder merges.
+**Date:** 24 Dec 2026. **Branch:** `claude/plan-page-server`, cut from `main` at `ed45caed1`, with `main` at `3567ce189` merged in, and at `addeec69e` after the plan thread's answers. **Switches:** `SHARED_RESEARCH_FORM_MODE` and `PLAN_PICTURE_MODE`, both still `'off'`. **Status:** draft pull request on Hold. The founder merges.
 
 **V** = I ran it or read the named line. **A** = I assume it.
 
@@ -14,7 +14,7 @@
 | The page's examples go through the real read's own function | Every one, and an invited player's view of it (V). One exception, named in section 9 |
 | Planted bugs, one at a time, counted | 126 planted, 126 caught, eleven of them only after a test was added or repaired (V) |
 | Fresh reviewers, then a second look at the fixes | Five read the whole change: one "must fix" and seven "should fix", all fixed. A sixth read the fixes and found one more, which a fix had caused. That is fixed too, and the sixth reader checked it. All on Sonnet 5.6, read-only. `20261224_PLAN_PAGE_SESSION2_REVIEW.md` (V) |
-| The full suite, once, in WSL, on the merged code | **1 failed**, 54,662 passed, 231 skipped, on `9fd28aa5c`. After it only `docs/` changed. The one is a list that needs a name, which I did not add. Section 6 (V) |
+| The full suite, once, in WSL, on the merged code | **1 failed**, 54,662 passed, 231 skipped, on `9fd28aa5c`. The one was a list that needed a name. The founder said yes on 24 Dec, and the name is in: that test passes now. The full suite was not run again, by the founder's answer. Section 6 (V) |
 
 **What a player gets today: nothing new.** Both switches are off. With both on, a plan's page asks for its chart once as it opens, plays it, and has five tabs under it.
 
@@ -88,7 +88,7 @@ Each is a named addition. No check is loosened.
 | `hubCopy.guard.test.js` | Every new line, word for word |
 | `scripts/experiments/archetype-read-practice/linesFile.test.js`, which holds the lines file to the code | Version 3: the file's size and hash, section 15's lines, and the two formats `day` and `size`. It had held the approved text and one added sentence apart; now it holds the whole file, my note on the decimals included |
 
-**The full suite asked for one more list, and I did not add to it.** The founder's standing answer is: "If the full suite shows another list that needs a name… do not add it: say so in the stop report." So one test is red on this branch, and will be red on the pull request.
+**The full suite asked for one more list. I asked first, and the name went in after the founder's yes of 24 Dec 2026.** Their standing answer is: "If the full suite shows another list that needs a name… do not add it: say so in the stop report."
 
 | | |
 |---|---|
@@ -97,8 +97,9 @@ Each is a named addition. No check is loosened.
 | The path | `shared-research.js` → `planPicture/answer.js` → `reader.js` → `source.js` → `setupScan/schedule.js` → `practiceField/windows.js`. The last three steps are on `main` already. There is a second path, also on `main`: the picture's reader → `setupScan/reader.js` → `case.js` → `schedule.js`. So cutting the import in `source.js` would not turn the test green. The go's step 3.1, the picture on the route, is what joins them to it |
 | What that file is | Arithmetic on market days: which session comes after which. It reaches seven other files, and none of them opens a database, calls a web address or reads an environment name (V) |
 | Why not cut the path | The picture takes its days from the setup scan's own schedule on purpose, so that the two can never disagree. Writing them a second time would be worse than a name on a list |
-| What the list needs | One name, `practiceField/windows.js`, with its five imports pinned, as the list already does for `playerList.js`, `spend.js` and `constants.js` |
-| Tried on a copy | With that one name the whole file passes, 25 of 25 (V). The branch does not have it |
+| What was added | One name, `practiceField/windows.js`, with its five imports pinned, as the list already does for `playerList.js`, `spend.js` and `constants.js`. The row also holds that the file is reached, so the name can never stand there unused. Nothing else in the row changed |
+| Run after it, on Windows, with `main` at `addeec69e` merged in | That test file and the picture's folder: 483 tests, all pass. The other guards this session touched, and the setup scan's own import guard: all pass (V) |
+| Not run again | The full suite and the build. That merge brought the setup scan's Contrarian family, its experiment and its records. No file was changed on both sides |
 
 Neither my Phase 0 report nor the build prompt had named this list.
 
@@ -189,6 +190,11 @@ The 53 pictures and the seven refusals are the answers of the route's own functi
 - **A test's date that has passed.** The page stays as it is. What the row's "Answer by" line says after the day is the row's owner's, with the plan check's results (the go, section 2).
 - **"What would prove it wrong" on the Research screen.** The go gives the new name to the plan page and the building boxes. `sharedResearchCopy.js:275` still has the old one, and the phrase stands in lines 47, 147, 291 and 301, in `sharedResearch/copy.js:47` and in `exploreCopy.js:61`. A question in the stop report.
 - **The Contrarian's steps** need their own dated words when that family comes.
+
+- **The Technical tab's title holds "card 5".** Titles without a card number are owed by the archetype's own work, and the founder approves them before the switch goes on.
+- **A player's own test that says "from today's close"** is for the form's owner: write the date in when the form is saved.
+
+**The seven questions of the stop report are answered** (the plan thread, 24 Dec 2026): the name goes in, and everything else stays as built.
 
 ## 12. Not checked
 
