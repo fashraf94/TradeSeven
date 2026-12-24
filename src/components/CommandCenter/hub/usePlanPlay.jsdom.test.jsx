@@ -132,13 +132,15 @@ describe('the clock', () => {
     expect([seen.running, clock.asked]).toEqual([false, 0]);
   });
   it('reduced motion that comes on while it plays: from the next press on nothing travels', () => {
-    open();
-    act(() => seen.press());
-    clock.frame(16);
-    view.rerender(<Probe reducedMotion />);
-    const [{ asked }, was] = [clock, at()];
+    const running = () => { view?.unmount(); open(); act(() => seen.press()); clock.frame(16); view.rerender(<Probe reducedMotion />); expect(seen.running).toBe(true); };
+    // The one button stops it where it is.
+    running();
+    const was = at();
     act(() => seen.press());
     expect([seen.running, at(), clock.waiting()]).toEqual([false, was, 0]);
+    // A step's button goes to its step, and it does not run on from there.
+    running();
+    const { asked } = clock;
     act(() => seen.seek(1));
     expect([seen.running, at(), clock.waiting(), clock.asked]).toEqual([false, [60, 1], 0, asked]);
     act(() => seen.press());
