@@ -24,6 +24,13 @@
 // targets, a ticker on no list, a date code sets, a number the item does not state). A sentence that fails is not
 // kept anywhere: only why, its length and a hash (ruling 10). The claim itself stands, and code's line is used.
 //
+// A sentence that holds a character nobody can see is REFUSED, never stripped (the plan thread's answer 6 of
+// 23 Dec 2026): any character of Unicode's format class (a zero-width space or joiner, the soft hyphen, a direction
+// mark, the byte-order mark) or of its control class (a tab and a line break included). Such a character inside a
+// word hides the word from every rule below it. The reason is its own, `invisible_character`, and it is tested before
+// any other rule reads the sentence. Written limits: a look-alike letter from another alphabet, and an invisible
+// character that Unicode files under neither of those two classes (a variation selector, a filler letter).
+//
 // The model is never asked whether a price or a date wrong-if was met, and nothing it answers can end a plan: the
 // strongest thing a model's answer can become is `strained` (rule 8).
 
@@ -203,15 +210,25 @@ const PLAN_WORDS = /\bwrong[\s-]?ifs?\b|\byou(?:rs?)?\b|\b(?:this|the|that) plan
 const SECOND_SENTENCE = /[.!?]["')\]]*\s+\S/;
 /** A sentence about reported figures names them (ruling 5: every line that uses the figures says so). */
 export const FIGURES_WORDS = /\bearnings per share\b/i;
+/**
+ * A character nobody can see: Unicode's general categories Cf (format) and Cc (control), and no other. Tested on the
+ * sentence exactly as the model wrote it, before it is trimmed or folded: trimming would drop a byte-order mark or a
+ * line break at either end, and the rule is to refuse, never to strip.
+ */
+const UNSEEN_CHARACTER = /[\p{Cf}\p{Cc}]/u;
+/** Why a sentence that holds one is not kept. Counted with the other reasons a sentence is replaced by code's line. */
+export const INVISIBLE_CHARACTER = 'invisible_character';
 
 /**
- * The model's one sentence, held to this task's own three rules and then to the form's word rules. Kept only when it
- * is one sentence, speaks of the item and not of the plan, names reported figures as earnings per share (`figures`),
- * and every unit of it passes the form's rules; else `{ text: null, removed }` with why, the length and a hash,
- * never its words.
+ * The model's one sentence, held to this task's own rules and then to the form's word rules. Kept only when it holds
+ * no character nobody can see, is one sentence, speaks of the item and not of the plan, names reported figures as
+ * earnings per share (`figures`), and every unit of it passes the form's rules; else `{ text: null, removed }` with
+ * why, the length and a hash, never its words.
  */
 export function lineCheckOf(line, { universe, itemText, itemDate = null, figures = false }) {
   if (!hasText(line)) return { text: null, removed: [removedOf('no_line', '')] };
+  // first of all, and on the sentence as it was written: the length and the hash are those of the model's own string
+  if (UNSEEN_CHARACTER.test(line)) return { text: null, removed: [removedOf(INVISIBLE_CHARACTER, line)] };
   const held = [{ fact: itemText, ...(itemDate ? { at: `${itemDate}T12:00:00.000Z` } : {}) }];
   const kept = keptLinesOf(line, { scan: { universe }, held, max: LINE_MAX_CHARS, noDates: true });
   if (!(kept.removed.length === 0 && hasText(kept.text))) return { text: null, removed: kept.removedText.map((r) => removedOf(r.code, r.text)) };

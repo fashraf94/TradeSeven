@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  PROMPT_VERSIONS, STEP_ONE_SCHEMA, STEP_ONE_SYSTEM, STEP_TWO_SCHEMA, STEP_TWO_SYSTEM, STEP_TWO_VERDICTS, checkStepOne, checkStepTwo, lineCheckOf,
+  INVISIBLE_CHARACTER, PROMPT_VERSIONS, STEP_ONE_SCHEMA, STEP_ONE_SYSTEM, STEP_TWO_SCHEMA, STEP_TWO_SYSTEM, STEP_TWO_VERDICTS, checkStepOne, checkStepTwo, lineCheckOf,
   moveSentenceOf, planBlockOf, reportSentenceOf, stepOneRequestOf, stepTwoRequestOf, textOfThing,
 } from './paid.js';
 import { STEP_ONE_MAX_BYTES, STEP_TWO_MAX_BYTES, sha256 } from './model.js';
@@ -293,22 +293,126 @@ describe('the task\'s own three rules read the sentence as it will be stored: an
     expect(lineOf('Deere reported 4.77 for the quarter.', { itemText: text, figures: true }).removed.map((r) => r.code)).toEqual(['figures_not_named']);
   });
 
-  it('a space and then a soft hyphen after the full stop: the sentence as the model wrote it is read too, and it is removed', () => {
-    const SOFT_HYPHEN = ch(0xad);
-    const plain = 'Deere dealers said farms cancelled orders for large tractors.';
-    const line = `${plain} ${SOFT_HYPHEN}`;
-    // folded, this reads as one sentence (the fold drops a soft hyphen): only the sentence as it was written shows
-    // that its full stop has something after it. This row holds that one case and no more: an invisible character
-    // with no space before it, or a zero-width one inside a word, is NOT caught by these three rules (the build
-    // record of session 2, section 4, question 6).
+  it('a footnote mark right after "you": the sentence as the model wrote it is read too, and it is removed', () => {
+    // Folded, a superscript two becomes the digit 2 and the word reads "you2", which is no plan word. Only the
+    // sentence as it was written shows the reader's own word "you" with a mark after it. (Until session 3 this row
+    // used a soft hyphen after the full stop; a sentence that holds one is now refused before any other rule reads
+    // it, by the rows of the next section.)
+    const SUPERSCRIPT_TWO = ch(0xb2);
+    const line = `Deere dealers told you${SUPERSCRIPT_TWO} that farms cancelled orders for large tractors.`;
     const out = lineOf(line);
     expect(out.text).toBe(null);
-    expect(out.removed).toEqual([{ code: 'more_than_one_sentence', length: line.length, hash: sha256(line) }]);
-    // planted: the same sentence with nothing after its full stop passes
-    expect(lineOf(plain)).toEqual({ text: plain, removed: [] });
+    expect(out.removed).toEqual([{ code: 'plan_words', length: line.length, hash: sha256(line) }]);
+    // planted: the same sentence without the reader's word passes, mark and all
+    expect(lineOf(`Deere dealers told them${SUPERSCRIPT_TWO} that farms cancelled orders for large tractors.`).removed).toEqual([]);
   });
 
   it('planted: the same sentences with the plan\'s words taken out pass', () => {
     expect(lineOf('Deere dealers said farms cancelled orders for large tractors.').removed).toEqual([]);
+  });
+});
+
+// ── session 3's first commit: a character nobody can see (the plan thread's answer 6 of 23 Dec 2026) ─────────────
+// "Refuse, never strip": a sentence that holds any character of Unicode's format class or of its control class is not
+// kept. Every character below is built from its number: none is typed into this file.
+describe('a sentence that holds a character nobody can see is refused, never stripped: code\'s line stands in, with a reason of its own', () => {
+  const itemText = `Deere (DE) dealers report cancelled spring tractor orders\n${BODY}`;
+  const lineOf = (line, o = {}) => lineCheckOf(line, { universe, itemText, itemDate: '2027-02-11', ...o });
+  const cp = (code) => String.fromCodePoint(code);
+  const PLAIN = 'Deere dealers said farms cancelled orders for large tractors.';
+  const inside = (c) => `Deere dealers said farms cancel${c}led orders for large tractors.`;
+  const refused = (line) => ({ text: null, removed: [{ code: 'invisible_character', length: line.length, hash: sha256(line) }] });
+  const ZERO_WIDTH_SPACE = cp(0x200b);
+
+  it('the reason has a name of its own, and the plain sentence these rows are built on passes', () => {
+    expect(INVISIBLE_CHARACTER).toBe('invisible_character');
+    expect(lineOf(PLAIN)).toEqual({ text: PLAIN, removed: [] });
+    expect(inside('')).toBe(PLAIN);
+  });
+
+  it('the builder\'s own example: "your plan has" with a zero-width space inside "your" and inside "plan" is no plan word to any other rule, and it is refused', () => {
+    const line = `Deere dealers said y${ZERO_WIDTH_SPACE}our pl${ZERO_WIDTH_SPACE}an has more cancelled orders.`;
+    const out = lineOf(line);
+    expect(out).toEqual(refused(line));
+    // nothing of it is kept: not its words, and not a copy with the character taken out
+    expect(JSON.stringify(out)).not.toMatch(/Deere|dealers|cancelled|orders/);
+    // planted: the same words in plain letters are the plan's words, so it was the character that hid them
+    expect(lineOf('Deere dealers said your plan has more cancelled orders.').removed.map((r) => r.code)).toEqual(['plan_words']);
+  });
+
+  it('it is the first rule to read the sentence: advice hidden behind a zero-width space is refused for the character, and the claim stands', () => {
+    const line = `You sh${ZERO_WIDTH_SPACE}ould sell your Deere shares before the next report.`;
+    expect(lineOf(line)).toEqual(refused(line));
+    expect(lineOf('You should sell your Deere shares before the next report.').removed.map((r) => r.code)).toEqual(['forbidden']);
+    const handed = stepTwoRequestOf({ block: block(), things: [headline('a')], symbol: 'DE' }).handed;
+    const out = checkStepTwo({ verdict: 'strained', item: 1, quote: 'farms had cancelled about one in ten spring orders', line }, { handed, wrongIfKind: 'news', universe });
+    expect(out).toMatchObject({ ok: true, verdict: 'strained', n: 1, line: null, removed: [{ code: 'invisible_character', length: line.length, hash: sha256(line) }] });
+    expect(JSON.stringify(out)).not.toContain('sell your Deere');
+  });
+
+  // one row for each class, and under each the kinds the ruling names
+  describe.each([
+    ['the format class', [
+      ['a zero-width space', 0x200b], ['a zero-width non-joiner', 0x200c], ['a zero-width joiner', 0x200d], ['a word joiner', 0x2060],
+      ['the soft hyphen', 0xad], ['a left-to-right mark', 0x200e], ['a right-to-left mark', 0x200f], ['a right-to-left override', 0x202e],
+      ['a direction isolate', 0x2066], ['the Arabic letter mark', 0x61c], ['the byte-order mark', 0xfeff], ['an invisible times sign', 0x2062],
+      ['the Mongolian vowel separator', 0x180e], ['a tag letter, outside the first 65,536 characters', 0xe0041],
+    ]],
+    ['the control class', [
+      ['a tab', 0x09], ['a line feed', 0x0a], ['a carriage return', 0x0d], ['the null character', 0x00], ['the bell', 0x07], ['escape', 0x1b],
+      ['delete', 0x7f], ['the next-line control', 0x85], ['the last control', 0x9f],
+    ]],
+  ])('%s', (_class, kinds) => {
+    it.each(kinds)('%s: refused inside a word, before the sentence and after it', (_kind, code) => {
+      const c = cp(code);
+      for (const line of [inside(c), `${c}${PLAIN}`, `${PLAIN}${c}`, `${PLAIN} ${c}`]) expect(lineOf(line), JSON.stringify(line)).toEqual(refused(line));
+    });
+  });
+
+  it('every character of both classes, from a list written out here and not from the rule itself: 170 format characters and 65 controls', () => {
+    // Unicode 15's list of the format class (Cf), as ranges; a later Unicode only adds to it
+    const FORMAT = [[0xad, 0xad], [0x600, 0x605], [0x61c, 0x61c], [0x6dd, 0x6dd], [0x70f, 0x70f], [0x890, 0x891], [0x8e2, 0x8e2], [0x180e, 0x180e], [0x200b, 0x200f],
+      [0x202a, 0x202e], [0x2060, 0x2064], [0x2066, 0x206f], [0xfeff, 0xfeff], [0xfff9, 0xfffb], [0x110bd, 0x110bd], [0x110cd, 0x110cd], [0x13430, 0x1343f],
+      [0x1bca0, 0x1bca3], [0x1d173, 0x1d17a], [0xe0001, 0xe0001], [0xe0020, 0xe007f]];
+    const CONTROL = [[0x00, 0x1f], [0x7f, 0x9f]];
+    const listOf = (ranges) => ranges.flatMap(([from, to]) => Array.from({ length: to - from + 1 }, (_, i) => from + i));
+    expect([listOf(FORMAT).length, listOf(CONTROL).length]).toEqual([170, 65]);
+    const kept = [...listOf(FORMAT), ...listOf(CONTROL)].filter((code) => lineOf(inside(cp(code))).removed[0]?.code !== 'invisible_character');
+    expect(kept.map((code) => code.toString(16))).toEqual([]);
+  });
+
+  it('a character a reader can see is not refused: an accent, a curly quote, a dash, a space that does not break, an emoji', () => {
+    const lines = [
+      `Deere${cp(0x2019)}s dealers said farms cancelled orders for large tractors, na${cp(0xef)}ve or not.`,
+      `Deere dealers said farms ${cp(0x201c)}cancelled${cp(0x201d)} orders for large tractors.`,
+      `Deere dealers said farms cancelled orders ${cp(0x2014)} for large tractors.`,
+      `Deere dealers${cp(0xa0)}said farms cancelled orders for large tractors.`,
+      `Deere dealers said farms cancelled orders for large tractors ${cp(0x1f69c)}.`,
+    ];
+    for (const line of lines) {
+      const out = lineOf(line);
+      expect(out.removed, JSON.stringify(line)).toEqual([]);
+      expect(out.text, JSON.stringify(line)).not.toBe(null);
+    }
+  });
+
+  it('nothing but white space is still no line at all; nothing but zero-width spaces is refused for the character', () => {
+    expect(lineOf('\n').removed.map((r) => r.code)).toEqual(['no_line']);
+    const line = `${ZERO_WIDTH_SPACE}${ZERO_WIDTH_SPACE}`;
+    expect(lineOf(line)).toEqual(refused(line));
+  });
+
+  it('WRITTEN LIMITS, held here so that nobody reads more into the rule than it does: a look-alike letter, and an invisible character of neither class, are not refused', () => {
+    // each of these hides "your plan has" from the plan's-words rule and is KEPT today. A row here that goes red
+    // means the limit was closed: change the row, and the build record's list of limits, together.
+    const CYRILLIC_O = cp(0x43e);
+    const CYRILLIC_A = cp(0x430);
+    const hidden = [
+      ['look-alike letters from another alphabet', `Deere dealers said y${CYRILLIC_O}ur pl${CYRILLIC_A}n has more cancelled orders.`],
+      ['a variation selector (a combining mark, not a format character)', `Deere dealers said y${cp(0xfe0f)}our pl${cp(0xfe0f)}an has more cancelled orders.`],
+      ['the combining grapheme joiner (a combining mark)', `Deere dealers said y${cp(0x34f)}our pl${cp(0x34f)}an has more cancelled orders.`],
+      ['a filler letter (a letter that draws nothing)', `Deere dealers said y${cp(0x3164)}our pl${cp(0x3164)}an has more cancelled orders.`],
+    ];
+    for (const [what, line] of hidden) expect(lineOf(line).removed, what).toEqual([]);
   });
 });
