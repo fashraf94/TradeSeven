@@ -28,33 +28,53 @@ export function scrubEnv(env) {
   return names;
 }
 
+/** What a key is made of: letters, digits, `-` and `_`. A value with anything else in it was not read right. */
+const KEY_SHAPE = /^[A-Za-z0-9_-]+$/;
+
 /**
- * The key, from the keys file's text: the one line that sets KEY_NAME, and nothing else of the file. Answers the
- * value for the caller to put in its own environment; `present` is all that is ever printed.
- * @returns {{ present: boolean, value: string|null }}
+ * The key, from the keys file's text: the lines that set KEY_NAME, and nothing else of the file. Read the way such a
+ * file is written: `export ` in front is allowed; a value in single, double or back quotes is what is between them
+ * (a comment may follow); a value with no quotes ends at a `#` and is trimmed. A value this cannot read with
+ * certainty is refused, so the first paid call is never made with a key that holds a quote, a space or a comment.
+ * Answers the value for the caller to put in its own environment; `present` and `why` are all that is ever printed.
+ * @returns {{ present: boolean, value: string|null, why: null|'absent'|'unreadable'|'set_twice' }}
  */
 export function keyOf(text) {
-  let value = null;
+  const values = [];
+  const unreadable = { present: false, value: null, why: 'unreadable' };
   for (const line of String(text).split(/\r?\n/)) {
-    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/.exec(line);
+    const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
     if (!m || m[1] !== KEY_NAME) continue;
     let v = m[2].trim();
-    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith('\'') && v.endsWith('\''))) v = v.slice(1, -1);
-    if (v) value = v;
+    const quote = ['"', '\'', '`'].find((q) => v.startsWith(q)) ?? null;
+    if (quote !== null) {
+      const end = v.indexOf(quote, 1);
+      const after = end < 0 ? null : v.slice(end + 1).trim();
+      if (after === null || (after !== '' && !after.startsWith('#'))) return unreadable;
+      v = v.slice(1, end);
+    } else if (v.includes('#')) v = v.slice(0, v.indexOf('#')).trim();
+    if (v === '') continue; // a line that sets nothing
+    if (!KEY_SHAPE.test(v)) return unreadable;
+    values.push(v);
   }
-  return { present: value !== null, value };
+  if (values.length === 0) return { present: false, value: null, why: 'absent' };
+  if (new Set(values).size > 1) return { present: false, value: null, why: 'set_twice' };
+  return { present: true, value: values[0], why: null };
 }
 
-/** Is `target` the folder `root` or anything under it? Both absolute. (Windows compares without case.) */
+/**
+ * Is `target` the folder `root` or anything under it? Both absolute. (Windows compares without case.) A folder whose
+ * own name starts with two dots (`<root>/..print`) is under it; only a path that climbs out (`..` or `../x`) is not.
+ */
 export function insideOf(root, target) {
   const rel = path.relative(path.resolve(root), path.resolve(target));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel === '' || (!/^\.\.(?:[\\/]|$)/.test(rel) && !path.isAbsolute(rel));
 }
 
 /**
  * The repository's folders, from this checkout's root and the text of its `.git` (null when `.git` is a folder: this
  * is the main checkout). A worktree's `.git` is a file, `gitdir: <main>/.git/worktrees/<name>`: the main checkout is
- * the folder that holds that `.git`.
+ * the folder that holds that `.git`. A `gitdir` written as a relative path is read from the checkout, as git reads it.
  */
 export function repoRootsOf(checkoutRoot, gitFileText) {
   const roots = [path.resolve(checkoutRoot)];
@@ -62,7 +82,7 @@ export function repoRootsOf(checkoutRoot, gitFileText) {
   if (m) {
     const gitDir = m[1].replace(/\\/g, '/');
     const at = gitDir.lastIndexOf('/.git/');
-    if (at > 0) roots.push(path.resolve(gitDir.slice(0, at)));
+    if (at > 0) roots.push(path.resolve(checkoutRoot, gitDir.slice(0, at)));
   }
   return [...new Set(roots)];
 }

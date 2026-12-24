@@ -63,6 +63,8 @@ part(`A. The whole sitting on the made-up pack: ${pack.cases.length} cases, ${S.
   const firstRow = r.lines.findIndex((l) => S.PASSES.some((p) => l.startsWith(`${p.name}  `)));
   const lastLoad = r.lines.reduce((k, l, i) => (l.startsWith('load ') ? i : k), -1);
   check('every load line is printed before the first case is run', firstRow > lastLoad && lastLoad >= 0);
+  const mostLine = r.lines.findIndex((l) => l.includes('the most it costs'));
+  check('the most the sitting can cost is printed after the load and before the first case is run', mostLine > lastLoad && mostLine < firstRow);
   const rows = readFileSync(path.join(printDir, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   check('the print holds one line for each case and pass', rows.length === pack.cases.length * S.PASSES.length, `${rows.length} lines`);
   const same = rows.filter((row) => JSON.stringify(D.sameAnswerOf(row)) === JSON.stringify(D.sameAnswerOf(pack.baseline.get(row.caseId)))).length;
@@ -80,7 +82,7 @@ part(`A. The whole sitting on the made-up pack: ${pack.cases.length} cases, ${S.
   check('the counts page holds no text of a case and no sentence of the made-up model', leaks.length === 0, `${leaks.length} found of ${D.contentOf(pack.cases, pack.answers).length} looked for`);
   const printText = readFileSync(path.join(printDir, 'print.jsonl'), 'utf8');
   check('the print does hold the cases\' ids and the stored quotes (it is the exam owner\'s)', pack.cases.every((c) => printText.includes(JSON.stringify(c.caseId))) && rows.some((x) => typeof x.quote === 'string' && x.quote.length > 0));
-  check('the print\'s folder holds its six files', ['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json'].every((f) => existsSync(path.join(printDir, f))));
+  check('the print\'s folder holds its seven files', ['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json', 'started.json'].every((f) => existsSync(path.join(printDir, f))) && readdirSync(printDir).length === 7);
   say('');
   say('  the counts page, whole:');
   for (const line of page.split('\n')) say(`    > ${line}`);

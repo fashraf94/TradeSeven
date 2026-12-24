@@ -82,7 +82,7 @@ export function dryTurnOf(answers) {
 }
 
 /** The fields of a printed line that do not depend on who answered: what the sitting's path and the replay's must share. */
-const NOT_SHARED = Object.freeze(['pass', 'model', 'costUsd', 'elapsedMs', 'passName', 'sentence', 'replacedFor', 'removed', 'calls', 'costMicro', 'costKnown']);
+const NOT_SHARED = Object.freeze(['pass', 'model', 'costUsd', 'elapsedMs', 'passName', 'sentence', 'replacedFor', 'removed', 'knownEntry', 'calls', 'costMicro', 'costKnown']);
 export const sameAnswerOf = (line) => Object.fromEntries(Object.entries(line).filter(([k]) => !NOT_SHARED.includes(k)));
 
 /**

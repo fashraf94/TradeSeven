@@ -6,9 +6,9 @@
 // What it does with the exam owner's pack, in this order:
 //   1  refuses the file unless its byte count and its SHA-256 are the two pinned below (PACK); reads `cases` and no
 //      other top-level field (the file's `note` is never read);
-//   2  loads every case BEFORE any paid call: the fields the check cannot run without, the type of every field that is
-//      there, and one free run of the check itself with a step that calls nothing. One line a case: its id, and `ok`
-//      or the name of the field that was refused. One refused case and nothing is spent;
+//   2  loads every case BEFORE any paid call: the fields the check cannot run without, the type of every field that
+//      states something, and one free run of the check itself with a step that calls nothing. One line a case: its
+//      id, and `ok` or the name of the field that was refused. One refused case and nothing is spent;
 //   3  runs every case in each pass on api/_utils/planChecks/replay.js's own runCase, with a real model turn handed
 //      in (sharedResearch/modelTurn.js runTurn). How a case is read is replay.js's alone: nothing here reads a case's
 //      field for the check;
@@ -27,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { MODEL_PRICES_PER_MTOK } from '../../../api/_utils/modelPriceTable.js';
 import { MODELS } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import { attemptsOf } from '../../../api/_utils/sharedResearch/formSpend.js';
-import { CHECK_RESULTS, CHECK_STEPS, PLAN_CHECK_RULE_VERSION, WAKE_REASONS, hasText, isIsoDay, isObject } from '../../../api/_utils/planChecks/model.js';
+import { CHECK_RESULTS, CHECK_STEPS, PLAN_CHECK_RULE_VERSION, PLAN_HEALTH_STATES, WAKE_REASONS, hasText, isIsoDay, isObject } from '../../../api/_utils/planChecks/model.js';
 import { INVISIBLE_CHARACTER, PROMPT_VERSIONS, STEP_TWO_VERDICTS } from '../../../api/_utils/planChecks/paid.js';
 import { PLAN_CHECK_WORDS_VERSION } from '../../../api/_utils/planChecks/lines.js';
 import { cannedPaidStepOf, inputsOfCase, lineOfCase, runCase } from '../../../api/_utils/planChecks/replay.js';
@@ -70,7 +70,7 @@ export const HAIKU_PRICE = Object.freeze({
   outputPerMTok: 0.5,
   upToPromptTokens: 100_000,
   source: 'https://platform.claude.com/docs/en/about-claude/pricing',
-  readOn: '2026-12-23',
+  readOn: '2026-12-24',
 });
 /** What a call is priced at: the form's model at the ledger's own row, the cheaper model at the row above. */
 export const SITTING_PRICES = Object.freeze({
@@ -108,32 +108,39 @@ export function packOf(bytes, expected = PACK) {
 
 // ── 2. the load ────────────────────────────────────────────────────────────────────────────────────────────────────
 
+// "Not stated": a field left out, `null`, and for a text, a day or a word from a list the empty text. replay.js and
+// the check read all three without a word of their own, and a pack may leave a field unstated on purpose (a price
+// that is missing, a level that cannot be set). Such a field is never refused. What is refused is a field that
+// states something of the wrong type: a number where text belongs, a text that is no day, a word outside its list.
 const gone = (v) => v === undefined || v === null;
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isCount = (v) => Number.isSafeInteger(v) && v >= 0;
 const isInstant = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v));
-const textOrGone = (v) => gone(v) || hasText(v);
+const textOrGone = (v) => gone(v) || typeof v === 'string';
 const numOrGone = (v) => gone(v) || isNum(v);
-const dayOrGone = (v) => gone(v) || isIsoDay(v);
-const listOfText = (v) => Array.isArray(v) && v.every(hasText);
+const dayOrGone = (v) => gone(v) || v === '' || isIsoDay(v);
+const wordOrGone = (v, words) => gone(v) || v === '' || words.includes(v);
+const objectOrGone = (v) => gone(v) || isObject(v);
+const listOfText = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 /** The first of `[name, holds]` that does not hold, by name; null when all do. */
 const firstBad = (rows) => rows.find(([, holds]) => holds !== true)?.[0] ?? null;
 
-const HEALTH_STATES = Object.freeze(['not_checked', 'holding', 'strained']);
 const WRONG_IF_KINDS = Object.freeze(['price', 'date', 'figure', 'news']);
 const BUDGET_WORDS = Object.freeze(['ok', 'used_up', 'paused']);
 
 function wrongIfRefusalOf(w) {
   if (gone(w)) return null;
   if (!isObject(w)) return 'plan.wrongIf';
-  if (gone(w.check)) return firstBad([['plan.wrongIf.text', textOrGone(w.text)]]);
+  // a wrong-if with no `check` word is one that was not set (replay.js reads it so)
+  if (gone(w.check) || w.check === '') return firstBad([['plan.wrongIf.text', textOrGone(w.text)]]);
   if (!WRONG_IF_KINDS.includes(w.check)) return 'plan.wrongIf.check';
   const byKind = {
+    // any of these may be unstated: a price test whose level cannot be set is a gap the check has its own answer for
     price: [
-      ['plan.wrongIf.percent', isNum(w.percent)], ['plan.wrongIf.direction', w.direction === 'falls' || w.direction === 'rises'],
-      ['plan.wrongIf.close', isNum(w.close) && w.close > 0], ['plan.wrongIf.closeDate', isIsoDay(w.closeDate)], ['plan.wrongIf.level', numOrGone(w.level)],
+      ['plan.wrongIf.percent', numOrGone(w.percent)], ['plan.wrongIf.direction', wordOrGone(w.direction, ['falls', 'rises'])],
+      ['plan.wrongIf.close', numOrGone(w.close)], ['plan.wrongIf.closeDate', dayOrGone(w.closeDate)], ['plan.wrongIf.level', numOrGone(w.level)],
     ],
-    date: [['plan.wrongIf.date', isIsoDay(w.date)]],
+    date: [['plan.wrongIf.date', dayOrGone(w.date)]],
     figure: [['plan.wrongIf.figure', textOrGone(w.figure)]],
     news: [],
   };
@@ -148,25 +155,31 @@ function lastCheckRefusalOf(l) {
     ['lastCheck.seenItemIds', gone(l.seenItemIds) || listOfText(l.seenItemIds)],
     ['lastCheck.seenReports', gone(l.seenReports) || (Array.isArray(l.seenReports) && l.seenReports.every((r) => hasText(r) || (isObject(r) && isIsoDay(r.date))))],
     ['lastCheck.seenMoves', gone(l.seenMoves) || listOfText(l.seenMoves)],
-    ['lastCheck.closes', gone(l.closes) || isObject(l.closes)], ['lastCheck.priceTestedTo', dayOrGone(l.priceTestedTo)],
+    ['lastCheck.closes', objectOrGone(l.closes)], ['lastCheck.priceTestedTo', dayOrGone(l.priceTestedTo)],
     ['lastCheck.dateReached', gone(l.dateReached) || typeof l.dateReached === 'boolean'], ['lastCheck.rested', gone(l.rested) || typeof l.rested === 'boolean'],
-    ['lastCheck.gapRuns', gone(l.gapRuns) || isObject(l.gapRuns)], ['lastCheck.movesSince', dayOrGone(l.movesSince)], ['lastCheck.moveSaid', dayOrGone(l.moveSaid)],
-    ['lastCheck.priceStopped', gone(l.priceStopped) || (isObject(l.priceStopped) && hasText(l.priceStopped.why) && isIsoDay(l.priceStopped.since))],
-    ['lastCheck.unread', gone(l.unread) || isObject(l.unread)],
+    ['lastCheck.gapRuns', objectOrGone(l.gapRuns)], ['lastCheck.movesSince', dayOrGone(l.movesSince)], ['lastCheck.moveSaid', dayOrGone(l.moveSaid)],
+    ['lastCheck.priceStopped', gone(l.priceStopped) || (isObject(l.priceStopped) && textOrGone(l.priceStopped.why) && dayOrGone(l.priceStopped.since))],
+    ['lastCheck.unread', objectOrGone(l.unread)],
   ]);
 }
 
 function pricesRefusalOfCase(pr) {
   if (gone(pr)) return null;
   if (!isObject(pr)) return 'prices';
-  if (!gone(pr.start) && !(isObject(pr.start) && isIsoDay(pr.start.date) && isNum(pr.start.close))) return 'prices.start';
+  if (!objectOrGone(pr.start)) return 'prices.start';
+  const start = firstBad([
+    ['prices.start.date', dayOrGone(pr.start?.date)], ['prices.start.close', numOrGone(pr.start?.close)],
+    ['prices.start.fund', objectOrGone(pr.start?.fund)], ['prices.start.market', objectOrGone(pr.start?.market)],
+  ]);
+  if (start) return start;
   for (const key of ['sessions', 'splits', 'notTrusted']) if (!gone(pr[key]) && !Array.isArray(pr[key])) return `prices.${key}`;
   for (const [k, s] of (pr.sessions ?? []).entries()) {
     const at = `prices.sessions[${k}]`;
     if (!isObject(s)) return at;
+    // a market day is its date; its close may be unstated (a day whose price is missing)
     const bad = firstBad([
-      [`${at}.date`, isIsoDay(s.date)], [`${at}.close`, isNum(s.close)], [`${at}.move`, numOrGone(s.move)], [`${at}.unusual`, gone(s.unusual) || typeof s.unusual === 'boolean'],
-      [`${at}.fund`, gone(s.fund) || isObject(s.fund)], [`${at}.market`, gone(s.market) || isObject(s.market)],
+      [`${at}.date`, isIsoDay(s.date)], [`${at}.close`, numOrGone(s.close)], [`${at}.move`, numOrGone(s.move)], [`${at}.unusual`, gone(s.unusual) || typeof s.unusual === 'boolean'],
+      [`${at}.fund`, objectOrGone(s.fund)], [`${at}.market`, objectOrGone(s.market)],
     ]);
     if (bad) return bad;
   }
@@ -186,10 +199,17 @@ function pricesRefusalOfCase(pr) {
 }
 
 /**
- * The name of the first field of a case that is refused, or null. The rule: a field the check cannot run without must
- * be there (`caseId`, `night`, `wokenBy`, `plan.symbol`, `plan.followedOn`); every other field is refused only when it
- * is there and is not of the type the case shape gives it (docs/audits/20261223_PLAN_CHECK_GATE_B_CASE_SHAPE.md,
- * section a). A field left out keeps the default replay.js gives it. Nothing here changes how a case is read.
+ * The name of the first field of a case that is refused, or null. The rule, which is no stricter than replay.js's own
+ * reading (the pack was checked against that reading, not against this function):
+ *   - a field the check cannot run without must be there: `caseId`, `night`, `wokenBy`, `plan.symbol`,
+ *     `plan.followedOn`; and so must what makes an entry of a list an entry: an item's `id`, `title`, `link` and
+ *     `publishedAt`, a report's `symbol` and `date`, a session's `date`, a split's `date` and `kind` (and its `ratio`
+ *     when exact), a not-trusted span's `from` and `to`, a peer's `symbol`;
+ *   - every other field is refused only when it STATES something of the wrong type: a number where text belongs, a
+ *     text that is not a day where a day belongs, a word outside its list
+ *     (docs/audits/20261223_PLAN_CHECK_GATE_B_CASE_SHAPE.md, section a);
+ *   - a field left out, `null`, and for a text or a day the empty text are "not stated", and are never refused.
+ * A field that is not stated keeps the default replay.js gives it. Nothing here changes how a case is read.
  */
 export function refusedFieldOf(c) {
   if (!isObject(c)) return 'case';
@@ -205,13 +225,13 @@ export function refusedFieldOf(c) {
     ['plan.fact', gone(p.fact) || (isObject(p.fact) && textOrGone(p.fact.text) && textOrGone(p.fact.url) && textOrGone(p.fact.publishedDate))],
   ]) ?? wrongIfRefusalOf(p.wrongIf) ?? firstBad([
     ['plan.peers', gone(p.peers) || (Array.isArray(p.peers) && p.peers.every((x) => isObject(x) && hasText(x.symbol) && textOrGone(x.why)))],
-    ['plan.health', gone(p.health) || isObject(p.health)],
-    ['plan.health.state', gone(p.health?.state) || HEALTH_STATES.includes(p.health.state)],
+    ['plan.health', objectOrGone(p.health)],
+    ['plan.health.state', wordOrGone(p.health?.state, PLAN_HEALTH_STATES)],
     ['plan.health.strainedChecks', gone(p.health?.strainedChecks) || isCount(p.health.strainedChecks)],
     ['plan.health.calmChecks', gone(p.health?.calmChecks) || isCount(p.health.calmChecks)],
   ]);
   if (plan) return plan;
-  const rest = firstBad([['symbols', gone(c.symbols) || listOfText(c.symbols)], ['budget', gone(c.budget) || BUDGET_WORDS.includes(c.budget)]])
+  const rest = firstBad([['symbols', gone(c.symbols) || listOfText(c.symbols)], ['budget', wordOrGone(c.budget, BUDGET_WORDS)]])
     ?? lastCheckRefusalOf(c.lastCheck) ?? pricesRefusalOfCase(c.prices);
   if (rest) return rest;
   if (!gone(c.reports) && !Array.isArray(c.reports)) return 'reports';
@@ -449,6 +469,10 @@ export function sittingStepOf({ c, pass, turn, spend, refusal, calls, prices = S
  *   passed_not_shown  it passed, and code's line is shown by rule (a claimed wrong-if, or another result came first)
  *   none              there was no sentence to judge (no second step, a verdict of none, or a refused claim)
  * A removed sentence's words are nowhere: the check never returned them.
+ *
+ * `knownEntry` is the entry the check would add to the plan's "what we know", whole and exactly as code stored it, or
+ * null. Its `text` is the model's own sentence whenever that sentence passed, also when code's line is the one shown
+ * (a claimed wrong-if): without it that stored sentence would be in no output.
  */
 export function rowOf({ c, out, pass, calls }) {
   const line = lineOfCase(c, out, { pass: pass.pass, model: pass.model });
@@ -458,10 +482,14 @@ export function rowOf({ c, out, pass, calls }) {
   const costMicro = calls.reduce((s, x) => s + x.costMicro, 0);
   return {
     ...line, passName: pass.name, sentence, replacedFor: [...new Set(removed.map((r) => r.code))], removed,
-    calls: calls.map((x) => ({ step: x.step, made: x.made, ok: x.ok, reason: x.reason, attempts: x.attempts, usage: x.usage, costUsd: x.costMicro / MICRO, costKnown: x.costKnown, elapsedMs: x.elapsedMs })),
+    knownEntry: out.ran === true && isObject(out.known?.add) ? structuredClone(out.known.add) : null,
+    calls: calls.map(callViewOf),
     costUsd: costMicro / MICRO, costMicro, costKnown: calls.every((x) => x.costKnown),
   };
 }
+
+/** One call as the print keeps it. */
+const callViewOf = (x) => ({ step: x.step, made: x.made, ok: x.ok, reason: x.reason, attempts: x.attempts, usage: x.usage, costUsd: x.costMicro / MICRO, costKnown: x.costKnown, elapsedMs: x.elapsedMs });
 
 // ── the sitting ────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -473,12 +501,18 @@ export function rowOf({ c, out, pass, calls }) {
  *   turn       the model turn; never called unless `paid` is true
  *   paid       false: stop after the load, with nothing spent (the default)
  *   foundOf    what a case hands in for a search, when it does (the dry run's made-up cases only)
- *   log        one printed line at a time
- *   onRow      called with each finished row, so a print can be written as the sitting goes
+ *   log        one printed line at a time (a line that cannot be printed stops nothing)
+ *   onReady    called once, awaited, when every case has loaded and BEFORE the first call, with `{ load, limits,
+ *              paid }`: where the run stop's facts are printed and the key is read. If it throws, nothing was spent
+ *   onRow      called with each finished row, so a print can be written as the sitting goes. If it throws, the
+ *              sitting stops there (`print_not_written`): the row stays counted, because its calls were paid for
  * @returns {Promise<object>} `{ ok, stage, refused?, load?, rows, spend, stopped, limits? }`. `stage`: 'passes', 'pack', 'load',
- *   'reach' (refused before anything was spent), 'ready' (loaded, not paid), 'stopped' (a pass stopped part way) or 'done'
+ *   'reach' (refused before anything was spent), 'ready' (loaded, not paid), 'stopped' (a pass stopped part way) or 'done'.
+ *   `stopped`: `{ pass, n, caseId, why, counted, callsOnIt, calls, costUsd }`: the case it stopped on has no row unless
+ *   `counted` is true; `calls` and `costUsd` are the calls already made on it, which no row holds
  */
-export async function runSitting({ bytes, turn, paid = false, expected = PACK, passes = PASSES, capUsd = CAP_USD, prices = SITTING_PRICES, foundOf = null, log = () => {}, onRow = null, now = Date.now }) {
+export async function runSitting({ bytes, turn, paid = false, expected = PACK, passes = PASSES, capUsd = CAP_USD, prices = SITTING_PRICES, foundOf = null, log = () => {}, onReady = null, onRow = null, now = Date.now }) {
+  const tell = (line) => { try { log(line); } catch { /* a line that could not be printed stops nothing */ } };
   const spend = spendOf(capUsd);
   const base = { rows: [], spend: { usd: 0, calls: 0, capUsd }, stopped: null };
   const wrong = passesRefusalOf(passes, prices);
@@ -486,10 +520,12 @@ export async function runSitting({ bytes, turn, paid = false, expected = PACK, p
   const pack = packOf(bytes, expected);
   if (!pack.ok) return { ...base, ok: false, stage: 'pack', refused: pack.refused, found: pack.found };
   const load = await loadOf(pack.cases, { foundOf });
-  for (const l of load.lines) log(loadLineOf(l, load.lines.length));
+  for (const l of load.lines) tell(loadLineOf(l, load.lines.length));
   if (!load.ok) return { ...base, ok: false, stage: 'load', refused: load.lines.filter((l) => !l.ok).map((l) => l.n), load };
   if (Number.isSafeInteger(expected.reachAModel) && load.reach !== expected.reachAModel) return { ...base, ok: false, stage: 'reach', refused: 'cases that reach a model', found: { reach: load.reach }, load };
   const limits = limitsOf({ reach: load.reach, passes, prices, capUsd });
+  // every case has loaded and nothing has been spent: the caller prints the facts here, before the first call
+  if (onReady) await onReady({ load, limits, paid: paid === true });
   if (paid !== true) return { ...base, ok: true, stage: 'ready', load, limits };
 
   const rows = [];
@@ -497,17 +533,27 @@ export async function runSitting({ bytes, turn, paid = false, expected = PACK, p
   passes: for (const pass of passes) {
     for (const [k, c] of pack.cases.entries()) {
       const calls = [];
+      const at = { pass: pass.name, n: k + 1, caseId: c.caseId };
+      let row = null;
       try {
         const refusal = await budgetRefusalOf(c);
         const out = await runCase(c, sittingStepOf({ c, pass, turn, spend, refusal, calls, prices, foundOf, now }));
-        const row = rowOf({ c, out, pass, calls });
-        rows.push(row);
-        if (onRow) onRow(row);
-        log(`${pass.name}  ${String(k + 1).padStart(2, '0')}/${pack.cases.length}  ${c.caseId}  ${row.ran ? row.result : `not run (${row.why})`}  paid steps ${row.paidSteps}  $${row.costUsd.toFixed(4)}  so far $${(spend.micro / MICRO).toFixed(4)}`);
+        row = rowOf({ c, out, pass, calls });
       } catch (err) {
-        // a pass that fails part way stops the sitting: the case it stopped on has no row, and nothing is started again
-        stopped = { pass: pass.name, n: k + 1, caseId: c.caseId, why: err instanceof SittingStop ? err.why : `the check threw (${typeof err?.name === 'string' && /^[A-Za-z]{1,40}$/.test(err.name) ? err.name : 'Error'})`, callsOnIt: calls.length };
+        // a pass that fails part way stops the sitting: the case it stopped on has no row, and nothing is started
+        // again. The calls already made on it are kept beside the stop, with their cost: no row holds them
+        const why = err instanceof SittingStop ? err.why : `the check threw (${typeof err?.name === 'string' && /^[A-Za-z]{1,40}$/.test(err.name) ? err.name : 'Error'})`;
+        stopped = { ...at, why, counted: false, callsOnIt: calls.length, calls: calls.map(callViewOf), costUsd: calls.reduce((s, x) => s + x.costMicro, 0) / MICRO };
         break passes;
+      }
+      rows.push(row);
+      tell(`${pass.name}  ${String(k + 1).padStart(2, '0')}/${pack.cases.length}  ${c.caseId}  ${row.ran ? row.result : `not run (${row.why})`}  paid steps ${row.paidSteps}  $${row.costUsd.toFixed(4)}  so far $${(spend.micro / MICRO).toFixed(4)}`);
+      if (onRow) {
+        try { onRow(row); } catch {
+          // the check did not fail: a finished row could not be written. The row is counted (its calls were paid for)
+          stopped = { ...at, why: 'print_not_written', counted: true, callsOnIt: calls.length, calls: [], costUsd: 0 };
+          break passes;
+        }
       }
     }
   }
@@ -524,6 +570,9 @@ export async function runSitting({ bytes, turn, paid = false, expected = PACK, p
 const CODE_WORD = /^(?:[a-z][a-z0-9]{0,13}|\d{1,3})$/;
 export const codeOf = (v) => (typeof v === 'string' && v.length <= 60 && v.split(':').length <= 2 && (v.match(/\d/g) ?? []).length <= 3
   && v.split(':').every((part) => part.split('_').every((word) => CODE_WORD.test(word))) ? v : 'other');
+
+/** A health state, only when it is one of the check's own. */
+const healthOf = (v) => (PLAN_HEALTH_STATES.includes(v) ? v : 'other');
 
 const emptyCounts = () => ({
   cases: 0, ran: 0, notRun: {}, results: Object.fromEntries(CHECK_RESULTS.map((r) => [r, 0])), reasons: {},
@@ -554,7 +603,7 @@ function addRow(s, r) {
   s.paidSteps += Number.isSafeInteger(r.paidSteps) ? r.paidSteps : 0;
   if (r.paidSteps === 0) s.paidNothing += 1;
   if (r.planEnded === true) s.plansEnded += 1;
-  bump(s.health, `${codeOf(r.healthBefore?.state)} to ${codeOf(r.healthAfter?.state)}`);
+  bump(s.health, `${healthOf(r.healthBefore?.state)} to ${healthOf(r.healthAfter?.state)}`);
   // the verdict is the one counted field a model wrote: only the schema's own words are ever printed
   if (!gone(r.verdict)) bump(s.verdicts, STEP_TWO_VERDICTS.includes(r.verdict) ? r.verdict : 'other');
   if (!gone(r.refused)) bump(s.claimsRefused, codeOf(r.refused));
@@ -616,7 +665,9 @@ export function countsPageOf({ counts, result, expected = PACK, passes = PASSES,
   out.push('|---|---|');
   // the pass is named only when it is one of this file's own names, and the case by its place in the file, never its id
   const stopPass = passes.some((p) => p.name === s?.pass) ? s.pass : 'a pass';
-  out.push(`| The sitting | ${result.stage === 'done' ? 'Finished: every pass ran every case' : `STOPPED part way, on ${stopPass}, case ${Number.isSafeInteger(s?.n) ? s.n : '?'} of ${expected.cases}: ${stopWordsOf(s?.why)}. The case it stopped on is not counted below`} |`);
+  const onIt = Number.isSafeInteger(s?.callsOnIt) && s.callsOnIt > 0 && isNum(s?.costUsd) ? `: the ${s.callsOnIt === 1 ? 'one call' : `${s.callsOnIt} calls`} already made on it cost $${s.costUsd.toFixed(4)}, which is in "Spent" and in no pass's cost` : '';
+  const stopCase = s?.counted === true ? 'That case is counted below' : `The case it stopped on is not counted below${onIt}`;
+  out.push(`| The sitting | ${result.stage === 'done' ? 'Finished: every pass ran every case' : `STOPPED part way, on ${stopPass}, case ${Number.isSafeInteger(s?.n) ? s.n : '?'} of ${expected.cases}: ${stopWordsOf(s?.why)}. ${stopCase}`} |`);
   out.push(`| Passes finished | ${done} of ${passes.length} |`);
   out.push(`| Cases in the pack | ${expected.cases} (${expected.reachAModel ?? result.load?.reach} ask for a paid step) |`);
   out.push(`| Model calls made | ${result.spend.calls} |`);
@@ -641,7 +692,7 @@ export function countsPageOf({ counts, result, expected = PACK, passes = PASSES,
   out.push('');
   out.push('## The model\'s own sentence, by model');
   out.push('');
-  out.push('A sentence is "kept" when it passed every rule and is the line a player would read; "replaced" when it failed a rule and code\'s line stands in; "passed, not shown" when it passed and code\'s line is shown by rule. A sentence replaced for two reasons is counted under each.');
+  out.push('A sentence is "kept" when it passed every rule and is the line a player would read; "replaced" when it failed a rule and code\'s line stands in; "passed, not shown" when it passed and code\'s line is shown by rule. A sentence replaced for two reasons is counted under each. The reason `no_line` is a verdict that came with no sentence at all: code\'s line stands in for a sentence the model did not write.');
   out.push('');
   out.push('| Model | Sentences judged | Kept | Replaced by code | Replaced, by reason | Refused for an invisible character | Passed, not shown |');
   out.push('|---|---|---|---|---|---|---|');
@@ -708,6 +759,7 @@ function stopWordsOf(why) {
   if (typeof why === 'string' && why.startsWith('call_failed:')) return `a call failed on the way (\`${codeOf(why)}\`)`;
   if (why === 'call_threw') return 'a call threw (`call_threw`)';
   if (why === 'search_asked') return 'a case asked for a search, and the sitting makes none (`search_asked`)';
+  if (why === 'print_not_written') return 'a finished case could not be written to the print\'s folder (`print_not_written`)';
   return 'the runner stopped (see the run\'s own output)';
 }
 
@@ -716,16 +768,20 @@ export const printLineOf = (row) => JSON.stringify(Object.fromEntries(Object.ent
 
 /**
  * The quotes and the model-written lines, exactly as code stored them, for the founder's chat report and nowhere
- * else (not committed). One entry for each case and pass that has either.
+ * else (not committed). One entry for each case and pass that has any: the stored quote, the model's sentence when
+ * it is the line shown, and the model's sentence stored in "what we know" (which is there also when code's line is
+ * the one shown).
  */
 export function forChatOf(rows) {
   const out = ['# The Gate B sitting: the quotes and the model-written lines, exactly as code stored them', '', 'For the exam owner and the founder\'s chat report only. Not committed.', ''];
   for (const r of rows) {
     const modelLine = r.lineBy === 'model' && hasText(r.line) ? r.line : null;
-    if (!hasText(r.quote) && modelLine === null) continue;
+    const known = hasText(r.knownEntry?.text) ? r.knownEntry.text : null;
+    if (!hasText(r.quote) && modelLine === null && known === null) continue;
     out.push(`- ${r.caseId}, ${r.passName}: result ${r.result}, verdict ${r.verdict ?? 'none'}, sentence ${r.sentence}${r.replacedFor.length > 0 ? ` (${r.replacedFor.join(', ')})` : ''}`);
     if (hasText(r.quote)) out.push(`  - quote: ${JSON.stringify(r.quote)}`);
     if (modelLine !== null) out.push(`  - the model's line: ${JSON.stringify(modelLine)}`);
+    if (known !== null) out.push(`  - the model's sentence, stored in "what we know": ${JSON.stringify(known)}`);
   }
   if (out.length === 4) out.push('No case and pass has a quote or a model-written line.');
   return `${out.join('\n')}\n`;

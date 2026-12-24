@@ -14,7 +14,7 @@
 //
 // Every case here is made up: the build's own replay cases (dryPack.mjs). The exam owner's pack is never opened.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,13 +54,13 @@ beforeAll(async () => {
 }, LONG);
 
 /** A sitting on made-up cases: the pack's own unless others are handed in. */
-async function sit({ cases = null, answers = null, turn = null, paid = true, capUsd = S.CAP_USD, passes = ONE_PASS, reachAModel = null, foundOf = undefined, bytes = null, expected = null } = {}) {
+async function sit({ cases = null, answers = null, turn = null, paid = true, capUsd = S.CAP_USD, passes = ONE_PASS, reachAModel = null, foundOf = undefined, bytes = null, expected = null, onReady = null, onRow = null } = {}) {
   const useAnswers = answers ?? pack.answers;
   const file = cases ? D.packFileOf(cases, { reachAModel }) : { bytes: pack.bytes, expected: pack.expected };
   const t = D.dryTurnOf(useAnswers);
   const lines = [];
   const result = await S.runSitting({
-    bytes: bytes ?? file.bytes, expected: expected ?? file.expected, paid, capUsd, passes, log: (l) => lines.push(l), now: () => 1_000,
+    bytes: bytes ?? file.bytes, expected: expected ?? file.expected, paid, capUsd, passes, log: (l) => lines.push(l), now: () => 1_000, onReady, onRow,
     foundOf: foundOf === undefined ? D.dryFoundOf(useAnswers) : foundOf, turn: turn ? (args, about) => turn(args, about, t.turn) : t.turn,
   });
   return { result, lines, made: t.made };
@@ -102,7 +102,7 @@ describe('1. what is pinned', () => {
     expect(MODEL_PRICES_PER_MTOK[HAIKU]).toBe(undefined);
     expect(MODEL_PRICE_TABLE_VERSION).toBe(3);
     expect(S.SITTING_PRICES[HAIKU]).toBe(S.HAIKU_PRICE);
-    expect(S.HAIKU_PRICE).toEqual({ inputPerMTok: 0.1, outputPerMTok: 0.5, upToPromptTokens: 100_000, source: 'https://platform.claude.com/docs/en/about-claude/pricing', readOn: '2026-12-23' });
+    expect(S.HAIKU_PRICE).toEqual({ inputPerMTok: 0.1, outputPerMTok: 0.5, upToPromptTokens: 100_000, source: 'https://platform.claude.com/docs/en/about-claude/pricing', readOn: '2026-12-24' });
     // the form's own adapter prices the two models the same way
     for (const m of [SONNET, HAIKU]) expect({ inputPerMTok: S.SITTING_PRICES[m].inputPerMTok, outputPerMTok: S.SITTING_PRICES[m].outputPerMTok }).toEqual(MODEL_PRICES[m]);
   });
@@ -203,11 +203,13 @@ describe('3. every case is loaded, and a refused field is named', () => {
     ['a wrong-if that is a sentence', (c) => { c.plan.wrongIf = 'if it falls'; return c; }, 'plan.wrongIf'],
     ['a wrong-if of a kind nobody knows', (c) => { c.plan.wrongIf = { check: 'vibes' }; return c; }, 'plan.wrongIf.check'],
     ['a price wrong-if whose percent is text', (c) => { c.plan.wrongIf = { check: 'price', percent: '10', direction: 'falls', close: 100, closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.percent'],
-    ['a price wrong-if with no direction', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'sideways', close: 100, closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.direction'],
-    ['a price wrong-if with a close of zero', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 0, closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.close'],
-    ['a price wrong-if with no close day', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 100 }; return c; }, 'plan.wrongIf.closeDate'],
+    ['a price wrong-if with a direction nobody knows', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'sideways', close: 100, closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.direction'],
+    ['a price wrong-if whose close is text', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: '100', closeDate: '2026-11-02' }; return c; }, 'plan.wrongIf.close'],
+    ['a price wrong-if whose close day is not a day', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 100, closeDate: 'last week' }; return c; }, 'plan.wrongIf.closeDate'],
     ['a price wrong-if whose level is text', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 100, closeDate: '2026-11-02', level: '90' }; return c; }, 'plan.wrongIf.level'],
-    ['a date wrong-if with no day', (c) => { c.plan.wrongIf = { check: 'date', date: 'soon' }; return c; }, 'plan.wrongIf.date'],
+    ['a date wrong-if whose day is not a day', (c) => { c.plan.wrongIf = { check: 'date', date: 'soon' }; return c; }, 'plan.wrongIf.date'],
+    ['a figure wrong-if whose figure is a number', (c) => { c.plan.wrongIf = { check: 'figure', figure: 4.2 }; return c; }, 'plan.wrongIf.figure'],
+    ['a wrong-if whose sentence is a number', (c) => { c.plan.wrongIf = { text: 7 }; return c; }, 'plan.wrongIf.text'],
     ['a peer with no symbol', (c) => { c.plan.peers = [{ why: 'same buyers' }]; return c; }, 'plan.peers'],
     ['a health that is a word', (c) => { c.plan.health = 'fine'; return c; }, 'plan.health'],
     ['a health state nobody knows', (c) => { c.plan.health = { state: 'fine' }; return c; }, 'plan.health.state'],
@@ -219,9 +221,12 @@ describe('3. every case is loaded, and a refused field is named', () => {
     ['a last check with no night', (c) => ({ ...c, lastCheck: { night: 'x' } }), 'lastCheck.night'],
     ['seen ids that are numbers', (c) => ({ ...c, lastCheck: { night: '2026-11-02', seenItemIds: [1, 2] } }), 'lastCheck.seenItemIds'],
     ['a tested-to day that is not a day', (c) => ({ ...c, lastCheck: { night: '2026-11-02', priceTestedTo: 'x' } }), 'lastCheck.priceTestedTo'],
-    ['a price stop with no cause', (c) => ({ ...c, lastCheck: { night: '2026-11-02', priceStopped: { since: '2026-11-01' } } }), 'lastCheck.priceStopped'],
+    ['a price stop whose cause is a number', (c) => ({ ...c, lastCheck: { night: '2026-11-02', priceStopped: { why: 5, since: '2026-11-01' } } }), 'lastCheck.priceStopped'],
+    ['a price stop that is a word', (c) => ({ ...c, lastCheck: { night: '2026-11-02', priceStopped: 'price_not_trusted' } }), 'lastCheck.priceStopped'],
     ['prices that are a list', (c) => ({ ...c, prices: [] }), 'prices'],
-    ['a start with no close', (c) => ({ ...c, prices: { start: { date: '2026-11-02' } } }), 'prices.start'],
+    ['a start that is a day', (c) => ({ ...c, prices: { start: '2026-11-02' } }), 'prices.start'],
+    ['a start whose close is text', (c) => ({ ...c, prices: { start: { date: '2026-11-02', close: '10' } } }), 'prices.start.close'],
+    ['a start whose day is not a day', (c) => ({ ...c, prices: { start: { date: 'monday', close: 10 } } }), 'prices.start.date'],
     ['sessions that are an object', (c) => ({ ...c, prices: { sessions: {} } }), 'prices.sessions'],
     ['a session whose close is text', (c) => ({ ...c, prices: { sessions: [{ date: '2026-11-02', close: 10 }, { date: '2026-11-03', close: '11' }] } }), 'prices.sessions[1].close'],
     ['a session with no day', (c) => ({ ...c, prices: { sessions: [{ close: 10 }] } }), 'prices.sessions[0].date'],
@@ -241,6 +246,8 @@ describe('3. every case is loaded, and a refused field is named', () => {
     ['an item whose symbols are one word', (c) => { c.items[0].symbols = 'NVDA'; return c; }, 'items[0].symbols'],
     ['two items with one id', (c) => { c.items.push({ ...c.items[0], link: `${c.items[0].link}?2` }); return c; }, 'items[1].id'],
     ['two items with one link', (c) => { c.items.push({ ...c.items[0], id: `${c.items[0].id}-b` }); return c; }, 'items[1].link'],
+    ['a symbol that is a number', (c) => ({ ...c, symbols: ['AAA', 7] }), 'symbols'],
+    ['a market day whose day is the empty text', (c) => ({ ...c, prices: { sessions: [{ date: '', close: 10 }] } }), 'prices.sessions[0].date'],
   ];
   it.each(BROKEN)('%s', (_title, breakIt, field) => {
     expect(S.refusedFieldOf(withItems())).toBe(null);
@@ -263,6 +270,35 @@ describe('3. every case is loaded, and a refused field is named', () => {
     const c = withItems();
     for (const key of ['name', 'question', 'fact', 'wrongIf', 'peers', 'health']) delete c.plan[key];
     expect(S.refusedFieldOf(c)).toBe(null);
+  });
+  // What a pack may leave unstated on purpose (a missing price, a level that cannot be set, a fact with no date).
+  // replay.js reads every one of these; the pack was checked against that reading, so the load must not be stricter.
+  const NOT_STATED = [
+    ['an empty company name, question and fact', (c) => { c.plan.name = ''; c.plan.question = ''; c.plan.fact = { text: '', url: '', publishedDate: '' }; return c; }],
+    ['a fact with no link and no date', (c) => { c.plan.fact = { text: 'Orders rose.', url: null, publishedDate: null }; return c; }],
+    ['a wrong-if whose kind is the empty text', (c) => { c.plan.wrongIf = { check: '', text: 'if orders fall' }; return c; }],
+    ['a price wrong-if that states nothing else', (c) => { c.plan.wrongIf = { check: 'price' }; return c; }],
+    ['a price wrong-if with no close and an empty close day', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: null, closeDate: '' }; return c; }],
+    ['a price wrong-if with a close of zero', (c) => { c.plan.wrongIf = { check: 'price', percent: 10, direction: 'falls', close: 0, closeDate: '2026-11-02' }; return c; }],
+    ['a date wrong-if with no day', (c) => { c.plan.wrongIf = { check: 'date', text: 'by the spring' }; return c; }],
+    ['a figure wrong-if with an empty figure', (c) => { c.plan.wrongIf = { check: 'figure', figure: '', text: '' }; return c; }],
+    ['a peer with an empty reason', (c) => { c.plan.peers = [{ symbol: 'AAA', why: '' }]; return c; }],
+    ['an empty ticker among the symbols', (c) => ({ ...c, symbols: [''] })],
+    ['a last check with empty days and an empty price stop', (c) => ({ ...c, lastCheck: { night: '2026-11-02', checkId: '', priceTestedTo: '', movesSince: '', moveSaid: null, priceStopped: {}, seenItemIds: [''], closes: null } })],
+    ['a start that states nothing', (c) => ({ ...c, prices: { ...c.prices, start: {} } })],
+    ['a start with an empty day and no close', (c) => ({ ...c, prices: { ...c.prices, start: { date: '', close: null } } })],
+    ['a market day with no close, no fund and no market', (c) => ({ ...c, prices: { ...c.prices, sessions: [{ date: '2026-11-03', close: null, fund: null, market: null }] } })],
+    ['a report with an empty period and timing, and no figures', (c) => ({ ...c, reports: [{ symbol: 'AAA', date: '2026-11-02', period: '', timing: '', epsActual: null, epsEstimate: null }] })],
+    ['an item with an empty source, an empty body and an empty tag', (c) => { c.items[0].source = ''; c.items[0].body = ''; c.items[0].symbols = ['']; return c; }],
+    ['a plan whose health is the check\'s own "broken"', (c) => { c.plan.health = { state: 'broken' }; return c; }],
+    ['a word from a list left as the empty text: the health state, the budget word, a price wrong-if\'s direction', (c) => { c.plan.health = { state: '' }; c.plan.wrongIf = { check: 'price', percent: 10, direction: '', close: 100, closeDate: '2026-11-02' }; return { ...c, budget: '' }; }],
+  ];
+  it.each(NOT_STATED)('not stated, so not refused: %s', async (_title, change) => {
+    const c = change(withItems());
+    expect(S.refusedFieldOf(c)).toBe(null);
+    // and the check itself reads it: the load's free run does not throw, so the line says ok
+    const load = await S.loadOf([c], { foundOf: D.dryFoundOf(pack.answers) });
+    expect(load.lines[0]).toMatchObject({ ok: true, refused: null });
   });
 
   it('the load gives one line a case, in the file\'s order, and counts the cases that reach a model', async () => {
@@ -357,6 +393,46 @@ describe('4. nothing is paid before every case has loaded', () => {
     expect(result.stage).toBe('passes');
     expect(made).toEqual([]);
   });
+  it('when every case has loaded, and before the first call, the caller is told once: that is where the facts are printed and the key is read', async () => {
+    const t = D.dryTurnOf(pack.answers);
+    const order = [];
+    const result = await S.runSitting({
+      bytes: pack.bytes, expected: pack.expected, paid: true, passes: ONE_PASS, foundOf: D.dryFoundOf(pack.answers), now: () => 1_000,
+      log: (l) => order.push(l.startsWith('load ') ? 'load' : 'case'),
+      onReady: async ({ load, limits, paid }) => {
+        await null;
+        order.push('ready');
+        expect(t.made).toEqual([]);
+        expect({ reach: load.reach, paid, callsAtMost: limits.callsAtMost }).toEqual({ reach: 19, paid: true, callsAtMost: 19 * 2 });
+      },
+      turn: (args, about) => { order.push('turn'); return t.turn(args, about); },
+    });
+    expect(result.stage).toBe('done');
+    expect(order.lastIndexOf('load')).toBe(53);
+    expect(order.indexOf('ready')).toBe(54);
+    expect(order.filter((x) => x === 'ready')).toHaveLength(1);
+    expect(order.indexOf('turn')).toBeGreaterThan(54);
+  }, LONG);
+  it('the caller is told without the go too; and if it throws there, nothing was spent', async () => {
+    const said = [];
+    const ready = await sit({ paid: false, onReady: ({ paid }) => { said.push(paid); } });
+    expect(said).toEqual([false]);
+    expect(ready.made).toEqual([]);
+    const t = D.dryTurnOf(pack.answers);
+    await expect(S.runSitting({
+      bytes: pack.bytes, expected: pack.expected, paid: true, passes: ONE_PASS, foundOf: D.dryFoundOf(pack.answers), turn: t.turn,
+      onReady: async () => { throw new Error('no key could be read'); },
+    })).rejects.toThrow('no key could be read');
+    expect(t.made).toEqual([]);
+  }, LONG);
+  it('a case that does not load, a wrong file, a wrong count: the caller is never told the sitting is ready', async () => {
+    let told = 0;
+    const onReady = () => { told += 1; };
+    await sit({ cases: pack.cases.map((c, k) => (k === 3 ? { ...c, wokenBy: [] } : c)), onReady });
+    await sit({ bytes: Buffer.concat([pack.bytes, Buffer.from(' ')]), onReady });
+    await sit({ expected: { ...pack.expected, reachAModel: 18 }, onReady });
+    expect(told).toBe(0);
+  }, LONG);
 });
 
 // ── 5 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -478,6 +554,40 @@ describe('5. the cap', () => {
     expect(result.stopped.why).toBe('the turn answered for another model');
     expect(result.spend.calls).toBe(1);
   }, LONG);
+  it('a sitting that stops keeps the calls already made on the case it stopped on, with their cost: no row holds them', async () => {
+    // the first second step fails on the way, after its first step was answered and paid for
+    const turn = async (args, about, dry) => (about.step === 'two' ? { ok: false, reason: 'model_error_529', model: SONNET, attempts: 2, usage: null, elapsedMs: 5 } : dry(args, about));
+    const { result } = await sit({ turn });
+    expect(result.stopped).toMatchObject({ why: 'call_failed:model_error_529', counted: false, callsOnIt: 2 });
+    expect(result.stopped.calls.map((c) => [c.step, c.made, c.ok, c.reason, c.costKnown])).toEqual([['one', true, true, null, true], ['two', true, false, 'model_error_529', false]]);
+    const onIt = Math.round(result.stopped.calls.reduce((s, c) => s + c.costUsd, 0) * 1e6);
+    expect(Math.round(result.stopped.costUsd * 1e6)).toBe(onIt);
+    expect(onIt).toBeGreaterThan(S.callCeilingOf({ step: 'two', model: SONNET }).callMicro);
+    // the rows and the stopped case's calls add up to what was spent
+    expect(result.rows.reduce((s, r) => s + r.costMicro, 0) + onIt).toBe(Math.round(result.spend.usd * 1e6));
+    expect(result.rows.every((r) => r.caseId !== result.stopped.caseId)).toBe(true);
+  }, LONG);
+  it('a finished case that cannot be written stops the sitting for that reason, and the case stays counted', async () => {
+    let n = 0;
+    const written = [];
+    const { result, made } = await sit({ onRow: (row) => { n += 1; if (n === 5) throw new Error('held by another program'); written.push(row.caseId); } });
+    expect(result.stage).toBe('stopped');
+    expect(result.stopped).toMatchObject({ pass: 'sonnet-1', n: 5, why: 'print_not_written', counted: true, calls: [], costUsd: 0 });
+    expect(result.rows).toHaveLength(5);
+    expect(result.rows[4].caseId).toBe(result.stopped.caseId);
+    expect(written).toEqual(result.rows.slice(0, 4).map((r) => r.caseId));
+    expect(result.rows.reduce((s, r) => s + r.costMicro, 0)).toBe(Math.round(result.spend.usd * 1e6));
+    expect(made.length).toBe(result.spend.calls);
+    const page = S.countsPageOf({ counts: S.countsOf(result.rows, ONE_PASS), result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 });
+    expect(page).toContain('case 5 of 54: a finished case could not be written to the print\'s folder (`print_not_written`). That case is counted below |');
+    expect(page).toContain(`| sonnet-1 | \`${SONNET}\` | 5 |`);
+  }, LONG);
+  it('a line that cannot be printed stops nothing', async () => {
+    const t = D.dryTurnOf(pack.answers);
+    const result = await S.runSitting({ bytes: pack.bytes, expected: pack.expected, paid: true, passes: ONE_PASS, foundOf: D.dryFoundOf(pack.answers), turn: t.turn, log: () => { throw new Error('the output is gone'); } });
+    expect(result).toMatchObject({ stage: 'done', stopped: null });
+    expect(result.rows).toHaveLength(54);
+  }, LONG);
   it('a request over its ceiling is not sent: no turn, no cost, and the case does not count as reaching a model', async () => {
     const c = caseOf('r03-n1');
     c.plan.question = 'word '.repeat(2400);
@@ -570,6 +680,23 @@ describe('6. the record of a case and a pass', () => {
     expect(rowOf('r01-n1')).toMatchObject({ sentence: 'none', replacedFor: [] });
     // a kept sentence is the stored line, word for word
     expect(rowOf('r03-n1').line).toBe(pack.answers.get('r03-n1').two.line);
+  });
+  it('a sentence code stored in "what we know" is in the record whole, also when code\'s line is the one shown', () => {
+    // r12-n1: a claimed wrong-if whose sentence passed. Code's line is shown; the model's sentence is stored as a fact
+    const r = rowOf('r12-n1');
+    const written = pack.answers.get('r12-n1').two.line;
+    expect(r).toMatchObject({ sentence: 'passed_not_shown', lineBy: 'code', knownAdded: true });
+    expect(r.line).not.toBe(written);
+    expect(Object.keys(r.knownEntry).sort()).toEqual(['addedAt', 'kind', 'quote', 'source', 'symbol', 'text']);
+    expect(r.knownEntry).toMatchObject({ kind: 'fact', text: written, quote: r.quote, source: { from: 'monitor' } });
+    expect(JSON.parse(S.printLineOf(r)).knownEntry).toEqual(r.knownEntry);
+    expect(S.forChatOf([r])).toContain(`  - the model's sentence, stored in "what we know": ${JSON.stringify(written)}`);
+    // a kept sentence that is stored too is the same words in both places; a record with no entry says null
+    expect(rowOf('r04-n1').knownEntry.text).toBe(rowOf('r04-n1').line);
+    expect(rowOf('r03-n1').knownEntry).toBe(null);
+    expect(rowOf('r01-n1').knownEntry).toBe(null);
+    for (const row of full.result.rows) expect(row.knownEntry !== null, `${row.passName}/${row.caseId}`).toBe(row.knownAdded === true);
+    expect(full.result.rows.filter((row) => row.knownEntry !== null)).toHaveLength(5 * 3);
   });
   it('a replaced sentence leaves its reason, its length and its hash, and its words nowhere', () => {
     for (const id of ['r15-n1', 'r33-n1']) {
@@ -665,7 +792,7 @@ describe('7. the two outputs', () => {
     expect(D.leaksOf(pageOf(), texts)).toEqual([]);
     expect(D.leaksOf(pageOf({ madeUp: true }), texts)).toEqual([]);
   });
-  it('planted: text put in every field of a record never reaches the page, whatever its shape', () => {
+  it('planted: text put in every field of a record, in a shape code does not write, never reaches the page', () => {
     const rows = structuredClone(full.result.rows).map((r, k) => ({
       ...r,
       caseId: `zzplanted_case_${k}`, itemId: 'zzplanted_item', quote: 'ZZPLANTED quote words', line: 'ZZPLANTED line words', verdict: r.verdict ? 'zzplanted_verdict' : r.verdict,
@@ -673,25 +800,48 @@ describe('7. the two outputs', () => {
       reason: 'ZZPLANTED reason, in words', why: r.ran ? undefined : 'ZZPLANTED why', refused: r.refused ? 'ZZPLANTED Refused' : r.refused,
       healthBefore: { state: 'ZZPLANTED state' }, healthAfter: { state: 'zzplanted-after' }, replacedFor: r.replacedFor.map(() => 'ZZPLANTED code'),
       removed: r.removed.map((x) => ({ ...x, code: 'ZZPLANTED code', hash: 'zzplantedhash' })),
+      knownEntry: { kind: 'zzplanted', symbol: 'ZZPLANTED', text: 'ZZPLANTED known words', quote: 'ZZPLANTED known quote', source: { url: 'https://zzplanted.example' } },
       calls: [...r.calls.map((c) => ({ ...c, reason: c.ok ? null : 'ZZPLANTED call reason' })), { step: 'two', made: false, ok: false, reason: 'ZZPLANTED not sent', attempts: 0, usage: null, costUsd: 0, costKnown: true, elapsedMs: null }],
     }));
-    const stopped = { pass: 'ZZPLANTED pass', n: 7, caseId: 'zzplanted_stop', why: 'ZZPLANTED why it stopped', callsOnIt: 1 };
-    for (const result of [full.result, { ...full.result, stage: 'stopped', stopped }, { ...full.result, stage: 'stopped', stopped: { ...stopped, why: 'call_failed:ZZPLANTED' } }]) {
+    const stopped = { pass: 'ZZPLANTED pass', n: 7, caseId: 'zzplanted_stop', why: 'ZZPLANTED why it stopped', counted: 'ZZPLANTED', callsOnIt: 1, calls: [{ step: 'zzplanted', reason: 'ZZPLANTED' }], costUsd: 'ZZPLANTED' };
+    for (const result of [full.result, { ...full.result, stage: 'stopped', stopped }, { ...full.result, stage: 'stopped', stopped: { ...stopped, why: 'call_failed:ZZPLANTED', costUsd: 0.25 } }]) {
       const page = S.countsPageOf({ counts: S.countsOf(rows), result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
       expect(page.toLowerCase()).not.toContain('zzplanted');
       expect(page).toContain('other');
     }
   });
+  it('what keeps a case\'s or a model\'s word off the page is where the page\'s words come from: fields the check and the runner write. The shape test is a second line, not the wall', () => {
+    const plant = (change) => S.countsPageOf({ counts: S.countsOf(structuredClone(full.result.rows).map(change)), result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
+    // never read by the counts, whatever they hold: the id, the items, the quote, the line, the stored entry, a removed sentence's hash
+    expect(plant((r) => ({
+      ...r, itemId: 'zzplanted', quote: 'zzplanted', line: 'zzplanted', nextCheck: 'zzplanted', newItemIds: ['zzplanted'], flaggedItemIds: ['zzplanted'], gaps: [{ code: 'zzplanted' }],
+      knownEntry: { text: 'zzplanted', quote: 'zzplanted' }, removed: r.removed.map((x) => ({ ...x, hash: 'zzplanted' })),
+    }))).not.toContain('zzplanted');
+    // held to the check's own lists, whatever their shape: a result, a second-step verdict, a health state
+    expect(plant((r) => (r.ran ? { ...r, result: 'zzplanted', verdict: r.verdict ? 'zzplanted' : r.verdict, healthBefore: { state: 'zzplanted' }, healthAfter: { state: 'zzplanted' } } : r))).not.toContain('zzplanted');
+    // read as code's own words and only shape-tested: a lower-case word put there WOULD print. The check writes each of these itself
+    for (const field of ['reason', 'refused']) expect(plant((r) => (r.ran ? { ...r, [field]: 'zzplanted' } : r)), field).toContain('zzplanted');
+    expect(plant((r) => r)).toContain('The reason `no_line` is a verdict that came with no sentence at all');
+  });
   it('a word is printed only when it is shaped like one the code wrote', () => {
     for (const ok of ['quiet', 'data_gap', 'price_split_no_ratio', 'night_already_checked', 'call_failed:model_error_529', 'model_error_network', 'invisible_character', 'request_too_large']) expect(S.codeOf(ok)).toBe(ok);
     for (const no of ['NVDA', 'Farm orders fell.', 'r19-n3', 'two words', 'a:b:c', 'x'.repeat(61), 'model_error_5290', 'nvda.us', 'Quiet', '', 7, null, undefined, 'see https://example.com']) expect(S.codeOf(no)).toBe('other');
   });
-  it('a sitting that stopped part way says so, by the pass and the case\'s place, never its id', async () => {
+  it('a sitting that stopped part way says so, by the pass and the case\'s place, never its id; and what the calls already made on that case cost', async () => {
+    const onItOf = (s) => (s.callsOnIt > 0 ? `: the ${s.callsOnIt === 1 ? 'one call' : `${s.callsOnIt} calls`} already made on it cost $${s.costUsd.toFixed(4)}, which is in "Spent" and in no pass's cost` : '');
     const { result } = await sit({ capUsd: 0.15, passes: S.PASSES });
     const page = S.countsPageOf({ counts: S.countsOf(result.rows), result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
-    expect(page).toContain(`| The sitting | STOPPED part way, on sonnet-1, case ${result.stopped.n} of 54: the next call could have passed the cap, so it was not started (\`cap\`). The case it stopped on is not counted below |`);
+    expect(page).toContain(`| The sitting | STOPPED part way, on sonnet-1, case ${result.stopped.n} of 54: the next call could have passed the cap, so it was not started (\`cap\`). The case it stopped on is not counted below${onItOf(result.stopped)} |`);
     expect(page).toContain('| Passes finished | 0 of 3 |');
     expect(page).not.toContain(result.stopped.caseId);
+    // a cap that lets one first step through and no second: that one call is on no row, and the page says what it cost
+    const one = await sit({ capUsd: S.callCeilingOf({ step: 'one', model: SONNET }).callMicro / 1e6 });
+    expect(one.result.stopped).toMatchObject({ why: 'cap', callsOnIt: 1, counted: false });
+    expect(one.result.stopped.costUsd).toBeGreaterThan(0);
+    expect(Math.round(one.result.stopped.costUsd * 1e6)).toBe(Math.round(one.result.spend.usd * 1e6));
+    const pageOne = S.countsPageOf({ counts: S.countsOf(one.result.rows, ONE_PASS), result: one.result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 });
+    expect(pageOne).toContain(`The case it stopped on is not counted below: the one call already made on it cost $${one.result.stopped.costUsd.toFixed(4)}, which is in "Spent" and in no pass's cost |`);
+    expect(pageOne).not.toContain(one.result.stopped.caseId);
   }, LONG);
   it('the exam owner\'s print: one line a case and pass, with the quotes and the lines as code stored them', () => {
     const lines = full.result.rows.map(S.printLineOf);
@@ -714,6 +864,9 @@ describe('7. the two outputs', () => {
     expect(text).toContain(`  - quote: ${JSON.stringify(pack.answers.get('r03-n1').two.quote)}`);
     expect(text).toContain(`  - the model's line: ${JSON.stringify(pack.answers.get('r03-n1').two.line)}`);
     expect(text.split('\n').filter((l) => l.startsWith('  - the model\'s line: '))).toHaveLength(6 * 3);
+    // the model's sentence that code stored in "what we know" is listed too, also where code's line is the one shown
+    expect(text.split('\n').filter((l) => l.startsWith('  - the model\'s sentence, stored in "what we know": '))).toHaveLength(5 * 3);
+    expect(text).toContain(`  - the model's sentence, stored in "what we know": ${JSON.stringify(pack.answers.get('r12-n1').two.line)}`);
     // code's own line of a replaced sentence is not listed as the model's
     expect(text).not.toContain(JSON.stringify(rowOf('r15-n1').line));
     expect(text).not.toContain('r01-n1');
@@ -727,7 +880,7 @@ describe('7. the two outputs', () => {
     expect(text).toContain(`2 on ${SONNET}, 1 on ${HAIKU}: every case in each`);
     expect(text).toContain('calls at most     150 (25 cases x 3 passes x 2 steps');
     expect(text).toContain(`${SONNET}: $2 read and $10 written, for a million tokens (the ledger's own row)`);
-    expect(text).toContain(`${HAIKU}: $0.1 read and $0.5 written, for a million tokens (the runner's own row; from https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-23; no row is added to the ledger's table)`);
+    expect(text).toContain(`${HAIKU}: $0.1 read and $0.5 written, for a million tokens (the runner's own row; from https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-24; no row is added to the ledger's table)`);
     expect(text).toContain('the cap           $5.00 for the whole sitting');
     expect(text).toContain('the most it costs $5.00');
     expect(text).toContain('variables read    CLAUDE_API_KEY (its name only');
@@ -737,18 +890,33 @@ describe('7. the two outputs', () => {
 // ── 8 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 describe('8. where it may read and write, and the one variable it reads', () => {
   it('one variable is read from the keys file, by name, and no other line of it', () => {
+    const got = (value) => ({ present: true, value, why: null });
     const text = ['# a comment', 'OTHER_SERVICE_KEY=made-up-other', 'CLAUDE_API_KEY=made-up-value-1', 'EODHD_API_KEY=made-up-vendor', ''].join('\n');
-    expect(F.keyOf(text)).toEqual({ present: true, value: 'made-up-value-1' });
+    expect(F.keyOf(text)).toEqual(got('made-up-value-1'));
     expect(JSON.stringify(F.keyOf(text))).not.toMatch(/made-up-other|made-up-vendor/);
-    expect(F.keyOf('CLAUDE_API_KEY="made-up-value-2"\r\n')).toEqual({ present: true, value: 'made-up-value-2' });
-    expect(F.keyOf("export CLAUDE_API_KEY='made-up-value-3'")).toEqual({ present: true, value: 'made-up-value-3' });
-    expect(F.keyOf('  CLAUDE_API_KEY = made-up-value-4  ')).toEqual({ present: true, value: 'made-up-value-4' });
+    expect(F.keyOf('CLAUDE_API_KEY="made-up-value-2"\r\n')).toEqual(got('made-up-value-2'));
+    expect(F.keyOf("export CLAUDE_API_KEY='made-up-value-3'")).toEqual(got('made-up-value-3'));
+    expect(F.keyOf('  CLAUDE_API_KEY = made-up-value-4  ')).toEqual(got('made-up-value-4'));
+    // a comment after the value is no part of the key, with quotes or without
+    expect(F.keyOf('CLAUDE_API_KEY=made-up-value-5 # the form\'s key')).toEqual(got('made-up-value-5'));
+    expect(F.keyOf('CLAUDE_API_KEY="made-up-value-6" # the form\'s key')).toEqual(got('made-up-value-6'));
+    expect(F.keyOf('CLAUDE_API_KEY=made-up-value-7#no space before it')).toEqual(got('made-up-value-7'));
+    expect(F.keyOf('CLAUDE_API_KEY=`made-up-value-8`')).toEqual(got('made-up-value-8'));
+    // set twice to one value is one key; a line that sets nothing beside it changes nothing
+    expect(F.keyOf('CLAUDE_API_KEY=\nCLAUDE_API_KEY=made-up-value-9\nCLAUDE_API_KEY="made-up-value-9"\n')).toEqual(got('made-up-value-9'));
   });
   it('a name that is only like it, a comment, or an empty value is not the key', () => {
-    for (const text of ['', 'XCLAUDE_API_KEY=made-up', 'CLAUDE_API_KEY_OLD=made-up', '# CLAUDE_API_KEY=made-up', 'CLAUDE_API_KEY=', 'CLAUDE_API_KEY=""', 'claude_api_key=made-up', 'ANTHROPIC_API_KEY=made-up']) {
-      expect(F.keyOf(text), text).toEqual({ present: false, value: null });
+    for (const text of ['', 'XCLAUDE_API_KEY=made-up', 'CLAUDE_API_KEY_OLD=made-up', '# CLAUDE_API_KEY=made-up', 'CLAUDE_API_KEY=', 'CLAUDE_API_KEY=""', 'CLAUDE_API_KEY= # not set yet', 'claude_api_key=made-up', 'ANTHROPIC_API_KEY=made-up']) {
+      expect(F.keyOf(text), text).toEqual({ present: false, value: null, why: 'absent' });
     }
     expect(F.KEY_NAME).toBe('CLAUDE_API_KEY');
+  });
+  it('a key line that cannot be read with certainty is refused, never guessed at: no first call is made with a quote, a space or a comment in the key', () => {
+    for (const text of [
+      'CLAUDE_API_KEY=made up value', 'CLAUDE_API_KEY="made-up-value', 'CLAUDE_API_KEY="made-up" trailing', 'CLAUDE_API_KEY="made-up\\nvalue"', 'CLAUDE_API_KEY=made-up-value"',
+      'CLAUDE_API_KEY=made\\up', 'CLAUDE_API_KEY="made-up-value-1"\nCLAUDE_API_KEY=made up', 'CLAUDE_API_KEY=made-up-value;',
+    ]) expect(F.keyOf(text), text).toEqual({ present: false, value: null, why: 'unreadable' });
+    expect(F.keyOf('CLAUDE_API_KEY=made-up-value-1\nCLAUDE_API_KEY=made-up-value-2\n')).toEqual({ present: false, value: null, why: 'set_twice' });
   });
   it('a database\'s, a vendor\'s, a search\'s and the model SDK\'s own variables are removed from the process, by name', () => {
     const env = {
@@ -766,7 +934,7 @@ describe('8. where it may read and write, and the one variable it reads', () => 
     const reads = (name) => stripComments(textOf(name)).match(/process\.env\b|(?<![.\w])env\s*(?:\.\s*\w+|\[[^\]]*\])/g) ?? [];
     expect(reads('sitting.mjs')).toEqual([]);
     expect(reads('files.mjs')).toEqual(['env[k]']);
-    expect(reads('main.mjs')).toEqual(['env[KEY_NAME]', 'env[KEY_NAME]']);
+    expect(reads('main.mjs')).toEqual(['env[KEY_NAME]', 'env[KEY_NAME]', 'env[KEY_NAME]']);
     expect(reads('run.mjs')).toEqual(['process.env']);
   });
   it('inside the repository or outside it', () => {
@@ -777,6 +945,11 @@ describe('8. where it may read and write, and the one variable it reads', () => 
     expect(F.insideOf(repo, path.join(repo, '..', 'repo-two', 'x'))).toBe(false);
     expect(F.insideOf(repo, path.resolve('/made-up'))).toBe(false);
     expect(F.insideOf(repo, path.resolve('/elsewhere/cases.json'))).toBe(false);
+    // a folder whose own name starts with two dots is inside; only a path that climbs out is outside
+    expect(F.insideOf(repo, path.join(repo, '..print'))).toBe(true);
+    expect(F.insideOf(repo, path.join(repo, '..print', 'x'))).toBe(true);
+    expect(F.insideOf(repo, path.join(repo, '...'))).toBe(true);
+    expect(F.insideOf(repo, path.join(repo, '..'))).toBe(false);
   });
   it('the repository is this checkout and, from a worktree, the main checkout that holds every worktree', () => {
     const wt = path.resolve('/made-up/main/.claude/worktrees/one');
@@ -787,6 +960,9 @@ describe('8. where it may read and write, and the one variable it reads', () => 
     expect(F.repoHolding(roots, path.resolve('/made-up/main/.claude/worktrees/two/cases.json'))).toBe(path.resolve('/made-up/main'));
     expect(F.repoHolding(roots, path.join(wt, 'x'))).toBe(wt);
     expect(F.repoHolding(roots, path.resolve('/made-up/elsewhere/cases.json'))).toBe(null);
+    // a `gitdir` written as a relative path is read from the checkout, as git reads it, not from where the run was started
+    const kept = path.resolve('/made-up/main/kept-here');
+    expect(F.repoRootsOf(kept, 'gitdir: ../.git/worktrees/kept-here\n')).toEqual([kept, path.resolve('/made-up/main')]);
   });
   it('the arguments: the cases file, where the print goes, the keys file, the go, the facts; and nothing else', () => {
     expect(F.argsOf([])).toEqual({ ok: true, cases: null, print: null, keys: null, go: false, facts: false });
@@ -830,9 +1006,9 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     const t = D.dryTurnOf(pack.answers);
     return { made: t.made, dry: { expected: pack.expected, turn: t.turn, foundOf: D.dryFoundOf(pack.answers), countsPath: fresh('counts.md'), ...extra } };
   };
-  async function main(argv, { dry = null, env = {}, checkout = repo, now = () => Date.parse('2026-12-24T18:00:00Z') } = {}) {
+  async function main(argv, { dry = null, env = {}, checkout = repo, now = () => Date.parse('2026-12-24T18:00:00Z'), io = null } = {}) {
     const lines = [];
-    const code = await sittingMain({ argv, env, say: (l) => lines.push(l), checkout, dry, now });
+    const code = await sittingMain({ argv, env, say: (l) => lines.push(l), checkout, dry, now, io });
     return { code, lines, text: lines.join('\n'), env };
   }
   const refusedWith = (r, words) => { expect(r.code).toBe(EXIT.refused); expect(r.text).toContain(`REFUSED: ${words}`); expect(r.lines.at(-1)).toBe('Nothing was spent.'); };
@@ -900,44 +1076,83 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     refusedWith(await main([packPath, '--print', fresh('p'), '--founder-said-go'], d), 'a dry run\'s counts page is never written inside the repository');
     expect(d.made).toEqual([]);
   });
-  it('the paid entry refuses the made-up pack on its size, with or without the go, and writes nothing', async () => {
-    const printDir = fresh('p');
-    const r = await main([packPath, '--print', printDir, '--keys', path.join(outside, 'no-such-keys')]);
-    refusedWith(r, `this is not the pack: it is ${pack.bytes.length} bytes, and the pack is 178027`);
-    expect(r.text).not.toContain('load ');
-    expect(existsSync(printDir)).toBe(false);
-    expect(readdirSync(path.join(repo, 'docs', 'audits'))).toEqual([]);
-    // without the go the keys file is not read at all: the one named here does not exist, and that was not the refusal
-    expect(r.text).not.toContain('keys file');
-    expect(r.env).toEqual({});
+  it('the paid entry refuses the made-up pack on its size, with or without the go, before the keys file is read, and leaves nothing behind', async () => {
+    for (const go of [[], ['--founder-said-go']]) {
+      const printDir = fresh('p');
+      const r = await main([packPath, '--print', printDir, '--keys', path.join(outside, 'no-such-keys'), ...go], { env: { ANTHROPIC_BASE_URL: 'made-up-host', PATH: 'p' } });
+      refusedWith(r, `this is not the pack: it is ${pack.bytes.length} bytes, and the pack is 178027`);
+      expect(r.text).not.toContain('load ');
+      // with the go the print's folder was made and written to once, before anything else: it is taken away again
+      expect(existsSync(printDir)).toBe(false);
+      expect(readdirSync(path.join(repo, 'docs', 'audits'))).toEqual([]);
+      // the keys file is not read: the one named here does not exist, and that was not the refusal
+      expect(r.text).not.toContain('keys file');
+      expect(r.text).not.toContain('CLAUDE_API_KEY: present');
+      expect(r.text).toContain('variables removed from this process, by name: ANTHROPIC_BASE_URL');
+      expect(r.text).not.toContain('made-up-host');
+      expect(r.env).toEqual({ PATH: 'p' });
+    }
   });
-  it('with the go, the paid entry reads one variable from the keys file, says only that it is present, and still refuses a wrong file', async () => {
+
+  // The paid path's own turn on a made-up pack (`dry` with no turn): one case that pays nothing, so no call is made.
+  const quiet = () => {
+    const file = D.packFileOf([caseOf('r01-n1')], { reachAModel: 0 });
+    const at = path.join(outside, 'one-quiet-case.json');
+    writeFileSync(at, file.bytes);
+    return { path: at, dry: { expected: file.expected, foundOf: D.dryFoundOf(pack.answers), countsPath: fresh('counts.md') } };
+  };
+  it('with the go, when every case has loaded: one variable is read from the keys file, and only "present" is said', async () => {
+    const q = quiet();
     const keys = path.join(outside, 'made-up-keys.env');
-    writeFileSync(keys, 'OTHER_SERVICE_KEY=made-up-other\nCLAUDE_API_KEY=made-up-not-a-key\n');
+    writeFileSync(keys, 'OTHER_SERVICE_KEY=made-up-other\nCLAUDE_API_KEY="made-up-not-a-key" # the form\'s\n');
     const printDir = fresh('p');
-    const r = await main([packPath, '--print', printDir, '--keys', keys, '--founder-said-go'], { env: { ANTHROPIC_BASE_URL: 'made-up-host', PATH: 'p' } });
-    refusedWith(r, 'this is not the pack: it is ');
+    const r = await main([q.path, '--print', printDir, '--keys', keys, '--founder-said-go'], { dry: q.dry, env: { ANTHROPIC_BASE_URL: 'made-up-host', PATH: 'p' } });
+    expect(r.code).toBe(EXIT.ok);
     expect(r.text).toContain('  CLAUDE_API_KEY: present');
-    expect(r.text).toContain('variables removed from this process, by name: ANTHROPIC_BASE_URL');
     expect(r.text).not.toMatch(/made-up-not-a-key|made-up-other|made-up-host/);
-    expect(r.env).toEqual({ PATH: 'p', CLAUDE_API_KEY: 'made-up-not-a-key' });
-    expect(existsSync(printDir)).toBe(false);
+    // read after the load and the facts, and before the passes
+    const at = (words) => r.lines.findIndex((l) => l.includes(words));
+    expect(at('load 01/1  r01-n1  ok')).toBeGreaterThan(0);
+    expect(at('the most it costs')).toBeGreaterThan(at('load 01/1  r01-n1  ok'));
+    expect(at('CLAUDE_API_KEY: present')).toBeGreaterThan(at('the most it costs'));
+    expect(at('Every case loaded. The passes start now.')).toBeGreaterThan(at('CLAUDE_API_KEY: present'));
+    expect(at('sonnet-1  01/1')).toBeGreaterThan(at('Every case loaded. The passes start now.'));
+    // gone from the process when the run ends, and in no file
+    expect(r.env).toEqual({ PATH: 'p' });
+    for (const f of readdirSync(printDir)) expect(readFileSync(path.join(printDir, f), 'utf8'), f).not.toMatch(/made-up-not-a-key|made-up-other/);
+    expect(readFileSync(q.dry.countsPath, 'utf8')).not.toMatch(/made-up-not-a-key|made-up-other/);
   });
-  it('with the go and no key, the paid entry stops before the pack is read', async () => {
-    refusedWith(await main([packPath, '--print', fresh('p'), '--founder-said-go']), 'the keys file could not be read');
-    const keys = path.join(outside, 'no-key-in-it.env');
-    writeFileSync(keys, 'OTHER_SERVICE_KEY=made-up-other\n');
-    const r = await main([packPath, '--print', fresh('p'), '--keys', keys, '--founder-said-go']);
-    refusedWith(r, 'CLAUDE_API_KEY is not in the keys file');
-    expect(r.text).not.toContain('this is not the pack');
+  it('with the go and no key that can be read with certainty, the paid entry stops before any call and leaves nothing behind', async () => {
+    const tries = [
+      [null, 'the keys file could not be read'], // the default file: the made-up repository has none
+      ['OTHER_SERVICE_KEY=made-up-other\n', 'CLAUDE_API_KEY is not in the keys file'],
+      ['CLAUDE_API_KEY=made up value\n', 'the line that sets CLAUDE_API_KEY is not in a form this runner reads with certainty'],
+      ['CLAUDE_API_KEY="made-up-value" and more\n', 'the line that sets CLAUDE_API_KEY is not in a form this runner reads with certainty'],
+      ['CLAUDE_API_KEY=made-up-1\nCLAUDE_API_KEY=made-up-2\n', 'CLAUDE_API_KEY is set twice in the keys file, to two different values'],
+    ];
+    for (const [text, words] of tries) {
+      const q = quiet();
+      const keys = path.join(outside, 'tried-keys.env');
+      if (text !== null) writeFileSync(keys, text);
+      const printDir = fresh('p');
+      const r = await main([q.path, '--print', printDir, ...(text === null ? [] : ['--keys', keys]), '--founder-said-go'], { dry: q.dry });
+      refusedWith(r, words);
+      expect(r.text).not.toMatch(/made up value|made-up-value|made-up-1|made-up-2|made-up-other/);
+      expect(r.text).toContain('load 01/1  r01-n1  ok');
+      expect(r.text).not.toContain('The passes start now');
+      expect(existsSync(printDir)).toBe(false);
+      expect(existsSync(q.dry.countsPath)).toBe(false);
+      expect(r.env).toEqual({});
+    }
   });
   it('the default keys file is the main checkout\'s, never one outside the repository', async () => {
+    const q = quiet();
     writeFileSync(path.join(repo, '.env.local'), 'CLAUDE_API_KEY=made-up-default-key\n');
     try {
-      const r = await main([packPath, '--print', fresh('p'), '--founder-said-go']);
+      const r = await main([q.path, '--print', fresh('p'), '--founder-said-go'], { dry: q.dry });
+      expect(r.code).toBe(EXIT.ok);
       expect(r.text).toContain('  CLAUDE_API_KEY: present');
       expect(r.text).not.toContain('made-up-default-key');
-      refusedWith(r, 'this is not the pack');
     } finally { rmSync(path.join(repo, '.env.local')); }
   });
   it('from a worktree, the default keys file is the main checkout\'s, not the worktree\'s', async () => {
@@ -946,16 +1161,87 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     mkdirSync(path.join(mainRepo, '.git', 'worktrees', 'one'), { recursive: true });
     mkdirSync(wt, { recursive: true });
     writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(mainRepo, '.git', 'worktrees', 'one')}\n`);
-    const none = await main([packPath, '--print', fresh('p'), '--founder-said-go'], { checkout: wt });
-    refusedWith(none, 'the keys file could not be read');
-    writeFileSync(path.join(wt, '.env.local'), 'OTHER=made-up\n');
-    refusedWith(await main([packPath, '--print', fresh('p'), '--founder-said-go'], { checkout: wt }), 'the keys file could not be read');
+    const run = () => { const q = quiet(); return main([q.path, '--print', fresh('p'), '--founder-said-go'], { dry: q.dry, checkout: wt }); };
+    refusedWith(await run(), 'the keys file could not be read');
+    writeFileSync(path.join(wt, '.env.local'), 'CLAUDE_API_KEY=made-up-worktree-key\n');
+    refusedWith(await run(), 'the keys file could not be read');
     writeFileSync(path.join(mainRepo, '.env.local'), 'CLAUDE_API_KEY=made-up-main-key\n');
-    const r = await main([packPath, '--print', fresh('p'), '--founder-said-go'], { checkout: wt });
+    const r = await run();
+    expect(r.code).toBe(EXIT.ok);
     expect(r.text).toContain('  CLAUDE_API_KEY: present');
-    expect(r.text).not.toContain('made-up-main-key');
-    refusedWith(r, 'this is not the pack');
+    expect(r.text).not.toMatch(/made-up-main-key|made-up-worktree-key/);
   });
+  it('the paid path end to end, with the network replaced: the key from the keys file, the form\'s own adapter, each request and its cost', async () => {
+    const ids = ['r01-n1', 'r03-n1', 'r04-n1', 'r12-n1', 'r15-n1'];
+    const cases = ids.map(caseOf);
+    // the order of the calls, and what each is answered, from the same cases on the made-up turn
+    const asked = [];
+    const made = await sit({ cases, passes: S.PASSES, turn: (args, about, dryTurn) => { asked.push(about); return dryTurn(args, about); } });
+    expect(made.result.stage).toBe('done');
+    expect(asked.length).toBe(8 * 3);
+    const file = D.packFileOf(cases, { reachAModel: 4 });
+    const smallPath = path.join(outside, 'five-cases.json');
+    writeFileSync(smallPath, file.bytes);
+    const keys = path.join(outside, 'stand-in-keys.env');
+    writeFileSync(keys, 'CLAUDE_API_KEY=made-up-key-for-the-stand-in\n');
+
+    const requests = [];
+    const realFetch = globalThis.fetch;
+    const realEnv = { ...process.env };
+    process.env.ANTHROPIC_BASE_URL = 'https://redirected.invalid';
+    process.env.ANTHROPIC_AUTH_TOKEN = 'made-up-token';
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      const headers = new Headers(init.headers);
+      const about = asked[requests.length];
+      requests.push({ url: String(url), key: headers.get('x-api-key'), auth: headers.get('authorization'), body });
+      const answer = pack.answers.get(about.caseId)[about.step];
+      return new Response(JSON.stringify({
+        id: 'msg_made_up', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: JSON.stringify(answer) }], stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 50 },
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    try {
+      const printDir = fresh('p');
+      const r = await main([smallPath, '--print', printDir, '--keys', keys, '--founder-said-go'], { dry: { expected: file.expected, foundOf: D.dryFoundOf(pack.answers), countsPath: fresh('counts.md') }, env: process.env });
+      expect(r.code).toBe(EXIT.ok);
+      expect(requests).toHaveLength(asked.length);
+      // every request went to the vendor's own address with the key from the keys file and no other credential: the
+      // host and the token planted in the environment were removed before the adapter was loaded
+      expect([...new Set(requests.map((q) => q.url))]).toEqual(['https://api.anthropic.com/v1/messages']);
+      expect([...new Set(requests.map((q) => q.key))]).toEqual(['made-up-key-for-the-stand-in']);
+      expect(requests.every((q) => q.auth === null)).toBe(true);
+      expect(r.text).toContain('variables removed from this process, by name: ');
+      expect(r.text).toMatch(/by name: .*ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL/);
+      // each request's model, output cap and thinking setting are the pass's and the step's own
+      for (const [k, q] of requests.entries()) {
+        const about = asked[k];
+        expect(q.body.model, String(k)).toBe(about.model);
+        expect(q.body.max_tokens, String(k)).toBe(about.step === 'one' ? 300 : 600);
+        expect(q.body.thinking, String(k)).toEqual(about.model === SONNET ? { type: 'between_tools' } : { type: 'disabled' });
+        expect(q.body.output_config.format.type).toBe('json_schema');
+      }
+      // each call's cost is its reported usage at the model's price
+      const rows = readFileSync(path.join(printDir, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      expect(rows).toHaveLength(ids.length * 3);
+      for (const row of rows) {
+        for (const c of row.calls) {
+          expect(c).toMatchObject({ made: true, ok: true, attempts: 1, usage: { input: 1000, output: 50 }, costKnown: true });
+          expect(Math.round(c.costUsd * 1e6)).toBe(row.model === SONNET ? 2_500 : 125);
+        }
+      }
+      expect(r.text).toContain(`calls made ${asked.length}; would have spent $${((16 * 2_500 + 8 * 125) / 1e6).toFixed(4)} of the $5.00 cap`);
+      // and the records are the made-up turn's own, case by case and pass by pass
+      expect(rows.map(D.sameAnswerOf)).toEqual(JSON.parse(JSON.stringify(made.result.rows.map(D.sameAnswerOf))));
+      // the key is in no printed line and no file, and is gone from the process
+      expect(r.text).not.toContain('made-up-key-for-the-stand-in');
+      for (const f of readdirSync(printDir)) expect(readFileSync(path.join(printDir, f), 'utf8'), f).not.toContain('made-up-key-for-the-stand-in');
+      expect(process.env.CLAUDE_API_KEY).toBe(undefined);
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const k of Object.keys(process.env)) if (!Object.hasOwn(realEnv, k)) delete process.env[k];
+      Object.assign(process.env, realEnv);
+    }
+  }, LONG);
   it('a dry run without the go loads every case, prints the facts, and writes nothing', async () => {
     const d = dryOf();
     const printDir = fresh('p');
@@ -980,7 +1266,13 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(lastLoad).toBeGreaterThan(50);
     expect(firstRun).toBeGreaterThan(lastLoad);
     expect(d.made).toHaveLength(pack.steps * 3);
-    expect(readdirSync(printDir).sort()).toEqual(['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json']);
+    // the most the sitting can cost is printed once, after the load and before the first case is run
+    const most = r.lines.findIndex((l) => l.includes('the most it costs $5.00'));
+    expect(most).toBeGreaterThan(lastLoad);
+    expect(most).toBeLessThan(firstRun);
+    expect(r.lines.filter((l) => l.includes('the most it costs'))).toHaveLength(1);
+    expect(readdirSync(printDir).sort()).toEqual(['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json', 'started.json']);
+    expect(JSON.parse(readFileSync(path.join(printDir, 'started.json'), 'utf8'))).toMatchObject({ madeUp: true, capUsd: 5, startedAt: '2026-12-24T18:00:00.000Z', pack: { sha256: pack.expected.sha256, cases: 54 } });
     const page = readFileSync(d.dry.countsPath, 'utf8');
     expect(page).toBe(readFileSync(path.join(printDir, 'counts.md'), 'utf8'));
     expect(page.startsWith('# The check on a followed plan (task 3.2): a DRY RUN')).toBe(true);
@@ -1001,7 +1293,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     const printDir = fresh('p');
     const r = await main([packPath, '--print', printDir, '--founder-said-go'], d);
     expect(r.code).toBe(EXIT.stopped);
-    expect(r.lines.at(-1)).toMatch(/^STOPPED part way: pass sonnet-1, case \d+ \(r\d+-n\d\): cap\. Do not start it again without a new go\.$/);
+    expect(r.lines.at(-1)).toMatch(/^STOPPED part way: pass sonnet-1, case \d+ \(r\d+-n\d\): cap\. That case has no row(?:; the \d call\(s\) already made on it cost \$\d\.\d{4})?\. Do not start it again without a new go\.$/);
     const sitting = JSON.parse(readFileSync(path.join(printDir, 'sitting.json'), 'utf8'));
     expect(sitting).toMatchObject({ stage: 'stopped', stopped: { why: 'cap' }, spend: { capUsd: 0.15 } });
     expect(sitting.spend.usd).toBeLessThanOrEqual(0.15);
@@ -1034,6 +1326,133 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(r.text).not.toContain('load ');
     expect(d.made).toEqual([]);
   });
+  it('a cases path that is a folder, and a print path that is a file, are refused in plain words', async () => {
+    refusedWith(await main([outside, '--print', fresh('p')]), 'the cases file\'s path is a folder, not a file');
+    const file = path.join(outside, 'a-file-not-a-folder');
+    writeFileSync(file, 'x');
+    refusedWith(await main([packPath, '--print', file, '--founder-said-go'], dryOf()), 'the print\'s path is a file, not a folder');
+    expect(readFileSync(file, 'utf8')).toBe('x');
+  });
+  it('a print folder that cannot be made is found before anything is read or spent', async () => {
+    const file = path.join(outside, 'a-file-in-the-way');
+    writeFileSync(file, 'x');
+    const d = dryOf();
+    const r = await main([packPath, '--print', path.join(file, 'print'), '--founder-said-go'], d);
+    refusedWith(r, 'the print\'s folder cannot be written (Error E');
+    expect(d.made).toEqual([]);
+    expect(r.text).not.toContain('load ');
+    expect(existsSync(d.dry.countsPath)).toBe(false);
+  });
+  it('with the go, both places the sitting writes to are written to once before the pack is read, and the test files are taken away', async () => {
+    // a wrong file, with the go: refused on its size. The print's folder was there already (and stays, empty); the counts page's folder was made
+    const printDir = fresh('p');
+    mkdirSync(printDir);
+    const countsDir = fresh('counts-folder');
+    const r = await main([path.join(outside, 'one-quiet-case.json'), '--print', printDir, '--founder-said-go'], { dry: { expected: pack.expected, turn: D.dryTurnOf(pack.answers).turn, foundOf: null, countsPath: path.join(countsDir, 'counts.md') } });
+    refusedWith(r, 'this is not the pack: it is ');
+    expect(readdirSync(printDir)).toEqual([]);
+    expect(readdirSync(countsDir)).toEqual([]);
+  });
+  it('a path that only looks outside is inside: a folder named with two dots, and a worktree of this repository kept elsewhere', async () => {
+    refusedWith(await main([packPath, '--print', path.join(repo, '..print'), '--founder-said-go'], dryOf()), 'the print\'s folder is inside the repository');
+    expect(existsSync(path.join(repo, '..print'))).toBe(false);
+    // a second worktree of the same repository, kept outside the main checkout: its `.git` names the repository it belongs to
+    const elsewhere = path.join(tmp, 'a-worktree-kept-elsewhere');
+    mkdirSync(path.join(repo, '.git', 'worktrees', 'elsewhere'), { recursive: true });
+    mkdirSync(path.join(elsewhere, 'deep'), { recursive: true });
+    writeFileSync(path.join(elsewhere, '.git'), `gitdir: ${path.join(repo, '.git', 'worktrees', 'elsewhere')}\n`);
+    refusedWith(await main([packPath, '--print', path.join(elsewhere, 'deep', 'print'), '--founder-said-go'], dryOf()), 'the print\'s folder is inside the repository');
+    writeFileSync(path.join(elsewhere, 'deep', 'cases-copy.json'), pack.bytes);
+    refusedWith(await main([path.join(elsewhere, 'deep', 'cases-copy.json'), '--print', fresh('p')], dryOf()), 'the cases file is inside the repository');
+    // a checkout of another repository is not this one
+    const other = path.join(tmp, 'another-repository');
+    mkdirSync(path.join(other, '.git'), { recursive: true });
+    const r = await main([packPath, '--print', path.join(other, 'print')], dryOf());
+    expect(r.code).toBe(EXIT.ok);
+    expect(r.lines.at(-1)).toBe('Every case loaded. Nothing was spent: the passes need --founder-said-go.');
+  }, LONG);
+  it('a row that cannot be written at once is tried again; one that never can stops the sitting, and every finished case is still in the print', async () => {
+    const held = () => Object.assign(new Error('WORDS-OF-A-FAILURE'), { code: 'EBUSY' });
+    // the third row fails twice, then goes through: nothing stops
+    let n = 0;
+    const ok = dryOf();
+    const okDir = fresh('p');
+    const r1 = await main([packPath, '--print', okDir, '--founder-said-go'], { ...ok, io: { waitMs: 0, appendFileSync: (file, text) => { n += 1; if (n === 3 || n === 4) throw held(); appendFileSync(file, text); } } });
+    expect(r1.code).toBe(EXIT.ok);
+    expect(n).toBe(162 + 2);
+    expect(readFileSync(path.join(okDir, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).caseId).slice(0, 54)).toEqual(pack.cases.map((c) => c.caseId));
+
+    // from the fifth row on no append goes through: four tries, then the sitting stops there
+    let m = 0;
+    const d = dryOf();
+    const dir = fresh('p');
+    const r2 = await main([packPath, '--print', dir, '--founder-said-go'], { ...d, io: { waitMs: 0, appendFileSync: (file, text) => { m += 1; if (m >= 5) throw held(); appendFileSync(file, text); } } });
+    expect(r2.code).toBe(EXIT.stopped);
+    expect(m).toBe(4 + 4);
+    expect(r2.lines.at(-1)).toMatch(/^STOPPED part way: pass sonnet-1, case 5 \(r\d+-n\d\): print_not_written\. That case is counted\. Do not start it again without a new go\.$/);
+    expect(r2.text).not.toContain('WORDS-OF-A-FAILURE');
+    // the fifth case was paid for: the whole print is written again at the end, with it
+    const rows = readFileSync(path.join(dir, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    expect(rows.map((x) => x.caseId)).toEqual(pack.cases.slice(0, 5).map((c) => c.caseId));
+    const sitting = JSON.parse(readFileSync(path.join(dir, 'sitting.json'), 'utf8'));
+    expect(sitting).toMatchObject({ stage: 'stopped', stopped: { why: 'print_not_written', counted: true, n: 5 }, rows: 5 });
+    expect(Math.round(rows.reduce((s, x) => s + x.costUsd, 0) * 1e6)).toBe(Math.round(sitting.spend.usd * 1e6));
+    expect(d.made).toHaveLength(sitting.spend.calls);
+    expect(readFileSync(d.dry.countsPath, 'utf8')).toContain('(`print_not_written`). That case is counted below |');
+  }, LONG);
+  it('when the print can be written nowhere in its folder, the finished cases go to this machine\'s temporary folder, and the run says where', async () => {
+    const started = Date.parse('2026-12-24T18:00:07Z');
+    const rescue = path.join(os.tmpdir(), `plan-check-sitting-print-${started}`);
+    const held = () => Object.assign(new Error('held'), { code: 'EBUSY' });
+    const io = {
+      waitMs: 0,
+      appendFileSync: () => { throw held(); },
+      writeFileSync: (file, text) => { if (path.basename(file) === 'print.jsonl') throw held(); writeFileSync(file, text); },
+    };
+    const d = dryOf();
+    const dir = fresh('p');
+    try {
+      const r = await main([packPath, '--print', dir, '--founder-said-go'], { ...d, io, now: () => started });
+      expect(r.code).toBe(EXIT.stopped);
+      expect(r.text).toContain('NOT WRITTEN: print.jsonl (Error EBUSY)');
+      expect(r.lines.some((l) => l.startsWith('every finished case was written here instead (never committed): '))).toBe(true);
+      const rows = readFileSync(path.join(rescue, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+      expect(rows.map((x) => x.caseId)).toEqual([pack.cases[0].caseId]);
+      expect(existsSync(path.join(dir, 'print.jsonl'))).toBe(false);
+      // every other file of the print was still written
+      expect(readdirSync(dir).sort()).toEqual(['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'sitting.json', 'started.json']);
+    } finally { rmSync(rescue, { recursive: true, force: true }); }
+  }, LONG);
+  it('a file that cannot be written at the end loses no other file: the run says which, and exits 3', async () => {
+    const d = dryOf();
+    const name = path.basename(d.dry.countsPath);
+    const io = { waitMs: 0, writeFileSync: (file, text) => { if (path.basename(file) === name) throw Object.assign(new Error('no'), { code: 'EACCES' }); writeFileSync(file, text); } };
+    const dir = fresh('p');
+    const r = await main([packPath, '--print', dir, '--founder-said-go'], { ...d, io });
+    expect(r.code).toBe(EXIT.stopped);
+    expect(r.text).toContain('the counts page was NOT written. Its text is counts.md in the print\'s folder');
+    expect(r.text).toContain(`NOT WRITTEN: ${name} (Error EACCES)`);
+    expect(r.lines.at(-1)).toBe('Every pass ran every case, but not every file was written (the lines above).');
+    expect(readdirSync(dir).sort()).toEqual(['counts.json', 'counts.md', 'for-chat.md', 'load.txt', 'print.jsonl', 'sitting.json', 'started.json']);
+    expect(existsSync(d.dry.countsPath)).toBe(false);
+  }, LONG);
+  it('a failure of the runner itself is said by its name, never its words, with what was spent: before any call, and after the passes', async () => {
+    const before = await main([packPath, '--print', fresh('p'), '--founder-said-go'], { ...dryOf(), now: () => { throw new TypeError('WORDS-OF-A-FAILURE'); } });
+    expect(before.code).toBe(EXIT.refused);
+    expect(before.lines.slice(-2)).toEqual(['FAILED before any call: the runner itself (TypeError)', 'Nothing was spent.']);
+    const q = quiet();
+    let n = 0;
+    const dir = fresh('p');
+    const after = await main([q.path, '--print', dir, '--founder-said-go'], {
+      dry: { ...q.dry, turn: D.dryTurnOf(pack.answers).turn },
+      now: () => { n += 1; if (n === 2) throw new RangeError('WORDS-OF-A-FAILURE'); return Date.parse('2026-12-24T18:00:00Z'); },
+    });
+    expect(after.code).toBe(EXIT.stopped);
+    expect(after.lines.at(-1)).toBe('FAILED: the runner itself (RangeError), after the passes started. Calls made 0; spent $0.0000 of the $5.00 cap. Do not start it again without a new go.');
+    expect(`${before.text}${after.text}`).not.toContain('WORDS-OF-A-FAILURE');
+    // what the passes wrote as they went is still there
+    expect(readdirSync(dir).sort()).toEqual(['print.jsonl', 'started.json']);
+  });
 });
 
 // ── 10 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1046,7 +1465,7 @@ describe('10. what the runner\'s files import', () => {
     ]);
   });
   it('the runner\'s main: files, paths, the library, and the model adapter only with the go', () => {
-    expect(importsOf('main.mjs')).toEqual(['../../../api/_utils/sharedResearch/modelTurn.js', './files.mjs', './sitting.mjs', 'node:fs', 'node:path', 'node:url']);
+    expect(importsOf('main.mjs')).toEqual(['../../../api/_utils/sharedResearch/modelTurn.js', './files.mjs', './sitting.mjs', 'node:fs', 'node:os', 'node:path', 'node:url']);
     expect(importsOf('files.mjs')).toEqual(['node:path']);
     expect(importsOf('run.mjs')).toEqual(['./main.mjs']);
   });
@@ -1063,13 +1482,29 @@ describe('10. what the runner\'s files import', () => {
       expect(stripComments(textOf(name)), name).not.toMatch(/firebase-admin|firestore|playerSpend|planChecks\/(?:run|store|reader|source|readings|night|gate)\.js|eodhdNews|exaSearch|\bfetch\s*\(|node:https?|node:net|child_process|XMLHttpRequest/);
     }
   });
-  it('the paid entry writes in two places only: the counts page, and the print\'s folder', () => {
+  it('the paid entry writes in three places only: the print\'s folder, the counts page and its folder, and (only when the print\'s folder fails) this machine\'s temporary folder', () => {
     const code = stripComments(textOf('main.mjs'));
-    const writes = code.split('\n').filter((l) => /\b(?:writeFileSync|appendFileSync)\(/.test(l)).map((l) => l.trim().replace(/,.*$/s, ''));
-    expect(writes).toEqual([
-      "appendFileSync(path.join(printDir", 'writeFileSync(countsPath', "writeFileSync(path.join(printDir", "writeFileSync(path.join(printDir", "writeFileSync(path.join(printDir",
-      "writeFileSync(path.join(printDir", "writeFileSync(path.join(printDir",
+    // every call that makes or writes a file or a folder, with what it is first given
+    const calls = [...code.matchAll(/(?<![.\w])(writeFileSync|appendFileSync|mkdirSync|write|append|put|writeTest)\(\s*(path\.(?:join|dirname)\([^)]*\)|[A-Za-z_.]+)/g)].map((m) => `${m[1]}(${m[2]}`);
+    expect(calls).toEqual([
+      // the write test: one small file into the folder it is given, taken away again
+      'writeTest(dir', 'writeFileSync(file',
+      // before anything is read or spent: the print's folder, and the counts page's folder
+      'mkdirSync(printDir', 'writeTest(printDir', 'mkdirSync(path.dirname(countsPath)', 'writeTest(path.dirname(countsPath)',
+      // as the sitting goes: the print's folder
+      "write(path.join(printDir, 'started.json')", 'append(printFile',
+      // at the end: `put` writes the file it is given, and it is given the print's files and the counts page
+      'write(file', 'put(printFile',
+      // the last place for the rows, when the print's own folder cannot be written
+      'mkdirSync(dir', "writeFileSync(path.join(dir, 'print.jsonl')",
+      "put(path.join(printDir, 'counts.md')", "put(path.join(printDir, 'counts.json')", "put(path.join(printDir, 'load.txt')", "put(path.join(printDir, 'for-chat.md')", "put(path.join(printDir, 'sitting.json')",
+      'put(countsPath',
     ]);
+    expect(code).toContain('const dir = realOf(path.join(os.tmpdir(), `plan-check-sitting-print-${startedMs}`));');
+    expect(code).toContain('const printFile = path.join(printDir, \'print.jsonl\');');
+    // what it takes away: its own write test, and a print folder it made itself when nothing was spent. Never a tree
+    expect([...code.matchAll(/(?<![.\w])(unlinkSync|rmdirSync|rmSync|rm)\(\s*([A-Za-z_.]+)/g)].map((m) => `${m[1]}(${m[2]}`)).toEqual(['unlinkSync(file', 'rmdirSync(state.made']);
+    expect(code).not.toMatch(/recursive:\s*true[^}]*force|rmSync/);
     for (const name of ['sitting.mjs', 'files.mjs', 'run.mjs']) expect(stripComments(textOf(name)), name).not.toMatch(/node:fs|writeFile|appendFile|mkdir/);
   });
 });
