@@ -3,8 +3,8 @@
 // EVERY LINE A PLAYER CAN READ FROM "PLANS FROM A DIRECTION" (session 1: the run; session 2: the tab's read and a row's
 // words), in this one file, so the founder can reword any of them here and nowhere else. The founder approved the run's
 // lines word for word on 23 Dec 2026, 8:50 AM CT (the Phase 0 report of 22 Dec, the rulings on it, section 5, and the
-// rulings of 23 Dec, sections 2 and 3). A line marked DRAFT was written by session 2 after those rulings and waits for a
-// yes: the stop report lists each one.
+// rulings of 23 Dec, sections 2 and 3). Session 2 wrote nine more lines and the rule for a date's year after those
+// rulings; the founder approved them as written on 23 Dec 2026, 2:43 PM CT. No line here waits for a yes.
 //
 // The rules every line here keeps, each held from its own source (rules.test.js beside this file, and the server copy's
 // guard):
@@ -35,7 +35,7 @@ export const RUN_IN_FLIGHT = 'Your agents are still working on your last directi
 /** The month cannot cover a start: one plan and a first look (month_limit, before anything is counted). */
 export const RUN_MONTH_START = "This month's research is used up. You can start again on the first day of next month. Your plans are kept.";
 /**
- * DRAFT. The request does not fit: an operation, an id or an offered direction the server does not know. The founder's
+ * The request does not fit: an operation, an id or an offered direction the server does not know. The founder's
  * line of 22 Dec ended "and try again."; the screen now puts its own "Try again" link beside every failure line (the
  * screens' addition of 23 Dec, point 5), so those words were cut and the rest is as approved.
  */
@@ -47,16 +47,17 @@ export const RUN_NOT_POSSIBLE = 'That is not possible right now. Reload the page
 export const RUN_OFF_LIST = 'That ticker is not on the stock list, so it cannot be researched here.';
 /** A server error on the tab's read or on one of the run's operations (the screens' addition of 23 Dec, point 5). */
 export const RUN_SERVER_ERROR = 'Something went wrong with the research.';
-/** DRAFT. Too many requests in a minute, on the tab's read or on one of the run's operations (the older line ends "and try again."). */
+/** Too many requests in a minute, on the tab's read or on one of the run's operations (the older line ends "and try again."). */
 export const RUN_RATE_LIMITED = 'Too many requests in the last minute. Wait a moment.';
 
 // ── a run that waits, or stopped ────────────────────────────────────────────
 
-/** The month ends a run: no room for its next step, with nothing else of the run held open. */
+/** The month ends a run of which at least one plan has finished: no room for its next step, with nothing else of the run held open. */
 export const RUN_STOPPED_MONTH = "This month's research is used up, so your agents stopped here. What they finished is kept.";
 /**
- * The month ends a run before any plan was opened: it covers no plan when the plans would open (rulings of 23 Dec,
- * section 3), so nothing had finished and "What they finished is kept" would be untrue.
+ * The month ends a run of which no plan has finished, wherever it stopped it: its first look, the opening of its plans
+ * (rulings of 23 Dec, section 3) or a plan's own step (the founder's ruling of 23 Dec 2026, question 2). Nothing had
+ * finished, so "What they finished is kept" would be untrue.
  */
 export const RUN_STOPPED_MONTH_NO_PLAN = "This month's research is used up, so your agents stopped before a plan was made.";
 /** Nothing moved the run for seven days. */
@@ -142,9 +143,9 @@ export const researchChoseLineOf = ({ label }) => `The research chose ${label}, 
 // used up read as the start's own refusals do (RUN_DAY_USED, RUN_MONTH_START). The two pauses need words of their own:
 // the run's lines say "this direction", and before a tap there is none.
 
-/** DRAFT. Paid research is switched off, or its ledger could not be read: no start now, with no known end. */
+/** Paid research is switched off, or its ledger could not be read: no start now, with no known end. */
 export const TAB_PAUSED = 'Research is paused right now. You can start a direction later.';
-/** DRAFT. The app's daily ceiling is reached, or the player's own day of steps is used: no start until the next day. */
+/** The app's daily ceiling is reached, or the player's own day of steps is used: no start until the next day. */
 export const TAB_PAUSED_TODAY = 'Research is paused for today. You can start a direction tomorrow.';
 
 // ── a row of the board (session 2) ──────────────────────────────────────────
@@ -169,7 +170,7 @@ export const YEARLESS_MONTHS_BACK = 5;
 /** … to this many after it: twelve months in all, so a month and a date name one day only. */
 export const YEARLESS_MONTHS_AHEAD = 6;
 /**
- * DRAFT (the rule, not a line). ", 2027" after a day, or nothing. The screens' contract writes next January with no year
+ * The year rule (not a line). ", 2027" after a day, or nothing. The screens' contract writes next January with no year
  * in December ("Answer by Tue Jan 12"), so the year is left out for the twelve months around the read (five back, six
  * ahead) and written outside them. `today`: the Eastern day of the read; without one the year is always written.
  */
@@ -196,7 +197,7 @@ export const ROW = Object.freeze({
   /** The counts a level never shows without (rulings of 22 Dec, answer 4 and section 5). */
   countsLineOf: ({ sources, within30, peers }) => `${sources} source${sources === 1 ? '' : 's'}, ${within30} from the last 30 days, ${peers} peer${peers === 1 ? '' : 's'}`,
   /**
-   * DRAFT. The span's words, by its group: the approved legend ("Short: about two weeks · Medium: up to three months ·
+   * The span's words, by its group: the approved legend ("Short: about two weeks · Medium: up to three months ·
    * Longer: more than three months") cut to what a row's own lane says. `short` is the archetype's: no row of this build
    * has it.
    */
@@ -207,20 +208,20 @@ export const ROW = Object.freeze({
   risk: Object.freeze({ calm: 'Calm', average: 'Average', jumpy: 'Jumpy' }),
   /** A stock with no nightly prices, or none stored when its form finished (the contract, section 3). */
   riskNotKnown: 'Not known yet',
-  /** DRAFT. The usual daily move, from the last stored night: `percent` is the figure as text ("1.8"). */
+  /** The usual daily move, from the last stored night: `percent` is the figure as text ("1.8"). */
   usualMoveLineOf: ({ percent }) => `Usually moves ${percent} percent in a day`,
   /** The line under the test (the contract, section 3): the test's own date, else this company's next report, else the next check. */
   answerByLineOf: ({ day }) => `Answer by ${day}`,
   nextReportLineOf: ({ day }) => `Next report ${day}`,
   nextCheckLineOf: ({ day }) => `Next check ${day}`,
   /**
-   * DRAFT, all four. A followed plan's health, by its state (planChecks/model.js PLAN_HEALTH_STATES). Every plan is
+   * A followed plan's health, by its state (planChecks/model.js PLAN_HEALTH_STATES). Every plan is
    * `not_checked` until the plan check's job runs; the three other words are the screens' own, written here for that day.
    */
   health: Object.freeze({ not_checked: 'Not checked yet', holding: 'Holding', strained: 'Strained', broken: 'Broken' }),
-  /** DRAFT. A plan the player stopped following: `day` is the day in words. */
+  /** A plan the player stopped following: `day` is the day in words. */
   stoppedLineOf: ({ day }) => `You stopped following it on ${day}`,
-  /** DRAFT. A plan that ended any other way (none does in this build). */
+  /** A plan that ended any other way (none does in this build). */
   endedLineOf: ({ day }) => `It ended on ${day}`,
 });
 

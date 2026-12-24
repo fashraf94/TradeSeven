@@ -99,7 +99,8 @@ describe('the gate order (spec §6.2)', () => {
   it('the rate limit: 10 POST, 30 GET a minute', async () => {
     await gateSharedResearchRoute({ method: 'GET' }, res());
     await gateSharedResearchRoute({ method: 'POST' }, res());
-    expect(state.calls.filter((c) => c[0] === 'middleware').map((c) => c[1])).toEqual([RATE_LIMITS.GET, RATE_LIMITS.POST]);
+    // each with the address limiter's own count for it (the follow-up of 23 Dec 2026: gate.addressLimit.test.js)
+    expect(state.calls.filter((c) => c[0] === 'middleware').map((c) => c[1])).toEqual([{ ...RATE_LIMITS.GET, bucket: 'shared-research-reads' }, { ...RATE_LIMITS.POST, bucket: 'shared-research-writes' }]);
     expect(RATE_LIMITS).toEqual({ GET: { limit: 30, windowMs: 60_000 }, POST: { limit: 10, windowMs: 60_000 } });
   });
 });
