@@ -256,8 +256,10 @@ export const planLeavesMsOf = (plan) => (plan?.status === 'ended' && Number.isFi
  * were stored): those fields are null, and its risk reads "Not known yet". The next check it names is the plan's own
  * (`plan.nextCheck.date`), which moves as the plan is checked; the stored row's is the day the form set. An ended plan
  * is checked no more, so its row names no next check; its test's own date and the company's own report still stand.
+ * `checkOf` (beta task 3.3, the update panel): the panel's own rule for the row's "last check" state, handed by the
+ * route through the tab's read; the row then holds `check`, and without it holds no such field.
  */
-export function followedRowOf({ plan, row, nowMs, todayEt }) {
+export function followedRowOf({ plan, row, nowMs, todayEt, checkOf = null }) {
   const last = Array.isArray(plan.story) && plan.story.length > 0 ? plan.story.at(-1) : null;
   const state = hasText(plan.health?.state) && Object.hasOwn(ROW.health, plan.health.state) ? plan.health.state : null;
   const leavesMs = planLeavesMsOf(plan);
@@ -274,5 +276,6 @@ export function followedRowOf({ plan, row, nowMs, todayEt }) {
     health: state ? { state, words: ROW.health[state] } : null,
     lastLine: hasText(last?.text) ? { day: ROW.dayOf(last.day, todayEt), text: last.text } : null,
     ended: endedDay === null ? null : plan.ended.by === 'player' ? ROW.stoppedLineOf({ day: endedDay }) : ROW.endedLineOf({ day: endedDay }),
+    ...(typeof checkOf === 'function' ? { check: checkOf(plan, { todayEt }) } : {}),
   };
 }

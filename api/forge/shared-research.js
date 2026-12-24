@@ -130,6 +130,7 @@ import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { planRowOf } from '../_utils/directionPlans/row.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
+import { panelAnswerOf, panelActionOf, rowCheckOf } from '../_utils/planUpdates/answer.js';
 
 export const config = { maxDuration: 30 };
 
@@ -279,6 +280,9 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   if (req.query?.list === 'plans' && (invited || sharedResearchFormOnFor(uid))) return readTabOp(res, { db, uid, invited, nowMs: t0 });
   // the plan page (session 2): one plan's or one finished form's picture, by its id, only when no list, run or session is asked for
   if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined && req.query?.sessionId === undefined) return readPictureOp(req, res, { db, uid, invited });
+  // the update panel (beta task 3.3): one plan's panel, by the plan's id, only for a caller the form's switch admits and
+  // only when no list, run, session or picture is asked for; for any other caller the request goes on below exactly as before
+  if (typeof req.query?.panel === 'string' && req.query?.list === undefined && req.query?.runId === undefined && req.query?.sessionId === undefined && req.query?.picture === undefined && (invited || sharedResearchFormOnFor(uid))) return readPanelOp(req, res, { db, uid, invited, nowMs: t0 });
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
@@ -1721,14 +1725,37 @@ async function readTabOp(res, { db, uid, invited, nowMs }) {
   const notice = invited ? noticeViewOf(await readNotice(db, { uid })) : null;
   const head = { plansTab: true, pilot: invited === true, ...(notice ? { notice } : {}) };
   if (notice && notice.accepted !== true) return res.status(200).json({ ...head, runs: await readTabDay(db, { uid, nowMs }) });
-  return res.status(200).json({ ...head, ...(await readPlansTab(db, { uid, nowMs })) });
+  // each followed row's "last check" state is the update panel's own rule (beta task 3.3), read from the plan the tab holds
+  return res.status(200).json({ ...head, ...(await readPlansTab(db, { uid, nowMs, checkOf: rowCheckOf })) });
+}
+
+// ── the update panel (beta task 3.3) ─────────────────────────────────────────
+//
+// One followed plan's panel and the player's four answers to an update: Keep following, Check again, Stop following,
+// and the mark. Both are admitted on exactly the form's condition (the read by its own test in handleGet, the action in
+// FORM_ACTIONS below), and have no switch of their own; an invited player reaches them only once the notice is accepted.
+// The player's id is the gate's verified uid; no body field is read as one. Every rule is the panel's own folder's
+// (planUpdates/answer.js): the route only hands the request on. The read writes nothing. No answer reaches a model, a
+// search or a vendor: "Check again" asks for the plan's ordinary check at the next nightly run, through the wakes' own request.
+
+/** The panel's read: `{ panel }`. A malformed id is refused; a missing plan and another player's answer alike (plan_not_found). */
+async function readPanelOp(req, res, { db, uid, invited, nowMs }) {
+  if (invited) await assertNoticeAccepted(db, { uid });
+  const planId = invited ? invitedIdOf(req.query.panel) : req.query.panel;
+  if (!isHostId(planId)) throw refuse(400, 'invalid_request');
+  return res.status(200).json(await panelAnswerOf(db, { uid, planId, nowMs }));
+}
+
+/** The panel's answers (`op`: keep, again, mark, stop): `{ panel, done }`, the panel as it is after the answer. */
+async function handlePanel(body, res, { db, uid }) {
+  return answer(res, 200, await panelActionOf(db, { uid, body, nowMs: Date.now() }));
 }
 
 // ── the handler ───────────────────────────────────────────────────────────────
 
 const ACTIONS = { frame: handleFrame, open: handleOpen, step: handleStep, close: handleClose, adopt: handleAdopt, card: handleCard, question: handleQuestion };
 // beta tasks 1.2 and 2.1: the research form's actions, each admitted only on the form's switch (never in ACTIONS)
-const FORM_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun };
+const FORM_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, panel: handlePanel };
 
 // ── invited players (beta task 2.4) ──────────────────────────────────────────
 //
@@ -1741,7 +1768,7 @@ const FORM_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun };
 // The player's id is the gate's verified uid; no body field is read as one. The founder's path is the handler below it,
 // unchanged.
 
-const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, notice: handleNotice };
+const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, panel: handlePanel, notice: handleNotice };
 /** An id that is never minted (sessions and plans are named by UUIDs): reading it is reading a missing one. */
 const MISSING_ID = 'none';
 /** The ids Firestore keeps for itself. */
@@ -1750,7 +1777,7 @@ const RESERVED_ID = /^__.*__$/;
 const invitedIdOf = (id) => (typeof id === 'string' && (!isHostId(id) || RESERVED_ID.test(id)) ? MISSING_ID : id);
 const invitedBodyOf = (body) => {
   const out = { ...body };
-  for (const key of ['sessionId', 'planId', 'runId']) if (Object.hasOwn(out, key)) out[key] = invitedIdOf(out[key]);
+  for (const key of ['sessionId', 'planId', 'runId', 'updateId']) if (Object.hasOwn(out, key)) out[key] = invitedIdOf(out[key]);
   return out;
 };
 

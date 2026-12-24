@@ -15,8 +15,11 @@
 //      catch, compositionProtectedStores.scan.test.js, and the ledger's importers are named in playerSpend/dark.test.js.)
 //   3. only code ends a plan: the one place a plan's ending is made, that no model's answer can reach it, and that the
 //      store and the run only APPLY the ending the pure check made (they make none, and change none);
-//   4. who loads the check from outside the folder, by name; and who names each of reader.js's readers, function by
-//      function (a check's whole record is never a route's to read).
+//   4. who loads the check from outside the folder, by name; and who names each of reader.js's and updates.js's readers,
+//      function by function (a check's whole record is never a route's to read).
+// Beta task 3.3 (the update panel; the plan thread's rulings of 24 Dec 2026, answers 2 and 3) adds updates.js: the
+// player's own updates, in a file that loads no wakes, so the panel's route can load it. Its entries are added below by
+// name, each with its reason; no row is removed or loosened.
 // Each rule is planted against: a copy of the source with the fault put in must be caught.
 
 import { describe, it, expect } from 'vitest';
@@ -28,7 +31,7 @@ import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../filmRoom/
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
 const LIB = 'api/_utils/planChecks';
-const SHIPPED = ['check.js', 'free.js', 'gate.js', 'lines.js', 'model.js', 'night.js', 'paid.js', 'reader.js', 'readings.js', 'replay.js', 'run.js', 'source.js', 'spend.js', 'store.js'];
+const SHIPPED = ['check.js', 'free.js', 'gate.js', 'lines.js', 'model.js', 'night.js', 'paid.js', 'reader.js', 'readings.js', 'replay.js', 'run.js', 'source.js', 'spend.js', 'store.js', 'updates.js'];
 const textOf = (name) => readFileSync(path.join(HERE, name), 'utf8');
 const codeOf = (name, text = textOf(name)) => stripComments(text, name);
 /** Code with every string and template literal emptied, so a word inside a line a player reads is not read as code. */
@@ -54,6 +57,9 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
     ['spend.js', ['../sharedResearch/formSpend.js', '../sharedResearch/modelTurn.js', './model.js', './paid.js']],
     ['night.js', ['../planWakes/model.js', './model.js']],
     ['reader.js', ['../planWakes/reader.js', './model.js']],
+    // beta task 3.3: the player's own updates, for the update panel's route. The check's model and nothing else: no wake,
+    // no store that writes, no run, no model turn
+    ['updates.js', ['./model.js']],
     ['readings.js', ['../evidence/eodhdNews.js', '../planWakes/earnings.js', '../sharedResearch/formMarket.js', '../sharedResearch/session.js', './free.js', './model.js', './source.js']],
     ['store.js', ['../ideaEvents/model.js', '../ideaEvents/store.js', '../ideaPlans/model.js', '../ideaPlans/store.js', '../planWakes/store.js', '../playerSpend/store.js', '../sharedResearch/session.js', '../sharedResearch/store.js', './lines.js', './model.js']],
     // retrieval.js: the one search's own time limit, a number (the search itself is handed in by the handler)
@@ -70,6 +76,14 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
     for (const name of SHIPPED.filter((n) => n !== 'store.js')) expect(importSpecifiersOf(textOf(name), name).filter((s) => writers.test(s)), name).toEqual([]);
     // the night scripts' side (night.js, reader.js) imports no writer and no model turn
     for (const name of ['night.js', 'reader.js']) expect(importSpecifiersOf(textOf(name), name).filter((s) => /store\.js$|modelTurn|\.\/run\.js|\.\/spend\.js/.test(s)), name).toEqual([]);
+    // the route's side (updates.js, beta task 3.3): no writer, no model turn, and no wake either, by any of the wakes' files
+    expect(importSpecifiersOf(textOf('updates.js'), 'updates.js').filter((s) => /store\.js$|modelTurn|\.\/run\.js|\.\/spend\.js|planWakes|\.\/reader\.js/.test(s))).toEqual([]);
+  });
+  it('planted: updates.js loading the wakes, by the wakes\' reader or through reader.js, is caught by its imports row', () => {
+    const importsOf = (text) => [...new Set(importSpecifiersOf(text, 'updates.js'))].sort();
+    expect(importsOf(textOf('updates.js'))).toEqual(['./model.js']);
+    expect(importsOf(`import { readOpenWakesOfPlan } from '../planWakes/reader.js';\n${textOf('updates.js')}`)).toEqual(['../planWakes/reader.js', './model.js']);
+    expect(importsOf(`import { readCheckOwed } from './reader.js';\n${textOf('updates.js')}`)).toEqual(['./model.js', './reader.js']);
   });
 });
 
@@ -99,7 +113,7 @@ function runTouchesOf(code) {
 }
 
 /** The job's files that are not pure, each with exactly what it may touch. Every other shipped file touches nothing. */
-const SERVER = { 'reader.js': ['store'], 'run.js': ['log', 'timer'], 'store.js': ['store', 'log'] };
+const SERVER = { 'reader.js': ['store'], 'run.js': ['log', 'timer'], 'store.js': ['store', 'log'], 'updates.js': ['store'] }; // updates.js (beta task 3.3): it names the updates' store to read it, and nothing else
 
 describe('2. pure: no clock, no environment, no network, no store, no log line (the build prompt\'s section 3.1)', () => {
   it.each(SHIPPED)('%s', (name) => {
@@ -289,6 +303,7 @@ const IMPORTERS = OUTSIDE.filter((f) => importsTheCheck(f, readFileSync(path.joi
 
 /** The shipped files outside the folder that load the check, each with the one reason it does. */
 const SHIPPED_IMPORTERS = [
+  'api/_utils/planUpdates/source.js', // the update panel's one door (beta task 3.3): whether checks run, and the player's own updates
   'api/_utils/playerRemoval/model.js', // the two stores' names, for a player's removal
   'api/cron/plan-check.js', // the job: the switch and the run
   'scripts/experiments/plan-check-sitting/dryPack.mjs', // the sitting's dry run: the build's own replay cases as a made-up pack
@@ -315,6 +330,10 @@ describe('4. who loads the check from outside its folder, by name', () => {
     const loadedBy = (file) => importSpecifiersOf(readFileSync(path.join(ROOT, file), 'utf8'), file).map((s) => path.posix.normalize(path.posix.join(path.posix.dirname(file), s))).filter((s) => s.startsWith(`${LIB}/`)).map((s) => s.slice(LIB.length + 1)).sort();
     expect(loadedBy('api/cron/plan-check.js')).toEqual(['gate.js', 'run.js']);
     expect(loadedBy('api/_utils/playerRemoval/model.js')).toEqual(['model.js']);
+    // the update panel's door (beta task 3.3): the switch's gate, the updates' reader, and the check's own approved lines
+    // (pure: the standing line of a price test that cannot run); never reader.js (it loads the wakes), the store, the
+    // run or the check itself
+    expect(loadedBy('api/_utils/planUpdates/source.js')).toEqual(['gate.js', 'lines.js', 'updates.js']);
     expect(loadedBy('scripts/plan-check-night.mjs')).toEqual(['night.js', 'reader.js']);
     expect(loadedBy('scripts/plan-wake-night.mjs')).toEqual(['night.js', 'reader.js']);
     // the sitting: the replay, the requests' ceilings and the words; never the job's run, the store, a reader or a vendor's reader
@@ -329,24 +348,46 @@ describe('4. who loads the check from outside its folder, by name', () => {
   });
 });
 
-// The go of 23 Dec 2026, section 2 point 6: 'Two readers, each named in its census.' reader.js holds four readers, and
-// who may name each is held FUNCTION BY FUNCTION: an importer of the file is not thereby free to call every reader in
-// it. The two night readers return every player's checks; no route and no screen may ever name one.
+// The go of 23 Dec 2026, section 2 point 6: 'Two readers, each named in its census.' reader.js holds three readers and
+// updates.js the player's own (beta task 3.3 moved readPlayerUpdates there: the plan thread's ruling of 24 Dec 2026,
+// answer 2), and who may name each is held FUNCTION BY FUNCTION: an importer of a file is not thereby free to call every
+// reader in it. The two night readers return every player's checks; no route and no screen may ever name one.
+const PANEL = (...names) => names.map((n) => `api/_utils/planUpdates/${n}`); // the update panel's folder: its door names what it passes on
 const READERS = {
-  readPlayerUpdates: [], // one player's updates. Task 3.3's route will be its first caller, added here by name when it is built
+  // reader.js
   readCheckOwed: [], // is a check owed for this plan. The archetype's read (stage 6) will be its first caller
   readNightChecks: ['scripts/plan-check-night.mjs', 'scripts/plan-wake-night.mjs'], // one night's checks, every player's: the night scripts only
   readUnfinishedChecks: ['scripts/plan-check-night.mjs'], // the checks still running: the check's night script only
+  // updates.js (beta task 3.3): the update panel's folder, through its one door, and nothing else
+  readPlayerUpdates: PANEL('reader.js', 'source.js'), // one player's updates: the panel's read
+  playerUpdateRefOf: PANEL('source.js', 'store.js'), // one update's document: the panel's answers read it, in their own transaction
+  ownUpdateOf: PANEL('source.js', 'store.js'), // that document as the asking player's own, or nothing
+  updateReadOf: PANEL('panel.js', 'source.js'), // the update's optional `read` block, as a player may be sent it
+  updateReadBlockOf: [], // the same block, made. The check's own build will be its first caller (no check writes it yet)
+};
+/** Which file each reader is in: every function a file exports is a row above. */
+const READER_FILES = {
+  'reader.js': ['readCheckOwed', 'readNightChecks', 'readUnfinishedChecks'],
+  'updates.js': ['ownUpdateOf', 'playerUpdateRefOf', 'readPlayerUpdates', 'updateReadBlockOf', 'updateReadOf'],
 };
 /** Does this file's code (its comments taken out) name the function? */
 const namesFn = (fn, file, text) => text.includes(fn) && new RegExp(`\\b${fn}\\b`).test(stripComments(text, file));
 
-describe('4b. who names each of reader.js\'s readers, function by function', () => {
-  const shipped = [...OUTSIDE, ...SHIPPED.filter((name) => name !== 'reader.js').map((name) => `${LIB}/${name}`)].filter((f) => !isTestFile(f));
+describe('4b. who names each of reader.js\'s and updates.js\'s readers, function by function', () => {
+  const shipped = [...OUTSIDE, ...SHIPPED.filter((name) => !Object.hasOwn(READER_FILES, name)).map((name) => `${LIB}/${name}`)].filter((f) => !isTestFile(f));
   const texts = new Map();
   const textAt = (f) => { if (!texts.has(f)) texts.set(f, readFileSync(path.join(ROOT, f), 'utf8')); return texts.get(f); };
-  it('reader.js exports exactly these readers', () => {
-    expect([...codeOf('reader.js').matchAll(/\bexport\s+(?:async\s+)?function\s+(\w+)/g)].map((m) => m[1]).sort()).toEqual(Object.keys(READERS).sort());
+  it.each(Object.entries(READER_FILES))('%s exports exactly these readers, and each has its row', (name, readers) => {
+    expect([...codeOf(name).matchAll(/\bexport\s+(?:async\s+)?function\s+(\w+)/g)].map((m) => m[1]).sort()).toEqual(readers);
+    for (const fn of readers) expect(Object.hasOwn(READERS, fn), fn).toBe(true);
+  });
+  it('every row is a reader of one of the two files, and of one only', () => {
+    expect(Object.keys(READERS).sort()).toEqual(Object.values(READER_FILES).flat().sort());
+    // neither file names the other's readers: reader.js loads the wakes, and updates.js must stay clear of it
+    for (const [name, readers] of Object.entries(READER_FILES)) {
+      const others = Object.keys(READERS).filter((fn) => !readers.includes(fn));
+      expect(others.filter((fn) => namesFn(fn, name, textOf(name))), name).toEqual([]);
+    }
   });
   it.each(Object.entries(READERS))('%s is named by exactly these shipped files', (fn, files) => {
     expect(shipped.filter((f) => namesFn(fn, f, textAt(f))).sort()).toEqual(files);

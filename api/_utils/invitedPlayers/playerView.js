@@ -14,7 +14,9 @@
 // context entry's `symbol`, the plan's `rev`). Never named: a cost, a time taken, a call or search count, what the
 // model said (`said`) or why code overrode it (`overrode`, `failed`), any record or finding id but the three, the
 // player's id, a top-level reason code. (The plan page's picture is answered with a top-level `code`: why there is no
-// picture, from the picture's own fixed list, which the screen picks its words by.)
+// picture, from the picture's own fixed list, which the screen picks its words by.) The update panel (beta task 3.3)
+// names one id more, an update's own `updateId`: the player's answer to an update sends it back, and it is a hash that
+// says nothing of the check it came from (no check's id and no item's id is named).
 //
 // The founder's answers, `formViewOf`, every stored form and plan, and the exam are untouched: this module only reads
 // an answer about to be sent. Pure; never throws on a value it does not know (it leaves it out).
@@ -127,6 +129,12 @@ const RUN = Object.freeze({
 });
 
 /**
+ * The "last check" state of a followed plan (beta task 3.3, the update panel; planUpdates/panel.js checkStateOf): its
+ * code, the day of the plan's last check, the next check's day and whether that day is due, and whether checks run.
+ */
+const CHECK_STATE = Object.freeze({ code: P, day: P, words: P, next: { day: P, words: P, due: P }, on: P });
+
+/**
  * A row of the Plans tab's board (plans from a direction, session 2; directionPlans/row.js chooseRowOf and
  * followedRowOf): the screens' contract v1.1, section 3, field by field. The stored row's own facts (its counts, the
  * night, the liquidity tier, why it is thin) are not named, so none reaches a player. `path` is not named: this build
@@ -144,6 +152,59 @@ const TAB_ROW = Object.freeze({
   health: { state: P, words: P },
   lastLine: { day: P, text: P },
   ended: P,
+  // the row's "last check" state (beta task 3.3, the update panel; planUpdates/panel.js checkStateOf)
+  check: CHECK_STATE,
+});
+
+/** One item of an update (planUpdates/panel.js itemViewOf): a report, a price move, or a headline or found page. No item's id. */
+const UPDATE_ITEM = Object.freeze({
+  kind: P, symbol: P, date: P, words: P, period: P, epsActual: P, epsEstimate: P,
+  day: P, move: P, moveText: P, fundSymbol: P, fundMove: P, fundMoveText: P, marketSymbol: P, marketMove: P, marketMoveText: P,
+  title: P, url: P, publication: P, publishedDate: P, quote: P,
+});
+/** A price move that woke a check early (the panel's "why now"): a move's own fields of an item, and no other kind's. */
+const UPDATE_MOVE = Object.freeze({
+  kind: P, symbol: P, day: P, words: P, move: P, moveText: P, fundSymbol: P, fundMove: P, fundMoveText: P, marketSymbol: P, marketMove: P, marketMoveText: P,
+});
+/** An update's own line, as the check stored it, and who wrote it (code or the model). */
+const UPDATE_LINE = Object.freeze({ text: P, by: P });
+/** A percent the panel shows: the figure, and the text a player reads. */
+const PERCENT = Object.freeze({ symbol: P, percent: P, text: P });
+/**
+ * The update panel (beta task 3.3; planUpdates/panel.js panelOf), field by field. Not named, so none reaches an invited
+ * player: a check's id, an item's id, a wake's reasons (the panel sends `early` and, for a price move, the moves
+ * themselves), the check's own reason codes, the plan's research whole (the two parts' own sentences and the test's own
+ * line are named one by one). A field added to the panel reaches no player until it is named here.
+ */
+const PANEL = Object.freeze({
+  version: P, planId: P, rev: P, symbol: P, name: P, following: P,
+  ended: { by: P, reason: P, day: P, words: P },
+  check: CHECK_STATE,
+  health: { state: P, words: P },
+  head: { code: P },
+  update: {
+    updateId: P, night: P, words: P, result: P, current: P, early: P,
+    line: UPDATE_LINE,
+    items: [UPDATE_ITEM],
+    figures: P,
+    priceTest: { running: P, since: P, sinceWords: P, line: P },
+    was: { state: P, words: P },
+    planEnded: P,
+    why: [UPDATE_MOVE],
+    // WHAT THE CHECK READ (the plan thread's ruling of 24 Dec 2026, finding 1). These four are counts of what was
+    // read: how many headlines, whether more were left unread, how many nights of prices, and whether the report
+    // calendar was read. They are NOT counts of calls or of searches, which this file's rule above keeps from every
+    // player and still does: no figure here says how often anything was asked, or what it cost. The check's own build
+    // writes the block; until an update holds one, nothing is sent here.
+    read: { headlines: P, headlinesCut: P, priceNights: P, reportCalendar: P },
+    answerable: P, mark: P, answers: [P],
+  },
+  earlier: { items: [{ night: P, words: P, result: P, line: UPDATE_LINE }], more: P },
+  parts: { premise: { state: P, open: P, claim: P, line: P }, link: { state: P, open: P, sells: P, ifRight: P }, open: P },
+  test: { line: P, check: P, answerBy: { day: P, words: P, passed: P } },
+  price: { state: P, why: P, from: P, fromWords: P, through: P, throughWords: P, stock: PERCENT, fund: PERCENT, fundLeftOut: P },
+  scan: { state: P, why: P, answer: P, answerWord: P, line: P, night: P, nightWords: P, play: P },
+  actions: { first: P, keep: P, again: P, stop: P, mark: P, newIdea: P },
 });
 
 /** A number the picture draws, beside the text a player reads. */
@@ -211,6 +272,9 @@ export const PLAYER_ANSWER = Object.freeze({
   // the plan page's picture, or null and why
   picture: PICTURE,
   code: P,
+  // the update panel (beta task 3.3), and what one of the player's answers came to (planUpdates/answer.js)
+  panel: PANEL,
+  done: { op: P, saved: P, replay: P, request: P, allowedFrom: P, allowedFromWords: P },
 });
 
 const DROP = Symbol('drop');

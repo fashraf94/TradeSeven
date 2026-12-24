@@ -1,10 +1,9 @@
 // api/_utils/planChecks/reader.js
 //
-// Beta task 3.2, session 2 (the go of 23 Dec 2026, section 2 point 6) — THE CHECK'S TWO READERS, and the night scripts'
-// read. They read; they write nothing. Server only: each loads a store no client may read (firestore.rules), and no route
-// calls any of them yet.
+// Beta task 3.2, session 2 (the go of 23 Dec 2026, section 2 point 6) — THE CHECK'S READERS THAT LOAD THE WAKES, and the
+// night scripts' read. They read; they write nothing. Server only: each loads a store no client may read
+// (firestore.rules), and no route calls any of them.
 //
-//   readPlayerUpdates   one player's updates, the newest first, for task 3.3 (whose route it is; none is built here).
 //   readCheckOwed       is a check owed for this plan, since when, and why: for the archetype's read (stage 6), which
 //                       shows "check pending" while a wake is open.
 //   readNightChecks     one night's checks, every player's, whole: for the two night scripts only (the founder's own
@@ -13,40 +12,19 @@
 //                       check's night script only, which counts the plans held behind an earlier night's unfinished
 //                       check. Never for a route.
 //
+// THE PLAYER'S UPDATES ARE READ IN updates.js (beta task 3.3; the plan thread's ruling of 24 Dec 2026, answer 2):
+// readPlayerUpdates moved there, to a file that loads no wakes, so the update panel's route can load it and still reach
+// no wake. This file loads the wakes' reader, and so no route may load this file.
+//
 // WHO MAY CALL WHICH is held function by function (planChecks.guards.test.js): the two night readers are named by the
-// night scripts and by nothing a route can load; the two player readers by no shipped file yet.
+// night scripts and by nothing a route can load; readCheckOwed by no shipped file yet.
 //
-// ONLY THAT PLAYER. Each is asked with the signed-in player's id, which the caller takes from the request and never
-// from a body field. An update is the player's only when its own `userId` says so, read from the document; a wake, the
-// same. Another player's document is never returned, whatever id is asked.
-//
-// NO INDEX. The updates are found by one equality on `userId` (the automatic single-field index answers it) and put in
-// order here, in memory: a player has at most five followed plans and one update a plan and a night. The day that stops
-// being enough, an ordered query with its own index is a later task's (nothing is deployed by this one).
+// ONLY THAT PLAYER. readCheckOwed is asked with the signed-in player's id, which the caller takes from the request and
+// never from a body field. A wake is the player's only when its own `userId` says so, read from the document. Another
+// player's document is never returned, whatever id is asked.
 
 import { readOpenWakesOfPlan } from '../planWakes/reader.js';
-import { CHECK_RUN_SCHEMA_ID, IDEA_CHECKS_COLLECTION, IDEA_UPDATES_COLLECTION, UPDATE_SCHEMA_ID, hasText, isIsoDay, isObject } from './model.js';
-
-/** The most updates one read returns. */
-export const UPDATES_READ_MAX = 50;
-
-const isUpdateOf = (u, uid) => isObject(u) && u.schema === UPDATE_SCHEMA_ID && u.userId === uid && hasText(u.updateId) && hasText(u.planId) && isIsoDay(u.night);
-// the newest night first; within a night the newest check; then by id, so the order never depends on the store's
-const newestFirst = (a, b) => (a.night !== b.night ? (a.night < b.night ? 1 : -1) : String(a.at) !== String(b.at) ? (String(a.at) < String(b.at) ? 1 : -1) : (a.updateId < b.updateId ? -1 : 1));
-
-/**
- * One player's updates, the newest first.
- * @param {object} db
- * @param {{ uid: string, planId?: string|null, limit?: number }} p  `planId`: only that plan's
- * @returns {Promise<{ updates: object[], more: boolean }>}  `more`: the player has more than were returned
- */
-export async function readPlayerUpdates(db, { uid, planId = null, limit = UPDATES_READ_MAX }) {
-  if (!hasText(uid)) throw new TypeError('readPlayerUpdates needs the signed-in player\'s id');
-  const max = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, UPDATES_READ_MAX) : UPDATES_READ_MAX;
-  const snap = await db.collection(IDEA_UPDATES_COLLECTION).where('userId', '==', uid).get();
-  const mine = snap.docs.map((d) => d.data()).filter((u) => isUpdateOf(u, uid) && (planId === null || u.planId === planId)).sort(newestFirst);
-  return { updates: mine.slice(0, max), more: mine.length > max };
-}
+import { CHECK_RUN_SCHEMA_ID, IDEA_CHECKS_COLLECTION, hasText, isIsoDay, isObject } from './model.js';
 
 /**
  * Is a check owed for this plan, since when, and why.

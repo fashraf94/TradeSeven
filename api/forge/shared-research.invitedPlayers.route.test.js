@@ -1047,7 +1047,11 @@ describe('the Plans tab\'s read, for an invited player', () => {
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     const raw = await readPlansTab(state.masked.db, { uid: A, nowMs: Date.now() });
     expect(Object.keys(r.body)).toEqual(TAB_KEYS);
-    expect({ ...r.body, plansTab: undefined, pilot: undefined, notice: undefined }).toEqual({ ...raw, plansTab: undefined, pilot: undefined, notice: undefined });
+    // a followed row's "last check" state is the route's own addition to the tab's read (the update panel's row rule,
+    // beta task 3.3): it is held whole just below, and the rest of the answer is the tab's own read
+    const body = { ...r.body, rows: r.body.rows.map((row) => ({ ...row, check: undefined })) };
+    expect({ ...body, plansTab: undefined, pilot: undefined, notice: undefined }).toEqual({ ...raw, plansTab: undefined, pilot: undefined, notice: undefined });
+    expect(r.body.rows.map((x) => x.check)).toEqual([undefined, { code: 'not_checked', day: null, words: null, next: null, on: false }]);
     // and the read is not an empty one: a row to choose and a followed row, each with every part filled
     expect(r.body.rows.map((x) => [x.kind, x.symbol, x.sessionId ?? x.planId])).toEqual([['choose', 'DE', second], ['followed', 'DE', first]]);
     expect(r.body.counts).toEqual({ toChoose: 1, following: 1, max: 5 });

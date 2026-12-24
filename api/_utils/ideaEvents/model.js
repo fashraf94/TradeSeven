@@ -10,11 +10,15 @@
 // seventh writer, the run's fan-out (directionPlans/store.js openRunForms), and one kind for it, `forms_opened`. The check
 // on a followed plan (beta task 3.2, session 2; the plan thread's ruling 17 of 22 Dec 2026) adds the eighth writer, the
 // nightly job's one transaction (planChecks/store.js), with two kinds that were reserved for it, `check_ran` and
-// `known_entry_added`, and their maker, `monitor`.
+// `known_entry_added`, and their maker, `monitor`. The update panel (beta task 3.3; the plan thread's rulings of 24 Dec
+// 2026, answers 4 and 5) adds the player's answers to an update: `player_marked`, opened as it was reserved (useful or not
+// useful, once for an update), and one new kind, `update_answered` (Keep, Check again, Stop). Their writers are the
+// panel's own store (planUpdates/store.js) and, for a Stop, stopPlan's one transaction beside `plan_stopped`.
 //
 // The entry, schema `fantasytrades.event/1`, at ideaEvents/{entryId}, one document per entry (Phase 0 Q4):
 //   identity      schema; entryId, DERIVED from (sessionId, kind, stepId, attempt) — never minted, so a retried
-//                 transaction rebuilds the same id and a read before the create writes it once (Q5); userId, the
+//                 transaction rebuilds the same id and a read before the create writes it once (Q5; for a kind one step
+//                 can hold several entries of, one of its detail's fields is in the id too: EVENT_ID_VARIANT_FIELD); userId, the
 //                 signed-in player's, from the request or the owner-checked session, never a body; at (ISO, the server's
 //                 time); seq = time in ms × 10 + the entry's rank inside its transaction (Q-G; the entry id breaks a tie)
 //   belongs to    sessionId (the form session's id, which is the plan's id), researchWorkId, stepId (or null)
@@ -58,7 +62,7 @@ import {
 export const EVENT_SCHEMA_ID = 'fantasytrades.event/1';
 export const IDEA_EVENTS_COLLECTION = 'ideaEvents';
 /** The kinds this task writes. */
-export const EVENT_KINDS = Object.freeze(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened', 'check_ran', 'known_entry_added']);
+export const EVENT_KINDS = Object.freeze(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened', 'check_ran', 'known_entry_added', 'player_marked', 'update_answered']);
 /** Who made it happen: the player, the research (a model call), code, or the monitor (the nightly check on a followed plan). */
 export const EVENT_BY = Object.freeze(['player', 'research', 'code', 'monitor']);
 /** Named for a later stage, never written yet. */
@@ -101,26 +105,36 @@ export const EVENT_DETAIL_SHAPES = deepFreeze({
   //   known_entry_added  the stock, and whether a fact or a peer was added to "what we know"
   check_ran: { woke: 'text', outcome: [...CHECK_OUTCOMES], checkId: 'id' },
   known_entry_added: { symbol: 'text', known: ['fact', 'peer'] },
+  // the update panel (beta task 3.3; the plan thread's rulings of 24 Dec 2026, answers 4 and 5), both made by the player:
+  //   player_marked    the update, the player's mark, and the update's result and what woke its check: the shape it was
+  //                    reserved with, name for name. Once for an update: a second mark finds the first and writes nothing.
+  //                    The prompt version the build prompt's section 3.2 names is internal (rule 10), so it is not in
+  //                    `detail` (the player reads detail); the update's own document keeps its words' version
+  //   update_answered  the update, the player's answer to it (Keep, Check again, Stop), and the same two. Each answer
+  //                    once for an update (EVENT_ID_VARIANT_FIELD)
+  player_marked: { updateId: 'id', mark: ['useful', 'not_useful'], outcome: [...CHECK_OUTCOMES], woke: 'text' },
+  update_answered: { updateId: 'id', answer: ['keep', 'check_again', 'stop'], outcome: [...CHECK_OUTCOMES], woke: 'text' },
 });
 /**
  * The kinds a later stage writes (ruling Q-H; build prompt section 3.2): reserved here by name, with their `detail`
  * shapes, so they find their place ready. Their words are that stage's: no line exists for them here, and no entry of
  * these kinds can be built in this task (entryOf refuses them). `check_ran` and `known_entry_added` were two of them
- * until task 3.2's job opened them (above).
- *   update_shown       the update shown
- *   player_marked      the update, the player's mark, and the update's result and what woke its check. The prompt
- *                      version section 3.2 names is internal (rule 10), so it never goes in `detail` (the player reads
- *                      detail); the stage that writes this kind gives it its internal home (entryOf allows `run` on
- *                      read_ran and step_ran only today; review EVR-B7)
+ * until task 3.2's job opened them, and `player_marked` a third until task 3.3's panel did (above).
+ *   update_shown       the update shown. Still reserved (answer 4): writing it would put a write on a read
  *   mark_earned        the mark
  */
 export const RESERVED_EVENT_KINDS = deepFreeze({
   update_shown: { updateId: 'id' },
-  player_marked: { updateId: 'id', mark: ['useful', 'not_useful'], outcome: [...CHECK_OUTCOMES], woke: 'text' },
   mark_earned: { mark: 'text' },
 });
 /** The variants the Phase 0 drafts were written for and that are still reserved: by kind, the detail field that tells them apart (if any). */
-export const RESERVED_VARIANT_FIELD = Object.freeze({ update_shown: null, player_marked: 'mark', mark_earned: null });
+export const RESERVED_VARIANT_FIELD = Object.freeze({ update_shown: null, mark_earned: null });
+/**
+ * The kinds ONE STEP CAN HOLD SEVERAL ENTRIES OF: by kind, the detail field whose value is part of the entry's id. An
+ * update can be answered Keep and, later, Check again: two entries of one kind, one update (the step) and one attempt,
+ * told apart by the answer. Every other kind's id is made of the four parts alone, as it always was.
+ */
+export const EVENT_ID_VARIANT_FIELD = Object.freeze({ update_answered: 'answer' });
 
 const hasText = (v) => typeof v === 'string' && v.length > 0;
 const isIsoTime = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(Date.parse(v)).toISOString() === v;
@@ -149,9 +163,13 @@ export function detailFits(shape, detail) {
 /**
  * The entry's id: a SHA-256 of what makes it one. `attempt` tells two runs of one step apart (lastStep.startedAt: a
  * failed step id may run again, store.js stepAdmissionOf); null where a thing happens once (a form opens once; a plan is
- * followed once and stopped once, ideaPlans/store.js).
+ * followed once and stopped once, ideaPlans/store.js). `variant` is for a kind one step can hold several entries of
+ * (EVENT_ID_VARIANT_FIELD): the value that tells them apart. It is part of the id ONLY when there is one, so every id
+ * made before it existed is made the same today.
  */
-export const eventIdOf = ({ sessionId, kind, stepId = null, attempt = null }) => sha256Hex(JSON.stringify([EVENT_SCHEMA_ID, sessionId, kind, stepId, attempt]));
+export const eventIdOf = ({ sessionId, kind, stepId = null, attempt = null, variant = null }) => sha256Hex(JSON.stringify(
+  variant === null ? [EVENT_SCHEMA_ID, sessionId, kind, stepId, attempt] : [EVENT_SCHEMA_ID, sessionId, kind, stepId, attempt, variant],
+));
 
 /** The order key (ruling Q-G): the time in milliseconds, then the entry's rank inside its transaction (0 to 9). */
 export function seqOf(at, rank) {
@@ -258,7 +276,7 @@ export function entryOf({
   if ((kind === 'step_ran') !== Array.isArray(removed) || (kind === 'step_ran') !== (work !== null)) throw new TypeError('entryOf: removed and work go on step_ran entries only, and always there');
   return {
     schema: EVENT_SCHEMA_ID,
-    entryId: eventIdOf({ sessionId, kind, stepId, attempt }),
+    entryId: eventIdOf({ sessionId, kind, stepId, attempt, variant: Object.hasOwn(EVENT_ID_VARIANT_FIELD, kind) ? detail[EVENT_ID_VARIANT_FIELD[kind]] : null }),
     userId,
     at,
     seq: seqOf(at, rank),
@@ -539,6 +557,43 @@ export function checkEventsOf({ userId, plan, at, checkId, nightCloseIso, woke, 
   if (knownAdded === null) return [ran];
   const added = entryOf({ ...base, kind: 'known_entry_added', rank: 1, by: 'monitor', detail: { symbol: knownAdded.symbol, known: knownAdded.kind }, summary: lines?.knownEntryAdded });
   return [ran, added];
+}
+
+// ── the player's answers to an update (beta task 3.3, the update panel) ─────
+
+/**
+ * What an answer's entry takes from the update it answers: the plan's identity, the update as the step (its id) and the
+ * update's own time as the attempt (an update is created once and never changed, so its time never moves), and the two
+ * facts both kinds carry: the update's result, and what woke its check, joined as `check_ran` joins it. The owner check
+ * is the writer's, as for every plan event: it reads the update as the player's own, and of this plan, before it builds.
+ */
+function updateBaseOf({ userId, plan, at, update }) {
+  if (update === null || typeof update !== 'object' || update.planId !== plan?.planId || update.userId !== userId) throw new TypeError('an answer\'s update is the signed-in player\'s own, and of this plan');
+  const woke = Array.isArray(update.wokenBy) ? update.wokenBy.filter(hasText).join(',') : '';
+  return { base: { ...planBaseOf({ userId, plan, at }), stepId: update.updateId, attempt: update.at }, facts: { updateId: update.updateId, outcome: update.result, woke } };
+}
+
+/**
+ * The player's mark on an update (the plan thread's ruling of 24 Dec 2026, answers 4 and 5): player_marked, by the
+ * player. ONCE FOR AN UPDATE: its id is made of the plan, the kind, the update and the update's time, and never of the
+ * mark, so a second mark, the same or the other, builds the same id and the read before the create leaves the first as
+ * it is. `mark`: 'useful' or 'not_useful'. `summary`: the panel's own fixed line for that mark, handed by the writer
+ * (planUpdates/lines.js: the panel's lines live in the panel's one lines file, and this module imports none of them).
+ */
+export function updateMarkedEventOf({ userId, plan, at, update, mark, summary }) {
+  const { base, facts } = updateBaseOf({ userId, plan, at, update });
+  return entryOf({ ...base, kind: 'player_marked', rank: 0, by: 'player', detail: { updateId: facts.updateId, mark, outcome: facts.outcome, woke: facts.woke }, summary });
+}
+
+/**
+ * The player's answer to an update (answer 4): update_answered, by the player. `answer`: 'keep', 'check_again' or
+ * 'stop'. Each answer once for an update: the answer is part of the id (EVENT_ID_VARIANT_FIELD), so Keep and a later
+ * Check again are two entries, and the same answer twice is one. `rank`: its place in its transaction (a Stop writes it
+ * after `plan_stopped`, in stopPlan's one transaction). `summary`: the panel's own fixed line for that answer.
+ */
+export function updateAnsweredEventOf({ userId, plan, at, update, answer, rank = 0, summary }) {
+  const { base, facts } = updateBaseOf({ userId, plan, at, update });
+  return entryOf({ ...base, kind: 'update_answered', rank, by: 'player', detail: { updateId: facts.updateId, answer, outcome: facts.outcome, woke: facts.woke }, summary });
 }
 
 // ── what a player may read ──────────────────────────────────────────────────

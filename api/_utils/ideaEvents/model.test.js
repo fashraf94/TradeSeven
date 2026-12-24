@@ -14,9 +14,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   EVENT_SCHEMA_ID, IDEA_EVENTS_COLLECTION, EVENT_KINDS, EVENT_BY, RESERVED_EVENT_BY, STEP_KINDS, PASS_OF_KIND, EVENT_DETAIL_SHAPES,
-  RESERVED_EVENT_KINDS, RESERVED_VARIANT_FIELD, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, removedOf, workOf, entryOf, summaryWithLabelOf, formEndOf,
+  RESERVED_EVENT_KINDS, RESERVED_VARIANT_FIELD, EVENT_ID_VARIANT_FIELD, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, removedOf, workOf, entryOf, summaryWithLabelOf, formEndOf,
   openedEventsOf, readEventsOf, stepEventsOf, failedStepEventsOf, planFollowedEventOf, planStoppedEventOf, playerViewOf,
-  formsOpenedEventOf, researchChoiceEventOf, checkEventsOf,
+  formsOpenedEventOf, researchChoiceEventOf, checkEventsOf, updateMarkedEventOf, updateAnsweredEventOf,
 } from './model.js';
 import * as WORDS from './words.js';
 import { formsOpenedLineOf, researchChoseLineOf } from '../directionPlans/lines.js';
@@ -173,8 +173,14 @@ function everyEntry() {
   out.push(planFollowedEventOf({ userId: UID, plan, at: FORM_DONE_AT }), planStoppedEventOf({ userId: UID, plan: stoppedPlanOf(plan, { nowIso: T(9) }), at: T(9) }));
   // the nightly check's two (beta task 3.2, session 2), with and without an entry added to what we know
   out.push(...checkEventsOf({ ...CHECK, userId: UID, plan, knownAdded: { symbol: plan.choice.symbol, kind: 'fact' } }), ...checkEventsOf({ ...CHECK, userId: UID, plan, checkId: 'b'.repeat(64) }));
+  // the player's answers to an update (beta task 3.3, the update panel): the two marks, and the three answers
+  const update = updateOfPlan(plan);
+  for (const mark of ['useful', 'not_useful']) out.push(updateMarkedEventOf({ userId: UID, plan, at: T(9), update: { ...update, updateId: `${mark === 'useful' ? 'd' : 'e'}`.repeat(64) }, mark, summary: 'A mark was given.' }));
+  for (const answer of ['keep', 'check_again', 'stop']) out.push(updateAnsweredEventOf({ userId: UID, plan, at: T(9), update, answer, rank: answer === 'stop' ? 1 : 0, summary: 'An answer was given.' }));
   return out;
 }
+/** An update of the plan, as the check stores it: the fields an answer's entry reads. */
+const updateOfPlan = (plan, over = {}) => ({ updateId: 'c'.repeat(64), planId: plan.planId, userId: UID, at: T(8), result: 'quiet', wokenBy: ['check_date', 'unusual_move'], ...over });
 /** One night's check, as planChecks/store.js hands it: its id, the night's close, what woke it and its result. */
 const CHECK = {
   at: T(9), checkId: 'a'.repeat(64), nightCloseIso: '2026-12-16T21:00:00.000Z', woke: 'check_date+unusual_move', outcome: 'quiet',
@@ -210,6 +216,36 @@ describe('the entry id: derived from what makes the entry one, never minted (Pha
   });
   it.each([['sessionId', sessionIdOf(42)], ['kind', 'read_ran'], ['stepId', 'step-2'], ['attempt', T(4)], ['attempt', null]])('a different %s is a different entry', (k, v) => {
     expect(eventIdOf({ ...id, [k]: v })).not.toBe(eventIdOf(id));
+  });
+  // beta task 3.3 (the update panel): a kind one step can hold several entries of takes one more part in its id
+  it('a variant is part of the id only when there is one: every id made before it existed is made the same today', () => {
+    const four = createHash('sha256').update(JSON.stringify([EVENT_SCHEMA_ID, SID, 'step_ran', 'step-1', T(3)])).digest('hex');
+    expect(eventIdOf(id)).toBe(four);
+    expect(eventIdOf({ ...id, variant: null })).toBe(four);
+    expect(eventIdOf({ ...id, variant: undefined })).toBe(four);
+    // with one: the same four parts and the variant after them
+    expect(eventIdOf({ ...id, variant: 'keep' })).toBe(createHash('sha256').update(JSON.stringify([EVENT_SCHEMA_ID, SID, 'step_ran', 'step-1', T(3), 'keep'])).digest('hex'));
+    expect(eventIdOf({ ...id, variant: 'keep' })).not.toBe(four);
+    expect(eventIdOf({ ...id, variant: 'keep' })).not.toBe(eventIdOf({ ...id, variant: 'stop' }));
+  });
+  it('only an answer to an update takes one: every other kind\'s entry has the id of its four parts', () => {
+    expect(EVENT_ID_VARIANT_FIELD).toEqual({ update_answered: 'answer' });
+    expect(Object.isFrozen(EVENT_ID_VARIANT_FIELD)).toBe(true);
+    const entries = everyEntry();
+    // a kind with no step, a kind with a step, and the mark (which is once for an update): the four parts alone
+    const stopped = entries.find((e) => e.kind === 'plan_stopped');
+    expect(stopped.entryId).toBe(eventIdOf({ sessionId: stopped.sessionId, kind: 'plan_stopped' }));
+    const ran = entries.find((e) => e.kind === 'check_ran');
+    expect(ran.entryId).toBe(eventIdOf({ sessionId: ran.sessionId, kind: 'check_ran', stepId: ran.stepId, attempt: CHECK.nightCloseIso }));
+    for (const e of entries.filter((x) => x.kind === 'player_marked')) expect(e.entryId).toBe(eventIdOf({ sessionId: e.sessionId, kind: 'player_marked', stepId: e.stepId, attempt: T(8) }));
+    // an answer: the four parts and the answer
+    const answers = entries.filter((x) => x.kind === 'update_answered');
+    expect(answers.map((e) => e.detail.answer)).toEqual(['keep', 'check_again', 'stop']);
+    for (const e of answers) {
+      expect(e.entryId).toBe(eventIdOf({ sessionId: e.sessionId, kind: e.kind, stepId: e.stepId, attempt: T(8), variant: e.detail.answer }));
+      expect(e.entryId).not.toBe(eventIdOf({ sessionId: e.sessionId, kind: e.kind, stepId: e.stepId, attempt: T(8) }));
+    }
+    expect(new Set(answers.map((e) => e.entryId)).size).toBe(3);
   });
   it('a step id run twice (a re-run after a failure) is two entries: the attempt is the step\'s start time', () => {
     const [first] = failedStepEventsOf({ userId: UID, session: sessionOf(wordsForm()), after: failedFormStep(wordsForm(), { step: stepOf('find', T(3)), nowIso: T(3) }), kind: 'find', stepId: 'step-find', attempt: T(3), at: T(3), reason: 'timeout' });
@@ -276,8 +312,10 @@ describe('the kinds this task writes, and the kinds it reserves (ruling Q-H)', (
   // plans from a direction, session 2 (the founder's answer 10 of 22 Dec 2026): one new kind, `forms_opened`, by code
   // the check on a followed plan, session 2 (the plan thread's ruling 17 of 22 Dec 2026): `check_ran` and
   // `known_entry_added` are opened, with their maker `monitor`
-  it('ten kinds, each with its detail shape; four makers, one more reserved', () => {
-    expect(EVENT_KINDS).toEqual(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened', 'check_ran', 'known_entry_added']);
+  // the update panel (beta task 3.3; the plan thread's rulings of 24 Dec 2026, answer 4): `player_marked` is opened, and
+  // one new kind, `update_answered`, is added; both by the player
+  it('twelve kinds, each with its detail shape; four makers, one more reserved', () => {
+    expect(EVENT_KINDS).toEqual(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened', 'check_ran', 'known_entry_added', 'player_marked', 'update_answered']);
     expect(Object.keys(EVENT_DETAIL_SHAPES)).toEqual([...EVENT_KINDS]);
     expect(EVENT_BY).toEqual(['player', 'research', 'code', 'monitor']);
     expect(RESERVED_EVENT_BY).toEqual(['archetype']);
@@ -285,19 +323,27 @@ describe('the kinds this task writes, and the kinds it reserves (ruling Q-H)', (
     expect(EVENT_SCHEMA_ID).toBe('fantasytrades.event/1');
     expect(STEP_KINDS.every((k) => Object.hasOwn(PASS_OF_KIND, k))).toBe(true);
   });
-  it('three reserved kinds with four variants, their detail shapes in code; none is a kind that is written', () => {
-    expect(Object.keys(RESERVED_EVENT_KINDS)).toEqual(['update_shown', 'player_marked', 'mark_earned']);
+  // (until beta task 3.3 there were three, with four variants: `player_marked` and its two marks were among them)
+  it('two reserved kinds with two variants, their detail shapes in code; none is a kind that is written', () => {
+    expect(Object.keys(RESERVED_EVENT_KINDS)).toEqual(['update_shown', 'mark_earned']);
     expect(Object.keys(RESERVED_VARIANT_FIELD)).toEqual(Object.keys(RESERVED_EVENT_KINDS));
     const variants = Object.entries(RESERVED_VARIANT_FIELD).flatMap(([kind, field]) => (field ? RESERVED_EVENT_KINDS[kind][field].map((v) => `${kind}:${v}`) : [kind]));
-    expect(variants).toEqual(['update_shown', 'player_marked:useful', 'player_marked:not_useful', 'mark_earned']);
+    expect(variants).toEqual(['update_shown', 'mark_earned']);
     expect(Object.keys(RESERVED_EVENT_KINDS).filter((k) => EVENT_KINDS.includes(k))).toEqual([]);
   });
   it('the check\'s two kinds, opened as they were reserved: the same detail shapes, name for name', () => {
     // a check can be replayed: its detail points at its saved inputs and result
     expect(EVENT_DETAIL_SHAPES.check_ran).toEqual({ woke: 'text', outcome: ['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap'], checkId: 'id' });
     expect(EVENT_DETAIL_SHAPES.known_entry_added).toEqual({ symbol: 'text', known: ['fact', 'peer'] });
-    // a mark a player gives later names the same five results
-    expect(RESERVED_EVENT_KINDS.player_marked.outcome).toEqual(EVENT_DETAIL_SHAPES.check_ran.outcome);
+    // a mark a player gives names the same five results
+    expect(EVENT_DETAIL_SHAPES.player_marked.outcome).toEqual(EVENT_DETAIL_SHAPES.check_ran.outcome);
+  });
+  it('the mark, opened as it was reserved: the same detail shape, name for name; and the answer beside it, the mark\'s field swapped for the answer', () => {
+    expect(EVENT_DETAIL_SHAPES.player_marked).toEqual({ updateId: 'id', mark: ['useful', 'not_useful'], outcome: ['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap'], woke: 'text' });
+    expect(EVENT_DETAIL_SHAPES.update_answered).toEqual({ updateId: 'id', answer: ['keep', 'check_again', 'stop'], outcome: ['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap'], woke: 'text' });
+    // the update shown is still reserved (answer 4): writing it would put a write on a read
+    expect(Object.hasOwn(RESERVED_EVENT_KINDS, 'update_shown')).toBe(true);
+    expect(EVENT_KINDS).not.toContain('update_shown');
   });
   it.each(Object.entries(RESERVED_EVENT_KINDS))('%s cannot be built, even with a detail of its own shape', (kind, shape) => {
     const detail = Object.fromEntries(Object.entries(shape).map(([k, rule]) => [k, Array.isArray(rule) ? rule[0] : rule === 'id' ? 'u-1' : 'text']));
@@ -793,5 +839,86 @@ describe('a run\'s forms: forms_opened by code, and the research\'s own choice',
     expect(() => researchChoiceEventOf({ userId: UID, session: sessionOf(tapped), at: T(6), lineOf: researchChoseLineOf })).toThrow(/agent's choice/);
     expect(() => researchChoiceEventOf({ userId: UID, session: sessionOf(h.failed), at: T(6), lineOf: researchChoseLineOf })).toThrow(/agent's choice/);
     expect(() => researchChoiceEventOf({ userId: UID, session: sessionOf(agentChose(h.chosen)), at: T(6) })).toThrow(/the line/);
+  });
+});
+
+// ── the player's answers to an update (beta task 3.3, the update panel) ─────
+
+describe('the player\'s answers to an update: a mark once, and each answer once (the plan thread\'s rulings of 24 Dec 2026, answers 4 and 5)', () => {
+  const { plan } = planOf({ ...planDocs(), userId: UID, nowIso: FORM_DONE_AT });
+  const update = updateOfPlan(plan);
+  const marked = (over = {}) => updateMarkedEventOf({ userId: UID, plan, at: T(9), update, mark: 'useful', summary: 'A mark was given.', ...over });
+  const answered = (over = {}) => updateAnsweredEventOf({ userId: UID, plan, at: T(9), update, answer: 'keep', summary: 'An answer was given.', ...over });
+
+  it('the mark: by the player, on the plan\'s own session, the update as its step and the update\'s time as its attempt', () => {
+    expect(marked()).toMatchObject({
+      kind: 'player_marked', by: 'player', userId: UID, sessionId: plan.planId, stepId: update.updateId, at: T(9), seq: Date.parse(T(9)) * 10,
+      detail: { updateId: update.updateId, mark: 'useful', outcome: 'quiet', woke: 'check_date,unusual_move' },
+      summary: 'A mark was given.', run: null, removed: null, work: null,
+    });
+    expect(marked().entryId).toBe(eventIdOf({ sessionId: plan.planId, kind: 'player_marked', stepId: update.updateId, attempt: T(8) }));
+    // what woke the check is joined as the check's own entry joins it (planChecks/store.js: a comma)
+    expect(marked({ update: updateOfPlan(plan, { wokenBy: ['request'] }) }).detail.woke).toBe('request');
+  });
+  it('ONCE for an update: the other mark, and the same mark later, build the same id, so the first is never written over', () => {
+    const first = marked();
+    expect(marked({ mark: 'not_useful' }).entryId).toBe(first.entryId);
+    expect(marked({ at: '2026-12-20T10:00:00.000Z' }).entryId).toBe(first.entryId);
+    expect(marked({ mark: 'not_useful' }).detail.mark).toBe('not_useful');
+    // another update is another entry; so is another plan's
+    expect(marked({ update: updateOfPlan(plan, { updateId: 'f'.repeat(64) }) }).entryId).not.toBe(first.entryId);
+  });
+  it('an answer: by the player; each of the three once for an update, told apart by the answer', () => {
+    expect(answered()).toMatchObject({
+      kind: 'update_answered', by: 'player', sessionId: plan.planId, stepId: update.updateId,
+      detail: { updateId: update.updateId, answer: 'keep', outcome: 'quiet', woke: 'check_date,unusual_move' }, summary: 'An answer was given.',
+    });
+    const ids = ['keep', 'check_again', 'stop'].map((answer) => answered({ answer }).entryId);
+    expect(new Set(ids).size).toBe(3);
+    // the same answer again, later: the same entry
+    expect(answered({ at: '2026-12-20T10:00:00.000Z' }).entryId).toBe(ids[0]);
+    // and never the mark's entry: a Keep does not use up the mark
+    expect(ids).not.toContain(marked().entryId);
+  });
+  it('a Stop\'s answer takes the second place in its transaction, after plan_stopped', () => {
+    const stopped = planStoppedEventOf({ userId: UID, plan: stoppedPlanOf(plan, { nowIso: T(9) }), at: T(9) });
+    const stop = answered({ answer: 'stop', rank: 1, plan: stoppedPlanOf(plan, { nowIso: T(9) }) });
+    expect([stopped.seq, stop.seq]).toEqual([Date.parse(T(9)) * 10, Date.parse(T(9)) * 10 + 1]);
+    expect([stopped, stop].sort(eventOrder).map((e) => e.kind)).toEqual(['plan_stopped', 'update_answered']);
+    expect(stop.sessionId).toBe(stopped.sessionId);
+  });
+  it('the update\'s result is the entry\'s outcome, for each of the five', () => {
+    for (const result of ['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']) {
+      expect(marked({ update: updateOfPlan(plan, { result }) }).detail.outcome).toBe(result);
+      expect(answered({ update: updateOfPlan(plan, { result }) }).detail.outcome).toBe(result);
+    }
+  });
+  it.each([
+    ['a mark that is not one of the two', () => marked({ mark: 'great' })],
+    ['no mark', () => marked({ mark: undefined })],
+    ['an answer that is not one of the three', () => answered({ answer: 'check_deeper' })],
+    ['an update of another plan', () => marked({ update: updateOfPlan(plan, { planId: sessionIdOf(42) }) })],
+    ['an update of another player', () => answered({ update: updateOfPlan(plan, { userId: 'someone-else' }) })],
+    ['no update', () => marked({ update: null })],
+    ['an update with no id', () => marked({ update: updateOfPlan(plan, { updateId: '' }) })],
+    ['an update whose time is not the server\'s ISO form', () => answered({ update: updateOfPlan(plan, { at: '2026-12-16' }) })],
+    ['an update with no time', () => marked({ update: updateOfPlan(plan, { at: null }) })],
+    ['an update whose result is not one of the five', () => answered({ update: updateOfPlan(plan, { result: 'fine' }) })],
+    ['an update that names nothing that woke its check', () => marked({ update: updateOfPlan(plan, { wokenBy: [] }) })],
+    ['an update whose wake reasons are not a list', () => answered({ update: updateOfPlan(plan, { wokenBy: 'request' }) })],
+    ['a plan of another player', () => marked({ userId: 'someone-else' })],
+    ['no line', () => answered({ summary: '' })],
+    ['a line past the longest summary', () => marked({ summary: 'x'.repeat(WORDS.SUMMARY_MAX + 1) })],
+    ['a rank that is not a place', () => answered({ rank: 10 })],
+  ])('refused: %s', (_n, build) => {
+    expect(build).toThrow(TypeError);
+  });
+  it('a player may read both: the kind, the maker, the time, the line and the four detail fields, and nothing internal', () => {
+    for (const e of [marked(), answered()]) {
+      const view = playerViewOf({ ...e, secret: 'REMOVED-SENTINEL-9', detail: { ...e.detail, promptVersion: 'p/1' } });
+      expect(Object.keys(view)).toEqual(['kind', 'by', 'at', 'summary', 'detail', 'removed']);
+      expect(view.detail).toEqual(e.detail);
+      expect(JSON.stringify(view)).not.toMatch(/REMOVED-SENTINEL-9|promptVersion|entryId|userId/);
+    }
   });
 });

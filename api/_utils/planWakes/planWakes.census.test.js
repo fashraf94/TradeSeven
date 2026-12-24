@@ -52,10 +52,13 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     ['store.js', ['api/_utils/factSheet/reader.js', 'api/_utils/planChecks/store.js', 'scripts/plan-wake-night.mjs']],
     ['run.js', ['api/cron/plan-wake.js']],
     ['reader.js', ['api/_utils/factSheet/reader.js', 'api/_utils/planChecks/reader.js', 'api/_utils/planChecks/run.js', 'scripts/plan-check-night.mjs']],
-    ['requestStore.js', []],
-    ['gate.js', ['api/cron/plan-wake.js']],
+    // Beta task 3.3 (the update panel; the plan thread's ruling of 24 Dec 2026, answers 6 and 7): the panel's one door
+    // (planUpdates/source.js) passes on the request's one write ("Check again"), the wakes' switch (while it is off the
+    // panel offers no request) and, from the model, the latest night and a night's close (the price since following).
+    ['requestStore.js', ['api/_utils/planUpdates/source.js']],
+    ['gate.js', ['api/_utils/planUpdates/source.js', 'api/cron/plan-wake.js']],
     // (task 3.2, session 2: the night a run decides, `latestNightOf`, for the check's run, its night's counts and its script)
-    ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/night.js', 'api/_utils/planChecks/run.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-check-night.mjs', 'scripts/plan-wake-night.mjs']],
+    ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/night.js', 'api/_utils/planChecks/run.js', 'api/_utils/planUpdates/source.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-check-night.mjs', 'scripts/plan-wake-night.mjs']],
     ['rules.js', ['api/_utils/factSheet/source.js']], ['requests.js', ['api/_utils/factSheet/source.js']], ['peers.js', []],
     // The price-move wake's pure decision (rule version plan-wake/2): the hand-run count of Phase 0 adds up its answers.
     // Beta task 3.2, session 2: the check reads a stored price fact as the wake reads it (`moveAnswerOf`, called, never
@@ -91,7 +94,10 @@ describe('no route reaches them: only the nightly job does', () => {
     expect(reach('run.js')).toEqual(['api/cron/plan-wake.js']);
     // the check's job reads the woken plans; no route does (task 3.3's route will read updates, never wakes)
     expect(reach('reader.js')).toEqual(['api/cron/plan-check.js']);
-    expect(reach('requestStore.js')).toEqual([]);
+    // Beta task 3.3 (the update panel): the form's route makes a request ("Check again", through the panel's own
+    // folder). The run-forward job loads the route's module for its step, and so reaches the same file; it calls no
+    // action of the panel's. The route still reaches neither the job's store nor the reader (the two rows above).
+    expect(reach('requestStore.js')).toEqual(['api/cron/direction-plans-job.js', 'api/forge/shared-research.js']);
     // the control: the walk does follow a chain (the form's route reaches the plans' store through its imports)
     expect(closureOf('api/forge/shared-research.js').has('api/_utils/ideaPlans/store.js')).toBe(true);
   });

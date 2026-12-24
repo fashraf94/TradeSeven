@@ -1,0 +1,55 @@
+// api/_utils/planUpdates/source.js
+//
+// Beta task 3.3, the update panel — THE ONE DOOR TO WHAT THIS FOLDER USES from outside it, so each other task's import
+// guard names this one file for the panel. All of it is called as it is: nothing is copied and nothing there is changed.
+//
+// WHO TAKES WHAT. The folder's pure files (model.js, lines.js, since.js, panel.js) take only constants and pure functions
+// from here. The functions that take a database are for reader.js (it reads) and store.js (it writes) alone. The
+// folder's own guard, planUpdatesImportGuard.test.js, holds each file's names, name by name.
+//
+// ONE THING DOES NOT PASS THROUGH: the plan store's stop. The event record's census reads every call of a plan writer as
+// a plain call beside its import, so store.js imports that one function itself (and says so there).
+
+// ── the check (task 3.2) ─────────────────────────────────────────────────────
+// whether checks run at all; the player's own updates (updates.js loads no wake, no check's record and no writer); and
+// the check's own approved lines, for the standing line of a price test that cannot run
+export { planCheckFlagOn } from '../planChecks/gate.js';
+export { ownUpdateOf, playerUpdateRefOf, readPlayerUpdates, updateReadOf } from '../planChecks/updates.js';
+export { codeLineOf as checkLineOf, percentWordsOf } from '../planChecks/lines.js';
+
+// ── the wakes (task 3.1) ─────────────────────────────────────────────────────
+// whether a player may ask for another check; the request's one write (its own limits stand); and the calendar of record:
+// the latest night a job has decided, and a night's close as an exact time
+export { planWakeFlagOn } from '../planWakes/gate.js';
+export { CHECK_REQUEST_OFF, requestCheck } from '../planWakes/requestStore.js';
+export { latestNightOf, nightCloseIsoOf } from '../planWakes/model.js';
+
+// ── the nightly prices (task 5.1) ────────────────────────────────────────────
+// a symbol's stored bars and splits; a history as the facts read it; the sessions back from a night; a night's split
+// answer for a symbol, by the check's own rule; the stock's sector fund; and the nights' split answers
+export { readBars } from '../dailyBars/reader.js';
+export { historyOf, sectorFundFactOf, sessionsBack, splitAnswerAt } from '../dailyBars/facts.js';
+export { readNightAnswers } from '../dailyBars/factsRun.js';
+
+// ── the archetype's read of a plan's stock (task 6.5), and the picture's switch ──
+// the read, its cut for a player, its answers and the two reasons a player has no pattern; "Play the pattern" has a
+// way in only while the plan page's picture is on
+export { readArchetypeRead as readScanOf } from '../archetypeRead/reader.js';
+export { playerViewOf as scanViewOf } from '../archetypeRead/view.js';
+export { ANSWERS as SCAN_ANSWERS, NO_FAMILY_WHY, STATES as SCAN_READ_STATES } from '../archetypeRead/model.js';
+export { planPictureIsOn as pictureIsOn } from '../planPicture/mode.js';
+
+// ── the plan (task 2.1), its two parts and the board's day words ─────────────
+export { isOwnedPlan, planRefOf, readPlan } from '../ideaPlans/store.js';
+export { linkOf, premiseOf } from '../directionPlans/evidence.js';
+export { ROW } from '../directionPlans/lines.js';
+
+// ── the event record (task 2.2) ──────────────────────────────────────────────
+// an entry's id, the three builders the panel's answers use, and the record's one write inside a transaction
+export { eventIdOf, planStoppedEventOf, updateAnsweredEventOf, updateMarkedEventOf } from '../ideaEvents/model.js';
+export { appendEventsIn, eventGapPatchOf, eventRefOf } from '../ideaEvents/store.js';
+
+// ── the research route's own: a refusal, the Eastern day, a host id, a form session ──
+export { etDateOf, isOwnedSession, refuse } from '../sharedResearch/session.js';
+export { sessionRefOf } from '../sharedResearch/store.js';
+export { isHostId } from '../researchRecords/model.js';

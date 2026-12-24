@@ -100,6 +100,11 @@ describe('a field added later never reaches a player until it is named', () => {
       + 'dropped[{name,symbol,reason,from}]},nextCheck{state,reason,date,rule,what}},match{ok,symbol,failedField,reason},state,pass,next,steps[{stepId,pass,kind,at}],failedSteps[{stepId,pass,kind,at}],'
       + 'stepsUsed,notes[{field,reason}],route{state,kind,company{symbol,name},area,noneKind,shown,stepId,at},createdAt,updatedAt}';
     const FINDING = '{kind,symbol,fact,source{label,url},at,asOf,status}';
+    // beta task 3.3, the update panel (the plan thread's rulings of 24 Dec 2026): the "last check" state, an update's item and line
+    const CHECK = '{code,day,words,next{day,words,due},on}';
+    const ITEM = '{kind,symbol,date,words,period,epsActual,epsEstimate,day,move,moveText,fundSymbol,fundMove,fundMoveText,marketSymbol,marketMove,marketMoveText,title,url,publication,publishedDate,quote}';
+    const MOVE = '{kind,symbol,day,words,move,moveText,fundSymbol,fundMove,fundMoveText,marketSymbol,marketMove,marketMoveText}';
+    const LINE = '{text,by}';
     expect(Object.fromEntries(Object.entries(PLAYER_ANSWER).map(([k, v]) => [k, shapeText(v)]))).toEqual({
       error: '',
       message: '',
@@ -129,8 +134,9 @@ describe('a field added later never reaches a player until it is named', () => {
       runs: '{usedToday,perDay}',
       directionMax: '',
       offers: '[{id,text,why}]',
+      // (`check`, beta task 3.3, the update panel: a followed row's "last check" state)
       rows: '[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,'
-        + 'archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended}]',
+        + `archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended,check${CHECK}}]`,
       counts: '{toChoose,following,max}',
       blocked: '{code,message}',
       // the plan page, session 2 (3.2): what the picture's parts draw and say. Its versions, our name of the rule family, a
@@ -144,6 +150,18 @@ describe('a field added later never reaches a player until it is named', () => {
         + 'plan{wrongIf{level,text,direction,setOn,why},wrongIfDate{date,why},nextCheck{date,why},nextReport{date,symbol,why}},'
         + 'bands{support[{low,high,lowText,highText}],resistance[{low,high,lowText,highText}],why},case{foundOn,filled,daysRun},labels[]}',
       code: '',
+      // beta task 3.3, the update panel, field by field. `updateId` is the one id it names (the player's answer sends it
+      // back; a hash that says nothing of its check). `read` holds counts of what a check READ, never of calls or searches
+      // (the plan thread's ruling of 24 Dec 2026, finding 1). No check's id, no item's id, no wake's reasons.
+      panel: `{version,planId,rev,symbol,name,following,ended{by,reason,day,words},check${CHECK},health{state,words},head{code},`
+        + `update{updateId,night,words,result,current,early,line${LINE},items[${ITEM}],figures,priceTest{running,since,sinceWords,line},was{state,words},planEnded,why[${MOVE}],`
+        + 'read{headlines,headlinesCut,priceNights,reportCalendar},answerable,mark,answers[]},'
+        + `earlier{items[{night,words,result,line${LINE}}],more},`
+        + 'parts{premise{state,open,claim,line},link{state,open,sells,ifRight},open},test{line,check,answerBy{day,words,passed}},'
+        + 'price{state,why,from,fromWords,through,throughWords,stock{symbol,percent,text},fund{symbol,percent,text},fundLeftOut},'
+        + 'scan{state,why,answer,answerWord,line,night,nightWords,play},actions{first,keep,again,stop,mark,newIdea}}',
+      // what one of the player's answers to an update came to
+      done: '{op,saved,replay,request,allowedFrom,allowedFromWords}',
     });
   });
 });
@@ -166,6 +184,8 @@ describe('the Plans tab\'s read, through the view', () => {
   const followed = {
     ...choose, kind: 'followed', planId: 's-2', rev: 3, sessionId: undefined,
     health: { state: 'not_checked', words: 'Not checked yet' }, lastLine: { day: 'Dec 21', text: 'You started following Eaton (ETN).' },
+    // beta task 3.3, the update panel: the row's "last check" state
+    check: { code: 'quiet', day: '2026-12-22', words: 'Dec 22', next: { day: '2026-12-30', words: 'Dec 30', due: false }, on: true },
   };
   delete followed.sessionId;
   const tab = {

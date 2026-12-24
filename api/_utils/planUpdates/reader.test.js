@@ -1,0 +1,276 @@
+// api/_utils/planUpdates/reader.test.js
+//
+// The panel's read, over stored documents: the update is the one the REAL nightly job stored (the check's own fixture
+// night), the scan's read is over the plan page's own stored worlds. Held here: only that player's documents are read
+// into a panel, nothing is written, a part that cannot be read does not take the panel with it, and the three switches
+// change what the panel says and never whether it answers.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { nightDocOf, sessionsThrough } from '../factSheet/__fixtures__/stored.js';
+import { IDEA_EVENTS_COLLECTION as EVENTS, eventIdOf } from '../ideaEvents/model.js';
+import { MORNING, NIGHT, PLAN_ID, UID, checkDbOf, planOfNight, runAt, seedOf } from '../planChecks/__fixtures__/checkNight.js';
+import { PLAYER, S, worldOf } from '../planPicture/__fixtures__/worlds.js';
+import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
+import { panelSwitches, readPanel, rowCheckOf } from './reader.js';
+
+// the three switches, each read when it is asked (never a value copied at load)
+const flags = vi.hoisted(() => ({ checks: false, wakes: false, picture: false }));
+vi.mock('../../../src/config/planCheckFlags.js', async (original) => ({ ...(await original()), get PLAN_CHECK_ENABLED() { return flags.checks; } }));
+vi.mock('../../../src/config/planWakeFlags.js', async (original) => ({ ...(await original()), get PLAN_WAKE_ENABLED() { return flags.wakes; } }));
+vi.mock('../planPicture/mode.js', async (original) => ({ ...(await original()), planPictureIsOn: () => flags.picture }));
+
+const NOW = MORNING + 3_600_000; // an hour after the job's run: Saturday 19 Dec, 9 AM in New York
+const ask = (db, over = {}) => readPanel(db, { uid: UID, planId: PLAN_ID, nowMs: NOW, ...over });
+
+/** The check's fixture night after the real job ran it: the plan checked once, and its update stored. */
+async function checkedWorld({ plan = planOfNight(), more = {} } = {}) {
+  const db = checkDbOf(seedOf({ plan, more }));
+  const out = await runAt(db);
+  if (out.updatesWritten !== 1) throw new Error('reader.test.js: the job stored no update');
+  return db;
+}
+const updateOfWorld = (db) => Object.values(db.all('ideaUpdates'))[0];
+
+beforeEach(() => { Object.assign(flags, { checks: false, wakes: false, picture: false }); vi.restoreAllMocks(); });
+
+describe('one plan\'s panel, from what the real job stored', () => {
+  it('the whole answer after a first quiet check, with every switch off', async () => {
+    const db = await checkedWorld();
+    const update = updateOfWorld(db);
+    expect(await ask(db)).toEqual({
+      version: 'update-panel/1', planId: PLAN_ID, rev: 2, symbol: 'DE', name: 'Deere & Company', following: true, ended: null,
+      // checks do not run: the row says what the plan holds, and names no next day
+      check: { code: 'quiet', day: NIGHT, words: 'Dec 18', next: null, on: false },
+      health: { state: 'holding', words: 'Holding' },
+      head: { code: 'quiet' },
+      update: {
+        updateId: update.updateId, night: NIGHT, words: 'Dec 18', result: 'quiet', current: true, early: false,
+        line: { text: 'Nothing new on DE since you followed it.', by: 'code' }, items: [], figures: null, priceTest: null,
+        was: { state: 'not_checked', words: 'Not checked yet' }, planEnded: false, why: null, answerable: true, mark: null, answers: [],
+      },
+      earlier: { items: [], more: false },
+      parts: { premise: null, link: null, open: 0 },
+      test: { line: 'Orders fall in the next report.', check: 'figure', answerBy: null },
+      // followed Friday the 11th an hour before the close: the last close it had seen is the 10th's, as the check counts
+      price: {
+        state: 'shown', from: '2026-12-10', fromWords: 'Dec 10', through: NIGHT, throughWords: 'Dec 18',
+        stock: { symbol: 'DE', percent: 3.7, text: '+3.7' }, fund: { symbol: 'XLI', percent: 2.7, text: '+2.7' }, fundLeftOut: null,
+      },
+      scan: { state: 'no_pattern', why: 'no_archetype' },
+      actions: { first: 'keep', keep: true, again: false, stop: true, mark: true, newIdea: false },
+    });
+    // the percents are the update's own moves, rounded once: one day counted from, one rule
+    expect(update.moves).toMatchObject({ from: '2026-12-10', to: NIGHT, stock: { fromClose: 472.75, toClose: 490.02 }, fund: { symbol: 'XLI', fromClose: 161.54, toClose: 165.98 } });
+  });
+  it('it writes nothing, and reads no check\'s record and no wake', async () => {
+    const db = await checkedWorld();
+    const before = db.everything();
+    const commits = db.log.commits.length;
+    const queries = db.log.queries.length;
+    const gets = db.log.getAlls.length;
+    await ask(db);
+    expect(db.everything()).toEqual(before);
+    expect(db.log.commits).toHaveLength(commits);
+    const read = [...db.log.queries.slice(queries).map((q) => q.collection), ...db.log.getAlls.slice(gets).flatMap((g) => g.paths.map((p) => p.split('/')[0]))];
+    expect([...new Set(read)].sort()).toEqual(['agents', 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaUpdates']);
+    // the one query on updates is by the player's id alone: no composite index
+    expect(db.log.queries.slice(queries).filter((q) => q.collection === 'ideaUpdates')).toEqual([{ collection: 'ideaUpdates', where: [['userId', '==', UID]], orderBy: null, limit: null, select: null }]);
+  });
+  it('the switches change what it says: the next check\'s day, "Check again", the way into the pattern', async () => {
+    const db = await checkedWorld();
+    flags.checks = true;
+    expect((await ask(db)).check).toEqual({ code: 'quiet', day: NIGHT, words: 'Dec 18', next: { day: '2026-12-28', words: 'Dec 28', due: false }, on: true });
+    // a request needs the wake job AND the check: either one off, there is no button
+    expect((await ask(db)).actions.again).toBe(false);
+    flags.wakes = true;
+    expect((await ask(db)).actions.again).toBe(true);
+    flags.checks = false;
+    expect((await ask(db)).actions.again).toBe(false);
+    expect(panelSwitches()).toEqual({ checksOn: false, requestsOn: false, pictureOn: false });
+    Object.assign(flags, { checks: true, wakes: true, picture: true });
+    expect(panelSwitches()).toEqual({ checksOn: true, requestsOn: true, pictureOn: true });
+  });
+  it('a next check day that has passed reads "due"', async () => {
+    const db = await checkedWorld();
+    flags.checks = true;
+    expect((await ask(db, { nowMs: Date.parse('2026-12-28T15:00:00.000Z') })).check.next).toEqual({ day: '2026-12-28', words: 'Dec 28', due: true });
+    expect((await ask(db, { nowMs: Date.parse('2026-12-27T15:00:00.000Z') })).check.next).toMatchObject({ due: false });
+    // 11 PM in New York on the 27th is the 28th in UTC: the day compared is the Eastern one
+    expect((await ask(db, { nowMs: Date.parse('2026-12-28T04:00:00.000Z') })).check.next).toMatchObject({ due: false });
+  });
+  it('the row\'s state on the Plans tab is the same rule, from the plan alone', async () => {
+    const db = await checkedWorld();
+    const plan = db.peek(`ideaPlans/${PLAN_ID}`);
+    flags.checks = true;
+    expect(rowCheckOf(plan, { todayEt: '2026-12-19' })).toEqual((await ask(db)).check);
+    flags.checks = false;
+    expect(rowCheckOf(planOfNight(), { todayEt: '2026-12-19' })).toEqual({ code: 'not_checked', day: null, words: null, next: null, on: false });
+  });
+});
+
+describe('only that player', () => {
+  it('another player\'s plan, a plan that is not there and a malformed id are refused as the plan store refuses them', async () => {
+    const db = await checkedWorld();
+    await expect(ask(db, { uid: 'someone-else' })).rejects.toMatchObject({ status: 404, code: 'plan_not_found' });
+    await expect(ask(db, { planId: 'no-such-plan' })).rejects.toMatchObject({ status: 404, code: 'plan_not_found' });
+    for (const planId of ['', 'a/b', 'a b', '..', null, undefined, 7, 'x'.repeat(200)]) await expect(ask(db, { planId })).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
+    for (const uid of ['', null, undefined, 7]) await expect(ask(db, { uid })).rejects.toThrow(/signed-in player/);
+  });
+  it('an update stored under another player\'s id is not shown, though it names this plan', async () => {
+    const db = await checkedWorld();
+    const mine = updateOfWorld(db);
+    db.put('ideaUpdates/forged', { ...mine, updateId: 'forged', userId: 'someone-else', night: '2026-12-21', at: '2026-12-22T13:00:00.000Z', line: { text: 'Not yours.', by: 'model', code: null } });
+    db.put('ideaUpdates/other-plan', { ...mine, updateId: 'other-plan', planId: 'plan-2', night: '2026-12-21', at: '2026-12-22T13:00:00.000Z', line: { text: 'Another plan\'s.', by: 'code', code: null } });
+    const got = await ask(db);
+    expect(got.update.updateId).toBe(mine.updateId);
+    expect(got.earlier.items).toEqual([]);
+    expect(JSON.stringify(got)).not.toMatch(/Not yours|Another plan/);
+  });
+  it('an answer kept under another player\'s id, or for another update, is not counted as this player\'s', async () => {
+    const db = await checkedWorld();
+    const update = updateOfWorld(db);
+    const idOf = (kind, variant = null) => eventIdOf({ sessionId: PLAN_ID, kind, stepId: update.updateId, attempt: update.at, variant });
+    const entry = (kind, detail, over = {}) => ({ entryId: idOf(kind, detail.answer ?? null), userId: UID, sessionId: PLAN_ID, kind, detail: { updateId: update.updateId, ...detail }, ...over });
+    db.put(`ideaEvents/${idOf('player_marked')}`, entry('player_marked', { mark: 'useful' }, { userId: 'someone-else' }));
+    db.put(`ideaEvents/${idOf('update_answered', 'keep')}`, entry('update_answered', { answer: 'keep' }, { detail: { updateId: 'another-update', answer: 'keep' } }));
+    db.put(`ideaEvents/${idOf('update_answered', 'stop')}`, entry('update_answered', { answer: 'stop' }, { sessionId: 'plan-2' }));
+    expect(await ask(db)).toMatchObject({ update: { mark: null, answers: [] } });
+    // the player's own are counted
+    db.put(`ideaEvents/${idOf('player_marked')}`, entry('player_marked', { mark: 'not_useful' }));
+    db.put(`ideaEvents/${idOf('update_answered', 'check_again')}`, entry('update_answered', { answer: 'check_again' }));
+    expect(await ask(db)).toMatchObject({ update: { mark: 'not_useful', answers: ['check_again'] } });
+  });
+});
+
+describe('a part that cannot be read does not take the panel with it', () => {
+  const failing = (db, when) => ({
+    ...db,
+    collection: (name) => { if (when({ collection: name })) throw new Error('planted: the store is down'); return db.collection(name); },
+    getAll: async (...refs) => { if (refs.some((r) => r?.path && when({ path: r.path }))) throw new Error('planted: the store is down'); return db.getAll(...refs); },
+  });
+  it('the prices: the line says it was not read, and the rest stands', async () => {
+    const db = await checkedWorld();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const got = await ask(failing(db, ({ path }) => path?.startsWith('dailyBars/')));
+    expect(got.price).toEqual({ state: 'withheld', why: 'not_read' });
+    expect(got).toMatchObject({ head: { code: 'quiet' }, update: { result: 'quiet' }, actions: { keep: true } });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/price since following/);
+  });
+  it('the scan\'s read, and the player\'s answers', async () => {
+    const db = await checkedWorld();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect((await ask(failing(db, ({ collection }) => collection === 'agents'))).scan).toEqual({ state: 'not_read' });
+    const got = await ask(failing(db, ({ path }) => path?.startsWith('ideaEvents/')));
+    expect(got).toMatchObject({ update: { mark: null, answers: [] }, price: { state: 'shown' } });
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+  it('the plan and the updates are the panel itself: their failure is the request\'s', async () => {
+    const db = await checkedWorld();
+    await expect(ask(failing(db, ({ collection }) => collection === 'ideaUpdates'))).rejects.toThrow(/planted/);
+    await expect(ask(failing(db, ({ collection }) => collection === 'ideaPlans'))).rejects.toThrow(/planted/);
+  });
+});
+
+describe('the price since following, from the stored bars', () => {
+  const splitOn = (symbol, date) => ({ [`dailyBars/${symbol}_2026`]: { splits: { [date]: { ratio: 2, split: '2.000000/1.000000' } } } });
+  /** The night's stored documents with one changed: a document's own fields are laid over the seeded ones. */
+  async function worldWith(change) {
+    const seed = seedOf();
+    const docs = structuredClone(seed);
+    for (const [path, over] of Object.entries(change)) docs[path] = over === null ? undefined : { ...docs[path], ...over };
+    for (const path of Object.keys(docs)) if (docs[path] === undefined) delete docs[path];
+    return checkDbOf(docs);
+  }
+  it('withheld across a split of the stock since the day it counts from, and across one of its sector fund', async () => {
+    expect((await ask(await worldWith(splitOn('DE', '2026-12-15')))).price).toEqual({ state: 'withheld', why: 'split_since' });
+    expect((await ask(await worldWith(splitOn('XLI', '2026-12-16')))).price).toEqual({ state: 'withheld', why: 'split_since' });
+    // a split before the day it counts from, or of the market's fund, is not across the line
+    expect((await ask(await worldWith(splitOn('DE', '2026-12-10')))).price.state).toBe('shown');
+    expect((await ask(await worldWith(splitOn('DE', '2026-11-02')))).price.state).toBe('shown');
+    expect((await ask(await worldWith(splitOn('SPY', '2026-12-15')))).price.state).toBe('shown');
+  });
+  it('withheld when a night since then has no record of its splits: "no split" cannot be said of it', async () => {
+    expect((await ask(await worldWith({ 'dailyBarNights/2026-12-16': null }))).price).toEqual({ state: 'withheld', why: 'split_not_known' });
+    expect((await ask(await worldWith({ 'dailyBarNights/2026-12-10': null }))).price.state).toBe('shown');
+  });
+  it('a plan followed after the latest decided night has nothing to show yet; one with no stock none at all', async () => {
+    const late = planOfNight();
+    late.createdAt = '2026-12-19T13:30:00.000Z';
+    expect((await ask(checkDbOf(seedOf({ plan: late })))).price).toEqual({ state: 'withheld', why: 'starts_later' });
+    const bare = planOfNight();
+    bare.choice = { ...bare.choice, symbol: null };
+    expect((await ask(checkDbOf(seedOf({ plan: bare })))).price).toEqual({ state: 'withheld', why: 'no_price' });
+  });
+  it('the fund is left out, and the stock\'s percent stands, when the fund has no bar on the day it counts from', async () => {
+    const seed = seedOf();
+    const fund = structuredClone(seed['dailyBars/XLI_2026']);
+    delete fund.bars['2026-12-10'];
+    const got = (await ask(checkDbOf({ ...seed, 'dailyBars/XLI_2026': fund }))).price;
+    expect(got).toMatchObject({ state: 'shown', stock: { symbol: 'DE', percent: 3.7, text: '+3.7' }, fund: null, fundLeftOut: 'no_price' });
+  });
+  it('an ended plan has no price line and no scan read, and none is read for it', async () => {
+    const db = await checkedWorld();
+    const plan = db.peek(`ideaPlans/${PLAN_ID}`);
+    db.put(`ideaPlans/${PLAN_ID}`, { ...plan, status: 'ended', ended: { at: '2026-12-19T13:30:00.000Z', by: 'player', reason: 'player_stopped' } });
+    const queries = db.log.queries.length;
+    const gets = db.log.getAlls.length;
+    const got = await ask(db);
+    expect(got).toMatchObject({ following: false, price: null, scan: null, check: { code: 'ended', next: null }, head: { code: 'ended' }, actions: { first: null, keep: false, again: false, stop: false, mark: true, newIdea: true } });
+    expect(got.ended).toEqual({ by: 'player', reason: 'player_stopped', day: '2026-12-19', words: 'Dec 19' });
+    const read = [...db.log.queries.slice(queries).map((q) => q.collection), ...db.log.getAlls.slice(gets).flatMap((g) => g.paths.map((p) => p.split('/')[0]))];
+    expect([...new Set(read)].sort()).toEqual([EVENTS, 'ideaUpdates']);
+  });
+});
+
+describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype (the third question)', () => {
+  const AT = Date.parse('2026-12-22T15:00:00.000Z'); // the morning after the scan's night
+  /** One of the plan page's stored worlds, with the nights' records the price line asks for. */
+  function scanWorld(name, more = {}) {
+    const world = worldOf(name);
+    const nights = Object.fromEntries(sessionsThrough(S).slice(-12).map((d) => [`dailyBarNights/${d}`, nightDocOf(d)]));
+    return { world, db: makeWakeDb({ ...world.docs, ...nights, [`ideaPlans/${world.plan.planId}`]: world.plan, ...more }, { nested: true }) };
+  }
+  const read = async (name, more) => { const { world, db } = scanWorld(name, more); return readPanel(db, { uid: PLAYER, planId: world.plan.planId, nowMs: AT }); };
+  it('a found setup: the scan\'s own word and line, its night, and the way in only while the picture is on (answer 10)', async () => {
+    const got = await read('T1');
+    expect(got.scan).toMatchObject({ state: 'read', answer: 'found', answerWord: 'Found', night: S, nightWords: 'Dec 21', play: false });
+    expect(got.scan.line).toMatch(/^Setup on Mon Dec 21\. It is in an uptrend/);
+    flags.picture = true;
+    expect((await read('T1')).scan.play).toBe(true);
+    // the Diversifier's own pattern, for a player whose agent is one
+    expect((await read('D1')).scan).toMatchObject({ state: 'read', answer: 'found', play: true });
+  });
+  it('a setup that is not there yet is read and has no way in, picture on or off', async () => {
+    flags.picture = true;
+    const got = await read('T4');
+    expect(got.scan).toMatchObject({ state: 'read', answer: 'waiting', answerWord: 'Waiting', play: false });
+    expect(got.scan.line).toMatch(/^Waiting\./);
+  });
+  it('a player with no agent has no archetype: the panel says so, and the rest stands', async () => {
+    const got = await read('T1', { 'agents/agent-1': { ownerId: 'someone-else', archetype: 'momentum_chaser', name: 'Ace' } });
+    expect(got.scan).toEqual({ state: 'no_pattern', why: 'no_archetype' });
+    expect(got.price).toMatchObject({ state: 'shown', from: '2026-12-11', through: S, stock: { symbol: 'AAPL', text: '+1.8' }, fund: { symbol: 'XLK', text: '-1.2' } });
+    // not checked yet, and no update: nothing to keep or to mark; Stop is there
+    expect(got).toMatchObject({ head: { code: 'not_checked' }, update: null, actions: { first: null, keep: false, again: false, stop: true, mark: false, newIdea: false } });
+  });
+  it('only the plan\'s own stock is read: no scan row of a candidate or a peer of its research is opened', async () => {
+    const world = worldOf('T1');
+    const plan = { ...world.plan, research: { ...world.plan.research, candidates: [{ symbol: 'AAPL' }, { symbol: 'CSCO' }], fields: { ...world.plan.research?.fields, peers: { items: [{ symbol: 'MSFT' }] } } } };
+    const { db } = scanWorld('T1', { [`ideaPlans/${plan.planId}`]: plan });
+    // every document opened by its id, as the scan's reader opens its rows
+    const opened = [];
+    const watched = {
+      ...db,
+      collection: (name) => new Proxy(db.collection(name), {
+        get: (col, key) => (key === 'doc' ? (id) => { opened.push(`${name}/${id}`); return col.doc(id); } : typeof col[key] === 'function' ? col[key].bind(col) : col[key]),
+      }),
+    };
+    const got = await readPanel(watched, { uid: PLAYER, planId: plan.planId, nowMs: AT });
+    expect(got.scan).toMatchObject({ state: 'read', answer: 'found' });
+    const rows = opened.filter((p) => p.startsWith('setupScanRows/'));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((p) => !p.includes('_AAPL_'))).toEqual([]);
+    expect(opened.filter((p) => /CSCO|MSFT/.test(p))).toEqual([]);
+  });
+});

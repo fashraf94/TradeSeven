@@ -203,11 +203,19 @@ export function researchFormAdmissionOf(uid) {
 /**
  * Is this the Plans tab's read, the run's own read, the plan page's picture or one of the run's operations (plans from a
  * direction)? Read from the request alone: `GET ?list=plans`, `GET ?runId=` with no list, `GET ?picture=` with no list,
- * run or session, or a POST whose action is `run`.
+ * run or session, or a POST whose action is `run`. Also the update panel, which is drawn on the Plans tab (beta task
+ * 3.3): `GET ?panel=` with no list, run, session or picture, and a POST whose action is `panel`.
  */
 export function isPlansRequest(req) {
-  if (req?.method === 'GET') return req.query?.list === 'plans' || (req.query?.list === undefined && (typeof req.query?.runId === 'string' || (typeof req.query?.picture === 'string' && req.query?.runId === undefined && req.query?.sessionId === undefined)));
-  return req?.method === 'POST' && req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) && req.body.action === 'run';
+  if (req?.method === 'GET') {
+    const q = req.query;
+    if (q?.list === 'plans') return true;
+    if (q?.list !== undefined) return false;
+    if (typeof q?.runId === 'string') return true;
+    if (q?.runId !== undefined || q?.sessionId !== undefined) return false;
+    return typeof q?.picture === 'string' || (q?.picture === undefined && typeof q?.panel === 'string');
+  }
+  return req?.method === 'POST' && req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) && (req.body.action === 'run' || req.body.action === 'panel');
 }
 
 /**
