@@ -478,6 +478,16 @@ describe('5. the cap', () => {
     expect(result.stopped.why).toBe('the turn answered for another model');
     expect(result.spend.calls).toBe(1);
   }, LONG);
+  it('a request over its ceiling is not sent: no turn, no cost, and the case does not count as reaching a model', async () => {
+    const c = caseOf('r03-n1');
+    c.plan.question = 'word '.repeat(2400);
+    const { result, made } = await sit({ cases: [c] });
+    expect(result).toMatchObject({ stage: 'done', load: { reach: 0 }, spend: { usd: 0, calls: 0 } });
+    expect(made).toEqual([]);
+    expect(result.rows[0]).toMatchObject({ ran: true, result: 'data_gap', paidSteps: 0, costUsd: 0 });
+    expect(result.rows[0].calls).toEqual([{ step: 'one', made: false, ok: false, reason: 'request_too_large', attempts: 0, usage: null, costUsd: 0, costKnown: true, elapsedMs: null }]);
+    expect(S.countsOf(result.rows, ONE_PASS).byPass['sonnet-1']).toMatchObject({ callsNotSent: { request_too_large: 1 }, callsMade: { one: 0, two: 0 } });
+  });
   it('a step that asks for a search with no pages handed in is never told "nothing found"', async () => {
     const calls = [];
     const step = S.sittingStepOf({ c: caseOf('r29-n1'), pass: S.PASSES[0], turn: async () => { throw new Error('never'); }, spend: S.spendOf(5), refusal: null, calls, foundOf: null });
@@ -663,7 +673,7 @@ describe('7. the two outputs', () => {
       reason: 'ZZPLANTED reason, in words', why: r.ran ? undefined : 'ZZPLANTED why', refused: r.refused ? 'ZZPLANTED Refused' : r.refused,
       healthBefore: { state: 'ZZPLANTED state' }, healthAfter: { state: 'zzplanted-after' }, replacedFor: r.replacedFor.map(() => 'ZZPLANTED code'),
       removed: r.removed.map((x) => ({ ...x, code: 'ZZPLANTED code', hash: 'zzplantedhash' })),
-      calls: r.calls.map((c) => ({ ...c, reason: c.ok ? null : 'ZZPLANTED call reason' })),
+      calls: [...r.calls.map((c) => ({ ...c, reason: c.ok ? null : 'ZZPLANTED call reason' })), { step: 'two', made: false, ok: false, reason: 'ZZPLANTED not sent', attempts: 0, usage: null, costUsd: 0, costKnown: true, elapsedMs: null }],
     }));
     const stopped = { pass: 'ZZPLANTED pass', n: 7, caseId: 'zzplanted_stop', why: 'ZZPLANTED why it stopped', callsOnIt: 1 };
     for (const result of [full.result, { ...full.result, stage: 'stopped', stopped }, { ...full.result, stage: 'stopped', stopped: { ...stopped, why: 'call_failed:ZZPLANTED' } }]) {
@@ -929,6 +939,22 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       expect(r.text).not.toContain('made-up-default-key');
       refusedWith(r, 'this is not the pack');
     } finally { rmSync(path.join(repo, '.env.local')); }
+  });
+  it('from a worktree, the default keys file is the main checkout\'s, not the worktree\'s', async () => {
+    const mainRepo = path.join(tmp, 'main-repo-keys');
+    const wt = path.join(mainRepo, '.claude', 'worktrees', 'one');
+    mkdirSync(path.join(mainRepo, '.git', 'worktrees', 'one'), { recursive: true });
+    mkdirSync(wt, { recursive: true });
+    writeFileSync(path.join(wt, '.git'), `gitdir: ${path.join(mainRepo, '.git', 'worktrees', 'one')}\n`);
+    const none = await main([packPath, '--print', fresh('p'), '--founder-said-go'], { checkout: wt });
+    refusedWith(none, 'the keys file could not be read');
+    writeFileSync(path.join(wt, '.env.local'), 'OTHER=made-up\n');
+    refusedWith(await main([packPath, '--print', fresh('p'), '--founder-said-go'], { checkout: wt }), 'the keys file could not be read');
+    writeFileSync(path.join(mainRepo, '.env.local'), 'CLAUDE_API_KEY=made-up-main-key\n');
+    const r = await main([packPath, '--print', fresh('p'), '--founder-said-go'], { checkout: wt });
+    expect(r.text).toContain('  CLAUDE_API_KEY: present');
+    expect(r.text).not.toContain('made-up-main-key');
+    refusedWith(r, 'this is not the pack');
   });
   it('a dry run without the go loads every case, prints the facts, and writes nothing', async () => {
     const d = dryOf();

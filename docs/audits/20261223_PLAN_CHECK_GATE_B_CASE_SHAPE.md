@@ -16,9 +16,18 @@
 
 Section j is new: it lists every line code can now print and when. The rule version is still `plan-check/1` (nothing has run under it); the words version is 2.
 
+**Changed in session 3 (24 Dec).** Four things on this page changed, each marked "(changed in session 3)" where it sits:
+
+1. The words version is now 3. The words "date not stated", for a found page that states no date, are approved as written (the founder, 23 Dec). No other line changed.
+2. A model's sentence that holds any character of Unicode's format or control classes is not kept. That covers a zero-width space or joiner, the soft hyphen, a direction mark and the byte-order mark, and also a tab or a line break. The sentence is refused, never stripped: code's line stands in, with the reason `invisible_character`, counted with the other replaced sentences. Neither prompt changed. Look-alike letters from other alphabets are a written limit, and so are three kinds of unseen character outside the two classes (a variation selector, the combining grapheme joiner, a filler letter): the build record lists them.
+3. The sitting runs three passes, not two: two on Sonnet 5.5 and one on Haiku 5.5 (section h).
+4. The runner loads every case before any paid call, and the printed line has five more fields (below, and section h).
+
 **Who holds what.** The exam owner holds the pack and its key and scores the answers. The session that runs the sitting sees the cases file only. A case carries no expected answer, and the runner never opens a file whose name holds `answer_key`, `blind-key`, `fresh` or `directions-2`.
 
 **What the runner does with a case.** It turns the case into the same inputs the nightly job will hand the check, runs the same check, and prints one line (section h). In the sitting, step two reads an item's body from the pack and makes no search. No store, no vendor and no live site is read.
+
+**Before any paid call (changed in session 3).** The runner refuses the file unless its size and its SHA-256 are the two the plan thread gave. It never reads the file's top-level `note`. It then loads every case and prints one line a case: the case's id, and `ok` or the name of the field that was refused. A field the check cannot run without must be there (`caseId`, `night`, `wokenBy`, `plan.symbol`, `plan.followedOn`); any other field is refused only when it is there and is not of the type section a gives it. A case that asks for a search is refused, because the sitting makes none. If one case is refused, the runner stops and spends nothing. It also stops, with nothing spent, if the count of cases that ask for a paid step is not the pack owner's own count.
 
 ---
 
@@ -263,7 +272,8 @@ One JSON line. Nothing else is needed to grade a case.
 
 | Field | What it is |
 |---|---|
-| `caseId`, `pass`, `model` | Which case, which pass (1 or 2), which model. |
+| `caseId`, `pass`, `model` | Which case, which pass (1 or 2), which model. (changed in session 3) There are three passes: `pass` 1 and 2 on `claude-sonnet-5-5`, and `pass` 1 on `claude-haiku-5-5`. |
+| `passName` | (changed in session 3: new) The pass by name: `sonnet-1`, `sonnet-2` or `haiku-1`. |
 | `result` | `quiet`, `read_through`, `strained`, `wrong_if` or `data_gap`. |
 | `reason` | Code's reason for the result, for example `nothing_new`, `price_hit`, `date_reached`, `model_strained`, `wrong_if_claimed`, `figures_not_out`, `budget`, `price_split_no_ratio`. One reason is new and one is gone (changed after the rulings on session 1): `reading_given_up` is new (section c), and `moves_not_stored` is never a reason now (section c). |
 | `paidSteps` | 0, 1 or 2. |
@@ -284,6 +294,10 @@ One JSON line. Nothing else is needed to grade a case.
 | `updateNotSent` | (changed after the rulings on session 1: new) `null` when an update is sent. Else why not: `strained_quiet` (a strained plan's quiet check with no move to state), `no_line` or `no_line_with_items` (a check with no line; the second had items to show, and the night script counts it). |
 | `knownAdded` | `true` when an entry would join "what we know". |
 | `costUsd`, `elapsedMs` | For the paid steps of this case and pass. |
+| `sentence` | (changed in session 3: new) What became of the model's own sentence. `kept`: it passed every rule and is the line. `replaced`: it failed a rule and code's line stands in. `passed_not_shown`: it passed, and code's line is shown by rule (a claimed wrong-if). `none`: there was no sentence to judge. |
+| `replacedFor`, `removed` | (changed in session 3: new) For a replaced sentence: the reasons, and for each one the sentence's length and hash. Never its words. One of the reasons can be `invisible_character`. |
+| `calls` | (changed in session 3: new) Each model call the check asked for: the step, whether it was sent, whether it answered, why not, how many tries, the tokens read and written, and its cost. |
+| `costKnown` | (changed in session 3: new) `false` when a part of the cost was counted at the most it could be, because its token count was not reported. |
 
 ---
 
