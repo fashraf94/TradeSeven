@@ -19,7 +19,7 @@
 //   OD_OUT_PARENT        where the run's folder is made (default C:/Users/fashr/pd-measurements/offered-directions/runs).
 //                        A folder inside the repository is refused
 //   OD_CAP_USD           a LOWER cap than the run stop's $8. A higher one is refused
-//   OD_RUNS              1,2 (the default), or 1
+//   OD_RUNS              1,2 (the default), or one of the two
 //   OD_TEXTS             catalogue ids, comma-separated, for a part of the catalogue (default: all 36)
 //
 // THE TWO HOSTS a real run may reach: api.anthropic.com (the model) and api.exa.ai (the search). Every other request is
@@ -55,21 +55,16 @@ vi.mock('../../../src/config/sharedResearchFlags.js', async (importOriginal) => 
 vi.mock('../../../api/_utils/sharedResearch/formMarket.js', async () => (await import('./mocks.mjs')).formMarket());
 
 const env = process.env;
-const mode = env.OD_MODE ?? 'dry';
-const { capOf, capLineOf, runOffered, seedDocsOf, RUNS } = await import('./run.mjs');
+const { askedOf, capOf, capLineOf, runOffered, seedDocsOf } = await import('./run.mjs');
 const { envFileOf, outDirOf, prepareEnv, DEFAULT_OUT_PARENT } = await import('./runtime.mjs');
 
 it('offered directions, the run stop', async () => {
-  if (mode !== 'dry' && mode !== 'real') throw new Error('offered run: OD_MODE must be dry or real');
   // the cap, before anything else
-  const capUsd = capOf(env.OD_CAP_USD);
-  console.log(capLineOf(capUsd, mode));
-  if (mode === 'real' && env.OD_FOUNDER_SAID_GO !== 'yes') throw new Error('offered run: a real run needs the founder\'s own typed "go" (set OD_FOUNDER_SAID_GO=yes only after it)');
+  console.log(capLineOf(capOf(env.OD_CAP_USD), env.OD_MODE === 'real' ? 'real' : 'dry'));
+  // what was asked for: a real run with no go is refused here, before the env file is read and before the route is loaded
+  const { mode, capUsd, runs, textIds } = askedOf(env);
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
   const outDir = outDirOf({ name: env.OD_OUT, parent: env.OD_OUT_PARENT || DEFAULT_OUT_PARENT, repoRoot });
-  const runs = (env.OD_RUNS ?? RUNS.join(',')).split(',').map(Number);
-  if (!runs.length || runs.some((r) => !RUNS.includes(r)) || new Set(runs).size !== runs.length) throw new Error('offered run: OD_RUNS is 1,2 or 1');
-  const textIds = env.OD_TEXTS ? env.OD_TEXTS.split(',').map((s) => s.trim()).filter(Boolean) : null;
 
   // the environment, before the route is loaded: database, SDK and proxy settings cleared; the two keys by name
   const prepared = prepareEnv(mode === 'real' ? readFileSync(envFileOf(), 'utf8') : null);

@@ -17,7 +17,7 @@ import { SEARCH_SET_ASIDE_USD } from '../../../api/_utils/playerSpend/limits.js'
 import { OUTPUT_FORMAT_ALLOWANCE_TOKENS } from '../../../api/_utils/sharedResearch/formSpend.js';
 import { MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import { countsPageOf, factsOf, firstParagraphOf, flaggedOf, namesOf, ownerPrintOf } from './print.mjs';
-import { RUN_AGENT_DOC, RUN_PLAYER, capLineOf, capOf, seedDocsOf } from './run.mjs';
+import { RUN_AGENT_DOC, RUN_PLAYER, askedOf, capLineOf, capOf, seedDocsOf } from './run.mjs';
 import { DATABASE_ENV, KEY_NAMES, envFileOf, loadKeys, outDirOf, prepareEnv } from './runtime.mjs';
 import {
   ALLOWED_HOSTS, CAP_USD, FORMAT_ALLOWANCE_TOKENS, HALT_AFTER_MODEL_ERRORS, MODEL_HOST, SEARCH_HOST, SEARCH_LARGEST_USD,
@@ -124,12 +124,31 @@ describe('the cap', () => {
     expect(capLineOf(8, 'dry')).toMatch(/^\[offered run\] THE CAP: \$8\.00\. A dry run/);
     const entry = OWN.find((f) => f.name === 'offered.run.mjs');
     const logs = [...code(entry).matchAll(/console\.log\(([^\n]*)/g)].map((m) => m[1]);
-    expect(logs[0]).toMatch(/^capLineOf\(capUsd, mode\)\)/);
-    // and the founder's go is checked before any file is read or any module of the route is loaded
-    const text = code(entry);
-    expect(text.indexOf('OD_FOUNDER_SAID_GO')).toBeGreaterThan(-1);
-    expect(text.indexOf('OD_FOUNDER_SAID_GO')).toBeLessThan(text.indexOf('readFileSync(envFileOf()'));
-    expect(text.indexOf('readFileSync(envFileOf()')).toBeLessThan(text.indexOf("import('../../../api/forge/shared-research.js')"));
+    expect(logs[0]).toMatch(/^capLineOf\(capOf\(env\.OD_CAP_USD\), /);
+  });
+  it('a real run with no go from the founder is refused: only the exact word counts, and a dry run needs none', () => {
+    expect(askedOf({})).toEqual({ mode: 'dry', capUsd: 8, runs: [1, 2], textIds: null });
+    expect(askedOf({ OD_MODE: 'dry', OD_FOUNDER_SAID_GO: 'no' }).mode).toBe('dry');
+    for (const said of [undefined, '', 'no', 'YES', 'Yes', ' yes', 'yes ', 'true', '1', 'go']) {
+      expect(() => askedOf({ OD_MODE: 'real', OD_FOUNDER_SAID_GO: said }), String(said)).toThrow('the founder\'s own typed "go"');
+    }
+    expect(askedOf({ OD_MODE: 'real', OD_FOUNDER_SAID_GO: 'yes' })).toEqual({ mode: 'real', capUsd: 8, runs: [1, 2], textIds: null });
+    // a mode that is neither is refused, never read as a dry run or a real one
+    for (const mode of ['REAL', 'live', '', 'Dry']) expect(() => askedOf({ OD_MODE: mode, OD_FOUNDER_SAID_GO: 'yes' }), mode).toThrow('OD_MODE must be dry or real');
+    // the cap may be lowered, never raised; the runs are 1 and 2, each once; the texts are ids
+    expect(askedOf({ OD_CAP_USD: '2.5', OD_RUNS: '1', OD_TEXTS: 'card-payments, nuclear-power,' })).toEqual({ mode: 'dry', capUsd: 2.5, runs: [1], textIds: ['card-payments', 'nuclear-power'] });
+    expect(() => askedOf({ OD_CAP_USD: '9' })).toThrow('never raised');
+    for (const runs of ['3', '1,1', '0', 'one', '1,2,3']) expect(() => askedOf({ OD_RUNS: runs }), runs).toThrow('OD_RUNS');
+  });
+  it('in the entry, the go is checked before the env file is read, and the env file before any module of the route is loaded', () => {
+    const text = code(OWN.find((f) => f.name === 'offered.run.mjs'));
+    const [asked, envFile, route] = ['= askedOf(env);', 'readFileSync(envFileOf()', "import('../../../api/forge/shared-research.js')"].map((needle) => text.indexOf(needle));
+    expect(asked).toBeGreaterThan(-1);
+    expect(asked).toBeLessThan(envFile);
+    expect(envFile).toBeLessThan(route);
+    // the mode the run goes by is the one askedOf answered, and the entry reads the go's setting nowhere itself
+    expect(text).toContain('const { mode, capUsd, runs, textIds } = askedOf(env);');
+    expect(text.includes('OD_FOUNDER_SAID_GO')).toBe(false);
   });
   it('the real spend so far plus the next call\'s largest charge must fit: at the cap it does, a millionth over it does not', () => {
     const ledger = makeLedger(1);

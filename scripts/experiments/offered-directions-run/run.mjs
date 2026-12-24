@@ -52,6 +52,21 @@ export function capOf(asked) {
 export const capLineOf = (capUsd, mode) => `[offered run] THE CAP: $${capUsd.toFixed(2)}. ${mode === 'real' ? 'A real run: before every send, the real spend so far plus the largest charge the next call can make is checked against it.' : 'A dry run: no request leaves this machine and no money is spent.'}`;
 
 /**
+ * What a run was asked for, from its settings. A real run that does not carry the founder's go is refused HERE: before
+ * the env file is read, before the route is loaded and before anything is written. Only the exact word counts.
+ */
+export function askedOf(env) {
+  const mode = env.OD_MODE ?? 'dry';
+  if (mode !== 'dry' && mode !== 'real') throw new Error('offered run: OD_MODE must be dry or real');
+  const capUsd = capOf(env.OD_CAP_USD);
+  if (mode === 'real' && env.OD_FOUNDER_SAID_GO !== 'yes') throw new Error('offered run: a real run needs the founder\'s own typed "go" (set OD_FOUNDER_SAID_GO=yes only after it)');
+  const runs = (env.OD_RUNS ?? RUNS.join(',')).split(',').map(Number);
+  if (!runs.length || runs.some((r) => !RUNS.includes(r)) || new Set(runs).size !== runs.length) throw new Error('offered run: OD_RUNS names run 1, run 2 or both, each once');
+  const textIds = env.OD_TEXTS ? env.OD_TEXTS.split(',').map((s) => s.trim()).filter(Boolean) : null;
+  return { mode, capUsd, runs, textIds };
+}
+
+/**
  * @param {object} deps
  *   handler, resetUidRateLimits   the route's own
  *   makeDb                        () => a fresh in-memory store for one form
