@@ -21,6 +21,8 @@ import { canonical, valueAt, variantOf } from './variants.mjs';
 
 /** What may have prompted a suggestion. */
 export const PROMPT_KINDS = Object.freeze(['plan', 'case']);
+/** A plan's or a case's id: up to 80 letters and digits, with - _ . : between them. */
+export const PROMPT_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/;
 const FIELDS = Object.freeze(['card', 'version', 'field', 'from', 'to', 'readings', 'reason', 'promptedBy']);
 const SHAPE = '{ "card": …, "version": …, "field": …, "from": …, "to": …, "reason": …, "promptedBy": [ … ] }';
 
@@ -61,7 +63,9 @@ export function suggestionOf(doc, cards) {
     const extra = Object.keys(p).find((k) => k !== 'kind' && k !== 'id');
     if (extra) fail(`${here}.${extra}`, 'is not part of it: it takes kind and id');
     if (!PROMPT_KINDS.includes(p.kind)) fail(`${here}.kind`, `is ${said(p.kind)}: write one of ${PROMPT_KINDS.join(', ')}`);
-    if (typeof p.id !== 'string' || p.id.trim() === '') fail(`${here}.id`, `is ${said(p.id)}: write the ${p.kind}'s id`);
+    // an id, never a sentence: the memory keeps it, so no words about what a price did can ride in on it (rule 1)
+    if (typeof p.id !== 'string' || !PROMPT_ID.test(p.id)) fail(`${here}.id`, `is ${said(p.id)}: write the ${p.kind}'s id as it is stored: letters and digits, with - _ . : between them, and no spaces`);
+    if (prompts.findIndex((o) => isPlain(o) && o.kind === p.kind && o.id === p.id) !== n) fail(here, `names ${p.kind} "${p.id}" a second time: write each once`);
   });
 
   const change = { field: doc.field, to: doc.to, ...(doc.readings === undefined ? {} : { readings: doc.readings }) };

@@ -6,7 +6,7 @@
       "family": "tf1",
       "archetype": "trend_follower",
       "name": "Breakout",
-      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), the close is at or above the highest high of the 20 sessions before, on volume of at least 1.5 times the average of those 20 sessions, and the close is no more than two average ranges above the 20-session average.",
+      "description": "Version 1 of \"tf1-breakout\" with one field changed: /conditions/all/3. What version 1 says of itself: In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), the close is at or above the highest high of the 20 sessions before, on volume of at least 1.5 times the average of those 20 sessions, and the close is no more than two average ranges above the 20-session average.",
       "status": "untested",
       "parent": {
         "id": "tf1-breakout",
@@ -169,7 +169,8 @@
         },
         "readingsDropped": [
           "high20"
-        ]
+        ],
+        "readBy": []
       }
     },
     {
@@ -178,7 +179,7 @@
       "family": "tf1",
       "archetype": "trend_follower",
       "name": "Pullback and Resume",
-      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), a low of the last three sessions reached the 20-session average, and the close is no more than two average ranges above that average.",
+      "description": "Version 1 of \"tf1-pullback-resume\" with one field changed: /conditions/all/-. What version 1 says of itself: In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), a low of the last three sessions reached the 20-session average, and the close is no more than two average ranges above that average.",
       "status": "untested",
       "parent": {
         "id": "tf1-pullback-resume",
@@ -294,7 +295,8 @@
             }
           }
         },
-        "readingsDropped": []
+        "readingsDropped": [],
+        "readBy": []
       }
     },
     {
@@ -303,7 +305,7 @@
       "family": "tf1",
       "archetype": "trend_follower",
       "name": "Pullback and Resume",
-      "description": "In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), a low of the last three sessions reached the 20-session average, and the close is no more than two average ranges above that average.",
+      "description": "Version 1 of \"tf1-pullback-resume\" with one field changed: /conditions/all/-. What version 1 says of itself: In an uptrend (close above the 20-session average, that above the 50-session average, and the 50-session average above where it stood five sessions ago), a low of the last three sessions reached the 20-session average, and the close is no more than two average ranges above that average.",
       "status": "untested",
       "parent": {
         "id": "tf1-pullback-resume",
@@ -419,7 +421,8 @@
             }
           }
         },
-        "readingsDropped": []
+        "readingsDropped": [],
+        "readBy": []
       }
     }
   ]

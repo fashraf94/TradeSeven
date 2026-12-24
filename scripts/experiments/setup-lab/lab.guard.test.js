@@ -164,22 +164,66 @@ describe('one door, and offline', () => {
 });
 
 describe('same input, same answer; raw prices; who writes', () => {
-  // any mention of Date at all, of a random source, of a timer, or of a file's times
-  const CLOCK = /\bDate\b|\bMath\s*\.\s*random\b|\bperformance\b|\bhrtime\b|\buptime\b|\brandomUUID\b|\bgetRandomValues\b|\b(?:mtime|ctime|atime|birthtime)(?:Ms|Ns)?\b|\bsetTimeout\b|\bsetInterval\b|\bsetImmediate\b/;
+  // any mention of Date at all, of the machine's calendar (Intl), of a random source, of a timer, or of a file's times
+  const CLOCK = /\bDate\b|\bIntl\b|\bTemporal\b|\bMath\s*\.\s*random\b|\bperformance\b|\bhrtime\b|\buptime\b|\brandomUUID\b|\bgetRandomValues\b|\b(?:mtime|ctime|atime|birthtime)(?:Ms|Ns)?\b|\bsetTimeout\b|\bsetInterval\b|\bsetImmediate\b/;
   /** What a lab file may take of the file system: readers; and, for the three files that write, these two more. */
   const READERS = Object.freeze(['createReadStream', 'existsSync', 'readFileSync', 'readdirSync', 'statSync']);
   const WRITING = Object.freeze(['mkdirSync', 'writeFileSync']);
   const WRITERS = Object.freeze([`${LAB}parity.mjs`, `${LAB}run.mjs`, `${LAB}tried.mjs`]);
+  /** A statement that takes names from node:fs: an import, or a re-export, which hands a name on without the word import. */
+  const FS_TAKEN = /\b(?:import|export)\s+([^;]*?)\s+from\s*['"](?:node:)?fs['"]/g;
   /** The names a file takes from node:fs, or a line saying it took the whole module (which names nothing, so it is refused). */
   const fsNamesOf = (f) => {
     const out = [];
-    for (const [, clause] of codeOf(f).matchAll(/\bimport\s+([^;]*?)\s+from\s*['"](?:node:)?fs['"]/g)) {
+    for (const [, clause] of codeOf(f).matchAll(FS_TAKEN)) {
       const names = /^\{([\s\S]*)\}$/.exec(clause.trim());
       if (!names) out.push(`the whole module (${clause.trim()})`);
       else out.push(...names[1].split(',').map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean));
     }
     return out;
   };
+  /** The two writers under another name: `writeFileSync as save` would write where no reader of calls could see it. */
+  const renamedWritersOf = (f) => [...codeOf(f).matchAll(FS_TAKEN)].flatMap(([, clause]) => clause.match(/\b(?:mkdirSync|writeFileSync)\s+as\s+\w+/g) ?? []);
+  /**
+   * Every use of the two writers in a file's code: `name(its first argument)` for a call, the path it writes; and a line
+   * for any other use (handed on as a value, it could be called where this reader does not look).
+   */
+  const writesOf = (f) => {
+    const code = codeOf(f);
+    const taken = [...code.matchAll(FS_TAKEN)].map((x) => [x.index, x.index + x[0].length]);
+    const out = [];
+    for (const x of code.matchAll(/\b(mkdirSync|writeFileSync)\b/g)) {
+      if (taken.some(([from, to]) => x.index >= from && x.index < to)) continue;
+      let i = x.index + x[0].length;
+      while (/\s/.test(code[i] ?? '')) i += 1;
+      if (code[i] !== '(') { out.push(`${x[1]} used as a value`); continue; }
+      let depth = 0;
+      let end = i + 1;
+      for (; end < code.length; end += 1) {
+        const ch = code[end];
+        if ('([{'.includes(ch)) depth += 1;
+        else if (')]}'.includes(ch)) { if (depth === 0) break; depth -= 1; } else if (ch === ',' && depth === 0) break;
+      }
+      out.push(`${x[1]}(${code.slice(i + 1, end).trim()})`);
+    }
+    return out;
+  };
+  /**
+   * EVERY PLACE THE LAB WRITES, by file, as written. A folder the person gave with --out, which each command refuses
+   * inside a repository and beside its input before anything is written; and the lab's own two files, through assertOwn.
+   * A write that is not on this list is a new place the lab can write: it is read by a person before it is added here.
+   */
+  const WRITES = Object.freeze({
+    [`${LAB}parity.mjs`]: ['mkdirSync(o.out)', 'writeFileSync(path.join(o.out, name))'],
+    [`${LAB}run.mjs`]: ['mkdirSync(a.out)', 'writeFileSync(path.join(a.out, name))'],
+    [`${LAB}tried.mjs`]: ['writeFileSync(assertOwn(file))', 'writeFileSync(assertOwn(file))', 'mkdirSync(a.out)', 'writeFileSync(path.join(a.out, name))'],
+  });
+  /** What each file that writes to --out says before it does: outside every repository, and nowhere near the input. */
+  const OUT_CHECKS = Object.freeze({
+    [`${LAB}parity.mjs`]: [/if \(!outsideRepository\(o\.out\)\) throw new LabError\(/, /if \(near && !outsideInput\(o\.out, near\)\) throw new LabError\(/],
+    [`${LAB}run.mjs`]: [/if \(!outsideRepository\(a\.out\)\) throw new LabError\(/, /if \(!outsideInput\(a\.out, a\.input\)\) throw new LabError\(/],
+    [`${LAB}tried.mjs`]: [/if \(a\.out !== null && !outsideRepository\(a\.out\)\) throw new LabError\(/, /if \(a\.out !== null && !outsideInput\(a\.out, a\.input\)\) throw new LabError\(/],
+  });
   const notAllowed = (f) => fsNamesOf(f).filter((n) => !READERS.includes(n) && !(WRITERS.includes(f.path) && WRITING.includes(n)));
   /** A load that takes a module without naming what it takes of it. */
   const LOADS = /\brequire\s*\(|\bimport\s*\(/;
@@ -189,6 +233,8 @@ describe('same input, same answer; raw prices; who writes', () => {
     for (const made of [
       'const at = Date.now();', 'const d = new Date();', 'x.sort(() => Math.random() - 0.5)', 'const t = performance.now()', 'const D = Date; D.now();', "const t = Date['now']();",
       'const up = process.uptime();', 'const when = statSync(file).mtimeMs;', 'setTimeout(run, 10);', 'const id = crypto.randomUUID();',
+      // a clock without the word Date: the machine's calendar
+      "const today = new Intl.DateTimeFormat('en-CA').format();", 'const now = Temporal.Now.plainDateISO();',
     ]) expect(CLOCK.test(made), made).toBe(true);
     // the caller's date, written out, is no clock
     for (const fine of ['const DATE = /^\\d{4}-\\d{2}-\\d{2}$/;', "if (a.date === null) throw new LabError('--date is missing');", 'const updated = entry.date;']) expect(CLOCK.test(fine), fine).toBe(false);
@@ -208,6 +254,36 @@ describe('same input, same answer; raw prices; who writes', () => {
     expect(CODE.filter((f) => !WRITERS.includes(f.path) && fsNamesOf(f).some((n) => WRITING.includes(n))).map((f) => f.path)).toEqual([]);
     // and no lab code loads a module without naming what it takes
     expect(CODE.filter((f) => LOADS.test(codeOf(f))).map((f) => f.path)).toEqual([]);
+  });
+  it('every place the lab writes is on one list: a folder given with --out, checked first, or the lab\'s own two files through assertOwn', () => {
+    expect(Object.keys(WRITES)).toEqual(WRITERS);
+    for (const p of WRITERS) {
+      const f = CODE.find((x) => x.path === p);
+      expect(f, p).toBeDefined();
+      expect(writesOf(f), p).toEqual(WRITES[p]);
+      for (const check of OUT_CHECKS[p]) expect(codeOf(f), `${p} ${check}`).toMatch(check);
+    }
+    // no lab file takes a writer under another name, and no other lab file uses one at all
+    expect(CODE.flatMap((f) => renamedWritersOf(f).map((n) => `${f.path}: ${n}`))).toEqual([]);
+    expect(CODE.filter((f) => !WRITERS.includes(f.path)).flatMap((f) => writesOf(f).map((w) => `${f.path}: ${w}`))).toEqual([]);
+  });
+  it('planted: a write to a rule set, a writer handed on as a value, taken under another name, or handed on by a re-export', () => {
+    const own = CODE.find((x) => x.path === `${LAB}run.mjs`);
+    // a branch no test reaches still shows: this row reads what the file says, not what a run does
+    const ruleSet = planted(`${own.text}\nif (process.argv.includes('--apply')) writeFileSync(path.join(REPOSITORY, 'api/_utils/setupEvaluator/thresholds.js'), 'x');\n`, 'run.mjs');
+    expect(writesOf(ruleSet)).toEqual([...WRITES[`${LAB}run.mjs`], "writeFileSync(path.join(REPOSITORY, 'api/_utils/setupEvaluator/thresholds.js'))"]);
+    expect(writesOf(planted("import { writeFileSync } from 'node:fs';\nconst save = writeFileSync;\nsave('api/x.js', '');\n"))).toEqual(['writeFileSync used as a value']);
+    expect(writesOf(planted("import { mkdirSync } from 'node:fs';\n[HERE].forEach(mkdirSync);\n"))).toEqual(['mkdirSync used as a value']);
+    expect(writesOf(planted("import { writeFileSync } from 'node:fs';\nwriteFileSync(\n  path.join(a.out, `${name}.md`), // where\n  text);\n"))).toEqual(['writeFileSync(path.join(a.out, `${name}.md`))']);
+    expect(renamedWritersOf(planted("import { readFileSync, writeFileSync as save } from 'node:fs';\nsave('api/x.js', '');\n"))).toEqual(['writeFileSync as save']);
+    // a re-export takes a name from node:fs without the word import
+    const takes = (line, name = 'zz.mjs') => notAllowed(planted(`${line}\n`, name));
+    expect(takes("export { rmSync as gone } from 'node:fs';")).toEqual(['rmSync']);
+    expect(takes("export { rmSync as gone } from 'node:fs';", 'run.mjs')).toEqual(['rmSync']);
+    expect(takes("export { writeFileSync } from 'fs';")).toEqual(['writeFileSync']);
+    expect(takes("export * from 'node:fs';")).toEqual(['the whole module (*)']);
+    expect(takes("export * as files from 'node:fs';", 'tried.mjs')).toEqual(['the whole module (* as files)']);
+    expect(takes("export { readFileSync } from 'node:fs';")).toEqual([]);
   });
   it('planted: a file that takes a writer, a remover, or the whole module', () => {
     const takes = (line, name = 'zz.mjs') => notAllowed(planted(`${line}\n`, name));

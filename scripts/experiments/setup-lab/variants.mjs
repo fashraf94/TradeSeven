@@ -12,8 +12,18 @@
 //   /readings/high20/params/n         a number of one reading
 //   /levelsRule, /sessions            the card's levels rule, or its window of sessions
 // Nothing else of a card can be the field: its id, name, family and status are not what it looks for. And the field is one
-// place, never a whole list: the card's conditions or readings as a whole, or a new value that is a list, are refused, so a
-// variant cannot rewrite a card and call it one change.
+// place, never a whole list: a card's list of conditions or its readings as a whole, or a new value that is a list, are
+// refused, so a variant cannot rewrite a card and call it one change. (A card whose conditions are a single comparison has
+// that comparison as its one place: /conditions.) One place may hold a group: "held for two closes" is two comparisons in
+// the place of one, and the sheet shows the old value and the new whole.
+//
+// WHAT IS REFUSED AS NO CHANGE. A new value the card already has; and a change that leaves the card asking exactly what
+// its parent asks (a label, an order inside a group, a default written out): that would be a new version of the same card.
+// null takes a condition out of a list or clears /levelsRule or /sessions, and is refused anywhere else, where the card
+// form would read it as "left out" while the record said "null".
+//
+// THE VARIANT'S WORDS. A variant keeps its parent's name. Its description says which version it was made from, which field
+// changed, and that the sentence after is the parent's own: the parent's words no longer describe it in that one place.
 //
 // READINGS ARE THE CARD'S VOCABULARY, NOT ITS RULE. A new condition may need a reading the parent has no name for, and a
 // replaced condition may leave one of the parent's readings unused. So a change may bring new readings with it (`readings`:
@@ -32,6 +42,11 @@ const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /** The parts of a card a variant may change. */
 export const CHANGEABLE = Object.freeze(['conditions', 'readings', 'levelsRule', 'sessions']);
+
+/** The fields null clears: a card may have no levels rule and no window of its own. Anywhere else null is refused. */
+const CLEARABLE = Object.freeze(['/levelsRule', '/sessions']);
+/** A reading's name, as the card form takes it. */
+const NAME = /^[a-z][a-z0-9_]*$/;
 
 /** The same value, whatever order its keys were written in. */
 export const canonical = (v) => JSON.stringify(v, (_, x) => (isPlain(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));
@@ -86,6 +101,15 @@ function namesIn(node, out = new Set()) {
   return out;
 }
 
+/** The conditions that read a reading, each by its label, or by its path where it has none. */
+function readersOf(node, name, here = '/conditions', out = []) {
+  if (!isPlain(node)) return out;
+  if (node.left === name || node.right === name) out.push(typeof node.label === 'string' ? node.label : here);
+  for (const kind of ['all', 'any']) if (Array.isArray(node[kind])) node[kind].forEach((child, n) => readersOf(child, name, `${here}/${kind}/${n}`, out));
+  for (const kind of ['in_a_row', 'within']) if (isPlain(node[kind])) readersOf(node[kind].of, name, `${here}/${kind}/of`, out);
+  return out;
+}
+
 /**
  * A variant of a card: the parent with one field changed, as a new version that names it. The card form's own validator
  * checks the result, so a change that leaves a malformed card is refused with that validator's line.
@@ -117,11 +141,17 @@ export function variantOf(parent, change, { version } = {}) {
     if (!place.there) fail('"to"', 'is null at the end of a list: there is nothing there to take out');
     if (place.holder.length === 1) fail('"to"', `is null at ${change.field}, the only condition of its list: a list keeps at least one`);
     place.holder.splice(place.key, 1);
-  } else place.holder[place.key] = structuredClone(change.to);
+  } else {
+    // anywhere else the card form would read null as "left out" (a factor of null as 1) while the record said "null"
+    if (change.to === null && !CLEARABLE.includes(change.field)) fail('"to"', `is null at ${change.field}: null takes a condition out of a list, or clears ${CLEARABLE.join(' or ')}. To take a field out of a condition, replace the condition whole`);
+    place.holder[place.key] = structuredClone(change.to);
+  }
 
+  if (Object.hasOwn(change, 'readings') && !isPlain(change.readings)) fail('"readings"', `is ${said(change.readings)}: write { "<a new name>": { "id": "<a reading of the catalogue>", "params": { … } } }, or leave it out`);
   const added = change.readings ?? {};
-  if (!isPlain(added)) fail('"readings"', `is ${said(change.readings)}: write { "<a new name>": { "id": "<a reading of the catalogue>", "params": { … } } }, or leave it out`);
   for (const [name, spec] of Object.entries(added)) {
+    // a name is checked here as the card form checks it, so the record never lists a reading the card does not hold
+    if (!NAME.test(name)) fail(`readings.${name}`, 'is not a name the conditions can use: write lower case letters, digits and underscores, starting with a letter');
     if (Object.hasOwn(parentDoc.readings, name)) fail(`readings.${name}`, 'is a name the parent already uses: a change brings new names only, so no other condition reads something else');
     doc.readings[name] = structuredClone(spec);
   }
@@ -133,10 +163,35 @@ export function variantOf(parent, change, { version } = {}) {
   doc.version = next;
   doc.status = UNTESTED;
   doc.parent = { id: parentDoc.id, version: parentDoc.version };
-  doc.change = { field: change.field, from: place.there ? structuredClone(place.from) : null, to: structuredClone(change.to), readingsAdded: structuredClone(added), readingsDropped: dropped };
+  // a changed reading is read by conditions the path does not name: the record names them, so nothing moves unsaid
+  const readBy = steps[0] === 'readings' ? readersOf(doc.conditions, steps[1]) : [];
+  doc.change = { field: change.field, from: place.there ? structuredClone(place.from) : null, to: structuredClone(change.to), readingsAdded: structuredClone(added), readingsDropped: dropped, readBy };
+  // the parent's own words no longer describe the variant in that one place, so the variant says whose words they are
+  doc.description = `Version ${parentDoc.version} of "${parentDoc.id}" with one field changed: ${change.field}. What version ${parentDoc.version} says of itself: ${parentDoc.description}`;
   // a variant is not the card its parent was copied from
   delete doc.source;
-  return cardOf(doc);
+  const variant = cardOf(doc);
+  // a label, an order or a default written out is no change to what a card looks for: it would be a new version of the same card
+  if (variant.asks === cardOf(parentDoc).asks) fail('"to"', `at ${change.field} leaves the card asking exactly what version ${parentDoc.version} asks: a label, an order or a default written out is not a change to what a card looks for`);
+  return variant;
+}
+
+/**
+ * An idea, whatever the version, the path or the words: what the change takes out of what the card asks, and what it puts
+ * in. A label, the name a card gives a reading, a default written out and the place in a list do not show in it; so the
+ * same condition added to a later version, or written with another label, is the same idea. Read off the two cards as the
+ * card form built them (cards.mjs `items`), never off the change as it was written.
+ */
+export function ideaOf(parent, variant) {
+  const [was, now] = [new Set(parent.items), new Set(variant.items)];
+  const parts = [];
+  if (parent.levelsRule !== variant.levelsRule) parts.push(`levels rule ${parent.levelsRule ?? 'none'} becomes ${variant.levelsRule ?? 'none'}`);
+  if (parent.sessions !== variant.sessions) parts.push(`window ${parent.sessions ?? 'none'} becomes ${variant.sessions ?? 'none'}`);
+  const out = parent.items.filter((x) => !now.has(x));
+  const into = variant.items.filter((x) => !was.has(x));
+  if (out.length > 0) parts.push(`no longer asks ${out.join(' | ')}`);
+  if (into.length > 0) parts.push(`asks ${into.join(' | ')}`);
+  return `${parent.id}: ${parts.join('; ')}`;
 }
 
 const FIRE = CODE[RESULT.fire];
@@ -188,6 +243,7 @@ export function sheetOf(input, parent, variant, { stocks = input.stocks } = {}) 
     parent: { id: parent.id, version: parent.version },
     variant: { id: variant.id, version: variant.version },
     change: variant.doc.change,
+    idea: ideaOf(parent, variant),
     stocks: stocks.length,
     nightsHeld: N,
     stockNights: stocks.length * N,
@@ -209,7 +265,8 @@ export function renderSheet(sheet) {
   return [
     `## ${sheet.variant.id}, version ${sheet.variant.version}: a variant of version ${sheet.parent.version}`,
     '',
-    `${UNTESTED}. One field changed: \`${change.field}\`, from \`${said(change.from)}\` to \`${said(change.to)}\`.${Object.keys(change.readingsAdded).length > 0 ? ` Readings brought with it: ${Object.entries(change.readingsAdded).map(([name, spec]) => `${name} = \`${said(spec)}\``).join(', ')}.` : ''}${change.readingsDropped.length > 0 ? ` Readings no longer used: ${change.readingsDropped.join(', ')}.` : ''}`,
+    `${UNTESTED}. One field changed: \`${change.field}\`, from \`${said(change.from)}\` to \`${said(change.to)}\`.${Object.keys(change.readingsAdded).length > 0 ? ` Readings brought with it: ${Object.entries(change.readingsAdded).map(([name, spec]) => `${name} = \`${said(spec)}\``).join(', ')}.` : ''}${change.readingsDropped.length > 0 ? ` Readings no longer used: ${change.readingsDropped.join(', ')}.` : ''}${(change.readBy ?? []).length > 0 ? ` Conditions that read the changed reading, so all of them moved: ${change.readBy.join(', ')}.` : ''}`,
+    `The idea, however it is written: ${sheet.idea}.`,
     `Input SHA-256 \`${sheet.inputSha256}\`. Lab \`${sheet.lab}\`. ${sheet.stocks} stocks on ${sheet.nightsHeld} nights: ${sheet.stockNights} stock-nights.`,
     '',
     '| | Parent | Variant |',

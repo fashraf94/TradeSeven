@@ -9,11 +9,11 @@
 //              cards.json (the cards exactly as run). A folder beside or under the input, or inside the repository, is
 //              refused: nothing is written where the measurement's files or the product's are
 //   --pack     a card pack, `{ "cards": [ … ] }`; give it more than once for more. Without one: the lab's own two packs
-//   --stocks   a comma-separated part of the stocks, for a quick look
+//   --stocks   a comma-separated part of the stocks, for a quick look; a name the input does not hold is refused
 //
 // Offline: no network, no store, no model, no clock. The same input and the same packs give the same four files (rule 2).
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LabError, UNTESTED } from './constants.mjs';
@@ -45,18 +45,45 @@ export function readPacks(files) {
   return cards;
 }
 
-/** A folder for the lab's output must be nowhere near the input: not its folder and not under it. */
-export function outsideInput(out, input) {
-  const home = path.resolve(path.dirname(input));
-  const rel = path.relative(home, path.resolve(out));
-  return rel !== '' && (rel.startsWith('..') || path.isAbsolute(rel));
+/** A path is in a folder or under it. A name that only begins with two dots ("..sheets") is a name inside, not the way out. */
+function under(home, target) {
+  const rel = path.relative(home, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
-/** The repository the lab sits in: the lab's commands write nothing inside it (tried.mjs keeps the one file that is the lab's own). */
+/**
+ * A path written through a device or a network name (\\?\C:\..., \\localhost\c$\...) reaches a folder under another name,
+ * which the two checks below could not see through. The lab writes to plain paths only: any other is refused as inside.
+ */
+const plain = (p) => typeof p === 'string' && !/^[\\/]{2}/.test(p) && !/^[\\/]{2}/.test(path.resolve(p));
+
+/** A folder for the lab's output must be nowhere near the input: not its folder and not under it. */
+export function outsideInput(out, input) {
+  return plain(out) && !under(path.resolve(path.dirname(input)), path.resolve(out));
+}
+
+/** The repository the lab sits in: the lab's commands write nothing inside it (tried.mjs keeps the two files that are the lab's own). */
 export const REPOSITORY = path.resolve(HERE, '../../..');
+/**
+ * Outside this repository, and outside every other checkout or worktree of one: a folder that holds a `.git`, or sits
+ * under one that does, is a repository too (the lab run from a worktree sits beside the main checkout).
+ */
 export function outsideRepository(out) {
-  const rel = path.relative(REPOSITORY, path.resolve(out));
-  return rel.startsWith('..') || path.isAbsolute(rel);
+  if (!plain(out)) return false;
+  const full = path.resolve(out);
+  if (under(REPOSITORY, full)) return false;
+  for (let dir = full; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, '.git'))) return false;
+    if (path.dirname(dir) === dir) return true;
+  }
+}
+
+/** The stocks a command was asked for, in the input's order. A name the input does not hold is refused, never dropped. */
+export function stocksAsked(input, names) {
+  if (names.length === 0) throw new LabError('--stocks names no stock: write their symbols with commas between, or leave the option out for all of them');
+  const unknown = names.filter((s) => !input.stocks.includes(s));
+  if (unknown.length > 0) throw new LabError(`--stocks names ${unknown.join(', ')}: the input holds no such stock`);
+  return input.stocks.filter((s) => names.includes(s));
 }
 
 export function argsOf(argv) {
@@ -98,7 +125,7 @@ export async function main(argv, say = console.log) {
   const a = argsOf(argv);
   const cards = readPacks(a.packs.length > 0 ? a.packs : OWN_PACKS);
   const input = await loadInput(a.input);
-  const stocks = a.stocks ? input.stocks.filter((s) => a.stocks.includes(s)) : input.stocks;
+  const stocks = a.stocks ? stocksAsked(input, a.stocks) : input.stocks;
   const run = runCards(input, cards, { stocks });
   const tables = tablesOf(run);
   mkdirSync(a.out, { recursive: true });

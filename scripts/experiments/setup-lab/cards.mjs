@@ -135,7 +135,7 @@ export function cardOf(doc) {
       extra([kind, 'label']);
       if (!Array.isArray(node[kind]) || node[kind].length === 0) fail(`${where}.${kind}`, 'is not a list of conditions: write [ condition, … ] with at least one');
       const parts = node[kind].map((child, n) => build(child, `${where}.${kind}[${n}]`, shift));
-      return kind === 'all' ? (cells) => parts.every((p) => p(cells)) : (cells) => parts.some((p) => p(cells));
+      return asked(kind === 'all' ? (cells) => parts.every((p) => p(cells)) : (cells) => parts.some((p) => p(cells)), groupOf(kind, parts));
     }
 
     if (kind === 'in_a_row' || kind === 'within') {
@@ -151,7 +151,7 @@ export function cardOf(doc) {
       const deepest = shift + ago + w.sessions - 1;
       if (deepest > MAX_SESSIONS) fail(here, `reaches ${deepest} sessions before the night: the file holds 243 nights, so the most is ${MAX_SESSIONS}`);
       const parts = Array.from({ length: w.sessions }, (_, k) => build(w.of, `${here}.of`, shift + ago + k));
-      return WRAPPERS[kind] === 'every' ? (cells) => parts.every((p) => p(cells)) : (cells) => parts.some((p) => p(cells));
+      return asked(WRAPPERS[kind] === 'every' ? (cells) => parts.every((p) => p(cells)) : (cells) => parts.some((p) => p(cells)), groupOf(WRAPPERS[kind] === 'every' ? 'all' : 'any', parts));
     }
 
     extra(['left', 'op', 'right', 'factor', 'value', 'label']);
@@ -167,12 +167,13 @@ export function cardOf(doc) {
       if (Object.hasOwn(node, 'factor')) fail(`${where}.factor`, 'goes with "right" only: a constant is written whole, in "value"');
       if (typeof node.value !== 'number' || !Number.isFinite(node.value)) fail(`${where}.value`, `is ${said(node.value)}: write a number`);
       const constant = { v: node.value, r: null };
-      return (cells) => test(compareValues(cells[a], 1, constant));
+      return asked((cells) => test(compareValues(cells[a], 1, constant)), { asks: `${used[a].reading.key} ${node.op} ${node.value}`, group: null });
     }
-    const factor = node.factor ?? 1;
+    // a factor written as null is not a factor left out: it is refused, so no card says "null" and means 1
+    const factor = Object.hasOwn(node, 'factor') ? node.factor : 1;
     if (typeof factor !== 'number' || !Number.isFinite(factor)) fail(`${where}.factor`, `is ${said(node.factor)}: write a number, or leave it out for 1`);
     const b = ask(node.right, shift, `${where}.right`);
-    return (cells) => test(compareValues(cells[a], factor, cells[b]));
+    return asked((cells) => test(compareValues(cells[a], factor, cells[b])), { asks: `${used[a].reading.key} ${node.op} ${factor} x ${used[b].reading.key}`, group: null });
   };
 
   const holds = build(doc.conditions, 'conditions', 0);
@@ -189,6 +190,14 @@ export function cardOf(doc) {
     levelsRule,
     sessions,
     used,
+    /**
+     * What the card asks, written one way whatever its words: the same comparisons of the same readings, with its levels
+     * rule and its window. Labels, the names a card gives its readings, a default written out, the order inside a group
+     * and a group of one do not show in it. Two cards with the same line fire on the same stock-nights.
+     */
+    asks: `levels ${levelsRule ?? 'none'}; window ${sessions ?? 'none'}; ${holds.asks}`,
+    /** The things the card asks all of, each written that one way: the items of its outermost "all", or its one condition. */
+    items: Object.freeze(holds.group?.kind === 'all' ? [...holds.group.items] : [holds.asks]),
     /**
      * @returns {{ result: 'fire'|'no'|'not_judged', why?: string, by?: string, cells?: object[] }} `by`: the reading that was
      *   not known, "sessions" for the card's own window, or "night" for the stock's own night when the card names no
@@ -208,6 +217,23 @@ export function cardOf(doc) {
       return { result: holds(cells) ? RESULT.fire : RESULT.no, cells };
     },
   };
+}
+
+/** A built condition with what it asks: `asks`, one line; `group`, its kind and items when it is an all or an any. */
+function asked(holds, { asks, group }) {
+  return Object.assign(holds, { asks, group });
+}
+
+/** What a group asks: its items once each and in one order, a group inside a group of the same kind opened up, a group of one as that one. */
+function groupOf(kind, parts) {
+  if (parts.length === 1) return { asks: parts[0].asks, group: parts[0].group };
+  const items = new Set();
+  for (const p of parts) {
+    if (p.group?.kind === kind) for (const item of p.group.items) items.add(item);
+    else items.add(p.asks);
+  }
+  const list = [...items].sort();
+  return list.length === 1 ? { asks: list[0], group: null } : { asks: `${kind}[${list.join(' | ')}]`, group: { kind, items: list } };
 }
 
 /** Cards from a pack: a JSON document `{ "cards": [ … ] }`. Two cards of one id and version are refused. */

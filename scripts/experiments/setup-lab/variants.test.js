@@ -18,7 +18,7 @@ import { LAB_VERSION, LabError, RESULT, UNTESTED } from './constants.mjs';
 import { OWN_PACKS, readPacks } from './run.mjs';
 import { CODE, runCards, tablesOf } from './runner.mjs';
 import { LEVELS_RULE, LIST_VERSION } from './source.mjs';
-import { canonical, CHANGEABLE, renderSheet, sheetOf, stepsOf, valueAt, variantOf } from './variants.mjs';
+import { canonical, CHANGEABLE, ideaOf, renderSheet, sheetOf, stepsOf, valueAt, variantOf } from './variants.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const exampleOf = (name) => JSON.parse(readFileSync(path.join(HERE, 'examples', `${name}.json`), 'utf8'));
@@ -37,6 +37,9 @@ const longAverage = cardOf({
   status: 'untested', parent: null, readings: { close: { id: 'close' }, avg: { id: 'sma', params: { n: 100 } } }, conditions: { all: [{ left: 'close', op: '>', right: 'avg' }] },
 });
 
+/** A variant's description: which version it was made from, which field changed, and that the sentence after is the parent's own. */
+const describedAs = (parent, field) => `Version ${parent.version} of "${parent.id}" with one field changed: ${field}. What version ${parent.version} says of itself: ${parent.doc.description}`;
+
 const HELD = exampleOf('breakout-holds-two-closes');
 const LONG = exampleOf('pullback-above-long-average');
 const TOP3 = exampleOf('pullback-sector-fund-top-three');
@@ -49,8 +52,10 @@ describe('a variant is a card with one field changed', () => {
     expected.conditions.all[4].factor = 2;
     expected.version = 2;
     expected.parent = { id: 'tf1-breakout', version: 1 };
-    expected.change = { field: '/conditions/all/4/factor', from: 1.5, to: 2, readingsAdded: {}, readingsDropped: [] };
+    expected.change = { field: '/conditions/all/4/factor', from: 1.5, to: 2, readingsAdded: {}, readingsDropped: [], readBy: [] };
+    expected.description = describedAs(breakout, '/conditions/all/4/factor');
     expect(v.doc).toEqual(expected);
+    expect(Object.keys(v.doc.change)).toEqual(['field', 'from', 'to', 'readingsAdded', 'readingsDropped', 'readBy']);
     expect([v.id, v.version, v.ref, v.doc.status]).toEqual(['tf1-breakout', 2, 'tf1-breakout@2', UNTESTED]);
     // the parent is not touched
     expect(canonical(breakout.doc)).toBe(before);
@@ -61,7 +66,7 @@ describe('a variant is a card with one field changed', () => {
     const v = variantOf(breakout, changeOf(HELD));
     expect(v.doc.conditions.all).toHaveLength(6);
     expect(v.doc.conditions.all[3]).toEqual(HELD.to);
-    expect(v.doc.change).toEqual({ field: '/conditions/all/3', from: breakout.doc.conditions.all[3], to: HELD.to, readingsAdded: HELD.readings, readingsDropped: ['high20'] });
+    expect(v.doc.change).toEqual({ field: '/conditions/all/3', from: breakout.doc.conditions.all[3], to: HELD.to, readingsAdded: HELD.readings, readingsDropped: ['high20'], readBy: [] });
     expect(Object.keys(v.doc.readings)).toEqual(['close', 'sma20', 'sma50', 'sma50_before', 'guard', 'volume', 'volume_avg20', 'close_before', 'high20_before']);
     // every other condition is the parent's
     expect(v.doc.conditions.all.filter((_, n) => n !== 3)).toEqual(breakout.doc.conditions.all.filter((_, n) => n !== 3));
@@ -72,7 +77,7 @@ describe('a variant is a card with one field changed', () => {
     expect(v.doc.conditions.all).toHaveLength(pullback.doc.conditions.all.length + 1);
     expect(v.doc.conditions.all.at(-1)).toEqual(LONG.to);
     expect(v.doc.conditions.all.slice(0, -1)).toEqual(pullback.doc.conditions.all);
-    expect(v.doc.change).toEqual({ field: '/conditions/all/-', from: null, to: LONG.to, readingsAdded: LONG.readings, readingsDropped: [] });
+    expect(v.doc.change).toEqual({ field: '/conditions/all/-', from: null, to: LONG.to, readingsAdded: LONG.readings, readingsDropped: [], readBy: [] });
     expect(v.doc.readings.sma200).toEqual({ id: 'sma', params: { n: 200 } });
     expect(v.doc.levelsRule).toBe(LEVELS_RULE);
   });
@@ -80,7 +85,7 @@ describe('a variant is a card with one field changed', () => {
   it('a condition taken out: null in its place, the list one shorter, its readings dropped when nothing else uses them', () => {
     const v = variantOf(breakout, { field: '/conditions/all/4', to: null });
     expect(v.doc.conditions.all.map((c) => c.label)).toEqual(['close_above_fast', 'fast_above_slow', 'slow_rising', 'breakout_close', 'not_stretched']);
-    expect(v.doc.change).toEqual({ field: '/conditions/all/4', from: breakout.doc.conditions.all[4], to: null, readingsAdded: {}, readingsDropped: ['volume', 'volume_avg20'] });
+    expect(v.doc.change).toEqual({ field: '/conditions/all/4', from: breakout.doc.conditions.all[4], to: null, readingsAdded: {}, readingsDropped: ['volume', 'volume_avg20'], readBy: [] });
     expect(Object.keys(v.doc.readings)).toEqual(['close', 'sma20', 'sma50', 'sma50_before', 'guard', 'high20']);
     // a reading another condition still uses stays
     expect(variantOf(pullback, { field: '/conditions/all/2', to: null }).doc.change.readingsDropped).toEqual(['sma50_before']);
@@ -90,7 +95,7 @@ describe('a variant is a card with one field changed', () => {
   it('a number of one reading, the card\'s window of sessions, and its levels rule', () => {
     const window = variantOf(breakout, { field: '/readings/high20/params/n', to: 5 });
     expect(window.doc.readings.high20).toEqual({ id: 'highest', params: { of: 'high', n: 5 } });
-    expect(window.doc.change).toEqual({ field: '/readings/high20/params/n', from: 20, to: 5, readingsAdded: {}, readingsDropped: [] });
+    expect(window.doc.change).toEqual({ field: '/readings/high20/params/n', from: 20, to: 5, readingsAdded: {}, readingsDropped: [], readBy: ['breakout_close'] });
     expect(window.doc.conditions).toEqual(breakout.doc.conditions);
 
     const sessions = variantOf(breakout, { field: '/sessions', to: 60 });
@@ -98,7 +103,42 @@ describe('a variant is a card with one field changed', () => {
 
     const rule = variantOf(breakout, { field: '/levelsRule', to: LEVELS_RULE });
     expect([rule.levelsRule, rule.doc.change.from, rule.doc.change.to]).toEqual([LEVELS_RULE, null, LEVELS_RULE]);
+    // null clears these two, and these two only: a card may have no window of its own and no levels rule
+    const noWindow = variantOf(breakout, { field: '/sessions', to: null });
+    expect([noWindow.sessions, noWindow.doc.change.from, noWindow.doc.change.to]).toEqual([null, 55, null]);
+    const noRule = variantOf(pullback, { field: '/levelsRule', to: null });
+    expect([noRule.levelsRule, noRule.doc.change.from, noRule.doc.change.to]).toEqual([null, LEVELS_RULE, null]);
     expect(() => variantOf(breakout, { field: '/levelsRule', to: 'a-rule-of-my-own/v1' })).toThrow(/"levelsRule" is "a-rule-of-my-own\/v1": write null, or a levels rule that exists/);
+  });
+
+  it('a changed reading is read by conditions the path does not name: the change says which, by label or by path', () => {
+    // two conditions read the 20-session average by its name; the third 20-session average is the guard's own, inside it
+    for (const change of [{ field: '/readings/sma20/params/n', to: 10 }, { field: '/readings/sma20', to: { id: 'sma', params: { n: 10 } } }]) {
+      const v = variantOf(breakout, change);
+      expect(v.doc.change.readBy, change.field).toEqual(['close_above_fast', 'fast_above_slow']);
+      expect(v.doc.readings.guard, 'the guard keeps its own inner average').toEqual(breakout.doc.readings.guard);
+      expect(v.items.filter((x) => !breakout.items.includes(x))).toHaveLength(2);
+    }
+    expect(variantOf(pullback, { field: '/readings/low3/params/n', to: 1 }).doc.change.readBy).toEqual(['touched_fast']);
+    // a condition with no label is named by where it is, a wrapper's inner condition included
+    const bare = cardOf({
+      ...structuredClone(longAverage.doc), id: 'bare',
+      conditions: { all: [{ left: 'close', op: '>', right: 'avg' }, { in_a_row: { sessions: 2, of: { any: [{ left: 'avg', op: '<', right: 'close', factor: 2 }] } } }] },
+    });
+    expect(variantOf(bare, { field: '/readings/avg/params/n', to: 50 }).doc.change.readBy).toEqual(['/conditions/all/0', '/conditions/all/1/in_a_row/of/any/0']);
+    // a change that is not of a reading names none
+    expect(variantOf(breakout, { field: '/sessions', to: 60 }).doc.change.readBy).toEqual([]);
+    // and the sheet says it
+    const v = variantOf(breakout, { field: '/readings/sma20/params/n', to: 10 });
+    expect(renderSheet(sheetOf(m.input, breakout, v, { stocks: STOCKS.slice(0, 2) }))).toContain('Conditions that read the changed reading, so all of them moved: close_above_fast, fast_above_slow.');
+    expect(renderSheet(sheetOf(m.input, breakout, variantOf(breakout, { field: '/sessions', to: 60 }), { stocks: STOCKS.slice(0, 2) }))).not.toContain('Conditions that read');
+  });
+
+  it('a card whose conditions are one comparison has that comparison as its one place', () => {
+    const one = cardOf({ ...structuredClone(longAverage.doc), id: 'one', conditions: { left: 'close', op: '>', right: 'avg' } });
+    const v = variantOf(one, { field: '/conditions', to: { left: 'close', op: '>=', right: 'avg' } });
+    expect([v.doc.conditions, v.doc.change.from]).toEqual([{ left: 'close', op: '>=', right: 'avg' }, { left: 'close', op: '>', right: 'avg' }]);
+    expect(variantOf(one, { field: '/conditions/op', to: '<' }).doc.conditions.op).toBe('<');
   });
 
   it('a param a reading does not have yet is one field too', () => {
@@ -158,6 +198,21 @@ describe('a change that is not one field of what a card looks for is refused, wi
     ['a list for a new value', breakout, { field: '/conditions/all', to: [comparison] }, /"to" is a list: a variant changes one field; name one entry of the list, or "-" for a new one at its end/],
     ['the value the card already has', breakout, { field: '/conditions/all/4/factor', to: 1.5 }, /"to" is 1\.5, what the card already has at \/conditions\/all\/4\/factor: a variant changes one field/],
     ['the same condition, its keys in another order', breakout, { field: '/conditions/all/3', to: { right: 'high20', op: '>=', left: 'close', label: 'breakout_close' } }, /what the card already has at \/conditions\/all\/3/],
+    // null takes a condition out of a list or clears the window or the levels rule; anywhere else the card form would read
+    // it as "left out" (a factor of null as 1) while the record said null
+    ['null for a factor', breakout, { field: '/conditions/all/4/factor', to: null }, /"to" is null at \/conditions\/all\/4\/factor: null takes a condition out of a list, or clears \/levelsRule or \/sessions\. To take a field out of a condition, replace the condition whole/],
+    ['null for a label', breakout, { field: '/conditions/all/4/label', to: null }, /"to" is null at \/conditions\/all\/4\/label: null takes a condition out of a list/],
+    ['null for a param', breakout, { field: '/readings/high20/params/n', to: null }, /"to" is null at \/readings\/high20\/params\/n: null takes a condition out of a list/],
+    ['null for a reading', breakout, { field: '/readings/high20', to: null }, /"to" is null at \/readings\/high20: null takes a condition out of a list/],
+    // no change to what the card asks: a new version of the same card
+    ['a label and nothing else', breakout, { field: '/conditions/all/4/label', to: 'loud' }, /"to" at \/conditions\/all\/4\/label leaves the card asking exactly what version 1 asks: a label, an order or a default written out is not a change to what a card looks for/],
+    ['a label for the whole list', breakout, { field: '/conditions/label', to: 'everything' }, /leaves the card asking exactly what version 1 asks/],
+    ['a factor of 1 written out', breakout, { field: '/conditions/all/0/factor', to: 1 }, /"to" at \/conditions\/all\/0\/factor leaves the card asking exactly what version 1 asks/],
+    ['a reading\'s default written out: the night itself', breakout, { field: '/readings/close/params', to: { ago: 0 } }, /leaves the card asking exactly what version 1 asks/],
+    ['a reading\'s default written out: the night left out of its window', breakout, { field: '/readings/high20/params/include_night', to: false }, /leaves the card asking exactly what version 1 asks/],
+    ['the same condition under another label', breakout, { field: '/conditions/all/3', to: { left: 'close', op: '>=', right: 'high20', label: 'new_high' } }, /leaves the card asking exactly what version 1 asks/],
+    ['a condition in a group of one', breakout, { field: '/conditions/all/3', to: { all: [breakout.doc.conditions.all[3]] } }, /leaves the card asking exactly what version 1 asks/],
+    ['a condition the card already asks, added again', breakout, { field: '/conditions/all/-', to: { left: 'close', op: '>', right: 'sma20' } }, /leaves the card asking exactly what version 1 asks/],
     ['no new value', breakout, { field: '/conditions/all/4/factor' }, /"to" is missing: write the field's new value/],
     ['a key that is not part of a change', breakout, { field: '/conditions/all/4/factor', to: 2, why: 'x' }, /"why" is not part of a change: it takes field, to, readings/],
     ['a place past the end of a list', breakout, { field: '/conditions/all/9', to: comparison }, /the list there has 6 entries, numbered from 0; write "-" for a new one at its end/],
@@ -168,6 +223,10 @@ describe('a change that is not one field of what a card looks for is refused, wi
     ['a reading under a name the parent uses', breakout, { field: '/conditions/all/-', to: comparison, readings: { sma20: { id: 'sma', params: { n: 30 } } } }, /readings\.sma20 is a name the parent already uses: a change brings new names only/],
     ['a reading brought and not used', breakout, { field: '/conditions/all/4/factor', to: 2, readings: { extra: { id: 'close' } } }, /card "tf1-breakout": readings\.extra is used by no condition: use it, or take it out/],
     ['readings that are not names', breakout, { field: '/conditions/all/4/factor', to: 2, readings: [] }, /"readings" is \[\]: write \{ "<a new name>"/],
+    ['readings of null', breakout, { field: '/conditions/all/4/factor', to: 2, readings: null }, /"readings" is null: write \{ "<a new name>"/],
+    // the record never lists a reading the card does not hold
+    ['a reading under a name that is no name', breakout, { field: '/conditions/all/4/factor', to: 2, readings: JSON.parse('{"__proto__":{"id":"close"}}') }, /readings\.__proto__ is not a name the conditions can use: write lower case letters, digits and underscores/],
+    ['a reading under a name in capitals', breakout, { field: '/conditions/all/-', to: { left: 'close', op: '>', right: 'Avg' }, readings: { Avg: { id: 'sma', params: { n: 30 } } } }, /readings\.Avg is not a name the conditions can use/],
     ['a comparison the form does not have', breakout, { field: '/conditions/all/3/op', to: '==' }, /card "tf1-breakout": conditions\.all\[3\]\.op is "==": write one of > >= < <=/],
     ['a reading the card does not have', breakout, { field: '/conditions/all/-', to: { left: 'close', op: '>', right: 'nope' } }, /conditions\.all\[6\]\.right is "nope": write the name of one of the card's readings \(close, sma20, /],
     ['a window of no sessions', breakout, { field: '/readings/high20/params/n', to: 0 }, /readings\.high20\.params\.n: is 0: write a whole number from 1 to 250/],
@@ -186,9 +245,95 @@ describe('a change that is not one field of what a card looks for is refused, wi
     expect(() => variantOf(breakout, [1])).toThrow(/the change is written/);
   });
 
-  it('a variant never says a card works: its words are the parent\'s, and its status is "untested" whatever the parent\'s document says', () => {
+  it('a variant never says a card works, and never passes its parent\'s words off as its own: it says which version it was made from, which field changed, and whose sentence follows', () => {
     const v = variantOf(pullback, changeOf(TOP3));
-    expect([v.doc.name, v.doc.description, v.doc.status]).toEqual([pullback.doc.name, pullback.doc.description, UNTESTED]);
+    expect([v.doc.name, v.doc.status]).toEqual([pullback.doc.name, UNTESTED]);
+    expect(v.doc.description).toBe(describedAs(pullback, '/conditions/all/-'));
+    expect(v.doc.description.startsWith('Version 1 of "tf1-pullback-resume" with one field changed: /conditions/all/-. What version 1 says of itself: In an uptrend')).toBe(true);
+    // the breakout held for two closes no longer asks what the parent\'s sentence says, and its description says the sentence is the parent\'s
+    const held = variantOf(breakout, changeOf(HELD));
+    expect(held.doc.description).toBe(describedAs(breakout, '/conditions/all/3'));
+    expect(held.doc.description).not.toBe(breakout.doc.description);
+    // a variant of a variant says so of its own parent, and the chain can be read back
+    const third = variantOf(held, { field: '/conditions/all/4/factor', to: 2 });
+    expect(third.doc.description).toBe(describedAs(held, '/conditions/all/4/factor'));
+    expect(third.doc.description).toContain('What version 2 says of itself: Version 1 of "tf1-breakout" with one field changed: /conditions/all/3.');
+  });
+});
+
+describe('an idea: what a change takes out of what the card asks and what it puts in', () => {
+  const long = variantOf(pullback, changeOf(LONG));
+  const IDEA = 'tf1-pullback-resume: asks stock:close() > 1 x stock:sma(n=200)';
+
+  it('the three worked examples, in the lab\'s one way of writing a condition', () => {
+    expect(ideaOf(pullback, long)).toBe(IDEA);
+    expect(ideaOf(pullback, variantOf(pullback, changeOf(TOP3)))).toBe('tf1-pullback-resume: asks sector_fund:sector_fund_place(n=20) <= 3');
+    expect(ideaOf(breakout, variantOf(breakout, changeOf(HELD)))).toBe(
+      'tf1-breakout: no longer asks stock:close() >= 1 x stock:highest(include_night=false,n=20,of=high()); '
+      + 'asks stock:close() >= 1 x stock:highest(include_night=false,n=20,of=high())@1 | stock:close()@1 >= 1 x stock:highest(include_night=false,n=20,of=high())@1',
+    );
+  });
+
+  it('the same idea, however it is written: no label, another label, another name for the reading, a default written out, keys in another order, another place in the list', () => {
+    const { label: _label, ...bare } = LONG.to;
+    const written = [
+      { field: LONG.field, to: bare, readings: LONG.readings },
+      { field: LONG.field, to: { ...LONG.to, label: 'over_the_200' }, readings: LONG.readings },
+      { field: LONG.field, to: { ...LONG.to, right: 'long_avg' }, readings: { long_avg: LONG.readings.sma200 } },
+      { field: LONG.field, to: { ...LONG.to, factor: 1 }, readings: LONG.readings },
+      { field: LONG.field, to: { right: 'sma200', op: '>', left: 'close', label: 'above_long_average' }, readings: { sma200: { params: { n: 200 }, id: 'sma' } } },
+      { field: LONG.field, to: { all: [LONG.to] }, readings: LONG.readings },
+    ];
+    for (const change of written) expect(ideaOf(pullback, variantOf(pullback, change)), JSON.stringify(change.to)).toBe(IDEA);
+    // every one of them fires where the example fires
+    const grid = (v) => [...runCards(m.input, [v], { rows: false, grid: true }).grids[0]].join('');
+    const first = grid(long);
+    for (const change of written) expect(grid(variantOf(pullback, change)) === first, JSON.stringify(change.to)).toBe(true);
+  }, SLOW);
+
+  it('the same idea asked of a later version of the card is the same idea', () => {
+    const later = variantOf(pullback, { field: '/sessions', to: 60 });
+    expect(ideaOf(later, variantOf(later, changeOf(LONG)))).toBe(IDEA);
+  });
+
+  it('a number changed and its condition replaced whole are one idea', () => {
+    const byNumber = variantOf(breakout, { field: '/conditions/all/4/factor', to: 2 });
+    const whole = variantOf(breakout, { field: '/conditions/all/4', to: { ...breakout.doc.conditions.all[4], factor: 2 } });
+    expect(ideaOf(breakout, byNumber)).toBe('tf1-breakout: no longer asks stock:volume() >= 1.5 x stock:volume_avg(n=20); asks stock:volume() >= 2 x stock:volume_avg(n=20)');
+    expect(ideaOf(breakout, whole)).toBe(ideaOf(breakout, byNumber));
+  });
+
+  it('one path that names two different conditions in two versions is two ideas', () => {
+    const first = variantOf(breakout, { field: '/conditions/all/1', to: null });
+    const second = variantOf(breakout, { field: '/conditions/all/0', to: null });
+    const firstOfSecond = variantOf(second, { field: '/conditions/all/1', to: null });
+    expect(ideaOf(breakout, first)).toBe('tf1-breakout: no longer asks stock:sma(n=20) > 1 x stock:sma(n=50)');
+    expect(ideaOf(second, firstOfSecond)).toBe('tf1-breakout: no longer asks stock:sma(n=50) > 1 x stock:sma(n=50)@5');
+  });
+
+  it('another comparison, another number, another reading or another card is another idea; so is a window or a levels rule', () => {
+    const ideas = [
+      IDEA,
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: { ...LONG.to, op: '>=' }, readings: LONG.readings })),
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: { ...LONG.to, factor: 1.01 }, readings: LONG.readings })),
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: LONG.to, readings: { sma200: { id: 'sma', params: { n: 150 } } } })),
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: LONG.to, readings: { sma200: { id: 'sma', params: { n: 200, ago: 1 } } } })),
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: LONG.to, readings: { sma200: { id: 'sma', params: { n: 200, on: 'spy' } } } })),
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: { left: 'close', op: '>', value: 200 } })),
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: { in_a_row: { sessions: 2, of: LONG.to } }, readings: LONG.readings })),
+      ideaOf(pullback, variantOf(pullback, { field: LONG.field, to: { within: { sessions: 2, of: LONG.to } }, readings: LONG.readings })),
+      ideaOf(breakout, variantOf(breakout, changeOf(LONG))),
+      ideaOf(breakout, variantOf(breakout, { field: '/sessions', to: 60 })),
+      ideaOf(pullback, variantOf(pullback, { field: '/levelsRule', to: null })),
+    ];
+    expect(new Set(ideas).size).toBe(ideas.length);
+    expect(ideas.slice(-2)).toEqual(['tf1-breakout: window 55 becomes 60', 'tf1-pullback-resume: levels rule pullback-resume-levels/v0.1 becomes none']);
+  });
+
+  it('the sheet carries the idea, and says it', () => {
+    const sheet = sheetOf(m.input, pullback, long, { stocks: STOCKS.slice(0, 2) });
+    expect(sheet.idea).toBe(IDEA);
+    expect(renderSheet(sheet)).toContain(`The idea, however it is written: ${IDEA}.`);
   });
 });
 
@@ -287,7 +432,9 @@ describe('the sheet: where the parent fires and where the variant does', () => {
       for (const k of Object.keys(sheet[part])) expect(halves[0][part][k] + halves[1][part][k], `${part}.${k}`).toBe(sheet[part][k]);
     }
     expect(halves[0].stocksCounted.moved + halves[1].stocksCounted.moved).toBe(sheet.stocksCounted.moved);
-    expect(halves.map((h) => h.stocks)).toEqual([7, 9]);
+    // a part of the stocks is counted as that part: its stock-nights are its own stocks' nights, never the whole input's
+    expect(halves.map((h) => [h.stocks, h.nightsHeld, h.stockNights])).toEqual([[7, N, 7 * N], [9, N, 9 * N]]);
+    for (const h of halves) expect(h.fires.parent + h.couldNotBeJudged.parent.total).toBeLessThanOrEqual(h.stockNights);
     // a half is the half counted again
     expect(halves[0].fires).toEqual(recount(parent, variant, STOCKS.slice(0, 7)).fires);
   }, SLOW);

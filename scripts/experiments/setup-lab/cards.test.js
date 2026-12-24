@@ -202,6 +202,8 @@ describe('the validator: a malformed card is refused with a line a person can ac
     ['a factor with a constant', (d) => ({ ...d, conditions: { all: [X, Y, { left: 'close', op: '>', value: 3, factor: 2 }] } }), /factor goes with "right" only: a constant is written whole, in "value"/],
     ['a constant that is not a number', (d) => ({ ...d, conditions: { all: [X, Y, { left: 'close', op: '>', value: '30' }] } }), /value is "30": write a number/],
     ['a factor that is not a number', (d) => ({ ...d, conditions: { all: [{ ...X, factor: '1.5' }, Y] } }), /factor is "1\.5": write a number, or leave it out for 1/],
+    // a factor written as null is not a factor left out: no card says null and means 1
+    ['a factor of null', (d) => ({ ...d, conditions: { all: [{ ...X, factor: null }, Y] } }), /conditions\.all\[0\]\.factor is null: write a number, or leave it out for 1/],
     ['a wrapper of no sessions', (d) => ({ ...d, conditions: { all: [Y, { in_a_row: { sessions: 0, of: X } }] } }), /in_a_row\.sessions is 0: write a whole number of sessions from 1 to 250/],
     ['a wrapper with a stray field', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 2, nights: 3, of: X } }] } }), /within\.nights is not part of a wrapper: it takes sessions, ago, of/],
     ['a wrapper that starts before the night by a fraction', (d) => ({ ...d, conditions: { all: [Y, { within: { sessions: 2, ago: 0.5, of: X } }] } }), /within\.ago is 0\.5: write how many sessions before the night the wrapper starts/],
@@ -245,6 +247,107 @@ describe('untested, and no word that a card works (rule 6)', () => {
     expect(cardOf(docOf({ in_a_row: { sessions: 250, of: X } })).used).toHaveLength(500);
     expect(cardOf(docOf({ within: { sessions: 50, of: { in_a_row: { sessions: 100, of: X } } } })).used.length).toBeGreaterThan(200);
   });
+});
+
+describe('what a card asks, written one way whatever its words', () => {
+  const asks = (conditions, over) => cardOf(docOf(conditions, over)).asks;
+  const A = 'stock:close() > 1 x stock:sma(n=20)';
+  const B = 'stock:close() > 1 x stock:highest(include_night=false,n=5,of=high())';
+
+  it('a comparison, a group, and the card\'s levels rule and window', () => {
+    expect(asks(X)).toBe(`levels none; window none; ${A}`);
+    expect(asks({ all: [X, Y] })).toBe(`levels none; window none; all[${B} | ${A}]`);
+    expect(asks({ any: [X, Y] })).toBe(`levels none; window none; any[${B} | ${A}]`);
+    expect(asks({ left: 'close', op: '<=', value: 12.5 })).toBe('levels none; window none; stock:close() <= 12.5');
+    expect(asks({ left: 'close', op: '>=', right: 'sma20', factor: 1.05 })).toBe('levels none; window none; stock:close() >= 1.05 x stock:sma(n=20)');
+    expect(asks(X, { levelsRule: LEVELS_RULE, sessions: 55 })).toBe(`levels ${LEVELS_RULE}; window 55; ${A}`);
+    expect(cardOf(docOf({ all: [X, Y] })).items).toEqual([B, A]);
+    // a card that is one condition, or an "any", asks one thing
+    expect(cardOf(docOf(X)).items).toEqual([A]);
+    expect(cardOf(docOf({ any: [X, Y] })).items).toEqual([`any[${B} | ${A}]`]);
+  });
+
+  it('labels, the names a card gives its readings, defaults written out, the order in a group, a group of one, a group inside its own kind and a condition written twice do not show', () => {
+    const same = [
+      { all: [X, Y] },
+      { all: [Y, X] },
+      { all: [{ ...X, label: 'above_the_average' }, { ...Y, label: 'new_high' }], label: 'both' },
+      { all: [{ ...X, factor: 1 }, Y] },
+      { all: [{ all: [X] }, { any: [Y] }] },
+      { all: [X, { all: [Y, { all: [X] }] }] },
+      { all: [X, Y, X, Y] },
+      { all: [{ in_a_row: { sessions: 1, of: X } }, { within: { sessions: 1, of: Y } }] },
+    ].map((c) => asks(c));
+    expect(new Set(same).size).toBe(1);
+    // other names for the same readings, a default param written out, and a reading written as its id alone
+    const renamed = cardOf({
+      ...docOf({ all: [{ left: 'c', op: '>', right: 'avg' }, { left: 'c', op: '>', right: 'top' }] }),
+      readings: { c: 'close', avg: { id: 'sma', params: { n: 20, ago: 0, on: 'stock' } }, top: { id: 'highest', params: { of: { id: 'high' }, n: 5, include_night: false } } },
+    });
+    expect(renamed.asks).toBe(same[0]);
+  });
+
+  it('anything a card looks for shows: the comparison, the factor, the constant, the reading, its params, whose prices, how many sessions back, all against any, the levels rule and the window', () => {
+    const high = (params) => ({ ...docOf({ all: [X, Y] }), readings: { ...READINGS, high5: { id: 'highest', params: { of: 'high', n: 5, ...params } } } });
+    const sma = (params) => ({ ...docOf({ all: [X, Y] }), readings: { ...READINGS, sma20: { id: 'sma', params: { n: 20, ...params } } } });
+    const lines = [
+      asks({ all: [X, Y] }),
+      asks({ any: [X, Y] }),
+      asks({ all: [X] }),
+      asks({ all: [{ ...X, op: '>=' }, Y] }),
+      asks({ all: [{ ...X, op: '<' }, Y] }),
+      asks({ all: [{ ...X, op: '<=' }, Y] }),
+      asks({ all: [{ ...X, factor: 1.01 }, Y] }),
+      asks({ all: [{ left: 'sma20', op: '>', right: 'close' }, Y] }),
+      asks({ all: [{ left: 'close', op: '>', value: 20 }, Y] }),
+      asks({ all: [{ left: 'close', op: '>', value: 21 }, Y] }),
+      asks({ all: [X, { left: 'close', op: '>', right: 'sma20', factor: 2 }] }),
+      asks({ all: [X, Y] }, { sessions: 30 }),
+      asks({ all: [X, Y] }, { sessions: 31 }),
+      asks({ all: [X, Y] }, { levelsRule: LEVELS_RULE }),
+      asks({ all: [X, Y] }, { levelsRule: AVERAGE_LEVELS_RULE }),
+      cardOf(high({ n: 6 })).asks,
+      cardOf(high({ of: 'low' })).asks,
+      cardOf(high({ include_night: true })).asks,
+      cardOf(high({ ago: 1 })).asks,
+      cardOf(sma({ n: 21 })).asks,
+      cardOf(sma({ ago: 1 })).asks,
+      cardOf(sma({ ago: 2 })).asks,
+      cardOf(sma({ on: 'spy' })).asks,
+      cardOf(sma({ on: 'sector_fund' })).asks,
+      asks({ all: [{ in_a_row: { sessions: 2, of: X } }, Y] }),
+      asks({ all: [{ in_a_row: { sessions: 3, of: X } }, Y] }),
+      asks({ all: [{ within: { sessions: 2, of: X } }, Y] }),
+      asks({ all: [{ within: { sessions: 3, of: X } }, Y] }),
+      asks({ all: [{ within: { sessions: 2, ago: 1, of: X } }, Y] }),
+      asks({ all: [{ in_a_row: { sessions: 2, ago: 1, of: X } }, Y] }),
+      asks({ all: [{ in_a_row: { sessions: 2, of: { any: [X, Y] } } }] }),
+      asks({ any: [{ in_a_row: { sessions: 2, of: X } }, { in_a_row: { sessions: 2, of: Y } }] }),
+    ];
+    expect(new Set(lines).size).toBe(lines.length);
+  });
+
+  it('two cards with the same line give the same answer for every stock and night: fire, no, or could not be judged', () => {
+    const answers = (card, market = m) => STOCKS.map((s) => market.sessions.map((_, i) => card.judge(market.input, market.input.reader(s), i).result).join(' ')).join('\n');
+    const pairs = [
+      [{ all: [X, Y] }, { all: [{ all: [Y, { ...X, factor: 1 }] }, X] }],
+      [{ any: [X, Y] }, { any: [{ any: [Y] }, X, Y] }],
+      [{ all: [{ in_a_row: { sessions: 3, of: X } }, Y] }, { all: [Y, { in_a_row: { sessions: 3, of: { all: [X, X] } } }] }],
+      [{ any: [{ within: { sessions: 2, of: { all: [X, Y] } } }, X] }, { any: [X, { within: { sessions: 2, of: { all: [Y, X] } } }] }],
+    ].map(([a, b]) => [cardOf(docOf(a)), cardOf(docOf(b))]);
+    for (const [a, b] of pairs) {
+      expect(a.asks).toBe(b.asks);
+      expect(answers(a) === answers(b), a.asks).toBe(true);
+      expect(answers(a)).toMatch(/fire/);
+    }
+    // among the lab\'s own cards, the ones written apart that ask the same thing, and they answer the same
+    const own = readPacks(OWN_PACKS);
+    const twins = own.flatMap((a, n) => own.slice(n + 1).filter((b) => b.asks === a.asks).map((b) => [a, b]));
+    expect(twins.map(([a, b]) => `${a.ref} ${b.ref}`)).toEqual(['tf1-breakout@1 astra-2@1', 'astra-1@1 astra-4v@1']);
+    for (const [a, b] of twins) expect(answers(a) === answers(b), `${a.ref} ${b.ref}`).toBe(true);
+    // and no two of the others do: of the lab\'s 36 cards, 34 ask different things
+    expect(new Set(own.map((c) => c.asks)).size).toBe(own.length - twins.length);
+  }, 60_000);
 });
 
 describe('the lab\'s own cards', () => {
