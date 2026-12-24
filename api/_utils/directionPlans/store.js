@@ -30,6 +30,7 @@ import { RESEARCH_WORK_COLLECTION, isOwnedRecord } from '../researchRecords/mode
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import {
   isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately, runStepIdOf,
+  failedRunOf, failedRunCountAt, jobTriesOf, withoutJobTries,
 } from './run.js';
 import { fanOutOf, formsWantedOf, leftOutOf } from './fanOut.js';
 import { runStartAskOf, runFormsAskOf } from './money.js';
@@ -207,7 +208,8 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
     if (covered < 1) {
       const stop = { code: 'month', at: nowIso };
       const leftOut = leftOutOf(origin.form, 0);
-      tx.update(sessionRefOf(db, runId), { run: closedRunOf({ ...origin.run, stop, found: wanted, leftOut, movedAt: nowIso, movedBy: by, idleTries: 0 }, { stop, finished: 0 }, nowIso) });
+      // a move, as every move: the job's own count comes off with it (session 3, review JB-5)
+      tx.update(sessionRefOf(db, runId), { run: closedRunOf(withoutJobTries({ ...origin.run, stop, found: wanted, leftOut, movedAt: nowIso, movedBy: by, idleTries: 0 }), { stop, finished: 0 }, nowIso) });
       return { opened: 0, why: 'month' };
     }
     const out = fanOutOf({ origin, record, covered, nowIso, mint: mintRecord });
@@ -230,7 +232,7 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
     }
     tx.update(sessionRefOf(db, runId), {
       form: out.origin.form,
-      run: { ...out.origin.run, movedAt: nowIso, movedBy: by, idleTries: 0, wait: null },
+      run: withoutJobTries({ ...out.origin.run, movedAt: nowIso, movedBy: by, idleTries: 0, wait: null }),
       updatedAt: nowIso,
       ...(appended[0].gap ? eventGapPatchOf(origin) : {}),
     });
@@ -251,6 +253,10 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *   idle       this request tried and nothing could move (no step in flight elsewhere): one more try that moved nothing
  *   wait       why the run waits now ('day', 'paused', or 'month' for a form the month could not take while the run's
  *              other forms held their reservations), or null
+ *   waitAt     the moment the wait is written with: the START of the request that met it, when it is handed (an
+ *              advance hands its own; the day a step refused is that moment's New York date, also when midnight has
+ *              passed by the time the run is settled). Without it, the moment of the settling
+ *   paidOn     the caller read the paid-calls switch and found it on (the job): see THE JOB'S OWN COUNT below
  *   monthStop  the month could not pay a step and nothing else of the run was held open (ruling 3.5): the run stops
  *   movedIds   the forms whose step answered as run (it ran, or it failed and said so)
  *   stuckIds   the forms whose step could not be run (the store refused it for a reason the run does not know, or it
@@ -267,21 +273,42 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *     counted less than RUN_TRY_GAP_MS ago (a burst of failing requests is one try);
  *   - a dead step already counted, whose step was asked for again and refused before it began, counts the same way;
  *   - a dead step is counted once, also when the form is moved with no step taken while it is still the session's last
- *     step (the research's own choice; the player's pick): it is not counted again against a step that never ran.
+ *     step (the research's own choice; the player's pick): it is not counted again against a step that never ran;
+ *   - a step that RAN and failed, leaving the form where it stood (a read whose save was lost), is counted once, by the
+ *     moment that run of it began, whichever request settles the run and however late: three tries are three runs of
+ *     the step, never four (session 3, the go's item 7; the review's FX-5). It is counted 35 seconds apart from the
+ *     count before it, as every try is (review JC-4): when a try of the form was counted less than that ago, this one
+ *     is counted by the first settling after the 35 seconds, and until it is counted an advance does not ask for the
+ *     step again (advance.js; the form is held 35 seconds after the failure in any case, run.js heldAfterLostSave). Its
+ *     stamp is the moment it would have been counted had every settling come on time: its own end, or 35 seconds after
+ *     the count before it, whichever is later (run.js failedRunCountAt; review KA-2). So a settling that was lost, or
+ *     came late, does not push the next count back, and the run is closed at its third paid try as it is with nothing
+ *     lost. A request that asked for the step and began no new run of it (it was refused before it began) is counted
+ *     as before, 35 seconds apart.
+ * THE JOB'S OWN COUNT (session 3): a try by the job that moved nothing adds one to `jobTries`, unless the run only
+ * waits for the day, or for paid research with the switch not known to be on. Paid research answers "paused" for the
+ * switch and for every fault of the player's ledger alike; the go's item 3 spends no try "while it is off", so a try
+ * that ends paused when the job read the switch as ON (`paidOn`) is one of the five (review JB-1, JA-1). Whatever moves
+ * the run takes the count off (run.js, the header).
  * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more).
  * Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
  */
-export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, monthStop = false, movedIds = [], stuckIds = [], asked = {} }) {
+export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, waitAt = null, paidOn = false, monthStop = false, movedIds = [], stuckIds = [], asked = {} }) {
   return db.runTransaction(async (tx) => {
     const read = await runOf(tx, db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
     const { origin, siblings } = read;
     if (origin.run.open !== true) return read;
     let run = origin.run;
-    if (moved) run = { ...run, movedAt: nowIso, movedBy: by, idleTries: 0, wait: null };
-    else if (idle) run = { ...run, idleTries: (Number.isInteger(run.idleTries) ? run.idleTries : 0) + 1 };
-    if (wait) run = { ...run, wait: { code: wait, at: nowIso } };
+    if (moved) run = withoutJobTries({ ...run, movedAt: nowIso, movedBy: by, idleTries: 0, wait: null });
+    else if (idle) {
+      run = { ...run, idleTries: (Number.isInteger(run.idleTries) ? run.idleTries : 0) + 1 };
+      // the job's own patience: waiting for the day is not a try, nor is waiting for paid research, unless the job read
+      // the switch as on (the go's item 3: "while it is off")
+      if (by === 'job' && wait !== 'day' && (wait !== 'paused' || paidOn === true)) run = { ...run, jobTries: jobTriesOf(run) + 1 };
+    }
+    if (wait) run = { ...run, wait: { code: wait, at: waitAt ?? nowIso } };
     if (monthStop) run = { ...run, stop: { code: 'month', at: nowIso } };
     const tries = { ...(run.tries ?? {}) };
     for (const s of [origin, ...siblings]) {
@@ -301,9 +328,15 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
       // counts as a try only when the step asked for is known and is still the form's own.
       const stood = stuckIds.includes(id) ? asked[id] === undefined || asked[id] === step : movedIds.includes(id) && asked[id] === step;
       const lately = triedLately({ tries }, id, nowMs);
+      const ran = failedRunOf(s);
       if (diedStep(s, nowMs)) {
         if (tries[id]?.seen !== s.lastStep.startedAt) tries[id] = { n: n + 1, seen: s.lastStep.startedAt, at: nowIso, step };
         else if (stood && stuckIds.includes(id) && !lately) tries[id] = { n: n + 1, seen: tries[id].seen, at: nowIso, step };
+      } else if (ran !== null && tries[id]?.seen !== ran) {
+        // the step ran, failed and left the form where it stood: that run of it is one try, counted once, and 35
+        // seconds apart from the count before it (a later settling takes it then; the step is not asked meanwhile).
+        // Its stamp is the moment it would have been counted on time, not this settling's own (review KA-2)
+        if (!lately) tries[id] = { n: n + 1, seen: ran, at: failedRunCountAt(s, tries[id]?.at, nowIso), step };
       } else if (stood && s.lastStep?.status !== 'running' && !lately) {
         tries[id] = { n: n + 1, seen: tries[id]?.seen ?? null, at: nowIso, step };
       }

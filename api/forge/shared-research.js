@@ -1236,7 +1236,7 @@ const alone = (work) => work();
  * writer has the step (recordStep, recordRead, failStep), it closes the reservation itself, or leaves it open when it
  * fails, and nothing more is done here. The answer is the throw's, unchanged.
  */
-async function stepFormClosing(body, res, ctx) {
+export async function stepFormClosing(body, res, ctx) {
   const spent = { begun: null, searched: false, search: null, called: false, turn: null, handed: false };
   try {
     return await stepForm(body, res, ctx, spent);

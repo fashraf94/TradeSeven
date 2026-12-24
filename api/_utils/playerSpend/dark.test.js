@@ -37,6 +37,10 @@ const IMPORTERS = {
   // the by-hand removal of one invited player's data (ruling R7 of 17 Dec 2026): the ledger's and the refusal counts'
   // collection names, to find one player's documents and delete them; it calls neither module's functions
   'api/_utils/playerRemoval/model.js': ['ledger', 'refusals'],
+  // the job that finishes a run after the app closes (plans from a direction, session 3; the go of 23 Dec 2026, section 4,
+  // item 3): it READS the paid-calls switch, once a pass, to advance nothing while paid research is off. The switch's
+  // reader only: never the ledger, its store or its money
+  'api/_utils/directionPlans/job.js': ['switch'],
   'test/rules/playerRemoval.rules.mjs': ['refusals'], // its emulator proof: a refusal count written by the ledger's own writer
   // The check on a followed plan (beta task 3.2, session 2; the plan thread's ruling 20 of 22 Dec 2026): the ledger's
   // second caller. Its store reserves on the `monitoring` line before each paid step and settles or releases after
