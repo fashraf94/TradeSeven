@@ -45,8 +45,9 @@
 // `setup.stopBand.side` and `setup.closeCheck`. A stop is never widened or moved to fit. `stop.forBook` is the distance
 // to hand a book whose own check compares a raw number: the bound itself at a tie. Neither answer is worked out again
 // here, and neither is judged on the price paid (the check at the fill is session 2). Each is believed only beside
-// figures it could have been given on: a passed check has a close above the stop and under a target; an "inside" band
-// has the book's two bounds and this stop's own distance between them. A record that contradicts itself has no size.
+// figures it could have been given on: a passed check has a close above the stop and under a target that is not
+// plainly nearer than the stop; an "inside" band has the book's two bounds, this stop's own distance between them, and
+// a tie only at a bound. A record that contradicts itself in one of those ways has no size.
 //
 // EXACT ARITHMETIC (ruling 11; A12). L is taken from plannedLoss.js as written, floating point, unrounded. Every
 // number after it is read as the shortest decimal of its double and worked in whole numbers (evidenceValues.js);
@@ -154,12 +155,21 @@ export const POSITION_STATES = Object.freeze(['open', 'chosen']);
 export const EXACT_EQUITY_CENTS = 9_007_199_254;
 
 const SESSION_FORM = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
-const isSession = (v) => typeof v === 'string' && SESSION_FORM.test(v);
+const MONTH_DAYS = Object.freeze([31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]);
+const isLeapYear = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/** The last day its month has in its year, worked from the digits: this file reads no clock and no calendar. */
+const lastDayOf = (v) => (v.slice(5, 7) === '02' && !isLeapYear(Number(v.slice(0, 4))) ? 28 : MONTH_DAYS[Number(v.slice(5, 7)) - 1]);
+/** A session is a date the calendar has, written YYYY-MM-DD. Whether the market was open that day is the caller's to know. */
+const isSession = (v) => typeof v === 'string' && SESSION_FORM.test(v) && Number(v.slice(8)) <= lastDayOf(v);
 const isWord = (v) => typeof v === 'string' && v.length > 0;
 const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const isAmount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const isObject = (v) => v !== null && typeof v === 'object';
-/** How far two readings of one distance may sit apart and still be one number: the last digits of a double, no more. */
+/**
+ * How far two readings of one figure may sit apart and still be taken for one number: one part in a billion. That is
+ * far wider than the last digits of a double and far narrower than any step a price or a band takes. It decides only
+ * whether a stored figure is believed, never a limit.
+ */
 const HAIR = 1e-9;
 const near = (a, b) => Math.abs(a - b) <= HAIR;
 
@@ -238,6 +248,9 @@ function levelsOf(setup, reasons) {
   const passed = setup.closeCheck?.passed === true;
   if (passed && isPrice(stop) && isPrice(close) && !(stop < close)) fields.push('stop');
   if (passed && (!isPrice(target) || (isPrice(close) && !(close < target)))) fields.push('target');
+  // Nor does the scan pass a target nearer than the stop (ruling 8). Its own check is exact on the stop its rule works
+  // out; this one reads the stop as stored, so it allows a hair of the close and refuses a target plainly nearer.
+  if (passed && fields.length === 0 && target - close < close - stop - HAIR * close) fields.push('target');
   if (fields.length > 0) { reasons.add('levels_unusable', { input: 'setup.levels', fields }); return null; }
   return setup.levels;
 }
@@ -279,9 +292,12 @@ function bandOf(setup, levels, reasons) {
     const because = band.min !== min || band.max !== max ? 'bounds_differ'
       : shown === null ? 'distance_missing'
         : shown < min - HAIR || shown > max + HAIR ? 'distance_outside'
-          : levels !== null && !near(shown, (levels.close - levels.stop) / levels.close) ? 'distance_not_this_stop' : null;
+          : levels !== null && !near(shown, (levels.close - levels.stop) / levels.close) ? 'distance_not_this_stop'
+            // A tie is said of a distance at that bound. The word beside any other distance is not believed.
+            : (at.includes('band_min') && !near(shown, min)) || (at.includes('band_max') && !near(shown, max)) ? 'tie_not_at_bound' : null;
     if (because !== null) reasons.add('stop_band_unknown', { input: 'setup.stopBand', because });
-    else forBook = at.includes('band_min') || shown < min ? min : at.includes('band_max') || shown > max ? max : shown;
+    // A book is handed a distance only when it was compared with this stop's own: with no usable levels, none.
+    else if (levels !== null) forBook = at.includes('band_min') || shown < min ? min : at.includes('band_max') || shown > max ? max : shown;
   }
   return { price: levels?.stop ?? null, distance: shown, side, forBook, tie: isObject(band?.tie) ? { at: [...at], agrees: band.tie.agrees ?? null } : null };
 }
@@ -336,7 +352,7 @@ function fallOf(prices, session, reasons) {
   // The caller says whether a session of the window is on the nights' not-trusted list. Saying nothing is not "trusted".
   if (prices.fallWindowTrusted !== true) reasons.add('fall_window_not_trusted', { input: 'prices.fallWindowTrusted', because: prices.fallWindowTrusted === false ? 'said_not_trusted' : 'not_said' });
   // Every bar is one dated session, newest first, none twice: a window that repeats a session is a shorter window.
-  if (!w.bars.every((bar, i) => isObject(bar) && isSession(bar.date) && (i === 0 || bar.date < w.bars[i - 1].date))) {
+  if (![...w.bars].every((bar, i) => isObject(bar) && isSession(bar.date) && (i === 0 || bar.date < w.bars[i - 1].date))) {
     reasons.add('fall_unknown', { input: 'prices.fallWindow', because: 'sessions_not_in_order' });
     return null;
   }
@@ -367,8 +383,9 @@ function positionOf(p) {
   if (!isObject(p) || !POSITION_STATES.includes(p.state)) return null;
   if (!isPrice(p.shares) || !isPrice(p.stop) || !isPrice(p.price) || !isPrice(p.plannedLossPerShare) || !isPrice(p.allowancePerShare)) return null;
   const micro = toMicroShares(p.shares);
-  // A share count is whole micro-shares, as the book holds it. One with more decimals is not rounded to fit: unusable.
-  if (!Number.isSafeInteger(micro) || micro < 1 || sharesNumberOf(micro) !== p.shares) return null;
+  // A share count is whole micro-shares, as the book holds it. One with more decimals, a count under one micro-share
+  // among them, is not rounded to fit: unusable.
+  if (!Number.isSafeInteger(micro) || sharesNumberOf(micro) !== p.shares) return null;
   const exact = { micro: BigInt(micro), stop: D(p.stop), price: D(p.price), plannedLoss: D(p.plannedLossPerShare), allowance: D(p.allowancePerShare) };
   // The planned loss of a share is its distance to the stop when bought, which is above zero, plus its allowance. A
   // record whose allowance is not under its planned loss is not one this rule or a fill made: unusable.
@@ -523,7 +540,8 @@ export function sizeTradeOf(asked) {
   let plan = null;
   if (paidNumber !== null && fallen !== null) {
     plan = plannedLossOf({ entry: paidNumber, stop: levels.stop, atr14: levels.atr, fall: fallen.fall, costFraction: fraction });
-    const because = !plan.ok ? plan.reason : !Number.isFinite(plan.perShare) || !Object.values(plan.parts).every(Number.isFinite) ? 'loss_not_a_number' : null;
+    // The loss of a share is the sum of its parts, so it is a number only when each part is.
+    const because = !plan.ok ? plan.reason : !Number.isFinite(plan.perShare) ? 'loss_not_a_number' : null;
     if (because !== null) { reasons.add('planned_loss_unknown', { input: 'setup.levels', because }); plan = null; }
   }
   // The allowance below the stop, from the rule's own three parts as written. Its shown number is the one worked with,

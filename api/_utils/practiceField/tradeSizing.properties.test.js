@@ -273,9 +273,13 @@ describe('1. a size never exceeds any limit', () => {
 // which every other money limit reads too, so no input loosens it by itself: the last row is the one that covers it.
 describe('2. removing a limit never reduces a size', () => {
   const others = (before, after, except) => { for (const id of CHOICE_LIMITS.filter((l) => !except.includes(l))) expect(after[id], id).toBe(before[id]); };
-  /** Every case with one held position changed, one position at a time: only `lifted` ceilings may move, and only up. */
+  /**
+   * Every case with one held position changed, one position at a time: only `lifted` ceilings may move, and only up.
+   * Hands back how often a ceiling did move, and how often the size rose with it.
+   */
   const withOnePositionChanged = (change, lifted) => {
     let raised = 0;
+    let moved = 0;
     for (let i = 0; i < CASES; i += 1) {
       const x = inputs[i];
       const before = ceilingsOf(answers[i]);
@@ -284,11 +288,12 @@ describe('2. removing a limit never reduces a size', () => {
         const after = ceilingsOf(changed);
         others(before, after, lifted);
         for (const id of lifted) expect(after[id], id).toBeGreaterThanOrEqual(before[id]);
+        if (lifted.some((id) => after[id] > before[id])) moved += 1;
         expect(sizeOf(changed)).toBeGreaterThanOrEqual(sizeOf(answers[i]));
         if (sizeOf(changed) > sizeOf(answers[i])) raised += 1;
       }
     }
-    return raised;
+    return { raised, moved };
   };
 
   it('more free cash lifts the cash ceiling alone; the size never falls', () => {
@@ -344,24 +349,34 @@ describe('2. removing a limit never reduces a size', () => {
 
   it('a held position that planned to lose less lifts the planned-risk ceiling alone', () => {
     // down to a ten-thousandth above its allowance: the least a fill could have made it
-    const raised = withOnePositionChanged((p) => ({ ...p, plannedLossPerShare: Math.round((p.allowancePerShare + 0.0001) * 10000) / 10000 }), ['planned_risk']);
-    expect(raised).toBeGreaterThan(5);
+    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, plannedLossPerShare: Math.round((p.allowancePerShare + 0.0001) * 10000) / 10000 }), ['planned_risk']);
+    // on this seed the ceiling rises for 1,121 positions and the size with it for 74
+    expect(moved).toBeGreaterThan(1000);
+    expect(raised).toBeGreaterThan(50);
   });
 
   it('a held position with a smaller allowance lifts the joint stressed loss alone', () => {
-    const raised = withOnePositionChanged((p) => ({ ...p, allowancePerShare: 0.0001 }), ['joint_stressed_loss']);
-    expect(raised).toBeGreaterThan(5);
+    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, allowancePerShare: 0.0001 }), ['joint_stressed_loss']);
+    // on this seed: 1,104 positions, and the size with it for 33
+    expect(moved).toBeGreaterThan(1000);
+    expect(raised).toBeGreaterThan(20);
   });
 
   it('a held position at its stop lifts the distance to stops and the joint stressed loss, and nothing else', () => {
-    withOnePositionChanged((p) => ({ ...p, stop: Math.max(p.stop, p.price) }), ['stop_distance', 'joint_stressed_loss']);
+    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, stop: Math.max(p.stop, p.price) }), ['stop_distance', 'joint_stressed_loss']);
+    // on this seed: 1,101 positions, and the size with it for 113. A row that lifted nothing would prove nothing
+    expect(moved).toBeGreaterThan(1000);
+    expect(raised).toBeGreaterThan(80);
   });
 
   it('the joint stressed loss is never looser than the distance to stops', () => {
     for (const a of answers) expect(ceilingsOf(a).joint_stressed_loss).toBeLessThanOrEqual(ceilingsOf(a).stop_distance);
   });
 
-  it('with any one limit left out, the size would be the least of the others: never smaller, and larger wherever that limit bound alone', () => {
+  it('a limit left out would change the size only where it was the one named, alone; and every limit is that somewhere, the 20% for one setup among them', () => {
+    // The least of fewer ceilings is never under the size: that much is arithmetic and proves nothing. What this row
+    // holds is the two things after it: where leaving a limit out would give more, that limit was named and named
+    // alone; and each limit is in that place in at least five of the cases.
     const boundAlone = {};
     for (const { a } of sized) {
       const ceilings = ceilingsOf(a);
