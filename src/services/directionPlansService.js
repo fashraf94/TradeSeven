@@ -27,7 +27,7 @@
 // THE ANSWER IS READ FIELD BY FIELD: only the agreed fields are taken, each checked for its type, so an answer with a field
 // missing, extra or of another type draws less and never throws. Nothing here writes a word, counts, or works out a fact: every
 // line, level, count and percent is the server's. A price is never taken (the founder's own answers are not cut by the server), with one
-// exception: the picture, which is prices. It is taken whole or not at all: each part the page draws is checked for its type (CHART below), and
+// exception: the picture, which is prices. It is taken whole or not at all: each part the page draws is checked for its type (chartShape below), and
 // a picture that does not hold them is a failed read, never half a chart.
 
 import { fetchWithAuth } from '../utils/fetchWithAuth';
@@ -364,8 +364,8 @@ function madeAs(shape, v) {
 }
 /** A number the page draws: never one without the text a player reads. */
 const isLevel = (v) => isObject(v) && (isNone(v.value) || (isNumber(v.value) && text(v.text) !== null));
-/** Every part of a picture that the page draws or reads. */
-const CHART = Object.freeze({
+/** Every part of a picture that the page draws or reads. A function, not a table: with the switch off nothing of it stays in the app. */
+const chartShape = () => ({
   night: isDay,
   ...Object.fromEntries(['answerWord', 'pattern', 'title', 'sameDayBreakout', 'line'].map((key) => [key, orNone(isText)])),
   candles: { splits: [{ date: isDay }], days: [{ date: isDay, open: isNumber, high: isNumber, low: isNumber, close: isNumber, volume: isNumber }] },
@@ -388,7 +388,7 @@ function pictureOf(v) {
   if (isNone(v.candles)) return madeAs({ line: orNone(isText), reason: orNone(isText), labels: [isText] }, v) ? v : null;
   const { days } = isObject(v.candles) ? v.candles : {};
   // As many averages as days, and no more steps to play than there are.
-  const whole = madeAs(CHART, v) && days.length > 0 && v.averages.length === days.length && (!v.pattern || (v.through >= 1 && v.through <= v.steps.length));
+  const whole = madeAs(chartShape(), v) && days.length > 0 && v.averages.length === days.length && (!v.pattern || (v.through >= 1 && v.through <= v.steps.length));
   return whole ? v : null;
 }
 
