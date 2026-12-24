@@ -84,7 +84,7 @@ describe('the reader: one read, and no write', () => {
   });
   it('has no write call, and no other file of the experiment reaches the database or a settings file', () => {
     const files = readdirSync(HERE).filter((f) => f.endsWith('.mjs'));
-    expect(files.length).toBe(15);
+    expect(files.length).toBe(16);
     const code = (f) => readFileSync(path.join(HERE, f), 'utf8').replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, '');
     const writes = /\.(?:set|create|update|delete|add|batch|bulkWriter|runTransaction|recursiveDelete|commit|where|get)\s*\(|\bFieldValue\b|\[\s*['"`](?:set|create|update|delete|add|batch|commit)/;
     expect(writes.test(code('live.mjs'))).toBe(true); // `allowed.get(collection)`: a Map's, the one line of these names

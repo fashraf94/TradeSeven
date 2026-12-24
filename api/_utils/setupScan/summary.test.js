@@ -5,8 +5,9 @@
 
 import { describe, it, expect } from 'vitest';
 import { FAMILY } from './constants.js';
+import { CT1 } from './ct1.js';
 import { DV1 } from './dv1.js';
-import { DV1_FIRST_NIGHT, FAMILIES, casesFrom, TF1_FIRST_NIGHT } from './families.js';
+import { CT1_FIRST_NIGHT, DV1_FIRST_NIGHT, FAMILIES, casesFrom, TF1_FIRST_NIGHT } from './families.js';
 import { planNight } from './night.js';
 import { ROW_FACTS, scanVersions } from './row.js';
 import { lookbackFrom } from './rows.js';
@@ -128,10 +129,18 @@ describe('the list of families', () => {
     expect([FAMILY, TF1_FIRST_NIGHT, sessionOf(TF1_FIRST_NIGHT).isTradingDay]).toEqual(['tf1', S, true]);
   });
   it('and `dv1` second (session 4), from the same first night, followed the same way: the same entry but for its name, its plan and its versions', () => {
-    expect(FAMILIES.map((f) => f.family)).toEqual(['tf1', 'dv1']);
+    expect(FAMILIES.map((f) => f.family)).toEqual(['tf1', 'dv1', 'ct1']);
     const { family, plan, calendarReaches: _c, versions, ...rest } = FAMILIES[1];
     expect([family, rest]).toEqual(['dv1', { firstNight: DV1_FIRST_NIGHT, outcomes: true, facts: ROW_FACTS, barsFrom: lookbackFrom, casesFrom }]);
     expect([DV1_FIRST_NIGHT, versions(), typeof plan]).toEqual([S, DV1.versions(), 'function']);
+  });
+  it('and `ct1` third (session 5), the same again: the same entry but for its name, its plan and its versions', () => {
+    const { family, plan, calendarReaches: _c, versions, ...rest } = FAMILIES[2];
+    expect([family, rest]).toEqual(['ct1', { firstNight: CT1_FIRST_NIGHT, outcomes: true, facts: ROW_FACTS, barsFrom: lookbackFrom, casesFrom }]);
+    expect([CT1_FIRST_NIGHT, versions(), typeof plan]).toEqual([S, CT1.versions(), 'function']);
+    // each family's rows and cases are made by its own versions: no two share a rule set or a levels rule
+    const made = FAMILIES.map((f) => f.versions());
+    expect([new Set(made.map((v) => v.ruleSet.setupVersion)).size, new Set(made.map((v) => v.levelsRule)).size]).toEqual([3, 3]);
   });
   it('each is frozen, and none plans a night the calendar cannot follow a setup from', () => {
     expect([Object.isFrozen(FAMILIES), FAMILIES.every((f) => Object.isFrozen(f))]).toEqual([true, true]);

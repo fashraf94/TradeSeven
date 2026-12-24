@@ -14,6 +14,8 @@ export const SCAN_VERSION = 'setup-scan/v1';
 export const FAMILY = 'tf1';
 /** The Diversifier's family (dv1.js; the plan thread's prompt of 22 Dec 2026, card 5 of the card coverage count). */
 export const DV1_FAMILY = 'dv1';
+/** The Contrarian's family (ct1.js; the plan thread's prompt of 23 Dec 2026, card 17 of the card coverage count). */
+export const CT1_FAMILY = 'ct1';
 
 /**
  * How many calendar days of bars the adapter is handed, the session included: the 228's own request (130 days), so a gap
@@ -34,6 +36,8 @@ export const UPTREND_CHECKS = Object.freeze(['regime_stack', 'slow_rising']);
 export const LEVELS_WHY = Object.freeze({ breakout: 'no_levels_rule_for_breakout', none: 'no_levels', nothingYet: 'not_a_setup', notJudged: 'not_judged' });
 /** Why a setup of `dv1` has levels and no target among them: the high of the 20 sessions before is not above the close. */
 export const NO_TARGET_WHY = 'prior_high_not_above_close';
+/** Why a setup of `ct1` has levels and no target among them: the 20-session average of closes is not above the close. */
+export const NO_AVERAGE_TARGET_WHY = 'average_not_above_close';
 
 /** The slot a case is followed under: its length in sessions and its stop band are the idea book's own. */
 export const SLOT = 'short';
