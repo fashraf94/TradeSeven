@@ -1554,7 +1554,9 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       expect(r.code).toBe(EXIT.stopped);
       expect(r.text).toContain('NOT WRITTEN: print.jsonl (Error EBUSY)');
       expect(r.text).not.toContain('temporary folder instead');
-      expect(r.text).toContain('in NO file: print.jsonl. Only the lines above hold what they would have held');
+      // the one counted case is in no file at all: no line of it was ever written, and there is no last place
+      expect(r.lines).toContain('in NO file: 1 of the 1 finished cases of the print. Their results are only in the lines printed above');
+      expect(r.text).not.toContain('print.jsonl was not made whole');
       expect(readdirSync(inside)).toEqual([]);
     } finally {
       for (const k of names) { if (before[k] === undefined) delete process.env[k]; else process.env[k] = before[k]; }
@@ -1590,8 +1592,16 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     const d = dryOf();
     const dir = fresh('p');
     // once the last case is written the print's folder is gone: it is moved away, so nothing can be read from it or written into it
+    // (a move that fails for a moment is tried again by the run's own retry, without adding the last row twice)
     let rowsAdded = 0;
-    const io = { waitMs: 0, appendFileSync: (file, text) => { appendFileSync(file, text); rowsAdded += 1; if (rowsAdded === 162) renameSync(dir, `${dir}-moved-away`); } };
+    let moved = false;
+    const io = {
+      waitMs: 0,
+      appendFileSync: (file, text) => {
+        if (rowsAdded < 162) { appendFileSync(file, text); rowsAdded += 1; }
+        if (rowsAdded === 162 && !moved) { renameSync(dir, `${dir}-moved-away`); moved = true; }
+      },
+    };
     try {
       const r = await main([packPath, '--print', dir, '--founder-said-go'], { ...d, io, now: () => started });
       expect(r.code).toBe(EXIT.stopped);
@@ -1600,7 +1610,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       expect(r.lines.find((l) => l.startsWith('written to this machine\'s temporary folder instead (never committed): '))).toMatch(/\(print\.jsonl, counts\.md, counts\.json, load\.txt, for-chat\.md, sitting\.json\)$/);
       expect(r.text).not.toContain('in NO file');
       // nothing of the print is left where its folder was, so the run does not say that its lines are still there
-      expect(r.text).not.toContain('print.jsonl was not written again whole');
+      expect(r.text).not.toContain('print.jsonl was not made whole');
       // counts.md went to the last place, so nothing more is said of it
       expect(r.text).not.toContain('counts.md is not with the print');
       expect(readdirSync(`${dir}-moved-away`).sort()).toEqual(['print.jsonl', 'started.json']);
@@ -1667,18 +1677,20 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(r.code).toBe(EXIT.stopped);
     expect(r.text).toContain('NOT WRITTEN: print.jsonl (Error ENOSPC)');
     // print.jsonl itself was never opened for writing: only the new file beside it, four times
-    expect(opened).toEqual(['print.jsonl.whole', 'print.jsonl.whole', 'print.jsonl.whole', 'print.jsonl.whole']);
+    expect(opened).toEqual(['print.jsonl.new', 'print.jsonl.new', 'print.jsonl.new', 'print.jsonl.new']);
     const left = readFileSync(path.join(dir, 'print.jsonl'), 'utf8');
     expect(left).toBe(kept.join(''));
     expect(left.split('\n').filter((l) => l.endsWith('}'))).toHaveLength(3);
     // and the run says what is so: the lines are still there, the file beside them is not whole, and nothing is "in no file"
-    expect(r.lines).toContain(`print.jsonl was not written again whole. The lines added to it during the run are still there, as the run left them: ${path.join(realpathSync.native(dir), 'print.jsonl')}`);
-    expect(r.text).not.toContain('beside it, whole');
-    expect(r.text).not.toContain('in NO file');
+    // counted, not supposed: the half-written line is glued to the front of the second row, so that row is not a whole line
+    expect(r.lines).toContain(`print.jsonl was not made whole: it holds 2 of the 3 finished cases (${path.join(realpathSync.native(dir), 'print.jsonl')})`);
+    expect(r.lines).toContain('print.jsonl.new is not complete (0 of the 3 finished cases): do not use it');
+    expect(r.lines).toContain('in NO file: 1 of the 3 finished cases of the print. Their results are only in the lines printed above');
+    expect(r.text).not.toContain('every finished case is in the new file');
     expect(r.text).not.toContain('temporary folder instead');
     expect(r.text).not.toContain('WORDS-OF-A-FAILURE');
     expect(r.lines.at(-1)).toBe('Every pass ran every case, but not every file was written (the lines above).');
-    expect(readFileSync(path.join(dir, 'print.jsonl.whole'), 'utf8')).toHaveLength(25);
+    expect(readFileSync(path.join(dir, 'print.jsonl.new'), 'utf8')).toHaveLength(25);
   });
   it('the new file takes the print\'s name only once it is whole: a name that cannot be taken at once is tried again, and one that never can leaves both files, said by name', async () => {
     // the name is refused twice (another program holds the file for a moment), then taken
@@ -1710,8 +1722,9 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       expect(r2.code).toBe(EXIT.stopped);
       expect(never).toBe(4);
       expect(r2.text).toContain('NOT WRITTEN: print.jsonl (Error EPERM)');
-      const beside = path.join(realpathSync.native(dir2), 'print.jsonl.whole');
-      expect(r2.lines).toContain(`print.jsonl could not take its whole text. That text is beside it, whole: ${beside}`);
+      const beside = path.join(realpathSync.native(dir2), 'print.jsonl.new');
+      expect(r2.lines).toContain(`every finished case is in the new file beside it, which could not take its name: ${beside}`);
+      expect(r2.lines).toContain(`print.jsonl was not made whole: it holds 2 of the 3 finished cases (${path.join(realpathSync.native(dir2), 'print.jsonl')})`);
       const besideText = readFileSync(beside, 'utf8');
       expect(besideText.trim().split('\n').map((l) => JSON.parse(l).passName)).toEqual(S.PASSES.map((p) => p.name));
       expect(readFileSync(path.join(dir2, 'print.jsonl'), 'utf8')).toBe(kept.join(''));
@@ -1733,9 +1746,9 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(r3.code).toBe(EXIT.stopped);
     expect(r3.lines.at(-1)).toMatch(/^STOPPED part way: pass sonnet-1, case 1 \(r01-n1\): print_not_written\. That case is counted\./);
     expect(existsSync(path.join(dir3, 'print.jsonl'))).toBe(false);
-    expect(readFileSync(path.join(dir3, 'print.jsonl.whole'), 'utf8').trim().split('\n')).toHaveLength(1);
-    expect(r3.lines).toContain(`print.jsonl could not take its whole text. That text is beside it, whole: ${path.join(realpathSync.native(dir3), 'print.jsonl.whole')}`);
-    expect(r3.text).not.toContain('print.jsonl was not written again whole');
+    expect(readFileSync(path.join(dir3, 'print.jsonl.new'), 'utf8').trim().split('\n')).toHaveLength(1);
+    expect(r3.lines).toContain(`every finished case is in the new file beside it, which could not take its name: ${path.join(realpathSync.native(dir3), 'print.jsonl.new')}`);
+    expect(r3.text).not.toContain('print.jsonl was not made whole');
     expect(r3.text).not.toContain('in NO file');
   });
   it('what the run says of a file it could not write is only what is so: where the counts page\'s text is, and what is in no file at all', async () => {
@@ -1769,7 +1782,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       const r1 = await run(q1, dir1, (file) => isPage(file, q1) || inPrint(file, dir1, 'counts.md'));
       expect(r1.code).toBe(EXIT.stopped);
       expect(r1.lines).toContain('the counts page was NOT written. Its text is in no file');
-      expect(r1.lines).toContain('in NO file: counts.md. Only the lines above hold what they would have held');
+      expect(r1.lines).toContain('in NO file: counts.md. print.jsonl holds every finished case\'s record');
       expect(r1.text).not.toContain('Its text is counts.md');
 
       // only counts.md fails: its text is the counts page, which was written, so it is not "in no file"
@@ -1786,10 +1799,62 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       const q3 = quiet();
       const dir3 = fresh('p');
       const r3 = await run(q3, dir3, (file) => inPrint(file, dir3, 'for-chat.md'));
-      expect(r3.lines).toContain('in NO file: for-chat.md. Only the lines above hold what they would have held');
+      expect(r3.lines).toContain('in NO file: for-chat.md. print.jsonl holds every finished case\'s record');
       expect(r3.text).not.toContain('counts.md is not with the print');
-      expect(r3.text).not.toContain('print.jsonl was not written again whole');
+      expect(r3.text).not.toContain('print.jsonl was not made whole');
     });
+  });
+  it('what the run says of a print it could not make whole is counted from the files, not supposed: how many finished cases each holds, and how many are in no file', async () => {
+    const full = () => Object.assign(new Error('WORDS-OF-A-FAILURE'), { code: 'ENOSPC' });
+    // the disk fills as the second row is written: that append and every write after it fails, the last place too
+    const started = Date.parse('2026-12-24T18:00:47Z');
+    const rescue = path.join(os.tmpdir(), `plan-check-sitting-print-${started}`);
+    const q1 = quiet();
+    const dir1 = fresh('p');
+    let appends = 0;
+    try {
+      const r1 = await main([q1.path, '--print', dir1, '--founder-said-go'], {
+        dry: { ...q1.dry, turn: D.dryTurnOf(pack.answers).turn }, now: () => started,
+        io: {
+          waitMs: 0,
+          appendFileSync: (file, text) => { appends += 1; if (appends >= 2) throw full(); appendFileSync(file, text); },
+          writeFileSync: (file, text) => { if (appends >= 2) throw full(); writeFileSync(file, text); },
+        },
+      });
+      expect(r1.code).toBe(EXIT.stopped);
+      expect(r1.lines.at(-1)).toMatch(/^STOPPED part way: pass sonnet-2, case 1 \(r01-n1\): print_not_written\. That case is counted\./);
+      // two cases are counted; the file holds the first only, and nothing else took the second
+      expect(readFileSync(path.join(dir1, 'print.jsonl'), 'utf8').trim().split('\n')).toHaveLength(1);
+      expect(r1.lines).toContain(`print.jsonl was not made whole: it holds 1 of the 2 finished cases (${path.join(realpathSync.native(dir1), 'print.jsonl')})`);
+      expect(r1.lines).toContain('in NO file: 1 of the 2 finished cases of the print. Their results are only in the lines printed above');
+      expect(r1.lines).toContain('the counts page was NOT written. Its text is in no file');
+      expect(r1.lines).toContain('in NO file: counts.md, counts.json, load.txt, for-chat.md, sitting.json');
+      expect(r1.text).not.toContain('print.jsonl holds every finished case');
+      expect(r1.text).not.toContain('temporary folder instead');
+      expect(r1.text).not.toContain('print.jsonl.new');
+      expect(r1.text).not.toContain('WORDS-OF-A-FAILURE');
+    } finally { rmSync(rescue, { recursive: true, force: true }); }
+
+    // the file went away after the first row and the next append began a new one; at the end the whole print can be
+    // written nowhere: the file holds two of three, and the run says so
+    const q2 = quiet();
+    const dir2 = fresh('p');
+    let rows = 0;
+    const r2 = await withNoLastPlace(() => main([q2.path, '--print', dir2, '--founder-said-go'], {
+      dry: { ...q2.dry, turn: D.dryTurnOf(pack.answers).turn },
+      io: {
+        waitMs: 0,
+        appendFileSync: (file, text) => { rows += 1; if (rows === 2) rmSync(file); appendFileSync(file, text); },
+        writeFileSync: (file, text) => { if (path.basename(file) === 'print.jsonl.new') throw full(); writeFileSync(file, text); },
+      },
+    }));
+    expect(r2.code).toBe(EXIT.stopped);
+    expect(r2.lines.at(-1)).toBe('Every pass ran every case, but not every file was written (the lines above).');
+    expect(r2.text).toContain('NOT WRITTEN: print.jsonl (Error ENOSPC)');
+    expect(r2.lines).toContain(`print.jsonl was not made whole: it holds 2 of the 3 finished cases (${path.join(realpathSync.native(dir2), 'print.jsonl')})`);
+    expect(r2.lines).toContain('in NO file: 1 of the 3 finished cases of the print. Their results are only in the lines printed above');
+    // every other file of the print was written, and none of them is said to be missing
+    expect(r2.lines.filter((l) => l.startsWith('in NO file'))).toHaveLength(1);
   });
   it('the last place is written like every other: a write there that fails is tried again, four times in all', async () => {
     const no = () => Object.assign(new Error('held'), { code: 'EBUSY' });
@@ -1821,7 +1886,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
         } else {
           expect(last).toBe(4);
           expect(r.text).not.toContain('temporary folder instead');
-          expect(r.lines).toContain('in NO file: for-chat.md. Only the lines above hold what they would have held');
+          expect(r.lines).toContain('in NO file: for-chat.md. print.jsonl holds every finished case\'s record');
         }
       } finally { rmSync(rescue, { recursive: true, force: true }); }
     }
@@ -2034,7 +2099,7 @@ describe('10. what the runner\'s files import', () => {
     expect(code).toContain('if (!inRepository(roots, dir)) {');
     expect(code).toContain('const printFile = path.join(printDir, \'print.jsonl\');');
     // the new file is beside the print's own, and the print's own is never the one written
-    expect(code).toContain('const beside = `${printFile}.whole`;');
+    expect(code).toContain('const beside = `${printFile}.new`;');
     expect(code).toContain('if (holds(file, text)) return true;');
     expect(code).toContain('const printMissed = !putWhole(printFile, printText);');
     expect(code).toContain('...printFiles.filter(([name, text]) => !put(path.join(printDir, name), text))];');

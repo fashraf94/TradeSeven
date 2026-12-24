@@ -302,7 +302,7 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   // away part way), and then never in place: the whole text goes into a new file beside it, which takes its name only
   // once it is complete. Until then the lines added during the run stay as they are
   const holds = (file, text) => { try { return readFileSync(file, 'utf8') === text; } catch { return false; } };
-  const beside = `${printFile}.whole`;
+  const beside = `${printFile}.new`;
   const putWhole = (file, text) => {
     if (holds(file, text)) return true;
     if (!put(beside, text, path.basename(file))) return false;
@@ -335,14 +335,19 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
     } catch { /* said below: in no file */ }
   }
   const pageWritten = put(countsPath, page);
-  // what is said of a missed file is only what is so. Its text may still be held: print.jsonl's by the new file beside
-  // it (when only the last step, taking the name, failed) or, as the run left them, by the lines added during the run;
-  // counts.md's by the counts page
+  // what is said of a missed file is only what is so, and for the print it is counted, not supposed: each place in the
+  // print's folder that may hold its lines is read back, and a finished case counts as held where its whole line is found
   const missedNames = missed.map(([name]) => name);
-  const wholeBeside = printMissed && holds(beside, printText);
-  const linesKept = printMissed && existsSync(printFile);
+  const cases = result.rows.length;
+  const linesIn = (file) => { try { return new Set(readFileSync(file, 'utf8').split('\n')); } catch { return null; } };
+  const heldBy = (lines) => result.rows.filter((row) => lines.has(S.printLineOf(row))).length;
+  const inFolder = printMissed ? linesIn(printFile) : null;
+  const inBeside = printMissed ? linesIn(beside) : null;
+  const inNoPlace = printMissed && !rescued.includes('print.jsonl')
+    ? result.rows.filter((row) => !(inFolder?.has(S.printLineOf(row)) || inBeside?.has(S.printLineOf(row)))).length
+    : 0;
   const pageHolds = missedNames.includes('counts.md') && !rescued.includes('counts.md') && pageWritten;
-  const inNoFile = missedNames.filter((name) => !rescued.includes(name) && !(name === 'print.jsonl' && (wholeBeside || linesKept)) && !(name === 'counts.md' && pageHolds));
+  const inNoFile = missedNames.filter((name) => name !== 'print.jsonl' && !rescued.includes(name) && !(name === 'counts.md' && pageHolds));
   const countsMdAt = !missedNames.includes('counts.md') ? 'with the print' : rescued.includes('counts.md') ? 'in this machine\'s temporary folder (below)' : null;
 
   say('');
@@ -352,10 +357,11 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   say(`the exam owner's print (never committed): ${printDir}`);
   if (notWritten.length > 0) say(`NOT WRITTEN: ${notWritten.join(', ')}`);
   if (rescued.length > 0) say(`written to this machine's temporary folder instead (never committed): ${rescueDir} (${rescued.join(', ')})`);
-  if (wholeBeside) say(`print.jsonl could not take its whole text. That text is beside it, whole: ${beside}`);
-  if (linesKept) say(`print.jsonl was not written again whole. The lines added to it during the run are still there, as the run left them: ${printFile}`);
+  if (inFolder !== null) say(`print.jsonl was not made whole: it holds ${heldBy(inFolder)} of the ${cases} finished cases (${printFile})`);
+  if (inBeside !== null) say(heldBy(inBeside) === cases ? `every finished case is in the new file beside it, which could not take its name: ${beside}` : `${path.basename(beside)} is not complete (${heldBy(inBeside)} of the ${cases} finished cases): do not use it`);
+  if (inNoPlace > 0) say(`in NO file: ${inNoPlace} of the ${cases} finished cases of the print. Their results are only in the lines printed above`);
   if (pageHolds) say('counts.md is not with the print. Its text is the counts page');
-  if (inNoFile.length > 0) say(`in NO file: ${inNoFile.join(', ')}. Only the lines above hold what they would have held`);
+  if (inNoFile.length > 0) say(`in NO file: ${inNoFile.join(', ')}${printMissed ? '' : '. print.jsonl holds every finished case\'s record'}`);
   if (result.stage === 'stopped') {
     const s = result.stopped;
     say(`STOPPED part way: pass ${s.pass}, case ${s.n} (${s.caseId}): ${s.why}. ${s.counted ? 'That case is counted.' : `That case has no row${s.callsOnIt > 0 ? `; the ${s.callsOnIt} call(s) already made on it cost $${s.costUsd.toFixed(4)}` : ''}.`} Do not start it again without a new go.`);
