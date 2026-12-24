@@ -23,8 +23,14 @@
 //                        stays counted at what it reserved: the room it leaves absorbs nothing of another fill.
 // IF THE COMBINED FILLS BREAK A LIMIT EITHER WAY, NONE IS COMMITTED: each fill that had a size is answered Follow it
 // only with `window_over_limit`, naming the limits. Nothing is reduced by a rule of this file's making, and nothing is
-// sold. (It can happen only when a plan that was not held down by its budget fills at a higher price than planned, or
-// the book's equity rose overnight: each plan counted the others at their planned figures.)
+// sold. It takes at least two fills of the window that EACH take more of one limit than their own plans had reserved:
+// one such fill alone always fits in the room no plan had claimed, because its own check counted every other plan at
+// what it reserved. A fill takes more than its plan reserved when a share costs more, or plans to lose more, that
+// morning than the night before: at a higher price paid. A changed equity alone refuses nothing.
+// KNOWN, AND A QUESTION FOR THE PLAN THREAD: on a book that is full on a limit, the room no plan had claimed is what
+// rounding a plan's shares down left over, a few millionths of a dollar. Two fills at new prices round to other
+// remainders and can pass the limit by less than that. Every fill of the window is then refused, and in dollars and
+// cents the row shows the limit met exactly (`withinLimit` and `withinReserved` are judged on the exact figures).
 
 import { roundUsd } from '../mandateRounding.js';
 import { addDecimal, compareDecimal, subtractDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';

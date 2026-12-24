@@ -607,6 +607,18 @@ describe('the saved file, and the run', () => {
     const out = path.join(root, 'failed-run');
     await expect(main(['--input', file, '--out', out, '--processes', '2'], quiet, { worker: bad })).rejects.toThrow(/a process ended with 3/);
     expect(readdirSync(out)).toEqual(['parts']);
+    // the second of two fails and the first ends well: still no count, and the failure is the one named
+    const second = path.join(root, 'second-fails.mjs');
+    writeFileSync(second, 'if (process.argv[2].endsWith(\'job-1.json\')) process.exit(3);\n');
+    const secondOut = path.join(root, 'second-fails-run');
+    await expect(main(['--input', file, '--out', secondOut, '--processes', '2'], quiet, { worker: second })).rejects.toThrow(/a process ended with 3/);
+    expect(readdirSync(secondOut)).toEqual(['parts']);
+  });
+  it('the run hands the tables each family\'s own planned nights, where the two differ', async () => {
+    const late = path.join(root, 'late-run.ndjson');
+    writeFileSync(late, savedFileOf(barsOf(), { partial: [at(0), at(1)] }));
+    const result = await main(['--input', late, '--out', path.join(root, 'late-run'), '--processes', '1'], quiet);
+    expect(result.planned).toEqual({ tf1: { nights: 89, first: at(56), last: LAST }, dv1: { nights: 93, first: at(52), last: LAST } });
   });
   it('the run\'s arguments: the file, a new folder, and from 1 to 8 processes', () => {
     expect(argsOf(['--input', 'a', '--out', 'b'])).toEqual({ input: 'a', out: 'b', processes: 6 });

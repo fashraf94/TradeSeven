@@ -139,6 +139,12 @@ describe('the exact boundaries on the price paid, at the fill', () => {
     expect(fill.money).toEqual({ answer: 'sized', reasons: [] });
     expect(fill.stop).toMatchObject({ basis: 'price_paid', side: 'inside', forBook: 0.08, tie: { at: ['band_max'] } });
     expect(fill.stop.distance).toBeCloseTo(0.08, 12);
+    // the record it opens carries the setup's own stop to the digit, never one worked back from the distance handed to
+    // the book. Astra's case: a fill at 100.00 pays 100.20 and the stop is 92.184; 100.20 × 0.92 in floating point is
+    // 92.18400000000001
+    const astra = at(92.184, 120, 100).fill;
+    expect(astra.stop).toMatchObject({ forBook: 0.08, tie: { at: ['band_max'] } });
+    expect(filledPositionOf(astra).stop).toBe(92.184);
     // one cent more on the fill's price pays 100.71102, and the stop is 8.0092% under it
     const past = at(92.64492, 120, 100.51).fill;
     expect(past.money.reasons).toHaveLength(1);

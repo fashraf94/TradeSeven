@@ -442,6 +442,55 @@ describe('the combined fills are checked against every limit before any is commi
     });
     expect(kept.combined.kept).toBe(true);
     expect(sharesOf(kept)).toEqual([49, 49]);
+    // EXACTLY the room that was free: two plans of 50 shares each reserved 5,025.02 and fill for 5,175.17, 150.15 more.
+    // With 300.30 free of every claim the two are kept, the limit met to the cent; with one cent less they are refused
+    const fifty = () => [byHand('ONE', 'tf1', 50), byHand('TWO', 'tf1', 50)];
+    const exact = windowOf({ freeCashCents: 1_030_030, made: fifty() }).window;
+    expect(rowOf(exact.combined, 'cash_kept_free')).toEqual({
+      id: 'cash_kept_free', symbol: null, kept: true, withinLimit: true, withinReserved: true, limitUsd: 10350.34, usedUsd: 10350.34, roomUsd: 0, aboveReservedUsd: 300.3, freeBeforeUsd: 300.3,
+    });
+    expect(sharesOf(exact)).toEqual([50, 50]);
+    const short = windowOf({ freeCashCents: 1_030_029, made: fifty() });
+    for (const answer of short.alone) expect(answer).toMatchObject({ money: { answer: 'sized' }, size: { shares: 50 } });
+    expect(rowOf(short.window.combined, 'cash_kept_free')).toEqual(passedRow('cash_kept_free', null, 10350.33, 10350.34, -0.01, 300.3, 300.29));
+    refusedTogether(short.window, ['cash_kept_free']);
+  });
+
+  it('a record that says another claim than its shares at its price work out to: its own fill is refused, and the window gives back what the rule works out, not what the record says', () => {
+    const oneCentMore = (record) => ({ ...record, reservedCents: record.reservedCents + 1 });
+    const saysNone = (record) => { const copy = { ...record }; delete copy.reservedCents; return copy; };
+    for (const said of [oneCentMore, saysNone]) {
+      const made = [byHand('ONE', 'tf1', 49), byHand('TWO', 'tf1', 49)];
+      made[1].record = said(made[1].record);
+      const { alone, window } = windowOf({ freeCashCents: 1_030_000, made });
+      expect(alone.map((a) => a.money.answer)).toEqual(['sized', 'follow_only']);
+      expect(alone[1].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [made[1].record.id], unnamed: 0 }]);
+      // ONE fills beside it. Both claims are given back as the rule works them out, 4,924.52 each: 300 + 9,849.04
+      expect(rowOf(window.combined, 'cash_kept_free')).toEqual({
+        id: 'cash_kept_free', symbol: null, kept: true, withinLimit: true, withinReserved: true, limitUsd: 10149.04, usedUsd: 5071.67, roomUsd: 5077.37, aboveReservedUsd: 147.15, freeBeforeUsd: 300,
+      });
+    }
+  });
+
+  it('a book full on the 3%, and two stocks that both open a cent or two higher: the fills pass the limit by millionths of a dollar and none is committed (as built: a question for the plan thread)', () => {
+    // OTHR was cut by the 3% at the choice, to 37.36555 shares: what is left of the 3% is what rounding its shares down
+    // left over. At a new price each fill's shares round down to another remainder, and the two together pass 3,000 by
+    // 0.0000047 of a dollar. In dollars and cents the row shows the limit met exactly; the two checks are exact.
+    const inputs = [inStock('FIXT'), inStock('OTHR')];
+    const { choices, book } = chosenOn(bookBeside({ standard: 3 }), inputs);
+    expect(choices.map((choice) => [choice.size.shares, choice.binding])).toEqual([[74.726616, 'budget'], [37.36555, 'planned_risk']]);
+    const windowAt = (first, second) => {
+      const plans = [atWindow(inputs[0], { price: first }), atWindow(inputs[1], { price: second })];
+      return { alone: plans.map((plan) => fillTradeOf({ ...plan, book })), window: fillWindowOf({ book, plans }) };
+    };
+    const over = windowAt(100.41, 100.42);
+    expect(over.alone.map((a) => [a.money.answer, a.size.shares])).toEqual([['sized', 74.641109], ['sized', 37.280136]]);
+    expect(rowOf(over.window.combined, 'planned_risk')).toMatchObject({ kept: false, withinLimit: false, withinReserved: false, limitUsd: 3000, usedUsd: 3000, aboveReservedUsd: 0, freeBeforeUsd: 0 });
+    refusedTogether(over.window, ['planned_risk']);
+    // one of the two at the price it was planned on: it takes what it reserved, and both fill
+    const kept = windowAt(100.4, 100.42).window;
+    expect(kept.combined.kept).toBe(true);
+    expect(sharesOf(kept)).toEqual([74.726616, 37.280136]);
   });
 
   it('the 20% for one stock: two plans of 49 shares in a stock the book holds 96 shares of', () => {
@@ -522,6 +571,17 @@ describe('the combined fills are checked against every limit before any is commi
     expect(window.answers[2].money).toEqual(window.answers[0].money);
     expect(window.answers[1]).toEqual(alone[2]); // the third's own answer, as it was
     expect(window.combined.checked.map((f) => f.symbol)).toEqual(['ONE', 'TWO']);
+  });
+
+  it('a fill at the price it was planned on is refused with the two that open higher: none of a window that passes a limit is committed', () => {
+    // the third opens at its planned 100.40 and takes the 4,924.52 it reserved, no more. The two others take 200 more
+    // than they reserved, where 100 was free: the three are answered alike
+    const { alone, window } = windowOf({ freeCashCents: 1_010_000, made: three(), amend: (plan, i) => (i === 2 ? { ...plan, fill: { ...plan.fill, price: 100.4 } } : plan) });
+    expect(alone.map((a) => [a.money.answer, a.size.usd])).toEqual([['sized', 5024.52], ['sized', 5024.52], ['sized', 4924.52]]);
+    expect(alone[2].size.shares).toBe(49);
+    expect(rowOf(window.combined, 'cash_kept_free')).toEqual(passedRow('cash_kept_free', null, 14873.56, 14973.56, -100, 200, 100));
+    refusedTogether(window, ['cash_kept_free']);
+    expect(window.answers.map((a) => a.setup.symbol)).toEqual(['ONE', 'THR', 'TWO']);
   });
 
   it('the third left out of the window, or cut to one share by a thin open: the same two fills are refused the same', () => {
