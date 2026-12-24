@@ -3,7 +3,7 @@
 // PLANS FROM A DIRECTION, SESSION 1: THE PURE RULES (run.js, fanOut.js, advance.js's turnstile and endings, lines.js).
 // No store, no model, no clock but the one handed in. Every sentence here is made up.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { FORM_FIELDS, FORM_SHAPE, FORM_CANDIDATES_MAX, FORM_PER_DAY, FORM_GIVE_BACK_MAX, FORM_STEP_CALLS_PER_DAY } from '../../../src/constants/sharedResearch.js';
@@ -21,6 +21,10 @@ import { turnsOf, stepEndingOf, TURN_HOLD_MAX_MS } from './advance.js';
 import { RUN_FORM_STEP_KIND, RUN_FORM_OTHER_STEPS_CENTS, RUN_FIRST_LOOK_CENTS } from './money.js';
 import * as L from './lines.js';
 import { SR_SERVER_COPY, SR_FORM_STEP_COPY } from '../sharedResearch/copy.js';
+
+// session 3 (review JD-1): the switch of the job that finishes a run alone is pinned OFF here, so its flip does not move
+// these rows. A run with the switch on is in api/forge/shared-research.run.route.test.js ("one switch, off").
+vi.mock('../../../src/config/directionPlansFlags.js', () => ({ DIRECTION_PLANS_JOB_ENABLED: false }));
 
 const NOW = '2026-12-17T15:00:00.000Z';
 const NOW_MS = Date.parse(NOW);

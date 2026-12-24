@@ -21,8 +21,12 @@
 //
 // THE JOB'S OWN COUNT (session 3). `jobTries`: the tries in a row of the job that finishes a run alone
 // (job.js) that moved nothing. It is on the block only once the job has counted one, and is taken off by whatever moves
-// the run, so a run only screens ever moved is stored exactly as before the job existed. A try that ended waiting for
-// the day or for paid research is not counted: waiting is not failing (the go of 23 Dec 2026, section 4, item 3).
+// the run (the settling of an advance, and the opening of its forms), so a run only screens ever moved never holds the
+// field. A try that ended waiting for the day is not counted, nor one that ended waiting for paid research unless the
+// job read the switch as on: waiting is not failing (the go of 23 Dec 2026, section 4, item 3; store.js settleRun).
+// NOT ONLY THE JOB'S FIELD CHANGED IN SESSION 3: the count of a form's tries below takes a failed run of a step once,
+// by the moment it began (`tries[id].seen`), for a screen's advance too, with the job's switch on or off (the go's
+// item 7).
 //
 // A STEP THAT CANNOT BE RUN (review B-5, A-5). A step that began and never ended (it died, or its request threw) is taken
 // again, as ruling 3.7 says; so is a step the store refused for a reason the run does not know. Each such try is counted
@@ -116,7 +120,7 @@ export const newRunOf = ({ id, nowIso }) => ({
   movedAt: nowIso,
   movedBy: 'screen',
   idleTries: 0,
-  tries: {}, // by form session: { n, seen, at, step }: the tries in a row that could not run its step, the dead step counted last, when the last try was counted, and the step they tried
+  tries: {}, // by form session: { n, seen, at, step }: the tries in a row that could not run its step; the dead step, or the failed run of the step, counted last (the moment it began); when the last try was counted; and the step they tried
   endedAt: null,
   forms: null, // the session ids of its forms once they are opened, the first session first
   found: null, // how many companies the research found, when the forms were opened

@@ -32,6 +32,9 @@ const state = vi.hoisted(() => ({
   turns: [], turnQueue: [], retrievals: [], retrievalQueue: [], txs: [], counted: [], tooLarge: false, logs: [], waited: [],
   contact: 'removals@example.test', scanned: [], ids: 0, hyp: null,
 }));
+// session 3 (review JD-1): the switch of the job that finishes a run alone is pinned OFF here, so its flip does not move
+// this file's rows. A run with the switch on is in shared-research.run.route.test.js ("one switch, off").
+vi.mock('../../src/config/directionPlansFlags.js', () => ({ DIRECTION_PLANS_JOB_ENABLED: false }));
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
   get SHARED_RESEARCH_MODE() { return state.mode; },
@@ -139,15 +142,20 @@ const ELAPSED = 9_876_512_340_671;
 const SEARCH_ELAPSED = 4_321_098_765_123;
 const MODEL = 'claude-sonnet-5-5';
 // WHERE AN UNCUT ANSWER HOLDS A FIGURE (plans from a direction, session 3; the follow-up's note). The model call's own
-// cost, its token counts and its time, and the search's cost and time, are in NO answer the route builds, cut or not:
-// they go to the research record and the ledger. So looking for those six proves the route does not send them, and not
-// that the cut removes them. What an uncut answer DOES hold is what the form keeps of each step: its cost rounded to
-// the millionth (a step's, a read's, and the form's running total) and the time it took by the route's own clock. The
-// two costs below are those, as stored, and the scan looks for them too; the times are planted and looked for in "what
-// an uncut answer holds" near the end, as values (a time is a short number, which an id could hold as text).
+// cost, its token counts and its time, and the search's cost and time, AS THE RAW FIGURES planted above, are in no
+// answer the route builds, cut or not: they go to the research record and the ledger. So looking for those six proves
+// the route does not send them, and not that the cut removes them. What an uncut answer DOES hold is what the form
+// keeps of each step: its cost rounded to the millionth (a step's, a read's, the form's running total, and the
+// search's cost alone when the model call after it fails at no cost) and the time it took by the route's own clock.
+// The three costs below are those, as stored, and the scan looks for them too; the times are planted and looked for in
+// "what an uncut answer holds" near the end, as values (a time is a short number, which an id could hold as text).
+// THE SCAN'S LIMIT (session 3, review JD-8): it looks for each figure as it is stored. A figure sent in another form
+// (a cost in cents, a time in whole seconds, either inside a sentence) is not found by its value; what stands against
+// that is the list of fields an invited answer may hold (PLAYER_ANSWER) and the list of our keys (OUR_KEY).
 const READ_COST = '0.027183'; // a read's cost, as the form's route stores it (COST to the millionth)
 const FORM_COST = '0.057507'; // a read and one step together, as the form's running total holds them
-const PLANTED_TEXT = ['0.0271828', '0.0031415', STEP_COST, String(TOKENS_IN), String(TOKENS_OUT), String(ELAPSED), String(SEARCH_ELAPSED), READ_COST, FORM_COST];
+const SEARCH_ONLY_COST = '0.003142'; // a search's cost alone (SEARCH_COST to the millionth): the form's total after a paid search whose model call failed at no cost
+const PLANTED_TEXT = ['0.0271828', '0.0031415', STEP_COST, String(TOKENS_IN), String(TOKENS_OUT), String(ELAPSED), String(SEARCH_ELAPSED), READ_COST, FORM_COST, SEARCH_ONLY_COST];
 /** A key that is ours wherever it stands (a reason code at the top level is checked apart: `reason` is a plain line below it). */
 const OUR_KEY = /cost|usd|dollar|token|usage|elapsed|^calls$|^searched$|^searches$|model|said$|overrode|^failed$|userId|researchWorkId|findingId|linkId|spend|eventGaps|attribution|requestId|^query$|method|retrieval|telemetry|schema|wordsVersion|marks|sellsRemoved|forcedBy|recordId|recordKind|statusReason|^word$/i;
 
@@ -1162,15 +1170,15 @@ describe('the planted figures cannot turn up by chance (the founder\'s ruling of
       expect(String(n), String(n)).toMatch(/^[2-9]\d{12}$/);
       expect(PLANTED_TEXT, String(n)).toContain(String(n));
     }
-    // the five with a point in them cannot sit inside an id either: an id holds no point
+    // the six with a point in them cannot sit inside an id either: an id holds no point
     for (const text of PLANTED_TEXT.filter((x) => !/^\d+$/.test(x))) expect(text).toMatch(/^0\.\d{6,7}$/);
-    expect(PLANTED_TEXT.length).toBe(9);
+    expect(PLANTED_TEXT.length).toBe(10);
   });
 
   it('the costs the scan looks for are the planted ones as the form stores them: a step\'s, a read\'s, and the two together, each to the millionth', () => {
     const millionth = (n) => String(Math.round(n * 1e6) / 1e6);
-    expect([STEP_COST, READ_COST, FORM_COST]).toEqual([millionth(COST + SEARCH_COST), millionth(COST), millionth(Number(millionth(COST)) + Number(millionth(COST + SEARCH_COST)))]);
-    for (const text of [STEP_COST, READ_COST, FORM_COST]) expect(PLANTED_TEXT).toContain(text);
+    expect([STEP_COST, READ_COST, FORM_COST, SEARCH_ONLY_COST]).toEqual([millionth(COST + SEARCH_COST), millionth(COST), millionth(Number(millionth(COST)) + Number(millionth(COST + SEARCH_COST))), millionth(SEARCH_COST)]);
+    for (const text of [STEP_COST, READ_COST, FORM_COST, SEARCH_ONLY_COST]) expect(PLANTED_TEXT).toContain(text);
   });
 });
 
@@ -1204,6 +1212,8 @@ describe('what an uncut answer holds, and the cut keeps back (session 3)', () =>
   /** The five figures, where a form keeps them. */
   const figuresOf = (form) => [form.route.costUsd, form.route.elapsedMs, form.steps[0].costUsd, form.steps[0].elapsedMs, form.costUsd];
   const FIGURES = [Number(READ_COST), READ_MS, Number(STEP_COST), STEP_MS, Number(FORM_COST)];
+  // where an uncut answer holds a step's time and its cost: wherever a form is answered whole; the two lists hold neither
+  const UNCUT_HOLDS = [['step', true, true], ['again', true, true], ['saved', true, true], ['plan', true, true], ['list', false, false], ['tab', false, false]];
 
   it('a read and a step, each with its cost and its time: the founder\'s uncut answer and the store hold all five where the form keeps them; no answer to the invited player holds one, as text or as a value', async () => {
     accept(A);
@@ -1228,6 +1238,65 @@ describe('what an uncut answer holds, and the cut keeps back (session 3)', () =>
     expect(invited.answers.map(figureKeys)).toEqual([[], [], []]);
     // and the invited player's form still says where it stands
     expect(invited.answers[2].body.next).toBe('choose');
+  });
+
+  // Review JD-3: the row above looks at three answers (open, read, find). A form is answered in more places: read again
+  // (GET ?sessionId=), followed as a plan, the plan read and listed, and the Plans tab. This row finishes a company's
+  // form in one step with a real cost and a real time, follows it, and looks at each of those answers.
+  const ANSWERS = ['step', 'again', 'saved', 'plan', 'list', 'tab'];
+  const finish = async (uid, n) => {
+    const id = await openTicker(uid, `req-fin-${n}`);
+    searched();
+    state.turnQueue.push(() => { vi.setSystemTime(Date.now() + STEP_MS); return FILL(); });
+    const step = await post(uid, { action: 'form', op: 'step', sessionId: id, stepId: uuid(220 + n) });
+    const again = await get(uid, { sessionId: id });
+    const saved = await post(uid, { action: 'plan', op: 'save', sessionId: id });
+    const plan = await post(uid, { action: 'plan', op: 'read', planId: saved.body?.plan?.planId });
+    const list = await post(uid, { action: 'plan', op: 'list' });
+    const tab = await get(uid, { list: 'plans' });
+    const out = { id, step, again, saved, plan, list, tab };
+    expect(ANSWERS.map((k) => out[k].status), JSON.stringify(ANSWERS.map((k) => out[k].body?.error ?? null))).toEqual(ANSWERS.map(() => 200));
+    return out;
+  };
+  const holds = (r, n) => leavesOf(r.body).some((x) => x === n || x === String(n));
+
+  it('a finished form, followed as a plan: the step\'s cost and its time are in the founder\'s uncut answers wherever a form is answered whole, and in no answer to the invited player (the step, the form read again, the plan saved, read and listed, the tab)', async () => {
+    accept(A);
+    const founder = await finish(FOUNDER, 1);
+    const invited = await finish(A, 2);
+    // what could leak: where an uncut answer holds the step's time, and its cost. [answer, the time, the cost]
+    expect(ANSWERS.map((k) => [k, holds(founder[k], STEP_MS), holds(founder[k], Number(STEP_COST))])).toEqual(UNCUT_HOLDS);
+    // and the invited player's own form in the store holds both
+    expect(state.env.doc(`sharedResearchSessions/${invited.id}`).form.steps[0]).toMatchObject({ costUsd: Number(STEP_COST), elapsedMs: STEP_MS });
+    // what does not: every one of those answers to the invited player, as a value or as text that is the value
+    for (const k of ANSWERS) {
+      expect([k, holds(invited[k], STEP_MS), holds(invited[k], Number(STEP_COST))]).toEqual([k, false, false]);
+      expect(JSON.stringify(invited[k].body), k).not.toContain(STEP_COST);
+      expect([...new Set(keysOf(invited[k].body).filter((key) => /cost|elapsed/i.test(key)))], k).toEqual([]);
+    }
+  });
+
+  // Review JD-5: the search's cost DOES reach an uncut answer in one case, rounded: a paid search whose model call then
+  // fails with no cost of its own leaves the search's cost alone as the form's running total.
+  it('a paid search whose model call fails at no cost: the founder\'s uncut answer holds the search\'s cost alone, to the millionth; no answer to the invited player holds it', async () => {
+    accept(A);
+    const failing = async (uid, n) => {
+      const id = await openTicker(uid, `req-fail-${n}`);
+      searched();
+      state.turnQueue.push({ ok: false, reason: 'model_error_529', usage: null, model: MODEL, attempts: 2, elapsedMs: ELAPSED, costUsd: 0, stopReason: null });
+      const step = await post(uid, { action: 'form', op: 'step', sessionId: id, stepId: uuid(230 + n) });
+      const again = await get(uid, { sessionId: id });
+      return { id, step, again };
+    };
+    const founder = await failing(FOUNDER, 1);
+    const invited = await failing(A, 2);
+    expect([founder.again.status, invited.again.status]).toEqual([200, 200]);
+    expect(founder.again.body.form.costUsd).toBe(Number(SEARCH_ONLY_COST));
+    expect(state.env.doc(`sharedResearchSessions/${invited.id}`).form.costUsd).toBe(Number(SEARCH_ONLY_COST));
+    for (const r of [invited.step, invited.again]) {
+      expect(JSON.stringify(r.body)).not.toContain(SEARCH_ONLY_COST);
+      expect(holds(r, Number(SEARCH_ONLY_COST))).toBe(false);
+    }
   });
 });
 

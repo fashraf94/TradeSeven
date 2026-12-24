@@ -42,7 +42,15 @@
 //
 // A STEP THAT RAN, FAILED AND LEFT ITS FORM WHERE IT STOOD (a lost read) is one try, counted once. When the settling
 // of the run that should have counted it was itself lost, the count is made here, before the step is asked for again
-// (run.js uncountedFailure): three tries are three runs of the step, never four (the review's FX-5).
+// (run.js uncountedFailure), and a form whose failed run is still not counted is not asked: three tries are three runs
+// of the step, never four (the review's FX-5).
+//
+// A FORM THIS ADVANCE READ A MOMENT TOO EARLY (session 3, review JC-1). A failed step that left its form where it stood
+// keeps the step's id, so the id alone cannot tell a request that read the form before that step ran from one that read
+// it after. The step is handed an id maker for the form AS THIS ADVANCE READ IT (stepIdAsReadOf): once the session's
+// last step is another one than the one read here, or ended since, the step's admission refuses this request as in
+// flight, before anything is counted or reserved. So a request that stalls between its read and its step, while another
+// request runs the step, fails and counts the last try, never runs the step a fourth time.
 //
 // A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and its result was not
 // kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
@@ -105,18 +113,32 @@ async function endingOf(step, body, ctx) {
     return stepEndingOf(await step(body, ctx));
   } catch (err) {
     if (err?.sharedResearch) return stepEndingOf({ status: err.status, body: { error: err.code } });
-    console.error(`[direction-plans] a step of session ${body.sessionId} threw: ${err?.message || err}`);
+    // the name and a numeric code, never the message: the job runs this with nobody watching, and a message can carry
+    // an id or a word (session 3, review JA-5)
+    console.error(`[direction-plans] a step of session ${body.sessionId} threw: ${String(err?.name ?? 'Error').slice(0, 40)} ${Number.isInteger(err?.code) ? err.code : ''}`.trimEnd());
     return 'stuck';
   }
 }
 
 /**
- * Advance a run once. `t0` is the request's start; `by` who moves it ('screen', or 'job' from session 3).
+ * The id maker a step is handed for the form session `read`, as this advance read it (the header, review JC-1): the
+ * server's id for the step the stored session can take now, and none once the stored session's last step is not the
+ * one read here (another began since, or it ended since). The step's admission compares it with the id asked for.
+ */
+export const stepIdAsReadOf = (read) => (stored) => {
+  const [was, is] = [read?.lastStep ?? null, stored?.lastStep ?? null];
+  return (was?.startedAt ?? null) === (is?.startedAt ?? null) && (was?.status ?? null) === (is?.status ?? null) ? runStepIdOf(stored) : null;
+};
+
+/**
+ * Advance a run once. `t0` is the request's start; `by` who moves it ('screen', or 'job' from session 3). `paidOn`: the
+ * caller read the paid-calls switch and found it on (the job, when a run it advances waits for paid research): a try
+ * that ends waiting for paid research all the same is then not the switch's doing, and counts (store.js settleRun).
  * @returns {Promise<{ read: { origin: object, siblings: object[] }, busy: boolean, endings: string[] }>}
  *   `read`: the run's sessions as this advance leaves them; `busy`: a step was in flight, or nothing moved and a step
  *   was already done or is held after a lost save, so the screen waits and reads.
  */
-export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }) {
+export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = false }, { step }) {
   const nowIso = new Date(t0).toISOString();
   let read = await readRun(db, { uid, runId });
   if (!read) throw refuse(404, 'run_not_found');
@@ -142,11 +164,15 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }
     moves = runMovesOf({ ...read, nowMs: t0 });
   }
   const inTurn = turnsOf();
+  const run = read.origin.run;
   const ends = moves.kind === 'step'
     ? await Promise.all(moves.sessions.map(async (s) => ({
       id: s.sessionId,
-      // a form whose last step's result could not be saved less than 35 seconds ago is not asked yet (question 7)
-      ending: heldAfterLostSave(s, t0) ? 'busy' : await endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: runStepIdOf }),
+      // a form whose last step's result could not be saved less than 35 seconds ago is not asked yet (question 7); nor
+      // is one whose failed run of this step the run's count still has not taken (it is counted first, above)
+      ending: heldAfterLostSave(s, t0) || uncountedFailure(run, s)
+        ? 'busy'
+        : await endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: stepIdAsReadOf(s) }),
     })))
     : [];
   const endings = ends.map((e) => e.ending);
@@ -157,7 +183,9 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }
   const monthStop = endings.length > 0 && endings.every((ending) => ending === 'month');
   const wait = any('day') ? 'day' : any('paused') || paused ? 'paused' : any('month') && !monthStop ? 'month' : null;
   const settled = await settleRun(db, {
-    uid, runId, nowIso: new Date().toISOString(), nowMs: Date.now(), by, moved, idle: !moved && !busy, wait, monthStop,
+    // a wait carries the request's START: the moment its steps were judged at (the day refused is that moment's New
+    // York date, also when midnight passes before the run is settled; session 3, review JA-3)
+    uid, runId, nowIso: new Date().toISOString(), nowMs: Date.now(), by, moved, idle: !moved && !busy, wait, waitAt: nowIso, paidOn, monthStop,
     movedIds: idsOf('moved'), stuckIds: idsOf('stuck'),
     asked: moves.kind === 'step' ? Object.fromEntries(moves.sessions.map((s) => [s.sessionId, runStepIdOf(s)])) : {},
   });

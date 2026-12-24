@@ -20,8 +20,8 @@ vi.mock('./advance.js', () => ({ advanceRun: (...args) => state.advance(...args)
 vi.mock('./store.js', async (importOriginal) => ({ ...(await importOriginal()), settleRun: (...args) => state.settle(...args) }));
 
 const {
-  runJobPass, jobTurnOf, takeJobLease, jobStepOf, jobLogLineOf,
-  JOB_STALLED_MS, JOB_RUNS_A_PASS, JOB_CLOSES_A_PASS, JOB_TAKE_BY_MS, JOB_LEASE_MS, JOB_OPEN_READ, JOB_COLLECTION, JOB_LEASE_ID, JOB_LOG_PREFIX, JOB_COUNTS,
+  runJobPass, jobTurnOf, takeJobLease, jobStepOf, jobLogLineOf, fromTurn,
+  JOB_STALLED_MS, JOB_RUNS_A_PASS, JOB_CLOSES_A_PASS, JOB_TAKE_BY_MS, JOB_LEASE_MS, JOB_LEASE_AHEAD_MS, JOB_OPEN_READ, JOB_COLLECTION, JOB_LEASE_ID, JOB_LOG_PREFIX, JOB_COUNTS,
 } = await import('./job.js');
 const { newRunOf, RUN_IDLE_MS, RUN_JOB_TRIES, jobGaveUp, jobTriesOf, withoutJobTries } = await import('./run.js');
 const { FORM_SHAPE } = await import('../../../src/constants/sharedResearch.js');
@@ -39,6 +39,7 @@ let env;
 let clock;
 let calls;
 let settles;
+let settleDbs;
 let asked;
 let admit;
 let notices;
@@ -79,6 +80,7 @@ beforeEach(() => {
   clock = { ms: T0 };
   calls = [];
   settles = [];
+  settleDbs = [];
   asked = [];
   admit = {};
   notices = {};
@@ -89,6 +91,7 @@ beforeEach(() => {
   };
   state.settle = async (db, args) => {
     settles.push(args);
+    settleDbs.push(db);
     const o = env.doc(pathOf(args.runId));
     return { origin: { ...o, run: { ...o.run, open: false } }, siblings: [] };
   };
@@ -221,6 +224,47 @@ describe('three runs a pass, side by side, the one that moved longest ago first'
     expect(asked).toEqual(['player-c', 'player-e', 'player-b']);
   });
 
+  // THE ORDER GOES ROUND (review JA-2, JB-2). A run that never moves keeps the oldest move for ever: with a fixed order
+  // three of them would hold the three places against every other run until their seven days ran out.
+  it('the place the pass starts from moves on by one each minute, and the list goes round: each run is first once in five passes', async () => {
+    seed(origin('a', { moved: 3 * MIN }), origin('b', { moved: 5 * MIN }), origin('c', { moved: 9 * MIN }), origin('d', { moved: 4 * MIN }), origin('e', { moved: 7 * MIN }));
+    const taken = [];
+    for (let k = 0; k < 6; k += 1) {
+      calls.length = 0;
+      clock.ms = T0 + k * MIN;
+      await pass({ t0: clock.ms });
+      taken.push(calls.map((c) => c.runId).join(''));
+    }
+    // oldest first is c e b d a
+    expect(taken).toEqual(['ceb', 'ebd', 'bda', 'dac', 'ace', 'ceb']);
+  });
+
+  it('fromTurn: the same list begun at another place; a pass number past the list goes round; an empty list stays empty', () => {
+    expect([0, 1, 2, 3, 4, 7].map((turn) => fromTurn(['a', 'b', 'c'], turn).join(''))).toEqual(['abc', 'bca', 'cab', 'abc', 'bca', 'bca']);
+    expect(fromTurn([], 5)).toEqual([]);
+    const list = ['a', 'b'];
+    expect(fromTurn(list, 1)).not.toBe(list);
+    expect(list).toEqual(['a', 'b']);
+  });
+
+  it.each([
+    ['throws', 'failed'],
+    ['finds a step in flight', 'busy'],
+  ])('three runs whose advance %s every time cannot hold the three places: a run moved after them is advanced in three passes of four', async (_title, end) => {
+    seed(origin('s1', { moved: 90 * MIN }), origin('s2', { moved: 80 * MIN }), origin('s3', { moved: 70 * MIN }), origin('well', { moved: 3 * MIN }));
+    for (const id of ['s1', 's2', 's3']) outcome[id] = ENDS[end];
+    const well = [];
+    await quietly(async () => {
+      for (let k = 0; k < 8; k += 1) {
+        calls.length = 0;
+        clock.ms = T0 + k * MIN;
+        await pass({ t0: clock.ms });
+        well.push(calls.some((c) => c.runId === 'well'));
+      }
+    });
+    expect(well).toEqual([false, true, true, true, false, true, true, true]);
+  });
+
   it('side by side: all three are begun before any has ended', async () => {
     seed(origin('a', { moved: 3 * MIN }), origin('b', { moved: 5 * MIN }), origin('c', { moved: 9 * MIN }));
     const begun = [];
@@ -241,8 +285,8 @@ describe('three runs a pass, side by side, the one that moved longest ago first'
     const db = env.db;
     await pass();
     expect(calls).toHaveLength(1);
-    expect(Object.keys(calls[0]).sort()).toEqual(['by', 'db', 'runId', 'step', 't0', 'uid']);
-    expect([calls[0].uid, calls[0].runId, calls[0].t0, calls[0].by]).toEqual(['player-one', 'a', T0, 'job']);
+    expect(Object.keys(calls[0]).sort()).toEqual(['by', 'db', 'paidOn', 'runId', 'step', 't0', 'uid']);
+    expect([calls[0].uid, calls[0].runId, calls[0].t0, calls[0].by, calls[0].paidOn]).toEqual(['player-one', 'a', T0, 'job', false]);
     expect(calls[0].db).toBe(db);
     expect(calls[0].step).toBe(STEP);
   });
@@ -254,6 +298,42 @@ describe('three runs a pass, side by side, the one that moved longest ago first'
     expect(counts).toEqual({ ...ZERO, open: 3, advanced: 2, failed: 1, lease: 'taken' });
     expect(calls.map((c) => c.runId)).toEqual(['a', 'b', 'c']);
     expect(printed).toEqual([['[direction-plans] job: a run could not be advanced', '{"name":"Error","code":14}']]);
+  });
+});
+
+describe('a try whose advance threw is one of the five (the go\'s item 3: "anything else")', () => {
+  it('it is counted by the run\'s own settling: told the job\'s name and that nothing moved, with no step, no wait and no move', async () => {
+    seed(origin('a', { uid: 'player-one' }));
+    outcome.a = ENDS.failed;
+    clock.ms = T0 + 1_234;
+    const db = env.db;
+    const [counts, printed] = await quietly(() => pass());
+    expect(counts).toEqual({ ...ZERO, open: 1, failed: 1, lease: 'taken' });
+    expect(settles).toEqual([{ uid: 'player-one', runId: 'a', nowIso: iso(T0 + 1_234), nowMs: T0 + 1_234, by: 'job', idle: true }]);
+    expect(settleDbs).toHaveLength(1);
+    expect(settleDbs[0]).toBe(db);
+    expect(printed).toEqual([['[direction-plans] job: a run could not be advanced', '{"name":"Error","code":14}']]);
+  });
+
+  it('the store does not take the count either: the run is counted as failed, once, and the log has two names and codes and no message', async () => {
+    seed(origin('a'), origin('b', { moved: 5 * MIN }));
+    outcome.a = ENDS.failed;
+    state.settle = async () => { throw Object.assign(new Error('player-a TYPED-WORDS-a'), { code: 4 }); };
+    const [counts, printed] = await quietly(() => pass());
+    expect(counts).toEqual({ ...ZERO, open: 2, advanced: 1, failed: 1, lease: 'taken' });
+    expect(printed).toEqual([
+      ['[direction-plans] job: a run could not be advanced', '{"name":"Error","code":14}'],
+      ['[direction-plans] job: a failed try could not be counted', '{"name":"Error","code":4}'],
+    ]);
+  });
+
+  it('an advance that did not throw is settled by the advance alone, however it ended: the pass settles nothing more', async () => {
+    seed(origin('a', { moved: 9 * MIN }), origin('b', { moved: 7 * MIN }), origin('c', { moved: 5 * MIN }));
+    outcome.a = ENDS.idle;
+    outcome.b = ENDS.busy;
+    outcome.c = ENDS.waitingDay;
+    expect(await pass()).toEqual({ ...ZERO, open: 3, idle: 1, busy: 1, waiting: 1, lease: 'taken' });
+    expect(settles).toEqual([]);
   });
 });
 
@@ -284,6 +364,15 @@ describe('no run is taken once five seconds of the pass have gone', () => {
     let n = 0;
     const counts = await pass({ now: () => { n += 1; return n <= 2 ? T0 : T0 + JOB_TAKE_BY_MS; } });
     expect([settles.length, counts.closed, counts.later]).toEqual([0, 0, 1]);
+  });
+
+  it('a pass whose read of the open runs used up its five seconds takes no lease and writes nothing (review JA-9)', async () => {
+    seed(origin('a'), origin('old', { moved: RUN_IDLE_MS }));
+    let n = 0;
+    // the pass's first look at the clock (the read is back) gives each run its turn; by its second the five seconds are gone
+    const counts = await pass({ now: () => { n += 1; return n <= 1 ? T0 : T0 + JOB_TAKE_BY_MS; } });
+    expect(counts).toEqual({ ...ZERO, open: 2, later: 2 });
+    expect([env.writes, env.doc(LEASE), calls, settles, asked]).toEqual([[], undefined, [], [], []]);
   });
 });
 
@@ -332,6 +421,24 @@ describe('the lease: 50 seconds, one pass at a time', () => {
       expect(env.doc(LEASE)).toEqual({ until: iso(T0 + JOB_LEASE_MS), takenAt: NOW });
     }
   });
+
+  // Review JA-4: a time far ahead (a hand's edit, a machine with a wrong clock) would read as held for ever.
+  it('a lease that reads further ahead than a pass could have written it is nobody\'s: held up to 50 seconds and the 10 seconds allowed for two clocks, taken past that', async () => {
+    seed();
+    expect(JOB_LEASE_AHEAD_MS).toBe(10_000);
+    const take = (nowMs) => takeJobLease(env.db, { nowMs });
+    env.store.set(LEASE, { until: iso(T0 + JOB_LEASE_MS + JOB_LEASE_AHEAD_MS) });
+    expect(await take(T0)).toBe(false);
+    for (const ahead of [iso(T0 + JOB_LEASE_MS + JOB_LEASE_AHEAD_MS + 1), '9999-01-01T00:00:00.000Z', 99999, 275000]) {
+      env.store.set(LEASE, { until: ahead });
+      expect(await take(T0)).toBe(true);
+      expect(env.doc(LEASE)).toEqual({ until: iso(T0 + JOB_LEASE_MS), takenAt: NOW });
+    }
+    // through a pass: the job is not stopped
+    seed(origin('a'));
+    env.store.set(LEASE, { until: '9999-01-01T00:00:00.000Z', takenAt: NOW });
+    expect(await pass()).toMatchObject({ advanced: 1, lease: 'taken' });
+  });
 });
 
 describe('waiting for paid research is not failing (the go\'s item 3)', () => {
@@ -379,6 +486,21 @@ describe('waiting for paid research is not failing (the go\'s item 3)', () => {
     expect(await pass()).toEqual({ ...ZERO, open: 2, waiting: 2, lease: 'taken' });
     expect(switchReads()).toEqual([]);
     expect(calls).toHaveLength(2);
+    // the switch was not read, so no advance is told it is on
+    expect(calls.map((c) => c.paidOn)).toEqual([false, false]);
+  });
+
+  // Review JB-1, JA-1. The step answers "paused" for the switch and for every fault of the player's ledger alike. The
+  // go's item 3 spends no try "while it is off": with the switch read as ON, the wait is not the switch's.
+  it('the switch read as on: every advance of the pass is told so, and a try that ends waiting for paid research all the same is a counted try, not a wait', async () => {
+    seed(paused('a', 9 * MIN), origin('b', { moved: 7 * MIN }), origin('c', { moved: 5 * MIN }));
+    outcome.a = ENDS.waitingPaused;
+    outcome.b = ENDS.waitingPaused;
+    // a wait for the day is a wait, whatever the switch says
+    outcome.c = ENDS.waitingDay;
+    expect(await pass()).toEqual({ ...ZERO, open: 3, idle: 2, waiting: 1, lease: 'taken' });
+    expect(calls.map((c) => [c.runId, c.paidOn])).toEqual([['a', true], ['b', true], ['c', true]]);
+    expect(switchReads()).toHaveLength(1);
   });
 
   it('a run past its seven days is closed while paid research is off: closing takes no step', async () => {
@@ -442,7 +564,9 @@ describe('a run is closed at seven days', () => {
     expect(await pass()).toEqual({ ...ZERO, open: 1, closed: 1, lease: 'taken' });
     expect(settles).toEqual([{ uid: 'player-gone', runId: 'old', nowIso: NOW, nowMs: T0, by: 'job' }]);
     expect([calls, asked]).toEqual([[], []]);
-    expect(db).toBe(env.db);
+    // the settling was handed the pass's own database (the double keeps what it was handed)
+    expect(settleDbs).toHaveLength(1);
+    expect(settleDbs[0]).toBe(db);
   });
 
   it('1 ms before its seven days it is advanced, not closed', async () => {
@@ -455,6 +579,23 @@ describe('a run is closed at seven days', () => {
     seed(...['a', 'b', 'c', 'd', 'e'].map((id) => origin(id, { moved: RUN_IDLE_MS + MIN })), ...['p', 'q', 'r', 's'].map((id) => origin(id)));
     expect(await pass()).toEqual({ ...ZERO, open: 9, closed: 3, advanced: 3, later: 3, lease: 'taken' });
     expect([settles.length, calls.length]).toEqual([3, 3]);
+  });
+
+  it('closing goes round as advancing does: three runs that cannot be closed do not keep a fourth from being closed', async () => {
+    seed(...['x1', 'x2', 'x3', 'z'].map((id) => origin(id, { moved: RUN_IDLE_MS + MIN })));
+    state.settle = async (db, args) => {
+      if (args.runId !== 'z') throw Object.assign(new Error('cannot'), { code: 10 });
+      const o = env.doc(pathOf(args.runId));
+      return { origin: { ...o, run: { ...o.run, open: false } }, siblings: [] };
+    };
+    const closed = [];
+    await quietly(async () => {
+      for (let k = 0; k < 5; k += 1) {
+        clock.ms = T0 + k * MIN;
+        closed.push((await pass({ t0: clock.ms })).closed);
+      }
+    });
+    expect(closed).toEqual([0, 1, 1, 1, 0]);
   });
 
   it('a settling that leaves the run open, and one that throws: counted as such, and the log has no message', async () => {
@@ -542,5 +683,19 @@ describe('the step the job hands an advance (jobStepOf)', () => {
     expect(await jobStepOf(async (b, res) => { res.json({ ok: true }); })({}, {})).toEqual({ status: 200, body: { ok: true } });
     expect(await jobStepOf(async () => {})({}, {})).toEqual({ status: 200, body: null });
     await expect(jobStepOf(async () => { throw new Error('the step threw'); })({}, {})).rejects.toThrow('the step threw');
+  });
+
+  // Review JD-2. Three runs' steps are in flight together in one pass: one run's refusal must never be read as another's.
+  it('two steps side by side keep their own answers, whichever ends first', async () => {
+    const end = {};
+    const formStep = (body, res) => new Promise((resolve) => {
+      end[body.sessionId] = (status, error) => { res.status(status).json({ error }); resolve(); };
+    });
+    const step = jobStepOf(formStep);
+    const one = step({ sessionId: 'one' }, {});
+    const two = step({ sessionId: 'two' }, {});
+    end.two(503, 'research_paused');
+    end.one(429, 'month_limit');
+    expect(await Promise.all([one, two])).toEqual([{ status: 429, body: { error: 'month_limit' } }, { status: 503, body: { error: 'research_paused' } }]);
   });
 });

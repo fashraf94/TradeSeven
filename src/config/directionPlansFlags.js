@@ -16,8 +16,11 @@
  * OFF, by design. The job's steps are paid research, taken with nobody watching: the founder turns it on, in a change of
  * its own (the go's item 2). In ONE commit (BUILD_RULES §2) that pull request sets this literal to true with this
  * paragraph, moves directionPlansFlags.test.js and direction-plans-job.dark.test.js, and drops the DARK_BY_DESIGN entry
- * in flagPinGuard.test.js. With it off the job answers `{ skipped: true }` before it takes a Firestore handle, and every
- * run answers `finishesAlone: false`, as before the job existed.
+ * in flagPinGuard.test.js. Those are all it moves: every other suite that reads a run's `finishesAlone` pins this
+ * switch itself, with a mock (api/_utils/directionPlans/rules.test.js and
+ * api/forge/shared-research.invitedPlayers.route.test.js pin it off; api/forge/shared-research.run.route.test.js runs
+ * both arms). With it off the job answers `{ skipped: true }` before it takes a Firestore handle, and every run answers
+ * `finishesAlone: false`, as before the job existed.
  */
 // Pinned by: directionPlansFlags.test.js, direction-plans-job.dark.test.js (flagPinGuard: this value and the pins move together — BUILD_RULES §2).
 export const DIRECTION_PLANS_JOB_ENABLED = false;
