@@ -2,11 +2,11 @@
 //
 // src/components/CommandCenter/PlanPage.chart.jsdom.test.jsx
 //
-// The plan page, session 1 (the go of 23 Dec 2026) — A TEST FOR EVERY ROW OF THE ACCEPTED STATE TABLE, on the phone and wide. The page is
+// The plan page, sessions 1 and 2 (the goes of 23 Dec 2026) — A TEST FOR EVERY ROW OF THE ACCEPTED STATE TABLE, on the phone and wide. The page is
 // drawn with the answers the server's own functions made (__fixtures__/planPageAnswers.json) and the play is stepped by hand, so no time
 // passes. Then what holds for all of them: every number a player reads is the answer's own words, no step is lit before its own candle, a
 // step holds only when it says so, and the labels never leave.
-// What a page without a chart does in the app itself, and that nothing asks for one, is at the end.
+// The tabs under it are PlanPage.tabs.jsdom.test.jsx's. That the app asks for the picture in one place, and what it does with each answer, is CommandCenterHub.planChart.jsdom.test.jsx's.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const f = vi.hoisted(() => ({ reduced: false }));
 vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => f.reduced }));
 
-import ANSWERS from './__fixtures__/planPageAnswers.json';
+import { pictures as ANSWERS, refusals as REFUSALS } from './__fixtures__/planPageAnswers.json';
 import { click, mount } from './__fixtures__/hubTestKit';
 import { formatHubMarketDate as day } from './hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
@@ -35,8 +35,8 @@ const ROW = {
   risk: { word: 'Average', usualMove: 'Usually moves 1.8% in a day' }, answerBy: 'Next report Thu Feb 18', health: { words: 'Not checked yet' }, archetype: null, ended: null,
   evidence: { level: 'well', words: 'Well supported', counts: '6 sources, 4 from the last 30 days, 1 peer' },
 };
-const SAVED = { question: 'Will its orders last?', fact: null, wrongIf: 'Orders fall below last quarter in its next report.', peers: [], nextCheck: null };
-const PAGE = { kind: 'followed', status: 'ready', opened: 1, busy: null, error: null, said: null, facts: { following: true, story: [], saved: SAVED } };
+const SAVED = { question: 'Will its orders last?', isTrue: null, sells: [], fact: null, wrongIf: 'Orders fall below last quarter in its next report.', peers: [], nextCheck: null };
+const PAGE = { kind: 'followed', status: 'ready', opened: 1, busy: null, error: null, said: null, facts: { following: true, story: [], sources: [], saved: SAVED } };
 
 let view;
 let clock;
@@ -62,9 +62,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const element = (chart, layout, { row = {}, page = {} } = {}) => (
+const element = (chart, layout, { row = {}, page = {}, onRetryChart = () => {} } = {}) => (
   <HubLayoutContext.Provider value={layout}>
-    <PlanPage page={{ ...PAGE, ...page }} row={{ ...ROW, ...row }} chart={chart} clock={clock} arrive={() => {}} onBack={() => {}} onRetry={() => {}} onFollow={async () => {}} onStop={async () => {}} />
+    <PlanPage page={{ ...PAGE, ...page }} row={{ ...ROW, ...row }} chart={chart} onRetryChart={onRetryChart} clock={clock} arrive={() => {}} onBack={() => {}} onRetry={() => {}} onFollow={async () => {}} onStop={async () => {}} />
   </HubLayoutContext.Provider>
 );
 const show = (chart, layout = 'desktop', more) => { view?.unmount(); view = mount(element(chart, layout, more)); return view; };
@@ -85,6 +85,9 @@ const chartIs = () => q('[data-hub-plan-price-chart]')?.dataset.hubPlanPriceChar
 const shown = () => all('[data-hub-plan-candle]').length;
 const levels = () => all('[data-hub-plan-level]').map((el) => el.dataset.hubPlanLevel);
 const tiles = () => all('[data-hub-plan-tile]').map((el) => [el.dataset.hubPlanTile, el.children[1].textContent]);
+/** What stands under each tile's price, and beside the two of them. */
+const beside = () => [...all('[data-hub-plan-tile-under]').map((el) => el.textContent), text('[data-hub-plan-ratio]')];
+const besideOf = ({ tiles: said }) => [said.target, said.stop, said.ratio];
 const tags = () => Object.fromEntries(all('[data-hub-plan-tag]').map((el) => [el.dataset.hubPlanTag, el.textContent]));
 const mark = () => { const el = q('[data-hub-plan-mark]'); return el && [Number(el.dataset.hubPlanMark), Number(el.dataset.hubPlanMarkAt), el.dataset.hubPlanMarkTone]; };
 const button = () => { const el = q('[data-hub-plan-play]'); return el && [...el.querySelectorAll('span span')].map((x) => x.textContent); };
@@ -109,6 +112,9 @@ function finishedWithoutChart() {
   expect(text('[data-hub-plans-nothing-bought]')).toBe('Nothing has been bought');
 }
 
+// Some rows draw a play frame by frame, more than once.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
   it('picture off, or not asked: the page without a chart, and not a word about one', () => {
     for (const none of [null, undefined, { status: 'ready', picture: null }]) {
@@ -124,10 +130,15 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
   });
 
   it.each(['T1', 'D1', 'naturalPullback', 'naturalTurn'])('found, a stop and a target (%s): both levels, and the play to the end on the two of them', (name) => {
-    const { stop, target } = ANSWERS[name].levels;
+    const { levels: { stop, target }, latest } = ANSWERS[name];
     draw(name, layout);
+    // How far each is from the close, and how the two compare, in the server's words.
+    expect(beside()).toEqual(besideOf(ANSWERS[name]));
+    // Beside the tiles while there is room for a line of it, and under them when there is not: never in a column a word wide.
+    expect([q('[data-hub-plan-tiles]').style.flexWrap, q('[data-hub-plan-tiles]').contains(q('[data-hub-plan-ratio]')), q('[data-hub-plan-ratio]').style.flexBasis]).toEqual(layout === 'phone' ? ['', false, '150px'] : ['wrap', true, '150px']);
+    expect(beside().every((words) => words.length > 15)).toBe(true);
     expect([stage(), chartIs(), button(), levels(), tiles()]).toEqual(['rest', 'rest', REST, ['target', 'stop'], [['target', target.text], ['stop', stop.text]]]);
-    expect(tags()).toMatchObject({ target: `${WORDS.target}${target.text}`, stop: `${WORDS.stop}${stop.text}`, close: WORDS.lastClose, sma50: WORDS.average(50) });
+    expect(tags()).toMatchObject({ target: `${WORDS.target}${target.text}`, stop: `${WORDS.stop}${stop.text}`, close: `${WORDS.lastClose}${latest.close.text}`, sma50: `${WORDS.average(50)}${latest.sma50.text}` });
     playTo(name, ANSWERS[name].steps.length - 2);
     // Not before the step that sets them.
     expect([levels(), tiles(), tags().stop]).toEqual([[], [], undefined]);
@@ -135,12 +146,72 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     expect([lit(), levels(), tiles()]).toEqual([ANSWERS[name].steps.length, ['target', 'stop'], []]);
     pass(3_001);
     expect([button(), levels(), tiles(), clock.due.size]).toEqual([[WORDS.again, WORDS.againHint], ['target', 'stop'], [['target', target.text], ['stop', stop.text]], 0]);
+    expect(beside()).toEqual(besideOf(ANSWERS[name]));
+  });
+
+  it.each(['T1', 'D1', 'T2', 'D2', 'T4', 'T9', 'naturalPullback', 'naturalBreakout', 'naturalTurn'])('the place over the chart (%s): all that stood there, or will, is in it from the first moment to the last, and one is seen, so the chart never moves', (name) => {
+    const { steps: all6, through, levels: { stop, target } } = ANSWERS[name];
+    const both = stop.value !== null && target.value !== null;
+    // A stop alone is a tile too. The play does not end on it, and it still keeps its place: the chart must not go up as the play opens.
+    const some = stop.value !== null || target.value !== null;
+    draw(name, layout);
+    const over = () => [...q('[data-hub-plan-top]').children];
+    const atRest = q('[data-hub-plan-top]').textContent;
+    expect(atRest === '').toBe(!some);
+    // At rest there are the tiles and nothing that waits.
+    expect(all('[data-hub-plan-unseen]')).toHaveLength(0);
+    const headings = all6.slice(0, through).map((step) => step.heading);
+    const wait = () => {
+      const all7 = over();
+      expect(all7.map((el) => [el.style.gridArea.replace(/ \/ auto/g, ''), el.style.minWidth])).toEqual(all7.map(() => ['1 / 1', '0px']));
+      expect(all7.map((el) => el.textContent).filter((words, at) => at < through && !words.includes(headings[at]))).toEqual([]);
+      expect(all7.slice(through).map((el) => el.textContent)).toEqual(some ? [atRest] : []);
+      // One that is not seen is not read out either, and carries no mark of the one that is.
+      for (const el of all7) expect([el.style.visibility === 'hidden', el.getAttribute('aria-hidden') === 'true', el.querySelector('[data-hub-plan-lit], [data-hub-plan-tile], [data-hub-plan-tiles], [data-hub-plan-ratio], [data-hub-plan-tile-under]') === null]).toEqual(Array(3).fill(el.dataset.hubPlanUnseen === ''));
+      return all7.findIndex((el) => el.style.visibility !== 'hidden');
+    };
+    press('[data-hub-plan-play]');
+    act(() => clock.frame(0));
+    // Before the first step lights nothing is seen, and the room is there.
+    expect(wait()).toBe(-1);
+    const seen = [];
+    for (let at = 0; at < through; at += 1) { pass(momentOf(playOf(ANSWERS[name]), at) - (at ? momentOf(playOf(ANSWERS[name]), at - 1) : -1)); seen.push(wait()); }
+    expect(seen).toEqual(headings.map((_, at) => at));
+    pass(6_000);
+    expect(wait()).toBe(both ? through : through - 1);
+    expect(tiles()).toHaveLength(both ? 2 : 0);
+  });
+
+  it('the last close has its price from the moment the last day is on, and not before', () => {
+    draw('naturalPullback', layout);
+    press('[data-hub-plan-play]');
+    act(() => clock.frame(0));
+    const seen = [];
+    for (let i = 0; i < 400 && shown() < 60; i += 1) { seen.push([shown() < 60, 'close' in tags()]); act(() => clock.frame(75)); }
+    expect(seen.length).toBeGreaterThan(5);
+    expect(seen.filter(([, said]) => said)).toEqual([]);
+    expect([shown(), tags()]).toEqual([60, { close: `${WORDS.lastClose}${ANSWERS.naturalPullback.latest.close.text}` }]);
+  });
+
+  it.each(['T1', 'naturalPullback'])('the tags beside the chart do not move as the stop and the target come in (%s)', (name) => {
+    draw(name, layout);
+    const places = () => Object.fromEntries(all('[data-hub-plan-tag]').map((el) => [el.dataset.hubPlanTag, el.style.top]));
+    playTo(name, ANSWERS[name].steps.length - 2);
+    const before = places();
+    expect(Object.keys(before)).toEqual(['close']);
+    pass(6_002);
+    const after = places();
+    expect(Object.keys(after).sort()).toEqual(['close', 'stop', 'target']);
+    expect(after.close).toBe(before.close);
+    expect(new Set(Object.values(after)).size).toBe(3);
   });
 
   it.each(['T2', 'D2'])('found, a stop but no target (%s): the stop\'s line alone, and no box', (name) => {
     draw(name, layout);
     expect([levels(), tiles().map(([key]) => key), 'target' in tags()]).toEqual([['stop'], ['stop'], false]);
     expect(q('[data-hub-plan-level]').style.background).toBe('');
+    // Its own percent, and nothing to compare it with.
+    expect([beside(), ANSWERS[name].tiles.stop.endsWith('% below the close')]).toEqual([[ANSWERS[name].tiles.stop, null], true]);
     playOut(name);
     // The play ends on both or on its last step: never on a stop alone.
     expect([levels(), tiles(), text('[data-hub-plan-lit]') !== null, q('[data-hub-plan-peak]')]).toEqual([['stop'], [], true, null]);
@@ -169,8 +240,10 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
   it('a breakout on the same day: the server\'s words under the steps, at rest and in the play', () => {
     draw('T2b', layout);
     expect(text('[data-hub-plan-same-day]')).toBe(ANSWERS.T2b.sameDayBreakout);
+    // Once, and with the steps, which at rest are there for a screen reader only.
+    expect([all('[data-hub-plan-same-day]').length, q('[data-hub-plan-same-day]').parentElement === q('[data-hub-plan-steps]').parentElement, q('[data-hub-plan-same-day]').parentElement.style.position]).toEqual([1, true, 'absolute']);
     press('[data-hub-plan-play]');
-    expect(text('[data-hub-plan-panel] [data-hub-plan-same-day]')).toBe('and a breakout on the same day');
+    expect(text('[data-hub-plan-panel] [data-hub-plan-same-day]')).toBe('It also broke out on the same day.');
     draw('T1', layout);
     expect(q('[data-hub-plan-same-day]')).toBeNull();
   });
@@ -212,19 +285,23 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     expect(holdsOf('covered')).toEqual([WORDS.holds, WORDS.holds, WORDS.holds, WORDS.doesNotHold, null]);
   });
 
-  it('not judged, and it plays (another plan\'s sector could not be read): to step 4, which has no sentence and no word; the server\'s line shows too', () => {
+  it('not judged, and it plays (another plan\'s sector could not be read): to step 4, which says what it waits for and has no word; the server\'s line shows too', () => {
+    const { heading, line: waits } = ANSWERS.coverNotKnown.steps[3];
+    expect(waits).toBe('Not known for Mon Dec 21. The sector of another plan you follow could not be read.');
     draw('coverNotKnown', layout);
     expect([goes(), button(), line()]).toEqual([[1, 2, 3, 4], SO_FAR, ANSWERS.coverNotKnown.line]);
     playOut('coverNotKnown');
-    expect([lit(), steps()[3]]).toEqual([4, { number: 4, holds: null, words: `4${ANSWERS.coverNotKnown.steps[3].heading}` }]);
-    expect(text('[data-hub-plan-said]')).toBe(WORDS.step(4, ANSWERS.coverNotKnown.steps[3].heading));
+    expect([lit(), steps()[3]]).toEqual([4, { number: 4, holds: null, words: `4${heading}${waits}` }]);
+    expect(text('[data-hub-plan-said]')).toBe(`${WORDS.step(4, heading)} ${waits}`);
   });
 
-  it('the levels\' rule is not known: to step 6, which has no sentence, no word, no level', () => {
+  it('the levels\' rule is not known: to step 6, which says what it waits for, with no word and no level', () => {
+    const { heading, line: waits } = ANSWERS.levelsRuleNotKnown.steps[5];
+    expect(waits).toBe('Not set. The stop and target cannot be shown for Mon Dec 21.');
     draw('levelsRuleNotKnown', layout);
     expect([goes().length, levels(), tiles()]).toEqual([6, [], []]);
     playOut('levelsRuleNotKnown');
-    expect([lit(), steps()[5], levels()]).toEqual([6, { number: 6, holds: null, words: `6${ANSWERS.levelsRuleNotKnown.steps[5].heading}` }, []]);
+    expect([lit(), steps()[5], levels()]).toEqual([6, { number: 6, holds: null, words: `6${heading}${waits}` }, []]);
   });
 
   it('not computed yet: the server\'s line, and no chart', () => {
@@ -319,20 +396,35 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     expect(notes()).toEqual(['Setup first found on Mon Dec 14.']);
   });
 
-  it('refused: nothing. On its way: one line. Failed: one line and "Try again", which asks once and keeps the reader on the page', () => {
-    show(null, layout);
+  it.each(Object.keys(REFUSALS).filter((code) => code !== 'off'))('the read is refused (%s): the approved line, and no chart, no label, no code', (code) => {
+    show({ status: 'refused', code: REFUSALS[code].code }, layout);
+    expect([stage(), line(), labels(), q('[data-hub-plan-card] button')]).toEqual(['words', 'The chart could not be made from the latest prices.', [], null]);
+    expect(view.host.textContent).not.toContain(code);
     finishedWithoutChart();
+  });
+
+  it('refused as off, or with a code the screen has no words for: nothing at all', () => {
+    expect(Object.keys(REFUSALS)).toEqual(['off', 'not_found', 'plan_not_followed', 'plan_unreadable', 'form_not_finished', 'form_unreadable', 'form_already_followed']);
+    for (const code of ['off', 'a_new_code', 'constructor', null, undefined]) {
+      show({ status: 'refused', code }, layout);
+      expect(stage()).toBe('none');
+      finishedWithoutChart();
+      expect(view.host.textContent).not.toMatch(/chart|pattern|Look only/i);
+    }
+  });
+
+  it('on its way: one line. Failed: one line and "Try again", which asks once and keeps the reader on the page', () => {
     show({ status: 'loading' }, layout);
     expect([stage(), text('[data-hub-plan-card] [role="status"]')]).toEqual(['loading', 'Loading the chart.']);
     finishedWithoutChart();
-    const onRetry = vi.fn();
-    show({ status: 'error', onRetry }, layout);
+    const onRetryChart = vi.fn();
+    show({ status: 'error' }, layout, { onRetryChart });
     expect([stage(), text('[data-hub-plan-card] [role="status"]')]).toEqual(['error', 'The chart could not be loaded.Try again']);
     finishedWithoutChart();
     const again = q('[data-hub-plan-card] button');
     again.focus();
     press(again);
-    expect([onRetry.mock.calls.length, document.activeElement === q('[data-hub-plan-page]')]).toEqual([1, true]);
+    expect([onRetryChart.mock.calls.length, document.activeElement === q('[data-hub-plan-page]')]).toEqual([1, true]);
     // The old picture is no part of a failure: nothing of a chart is left on the page.
     view.rerender(element({ status: 'loading' }, layout));
     expect(stage()).toBe('loading');
@@ -385,6 +477,8 @@ function allowedOf(picture, row = ROW) {
     if (value && typeof value === 'object') Object.entries(value).forEach(([k, v]) => read(v, Array.isArray(value) ? key : k));
   };
   read(picture);
+  // Under the two tiles, and beside them.
+  texts.push(...Object.values(picture.tiles));
   const { days } = picture.candles;
   const said = (picture.steps ?? []).flatMap((s) => [String(s.number), WORDS.step(s.number, s.heading)]);
   return new Set([
@@ -547,7 +641,13 @@ describe('what is drawn is what was sent: places and colours', () => {
       expect(count).toBeLessThan(60);
       expect([drawn('[data-hub-plan-price-chart]', INK.average20), drawn('[data-hub-plan-price-chart]', INK.gold)]).toEqual([[lineOf(chart.sma20, count)], [lineOf(chart.sma50, count)]]);
     }
-    expect(all('[data-hub-plan-averages] > span').map((el) => [el.textContent, css(el.firstChild).match(/background: ([^;]+)/)[1]])).toEqual([['20-day average', INK.average20], ['50-day average', INK.gold]]);
+    const { sma20, sma50 } = ANSWERS.naturalPullback.latest;
+    expect(all('[data-hub-plan-averages] > span').map((el) => [el.textContent, css(el.firstChild).match(/background: ([^;]+)/)[1]])).toEqual([[`20-day average${sma20.text}`, INK.average20], [`50-day average${sma50.text}`, INK.gold]]);
+    // The prices are the last day's: kept a place, and not shown before it is on.
+    const prices = () => all('[data-hub-plan-average]').map((el) => el.style.visibility);
+    expect(prices()).toEqual(['hidden', 'hidden']);
+    pass(playOf(ANSWERS.naturalPullback).end);
+    expect([shown(), prices()]).toEqual([60, ['', '']]);
   });
 
   it('a number is filled when its step has lit and holds, and only then', () => {
@@ -686,9 +786,10 @@ describe('look only', () => {
     const lines = JSON.stringify(PLANS.chart, (_, v) => (typeof v === 'function' ? v('X', 'Y', 'Z') : v));
     expect(lines).not.toMatch(/\b(?:make|lose|gain|profit|buy|sell|strong|score|sure|win|likely|will)\b|\$|%/i);
   });
-  it('a tile keeps a row under its price for what session 2 adds', () => {
-    draw('T1');
+  it('a level the server sends with no percent keeps its row, and says nothing in it', () => {
+    show({ status: 'ready', picture: { ...ANSWERS.T1, tiles: { stop: null, target: null, ratio: null } } });
     for (const el of all('[data-hub-plan-tile]')) expect([el.lastChild.dataset.hubPlanTileUnder, el.lastChild.textContent, el.lastChild.style.minHeight]).toEqual(['', '', '17px']);
+    expect(q('[data-hub-plan-ratio]')).toBeNull();
   });
 });
 
@@ -718,22 +819,24 @@ describe('the picture is one plan\'s, and is only ever drawn as it was sent', ()
   });
 });
 
-// ── In session 1 the app hands the page no chart, and asks for none ─────────
+// ── In the app ──────────────────────────────────────────────────────────────
 
-describe('the app asks for no picture in this session', () => {
+describe('the app asks for the picture in one place', () => {
   const SRC = path.resolve(process.cwd(), 'src');
   const code = readdirSync(SRC, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const read = (name) => readFileSync(path.join(SRC, name), 'utf8');
   // One walk of the app's code, which takes a few seconds on a busy machine.
-  it('one place draws the page, and it hands it no chart and no clock; no code names the picture\'s read or reaches the examples', () => {
-    const [drawers, readers] = [[], []];
+  it('one place draws the page, and hands it the hook\'s chart and no clock; one file names the picture\'s read, and no code reaches the examples', () => {
+    const [drawers, readers, examples] = [[], [], []];
     for (const name of code) {
       const source = read(name);
       if (/<PlanPage\b/.test(source)) drawers.push(name);
-      if (/[?&]picture=|planPageAnswers/.test(source)) readers.push(name);
+      if (/[?&]picture=/.test(source)) readers.push(name);
+      if (/planPageAnswers/.test(source)) examples.push(name);
     }
-    expect([code.length > 500, drawers, readers]).toEqual([true, ['components/CommandCenter/sections/PlansTab.jsx'], []]);
+    expect([code.length > 500, drawers, readers, examples]).toEqual([true, ['components/CommandCenter/sections/PlansTab.jsx'], ['services/directionPlansService.js'], []]);
     const [use] = read(drawers[0]).match(/<PlanPage\b[^]*?\/>/);
-    expect(use).not.toMatch(/\bchart=|\bclock=|\{\.\.\./);
+    expect(use).toContain('chart={page.chart} onRetryChart={plans.retryChart}');
+    expect(use).not.toMatch(/\bclock=|\{\.\.\./);
   }, 60_000);
 });

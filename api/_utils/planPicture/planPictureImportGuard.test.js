@@ -2,10 +2,10 @@
 //
 // Pilot build S3 — THE FOLDER'S BOUNDARY, read from the source by the house parser:
 //   rule 1   no model call is reachable from the folder, and it writes nothing. One file takes a database, and hands it to
-//            these named readers alone
+//            these named readers alone; the answer's file passes the route's function on to it, and never calls it
 //   rule 3   no rule is copied: no average, high, low, threshold or restating of a price is written here
-//   dark     nothing the app runs imports the folder: outside it, only its own practice run does
-// The task that mounts the picture on a route adds its route to the last list, in one line.
+//   dark     one route imports the folder, through its answer's file (the plan page, session 2), and no screen names it:
+//            outside it, only that route and its own practice run do. mode.js keeps it off
 
 import { describe, it, expect, vi } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -21,6 +21,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const LIB = 'api/_utils/planPicture/';
 const PRACTICE = 'scripts/experiments/plan-picture-practice/';
 const READER = `${LIB}reader.js`;
+/** What the route calls (the plan page, session 2): the plan or the form by its id, then the reader. */
+const ANSWER = `${LIB}answer.js`;
+const ROUTE = 'api/forge/shared-research.js';
 const slash = (p) => p.replaceAll('\\', '/');
 
 /** Every top folder that can hold code the app or a job runs: all but the installed packages, the documents and what a build writes. */
@@ -34,7 +37,7 @@ const code = (f) => stripComments(f.text, f.path);
 const importsOf = ({ path, text }) => importSpecifiersOf(text, path).map((s) => (s.startsWith('.') ? posix.normalize(posix.join(posix.dirname(path), s.replace(/[?#].*$/s, ''))) : s));
 const product = FILES.filter((f) => f.path.startsWith(LIB) && !isTest(f.path));
 const own = (name) => product.find((f) => f.path === `${LIB}${name}`);
-const PURE = product.filter((f) => f.path !== READER);
+const PURE = product.filter((f) => ![ANSWER, READER].includes(f.path));
 
 const onDisk = (p) => readFileSync(join(ROOT, p), 'utf8');
 const isCode = (p) => /^(?:api|src|scripts|test)\/.*\.(?:js|jsx|mjs|cjs)$/.test(p) && existsSync(join(ROOT, p));
@@ -60,19 +63,21 @@ const withLine = (file, line) => (p) => (p === file ? `${onDisk(p)}\n${line}\n` 
 
 describe('the folder as the guard reads it', () => {
   it('holds these files, and reads the repository (the guard itself is running)', () => {
-    expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual(['bands.js', 'format.js', 'mode.js', 'model.js', 'picture.js', 'plan.js', 'reader.js', 'source.js', 'steps.js', 'window.js']);
+    expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual(['answer.js', 'bands.js', 'format.js', 'mode.js', 'model.js', 'picture.js', 'plan.js', 'reader.js', 'source.js', 'steps.js', 'window.js']);
     expect(FILES.length).toBeGreaterThan(1500);
     expect(TOPS).toEqual(expect.arrayContaining(['api', 'public', 'scripts', 'src', 'test']));
   });
   it('each file imports exactly these, and none by a path no static reading can follow', () => {
     expect(product.flatMap((f) => opaqueImportsOf(f.text, f.path))).toEqual([]);
     expect(Object.fromEntries(product.map((f) => [f.path.slice(LIB.length), importsOf(f).map((p) => (p.startsWith(LIB) ? p.slice(LIB.length) : p)).sort()]))).toEqual({
+      // what the route calls: the switch, the names of a refusal and the reader. No store: the route hands in its own readers
+      'answer.js': ['mode.js', 'model.js', 'reader.js'],
       'bands.js': ['model.js', 'source.js'],
       'format.js': ['source.js'],
       'mode.js': [],
       'model.js': [],
-      'picture.js': ['model.js', 'plan.js', 'source.js', 'steps.js', 'window.js'],
-      'plan.js': ['format.js', 'model.js', 'source.js'],
+      'picture.js': ['format.js', 'model.js', 'plan.js', 'source.js', 'steps.js', 'window.js'],
+      'plan.js': ['model.js', 'source.js'],
       // the reader: four folders' read doors, the plans' schema and finished-form rule, the form's shape, and its own files
       'reader.js': [
         'api/_utils/archetypeRead/reader.js', 'api/_utils/dailyBars/factsReader.js', 'api/_utils/dailyBars/reader.js', 'api/_utils/ideaPlans/model.js', 'api/_utils/setupScan/reader.js',
@@ -90,9 +95,9 @@ describe('the folder as the guard reads it', () => {
   });
   it('the one door passes on these names and no other, and holds nothing of its own', () => {
     expect(Object.keys(source).sort()).toEqual([
-      'ANSWERS', 'COVER_NOT_KNOWN_REASON', 'DV1_FAMILY', 'DV_CHECKS', 'LABELS', 'LEVELS_WHY', 'LINES_VERSION', 'NOT_TRUSTED_VERSION', 'NO_TARGET_WHY', 'PATTERNS', 'PLAY_THE_PATTERN', 'ROW_NOT_UNDERSTOOD', 'SECTOR',
-      'STATES', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'VOLUME_FLOOR', 'compareDecimal', 'computeTfFacts', 'detectLevels', 'entryChecks', 'exactSplitsIn', 'filled', 'historyOf', 'level', 'notTrustedIn', 'playerViewOf',
-      'priceText', 'reading', 'restateBars', 'scheduleOf', 'sessionsBack', 'strengthOf', 'toDecimal', 'unitsOf', 'valueOf', 'volumeMultiple', 'windowOf',
+      'ANSWERS', 'COVER_NOT_KNOWN_REASON', 'DV1_FAMILY', 'DV_CHECKS', 'LABELS', 'LEVELS_WHY', 'LINES_VERSION', 'NIGHT', 'NOT_TRUSTED_VERSION', 'NO_TARGET_WHY', 'PATTERNS', 'PLAY_THE_PATTERN', 'ROW_NOT_UNDERSTOOD', 'SECTOR',
+      'STATES', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'TILE_LINES', 'VOLUME_FLOOR', 'compareDecimal', 'computeTfFacts', 'dayText', 'detectLevels', 'entryChecks', 'exactSplitsIn', 'filled', 'historyOf', 'level', 'notTrustedIn', 'playerViewOf',
+      'priceText', 'reading', 'restateBars', 'scheduleOf', 'sessionsBack', 'strengthOf', 'tenthsText', 'toDecimal', 'unitsOf', 'valueOf', 'volumeMultiple', 'windowOf',
     ]);
     expect(code(own('source.js')).replace(/export\s*\{[^}]*\}\s*from\s*'[^']+';/g, '').trim()).toBe('');
   });
@@ -120,9 +125,13 @@ describe('rule 1: code only, and it writes nothing', () => {
     expect(planted(`${LIB}plan.js`, "import '../ideaPlans/store.js';")).toContain('@anthropic-ai/sdk');
     expect(planted(`${LIB}plan.js`, 'const m = await import(name);')).toContain(`(an import no static reading can follow, in ${LIB}plan.js)`);
   });
-  it('one file takes a database, and it alone waits for anything', () => {
-    expect(product.filter((f) => /\bdb\b|getDb/.test(code(f))).map((f) => f.path)).toEqual([READER]);
-    expect(product.filter((f) => /\basync\b|\bawait\b|\bPromise\b|\.then\s*\(/.test(code(f))).map((f) => f.path)).toEqual([READER]);
+  it('one file takes a database; the answer\'s file hands the route\'s function on to it and never calls it; those two alone wait for anything', () => {
+    expect(product.filter((f) => /\bdb\b/.test(code(f))).map((f) => f.path)).toEqual([READER]);
+    expect(product.filter((f) => /getDb/.test(code(f))).map((f) => f.path)).toEqual([ANSWER, READER]);
+    // named twice in the answer's file: it takes the function, and hands it to the reader
+    expect(code(own('answer.js')).match(/\bgetDb\b.?/g)).toEqual(['getDb,', 'getDb,']);
+    expect(code(own('answer.js'))).toContain('await readPlanPicture(getDb, { uid, plan, session })');
+    expect(product.filter((f) => /\basync\b|\bawait\b|\bPromise\b|\.then\s*\(/.test(code(f))).map((f) => f.path)).toEqual([ANSWER, READER]);
     expect(PURE.flatMap((f) => importsOf(f)).filter((p) => p.endsWith('eader.js') || p.endsWith('/store.js'))).toEqual([]);
   });
   it('the reader hands the database to these five readers, by name, and asks it for nothing but a document\'s or a query\'s get', () => {
@@ -168,11 +177,14 @@ describe('rules 3 and 5: no rule is copied, and no price is restated here', () =
   });
 });
 
-describe('dark: nothing the app runs imports the folder', () => {
+describe('dark: one route imports the folder, and the folder is off', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planpicture') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder, only its own practice run imports it', () => {
-    expect(importersIn(FILES)).toEqual([`${PRACTICE}practice.mjs`]);
+  it('outside the folder, only the shared-research route and its own practice run import it, and the route its one function', () => {
+    expect(importersIn(FILES)).toEqual([ROUTE, `${PRACTICE}practice.mjs`]);
+    const route = code({ path: ROUTE, text: onDisk(ROUTE) });
+    expect(route.match(/import[^;]*planPicture[^;]*;/g)).toEqual(["import { pictureAnswerOf } from '../_utils/planPicture/answer.js';"]);
+    expect(route.match(/pictureAnswerOf\(/g)).toHaveLength(1);
   });
   it.each([
     ['a route', 'api/forge/zz.js', "import { readPlanPicture } from '../_utils/planPicture/reader.js';"],
@@ -192,6 +204,8 @@ describe('dark: nothing the app runs imports the folder', () => {
       // the archetype read's two files say who fills its steps; the three guards list this folder's files as users of theirs
       'api/_utils/archetypeRead/archetypeReadImportGuard.test.js', 'api/_utils/archetypeRead/families.js', 'api/_utils/archetypeRead/lines.js',
       'api/_utils/dailyBars/dailyBarsImportGuard.test.js', 'api/_utils/setupScan/setupScanImportGuard.test.js',
+      // the plan page, session 2: the one route that answers with it
+      ROUTE,
     ]);
   });
 });

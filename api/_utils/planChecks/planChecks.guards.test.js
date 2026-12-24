@@ -291,6 +291,8 @@ const IMPORTERS = OUTSIDE.filter((f) => importsTheCheck(f, readFileSync(path.joi
 const SHIPPED_IMPORTERS = [
   'api/_utils/playerRemoval/model.js', // the two stores' names, for a player's removal
   'api/cron/plan-check.js', // the job: the switch and the run
+  'scripts/experiments/plan-check-sitting/dryPack.mjs', // the sitting's dry run: the build's own replay cases as a made-up pack
+  'scripts/experiments/plan-check-sitting/sitting.mjs', // the Gate B sitting (session 3): the replay's own runCase with a real model turn handed in
   'scripts/plan-check-night.mjs', // one night's checks, printed: the night's counts and the reader
   'scripts/plan-wake-night.mjs', // its one line for the checks: the night's counts and the reader
 ];
@@ -305,7 +307,7 @@ describe('4. who loads the check from outside its folder, by name', () => {
     // sorted on both sides: a folder's listing comes in the file system's order, which differs by machine
     expect(IMPORTERS.filter((f) => !isTestFile(f)).sort()).toEqual([...SHIPPED_IMPORTERS].sort());
   });
-  it('no player-facing route, no screen and no other job loads it: every importer is the job, the removal list or a night script', () => {
+  it('no player-facing route, no screen and no other job loads it: every importer is the job, the removal list, a night script or the sitting', () => {
     expect(IMPORTERS.filter((f) => !isTestFile(f) && (f.startsWith('src/') || f.startsWith('api/agent/') || f.startsWith('api/forge/') || f.startsWith('api/league/')))).toEqual([]);
     expect(IMPORTERS.filter((f) => f.startsWith('api/cron/') && !isTestFile(f))).toEqual(['api/cron/plan-check.js']);
   });
@@ -315,6 +317,9 @@ describe('4. who loads the check from outside its folder, by name', () => {
     expect(loadedBy('api/_utils/playerRemoval/model.js')).toEqual(['model.js']);
     expect(loadedBy('scripts/plan-check-night.mjs')).toEqual(['night.js', 'reader.js']);
     expect(loadedBy('scripts/plan-wake-night.mjs')).toEqual(['night.js', 'reader.js']);
+    // the sitting: the replay, the requests' ceilings and the words; never the job's run, the store, a reader or a vendor's reader
+    expect(loadedBy('scripts/experiments/plan-check-sitting/sitting.mjs')).toEqual(['lines.js', 'model.js', 'paid.js', 'replay.js', 'spend.js']);
+    expect(loadedBy('scripts/experiments/plan-check-sitting/dryPack.mjs')).toEqual(['__fixtures__/replayCases.js', 'model.js', 'replay.js']);
   });
   it('planted: each way of importing it is caught, and its name in a comment or a string is not an import', () => {
     expect(importsTheCheck('api/cron/plan-check.js', "import { runCheck } from '../_utils/planChecks/check.js';\n")).toBe(true);

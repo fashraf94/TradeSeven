@@ -126,8 +126,10 @@ describe('compute-index-intelligence — Phase A axis block wiring', () => {
     // (/api/cron/daily-bars — beta task 5.1, founder ruling Q-8 of Dec 16, 2026; BUILD_RULES §6); 49 with what wakes
     // research (/api/cron/plan-wake — beta task 3.1, ruling R-5 of Dec 21, 2026; BUILD_RULES §6); 50 with the setup scan
     // (/api/cron/setup-scan — beta task 5.2, the session 3 build prompt of Dec 22, 2026; BUILD_RULES §6); 51 with the check on a
-    // followed plan (/api/cron/plan-check — beta task 3.2, the go for session 2 of Dec 23, 2026; BUILD_RULES §6). The axis block itself still adds none.
-    expect((vercel.match(/"schedule"/g) || []).length).toBe(51);
+    // followed plan (/api/cron/plan-check — beta task 3.2, the go for session 2 of Dec 23, 2026; BUILD_RULES §6); 52 with the job
+    // that finishes a run after the app closes (/api/cron/direction-plans-job — plans from a direction, session 3, the plan
+    // thread's go of Dec 23, 2026, section 4 item 1; BUILD_RULES §6). The axis block itself still adds none.
+    expect((vercel.match(/"schedule"/g) || []).length).toBe(52);
     expect(vercel).toMatch(/"\/api\/cron\/intraday-poll"/);
     expect(vercel).toMatch(/"\/api\/cron\/intraday-validate"/);
     expect(vercel).not.toMatch(/rankingSnapshots/);

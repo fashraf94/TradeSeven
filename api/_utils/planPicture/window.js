@@ -16,7 +16,7 @@
 
 import { bandsOf } from './bands.js';
 import { CANDLE_DAYS, FUND_DAYS, NO_PICTURE, WHY } from './model.js';
-import { percentText } from './format.js';
+import { percentText, splitText } from './format.js';
 import { TF_SETUP_V1_THRESHOLDS, computeTfFacts, entryChecks, exactSplitsIn, notTrustedIn, priceText, restateBars, sessionsBack, strengthOf, windowOf } from './source.js';
 
 /** The sessions one picture rests on: the drawn days, and what the oldest one's slow average reaches back over. */
@@ -105,10 +105,12 @@ export function drawnOf(w) {
     yesterdaysDate: w.bars[1].date,
     candles: {
       restated: w.splits.length > 0,
-      splits: w.splits.map((s) => ({ date: s.date, ratio: s.ratio })),
+      splits: w.splits.map((s) => ({ date: s.date, ratio: s.ratio, text: splitText(s.ratio) })),
       days: w.bars.slice(0, CANDLE_DAYS).map((b) => ({ date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume })).reverse(),
     },
     averages: days.map((d, i) => ({ date: w.bars[i].date, sma20: d.facts.SMA_fast, sma50: d.facts.SMA_slow })).reverse(),
+    // the night's own three, as text: the last value of each drawn line
+    latest: { close: priceOf(tonight.facts.C), sma20: priceOf(tonight.facts.SMA_fast), sma50: priceOf(tonight.facts.SMA_slow) },
     high20: priceOf(swingHigh.value, { day: swingHigh.date }),
     low20: priceOf(swingLow.value, { day: swingLow.date }),
     extensionLimit: priceOf(extensionLimit),

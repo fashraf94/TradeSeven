@@ -74,6 +74,10 @@ const ALLOWED_OUTSIDE = new Set([
   'api/_utils/planPicture/source.js',
   'api/_utils/planPicture/reader.js',
   'api/_utils/planPicture/__fixtures__/worlds.js',
+  // Pilot build S2 (offered directions): its one door for the pure files (a window of sessions, the latest final night, the
+  // list's stocks and sectors) and its one reader (the nights' answers on splits, and the 12 funds' kept prices).
+  'api/_utils/offeredDirections/source.js',
+  'api/_utils/offeredDirections/reader.js',
   // Beta task 6.2, session 2 (the offline count of sized setups; the plan thread's go of 23 Dec 2026, P3): its one door
   // (hand-run and offline: the two readers, which read the database they are handed, here the measurement's saved file and
   // never the live store; and the facts' own functions for the 61-session window and the 20-session dollar volume).
@@ -129,6 +133,7 @@ describe('the boundary: only this task\'s files import the library or its cron',
       `${LIB}__fixtures__/bulkFile.js`, `${LIB}facts.js`, `${LIB}factsReader.js`, `${LIB}factsRun.js`, `${LIB}file.js`, `${LIB}file.test.js`,
       `${LIB}list.test.js`, `${LIB}reader.js`, `${LIB}reader.test.js`, `${LIB}run.js`, `${LIB}run.test.js`,
       'api/_utils/factSheet/source.js',
+      'api/_utils/offeredDirections/source.js', // pilot build S2: the list's stocks, each one's sector, the funds and the list's version
       'api/_utils/setupScan/source.js',
       'api/_utils/setupScan/store.js',
       'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs', 'scripts/daily-bars-probe.mjs', 'scripts/daily-bars-probe.test.js',

@@ -20,9 +20,14 @@
 // EQUAL TO THE ROW, CHECKED EVERY TIME (rule 3). The last value of each drawn line is compared with the stored row's own
 // number. A difference means the stored prices or splits changed after the row was made: there is then no picture, by name,
 // never a chart that says one thing over a step that says another.
+//
+// EVERY NUMBER A PLAYER READS IS WRITTEN HERE, as text (the go for the plan page's session 2, 3.3): the screen prints it as it
+// was sent and works out none. How far the stop and the target are from the close comes from the row's stored levels alone,
+// and is said only when the last step hands the two on.
 
 import { NOT_AVAILABLE, NO_PICTURE, PICTURE_VERSION, WHY } from './model.js';
-import { ANSWERS, DV1_FAMILY, LABELS, LINES_VERSION, PLAY_THE_PATTERN, ROW_NOT_UNDERSTOOD, STATES, TF1_FAMILY, playerViewOf, priceText, scheduleOf } from './source.js';
+import { ANSWERS, DV1_FAMILY, LABELS, LINES_VERSION, PLAY_THE_PATTERN, ROW_NOT_UNDERSTOOD, STATES, TF1_FAMILY, TILE_LINES, filled, playerViewOf, priceText, scheduleOf } from './source.js';
+import { ratioOf, sizeText } from './format.js';
 import { WINDOW_SESSIONS, continuousWindowOf, drawnOf, fundOf } from './window.js';
 import { playsOf, sameDayBreakoutOf, stepsOf } from './steps.js';
 import { marksOf } from './plan.js';
@@ -104,6 +109,27 @@ function levelsOf({ drawn, family, judged, last }) {
   };
 }
 
+const NO_TILES = Object.freeze({ stop: null, target: null, ratio: null });
+
+/**
+ * The lines beside the stop and the target (the lines file, section 15): each one's distance from the night's close, and the
+ * one against the other. The numbers are the row's own (`levels.risk`, `reward`, `ratio` and `close`): no reach is counted
+ * here and no other price is read. With no target there is no line for it and none for the two together. One the row does not
+ * hold is left out, and nothing with it.
+ * @param {{ stop: number|null, target: number|null }|null} last  what the last step hands on
+ */
+function tilesOf({ row, last }) {
+  if (last === null || last.stop === null) return NO_TILES;
+  const { close, risk, reward, ratio } = row.levels;
+  const away = (line, part) => { const text = sizeText(part, close); return text === null ? null : filled(line, { percent: { text } }); };
+  const both = last.target === null ? null : ratioOf(ratio);
+  return {
+    stop: away(TILE_LINES.stop, risk),
+    target: last.target === null ? null : away(TILE_LINES.target, reward),
+    ratio: both === null ? null : both.closer ? TILE_LINES.closer : filled(TILE_LINES.ratio, { number: both }),
+  };
+}
+
 /**
  * The picture.
  * @param {object} a
@@ -142,12 +168,14 @@ export function pictureOf({ read, door = null, marksFrom, stock = null, fund = n
   if (played !== null && !played.ok) return notAvailable(shown, NO_PICTURE.rowNotUnderstood, night);
 
   return frozen({
-    state: shown.answer, reason: null, night, family: read.family, pattern, through,
+    state: shown.answer, reason: null, night, family: read.family, answerWord: shown.word, pattern, title: pattern === null ? null : PLAY_THE_PATTERN.patterns[pattern].title, through,
     sameDayBreakout: sameDayBreakoutOf({ said, row }),
     line: shown.pattern === null ? shown.line : null,
     candles: drawn.candles,
     averages: drawn.averages,
+    latest: drawn.latest,
     levels: levelsOf({ drawn, family: read.family, judged: said.answer !== ANSWERS.notJudged, last: played?.levels ?? null }),
+    tiles: tilesOf({ row, last: played?.levels ?? null }),
     counts: drawn.counts,
     fund: beside,
     steps: played?.steps ?? [],

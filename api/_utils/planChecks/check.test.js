@@ -638,7 +638,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
     const { paidStep } = modelOf({ one: { flagged: [1] }, two: STRAINED });
     const out = await runCheck(withNews([item('a')], { wakes: [{ wakeId: 'w-1', reason: 'check_date' }, { wakeId: 'w-2', reason: 'request' }, { wakeId: 'w-3', reason: 'check_date' }], paidStep }));
     expect(out.record).toMatchObject({
-      schema: 'fantasytrades.check/1', ruleVersion: 'plan-check/1', wordsVersion: 2, updateNotSent: null, priceTest: null, promptVersions: { one: expect.stringMatching(/^plan-check-one\/1:/), two: expect.stringMatching(/^plan-check-two\/1:/) },
+      schema: 'fantasytrades.check/1', ruleVersion: 'plan-check/1', wordsVersion: 3, updateNotSent: null, priceTest: null, promptVersions: { one: expect.stringMatching(/^plan-check-one\/1:/), two: expect.stringMatching(/^plan-check-two\/1:/) },
       planId: 'plan-1', userId: 'player-1', planRev: 4, symbol: 'DE', night: NIGHT, nightCloseIso: '2027-02-11T21:00:00.000Z', at: NOW,
       wakes: [{ wakeId: 'w-1', reason: 'check_date' }, { wakeId: 'w-2', reason: 'request' }, { wakeId: 'w-3', reason: 'check_date' }], wokenBy: ['check_date', 'request'],
       since: { first: false, night: '2027-02-10', checkId: 'check-before' }, result: 'strained', reason: 'model_strained', paidSteps: 2,
@@ -662,7 +662,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
       line: { text: LINE, by: 'model', code: null },
       items: [{ kind: 'headline', id: 'a', title: item('a').title, url: 'https://finance.example.com/a', source: 'finance.example.com', publication: 'finance.example.com', publishedDate: '2027-02-11', quote: QUOTE }],
       moves: { from: '2027-02-10', to: NIGHT, stock: { symbol: 'DE', fromClose: 509.1, toClose: 509.1, move: 0 }, fund: { symbol: 'XLI', fromClose: 141.3, toClose: 141.3, move: 0 }, market: { symbol: 'SPY', fromClose: 702.1, toClose: 702.1, move: 0 } },
-      figures: null, priceTest: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 2,
+      figures: null, priceTest: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 3,
     });
   });
   it('a search is recorded as it was asked, with each page it found, its source and its date (rule 10); its cost is in the check\'s cost', async () => {
@@ -733,6 +733,9 @@ describe('what the model\'s sentence may not say: whether a plan ended and wheth
     ['speaks to the player', 'Dealers told you that farms cancelled orders.', 'plan_words'],
     ['speaks of the plan', 'The plan is at risk after dealers said farms cancelled orders.', 'plan_words'],
     ['is three sentences', 'Dealers said farms cancelled orders. Deere did not comment. Orders for smaller machines held up.', 'more_than_one_sentence'],
+    // session 3 (answer 6 of 23 Dec 2026): refused, never stripped. The characters are built from their numbers.
+    ['hides "your plan" behind zero-width spaces', `Dealers said y${String.fromCharCode(0x200b)}our pl${String.fromCharCode(0x200b)}an has more cancelled orders.`, 'invisible_character'],
+    ['ends with a line break', 'Dealers said farms cancelled orders.\n', 'invisible_character'],
   ])('a sentence that %s is removed: code\'s line is shown, nothing joins what we know, and its words are kept nowhere', async (_what, line, code) => {
     for (const plan of [planOf(), withWrongIf(PRICE_WRONG_IF)]) {
       const out = await said(line, plan);

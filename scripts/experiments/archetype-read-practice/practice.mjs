@@ -81,12 +81,17 @@ function rowsOf(family, stocks) {
 const readRowOf = (family, row, cover) => readOf({ family, symbol: row.symbol, door: { state: 'computed', night: NIGHT, row }, cover: FAMILIES[family].needsCover ? cover : null });
 
 const literal = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The night as the page writes it, by the machine's own calendar, not the read's: Mon Dec 21. */
+const NIGHT_TEXT = ((d) => `${d.weekday} ${d.month} ${d.day}`)(Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+  .formatToParts(new Date(`${NIGHT}T12:00:00Z`)).map((p) => [p.type, p.value])));
+/** The words a found trend line opens with on this night. */
+const OPENS = `Setup on ${NIGHT_TEXT}`;
 /** The text that stands where each placeholder of the line stood, read off the sentence itself; null when it is not that line. */
 function textsIn(code, sentence) {
   const template = READ_LINES[code];
   const names = [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
   const shape = new RegExp(`^${template.split(/\{\w+\}/).map(literal).join('(.+?)')}$`);
-  const found = shape.exec(sentence.replace('Setup today and a breakout on the same day.', 'Setup today.'));
+  const found = shape.exec(sentence.replace(`${OPENS} and a breakout on the same day.`, `${OPENS}.`));
   return found ? names.map((name, i) => [name, found[i + 1]]) : null;
 }
 
@@ -101,6 +106,7 @@ function numbersApart(family, row, said) {
   if (shown === null) return ['the sentence is not its line with the placeholders filled'];
   for (const [name, text] of shown) {
     if (said.facts[name]?.text !== text) apart.push(`${name}: the sentence says ${text}, the answer's fact ${said.facts[name]?.text}`);
+    if (name === 'day') { if (row.session !== NIGHT || text !== NIGHT_TEXT) apart.push(`${name}: ${text} is not the row's night`); continue; }
     if (name === 'sector') { if (text !== STOCK_UNIVERSE[row.sectorId]?.name) apart.push(`${name}: ${text} is not the name of ${row.sectorId}`); continue; }
     if (name === 'why') { if (!Object.values(NOT_JUDGED_WHY).includes(text)) apart.push(`${name}: ${text} is no reason of the fixed list`); continue; }
     if (name === 'volume_multiple') {
@@ -221,7 +227,7 @@ for (const family of Object.keys(FAMILIES)) {
     if (said.code !== null) for (const a of numbersApart(family, row, said)) apart.push(`${row.symbol} ${code}: ${a}`);
     const pair = SET_AGAINST[code];
     if (pair && said.facts[pair[0]].text === said.facts[pair[1]].text) (ties[code] ??= []).push(`${row.symbol} ${said.facts[pair[0]].text}`);
-    if (said.line?.startsWith('Setup today and a breakout on the same day.')) sameDay[code] = (sameDay[code] ?? 0) + 1;
+    if (said.line?.startsWith(`${OPENS} and a breakout on the same day.`)) sameDay[code] = (sameDay[code] ?? 0) + 1;
     // the two lines that say "at or under" (since version 2 of the lines): how many closed exactly at the average
     if ((code === 'D4' || code === 'D5') && row.readings['dv1/close'].value === row.readings['dv1/sma50'].value) exact[`${code}_close_at_the_average`] += 1;
     if (said.facts.volume_multiple?.how === 'held_to_the_rows_check') heldToCheck.push(`${row.symbol} ${code} ${said.facts.volume_multiple.text}`);
@@ -248,7 +254,7 @@ for (const family of Object.keys(FAMILIES)) {
       // another plan's sector not known: a found row is not judged (N3, with no word of cover), and no other row changes
       const blind = readRowOf(family, row, A_SECTOR_NOT_KNOWN);
       if (reads[i].answer === 'found') {
-        if (blind.answer === 'not_judged' && blind.code === 'N3' && blind.reason === 'cover_not_known' && !/cover|Setup today/.test(blind.line) && blind.levels === null) { covered.sectorNotKnown.becameNotJudged += 1; notKnown.push(i); }
+        if (blind.answer === 'not_judged' && blind.code === 'N3' && blind.reason === 'cover_not_known' && !/cover|Setup on/.test(blind.line) && blind.levels === null) { covered.sectorNotKnown.becameNotJudged += 1; notKnown.push(i); }
       } else if (JSON.stringify(blind) !== JSON.stringify(reads[i])) covered.sectorNotKnown.othersChanged += 1;
     });
     counts.D3 = { rows: covered.becameD3, reasons: covered.becameD3 ? { sector_covered: covered.becameD3 } : {}, note: 'only with the row\'s own sector covered; with nothing covered these rows are the found ones above' };

@@ -22,7 +22,8 @@
 //                        levels rule, the list, the "not trusted" list)
 //
 // EVERY NUMBER IN A LINE IS A STORED NUMBER (rule 4): a reading of the row by its fixed name, or one of the row's own
-// levels. Two are read off two stored numbers, and `how` says so: the volume multiple (tonight's volume over the usual
+// levels. A line that speaks of a night says its date, the row's own (version 3 of the lines). Two are read off two stored
+// numbers, and `how` says so: the volume multiple (tonight's volume over the usual
 // volume, cut to one decimal: format.js says why it is cut) and the multiple a breakout needs (the rule's own number,
 // which the row's stored floor over its stored average must equal).
 //
@@ -34,8 +35,8 @@
 
 import { ANSWER_WORDS, LINES_VERSION, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, READ_LINES, SAME_DAY_BREAKOUT } from './lines.js';
 import { ANSWERS, NO_FAMILY_WHY, NOT_COMPUTED_WHY, READ_VERSION, ROLES, ROW_NOT_UNDERSTOOD, STATES } from './model.js';
-import { FAMILIES, familyOfArchetype } from './families.js';
-import { isWholeUnits, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
+import { FAMILIES, NIGHT, familyOfArchetype } from './families.js';
+import { dayText, isWholeUnits, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
 import { ROW_ANSWERS, SCAN_VERSION, STOCK_UNIVERSE, multiplyDecimal, toDecimal, toNumber } from './source.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -115,6 +116,10 @@ export function valueOf(row, name, source) {
     if (toNumber(multiplyDecimal(toDecimal(source.value), toDecimal(over))) !== stored) return null;
     return known(source.value, tenthsText(unitsOf(source.value, 1)), [`readings.${source.stored}`, `readings.${source.over}`], 'the_rules_multiple');
   }
+  if (source.kind === 'night') {
+    const text = PLACEHOLDER_FORMATS[name] === 'day' ? dayText(row.session) : null;
+    return text === null ? null : known(row.session, text, ['session']);
+  }
   if (source.kind === 'why') {
     return Object.hasOwn(NOT_JUDGED_WHY, source.key) ? known(source.key, NOT_JUDGED_WHY[source.key], [source.from]) : null;
   }
@@ -152,11 +157,14 @@ const MISSING_READING = Object.freeze({ missing_bar: 'a_session_price', missing_
 function notJudgedOf(row) {
   const why = row.why;
   if (!hasText(why)) return null;
+  // the two lines that speak of the night say which; a row of no day of the calendar is not understood
+  const day = valueOf(row, 'day', NIGHT);
+  if (day === null) return null;
   const notKnown = [{ what: 'setup', why }, ...(Array.isArray(row.missing) ? row.missing : []).filter(hasText).map((what) => ({ what, why: 'missing_fact' }))];
   if (why === 'insufficient_history') return { code: 'N1', facts: {}, notKnown };
-  if (SPLIT_OR_LISTED.includes(why)) return { code: 'N2', facts: {}, notKnown };
+  if (SPLIT_OR_LISTED.includes(why)) return { code: 'N2', facts: { day }, notKnown };
   const key = Object.hasOwn(MISSING_READING, why) ? MISSING_READING[why] : why.startsWith('fund_') || why === 'no_sector_fund' ? 'the_sector_fund' : 'the_price_window';
-  return { code: 'N3', facts: { why: known(key, NOT_JUDGED_WHY[key], ['why']) }, notKnown };
+  return { code: 'N3', facts: { day, why: known(key, NOT_JUDGED_WHY[key], ['why']) }, notKnown };
 }
 
 // ── one stock ───────────────────────────────────────────────────────────────

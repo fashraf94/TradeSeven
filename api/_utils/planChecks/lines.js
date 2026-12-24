@@ -22,7 +22,9 @@ import { publicationNameOf } from '../evidence/publicationNames.js';
 // for a gap that is no longer brought forward; the two lines of a price test that cannot run; the "moved" lines that
 // state only the parts that are stored; a report's and a move's own fallback lines (no filler words: {title} and
 // {publication} are filled only from a headline or a found page); and the line of a plan that returns to holding.
-export const PLAN_CHECK_WORDS_VERSION = 2;
+// Version 3 (23 Dec 2026): "date not stated" joins the approved words. The founder chose "Yes, use them as written";
+// session 2's record said the version would go from 2 to 3 in the change that takes the DRAFT mark off.
+export const PLAN_CHECK_WORDS_VERSION = 3;
 
 /** A day in words against the check's own day; the day itself when it is not a date (never an empty blank). */
 export const dayWordsOf = (day, night) => planDateWordsOf(day, night) ?? String(day ?? '');
@@ -34,9 +36,9 @@ export const percentWordsOf = (move) => {
 export const dollarsOf = (n) => Number(n).toFixed(2);
 export const periodWordsOf = (period, night) => (planDateWordsOf(period, night) ? `the period ending ${planDateWordsOf(period, night)}` : 'its latest period');
 /**
- * DRAFT (session 2; awaits the founder's yes): the words in a date's place when a found page states no date. A
- * headline from the vendor always carries its date; a page the one search found may not. Without these words the
- * item's line would end ", ." Nothing here reaches a player while PLAN_CHECK_ENABLED is off.
+ * The words in a date's place when a found page states no date. APPROVED as written by the founder on 23 Dec 2026
+ * (the plan thread's page of that day, section 5). A headline from the vendor always carries its date; a page the one
+ * search found may not. Without these words the item's line would end ", ."
  */
 export const DATE_NOT_STATED_WORDS = 'date not stated';
 const itemWordsOf = ({ title, source, publishedDate }, night) => `${title}, ${publicationNameOf(source)}, ${publishedDate === null || publishedDate === undefined || publishedDate === '' ? DATE_NOT_STATED_WORDS : dayWordsOf(publishedDate, night)}`;

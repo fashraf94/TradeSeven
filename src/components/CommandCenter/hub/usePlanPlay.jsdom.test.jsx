@@ -6,7 +6,7 @@
 
 import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import ANSWERS from '../__fixtures__/planPageAnswers.json';
+import { pictures as ANSWERS } from '../__fixtures__/planPageAnswers.json';
 import { mount } from '../__fixtures__/hubTestKit';
 import { playOf } from './planPlayModel';
 import usePlanPlay from './usePlanPlay';

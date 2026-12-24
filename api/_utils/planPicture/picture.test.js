@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
-  MADE_OF, OLD_DAY, PLAYER, S, SPLITS, caseDoc, docsOf, historyFrom, indicatedFor, keptBars, keptBefore, nightsTo, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, unusualMoveOf, worldOf,
+  MADE_OF, OLD_DAY, PLAYER, S, SPLITS, caseDoc, docsOf, historyFrom, indicatedFor, keptBars, keptBefore, nightsTo, otherPlan, otherRow, planOn, priceWrongIf, readOfWorld, rowPathOf, sectorFundOf, sessionsAfter, unusualMoveOf, worldOf,
 } from './__fixtures__/worlds.js';
 import { marksSourceOf } from './plan.js';
 import { differencesOf, pictureOf } from './picture.js';
@@ -37,12 +37,14 @@ function pathsOf(v, at = '') {
   if (v !== null && typeof v === 'object') return Object.keys(v).length === 0 ? [`${at}{}`] : Object.entries(v).flatMap(([k, x]) => pathsOf(x, at ? `${at}.${k}` : k));
   return [at];
 }
+/** Every text of an answer, at any depth. */
+const textsOf = (v) => (typeof v === 'string' ? [v] : v !== null && typeof v === 'object' ? Object.values(v).flatMap(textsOf) : []);
 const PRICE = (at, ...more) => ['value', 'text', ...more].map((k) => `${at}.${k}`);
 const FIELDS = [
-  'state', 'reason', 'night', 'family', 'pattern', 'through', 'sameDayBreakout', 'line',
-  'candles.restated', 'candles.splits[]', 'candles.splits[].date', 'candles.splits[].ratio', ...['date', 'open', 'high', 'low', 'close', 'volume'].map((k) => `candles.days[].${k}`),
-  'averages[].date', 'averages[].sma20', 'averages[].sma50',
-  ...PRICE('levels.high20', 'day'), ...PRICE('levels.low20', 'day'), ...PRICE('levels.extensionLimit', 'why'), ...PRICE('levels.stop', 'why'), ...PRICE('levels.target', 'why'),
+  'state', 'reason', 'night', 'family', 'answerWord', 'pattern', 'title', 'through', 'sameDayBreakout', 'line',
+  'candles.restated', 'candles.splits[]', 'candles.splits[].date', 'candles.splits[].ratio', 'candles.splits[].text', ...['date', 'open', 'high', 'low', 'close', 'volume'].map((k) => `candles.days[].${k}`),
+  'averages[].date', 'averages[].sma20', 'averages[].sma50', ...PRICE('latest.close'), ...PRICE('latest.sma20'), ...PRICE('latest.sma50'),
+  ...PRICE('levels.high20', 'day'), ...PRICE('levels.low20', 'day'), ...PRICE('levels.extensionLimit', 'why'), ...PRICE('levels.stop', 'why'), ...PRICE('levels.target', 'why'), 'tiles.stop', 'tiles.target', 'tiles.ratio',
   'counts.closesUnderSma50.count', 'counts.closesUnderSma50.of', ...PRICE('counts.low3', 'day', 'why'),
   'fund.symbol', 'fund.closes[]', 'fund.closes[].date', 'fund.closes[].close', 'fund.base', 'fund.base.date', 'fund.base.close', 'fund.restated', 'fund.why',
   'fund.moves.from', 'fund.moves.to', 'fund.moves.stock', ...PRICE('fund.moves.stock'), 'fund.moves.fund', ...PRICE('fund.moves.fund'), 'fund.moves.why',
@@ -50,7 +52,7 @@ const FIELDS = [
   'plan.wrongIf.level', 'plan.wrongIf.text', 'plan.wrongIf.direction', 'plan.wrongIf.setOn', 'plan.wrongIf.why', 'plan.wrongIfDate.date', 'plan.wrongIfDate.why',
   'plan.nextCheck.date', 'plan.nextCheck.why', 'plan.nextReport.date', 'plan.nextReport.symbol', 'plan.nextReport.why',
   'usualRange.low', 'usualRange.high', 'usualRange.why',
-  'bands.support[]', 'bands.support[].low', 'bands.support[].high', 'bands.resistance[]', 'bands.resistance[].low', 'bands.resistance[].high', 'bands.why',
+  ...['support', 'resistance'].flatMap((side) => ['', '.low', '.high', '.lowText', '.highText'].map((k) => `bands.${side}[]${k}`)), 'bands.why',
   'case', 'case.foundOn', 'case.filled', 'case.daysRun', 'labels[]',
   ...['picture', 'read', 'lines', 'scan', 'setup', 'levelsRule', 'notTrusted'].map((k) => `versions.${k}`),
 ];
@@ -63,6 +65,8 @@ describe('what an answer holds: named fields and nothing else', () => {
     if (p.state === 'not_available') expect(Object.keys(p)).toEqual(['state', 'reason', 'night', 'labels']);
     // nothing in it is anything JSON cannot carry
     expect(JSON.parse(JSON.stringify(p))).toEqual(p);
+    // and no text of it holds a place nothing was put in: "{day}", "{percent}"
+    expect(textsOf(p).filter((text) => /[{}]/.test(text))).toEqual([]);
   });
   it('a player\'s read names no odds, score, money, size or word of strength, and carries the labels', async () => {
     for (const name of Object.keys(MADE_OF)) {
@@ -81,7 +85,7 @@ describe('the states', () => {
     expect([p.state, p.night, p.reason, p.family]).toEqual([state, S, null, MADE_OF[name].family]);
   });
   it('the versions it rests on, each by name, and another rule\'s is said as it is', async () => {
-    const all = (over) => ({ picture: 'plan-picture/1', read: 'archetype-read/1', lines: 'archetype-read-lines/2', scan: 'setup-scan/v1', notTrusted: 'not-trusted/1', ...over });
+    const all = (over) => ({ picture: 'plan-picture/1', read: 'archetype-read/1', lines: 'archetype-read-lines/3', scan: 'setup-scan/v1', notTrusted: 'not-trusted/1', ...over });
     expect((await drawn('T1')).versions).toEqual(all({ setup: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.1' }));
     expect((await drawn('D1')).versions).toEqual(all({ setup: 'dv-setup-v1', levelsRule: 'first-close-above-levels/v0.1' }));
     const base = await inputsOf('T1');
@@ -248,9 +252,72 @@ describe('the drawn numbers', () => {
   it('the bands are pairs of prices, support under the close and resistance over it, and none is said by name', async () => {
     const { bands } = await drawn('D1');
     expect(bands.support.length + bands.resistance.length).toBeGreaterThan(0);
-    for (const b of [...bands.support, ...bands.resistance]) { expect(Object.keys(b)).toEqual(['low', 'high']); expect(b.low).toBeLessThan(b.high); }
+    for (const b of [...bands.support, ...bands.resistance]) { expect(Object.keys(b)).toEqual(['low', 'high', 'lowText', 'highText']); expect(b.low).toBeLessThan(b.high); }
+    // worked by hand from the drawn band: 91.48875… and 92.40824…
+    expect([bands.support[0].lowText, bands.support[0].highText]).toEqual(['$91.49', '$92.41']);
     expect(bands.why).toBeNull();
     expect((await drawn('T9')).bands).toEqual({ support: [], resistance: [], why: WHY.noBand });
+  });
+});
+
+describe('what a player reads, written here (the plan page, session 2)', () => {
+  /** The tiles of a world whose row has other stored levels: `over` replaces some, and the read is made of that row. */
+  const tilesWith = async (over, name = 'T1') => {
+    const base = await inputsOf(name);
+    const row = structuredClone(base.door.row);
+    Object.assign(row.levels, over);
+    return pictureOf({ ...base, door: { ...base.door, row } }).tiles;
+  };
+  const NONE = { stop: null, target: null, ratio: null };
+  it('how far the stop and the target are, from the row\'s stored levels: 3.6541 and 8 of a close of 100.40; 5.654 and 6.70 of 97.30', async () => {
+    expect((await drawn('T1')).tiles).toEqual({ stop: '3.6% below the close', target: '8.0% above the close', ratio: 'The target is 2.1 times as far as the stop.' });
+    expect((await drawn('D1')).tiles).toEqual({ stop: '5.8% below the close', target: '6.9% above the close', ratio: 'The target is 1.1 times as far as the stop.' });
+  });
+  it.each(['T2', 'T2b', 'D2'])('%s has no target: a line for the stop, none for the target and none for the two together', async (name) => {
+    expect((await drawn(name)).tiles).toEqual({ stop: name === 'D2' ? '5.8% below the close' : '5.1% below the close', target: null, ratio: null });
+  });
+  it('the numbers are the stored ones and no others: each line follows its own field, and nothing is counted from the stop, the target or tonight\'s bar', async () => {
+    expect(await tilesWith({ risk: 10.04 })).toEqual({ stop: '10.0% below the close', target: '8.0% above the close', ratio: 'The target is 2.1 times as far as the stop.' });
+    expect(await tilesWith({ reward: 20.08 })).toEqual({ stop: '3.6% below the close', target: '20.0% above the close', ratio: 'The target is 2.1 times as far as the stop.' });
+    expect((await tilesWith({ ratio: 3.99 })).ratio).toBe('The target is 3.9 times as far as the stop.');
+    expect(await tilesWith({ close: 200 })).toEqual({ stop: '1.8% below the close', target: '4.0% above the close', ratio: 'The target is 2.1 times as far as the stop.' });
+  });
+  it('a stored ratio under 1 has its own line, with no number; at 1 it does not', async () => {
+    expect((await tilesWith({ ratio: 0.99 })).ratio).toBe('The target is closer than the stop.');
+    expect((await tilesWith({ ratio: 1 })).ratio).toBe('The target is 1.0 times as far as the stop.');
+  });
+  it('a number the row does not hold leaves its own line out and no other, and nothing is worked out in its place', async () => {
+    expect(await tilesWith({ risk: null })).toEqual({ stop: null, target: '8.0% above the close', ratio: 'The target is 2.1 times as far as the stop.' });
+    expect(await tilesWith({ reward: null })).toEqual({ stop: '3.6% below the close', target: null, ratio: 'The target is 2.1 times as far as the stop.' });
+    expect((await tilesWith({ ratio: null })).ratio).toBeNull();
+    // With no target handed on there is no line for it and none for the two, whatever else the row's levels hold.
+    expect(await tilesWith({ reward: 8, ratio: 2.19 }, 'T2')).toEqual({ stop: '5.1% below the close', target: null, ratio: null });
+    expect(await tilesWith({ close: null })).toEqual({ stop: null, target: null, ratio: 'The target is 2.1 times as far as the stop.' });
+  });
+  it('no line where the last step hands on no stop: a breakout, one waiting, one under the cost line, nothing yet, not judged', async () => {
+    for (const name of ['T3', 'T4', 'T5', 'T6', 'T6b', 'T7', 'T8', 'T9', 'D4', 'D5', 'D6', 'D7', 'D8', 'splitInside']) expect([name, (await drawn(name)).tiles]).toEqual([name, NONE]);
+  });
+  it('a Diversifier\'s stock whose sector the player already follows: the row holds both levels, and neither they nor their distances are said', async () => {
+    const read = await readOfWorld(worldOf('D1', { docs: { ...otherPlan('plan-2', 'MSFT'), ...otherRow('MSFT') } }));
+    const base = await inputsOf('D1');
+    const p = pictureOf({ ...base, read });
+    expect([base.door.row.levels.stop, base.door.row.levels.target, p.state, p.tiles, p.levels.stop.value, p.levels.target.value]).toEqual([91.646, 104, 'nothing_yet', NONE, null, null]);
+    expect(JSON.stringify(p)).not.toMatch(/91\.646|\$91\.65|% (?:above|below) the close/);
+  });
+  it('tonight\'s close and both averages, each with its text, in every state that is drawn', async () => {
+    expect((await drawn('T1')).latest).toEqual({ close: { value: 100.4, text: '$100.40' }, sma20: { value: expect.closeTo(97.55, 9), text: '$97.55' }, sma50: { value: expect.closeTo(93.05, 9), text: '$93.05' } });
+    for (const name of ['T1', 'T7', 'D1', 'D4', 'splitInside', 'T1split']) {
+      const p = await drawn(name);
+      expect([p.latest.close.value, p.latest.sma20.value, p.latest.sma50.value]).toEqual([p.candles.days.at(-1).close, p.averages.at(-1).sma20, p.averages.at(-1).sma50]);
+    }
+  });
+  it('the answer\'s word is the archetype\'s own, and the title the pattern\'s, only when one plays', async () => {
+    const said = {};
+    for (const name of ['T1', 'T3', 'T4', 'T7', 'D1', 'D5', 'splitInside']) { const p = await drawn(name); said[name] = [p.answerWord, p.title]; }
+    expect(said).toEqual({
+      T1: ['Found', 'Trend Follower, Pullback and Resume'], T3: ['Found', 'Trend Follower, Breakout'], T4: ['Waiting', 'Trend Follower, Pullback and Resume'], T7: ['Nothing yet', null],
+      D1: ['Found', 'Diversifier, card 5: first close back above the 50-day average'], D5: ['Nothing yet', null], splitInside: ['Not judged', null],
+    });
   });
 });
 
@@ -258,7 +325,7 @@ describe('a split is never drawn as a move', () => {
   it('an exact split older than the pattern\'s window: the candles are continuous, said to be restated, and equal to the same stock with no split', async () => {
     for (const [split, plain] of [['T1split', 'T1'], ['D1split', 'D1']]) {
       const [a, b] = [await drawn(split), await drawn(plain)];
-      expect([a.candles.restated, a.candles.splits]).toEqual([true, [{ date: OLD_DAY, ratio: 2 }]]);
+      expect([a.candles.restated, a.candles.splits]).toEqual([true, [{ date: OLD_DAY, ratio: 2, text: '2' }]]);
       const near = (x, y) => { for (const k of ['open', 'high', 'low', 'close', 'volume']) expect(x[k]).toBeCloseTo(y[k], 6); };
       a.candles.days.forEach((d, i) => near(d, b.candles.days[i]));
       a.averages.forEach((d, i) => expect(d.sma50).toBeCloseTo(b.averages[i].sma50, 6));
@@ -329,13 +396,13 @@ describe('a split is never drawn as a move', () => {
     const other = historyFrom('AAPL', MADE_OF.T1split.bars, [{ ...MADE_OF.T1split.splits[0], ratio: 3 }]);
     expect(pictureOf({ ...base, stock: { ...base.stock, history: other } }).reason).toBe(NO_PICTURE.splitsUnknown);
   });
-  it.each([['two for one', 2, '2.000000/1.000000'], ['21 for 20', 1.05, '21.000000/20.000000'], ['one for two', 0.5, '1.000000/2.000000']])('a split dated on a day with no session is restated like any other: %s', async (_what, ratio, text) => {
+  it.each([['two for one', 2, '2.000000/1.000000', '2'], ['21 for 20', 1.05, '21.000000/20.000000', '1.05'], ['one for two', 0.5, '1.000000/2.000000', '0.5']])('a split dated on a day with no session is restated like any other: %s', async (_what, ratio, text, said) => {
     const saturday = '2026-08-15';
     const split = { date: saturday, ratio, split: text };
     const base = await inputsOf('T1');
     const kept = MADE_OF.T1.bars.map((b) => (b.date < saturday ? { ...b, open: b.open * ratio, high: b.high * ratio, low: b.low * ratio, close: b.close * ratio, volume: b.volume / ratio } : b));
     const p = pictureOf({ ...base, stock: { ...base.stock, history: historyFrom('AAPL', kept, [split]) } });
-    expect([p.candles.restated, p.candles.splits]).toEqual([true, [{ date: saturday, ratio }]]);
+    expect([p.candles.restated, p.candles.splits]).toEqual([true, [{ date: saturday, ratio, text: said }]]);
     const plain = pictureOf(base);
     p.averages.forEach((a, i) => expect(a.sma50).toBeCloseTo(plain.averages[i].sma50, 8));
   });

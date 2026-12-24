@@ -29,11 +29,11 @@ const read = (row, cover = null) => readOf({ family: familyOf(row), symbol: row.
 
 // fixture, the join (dv1), answer, code, reason, the pattern that plays and its last step, the sentence
 const SAID = [
-  ['T1', null, 'found', 'T1', 'pullback_resume', 'pullback_resume', 6, 'Setup today. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.'],
-  ['T2', null, 'found', 'T2', 'pullback_resume_no_target', 'pullback_resume', 6, 'Setup today. It is in an uptrend and dipped to its 20-day average ($97.63) in the last three sessions. It already closed at or above its 20-session high ($101.60), so there is no target.'],
-  ['T2b', null, 'found', 'T2', 'pullback_resume_no_target', 'pullback_resume', 6, 'Setup today and a breakout on the same day. It is in an uptrend and dipped to its 20-day average ($97.63) in the last three sessions. It already closed at or above its 20-session high ($101.60), so there is no target.'],
-  ['T3', null, 'found', 'T3', 'breakout', 'breakout', 6, 'Setup today: a breakout. It closed at $102.00, at or above its 20-session high ($101.60), on 2.0 times its usual volume. This pattern has no stop and target rule yet.'],
-  ['T3at', null, 'found', 'T3', 'breakout', 'breakout', 6, 'Setup today: a breakout. It closed at $102.00, at or above its 20-session high ($101.60), on 1.5 times its usual volume. This pattern has no stop and target rule yet.'],
+  ['T1', null, 'found', 'T1', 'pullback_resume', 'pullback_resume', 6, 'Setup on Mon Dec 21. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.'],
+  ['T2', null, 'found', 'T2', 'pullback_resume_no_target', 'pullback_resume', 6, 'Setup on Mon Dec 21. It is in an uptrend and dipped to its 20-day average ($97.63) in the last three sessions. It already closed at or above its 20-session high ($101.60), so there is no target.'],
+  ['T2b', null, 'found', 'T2', 'pullback_resume_no_target', 'pullback_resume', 6, 'Setup on Mon Dec 21 and a breakout on the same day. It is in an uptrend and dipped to its 20-day average ($97.63) in the last three sessions. It already closed at or above its 20-session high ($101.60), so there is no target.'],
+  ['T3', null, 'found', 'T3', 'breakout', 'breakout', 6, 'Setup on Mon Dec 21: a breakout. It closed at $102.00, at or above its 20-session high ($101.60), on 2.0 times its usual volume. This pattern has no stop and target rule yet.'],
+  ['T3at', null, 'found', 'T3', 'breakout', 'breakout', 6, 'Setup on Mon Dec 21: a breakout. It closed at $102.00, at or above its 20-session high ($101.60), on 1.5 times its usual volume. This pattern has no stop and target rule yet.'],
   ['T4', null, 'waiting', 'T4', 'no_dip_to_the_average', 'pullback_resume', 3, 'Waiting. It is in an uptrend but has not come back to its 20-day average ($97.55) in the last three sessions. I am looking for a dip to that average that closes back above it, or a close at or above $101.60 on at least 1.5 times its usual volume.'],
   ['T5', null, 'waiting', 'T5', 'breakout_volume_short', 'breakout', 4, 'Waiting. It closed at $102.00, at or above its 20-session high ($101.60), but on 1.4 times its usual volume. A breakout needs at least 1.5.'],
   ['T5a', null, 'waiting', 'T5', 'breakout_volume_short', 'breakout', 4, 'Waiting. It closed at $102.00, at or above its 20-session high ($101.60), but on 1.4 times its usual volume. A breakout needs at least 1.5.'],
@@ -42,42 +42,42 @@ const SAID = [
   ['T6p', null, 'waiting', 'T6', 'extended', 'pullback_resume', 5, 'Waiting. The pattern is there but the price is stretched: it closed at $105.00, above my limit of $104.22. I do not chase. I am waiting for it to come back under that.'],
   ['T7', null, 'nothing_yet', 'T7', 'no_trend', null, null, 'Nothing yet. It is not in an uptrend, and I only join one: price above its 20-day average ($100.00), that above its 50-day ($100.00), and the 50-day rising.'],
   ['T8', null, 'nothing_yet', 'T8', 'downtrend', null, null, 'Nothing yet. It is in a downtrend, and I only join strength.'],
-  ['T9', null, 'found', 'T9', 'pullback_resume_no_levels', 'pullback_resume', 6, 'Setup today. It is in an uptrend, dipped to its 20-day average ($2.91) in the last three sessions and closed back above at $3.00. Tonight\'s numbers give no stop and target.'],
+  ['T9', null, 'found', 'T9', 'pullback_resume_no_levels', 'pullback_resume', 6, 'Setup on Mon Dec 21. It is in an uptrend, dipped to its 20-day average ($2.91) in the last three sessions and closed back above at $3.00. The numbers of Mon Dec 21 give no stop and target.'],
 
-  ['D1', NOT_COVERED, 'found', 'D1', 'first_close_above_average', 'first_close_above_average', 5, 'Setup today. It closed at $97.30, back above its 50-day average ($95.05) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add Technology, which your plans do not cover. The stop would sit at $91.65 and the target at $104.00.'],
-  ['D2', NOT_COVERED, 'found', 'D2', 'first_close_above_average_no_target', 'first_close_above_average', 5, 'Setup today. It closed back above its 50-day average ($95.05) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ($95.50), so there is no target.'],
-  ['D1', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
-  ['D2', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
-  ['D8', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
+  ['D1', NOT_COVERED, 'found', 'D1', 'first_close_above_average', 'first_close_above_average', 5, 'Setup on Mon Dec 21. It closed at $97.30, back above its 50-day average ($95.05) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add Technology, which your plans do not cover. The stop would sit at $91.65 and the target at $104.00.'],
+  ['D2', NOT_COVERED, 'found', 'D2', 'first_close_above_average_no_target', 'first_close_above_average', 5, 'Setup on Mon Dec 21. It closed back above its 50-day average ($95.05) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ($95.50), so there is no target.'],
+  ['D1', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
+  ['D2', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
+  ['D8', TECHNOLOGY, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
   ['D4', NOT_COVERED, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
   ['D4', TECHNOLOGY, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
   ['D5', NOT_COVERED, 'nothing_yet', 'D5', 'below_average_lagging', null, null, 'Nothing yet. It is at or under its 50-day average ($95.00) and has lagged its sector fund over the last 20 sessions.'],
   ['D6', NOT_COVERED, 'nothing_yet', 'D6', 'already_above', null, null, 'Nothing yet. It is already above its 50-day average ($93.05). My setup is the first close back above it, and that day has passed.'],
   // above for weeks and behind its fund too: the scan calls it "already above" whatever the third check says, and so does the line
   ['D6l', NOT_COVERED, 'nothing_yet', 'D6', 'already_above', null, null, 'Nothing yet. It is already above its 50-day average ($93.05). My setup is the first close back above it, and that day has passed.'],
-  ['D7', NOT_COVERED, 'nothing_yet', 'D7', 'lagging_sector', null, null, 'Nothing yet. It closed back above its 50-day average ($95.05) today, but it has lagged its sector fund over the last 20 sessions.'],
-  ['D8', NOT_COVERED, 'found', 'D8', 'first_close_above_average_no_levels', 'first_close_above_average', 5, 'Setup today. It closed at $2.60, back above its 50-day average ($2.50) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add Technology, which your plans do not cover. Tonight\'s numbers give no stop and target.'],
+  ['D7', NOT_COVERED, 'nothing_yet', 'D7', 'lagging_sector', null, null, 'Nothing yet. It closed back above its 50-day average ($95.05) on Mon Dec 21, but it has lagged its sector fund over the last 20 sessions.'],
+  ['D8', NOT_COVERED, 'found', 'D8', 'first_close_above_average_no_levels', 'first_close_above_average', 5, 'Setup on Mon Dec 21. It closed at $2.60, back above its 50-day average ($2.50) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add Technology, which your plans do not cover. The numbers of Mon Dec 21 give no stop and target.'],
   // the join could not read another followed plan's sector: a setup row is not judged, never found (the review's A-3)
-  ['D1', SECTOR_NOT_KNOWN, 'not_judged', 'N3', 'cover_not_known', null, null, 'Not judged tonight. A reading is missing: the sector of another plan you follow.'],
-  ['D2', SECTOR_NOT_KNOWN, 'not_judged', 'N3', 'cover_not_known', null, null, 'Not judged tonight. A reading is missing: the sector of another plan you follow.'],
-  ['D8', SECTOR_NOT_KNOWN, 'not_judged', 'N3', 'cover_not_known', null, null, 'Not judged tonight. A reading is missing: the sector of another plan you follow.'],
+  ['D1', SECTOR_NOT_KNOWN, 'not_judged', 'N3', 'cover_not_known', null, null, 'Not judged on Mon Dec 21. A reading is missing: the sector of another plan you follow.'],
+  ['D2', SECTOR_NOT_KNOWN, 'not_judged', 'N3', 'cover_not_known', null, null, 'Not judged on Mon Dec 21. A reading is missing: the sector of another plan you follow.'],
+  ['D8', SECTOR_NOT_KNOWN, 'not_judged', 'N3', 'cover_not_known', null, null, 'Not judged on Mon Dec 21. A reading is missing: the sector of another plan you follow.'],
   // a plan the join did read covers the sector: that much is known. And a row that is no setup never asks the join
-  ['D1', TECHNOLOGY_AND_NOT_KNOWN, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
+  ['D1', TECHNOLOGY_AND_NOT_KNOWN, 'nothing_yet', 'D3', 'sector_covered', 'first_close_above_average', 4, 'The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.'],
   ['D4', SECTOR_NOT_KNOWN, 'waiting', 'D4', 'below_average', 'first_close_above_average', 3, 'Waiting. It closed at $94.90, at or under its 50-day average ($95.00), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.'],
 
   ['short', null, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],
   ['dvShort', NOT_COVERED, 'not_judged', 'N1', 'insufficient_history', null, null, 'Not judged. It has too little price history for this read.'],
-  ['split', null, 'not_judged', 'N2', 'split_in_window', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
-  ['dvSplit', TECHNOLOGY, 'not_judged', 'N2', 'split_in_window', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
-  ['bigSplit', null, 'not_judged', 'N2', 'basis_discontinuity', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
-  ['listed', null, 'not_judged', 'N2', 'not_trusted', null, null, 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.'],
-  ['gap', null, 'not_judged', 'N3', 'missing_bar', null, null, 'Not judged tonight. A reading is missing: a session\'s price.'],
-  ['zero', null, 'not_judged', 'N3', 'missing_fact', null, null, 'Not judged tonight. A reading is missing: a price or a volume inside the window.'],
-  ['unverified', null, 'not_judged', 'N3', 'split_unverified', null, null, 'Not judged tonight. A reading is missing: the ratio of a possible stock split.'],
-  ['unknown', null, 'not_judged', 'N3', 'splits_unknown', null, null, 'Not judged tonight. A reading is missing: the split check for a session.'],
-  ['fundNotHeld', NOT_COVERED, 'not_judged', 'N3', 'fund_not_held', null, null, 'Not judged tonight. A reading is missing: its sector fund\'s prices.'],
-  ['fundGap', NOT_COVERED, 'not_judged', 'N3', 'fund_missing_bar', null, null, 'Not judged tonight. A reading is missing: its sector fund\'s prices.'],
-  ['fundSplit', TECHNOLOGY, 'not_judged', 'N3', 'fund_split_in_window', null, null, 'Not judged tonight. A reading is missing: its sector fund\'s prices.'],
+  ['split', null, 'not_judged', 'N2', 'split_in_window', null, null, 'Not judged. A stock split falls inside the price window, so the numbers of Mon Dec 21 cannot be trusted.'],
+  ['dvSplit', TECHNOLOGY, 'not_judged', 'N2', 'split_in_window', null, null, 'Not judged. A stock split falls inside the price window, so the numbers of Mon Dec 21 cannot be trusted.'],
+  ['bigSplit', null, 'not_judged', 'N2', 'basis_discontinuity', null, null, 'Not judged. A stock split falls inside the price window, so the numbers of Mon Dec 21 cannot be trusted.'],
+  ['listed', null, 'not_judged', 'N2', 'not_trusted', null, null, 'Not judged. A stock split falls inside the price window, so the numbers of Mon Dec 21 cannot be trusted.'],
+  ['gap', null, 'not_judged', 'N3', 'missing_bar', null, null, 'Not judged on Mon Dec 21. A reading is missing: a session\'s price.'],
+  ['zero', null, 'not_judged', 'N3', 'missing_fact', null, null, 'Not judged on Mon Dec 21. A reading is missing: a price or a volume inside the window.'],
+  ['unverified', null, 'not_judged', 'N3', 'split_unverified', null, null, 'Not judged on Mon Dec 21. A reading is missing: the ratio of a possible stock split.'],
+  ['unknown', null, 'not_judged', 'N3', 'splits_unknown', null, null, 'Not judged on Mon Dec 21. A reading is missing: the split check for a session.'],
+  ['fundNotHeld', NOT_COVERED, 'not_judged', 'N3', 'fund_not_held', null, null, 'Not judged on Mon Dec 21. A reading is missing: its sector fund\'s prices.'],
+  ['fundGap', NOT_COVERED, 'not_judged', 'N3', 'fund_missing_bar', null, null, 'Not judged on Mon Dec 21. A reading is missing: its sector fund\'s prices.'],
+  ['fundSplit', TECHNOLOGY, 'not_judged', 'N3', 'fund_split_in_window', null, null, 'Not judged on Mon Dec 21. A reading is missing: its sector fund\'s prices.'],
 ];
 
 describe('every line code, from its stored row to its sentence, letter for letter', () => {
@@ -108,19 +108,19 @@ describe('every line code, from its stored row to its sentence, letter for lette
   it('every code of the lines file is reached by one of those rows, and every reason N3 can give', () => {
     expect([...new Set(SAID.map((s) => s[3]))].sort()).toEqual(Object.keys(READ_LINES).sort());
     const others = ['calendar_missing', 'asOf_not_a_session', 'unordered_bars', 'a_reason_added_later'].map((why) => read(altered(ROWS.gap, { why })));
-    for (const said of others) expect([said.answer, said.code, said.line]).toEqual(['not_judged', 'N3', 'Not judged tonight. A reading is missing: the price window.']);
+    for (const said of others) expect([said.answer, said.code, said.line]).toEqual(['not_judged', 'N3', 'Not judged on Mon Dec 21. A reading is missing: the price window.']);
     const noFund = read(altered(ROWS.fundNotHeld, { why: 'no_sector_fund' }), NOT_COVERED);
-    expect(noFund.line).toBe('Not judged tonight. A reading is missing: its sector fund\'s prices.');
+    expect(noFund.line).toBe('Not judged on Mon Dec 21. A reading is missing: its sector fund\'s prices.');
     const whys = [...SAID.filter((s) => s[3] === 'N3').map((s) => read(ROWS[s[0]], s[1])), ...others, noFund].map((said) => said.facts.why.value);
     expect([...new Set(whys)].sort()).toEqual(Object.keys(NOT_JUDGED_WHY).sort());
   });
 
   it('a row the scan cannot make today, both patterns with a target, still gets T1 with the same-day words (the lines file, section 2)', () => {
     const said = read(altered(ROWS.T1, { pattern: 'breakout', patternsSatisfied: ['breakout', 'pullback_resume'] }));
-    expect(said.line).toBe('Setup today and a breakout on the same day. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.');
+    expect(said.line).toBe('Setup on Mon Dec 21 and a breakout on the same day. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.');
     expect([said.code, said.pattern, said.lastStep]).toEqual(['T1', 'pullback_resume', 6]);
     // and T9, when a night with both gives no levels
-    expect(read(altered(ROWS.T9, { pattern: 'breakout', patternsSatisfied: ['breakout', 'pullback_resume'] })).line).toMatch(/^Setup today and a breakout on the same day\. It is in an uptrend, dipped /);
+    expect(read(altered(ROWS.T9, { pattern: 'breakout', patternsSatisfied: ['breakout', 'pullback_resume'] })).line).toMatch(/^Setup on Mon Dec 21 and a breakout on the same day\. It is in an uptrend, dipped /);
   });
 
   it('a stretched night with both patterns plays Pullback and Resume, as a found night does', () => {
@@ -144,11 +144,12 @@ function numbersApart(row, code, sentence) {
   const template = READ_LINES[code];
   const names = [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
   const shape = new RegExp(`^${template.split(/\{\w+\}/).map(literal).join('(.+?)')}$`);
-  const found = shape.exec(sentence.replace('Setup today and a breakout on the same day.', 'Setup today.'));
+  const found = shape.exec(sentence.replace('Setup on Mon Dec 21 and a breakout on the same day.', 'Setup on Mon Dec 21.'));
   if (!found) return ['the sentence is not its line with the placeholders filled'];
   const apart = [];
   names.forEach((name, i) => {
     const text = found[i + 1];
+    if (name === 'day') { if (row.session !== '2026-12-21' || text !== 'Mon Dec 21') apart.push(`${name}: ${text}`); return; }
     if (name === 'sector') { if (text !== STOCK_UNIVERSE[row.sectorId].name) apart.push(`${name}: ${text}`); return; }
     if (name === 'why') { if (!Object.values(NOT_JUDGED_WHY).includes(text)) apart.push(`${name}: ${text}`); return; }
     if (name === 'volume_floor') {
@@ -180,14 +181,15 @@ describe('every number in every sentence is a stored number of its row (rule 4)'
       expect(numbersApart(ROWS[name], code, line), `${name} ${code}`).toEqual([]);
       compared += [...READ_LINES[code].matchAll(/\{(\w+)\}/g)].length;
     }
-    expect(compared).toBe(71);
+    // 71, and the night's day in 28 of the sentences, twice in two of them (T9 and D8)
+    expect(compared).toBe(101);
   });
   it('planted: one cent, one tenth, another sector or another number in a sentence is caught', () => {
     const t1 = SAID[0][7];
     const d1 = SAID.find((s) => s[3] === 'D1')[7];
     const t5 = SAID.find((s) => s[0] === 'T5a')[7];
     expect(numbersApart(ROWS.T1, 'T1', t1)).toEqual([]);
-    for (const [was, planted] of [['$96.75', '$96.76'], ['$96.75', '$96.74'], ['$97.55', '$97.56'], ['$108.40', '$108.41'], ['$100.40', '$100.4'], ['$100.40', '100.40']]) expect(numbersApart(ROWS.T1, 'T1', t1.replace(was, planted)), planted).toHaveLength(1);
+    for (const [was, planted] of [['Mon Dec 21', 'Tue Dec 22'], ['Mon Dec 21', 'Dec 21'], ['$96.75', '$96.76'], ['$96.75', '$96.74'], ['$97.55', '$97.56'], ['$108.40', '$108.41'], ['$100.40', '$100.4'], ['$100.40', '100.40']]) expect(numbersApart(ROWS.T1, 'T1', t1.replace(was, planted)), planted).toHaveLength(1);
     expect(numbersApart(ROWS.D1, 'D1', d1.replace('Technology', 'Financials'))).toHaveLength(1);
     expect(numbersApart(ROWS.D1, 'D1', d1.replace('$91.65', '$91.64'))).toHaveLength(1);
     // 1.46 times is 1.4: the rounded 1.5 is caught, and so is a floor that is not the row's
@@ -204,13 +206,14 @@ describe('every number in every sentence is a stored number of its row (rule 4)'
         facts += 1;
         if (fact.from.length === 1 && fact.from[0].startsWith('readings.')) expect(fact.value, `${name} ${placeholder}`).toBe(row.readings[fact.from[0].slice('readings.'.length)].value);
         else if (fact.from[0].startsWith('levels.')) expect(fact.value, `${name} ${placeholder}`).toBe(row.levels[fact.from[0].slice('levels.'.length)]);
+        else if (placeholder === 'day') expect([fact.value, fact.text, fact.from], name).toEqual([row.session, 'Mon Dec 21', ['session']]);
         else if (placeholder === 'sector') expect([fact.value, fact.from]).toEqual([STOCK_UNIVERSE[row.sectorId].name, ['sectorId', 'code:api/_utils/rankingConfig.js']]);
         else if (placeholder === 'why') expect(fact.from, name).toEqual([cover === SECTOR_NOT_KNOWN ? 'cover.unknown' : 'why']);
         else expect([placeholder, fact.from, typeof fact.how]).toEqual([placeholder, expect.arrayContaining(['readings.tf1/volume_avg20_prior']), 'string']);
         expect(typeof fact.text).toBe('string');
       }
     }
-    expect(facts).toBe(71);
+    expect(facts).toBe(99);
   });
   it('the stop and the target of a found setup are the row\'s own levels: the line and the drawing read one stored number', () => {
     for (const [name, cover, answer, code] of SAID) {
@@ -290,7 +293,7 @@ describe('the five answers are never merged (rule 3)', () => {
     for (const [, said] of all.filter(([, s]) => s.answer !== 'not_judged')) expect(said.line.startsWith('Not judged')).toBe(false);
     // the one not judged that is made here, from a setup row whose join was not known, is said the same way
     const made = all.filter(([row, s]) => s.answer === 'not_judged' && row.answer !== 'not_judged');
-    expect(made.map(([row, s]) => [row.answer, s.reason, s.word, s.pattern, s.lastStep, s.levels, s.line.startsWith('Not judged tonight.')])).toEqual(Array.from({ length: 3 }, () => ['setup', 'cover_not_known', 'Not judged', null, null, null, true]));
+    expect(made.map(([row, s]) => [row.answer, s.reason, s.word, s.pattern, s.lastStep, s.levels, s.line.startsWith('Not judged on Mon Dec 21.')])).toEqual(Array.from({ length: 3 }, () => ['setup', 'cover_not_known', 'Not judged', null, null, null, true]));
   });
   it('waiting is made here: only T4, T5, T6 and D4, and the row keeps its own answer', () => {
     expect([...new Set(all.filter(([, said]) => said.answer === 'waiting').map(([, said]) => said.code))].sort()).toEqual(['D4', 'T4', 'T5', 'T6']);
@@ -305,7 +308,7 @@ describe('the five answers are never merged (rule 3)', () => {
     const none = readOf({ family: 'tf1', symbol: 'AAPL', door: NO_NIGHT });
     expect(none).toEqual({
       family: 'tf1', symbol: 'AAPL', night: null, rowId: null, answer: 'not_computed_yet', word: null, code: null, reason: 'no_finished_night', line: null, facts: {}, checks: [], sectorFund: null,
-      notKnown: [{ what: 'row', why: 'no_finished_night' }], levels: null, labels: ['Look only'], pattern: null, lastStep: null, versions: { read: 'archetype-read/1', lines: 'archetype-read-lines/2', scan: null },
+      notKnown: [{ what: 'row', why: 'no_finished_night' }], levels: null, labels: ['Look only'], pattern: null, lastStep: null, versions: { read: 'archetype-read/1', lines: 'archetype-read-lines/3', scan: null },
     });
     const noRow = readOf({ family: 'dv1', symbol: 'CSCO', door: NO_ROW, cover: NOT_COVERED });
     expect([noRow.answer, noRow.reason, noRow.night, noRow.line, noRow.word, noRow.labels]).toEqual(['not_computed_yet', 'no_row_that_night', S, null, null, ['Look only', 'No finished cases yet']]);
@@ -353,6 +356,14 @@ describe('a row this folder does not understand says nothing: not judged, with n
     nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: doorOf(altered(ROWS.T1, { symbol: 'MSFT' })) }));
     nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: S, row: altered(ROWS.T1, { session: '2026-12-18' }) } }));
     nothingSaid(readOf({ family: 'dv1', symbol: 'CSCO', door: doorOf(altered(ROWS.D1, { symbol: 'MSFT' })), cover: NOT_COVERED }));
+  });
+  it('a row of a night that is no day of the calendar, judged or not: also one whose line names no day', () => {
+    const never = '2026-02-30';
+    for (const row of [ROWS.T1, ROWS.split, ROWS.gap, ROWS.short]) {
+      const said = altered(row, { session: never, id: row.id.replace(S, never) });
+      expect(readOf({ family: 'tf1', symbol: row.symbol, door: doorOf(row) }).code).not.toBeNull();
+      nothingSaid(readOf({ family: 'tf1', symbol: row.symbol, door: { state: 'computed', night: never, row: said } }));
+    }
   });
   it.each([
     ['an answer the scan does not give', altered(ROWS.T1, { answer: 'maybe' })],
@@ -464,7 +475,7 @@ describe('the structured answer (rule 11)', () => {
     expect(Object.keys(read(altered(ROWS.T1, { answer: 'maybe' })))).toEqual(fields);
   });
   it('names the night, the family and the versions it was made by: this folder\'s two, and the row\'s own', () => {
-    expect(read(ROWS.T1).versions).toEqual({ read: 'archetype-read/1', lines: 'archetype-read-lines/2', scan: ROWS.T1.scan });
+    expect(read(ROWS.T1).versions).toEqual({ read: 'archetype-read/1', lines: 'archetype-read-lines/3', scan: ROWS.T1.scan });
     expect(read(ROWS.D1, NOT_COVERED).versions.scan).toEqual({ version: 'setup-scan/v1', ruleSet: { setupVersion: 'dv-setup-v1', windows: { average: 50, high: 20, range: 14, strength: 20 } }, levelsRule: 'first-close-above-levels/v0.1', listVersion: ROWS.D1.scan.listVersion, notTrustedVersion: 'not-trusted/1' });
     expect([read(ROWS.T1).family, read(ROWS.D1, NOT_COVERED).family, read(ROWS.T1).night]).toEqual(['tf1', 'dv1', S]);
   });
@@ -617,7 +628,7 @@ describe('the join: "covered" (rule 9)', () => {
     const moved = altered(ROWS.D1, { sectorFund: 'VGT' });
     expect([ROWS.D1.sectorId, ROWS.D1.sectorFund, moved.sectorId]).toEqual(['XLK', 'XLK', 'XLK']);
     expect([read(moved, { funds: ['VGT'] }).code, read(moved, { funds: ['XLK'] }).code, read(ROWS.D1, { funds: ['XLK'] }).code, read(ROWS.D1, { funds: ['VGT'] }).code]).toEqual(['D3', 'D1', 'D3', 'D1']);
-    expect(read(moved, { funds: ['VGT'] }).line).toBe('The price setup is there today, but your plans already cover Technology. I add what is missing, so this one is not for me.');
+    expect(read(moved, { funds: ['VGT'] }).line).toBe('The price setup was there on Mon Dec 21, but your plans already cover Technology. I add what is missing, so this one is not for me.');
     expect(read(moved, { funds: ['VGT'] }).sectorFund).toBe('VGT');
   });
   it('a followed plan whose symbol no row can be read for is not read, and is named as not known (the review\'s C-3)', () => {
@@ -652,10 +663,10 @@ describe('the join: "covered" (rule 9)', () => {
     const unknown = { funds: [], plans: 1, unknown: ['NOROW'] };
     for (const name of ['D1', 'D2', 'D8']) {
       const said = read(ROWS[name], unknown);
-      expect([said.answer, said.word, said.code, said.reason, said.line, said.levels, said.pattern, said.lastStep]).toEqual(['not_judged', 'Not judged', 'N3', 'cover_not_known', 'Not judged tonight. A reading is missing: the sector of another plan you follow.', null, null, null]);
+      expect([said.answer, said.word, said.code, said.reason, said.line, said.levels, said.pattern, said.lastStep]).toEqual(['not_judged', 'Not judged', 'N3', 'cover_not_known', 'Not judged on Mon Dec 21. A reading is missing: the sector of another plan you follow.', null, null, null]);
       expect(said.notKnown).toEqual([{ what: 'cover', why: 'a_followed_plan_has_no_row' }]);
-      expect(said.facts).toEqual({ why: { value: 'another_plans_sector', text: 'the sector of another plan you follow', from: ['cover.unknown'] } });
-      expect(said.line).not.toMatch(/do not cover|Setup today/);
+      expect(said.facts).toEqual({ day: { value: S, text: 'Mon Dec 21', from: ['session'] }, why: { value: 'another_plans_sector', text: 'the sector of another plan you follow', from: ['cover.unknown'] } });
+      expect(said.line).not.toMatch(/do not cover|Setup on/);
     }
     // covered by a plan the join did read, the answer is D3 whatever else was not known
     const known = read(ROWS.D1, { funds: ['XLK'], plans: 2, unknown: ['NOROW'] });
@@ -672,7 +683,7 @@ describe('the join: "covered" (rule 9)', () => {
 describe('the archetype\'s read for a plan', () => {
   it('a Trend Follower gets the Trend Follower\'s read of each stock, and each says what it is to the plan', () => {
     const read1 = planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: TF_DOORS() });
-    expect({ ...read1, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/2', planId: 'plan-1', state: 'read', why: null, archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], cover: null, stocks: null });
+    expect({ ...read1, stocks: null }).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/3', planId: 'plan-1', state: 'read', why: null, archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], cover: null, stocks: null });
     expect(read1.stocks.map((s) => [s.as, s.symbol, s.family, s.answer, s.code])).toEqual([
       ['stock', 'AAPL', 'tf1', 'found', 'T1'], ['candidate', 'MSFT', 'tf1', 'waiting', 'T4'], ['candidate', 'NVDA', 'tf1', 'not_computed_yet', null], ['peer', 'ORCL', 'tf1', 'not_judged', 'N3'],
     ]);
@@ -701,7 +712,7 @@ describe('the archetype\'s read for a plan', () => {
     ['Diversifier', 'archetype_has_no_family'], ['tf1', 'archetype_has_no_family'], ['toString', 'archetype_has_no_family'], ['', 'no_archetype'], ['  ', 'no_archetype'], [null, 'no_archetype'], [undefined, 'no_archetype'], [42, 'no_archetype'],
   ])('an archetype with no family on main (%j) answers `no_family` with no line at all', (archetype, why) => {
     const none = planReadOf({ archetype, plan: PLAN, doors: TF_DOORS(), cover: TECHNOLOGY });
-    expect(none).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/2', planId: 'plan-1', state: 'no_family', why, archetype: typeof archetype === 'string' && archetype.trim() ? archetype : null, family: null, labels: [], cover: null, stocks: [] });
+    expect(none).toEqual({ version: 'archetype-read/1', lines: 'archetype-read-lines/3', planId: 'plan-1', state: 'no_family', why, archetype: typeof archetype === 'string' && archetype.trim() ? archetype : null, family: null, labels: [], cover: null, stocks: [] });
     // and it asks for no row: the doors are not needed
     expect(planReadOf({ archetype, plan: PLAN })).toEqual(none);
   });

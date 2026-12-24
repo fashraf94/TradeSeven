@@ -18,13 +18,13 @@ import { hubStateOf, noBookOf } from './hub/hubState';
 
 export default function HubPlansScope({ read, refresh, loadoutCarry, children }) {
   const {
-    read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, closePage, follow, stopFollowing,
+    read: plansRead, hadNoBook, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing,
   } = useHubPlans({ noBook: noBookOf(read) });
   const { state, layout, pilot, plansTab, undecided } = hubStateOf({ book: read, plans: plansRead, hadNoBook });
   const book = useMemo(() => ({ read, refresh, layout, loadoutCarry, undecided }), [read, refresh, layout, loadoutCarry, undecided]);
   const plans = useMemo(
-    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, closePage, follow, stopFollowing }),
-    [plansTab, pilot, plansRead, refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, closePage, follow, stopFollowing],
+    () => ({ tab: plansTab, pilot, read: plansRead, refresh: refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing }),
+    [plansTab, pilot, plansRead, refreshPlans, accept, accepting, run, start, starting, draft, cleared, board, page, openPage, retryChart, closePage, follow, stopFollowing],
   );
   return (
     <HubBookReadContext.Provider value={book}>

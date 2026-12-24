@@ -15,7 +15,7 @@
 //
 // The 52 handlers of the founder's list (row F), plus film-room-debrief (DF-7's guard, the meaning the guard keeps) and
 // activate-training-pod (an internal route called by training-pick with the same bearer), so one form is left
-// (the founder's Q-2). plan-wake (beta task 3.1), setup-scan (beta task 5.2) and plan-check (beta task 3.2) joined when they were built. api/agent/decide.js is fenced (BUILD_RULES §1) and keeps its own check: not listed.
+// (the founder's Q-2). plan-wake (beta task 3.1), setup-scan (beta task 5.2), plan-check (beta task 3.2) and direction-plans-job (plans from a direction, session 3) joined when they were built. api/agent/decide.js is fenced (BUILD_RULES §1) and keeps its own check: not listed.
 
 export const GUARDED_HANDLERS = Object.freeze([
   Object.freeze({ file: 'api/cron/agent-batch-review.js', scheduled: true }),
@@ -30,6 +30,7 @@ export const GUARDED_HANDLERS = Object.freeze([
   Object.freeze({ file: 'api/cron/compute-institutional-intelligence.js', scheduled: true }),
   Object.freeze({ file: 'api/cron/compute-rankings.js', scheduled: true }),
   Object.freeze({ file: 'api/cron/daily-bars.js', scheduled: true }),
+  Object.freeze({ file: 'api/cron/direction-plans-job.js', scheduled: true }),
   Object.freeze({ file: 'api/cron/film-room-debrief.js', scheduled: true }),
   Object.freeze({ file: 'api/cron/film-tape-candles.js', scheduled: true }),
   Object.freeze({ file: 'api/cron/film-tape-close.js', scheduled: true }),

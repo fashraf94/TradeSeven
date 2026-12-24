@@ -39,7 +39,7 @@ export const NO_PICTURE = Object.freeze({
   rowNotUnderstood: 'row_not_understood', // the row lacks a check or a number a step needs
 });
 
-/** Why the reader answers nothing for what it was handed, or the switch is off. */
+/** Why there is no picture for what was asked, or the switch is off: the reader's reasons, and the one the route's answer adds. */
 export const REFUSALS = Object.freeze({
   off: 'off',
   planUnreadable: 'plan_unreadable',
@@ -49,6 +49,7 @@ export const REFUSALS = Object.freeze({
   formNotThePlayers: 'form_not_the_players',
   formNotFinished: 'form_not_finished',
   formFollowed: 'form_already_followed', // a plan was made from it: that plan is what may be asked about
+  notFound: 'not_found', // answer.js's: no plan and no form of this player's by that id, whoever else's it is
 });
 
 /** Why one part, one step or one number is not there, while the picture is. */

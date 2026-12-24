@@ -25,7 +25,7 @@ describe('the read as a player may be sent it', () => {
       stocks: [
         {
           symbol: 'AAPL', as: 'stock', answer: 'found', word: 'Found',
-          line: 'Setup today. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.',
+          line: 'Setup on Mon Dec 21. It is in an uptrend, dipped to its 20-day average ($97.55) in the last three sessions and closed back above at $100.40. The stop would sit at $96.75 and the target at $108.40.',
           labels: ['Look only'], night: S, levels: { stop: 96.7459, target: 108.4 }, pattern: 'pullback_resume', lastStep: 6,
         },
         {
@@ -34,7 +34,7 @@ describe('the read as a player may be sent it', () => {
           labels: ['Look only'], night: S, levels: null, pattern: 'breakout', lastStep: 4,
         },
         { symbol: 'NVDA', as: 'candidate', answer: 'not_computed_yet', word: null, line: null, labels: ['Look only'], night: S, levels: null, pattern: null, lastStep: null },
-        { symbol: 'ORCL', as: 'peer', answer: 'not_judged', word: 'Not judged', line: 'Not judged tonight. A reading is missing: a session\'s price.', labels: ['Look only'], night: S, levels: null, pattern: null, lastStep: null },
+        { symbol: 'ORCL', as: 'peer', answer: 'not_judged', word: 'Not judged', line: 'Not judged on Mon Dec 21. A reading is missing: a session\'s price.', labels: ['Look only'], night: S, levels: null, pattern: null, lastStep: null },
       ],
     });
   });
