@@ -4,7 +4,8 @@
 // moment shows. One frame is asked for at a time, by a press or by the frame before it, and none while the play is closed, paused or ended.
 //   - A frame moves the play on by at most MOST_MS, so a tab that was away goes on from where it was, never to the end.
 //   - One effect, and all it does is stop: when the page is left, or when the picture is another one.
-//   - With reduced motion no frame is ever asked for: the play opens on its last moment, and a step's button goes to that step.
+//   - With reduced motion no frame is ever asked for: the play opens on its last moment, a step's button goes to that step, and each press of
+//     the one button after that goes on by one step, from the first.
 //   - Tests hand in a clock and step it themselves (`clock`).
 
 import { useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ export default function usePlanPlay(play, { reducedMotion = false, clock = FRAME
     /** The one button: open and play; stop where it is; go on; play again. */
     press: () => {
       if (now.running) go(now.t, false);
-      else if (reducedMotion) go(play.end, false);
+      else if (reducedMotion) go(now.open ? momentOf(play, ended ? 0 : frameAt(play, now.t).lit + 1) : play.end, false);
       else go(!now.open || ended ? 0 : now.t, true);
     },
     /** To the step in place `at`. A play that is running runs on from there. */

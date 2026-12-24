@@ -11,7 +11,8 @@
 //   - Every step is the picture's: its number, its heading, its sentence, whether it holds. The steps are a list that can be read whether
 //     or not anything has played; a step the play cannot reach says so itself. Each is said once to a screen reader as it lights.
 //   - The labels ("Look only" and what goes with it) are on the card in every state but no picture at all.
-//   - With reduced motion nothing travels: the play opens on its last moment, and a step's button goes to that step.
+//   - With reduced motion nothing travels: the play opens on its last moment, a step's button goes to that step, and the one button goes on
+//     by a step at a time.
 // No timer, listener or observer; the frames are hub/usePlanPlay.js's.
 
 import React, { useMemo, useRef } from 'react';
@@ -137,17 +138,18 @@ function Steps({ picture, row, player }) {
     <ol data-hub-plan-steps="" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
       {picture.steps.map((step, at) => {
         const [on, reached] = [at === lit, at <= lit];
-        const tag = step.holds === true ? PLANS.chart.holds : step.holds === false ? PLANS.chart.doesNotHold : null;
+        // In the play a step says whether it holds from the moment it lights; at rest, for a screen reader, each one does.
+        const tag = player.open && !reached ? null : step.holds === true ? PLANS.chart.holds : step.holds === false ? PLANS.chart.doesNotHold : null;
         return (
           <li key={step.number} data-hub-plan-step={step.number} data-hub-plan-step-lit={on ? '' : undefined} style={{ display: 'flex', gap: 11, padding: '9px 10px', borderRadius: 12, border: `1px solid ${on ? tint('gold', 0.42) : 'transparent'}`, background: on ? tint('gold', 0.09) : undefined }}>
             <StepNumber step={step} reached={reached} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: '2px 10px' }}>
                 <span style={{ minWidth: 0, fontSize: 14.5, fontWeight: 600, lineHeight: 1.35, color: reached ? C.ink : C.ink2 }}>{step.heading}</span>
-                {tag ? <span data-hub-plan-holds={String(step.holds)} style={{ fontSize: 12, fontWeight: 600, color: !reached ? C.ink2 : step.holds ? C.gold : C.neg }}>{tag}</span> : null}
+                {tag ? <span data-hub-plan-holds={String(step.holds)} style={{ fontSize: 12, fontWeight: 600, color: step.holds ? C.gold : C.neg }}>{tag}</span> : null}
               </div>
               {step.line ? <p style={{ margin: '3px 0 0', fontSize: 13.5, lineHeight: 1.5, color: on ? C.ink : C.ink2, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{step.line}</p> : null}
-              {player.open && drawnFor(step.check).beside ? <BesideFund picture={picture} symbol={row.symbol} /> : null}
+              {player.open && reached && step.holds !== null && drawnFor(step.check).beside ? <BesideFund picture={picture} symbol={row.symbol} /> : null}
             </div>
           </li>
         );
@@ -160,10 +162,10 @@ function Note({ children, ...rest }) {
   return <p {...rest} style={{ margin: 0, fontSize: 12.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{children}</p>;
 }
 
-/** The picture's own notes: the plan's date, a split, an open case. */
-function Notes({ picture, row, atRest }) {
+/** The picture's own notes: the plan's date (while its mark is on the chart), a split, an open case. */
+function Notes({ picture, row, due }) {
   const notes = [
-    atRest && picture.plan?.wrongIfDate?.date && row.answerBy ? ['due', row.answerBy] : null,
+    due && row.answerBy ? ['due', row.answerBy] : null,
     ...(picture.candles.splits ?? []).map((split) => [`split-${split.date}`, PLANS.chart.restated(formatHubMarketDate(split.date))]),
     picture.case?.foundOn ? ['case', PLANS.chart.found(formatHubMarketDate(picture.case.foundOn))] : null,
   ].filter(Boolean);
@@ -205,6 +207,7 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
             <StepNumber step={lit} reached size={phone ? 32 : 40} />
             <div style={{ minWidth: 0 }}>
               <p style={{ margin: 0, fontSize: phone ? 20 : 27, fontWeight: 700, lineHeight: 1.22, letterSpacing: '-0.02em', color: lit.holds === true ? C.gold : C.ink, textWrap: 'balance' }}>{lit.heading}</p>
+              {!phone && lit.holds === false ? <p style={{ margin: '2px 0 0', fontSize: 13.5, fontWeight: 600, lineHeight: 1.35, color: C.neg }}>{PLANS.chart.doesNotHold}</p> : null}
               {phone && lit.line ? <p style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty' }}>{lit.line}</p> : null}
             </div>
           </div>
@@ -214,7 +217,7 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
       {frame ? <AverageNames /> : null}
       {plays ? <Bar picture={picture} player={player} button={button} /> : null}
       {picture.line ? <p data-hub-plan-line="" style={{ margin: 0, padding: '12px 14px', borderRadius: 12, border: `1px solid ${HAIR}`, background: C.raised, fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{picture.line}</p> : null}
-      <Notes picture={picture} row={row} atRest={!frame} />
+      <Notes picture={picture} row={row} due={chart.due !== null} />
       <Labels labels={picture.labels} />
     </Card>
   );

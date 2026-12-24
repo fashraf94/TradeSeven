@@ -20,6 +20,7 @@ import ANSWERS from './__fixtures__/planPageAnswers.json';
 import { click, mount } from './__fixtures__/hubTestKit';
 import { formatHubMarketDate as day } from './hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
+import { chartOf, lineOf } from './hub/planChartModel';
 import { momentOf, playOf } from './hub/planPlayModel';
 import { HubLayoutContext } from './HubParts';
 import { CHART_DAYS } from './sections/PlanChart';
@@ -277,6 +278,15 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     expect([text('[data-hub-plan-due]'), notes()]).toEqual(['Fri Jan 15', []]);
   });
 
+  it('that date has come, and the plan is still followed: no mark ahead of today, no line beside it; the sentence stays', () => {
+    const { plan, night } = ANSWERS.wrongIfDate;
+    for (const date of ['2026-12-18', night]) {
+      show({ status: 'ready', picture: { ...ANSWERS.wrongIfDate, plan: { ...plan, wrongIfDate: { date, why: null } } } }, layout);
+      expect([q('[data-hub-plan-due]'), notes()]).toEqual([null, []]);
+      expect(text('[data-hub-plan-part="wrongIf"]')).toContain(SAVED.wrongIf);
+    }
+  });
+
   it.each(['T1', 'wrongIfWithheld'])('it is neither, or its price is held back since a split (%s): the sentence alone', (name) => {
     draw(name, layout);
     expect([q('[data-hub-plan-wrong]'), q('[data-hub-plan-due]'), tags().wrong]).toEqual([null, null, undefined]);
@@ -286,10 +296,14 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
   it('the stock beside its sector fund: two lines and two names under the sector step in the play; without the fund\'s prices, the step\'s words alone', () => {
     draw('naturalTurn', layout, { row: { symbol: 'HLDN' } });
     expect(q('[data-hub-plan-beside]')).toBeNull();
-    playTo('naturalTurn', 1);
+    playTo('naturalTurn', 0);
+    expect(q('[data-hub-plan-beside]')).toBeNull();
+    pass(3_100);
     const beside = q('[data-hub-plan-beside]');
     expect([beside.closest('[data-hub-plan-step]').dataset.hubPlanStep, beside.textContent, beside.getAttribute('aria-hidden')]).toEqual(['2', 'HLDNXLK', 'true']);
-    for (const name of ['fundGap', 'fundSplit', 'T1']) {
+    // Nor under a step that was not judged: it says it comes after the step before it.
+    expect([ANSWERS.D4a.steps[1].holds, ANSWERS.D4a.fund.closes.length > 0]).toEqual([null, true]);
+    for (const name of ['fundGap', 'fundSplit', 'T1', 'D4a']) {
       draw(name, layout);
       playOut(name);
       expect(q('[data-hub-plan-beside]'), name).toBeNull();
@@ -341,6 +355,12 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     expect([shown(), lit(), levels(), button()[0], clock.asked]).toEqual([60, 5, ['target', 'stop'], WORDS.again, 0]);
     press('[data-hub-plan-go="1"]');
     expect([shown(), lit(), clock.asked, q('[data-hub-plan-running]')]).toEqual([59, 1, 0, null]);
+    // The button is never one that does nothing: each press goes on by a step.
+    for (const next of [2, 3, 4, 5]) { expect(button()[0]).toBe(WORDS.resume); press('[data-hub-plan-play]'); expect(lit()).toBe(next); }
+    press('[data-hub-plan-play]');
+    expect(button()[0]).toBe(WORDS.again);
+    press('[data-hub-plan-play]');
+    expect([lit(), clock.asked]).toEqual([1, 0]);
   });
 });
 
@@ -473,7 +493,8 @@ describe('the play, on the page', () => {
       // No average brighter, no bracket, no way to the target.
       expect([plain().has('3.4'), plain().has('1.8'), plain().has('2'), q('[data-hub-plan-peak]'), q('[data-hub-plan-beside]')]).toEqual([false, false, false, null, null]);
     }
-    press('[data-hub-plan-go="1"]');
+    press('[data-hub-plan-go="7"]');
+    expect(levels()).toEqual([]);
     press('[data-hub-plan-play]');
     // The stop and the target the answer holds are there at its end.
     expect([lit(), levels()]).toEqual([7, ['target', 'stop']]);
@@ -502,6 +523,116 @@ describe('the play, on the page', () => {
     view.unmount();
     view = null;
     expect(clock.due.size).toBe(0);
+  });
+});
+
+describe('what is drawn is what was sent: places and colours', () => {
+  const INK = { gold: 'var(--ft-gold)', average20: 'var(--ft-teal-2)', stock: 'var(--ft-ink)', fund: 'var(--ft-ink-3)', no: 'var(--ft-neg)', yes: 'var(--ft-pos)' };
+  const css = (el) => el.getAttribute('style');
+  const drawn = (scope, color) => [...q(scope).querySelectorAll('path')].filter((el) => css(el) === `stroke: ${color};`).map((el) => el.getAttribute('d'));
+  const numbers = () => all('[data-hub-plan-go]').map((el) => css(el.querySelector('span span')));
+  const filled = () => numbers().map((style) => style.includes(`background: ${INK.gold}`));
+  const model = (name, layout) => chartOf(ANSWERS[name], { phone: layout === 'phone', playing: true });
+  const leftOf = (el) => Number(css(el).match(/left: ([\d.]+)%/)[1]);
+  const topOf = (el) => Number(css(el).match(/(?:^|[^-])top: (-?[\d.]+)px/)[1]);
+
+  it.each(LAYOUTS)('the averages go no further than the candles, each in the colour its name has (%s)', (layout) => {
+    draw('naturalPullback', layout);
+    const chart = model('naturalPullback', layout);
+    press('[data-hub-plan-play]');
+    act(() => clock.frame(0));
+    for (const wait of [450, 450, 900]) {
+      pass(wait);
+      const count = shown();
+      expect(count).toBeLessThan(60);
+      expect([drawn('[data-hub-plan-price-chart]', INK.average20), drawn('[data-hub-plan-price-chart]', INK.gold)]).toEqual([[lineOf(chart.sma20, count)], [lineOf(chart.sma50, count)]]);
+    }
+    expect(all('[data-hub-plan-averages] > span').map((el) => [el.textContent, css(el.firstChild).match(/background: ([^;]+)/)[1]])).toEqual([['20-day average', INK.average20], ['50-day average', INK.gold]]);
+  });
+
+  it('a number is filled when its step has lit and holds, and only then', () => {
+    draw('naturalPullback');
+    press('[data-hub-plan-play]');
+    expect(filled()).toEqual([false, false, false, false, false, false]);
+    press('[data-hub-plan-play]');
+    press('[data-hub-plan-go="2"]');
+    expect(filled()).toEqual([true, true, false, false, false, false]);
+    f.reduced = true;
+    // One that fails, and one that is not known.
+    draw('T4');
+    press('[data-hub-plan-play]');
+    expect([filled(), numbers()[2].includes(INK.no)]).toEqual([[true, true, false], true]);
+    draw('coverNotKnown');
+    press('[data-hub-plan-play]');
+    expect([filled(), numbers()[3].includes('dashed'), numbers()[3].includes(INK.no)]).toEqual([[true, true, true, false], true, false]);
+  });
+
+  it('the large heading is gold for a step that holds and for no other; one that fails says so', () => {
+    f.reduced = true;
+    const heading = () => { const el = q('[data-hub-plan-lit]'); return [css(el.querySelector('p')).includes(`color: ${INK.gold}`), el.textContent.includes(WORDS.doesNotHold)]; };
+    draw('naturalPullback');
+    press('[data-hub-plan-go="3"]');
+    expect(heading()).toEqual([true, false]);
+    draw('T4');
+    press('[data-hub-plan-go="3"]');
+    expect(heading()).toEqual([false, true]);
+    draw('coverNotKnown');
+    press('[data-hub-plan-go="4"]');
+    expect(heading()).toEqual([false, false]);
+    // On the phone the step's own sentence stands there, and says it.
+    draw('T4', 'phone');
+    press('[data-hub-plan-go="3"]');
+    expect(text('[data-hub-plan-lit]')).toBe(`3${ANSWERS.T4.steps[2].heading}${ANSWERS.T4.steps[2].line}`);
+  });
+
+  it('in the play a step says whether it holds from the moment it lights, and not before', () => {
+    draw('naturalTurn');
+    press('[data-hub-plan-play]');
+    expect(steps().map((s) => s.holds)).toEqual([null, null, null, null, null]);
+    press('[data-hub-plan-go="2"]');
+    expect(steps().map((s) => s.holds)).toEqual([WORDS.holds, WORDS.holds, null, null, null]);
+  });
+
+  it.each(PLAYS)('%s: each ring stands on the candle of its step\'s day', (name) => {
+    f.reduced = true;
+    for (const layout of LAYOUTS) {
+      const chart = model(name, layout);
+      draw(name, layout);
+      for (const n of goes()) {
+        press(`[data-hub-plan-go="${n}"]`);
+        const own = ANSWERS[name].candles.days.findIndex((d) => d.date === ANSWERS[name].steps[n - 1].day);
+        const parts = all('[data-hub-plan-mark] > span');
+        expect(parts).toHaveLength(own < 0 ? 0 : 2);
+        for (const el of parts) expect(leftOf(el)).toBeCloseTo(chart.candles[own].x / 10, 6);
+      }
+    }
+  });
+
+  it('the stop, the target and the way to it are at their own heights', () => {
+    f.reduced = true;
+    for (const name of ['naturalPullback', 'naturalTurn', 'T1', 'D1']) {
+      const chart = model(name);
+      draw(name);
+      press('[data-hub-plan-play]');
+      press(`[data-hub-plan-go="${ANSWERS[name].steps.length}"]`);
+      const box = (level) => q(`[data-hub-plan-level="${level}"]`);
+      expect([topOf(box('target')), css(box('target')).includes(`2px solid ${INK.yes}`)]).toEqual([chart.target, true]);
+      expect([topOf(box('stop')) + Number(css(box('stop')).match(/height: ([\d.]+)px/)[1]), css(box('stop')).includes(`2px solid ${INK.no}`)]).toEqual([expect.closeTo(chart.stop, 6), true]);
+      const way = q('[data-hub-plan-price-chart] path[stroke-dasharray="6 5"]').getAttribute('d');
+      expect(way).toBe(`M${chart.peak.x} ${chart.peak.y}L${chart.close.x} ${chart.target}`);
+    }
+  });
+
+  it('the stock and its fund: each line in its own colour, and each name at the end of its line', () => {
+    f.reduced = true;
+    const { stock, fund } = ANSWERS.naturalTurn.fund.moves;
+    expect(stock.value > fund.value).toBe(true);
+    draw('naturalTurn', 'desktop', { row: { symbol: 'HLDN' } });
+    press('[data-hub-plan-go="2"]');
+    const end = (color) => Number(drawn('[data-hub-plan-beside]', color)[0].split(' ').at(-1));
+    expect(end(INK.stock)).toBeLessThan(end(INK.fund));
+    const [one, other] = q('[data-hub-plan-beside]').querySelectorAll('span');
+    expect([one.textContent, css(one).includes(`color: ${INK.stock}`), other.textContent, topOf(one) < topOf(other)]).toEqual(['HLDN', true, 'XLK', true]);
   });
 });
 

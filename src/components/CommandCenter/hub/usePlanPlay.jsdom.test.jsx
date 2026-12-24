@@ -125,8 +125,22 @@ describe('the clock', () => {
     expect([seen.running, at(), seen.frame.ended]).toEqual([false, [60, 4], true]);
     act(() => seen.seek(0));
     expect([seen.running, at()]).toEqual([false, [59, 0]]);
+    // The one button goes on by a step at a time to the end, and from there to the first step again.
+    const stops = [];
+    for (let i = 0; i < 6; i += 1) { act(() => seen.press()); stops.push([...at(), seen.frame.ended]); }
+    expect(stops).toEqual([[60, 1, false], [60, 2, false], [60, 3, false], [60, 4, false], [60, 4, true], [59, 0, false]]);
+    expect([seen.running, clock.asked]).toEqual([false, 0]);
+  });
+  it('reduced motion that comes on while it plays: from the next press on nothing travels', () => {
+    open();
     act(() => seen.press());
-    expect([seen.running, at(), clock.asked]).toEqual([false, [60, 4], 0]);
+    clock.frame(16);
+    view.rerender(<Probe reducedMotion />);
+    const { asked } = clock;
+    act(() => seen.seek(1));
+    expect([seen.running, at(), clock.waiting(), clock.asked]).toEqual([false, [60, 1], 0, asked]);
+    act(() => seen.press());
+    expect([seen.running, at(), clock.asked]).toEqual([false, [60, 2], asked]);
   });
   it('the app\'s own clock is the screen\'s frames, asked for once a press and stopped by the same number', () => {
     const [ask, stop] = [vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(41), vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => {})];

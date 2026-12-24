@@ -14,12 +14,16 @@ export const WIDE = 1000;
 /** What a chart takes on each layout, in pixels: its height, the room for the price tags, a tag's height, the volume's strip. */
 const ROOM = /* @__PURE__ */ Object.freeze({
   wide: /* @__PURE__ */ Object.freeze({ height: 392, gutter: 138, tag: 22, volume: 42, ahead: 13, over: 26 }),
-  phone: /* @__PURE__ */ Object.freeze({ height: 300, gutter: 94, tag: 19, volume: 30, ahead: 9, over: 22 }),
+  phone: /* @__PURE__ */ Object.freeze({ height: 300, gutter: 104, tag: 19, volume: 30, ahead: 9, over: 22 }),
 });
 /** Room over the prices: for a day's tag, and without one. And under them for the months. */
 const OVER = 34;
 const BARE = 14;
 const UNDER = 24;
+
+/** A price of more letters than these takes the tags' column this much wider for each one. */
+const LETTERS = 7;
+const LETTER = 7;
 
 const round = (v) => Math.round(v * 100) / 100;
 
@@ -62,7 +66,10 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
   const level = (one) => picture.levels?.[one]?.value ?? null;
   const [stop, target] = [level('stop'), level('target')];
   const wrong = playing ? null : picture.plan?.wrongIf?.level ?? null;
-  const due = playing ? null : picture.plan?.wrongIfDate?.date ?? null;
+  // The plan's date has a place on the chart only while it lies ahead of the last day: a day that has come is not drawn as one to come.
+  const test = playing ? null : picture.plan?.wrongIfDate?.date ?? null;
+  const due = test !== null && test > days[days.length - 1].date ? test : null;
+  const letters = Math.max(LETTERS, ...['stop', 'target'].map((one) => picture.levels?.[one]?.text?.length ?? 0));
 
   const scaled = [
     ...days.flatMap((day) => (playing ? [day.high, day.low] : [day.close])),
@@ -84,7 +91,7 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
 
   return {
     height: room.height,
-    gutter: room.gutter,
+    gutter: room.gutter + (letters - LETTERS) * LETTER,
     tag: room.tag,
     top,
     floor,

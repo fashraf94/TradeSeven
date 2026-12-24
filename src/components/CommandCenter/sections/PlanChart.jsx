@@ -105,7 +105,8 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
   const { candles: { days }, levels, plan } = picture;
   const lit = frame && frame.lit >= 0 ? picture.steps[frame.lit] : null;
   const shown = frame ? frame.shown : days.length;
-  const adds = lit ? drawnFor(lit.check) : {};
+  // A step the server did not judge has its ring, when it has a day, and nothing more.
+  const adds = lit && lit.holds !== null ? drawnFor(lit.check) : {};
   const mark = lit ? markOf(chart, days, lit) : null;
   const whole = shown === days.length;
   // The dated line: the day the lit step is about, or the last day that has come on.

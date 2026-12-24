@@ -106,6 +106,21 @@ describe('the drawing is true', () => {
     // The plan's own line is the page's at rest. The play is the pattern's.
     expect([drawn('wrongIfPrice', true), drawn('wrongIfDate', true)]).toEqual([['stop', 'target'], ['stop', 'target']]);
   });
+  it('the plan\'s date is ahead of the last day, or it has no mark: a day that has come is not drawn as one to come', () => {
+    const picture = ANSWERS.wrongIfDate;
+    const last = picture.candles.days.at(-1).date;
+    const due = (date) => chartOf({ ...picture, plan: { ...picture.plan, wrongIfDate: { date, why: null } } }).due;
+    expect([due('2026-12-18'), due(last), due(null)]).toEqual([null, null, null]);
+    expect([due('2026-12-22') !== null, due('2027-01-15') !== null, last]).toEqual([true, true, '2026-12-21']);
+  });
+  it('a longer price takes a wider column for its tag, and the chart gives it the room', () => {
+    const long = (text) => ({ ...ANSWERS.T1, levels: { ...ANSWERS.T1.levels, target: { ...ANSWERS.T1.levels.target, text } } });
+    for (const phone of [false, true]) {
+      const usual = chartOf(ANSWERS.T1, { phone }).gutter;
+      expect([chartOf(long('$8.40'), { phone }).gutter, chartOf(long('$1,084.00'), { phone }).gutter]).toEqual([usual, usual + 14]);
+    }
+    expect(chartOf(ANSWERS.T3).gutter).toBe(chartOf(ANSWERS.T1).gutter);
+  });
   it('a candle is green when it closed at or over its open, and red when it did not', () => {
     const { days } = ANSWERS.naturalTurn.candles;
     expect(chartOf(ANSWERS.naturalTurn, { playing: true }).candles.map((c) => c.tone)).toEqual(days.map((day) => (day.close >= day.open ? 'pos' : 'neg')));
@@ -145,6 +160,8 @@ describe('the price tags', () => {
       expect(tags.map((tag) => tag.key)).toEqual([1, 2, 3, 4, 5]);
       for (let i = 1; i < 5; i += 1) expect(tags[i].top - tags[i - 1].top).toBeGreaterThanOrEqual(chart.tag);
       expect(tags[4].top + chart.tag).toBeLessThanOrEqual(chart.height);
+      // Crowded at the top they go down, not off the card.
+      expect(tags[0].top).toBeGreaterThanOrEqual(-chart.tag / 2);
     }
   });
 });
