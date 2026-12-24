@@ -24,10 +24,12 @@
 //      ledger too): it is one of the five (store.js settleRun, `paidOn`).
 //   4. With nothing to close and nothing to advance the pass ends here: it has written nothing. So does a pass that
 //      reaches this point with its five seconds already gone: it would take no run, so it takes no lease.
-//   5. THE LEASE: one document, taken for 50 seconds in a transaction. A pass that finds it held does nothing more, so
-//      two passes never work side by side (a pass comes every 60 seconds, and a function lives 30). The lease is judged
-//      by the clock as it reads inside that transaction, after the lease was read. A lease that reads minutes further
-//      ahead than a pass could have written it is nobody's, and is taken.
+//   5. THE LEASE: one document, taken in a transaction until 50 seconds after the pass began. A pass that finds it
+//      held does nothing more, so two passes do not work side by side while their clocks agree (a pass comes every 60
+//      seconds, and a function lives 30; a reader whose clock runs more than about 20 seconds AHEAD of the writer's
+//      can see a lease as ended while its pass still works: review LA-8). The lease is judged by the clock as it reads
+//      inside that transaction, after the lease was read. A lease that reads minutes further ahead than a pass could
+//      have written it is nobody's, and is taken.
 //   6. THE PLAYER MUST STILL BE ALLOWED IN. Before each advance the job asks what the route asks for that player: the
 //      form's switch and the lists (sharedResearch/gate.js researchFormAdmissionOf), and for an invited player the
 //      notice accepted. A player who is no longer admitted gets no step from the job. Closing a run at seven days asks
@@ -52,9 +54,11 @@
 //   - a try that found a step in flight (busy);
 //   - a try whose advance THREW (review KB-1). The pass cannot tell what the advance knew when it threw: the run may
 //     only wait for the day or for paid research, a step of it may be in flight, or its settling may have landed with
-//     only the answer lost. Counting it would spend a try the go's item 3 says is not spent. So a run whose advance
-//     throws every time is never given up by the job: it takes its turn, and two lines in the log, until its seven
-//     days close it;
+//     only the answer lost. Counting it would spend a try the go's item 3 says is not spent. ONE THROW IS COUNTED, by
+//     the advance itself and through its own settling: the opening of the run's forms, which answers a wait or a step
+//     in flight and does not throw them (advance.js, review LA-1). So a run whose forms cannot be opened is given up
+//     at five tries. A run whose READS or SETTLINGS throw every time is still never given up by the job: it takes its
+//     turn, and a line in the log, until its seven days close it;
 //   - the first try of a run not yet marked as waiting for paid research, when it ends paused. The switch is read only
 //     when a run to advance is marked so, and it is the PASS's reading: such a run is asked six times, not five,
 //     unless a marked run stands beside it in the same pass (then its first paused try counts). A wait for the month
@@ -106,8 +110,10 @@ export const JOB_LOG_PREFIX = '[direction-plans] job';
  *   failed      the advance or the closing threw (the log has its name and code)
  * `advanced` is every move this pass made: a step that ran, a paid step that ran and failed, the forms opened, and a
  * run this pass's advance ended (its last plan finished, or the month had no room when its forms were opened). `idle`
- * is a try that was counted: also one that ended waiting for paid research with the switch read as on. One `idle` is
- * no try: a closing that found its run moved meanwhile and left it open. `failed` spends no try.
+ * is a try that was counted: also one that ended waiting for paid research with the switch read as on, and one whose
+ * opening of the forms threw. One `idle` is no try: a closing that found its run moved meanwhile and left it open.
+ * `closed` is also a run another request closed while this pass's advance stood before its step. `failed` spends no
+ * try.
  */
 export const JOB_COUNTS = Object.freeze(['advanced', 'busy', 'waiting', 'closed', 'gaveUp', 'fresh', 'idle', 'notAllowed', 'later', 'failed']);
 const newCounts = () => ({ open: 0, ...Object.fromEntries(JOB_COUNTS.map((k) => [k, 0])), lease: 'none', full: false });
@@ -133,8 +139,12 @@ export function jobTurnOf(origin, { nowMs }) {
  * The lease: true when this pass took it, false while another pass holds it. One transaction, one document. `now` is
  * the clock, read INSIDE the transaction after the lease was read, and again each time the transaction is run again: a
  * transaction that waited does not judge the lease another pass wrote meanwhile by an old time (review KB-2).
+ * THE LEASE ENDS 50 seconds after the pass BEGAN (`t0`, the function's start), whenever its transaction ran (review
+ * LA-3): the function lives 30 seconds from its start, so that covers its whole life. Counted from the transaction's
+ * own moment, a pass whose transaction waited ten seconds held the lease past the start of the next pass, though it
+ * was past its own five seconds and took no run.
  */
-export async function takeJobLease(db, { now }) {
+export async function takeJobLease(db, { now, t0 }) {
   const ref = db.collection(JOB_COLLECTION).doc(JOB_LEASE_ID);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -142,7 +152,7 @@ export async function takeJobLease(db, { now }) {
     const until = Date.parse(snap.exists ? snap.data()?.until : null);
     // held: a time still to come, and no further ahead than a pass could have written it
     if (Number.isFinite(until) && until > nowMs && until <= nowMs + JOB_LEASE_MS + JOB_LEASE_AHEAD_MS) return false;
-    tx.set(ref, { until: new Date(nowMs + JOB_LEASE_MS).toISOString(), takenAt: new Date(nowMs).toISOString() });
+    tx.set(ref, { until: new Date(t0 + JOB_LEASE_MS).toISOString(), takenAt: new Date(nowMs).toISOString() });
     return true;
   });
 }
@@ -186,8 +196,10 @@ const failureOf = (err) => ({
 async function advanceOne({ db, t0, step, paidOn }, origin) {
   try {
     const out = await advanceRun({ db, uid: origin.userId, runId: origin.sessionId, t0, by: 'job', paidOn }, { step });
-    if (out.busy) return 'busy';
     const settled = out.read.origin;
+    // nothing taken. A run that was closed while this advance stood before its step (another request gave its last
+    // form up, the month stopped it) is found over, not busy (review LA-9)
+    if (out.busy) return settled.run.open === true ? 'busy' : 'closed';
     // the run was stalled when the pass read it, so a move by the job since the function began is this pass's own
     if (settled.run.movedBy === 'job' && Date.parse(settled.run.movedAt) >= t0) return 'advanced';
     if (settled.run.open !== true) return 'closed';
@@ -283,7 +295,7 @@ export async function runJobPass({ db, t0, now = () => Date.now(), step, admissi
     counts.later += toClose.length + toAdvance.length;
     return counts;
   }
-  if (!(await takeJobLease(db, { now }))) {
+  if (!(await takeJobLease(db, { now, t0 }))) {
     counts.lease = 'held';
     counts.later += toClose.length + toAdvance.length;
     return counts;

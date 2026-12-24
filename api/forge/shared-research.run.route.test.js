@@ -3917,6 +3917,130 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect((await quietly(() => jobPass(5 * MIN))).body).toMatchObject({ idle: 1 });
       expect(triesOf(runId)).toEqual([2, 'paused', 3]);
     });
+
+    // KNOWN, pinned (review LA-4; older than the job, and true of every count a transaction adds to). The server's
+    // store runs a transaction's function AGAIN when its commit fails with some codes. When the commit had landed and
+    // only its answer was lost, the settling reads the block it has just written and adds one more. The row above
+    // loses the answer AFTER the transaction, where nothing is run again; this one runs the function again, as the
+    // store's own retry would. Nothing is paid.
+    it('KNOWN, pinned: the store runs a settling again after its commit landed (only its answer was lost): that one try of the job is counted twice', async () => {
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      env.store.set(`playerSpend/${UID}`, { not: 'a ledger' });
+      expect((await quietly(() => jobPass(3 * MIN))).body).toMatchObject({ waiting: 1 });
+      expect(triesOf(runId)).toEqual([null, 'paused', 1]);
+      // from here every settling of a run lands, and its function is then run once more
+      const inner = state.db;
+      state.db = {
+        ...inner,
+        runTransaction: async (fn, options) => {
+          let settling = false;
+          const watched = (tx) => fn({
+            ...tx,
+            update: (ref, data) => {
+              if (ref.path.startsWith('sharedResearchSessions/') && Object.keys(data).join() === 'run') settling = true;
+              return tx.update(ref, data);
+            },
+          });
+          const out = await inner.runTransaction(watched, options);
+          return settling ? inner.runTransaction(watched, options) : out;
+        },
+      };
+      const p = await quietly(() => jobPass(4 * MIN));
+      state.db = inner;
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, idle: 1, lease: 'taken' });
+      // one pass, one try of the job's: counted as two, and the run's own count of idle tries with it
+      expect(triesOf(runId)).toEqual([2, 'paused', 3]);
+      expect([state.turns.length, ops().length]).toEqual([0, 0]);
+    });
+
+    // Review LA-1. An advance that throws spends no try (above), with one exception the advance itself makes: the
+    // opening of a run's forms. It answers a wait or a step in flight when it finds one and does not throw them, so
+    // its throw is "anything else", and the job's five tries end such a run. Here the id of the run's second form is
+    // already taken, so the opening throws every time.
+    /** A direction's run up to the opening of its forms, with the second form's id already taken. */
+    const toATakenForm = async () => {
+      state.answer = DIRECTION_ANSWERS();
+      const runId = (await start(DIRECTION)).body.run.runId;
+      await advance(runId);
+      await advance(runId);
+      expect([sessionDoc(runId).run.forms ?? null, state.turns.map(kindOfTurn)]).toEqual([null, ['read', 'area']]);
+      env.store.set(`sharedResearchSessions/${runFormIdOf(runId, 1)}`, { sessionId: runFormIdOf(runId, 1), userId: 'somebody-else' });
+      return runId;
+    };
+
+    it('the opening of the forms throws on every pass: each is one try of the job\'s, and at five the job leaves the run alone; nothing is paid, and the log has a name and a code', async () => {
+      state.job = true;
+      const runId = await toATakenForm();
+      const paid = [state.turns.length, ops().length];
+      const seen = [];
+      const lines = [];
+      for (let m = 3; m <= 9; m += 1) {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+          const p = await jobPass(m * MIN);
+          lines.push(...spy.mock.calls.map((c) => c.join(' ')));
+          const run = sessionDoc(runId).run;
+          seen.push([m, p.body.idle, p.body.failed, p.body.gaveUp, p.body.lease, run.jobTries ?? null, run.open, run.forms ?? null]);
+        } finally {
+          spy.mockRestore();
+        }
+      }
+      // [minute, idle (a counted try), failed, given up, the lease, the job's count, the run open, its forms]
+      expect(seen).toEqual([
+        [3, 1, 0, 0, 'taken', 1, true, null],
+        [4, 1, 0, 0, 'taken', 2, true, null],
+        [5, 1, 0, 0, 'taken', 3, true, null],
+        [6, 1, 0, 0, 'taken', 4, true, null],
+        [7, 1, 0, 0, 'taken', 5, true, null],
+        [8, 0, 0, 1, 'none', 5, true, null],
+        [9, 0, 0, 1, 'none', 5, true, null],
+      ]);
+      // one line a try: the run's id, the error's name and its code; never its message (which names the taken document)
+      expect(lines).toEqual(Array.from({ length: RUN_JOB_TRIES }, () => `[direction-plans] the forms of run ${runId} could not be opened: Error 6`));
+      expect([state.turns.length, ops().length]).toEqual(paid);
+      expect((await readRun(runId)).body.run.finishesAlone).toBe(false);
+    });
+
+    it('a SCREEN\'s advance whose opening throws fails as before: an error for the request, no try of any kind, the run as it was', async () => {
+      const runId = await toATakenForm();
+      const before = JSON.stringify(sessionDoc(runId).run);
+      vi.setSystemTime(NOW_MS + 3 * MIN);
+      const r = await quietly(() => advance(runId));
+      expect(r.statusCode).toBeGreaterThanOrEqual(500);
+      expect(JSON.stringify(sessionDoc(runId).run)).toBe(before);
+      expect(Object.hasOwn(sessionDoc(runId).run, 'jobTries')).toBe(false);
+    });
+
+    it('the job\'s opening lands and only its answer is lost: the run is read again and found open, its forms take their steps, and no try is spent', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      await advance(runId);
+      await advance(runId);
+      // the transaction that creates the run's second form lands, and its answer is lost, once
+      const inner = state.db;
+      let left = 1;
+      state.db = {
+        ...inner,
+        runTransaction: async (fn, options) => {
+          let opening = false;
+          const out = await inner.runTransaction((tx) => fn({
+            ...tx,
+            create: (ref, data) => { if (ref.path === `sharedResearchSessions/${runFormIdOf(runId, 1)}`) opening = true; return tx.create(ref, data); },
+          }), options);
+          if (opening && left > 0) { left -= 1; throw Object.assign(new Error('test: the answer of the opening is lost'), { code: 4 }); }
+          return out;
+        },
+      };
+      const turns = state.turns.length;
+      const p = await quietly(() => jobPass(3 * MIN));
+      state.db = inner;
+      expect(left).toBe(0);
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, advanced: 1, lease: 'taken' });
+      const run = sessionDoc(runId).run;
+      expect([run.forms.length, Object.hasOwn(run, 'jobTries'), run.movedBy, state.turns.length - turns]).toEqual([3, false, 'job', 3]);
+    });
   });
 
   describe('the wait holds for the job too (the go\'s item 6)', () => {
@@ -4111,7 +4235,8 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
         // the stalled request comes back with the step's id it read: refused as in flight; nothing run, nothing reserved
         hold.release();
         const late = await stalled;
-        if (job) expect(late.body).toEqual({ ...NO_WORK, open: 1, busy: 1, lease: 'taken' });
+        // the pass counts the run as found over, not as busy: it was closed while the pass stood before its step (review LA-9)
+        if (job) expect(late.body).toEqual({ ...NO_WORK, open: 1, closed: 1, lease: 'taken' });
         else expect([late.statusCode, late.body.busy]).toEqual([200, true]);
       });
       expect(state.turns.map(kindOfTurn)).toEqual(['read', 'read', 'read']);
@@ -4276,6 +4401,9 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
     // is counted when it is found dead, and taken again in the same advance. When that retake's save is lost at once,
     // its count is less than 35 seconds after the death's, so it waits; and so does the next one's. The run is closed
     // 35 seconds after its third try, not at it. Nothing more is run or paid in between.
+    // NOT THE ONLY ORDER (the third reading ran all 27 orders of three tries): whenever the third try is a paid read
+    // that fails, begun less than 35 seconds after the count before it, its count waits out those 35 seconds. This
+    // row holds one such order; the row after it holds another (a try refused, then two paid reads).
     it('KNOWN, pinned: a step that died, then reads that are lost: each count comes 35 seconds after the one before, so the run is closed 35 seconds after its third try', async () => {
       const runId = (await start(DIRECTION)).body.run.runId;
       await beginAndLeave(sessionDoc(runId));

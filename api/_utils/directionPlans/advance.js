@@ -52,11 +52,22 @@
 // flight, before anything is counted or reserved. So a request that stalls between its read and its step, while another
 // request runs the step, fails and counts the last try, never runs the step a fourth time.
 // THE RUN CLOSED MEANWHILE (review KA-1). The same id maker gives no id once the stored session's run reads closed, so
-// a request that stalled while the run was closed (its week ran out, the month stopped it, its form was given up) is
-// refused before its step begins. KNOWN LIMIT: only a run's first session holds the run. A stalled request for a step
-// of another session of the run (the second and the third stock's form) cannot see the close from that form's
+// a request that stalled while the run was closed (its week ran out, the month stopped it, its last form was given up)
+// is refused before its step begins. KNOWN LIMITS. Only a run's first session holds the run: a stalled request for a
+// step of another session of the run (the second and the third stock's form) cannot see the close from that form's
 // session, and the step's admission reads no other document: that step still runs once, is paid, and its result is
-// saved on a run already closed. It is never a fourth payment of one step.
+// saved on a run already closed. And a form given up while the run stays OPEN (its other forms go on) is not seen
+// either: a request that stalled before that form's step still runs it once (review LA-6). Neither is ever a fourth
+// payment of one step.
+//
+// THE JOB, WHEN THE OPENING OF THE FORMS THROWS (session 3, review LA-1). A screen's request fails, as before. For the
+// job this is a try that moved nothing. The opening ANSWERS a wait for paid research or a step in flight when it finds
+// one; it does not throw them. So a throw is a fault of the store or of the run's documents, and the settling below
+// counts it as one of the job's five ("anything else", the go's item 3). The run is read again first: an opening
+// whose write landed with only its answer lost is found open, and its forms take their steps. One corner is counted
+// that the opening could not see: paid research switched off, the run not yet marked, and the opening's own read
+// failing. Every OTHER throw of an advance (its reads, its settlings) still spends no try: there the run may only be
+// waiting, and the settling may have landed (job.js, review KB-1).
 //
 // A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and its result was not
 // kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
@@ -114,14 +125,18 @@ export function stepEndingOf({ status, body }) {
   return 'stuck';
 }
 
+/**
+ * What a failure may say in the log: its name and a numeric code, never its message. The job runs this with nobody
+ * watching, and a message can carry an id or a word (session 3, review JA-5).
+ */
+const nameAndCodeOf = (err) => `${String(err?.name ?? 'Error').slice(0, 40)} ${Number.isInteger(err?.code) ? err.code : ''}`.trimEnd();
+
 async function endingOf(step, body, ctx) {
   try {
     return stepEndingOf(await step(body, ctx));
   } catch (err) {
     if (err?.sharedResearch) return stepEndingOf({ status: err.status, body: { error: err.code } });
-    // the name and a numeric code, never the message: the job runs this with nobody watching, and a message can carry
-    // an id or a word (session 3, review JA-5)
-    console.error(`[direction-plans] a step of session ${body.sessionId} threw: ${String(err?.name ?? 'Error').slice(0, 40)} ${Number.isInteger(err?.code) ? err.code : ''}`.trimEnd());
+    console.error(`[direction-plans] a step of session ${body.sessionId} threw: ${nameAndCodeOf(err)}`);
     return 'stuck';
   }
 }
@@ -163,7 +178,15 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = f
   let moved = false;
   let paused = false;
   if (moves.kind === 'open') {
-    const opened = await openRunForms(db, { uid, runId, nowIso, nowMs: t0, by });
+    let opened;
+    try {
+      opened = await openRunForms(db, { uid, runId, nowIso, nowMs: t0, by });
+    } catch (err) {
+      // a screen's request fails as before. The job's try moved nothing, and is counted below (the header, review LA-1)
+      if (by !== 'job') throw err;
+      console.error(`[direction-plans] the forms of run ${runId} could not be opened: ${nameAndCodeOf(err)}`);
+      opened = { opened: 0, why: 'threw' };
+    }
     // a step landed on the first session between the read and here: busy, as above
     if (opened.why === 'busy') return { read, busy: true, endings: [] };
     moved = opened.opened > 0 || opened.why === 'month';

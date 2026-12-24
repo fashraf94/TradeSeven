@@ -40,8 +40,11 @@ describe('DIRECTION_PLANS_JOB_ENABLED — the pin (BUILD_RULES §2)', () => {
     // new top-level folder too, and the files at the root), with every script ending (.js .jsx .ts .tsx and their
     // .mjs .cjs .mts .cts forms). One that names the flag's module, or the gate's, is a reader: a comment that names
     // one counts too, so a new reader cannot come in quietly.
-    // OUT OF THIS ROW'S REACH, by design: a test file (tests read the gate to prove it), and a name put together at
-    // run time (no search of the text can see it).
+    // OUT OF THIS ROW'S REACH, by design: a test file (tests read the gate to prove it); a name put together at run
+    // time (no search of the text can see it); and the gate's ANSWER handed on. The run's view carries it as
+    // `finishesAlone`, and whoever reads the view reads the answer without naming the gate: the route's answers carry
+    // it to the screens, as they are meant to, and a new function that hands the view's answer on would not be seen
+    // here (review LA-10).
     const NEVER = new Set(['node_modules', '.git']);
     const NOT_AT_THE_ROOT = new Set(['dist', 'coverage', '.vercel', '.claude']); // build output and tools' own folders
     const sourcesUnder = (dir, top, out = []) => {

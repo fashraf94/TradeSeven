@@ -63,6 +63,7 @@ const settledAs = (o, run, { busy = false } = {}) => ({ read: { origin: { ...o, 
 const ENDS = {
   advanced: (o) => settledAs(o, { movedAt: iso(clock.ms), movedBy: 'job' }),
   busy: (o) => settledAs(o, {}, { busy: true }),
+  busyClosed: (o) => settledAs(o, { open: false }, { busy: true }),
   closed: (o) => settledAs(o, { open: false }),
   waitingDay: (o) => settledAs(o, { wait: { code: 'day', at: iso(clock.ms) } }),
   waitingPaused: (o) => settledAs(o, { wait: { code: 'paused', at: iso(clock.ms) } }),
@@ -464,7 +465,7 @@ describe('the lease: 50 seconds, one pass at a time', () => {
 
   it('takeJobLease: free with no document, with a time that has passed or with one that cannot be read; held until its time', async () => {
     seed();
-    const take = (nowMs) => takeJobLease(env.db, { now: () => nowMs });
+    const take = (nowMs) => takeJobLease(env.db, { now: () => nowMs, t0: nowMs });
     expect(await take(T0)).toBe(true);
     expect([await take(T0), await take(T0 + JOB_LEASE_MS - 1)]).toEqual([false, false]);
     expect(env.doc(LEASE).takenAt).toBe(NOW);
@@ -480,7 +481,7 @@ describe('the lease: 50 seconds, one pass at a time', () => {
   it('a lease that reads further ahead than a pass could have written it is nobody\'s: held up to 50 seconds and the five minutes allowed for two clocks, taken past that', async () => {
     seed();
     expect(JOB_LEASE_AHEAD_MS).toBe(5 * MIN);
-    const take = (nowMs) => takeJobLease(env.db, { now: () => nowMs });
+    const take = (nowMs) => takeJobLease(env.db, { now: () => nowMs, t0: nowMs });
     env.store.set(LEASE, { until: iso(T0 + JOB_LEASE_MS + JOB_LEASE_AHEAD_MS) });
     expect(await take(T0)).toBe(false);
     for (const ahead of [iso(T0 + JOB_LEASE_MS + JOB_LEASE_AHEAD_MS + 1), '9999-01-01T00:00:00.000Z', 99999, 275000]) {
@@ -516,7 +517,7 @@ describe('the lease: 50 seconds, one pass at a time', () => {
       looks.push(env.reads.length);
       return looks.length === 1 ? T0 : T0 + bReads;
     };
-    expect(await takeJobLease(env.db, { now })).toBe(false);
+    expect(await takeJobLease(env.db, { now, t0: T0 })).toBe(false);
     // two runs of the transaction, each with its own look at the clock, each after its own read of the lease
     expect(looks).toHaveLength(2);
     expect(looks[0]).toBeGreaterThan(0);
@@ -535,6 +536,37 @@ describe('the lease: 50 seconds, one pass at a time', () => {
     const counts = await pass({ now: () => { n += 1; if (n === 3) env.store.set(LEASE, theirs); return n <= 3 ? T0 : T0 + 4_000; } });
     expect(counts).toEqual({ ...ZERO, open: 1, later: 1, lease: 'held' });
     expect([calls, env.doc(LEASE), n]).toEqual([[], theirs, 4]);
+  });
+
+  // Review LA-3. The lease ends 50 seconds after the PASS began, whenever its transaction ran. Counted from the
+  // transaction's own moment, a pass whose lease transaction waited more than ten seconds held the lease past the
+  // start of the next pass, though it was itself past its five seconds and took no run.
+  it.each([
+    [4_000, 1],
+    [11_000, 0],
+    [25_000, 0],
+  ])('a pass whose lease transaction waits %i ms takes %i run, and its lease still ends 50 seconds after the pass began: the next pass, 60 seconds on, is not held', async (waited, took) => {
+    seed(origin('a'));
+    let n = 0;
+    // the pass looks at the clock twice before the lease (the read is back; the five seconds). From its third look,
+    // the lease's own inside its transaction, the clock has moved on
+    const counts = await pass({ now: () => { n += 1; return n <= 2 ? T0 : T0 + waited; } });
+    expect(counts).toEqual({ ...ZERO, open: 1, advanced: took, later: 1 - took, lease: 'taken' });
+    expect(env.doc(LEASE)).toEqual({ until: iso(T0 + JOB_LEASE_MS), takenAt: iso(T0 + waited) });
+    calls.length = 0;
+    clock.ms = T0 + MIN;
+    expect(await pass({ t0: clock.ms })).toEqual({ ...ZERO, open: 1, advanced: 1, lease: 'taken' });
+    expect(calls.map((c) => c.runId)).toEqual(['a']);
+  });
+
+  it('takeJobLease: the lease is written to end 50 seconds after the start it is handed, and stamped with the clock inside its transaction', async () => {
+    seed();
+    expect(await takeJobLease(env.db, { now: () => T0 + 7_000, t0: T0 })).toBe(true);
+    expect(env.doc(LEASE)).toEqual({ until: iso(T0 + JOB_LEASE_MS), takenAt: iso(T0 + 7_000) });
+    // it is judged by the clock, not by the start: 1 ms before its end it is held, at its end it is free
+    expect(await takeJobLease(env.db, { now: () => T0 + JOB_LEASE_MS - 1, t0: T0 + 40_000 })).toBe(false);
+    expect(await takeJobLease(env.db, { now: () => T0 + JOB_LEASE_MS, t0: T0 + 40_000 })).toBe(true);
+    expect(env.doc(LEASE)).toEqual({ until: iso(T0 + 40_000 + JOB_LEASE_MS), takenAt: iso(T0 + JOB_LEASE_MS) });
   });
 });
 
@@ -712,6 +744,7 @@ describe('one count line a pass (the go\'s item 5)', () => {
   it.each([
     ['the job moved it', 'advanced', 'advanced'],
     ['a step of it was in flight', 'busy', 'busy'],
+    ['nothing was taken, and the run was closed meanwhile by another request (review LA-9)', 'busyClosed', 'closed'],
     ['the advance found it over and closed it', 'closed', 'closed'],
     ['the advance ended waiting for the day, written now', 'waitingDay', 'waiting'],
     ['the advance ended waiting for paid research, written now', 'waitingPaused', 'waiting'],
