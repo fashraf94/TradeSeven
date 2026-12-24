@@ -5,6 +5,12 @@
 // folder that imports them, and nothing imports the command. Its test, the emulator proof and PF-2's census (which
 // reads the removal's refusals) are named too, so a new importer of any kind is a change this row shows.
 //
+// THE COPY (24 Dec 2026). The founder's command that copies one player's work to a file (scripts/export-player-data.mjs,
+// over api/_utils/playerExport/) walks the removal's own list of stores, so that a store cannot be deletable and not
+// copyable. It is named here with its limits: its two shipped modules load the removal's model.js and nothing else of
+// it (never firestore.js or shadow.js, which delete), its test data loads the removal's database double, and outside
+// its own folder only its command and the command's test load it. Nothing loads that command but its test.
+//
 // Every module under api/, src/, scripts/ and test/ is read with the shared lexer (filmRoom/__fixtures__/jsSource.js):
 // a static import, a re-export, a dynamic `import()` with a literal, and a `require()` each count, and each is resolved
 // to a file. A load no static reading can follow (an `import()` or `require()` of a computed value, the module loader)
@@ -38,6 +44,8 @@ const FRAGMENTS = /^scripts\/composition\/cells_C\d+\.js$/;
 const TREE = ['api', 'src', 'scripts', 'test'].flatMap((d) => sources(path.join(REPO, d))).filter((r) => !FRAGMENTS.test(r));
 const FOLDER = 'api/_utils/playerRemoval/';
 const COMMAND = 'scripts/remove-player-data.mjs';
+const COPY_FOLDER = 'api/_utils/playerExport/';
+const COPY_COMMAND = 'scripts/export-player-data.mjs';
 
 const parsed = new Map();
 function importsOf(r) {
@@ -69,12 +77,36 @@ describe('the removal is loaded by the founder\'s command alone (review R-6)', (
     const loads = (r, target) => importsOf(r).resolved.some(target);
     const removal = TREE.filter((r) => !r.startsWith(FOLDER) && loads(r, (i) => i.startsWith(FOLDER)));
     expect(removal.sort()).toEqual([
+      `${COPY_FOLDER}__fixtures__/copySeed.js`, // the copy's test data: the removal's database double (the next row)
+      `${COPY_FOLDER}firestore.js`, // the copy's reads: model.js alone (the next row)
+      `${COPY_FOLDER}model.js`, // the copy's list of stores: model.js alone (the next row)
       'api/_utils/sharedResearch/thesisRecord.census.test.js', // PF-2's one exception reads model.js and firestore.js
       COMMAND,
       'scripts/remove-player-data.test.js',
       'test/rules/playerRemoval.rules.mjs',
     ]);
     expect(TREE.filter((r) => loads(r, (i) => i === COMMAND)).sort()).toEqual(['scripts/remove-player-data.test.js', 'test/rules/playerRemoval.rules.mjs']);
+  });
+
+  it('the copy reads the removal\'s list and never its deletes: of the removal, its shipped modules load model.js alone; its test data, the database double alone', () => {
+    const ofRemoval = (r) => importsOf(r).resolved.filter((i) => i.startsWith(FOLDER));
+    expect(TREE).toEqual(expect.arrayContaining([COPY_COMMAND, `${COPY_FOLDER}firestore.js`, `${COPY_FOLDER}model.js`]));
+    expect(ofRemoval(`${COPY_FOLDER}model.js`)).toEqual([`${FOLDER}model.js`]);
+    expect(ofRemoval(`${COPY_FOLDER}firestore.js`)).toEqual([`${FOLDER}model.js`]);
+    expect(ofRemoval(`${COPY_FOLDER}__fixtures__/copySeed.js`)).toEqual([`${FOLDER}__fixtures__/removalDoubles.js`]);
+    // nothing else under the copy's folder, and not its command, loads any part of the removal
+    const others = TREE.filter((r) => (r.startsWith(COPY_FOLDER) || r === COPY_COMMAND || r === 'scripts/export-player-data.test.js') && ofRemoval(r).length > 0);
+    expect(others.sort()).toEqual([`${COPY_FOLDER}__fixtures__/copySeed.js`, `${COPY_FOLDER}firestore.js`, `${COPY_FOLDER}model.js`]);
+  });
+
+  it('outside its folder, only the copy\'s command and that command\'s test load the copy; nothing loads the copy\'s command but its test', { timeout: 120_000 }, () => {
+    const loads = (r, target) => importsOf(r).resolved.some(target);
+    expect(TREE.filter((r) => !r.startsWith(COPY_FOLDER) && loads(r, (i) => i.startsWith(COPY_FOLDER))).sort()).toEqual([COPY_COMMAND, 'scripts/export-player-data.test.js']);
+    expect(TREE.filter((r) => loads(r, (i) => i === COPY_COMMAND))).toEqual(['scripts/export-player-data.test.js']);
+    const opaque = TREE.filter((r) => importsOf(r).opaque.length > 0);
+    for (const r of opaque) expect(read(r), r).not.toMatch(/playerExport|export-player-data/);
+    const dangling = TREE.flatMap((r) => importsOf(r).unresolved.map((spec) => `${r} -> ${spec}`));
+    expect(dangling.filter((d) => /playerExport|export-player-data/.test(d))).toEqual([]);
   });
 
   it('an import that names no file (a module since removed) loads nothing; none names the removal', { timeout: 120_000 }, () => {
