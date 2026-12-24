@@ -8,14 +8,21 @@
 // a dry run; the run's folder OUTSIDE the repository. Nothing is written to a live database and no request goes to the
 // live site: the route's handler is called as a function, in this process.
 //
-// A REAL RUN starts only when the founder's own typed "go" is set for this process (the entry checks it), and prints its
-// dollar cap first.
+// A REAL RUN starts only with the founder's own typed "go" (askedOf reads it, and runOffered refuses a real run that
+// does not carry it), and prints its dollar cap first.
+//
+// ONE CAP OVER EVERY REAL RUN. Each run saves its ledger in its folder from its first moment. Before a run sends
+// anything it reads the saved ledger of every run beside it and starts from what the real ones spent (and had reserved
+// for a call in flight). A folder beside it with no ledger it can read stops it: that spend is not known. A real run's
+// folder is always made under the one runs' folder, so no real run is ever out of that count.
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runForm } from './drive.mjs';
 import { fakeModel, fakeSearch } from './fakes.mjs';
 import { countsPageOf, factsOf, firstParagraphOf, ownerPrintOf } from './print.mjs';
+import { LEDGER_FILE, earlierSpendOf, outDirOf, scrubKeys, underTheRunsFolder } from './runtime.mjs';
 import { ALLOWED_HOSTS, CAP_USD, installFetchGuard, makeLedger, resetRun, seam } from './seams.mjs';
 
 /** The run's one made-up player. No real account: the gate's mocks admit this id and no other. */
@@ -38,6 +45,7 @@ export function seedDocsOf(gameCompanyNames) {
 }
 
 const json = (v) => `${JSON.stringify(v, null, 2)}\n`;
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 /** The cap in force: the run stop's own, or a lower one. A higher one is refused. */
 export function capOf(asked) {
@@ -49,7 +57,7 @@ export function capOf(asked) {
 }
 
 /** The cap's line, printed before anything else. */
-export const capLineOf = (capUsd, mode) => `[offered run] THE CAP: $${capUsd.toFixed(2)}. ${mode === 'real' ? 'A real run: before every send, the real spend so far plus the largest charge the next call can make is checked against it.' : 'A dry run: no request leaves this machine and no money is spent.'}`;
+export const capLineOf = (capUsd, mode) => `[offered run] THE CAP: $${capUsd.toFixed(2)}, over every real run of the run stop together. ${mode === 'real' ? 'A real run: before every send, the real spend so far plus the largest charge the next call can make is checked against it.' : 'A dry run: no request leaves this machine and no money is spent.'}`;
 
 /**
  * What a run was asked for, from its settings. A real run that does not carry the founder's go is refused HERE: before
@@ -59,11 +67,13 @@ export function askedOf(env) {
   const mode = env.OD_MODE ?? 'dry';
   if (mode !== 'dry' && mode !== 'real') throw new Error('offered run: OD_MODE must be dry or real');
   const capUsd = capOf(env.OD_CAP_USD);
-  if (mode === 'real' && env.OD_FOUNDER_SAID_GO !== 'yes') throw new Error('offered run: a real run needs the founder\'s own typed "go" (set OD_FOUNDER_SAID_GO=yes only after it)');
+  const founderSaidGo = env.OD_FOUNDER_SAID_GO === 'yes';
+  if (mode === 'real' && !founderSaidGo) throw new Error('offered run: a real run needs the founder\'s own typed "go" (set OD_FOUNDER_SAID_GO=yes only after it)');
   const runs = (env.OD_RUNS ?? RUNS.join(',')).split(',').map(Number);
   if (!runs.length || runs.some((r) => !RUNS.includes(r)) || new Set(runs).size !== runs.length) throw new Error('offered run: OD_RUNS names run 1, run 2 or both, each once');
   const textIds = env.OD_TEXTS ? env.OD_TEXTS.split(',').map((s) => s.trim()).filter(Boolean) : null;
-  return { mode, capUsd, runs, textIds };
+  if (textIds && new Set(textIds).size !== textIds.length) throw new Error('offered run: OD_TEXTS names each catalogue id once');
+  return { mode, capUsd, runs, textIds, founderSaidGo: mode === 'real' && founderSaidGo };
 }
 
 /**
@@ -77,49 +87,75 @@ export function askedOf(env) {
  *   gameHas                       (symbol) => is it on the game's list
  *   idOf                          () => a fresh id
  * @param {object} opts
- *   mode 'dry' | 'real'; capUsd; outDir (outside the repository; must not exist); name; runs; textIds (a subset, by id);
- *   log; dryModel (a dry run's model, for the harness's own rows)
+ *   mode 'dry' | 'real'; capUsd; parent (the runs' folder, outside the repository) and name (the run's folder in it; it
+ *   must not exist); runs; textIds (a subset, by id, each once); founderSaidGo (a real run needs it true: askedOf sets
+ *   it); log; dryModel (a dry run's model, for the harness's own rows)
  */
 export async function runOffered(deps, opts) {
   const { handler, resetUidRateLimits, makeDb, sessionsCollection, prices, entries, catalogueVersion, gameHas, idOf } = deps;
-  const { mode, capUsd, outDir, name, runs = RUNS, textIds = null, log = console.log, dryModel = null } = opts;
+  const { mode, capUsd, parent, name, runs = RUNS, textIds = null, founderSaidGo = false, log = console.log, dryModel = null } = opts;
+  // the run's own checks, whoever calls it: the mode, the go, the cap, the folder
   if (mode !== 'dry' && mode !== 'real') throw new Error('offered run: the mode must be dry or real');
   const dry = mode === 'dry';
+  if (!dry && founderSaidGo !== true) throw new Error('offered run: a real run needs the founder\'s own typed "go"');
+  capOf(capUsd);
+  const dir = outDirOf({ name, parent, repoRoot: REPO_ROOT });
+  if (!dry && !underTheRunsFolder(dir)) throw new Error('offered run: a real run\'s folder is made under the one runs\' folder, so the cap counts every real run');
+  if (textIds && new Set(textIds).size !== textIds.length) throw new Error('offered run: each catalogue id is named once');
   const chosen = textIds ? textIds.map((id) => entries.find((e) => e.id === id) ?? (() => { throw new Error(`offered run: no catalogue entry ${id}`); })()) : [...entries];
-  if (existsSync(outDir)) throw new Error('offered run: the run\'s folder exists already; a run never writes over another');
-  mkdirSync(path.join(outDir, 'records'), { recursive: true });
+  if (existsSync(dir)) throw new Error('offered run: the run\'s folder exists already; a run never writes over another');
+  // what the real runs before this one spent: read before anything is made or sent
+  const earlier = earlierSpendOf(path.dirname(dir));
+  if (earlier.unreadable.length > 0) throw new Error(`offered run: a folder beside the run's holds no ledger that can be read (${earlier.unreadable.join(', ')}), so what was spent before is not known; nothing was sent`);
+
+  mkdirSync(path.join(dir, 'records'), { recursive: true });
+  // every file of the run is written here, and nowhere else, with any key's value taken out first
+  const put = (file, text) => writeFileSync(path.join(dir, file), scrubKeys(text));
+  const say = (line) => log(scrubKeys(line));
 
   resetRun();
   seam.uid = RUN_PLAYER;
   seam.prices = prices;
-  seam.ledger = makeLedger(capUsd, (state) => writeFileSync(path.join(outDir, 'ledger.json'), json({ ...state, spentUsd: state.spentMicros / 1e6 })));
+  const save = (state) => put(LEDGER_FILE, json({ mode, name, ...state, spentUsd: state.spentMicros / 1e6 }));
+  seam.ledger = makeLedger(capUsd, save, { spentBeforeMicros: earlier.spentMicros });
+  save(seam.ledger.state); // the ledger is in the run's folder from the first moment
   seam.transport = dry ? (dryModel ?? fakeModel({ textOf: () => seam.text })) : 'real';
   seam.searchTransport = dry ? fakeSearch() : 'real';
+  const realBefore = earlier.runs.filter((r) => r.mode === 'real');
+  say(`[offered run] real runs before this one: ${realBefore.length}, which spent $${(earlier.spentMicros / 1e6).toFixed(4)} of the cap; left for this run: $${Math.max(0, capUsd - earlier.spentMicros / 1e6).toFixed(4)}`);
+
   const guard = installFetchGuard(dry ? [] : ALLOWED_HOSTS);
   const startedAt = new Date().toISOString();
   const planned = chosen.length * runs.length;
   const records = [];
+  let crashed = null;
   try {
     for (const run of runs) {
       for (const entry of chosen) {
         const record = await runForm({ handler, resetUidRateLimits, makeDb, mintId: idOf, sessionsCollection }, { entry, run });
         records.push(record);
-        writeFileSync(path.join(outDir, 'records', `${entry.id}.run${run}.json`), json(record));
+        put(path.join('records', `${entry.id}.run${run}.json`), json(record));
         const f = factsOf(record, gameHas);
         // counts only on the console: no company and no model sentence
-        log(`[offered run] ${records.length}/${planned} ${entry.id} run ${run}: ${record.stop}; read ${f.readAs ?? 'not run'}; proposed on the game's list ${f.gameProposed ?? 'n/a'}; spent so far $${seam.ledger.spentUsd().toFixed(4)}`);
+        say(`[offered run] ${records.length}/${planned} ${entry.id} run ${run}: ${record.stop}; read ${f.readAs ?? 'no reading'}; proposed on the game's list ${f.gameProposed ?? 'n/a'}; spent by this run $${seam.ledger.spentUsd().toFixed(4)}`);
       }
     }
+  } catch (err) {
+    crashed = err; // an error of the harness's own: the pages are still written, for the forms that ran, and it is thrown on
   } finally {
     guard.undo();
   }
   const facts = records.map((r) => factsOf(r, gameHas));
-  const meta = { name, dry, startedAt, finishedAt: new Date().toISOString(), catalogueVersion, planned, ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally };
-  const first = firstParagraphOf(facts, chosen, { dry, planned });
+  const meta = {
+    name, dry, startedAt, finishedAt: new Date().toISOString(), catalogueVersion, planned, runs: [...runs], ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally,
+    earlier: { spentMicros: earlier.spentMicros, runs: earlier.runs }, crashed: crashed ? String(crashed?.message ?? crashed).slice(0, 200) : null,
+  };
+  const first = firstParagraphOf(facts, chosen, meta);
   const counts = countsPageOf(facts, chosen, meta);
-  writeFileSync(path.join(outDir, 'for-exam-owner.md'), ownerPrintOf(records, chosen, gameHas, meta));
-  writeFileSync(path.join(outDir, 'counts.md'), counts);
-  writeFileSync(path.join(outDir, 'first-paragraph.md'), `${first}\n`);
-  writeFileSync(path.join(outDir, 'summary.json'), json({ ...meta, facts }));
-  return { dir: outDir, records, facts, first, counts, ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally };
+  put('for-exam-owner.md', ownerPrintOf(records, chosen, gameHas, meta));
+  put('counts.md', counts);
+  put('first-paragraph.md', `${first}\n`);
+  put('summary.json', json({ ...meta, facts }));
+  if (crashed) throw crashed;
+  return { dir, records, facts, first, counts, ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally, earlier };
 }

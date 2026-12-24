@@ -1,14 +1,16 @@
 // scripts/experiments/offered-directions-run/seams.mjs
 //
 // Offered directions (pilot build S2), the run stop — THE SEAMS: the two places a request can leave the process (a model
-// call, a search), each behind the dollar cap, each recorded; and the guard on every other request.
+// call, a search), each behind the dollar cap, each recorded; and the guard on every request.
 //
 // This folder is its own harness. It imports NOTHING from the research exam's folder (scripts/experiments/agent-evals/):
 // that folder's modules read the exam's packs when they load. The method is the same; the code is this folder's own.
 //
 // THE CAP (the plan thread's ruling 8 of 23 Dec 2026). Before EVERY send, the real spend so far plus the largest charge
 // the next call can make is checked against the cap. A call that does not fit is not sent, and nothing after it is sent
-// either: the run halts, and the print says which texts did not run.
+// either: the run halts, and the print says which texts did not run. THE SPEND SO FAR COUNTS EVERY REAL RUN of the run
+// stop, not this process alone: a run starts from what the earlier real runs spent (run.mjs reads their ledgers), so a
+// second run, a restart or a reworded text's two more runs all draw on the one cap.
 //
 //   a model call's largest charge   its request's bytes as input tokens (no text has more tokens than bytes), plus the
 //                                   allowance the app's own ledger adds for the answer's format, at the model's input
@@ -21,6 +23,14 @@
 //                                   The vendor publishes no ceiling the harness can compute, so a search that reports
 //                                   more than this halts the run.
 //   a search's real charge          what the vendor reports for it; its largest when it reports nothing.
+//   a call in flight                its largest charge is written to the ledger as reserved BEFORE it is sent, and
+//                                   cleared when its real charge is known. A run that dies with a call in flight leaves
+//                                   the reservation, and the next run counts it as spent.
+//
+// ONE CAP CHECK, ONE REQUEST. A cap check that passes hands out one ticket for its host. The guard on the process's
+// fetch lets a request through only to one of the allowed hosts, only over https, only with that host's ticket, and it
+// takes the ticket: a second request on one check (a retry inside the SDK, a stray call) is refused and halts the run.
+// A redirect is never followed.
 //
 // Money is counted in millionths of a dollar, as whole numbers.
 
@@ -59,6 +69,7 @@ export const seam = {
   marketAsks: 0, // the form's price reads: none is expected before the area step ends
   halt: null, // why nothing more is sent
   blockNextModel: null,
+  ticket: null, // the host one request may go to: handed out by a cap check that passed, taken by the guard
   modelErrorsInARow: 0,
   searchErrorsInARow: 0,
 };
@@ -70,6 +81,7 @@ export function resetRecording() {
   seam.logs = [];
   seam.marketAsks = 0;
   seam.blockNextModel = null;
+  seam.ticket = null;
 }
 /** A new run: nothing recorded, nothing halted. */
 export function resetRun() {
@@ -82,21 +94,28 @@ export const haltOn = (why) => { if (!seam.halt) seam.halt = why; };
 
 // ── the ledger ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The run's spend against its cap. `onChange` is called with the state after every change (the entry saves it). */
-export function makeLedger(capUsd, onChange = () => {}) {
+/**
+ * The run's spend against the cap. `spentBeforeMicros`: what the earlier real runs of the run stop spent; it counts
+ * against the cap from the first call. `onChange` is called with the state after every change (the run saves it).
+ */
+export function makeLedger(capUsd, onChange = () => {}, { spentBeforeMicros = 0 } = {}) {
   if (!Number.isFinite(capUsd) || capUsd <= 0) throw new Error('offered run: the cap must be a dollar figure above 0');
-  const state = { capUsd, spentMicros: 0, modelMicros: 0, searchMicros: 0, calls: 0, searches: 0, notSent: [] };
+  if (!Number.isSafeInteger(spentBeforeMicros) || spentBeforeMicros < 0) throw new Error('offered run: the spend of earlier runs must be a whole number of millionths, 0 or more');
+  const state = { capUsd, spentBeforeMicros, spentMicros: 0, reservedMicros: 0, modelMicros: 0, searchMicros: 0, calls: 0, searches: 0, notSent: [] };
   const changed = () => onChange(state);
   return {
     state,
+    /** This run's own spend. */
     spentUsd: () => state.spentMicros / 1_000_000,
-    /** Why the next call may not be sent, or null: the real spend so far plus its largest charge must fit under the cap. */
+    /** Why the next call may not be sent, or null: every real run's spend so far plus its largest charge must fit under the cap. */
     refuse(largestUsd) {
       if (!Number.isFinite(largestUsd) || largestUsd < 0) return 'no_price';
-      return state.spentMicros + micros(largestUsd) > micros(capUsd) ? 'cap_usd' : null;
+      return state.spentBeforeMicros + state.spentMicros + micros(largestUsd) > micros(capUsd) ? 'cap_usd' : null;
     },
-    model(usd) { state.calls += 1; state.modelMicros += micros(usd); state.spentMicros += micros(usd); changed(); },
-    search(usd) { state.searches += 1; state.searchMicros += micros(usd); state.spentMicros += micros(usd); changed(); },
+    /** A call about to be sent: its largest charge is on the saved ledger while it is in flight. */
+    reserve(largestUsd) { state.reservedMicros = micros(largestUsd); changed(); },
+    model(usd) { state.calls += 1; state.modelMicros += micros(usd); state.spentMicros += micros(usd); state.reservedMicros = 0; changed(); },
+    search(usd) { state.searches += 1; state.searchMicros += micros(usd); state.spentMicros += micros(usd); state.reservedMicros = 0; changed(); },
     notSent(what) { state.notSent.push(what); changed(); },
   };
 }
@@ -150,9 +169,11 @@ export async function sendThroughSeam(body, options, inner) {
     if (refusal === 'cap_usd' || refusal === 'no_price') haltOn(refusal);
     throw Object.assign(new Error(`offered run: model call not sent (${refusal})`), { status: NOT_SENT_STATUS, notSent: refusal });
   }
-  rec.sent = true;
   const send = seam.transport === 'real' ? inner : seam.transport;
   if (typeof send !== 'function') throw new Error('offered run: no model transport set');
+  rec.sent = true;
+  seam.ledger.reserve(largest);
+  seam.ticket = MODEL_HOST;
   try {
     const response = await send(body, options);
     const usage = usageOf(response);
@@ -177,6 +198,8 @@ export async function sendThroughSeam(body, options, inner) {
     if (seam.modelErrorsInARow >= HALT_AFTER_MODEL_ERRORS) haltOn('model_errors_in_a_row');
     if (seam.halt) rec.error.halted = seam.halt;
     throw err;
+  } finally {
+    seam.ticket = null; // a ticket not used by this call is no later call's
   }
 }
 
@@ -194,17 +217,20 @@ export async function searchThroughSeam(body, opts, real) {
   const json = JSON.stringify(body);
   const rec = { n: seam.searches.length + 1, at: new Date().toISOString(), bodySha256: sha256(json), query: body?.query ?? null, largestUsd: SEARCH_LARGEST_USD, sent: false };
   seam.searches.push(rec);
+  // a search is refused only once the run has halted, or by the cap, which halts it: either way the step's model call
+  // after it is refused as halted, and is not sent either
   const refusal = (seam.halt ? 'halted' : null) ?? seam.ledger.refuse(SEARCH_LARGEST_USD);
   if (refusal) {
     rec.notSent = refusal;
-    seam.blockNextModel = refusal; // the step's model call after a search that was not sent is not sent either
     seam.ledger.notSent({ what: 'search', why: refusal, at: rec.at });
-    if (refusal === 'cap_usd') haltOn(refusal);
+    haltOn(refusal);
     throw new Error(`offered run: search not sent (${refusal})`);
   }
-  rec.sent = true;
   const send = seam.searchTransport === 'real' ? real : seam.searchTransport;
   if (typeof send !== 'function') throw new Error('offered run: no search transport set');
+  rec.sent = true;
+  seam.ledger.reserve(SEARCH_LARGEST_USD);
+  seam.ticket = SEARCH_HOST;
   try {
     const out = await send(body, opts);
     const reported = reportedSearchUsdOf(out);
@@ -214,7 +240,7 @@ export async function searchThroughSeam(body, opts, real) {
     rec.results = results.map((r) => ({ title: r?.title ?? null, url: r?.url ?? null, publishedDate: r?.publishedDate ?? null }));
     rec.reportedUsd = reported;
     rec.chargedUsd = charged;
-    if (reported !== null && reported > SEARCH_LARGEST_USD) { rec.overLargest = true; haltOn('search_over_largest'); seam.blockNextModel = 'halted'; }
+    if (reported !== null && reported > SEARCH_LARGEST_USD) { rec.overLargest = true; haltOn('search_over_largest'); }
     seam.searchErrorsInARow = 0;
     return out;
   } catch (err) {
@@ -231,31 +257,40 @@ export async function searchThroughSeam(body, opts, real) {
     seam.searchErrorsInARow += 1;
     if (seam.searchErrorsInARow >= HALT_AFTER_SEARCH_ERRORS) haltOn('search_errors_in_a_row');
     // the step's model call after a failed search is not sent: the form can no longer count
-    seam.blockNextModel = seam.halt ? 'halted' : 'search_failed';
+    seam.blockNextModel = 'search_failed';
     if (seam.halt) rec.error.halted = seam.halt;
     throw err;
+  } finally {
+    seam.ticket = null;
   }
 }
 
-// ── every other request ─────────────────────────────────────────────────────────────────────────────────────────────────
+// ── every request ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Wrap the global fetch: only `allowHosts` pass (none in a dry run), every request is counted, and a refusal halts the run. */
+/**
+ * Wrap the global fetch. A request passes only to one of `allowHosts` (none in a dry run), only over https, and only
+ * with the ticket a cap check handed out for that host, which it uses up. Every request is counted, a refusal halts the
+ * run, and a redirect is an error, never followed.
+ */
 export function installFetchGuard(allowHosts, target = globalThis) {
   const original = target.fetch;
   const tally = { allowed: 0, refused: [], hosts: {} };
+  const refuse = (who, why) => {
+    tally.refused.push(who);
+    haltOn(why);
+    throw new Error(`offered run fetch guard: ${who} is refused`);
+  };
   target.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : (input?.url ?? String(input));
     let host = null;
     let https = false;
     try { const u = new URL(url); host = u.host; https = u.protocol === 'https:'; } catch { host = null; }
     tally.hosts[host ?? '?'] = (tally.hosts[host ?? '?'] || 0) + 1;
-    if (!https || !allowHosts.includes(host)) {
-      tally.refused.push(host ?? 'an unreadable address');
-      haltOn('guard_refused');
-      throw new Error(`offered run fetch guard: ${host ?? 'an unreadable address'} is refused`);
-    }
+    if (!https || !allowHosts.includes(host)) refuse(host ?? 'an unreadable address', 'guard_refused');
+    if (seam.ticket !== host) refuse(`${host} with no cap check of its own`, 'guard_no_cap_check');
+    seam.ticket = null;
     tally.allowed += 1;
-    return original(input, init);
+    return original(input, { ...init, redirect: 'error' });
   };
   return { tally, undo: () => { target.fetch = original; } };
 }

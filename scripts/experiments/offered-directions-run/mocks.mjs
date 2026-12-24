@@ -27,13 +27,17 @@ export const store = () => ({ getFirebaseAdmin: () => seam.db });
 export const shadowLog = () => ({ logConversation: async (record) => { seam.logs.push(JSON.parse(JSON.stringify(record))); return true; } });
 export const vercelFunctions = () => ({ waitUntil: (p) => p });
 
-/** The model SDK, its client's `messages.create` routed through the seam; everything else the SDK's own. */
+/**
+ * The model SDK, its client's `messages.create` routed through the seam; everything else the SDK's own. The client never
+ * retries by itself, whatever it is built with (the app builds it so too): one cap check is one request, and a second
+ * attempt is the route's own, through the cap again.
+ */
 export function anthropicSdk(real) {
   const Real = real.default;
   class Seamed extends Real {
     constructor(options) {
       // fetch is looked up at each request, never kept from construction, so the fetch guard sees every model request
-      super({ ...options, fetch: options?.fetch ?? ((url, init) => globalThis.fetch(url, init)) });
+      super({ ...options, maxRetries: 0, fetch: (url, init) => globalThis.fetch(url, init) });
       const inner = this.messages.create.bind(this.messages);
       this.messages.create = (body, opts) => sendThroughSeam(body, opts, inner);
     }

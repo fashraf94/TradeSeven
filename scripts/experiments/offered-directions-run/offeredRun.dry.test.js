@@ -6,14 +6,16 @@
 //   · a text opens as the player's words, its read runs, and its first step is the area step, on a store in memory
 //   · no request leaves the process, and no key is in it
 //   · the cap is checked before every send: a call that does not fit is not sent, the run halts, and the pages name the
-//     texts that did not run
-//   · a text not read as a direction is named, and nothing more is sent for it
+//     texts that did not run; and the spend of the real runs before this one counts against it from the first call
+//   · a text not read as a direction is named, and nothing more is sent for it; a read or an area step whose call FAILED
+//     is named as a failed call, never as the model's reading or as a count
 //   · a request to a third host is refused, and halts the run
-//   · every page is written in the run's folder, outside the repository; the counts page holds no company and no model line
+//   · every page is written in the run's folder, outside the repository, with any key's value taken out; the counts page
+//     holds no company and no model line; the pages are written even when the run stops on an error of its own
 //
 // The module mocks are offered.run.mjs's, declared again here (the test runner hoists them per file).
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,7 +35,7 @@ vi.mock('../../../api/_utils/sharedResearch/formMarket.js', async () => (await i
 
 const { runOffered, seedDocsOf, RUN_PLAYER } = await import('./run.mjs');
 const { fakeModel } = await import('./fakes.mjs');
-const { KEY_NAMES, prepareEnv } = await import('./runtime.mjs');
+const { KEY_NAMES, LEDGER_FILE, earlierSpendOf, prepareEnv } = await import('./runtime.mjs');
 const { seam, SEARCH_LARGEST_USD } = await import('./seams.mjs');
 
 // no key and no database setting in this process, before the route is loaded
@@ -49,21 +51,30 @@ const { CATALOGUE } = await import('../../../api/_utils/offeredDirections/lines.
 const { CATALOGUE_VERSION } = await import('../../../api/_utils/offeredDirections/catalogue.js');
 
 const THREE = ['card-payments', 'nuclear-power', 'streaming-video'];
+const textOfId = (id) => CATALOGUE.find((e) => e.id === id).text;
 const deps = {
   handler, resetUidRateLimits, makeDb: () => makeSrFirestore(seedDocsOf(GAME_COMPANY_NAMES)).db, sessionsCollection: SESSIONS_COLLECTION, prices: MODEL_PRICES,
   entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID,
 };
-let parent;
+let root; // this file's own temporary folder
+let parent; // the runs' folder most rows share
 let n = 0;
-const run = (over = {}) => {
+/** A new, empty runs' folder of a row's own. */
+const freshParent = () => { n += 1; const dir = path.join(root, `runs-${n}`); mkdirSync(dir); return dir; };
+const run = (over = {}, withDeps = deps) => {
   n += 1;
   const name = `row-${n}`;
-  return runOffered(deps, { mode: 'dry', capUsd: 8, outDir: path.join(parent, name), name, textIds: THREE, log: () => {}, ...over });
+  return runOffered(withDeps, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, log: () => {}, ...over });
 };
 const filesOf = (dir) => readdirSync(dir, { recursive: true }).map((p) => String(p).replace(/\\/g, '/')).sort();
+const everyTextIn = (dir) => filesOf(dir).filter((f) => statSync(path.join(dir, f)).isFile()).map((f) => readFileSync(path.join(dir, f), 'utf8')).join('\n');
+/** A run's folder as an earlier run would have left it: its saved ledger and nothing else. */
+const plantRun = (under, name, ledger) => { mkdirSync(path.join(under, name)); if (ledger !== undefined) writeFileSync(path.join(under, name, LEDGER_FILE), JSON.stringify(ledger)); };
+const isRead = (body) => Boolean(body?.output_config?.format?.schema?.properties?.reading);
+const dry = () => fakeModel({ textOf: () => seam.text });
 
-beforeAll(() => { parent = mkdtempSync(path.join(os.tmpdir(), 'offered-run-rows-')); });
-afterAll(() => { rmSync(parent, { recursive: true, force: true }); });
+beforeAll(() => { root = mkdtempSync(path.join(os.tmpdir(), 'offered-run-rows-')); parent = path.join(root, 'runs'); mkdirSync(parent); });
+afterAll(() => { rmSync(root, { recursive: true, force: true }); });
 
 describe('a dry run, through the route\'s own handler', () => {
   it('each text opens as the player\'s words, its read runs, and its first step is the area step: three texts twice, six forms', async () => {
@@ -72,8 +83,8 @@ describe('a dry run, through the route\'s own handler', () => {
     for (const r of out.records) {
       expect(r.open).toMatchObject({ status: 200, read: 'sentence', routeState: 'unread', sendsDuringOpen: 0 });
       expect(r.read).toMatchObject({ status: 200, sent: 1, searches: 0, notSent: null });
-      expect(r.read.route).toMatchObject({ kind: 'direction', said: 'direction', area: CATALOGUE.find((e) => e.id === r.id).text });
-      expect(r.area).toMatchObject({ status: 200, kind: 'area', failed: false, sent: 1, searchesSent: 1, notSent: null });
+      expect(r.read.route).toMatchObject({ kind: 'direction', said: 'direction', area: textOfId(r.id) });
+      expect(r.area).toMatchObject({ status: 200, kind: 'area', failed: false, failedWhy: null, sent: 1, searchesSent: 1, notSent: null });
       // the form ends there: no link step, no choice, no price read
       expect(r.stored.steps).toEqual([{ kind: 'area', pass: 1 }]);
       expect(r.marketAsks).toBe(0);
@@ -101,7 +112,7 @@ describe('a dry run, through the route\'s own handler', () => {
       ...[1, 2].flatMap((k) => THREE.map((id) => `records/${id}.run${k}.json`)).sort(), 'summary.json',
     ].sort());
     expect(readFileSync(path.join(out.dir, 'first-paragraph.md'), 'utf8')).toMatch(/^THIS WAS A DRY RUN: /);
-    await expect(runOffered(deps, { mode: 'dry', capUsd: 8, outDir: out.dir, name: 'again', textIds: THREE, log: () => {} })).rejects.toThrow('exists already');
+    await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent, name: path.basename(out.dir), textIds: THREE, log: () => {} })).rejects.toThrow('exists already');
   });
 });
 
@@ -138,9 +149,81 @@ describe('the cap, before every send', () => {
   });
 });
 
+describe('one cap over every real run', () => {
+  it('every run leaves its ledger in its folder from its first moment, saying which mode it was', async () => {
+    const out = await run({ textIds: ['card-payments'], runs: [1] });
+    const saved = JSON.parse(readFileSync(path.join(out.dir, LEDGER_FILE), 'utf8'));
+    expect(saved).toMatchObject({ mode: 'dry', name: path.basename(out.dir), capUsd: 8, spentBeforeMicros: 0, reservedMicros: 0, calls: 2, searches: 1 });
+    expect(saved.spentMicros).toBe(out.ledger.spentMicros);
+    // and a run that sent nothing at all leaves one too
+    const none = await run({ capUsd: 0.001 });
+    expect(JSON.parse(readFileSync(path.join(none.dir, LEDGER_FILE), 'utf8'))).toMatchObject({ mode: 'dry', spentMicros: 0, reservedMicros: 0, calls: 0 });
+    // so the next run can read every folder beside it
+    expect(earlierSpendOf(parent).unreadable).toEqual([]);
+  });
+
+  it('what the real runs before it spent counts from the first call: with the cap all but spent, nothing is sent', async () => {
+    const mine = freshParent();
+    plantRun(mine, 'real-before', { mode: 'real', spentMicros: 7_900_000, reservedMicros: 99_000 });
+    const out = await run({ parent: mine });
+    expect(out.earlier).toMatchObject({ spentMicros: 7_999_000, runs: [{ name: 'real-before', mode: 'real', micros: 7_999_000 }], unreadable: [] });
+    expect(out.ledger).toMatchObject({ spentBeforeMicros: 7_999_000, spentMicros: 0, calls: 0, searches: 0 });
+    expect([out.halt, out.records[0].stop]).toEqual(['cap_usd', 'read_not_sent_cap_usd']);
+    expect(out.counts).toContain('| Spend, earlier real runs | $7.9990 |');
+    // the run's own saved ledger carries it
+    expect(JSON.parse(readFileSync(path.join(out.dir, LEDGER_FILE), 'utf8'))).toMatchObject({ mode: 'dry', spentBeforeMicros: 7_999_000 });
+  });
+
+  it('the earlier spend and this run\'s add up against the one cap: the same forms that fit alone do not fit on top of it', async () => {
+    const alone = await run({ textIds: ['card-payments'], runs: [1] });
+    expect(alone.records[0].stop).toBe('after_area_step');
+    // room for the read, and not for the search after it
+    const mine = freshParent();
+    const before = 8_000_000 - Math.round(alone.records[0].sends[0].largestUsd * 1e6) - 1_000;
+    plantRun(mine, 'real-before', { mode: 'real', spentMicros: before, reservedMicros: 0 });
+    const out = await run({ parent: mine, textIds: ['card-payments'], runs: [1] });
+    expect(out.records[0].stop).toBe('area_not_sent_cap_usd');
+    expect(out.ledger).toMatchObject({ spentBeforeMicros: before, calls: 1, searches: 0 });
+    expect(out.ledger.spentBeforeMicros + out.ledger.spentMicros).toBeLessThanOrEqual(8_000_000);
+  });
+
+  it('a dry run beside it counts for nothing, however much its ledger says', async () => {
+    const mine = freshParent();
+    plantRun(mine, 'dry-before', { mode: 'dry', spentMicros: 7_999_000, reservedMicros: 0 });
+    const out = await run({ parent: mine, textIds: ['card-payments'], runs: [1] });
+    expect(out.earlier).toMatchObject({ spentMicros: 0, runs: [{ name: 'dry-before', mode: 'dry', micros: 0 }] });
+    expect([out.ledger.spentBeforeMicros, out.records[0].stop]).toEqual([0, 'after_area_step']);
+  });
+
+  it('a folder beside it with no ledger that can be read stops the run before it makes anything or sends anything', async () => {
+    for (const ledger of [undefined, { spentMicros: 5, reservedMicros: 0 }, { mode: 'real', spentMicros: 5 }]) {
+      const mine = freshParent();
+      plantRun(mine, 'unknown-run', ledger);
+      const before = seam.ledger;
+      await expect(run({ parent: mine })).rejects.toThrow('holds no ledger that can be read (unknown-run)');
+      expect(readdirSync(mine)).toEqual(['unknown-run']);
+      expect(seam.ledger).toBe(before); // the run never reached its own ledger
+    }
+  });
+
+  it('a call in flight is on the saved ledger as reserved before it is sent, and off it when its charge is known', async () => {
+    n += 1;
+    const name = `row-${n}`;
+    const file = path.join(parent, name, LEDGER_FILE);
+    const seen = [];
+    const inner = dry();
+    const dryModel = async (body) => { const s = JSON.parse(readFileSync(file, 'utf8')); seen.push({ reserved: s.reservedMicros, spent: s.spentMicros }); return inner(body); };
+    const out = await runOffered(deps, { mode: 'dry', capUsd: 8, parent, name, textIds: ['card-payments'], runs: [1], log: () => {}, dryModel });
+    expect(seen).toHaveLength(2);
+    expect(seen[0]).toEqual({ reserved: Math.round(out.records[0].sends[0].largestUsd * 1e6), spent: 0 });
+    expect(seen[1].reserved).toBe(Math.round(out.records[0].sends[1].largestUsd * 1e6));
+    expect(JSON.parse(readFileSync(file, 'utf8')).reservedMicros).toBe(0);
+  });
+});
+
 describe('what the first paragraph names', () => {
   it('a text not read as a direction is named, in the run it happened in, and its area step is never sent', async () => {
-    const text = CATALOGUE.find((e) => e.id === 'nuclear-power').text;
+    const text = textOfId('nuclear-power');
     let reads = 0;
     const dryModel = fakeModel({
       textOf: () => seam.text,
@@ -152,6 +235,7 @@ describe('what the first paragraph names', () => {
     expect([odd.stop, odd.area, odd.searches.length]).toEqual(['not_read_as_a_direction', null, 0]);
     expect(out.first).toContain('Not read as a direction: `nuclear-power` (run 2).');
     expect(out.counts).toContain('Texts not read as a direction, by catalogue id: `nuclear-power` (run 2).');
+    expect(out.counts).toContain('| `nuclear-power` | 2 | not_read_as_a_direction | none | — | — | — |');
     expect(out.ledger).toMatchObject({ calls: 11, searches: 5 });
   });
 
@@ -159,13 +243,89 @@ describe('what the first paragraph names', () => {
     const out = await run();
     expect(out.facts.every((f) => f.areaRan && f.gameProposed === 0)).toBe(true);
     for (const id of THREE) expect(out.first).toContain(`\`${id}\` (run 1 and 2)`);
+    for (const id of THREE) for (const k of [1, 2]) expect(out.counts).toContain(`| \`${id}\` | ${k} | after_area_step | direction | 0 | 0 | 0 |`);
+  });
+});
+
+describe('a call that failed is never the model\'s reading', () => {
+  it('a read whose call failed is a failed read, with its reason: not "not read as a direction", and its area step is never sent', async () => {
+    const text = textOfId('nuclear-power');
+    const inner = dry();
+    let failed = 0;
+    // run 1 only: every attempt at this text's read is refused by the API (the route tries a failed turn once more)
+    const dryModel = async (body) => {
+      if (isRead(body) && seam.text === text && seam.ledger.state.calls < 12 && failed < 2) { failed += 1; throw Object.assign(new Error('overloaded'), { status: 529 }); }
+      return inner(body);
+    };
+    const out = await run({ dryModel });
+    const odd = out.records.find((r) => r.id === 'nuclear-power' && r.run === 1);
+    expect(odd.stop).toMatch(/^read_failed_[A-Za-z0-9_]+$/);
+    expect(odd.stop).not.toBe('read_failed_unknown');
+    // the route answered 200 and filed the form as an idea: that is its default, not a reading
+    expect(odd.read).toMatchObject({ status: 200, notSent: null, route: { state: 'read', kind: 'idea', said: null, overrode: 'read_failed' } });
+    expect([odd.area, odd.searches.length, failed]).toEqual([null, 0, 2]);
+    const fact = out.facts.find((f) => f.id === 'nuclear-power' && f.run === 1);
+    expect(fact).toMatchObject({ ranWhole: false, readRan: false, direction: null, readAs: null });
+    expect(out.first).toContain('Every text whose read ran was read as a direction.');
+    expect(out.first).not.toContain('Not read as a direction');
+    expect(out.first).toContain(`Did not run whole: \`nuclear-power\` (run 1 (${odd.stop})).`);
+    expect(out.counts).toContain('Texts not read as a direction, by catalogue id: none.');
+    expect(out.counts).toContain(`| \`nuclear-power\` | 1 | ${odd.stop} | — | — | — | — |`);
+    expect(out.counts).toContain('| Read as something else | 0 |');
+    expect(readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8')).toContain('- Route: the read gave no reading (');
+    // the other five forms ran whole, and the run went on
+    expect(out.records.filter((r) => r.stop === 'after_area_step')).toHaveLength(5);
+    expect(out.halt).toBeNull();
+  });
+
+  it('a read whose reply cannot be read as an answer is a failed read too', async () => {
+    const text = textOfId('streaming-video');
+    const inner = dry();
+    const dryModel = async (body) => {
+      const answer = await inner(body);
+      return isRead(body) && seam.text === text ? { ...answer, content: [{ type: 'text', text: 'This is not the form\'s answer.' }] } : answer;
+    };
+    const out = await run({ dryModel, runs: [1] });
+    const odd = out.records.find((r) => r.id === 'streaming-video');
+    expect(odd.stop).toMatch(/^read_failed_[A-Za-z0-9_]+$/);
+    expect(odd.area).toBeNull();
+    expect(out.first).not.toContain('Not read as a direction');
+    expect(out.first).toContain('Did not run whole: `streaming-video` (run 1 (read_failed_');
+  });
+
+  it('an area step whose call failed is a failed step, with its reason: not "fewer than two of the game\'s companies"', async () => {
+    const text = textOfId('nuclear-power');
+    const inner = dry();
+    let failed = 0;
+    // run 1 only: every attempt at this text's area step is refused by the API
+    const dryModel = async (body) => {
+      if (!isRead(body) && seam.text === text && failed < 2) { failed += 1; throw Object.assign(new Error('overloaded'), { status: 529 }); }
+      return inner(body);
+    };
+    const out = await run({ dryModel });
+    const odd = out.records.find((r) => r.id === 'nuclear-power' && r.run === 1);
+    expect(odd.stop).toMatch(/^area_step_failed_[A-Za-z0-9_]+$/);
+    expect(odd.stop).not.toBe('area_step_failed_unknown');
+    expect(odd.area).toMatchObject({ failed: true, kind: 'area', error: 'step_failed' });
+    expect(odd.stored.steps).toEqual([]);
+    const fact = out.facts.find((f) => f.id === 'nuclear-power' && f.run === 1);
+    expect(fact).toMatchObject({ ranWhole: false, readRan: true, direction: true, areaRan: false, areaFailed: true, gameProposed: null });
+    // this text is under the bar in run 2 only, where its area step ran; run 1 is named as a failed call
+    expect(out.first).toContain('`nuclear-power` (run 2)');
+    expect(out.first).not.toContain('`nuclear-power` (run 1 and 2)');
+    expect(out.first).toContain(`Did not run whole: \`nuclear-power\` (run 1 (${odd.stop})).`);
+    expect(out.counts).toContain(`| \`nuclear-power\` | 1 | ${odd.stop} | direction | — | — | — |`);
+    expect(out.counts).toContain('| Area steps whose call failed | 1 |');
+    expect(out.counts).toContain('| Area steps that ran | 5 |');
+    expect(readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8')).toContain('- Area step: its call failed (');
+    expect(out.halt).toBeNull();
   });
 });
 
 describe('a third host', () => {
   it('a request to any host is refused in a dry run, and halts it: nothing more is sent', async () => {
     let asked = 0;
-    const inner = fakeModel({ textOf: () => seam.text });
+    const inner = dry();
     const dryModel = async (body) => {
       asked += 1;
       if (asked === 2) await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body: '{}' }).catch(() => {});
@@ -176,6 +336,17 @@ describe('a third host', () => {
     expect(out.guard.allowed).toBe(0);
     expect(out.halt).toBe('guard_refused');
     expect(out.records.slice(1).every((r) => r.stop === 'not_run_guard_refused')).toBe(true);
+  });
+
+  it('the guard is on the process\'s fetch for the length of the run, and off it after, however the run ends', async () => {
+    const mine = globalThis.fetch;
+    let during = null;
+    const inner = dry();
+    await run({ textIds: ['card-payments'], runs: [1], dryModel: async (body) => { during = globalThis.fetch; return inner(body); } });
+    expect(during).not.toBe(mine);
+    expect(globalThis.fetch).toBe(mine);
+    await expect(run({}, { ...deps, makeDb: () => { throw new Error('the store broke'); } })).rejects.toThrow('the store broke');
+    expect(globalThis.fetch).toBe(mine);
   });
 });
 
@@ -190,5 +361,52 @@ describe('what a committed page may carry', () => {
     // the owner's print does hold the model's line, which is why it is never committed
     expect(readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8')).toMatch(/A dry answer: read as a direction\./);
     expect(existsSync(path.join(out.dir, 'counts.md'))).toBe(true);
+  });
+});
+
+describe('a key never reaches a file', () => {
+  it('a key\'s value inside an error\'s own words is taken out of every file the run writes and every line it prints', async () => {
+    const MADE_UP = 'sk-made-up-key-for-this-row-0001';
+    const lines = [];
+    let out;
+    process.env.CLAUDE_API_KEY = MADE_UP;
+    try {
+      // the API refuses the run itself, and its error repeats the key it was sent
+      const dryModel = async () => { throw Object.assign(new Error(`401 invalid x-api-key: ${MADE_UP} is not a key`), { status: 401 }); };
+      out = await run({ dryModel, log: (line) => lines.push(line) });
+    } finally {
+      delete process.env.CLAUDE_API_KEY;
+    }
+    expect(out.halt).toBe('model_401');
+    const written = everyTextIn(out.dir);
+    expect(written.includes(MADE_UP)).toBe(false);
+    expect(lines.join('\n').includes(MADE_UP)).toBe(false);
+    // the error is still on the record, with the key's name where its value was
+    expect(written).toContain('401 invalid x-api-key: [CLAUDE_API_KEY] is not a key');
+    // the control: in memory, before the write, the error did hold it
+    expect(JSON.stringify(out.records).includes(MADE_UP)).toBe(true);
+  });
+});
+
+describe('a run that stops on an error of its own', () => {
+  it('still writes its pages for the forms that ran, says so first, and throws the error on', async () => {
+    let made = 0;
+    const withDeps = { ...deps, makeDb: () => { made += 1; if (made === 3) throw new Error('the store broke'); return deps.makeDb(); } };
+    n += 1;
+    const name = `row-${n}`;
+    await expect(runOffered(withDeps, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, log: () => {} })).rejects.toThrow('the store broke');
+    const dir = path.join(parent, name);
+    expect(filesOf(dir)).toEqual(['counts.md', 'first-paragraph.md', 'for-exam-owner.md', 'ledger.json', 'records', 'records/card-payments.run1.json', 'records/nuclear-power.run1.json', 'summary.json']);
+    const first = readFileSync(path.join(dir, 'first-paragraph.md'), 'utf8');
+    expect(first).toMatch(/^THIS WAS A DRY RUN: .* THE RUN STOPPED ON AN ERROR OF ITS OWN \(the store broke\): /);
+    expect(first).toContain('2 of 6 forms ran whole.');
+    expect(first).toContain('4 of the 6 planned forms were never started.');
+    const summary = JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8'));
+    expect([summary.crashed, summary.planned, summary.facts.length]).toEqual(['the store broke', 6, 2]);
+    const counts = readFileSync(path.join(dir, 'counts.md'), 'utf8');
+    expect(counts).toContain('The run stopped on an error of its own');
+    expect(counts).toContain('| `streaming-video` | 1 | not_started | — | — | — | — |');
+    // its ledger is whole, so the next run can read it
+    expect(earlierSpendOf(parent).unreadable).toEqual([]);
   });
 });

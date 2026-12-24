@@ -17,10 +17,11 @@
 //   OD_FOUNDER_SAID_GO   yes: a real run refuses to start without it. Set it only after the founder's own typed "go"
 //   OD_OUT               the run's folder, by name, made under OD_OUT_PARENT. It must not exist: no run writes over another
 //   OD_OUT_PARENT        where the run's folder is made (default C:/Users/fashr/pd-measurements/offered-directions/runs).
-//                        A folder inside the repository is refused
+//                        A folder inside the repository is refused. A REAL run takes the default only: every real run's
+//                        folder is under that one folder, so the cap counts them all
 //   OD_CAP_USD           a LOWER cap than the run stop's $8. A higher one is refused
 //   OD_RUNS              1,2 (the default), or one of the two
-//   OD_TEXTS             catalogue ids, comma-separated, for a part of the catalogue (default: all 36)
+//   OD_TEXTS             catalogue ids, comma-separated, each once, for a part of the catalogue (default: all 36)
 //
 // THE TWO HOSTS a real run may reach: api.anthropic.com (the model) and api.exa.ai (the search). Every other request is
 // refused and halts the run (seams.mjs). A dry run may reach none.
@@ -30,7 +31,8 @@
 //
 // THE CAP is printed first. Before every send, the real spend so far plus the largest charge the next call can make is
 // checked against it (seams.mjs); a call that does not fit is not sent, the run halts, and the print names the texts
-// that did not run.
+// that did not run. IT IS ONE CAP OVER EVERY REAL RUN: a run starts from what the real runs before it spent, read from
+// their saved ledgers in the runs' folder (run.mjs), so a second run or a reworded text's two more runs draw on the same $8.
 //
 // THE PAGES go to the run's folder, outside the repository: for-exam-owner.md (each form's route and each company in
 // order with its role and reason code: for the exam's owner and the chat report only, never committed), counts.md
@@ -62,9 +64,12 @@ it('offered directions, the run stop', async () => {
   // the cap, before anything else
   console.log(capLineOf(capOf(env.OD_CAP_USD), env.OD_MODE === 'real' ? 'real' : 'dry'));
   // what was asked for: a real run with no go is refused here, before the env file is read and before the route is loaded
-  const { mode, capUsd, runs, textIds } = askedOf(env);
+  const asked = askedOf(env);
+  const { mode } = asked;
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-  const outDir = outDirOf({ name: env.OD_OUT, parent: env.OD_OUT_PARENT || DEFAULT_OUT_PARENT, repoRoot });
+  const parent = env.OD_OUT_PARENT || DEFAULT_OUT_PARENT;
+  // the folder is checked here too, before the env file is read (the run checks it again itself)
+  outDirOf({ name: env.OD_OUT, parent, repoRoot });
 
   // the environment, before the route is loaded: database, SDK and proxy settings cleared; the two keys by name
   const prepared = prepareEnv(mode === 'real' ? readFileSync(envFileOf(), 'utf8') : null);
@@ -90,7 +95,7 @@ it('offered directions, the run stop', async () => {
       handler, resetUidRateLimits, makeDb: () => makeSrFirestore(seed()).db, sessionsCollection: SESSIONS_COLLECTION, prices: MODEL_PRICES,
       entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID,
     },
-    { mode, capUsd, outDir, name: env.OD_OUT, runs, textIds },
+    { ...asked, parent, name: env.OD_OUT },
   );
   if (mode === 'dry') expect(out.guard.allowed).toBe(0); // a dry run reaches no network at all
   expect(out.guard.refused).toEqual([]); // and no run is refused a request: a refusal means the route reached for a third host

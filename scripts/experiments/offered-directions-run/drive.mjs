@@ -29,6 +29,8 @@ const searchOf = (s) => ({
   reportedUsd: s.reportedUsd ?? null, chargedUsd: s.chargedUsd ?? 0, error: s.error ?? null,
 });
 const whyNotSent = (sends, searches) => searches.find((s) => s.notSent)?.notSent ?? sends.find((s) => s.notSent)?.notSent ?? null;
+/** A reason as part of a stop's name: letters, digits and underscores only. */
+const word = (why) => String(why ?? 'unknown').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'unknown';
 
 /**
  * Run one form.
@@ -36,9 +38,12 @@ const whyNotSent = (sends, searches) => searches.find((s) => s.notSent)?.notSent
  * @param {{ entry: { id: string, text: string }, run: number }} what
  * @returns {Promise<object>} the form's record. `stop` says where it ended:
  *   after_area_step            the read and the area step both ran
- *   area_step_failed           the area step ran and the form recorded it as failed
- *   not_read_as_a_direction    the read ran and was not a direction: nothing more is sent
- *   anything else              the form did not run whole (not_run_…, …_not_sent_…, open_refused_…, read_…, area_…)
+ *   not_read_as_a_direction    the read ran, gave a reading, and the route was not a direction: nothing more is sent
+ *   anything else              the form did not run whole, and says why:
+ *     read_failed_<why>        the read gave no reading (a timeout, a refusal, a reply cut off or unreadable). The route
+ *                              files such a form as an idea; that is a failed call, not the model's reading of the text
+ *     area_step_failed_<why>   the area step's call failed and the form recorded it as a failed step
+ *     not_run_…, …_not_sent_…, open_refused_…, opened_with_no_read, read_<status>…, area_…, first_step_was_…
  */
 export async function runForm(deps, { entry, run }) {
   const { handler, resetUidRateLimits, makeDb, mintId, sessionsCollection } = deps;
@@ -85,7 +90,11 @@ export async function runForm(deps, { entry, run }) {
   };
   if (rec.read.notSent) return done(`read_not_sent_${rec.read.notSent}`);
   if (r1.statusCode !== 200) return done(`read_${r1.statusCode}${b1.reason ? `_${b1.reason}` : ''}`);
-  if (form?.route?.kind !== 'direction') return done('not_read_as_a_direction');
+  // a read that gave no reading answers 200 and files the form as an idea: that is a failed call, never "not a direction"
+  const route = form?.route ?? null;
+  if (!route || route.state !== 'read') return done('read_left_no_route');
+  if (route.failed || route.overrode === 'read_failed') return done(`read_failed_${word(route.failed)}`);
+  if (route.kind !== 'direction') return done('not_read_as_a_direction');
 
   // 3. the area step (one search, then one model call): the first step of a direction's form
   const markSends = seam.sends.length;
@@ -94,11 +103,12 @@ export async function runForm(deps, { entry, run }) {
   const b2 = r2.body ?? {};
   form = await storedForm(sessionId);
   const failed = b2.error === 'step_failed';
-  const kind = (failed ? form?.failedSteps?.at(-1)?.kind : form?.steps?.at(-1)?.kind) ?? null;
+  const last = (failed ? form?.failedSteps?.at(-1) : form?.steps?.at(-1)) ?? null;
+  const kind = last?.kind ?? null;
   const areaSends = seam.sends.slice(markSends);
   const areaSearches = seam.searches.slice(markSearches);
   rec.area = {
-    status: r2.statusCode, error: b2.error ?? null, reason: b2.reason ?? null, failed, kind,
+    status: r2.statusCode, error: b2.error ?? null, reason: b2.reason ?? null, failed, kind, failedWhy: failed ? (last?.reason ?? b2.reason ?? null) : null,
     sent: areaSends.filter((s) => s.sent).length, searchesSent: areaSearches.filter((s) => s.sent).length, notSent: whyNotSent(areaSends, areaSearches),
   };
   rec.stored = form ? {
@@ -109,5 +119,5 @@ export async function runForm(deps, { entry, run }) {
   if (rec.area.notSent) return done(`area_not_sent_${rec.area.notSent}`);
   if (r2.statusCode !== 200 && !failed) return done(`area_${b2.error ?? r2.statusCode}${b2.reason ? `_${b2.reason}` : ''}`);
   if (kind !== 'area') return done(`first_step_was_${kind ?? 'unknown'}`);
-  return done(failed ? 'area_step_failed' : 'after_area_step');
+  return done(failed ? `area_step_failed_${word(rec.area.failedWhy)}` : 'after_area_step');
 }
