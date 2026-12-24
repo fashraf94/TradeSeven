@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import ANSWERS from '../__fixtures__/planPageAnswers.json';
+import { pictures as ANSWERS } from '../__fixtures__/planPageAnswers.json';
 import { WIDE, besideOf, chartOf, drawnFor, lineOf, markOf, placeOf, tagsOf } from './planChartModel';
 
 const DRAWN = Object.entries(ANSWERS).filter(([, picture]) => picture.candles);

@@ -1063,7 +1063,7 @@ describe('the Plans tab: its lines, exactly', () => {
         minutes: 'This can take a few minutes.',
         leave: 'You can leave. It will be here when you come back.',
         stay: 'Keep this page open while your agents work. If you leave, they pick up where they stopped when you come back.',
-        parts: { question: 'The question', fact: 'A dated fact', wrongIf: 'What would prove it wrong', peers: 'Related companies', nextCheck: 'The next check' },
+        parts: { question: 'The question', fact: 'A dated fact', wrongIf: 'What could go wrong', peers: 'Related companies', nextCheck: 'The next check' },
         marks: { done: 'done', open: 'not yet', failed: 'not finished' },
         notFinished: 'Not finished',
       },
@@ -1097,6 +1097,8 @@ describe('the Plans tab: its lines, exactly', () => {
       too_little_history: short, split_check_too_short: short,
       missing_bar: broken, price_unusable: broken, not_trusted: broken, split_no_exact_ratio: broken, splits_unknown: broken,
       no_bar_tonight: latest, two_nights: latest, split_check_not_held: latest, differs_from_the_row: latest, row_not_understood: latest,
+      // A read that was refused, by its code (session 2). "off" has no line: nothing is drawn.
+      not_found: latest, plan_not_followed: latest, plan_unreadable: latest, form_not_finished: latest, form_unreadable: latest, form_already_followed: latest,
     });
     expect([countSpoken(3), used(1, 2), toChoose(3), toChoose(null), followingHalf(2), followingHalf(null)]).toEqual([', 3 to choose from', '1 of 2 today', 'To choose from · 3', 'To choose from', 'Following · 2', 'Following']);
     expect([ready(1, 'Water'), ready(3, 'Water')]).toEqual(['1 plan is ready from "Water".', '3 plans are ready from "Water".']);

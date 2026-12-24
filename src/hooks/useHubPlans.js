@@ -35,6 +35,11 @@
 // ONE PLAN (`page`): opened by a tap on its row, read from the tap itself. Follow and Stop are the player's taps and nothing else's. Stop
 // reads the plan again just before, because a check raises its revision.
 //
+// ITS CHART (`page.chart`) is asked for once, as the page opens, beside the plan's own read: neither waits for the other, and a chart that is
+// refused or fails holds nothing back. Never by a timer, and not again after Follow or Stop; only "Try again" on its own card asks again. The
+// server's "off" is remembered by uid until the app is loaded again, as its 404 is: from then on no page asks. A plan that has ended has no
+// picture, so none is asked for.
+//
 // ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time for that sign-in: a hub opened
 // again while it is out follows the same request and never sends a second. When the server takes it, the answer is put on the last
 // good read at once, so a failed read afterwards never shows the note a second time, and then the tab is read again. It starts
@@ -45,8 +50,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuthIdentity } from '../services/authIdentity';
 import {
-  acceptPlansNotice, advancePlansRun, followPlan, newRequestId, readDirectionPlans, readFollowedPlan, readPlansRun, readPlanToChoose, runOver,
-  startPlansRun, stopFollowingPlan,
+  acceptPlansNotice, advancePlansRun, followPlan, newRequestId, readDirectionPlans, readFollowedPlan, readPlanChart, readPlansRun, readPlanToChoose,
+  runOver, startPlansRun, stopFollowingPlan,
 } from '../services/directionPlansService';
 import { createRunLoop, forgetRunLoopForTests } from './hubPlansRun';
 
@@ -59,8 +64,9 @@ const NOT_ASKING = Object.freeze({ key: null, busy: false, error: null });
 const NO_RUN = Object.freeze({ key: null, working: false, waits: false, error: null, jump: 0 });
 const NOT_ASKED = Object.freeze({ ids: NONE, failed: false, at: null });
 
-/** The players the server answered 404 to since the app was loaded, by uid. */
+/** The players the server answered 404 to since the app was loaded, by uid; and those it said the chart is off for. */
 const NOT_ADMITTED = /* @__PURE__ */ new Set();
+const NO_CHARTS = /* @__PURE__ */ new Set();
 /** The current owner's last good answer, by key; another owner's clears it. */
 const LAST_GOOD = /* @__PURE__ */ new Map();
 
@@ -74,7 +80,7 @@ const UNANSWERED = /* @__PURE__ */ new Map();
 
 /** Tests only: what a fresh load of the app starts with. */
 export function forgetHubPlansForTests() {
-  for (const kept of [NOT_ADMITTED, LAST_GOOD, NO_BOOK, ACCEPTING, STARTING, UNANSWERED]) kept.clear();
+  for (const kept of [NOT_ADMITTED, NO_CHARTS, LAST_GOOD, NO_BOOK, ACCEPTING, STARTING, UNANSWERED]) kept.clear();
   forgetRunLoopForTests();
 }
 
@@ -129,6 +135,14 @@ function isTorn({ run, rows }, { ids, held, last }) {
 /** Served before the read drawn now, though asked for after it: a plan that one had on the board is still in the making here, with no row. */
 const isBehind = ({ run, rows }, landed) => (run?.forms ?? []).some((form) => form.state !== 'finished' && landed.includes(form.sessionId) && !idsOf(rows).includes(form.sessionId));
 
+const LOADING_CHART = /* @__PURE__ */ Object.freeze({ status: 'loading' });
+/** A plan's chart from its answer: the picture, why there is none, or that it could not be read. Off is no chart at all. */
+function chartIs(out) {
+  if (!out.ok) return { status: 'error' };
+  if (out.picture) return { status: 'ready', picture: out.picture };
+  return out.code === 'off' ? null : { status: 'refused', code: out.code };
+}
+
 /** What a failed request says: the server's own line when it sent one, and whether the connection was cut. */
 const errorOf = (out) => ({ network: out.network === true, message: out.message ?? null });
 
@@ -157,8 +171,9 @@ function startOf(uid, key) {
  *   starting: { busy: boolean, error: object|null },
  *   draft: { current: { text: string, offer: object|null } }, cleared: number,   the words in the box, and how often they were taken out of it
  *   board: { current: object|null },   what the player last picked on the board
- *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null }|null,
- *   openPage: (row: object) => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone
+ *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
+ *           chart: { status: 'loading'|'ready'|'refused'|'error', picture?: object, code?: string }|null }|null,   no chart: it is off, or the plan has ended
+ *   openPage: (row: object) => void, retryChart: () => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone
  * }}  `endOf`: the run whose end the last read of the whole tab already knew, so its plans are among the rows; `landed`: every plan whose
  *     row a read of the tab has held
  */
@@ -380,17 +395,35 @@ export default function useHubPlans({ noBook = null } = {}) {
   }, []);
   const onPage = useCallback((opened) => mine() && pageRef.current?.opened === opened, [mine]);
 
+  const askChart = useCallback(async (opened, id) => {
+    const out = await readPlanChart({ id });
+    if (out.off) NOT_ADMITTED.add(uid);
+    if (out.code === 'off') NO_CHARTS.add(uid);
+    if (!onPage(opened)) return;
+    if (out.off) refused();
+    else turn({ ...pageRef.current, chart: chartIs(out) });
+  }, [uid, turn, onPage, refused]);
+
+  const retryChart = useCallback(() => {
+    const now = pageRef.current;
+    if (now?.chart?.status !== 'error') return;
+    turn({ ...now, chart: LOADING_CHART });
+    askChart(now.opened, now.id);
+  }, [turn, askChart]);
+
   const openPage = useCallback(async (row) => {
     if (!key) return;
     const id = row.kind === 'followed' ? row.planId : row.sessionId;
     const opened = {};
-    turn({ key, opened, id, kind: row.kind, row, status: 'loading', facts: null, busy: null, error: null, said: null });
+    const hasChart = !row.ended && !NO_CHARTS.has(uid);
+    turn({ key, opened, id, kind: row.kind, row, status: 'loading', facts: null, busy: null, error: null, said: null, chart: hasChart ? LOADING_CHART : null });
+    if (hasChart) askChart(opened, id);
     const out = row.kind === 'followed' ? await readFollowedPlan({ planId: id }) : await readPlanToChoose({ sessionId: id });
     if (out.off) NOT_ADMITTED.add(uid);
     if (!onPage(opened)) return;
     if (out.off) refused();
     else turn({ ...pageRef.current, ...(out.ok ? { status: 'ready', facts: out.page } : { status: 'error', error: errorOf(out) }) });
-  }, [key, uid, turn, onPage, refused]);
+  }, [key, uid, turn, onPage, refused, askChart]);
 
   const closePage = useCallback(() => turn(null), [turn]);
 
@@ -530,6 +563,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     board,
     page: page?.key === key ? page : null,
     openPage,
+    retryChart,
     closePage,
     follow,
     stopFollowing,

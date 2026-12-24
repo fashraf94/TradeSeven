@@ -35,7 +35,7 @@ export const readsOf = () => ({
 });
 
 const nameOf = (url, method, body) => {
-  if (method === 'GET') return url.includes('list=plans') ? 'list' : url.includes('runId=') ? 'readRun' : 'readSession';
+  if (method === 'GET') return url.includes('list=plans') ? 'list' : url.includes('runId=') ? 'readRun' : url.includes('picture=') ? 'readChart' : 'readSession';
   if (body.action === 'run') return body.op;
   return body.action === 'plan' ? { read: 'readPlan', save: 'follow', stop: 'stopPlan' }[body.op] : body.action;
 };
@@ -43,7 +43,7 @@ const nameOf = (url, method, body) => {
 /** The route's stand-in. `on` holds an answer, or a function of the body that gives one, for each call; with none, an advance never answers. */
 export function plansRoute() {
   const route = { calls: [], on: {} };
-  route.reset = (on = {}) => Object.assign(route, { calls: [], on: { list: good(PLANS_ANSWERS.empty), advance: NEVER, notice: good({ notice: { version: NOTICE_ACCEPTED.version, accepted: true } }), ...on } });
+  route.reset = (on = {}) => Object.assign(route, { calls: [], on: { list: good(PLANS_ANSWERS.empty), advance: NEVER, readChart: good({ picture: null, code: 'off' }), notice: good({ notice: { version: NOTICE_ACCEPTED.version, accepted: true } }), ...on } });
   route.named = (name) => route.calls.filter((c) => c.name === name);
   route.answer = async (url, opts) => {
     if (!String(url).startsWith('/api/forge/shared-research')) return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };

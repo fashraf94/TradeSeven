@@ -4,8 +4,8 @@
 // server already has, and Follow or Stop. The plan page's own task fills it; its place, its way in and its way back stay.
 //   - It takes the panel's place, and on the wide compositions the whole width: the side column goes under it (FULL_WIDTH_CSS, a style that
 //     goes with the page). Nothing is unmounted, and Deploy stays on the page.
-//   - THE CHART (the plan page's own task, the go of 23 Dec 2026) is `chart`, and sections/PlanPlayer.jsx says what it can be. Null, as the app
-//     hands it in this session, is a finished page: what could go wrong and Confidence stand side by side, and nothing says a chart is missing.
+//   - THE CHART (the plan page's own task, the go of 23 Dec 2026) is `chart`, and sections/PlanPlayer.jsx says what it can be. Null is a finished
+//     page: what could go wrong and Confidence stand side by side, and nothing says a chart is missing.
 //   - The facts are the server's: the row's, and the five parts of the research, each only when it is filled. No price, no code. A source is
 //     a link the player may open; only a web address is one (src/services/directionPlansService.js linkOf).
 //   - Follow and Stop are taps and nothing else. What the server refuses (at five plans; a plan changed elsewhere) is its own line, and the
@@ -142,10 +142,10 @@ function PlanAction({ page, onFollow, onStop }) {
 /**
  * @param {object} p.row       the plan's row as the board holds it now, or as it was when the page opened
  * @param {Function} p.arrive  the page's ref: the focus, as it opens
- * @param {object}   [p.chart] the plan's chart, as sections/PlanPlayer.jsx takes it; the app hands none in this session
+ * @param {object}   [p.chart] the plan's chart, as sections/PlanPlayer.jsx takes it; `onRetryChart` asks for it again
  * @param {object}   [p.clock] a test's own clock for the play
  */
-export default function PlanPage({ page, row, chart = null, clock, arrive, onBack, onRetry, onFollow, onStop }) {
+export default function PlanPage({ page, row, chart = null, onRetryChart, clock, arrive, onBack, onRetry, onFollow, onStop }) {
   const { facts } = page;
   const story = facts?.story ?? [];
   const broken = page.status === 'error';
@@ -169,7 +169,7 @@ export default function PlanPage({ page, row, chart = null, clock, arrive, onBac
         </div>
         <PlanAction page={page} onFollow={onFollow} onStop={onStop} />
       </header>
-      <PlanStage chart={chart} row={row} clock={clock}>
+      <PlanStage chart={chart} onRetryChart={onRetryChart} row={row} clock={clock}>
         {wrongIf ? <RiskCard wrongIf={wrongIf} report={chart?.picture?.plan?.nextReport} /> : null}
         <ConfidenceCard row={row} />
       </PlanStage>

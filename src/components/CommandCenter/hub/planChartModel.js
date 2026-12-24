@@ -11,10 +11,10 @@
 
 export const WIDE = 1000;
 
-/** What a chart takes on each layout, in pixels: its height, the room for the price tags, a tag's height, the volume's strip. */
+/** What a chart takes on each layout, in pixels: its height, the room for the price tags, a tag's height (and one of two lines'), the volume's strip. */
 const ROOM = /* @__PURE__ */ Object.freeze({
-  wide: /* @__PURE__ */ Object.freeze({ height: 392, gutter: 138, tag: 22, volume: 42, ahead: 13, over: 26 }),
-  phone: /* @__PURE__ */ Object.freeze({ height: 300, gutter: 104, tag: 19, volume: 30, ahead: 9, over: 22 }),
+  wide: /* @__PURE__ */ Object.freeze({ height: 392, gutter: 162, tag: 22, two: 34, volume: 42, ahead: 13, over: 26 }),
+  phone: /* @__PURE__ */ Object.freeze({ height: 300, gutter: 104, tag: 19, two: 30, volume: 30, ahead: 9, over: 22 }),
 });
 /** Room over the prices: for a day's tag, and without one. And under them for the months. */
 const OVER = 34;
@@ -69,7 +69,8 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
   // The plan's date has a place on the chart only while it lies ahead of the last day: a day that has come is not drawn as one to come.
   const test = playing ? null : picture.plan?.wrongIfDate?.date ?? null;
   const due = test !== null && test > days[days.length - 1].date ? test : null;
-  const letters = Math.max(LETTERS, ...['stop', 'target'].map((one) => picture.levels?.[one]?.text?.length ?? 0));
+  const texts = [...['stop', 'target'].map((one) => picture.levels?.[one]), ...Object.values(picture.latest ?? {})].map((one) => one?.text?.length ?? 0);
+  const letters = Math.max(LETTERS, ...texts);
 
   const scaled = [
     ...days.flatMap((day) => (playing ? [day.high, day.low] : [day.close])),
@@ -93,6 +94,7 @@ export function chartOf(picture, { phone = false, playing = false } = {}) {
     height: room.height,
     gutter: room.gutter + (letters - LETTERS) * LETTER,
     tag: room.tag,
+    two: room.two,
     top,
     floor,
     foot: room.height - UNDER,
@@ -134,13 +136,13 @@ export function markOf(chart, days, step) {
   };
 }
 
-/** The price tags beside the chart, in the chart's own order and never one over another. `tags`: `{ key, y }`. */
+/** The price tags beside the chart, in the chart's own order and never one over another. `tags`: `{ key, y, two }`, `two` for one of two lines. */
 export function tagsOf(chart, tags) {
-  const gap = chart.tag + 3;
-  const placed = tags.filter((tag) => tag.y !== null).sort((a, b) => a.y - b.y).map((tag) => ({ ...tag, top: tag.y - chart.tag / 2 }));
-  for (let i = 1; i < placed.length; i += 1) placed[i].top = Math.max(placed[i].top, placed[i - 1].top + gap);
+  const tallOf = (tag) => (tag.two ? chart.two : chart.tag);
+  const placed = tags.filter((tag) => tag.y !== null).sort((a, b) => a.y - b.y).map((tag) => ({ ...tag, tall: tallOf(tag), top: tag.y - tallOf(tag) / 2 }));
+  for (let i = 1; i < placed.length; i += 1) placed[i].top = Math.max(placed[i].top, placed[i - 1].top + placed[i - 1].tall + 3);
   let under = chart.foot + UNDER / 2;
-  for (let i = placed.length - 1; i >= 0; i -= 1) { placed[i].top = round(Math.min(placed[i].top, under - chart.tag)); under = placed[i].top - 3; }
+  for (let i = placed.length - 1; i >= 0; i -= 1) { placed[i].top = round(Math.min(placed[i].top, under - placed[i].tall)); under = placed[i].top - 3; }
   return placed;
 }
 

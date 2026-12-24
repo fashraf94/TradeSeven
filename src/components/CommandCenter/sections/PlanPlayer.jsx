@@ -4,8 +4,9 @@
 // under it plays, pauses and goes to a step; while it is open the two side cards give their place to the steps, and "Back to the plan"
 // brings them back.
 //
-// WHAT IT IS GIVEN (`chart`): null, and nothing is drawn (the picture is off, or the plan has none to ask for: the page is whole without
-// it); `{ status: 'loading' }`; `{ status: 'error', onRetry }`; or `{ status: 'ready', picture }`, the server's picture as it was sent.
+// WHAT IT IS GIVEN (`chart`, src/hooks/useHubPlans.js): null, and nothing is drawn (the picture is off, or the plan has none to ask for: the
+// page is whole without it); `{ status: 'loading' }`; `{ status: 'error' }`, with Try again; `{ status: 'refused', code }`; or
+// `{ status: 'ready', picture }`, the server's picture as it was sent.
 //   - `pattern` decides whether there is a play, never `state`: a plan can be "nothing yet" and still play up to the step that failed.
 //     With no pattern the server's own line stands where the bar would.
 //   - Every step is the picture's: its number, its heading, its sentence, whether it holds. The steps are a list that can be read whether
@@ -40,6 +41,7 @@ const UNSEEN = /* @__PURE__ */ Object.freeze({ position: 'absolute', width: 1, h
 /** What `chart` has to show: 'loading', 'error', 'words' (a line, no chart), 'chart', or null for nothing. */
 function shownOf(chart) {
   if (chart?.status === 'loading' || chart?.status === 'error') return chart.status;
+  if (chart?.status === 'refused') return Object.hasOwn(PLANS.chart.none, chart.code) ? 'words' : null;
   const picture = chart?.status === 'ready' ? chart.picture : null;
   if (!picture) return null;
   if (picture.state === 'not_available') return Object.hasOwn(PLANS.chart.none, picture.reason) ? 'words' : null;
@@ -47,25 +49,31 @@ function shownOf(chart) {
   return picture.line ? 'words' : null;
 }
 
-/** A level's name and its own `text`. The row under it is kept for what session 2 adds, so nothing moves when it comes. */
-function Tile({ name, level, tone }) {
+/** A level's name, its own `text`, and how far it is from the close, in the server's words. */
+function Tile({ name, level, under, tone }) {
   return (
     <div data-hub-plan-tile={tone === 'pos' ? 'target' : 'stop'} style={{ flex: '0 1 200px', minWidth: 0, padding: '9px 14px 7px', borderRadius: 13, background: tint(tone === 'pos' ? 'emerald' : 'red', 0.09), border: `1px solid ${tint(tone === 'pos' ? 'emerald' : 'red', 0.3)}` }}>
       <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.3, color: C.ink2 }}>{name}</span>
       <Mono style={{ display: 'block', fontSize: 23, lineHeight: 1.25, fontWeight: 600, letterSpacing: '-0.02em', color: cssVar(tone) }}>{level.text}</Mono>
-      <span data-hub-plan-tile-under="" style={{ display: 'block', minHeight: 17, fontSize: 12.5, lineHeight: '17px', color: C.ink2 }} />
+      <span data-hub-plan-tile-under="" style={{ display: 'block', minHeight: 17, fontSize: 12.5, lineHeight: '17px', color: C.ink2 }}>{under}</span>
     </div>
   );
 }
 
-function Tiles({ levels }) {
+/** The two tiles, and beside them (under them on the phone) how the one compares with the other. */
+function Tiles({ picture: { levels, tiles }, phone }) {
   const has = (level) => level?.value !== null && level?.value !== undefined;
   if (!has(levels?.target) && !has(levels?.stop)) return null;
+  const ratio = tiles?.ratio ? <p data-hub-plan-ratio="" style={{ margin: phone ? '7px 0 0' : 0, minWidth: 0, flex: '1 1 0', fontSize: 13.5, lineHeight: 1.45, color: C.ink, textWrap: 'pretty' }}>{tiles.ratio}</p> : null;
   return (
-    <div data-hub-plan-tiles="" style={{ display: 'flex', gap: 10 }}>
-      {has(levels.target) ? <Tile name={PLANS.chart.target} level={levels.target} tone="pos" /> : null}
-      {has(levels.stop) ? <Tile name={PLANS.chart.stop} level={levels.stop} tone="neg" /> : null}
-    </div>
+    <>
+      <div data-hub-plan-tiles="" style={{ display: 'flex', alignItems: 'center', gap: phone ? 10 : 14 }}>
+        {has(levels.target) ? <Tile name={PLANS.chart.target} level={levels.target} under={tiles?.target} tone="pos" /> : null}
+        {has(levels.stop) ? <Tile name={PLANS.chart.stop} level={levels.stop} under={tiles?.stop} tone="neg" /> : null}
+        {phone ? null : ratio}
+      </div>
+      {phone ? ratio : null}
+    </>
   );
 }
 
@@ -200,7 +208,7 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
         <span>{PLANS.chart.from(formatHubMarketDate(picture.night))}</span>
       </p>
       <div data-hub-plan-top="" style={player.open ? { minHeight: phone ? 104 : 76 } : undefined}>
-        {tiles ? <Tiles levels={picture.levels} /> : null}
+        {tiles ? <Tiles picture={picture} phone={phone} /> : null}
         {!tiles && lit ? (
           // The list beside it says the same to a screen reader.
           <div aria-hidden="true" data-hub-plan-lit={lit.number} style={{ display: 'flex', alignItems: phone ? 'flex-start' : 'center', gap: 13 }}>
@@ -214,7 +222,7 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
         ) : null}
       </div>
       <PlanChart picture={picture} chart={chart} name={name} phone={phone} frame={frame} />
-      {frame ? <AverageNames /> : null}
+      {frame ? <AverageNames picture={picture} whole={frame.shown === picture.candles.days.length} /> : null}
       {plays ? <Bar picture={picture} player={player} button={button} /> : null}
       {picture.line ? <p data-hub-plan-line="" style={{ margin: 0, padding: '12px 14px', borderRadius: 12, border: `1px solid ${HAIR}`, background: C.raised, fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{picture.line}</p> : null}
       <Notes picture={picture} row={row} due={chart.due !== null} />
@@ -250,31 +258,33 @@ function Playing({ picture, row, clock, children }) {
 }
 
 /** A state with no chart to draw: one card with its line in it, where the chart would be. */
-function InPlace({ chart, shown }) {
+function InPlace({ chart, shown, onRetry }) {
   const { picture } = chart;
+  const why = chart.status === 'refused' ? chart.code : picture?.state === 'not_available' ? picture.reason : null;
   return (
     <Card data-hub-plan-card="" style={{ flex: '1.9 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10 }}>
       <div role="status" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 14.5, lineHeight: 1.5, color: C.ink }}>
         {shown === 'loading' ? <LoadingLine>{PLANS.chart.loading}</LoadingLine> : null}
-        {shown === 'error' ? <><span>{PLANS.chart.failed}</span><HubLink onPress={(event) => { event.currentTarget.closest('[data-hub-plan-page]')?.focus({ preventScroll: true }); chart.onRetry(); }}>{PLANS.retry}</HubLink></> : null}
-        {shown === 'words' ? <span data-hub-plan-line="" style={{ textWrap: 'pretty' }}>{picture.state === 'not_available' ? PLANS.chart.none[picture.reason] : picture.line}</span> : null}
+        {shown === 'error' ? <><span>{PLANS.chart.failed}</span><HubLink onPress={(event) => { event.currentTarget.closest('[data-hub-plan-page]')?.focus({ preventScroll: true }); onRetry(); }}>{PLANS.retry}</HubLink></> : null}
+        {shown === 'words' ? <span data-hub-plan-line="" style={{ textWrap: 'pretty' }}>{why ? PLANS.chart.none[why] : picture.line}</span> : null}
       </div>
-      {shown === 'words' && picture.state !== 'not_available' ? <Labels labels={picture.labels} /> : null}
+      {shown === 'words' && !why ? <Labels labels={picture.labels} /> : null}
     </Card>
   );
 }
 
 /**
  * @param {object|null} p.chart     what there is to draw (see the header)
+ * @param {Function}    p.onRetryChart  asks for a chart that failed once more
  * @param {object}      [p.clock]   a test's own clock for the play
  * @param {Array}       p.children  the side cards
  */
-export default function PlanStage({ chart, row, clock, children }) {
+export default function PlanStage({ chart, onRetryChart, row, clock, children }) {
   const shown = shownOf(chart);
   if (shown === 'chart') return <Playing picture={chart.picture} row={row} clock={clock}>{children}</Playing>;
   return (
     <div data-hub-plan-stage={shown ?? 'none'} style={{ ...BESIDE, alignItems: 'stretch' }}>
-      {shown === null ? null : <InPlace chart={chart} shown={shown} />}
+      {shown === null ? null : <InPlace chart={chart} shown={shown} onRetry={onRetryChart} />}
       {shown === null ? React.Children.toArray(children).map((card) => <div key={card.key} style={{ flex: '1 1 290px', minWidth: 0, display: 'grid' }}>{card}</div>) : <div style={{ flex: '1 1 290px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>{children}</div>}
     </div>
   );

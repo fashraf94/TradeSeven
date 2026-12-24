@@ -76,18 +76,19 @@ function Mark({ mark, number, phone }) {
   );
 }
 
-/** The tags beside the chart: a level's name and its own `text`; a name alone where the answer sends no text. */
+/** The tags beside the chart: a level's name and its own `text`, one over the other where the column has no room for both on a line. */
 function Tags({ chart, tags, phone }) {
   const placed = tagsOf(chart, tags);
   return (
     <>
       <svg viewBox={`0 0 10 ${chart.height}`} style={{ position: 'absolute', top: 0, right: chart.gutter - 10, width: 10, height: chart.height, overflow: 'visible' }}>
-        {placed.map((tag) => <Stroke key={tag.key} d={`M0 ${tag.y}L9 ${tag.top + chart.tag / 2}`} color={tag.color} width={1.2} />)}
+        {placed.map((tag) => <Stroke key={tag.key} d={`M0 ${tag.y}L9 ${tag.top + tag.tall / 2}`} color={tag.color} width={1.2} />)}
       </svg>
       {placed.map((tag) => (
         <span key={tag.key} data-hub-plan-tag={tag.key} style={{
-          position: 'absolute', right: 0, top: tag.top, width: chart.gutter - 10, height: chart.tag, borderRadius: 6, borderLeft: `3px solid ${tag.color}`, background: C.raised,
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4, padding: phone ? '0 5px' : '0 8px', whiteSpace: 'nowrap', fontSize: phone ? 10.5 : 12, color: C.ink2,
+          position: 'absolute', right: 0, top: tag.top, width: chart.gutter - 10, height: tag.tall, borderRadius: 6, borderLeft: `3px solid ${tag.color}`, background: C.raised,
+          display: 'flex', ...(tag.two ? { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', lineHeight: 1.2 } : { alignItems: 'center', justifyContent: 'space-between', gap: 4 }),
+          padding: phone ? '0 5px' : '0 8px', whiteSpace: 'nowrap', fontSize: phone ? 10.5 : 12, color: C.ink2,
         }}>
           {tag.name ? <span>{tag.name}</span> : null}
           {tag.text ? <span style={{ fontFamily: MONO, fontSize: phone ? 10.5 : 11.5, fontWeight: 600, color: C.ink }}>{tag.text}</span> : null}
@@ -102,7 +103,7 @@ function Tags({ chart, tags, phone }) {
  * @param {object} [p.frame] the play's moment (frameAt); none at rest
  */
 export default function PlanChart({ picture, chart, name, phone, frame = null }) {
-  const { candles: { days }, levels, plan } = picture;
+  const { candles: { days }, levels, latest, plan } = picture;
   const lit = frame && frame.lit >= 0 ? picture.steps[frame.lit] : null;
   const shown = frame ? frame.shown : days.length;
   // A step the server did not judge has its ring, when it has a day, and nothing more.
@@ -114,11 +115,12 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
   // At rest they are always on; in the play they come with the step that sets them, and stay to the end.
   const levelsOn = !frame || adds.levels === true || frame.ended;
   const text = (key) => levels?.[key]?.text;
+  const now = (key) => ({ text: latest?.[key]?.text, two: phone });
   const rises = plan?.wrongIf?.direction === 'rises';
   const tags = [
     levelsOn && { key: 'target', y: chart.target, color: C.pos, name: PLANS.chart.target, text: text('target') },
-    whole && { key: 'close', y: chart.close.y, color: C.ink, name: PLANS.chart.lastClose },
-    !frame && { key: 'sma50', y: chart.sma50[chart.sma50.length - 1]?.[1] ?? null, color: C.gold, name: PLANS.chart.average(50) },
+    whole && { key: 'close', y: chart.close.y, color: C.ink, name: PLANS.chart.lastClose, ...now('close') },
+    !frame && { key: 'sma50', y: chart.sma50[chart.sma50.length - 1]?.[1] ?? null, color: C.gold, name: PLANS.chart.average(50), ...now('sma50') },
     levelsOn && { key: 'stop', y: chart.stop, color: C.neg, name: PLANS.chart.stop, text: text('stop') },
     { key: 'wrong', y: chart.wrong, color: C.neg, text: plan?.wrongIf?.text },
   ].filter(Boolean);
@@ -169,9 +171,17 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
   );
 }
 
-/** The two averages' names while the pattern plays: their ends move, so they are named under the chart. */
-export function AverageNames() {
-  const name = (days, color) => <span key={days} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}><span aria-hidden="true" style={{ width: 16, height: 3, borderRadius: 2, background: color }} />{PLANS.chart.average(days)}</span>;
+/**
+ * The two averages' names while the pattern plays: their ends move, so they are named under the chart. Their prices are the last day's, so
+ * they are there from the moment it is on (`whole`), and their places are kept until then.
+ */
+export function AverageNames({ picture, whole }) {
+  const name = (days, color) => (
+    <span key={days} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
+      <span aria-hidden="true" style={{ width: 16, height: 3, borderRadius: 2, background: color }} />{PLANS.chart.average(days)}
+      <span data-hub-plan-average={days} style={{ fontFamily: MONO, fontWeight: 600, color: C.ink, visibility: whole ? undefined : 'hidden' }}>{picture.latest?.[`sma${days}`]?.text}</span>
+    </span>
+  );
   return <p data-hub-plan-averages="" style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: '3px 16px', fontSize: 12.5, lineHeight: 1.45, color: C.ink2 }}>{name(20, cssVar('teal-2'))}{name(50, C.gold)}</p>;
 }
 

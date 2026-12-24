@@ -4,7 +4,7 @@
 // fixes: the picture's own order, no step before its own candle is on the chart, steps 1 to `through` and no further.
 
 import { describe, expect, it } from 'vitest';
-import ANSWERS from '../__fixtures__/planPageAnswers.json';
+import { pictures as ANSWERS } from '../__fixtures__/planPageAnswers.json';
 import { CANDLE_MS, STEP_MS, frameAt, momentOf, playOf } from './planPlayModel';
 
 const PLAYS = Object.entries(ANSWERS).filter(([, picture]) => picture.pattern);

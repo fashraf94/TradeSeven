@@ -117,7 +117,7 @@ describe.each(SITES)('the run, %s', (site) => {
   it('state 20, at different points: each box at its own, its parts read aloud as done or not yet', async () => {
     await open(site, A.runUneven);
     expect(boxes()).toEqual({ 'run-form-1': 'xxxx.', 'run-form-2': 'x....', 'run-form-3': 'xx...' });
-    expect(all('[data-hub-plans-run-box="run-form-2"] [data-hub-plans-tick]').map((el) => el.textContent)).toEqual([`The question: ${PLANS.run.marks.done}`, ...['A dated fact', 'What would prove it wrong', 'Related companies', 'The next check'].map((x) => `${x}: ${PLANS.run.marks.open}`)]);
+    expect(all('[data-hub-plans-run-box="run-form-2"] [data-hub-plans-tick]').map((el) => el.textContent)).toEqual([`The question: ${PLANS.run.marks.done}`, ...['A dated fact', 'What could go wrong', 'Related companies', 'The next check'].map((x) => `${x}: ${PLANS.run.marks.open}`)]);
     // No percent, countdown or bar: no run's length is known.
     expect(q('[data-hub-plans-run]').textContent).not.toMatch(/%|\bof\b|minutes left/);
     expect(q('[data-hub-plans-run] [role="progressbar"]')).toBeNull();

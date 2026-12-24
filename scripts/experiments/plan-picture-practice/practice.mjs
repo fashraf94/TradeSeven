@@ -267,12 +267,13 @@ const listed = STOCKS.filter((s) => notTrustedIn(s, sessionsBack(NIGHT, BACK).at
 let join7 = null;
 if (FAMILIES[family].needsCover) {
   const NOT_SET = [null, 'Not set.'];
+  const NOT_KNOWN = [null, `Not known for ${weekday(NIGHT)}. The sector of another plan you follow could not be read.`];
   const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   /** What the last two steps and the state must be, by this file's own words. */
   const must = {
     notCovered: (x, name, row) => x.state === 'found' && x.through === 5 && x.steps[3].holds === true && x.steps[3].line === `Your plans do not cover ${name}.` && x.steps[4].holds === (row.levels !== null) && numbersApart(x, row).length === 0 && verdictsApart(x, row).length === 0,
     covered: (x, name) => x.state === 'nothing_yet' && x.through === 4 && alike(lastTwo(x), [[false, `Your plans already cover ${name}.`], NOT_SET]),
-    notKnown: (x) => x.state === 'not_judged' && x.through === 4 && x.steps[3].why === 'cover_not_known' && alike(lastTwo(x), [[null, null], NOT_SET]),
+    notKnown: (x) => x.state === 'not_judged' && x.through === 4 && x.steps[3].why === 'cover_not_known' && alike(lastTwo(x), [NOT_KNOWN, NOT_SET]),
   };
   const lastTwo = (x) => x.steps.slice(-2).map((s) => [s.holds, s.line]);
   const ways = { noOtherPlan: 'notCovered', anotherStockOfItsSector: 'covered', theSameStock: 'covered', aStockWithNoRow: 'notKnown' };

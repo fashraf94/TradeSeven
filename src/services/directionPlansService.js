@@ -7,13 +7,15 @@
 //   - the notice's acceptance (acceptPlansNotice), the route's existing `notice` action. It never starts a run;
 //   - THE RUN (session 2): its start, the advance that moves it one step, and its own light read;
 //   - ONE PLAN (session 2): the saved facts of a plan to choose (its research session) or of a followed one (its plan file), Follow
-//     and Stop. These are reads and actions the route has had since the plan file's build.
+//     and Stop. These are reads and actions the route has had since the plan file's build;
+//   - ONE PLAN'S CHART (the plan page, session 2): the picture of the plan's stock, asked for by the plan's id.
 //
 // It is a small client of its own, beside sharedResearchService.js, so that service's pinned list of importers does not move
 // (src/components/SharedResearch/sharedResearch.boundary.test.js). Its one importer is src/hooks/useHubPlans.js.
 //
 // Every call RESOLVES, never throws:
-//   { ok: true, … }                          what the call is for: `view`, `notice`, `run` (with `busy` or `replay`) or `page`
+//   { ok: true, … }                          what the call is for: `view`, `notice`, `run` (with `busy` or `replay`), `page`, or
+//                                            `picture` (null when there is none, with the server's `code` for why)
 //   { ok: false, off: true }                 the gate's own 404: this player is not admitted. Never asked again until the app is
 //                                            loaded again. A 404 that names a missing run, session or plan is a refusal, not this
 //   { ok: false, network: true }             no answer arrived (the connection, or this client's own timeout)
@@ -24,7 +26,9 @@
 //
 // THE ANSWER IS READ FIELD BY FIELD: only the agreed fields are taken, each checked for its type, so an answer with a field
 // missing, extra or of another type draws less and never throws. Nothing here writes a word, counts, or works out a fact: every
-// line, level, count and percent is the server's. A price is never taken: the founder's own answers are not cut by the server.
+// line, level, count and percent is the server's. A price is never taken (the founder's own answers are not cut by the server), with one
+// exception: the picture, which is prices. It is taken whole or not at all: each part the page draws is checked for its type (CHART below), and
+// a picture that does not hold them is a failed read, never half a chart.
 
 import { fetchWithAuth } from '../utils/fetchWithAuth';
 
@@ -342,6 +346,60 @@ export async function readPlanToChoose({ sessionId }) {
 /** A followed plan, as it is now. */
 export async function readFollowedPlan({ planId }) {
   return pageAnswerOf(await post({ action: 'plan', op: 'read', planId }, { gateOnly: true }));
+}
+
+// ── the plan's chart ────────────────────────────────────────────────────────
+
+const isNone = (v) => v === null || v === undefined;
+const orNone = (shape) => (v) => isNone(v) || madeAs(shape, v);
+const isText = (v) => typeof v === 'string';
+const isNumber = (v) => number(v) !== null;
+const isDay = (v) => typeof v === 'string' && DAY.test(v);
+const isTrueOrFalse = (v) => typeof v === 'boolean';
+/** Is `v` made as `shape` says: a check for one value, `[shape]` for a list, an object for its named parts? A part it does not name is let be. */
+function madeAs(shape, v) {
+  if (typeof shape === 'function') return shape(v);
+  if (Array.isArray(shape)) return Array.isArray(v) && v.every((one) => madeAs(shape[0], one));
+  return isObject(v) && Object.keys(shape).every((key) => madeAs(shape[key], v[key]));
+}
+/** A number the page draws: never one without the text a player reads. */
+const isLevel = (v) => isObject(v) && (isNone(v.value) || (isNumber(v.value) && text(v.text) !== null));
+/** Every part of a picture that the page draws or reads. */
+const CHART = Object.freeze({
+  night: isDay,
+  ...Object.fromEntries(['answerWord', 'pattern', 'title', 'sameDayBreakout', 'line'].map((key) => [key, orNone(isText)])),
+  candles: { splits: [{ date: isDay }], days: [{ date: isDay, open: isNumber, high: isNumber, low: isNumber, close: isNumber, volume: isNumber }] },
+  averages: [{ sma20: orNone(isNumber), sma50: orNone(isNumber) }],
+  latest: { close: isLevel, sma20: isLevel, sma50: isLevel },
+  levels: { stop: isLevel, target: isLevel, high20: isLevel, low20: isLevel },
+  tiles: { stop: orNone(isText), target: orNone(isText), ratio: orNone(isText) },
+  steps: [{ number: isNumber, heading: isText, holds: orNone(isTrueOrFalse), day: orNone(isDay), line: orNone(isText) }],
+  plan: {
+    wrongIf: { level: orNone(isNumber), text: orNone(isText) }, wrongIfDate: { date: orNone(isDay) }, nextReport: { date: orNone(isDay), symbol: orNone(isText) },
+  },
+  fund: orNone({ symbol: isText, closes: [{ date: isDay, close: isNumber }], base: orNone({ date: isDay, close: isNumber }), moves: orNone({ from: orNone(isDay), to: orNone(isDay) }) }),
+  case: orNone({ foundOn: orNone(isDay) }),
+  labels: [isText],
+});
+
+/** The picture as it was sent, or null for one the page cannot draw. A picture with no chart in it has only its state, its reason and its line. */
+function pictureOf(v) {
+  if (!isObject(v) || !text(v.state)) return null;
+  if (isNone(v.candles)) return madeAs({ line: orNone(isText), reason: orNone(isText), labels: [isText] }, v) ? v : null;
+  const { days } = isObject(v.candles) ? v.candles : {};
+  // As many averages as days, and no more steps to play than there are.
+  const whole = madeAs(CHART, v) && days.length > 0 && v.averages.length === days.length && (!v.pattern || (v.through >= 1 && v.through <= v.steps.length));
+  return whole ? v : null;
+}
+
+/** The chart of one plan's stock, by the plan's id (a plan to choose has its session's). No picture is an answer too: `code` says why. */
+export async function readPlanChart({ id }) {
+  const out = await call(`${DIRECTION_PLANS_ROUTE}?picture=${encodeURIComponent(id)}`, { method: 'GET' }, { gateOnly: true });
+  if (!out.ok) return out;
+  const { picture: sent, code } = out.body;
+  if (sent === null && text(code)) return { ok: true, picture: null, code };
+  const picture = pictureOf(sent);
+  return picture === null ? EMPTY : { ok: true, picture, code: null };
 }
 
 /** Follow a plan to choose. The plan's id is its session's. */

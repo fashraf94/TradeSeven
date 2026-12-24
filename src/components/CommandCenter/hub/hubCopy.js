@@ -878,7 +878,7 @@ export const PLANS_HUB_COPY = Object.freeze({
     parts: Object.freeze({
       question: 'The question',
       fact: 'A dated fact',
-      wrongIf: 'What would prove it wrong',
+      wrongIf: 'What could go wrong',
       peers: 'Related companies',
       nextCheck: 'The next check',
     }),
@@ -951,7 +951,7 @@ export const PLANS_HUB_COPY = Object.freeze({
     reports: (symbol, day) => `${symbol} reports next on ${day}.`,
     loading: 'Loading the chart.',
     failed: 'The chart could not be loaded.',
-    /** Why there is no chart, by the server's reason. A reason that is not here draws nothing. */
+    /** Why there is no chart: by the picture's reason, then by the code of a read that was refused. One that is not here draws nothing ("off" is one). */
     none: Object.freeze({
       no_archetype: 'Your agent has no archetype yet, so there is no pattern to show.',
       archetype_has_no_family: 'Your agent\'s archetype has no pattern to show here yet.',
@@ -967,6 +967,12 @@ export const PLANS_HUB_COPY = Object.freeze({
       split_check_not_held: 'The chart could not be made from the latest prices.',
       differs_from_the_row: 'The chart could not be made from the latest prices.',
       row_not_understood: 'The chart could not be made from the latest prices.',
+      not_found: 'The chart could not be made from the latest prices.',
+      plan_not_followed: 'The chart could not be made from the latest prices.',
+      plan_unreadable: 'The chart could not be made from the latest prices.',
+      form_not_finished: 'The chart could not be made from the latest prices.',
+      form_unreadable: 'The chart could not be made from the latest prices.',
+      form_already_followed: 'The chart could not be made from the latest prices.',
     }),
   }),
   pilot: Object.freeze({

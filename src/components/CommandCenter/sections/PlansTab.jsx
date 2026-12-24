@@ -127,7 +127,7 @@ function PlansWork({ plans, sheet, reducedMotion }) {
       show({ ...shown, half: page.kind });
       plans.closePage();
     };
-    return <PlanPage arrive={arrivePage} page={page} row={row} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
+    return <PlanPage arrive={arrivePage} page={page} row={row} chart={page.chart} onRetryChart={plans.retryChart} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
   }
   const held = rowsHeldBack(view.run, { queue, endOf, landed });
   return (

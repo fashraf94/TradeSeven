@@ -13,10 +13,11 @@ vi.mock('../utils/fetchWithAuth', () => ({
 
 import {
   DIRECTION_PLANS_READ, RATE_WAIT_MS, acceptPlansNotice, advancePlansRun, followPlan, newRequestId, plansViewOf, readDirectionPlans, readFollowedPlan,
-  readPlansRun, readPlanToChoose, startPlansRun, stopFollowingPlan,
+  readPlanChart, readPlansRun, readPlanToChoose, startPlansRun, stopFollowingPlan,
 } from './directionPlansService';
 import { NOTICE_DUE, PLANS_ANSWERS, PLANS_PAGES } from '../components/CommandCenter/__fixtures__/plansFixtures';
 import RUN_ANSWERS from '../components/CommandCenter/__fixtures__/plansRunAnswers.json';
+import { pictures as PICTURES, refusals as REFUSALS } from '../components/CommandCenter/__fixtures__/planPageAnswers.json';
 import { newRunOf, runFormBlockOf, runFormIdOf, runViewOf } from '../../api/_utils/directionPlans/run.js';
 import { agentChoiceOf } from '../../api/_utils/directionPlans/fanOut.js';
 import { awaitingReadOf, openingFormOf } from '../../api/_utils/sharedResearch/form.js';
@@ -250,6 +251,77 @@ describe('one plan: its saved facts', () => {
     expect((await readPlanToChoose({ sessionId: 's' })).page.saved).toEqual({ question: null, fact: null, wrongIf: null, peers: [], nextCheck: null });
     net.next = answer(200, { form: { choice: null } });
     expect((await readPlanToChoose({ sessionId: 's' })).ok).toBe(false);
+  });
+});
+
+describe('one plan\'s chart', () => {
+  const FAILED = { ok: false, message: null, code: null, unsure: true };
+  const ask = async (body, status = 200) => { net.next = answer(status, body); return readPlanChart({ id: 'form-northline' }); };
+  const T1 = PICTURES.T1;
+
+  it('it is asked for by the plan\'s id, escaped, with a GET and nothing more', async () => {
+    net.next = answer(200, { picture: T1, code: null });
+    await readPlanChart({ id: 'a b/&c' });
+    expect([net.calls.length, last()]).toEqual([1, [`${ROUTE}?picture=a%20b%2F%26c`, 'GET', undefined]]);
+  });
+
+  it.each(Object.keys(PICTURES))('the server\'s own answer (%s) comes through as it was sent', async (name) => {
+    expect(await ask({ picture: PICTURES[name], code: null })).toEqual({ ok: true, picture: PICTURES[name], code: null });
+  });
+
+  it.each(Object.keys(REFUSALS))('a refusal (%s) is an answer, with its code', async (code) => {
+    expect(await ask(REFUSALS[code])).toEqual({ ok: true, picture: null, code });
+  });
+
+  it('a failure is one: the server\'s, a platform page, the connection; and only the gate\'s 404 says the player is not admitted', async () => {
+    expect(await ask({ error: 'server_error', message: 'Something went wrong.' }, 500)).toMatchObject({ ok: false, code: 'server_error' });
+    expect(await ask(undefined, 502)).toMatchObject({ ok: false, code: null });
+    expect(await ask({ error: 'rate_limited' }, 429)).toMatchObject({ ok: false, code: 'rate_limited' });
+    expect(await ask({ error: 'disabled' }, 404)).toEqual({ ok: false, off: true });
+    expect(await ask({ error: 'not_found' }, 404)).toMatchObject({ ok: false, code: 'not_found' });
+    net.next = async () => { throw new TypeError('Failed to fetch'); };
+    expect(await readPlanChart({ id: 'x' })).toEqual({ ok: false, network: true });
+  });
+
+  it('neither a picture nor a code is a failure, never "no chart"', async () => {
+    for (const body of [{}, { picture: null }, { picture: null, code: null }, { picture: null, code: '' }, { code: 'off' }, { picture: undefined }, { picture: [], code: null }, { picture: 'x' }, { picture: {} }]) expect(await ask(body), JSON.stringify(body)).toEqual(FAILED);
+  });
+
+  /** Every place in a value, by its path; a list by its first entry. */
+  const placesOf = (value, at = []) => (value === null || typeof value !== 'object' ? [at] : [at, ...Object.keys(value).filter((key) => !Array.isArray(value) || key === '0').flatMap((key) => placesOf(value[key], [...at, key]))]);
+  const put = (value, [key, ...rest], to) => { if (key === undefined) return to; const copy = Array.isArray(value) ? [...value] : { ...value }; copy[key] = put(value[key], rest, to); return copy; };
+
+  it.each(['D1split', 'caseFilled'])('a picture with one part of it of another kind (%s) either is a failure or changes nothing the page draws from: never half a chart', async (name) => {
+    const { default: PlanStage } = await import('../components/CommandCenter/sections/PlanPlayer');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { createElement } = await import('react');
+    const draw = (picture) => renderToStaticMarkup(createElement(PlanStage, { chart: { status: 'ready', picture }, row: { name: 'Northline Grid', symbol: 'NRTL' } }));
+    const own = draw(PICTURES[name]);
+    const kindOf = (value) => (value !== null && typeof value === 'object' ? 'object' : typeof value);
+    let [refusedOnes, drawn] = [0, 0];
+    for (const place of placesOf(PICTURES[name]).slice(1)) {
+      const was = place.reduce((value, key) => value[key], PICTURES[name]);
+      for (const other of [[{ a: 1 }, 'x', 7].find((one) => kindOf(one) !== kindOf(was)), null]) {
+        const picture = put(PICTURES[name], place, other);
+        const out = await ask({ picture, code: null });
+        if (!out.ok) { refusedOnes += 1; continue; }
+        // What it let through can be drawn, and nothing of it is a hole on the page.
+        const html = draw(out.picture);
+        expect(html, `${place.join('.')} = ${JSON.stringify(other)}`).not.toMatch(/undefined|NaN|null|\[object/);
+        if (html === own) drawn += 1;
+      }
+    }
+    expect([refusedOnes > 60, drawn > 20], `${refusedOnes} ${drawn}`).toEqual([true, true]);
+  }, 30_000);
+
+  it('a list too short, too long or empty is not a picture', async () => {
+    const { candles } = T1;
+    for (const over of [{ candles: { ...candles, days: [] } }, { averages: T1.averages.slice(1) }, { averages: [] }, { through: 7 }, { through: 0 }, { through: null }, { steps: [] }]) expect(await ask({ picture: { ...T1, ...over }, code: null }), Object.keys(over)[0]).toEqual(FAILED);
+    expect((await ask({ picture: { ...T1, pattern: null, through: null, steps: [] }, code: null })).ok).toBe(true);
+  });
+
+  it('a level with a number and no text for it is not one: the page never prints a number of its own', async () => {
+    for (const level of ['stop', 'target', 'high20', 'low20']) expect(await ask({ picture: { ...T1, levels: { ...T1.levels, [level]: { value: 101.5, text: null } } }, code: null }), level).toEqual(FAILED);
   });
 });
 
