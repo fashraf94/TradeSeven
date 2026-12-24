@@ -658,7 +658,15 @@ describe('row 11 — ownership and the archetype boundary', () => {
     expect(specsOf(readReal(SPEND_MONEY))).toEqual(['../../../src/data/practiceFieldSlots.js', '../modelPriceTable.js', './constants.js']);
     expect(specsOf(readReal(SPEND_CONSTANTS))).toEqual([]);
     expect(reached).toContain(SPEND_MONEY); // the exception is used: not vacuous
-    const ALLOWED = new Set([FOUNDER_LIST, SPEND_MONEY, SPEND_CONSTANTS]);
+    // The plan page, session 2: a fourth file, after the three above. The route answers with the plan's picture, which takes
+    // the market's days from the setup scan's schedule (its folder's source.js re-exports setupScan/schedule.js), and that
+    // schedule counts sessions with windows.js. It is calendar arithmetic and holds no store: its imports are pinned here
+    // (the market's schedule, the mandate's slots and hours, and one constant from each of two src/ files), and none of
+    // them reaches a store, a book or Firestore.
+    const SESSION_WINDOWS = path.join(REPO, 'api', '_utils', 'practiceField', 'windows.js');
+    expect(specsOf(readReal(SESSION_WINDOWS))).toEqual(['../marketSchedule.js', '../mandateSessionSlots.js', '../mandateConfig.js', '../../../src/constants/hypothesisRecords.js', '../../../src/data/practiceFieldSlots.js']);
+    expect(reached).toContain(SESSION_WINDOWS); // this exception is used too
+    const ALLOWED = new Set([FOUNDER_LIST, SPEND_MONEY, SPEND_CONSTANTS, SESSION_WINDOWS]);
     expect(reached.filter((f) => FORBIDDEN.some((d) => inside(f, d)) && !ALLOWED.has(f)).map((f) => path.relative(REPO, f))).toEqual([]);
     // Proven on a planted edge: a Shared Research module importing a Practice Field store is caught.
     const planted = new Map([[path.join(SR, 'zz.js'), "import { x } from './method.js';\nimport { y } from '../practiceField/ideaBook.js';"]]);
