@@ -653,15 +653,19 @@ describe('the censuses', () => {
   // plans from a direction, session 2 (the founder's answer 10 of 22 Dec 2026): a seventh writer, the run's fan-out
   // (directionPlans/store.js openRunForms), which writes `forms_opened` for a direction and the research's own choice
   // for an idea, inside its one transaction
-  it('the seven writers each call it once, on their own transaction, and nothing else does', { timeout: 30_000 }, () => {
+  // the check on a followed plan (beta task 3.2, session 2; the plan thread's ruling 17 of 22 Dec 2026): an eighth
+  // writer, the check's one transaction (planChecks/store.js finishCheck), which writes `check_ran` and, when the check
+  // adds to what we know, `known_entry_added`
+  it('the eight writers each call it once, on their own transaction, and nothing else does', { timeout: 30_000 }, () => {
     const sr = callsIn(sourceOf('api/_utils/sharedResearch/store.js'), 'appendEventsIn');
     const plans = callsIn(sourceOf('api/_utils/ideaPlans/store.js'), 'appendEventsIn');
     const runs = callsIn(sourceOf('api/_utils/directionPlans/store.js'), 'appendEventsIn');
-    expect([...sr, ...plans, ...runs].map((c) => c.fn).sort()).toEqual(['failStep', 'openOwnWords', 'openRunForms', 'recordRead', 'recordStep', 'savePlan', 'stopPlan']);
-    expect([...sr, ...plans, ...runs].map((c) => c.first)).toEqual(Array(7).fill('tx'));
+    const checks = callsIn(sourceOf('api/_utils/planChecks/store.js'), 'appendEventsIn');
+    expect([...sr, ...plans, ...runs, ...checks].map((c) => c.fn).sort()).toEqual(['failStep', 'finishCheck', 'openOwnWords', 'openRunForms', 'recordRead', 'recordStep', 'savePlan', 'stopPlan']);
+    expect([...sr, ...plans, ...runs, ...checks].map((c) => c.first)).toEqual(Array(8).fill('tx'));
     // no other module under api/ calls it (a file that only names it in a comment is not a caller)
     const callers = execGrep('appendEventsIn').filter((f) => callsIn(sourceOf(f), 'appendEventsIn').length > 0);
-    expect(callers).toEqual(['api/_utils/directionPlans/store.js', 'api/_utils/ideaEvents/store.test.js', 'api/_utils/ideaPlans/store.js', 'api/_utils/sharedResearch/store.js']);
+    expect(callers).toEqual(['api/_utils/directionPlans/store.js', 'api/_utils/ideaEvents/store.test.js', 'api/_utils/ideaPlans/store.js', 'api/_utils/planChecks/store.js', 'api/_utils/sharedResearch/store.js']);
     // the walk is alive
     expect(callsIn('function f(tx) { appendEventsIn(db, 1); }', 'appendEventsIn')).toEqual([{ fn: 'f', first: 'db' }]);
   });

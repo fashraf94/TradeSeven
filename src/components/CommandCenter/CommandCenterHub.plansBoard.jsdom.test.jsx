@@ -237,7 +237,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     expect(Object.fromEntries(all('[data-hub-plan-part]').map((el) => [el.querySelector('h3').textContent, el.querySelector('div').textContent]))).toEqual({
       'The question': 'Will its new orders outlast this year?',
       'A dated fact': 'It reported a third more switchgear orders than a year ago.news.example.com · Wed Dec 9',
-      'What would prove it wrong': 'orders fall below last quarter in its next report',
+      'What could go wrong': 'orders fall below last quarter in its next report',
       'Related companies': 'Coppervale Cable CPVLIt sells Northline the heavy cable inside each unit.Halden Cooling HLDN',
       'The next check': 'Thu Feb 18Whether orders are still rising.',
     });

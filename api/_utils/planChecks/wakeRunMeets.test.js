@@ -15,8 +15,10 @@
 //      the report as answered by the check of its night. No report is missed for that, since the check reads the
 //      calendar itself and records what it read (F-1's duty). The cure is the job's schedule: session 1's record.
 //
-// The check's own write is session 2's. Here it is stood in for by the wake store's closeWakesIn and a plan whose
-// revision is raised, as the wake job's own rows do (planWakes/run.test.js).
+// In rows A to C the check's own write is stood in for by the wake store's closeWakesIn and a plan whose revision is
+// raised, as the wake job's own rows do (planWakes/run.test.js). Row D is the same meeting with NOTHING stood in for
+// (session 2; the go of 23 Dec 2026, section 4 point 6): the check's own job and its one transaction (store.js
+// finishCheck) commit between the wake job's read and its write, on one database.
 
 import { describe, it, expect, vi } from 'vitest';
 import { runPlanWake } from '../planWakes/run.js';
@@ -25,6 +27,7 @@ import { closeWakesIn } from '../planWakes/store.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { runCheck } from './check.js';
 import { checkIdOf } from './model.js';
+import { NIGHT as JOB_NIGHT, UID, PLAN_ID, planOfNight, seedOf, checkDbOf, runAt as runCheckJobAt } from './__fixtures__/checkNight.js';
 
 const KEY = 'planted-vendor-key-7781';
 // Tuesday 15 Dec 2026; the wake job's two runs are 11:45 and 12:45 UTC the next morning (5:45 and 6:45 AM Central)
@@ -163,5 +166,50 @@ describe('case 30: the wake job\'s 6:45 AM run and a check on the same plan (add
     expect(next).toMatchObject({ state: 'complete', changes: { writes: 0 } });
     expect(wakesOf(db)).toEqual([['check_date', 'closed', NIGHT, 1, CHECK_ID]]);
     expect((await readWokenPlans(db, { night: '2026-12-16' })).plans).toEqual([]);
+  });
+});
+
+describe('D. the same meeting with the check\'s own job and store: its one transaction commits between the wake run\'s read and its write', () => {
+  // Friday 18 Dec 2026 (the job fixtures' night); the wake job's two runs are 11:45 and 12:45 UTC on Saturday the 19th
+  const RUN_ONE = Date.parse('2026-12-19T11:45:00.000Z');
+  const RUN_TWO = Date.parse('2026-12-19T12:45:00.000Z');
+  const JOB_CHECK_ID = checkIdOf({ planId: PLAN_ID, night: JOB_NIGHT });
+  const wakeRunAt = (db, at, vendor) => runPlanWake({ db, now: () => at, handlerStartMs: at, apiKey: KEY, fetchImpl: vendor.fetchImpl, admissionOf: () => 'invited', peerMapOn: () => ({ linkIds: [], dueLinkIds: [] }), log: quiet() });
+  const wakesIn = (db) => Object.entries(db.everything()).filter(([k]) => k.startsWith('ideaWakes/')).map(([, w]) => [w.reason, w.state, w.opened?.night ?? null, w.planRev, w.closed?.checkId ?? null]).sort();
+
+  it('the wake run\'s writes for the plan are refused whole (rev_moved) and counted on the night; the check\'s own close of the wake stands, and the plan is at the check\'s revision', async () => {
+    // the plan, its player's counter and the stored prices; the wake is the wake job's own to make
+    const db = checkDbOf(seedOf({ plan: planOfNight(), nights: [] }));
+    const first = await wakeRunAt(db, RUN_ONE, vendorOf({}, { fail: true }));
+    expect(first).toMatchObject({ state: 'partial', partialWhy: ['earnings_not_read'] });
+    expect(wakesIn(db)).toEqual([['check_date', 'open', JOB_NIGHT, 1, null]]);
+
+    // 6:45 AM: the run reads the plan at revision 1; before it writes, the check's job runs whole on the same database
+    let job = null;
+    const during = async () => { if (job === null) job = await runCheckJobAt(db, { at: RUN_TWO + 30_000 }); };
+    const second = await wakeRunAt(db, RUN_TWO, vendorOf({ DE: [{ date: JOB_NIGHT, timing: 'AfterMarket', period: '2026-10-31' }] }, { before: during }));
+
+    // the check's one transaction: the wake closed under its id, the plan's revision raised, the update written
+    expect(job).toMatchObject({ ok: true, night: JOB_NIGHT, started: 1, outcomes: { applied: 1 }, updatesWritten: 1 });
+    expect(db.peek(`ideaPlans/${PLAN_ID}`)).toMatchObject({ rev: 2, lastCheck: { night: JOB_NIGHT, checkId: JOB_CHECK_ID } });
+    expect(db.peek(`ideaChecks/${JOB_CHECK_ID}`)).toMatchObject({ state: 'done', applied: true, planRevAfter: 2, userId: UID });
+
+    // the wake run decided on revision 1: every write it had for that plan is refused, none half-made, and it is counted
+    expect(second).toMatchObject({ state: 'partial', partialWhy: ['writes_not_applied'], notApplied: { rev_moved: 1 }, changes: { writes: 0, created: { open: 0, scheduled: 0 } } });
+    expect(wakesIn(db)).toEqual([['check_date', 'closed', JOB_NIGHT, 1, JOB_CHECK_ID]]);
+    expect(db.peek(`ideaWakeNights/${JOB_NIGHT}`)).toMatchObject({ state: 'partial', notApplied: { rev_moved: 1 }, runs: 2 });
+
+    // and the next run of the check's job finds nothing to do for that night: one plan and one night, one check
+    const again = await runCheckJobAt(db, { at: RUN_TWO + 330_000 });
+    expect(again).toMatchObject({ ok: true, woken: 0, started: 0, paidSteps: 0 });
+    expect(Object.keys(db.everything()).filter((k) => k.startsWith('ideaChecks/'))).toEqual([`ideaChecks/${JOB_CHECK_ID}`]);
+  });
+
+  it('planted: with no check between its read and its write, the same second run opens its earnings wake', async () => {
+    const db = checkDbOf(seedOf({ plan: planOfNight(), nights: [] }));
+    await wakeRunAt(db, RUN_ONE, vendorOf({}, { fail: true }));
+    const second = await wakeRunAt(db, RUN_TWO, vendorOf({ DE: [{ date: JOB_NIGHT, timing: 'AfterMarket', period: '2026-10-31' }] }));
+    expect(second).toMatchObject({ state: 'complete', notApplied: {}, changes: { writes: 1, created: { open: 1 } } });
+    expect(wakesIn(db)).toEqual([['check_date', 'open', JOB_NIGHT, 1, null], ['earnings_own', 'open', JOB_NIGHT, 1, null]]);
   });
 });

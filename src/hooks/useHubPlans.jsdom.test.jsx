@@ -1110,6 +1110,26 @@ describe('a plan that finishes goes to the board at once', () => {
     expect([seen.read.endOf, r.reads.length]).toEqual([done.runId, 3]);
   });
 
+  it('a run that keeps moving while the tab is read, and each read says it is over with a plan that has no row: one more read for the one answer, then the hook waits for the next ordinary read', async () => {
+    await openOn(at('m1', 5, 4, 4));
+    await answerTo('advance', { ok: true, run: at('m2', 5, 5, 4) });
+    const done = { ...at('m9', 5, 5, 5), state: 'done', finished: 3 };
+    // The run moves on under each of the reads, so each answer is about a run this tab still holds as going.
+    await answerTo('advance', { ok: true, run: at('m3', 5, 5, 4) });
+    expect(r.reads).toHaveLength(2);
+    await land(1, tab(done, ['run-form-1', 'run-form-2']));
+    expect([seen.read.view.run.state, seen.read.endOf, r.reads.length]).toEqual(['filling', null, 3]);
+    await answerTo('advance', { ok: true, run: at('m4', 5, 5, 4) });
+    await land(2, tab(done, ['run-form-1', 'run-form-2']));
+    await settle();
+    expect([seen.read.view.run.state, seen.read.endOf, r.reads.length]).toEqual(['filling', null, 3]);
+    // The next ordinary read: the run's own word that its last plan is ready. It brings the row.
+    await answerTo('advance', { ok: true, run: done });
+    expect(r.reads).toHaveLength(4);
+    await land(3, tab(done));
+    expect([seen.read.endOf, rows(), r.reads.length]).toEqual([done.runId, ['run-form-1', 'run-form-2', 'run-form-3'], 4]);
+  });
+
   it('three reads of the tab out at once: the last is dropped as older, and the one before it still counts', async () => {
     await openOn(at('m1', 4, 4, 0));
     await answerTo('advance', { ok: true, run: at('m2', 5, 4, 0) });

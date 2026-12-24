@@ -1,0 +1,9 @@
+{
+  "card": "tf1-pullback-resume",
+  "version": 1,
+  "field": "/conditions/all/-",
+  "to": { "label": "sector_fund_in_top_three", "left": "fund_place20", "op": "<=", "value": 3 },
+  "readings": {
+    "fund_place20": { "id": "sector_fund_place", "params": { "n": 20 } }
+  }
+}

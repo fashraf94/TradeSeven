@@ -4,6 +4,8 @@
 // server already has, and Follow or Stop. The plan page's own task fills it; its place, its way in and its way back stay.
 //   - It takes the panel's place, and on the wide compositions the whole width: the side column goes under it (FULL_WIDTH_CSS, a style that
 //     goes with the page). Nothing is unmounted, and Deploy stays on the page.
+//   - THE CHART (the plan page's own task, the go of 23 Dec 2026) is `chart`, and sections/PlanPlayer.jsx says what it can be. Null, as the app
+//     hands it in this session, is a finished page: what could go wrong and Confidence stand side by side, and nothing says a chart is missing.
 //   - The facts are the server's: the row's, and the five parts of the research, each only when it is filled. No price, no code. A source is
 //     a link the player may open; only a web address is one (src/services/directionPlansService.js linkOf).
 //   - Follow and Stop are taps and nothing else. What the server refuses (at five plans; a plan changed elsewhere) is its own line, and the
@@ -20,9 +22,11 @@
 import React, { useId, useState } from 'react';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
-import { C, HAIR, PHONE_TARGET, tint } from '../hub/hubStyle';
+import { C, HAIR, PHONE_TARGET } from '../hub/hubStyle';
 import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono } from '../HubParts';
-import { EvidenceWords, PlanRing, Unseen, joined, quoted } from './PlanParts';
+import { Unseen, joined, quoted } from './PlanParts';
+import PlanStage from './PlanPlayer';
+import { ConfidenceCard, RiskCard } from './PlanSideCards';
 
 /** The two wide compositions while a page is open: this layout's own three places (BookLayout.jsx bookWideGrid) in one column, Deploy under
  *  the page. The stacked composition and the phone have one column already. */
@@ -48,8 +52,9 @@ function Part({ name, children }) {
 
 const small = { margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.45 };
 
+/** The parts of the research that have no place of their own on the page: what would prove it wrong is the side card's. */
 function SavedParts({ saved }) {
-  const { question, fact, wrongIf, peers, nextCheck } = saved;
+  const { question, fact, peers, nextCheck } = saved;
   return (
     <div data-hub-plan-saved="" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: 12, alignItems: 'start' }}>
       {question ? <Part name="question">{question}</Part> : null}
@@ -65,7 +70,6 @@ function SavedParts({ saved }) {
           ) : null}
         </Part>
       ) : null}
-      {wrongIf ? <Part name="wrongIf">{wrongIf}</Part> : null}
       {peers.length > 0 ? (
         <Part name="peers">
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
@@ -138,11 +142,14 @@ function PlanAction({ page, onFollow, onStop }) {
 /**
  * @param {object} p.row       the plan's row as the board holds it now, or as it was when the page opened
  * @param {Function} p.arrive  the page's ref: the focus, as it opens
+ * @param {object}   [p.chart] the plan's chart, as sections/PlanPlayer.jsx takes it; the app hands none in this session
+ * @param {object}   [p.clock] a test's own clock for the play
  */
-export default function PlanPage({ page, row, arrive, onBack, onRetry, onFollow, onStop }) {
+export default function PlanPage({ page, row, chart = null, clock, arrive, onBack, onRetry, onFollow, onStop }) {
   const { facts } = page;
   const story = facts?.story ?? [];
   const broken = page.status === 'error';
+  const wrongIf = facts?.saved.wrongIf;
   const lines = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy, row.health?.words].filter(Boolean);
   return (
     <article ref={arrive} tabIndex={-1} aria-label={row.name ? `${row.name}, ${row.symbol}` : row.symbol} data-hub-plan-page={page.kind} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: 64 }}>
@@ -162,14 +169,10 @@ export default function PlanPage({ page, row, arrive, onBack, onRetry, onFollow,
         </div>
         <PlanAction page={page} onFollow={onFollow} onStop={onStop} />
       </header>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: 16, borderRadius: 16, background: C.surface, border: `1px solid ${tint('teal', 0.2)}` }}>
-        <PlanRing evidence={row.evidence} archetype={row.archetype} size={96} />
-        <div style={{ minWidth: 0 }}>
-          <h3 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.ink2 }}>{PLANS.board.sorts.confidence}</h3>
-          <EvidenceWords row={row} />
-          <p data-hub-plan-confidence="" style={{ ...small, color: C.ink2, textWrap: 'pretty' }}>{PLANS.board.confidence}</p>
-        </div>
-      </div>
+      <PlanStage chart={chart} row={row} clock={clock}>
+        {wrongIf ? <RiskCard wrongIf={wrongIf} report={chart?.picture?.plan?.nextReport} /> : null}
+        <ConfidenceCard row={row} />
+      </PlanStage>
       <p data-hub-plans-nothing-bought="" style={{ margin: 0, fontSize: 14, fontWeight: 600, color: C.ink }}>{PLANS.nothingBought}</p>
       {/* Always in the page, so a screen reader hears its line when it comes. */}
       <div role="status" data-hub-plan-error={broken ? '' : undefined} style={page.status === 'ready' ? { position: 'absolute' } : { display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4, fontSize: 14, lineHeight: 1.45, color: C.ink }}>

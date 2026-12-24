@@ -143,7 +143,7 @@ describe('the same documents, the same sheet (rule 4)', () => {
     const docs = await stored();
     const text = await textOf(docs);
     expect(await textOf(docs)).toBe(text);
-    expect(JSON.parse(text)).toMatchObject({ version: 'fact-sheet/1', symbol: 'DE', night: NIGHT, read: { stock: { prices: 1, notTrusted: 'not-trusted/1' }, plan: { schema: 'fantasytrades.plan/1', wakeNight: { schema: 'fantasytrades.planWakeNight/1', ruleVersion: 'plan-wake/2' } } } });
+    expect(JSON.parse(text)).toMatchObject({ version: 'fact-sheet/2', symbol: 'DE', night: NIGHT, read: { stock: { prices: 1, notTrusted: 'not-trusted/1' }, plan: { schema: 'fantasytrades.plan/1', wakeNight: { schema: 'fantasytrades.planWakeNight/1', ruleVersion: 'plan-wake/2' } } } });
   });
   it('the versions on it are the stored documents\' own, not this code\'s', async () => {
     const docs = await stored();

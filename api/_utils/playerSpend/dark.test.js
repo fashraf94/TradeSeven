@@ -42,6 +42,13 @@ const IMPORTERS = {
   // reader only: never the ledger, its store or its money
   'api/_utils/directionPlans/job.js': ['switch'],
   'test/rules/playerRemoval.rules.mjs': ['refusals'], // its emulator proof: a refusal count written by the ledger's own writer
+  // The check on a followed plan (beta task 3.2, session 2; the plan thread's ruling 20 of 22 Dec 2026): the ledger's
+  // second caller. Its store reserves on the `monitoring` line before each paid step and settles or releases after
+  // (reserveStep, settleStep, finishCheck); no other file of the check names the ledger.
+  'api/_utils/planChecks/store.js': ['store'],
+  'api/_utils/planChecks/spend.test.js': ['store'], // what the check hands the ledger, run through the ledger's own three functions
+  'api/_utils/planChecks/run.faults.test.js': ['limits', 'store'], // the job's fault rows: a player's open list filled to the ledger's own limit, through the ledger's own reservation; a test only
+  'api/_utils/planChecks/planChecks.guards.test.js': ['store'], // the check's own row: of its files, only store.js imports the ledger
 };
 
 function sourcesUnder(dir, out = []) {
@@ -54,8 +61,8 @@ function sourcesUnder(dir, out = []) {
   return out;
 }
 
-describe('the ledger\'s importers: the research form\'s caller only (session 2)', () => {
-  it('under api/, src/, scripts/ and test/, only the form\'s writers, its route and their tests name a module of the ledger, but the ledger\'s own', () => {
+describe('the ledger\'s importers: the research form\'s caller and the plan check\'s store, each by name (session 2; beta task 3.2)', () => {
+  it('under api/, src/, scripts/ and test/, only the form\'s writers, its route, the plan check\'s store and their tests name a module of the ledger, but the ledger\'s own', () => {
     const files = ['api', 'src', 'scripts', 'test'].flatMap((d) => sourcesUnder(join(ROOT, d)));
     expect(files.length).toBeGreaterThan(1000);
     const NAMES = /playerSpend\/(limits|money|switch|ledger|store|refusals)(\.js)?['"`]/g;

@@ -242,6 +242,10 @@
       "schedule": "35 11,12 * * 2-6"
     },
     {
+      "path": "/api/cron/plan-check",
+      "schedule": "*/5 13 * * 2-6"
+    },
+    {
       "path": "/api/cron/direction-plans-job",
       "schedule": "* * * * *"
     }

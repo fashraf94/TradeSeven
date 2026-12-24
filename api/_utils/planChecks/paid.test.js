@@ -227,3 +227,88 @@ describe('the model\'s one sentence, held to the form\'s word rules; a sentence 
     expect(JSON.stringify(out)).not.toContain('You should sell');
   });
 });
+
+// ── the rows the review of the job added (docs/audits/20261223_PLAN_CHECK_SESSION2_REVIEW.md) ─────────────────────
+describe('a page the one search found is read with the passages the search returned', () => {
+  const found = (o = {}) => ({ kind: 'found', id: 'found:0123456789abcdef', title: 'Stocks slip at midday', url: 'https://markets.example.com/wrap', source: 'markets.example.com', publishedDate: '2027-02-11', body: '(made up) Machinery makers fell with the wider market.', ...o });
+  const request = (things) => stepTwoRequestOf({ block: block(), things, symbol: 'DE' });
+
+  it('its passages are in the request under its head line, and they are the text a quote is tested against: what the model is shown is what it may quote', () => {
+    const r = request([move, found()]);
+    expect(r.user).toContain('2. [headline] Stocks slip at midday (markets.example.com, 2027-02-11)\n(made up) Machinery makers fell with the wider market.');
+    expect(r.handed[1].text).toContain('(made up) Machinery makers fell with the wider market.');
+    expect(r.user).toContain(r.handed[1].text.split('\n').pop());
+    expect(checkStepTwo({ verdict: 'read_through', item: 2, quote: 'Machinery makers fell with the wider market', line: null }, { handed: r.handed, wrongIfKind: 'news', universe })).toMatchObject({ ok: true, n: 2, verdict: 'read_through' });
+  });
+
+  it('every thing a quote may come from is shown whole in the request: no item\'s text is tested that the model did not read', () => {
+    const r = request([headline('a'), found(), move]);
+    for (const h of r.handed) for (const part of h.text.split('\n')) expect(r.user, h.thing.id).toContain(part);
+  });
+
+  it('a page with no date says so: never an empty date, never the word null', () => {
+    const r = request([move, found({ publishedDate: null })]);
+    expect(r.user).toContain('2. [headline] Stocks slip at midday (markets.example.com, date not stated)');
+    expect(r.user).not.toMatch(/\bnull\b|, \)/);
+    const one = stepOneRequestOf({ block: block(), things: [found({ publishedDate: null })], symbol: 'DE' });
+    expect(one.user).toContain('1. [headline] Stocks slip at midday (markets.example.com, date not stated)');
+  });
+
+  it('a page with no passage goes as its head line alone, with nothing under it', () => {
+    const r = request([move, found({ body: null })]);
+    expect(r.user.endsWith('2. [headline] Stocks slip at midday (markets.example.com, 2027-02-11)')).toBe(true);
+  });
+});
+
+describe('the task\'s own three rules read the sentence as it will be stored: an unusual hyphen or space hides nothing', () => {
+  const itemText = `Deere (DE) dealers report cancelled spring tractor orders\n${BODY}`;
+  const lineOf = (line, o = {}) => lineCheckOf(line, { universe, itemText, itemDate: '2027-02-11', ...o });
+  const ch = (code) => String.fromCharCode(code);
+  const NB_HYPHEN = ch(0x2011);
+  const EN_DASH = ch(0x2013);
+  const NB_SPACE = ch(0xa0);
+  const THIN_SPACE = ch(0x2009);
+
+  it.each([
+    ['a non-breaking hyphen in "wrong-if"', `Deere dealers said the wrong${NB_HYPHEN}if was met by cancelled orders.`],
+    ['an en dash in "wrong-if"', `Deere dealers said the wrong${EN_DASH}if was met by cancelled orders.`],
+    ['a non-breaking space in "this plan"', `Deere dealers said cancelled orders weigh on this${NB_SPACE}plan.`],
+    ['two spaces in "the plan"', 'Deere dealers said cancelled orders weigh on the  plan.'],
+    ['a thin space in "plan is"', `Deere dealers said cancelled orders mean the idea behind a plan${THIN_SPACE}is weaker.`],
+    ['the plain words, as before', 'Deere dealers said the wrong-if was met by cancelled orders.'],
+  ])('%s is still the plan\'s word: the sentence is removed, kept only as why, its length and a hash', (_name, line) => {
+    const out = lineOf(line);
+    expect(out.text).toBe(null);
+    expect(out.removed).toEqual([{ code: 'plan_words', length: line.length, hash: sha256(line) }]);
+  });
+
+  it('a reported figure named with an unusual space is still named: "earnings per share" is read on the stored sentence', () => {
+    const text = 'Deere (DE) reported earnings per share of 4.77 for the quarter, against an estimate of 5.2.';
+    const plain = lineOf('Deere reported earnings per share of 4.77.', { itemText: text, figures: true });
+    expect(plain).toEqual({ text: 'Deere reported earnings per share of 4.77.', removed: [] });
+    const odd = lineOf(`Deere reported earnings per${NB_SPACE}share of 4.77.`, { itemText: text, figures: true });
+    expect(odd.removed).toEqual([]);
+    expect(odd.text.replace(/\s/g, ' ')).toBe('Deere reported earnings per share of 4.77.');
+    // planted: with the figure not named at all, the sentence is removed
+    expect(lineOf('Deere reported 4.77 for the quarter.', { itemText: text, figures: true }).removed.map((r) => r.code)).toEqual(['figures_not_named']);
+  });
+
+  it('a space and then a soft hyphen after the full stop: the sentence as the model wrote it is read too, and it is removed', () => {
+    const SOFT_HYPHEN = ch(0xad);
+    const plain = 'Deere dealers said farms cancelled orders for large tractors.';
+    const line = `${plain} ${SOFT_HYPHEN}`;
+    // folded, this reads as one sentence (the fold drops a soft hyphen): only the sentence as it was written shows
+    // that its full stop has something after it. This row holds that one case and no more: an invisible character
+    // with no space before it, or a zero-width one inside a word, is NOT caught by these three rules (the build
+    // record of session 2, section 4, question 6).
+    const out = lineOf(line);
+    expect(out.text).toBe(null);
+    expect(out.removed).toEqual([{ code: 'more_than_one_sentence', length: line.length, hash: sha256(line) }]);
+    // planted: the same sentence with nothing after its full stop passes
+    expect(lineOf(plain)).toEqual({ text: plain, removed: [] });
+  });
+
+  it('planted: the same sentences with the plan\'s words taken out pass', () => {
+    expect(lineOf('Deere dealers said farms cancelled orders for large tractors.').removed).toEqual([]);
+  });
+});

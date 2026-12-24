@@ -1,0 +1,9 @@
+{
+  "card": "tf1-pullback-resume",
+  "version": 1,
+  "field": "/conditions/all/-",
+  "to": { "label": "above_long_average", "left": "close", "op": ">", "right": "sma200" },
+  "readings": {
+    "sma200": { "id": "sma", "params": { "n": 200 } }
+  }
+}

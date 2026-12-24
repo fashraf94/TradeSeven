@@ -28,6 +28,8 @@ describe('the stores: Q10\'s list, found by the uid, in the order they are delet
       ['quota', 'sharedResearchQuota', FIND.BY_ID, null],
       ['wakes', 'ideaWakes', FIND.BY_OWNER, 'userId'],
       ['checkRequests', 'ideaCheckRequests', FIND.BY_OWNER, 'userId'],
+      ['checks', 'ideaChecks', FIND.BY_OWNER, 'userId'],
+      ['updates', 'ideaUpdates', FIND.BY_OWNER, 'userId'],
       ['plans', 'ideaPlans', FIND.BY_OWNER, 'userId'],
       ['planIndex', 'ideaPlanIndex', FIND.BY_ID, 'userId'],
       ['records', 'researchWork', FIND.BY_OWNER, 'userId'],
@@ -42,6 +44,9 @@ describe('the stores: Q10\'s list, found by the uid, in the order they are delet
     expect(at('ops')).toBeLessThan(at('ledger'));
     expect(at('wakes')).toBeLessThan(at('plans'));
     expect(at('checkRequests')).toBeLessThan(at('plans'));
+    // beta task 3.2: a check's record and a player's update name their plan, so they go before it
+    expect(at('checks')).toBeLessThan(at('plans'));
+    expect(at('updates')).toBeLessThan(at('plans'));
     expect(at('plans')).toBeLessThan(at('planIndex'));
     expect(STORES.slice(-2).map((s) => s.key)).toEqual(['events', 'sessions']);
   });
