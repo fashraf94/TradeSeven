@@ -12,7 +12,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TAB_DAYS, ROW_FIELDS, RUN_FIELDS, PLAN_FIELDS, daysBack, dayStandingOf, blockedOf, readTabDay, readPlansTab } from './tab.js';
+import { TAB_DAYS, RUN_DAYS, RUN_SHOWN_MS, ROW_FIELDS, RUN_FIELDS, PLAN_FIELDS, daysBack, dayStandingOf, blockedOf, readTabDay, readPlansTab, runShownAt } from './tab.js';
 import { riskNightsOf, readRiskNight, RISK_READ_DEADLINE_MS } from './source.js';
 import { ROW_KEEP_MS } from './row.js';
 import { etDateOf } from '../sharedResearch/session.js';
@@ -57,6 +57,68 @@ describe('the days a row or a run can still be on the tab', () => {
     const rowsAt = async (ms) => (await readPlansTab(masked.db, { uid: 'u1', nowMs: ms })).rows.map((r) => [r.kind, r.sessionId, r.leaves]);
     expect(await rowsAt(Date.parse(at) + ROW_KEEP_MS - 1)).toEqual([['choose', 's1', 'Mar 21']]);
     expect(await rowsAt(Date.parse(at) + ROW_KEEP_MS)).toEqual([]);
+  });
+});
+
+// The founder's ruling of 23 Dec 2026, question 10: "the run in flight always; an ended run until a newer run starts or
+// 24 hours after it ended, whichever comes first."
+describe('how long the tab sends a run that ended', () => {
+  it('a run in flight is always sent; a run that is over, while 24 hours have not passed since it ended, to the millisecond', () => {
+    expect(RUN_SHOWN_MS).toBe(24 * 60 * 60 * 1000);
+    const NOW = new Date(NOW_MS).toISOString();
+    for (const state of ['reading', 'finding', 'filling']) {
+      for (const endedAt of [null, NOW]) expect(runShownAt({ state, endedAt }, NOW_MS + 30 * RUN_SHOWN_MS), state).toBe(true);
+    }
+    for (const state of ['done', 'stopped']) {
+      expect(runShownAt({ state, endedAt: NOW }, NOW_MS), state).toBe(true);
+      expect(runShownAt({ state, endedAt: NOW }, NOW_MS + RUN_SHOWN_MS - 1), state).toBe(true);
+      expect(runShownAt({ state, endedAt: NOW }, NOW_MS + RUN_SHOWN_MS), state).toBe(false);
+      expect(runShownAt({ state, endedAt: NOW }, NOW_MS + 9 * RUN_SHOWN_MS), state).toBe(false);
+      // a run that is over with no end time that can be read is not sent
+      for (const endedAt of [null, undefined, 'not a time']) expect(runShownAt({ state, endedAt }, NOW_MS), `${state} ${endedAt}`).toBe(false);
+    }
+  });
+
+  // 24 hours back from ten past midnight on Monday, March 15, 2027, the day after the clocks went forward (a Sunday of
+  // 23 hours), is ten past eleven at night on Saturday the 13th: TWO calendar days earlier. Today and yesterday alone
+  // would not ask the store for a run that ended then.
+  it('an ended run is inside the days asked for until 24 hours after it ended, at every ten minutes of the days the clocks change', () => {
+    expect(RUN_DAYS).toBe(3);
+    const dayOf = (ms) => etDateOf(new Date(ms).toISOString());
+    for (const from of ['2027-03-12T05:00:00.000Z', '2026-10-30T04:00:00.000Z', '2026-12-30T05:00:00.000Z']) {
+      for (let minutes = 0; minutes < 4 * 24 * 60; minutes += 10) {
+        const ended = Date.parse(from) + minutes * 60_000;
+        for (const at of [ended, ended + RUN_SHOWN_MS - 1]) expect(daysBack(dayOf(at), RUN_DAYS), new Date(ended).toISOString()).toContain(dayOf(ended));
+      }
+    }
+    const ended = Date.parse('2027-03-14T04:30:00.000Z'); // 11:30 PM Eastern, Sat Mar 13
+    expect([dayOf(ended), dayOf(ended + RUN_SHOWN_MS - 1)]).toEqual(['2027-03-13', '2027-03-15']);
+    expect(daysBack(dayOf(ended + RUN_SHOWN_MS - 1), RUN_DAYS - 1)).not.toContain(dayOf(ended));
+  });
+
+  it('the read itself: a run that ended at 11:30 at night before the clocks went forward is the tab\'s run at its last moment, and gone at the next', async () => {
+    const endedAt = '2027-03-14T04:30:00.000Z';
+    const run = {
+      schema: 'direction-run/v1', id: 'r1', index: 0, open: false, day: '2027-03-13', startedAt: '2027-03-14T04:00:00.000Z', movedAt: endedAt, movedBy: 'screen',
+      idleTries: 0, tries: {}, endedAt, forms: null, found: null, leftOut: [], stop: null, wait: null, finished: 0, passOne: null,
+    };
+    const masked = makeMaskedDb(makeSrFirestore({
+      'sharedResearchSessions/r1': { sessionId: 'r1', userId: 'u1', status: 'completed', shape: 'form', entry: { kind: 'observation', observation: 'A direction.' }, createdAt: run.startedAt, updatedAt: endedAt, run },
+    }).db);
+    const runAt = async (ms) => { const r = (await readPlansTab(masked.db, { uid: 'u1', nowMs: ms })).run; return r ? [r.runId, r.state, r.endedAt] : null; };
+    expect(await runAt(Date.parse(endedAt) + 1)).toEqual(['r1', 'done', endedAt]);
+    expect(await runAt(Date.parse(endedAt) + RUN_SHOWN_MS - 1)).toEqual(['r1', 'done', endedAt]);
+    expect(await runAt(Date.parse(endedAt) + RUN_SHOWN_MS)).toBeNull();
+    // what the three lookups on sessions return, as documents (the rows by day, the open run, the runs by the day they ended)
+    const lookupsAt = async (ms) => {
+      const from = masked.costs.length;
+      await readPlansTab(masked.db, { uid: 'u1', nowMs: ms });
+      return masked.costs.slice(from).filter((c) => c.kind === 'query' && c.path.split('/')[0] === 'sharedResearchSessions').map((c) => c.docs).sort();
+    };
+    // on Monday afternoon the run's day is still the second day back: the store returns it, and it is not sent
+    expect(await lookupsAt(Date.parse('2027-03-15T19:00:00.000Z'))).toEqual([0, 0, 1]);
+    // on Tuesday it is the third day back: the store is not asked for that day, and returns nothing
+    expect(await lookupsAt(Date.parse('2027-03-16T19:00:00.000Z'))).toEqual([0, 0, 0]);
   });
 });
 

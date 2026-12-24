@@ -18,28 +18,42 @@
 // the writes are made one after another, so no two transactions of this request meet on the player's month. One form's
 // failure never stops the others: each step's ending is read apart.
 //
-// HOW A STEP ENDED, AS THE RUN READS IT:
+/// HOW A STEP ENDED, AS THE RUN READS IT:
 //   moved    the step answered as run: it ran, or it failed and said so. Whether the form changed is read from the form
 //            itself when the run is settled (store.js settleRun): a failure whose note could not be written answers as
 //            a failure all the same, and counts as a try
 //   busy     the step is in flight in another request, or this request read the form a moment too early (the step was
-//            already done): nothing ran and nothing was charged (ruling 3.6)
+//            already done), or the form is held after a lost save and was not asked (below): nothing ran and nothing
+//            was charged (ruling 3.6)
 //   month    the month had no room for the step's reservation
 //   day      the player's day of steps, or the app's daily ceiling: a pause that clears by itself (ruling 3.9)
 //   paused   paid research is switched off, or its ledger could not be read
 //   stuck    anything else: the step did not run
 // A month refusal is final only when nothing else of this run is held open (ruling 3.5): the run stops for the month
-// only when EVERY step this request asked for was refused by the month. When another form took a step, has one in
-// flight, or could not run its step (it may have held room that comes back), the form is left for the next advance.
+// only when EVERY form that can move was refused by the month in this request. When another form took a step, has one
+// in flight, is held after a lost save, or could not run its step (it may have held room that comes back), the form is
+// left for the next advance.
 //
 // BUSY, AT ONCE (the contract's "Moving it"): a request that finds a step of the run already in flight takes no step,
 // charges nothing, and answers busy with the run as it is.
 //
 // A STEP THAT BEGAN AND NEVER ENDED (ruling 3.7) is taken again once it is 35 seconds old. Before it is, the try is
 // counted on the run (store.js settleRun, run.js RUN_STUCK_TRIES): after three in a row the run gives the form up.
+//
+// A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and its result was not
+// kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
+// written (run.js heldAfterLostSave says which failures those are): its next try, or the same step when the form stood
+// where it was (a lost read). Inside those 35 seconds its ending here is `busy`: nothing ran and nothing was charged.
+// So the run's other forms take their steps as always; the steps of a run with a held form never stop it for the month;
+// and when the held form is the only one that can move, the request answers busy with the run as it is, and this
+// request writes nothing of its own.
+// The rule is asked here only, where each form's step is asked for. Known limits, told to the founder: the forms of a
+// run are opened without asking it, so after a player's own pick on the older screen whose save was lost, the run's
+// first plan (it takes over the first session, and that session's last step with it) waits out the 35 seconds though
+// it lost nothing; and the older screen's own step operation is not held.
 
 import { refuse } from '../sharedResearch/session.js';
-import { runMovesOf, runStepIdOf, inFlight, diedStep } from './run.js';
+import { runMovesOf, runStepIdOf, inFlight, diedStep, heldAfterLostSave } from './run.js';
 import { readRun, openRunForms, settleRun } from './store.js';
 
 /** The longest one holder keeps the turnstile before the next goes ahead anyway: a stalled write never stalls the rest. */
@@ -96,7 +110,7 @@ async function endingOf(step, body, ctx) {
  * Advance a run once. `t0` is the request's start; `by` who moves it ('screen', or 'job' from session 3).
  * @returns {Promise<{ read: { origin: object, siblings: object[] }, busy: boolean, endings: string[] }>}
  *   `read`: the run's sessions as this advance leaves them; `busy`: a step was in flight, or nothing moved and a step
- *   was already done, so the screen waits and reads.
+ *   was already done or is held after a lost save, so the screen waits and reads.
  */
 export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }) {
   const nowIso = new Date(t0).toISOString();
@@ -126,7 +140,8 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }
   const ends = moves.kind === 'step'
     ? await Promise.all(moves.sessions.map(async (s) => ({
       id: s.sessionId,
-      ending: await endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: runStepIdOf }),
+      // a form whose last step's result could not be saved less than 35 seconds ago is not asked yet (question 7)
+      ending: heldAfterLostSave(s, t0) ? 'busy' : await endingOf(step, { sessionId: s.sessionId, stepId: runStepIdOf(s) }, { db, uid, t0, inTurn, stepIdOf: runStepIdOf }),
     })))
     : [];
   const endings = ends.map((e) => e.ending);
