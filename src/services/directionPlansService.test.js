@@ -78,6 +78,8 @@ describe('the requests', () => {
 const last = () => { const c = net.calls.at(-1); return [c.url, c.method, c.body === undefined ? undefined : JSON.parse(c.body)]; };
 const ROUTE = '/api/forge/shared-research';
 const numbered = RUN_ANSWERS.map((x) => [x.n, x.title, x]);
+/** These 25 were cut on 23 Dec 2026, the day before a run began to say where its direction started and how it ended: neither is there, so each reads as none. */
+const asRead = (run) => ({ ...run, startedFrom: null, ending: null });
 
 describe('the run: the server\'s own answers', () => {
   it('there are 25, numbered as on its page', () => {
@@ -87,15 +89,15 @@ describe('the run: the server\'s own answers', () => {
   it.each(numbered.filter(([, , x]) => x.status === 200))('%i. %s: every field is read, none is lost or added', async (_n, _title, { body }) => {
     net.next = answer(200, body);
     const out = await advancePlansRun({ runId: 'run-x' });
-    expect(out).toEqual({ ok: true, run: body.run, ...(body.busy ? { busy: true } : {}), ...(body.replay ? { replay: true } : {}) });
+    expect(out).toEqual({ ok: true, run: asRead(body.run), ...(body.busy ? { busy: true } : {}), ...(body.replay ? { replay: true } : {}) });
     // The tab's own read holds the same run.
-    expect(plansViewOf({ ...PLANS_ANSWERS.empty, run: body.run }).run).toEqual(body.run);
+    expect(plansViewOf({ ...PLANS_ANSWERS.empty, run: body.run }).run).toEqual(asRead(body.run));
   });
 
   it.each(numbered.filter(([, , x]) => x.status !== 200))('%i. %s: a refusal with its line, never thrown and never "not for you"', async (_n, _title, { status, body }) => {
     net.next = answer(status, body);
     const out = await startPlansRun({ requestId: 'req-1', text: 'Power for data centers' });
-    expect(out).toEqual({ ok: false, message: body.message, code: body.error, ...(body.run ? { run: body.run } : {}) });
+    expect(out).toEqual({ ok: false, message: body.message, code: body.error, ...(body.run ? { run: asRead(body.run) } : {}) });
     expect(typeof body.message).toBe('string');
   });
 
@@ -160,7 +162,7 @@ describe('the run: its requests', () => {
   it('busy and replay are carried only when they are true; an answer with no run is a failure that may have been taken', async () => {
     for (const [body, expected] of [[{ busy: true }, { busy: true }], [{ busy: false }, {}], [{ replay: true }, { replay: true }], [{ busy: 'yes', replay: 1 }, {}]]) {
       net.next = answer(200, { ...RUN, ...body });
-      expect(await advancePlansRun({ runId: 'run-1' })).toEqual({ ok: true, run: RUN.run, ...expected });
+      expect(await advancePlansRun({ runId: 'run-1' })).toEqual({ ok: true, run: asRead(RUN.run), ...expected });
     }
     net.next = answer(200, { ok: true });
     expect(await startPlansRun({ requestId: 'r', text: 'x' })).toEqual({ ok: false, message: null, code: null, unsure: true });

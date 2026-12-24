@@ -219,9 +219,11 @@ async function runAll({ form = 'off', allowlisted = true } = {}) {
   const session = env.doc(`sharedResearchSessions/${a}`);
   const built = planOf({ session, record: env.doc(`researchWork/${session.researchWorkId}`), userId: UID, nowIso: NOW });
   expect(built.ok).toBe(true);
-  env.store.set(`ideaPlans/${a}`, built.plan);
+  // saved before 24 Dec 2026, as the golden holds it: with the words' first version (words.js is at its second since)
+  const before = { ...built.plan, wordsVersion: 1 };
+  env.store.set(`ideaPlans/${a}`, before);
   env.store.set(`ideaPlanIndex/${UID}`, { userId: UID, following: [a], updatedAt: NOW });
-  env.store.set(`ideaPlans/${STRANGER_PLAN}`, { ...built.plan, planId: STRANGER_PLAN, userId: 'u2', source: { ...built.plan.source, sessionId: STRANGER_PLAN } });
+  env.store.set(`ideaPlans/${STRANGER_PLAN}`, { ...before, planId: STRANGER_PLAN, userId: 'u2', source: { ...before.source, sessionId: STRANGER_PLAN } });
   Object.assign(state, { form, allowlisted });
   seen = { headers: {}, logs: {} };
   const eventsAtSetup = [...env.store.keys()].filter(isEventKey).sort();

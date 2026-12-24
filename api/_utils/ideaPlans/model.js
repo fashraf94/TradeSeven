@@ -37,7 +37,7 @@ import { etDateOf } from '../sharedResearch/session.js';
 import { currentFindingsOf } from '../researchRecords/model.js';
 import { FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
 import {
-  PLAN_WORDS_VERSION, planDateWordsOf, startedLineOf, stoppedLineOf,
+  PLAN_WORDS_VERSION, startedCheckWordsOf, startedLineOf, stoppedLineOf,
   PLAN_NOT_FINISHED_LINE, PLAN_NO_CHOICE_LINE, planLimitLineOf, PLAN_STALE_LINE, PLAN_NOT_FOUND_LINE,
 } from './words.js';
 
@@ -166,7 +166,7 @@ export function planOf({ session, record, userId, nowIso }) {
     known: seededKnownOf({ form, session, record, nowIso }),
     nextCheck: { date: nc.date, rule: nc.rule ?? null, what: nc.what ?? null, earningsSymbol: nc.earningsSymbol ?? null },
     health: { state: 'not_checked', at: null, reason: null },
-    story: [{ at: nowIso, day, code: 'started', text: startedLineOf({ label: labelOf(choice), nextCheckWords: planDateWordsOf(nc.date, day) }) }],
+    story: [{ at: nowIso, day, code: 'started', text: startedLineOf({ label: labelOf(choice), nextCheckWords: startedCheckWordsOf(nc.date, day) }) }],
     wordsVersion: PLAN_WORDS_VERSION,
     reviewDate: null,
     marketFacts: null,

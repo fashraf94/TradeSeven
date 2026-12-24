@@ -120,16 +120,18 @@ describe('a field added later never reaches a player until it is named', () => {
       max: '',
       open: '[{sessionId,question,state,lastTurnAt,findingsCount}]',
       // plans from a direction, session 1: the run, the screens' contract v1.1 section 2, field by field
-      run: '{runId,direction,state,startedAt,endedAt,movedAt,finishesAlone,forms[{sessionId,symbol,name,state,parts[{key,state}],line}],leftOut[{symbol,name,line}],finished,message}',
+      // (`startedFrom` and `ending`: the plan thread's go of 24 Dec 2026, Part 4, items 1 and 3)
+      run: '{runId,direction,startedFrom{place,thought},state,startedAt,endedAt,movedAt,finishesAlone,forms[{sessionId,symbol,name,state,parts[{key,state}],line}],leftOut[{symbol,name,line}],finished,ending,message}',
       busy: '',
       // plans from a direction, session 2: the Plans tab's one read, the screens' contract v1.1 sections 1 and 3, field
-      // by field (`path` is cut from this build, so it is not named)
+      // by field (`path` is cut from this build, so it is not named); a row's `startedFrom` and `checkDay` are items 1 and
+      // 2 of the plan thread's go of 24 Dec 2026, Part 4
       plansTab: '',
       pilot: '',
       runs: '{usedToday,perDay}',
       directionMax: '',
       offers: '[{id,text,why}]',
-      rows: '[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,'
+      rows: '[{kind,lead,sessionId,planId,rev,symbol,name,idea,direction,startedFrom{place,thought},evidence{level,words,counts},span{group,words},risk{word,usualMove},test{line,percent},answerBy,checkDay,'
         + 'archetype{name,words},leaves,isNew,health{state,words},lastLine{day,text},ended}]',
       counts: '{toChoose,following,max}',
       blocked: '{code,message}',
@@ -156,6 +158,7 @@ describe('a field added later never reaches a player until it is named', () => {
 describe('the Plans tab\'s read, through the view', () => {
   const choose = {
     kind: 'choose', lead: 'research', sessionId: 's-1', symbol: 'ETN', name: 'Eaton', idea: 'Eaton sells switchgear to data center builders.', direction: 'Data centers are short of power.',
+    startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, checkDay: '2026-12-30',
     evidence: { level: 'well', words: 'Well supported', counts: '4 sources, 2 from the last 30 days, 1 peer' },
     span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
     risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
@@ -172,7 +175,10 @@ describe('the Plans tab\'s read, through the view', () => {
     plansTab: true, pilot: true,
     notice: { version: 1, accepted: true, ready: true, title: 'Before you start', paragraphs: ['One.', 'Two.'], button: 'I understand' },
     runs: { usedToday: 1, perDay: 2 }, directionMax: 500, offers: [{ id: 'o-1', text: 'An offered direction.', why: 'Why it is offered.' }],
-    run: { runId: 'r-1', direction: 'Data centers are short of power.', state: 'done', startedAt: 'a', endedAt: 'b', movedAt: 'c', finishesAlone: false, forms: [], leftOut: [], finished: 0, message: null },
+    run: {
+      runId: 'r-1', direction: 'Data centers are short of power.', startedFrom: { place: 'x', thought: 'A post said the grid is full.' }, state: 'done', startedAt: 'a', endedAt: 'b', movedAt: 'c',
+      finishesAlone: false, forms: [], leftOut: [], finished: 0, ending: 'no_company', message: null,
+    },
     rows: [choose, followed], counts: { toChoose: 1, following: 1, max: 5 }, blocked: { code: 'daily_limit', message: 'A line.' },
   };
   it('every field the contract names for the tab is handed back, at every depth', () => {

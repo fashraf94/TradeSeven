@@ -128,6 +128,8 @@ import { advanceRun } from '../_utils/directionPlans/advance.js';
 import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { planRowOf } from '../_utils/directionPlans/row.js';
+import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
+import { pageFormOf, pagePlanOf } from '../_utils/directionPlans/pageCheckDay.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
 
@@ -305,8 +307,13 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   const companies = await companiesFor(db, record, session);
   // beta task 1.2: a research form's session reads back its form (none exists while the form's switch has never been on)
   if (shapeIn(session) === FORM_SHAPE) {
+    const form = formViewOf(session.form ?? null);
     return res.status(200).json({
-      session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies, form: formViewOf(session.form ?? null), next: session.form?.next ?? null, quota: quotaViewOf(day),
+      session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies,
+      // the page of a plan to choose reads this: a check day that has passed is left out (directionPlans/pageCheckDay.js), for a caller the
+      // form's switch admits; with the switch off the form is answered exactly as before
+      form: invited || sharedResearchFormOnFor(uid) ? pageFormOf(form, etDateOf(nowIso)) : form,
+      next: session.form?.next ?? null, quota: quotaViewOf(day),
     });
   }
   if (shapeOf(session) === 'builder') {
@@ -1480,6 +1487,7 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
       // the row is worked out inside the save, from the form and the record it writes and the session it read
       row: rowNight ? (written, recordWritten, stored) => planRowOf({
         form: written, findings: recordWritten.findings, urls: searchedUrlsOf(stored, r && !r.error ? fit.items : []), night: rowNight, nowIso: persistIso,
+        startedFrom: stored.startedFrom,
       }) : null,
     }));
   } catch (err) {
@@ -1592,24 +1600,29 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
 // does, and no GET reads a plan. The player's id is the gate's verified uid; no body field is read as an id. Every read
 // and write is the plan store's (ideaPlans/store.js): no model call and no search. Save and stop each hand their writer
 // the plan's entry (beta task 2.2, session 2), at the time the plan holds.
+//
+// A plan is answered whole as its page reads it: a check day that has passed is left out (directionPlans/pageCheckDay.js).
+// That is so for each of the four ways a plan leaves here: a save, a read, a stop, and the refusal of a stop that comes
+// with the plan as it is now (`plan_stale`), which the page draws too. The stored plan keeps its day.
 
 async function handlePlan(body, res, { db, uid }) {
+  const nowIso = new Date().toISOString();
+  const pageOf = (plan) => pagePlanOf(plan, etDateOf(nowIso));
   if (body.op === 'save') {
     if (!isHostId(body.sessionId)) throw refuse(400, 'invalid_request');
-    const nowIso = new Date().toISOString();
     const saved = await savePlan(db, { uid, sessionId: body.sessionId, nowIso, events: (plan) => [planFollowedEventOf({ userId: uid, plan, at: nowIso })] });
-    return answer(res, 200, { plan: saved.plan, ...(saved.replay ? { replay: true } : {}) });
+    return answer(res, 200, { plan: pageOf(saved.plan), ...(saved.replay ? { replay: true } : {}) });
   }
   if (body.op === 'list') return answer(res, 200, await listPlans(db, { uid }));
   if (body.op === 'read') {
     if (!isHostId(body.planId)) throw refuse(400, 'invalid_request');
-    return answer(res, 200, { plan: await readPlan(db, { uid, planId: body.planId }) });
+    return answer(res, 200, { plan: pageOf(await readPlan(db, { uid, planId: body.planId })) });
   }
   if (body.op === 'stop') {
     if (!isHostId(body.planId) || !Number.isInteger(body.rev) || body.rev < 1) throw refuse(400, 'invalid_request');
-    const nowIso = new Date().toISOString();
-    const stopped = await stopPlan(db, { uid, planId: body.planId, rev: body.rev, nowIso, events: (plan) => [planStoppedEventOf({ userId: uid, plan, at: nowIso })] });
-    return answer(res, 200, { plan: stopped.plan, ...(stopped.replay ? { replay: true } : {}) });
+    const stopped = await stopPlan(db, { uid, planId: body.planId, rev: body.rev, nowIso, events: (plan) => [planStoppedEventOf({ userId: uid, plan, at: nowIso })] })
+      .catch((err) => { throw err?.code === 'plan_stale' ? refuse(409, 'plan_stale', { ...err.extra, plan: pageOf(err.extra?.plan) }) : err; });
+    return answer(res, 200, { plan: pageOf(stopped.plan), ...(stopped.replay ? { replay: true } : {}) });
   }
   throw refuse(400, 'invalid_request');
 }
@@ -1647,6 +1660,8 @@ const plansLineFor = (req, admitted) => (admitted && isPlansRequest(req) ? runFa
 /**
  * Start: one POST with the player's text, or an offer's id, and a requestId. The same requestId again answers the same
  * run and charges nothing more. An offer's id is unknown until the catalogue exists (run.js RUN_OFFERS, the one place).
+ * `startedFrom` may come beside either: where the thought came from and the thought (directionPlans/startedFrom.js). One
+ * that is not valid is dropped, and the run starts all the same.
  */
 async function startRun(body, res, { db, uid }) {
   const t0 = Date.now();
@@ -1655,7 +1670,7 @@ async function startRun(body, res, { db, uid }) {
   const text = offered ? runOfferOf(body.offerId) : body.text;
   if (offered && text === null) throw refuse(400, 'invalid_request', { reason: 'offer_unknown' });
   const sessionId = randomUUID();
-  const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0 });
+  const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0, startedFrom: startedFromOf(body.startedFrom) });
   const opened = await openForm({ ...body, text }, null, { db, uid }, { sessionId, nowIso, start: rules.start });
   // a requestId that an older form open made names no run
   if (!isRunOrigin(opened.session)) throw refuse(400, 'invalid_request');

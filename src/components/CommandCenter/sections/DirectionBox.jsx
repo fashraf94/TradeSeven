@@ -24,8 +24,9 @@ function closedLineOf({ blocked, runs }) {
   return runs !== null && runs.usedToday >= runs.perDay ? PLANS.direction.bothUsed : null;
 }
 
-/** The words go to an agent, not to a form the browser knows: nothing is filled in for the player, and the phone's return key sends. */
-const TYPING = /* @__PURE__ */ Object.freeze({ autoComplete: 'off', enterKeyHint: 'go' });
+/** The words go to an agent, not to a form the browser knows: nothing is filled in for the player, the phone's return key sends, and the phone
+ *  is asked to put no capital letter of its own (with one, an area such as "uranium" can be read as another kind of direction). */
+const TYPING = /* @__PURE__ */ Object.freeze({ autoComplete: 'off', autoCapitalize: 'none', enterKeyHint: 'go' });
 
 function Offer({ offer, picked, off, onPick }) {
   const edge = picked ? C.teal : HAIR_2;
