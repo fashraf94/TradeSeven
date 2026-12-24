@@ -1,0 +1,12 @@
+{
+  "card": "tf1-breakout",
+  "version": 1,
+  "field": "/conditions/all/4/factor",
+  "from": 1.5,
+  "to": 2,
+  "reason": "fired_too_often",
+  "promptedBy": [
+    { "kind": "plan", "id": "example-plan-id" },
+    { "kind": "case", "id": "example-case-id" }
+  ]
+}
