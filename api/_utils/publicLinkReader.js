@@ -307,7 +307,9 @@ function locationText(location) {
 // buffer, so a tiny body that unpacks to a huge one costs no more than the
 // cap. A broken body ends the read through the unpacker's own error.
 function unpackedBody(body, unpacker) {
-  // Kept so an error after the read has stopped can never go unhandled.
+  // A listener of the reader's own, so an error on the unpacker is never
+  // unhandled whatever listeners pipeline keeps on it. (Today pipeline
+  // keeps one too, so no test can tell this line is here.)
   unpacker.on('error', () => {});
   pipeline(body, unpacker, () => {});
   return unpacker;

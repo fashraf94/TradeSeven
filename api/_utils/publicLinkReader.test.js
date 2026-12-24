@@ -886,6 +886,30 @@ describe('publicLinkReader: check 6, the answer', () => {
     }
   });
 
+  it('unpacks nothing until the status and the content type have passed', async () => {
+    const gz = inPieces(zlib.gzipSync(STORY_BYTES), 64);
+    const refusedFirst = [
+      { answer: page({ status: 500, headers: { ...HTML, 'content-encoding': 'gzip' }, chunks: gz }), reason: 'http_status' },
+      { answer: page({ status: 404, headers: { ...HTML, 'content-encoding': 'br' }, chunks: gz }), reason: 'http_status' },
+      { answer: page({ headers: { 'content-type': 'application/pdf', 'content-encoding': 'gzip' }, chunks: gz }), reason: 'content_type' },
+      { answer: page({ headers: { 'content-encoding': 'deflate' }, chunks: gz }), reason: 'content_type' },
+    ];
+    for (const row of refusedFirst) {
+      const net = networkOf(() => row.answer);
+      const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
+      expect(result, row.reason).toEqual({ ok: false, reason: row.reason });
+      expect(net.bodies[0].pulled, row.reason).toBe(0);
+      expect(net.closedCount(), row.reason).toBe(1);
+    }
+
+    // A redirect's body is never unpacked or read either.
+    const hop = { status: 302, headers: { location: '/next', 'content-encoding': 'gzip' }, chunks: gz };
+    const net = networkOf((_request, n) => (n === 1 ? hop : page()));
+    const result = await readPublicLink('https://example.com/', { resolve, open: net.open });
+    expect(result).toEqual({ ok: true, text: '<p>hello</p>' });
+    expect(net.bodies[0].pulled).toBe(0);
+  });
+
   it('refuses a compression it does not know, or more than one, and reads none of the body', async () => {
     const unknown = [
       'zstd', 'compress', 'gzip, br', 'identity, gzip', 'gzip,gzip', 'gzipx', 'x-deflate',
@@ -1010,6 +1034,9 @@ describe('publicLinkReader: check 6, the answer', () => {
       expect(destroyed).toBeGreaterThanOrEqual(1);
       expect(unpacker.destroyed).toBe(true);
       // An error on the unpacker after the read is over is never unhandled.
+      // (Node's pipeline keeps a listener of its own on the stream today,
+      // so this holds with or without the reader's own listener; the
+      // reader keeps one so that it does not rest on that.)
       expect(() => unpacker.emit('error', new Error('late'))).not.toThrow();
     } finally {
       delete proto.push;
