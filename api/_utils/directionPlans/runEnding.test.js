@@ -6,13 +6,14 @@
 //
 // WHAT A SCREEN MAY LEAN ON, and what this file holds: `no_company` and `nothing_verified` say the research looked and
 // nothing held up. Neither is ever given to a run whose research failed, wholly or in a part that the form's own end does
-// not name (its search, the last close, the market calendar), was given up, was closed or was stopped. The run's lines
-// cannot be read that way: two of them are also said when no other reason is known.
+// not name (the read of the words, a search, the last close, the market calendar; the first look's part of it too), was
+// given up, was closed or was stopped. The run's lines cannot be read that way: two of them are also said when no other
+// reason is known.
 // Every sentence here is made up.
 
 import { describe, it, expect, vi } from 'vitest';
 import { FORM_FIELDS, FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
-import { CLOSE_UNREAD, awaitingReadOf, failedFormStep, openingFormOf, settleFormStep } from '../sharedResearch/form.js';
+import { awaitingReadOf, failedFormStep, formStepKindOf, openingFormOf, settleFormStep } from '../sharedResearch/form.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import { RUN_ENDINGS, RUN_IDLE_MS, RUN_STOPS, RUN_STUCK_TRIES, newRunOf, runFormBlockOf, runFormIdOf, runViewOf } from './run.js';
 import { agentChoiceOf } from './fanOut.js';
@@ -26,15 +27,25 @@ const RUN_ID = '9a8b7c6d-5e4f-4a3b-8c2d-000000000001';
 const CANDIDATES = ['NVDA', 'AVGO', 'MSFT'].map((symbol, i) => ({ symbol, name: symbol, role: 'Supplier', sells: `${symbol} sells chips.`, ifRight: 'gains', findingId: `f_${i + 1}` }));
 const parts = (state) => Object.fromEntries(FORM_FIELDS.map((k) => [k, { state }]));
 
+/** A step's record as the route keeps it (shared-research.js): `searchFailed` and `closeFailed` are on it only when that read failed. */
+const stepOf = (pass, more = {}) => ({ stepId: `s-${pass}`, pass, kind: pass === 1 ? 'area' : 'fill', searched: true, calls: 1, costUsd: 0.03, elapsedMs: 900, at: NOW, ...more });
+const [FIND, LINK, FILL, RETRY] = [stepOf(1), stepOf(1, { kind: 'link' }), stepOf(2), stepOf(2, { kind: 'retry', searched: false })];
+const blind = (step) => ({ ...step, searchFailed: true });
+const lost = (step) => ({ ...step, failed: 'timeout' });
+const atMinute = (n) => new Date(NOW_MS + n * 60_000).toISOString();
+/** What a form keeps of these steps, which ended one after another: the ones that failed stand apart (form.js failedFormStep). */
+const after = (...made) => {
+  const timed = made.map((step, i) => ({ ...step, stepId: `s-${i + 1}`, at: atMinute(i) }));
+  return { steps: timed.filter((step) => !step.failed), failedSteps: timed.filter((step) => step.failed) };
+};
+
+const READ_FAILED = { state: 'read', kind: 'idea', overrode: 'read_failed', failed: 'timeout' };
 const unread = () => awaitingReadOf(openingFormOf({ text: 'I like AI stocks.', input: { read: 'sentence' }, nowIso: NOW }));
 const looking = (kind = 'direction') => ({ ...unread(), route: { state: 'read', kind }, next: 'step' });
-const atChoice = (n = 3, kind = 'direction') => ({ ...unread(), route: { state: 'read', kind }, candidates: CANDIDATES.slice(0, n), next: 'choose' });
+const atChoice = (n = 3, kind = 'direction') => ({ ...unread(), ...after(FIND), route: { state: 'read', kind }, candidates: CANDIDATES.slice(0, n), next: 'choose' });
 /** A first look that ended with no plan to open: the form's own end state, `over` saying why. */
-const firstLookOver = (over) => ({ ...unread(), state: 'incomplete', next: 'done', ...over });
+const firstLookOver = (over) => ({ ...unread(), ...after(FIND), state: 'incomplete', next: 'done', ...over });
 const note = (code) => [{ code, field: 'form' }];
-/** A step's record as the route keeps it (shared-research.js): `searchFailed` is on it only when its search failed. */
-const stepOf = (pass, more = {}) => ({ stepId: `s-${pass}`, pass, kind: pass === 1 ? 'area' : 'fill', searched: true, calls: 1, costUsd: 0.03, elapsedMs: 900, at: NOW, ...more });
-const BLIND = { searchFailed: true };
 
 const session = (form, id, run, over = {}) => ({ sessionId: id, userId: 'u1', shape: FORM_SHAPE, status: 'open', updatedAt: NOW, stepsUsed: 0, stepBudget: 6, lastStep: null, entry: { observation: 'I like AI stocks.' }, form, run, ...over });
 const view = ({ origin, siblings = [] }, over = {}) => runViewOf({ origin, siblings, nowMs: NOW_MS, ...over });
@@ -43,26 +54,42 @@ const early = (form, { run = {}, status = 'open' } = {}) => ({ origin: session(f
 /** Given up: its step could not be run three times in a row. */
 const givenUp = (id) => ({ [id]: { n: RUN_STUCK_TRIES, seen: NOW } });
 
+/** A plan that ended by itself after these steps, with a part that could not be verified. */
+const endedAfter = (i, ...made) => ({ ...agentChoiceOf(atChoice(3), i).form, ...after(...made), state: 'incomplete', next: 'done' });
+const withField = (form, key, value) => ({ ...form, fields: { ...form.fields, [key]: { ...form.fields[key], ...value } } });
+const unreadClose = { ...FILL, closeFailed: true };
+
 // ── one plan, each way it can stand ──
 const PLAN = {
   running: (i) => ({ form: agentChoiceOf(atChoice(3), i).form }),
+  underway: (i) => ({ form: { ...agentChoiceOf(atChoice(3), i).form, ...after(FIND, FILL), stepsUsed: 2 } }),
   finished: (i) => ({ form: { ...agentChoiceOf(atChoice(3), i).form, state: 'complete', next: 'done', fields: parts('filled') } }),
-  // it ended by itself, with a part that could not be verified: three ways that are the same to a reader
-  partMissing: (i) => ({ form: { ...agentChoiceOf(atChoice(3), i).form, state: 'incomplete', next: 'done' } }),
-  runAgain: (i) => ({ form: { ...PLAN.partMissing(i).form, steps: [stepOf(1), stepOf(2)], failedSteps: [stepOf(2, { failed: 'timeout' })] } }),
-  firstLookBlind: (i) => ({ form: { ...PLAN.partMissing(i).form, steps: [stepOf(1, BLIND), stepOf(2)] } }),
-  // and four that read the same, where a part of its research failed on the way; a plan can search twice
-  searchFailed: (i) => ({ form: { ...PLAN.partMissing(i).form, steps: [stepOf(1), stepOf(2, BLIND), stepOf(2)] } }),
-  laterSearchFailed: (i) => ({ form: { ...PLAN.partMissing(i).form, steps: [stepOf(1), stepOf(2), stepOf(2, BLIND)] } }),
-  closeUnread: (i) => { const { form } = PLAN.partMissing(i); return { form: { ...form, fields: { ...form.fields, wrongIf: { ...form.fields.wrongIf, state: 'not_verified', reason: CLOSE_UNREAD } } } }; },
-  noCalendar: (i) => { const { form } = PLAN.partMissing(i); return { form: { ...form, fields: { ...form.fields, nextCheck: { ...form.fields.nextCheck, state: 'not_verified', what: 'Whether orders are still rising.', date: null } } } }; },
+  // it ended by itself, with a part that could not be verified, and its research went through: five ways that are the same to a reader
+  partMissing: (i) => ({ form: endedAfter(i, FIND, FILL, RETRY) }),
+  runAgain: (i) => ({ form: endedAfter(i, FIND, lost(FILL), FILL, RETRY) }),
+  firstLookRunAgain: (i) => ({ form: endedAfter(i, lost(FIND), FIND, FILL, RETRY) }),
+  retryRunAgain: (i) => ({ form: endedAfter(i, FIND, FILL, lost(RETRY), RETRY) }),
+  closeReadLater: (i) => ({ form: withField(endedAfter(i, FIND, unreadClose, FILL), 'wrongIf', { state: 'filled' }) }),
+  // and eleven that read the same, where a part of it failed on the way. A form has three searches, and a plan starts with what the first look left
+  searchFailed: (i) => ({ form: endedAfter(i, FIND, blind(FILL), FILL, RETRY) }),
+  laterSearchFailed: (i) => ({ form: endedAfter(i, FIND, FILL, blind(FILL), RETRY) }),
+  firstLookBlind: (i) => ({ form: endedAfter(i, blind(FIND), FILL, FILL, RETRY) }),
+  linkBlind: (i) => ({ form: endedAfter(i, FIND, blind(LINK), FILL, RETRY) }),
+  linkLost: (i) => ({ form: endedAfter(i, FIND, lost(LINK), FILL, RETRY) }),
+  itsSearchLost: (i) => ({ form: endedAfter(i, FIND, LINK, lost(FILL), RETRY) }),
+  laterSearchLost: (i) => ({ form: endedAfter(i, FIND, FILL, lost(FILL), RETRY) }),
+  noSearchLeft: (i) => ({ form: endedAfter(i, lost(FIND), FIND, LINK, RETRY) }),
+  readFailed: (i) => ({ form: { ...endedAfter(i, FIND, FILL, RETRY), route: READ_FAILED } }),
+  // a later step wrote another wrong-if, and it did not pass: the reason kept is that one's
+  closeUnread: (i) => ({ form: withField(endedAfter(i, FIND, unreadClose, FILL, RETRY), 'wrongIf', { state: 'not_verified', reason: 'A date wrong-if needs a real date after today.' }) }),
+  noCalendar: (i) => ({ form: withField(endedAfter(i, FIND, FILL, RETRY), 'nextCheck', { state: 'not_verified', what: 'Whether orders are still rising.', date: null }) }),
   stepsFailed: (i) => ({ form: { ...agentChoiceOf(atChoice(3), i).form, state: 'incomplete', next: 'done', notes: note('steps_failed') } }),
   searchesSpent: (i) => ({ form: { ...agentChoiceOf(atChoice(3), i).form, state: 'incomplete', next: 'done', notes: note('searches_spent') } }),
   closed: (i) => ({ form: agentChoiceOf(atChoice(3), i).form, status: 'completed' }),
   givenUp: (i) => ({ form: agentChoiceOf(atChoice(3), i).form, givenUp: true }),
 };
 /** The ways a plan can stand that say its research looked, to its end, and a part of it did not hold up. */
-const LOOKED = ['partMissing', 'runAgain', 'firstLookBlind'];
+const LOOKED = ['partMissing', 'runAgain', 'firstLookRunAgain', 'retryRunAgain', 'closeReadLater'];
 /** A run whose plans are open, each standing as named. */
 const withPlans = (names, run = {}) => {
   const ids = names.map((_, i) => (i === 0 ? RUN_ID : runFormIdOf(RUN_ID, i)));
@@ -85,10 +112,19 @@ const ENDED = [
   ['one plan, a part of it could not be verified', withPlans(['partMissing']), 'nothing_verified', L.RUN_NONE_FINISHED],
   ['three plans, a part of each could not be verified', withPlans(['partMissing', 'partMissing', 'partMissing']), 'nothing_verified', L.RUN_NONE_FINISHED],
   ['the same, one of them after a step that failed and was run again', withPlans(['partMissing', 'runAgain']), 'nothing_verified', L.RUN_NONE_FINISHED],
-  ['the same, where only the first look\'s search had failed, and it had found companies all the same', withPlans(['firstLookBlind', 'firstLookBlind']), 'nothing_verified', L.RUN_NONE_FINISHED],
+  ['the same, after a first look that failed once and was run again', withPlans(['firstLookRunAgain', 'firstLookRunAgain']), 'nothing_verified', L.RUN_NONE_FINISHED],
+  ['the same, one of them after a last step that failed and was run again: that step never searches', withPlans(['retryRunAgain', 'partMissing']), 'nothing_verified', L.RUN_NONE_FINISHED],
+  ['one plan with a part missing, for which a later step read the close', withPlans(['closeReadLater']), 'nothing_verified', L.RUN_NONE_FINISHED],
   ['one plan with a part missing, whose first search of its own failed and its second did not', withPlans(['searchFailed']), 'none_finished', L.RUN_NONE_FINISHED],
   ['one plan with a part missing, whose second search failed', withPlans(['laterSearchFailed']), 'none_finished', L.RUN_NONE_FINISHED],
   ['three plans with a part missing, the search of one of them failed', withPlans(['partMissing', 'searchFailed', 'partMissing']), 'none_finished', L.RUN_NONE_FINISHED],
+  ['two plans with a part missing, after a first look whose search failed', withPlans(['firstLookBlind', 'firstLookBlind']), 'none_finished', L.RUN_NONE_FINISHED],
+  ['one plan with a part missing, after a first look whose second search failed: another company\'s link was not looked for', withPlans(['linkBlind']), 'none_finished', L.RUN_NONE_FINISHED],
+  ['one plan with a part missing, after a first look whose second search went with a step that failed: the plan\'s own search did not make it good', withPlans(['linkLost']), 'none_finished', L.RUN_NONE_FINISHED],
+  ['one plan with a part missing, whose one search went with a step that failed', withPlans(['itsSearchLost']), 'none_finished', L.RUN_NONE_FINISHED],
+  ['one plan with a part missing, whose second search went with a step that failed', withPlans(['laterSearchLost']), 'none_finished', L.RUN_NONE_FINISHED],
+  ['one plan with a part missing, for which a first look that failed once had left no search', withPlans(['noSearchLeft']), 'none_finished', L.RUN_NONE_FINISHED],
+  ['one plan with a part missing, for words whose read failed: they were researched as an idea', withPlans(['readFailed']), 'none_finished', L.RUN_NONE_FINISHED],
   ['one plan with a part missing, for which the last close could not be read', withPlans(['closeUnread']), 'none_finished', L.RUN_NONE_FINISHED],
   ['one plan with a part missing, for which the market calendar had no day', withPlans(['noCalendar']), 'none_finished', L.RUN_NONE_FINISHED],
   ['one plan whose steps failed', withPlans(['stepsFailed']), 'none_finished', L.RUN_NONE_FINISHED],
@@ -99,14 +135,20 @@ const ENDED = [
   ['a part missing in two, the third closed', withPlans(['partMissing', 'closed', 'partMissing']), 'none_finished', L.RUN_NONE_FINISHED],
   // no reason of its own is known for this one, and its line is the one for a missing part
   ['a run closed over a plan that could still move', withPlans(['running'], { open: false }), 'none_finished', L.RUN_NONE_FINISHED],
+  ['a run closed over a plan whose first step went through: it never came to its end', withPlans(['underway'], { open: false }), 'none_finished', L.RUN_NONE_FINISHED],
   ['a direction no company sells into', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' } })), 'no_company', FORM_NO_AREA_SELLER],
   ['an idea no listed company is paid in', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' } })), 'no_company', FORM_NO_LISTED_PAID],
   ['a first look that came to its choice with no company', early(atChoice(0)), 'no_company', L.RUN_NOTHING_FOUND],
-  ['a direction no company sells into, after a step that failed and was run again', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, steps: [stepOf(1)], failedSteps: [stepOf(1, { failed: 'timeout' })] })), 'no_company', FORM_NO_AREA_SELLER],
-  // its search failed, so the model was asked with nothing in front of it: the line says that no company was found, and the code says why
-  ['a direction no company was found for, the first look\'s search failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, steps: [stepOf(1, BLIND)] })), 'first_look_failed', FORM_NO_AREA_SELLER],
-  ['an idea no company was found for, the first look\'s search failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, steps: [stepOf(1, BLIND)] })), 'first_look_failed', FORM_NO_LISTED_PAID],
-  ['a first look that came to its choice with no company, its search failed', early({ ...atChoice(0), steps: [stepOf(1, BLIND)] }), 'first_look_failed', L.RUN_NOTHING_FOUND],
+  ['a direction no company sells into, after a step that failed and was run again', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, ...after(lost(FIND), FIND) })), 'no_company', FORM_NO_AREA_SELLER],
+  // a part of the first look failed: the line says that no company was found, and the code says why
+  ['a direction no company was found for, the first look\'s search failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, ...after(blind(FIND)) })), 'first_look_failed', FORM_NO_AREA_SELLER],
+  ['an idea no company was found for, the first look\'s search failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(blind(FIND)) })), 'first_look_failed', FORM_NO_LISTED_PAID],
+  ['an idea no company was found for, the search for a company\'s link failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(FIND, blind(LINK)) })), 'first_look_failed', FORM_NO_LISTED_PAID],
+  ['an idea no company was found for, the search for a company\'s link went with a step that failed', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, ...after(FIND, lost(LINK)) })), 'first_look_failed', FORM_NO_LISTED_PAID],
+  ['words whose read failed, and no company was found for them as an idea', early(firstLookOver({ blocked: 'no_listed_company', route: READ_FAILED })), 'first_look_failed', FORM_NO_LISTED_PAID],
+  ...['steps_failed', 'searches_spent'].map((code) => [`an idea no company was found for, and the form says that its steps ended it (${code})`, early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'idea' }, notes: note(code) })), 'first_look_failed', FORM_NO_LISTED_PAID]),
+  ['a direction no company was found for, and nothing says that a search was made', early(firstLookOver({ blocked: 'no_listed_company', route: { state: 'read', kind: 'direction' }, ...after() })), 'first_look_failed', FORM_NO_AREA_SELLER],
+  ['a first look that came to its choice with no company, its search failed', early({ ...atChoice(0), ...after(blind(FIND)) }), 'first_look_failed', L.RUN_NOTHING_FOUND],
   ...Object.keys(L.RUN_NONE_LINES).map((noneKind) => [`words nothing can be researched for (${noneKind})`, early(firstLookOver({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', noneKind } })), 'not_researchable', L.RUN_NONE_LINES[noneKind]]),
   // the run has no line of its own for the kind, so it says it found no company; the code still says what it was
   ['words nothing can be researched for, of a kind the run does not know', early(firstLookOver({ blocked: 'not_researchable', route: { state: 'read', kind: 'none', noneKind: 'toString' } })), 'not_researchable', L.RUN_NOTHING_FOUND],
@@ -149,27 +191,45 @@ describe('how a run ended', () => {
     expect(new Set(ENDED.map(([, , ending]) => ending))).toEqual(new Set(RUN_ENDINGS));
   });
 
-  // the three ends below are made by the form's own functions, so what the code looks for is what a form keeps
+  // the ends below are made by the form's own functions, so what the code looks for is what a form keeps
   it('a company was found, and failed steps used up the searches its link needed: not a run that found none', () => {
     const company = { name: 'Eaton', symbol: 'ETN', role: 'Supplier', sells: 'It sells switchgear.', ifRight: 'gains', reason: 'link_missing', nullLink: true };
-    let form = { ...unread(), route: { state: 'read', kind: 'idea' }, steps: [stepOf(1)], stepsUsed: 1, searches: 1, pending: [company], next: 'step' };
+    let form = { ...unread(), route: { state: 'read', kind: 'idea' }, steps: [FIND], stepsUsed: 1, searches: 1, pending: [company], next: 'step' };
     for (const stepId of ['link-1', 'link-2']) form = failedFormStep(form, { step: stepOf(1, { stepId, kind: 'link', failed: 'timeout' }), nowIso: NOW });
     expect([form.state, form.blocked, form.context.map((c) => c.detail)]).toEqual(['incomplete', 'no_listed_company', ['searches_spent']]);
     expect(view(early(form))).toMatchObject({ ending: 'first_look_failed', message: FORM_NO_LISTED_PAID });
   });
+  const SETTLE = { close: { ok: true, close: 100, date: '2026-12-16' }, earnings: { ok: true, dates: {} }, todayEt: '2026-12-17', findingsById: new Map(), nowIso: NOW };
+  const endingOfPlan = (form) => {
+    expect(form.state).toBe('incomplete');
+    const run = withPlans(['partMissing']);
+    return view({ ...run, origin: { ...run.origin, form } }).ending;
+  };
   it('a plan whose last step could not read the close, or had no market day to set: not a plan whose parts did not hold up', () => {
     const open = PLAN.running(0).form;
     const last = {
-      ...open, next: 'done', stepsUsed: 2,
+      ...open, ...after(FIND, FILL), next: 'done', stepsUsed: 2,
       fields: { ...open.fields, wrongIf: { ...open.fields.wrongIf, text: 'The price falls 8% from the last close.', check: 'price', value: { percent: 8, direction: 'falls' }, awaitingClose: true }, nextCheck: { ...open.fields.nextCheck, what: 'Whether orders are still rising.' } },
     };
-    const endOf = (more) => {
-      const form = settleFormStep(last, { close: { ok: true, close: 100, date: '2026-12-16' }, earnings: { ok: true, dates: {} }, todayEt: '2026-12-17', step: stepOf(2, { kind: 'retry', searched: false }), findingsById: new Map(), nowIso: NOW, ...more });
-      expect(form.state).toBe('incomplete');
-      const run = withPlans(['partMissing']);
-      return view({ ...run, origin: { ...run.origin, form } }).ending;
-    };
-    expect([endOf({}), endOf({ close: { ok: false, reason: 'timeout' } }), endOf({ todayEt: '2099-01-02' })]).toEqual(['nothing_verified', 'none_finished', 'none_finished']);
+    const endOf = (more) => endingOfPlan(settleFormStep(last, { ...SETTLE, step: RETRY, ...more }));
+    expect([endOf({}), endOf({ close: { ok: false, reason: 'timeout' }, step: { ...RETRY, closeFailed: true } }), endOf({ todayEt: '2099-01-02' })]).toEqual(['nothing_verified', 'none_finished', 'none_finished']);
+  });
+  // a step that failed is run again with a search only while one is left: the form says which step comes next, and the record is what it keeps
+  it.each([
+    ['its one search', { ...after(FIND, LINK), searches: 2 }, [['fill', true], ['retry']], 'none_finished'],
+    ['the first of two, and it was made again', { ...after(FIND), searches: 1 }, [['fill', true], ['fill'], ['retry']], 'nothing_verified'],
+    ['the second of two', { ...after(FIND), searches: 1 }, [['fill'], ['fill', true], ['retry']], 'none_finished'],
+    ['none: the last step failed once, which never searches', { ...after(FIND, LINK), searches: 2 }, [['fill'], ['retry', true], ['retry']], 'nothing_verified'],
+    ['one of the first look\'s, which then left it none', { ...after(lost(FIND), FIND, LINK), searches: 3 }, [['retry']], 'none_finished'],
+  ])('the search a plan lost with a step that failed: %s', (_what, begun, steps, ending) => {
+    const first = { ...PLAN.running(0).form, ...begun, stepsUsed: begun.steps.length };
+    const form = steps.reduce((f, [kind, failed = false], i) => {
+      expect(formStepKindOf(f)).toBe(kind);
+      const step = stepOf(2, { stepId: `own-${i}`, kind, searched: kind === 'fill', at: atMinute(10 + i), ...(failed ? { failed: 'timeout' } : {}) });
+      return failed ? failedFormStep(f, { step, nowIso: NOW }) : settleFormStep({ ...f, next: kind === 'retry' ? 'done' : 'step' }, { ...SETTLE, step });
+    }, first);
+    expect([form.notes, form.steps.length, form.failedSteps.length]).toEqual([[], begun.steps.length + steps.filter(([, failed]) => !failed).length, begun.failedSteps.length + steps.filter(([, failed]) => failed).length]);
+    expect(endingOfPlan(form)).toBe(ending);
   });
 
   it.each(GOING)('a run that goes on has none (%s)', (state, run) => {
@@ -188,11 +248,14 @@ describe('how a run ended', () => {
     expect(view(withPlans(['partMissing']), { givenBack: true })).toMatchObject({ ending: 'nothing_verified', message: L.RUN_NONE_FINISHED_GIVEN_BACK });
   });
 
-  // every run of one, two or three plans, each standing in each way, as it goes on, closed, and stopped for either reason
+  // every run of one or two plans, each standing in each way, and every run of three in the ways that are not alike to the
+  // code; as it goes on, closed, and stopped for either reason
   it('in every case there is: a code exactly when the run is over, from the list; and "nothing held up" only when nothing else went wrong', () => {
     const names = Object.keys(PLAN);
-    const each = [1, 2, 3].flatMap((n) => Array.from({ length: names.length ** n }, (_, k) => Array.from({ length: n }, (__, i) => names[Math.floor(k / names.length ** i) % names.length])));
-    expect(each).toHaveLength(13 + 169 + 2197);
+    const unlike = ['running', 'finished', 'partMissing', 'runAgain', 'laterSearchLost', 'readFailed', 'stepsFailed', 'closed', 'givenUp'];
+    const combined = (of, n) => Array.from({ length: of.length ** n }, (_, k) => Array.from({ length: n }, (__, i) => of[Math.floor(k / of.length ** i) % of.length]));
+    const each = [...combined(names, 1), ...combined(names, 2), ...combined(unlike, 3)];
+    expect(each).toHaveLength(23 + 529 + 729);
     const seen = new Set();
     for (const plans of each) {
       for (const [how, run] of [['going', {}], ['closed over', { open: false }], ['month', MONTH], ['week', WEEK]]) {

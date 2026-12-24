@@ -1458,10 +1458,11 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
   // the map's read failing leaves the date as with no map; it is logged, never stored (review RB-1)
   if (earningsMap && !earningsMap.ok) console.error('[shared-research] the peer map earnings read failed:', earningsMap.reason ?? 'unknown');
   const findingsById = new Map([...currentFindingsOf(record), ...checked.findings].map((f) => [f.findingId, f]));
-  // a search that failed is said on the step, and only then: the step goes on without one, and nothing else of its end tells it
-  // from a step that searched and found nothing (a run's ending asks: directionPlans/run.js)
+  // a read that failed is said on the step, and only then: the step goes on without it. Nothing else of its end tells a search
+  // that failed from one that found nothing, and a later step's wrong-if writes over the reason that the close was not read
+  // (a run's ending asks for both: directionPlans/run.js)
   const step = {
-    stepId, pass: form.pass, kind, searched: Boolean(r), ...(r?.error ? { searchFailed: true } : {}), calls: turn.attempts ?? 1,
+    stepId, pass: form.pass, kind, searched: Boolean(r), ...(r?.error ? { searchFailed: true } : {}), ...(close?.ok === false ? { closeFailed: true } : {}), calls: turn.attempts ?? 1,
     costUsd: Math.round(((turn.costUsd ?? 0) + retrievalTally.costDollars) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
   };
   const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso, mapPeers }), checked.notes);

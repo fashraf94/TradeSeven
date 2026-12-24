@@ -259,8 +259,7 @@ export function readFormInput(text, { universe = gameUniverse } = {}) {
 // ── the stored form (prompt §2.3) ───────────────────────────────────────────
 
 const NOT_YET = 'Not filled yet.';
-/** Exported for a run's ending (directionPlans/run.js): a price wrong-if with this reason was not looked at and found wanting. */
-export const CLOSE_UNREAD = 'The latest close could not be read, so the price level could not be set.';
+const CLOSE_UNREAD = 'The latest close could not be read, so the price level could not be set.';
 /** A peer past the cap, and a peer off the session's list: the agent's and the peer map's alike. */
 const PEERS_CAPPED = 'Only three peers are kept.';
 export const PEER_OFF_LIST = 'It is not on this session\'s stock list.';
@@ -1578,7 +1577,7 @@ export function matchOf(form, findingsById) {
 /**
  * The step's end. `close`: readLastClose's answer for a price wrong-if (or null); `earnings`: readEarningsDates's answer
  * (or null when this is not the last step); `step`: the step's entry (stepId, pass, kind, searched, costUsd, elapsedMs,
- * at; and `searchFailed`, on it only when its search failed).
+ * at; and `searchFailed` and `closeFailed`, each on it only when that read failed).
  * On the last step: the peer map's peers joined to the agent's (`mapPeers`: peerMap.js peerMapPeersOf's answer for
  * the chosen stock, which the route hands in; left out, the peers stay as the agent's work left them), the next check
  * date by code, every open field `not_verified` with its reason, the match check and the state (`complete` only when the

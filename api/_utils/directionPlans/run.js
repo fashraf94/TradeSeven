@@ -43,7 +43,7 @@
 import { createHash } from 'node:crypto';
 import { FORM_FIELDS, FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
 import { etDateOf, isStaleRunning, RUNNING_STALE_MS } from '../sharedResearch/session.js';
-import { CLOSE_UNREAD, formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
+import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import { finishesAloneOn } from './jobGate.js';
 import { startedFromOf } from './startedFrom.js';
@@ -75,17 +75,17 @@ export const RUN_WAITS = Object.freeze(['day', 'paused', 'month']);
  * How a run that is over ended, by one short code (the groundwork of the onboarding guide, 24 Dec 2026): a closed list,
  * built on the reasons lines.js has a line for. The code is for a screen to pick its own words by, and is no word a player
  * reads. TWO OF THEM SAY THE RESEARCH LOOKED AND NOTHING HELD UP, `no_company` and `nothing_verified`: each is given only
- * where that is known, never because no other reason was found, and never when a part of the research failed on the way
- * (failedOnTheWay and endingOf, below).
+ * where the record shows it, never because no other reason was found, and never when a part of the research failed on the way,
+ * the first look's part of it too (lookedToItsEnd and endingOf, below).
  */
 export const RUN_ENDINGS = Object.freeze([
   'all_finished', // every plan it opened is finished
   'some_finished', // some are
-  'nothing_verified', // none is: each ended with a part that could not be verified, and for no other reason
-  'none_finished', // none is, and at least one for another reason: its research failed or a part of it did, it was given up, or it was closed
+  'nothing_verified', // none is: the research of each went through, and each ended with a part that could not be verified
+  'none_finished', // none is, and that is not so of each: a part of the research failed, or a plan was given up or closed
   'no_company', // no plan was opened: the first look ended and found no company to make one for
   'not_researchable', // no plan was opened: the words hold nothing that can be researched
-  'first_look_failed', // no plan was opened: the first look could not be finished, or its search failed
+  'first_look_failed', // no plan was opened: the first look could not be finished, or a part of it failed (the read of the words, a search)
   'closed', // no plan was opened: the player closed it before
   'no_plan', // no plan was opened, and none of the reasons above is known
   ...RUN_STOPS, // it was stopped: the month ran out, or nothing moved it for a week
@@ -367,23 +367,32 @@ function formViewOf(s, at, run) {
 }
 
 /**
- * Did a part of the research itself fail on the way to this form's end: its steps, one of its searches (the step goes on
- * without one, and the model answers with nothing in front of it), the read of the last close, or the market calendar? Its parts
- * read the same then as those of a form that looked and found nothing that held up. A step that failed once and was run again is
- * not one: its work was done. A search that failed is one even when a later step's did not: it is not made again, and the later
- * one asks only for what is still open. A plan's form holds a copy of the first look's steps, so only those of the pass it ended
- * in are asked.
+ * Did the research look, to this form's end, with no part of it failed on the way? Its parts read the same when one did, so the
+ * form's own record is asked, and only a yes that it shows is one. A plan's form holds a copy of the first look's record, which
+ * is asked with its own:
+ *   - its steps did not end it (its own two notes), and the read of the player's words went through: with that read failed, any
+ *     words are researched as an idea (formRoute.js);
+ *   - in the pass it ended in, a step searched, and no search failed: a step goes on without one, and the model answers with
+ *     nothing in front of it;
+ *   - no search was lost with a step that failed. Such a step is run again, but with a search only while one is left (form.js
+ *     formStepKindOf), so it is lost when no search of its pass went through after it;
+ *   - the last close was read, or a later step filled the wrong-if all the same; and the market calendar had a day.
  */
-function failedOnTheWay(form) {
-  if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return true;
-  if ((form?.steps ?? []).some((step) => step.searchFailed === true && step.pass === form.pass)) return true;
-  const { wrongIf, nextCheck } = form?.fields ?? {};
-  return wrongIf?.reason === CLOSE_UNREAD || Boolean(nextCheck?.what && !nextCheck.date);
+function lookedToItsEnd(form) {
+  if (noted(form, 'steps_failed') || noted(form, 'searches_spent') || form?.route?.failed) return false;
+  const steps = form?.steps ?? [];
+  const searched = steps.filter((step) => step.searched === true);
+  if (!searched.some((step) => step.pass === form.pass) || searched.some((step) => step.searchFailed === true)) return false;
+  const lost = (step) => step.searched === true && !searched.some((later) => later.pass === step.pass && later.at >= step.at);
+  if ((form.failedSteps ?? []).some(lost)) return false;
+  const { wrongIf, nextCheck } = form.fields ?? {};
+  if (wrongIf?.state !== 'filled' && steps.some((step) => step.closeFailed === true)) return false;
+  return !(nextCheck?.what && !nextCheck.date);
 }
 
 /**
  * How a run that ended with no form ended: its code (RUN_ENDINGS) and its line, picked together. The code is the stricter of
- * the two: when a part of the first look failed on the way it says so, where the line says only that no company was found. A
+ * the two: when a part of the first look failed it says so, where the line says only that no company was found. A
  * `none` form shows its own fixed line (formRoute.js), never the model's.
  */
 function noFormEndingOf(origin, at) {
@@ -391,7 +400,7 @@ function noFormEndingOf(origin, at) {
   // words nothing can be researched for: the run's own line for the read's kind (rulings of 23 Dec, section 3), never the
   // form's stored line, which says "I" (formWords.js FORM_NONE_LINES), and never the model's
   if (form?.blocked === 'not_researchable') return { code: 'not_researchable', line: Object.hasOwn(RUN_NONE_LINES, form.route?.noneKind) ? RUN_NONE_LINES[form.route.noneKind] : RUN_NOTHING_FOUND };
-  const noCompany = failedOnTheWay(form) ? 'first_look_failed' : 'no_company';
+  const noCompany = lookedToItsEnd(form) ? 'no_company' : 'first_look_failed';
   if (form?.blocked === 'no_listed_company') return { code: noCompany, line: isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID };
   if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return { code: 'first_look_failed', line: RUN_FIRST_LOOK_FAILED };
   // its first look was still running: the player closed it, or the run gave its step up
@@ -408,7 +417,7 @@ function endingOf({ origin, at }) {
   if (at.forms.length === 0) return noFormEndingOf(origin, at).code;
   if (at.finished > 0) return at.finished < at.forms.length ? 'some_finished' : 'all_finished';
   // PLAN_PART_MISSING is also the line of a plan no other reason was found for, so the plan's own end is asked as well
-  const partMissing = (s) => s.form.state === 'incomplete' && notFinishedLineOf(s, at, origin.run) === PLAN_PART_MISSING && !failedOnTheWay(s.form);
+  const partMissing = (s) => s.form.state === 'incomplete' && notFinishedLineOf(s, at, origin.run) === PLAN_PART_MISSING && lookedToItsEnd(s.form);
   return at.forms.every(partMissing) ? 'nothing_verified' : 'none_finished';
 }
 

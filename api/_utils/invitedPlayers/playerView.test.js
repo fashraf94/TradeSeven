@@ -38,7 +38,7 @@ describe('R5\'s list, kept', () => {
     const out = playerAnswerOf({
       error: 'step_failed', message: 'line', reason: 'model_error_529',
       session: { sessionId: 's1', lastStep: { stepId: 'st1', status: 'failed', error: 'model_error_529', query: 'search words', intent: 'form', startedAt: 'x' }, lastError: { code: 'frame_failed', reason: 'x', at: 't' }, researchWorkId: 'sr_s1' },
-      form: { notes: [{ code: 'finding_dropped:x', field: 'findings', reason: 'A finding the record could not take was dropped.' }], steps: [{ stepId: 'st1', pass: 1, kind: 'find', searched: true, searchFailed: true, calls: 2, costUsd: 0.03, elapsedMs: 900, at: 't' }] },
+      form: { notes: [{ code: 'finding_dropped:x', field: 'findings', reason: 'A finding the record could not take was dropped.' }], steps: [{ stepId: 'st1', pass: 1, kind: 'find', searched: true, searchFailed: true, closeFailed: true, calls: 2, costUsd: 0.03, elapsedMs: 900, at: 't' }] },
       plan: { planId: 'p1', rev: 2, userId: 'u2', schema: 'fantasytrades.plan/1', source: { sessionId: 's1', researchWorkId: 'sr_s1' } },
     });
     expect(out).toEqual({

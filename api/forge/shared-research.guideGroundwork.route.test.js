@@ -56,7 +56,7 @@ vi.mock('../_utils/sharedResearch/retrieval.js', async (importOriginal) => ({
   },
 }));
 vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
-  readLastClose: async () => ({ ok: true, close: 400, date: '2026-12-16' }),
+  readLastClose: async () => state.close(),
   readEarningsDates: async () => ({ ok: true, dates: state.earnings }),
 }));
 
@@ -64,7 +64,7 @@ const { default: handler } = await import('./shared-research.js');
 const { NOTICE_VERSION } = await import('../_utils/invitedPlayers/notice.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { FORM_SCHEMAS, FORM_READ_SCHEMA, FORM_AREA_SCHEMA } = await import('../_utils/sharedResearch/formSchema.js');
-const { FORM_NO_AREA_SELLER } = await import('../_utils/sharedResearch/formWords.js');
+const { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } = await import('../_utils/sharedResearch/formWords.js');
 const L = await import('../_utils/directionPlans/lines.js');
 
 const NOW_MS = Date.parse('2026-12-17T15:00:00.000Z'); // Thursday, 10:00 AM Eastern: the fifth session after it is Thursday, Dec 24
@@ -82,6 +82,11 @@ const areaOf = (symbols) => turnOk({
   candidates: symbols.map((s, i) => ({ name: NAME[s], symbol: s, role: 'Product owner', sells: `${NAME[s]} sells chips that AI data center builders pay for.`, ifRight: 'gains', link: `t${i + 1}` })),
   context: [],
   plain: 'These companies sell chips into AI data centers.',
+});
+/** The first look at words read as an idea: nobody on the list is paid in it. */
+const NOBODY_PAID = turnOk({
+  flow: { payers: [], bought: 'AI gear', paid: [] }, premise: { state: 'not_applicable', ref: null, line: 'This is a general trend.' },
+  findings: [], candidates: [], context: [], plain: 'No company on the list is paid in it.',
 });
 /** A fill that completes the form of `symbol`; with `about` another company, the match fails and a part stays unverified. */
 const fillOf = (symbol, { about = symbol } = {}) => {
@@ -107,9 +112,10 @@ const chosenIn = (args) => {
   const line = /The chosen stock: ([^\n]*)/.exec(args.user)?.[1] ?? '';
   return Object.keys(NAME).find((s) => line.includes(`(${s})`) || line.includes(s)) ?? null;
 };
-const answers = ({ read = readTurn('direction', { area: 'AI chips and servers' }), area = areaOf(['NVDA', 'AVGO', 'MSFT']), fill = (s) => fillOf(s), retry = fill } = {}) => (args) => {
+const answers = ({ read = readTurn('direction', { area: 'AI chips and servers' }), area = areaOf(['NVDA', 'AVGO', 'MSFT']), find = NOBODY_PAID, fill = (s) => fillOf(s), retry = fill } = {}) => (args) => {
   if (args.schema === FORM_READ_SCHEMA) return read;
   if (args.schema === FORM_AREA_SCHEMA) return area;
+  if (args.schema === FORM_SCHEMAS.find) return find;
   if (args.schema === FORM_SCHEMAS.fill) return fill(chosenIn(args));
   if (args.schema === FORM_SCHEMAS.retry) return retry(chosenIn(args));
   throw new Error('test: no model answer for this step');
@@ -152,12 +158,13 @@ async function drive(uid, more) {
   return seen;
 }
 
+const CLOSE = { ok: true, close: 400, date: '2026-12-16' };
 const CONSOLE = ['log', 'info', 'warn', 'error', 'debug'];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
   vi.stubEnv('INVITED_PLAYER_UIDS', INVITED);
-  Object.assign(state, { form: 'allowlist', turns: [], retrievals: [], search: () => 'items', logs: [], lines: [], earnings: {}, answer: answers() });
+  Object.assign(state, { form: 'allowlist', turns: [], retrievals: [], search: () => 'items', close: () => CLOSE, logs: [], lines: [], earnings: {}, answer: answers() });
   for (const m of CONSOLE) vi.spyOn(console, m).mockImplementation((...args) => { state.lines.push(args.map((a) => (typeof a === 'string' ? a : a instanceof Error ? `${a.stack} ${JSON.stringify(a)}` : JSON.stringify(a))).join(' ')); });
   freshEnv();
 });
@@ -266,6 +273,9 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
     ['a part of each could not be verified', { fill: (s) => fillOf(s, { about: s === 'NVDA' ? 'MSFT' : 'NVDA' }) }, 'nothing_verified', L.RUN_NONE_FINISHED_GIVEN_BACK],
     ['the research failed on each', { fill: () => turnFailed() }, 'none_finished', L.RUN_NONE_FINISHED_GIVEN_BACK],
     ['no company sells into the area', { area: areaOf([]) }, 'no_company', FORM_NO_AREA_SELLER],
+    ['no company is paid in the idea', { read: readTurn('idea') }, 'no_company', FORM_NO_LISTED_PAID],
+    // words whose read failed are researched as an idea, whatever they were: the same answer, and not the same end
+    ['no company is paid in the words, taken as an idea because their read failed', { read: turnFailed() }, 'first_look_failed', FORM_NO_LISTED_PAID],
     ['words nothing can be researched for', { read: readTurn('none', { noneKind: 'market_view' }) }, 'not_researchable', L.RUN_NONE_LINES.market_view],
     ['the first look failed', { area: turnFailed() }, 'first_look_failed', L.RUN_FIRST_LOOK_FAILED],
   ])('how a run ended, by its code (%s); none while it goes on', async (_what, fakes, ending, message) => {
@@ -295,6 +305,38 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
     expect(steps.filter((step) => step.searched && step.pass === pass).length).toBeGreaterThan(0);
     expect(steps.map((step) => ['searchFailed' in step, step.searchFailed])).toEqual(steps.map((step) => (gives === 'failed' && step.searched && step.pass === pass ? [true, true] : [false, undefined])));
     expect(JSON.stringify(seen)).not.toContain('searchFailed');
+  });
+
+  // one plan, and two searches of its own. Its question stays open, and one of the two steps that search fails
+  const noQuestion = (s) => { const turn = fillOf(s); return { ...turn, output: { ...turn.output, question: '' } }; };
+  it.each([
+    ['the first of two, and it was made again', 1, 'nothing_verified'],
+    ['the second of two, and none was left to make it again with', 2, 'none_finished'],
+  ])('a search that went with a step that failed: %s', async (_what, failing, ending) => {
+    let fills = 0;
+    state.search = () => { vi.setSystemTime(Date.now() + 1000); return 'items'; }; // each step ends after the one before it
+    state.answer = answers({ area: areaOf(['NVDA']), fill: (s) => { fills += 1; return fills === failing ? turnFailed() : noQuestion(s); }, retry: noQuestion });
+    const seen = await drive(uid);
+    const [{ form }] = sessions();
+    expect([form.steps.map((step) => step.kind), form.failedSteps.map((step) => [step.kind, step.searched]), form.searches]).toEqual([['area', 'fill', 'retry'], [['fill', true]], 3]);
+    expect([seen.at(-1).ending, seen.at(-1).message]).toEqual([ending, L.RUN_NONE_FINISHED_GIVEN_BACK]);
+  });
+
+  // the reason that says the close was not read is written over by the next wrong-if, so the step says it
+  const aPastDay = (turn) => ({ ...turn, output: { ...turn.output, wrongIf: { ...turn.output.wrongIf, text: 'Its sales grow again in the next report', check: 'date', direction: null, percent: null, date: '2026-01-01' } } });
+  it.each([
+    ['the next step wrote another wrong-if, and it did not pass', (s, n) => (n === 1 ? fillOf(s) : aPastDay(fillOf(s))), 'not_verified', 'none_finished'],
+    ['the next step read it, and another part did not hold up', (s) => fillOf(s, { about: 'MSFT' }), 'filled', 'nothing_verified'],
+  ])('the last close could not be read at first: %s', async (_what, fill, wrongIf, ending) => {
+    let [fills, reads] = [0, 0];
+    state.close = () => { reads += 1; return reads === 1 ? { ok: false, reason: 'timeout' } : CLOSE; };
+    state.answer = answers({ area: areaOf(['NVDA']), fill: (s) => { fills += 1; return fill(s, fills); }, retry: (s) => fill(s, fills + 1) });
+    const seen = await drive(uid);
+    const [{ form }] = sessions();
+    expect(form.steps.map((step) => [step.kind, 'closeFailed' in step, step.closeFailed])).toEqual([['area', false, undefined], ['fill', true, true], ['fill', false, undefined], ['retry', false, undefined]]);
+    expect([form.fields.wrongIf.state, (form.fields.wrongIf.reason ?? '').includes('close')]).toEqual([wrongIf, false]);
+    expect(seen.at(-1).ending).toBe(ending);
+    expect(JSON.stringify(seen)).not.toContain('closeFailed');
   });
 
   // ── items 2 and 5: a check day ─────────────────────────────────────────────
