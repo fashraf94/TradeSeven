@@ -21,7 +21,9 @@
 //      is read, once a pass. While it is off, or cannot be read, the pass advances nothing: every run it would have
 //      advanced is counted as waiting, and no try is spent. When it is ON, the runs are advanced, and a try that ends
 //      "paused" all the same is not the switch's doing (the step answers paused for every fault of the player's
-//      ledger too): it is one of the five (store.js settleRun, `paidOn`).
+//      ledger too): it is one of the five (store.js settleRun, `paidOn`). The same one reading is handed to every
+//      advance, which asks it when its opening of a run's forms threw (advance.js): so the switch is also read, still
+//      once, in a pass where no run is marked and an opening threw.
 //   4. With nothing to close and nothing to advance the pass ends here: it has written nothing. So does a pass that
 //      reaches this point with its five seconds already gone: it would take no run, so it takes no lease.
 //   5. THE LEASE: one document, taken in a transaction until 50 seconds after the pass began. A pass that finds it
@@ -104,7 +106,7 @@ export const JOB_LOG_PREFIX = '[direction-plans] job';
 
 /**
  * The counts of one pass. Every open run the pass read is in exactly one of them, so they add up to `open`:
- *   advanced    this pass moved it                      busy        a step of it was in flight: nothing taken
+ *   advanced    this pass moved it                      busy        a step of it was in flight, or a form of it is held: nothing taken
  *   waiting     it waits for the day or paid research    closed      this pass closed it, or found it over, with no step
  *   gaveUp      the job's five tries are spent           fresh       something moved it in the last two minutes
  *   idle        the advance ran and moved nothing        notAllowed  its player is no longer admitted: no step
@@ -113,8 +115,11 @@ export const JOB_LOG_PREFIX = '[direction-plans] job';
  * `advanced` is every move this pass made: a step that ran, a paid step that ran and failed, the forms opened, and a
  * run this pass's advance ended (its last plan finished, or the month had no room when its forms were opened). `idle`
  * is a try that was counted: also one that ended waiting for paid research with the switch read as on, and one whose
- * opening of the forms threw. One `idle` is no try: a closing that found its run moved meanwhile and left it open.
- * `closed` is also a run another request closed while this pass's advance stood before its step. `failed` spends no
+ * opening of the forms threw with paid research on and the forms still to be opened. One `idle` is no try: a closing
+ * that found its run moved meanwhile and left it open. `busy` is also, after an opening that threw, a run another
+ * request opened meanwhile, or one that is over and still open (the next pass closes it). `closed` is also a run
+ * another request closed while this pass's advance stood before its
+ * step. `waiting` is also a run whose opening threw while paid research was not known to be on. `failed` spends no
  * try.
  */
 export const JOB_COUNTS = Object.freeze(['advanced', 'busy', 'waiting', 'closed', 'gaveUp', 'fresh', 'idle', 'notAllowed', 'later', 'failed']);

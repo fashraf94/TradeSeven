@@ -61,8 +61,9 @@
 // payment of one step.
 //
 // THE JOB, WHEN THE OPENING OF THE FORMS THROWS (session 3, reviews LA-1 and MA-1 to MA-4). A screen's request fails,
-// as before. For the job the run is read again, and NO STEP IS TAKEN in this pass whatever it reads as: a pass whose
-// opening threw may be late, and a step begun late reserves and searches before it sees its time is gone (MA-4).
+// as before. For the job the run is read again, and NO STEP IS TAKEN in this advance whatever it reads as: a pass
+// whose opening threw may be late, and a step begun late reserves and searches before it sees its time is gone
+// (MA-4). (The pass's other runs take their steps as always.)
 //   - a step is in flight (a player's own pick began meanwhile): busy, nothing counted (MA-2);
 //   - the run is no longer to be opened. Its forms are there: the opening landed and only its answer was lost, which
 //     is this advance's own move and no try (MA-3); or another request opened or closed the run meanwhile (busy). The
@@ -73,8 +74,16 @@
 //     off"; MA-1). With it on, this is a try that moved nothing, and the settling below counts it as one of the job's
 //     five ("anything else"): a fault of the store or of the run's documents, or an opening that lost to other
 //     requests on every attempt.
-// KNOWN LIMIT: an opening whose write lands AFTER the run was read again is settled as a try that moved nothing, on a
-// run it did move. The next pass takes the forms' steps, and any move takes the count off.
+// The switch is asked right after the throw, BEFORE the run is read again, so that nothing is read between that read
+// and the settling (review NA-1: asked after it, a move that landed while the switch was being read was not seen).
+// KNOWN LIMITS. (1) Anything that lands between the run's second read and the settling's own transaction (this
+// advance's opening, late; another request's opening; a step beginning) is settled as a try that moved nothing, or as
+// a wait for paid research, on a run that did move. The next move takes the count and the mark off. (2) A mark of
+// waiting for paid research is taken off by a move only: a run marked while the switch could not be read, whose
+// opening then throws five times with the switch on, is given up with the mark still on it, and its player reads that
+// research is paused (review NA-2; a mark written while the switch really was off stays the same way, which is
+// older). (3) Not changed here: an opening that SUCCEEDS late in a pass goes on to the forms' steps in that advance,
+// for the job as for a screen (the step looks at its time after it has reserved and searched: the route's file).
 // Every OTHER throw of an advance (its reads, its settlings) still spends no try: there the run may only be waiting,
 // and the settling may have landed (job.js, review KB-1).
 //
@@ -199,6 +208,8 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = f
     }
     // a step landed on the first session between the read and here: busy, as above
     if (opened?.why === 'busy') return { read, busy: true, endings: [] };
+    // the job's opening threw: is paid research on? Asked before the run is read again (the header, review NA-1)
+    const on = opened === null && (paidOn === true || (await paidIsOn()) === true);
     read = await readRun(db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
     moves = runMovesOf({ ...read, nowMs: t0 });
@@ -210,7 +221,7 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = f
       // MA-3), or another request opened or closed the run meanwhile (busy). The forms' steps are the next pass's (MA-4)
       if (moves.kind !== 'open') return { read, busy: !(read.origin.run.movedBy === by && read.origin.run.movedAt === nowIso), endings: [] };
       // still to be opened: a try that moved nothing, unless paid research is not known to be on (review MA-1)
-      paused = !(paidOn === true || (await paidIsOn()) === true);
+      paused = !on;
     } else {
       moved = opened.opened > 0 || opened.why === 'month';
       paused = opened.why === 'paused';

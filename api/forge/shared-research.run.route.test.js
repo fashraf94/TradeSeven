@@ -4181,6 +4181,7 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       ['handed no reading at all: the switch is not known to be on, so the run waits and no try is spent', false, undefined, 0, null, 'paused'],
       ['handed a reading that says on: asked once, and the try is counted', false, true, 1, 1, null],
       ['handed a reading that says off: asked once, the run waits and no try is spent', false, false, 1, null, 'paused'],
+      ['handed a reading that is not a plain yes: that is not on, the run waits and no try is spent', false, 'running', 1, null, 'paused'],
     ])('the advance itself, its opening throwing, %s', async (_title, paidOn, on, asks, jobTries, wait) => {
       const runId = await toTheOpening();
       refuseOpenings(down());
@@ -4188,6 +4189,57 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       const out = await jobAdvance(runId, { paidOn, ...(on === undefined ? {} : { paidIsOn: async () => { asked += 1; return on; } }) });
       const run = sessionDoc(runId).run;
       expect([out.busy, out.endings, asked, run.jobTries ?? null, run.wait?.code ?? null, run.forms ?? null]).toEqual([false, [], asks, jobTries, wait, null]);
+    });
+
+    // Review NA-1. The switch is asked BEFORE the run is read again: nothing is read between that read and the
+    // settling, so what lands while the switch is being read is seen. (Asked after it, each of these was settled as a
+    // try, or marked the run as waiting for paid research, on a run that had moved.)
+    const whileAsked = {
+      screenOpens: (runId) => async () => { expect((await openRunForms(env.db, { uid: UID, runId, nowIso: iso(NOW_MS + 3 * MIN), by: 'screen' })).opened).toBe(3); },
+      ownOpeningLands: (runId) => async () => { expect((await openRunForms(env.db, { uid: UID, runId, nowIso: iso(NOW_MS + 3 * MIN), by: 'job' })).opened).toBe(3); },
+      stepBegins: (runId) => async () => { const s = sessionDoc(runId); env.store.set(`sharedResearchSessions/${runId}`, { ...s, lastStep: { ...s.lastStep, status: 'running', startedAt: iso(NOW_MS + 3 * MIN - 1_000) } }); },
+    };
+    it.each([
+      ['a screen opens the forms, the switch on: busy, no try', 'screenOpens', true, [true, null, null, 3, 'screen']],
+      ['a screen opens the forms, the switch not known to be on: busy, and the run is not marked as waiting', 'screenOpens', false, [true, null, null, 3, 'screen']],
+      ['this advance\'s own opening lands, the switch on: its own move, no try', 'ownOpeningLands', true, [false, null, null, 3, 'job']],
+      ['this advance\'s own opening lands, the switch not known to be on: its own move, and the run is not marked as waiting', 'ownOpeningLands', false, [false, null, null, 3, 'job']],
+      ['a step begins, the switch on: busy, no try', 'stepBegins', true, [true, null, null, null, 'screen']],
+    ])('while the switch is being read after the opening threw, %s', async (_title, event, on, want) => {
+      const runId = await toTheOpening();
+      refuseOpenings(down());
+      let asked = 0;
+      const lands = whileAsked[event](runId);
+      const out = await jobAdvance(runId, { paidIsOn: async () => { asked += 1; await lands(); return on; } });
+      const run = sessionDoc(runId).run;
+      expect([asked, out.busy, run.jobTries ?? null, run.wait?.code ?? null, run.forms?.length ?? null, run.movedBy, out.endings]).toEqual([1, ...want, []]);
+    });
+
+    // Review NA-2. A mark of waiting for paid research is taken off by a move only: the settling writes a wait, and
+    // a counted try that met no wait leaves the old one where it was. So a run marked while the switch could not be
+    // read, whose opening then throws five times with the switch on, is given up with the mark still on it.
+    it('KNOWN, pinned: marked as waiting while the switch could not be read, then five openings that throw with the switch on: the job gives the run up with the mark still on it, and its player reads that research is paused', async () => {
+      state.job = true;
+      const runId = await toTheOpening();
+      refuseOpenings(down());
+      env.masked.fails.set('playerSpendConfig', down());
+      expect((await passAt(runId, 3)).seen).toEqual([1, 0, 0, 0, 0, 'taken', null, 'paused', null]);
+      env.masked.fails.delete('playerSpendConfig');
+      const seen = [];
+      for (let m = 4; m <= 8; m += 1) seen.push((await passAt(runId, m)).seen);
+      expect(seen).toEqual([1, 2, 3, 4, 5].map((n) => [0, 1, 0, 0, 0, 'taken', n, 'paused', null]));
+      expect((await quietly(() => jobPass(9 * MIN))).body).toEqual({ ...NO_WORK, open: 1, gaveUp: 1 });
+      const view = (await readRun(runId)).body.run;
+      expect([view.message, view.finishesAlone]).toEqual([L.RUN_PAUSED, false]);
+    });
+
+    // Review NA-3. An opening that opened the forms is a move, whatever their first steps then do.
+    it('the job opens the forms and none of their first steps can be run: the opening was a move, so no try of the job\'s is spent', async () => {
+      const runId = await toTheOpening();
+      vi.setSystemTime(NOW_MS + 3 * MIN);
+      const out = await quietly(() => advanceRun({ db: state.db, uid: UID, runId, t0: NOW_MS + 3 * MIN, by: 'job' }, { step: async () => ({ status: 500, body: { error: 'server_error' } }) }));
+      const run = sessionDoc(runId).run;
+      expect([out.busy, out.endings, run.forms.length, Object.hasOwn(run, 'jobTries'), run.idleTries, run.movedBy]).toEqual([false, ['stuck', 'stuck', 'stuck'], 3, false, 0, 'job']);
     });
 
     // Reviews MA-3 and MA-4. An opening that landed moved the run: no try, whatever its forms' steps would do. And no
