@@ -19,7 +19,8 @@
 //   a model call's real charge      the answer's own token counts at the same prices. An answer with no readable counts,
 //                                   and a call that ended with no answer from the API (it may still be billed), is
 //                                   charged its largest. A call the API refused with a status is charged nothing.
-//   a search's largest charge       SEARCH_LARGEST_USD, five times what the app's own ledger sets aside for a search.
+//   a search's largest charge       SEARCH_LARGEST_USD, six cents: an assumption (five times what the app's own ledger
+//                                   set aside for a search when this was written; that number is not read here).
 //                                   The vendor publishes no ceiling the harness can compute, so a search that reports
 //                                   more than this halts the run.
 //   a search's real charge          what the vendor reports for it; its largest when it reports nothing.
@@ -44,7 +45,11 @@ export const ALLOWED_HOSTS = Object.freeze([MODEL_HOST, SEARCH_HOST]);
 
 /** The run stop's cap, in dollars. A setting may lower it, never raise it. */
 export const CAP_USD = 8;
-/** playerSpend/limits.js SEARCH_SET_ASIDE_USD is 0.012 (pinned in harness.test.js); this is five times it. */
+/**
+ * Six cents: five times what the app's own ledger set aside for a search (0.012) when this was written. That number is
+ * not read or pinned here (the ledger's modules are named only by the files its own census lists): an assumption, and
+ * a search the vendor reports above it stops the run.
+ */
 export const SEARCH_LARGEST_USD = 0.06;
 /** formSpend.js OUTPUT_FORMAT_ALLOWANCE_TOKENS (pinned in harness.test.js). */
 export const FORMAT_ALLOWANCE_TOKENS = 3_000;

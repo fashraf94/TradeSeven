@@ -16,7 +16,6 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { callNamesOf, importSpecifiersOf, opaqueImportsOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
-import { SEARCH_SET_ASIDE_USD } from '../../../api/_utils/playerSpend/limits.js';
 import { OUTPUT_FORMAT_ALLOWANCE_TOKENS } from '../../../api/_utils/sharedResearch/formSpend.js';
 import { MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import { runForm } from './drive.mjs';
@@ -318,9 +317,11 @@ describe('the cap', () => {
     expect([usageOf({}), usageOf(answer({ input_tokens: '5', output_tokens: 1 })), usageOf(answer({ input_tokens: 5 })), usageOf(answer({ input_tokens: -1, output_tokens: 1 }))]).toEqual([null, null, null, null]);
     expect(realModelUsdOf(body(), null)).toBeNull();
   });
-  it('a search\'s largest charge is five times what the app\'s own ledger sets aside for one', () => {
-    expect([SEARCH_SET_ASIDE_USD, SEARCH_LARGEST_USD]).toEqual([0.012, 0.06]);
-    expect(SEARCH_LARGEST_USD).toBeCloseTo(5 * SEARCH_SET_ASIDE_USD, 12);
+  it('a search\'s largest charge is six cents: the number the cap\'s arithmetic and the build record state', () => {
+    // It was chosen as five times what the app's own ledger sets aside for a search. That ledger's number is not
+    // read here: only the files its own census lists may name the ledger's modules, and this harness is not one
+    expect(SEARCH_LARGEST_USD).toBe(0.06);
+    expect(Math.round(SEARCH_LARGEST_USD * 1e6)).toBe(60_000);
   });
 });
 
