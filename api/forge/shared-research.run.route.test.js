@@ -2286,6 +2286,34 @@ describe('what a player typed is never logged (the house rule)', () => {
       spy.mockRestore();
     }
   });
+
+  // The follow-up of 24 Dec 2026. The real step, which the job reaches with nobody watching: when its read of the
+  // paid-calls switch failed, the research store's line named the player and carried the store's message (a store's
+  // message can name a document, and the ledger's document is named by the player's id). Now: the session, the
+  // failure's name, cut at 40 characters, and its code.
+  it('a step refused because the paid-calls switch could not be read is logged by its session, the failure\'s name and its code: no player id, and no message', async () => {
+    const runId = (await start(DIRECTION)).body.run.runId;
+    const NAME = 'AStoreFailureWithANameThatGoesOnForMoreThanFortyCharacters';
+    expect(NAME.length).toBeGreaterThan(40);
+    // the step's own transaction cannot read the switch
+    const failure = Object.assign(new Error(`14 UNAVAILABLE: cannot read playerSpend/${UID}: "${DIRECTION}"`), { code: 14, name: NAME });
+    const inner = state.db;
+    state.db = {
+      ...inner,
+      runTransaction: (fn, options) => inner.runTransaction((tx) => fn({ ...tx, get: async (ref) => { if (String(ref?.path ?? '') === SWITCH) throw failure; return tx.get(ref); } }), options),
+    };
+    const spies = ['log', 'info', 'warn', 'error', 'debug'].map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
+    try {
+      const r = await advance(runId);
+      state.db = inner;
+      expect([r.statusCode, state.turns.length]).toEqual([200, 0]);
+      const lines = spies.flatMap((s) => s.mock.calls.map((c) => c.join(' ')));
+      expect(lines.filter((l) => l.includes('PLAYER_SPEND_READ_FAILED'))).toEqual([`[shared-research] PLAYER_SPEND_READ_FAILED beginStep ${runId}: ${NAME.slice(0, 40)} 14; the step is refused, never run`]);
+      for (const line of lines) expect(line).not.toMatch(new RegExp(`${UID}\\b|AI stocks|cannot read`));
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+  });
 });
 
 describe('a run with a failed step in every form is still within the POSTs the rulings counted', () => {
@@ -4307,6 +4335,24 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       const out = await jobAdvance(runId, { paidIsOn: async () => { asked += 1; await lands(); return on; } });
       const run = sessionDoc(runId).run;
       expect([asked, out.busy, run.jobTries ?? null, run.wait?.code ?? null, run.forms?.length ?? null, run.movedBy, out.endings]).toEqual([1, ...want, []]);
+    });
+
+    // The pass on the block is the start of the pass's function, as the advance hands it, and not the moment of the
+    // settling: with a slow store the two are seconds apart.
+    it('a slow store settles seconds after the pass began: the block names the pass by the start of its function, not by the moment of the settling', async () => {
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      env.store.set(`playerSpend/${UID}`, { not: 'a ledger' });
+      expect((await quietly(() => jobPass(3 * MIN))).body).toMatchObject({ waiting: 1 });
+      // every transaction of this pass takes one second
+      const inner = state.db;
+      state.db = { ...inner, runTransaction: async (fn, options) => { vi.setSystemTime(Date.now() + 1_000); return inner.runTransaction(fn, options); } };
+      const p = await quietly(() => jobPass(4 * MIN));
+      state.db = inner;
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, idle: 1, lease: 'taken' });
+      expect(Date.now()).toBeGreaterThan(NOW_MS + 4 * MIN + 1_000);
+      const run = sessionDoc(runId).run;
+      expect([run.jobTries, run.jobTryPass]).toEqual([1, iso(NOW_MS + 4 * MIN)]);
     });
 
     // Review NA-2, closed by the follow-up of 24 Dec 2026 (question 15: the sixth reader's line, OA-2). A counted try
