@@ -17,7 +17,7 @@ test-only addition. Everything stays dark: the job's own switch ships off, and t
 `SHARED_RESEARCH_FORM_MODE` as before.
 
 Every claim below is marked VERIFIED (read in the code at the line given, or run) or ASSUMED (not checked, with why).
-The review is its own record: `docs/audits/20261223_DIRECTION_PLANS_SESSION3_REVIEW.md`. Six fresh readings by ten readers on another model: four readers on the first build, two on the fixes, then one after each further round of fixes. The sixth read the final code and asked for words only. Each of the first
+The review is its own record: `docs/audits/20261223_DIRECTION_PLANS_SESSION3_REVIEW.md`. Six fresh readings of the code by ten readers on another model: four readers on the first build, two on the fixes, then one after each further round of fixes. The sixth read the final code and asked for words only. A seventh, short read by an eleventh reader then read the two commits made for those words (comments and one test row) and found nothing to fix. Each of the first
 five found real faults; what they found is in the code described here, and sections 2, 4 and 8 and the review record say
 which of my own sentences and fixes were wrong.
 
@@ -839,7 +839,7 @@ guard does not catch a second, unpinned flag added to a module it already knows.
 | The files near the change, on Windows (`api/_utils/directionPlans`, the two route tests, the handler's dark test, the flag's test) | `7fd5fc992` | 9 files, 772 of 772. VERIFIED |
 | eslint on every changed file | the final code | Clean. VERIFIED |
 | A scan of every changed file for mangled characters and stray line endings | the final code | Clean. VERIFIED |
-| The code of `advance.js`, `job.js` and `store.js`, comments stripped, against the commit the sixth reader read (`f1daa4ddf`) | `b6f850395` | The same. The same comparison against the commit before the fix (`dd41d7d71`) says "differs", as it must. VERIFIED |
+| The code of `advance.js`, `job.js` and `store.js`, comments stripped, against the commit the sixth reader read (`f1daa4ddf`) | `b6f850395` | The same. The same comparison against the commit before the fix (`dd41d7d71`) says "differs", as it must. The seventh reader then proved the same with a parser of its own, token for token (review record, section 9). VERIFIED |
 | The switch's flip, tried in a scratch copy with a control (the first review's JD-1) | `b6f850395`, on Windows | 1,327 rows near the switch. As shipped (off): 3 red, all in `src/services/agentReadCensus.guard.test.js`, which is red on this Windows PC on `main` too and green on Linux (8 of 8 in the suite above). The switch set to true: 4 more red, in the three files that pin it (`api/cron/direction-plans-job.dark.test.js`, `src/config/directionPlansFlags.test.js`, `src/config/flagPinGuard.test.js`) and nowhere else. The control (true, and the two mocks that pin it off taken out): 2 more red, in `api/_utils/directionPlans/rules.test.js` and the invited players' route test, which shows the mocks are what hold those suites. Every file put back. VERIFIED |
 | The leak scan's control, ten figures | `b6f850395`, on Windows | Section 10. VERIFIED |
 | Planted bugs, the whole list, one at a time | `b6f850395`, in WSL | Section 12. VERIFIED |
@@ -985,7 +985,7 @@ Each has a default. If nothing is ruled, the default is what is built.
     mark still on it. Its player then reads "Research is paused right now. This direction is kept and can go on
     later." though research is on, until they press on in the app or the run's seven days end. The same can happen,
     and could before this session, to a run marked while research really was off. Nothing is paid. *Default: leave
-    it pinned now, and close it together with question 13 before the job's switch goes on.* The last reader wrote
+    it pinned now, and close it together with question 13 before the job's switch goes on.* The sixth reader wrote
     and ran a one-line fix: with it, only the test that pins this behaviour fails. I did not take it, because it
     would be the one code change of this build that no fresh reader read after it was made. Both questions are in
     the same place (the write that counts a try); one small change there, with one fresh read, closes both.

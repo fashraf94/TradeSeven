@@ -5,8 +5,10 @@ Dec 23 to 24, 2026. Branch `claude/direction-plans-job`. The code this record de
 
 ## 1. Verdict
 
-**Six fresh readings by ten readers. In the final code no reader found a way to pay for one step a fourth time, and
-none found a leak. The last reading read the final code and asked for words only.** Each of the first five readings
+**Six fresh readings of the code by ten readers, and a seventh, short read of the last two commits by an eleventh.
+In the final code no reader found a way to pay for one step a fourth time, and
+none found a leak. The sixth read the final code and asked for words only; the seventh read the two commits made for
+those words and found nothing to fix.** Each of the first five readings
 found real faults, and in each of the second to the fifth a fix of mine was itself found faulty; that is written
 below as it happened.
 
@@ -18,6 +20,7 @@ below as it happened.
 | Fourth (section 8) | One, on the fixes | Four faults in my fix for LA-1: it counted a try while paid research was off, and while a player's step was running; it counted a try on a run it had just moved; and it went on to paid steps however late the pass was (MA-1 to MA-4) |
 | Fifth (section 9) | One, on the fixes and the merge of `main` | One fault left in that block: the paid-calls switch was asked a moment too late (NA-1). One rare false line for a player, pinned and not fixed (NA-2). The merge lost nothing |
 | Sixth (section 9) | One, on the fix | Nothing in the code. Five sentences corrected, one test row repaired, and one line of code offered and not taken (OA-2) |
+| Seventh (section 9) | One, on the two commits made after the sixth | Nothing. Three notes on two comments' wording and on one test row's tidiness, none taken |
 
 **What stands open, for the founder:** fifteen questions (build record, section 17), each with a default. Two of them
 (13 and 15) have the default "close it before the job's switch goes on": both are in the write that counts a try, both
@@ -48,11 +51,13 @@ proof, and to say wherever the code does more, less or other than the letter.
 | MA (`MA-`) | The fixes made for the third reading, `535a7fef9` | The job's opening that throws, the lease's end, the count for a run closed meanwhile; whether each fix closes its finding or opens another |
 | NA (`NA-`) | The fixes made for the fourth reading, `dd41d7d71`, and the merge of `main`, `b7eebe3bd` | The block after a throw, the pass's one reading of the paid-calls switch, and whether the merge kept every line of both builds in the ten guard files |
 | OA (`OA-`) | The fix made for the fifth reading, `f1daa4ddf` | Whether asking the switch before the run is read again closes the fifth reader's cases and opens nothing; whether the written limits and comments are true |
+| PA (`PA-`) | The two commits made after the sixth reading, `b6f850395` | Whether the product change is comments only, whether each corrected sentence is true, and whether the repaired test row still proves its title |
 
 A code change that no reader had seen was read again by a fresh reader: the second reading (section 6) read the fixes
 made for the first, the third (section 7) the fixes made for the second, the fourth (section 8) the fixes made for the
 third, the fifth (section 9) the fixes made for the fourth and the merge of `main`, and the sixth (section 9) the fix
-made for the fifth. After the sixth reading only comments and one test row changed.
+made for the fifth. After the sixth reading only comments and one test row changed; a seventh, short read (section 9)
+read those two commits and asked for nothing. After it only the two records were written.
 
 ## 3. The first reading: the findings, and what was done
 
@@ -264,7 +269,7 @@ third, the job's opening that throws.**
 
 25 planted, 22 caught. The three that survived (MA-7) are caught by the new row.
 
-## 9. The fifth and sixth readings
+## 9. The fifth and sixth readings, and the seventh read
 
 One fresh reader (`NA-`) read commit `dd41d7d71` (the fixes of section 8) and the merge of `main` (`b7eebe3bd`), with
 the letter word for word, the patch, the patch of the ten guard files the merge resolved, and the fourth reader's
@@ -369,9 +374,51 @@ of code that this build did not take.
 more was the OA-2 line itself, which only the KNOWN row for NA-2 answers, as it should.
 
 **After the sixth reading no code changed.** The two commits after it (`7fd5fc992` and `b6f850395`) change comments
-in `advance.js` and `job.js`, and one test row: its time limit and how it waits. With comments stripped, the code of `advance.js`, `job.js` and `store.js` is
-the same as in the commit the sixth reader read; the same comparison against the commit before the fix says
-"differs", as it must.
+in `advance.js` and `job.js`, and one test row: its time limit and how it waits. With comments stripped, the code of
+`advance.js`, `job.js` and `store.js` is the same as in the commit the sixth reader read; the same comparison against
+the commit before the fix says "differs", as it must.
+
+### The seventh read: the two commits made after the sixth reading
+
+After the sixth reading two commits were made (`7fd5fc992` and `b6f850395`): corrected comments in `advance.js` and
+`job.js`, and one test row, how it waits and its time limit
+(`api/forge/shared-research.run.route.test.js:4560`). The
+letter asks for a second reader for any fix that changes code a reviewer did not see, so one fresh reader (PA) read
+exactly those two commits, on a full copy of `b6f850395`. Its baseline: 661 of 661 rows on the run's route test and
+the folder `api/_utils/directionPlans`.
+
+**No blocker and nothing to fix. Three notes, none taken.** Each would be one more commit that no reader has read,
+and none changes what the program does or what a test proves. They can be taken with the small change of questions 13
+and 15, if the founder rules for it.
+
+| Id | What | Why it is left |
+|---|---|---|
+| PA-1 (note) | When the row's first case fails at its waiting check, its stalled request is left running, and it turns the second case red too. Proved by cutting the first case's wait to two seconds: both cases fail, the second with four model turns where two are expected. It cannot make a wrong pass, because the count must be exactly two. The reader's fix, which it tried: a try/finally that lets the held step go | It matters only once the first case is already red |
+| PA-2 (note) | `advance.js`'s KNOWN LIMIT (1) says "when that false try is the FIFTH" after a list of three events, and only one of them (a step beginning: the player's own pick) can lead there. An opening that lands in that moment takes the old count off first. The result the sentence describes is right | A comment: true, and less exact than it could be |
+| PA-3 (note) | The row's last comment says the default five seconds "are too few". On the reader's machine both cases still pass without the longer limit, at about 4.06 seconds each. Five seconds leave too little room, and the longer limit is right | A comment's wording |
+
+**What the seventh reader proved that stands**
+
+- **The product change is comments only.** It read both versions of `advance.js` and `job.js` with a parser of its
+  own, comments dropped, and compared every token: 1,389 against 1,389 and 1,810 against 1,810, all the same. The
+  patch applied backwards gives the sixth reader's files byte for byte, and the two whole copies differ in those
+  three files and in nothing else.
+- **Every changed comment sentence is true to the code**, apart from the two notes on wording.
+- **The row proves its title and cannot pass wrongly.** With its end condition made always true, with its wait taken
+  out, and with its end condition made always false, both cases fail; the last at about twelve seconds, loudly, with
+  no hang. With the check that refuses a step on a closed run taken out, the first case fails and the second passes,
+  as it should. With the held step's four seconds set to none
+  (`api/_utils/directionPlans/advance.js:110`), two rows of `rules.test.js`
+  fail; this row passes, and it does not claim to test the hold.
+- **No other row waits by a count of ticks for something that takes real time.** It named one older row of
+  `rules.test.js` (a hold of 100 ms against holders of 80 ms) that leans on real timers with 20 ms of room: an older
+  thing with another cause, not touched by this change.
+
+**Its planted bugs and probes.** 8, one at a time: five planted bugs, all caught; one probe (the first case's wait cut
+short) that showed PA-1; one (the row's twenty-second limit taken out) that survives on its machine, which is PA-3;
+and its own fix for PA-1, tried.
+
+**After the seventh read** only these two records were written. No code, comment or test changed.
 
 ## 10. The battery on the final code
 
@@ -380,7 +427,7 @@ the final commit, `b6f850395`: **208 bugs, one at a time, in WSL. 206 caught, 2 
 not caught change nothing (build record, section 12, which also has the table by file).
 
 The readers' own planted bugs, each in its own copy of the commit it read: 137 in the first reading, 56 in the
-second, 32 in the third, 25 in the fourth, 34 in the fifth and 15 in the sixth; 299 in all. What became of each one
+second, 32 in the third, 25 in the fourth, 34 in the fifth, 15 in the sixth and 8 in the seventh read; 307 in all. What became of each one
 that survived is in the section of its reading.
 
 ## 11. Not checked by anybody
@@ -399,6 +446,5 @@ that survived is in the section of its reading.
 - The readers ran no full suite, no lint gate, no build and nothing on Linux. The build ran the suite and the gate in
   WSL (build record, section 14); the suite's first run there found one of the build's own test rows red on Linux,
   which no reader on Windows could have seen.
-- The two commits after the sixth reading (`7fd5fc992`, `b6f850395`): comments and one test row, read by no reader.
-  With comments stripped the code of `advance.js`, `job.js` and `store.js` is the same as in the commit the sixth
-  reader read.
+- The seventh reader ran on Windows only, and did not run the sixth reader's probes again.
+- The commits that hold these two records were read by no reader. They hold no code.
