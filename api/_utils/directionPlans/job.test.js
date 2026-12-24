@@ -166,6 +166,12 @@ describe('one run\'s turn, from its stored block and the time (jobTurnOf)', () =
     const plain = { open: true, idleTries: 2 };
     expect(withoutJobTries(plain)).toBe(plain); // a block with no count is handed back as it is, not copied
     expect(withoutJobTries({ open: true, jobTries: 4, idleTries: 0 })).toEqual({ open: true, idleTries: 0 });
+    // the pass that counted last goes with the count (the follow-up of 24 Dec 2026, question 13), also where it stands
+    // alone; and the block handed in is not changed
+    const counted = { open: true, jobTries: 4, jobTryPass: '2026-12-24T10:00:00.000Z', idleTries: 0 };
+    expect(withoutJobTries(counted)).toEqual({ open: true, idleTries: 0 });
+    expect(counted).toEqual({ open: true, jobTries: 4, jobTryPass: '2026-12-24T10:00:00.000Z', idleTries: 0 });
+    expect(withoutJobTries({ open: true, jobTryPass: '2026-12-24T10:00:00.000Z' })).toEqual({ open: true });
   });
 });
 
