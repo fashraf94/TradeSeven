@@ -7,7 +7,10 @@
 // inside the transaction that already records the thing it records (the six writers: openOwnWords, recordRead,
 // recordStep, failStep, savePlan, stopPlan, through store.js appendEventsIn); the route hands each writer its builder,
 // on the form's admitted actions only. Plans from a direction (session 2, the founder's answer 10 of 22 Dec 2026) adds a
-// seventh writer, the run's fan-out (directionPlans/store.js openRunForms), and one kind for it, `forms_opened`.
+// seventh writer, the run's fan-out (directionPlans/store.js openRunForms), and one kind for it, `forms_opened`. The check
+// on a followed plan (beta task 3.2, session 2; the plan thread's ruling 17 of 22 Dec 2026) adds the eighth writer, the
+// nightly job's one transaction (planChecks/store.js), with two kinds that were reserved for it, `check_ran` and
+// `known_entry_added`, and their maker, `monitor`.
 //
 // The entry, schema `fantasytrades.event/1`, at ideaEvents/{entryId}, one document per entry (Phase 0 Q4):
 //   identity      schema; entryId, DERIVED from (sessionId, kind, stepId, attempt) — never minted, so a retried
@@ -55,11 +58,11 @@ import {
 export const EVENT_SCHEMA_ID = 'fantasytrades.event/1';
 export const IDEA_EVENTS_COLLECTION = 'ideaEvents';
 /** The kinds this task writes. */
-export const EVENT_KINDS = Object.freeze(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened']);
-/** Who made it happen: the player, the research (a model call) or code. */
-export const EVENT_BY = Object.freeze(['player', 'research', 'code']);
-/** Named for later stages, never written in this task. */
-export const RESERVED_EVENT_BY = Object.freeze(['archetype', 'monitor']);
+export const EVENT_KINDS = Object.freeze(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened', 'check_ran', 'known_entry_added']);
+/** Who made it happen: the player, the research (a model call), code, or the monitor (the nightly check on a followed plan). */
+export const EVENT_BY = Object.freeze(['player', 'research', 'code', 'monitor']);
+/** Named for a later stage, never written yet. */
+export const RESERVED_EVENT_BY = Object.freeze(['archetype']);
 /** A step's kinds (formStepKindOf), and the read, whose lost save fails as a step does (shared-research.js readStep). */
 export const STEP_KINDS = Object.freeze(['read', 'find', 'area', 'link', 'fill', 'retry']);
 /** A step kind's pass (formStepKindOf): pass 1 finds the companies, pass 2 fills the chosen stock's parts; the read is no step's. */
@@ -71,6 +74,8 @@ const deepFreeze = (o) => {
   for (const v of Object.values(o)) if (v && typeof v === 'object' && !Object.isFrozen(v)) deepFreeze(v);
   return Object.freeze(o);
 };
+/** The nightly check's five results (build prompt section 3.2). */
+const CHECK_OUTCOMES = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
 /**
  * Each kind's `detail`: its fields, exactly, and what each may hold — a list of the values allowed, or 'text' (a
  * non-empty string), 'id' (a document id, researchRecords isHostId), 'boolean', 'code_or_null' (a non-empty string or
@@ -90,32 +95,32 @@ export const EVENT_DETAIL_SHAPES = deepFreeze({
   // place among the companies found (`index`, from 0), how many were found, how many plans were opened, how many the
   // month left out, and this form's stock. No word a player typed.
   forms_opened: { index: 'count', found: 'count', opened: 'count', leftOut: 'count', symbol: 'text' },
+  // the check on a followed plan (beta task 3.2, session 2; ruling 17 of 22 Dec 2026), both made by `monitor`:
+  //   check_ran          what woke the check (its wake reasons, joined), its result, and the id of the check's saved
+  //                      inputs and result (so a second reader can replay it)
+  //   known_entry_added  the stock, and whether a fact or a peer was added to "what we know"
+  check_ran: { woke: 'text', outcome: [...CHECK_OUTCOMES], checkId: 'id' },
+  known_entry_added: { symbol: 'text', known: ['fact', 'peer'] },
 });
-/** The nightly check's five results (build prompt section 3.2). */
-const CHECK_OUTCOMES = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
 /**
  * The kinds a later stage writes (ruling Q-H; build prompt section 3.2): reserved here by name, with their `detail`
  * shapes, so they find their place ready. Their words are that stage's: no line exists for them here, and no entry of
- * these kinds can be built in this task (entryOf refuses them).
- *   check_ran          what woke the check, its result, and the id of the check's saved inputs and result (so a second
- *                      reader can replay it)
+ * these kinds can be built in this task (entryOf refuses them). `check_ran` and `known_entry_added` were two of them
+ * until task 3.2's job opened them (above).
  *   update_shown       the update shown
  *   player_marked      the update, the player's mark, and the update's result and what woke its check. The prompt
  *                      version section 3.2 names is internal (rule 10), so it never goes in `detail` (the player reads
  *                      detail); the stage that writes this kind gives it its internal home (entryOf allows `run` on
  *                      read_ran and step_ran only today; review EVR-B7)
- *   known_entry_added  the stock, and whether a fact or a peer was added
  *   mark_earned        the mark
  */
 export const RESERVED_EVENT_KINDS = deepFreeze({
-  check_ran: { woke: 'text', outcome: [...CHECK_OUTCOMES], checkId: 'id' },
   update_shown: { updateId: 'id' },
   player_marked: { updateId: 'id', mark: ['useful', 'not_useful'], outcome: [...CHECK_OUTCOMES], woke: 'text' },
-  known_entry_added: { symbol: 'text', known: ['fact', 'peer'] },
   mark_earned: { mark: 'text' },
 });
-/** The ten variants the Phase 0 drafts were written for: by kind, the detail field that tells them apart (if any). */
-export const RESERVED_VARIANT_FIELD = Object.freeze({ check_ran: 'outcome', update_shown: null, player_marked: 'mark', known_entry_added: null, mark_earned: null });
+/** The variants the Phase 0 drafts were written for and that are still reserved: by kind, the detail field that tells them apart (if any). */
+export const RESERVED_VARIANT_FIELD = Object.freeze({ update_shown: null, player_marked: 'mark', mark_earned: null });
 
 const hasText = (v) => typeof v === 'string' && v.length > 0;
 const isIsoTime = (v) => typeof v === 'string' && Number.isFinite(Date.parse(v)) && new Date(Date.parse(v)).toISOString() === v;
@@ -515,6 +520,25 @@ export function planFollowedEventOf({ userId, plan, at }) {
 export function planStoppedEventOf({ userId, plan, at }) {
   const base = planBaseOf({ userId, plan, at });
   return entryOf({ ...base, kind: 'plan_stopped', rank: 0, by: 'player', detail: { planId: plan.planId }, summary: summaryWithLabelOf(stoppedLineOf, plan.choice) });
+}
+
+// ── the check on a followed plan (beta task 3.2, session 2) ─────────────────
+
+/**
+ * The nightly check's one transaction (planChecks/store.js; the plan thread's ruling 17 of 22 Dec 2026): check_ran, then
+ * known_entry_added when the check added an entry to "what we know". Both are made by `monitor`. The step id is the
+ * check's own id and the attempt the night's close, so a check run twice builds the same entry ids, and the read before
+ * the create writes each once. `woke`: the check's wake reasons, joined ("check_date+unusual_move"). `outcome`: one of the
+ * check's five results. `knownAdded`: `{ symbol, kind: 'fact'|'peer' }`, or null. `lines`: the check's two fixed lines,
+ * handed by the writer (planChecks/lines.js CHECK_RAN_LINE and KNOWN_ENTRY_ADDED_LINE: the check's lines live in the
+ * check's one lines file, and this module imports none of them). The owner check is the writer's, as for every plan event.
+ */
+export function checkEventsOf({ userId, plan, at, checkId, nightCloseIso, woke, outcome, knownAdded = null, lines }) {
+  const base = { ...planBaseOf({ userId, plan, at }), stepId: checkId, attempt: nightCloseIso };
+  const ran = entryOf({ ...base, kind: 'check_ran', rank: 0, by: 'monitor', detail: { woke, outcome, checkId }, summary: lines?.checkRan });
+  if (knownAdded === null) return [ran];
+  const added = entryOf({ ...base, kind: 'known_entry_added', rank: 1, by: 'monitor', detail: { symbol: knownAdded.symbol, known: knownAdded.kind }, summary: lines?.knownEntryAdded });
+  return [ran, added];
 }
 
 // ── what a player may read ──────────────────────────────────────────────────

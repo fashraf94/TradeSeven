@@ -6,7 +6,8 @@
 // invitedPlayersIds.rules.mjs precedent). The players' data is written by the app's own code: the research route plays
 // each player's pilot (the notice, two forms, a step, a plan followed), and the ledger's own writer counts a refusal.
 // Then each player asks for a check on their plan, and the nightly job of "what wakes research" (beta task 3.1) decides
-// that night: a wake and a request record of each player's, by the job's own store.
+// that night: a wake and a request record of each player's, by the job's own store. The next morning the check on a
+// followed plan (beta task 3.2) answers each woken plan: a check's whole record and a player's update, by its own store.
 // The model, the search, the market reads and the shadow log's upload are seams; the stores, the ledger and the
 // transactions are the real code on the real SDK. The removal is the founder's command itself (runCli), handed the
 // emulator's database and a storage double built from the shadow lines the route really logged.
@@ -86,6 +87,7 @@ const { countPlayerSpendRefusal } = await import('../../api/_utils/playerSpend/r
 const { requestCheck } = await import('../../api/_utils/planWakes/requestStore.js');
 const { runPlanWake } = await import('../../api/_utils/planWakes/run.js');
 const { nightCloseIsoOf } = await import('../../api/_utils/planWakes/model.js');
+const { runPlanChecks } = await import('../../api/_utils/planChecks/run.js');
 const { STORES } = await import('../../api/_utils/playerRemoval/model.js');
 const { planFirestore, countsOf } = await import('../../api/_utils/playerRemoval/firestore.js');
 const { SHADOW_PREFIX } = await import('../../api/_utils/playerRemoval/shadow.js');
@@ -172,6 +174,21 @@ async function decideTheNight(uids) {
     admissionOf: (uid) => (uids.includes(uid) ? 'invited' : null), peerMapOn: () => ({ linkIds: [], dueLinkIds: [] }), log: { log() {}, error() {} },
   });
   expect(out).toMatchObject({ ok: true, night: requestSession, state: 'complete', wokenBy: { request: uids.length }, notApplied: {} });
+}
+
+/**
+ * The morning after, the check on a followed plan answers each woken plan (beta task 3.2): one check's record in
+ * ideaChecks and one update in ideaUpdates for each player, written by the check's own store in its one transaction.
+ * No price is stored for the night and the news read is a seam that fails, so each check is a gap and pays nothing: the
+ * model is never asked.
+ */
+async function checkTheNight(uids) {
+  const at = Date.parse(nightCloseIsoOf(requestSession)) + 16 * 3_600_000;
+  const out = await runPlanChecks({
+    db: state.db, now: () => at, handlerStartMs: at, runId: `prm-check-${RUN}`, apiKey: 'test-key', fetchImpl: async () => { throw new Error('the market read is a seam'); },
+    admissionOf: (uid) => (uids.includes(uid) ? 'invited' : null), turn: async () => { throw new Error('test: no paid step is expected'); }, search: null, log: { log() {}, error() {}, warn() {} },
+  });
+  expect(out).toMatchObject({ ok: true, night: requestSession, woken: uids.length, outcomes: { applied: uids.length }, updatesWritten: uids.length, paidSteps: 0 });
 }
 
 /** Every document in the emulator, every collection and subcollection (a parent with no document of its own included). */
@@ -277,6 +294,7 @@ describe('the removal on the emulator, the players\' data written by the app its
   it('A, B and C play the pilot: every store on the list holds each one\'s documents', { timeout: 120_000 }, async () => {
     for (const uid of [A, B, C]) await playThePilot(uid);
     await decideTheNight([A, B, C]);
+    await checkTheNight([A, B, C]);
     for (const uid of [A, B, C]) {
       const counts = countsOf(await planFirestore(state.db, uid));
       for (const s of STORES) expect(counts[s.key], `${uid} ${s.label}`).toBeGreaterThan(0);

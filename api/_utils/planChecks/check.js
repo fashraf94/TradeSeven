@@ -38,9 +38,9 @@
 //   3   no filler words: a report and a move have their own fallback lines
 //   10  the check that returns a strained plan to holding after its calm checks says so, once
 //   11  a reading that failed three times on the same new things is not paid for a fourth time: the things are marked
-//       seen, named in the record, and shown as items under "This check could not finish its reading." A failed
-//       reading is one a call was made for (a failed turn, an answer that could not be read, a refused claim); a
-//       reservation the ledger refused paid nothing and is not counted. A thing's count stays until the thing is
+//       seen, named in the record, and shown as items under "This check could not finish its reading." Which
+//       readings count as failed is written once, above `readingFailedOf`: every reason but two (the ledger
+//       refused the money; the run had no time left for the step). A thing's count stays until the thing is
 //       read or given up, whether or not a later night's readings return it. The things are given up, and shown,
 //       by a check that says their own short line: a check with something else to say first (a finding, a wrong-if
 //       code met, a price test met for the first time) leaves them waiting, unread and unpaid, and so does a check
@@ -49,14 +49,28 @@
 // WHAT THE CALLER HANDS IN
 //   plan        the stored plan (ideaPlans/model.js): its id, revision, status, stock, option, frozen research, `known`,
 //               and `health: { state, strainedChecks, calmChecks }` (the two counts are this task's, ruling 14)
-//   wakes       the open wakes this check answers: `[{ wakeId, reason }]`
+//   wakes       the open wakes this check answers: `[{ wakeId, reason }]`. A wake the price-move wake made also carries
+//               `move`, THE MOVE OF RECORD (the go of 23 Dec 2026 for session 2, section 3): the job maps the wake's
+//               stored `facts.move` to it field by field, as the wake's own record says (section 9):
+//               `{ day, move, fundSymbol, fundMove, marketSymbol, marketMove }`, a part the wake says is not known as
+//               null. For a day a wake carries, this is the only move the check states: the sessions' own figure for
+//               that day is never read, `nightMoveOf` is never reached, and the shorter "moved" lines say what is left.
+//               The wake's two sessions and closes come with it (`from`, `close`, `priorClose`, and the fund's and the
+//               market's): when the three moves side by side span exactly that day, they are the wake's numbers too.
+//               Two move wakes answered by one check (the first night was not answered before the second): one check,
+//               one update; the line states the newest, the update's items name each night, and both are on the record
+//               and the update as `wokenMoves`. The replay hands in no move, so nothing of it changes there.
 //   night, nightCloseIso, nowIso   the session answered, its close, and the check's own time
 //   admission   'owner' | 'invited' | null (the wake job's own admission answer)
 //   counted     the plan's symbols tonight (planWakes/peers.js countedSymbolsOf's `counted`): the stock first
 //   universe    the list a written ticker must be on (`has(symbol)`), for the form's word rules
 //   last        what the last check left for this one, or null on a first check:
 //               `{ night, checkId, seen: { news, reports, moves }, closes, priceTestedTo, dateReached, gapRuns, rested,
-//               movesSince, moveSaid, priceStopped: { why, since } | null, unread: { [id]: { failed, why } } }`
+//               movesSince, moveSaid, priceStopped: { why, since } | null, unread: { [id]: { failed, why } },
+//               readFrom: { news, earnings } }`. `readFrom` is for the caller's two reads (the go of 23 Dec 2026,
+//               section 4.1): the day each must reach back to, so a thing that waits is handed in again. The news read
+//               starts no later than the day of the oldest headline this check left unread, and never later than this
+//               check's night; the earnings read the same for a report that waits for its figures
 //   readings.prices.sessions   when `last.priceStopped` is set, the caller hands the closes since the level's own
 //               day, not only those after the day last tested: a cause that has gone restarts the test from that day
 //   readings    `{ prices: { state, source, sessions, splits }, start, earnings: { state, readAt, bySymbol },
@@ -71,7 +85,21 @@
 //                       `{ ok: false, refused: <the ledger's code> }` when the reservation was refused (no call made),
 //                       or `{ ok: false, reason, model, costUsd, costUnknown, elapsedMs }` when the turn failed. A call
 //                       lost in a crash comes back this way from the caller, settled at what was set aside with
-//                       `costUnknown: true`; the check never asks for a second call (ruling 9).
+//                       `costUnknown: true`; the check never asks for a second call (ruling 9). A step that was not
+//                       made comes back with `called: false`. `searched`: false says its search was not made,
+//                       null that nobody knows (a call lost with an earlier run), anything else that it was.
+//               The step is also handed `textInHand` (session 2): true when a thing the step reads once its
+//                       search has not answered carries its own text (a headline with its article). When the one search does not
+//                       answer and `textInHand` is true, the caller calls `build(null, { searchFailed: true })`,
+//                       makes the turn on the things in hand (three of the check's own: the place kept for what the
+//                       search finds is free), and adds `searchFailed: true` to its answer: those things are read,
+//                       the thing the search was for is not, and the gap says so (`reading_not_finished`,
+//                       `search_failed`). With no text in hand the caller makes no call. "Nothing found" is never
+//                       said for a search that failed.
+//   lostCall    true when an earlier run of this plan's and this night's check paid for a step and was lost (the
+//               job's, session 2). The result is then a gap by name (`reading_not_finished`, `call_lost`) whether or
+//               not anything is new tonight (the go of 23 Dec 2026, section 2 point 4). A wrong-if code met still
+//               comes first, by the order. Off by default: the replay hands in none.
 //
 // ONLY CODE ENDS A PLAN. `ends` is set in exactly one place below, from priceTestOf's `hit`. No model answer reaches
 // it: check.test.js feeds every answer a model could give and the plan never ends.
@@ -171,6 +199,46 @@ const paidEntryOf = (step, answer, extra) => ({
   ...extra,
 });
 
+/**
+ * A wake's move of record as a thing the check carries (see the header). Null for anything that is not one: a move with
+ * no day or no number is never stated.
+ */
+function wakeMoveOf(m) {
+  if (!isObject(m) || !isIsoDay(m.day) || !Number.isFinite(m.move)) return null;
+  return {
+    kind: 'move', id: `move:${m.day}`, day: m.day, move: m.move,
+    fundSymbol: hasText(m.fundSymbol) ? m.fundSymbol : null, fundMove: Number.isFinite(m.fundMove) ? m.fundMove : null,
+    marketSymbol: hasText(m.marketSymbol) ? m.marketSymbol : null, marketMove: Number.isFinite(m.marketMove) ? m.marketMove : null,
+  };
+}
+
+/** The two sessions a wake's move runs over, with each side's two closes as the wake holds them; null when it names none. */
+function wakeSpanOf(m) {
+  if (!isObject(m) || !isIsoDay(m.day) || !isIsoDay(m.from) || !(m.from < m.day)) return null;
+  const pos = (x) => (Number.isFinite(x) && x > 0 ? x : null);
+  return {
+    from: m.from, to: m.day,
+    stock: { from: pos(m.priorClose), to: pos(m.close) }, fund: { from: pos(m.fundPriorClose), to: pos(m.fundClose) }, market: { from: pos(m.marketPriorClose), to: pos(m.marketClose) },
+  };
+}
+
+/**
+ * The three moves side by side when their span IS a day a wake carries (the last check answered the session before):
+ * the wake's own numbers and closes, whole, so no second figure is ever shown for that day (the go of 23 Dec 2026,
+ * section 3 point 2). A part the wake says is not known is not said here either.
+ */
+function threeOfRecordOf({ symbol, three, move, span }) {
+  const side = (sym, value, closes, was) => (Number.isFinite(value)
+    ? { symbol: sym ?? was?.symbol ?? null, fromClose: closes.from, toClose: closes.to, move: value }
+    : { symbol: sym ?? was?.symbol ?? null, fromClose: null, toClose: null, move: null, reason: 'not_known_on_the_wake' });
+  return {
+    from: three.from, to: three.to, ofRecord: true,
+    stock: { symbol, fromClose: span.stock.from, toClose: span.stock.to, move: move.move },
+    fund: side(move.fundSymbol, move.fundMove, span.fund, three.fund),
+    market: side(move.marketSymbol, move.marketMove, span.market, three.market),
+  };
+}
+
 /** The gap a paid step that did not answer leaves: the budget, the pause, or a reading that did not finish. */
 function paidGapOf(answer) {
   if (hasText(answer?.refused)) {
@@ -183,10 +251,22 @@ function paidGapOf(answer) {
 }
 
 /**
- * A paid step that did not answer: is it a reading that failed (ruling 11 on session 1)? A call was made and it did
- * not finish. A reservation the ledger refused, whatever its code, made no call and paid nothing: it is not one.
+ * A paid step that did not give a finished reading: does it count as a failed reading against the things it was to
+ * read (ruling 11 on session 1: three failed readings and a thing is given up)? The rule, once: EVERY reason counts,
+ * but the two below.
+ *   NO   the ledger refused the reservation, whatever the ledger's code (no call, nothing paid); and the run had no
+ *        time left for the step (the job's `out_of_time`, also when its search was already made and paid for).
+ *        Neither is the things' fault: three such nights must not give a thing up.
+ *   YES  everything else, whether or not a model call was made: a call that failed or could not be read; a claim code
+ *        refused; a request built larger than its ceiling; a step that threw; a refusal by the check's own store; the
+ *        one search failing with nothing else to read; and a call lost with an earlier run (`call_lost`: what that
+ *        call was handed is not known, so each thing handed to the run that finishes the check loses one try, one it
+ *        first meets tonight included). Three of any of these in a row on the same things stop the paying.
+ * One more failed reading is counted outside this function: when the one search fails and the turn is still made on
+ * the things in hand, the thing the search was for takes one (`search_failed`), and the others are read.
  */
-const readingFailedOf = (gap) => gap.code === 'reading_not_finished' && gap.why !== 'reservation_refused';
+const READING_NOT_TRIED = ['reservation_refused', 'out_of_time'];
+const readingFailedOf = (gap) => gap.code === 'reading_not_finished' && !READING_NOT_TRIED.includes(gap.why);
 
 /**
  * Run one check. See the header for what is handed in.
@@ -197,7 +277,7 @@ const readingFailedOf = (gap) => gap.code === 'reading_not_finished' && gap.why 
  *   costUsd: number, priceTest: object|null, carry: object, record: object, update: object|null }>}
  *   `priceTest`: null on a plan with no price wrong-if; else `{ running, why, since }` (ruling 2c on session 1)
  */
-export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIso, admission, counted, universe, last = null, readings, notTrusted = null, canSearch = false, paidStep }) {
+export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIso, admission, counted, universe, last = null, readings, notTrusted = null, canSearch = false, paidStep, lostCall = false }) {
   if (!isIsoDay(night) || !Number.isFinite(Date.parse(nowIso))) throw new TypeError('runCheck needs the night and the check\'s time');
   if (!isObject(plan) || !hasText(plan.planId) || !hasText(plan.choice?.symbol)) throw new TypeError('runCheck needs the stored plan');
   if (plan.status !== 'following') return { ran: false, why: 'plan_ended' };
@@ -259,8 +339,28 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const date = dateTestOf({ wrongIf, night, alreadySaid: !first && last.dateReached === true });
   const reports = reportsOf({ counted, earnings: readings?.earnings, night, madeSession, seen: first ? [] : last.seen?.reports ?? [] });
   const news = newsOf({ symbol, news: readings?.news, startDay, nowIso, seen: first ? [] : last.seen?.news ?? [] });
-  const movesAll = movesOf({ sessions, sinceDay: movesSince, night, seen: first ? [] : last.seen?.moves ?? [] });
-  const three = threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, night });
+  // The moves of record the wakes carry, the newest first, one a day. For a day a wake carries, the wake's move is the
+  // one stated: the sessions' own figure for that day is left out here, so no second number can be shown beside it.
+  const wakeMoves = [];
+  const wakeSpans = new Map();
+  for (const w of answered) {
+    const m = wakeMoveOf(w.move);
+    if (m === null || m.day > night || wakeMoves.some((x) => x.day === m.day)) continue;
+    wakeMoves.push(m);
+    const span = wakeSpanOf(w.move);
+    if (span !== null) wakeSpans.set(m.day, span);
+  }
+  wakeMoves.sort((a, b) => (a.day < b.day ? 1 : -1));
+  const wakeMoveDays = new Set(wakeMoves.map((m) => m.day));
+  const sessionMoves = movesOf({ sessions, sinceDay: movesSince, night, seen: first ? [] : last.seen?.moves ?? [] });
+  const movesAll = wakeMoves.length === 0 ? sessionMoves : [...wakeMoves, ...sessionMoves.filter((m) => !wakeMoveDays.has(m.day))].sort((a, b) => (a.day < b.day ? 1 : -1));
+  const threeFromCloses = threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, night });
+  // a span that is exactly the night's own move of record is stated in the wake's numbers, never in a second figure
+  const nightOfRecord = wakeMoves.find((m) => m.day === night) ?? null;
+  const nightSpan = nightOfRecord === null ? null : wakeSpans.get(night) ?? null;
+  const three = nightSpan !== null && threeFromCloses.from === nightSpan.from
+    ? threeOfRecordOf({ symbol, three: threeFromCloses, move: nightOfRecord, span: nightSpan })
+    : threeFromCloses;
 
   // a reading that failed READING_FAILED_MAX times on a thing is not paid for again on it (ruling 11 on session 1):
   // the thing is given up here, before anything is handed to a paid step
@@ -280,12 +380,22 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     decide('price', price.hit ? 'hit' : price.gaps.length > 0 ? 'not_judged' : 'not_hit', { level: price.level, levelDay: price.levelDay, direction: price.direction, tested: price.tested, testedTo: price.testedTo, hit: price.hit, restatedBy: price.restatedBy ?? [], gaps: price.gaps.map((g) => g.code), restartedFromLevelDay: restarted, stopped: priceTest.running ? null : { why: stopCause, since: stopSince, metBefore: stopSame || stopHeld, heldUntested: stopHeld } });
   } else decide('price', 'no_price_wrong_if', { kind: wrongIfKind });
   // the night's own price is needed whatever the wrong-if's kind: the moves are read from it
-  if (readings?.prices?.state !== 'read' || !sessions.some((s) => s?.date === night)) addGap({ code: 'prices_not_in', symbol, days: [night] });
+  const pricesIn = readings?.prices?.state === 'read' && sessions.some((s) => s?.date === night);
+  if (!pricesIn) addGap({ code: 'prices_not_in', symbol, days: [night] });
   if (date.applies) decide('date', date.first ? 'reached_now' : date.reached ? 'reached_before' : 'not_reached', { day: date.day, night });
   for (const g of [...reports.gaps, ...news.gaps]) addGap(g);
   decide('reports', reports.fresh.length > 0 ? 'new' : 'none_new', { fresh: reports.fresh.map((r) => r.id), waiting: reports.waiting.map((r) => r.id), earningsState: readings?.earnings?.state ?? null });
   decide('news', news.state !== 'read' ? 'not_read' : news.fresh.length > 0 ? 'new' : 'none_new', { fresh: news.fresh.map((i) => i.id), over: news.over.map((i) => i.id), returned: news.known.length, cut: readings?.news?.cut === true });
-  decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay: movesSince, three });
+  // The vendor's list was cut at its limit while an earlier check still owed a headline: the last check left one
+  // unread (`newsWaiting`, a headline of its own night included), or its read starts before its night. The one that
+  // waited may not have come back, and nothing else would say so. Recorded, and counted by the night script; never a
+  // line.
+  const newsWaitingBefore = !first && Number.isSafeInteger(last.newsWaiting) && last.newsWaiting > 0 ? last.newsWaiting : 0;
+  // the last check's own news read failed (it says so with a null count): every headline since its start is owed
+  const lastNewsNotRead = !first && last.newsWaiting === null;
+  const newsOwedFrom = !first && isIsoDay(last.readFrom?.news) && (last.readFrom.news < last.night || newsWaitingBefore > 0 || lastNewsNotRead) ? last.readFrom.news : null;
+  if (newsOwedFrom !== null && news.state === 'read' && readings?.news?.cut === true) decide('news_owed', 'cut_while_owed', { owedFrom: newsOwedFrom, waiting: newsWaitingBefore, lastReadFailed: lastNewsNotRead, returned: news.known.length });
+  decide('moves', moves.length > 0 ? 'unusual' : 'none_unusual', { days: moves.map((m) => m.day), sinceDay: movesSince, three, ...(wakeMoves.length > 0 ? { ofRecord: wakeMoves.map((m) => m.day) } : {}) });
 
   // ── 3 and 4. the paid step ─────────────────────────────────────────────────
   const paid = [];
@@ -298,10 +408,14 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const turn = paidTurnOf(before, { restedLast: !first && last.rested === true });
   let rested = false;
   let movesHandled = moves.length === 0; // stated or read by a finished reading; else held for the next paying check
+  let movesNotRead = []; // the flagged moves a finished second step did not read, by id: they keep the moves' span open
+  let movesReadHere = []; // and the moves that check did read, kept as seen so the open span does not hand them in again
   const handedIds = new Set(); // what step one was really sent
 
+  // an earlier run of this check paid for a step and was lost: a gap by name, whatever is or is not new tonight
+  if (lostCall === true) addGap({ code: 'reading_not_finished', why: 'call_lost' });
   if (price.hit) decide('paid', 'not_run_plan_ended_by_code', { things: things.length });
-  else if (things.length === 0) decide('paid', 'not_run_nothing_new');
+  else if (things.length === 0) decide('paid', lostCall === true ? 'not_run_call_lost' : 'not_run_nothing_new');
   else if (!turn.allowed) {
     rested = true;
     decide('paid', 'not_run_rest_turn', { ordinal: turn.ordinal, held: things.map((t) => t.id) });
@@ -346,22 +460,43 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
 
     if (goOn) {
       const search = canSearch === true ? searchOf(flagged, { symbol, name: plan.choice.name }) : null;
-      const own = flagged.slice(0, search ? STEP_TWO_MAX_ITEMS - 1 : STEP_TWO_MAX_ITEMS);
+      // The step reads three things. With a search the third place is kept for what the search finds, and the thing
+      // the search is for is always one of the check's own: a search is never paid for a thing the step does not read.
+      const ownOf = (n) => {
+        const first = flagged.slice(0, n);
+        return search === null || first.some((t) => t.id === search.for) ? first : [...flagged.slice(0, n - 1), flagged.find((t) => t.id === search.for)];
+      };
+      const own = ownOf(search ? STEP_TWO_MAX_ITEMS - 1 : STEP_TWO_MAX_ITEMS);
+      // when the search does not answer, its place is free again: the step reads three of the check's own
+      const ownAlone = ownOf(STEP_TWO_MAX_ITEMS);
+      let handedOwn = own; // the check's own things in the request as it was built
+      let builtAlone = false; // the request was built after the search did not answer
       let request = null;
       let foundThings = [];
       const answer = await paidStep({
         step: 'two',
         search: search ? { symbol: search.symbol, question: search.question } : null,
-        build: (found) => {
-          foundThings = foundThingsOf(found);
-          const list = [...own, ...foundThings].slice(0, STEP_TWO_MAX_ITEMS);
+        // a thing the step would read with no search carries its own text (only a headline with its article does): a
+        // search that does not answer still leaves something to read
+        textInHand: ownAlone.some((t) => t.kind === 'headline' && hasText(t.body)),
+        build: (found, { searchFailed: alone = false } = {}) => {
+          builtAlone = search !== null && alone === true;
+          handedOwn = builtAlone ? ownAlone : own;
+          foundThings = builtAlone ? [] : foundThingsOf(found);
+          const list = [...handedOwn, ...foundThings].slice(0, STEP_TWO_MAX_ITEMS);
           request = stepTwoRequestOf({ block, things: list, symbol });
           return { system: request.system, user: request.user, schema: request.schema, maxOutputTokens: request.maxOutputTokens, maxBytes: request.maxBytes };
         },
       });
       const checked = answer?.ok === true && request !== null ? checkStepTwo(answer.output, { handed: request.handed, wrongIfKind, universe }) : null;
+      // the search did not answer: the caller says so on its answer, or said so when it had the request built, or
+      // gives it as the step's reason. One of the three is enough: a failed search is never read as "nothing found"
+      const searchFailed = search !== null && (answer?.searchFailed === true || builtAlone || answer?.reason === 'search_failed');
       paid.push(paidEntryOf('two', answer, {
-        searched: search !== null, searchFor: search?.for ?? null, searchCostUsd: Number.isFinite(answer?.searchCostUsd) ? answer.searchCostUsd : null,
+        // was a search made? false: none was asked, the ledger refused the money, or the caller says it was not made;
+        // null: nobody knows (a call lost with an earlier run); true: it was
+        searched: search === null || answer?.refused !== undefined || answer?.searched === false ? false : answer?.searched === null ? null : true,
+        searchFailed, searchFor: search?.for ?? null, searchCostUsd: Number.isFinite(answer?.searchCostUsd) ? answer.searchCostUsd : null,
         // the search as asked and each page it found, with its source and date (rule 10); a page's text by length and hash only
         search: search ? { symbol: search.symbol, question: search.question } : null,
         found: foundThings.map((t) => ({ id: t.id, title: t.title, url: t.url, source: t.source, publishedDate: t.publishedDate })),
@@ -375,19 +510,35 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
       if (checked === null) {
         const gap = paidGapOf(answer);
         addGap(gap);
-        if (readingFailedOf(gap)) for (const t of own) failedNow.set(t.id, gap.why);
+        if (readingFailedOf(gap)) for (const t of handedOwn) failedNow.set(t.id, gap.why);
         decide('paid_two', 'not_finished', { gap: gap.code });
       } else if (!checked.ok) {
         // a claim that fails a check is refused by name and never becomes a guess: the reading did not finish
         refusedClaim = checked.code;
-        for (const t of own) failedNow.set(t.id, 'claim_refused');
+        for (const t of handedOwn) failedNow.set(t.id, 'claim_refused');
         addGap({ code: 'reading_not_finished', why: 'claim_refused', refused: checked.code });
         decide('paid_two', 'claim_refused', { refused: checked.code });
       } else {
-        for (const t of own) readingDone.add(t.id);
-        movesHandled = true;
         if (checked.verdict !== 'none') finding = { verdict: checked.verdict, thing: checked.thing, quote: checked.quote, line: checked.line, removed: checked.removed };
-        decide('paid_two', checked.verdict, { itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null });
+        // A search that failed while the things in hand were read: every thing but the one the search was for is
+        // read. That one is not (unless the finding rests on it): it takes one failed reading. And the gap is said
+        // whenever the search failed, a finding on the search's own thing included: a failed search is a gap by name,
+        // so the result is never "nothing found", and a read-through beside it is shown under the gap (session 1's
+        // ruling 4a: the item is shown, the health stays, nothing joins "what we know").
+        const unreadId = searchFailed && finding?.thing.id !== search.for ? search.for : null;
+        for (const t of handedOwn) if (t.id !== unreadId) readingDone.add(t.id);
+        if (unreadId !== null) failedNow.set(unreadId, 'search_failed');
+        if (searchFailed) addGap({ code: 'reading_not_finished', why: 'search_failed' });
+        // A flagged move this step did not read keeps the span of the moves open, so the next check finds it again:
+        // one that had no place in the request (the step reads three things, and a search's own thing takes one), or
+        // the one whose search failed. Such a move is never said to have been looked into (the "moved" line, below).
+        movesNotRead = flagged.filter((t) => t.kind === 'move' && (t.id === unreadId || !handedOwn.some((h) => h.id === t.id))).map((t) => t.id);
+        if (movesNotRead.length === 0) movesHandled = true;
+        else movesReadHere = moves.filter((m) => readingDone.has(m.id)).map((m) => m.id);
+        decide('paid_two', checked.verdict, {
+          itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null,
+          ...(searchFailed ? { searchFailed: true, notRead: unreadId } : {}), ...(movesNotRead.length > 0 ? { movesNotRead } : {}),
+        });
       }
     }
   }
@@ -407,7 +558,9 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   for (const id of spentIds) { if (givenUpIds.has(id)) readingDone.add(id); else readingDone.delete(id); }
 
   // ── 5. the result ──────────────────────────────────────────────────────────
-  const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? nightMoveOf({ sessions, night }) : null);
+  // a check woken for a move with no unusual day in its span: the wake's own move of record when it carries one; the
+  // night's stored figure only when no wake carries a move (the replay's cases, and a wake made before rule plan-wake/2)
+  const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? (wakeMoves.length > 0 ? wakeMoves[0] : nightMoveOf({ sessions, night })) : null);
   // a move whose fund's or market's move is not stored: the gap is recorded, never the result, and the "moved" line
   // states the parts that are stored (ruling 2 on session 1)
   const fundStored = moved !== null && Number.isFinite(moved.fundMove);
@@ -424,8 +577,11 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const result = CHECK_RESULT_ORDER.find((r) => applies[r]);
   const paidSteps = paid.filter((p) => p.called).length;
   const heldUnread = rested && readable.length > 0;
-  // a move already stated is not stated again in the very same words
-  const movedSayable = moved !== null && !(paidSteps === 0 && !first && last.moveSaid === moved.day);
+  // "We found no public cause." is said only of a move a paid reading looked into: a flagged move that had no place
+  // in the second step is stated alone, and waits for the next check
+  const movedLooked = moved !== null && paidSteps > 0 && !movesNotRead.includes(moved.id);
+  // a move already stated is not stated again in the very same words: the line with no reading is said once
+  const movedSayable = moved !== null && !(!movedLooked && !first && last.moveSaid === moved.day);
   // the quiet check that completes a strained plan's calm checks returns it to holding (ruling 2 of the go)
   const strainedBefore = before.state === 'strained';
   const returnsToHolding = result === 'quiet' && strainedBefore && before.calmChecks + 1 >= CALM_CHECKS_TO_HOLDING;
@@ -451,8 +607,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     if (ruled.lineGap) line = codeLineOf(gapLineCodeOf(ruled.lineGap), { symbol: ruled.lineGap.symbol ?? symbol, period: ruled.lineGap.period ?? null, day: ruled.lineGap.day ?? null, night });
   } else if (movedSayable) {
     // the move line wins over the "back to holding" line; the health change is on the update's health fields
-    reason = paidSteps > 0 ? 'moved_nothing_found' : 'moved_no_reading';
-    line = codeLineOf(movedLineCodeOf({ found: paidSteps > 0, fundStored, marketStored }), { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
+    reason = movedLooked ? 'moved_nothing_found' : 'moved_no_reading';
+    line = codeLineOf(movedLineCodeOf({ found: movedLooked, fundStored, marketStored }), { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
   } else {
     reason = heldUnread ? 'rest_turn' : paidSteps > 0 ? 'nothing_flagged' : 'nothing_new';
     // the check that returns a strained plan to holding says so, once (ruling 10 on session 1). A rest turn that
@@ -486,8 +642,14 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // the things a reading gave up are shown once, as items, under their own short line (ruling 11 on session 1)
   items.push(...givenUp.map((t) => itemViewOf(t, { symbol })));
   if (!finding && result === 'data_gap') items.push(...things.map((t) => itemViewOf(t, { symbol }))); // ruling 7: a gap still shows what was found
-  if (items.length === 0 && MOVED_LINES.includes(line?.code)) items.push(itemViewOf(moved, { symbol }));
+  if (items.length === 0 && MOVED_LINES.includes(line?.code)) {
+    items.push(itemViewOf(moved, { symbol }));
+    // one check answering two move nights names each night a wake carries (the go of 23 Dec 2026, section 3.4)
+    for (const m of wakeMoves) if (m.id !== moved.id) items.push(itemViewOf(m, { symbol }));
+  }
   items = items.slice(0, UPDATE_ITEMS_MAX);
+  // every move of record this check answers, whatever its line says: the record's and the update's own list
+  const wokenMoves = wakeMoves.map((m) => itemViewOf(m, { symbol }));
 
   const known = { add: null, drop: null };
   const heldKnown = Array.isArray(plan.known) ? plan.known : [];
@@ -536,7 +698,13 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const newsSeen = [...priorNews.filter((id) => !returned.has(id)), ...priorNews.filter((id) => returned.has(id)), ...[...news.fresh, ...news.over].filter((i) => readingDone.has(i.id)).map((i) => i.id)];
   const saidMove = MOVED_LINES.includes(line?.code) ? moved.day : null;
   const reportsSeen = [...(first ? [] : last.seen?.reports ?? []), ...reports.fresh.filter((r) => readingDone.has(r.id)).map((r) => r.id)];
-  const movesSeen = [...(first ? [] : last.seen?.moves ?? []), ...givenUp.filter((t) => t.kind === 'move').map((t) => t.id)];
+  // An unusual move that waits to be given up keeps the span it is read from open. So does a night whose stored prices
+  // were not read (or do not hold the night): the days of the span were not looked at, so a move held from an earlier
+  // check, or one in between, is still to be found. The moves this check did handle (a wake's own) are then kept as
+  // seen, so the open span does not hand them in a second time.
+  const movesWaiting = spent.some((t) => t.kind === 'move' && !givenUpIds.has(t.id));
+  const movesDone = movesHandled && !movesWaiting;
+  const movesSeen = [...(first ? [] : last.seen?.moves ?? []), ...givenUp.filter((t) => t.kind === 'move').map((t) => t.id), ...(movesDone && !pricesIn ? moves.map((m) => m.id) : []), ...movesReadHere];
   // What failed readings have left unread, thing by thing. A count stays until its thing is read or given up: a check
   // that made no reading on it (a rest turn, a refused reservation), or whose readings did not return it (the news
   // was not read, the vendor left the headline out for a night), neither adds to the count nor clears it. A reading
@@ -547,9 +715,29 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     unreadCounts[id] = { failed: failedOf(id), why: hasText(unreadBefore[id]?.why) ? unreadBefore[id].why : null };
   }
   for (const [id, why] of failedNow) if (!readingDone.has(id)) unreadCounts[id] = { failed: failedOf(id) + 1, why };
-  const unread = Object.fromEntries(Object.entries(unreadCounts).slice(-UNREAD_MAX));
-  // an unusual move that waits to be given up keeps the span it is read from open
-  const movesWaiting = spent.some((t) => t.kind === 'move' && !givenUpIds.has(t.id));
+  // The list holds UNREAD_MAX things. Past it the oldest counts are dropped, and said: a thing whose count was dropped
+  // is new again with no failed reading against it, so it can be read (and paid for) up to three more times.
+  const unreadAll = Object.entries(unreadCounts);
+  const unread = Object.fromEntries(unreadAll.slice(-UNREAD_MAX));
+  if (unreadAll.length > UNREAD_MAX) decide('unread', 'oldest_dropped', { dropped: unreadAll.length - UNREAD_MAX, kept: UNREAD_MAX });
+  // What the caller's next two reads must reach back to (the go of 23 Dec 2026, section 4.1). A headline this check left
+  // unread (a reading that failed, a rest turn, a thing that waits to be given up) must be handed in again, so the next
+  // news read starts no later than its day; a report that waits for its figures, or was left unread, the same for the
+  // earnings read. Neither is ever later than this check's night. A day the last check left is kept while this night
+  // could not tell whether it is still owed: the read failed, or a thing with a failed reading against it was not
+  // returned tonight.
+  const tonightIds = new Set([...movesAll, ...reports.fresh, ...reports.waiting, ...news.fresh, ...news.over].map((t) => t.id));
+  const owedUnseen = Object.keys(unread).some((id) => !tonightIds.has(id));
+  // A FIRST check whose read failed never read the days since the plan started: the next read still starts there.
+  const heldFromOf = (key, wasRead) => {
+    if (first) return wasRead ? [] : [key === 'news' ? startDay : madeSession];
+    return isObject(last.readFrom) && isIsoDay(last.readFrom[key]) && (!wasRead || owedUnseen) ? [last.readFrom[key]] : [];
+  };
+  const earliestOf = (days) => [night, ...days].filter(isIsoDay).sort()[0];
+  const readFrom = {
+    news: earliestOf([...[...news.fresh, ...news.over].filter((i) => !readingDone.has(i.id)).map((i) => i.publishedDate), ...heldFromOf('news', news.state === 'read')]),
+    earnings: earliestOf([...reports.waiting.map((r) => r.date), ...reports.fresh.filter((r) => !readingDone.has(r.id)).map((r) => r.date), ...heldFromOf('earnings', readings?.earnings?.state === 'read')]),
+  };
   const carry = {
     night, checkId,
     seen: { news: [...new Set(newsSeen)].slice(-SEEN_NEWS_MAX), reports: [...new Set(reportsSeen)].slice(-SEEN_REPORTS_MAX), moves: [...new Set(movesSeen)].slice(-SEEN_MOVES_MAX) },
@@ -561,8 +749,12 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     dateReached: (date.applies && date.reached) || (!first && last.dateReached === true),
     gapRuns: ruled.gapRuns,
     rested,
-    movesSince: movesHandled && !movesWaiting ? night : movesSince,
+    movesSince: movesDone && pricesIn ? night : movesSince,
     moveSaid: saidMove ?? (first ? null : last.moveSaid ?? null),
+    readFrom,
+    // the headlines returned tonight that no finished reading covered: the next check owes them (see `news_owed`).
+    // Null when tonight's news read failed: then every headline since the read's start is owed
+    newsWaiting: news.state === 'read' ? [...news.fresh, ...news.over].filter((i) => !readingDone.has(i.id)).length : null,
   };
 
   // ── the record (rule 10) and the player's update ───────────────────────────
@@ -585,6 +777,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     decisions, paid, gaps: ruled.gaps, refusedClaim,
     result, reason, health, line, items, known: { add: known.add, drop: known.drop ? { url: known.drop.source?.url ?? null, addedAt: known.drop.addedAt ?? null } : null },
     moves: three, nextCheck, ends, paidSteps, costUsd, priceTest, carry,
+    ...(wokenMoves.length > 0 ? { wokenMoves } : {}),
   };
   // a strained plan's quiet check that stays strained has nothing to tell the player; every other check does.
   // EVERY UPDATE HAS A LINE (ruling 8 on session 1): a check with no line sends no update, and the record names why,
@@ -597,6 +790,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     figures: items.some((i) => i.kind === 'report') ? 'earnings_per_share_only' : null,
     priceTest,
     knownAdded: known.add !== null, planEnded: ends !== null, nextCheckDate: nextCheck?.ok ? nextCheck.date : null, wordsVersion: PLAN_CHECK_WORDS_VERSION,
+    ...(wokenMoves.length > 0 ? { wokenMoves } : {}),
   };
   record.updateNotSent = update !== null ? null : silent ? 'strained_quiet' : items.length > 0 ? 'no_line_with_items' : 'no_line';
   return { ran: true, checkId, result, reason, health, line, items, known, nextCheck, ends, paidSteps, costUsd, priceTest, carry, record, update };

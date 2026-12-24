@@ -16,7 +16,7 @@ import {
   EVENT_SCHEMA_ID, IDEA_EVENTS_COLLECTION, EVENT_KINDS, EVENT_BY, RESERVED_EVENT_BY, STEP_KINDS, PASS_OF_KIND, EVENT_DETAIL_SHAPES,
   RESERVED_EVENT_KINDS, RESERVED_VARIANT_FIELD, detailFits, eventIdOf, seqOf, eventOrder, promptTagOf, runOf, removedOf, workOf, entryOf, summaryWithLabelOf, formEndOf,
   openedEventsOf, readEventsOf, stepEventsOf, failedStepEventsOf, planFollowedEventOf, planStoppedEventOf, playerViewOf,
-  formsOpenedEventOf, researchChoiceEventOf,
+  formsOpenedEventOf, researchChoiceEventOf, checkEventsOf,
 } from './model.js';
 import * as WORDS from './words.js';
 import { formsOpenedLineOf, researchChoseLineOf } from '../directionPlans/lines.js';
@@ -171,8 +171,15 @@ function everyEntry() {
   // the plan
   const { plan } = planOf({ ...planDocs(), userId: UID, nowIso: FORM_DONE_AT });
   out.push(planFollowedEventOf({ userId: UID, plan, at: FORM_DONE_AT }), planStoppedEventOf({ userId: UID, plan: stoppedPlanOf(plan, { nowIso: T(9) }), at: T(9) }));
+  // the nightly check's two (beta task 3.2, session 2), with and without an entry added to what we know
+  out.push(...checkEventsOf({ ...CHECK, userId: UID, plan, knownAdded: { symbol: plan.choice.symbol, kind: 'fact' } }), ...checkEventsOf({ ...CHECK, userId: UID, plan, checkId: 'b'.repeat(64) }));
   return out;
 }
+/** One night's check, as planChecks/store.js hands it: its id, the night's close, what woke it and its result. */
+const CHECK = {
+  at: T(9), checkId: 'a'.repeat(64), nightCloseIso: '2026-12-16T21:00:00.000Z', woke: 'check_date+unusual_move', outcome: 'quiet',
+  lines: { checkRan: 'A check ran.', knownEntryAdded: 'A new item was added to what we know.' },
+};
 /** A form whose stock the agent chose with no tap, as a run's fan-out writes it. */
 function agentChose(form) {
   return { ...form, choice: { ...form.choice, by: 'agent', fromContext: false } };
@@ -267,26 +274,30 @@ describe('the order: time × 10 + rank, the entry id breaking a tie (ruling Q-G)
 
 describe('the kinds this task writes, and the kinds it reserves (ruling Q-H)', () => {
   // plans from a direction, session 2 (the founder's answer 10 of 22 Dec 2026): one new kind, `forms_opened`, by code
-  it('eight kinds, each with its detail shape; three makers, two more reserved', () => {
-    expect(EVENT_KINDS).toEqual(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened']);
+  // the check on a followed plan, session 2 (the plan thread's ruling 17 of 22 Dec 2026): `check_ran` and
+  // `known_entry_added` are opened, with their maker `monitor`
+  it('ten kinds, each with its detail shape; four makers, one more reserved', () => {
+    expect(EVENT_KINDS).toEqual(['form_opened', 'read_ran', 'step_ran', 'stock_chosen', 'form_ended', 'plan_followed', 'plan_stopped', 'forms_opened', 'check_ran', 'known_entry_added']);
     expect(Object.keys(EVENT_DETAIL_SHAPES)).toEqual([...EVENT_KINDS]);
-    expect(EVENT_BY).toEqual(['player', 'research', 'code']);
-    expect(RESERVED_EVENT_BY).toEqual(['archetype', 'monitor']);
+    expect(EVENT_BY).toEqual(['player', 'research', 'code', 'monitor']);
+    expect(RESERVED_EVENT_BY).toEqual(['archetype']);
     expect(IDEA_EVENTS_COLLECTION).toBe('ideaEvents');
     expect(EVENT_SCHEMA_ID).toBe('fantasytrades.event/1');
     expect(STEP_KINDS.every((k) => Object.hasOwn(PASS_OF_KIND, k))).toBe(true);
   });
-  it('five reserved kinds with ten variants, their detail shapes in code; none is a kind this task writes', () => {
-    expect(Object.keys(RESERVED_EVENT_KINDS)).toEqual(['check_ran', 'update_shown', 'player_marked', 'known_entry_added', 'mark_earned']);
+  it('three reserved kinds with four variants, their detail shapes in code; none is a kind that is written', () => {
+    expect(Object.keys(RESERVED_EVENT_KINDS)).toEqual(['update_shown', 'player_marked', 'mark_earned']);
     expect(Object.keys(RESERVED_VARIANT_FIELD)).toEqual(Object.keys(RESERVED_EVENT_KINDS));
     const variants = Object.entries(RESERVED_VARIANT_FIELD).flatMap(([kind, field]) => (field ? RESERVED_EVENT_KINDS[kind][field].map((v) => `${kind}:${v}`) : [kind]));
-    expect(variants).toEqual([
-      'check_ran:quiet', 'check_ran:read_through', 'check_ran:strained', 'check_ran:wrong_if', 'check_ran:data_gap', 'update_shown',
-      'player_marked:useful', 'player_marked:not_useful', 'known_entry_added', 'mark_earned',
-    ]);
-    // a check can be replayed: its detail points at its saved inputs and result
-    expect(Object.keys(RESERVED_EVENT_KINDS.check_ran)).toEqual(['woke', 'outcome', 'checkId']);
+    expect(variants).toEqual(['update_shown', 'player_marked:useful', 'player_marked:not_useful', 'mark_earned']);
     expect(Object.keys(RESERVED_EVENT_KINDS).filter((k) => EVENT_KINDS.includes(k))).toEqual([]);
+  });
+  it('the check\'s two kinds, opened as they were reserved: the same detail shapes, name for name', () => {
+    // a check can be replayed: its detail points at its saved inputs and result
+    expect(EVENT_DETAIL_SHAPES.check_ran).toEqual({ woke: 'text', outcome: ['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap'], checkId: 'id' });
+    expect(EVENT_DETAIL_SHAPES.known_entry_added).toEqual({ symbol: 'text', known: ['fact', 'peer'] });
+    // a mark a player gives later names the same five results
+    expect(RESERVED_EVENT_KINDS.player_marked.outcome).toEqual(EVENT_DETAIL_SHAPES.check_ran.outcome);
   });
   it.each(Object.entries(RESERVED_EVENT_KINDS))('%s cannot be built, even with a detail of its own shape', (kind, shape) => {
     const detail = Object.fromEntries(Object.entries(shape).map(([k, rule]) => [k, Array.isArray(rule) ? rule[0] : rule === 'id' ? 'u-1' : 'text']));
@@ -307,7 +318,7 @@ describe('an entry is checked as it is built: a builder\'s mistake is a test fai
     ['an unknown kind', { kind: 'form_closed' }],
     ['no player id', { userId: '' }],
     ['a session id with a slash', { sessionId: 'a/b' }],
-    ['a reserved maker', { by: 'monitor' }],
+    ['a reserved maker', { by: 'archetype' }],
     ['an unknown maker', { by: 'agent' }],
     ['a detail with a field more', { detail: { planId: SID, extra: 1 } }],
     ['a detail with a field less', { detail: {} }],
@@ -671,9 +682,11 @@ describe('what a player may read: no run tags, no work, no removed text, name or
     const e = stopped();
     const later = { ...e, secret: 'REMOVED-SENTINEL-7', detail: { ...e.detail, modelCostUsd: 0.1234, note: 'REMOVED-SENTINEL-8' } };
     expect(playerViewOf(later)).toEqual({ kind: 'plan_stopped', by: 'player', at: T(1), summary: 'A line.', detail: { planId: SID }, removed: null });
-    // a reserved kind: its own shape's fields only
+    // the check's kind, and a kind still reserved: each its own shape's fields only
     const check = { ...later, kind: 'check_ran', detail: { woke: 'earnings', outcome: 'quiet', checkId: SID, internalScore: 7 } };
     expect(playerViewOf(check).detail).toEqual({ woke: 'earnings', outcome: 'quiet', checkId: SID });
+    const shown = { ...later, kind: 'update_shown', detail: { updateId: SID, internalScore: 7 } };
+    expect(playerViewOf(shown).detail).toEqual({ updateId: SID });
   });
   it('a code reads as a code or not at all: a sentence in a code field, or in a removed entry\'s code, is never shown (review EVR-C2)', () => {
     const [step] = failedStepEventsOf({ userId: UID, session: sessionOf(wordsForm()), after: null, kind: 'read', stepId: 'read-1', attempt: T(1), at: T(1), reason: 'model_error_429' });

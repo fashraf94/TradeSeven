@@ -2,8 +2,8 @@
 //
 // HOW OFTEN A PLAN IS CHECKED, and THE NEXT CHECK AFTER A CHECK (beta task 3.1; the founder's ruling R-8 of 21 Dec 2026,
 // after the founder's ruling of 11 Dec 2026, Astra's second memo, "Accept all of them"): every plan is reviewed each
-// five sessions, whatever its option, and a strained plan is checked at the next completed session. Pure. Nothing calls
-// nextCheckAfterCheck in this task: task 3.2 calls it when it records a check's result.
+// five sessions, whatever its option, and a strained plan is checked at the next completed session. Pure. Task 3.2 calls
+// nextCheckAfterCheck when it records a check's result (planChecks/check.js).
 //
 // The table is this module's own. It does not import the form's FORM_REVIEW_SESSIONS (10) or FORM_FIRST_CHECK_SESSIONS
 // (5): the form's stored `reviewSessions` (10) is no longer the rule. The rule version stamps every answer, so the table

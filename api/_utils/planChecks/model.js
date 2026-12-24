@@ -103,5 +103,44 @@ export function updateIdOf(checkId) {
 /** A report's name: its symbol, its period and its date. A report moved to a new date is a new report (F-1's duty). */
 export const reportIdOf = ({ symbol, period, date }) => `${symbol}|${isIsoDay(period) ? period : ''}|${date}`;
 
+// ── session 2 (the go of 23 Dec 2026): the two stores, the job's claim on a check, and its money ──
+
+/**
+ * The check's whole record, one document a plan and a night, at its check's id: written only by the nightly job
+ * (store.js), never read by a player's route. While the job works on it, it also holds the job's claim and the paid
+ * steps' reservations, so a second run, or a run after a crash, pays for nothing twice.
+ */
+export const IDEA_CHECKS_COLLECTION = 'ideaChecks';
+/** What a player may read of a check: one document a check at most, at its update's id. Written only by the job. */
+export const IDEA_UPDATES_COLLECTION = 'ideaUpdates';
+export const CHECK_RUN_SCHEMA_ID = 'fantasytrades.checkRun/1';
+/** A stored check: being worked on, or finished (its result applied to the plan, or said why not). */
+export const CHECK_STATES = Object.freeze(['running', 'done']);
+/**
+ * Why a finished check changed nothing on its plan, by code. Its money is settled all the same, and its wakes are left
+ * as they are: the wake job withdraws an ended plan's, and any other gets the next night's check.
+ *   plan_gone, plan_ended   the plan was removed, or stopped, while the check ran
+ *   plan_changed            the plan's revision moved while the check ran (rule: still the revision)
+ *   not_admitted            the player is no longer admitted (an unfinished check taken over after the admission ended)
+ *   no_wakes_left           every wake it answered was closed or withdrawn meanwhile
+ *   night_already_checked   a later check of the plan was applied before this one finished
+ */
+export const CHECK_NOT_APPLIED_CODES = Object.freeze(['plan_gone', 'plan_ended', 'plan_changed', 'not_admitted', 'no_wakes_left', 'night_already_checked']);
+/**
+ * A claim older than this was a run's that has ended (the job runs at most 300 seconds): the next run may take the check
+ * over. A younger claim is another run at work, and the check is left to it.
+ */
+export const CLAIM_STALE_MS = 330_000;
+/** The ledger's line every paid step of a check is set aside on (rule 6). */
+export const CHECK_SPEND_LINE = 'monitoring';
+export const CHECK_STEPS = Object.freeze(['one', 'two']);
+const OP_ID_SCHEMA = 'checkSpend/1';
+
+/** One paid step's ledger id: from the check's id and the step, so the same step of the same check is the same operation. */
+export function checkOpIdOf({ checkId, step }) {
+  if (!hasText(checkId) || !CHECK_STEPS.includes(step)) throw new TypeError('checkOpIdOf needs the check\'s id and the step');
+  return `check-${sha256(JSON.stringify([OP_ID_SCHEMA, checkId, step]))}`;
+}
+
 /** What a removed sentence leaves behind (ruling 10): why, how long, and a hash. Never the text. */
 export const removedOf = (code, text) => ({ code, length: String(text ?? '').length, hash: sha256(String(text ?? '')) });

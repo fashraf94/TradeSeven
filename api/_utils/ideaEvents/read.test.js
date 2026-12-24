@@ -91,7 +91,7 @@ describe('readIdeaEvents: one form\'s entries, the caller\'s own, in order', () 
     expect(await readIdeaEvents(db, { uid: B, sessionId: OTHER })).toEqual([]);
   });
   it('an entry of a kind this task does not write is read as stored, never dropped and never a throw', async () => {
-    const later = { ...stopped(A, SID, T(40)), kind: 'check_ran', detail: { outcome: 'quiet' }, extra: { note: 'a later stage' } };
+    const later = { ...stopped(A, SID, T(40)), kind: 'update_shown', detail: { updateId: 'u-1' }, extra: { note: 'a later stage' } };
     const { db } = recordedDb(seedOf([...entries, later]));
     const got = await readIdeaEvents(db, { uid: A, sessionId: SID });
     expect(got.at(-1)).toEqual(later);

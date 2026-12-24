@@ -19,7 +19,10 @@
 //   known         what we know about this stock: sourced, dated entries (seededKnownOf)
 //   nextCheck     { date, rule, what, earningsSymbol }, copied up from the form so plans that are due can be found
 //                 without opening the research
-//   health        { state: 'not_checked', at: null, reason: null }: no health check runs in this task
+//   health        { state: 'not_checked', at: null, reason: null } until a first nightly check (beta task 3.2). A check
+//                 leaves { state: holding|strained|broken, at: the night's close, reason, strainedChecks, calmChecks },
+//                 `nextCheck.setOn` (the night the next check was set for) and `lastCheck` { night, checkId, at, result }
+//                 (checkedPlanOf, below). A plan ended by code has `ended.by: 'code'` and health `broken` (ruling 14)
 //   story         dated lines from the fixed lines (words.js), at most PLAN_STORY_MAX kept (ruling R2)
 //   wordsVersion  the fixed lines' version
 //   reserved      written as null, by name (rule 9): reviewDate; marketFacts and marketFactsAt (5.3); storyType and
@@ -48,8 +51,20 @@ export const PLAN_FOLLOW_MAX = 5;
 export const PLAN_STORY_MAX = 20;
 export const PLAN_STATUSES = Object.freeze(['following', 'ended']);
 export const PLAN_OPTIONS = Object.freeze(['follow']);
-/** The story lines this task writes, by code. */
-export const PLAN_STORY_CODES = Object.freeze(['started', 'stopped']);
+/** The story lines a plan can hold, by code. `ended_by_code` is the nightly check's (beta task 3.2, ruling 18). */
+export const PLAN_STORY_CODES = Object.freeze(['started', 'stopped', 'ended_by_code']);
+/**
+ * The plan's health, by word (beta task 3.2; the plan thread's rulings 14 and 18 of 22 Dec 2026): `not_checked` until a
+ * first check, then what the nightly check leaves. planChecks/model.js holds the same list (a test holds the two equal).
+ */
+export const PLAN_HEALTH_STATES = Object.freeze(['not_checked', 'holding', 'strained', 'broken']);
+/**
+ * The results a nightly check can leave on a plan (`lastCheck.result`). planChecks/model.js holds the same list (a test
+ * holds the two equal): a check's result is one of these codes, never free text.
+ */
+export const PLAN_CHECK_RESULTS = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
+/** Who can end a plan: the player (a stop), or code (the nightly check, on the price wrong-if code tested; ruling 14). */
+export const PLAN_ENDED_BY = Object.freeze(['player', 'code']);
 /** The fields a later task fills, written as null by name (rule 9). */
 export const PLAN_RESERVED_FIELDS = Object.freeze(['reviewDate', 'marketFacts', 'marketFactsAt', 'storyType', 'horizon', 'marks', 'setup', 'sizing', 'bookIdeaId']);
 
@@ -177,4 +192,65 @@ export function stoppedPlanOf(plan, { nowIso }) {
   if (!day) throw new TypeError('stoppedPlanOf needs the stop\'s time (ISO)');
   const line = { at: nowIso, day, code: 'stopped', text: stoppedLineOf({ label: labelOf(plan.choice) }) };
   return { ...plan, status: 'ended', ended: { at: nowIso, by: 'player', reason: 'player_stopped' }, rev: plan.rev + 1, updatedAt: nowIso, story: storyWith(plan.story, line) };
+}
+
+const countOf = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
+
+/**
+ * The plan after one nightly check (beta task 3.2, session 2; the plan thread's rulings 14, 18 and the fact sheet's
+ * carry of 22 Dec 2026). Pure: planChecks/store.js writes what this returns, inside the check's one transaction. Every
+ * check raises the revision by one. A plan that has already ended is returned as it is, the same object: a check never
+ * changes an ended plan.
+ *
+ *   health      { state, reason, strainedChecks, calmChecks } as the check decided it. Stored with `at`: THE NIGHT'S CLOSE
+ *               (not the check's own time, which is the next morning), so the day the health was set for is the night.
+ *               A check whose result is a gap leaves the health as it was; for a plan never checked before that is still
+ *               `not_checked`, now with the gap's reason and the night (its `lastCheck` says a check ran).
+ *   nextCheck   { date, rule, earningsSymbol } when the check moved the date, else null (the date stays as it is: a plan
+ *               ended by code, or a date the calendar could not give). Stored with `setOn`: the night it was set for.
+ *               `what` (the form's own line) is kept.
+ *   known       { add, drop }: the entry the check adds to "what we know", and the oldest `monitor` entry that leaves
+ *               when one more would pass the most kept; each null when there is none.
+ *   lastCheck   written here: { night, checkId, at, result }, so the next check finds what this one left, and the fact
+ *               sheet can say what research found since.
+ *   ends        null, or the check's own `{ by: 'code', reason, storyLine }`: THE ONE WAY CODE ENDS A PLAN (ruling 14).
+ *               The plan's status becomes 'ended', `ended` is `{ at, by: 'code', reason }`, and the story gains the line
+ *               "Ended by its wrong-if on {date}." It throws for any other maker: nothing but code ends a plan here.
+ */
+export function checkedPlanOf(plan, { nowIso, night, nightCloseIso, checkId, result, health, nextCheck = null, known = null, ends = null }) {
+  if (plan?.status !== 'following') return plan;
+  const day = typeof nowIso === 'string' ? etDateOf(nowIso) : null;
+  if (!day) throw new TypeError('checkedPlanOf needs the check\'s time (ISO)');
+  if (!isCalendarDay(night) || etDateOf(nightCloseIso) !== night) throw new TypeError('checkedPlanOf needs the night and its close');
+  if (!hasText(checkId) || !PLAN_CHECK_RESULTS.includes(result)) throw new TypeError('checkedPlanOf needs the check\'s id and its result, by code');
+  if (!PLAN_HEALTH_STATES.includes(health?.state)) throw new TypeError('checkedPlanOf: a check leaves a plan holding, strained or broken, or as it was');
+  // a first check that could not finish its reading learned nothing of the plan: it stays not checked, with the reason.
+  // No check puts a plan that has a health back to not checked.
+  if (health.state === 'not_checked' && (plan.health?.state ?? 'not_checked') !== 'not_checked') throw new TypeError('checkedPlanOf: a check never puts a plan back to not checked');
+  if (ends !== null && (ends?.by !== 'code' || !hasText(ends.reason) || !hasText(ends.storyLine))) throw new TypeError('checkedPlanOf: only code ends a plan, with its reason and its story line');
+  if ((ends !== null) !== (health.state === 'broken')) throw new TypeError('checkedPlanOf: a plan is broken when code ends it, and only then');
+  if (nextCheck !== null && !isCalendarDay(nextCheck?.date)) throw new TypeError('checkedPlanOf: a moved check date is a calendar day');
+  let kept = Array.isArray(plan.known) ? plan.known : [];
+  if (known?.drop) {
+    const at = kept.findIndex((k) => k?.source?.from === 'monitor' && k.source.url === known.drop.source?.url && k.addedAt === known.drop.addedAt);
+    if (at >= 0) kept = [...kept.slice(0, at), ...kept.slice(at + 1)];
+  }
+  if (known?.add) kept = [...kept, known.add];
+  const after = {
+    ...plan,
+    rev: plan.rev + 1,
+    updatedAt: nowIso,
+    health: { state: health.state, at: nightCloseIso, reason: hasText(health.reason) ? health.reason : null, strainedChecks: countOf(health.strainedChecks), calmChecks: countOf(health.calmChecks) },
+    known: kept,
+    lastCheck: { night, checkId, at: nowIso, result },
+  };
+  if (nextCheck !== null) {
+    after.nextCheck = { date: nextCheck.date, rule: nextCheck.rule ?? null, what: plan.nextCheck?.what ?? null, earningsSymbol: nextCheck.earningsSymbol ?? null, setOn: night };
+  }
+  if (ends !== null) {
+    after.status = 'ended';
+    after.ended = { at: nowIso, by: 'code', reason: ends.reason };
+    after.story = storyWith(plan.story, { at: nowIso, day, code: 'ended_by_code', text: ends.storyLine });
+  }
+  return after;
 }
