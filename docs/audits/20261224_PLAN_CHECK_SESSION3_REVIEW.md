@@ -234,6 +234,33 @@ after that record was merged, showed more:
    says "do not open it"; by that letter the sentence "The builder opened none" was too strong, and this corrects it.
    No content of an exam pack or a key was ever printed, read by the builder, or used.
 
+### Added on 24 Dec, after the sitting: the counts above were short
+
+The plan thread asked where each of those commands ran. To answer, the builder listed every recursive word search and
+folder compare in its own transcript and in the 25 helper transcripts (`grep`, `git grep`, `rg`, `diff` and the search
+tool), sorted by the folder each one passed and the kinds of file it could open. That count is larger than item 3's.
+
+- **The builder: nine word searches, not five.** Besides the five of item 3, four more passed the folder `scripts`
+  with `.json` and `.md` files in reach: one on 22 Dec with no file-type filter (over `api`, `scripts` and
+  `docs/audits`), and three `git grep` commands on 23 Dec over `api`, `src` and `scripts` (two of them over `test`
+  as well). A `git grep` over a folder has no file-type filter: it opens every tracked file there.
+- **Helpers: fourteen word searches, which this record did not list.** Seven helpers ran them on 22 and 23 Dec: seven
+  searches over the worktree (two helpers, on 22 Dec) and seven over scratch copies of this branch's commits
+  (`review-tree`, `words-review-tree`, `job-review-tree`).
+- **Where they ran.** Every one of these commands, and every folder compare of item 1, ran in this task's worktree or
+  in a scratch copy of one of this branch's commits. None ran in the main checkout.
+- **Two names the exam's owner asked about.** No file named `cases.directions-2.json` or `KEY_SOURCES.md` was in any
+  folder these commands passed. Checked by names only: no commit on any branch of this clone ever added or removed a
+  file of either name, none is in the worktree, and none is in the six scratch copies, which were still on disk when
+  this was checked. For a file git does not track, that is true of 24 Dec and cannot be shown for the days before.
+- **What came back.** In the results of all of these commands, the count of each exam-like name (`cases.`,
+  `answer_key`, `KEY_SOURCES`, `blind-key`, `fresh`, `directions-2`) is zero. Item 3's last sentence stands.
+
+Item 3's count was short because the builder looked for the searches it remembered, by their words, instead of listing
+every recursive command. The list above has a limit of its own: a search written another way (a script that walks
+folders, `find` with `-exec`) is not in it. Thirteen more of the builder's searches walked the same folders with a
+filter that lets in code and test files only. All of this was before the standing rule of 23 Dec, 11:11 PM Central.
+
 That is why this session's copies leave the folder `scripts/experiments` out, why each brief names its files one by
 one, why each reader's transcript is checked afterwards, and why the builder now searches named folders and files
 only, never `scripts` or the whole checkout.
