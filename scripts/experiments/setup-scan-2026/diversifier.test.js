@@ -57,7 +57,7 @@ describe('the run of the second family', () => {
   it('its arguments and its folder: a family of the register or none, and never the first one\'s folder', () => {
     expect([parseArgs([]).family, parseArgs(['--family=tf1']).family, parseArgs(['--family=dv1']).family]).toEqual(['tf1', 'tf1', 'dv1']);
     for (const bad of ['--family=', '--family=zz', '--family=toString', '--family']) expect(parseArgs([bad]).ok, bad).toBe(false);
-    expect([RUN_FOLDERS, FAMILY_NAMES]).toEqual([{ tf1: 'run', dv1: 'run-diversifier' }, ['tf1', 'dv1']]);
+    expect([RUN_FOLDERS, FAMILY_NAMES]).toEqual([{ tf1: 'run', dv1: 'run-diversifier', ct1: 'run-contrarian' }, ['tf1', 'dv1', 'ct1']]);
     expect(planOfFamily('tf1')).not.toBe(planOfFamily('dv1'));
   });
   it('never writes over a run that is there, and never looks at the first family\'s', async () => {

@@ -11,6 +11,8 @@
 //   node scripts/experiments/setup-scan-2026/run.mjs --family=dv1 [...]     the Diversifier's rows and cases (session 4), into
 //     `run-diversifier/`: the same rows.ndjson, briefs.ndjson, cases.ndjson and manifest.json, with diversifier.json, its counts and
 //     its comparison with card 5 of the card count (diversifier.mjs), in place of the summary, the tables and the parity count
+//   node scripts/experiments/setup-scan-2026/run.mjs --family=ct1 [...]     the Contrarian's (session 5), into `run-contrarian/`: the
+//     same four files, with contrarian.json, its counts and its comparison with card 17 of the card count (contrarian.mjs)
 //
 // It writes into `run/`, beside the files it read: rows.ndjson (every stock and night, whole), briefs.ndjson, cases.ndjson and
 // manifest.json; then summary.json with tables.md, and parity.json with parity.md. summary.json holds counts and spreads: it
@@ -25,6 +27,7 @@ import process from 'node:process';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { compute, openSnapshot, OUTPUT } from './compute.mjs';
+import { contrarianOf } from './contrarian.mjs';
 import { diversifierOf } from './diversifier.mjs';
 import { hashOf } from './files.mjs';
 import { reuseFormatters } from './formatters.mjs';
@@ -37,7 +40,9 @@ import { stepReachOf } from './steps.mjs';
 import { summaryOf } from './summary.mjs';
 
 /** Each family's own folder beside the snapshot: one family's run is never written over another's. */
-export const RUN_FOLDERS = Object.freeze({ tf1: 'run', dv1: 'run-diversifier' });
+export const RUN_FOLDERS = Object.freeze({ tf1: 'run', dv1: 'run-diversifier', ct1: 'run-contrarian' });
+/** A later family's own counts and its comparison with its card of the count, in place of the first family's summary: its counter, and its file. */
+const COUNTED = Object.freeze({ dv1: [diversifierOf, 'diversifier.json'], ct1: [contrarianOf, 'contrarian.json'] });
 
 export function parseArgs(argv) {
   const out = { in: DEFAULT_OUT, processes: 8, computedAt: null, again: false, family: 'tf1' };
@@ -98,8 +103,8 @@ export async function parityCount({ snapshot, records, nightSessions, sessions, 
 
 /**
  * The run's own files, from the ones it read: the rows and cases unless `again`, then the counts, the tables and the parity
- * count. `scope`: { nightSessions, sessions, stocks, paritySessions, parityStocks }. `family`: `tf1`, or `dv1`, whose counts
- * and comparison are diversifier.mjs's, over `parityStocks` on every night.
+ * count. `scope`: { nightSessions, sessions, stocks, paritySessions, parityStocks }. `family`: `tf1`, or a later one, whose
+ * counts and comparison are its own module's (diversifier.mjs, contrarian.mjs), over `parityStocks` on every night.
  * @returns {Promise<{ rows: number, manifest: object }>}
  */
 export async function measure({ snapshot, records, out, scope, computedAt, processes, family = 'tf1', again = false, timed = () => {} }) {
@@ -116,12 +121,13 @@ export async function measure({ snapshot, records, out, scope, computedAt, proce
   }
   timed('the row file, read back');
   const briefs = await listOf(at(OUTPUT.briefs));
-  if (family === 'dv1') {
+  if (Object.hasOwn(COUNTED, family)) {
+    const [counterOf, name] = COUNTED[family];
     const db = openSnapshot(snapshot);
     const data = { sessions: nightSessions, history: Object.fromEntries(await readHistories(db, [...stocks, ...FUNDS], nightSessions)), nights: await readNightAnswers(db, nightSessions) };
-    const taken = diversifierOf({ data, game: scope.parityStocks });
+    const taken = counterOf({ data, game: scope.parityStocks });
     const rows = await checkRows({ file: at(OUTPUT.rows), briefs, sessions, stocks, family, each: taken.add });
-    write('diversifier.json', `${JSON.stringify({ manifest, ...taken.done(await listOf(at(OUTPUT.cases))) }, null, 1)}\n`);
+    write(name, `${JSON.stringify({ manifest, ...taken.done(await listOf(at(OUTPUT.cases))) }, null, 1)}\n`);
     return { rows, manifest };
   }
   const rows = await checkRows({ file: at(OUTPUT.rows), briefs, sessions, stocks });

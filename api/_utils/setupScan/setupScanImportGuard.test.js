@@ -39,7 +39,7 @@ const product = lib.filter((f) => !isTest(f.path));
 describe('the setup scan\'s boundary', () => {
   it('reads the folder and the repository (the guard itself is running)', () => {
     expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual([
-      'case.js', 'constants.js', 'dv1.js', 'ending.js', 'families.js', 'fence.js', 'gate.js', 'levels.js', 'night.js', 'priceSources.js', 'reader.js', 'row.js', 'rows.js', 'run.js', 'schedule.js', 'series.js', 'source.js', 'stageB.js', 'store.js', 'summary.js', 'switch.js',
+      'case.js', 'constants.js', 'ct1.js', 'dv1.js', 'ending.js', 'families.js', 'fence.js', 'gate.js', 'levels.js', 'night.js', 'priceSources.js', 'reader.js', 'row.js', 'rows.js', 'run.js', 'schedule.js', 'series.js', 'source.js', 'stageB.js', 'store.js', 'summary.js', 'switch.js',
     ]);
     expect(FILES.length).toBeGreaterThan(1500);
   });
@@ -134,6 +134,23 @@ describe('the setup scan\'s boundary', () => {
     expect(having(/Math\.max/)).toEqual(['run.js']); // the run's clock, and no highest price
     // where a listed date is asked for: the gate for a window, the row for 5.1's facts, the ending for a hold
     expect(having(/notTrustedIn\(/)).toEqual(['ending.js', 'gate.js', 'row.js']);
+  });
+  it('the third family takes its low, floor, average, range, volume and trend from the evaluator, its windows from its rule set, its stop\'s fraction from the Chart view (session 5)', () => {
+    const text = (file) => code(FILES.find((f) => f.path === `${LIB}${file}`).text);
+    const ct1 = text('ct1.js');
+    expect([
+      'computeTfFacts({ bars: bars ?? [] })', 'today.evidence.pullbackLows[0]?.low', 'swingLow: floor', 'deriveRegime(entryChecks(today.facts, today.evidence.pullbackLows))',
+      'T.swingLookbackBars', 'T.smaFastLength', 'T.atrLength', 'T.volumeAverageLength', 'MIN_COMPLETED_BARS', 'windowEvidenceFor({', 'breakdownLevelsFor',
+    ].filter((t) => !ct1.includes(t))).toEqual([]);
+    // the one number of its own is the volume multiple, written once; nothing walks the bars, and all it reads off a bar itself is two dates
+    expect(ct1.match(/\b1\.2\b/g)).toEqual(['1.2']);
+    expect(ct1.match(/Math\.|\.sort\(|\.slice\(|\bfor\s*\(|\bwhile\s*\(|\.reduce\(/g)).toBe(null);
+    expect(ct1.match(/\bbars\[[^\]]*\]\.\w+/g)).toEqual(['bars[0].date', 'bars[bars.length - 1].date']);
+    // the stop is the low less the Chart view's own fraction: the two rules that start from a low share one function
+    const levels = text('levels.js');
+    expect(['const lowStopOf = ({ low, atr }) => subtractDecimal(D(low), multiplyDecimal(D(STOP_ATR_FRACTION), D(atr)));', 'const exact = lowStopOf({ low, atr });', ': lowStopOf(levels));'].filter((t) => !levels.includes(t))).toEqual([]);
+    // and it reads no fund, no "not trusted" list and no split of its own: those are the gate's
+    expect(ct1.match(/sectorFundOf|fundHistory|notTrustedIn|exactSplitsIn|windowRefusalOf/g)).toBe(null);
   });
   it('uses nothing that restates a price: no split-restating function is named', () => {
     expect(product.filter((f) => /restateBars|\.ratio\s*\*|\/\s*\w*\.ratio|\*\s*\w*\.ratio/.test(code(f.text))).map((f) => f.path)).toEqual([]);
