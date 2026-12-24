@@ -4568,9 +4568,12 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       const hold = holdTransaction(nth);
       const stalled = advance(runId);
       await hold.reached;
-      // the two other steps of this advance run to their end meanwhile
+      // the two other steps of this advance run to their end meanwhile. The held step keeps its turn for up to four
+      // seconds of real time (advance.js TURN_HOLD_MAX_MS), so this waits by the real clock and not by a count of
+      // ticks: a 5 ms tick lasts about 15 ms on Windows and 5 ms on Linux, where 400 ticks ended before the four seconds
       const done = () => others.every((id) => sessionDoc(id).lastStep?.status === 'completed' && sessionDoc(id).lastStep.startedAt === iso(NOW_MS + 40_000));
-      for (let i = 0; i < 400 && !done(); i += 1) await new Promise((r) => setTimeout(r, 5));
+      const until = performance.now() + 12_000;
+      while (!done() && performance.now() < until) await new Promise((r) => setTimeout(r, 5));
       expect([done(), state.turns.length - turns0]).toEqual([true, 2]);
       const before = [state.turns.length, ops().length];
       const s = sessionDoc(runId);
@@ -4582,8 +4585,8 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect([state.turns.length - before[0], ops().length - before[1]]).toEqual([ran, ran]);
       expect(JSON.stringify(sessionDoc(held).lastStep ?? null) !== heldBefore).toBe(ran === 1);
       expect(sessionDoc(runId).run.open).toBe(false);
-      // this row waits on real time for two steps to end; under many workers it ran close to the default five seconds
-    }, 15_000);
+      // this row waits on real time for two steps to end (four seconds and more): the default five seconds are too few
+    }, 20_000);
 
     // Review KA-2. A failed run's count is stamped with the moment it would have been counted on time. Stamped with a
     // late settling's own moment, it pushed the next count back: the run stayed open after its third paid read, and a
