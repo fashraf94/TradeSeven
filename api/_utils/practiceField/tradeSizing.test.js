@@ -578,7 +578,7 @@ describe('Follow it only: one fixture for every reason, each the smallest change
 
   it('the three sessions must be dates in order: the entry after the signal night, the scheduled sale after the entry', () => {
     const withSessions = (entrySession, saleSessionIfDue) => size({ setup: { ...sizingInput().setup, entrySession, saleSessionIfDue } });
-    for (const [entry, sale] of [[SIGNAL, SALE], [NIGHT_BEFORE, SALE], [ENTRY, SIGNAL], [SALE, ENTRY], [ENTRY, ENTRY], ['11 Jun 2026', SALE], [`${ENTRY}T00:00`, SALE], [ENTRY, `x${SALE}`], ['2026-06-31x', SALE], [ENTRY, '2026-13-01'], [ENTRY, '2026-06-31'], [ENTRY, '2026-06-00'], [ENTRY, '2027-02-29'], [ENTRY, '2100-02-29'], [ENTRY, 20260626], [ENTRY, null]]) {
+    for (const [entry, sale] of [[SIGNAL, SALE], [NIGHT_BEFORE, SALE], [ENTRY, SIGNAL], [SALE, ENTRY], [ENTRY, ENTRY], ['11 Jun 2026', SALE], [`${ENTRY}T00:00`, SALE], [ENTRY, `x${SALE}`], ['2026-06-31x', SALE], [ENTRY, '2026-13-01'], [`${ENTRY} `, SALE], [ENTRY, `${SALE}.0`], [ENTRY, ` ${SALE}`], [ENTRY, '2026-06-31'], [ENTRY, '2026-06-00'], [ENTRY, '2027-02-29'], [ENTRY, '2100-02-29'], [ENTRY, 20260626], [ENTRY, null]]) {
       expect(withSessions(entry, sale).money.reasons, `${entry} ${sale}`).toEqual([{ code: 'schedule_unknown', input: 'setup.entrySession' }]);
     }
     // a day its month does not have is no date; the last day of a month is one, and so is the 29th of February in a leap year
@@ -804,6 +804,7 @@ describe('at the choice the band and the target are judged on the signal close, 
     // a stop that is not below the close
     for (const stop of [100.4, 101]) expect(withLevels({ stop }), String(stop)).toEqual([{ code: 'levels_unusable', input: 'setup.levels', fields: ['stop'] }]);
     expect(withLevels({ stop: 101, target: 99 })).toEqual([{ code: 'levels_unusable', input: 'setup.levels', fields: ['stop', 'target'] }]);
+    expect(withLevels({ stop: 101, target: 100.4 })).toEqual([{ code: 'levels_unusable', input: 'setup.levels', fields: ['stop', 'target'] }]); // a target at the close is not above it
     // a failed check is the scan's own word: the levels beside it are not looked at again
     const failed = sizingInput();
     failed.setup.levels.target = null;
