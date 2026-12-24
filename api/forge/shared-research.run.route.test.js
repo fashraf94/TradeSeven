@@ -3429,6 +3429,26 @@ describe('the job that finishes a run after the app closes (session 3)', () => {
       expect(env.writes).toEqual([]);
     });
 
+    it('the pass counts from the function\'s start, taken before the database handle: a handle that takes two seconds to come does not move the start a step is given (review JA-10)', async () => {
+      state.job = true;
+      state.answer = DIRECTION_ANSWERS();
+      const runId = (await start(DIRECTION)).body.run.runId;
+      const db = state.db;
+      // the handle takes two seconds, once (a cold start)
+      let slow = true;
+      Object.defineProperty(state, 'db', { configurable: true, enumerable: true, get() { if (slow) { slow = false; vi.setSystemTime(Date.now() + 2_000); } return db; } });
+      let p;
+      try {
+        p = await jobPass(3 * MIN);
+      } finally {
+        Object.defineProperty(state, 'db', { configurable: true, enumerable: true, writable: true, value: db });
+      }
+      expect([slow, p.body.advanced, p.body.lease]).toEqual([false, 1, 'taken']);
+      // the step this pass ran began, by its own record, at the function's start, and the lease two seconds after it
+      expect(sessionDoc(runId).lastStep.startedAt).toBe(iso(NOW_MS + 3 * MIN));
+      expect(env.doc(LEASE).takenAt).toBe(iso(NOW_MS + 3 * MIN + 2_000));
+    });
+
     it('a run nothing moved for seven days is closed by the job with no step, also for a player who is no longer allowed in', async () => {
       state.job = true;
       const runId = (await start(DIRECTION)).body.run.runId;
