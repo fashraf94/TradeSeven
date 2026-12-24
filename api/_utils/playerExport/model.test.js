@@ -220,6 +220,22 @@ describe('the file of one player\'s work', () => {
     expect(history[2]).toEqual({ kind: 'later_stage_kind', by: 'code', at: '2026-12-19T10:03:00.000Z', summary: 'kept-a-event-unknown-summary', detail: null, removed: null });
   });
 
+  it('a known kind\'s detail keeps plain values only: a field that holds a record, or a list of records, is left out', async () => {
+    // the event record's view hands a known kind's named fields back as stored, whatever they hold
+    const followed = Object.keys(seedA.docs).find((p) => p.endsWith('/ev_a_2'));
+    const step = Object.keys(seedA.docs).find((p) => p.endsWith('/ev_a_1'));
+    const docs = {
+      ...seedA.docs,
+      [followed]: { ...seedA.docs[followed], detail: { planId: { nested: 'held-a-nested-record' } } },
+      [step]: { ...seedA.docs[step], detail: { ...seedA.docs[step].detail, kind: [{ nested: 'held-a-nested-list' }], searched: [true, 'plain', 3, null] } },
+    };
+    const out = await copyFor(A, docs);
+    expect(out.unshaped).toEqual([]);
+    expect(out.file.parts.history[1].detail).toEqual({});
+    expect(out.file.parts.history[0].detail).toEqual({ searched: [true, 'plain', 3, null], failed: null, blocked: null });
+    expect(JSON.stringify(out.file)).not.toContain('held-a-nested');
+  });
+
   it('each list is oldest first: the forms, the research, the plans', async () => {
     const two = { ...seedA.docs, 'ideaPlans/s_a_0': { ...seedA.docs['ideaPlans/s_a_1'], planId: 's_a_0', createdAt: '2026-12-01T10:00:00.000Z' } };
     const { parts } = (await copyFor(A, two)).file;
