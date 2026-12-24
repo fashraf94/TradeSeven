@@ -181,6 +181,14 @@ describe('the price tags', () => {
       for (const tag of tags) { expect(tag.top).toBeGreaterThanOrEqual(-chart.tag / 2); expect(tag.top + tag.tall).toBeLessThanOrEqual(chart.height); }
     }
   });
+  it('a tag of two lines has the room of two, on each layout, and one of one line the room of one', () => {
+    for (const phone of [false, true]) {
+      const chart = chartOf(ANSWERS.T1, { phone, technical: true });
+      expect(chart.two).toBeGreaterThanOrEqual(chart.tag + 10);
+      const tags = tagsOf(chart, [{ key: 'one', y: 100 }, { key: 'two', y: 200, two: true }]);
+      expect(tags.map((tag) => [tag.key, tag.tall, tag.top])).toEqual([['one', chart.tag, 100 - chart.tag / 2], ['two', chart.two, 200 - chart.two / 2]]);
+    }
+  });
   it('five levels at one price, at the top and at the foot', () => {
     const chart = chartOf(ANSWERS.T1);
     for (const y of [chart.top, chart.floor]) {

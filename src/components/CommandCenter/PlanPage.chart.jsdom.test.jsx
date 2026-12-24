@@ -178,6 +178,17 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     expect(tiles()).toHaveLength(both ? 2 : 0);
   });
 
+  it('the last close has its price from the moment the last day is on, and not before', () => {
+    draw('naturalPullback', layout);
+    press('[data-hub-plan-play]');
+    act(() => clock.frame(0));
+    const seen = [];
+    for (let i = 0; i < 400 && shown() < 60; i += 1) { seen.push([shown() < 60, 'close' in tags()]); act(() => clock.frame(75)); }
+    expect(seen.length).toBeGreaterThan(5);
+    expect(seen.filter(([, said]) => said)).toEqual([]);
+    expect([shown(), tags()]).toEqual([60, { close: `${WORDS.lastClose}${ANSWERS.naturalPullback.latest.close.text}` }]);
+  });
+
   it.each(['T1', 'naturalPullback'])('the tags beside the chart do not move as the stop and the target come in (%s)', (name) => {
     draw(name, layout);
     const places = () => Object.fromEntries(all('[data-hub-plan-tag]').map((el) => [el.dataset.hubPlanTag, el.style.top]));
@@ -225,6 +236,8 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
   it('a breakout on the same day: the server\'s words under the steps, at rest and in the play', () => {
     draw('T2b', layout);
     expect(text('[data-hub-plan-same-day]')).toBe(ANSWERS.T2b.sameDayBreakout);
+    // Once, and with the steps, which at rest are there for a screen reader only.
+    expect([all('[data-hub-plan-same-day]').length, q('[data-hub-plan-same-day]').parentElement === q('[data-hub-plan-steps]').parentElement, q('[data-hub-plan-same-day]').parentElement.style.position]).toEqual([1, true, 'absolute']);
     press('[data-hub-plan-play]');
     expect(text('[data-hub-plan-panel] [data-hub-plan-same-day]')).toBe('It also broke out on the same day.');
     draw('T1', layout);

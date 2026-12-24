@@ -126,6 +126,15 @@ describe.each(LAYOUTS)('the tabs, %s', (layout) => {
     expect(dates()).toEqual([['nextCheck', 'Tue Jan 5', 'The next check'], ['report', 'Thu Jan 28', 'CPVL reports next on Thu Jan 28.']]);
   });
 
+  it('Dates: a report the server does not name a company for is not among them, nor one without its day', () => {
+    const { naturalTurn } = ANSWERS;
+    for (const nextReport of [{ ...naturalTurn.plan.nextReport, symbol: null }, { ...naturalTurn.plan.nextReport, date: null }, null]) {
+      show({ status: 'ready', picture: { ...naturalTurn, plan: { ...naturalTurn.plan, nextReport } } }, layout);
+      openTab('dates');
+      expect(all('[data-hub-plan-date]').map((el) => el.dataset.hubPlanDate)).toEqual(['nextCheck']);
+    }
+  });
+
   it('the plan\'s story stands under the tabs whichever is open, and Follow and Stop stay on the page', () => {
     show(ready('T1'), layout);
     for (const key of TABS) {
