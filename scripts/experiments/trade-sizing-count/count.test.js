@@ -53,14 +53,16 @@ let FOUND;
 let TALLY;
 beforeAll(() => {
   FOUND = foundIn();
-  // each stock counted in a pass of its own, and the seven tallies added
+  // each stock counted in a pass of its own, and the eight tallies added
   TALLY = SYMBOLS.map((symbol) => tallyOf({ stocks: [symbol], histories: HISTORIES, nights: NIGHTS, sessions: SESSIONS })).reduce(mergeTallies, blankTally());
 });
 
 describe('the made-up prices, counted by hand', () => {
   it('the calendar is the real one: 145 sessions from 2 Jan to 31 Jul 2026', () => {
     expect([SESSIONS.length, at(0), at(57), at(60), at(100), SESSIONS.at(-1)]).toEqual([145, '2026-01-02', '2026-03-26', '2026-03-31', '2026-05-28', LAST]);
-    expect(FAMILY_NAMES).toEqual(['tf1', 'dv1']);
+    // every family the scan registers, in its own order: the Contrarian's is the third (on main since 24 Dec 2026)
+    expect(FAMILY_NAMES).toEqual(['tf1', 'dv1', 'ct1']);
+    expect(FAMILIES.map((f) => f.family)).toEqual(FAMILY_NAMES);
     expect(OPTIONS).toEqual(['low', 'standard']);
     expect(COST_CASE_NAMES).toEqual(['cost_unknown', 'no_cost', 'widest_cost']);
   });
@@ -93,6 +95,30 @@ describe('the made-up prices, counted by hand', () => {
       ['CSCO', 100, true, 'follow_only: cost_unknown', 'follow_only: cost_unknown', 'sized 30.62668 by budget', 'sized 61.25336 by budget', 'sized 29.558674 by budget', 'sized 59.117349 by budget'],
     ]);
     expect(FOUND.dv1[0].kase).toMatchObject({ pattern: 'first_close_above_average', levels: { close: 97.3, stop: 91.646, target: 104 }, closeCheck: { passed: true }, stopBand: { side: 'inside' } });
+  });
+
+  it('and the one the Contrarian\'s plan keeps: the dip under the 20-session floor and the close back above it, sized by hand', () => {
+    expect(FOUND.ct1.map(rowOf)).toEqual([
+      ['INTC', 100, true, 'follow_only: cost_unknown', 'follow_only: cost_unknown', 'sized 36.183213 by budget', 'sized 72.366427 by budget', 'sized 34.663234 by budget', 'sized 69.326469 by budget'],
+    ]);
+    const { kase, answers } = FOUND.ct1[0];
+    // the levels, as the made-up prices' header works them: the stop is the low less a quarter of the range, the target the
+    // 20-session average of closes
+    expect(kase).toMatchObject({ id: '2026-05-28_INTC_ct1', pattern: 'failed_breakdown_reclaim', closeCheck: { passed: true, failed: [] }, stopBand: { side: 'inside' } });
+    expect(kase.levels).toMatchObject({ rule: 'failed-breakdown-levels/v0.1', close: 99.4, low: 97, atr: 3.0643, average: 105.1, stop: 96.233925, risk: 3.166075, target: 105.1, reward: 5.7, targetWhy: null });
+    // no cost:     price paid 99.40;   loss = 3.166075 + 3.0643 + 99.40 × 3%               = 9.212375
+    // widest cost: price paid 99.5988; loss = 3.364875 + 3.0643 + 99.5988 × 3% + 0.1991976 = 9.6163366
+    const microShares = (thirds, lossInTenMillionths) => (BigInt(thirds) * 10_000_000n * 1_000_000n) / (3n * BigInt(lossInTenMillionths));
+    expect([microShares(1000, 92_123_750), microShares(2000, 92_123_750), microShares(1000, 96_163_366), microShares(2000, 96_163_366)]).toEqual([36_183_213n, 72_366_427n, 34_663_234n, 69_326_469n]);
+    expect(COST_CASE_NAMES.slice(1).flatMap((name) => OPTIONS.map((option) => answers[name][option].size.microShares))).toEqual([36_183_213, 72_366_427, 34_663_234, 69_326_469]);
+    expect([answers.no_cost.standard.entry.price, answers.widest_cost.standard.entry.price]).toEqual([99.4, 99.5988]);
+    // the worst fall of its 61 bars is the dip's own: the close of 100.00 the night before to the low of 97.00
+    expect(answers.no_cost.standard.perShare.fall).toMatchObject({ basis: 'close_to_low', date: '2026-05-28', sessions: 60 });
+    expect(answers.no_cost.standard.perShare.fall.value).toBeCloseTo(0.03, 12);
+    // the money answer's own check, on the price paid at the widest cost: 3.38% under it, and the target further than the stop
+    expect(answers.widest_cost.standard).toMatchObject({ stop: { price: 96.233925, basis: 'price_paid', side: 'inside' }, target: { price: 105.1, check: 'passed', reward: 5.5012, risk: 3.364875 } });
+    // and the falling line it sits on is no setup of the other two families
+    expect([...FOUND.tf1, ...FOUND.dv1].some((f) => f.kase.symbol === 'INTC')).toBe(false);
   });
 
   it('the pullback\'s sizes, by hand: the option\'s share of $100,000 over the planned loss of one share, rounded down to six decimals', () => {
@@ -141,12 +167,13 @@ describe('the made-up prices, counted by hand', () => {
     expect(MANDATE_FRICTION_TIERS.unknown).toMatchObject({ slippageBps: 5, spreadProxyBps: 15 });
     expect(Object.values(COST_CASES).map((c) => c.tier?.capTier ?? null)).not.toContain('unknown');
     // an unknown cost sizes nothing, whatever else is true of the setup
-    for (const found of [...FOUND.tf1, ...FOUND.dv1]) for (const option of OPTIONS) expect(found.answers.cost_unknown[option].money.reasons.map((r) => r.code)).toContain('cost_unknown');
+    for (const found of FAMILY_NAMES.flatMap((name) => FOUND[name])) for (const option of OPTIONS) expect(found.answers.cost_unknown[option].money.reasons.map((r) => r.code)).toContain('cost_unknown');
+    expect(FAMILY_NAMES.map((name) => FOUND[name].length)).toEqual([13, 1, 1]);
   });
 
   it('the tally of the Trend Follower\'s setups, figure by figure', () => {
     const tf1 = TALLY.families.tf1;
-    expect(TALLY.stocks).toBe(7);
+    expect(TALLY.stocks).toBe(8);
     expect([tf1.setups, tf1.independent]).toEqual([13, 6]);
     // the scan's own answers on the signal close, as the cases hold them
     expect(tf1.closeCheck).toEqual({ passed: 8, failed: 5, noLevels: 0 });
@@ -182,6 +209,20 @@ describe('the made-up prices, counted by hand', () => {
     }
   });
 
+  it('and of the Contrarian\'s: one setup, an independent case, its close check passed and its stop inside the band; sized at either cost, by the budget', () => {
+    const ct1 = TALLY.families.ct1;
+    expect([ct1.setups, ct1.independent, ct1.closeCheck, ct1.scanBand]).toEqual([1, 1, { passed: 1, failed: 0, noLevels: 0 }, { inside: 1, above: 0, below: 0, none: 0 }]);
+    for (const option of OPTIONS) {
+      for (const which of ['all', 'independent']) {
+        expect(ct1.sizings.cost_unknown[option][which]).toEqual({ setups: 1, sized: 0, followOnly: 1, other: 0, binding: {}, stated: { report_date_unknown: 1 }, first: { cost_unknown: 1 }, any: { cost_unknown: 1 } });
+        for (const name of ['no_cost', 'widest_cost']) expect(ct1.sizings[name][option][which]).toEqual({ setups: 1, sized: 1, followOnly: 0, other: 0, binding: { budget: 1 }, stated: { report_date_unknown: 1 }, first: {}, any: {} });
+      }
+    }
+    // the three families' tallies are three: none is another's
+    expect(Object.keys(TALLY.families)).toEqual(['ct1', 'dv1', 'tf1']);
+    expect([TALLY.families.tf1.setups, TALLY.families.dv1.setups, TALLY.families.ct1.setups]).toEqual([13, 1, 1]);
+  });
+
   it('every cell is the test\'s own count of the setups found: sized and Follow it only add up, and the first reasons add up to Follow it only', () => {
     const by = (keys) => keys.reduce((map, key) => ({ ...map, [key]: (map[key] ?? 0) + 1 }), {});
     let cells = 0;
@@ -208,7 +249,8 @@ describe('the made-up prices, counted by hand', () => {
         }
       }
     }
-    expect(cells).toBe(24);
+    // three families, three cost cases, two options, every setup and independent cases only
+    expect(cells).toBe(36);
   });
 });
 
@@ -248,26 +290,29 @@ describe('nothing dated after a setup\'s signal night is read', () => {
   const through = (found, night) => Object.fromEntries(FAMILY_NAMES.map((name) => [name, found[name].filter((f) => f.kase.signalSession <= night)]));
   const after = (found, night) => FAMILY_NAMES.flatMap((name) => found[name].filter((f) => f.kase.signalSession > night));
 
-  it('every bar after 28 May rewritten (three times the price, seven times the volume): the nine setups found through it, and their answers, are the same', () => {
+  it('every bar after 28 May rewritten (three times the price, seven times the volume): the ten setups found through it, and their answers, are the same', () => {
     const rewritten = new Map([...barsOf()].map(([symbol, list]) => [symbol, list.map((bar) => (bar.date <= N ? bar : { ...bar, open: bar.open * 3, high: bar.high * 3, low: bar.low * 3, close: bar.close * 3, adjustedClose: bar.close * 3, volume: bar.volume * 7 }))]));
     const again = foundIn({ histories: historiesOf(rewritten) });
     expect(through(again, N)).toEqual(through(FOUND, N));
-    expect(through(FOUND, N).tf1.length + through(FOUND, N).dv1.length).toBe(9);
+    // eight of the Trend Follower's, the Diversifier's one and the Contrarian's one
+    expect(FAMILY_NAMES.map((name) => through(FOUND, N)[name].length)).toEqual([8, 1, 1]);
     // the rewrite reached the scan: what is found after that night is not what was
     expect(after(FOUND, N).map(rowOf).map((r) => r.slice(0, 2))).toEqual([115, 116, 117, 118, 119].map((k) => ['CSCO', k]));
     expect(after(again, N).map(rowOf)).not.toEqual(after(FOUND, N).map(rowOf));
   });
   it('and with no bar at all after it', () => {
     const cut = new Map([...barsOf()].map(([symbol, list]) => [symbol, list.filter((bar) => bar.date <= N || FUNDS.includes(symbol))]));
-    const again = foundIn({ stocks: ['AAPL', 'CSCO'], histories: historiesOf(cut) });
-    const mine = (found) => Object.fromEntries(FAMILY_NAMES.map((name) => [name, found[name].filter((f) => ['AAPL', 'CSCO'].includes(f.kase.symbol))]));
+    // one stock of each family's: the pullback, the turn and the dip
+    const again = foundIn({ stocks: ['AAPL', 'CSCO', 'INTC'], histories: historiesOf(cut) });
+    const mine = (found) => Object.fromEntries(FAMILY_NAMES.map((name) => [name, found[name].filter((f) => ['AAPL', 'CSCO', 'INTC'].includes(f.kase.symbol))]));
     expect(again).toEqual(mine(through(FOUND, N)));
+    expect(FAMILY_NAMES.map((name) => again[name].length)).toEqual([1, 1, 1]);
     expect(after(again, N)).toEqual([]);
   });
   it('the prices handed to the rule end on the signal night: 61 bars for the worst fall, 20 sessions of dollar volume', () => {
     expect(FALL_BARS).toBe(61);
     let whole = 0;
-    for (const { kase, prices } of [...FOUND.tf1, ...FOUND.dv1]) {
+    for (const { kase, prices } of FAMILY_NAMES.flatMap((name) => FOUND[name])) {
       expect(prices.dollarVolume.window).toMatchObject({ to: kase.signalSession, sessions: 20 });
       if (!prices.fallWindow.ok) continue;
       whole += 1;
@@ -276,7 +321,7 @@ describe('nothing dated after a setup\'s signal night is read', () => {
       expect(prices.fallWindow.bars.every((bar, i) => i === 0 || bar.date < prices.fallWindow.bars[i - 1].date)).toBe(true);
       expect(prices.fallWindow.window).toMatchObject({ to: kase.signalSession, sessions: 61 });
     }
-    expect(whole).toBe(13); // every setup but the one on session 57
+    expect(whole).toBe(14); // every setup of the three families but the one on session 57
   });
   it('a "not trusted" date inside the 61 bars is said, by the scan\'s own gate; with no window, nothing is said of it', () => {
     const history = HISTORIES.get('CMCSA');
@@ -322,16 +367,17 @@ describe('the setups are the scan\'s own', () => {
     expect(plan.cases[0]).toMatchObject({ id: '2026-05-28_AAPL_tf1', symbol: 'AAPL', signalSession: '2026-05-28', createdAt: COMPUTED_AT, reconstruction: true });
   });
   it('no counted case was followed: none has a fill check or an ending', () => {
-    const all = [...FOUND.tf1, ...FOUND.dv1];
-    expect(all).toHaveLength(14);
+    const all = FAMILY_NAMES.flatMap((name) => FOUND[name]);
+    expect(all).toHaveLength(15);
     for (const { kase } of all) expect([kase.fillCheck, kase.ending], kase.id).toEqual([null, null]);
     // a case whose close check failed is never to be followed, which the scan says when it makes it; the others wait, unasked
-    expect(all.map(({ kase }) => kase.followed)).toEqual([null, null, null, null, null, null, null, null, false, false, false, false, false, null]);
+    // (the Trend Follower's thirteen, then the Diversifier's one and the Contrarian's one)
+    expect(all.map(({ kase }) => kase.followed)).toEqual([null, null, null, null, null, null, null, null, false, false, false, false, false, null, null]);
   });
   it('a case carries nothing of the night\'s whole-list facts: made with them or with none, it is the same case', () => {
     const session = '2026-05-28';
     const results = SYMBOLS.map((symbol) => symbolFactsOf({ symbol, session, history: HISTORIES.get(symbol), nights: NIGHTS, fundHistory: HISTORIES.get(sectorFundOf(symbol)) }));
-    expect(rankSwings(results)).toBe(7);
+    expect(rankSwings(results)).toBe(8); // every made-up stock is ranked
     const facts = results.find((r) => r.symbol === 'AAPL').facts;
     expect(facts).toMatchObject({ swingRank: { ok: true }, liquidityTier: { ok: true }, sectorFund: { ok: true } });
     const [withFacts, without] = [night(session, [handed('AAPL', facts)]), night(session, [handed('AAPL')])];
@@ -368,11 +414,14 @@ describe('the setups are the scan\'s own', () => {
     }
   });
   it('the nights planned: from the first the plan does not wait for; a night that waits after it stops the count', () => {
-    expect(FAMILIES.map((family) => plannedOf(family))).toEqual([SESSIONS, SESSIONS]);
-    // the first two nights not complete: every night whose window reaches them waits (55 sessions, and 51 for the Diversifier)
+    expect(FAMILIES.map((family) => plannedOf(family))).toEqual([SESSIONS, SESSIONS, SESSIONS]);
+    // the first two nights not complete: every night whose window reaches them waits (55 sessions for the Trend Follower,
+    // 51 for the Diversifier, and the Trend Follower's own 55 for the Contrarian)
     const late = nightsOf({ [at(0)]: null, [at(1)]: { status: 'partial' } });
-    expect(FAMILIES.map((family) => plannedOf(family, late)[0])).toEqual([at(56), at(52)]);
+    expect(FAMILIES.map((family) => plannedOf(family, late)[0])).toEqual([at(56), at(52), at(56)]);
     expect(plannedOf(familyOf('tf1'), late)).toEqual(SESSIONS.slice(56));
+    expect(plannedOf(familyOf('dv1'), late)).toEqual(SESSIONS.slice(52));
+    expect(plannedOf(familyOf('ct1'), late)).toEqual(SESSIONS.slice(56));
     // the setup on session 57 is still found
     const found = foundIn({ stocks: ['JPM'], nights: late });
     expect(found.tf1.map(rowOf).map((r) => r.slice(0, 2))).toEqual([['JPM', 57]]);
@@ -385,7 +434,7 @@ describe('the setups are the scan\'s own', () => {
 });
 
 describe('a tally is a sum', () => {
-  it('the seven stocks counted one by one and added give the tally of the setups found together', () => {
+  it('the eight stocks counted one by one and added give the tally of the setups found together', () => {
     const together = blankTally();
     together.stocks = SYMBOLS.length;
     for (const name of FAMILY_NAMES) for (const found of FOUND[name]) addSetup(together.families[name], found);
@@ -394,13 +443,13 @@ describe('a tally is a sum', () => {
   });
   it('shared out another way, and added in another order, the same', () => {
     const of = (stocks) => tallyOf({ stocks, histories: HISTORIES, nights: NIGHTS, sessions: SESSIONS });
-    const [a, b] = [of(['KO', 'CSCO', 'AAPL']), of(['NVDA', 'JPM', 'MSFT', 'CMCSA'])];
+    const [a, b] = [of(['KO', 'CSCO', 'AAPL']), of(['NVDA', 'JPM', 'MSFT', 'CMCSA', 'INTC'])];
     expect(mergeTallies(a, b)).toEqual(TALLY);
     expect(JSON.stringify(mergeTallies(b, a))).toBe(JSON.stringify(TALLY));
     expect(JSON.stringify(mergeTallies(blankTally(), mergeTallies(a, mergeTallies(blankTally(), b))))).toBe(JSON.stringify(TALLY));
-    // a part is not the whole
-    expect(a.families.tf1.setups).toBe(9);
-    expect(b.families.tf1.setups).toBe(4);
+    // a part is not the whole: each family's setups are in the share that holds their stocks
+    expect(FAMILY_NAMES.map((name) => a.families[name].setups)).toEqual([9, 1, 0]);
+    expect(FAMILY_NAMES.map((name) => b.families[name].setups)).toEqual([4, 0, 1]);
   });
   it('adding keeps every line of either, in one order', () => {
     const x = { n: 1, lines: { b: 2, a: 1 }, deep: { only: { x: 1 } } };
@@ -431,6 +480,22 @@ describe('the tables', () => {
       '| states `report_date_unknown`, sized or not (never a refusal) | 13 | 13 | 13 |',
     ]);
     expect(tableOf(TALLY.families.tf1.sizings, 'low', 'independent').split('\n').slice(2, 5)).toEqual(['| Setups | 6 | 6 | 6 |', '| **Sized** | **0** | **3** | **3** |', '| **Follow it only** | **6** | **3** | **3** |']);
+  });
+
+  it('the Contrarian\'s table, whole: its one setup is Follow it only with the cost unknown and sized at either cost, by the budget', () => {
+    for (const [option, which] of [['low', 'all'], ['low', 'independent'], ['standard', 'all'], ['standard', 'independent']]) {
+      expect(tableOf(TALLY.families.ct1.sizings, option, which).split('\n'), `${option} ${which}`).toEqual([
+        '|  | Cost unknown | No cost | Widest cost |',
+        '| --- | ---: | ---: | ---: |',
+        '| Setups | 1 | 1 | 1 |',
+        '| **Sized** | **0** | **1** | **1** |',
+        '| **Follow it only** | **1** | **0** | **0** |',
+        '| first reason: `cost_unknown` | 1 | 0 | 0 |',
+        '| carries `cost_unknown`, first or not | 1 | 0 | 0 |',
+        '| sized, held by `budget` | 0 | 1 | 1 |',
+        '| states `report_date_unknown`, sized or not (never a refusal) | 1 | 1 | 1 |',
+      ]);
+    }
   });
 
   // A TALLY WRITTEN BY HAND IN WHICH NO TWO CELLS HOLD THE SAME NUMBER: a figure printed in another's place, or a table
@@ -480,13 +545,20 @@ describe('the tables', () => {
       '| states `stated_in_widest_cost`, sized or not (never a refusal) | 0 | 0 | 1,973 |',
     ]);
     const tables = FAMILY_NAMES.flatMap((name) => OPTIONS.flatMap((option) => ['all', 'independent'].map((which) => tableOf(made.families[name].sizings, option, which))));
-    expect(new Set(tables).size).toBe(8);
+    // three families, two options, every setup and independent cases only: twelve tables, no two the same
+    expect(tables).toHaveLength(12);
+    expect(new Set(tables).size).toBe(12);
+    // and the third family's own table holds its own cells: numbered after the first two's, 164 cells a family (eight of
+    // its own, then twelve tables of thirteen), so 2 × 164 × 7 = 2,296 above the Trend Follower's
+    expect(tableOf(made.families.ct1.sizings, 'low', 'independent').split('\n').slice(2, 6)).toEqual([
+      '| Setups | 3,457 | 3,821 | 4,185 |', '| **Sized** | **3,464** | **3,828** | **4,192** |', '| **Follow it only** | **3,471** | **3,835** | **4,199** |', '| first reason: `cost_unknown` | 3,478 | 3,842 | 4,206 |',
+    ]);
     expect(tableOf(made.families.tf1.sizings, 'standard')).toBe(tableOf(made.families.tf1.sizings, 'standard', 'all'));
   });
 
   it('the report, whole: what was counted, from what, what every count takes as given, and each table under its own heading', () => {
     const made = madeTally();
-    const planned = { tf1: { nights: 201, first: '2026-01-05', last: '2026-11-30' }, dv1: { nights: 187, first: '2026-02-03', last: '2026-12-18' } };
+    const planned = { tf1: { nights: 201, first: '2026-01-05', last: '2026-11-30' }, dv1: { nights: 187, first: '2026-02-03', last: '2026-12-18' }, ct1: { nights: 172, first: '2026-03-02', last: '2026-12-11' } };
     const text = reportOf({ version: COUNT_VERSION, rule: 'the-rule/v9', source: { file: 'made-up.ndjson', bytes: 1234567, sha256: 'abc', lastNight: LAST_NIGHT }, book: { equityUsd: 100000 }, costCases: COST_CASES, planned, tally: made });
     const n = (v) => v.toLocaleString('en-US');
     const head = [
@@ -527,11 +599,18 @@ describe('the tables', () => {
     // the Trend Follower's own line, figure by figure: the first cells of the hand-written tally
     expect(text).toContain('1,014 setups over 201 nights (2026-01-05 to 2026-11-30); 1,021 are independent cases.');
     expect(text).toContain('the close check passed for 1,028, failed for 1,035, no levels for 1,042; the stop inside the band for 1,049, too close for 1,056, too far for 1,063.');
+    // the Contrarian's own lines, under its own heading, with its own planned nights: the third family's first cells
+    expect(text).toContain('## Family `ct1`\n\n3,310 setups over 172 nights (2026-03-02 to 2026-12-11); 3,317 are independent cases.\nThe scan\'s own answers on the signal close: the close check passed for 3,324, failed for 3,331, no levels for 3,338; the stop inside the band for 3,345, too close for 3,352, too far for 3,359.');
+    expect(text.match(/^## Family .*$/gm)).toEqual(['## Family `tf1`', '## Family `dv1`', '## Family `ct1`']);
     // and on the made-up prices, the count's own tally
     const real = reportOf({ version: COUNT_VERSION, rule: 'the-rule/v9', source: { file: 'made-up.ndjson', bytes: 1234567, sha256: 'abc', lastNight: LAST_NIGHT }, book: { equityUsd: 100000 }, costCases: COST_CASES, planned: Object.fromEntries(FAMILY_NAMES.map((name) => [name, { nights: 145, first: at(0), last: LAST }])), tally: TALLY });
-    expect(real).toContain('7 stocks. Counts only.');
+    expect(real).toContain('8 stocks. Counts only.');
     expect(real).toContain('13 setups over 145 nights (2026-01-02 to 2026-07-31); 6 are independent cases.');
     expect(real).toContain('the close check passed for 8, failed for 5, no levels for 0; the stop inside the band for 5, too close for 5, too far for 3.');
+    // the Diversifier's one and the Contrarian's one, each under its own heading
+    for (const name of ['dv1', 'ct1']) {
+      expect(real).toContain(`## Family \`${name}\`\n\n1 setups over 145 nights (2026-01-02 to 2026-07-31); 1 are independent cases.\nThe scan's own answers on the signal close: the close check passed for 1, failed for 0, no levels for 0; the stop inside the band for 1, too close for 0, too far for 0.`);
+    }
     expect(real.match(/^### .*$/gm)).toEqual(FAMILY_NAMES.flatMap((name) => OPTIONS.flatMap((option) => [`### \`${name}\`, the ${option} option, every setup`, `### \`${name}\`, the ${option} option, independent cases only`])));
   });
 });
@@ -554,15 +633,17 @@ describe('the saved file, and the run', () => {
   it('counted from the file, whole or a share of it, the tally is the one counted from the prices themselves', async () => {
     expect(await tallyOfShard({ file, sessions: SESSIONS, stocks: SYMBOLS })).toEqual(TALLY);
     const part = await tallyOfShard({ file, sessions: SESSIONS, stocks: ['CSCO'] });
-    expect([part.stocks, part.families.tf1.setups, part.families.dv1.setups]).toEqual([1, 5, 1]);
-    expect(await plannedOfFile({ file, sessions: SESSIONS })).toEqual({ tf1: { nights: 145, first: '2026-01-02', last: LAST }, dv1: { nights: 145, first: '2026-01-02', last: LAST } });
+    expect([part.stocks, part.families.tf1.setups, part.families.dv1.setups, part.families.ct1.setups]).toEqual([1, 5, 1, 0]);
+    const dip = await tallyOfShard({ file, sessions: SESSIONS, stocks: ['INTC'] });
+    expect([dip.stocks, dip.families.tf1.setups, dip.families.dv1.setups, dip.families.ct1.setups]).toEqual([1, 0, 0, 1]);
+    expect(await plannedOfFile({ file, sessions: SESSIONS })).toEqual({ tf1: { nights: 145, first: '2026-01-02', last: LAST }, dv1: { nights: 145, first: '2026-01-02', last: LAST }, ct1: { nights: 145, first: '2026-01-02', last: LAST } });
   });
   it('a file whose first two nights are not complete: each family\'s planned nights are its own, from the first night its own window is whole', async () => {
     // the Trend Follower's window is 55 sessions and the Diversifier's 51: they begin four nights apart, and neither
-    // counts every night of the file
+    // counts every night of the file. The Contrarian's window is the Trend Follower's own: it begins with it
     const late = path.join(root, 'late.ndjson');
     writeFileSync(late, savedFileOf(barsOf(), { partial: [at(0), at(1)] }));
-    expect(await plannedOfFile({ file: late, sessions: SESSIONS })).toEqual({ tf1: { nights: 89, first: at(56), last: LAST }, dv1: { nights: 93, first: at(52), last: LAST } });
+    expect(await plannedOfFile({ file: late, sessions: SESSIONS })).toEqual({ tf1: { nights: 89, first: at(56), last: LAST }, dv1: { nights: 93, first: at(52), last: LAST }, ct1: { nights: 89, first: at(56), last: LAST } });
     expect(SESSIONS).toHaveLength(145);
   });
   it('the nights are put in the calendar\'s order, whatever the order of the file\'s lines', () => {
@@ -588,12 +669,14 @@ describe('the saved file, and the run', () => {
     expect(result).toMatchObject({
       version: 'trade-sizing-count/v1', computedAt: COMPUTED_AT, nights: 145, options: ['low', 'standard'], costCases: COST_CASES, book: { equityUsd: 100000, positions: 0 },
       source: { file: 'made-up.ndjson', bytes: Buffer.byteLength(text), lastNight: '2026-12-18' },
-      planned: { tf1: { nights: 145 }, dv1: { nights: 145 } },
+      planned: { tf1: { nights: 145 }, dv1: { nights: 145 }, ct1: { nights: 145 } },
     });
+    // the run's planned nights are for every family the scan registers, in its order, and for no other
+    expect(Object.keys(result.planned)).toEqual(['tf1', 'dv1', 'ct1']);
     expect(readdirSync(out).sort()).toEqual(['count.json', 'count.md']);
     expect(JSON.parse(readFileSync(path.join(out, 'count.json'), 'utf8'))).toEqual(JSON.parse(JSON.stringify(result)));
     expect(readFileSync(path.join(out, 'count.md'), 'utf8')).toBe(reportOf(result));
-    expect(lines[0]).toBe(`made-up.ndjson: ${SYMBOLS.length + FUNDS.length} symbols, 7 stocks, 145 nights through 2026-12-18`);
+    expect(lines[0]).toBe(`made-up.ndjson: ${SYMBOLS.length + FUNDS.length} symbols, 8 stocks, 145 nights through 2026-12-18`);
     expect(lines[1]).toBe('counting in 3 processes');
     // a second run into the same folder is refused before anything is read, and the first run's files are as they were
     const before = readFileSync(path.join(out, 'count.json'), 'utf8');
@@ -614,11 +697,11 @@ describe('the saved file, and the run', () => {
     await expect(main(['--input', file, '--out', secondOut, '--processes', '2'], quiet, { worker: second })).rejects.toThrow(/a process ended with 3/);
     expect(readdirSync(secondOut)).toEqual(['parts']);
   });
-  it('the run hands the tables each family\'s own planned nights, where the two differ', async () => {
+  it('the run hands the tables each family\'s own planned nights, where they differ', async () => {
     const late = path.join(root, 'late-run.ndjson');
     writeFileSync(late, savedFileOf(barsOf(), { partial: [at(0), at(1)] }));
     const result = await main(['--input', late, '--out', path.join(root, 'late-run'), '--processes', '1'], quiet);
-    expect(result.planned).toEqual({ tf1: { nights: 89, first: at(56), last: LAST }, dv1: { nights: 93, first: at(52), last: LAST } });
+    expect(result.planned).toEqual({ tf1: { nights: 89, first: at(56), last: LAST }, dv1: { nights: 93, first: at(52), last: LAST }, ct1: { nights: 89, first: at(56), last: LAST } });
   });
   it('the run\'s arguments: the file, a new folder, and from 1 to 8 processes', () => {
     expect(argsOf(['--input', 'a', '--out', 'b'])).toEqual({ input: 'a', out: 'b', processes: 6 });

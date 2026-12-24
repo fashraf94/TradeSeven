@@ -27,7 +27,7 @@
 
 import { setupLevelsOf } from '../../../../src/components/Research/ChartRead/setupLevels.js';
 import { caseOf } from '../../setupScan/case.js';
-import { averageLevelsFor } from '../../setupScan/levels.js';
+import { averageLevelsFor, breakdownLevelsFor } from '../../setupScan/levels.js';
 
 export const SIGNAL = '2026-06-10';
 export const NIGHT_BEFORE = '2026-06-09';
@@ -45,6 +45,12 @@ export const TIERS = Object.freeze({
   small: Object.freeze({ capTier: 'small', slippageBps: 5, spreadProxyBps: 15 }),
 });
 
+/**
+ * ANOTHER SIGNAL NIGHT (`signal`, on the helpers below): the same made-up pullback found on another night, its bars dated
+ * back from that night and its book valued on it, so the scan's own schedule places its entry session after a weekend
+ * or a market holiday. Left out, every helper is on `SIGNAL`.
+ */
+
 /** `n` weekdays, newest first, ending on `from`. */
 export function sessionsBack(from, n) {
   const out = [];
@@ -58,8 +64,8 @@ export function sessionsBack(from, n) {
 }
 
 /** The pullback's bars, newest first. `scale` multiplies every price (and nothing else). */
-export function pullbackBars({ n = 61, scale = 1, volume = 1_000_000 } = {}) {
-  const bars = sessionsBack(SIGNAL, n).map((date, i) => {
+export function pullbackBars({ n = 61, scale = 1, volume = 1_000_000, signal = SIGNAL } = {}) {
+  const bars = sessionsBack(signal, n).map((date, i) => {
     const c = 10040 - 30 * i; // whole cents, so each price is the double of its two-decimal figure
     return { date, open: (c / 100) * scale, high: ((c + 150) / 100) * scale, low: ((c - 150) / 100) * scale, close: (c / 100) * scale, volume };
   });
@@ -125,20 +131,27 @@ export function pullbackLevels({ close, low, atr, high }) {
 /** The second family's levels, by the scan's own rule for it: the stop is the average less one range. */
 export const averageLevels = ({ close, average, atr, high }) => averageLevelsFor({ answer: 'setup', entry: { facts: { C: close, SMA_slow: average, ATR: atr, swingHigh: high } } }).levels;
 
+/**
+ * The third family's levels (`ct1`, the Contrarian's failed breakdown), by the scan's own rule for it: the stop is the
+ * signal night's low less a quarter of the range, and the target the 20-session average of closes when it is above the
+ * close, else none.
+ */
+export const breakdownLevels = ({ close, low, atr, average }) => breakdownLevelsFor({ answer: 'setup', entry: { facts: { C: close, low, ATR: atr, SMA_fast: average } } }).levels;
+
 /** The scan's kept setup for a row with these levels (or with none, said by `levelsWhy`): its own `caseOf`. */
-export function setupOf(levels, { symbol = SYMBOL, family = 'tf1', levelsWhy = null } = {}) {
+export function setupOf(levels, { symbol = SYMBOL, family = 'tf1', levelsWhy = null, pattern = 'pullback_resume', signal = SIGNAL } = {}) {
   return caseOf({
     prior: null,
     row: {
-      answer: 'setup', id: `${SIGNAL}_${symbol}_${family}`, symbol, session: SIGNAL, sectorId: null, sectorFund: null, scan: { version: 'fixture' },
-      pattern: 'pullback_resume', patternsSatisfied: ['pullback_resume'], entry: { checks: [] }, levels, levelsWhy, computedAt: null, reconstruction: true,
+      answer: 'setup', id: `${signal}_${symbol}_${family}`, symbol, session: signal, sectorId: null, sectorFund: null, scan: { version: 'fixture' },
+      pattern, patternsSatisfied: [pattern], entry: { checks: [] }, levels, levelsWhy, computedAt: null, reconstruction: true,
     },
   });
 }
 
 /** The scan's kept setup for the pullback. */
-export function setupCase({ scale = 1 } = {}) {
-  return setupOf(pullbackLevels({ close: 100.4 * scale, low: 97.51 * scale, atr: 3.0564 * scale, high: 108.4 * scale }));
+export function setupCase({ scale = 1, signal = SIGNAL } = {}) {
+  return setupOf(pullbackLevels({ close: 100.4 * scale, low: 97.51 * scale, atr: 3.0564 * scale, high: 108.4 * scale }), { signal });
 }
 
 /**
@@ -210,17 +223,21 @@ export function sameStockBook() {
   };
 }
 
-/** Every input of one sizing, each call a fresh copy: the pullback, the standard option, an empty book, the mid tier. */
-export function sizingInput({ scale = 1, volume = 1_000_000 } = {}) {
-  const bars = pullbackBars({ scale, volume });
+/**
+ * Every input of one sizing, each call a fresh copy: the pullback, the standard option, an empty book, the mid tier.
+ * On `SIGNAL` the next report is known, the day after the scheduled sale. On another signal night (see the top of the
+ * file) no report date is known: a test that wants one hands it in.
+ */
+export function sizingInput({ scale = 1, volume = 1_000_000, signal = SIGNAL } = {}) {
+  const bars = pullbackBars({ scale, volume, signal });
   return {
-    setup: setupCase({ scale }),
+    setup: setupCase({ scale, signal }),
     option: 'standard',
-    book: emptyBook(),
+    book: { ...emptyBook(), marksSession: signal },
     prices: { fallWindow: fallWindow(bars), fallWindowTrusted: true, dollarVolume: dollarVolume(bars) },
     cost: { tier: { ...TIERS.mid }, known: true },
     health: { state: 'not_checked', checkOwed: false },
-    report: { known: true, touches: DAY_AFTER_SALE },
+    report: signal === SIGNAL ? { known: true, touches: DAY_AFTER_SALE } : { known: false },
   };
 }
 

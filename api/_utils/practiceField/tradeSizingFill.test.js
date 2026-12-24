@@ -16,7 +16,7 @@ import { sizeAt, sizeTradeOf, plannedPositionOf, LIMIT_ORDER, FILL_ONLY_LIMITS, 
 import { fillTradeOf, filledPositionOf, FILL_WINDOW } from './tradeSizingFill.js';
 import {
   SIGNAL, NIGHT_BEFORE, ENTRY, DUE, SALE, DAY_AFTER_SALE, SYMBOL, TIERS,
-  sizingInput, paidEdgeInput, roundInput, onLevels, emptyBook, bookBeside, sameStockBook, position, setupOf, reserved, planAtFill,
+  sizingInput, paidEdgeInput, roundInput, onLevels, emptyBook, bookBeside, sameStockBook, position, setupOf, breakdownLevels, reserved, planAtFill,
   ratio, whole, plus, times, against, microWithin,
 } from './__fixtures__/tradeSizingCases.js';
 import { sequenceOf, shuffled, madeUpInputs, roomsOf, cents, microShares } from './__fixtures__/tradeSizingMadeUp.js';
@@ -527,6 +527,53 @@ describe('asked again at the fill, with what is known then', () => {
     expect(withReport({ known: true, touches: 'this week' }).money.reasons).toEqual([{ code: 'report_unreadable', input: 'report' }]);
   });
 
+  it('question 8 at the fill: a report date between the signal night and the entry session is no trading session, and refuses the fill as unreadable', () => {
+    // The scan's own schedule: the pullback found on Friday 12 June 2026 enters on Monday the 15th. Nothing was known of
+    // a report at the choice; by the morning a date is known
+    const input = sizingInput({ signal: '2026-06-12' });
+    const entry = input.setup.entrySession;
+    expect([input.setup.signalSession, entry]).toEqual(['2026-06-12', '2026-06-15']);
+    const plan = plannedPositionOf(sizeTradeOf(input));
+    const at = (report) => morning(input, { plan, session: entry, book: reserved(input.book, plan, { marksSession: entry }), change: (asked) => { asked.report = report; } }).fill;
+    expect(at({ known: false })).toMatchObject({ at: 'fill', money: { answer: 'sized', reasons: [] }, stated: ['report_date_unknown'], size: { shares: 74.726616 } });
+    // Saturday the 13th and Sunday the 14th: no session a report can affect
+    for (const closed of ['2026-06-13', '2026-06-14']) {
+      const fill = at({ known: true, touches: closed });
+      expect(fill.money, closed).toEqual({ answer: 'follow_only', reasons: [{ code: 'report_unreadable', input: 'report', because: 'not_a_trading_session', touches: closed, after: '2026-06-12', before: '2026-06-15' }] });
+      expect([fill.at, fill.size, fill.inputs.report, fill.stated], closed).toEqual(['fill', null, null, []]);
+    }
+    // the sessions either side, as ever: the signal night is a report already out, the entry session is inside the hold
+    expect(at({ known: true, touches: '2026-06-12' })).toMatchObject({ money: { answer: 'sized' }, stated: ['report_date_unknown'], size: { shares: 74.726616 } });
+    expect(codesOf(at({ known: true, touches: entry }))).toEqual(['report_inside_hold']);
+    // and a market holiday: found on Thursday 18 June 2026, entered on Monday the 22nd; Friday the 19th is closed
+    const holiday = sizingInput({ signal: '2026-06-18' });
+    const monday = holiday.setup.entrySession;
+    expect(monday).toBe('2026-06-22');
+    const chosen = plannedPositionOf(sizeTradeOf(holiday));
+    const onHoliday = morning(holiday, { plan: chosen, session: monday, book: reserved(holiday.book, chosen, { marksSession: monday }), change: (asked) => { asked.report = { known: true, touches: '2026-06-19' }; } }).fill;
+    expect(onHoliday.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'report_unreadable', input: 'report', because: 'not_a_trading_session', touches: '2026-06-19', after: '2026-06-18', before: '2026-06-22' }] });
+  });
+
+  it('ct1, as the rule stands today: a chosen plan of the third family is filled like any other, and refused on the price paid at the fill', () => {
+    // the scan's own levels for the Contrarian's family: the stop is the low less a quarter of the range, the target the 20-session average
+    const input = sizingInput();
+    input.setup = setupOf(breakdownLevels({ close: 100.4, low: 97.51, atr: 3.0564, average: 108.4 }), { family: 'ct1', pattern: 'failed_breakdown_reclaim' });
+    expect(input.setup.levels).toMatchObject({ rule: 'failed-breakdown-levels/v0.1', stop: 96.7459, target: 108.4 });
+    // an unchanged price: the chosen size, on the choice's figures
+    const same = morning(input);
+    expect(same.fill).toMatchObject({ at: 'fill', money: { answer: 'sized', reasons: [] }, setup: { id: `${SIGNAL}_FIXT_ct1`, family: 'ct1' }, size: { shares: 74.726616 } });
+    expect(same.fill.size).toEqual(same.choice.size);
+    expect(filledPositionOf(same.fill)).toMatchObject({ id: `${SIGNAL}_FIXT_ct1`, state: 'open', shares: 74.726616, stop: 96.7459, target: 108.4, price: 100.4, pricePaid: 100.5004 });
+    // the morning's price is 104.60: the price paid 104.7046 is 3.6954 under the target and 7.9587 over the stop
+    const up = morning(input, { price: 104.6 });
+    expect(up.fill.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'target_nearer_than_stop', input: 'entry.price', basis: 'price_paid', price: 104.7046, distance: 3.6954, bound: 7.9587 }] });
+    expect(up.fill).toMatchObject({ at: 'fill', size: null, entry: { price: 104.7046, mark: 104.6, basis: 'fill_price' }, stop: { side: 'inside' } });
+    expect(filledPositionOf(up.fill)).toBeNull();
+    // a lower morning: 99.00, the price paid 99.099, 2.3531 over the stop, 2.37% of it: too close
+    const down = morning(input, { price: 99 });
+    expect(down.fill.money.reasons).toMatchObject([{ code: 'stop_too_close', input: 'entry.price', basis: 'price_paid', price: 99.099, bound: 0.03 }]);
+  });
+
   it('A9: an unknown cost refuses the fill; nothing is filled in', () => {
     const fill = withChange((asked) => { asked.cost = { tier: { capTier: 'unknown', slippageBps: 5, spreadProxyBps: 15 }, known: false }; });
     expect(fill.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'cost_unknown', input: 'cost' }] });
@@ -702,7 +749,7 @@ describe('the fill\'s arithmetic, step by step, on one worked example', () => {
   it('step 6, the record of the position it opens: the planned loss and the allowance of a share are final, at the actual price paid', () => {
     expect(filledPositionOf(fill)).toEqual({
       id: `${SIGNAL}_FIXT_tf1`, symbol: 'FIXT', state: 'open', option: 'standard', shares: 52, stop: 96.7459, target: 108.4, price: 101.8, pricePaid: 101.9018,
-      plannedLossPerShare: fill.perShare.usd, allowancePerShare: fill.perShare.allowance, version: 'trade-sizing/v0.2-provisional',
+      plannedLossPerShare: fill.perShare.usd, allowancePerShare: fill.perShare.allowance, version: 'trade-sizing/v0.3-provisional',
     });
   });
 });

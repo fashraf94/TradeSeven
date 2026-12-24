@@ -56,10 +56,17 @@
 //
 // A COMPANY REPORT, BY THE SESSION IT AFFECTS (Astra's ruling 2). `report.touches` is that session: a report released
 // after a close affects the next session, and that is the caller's to hand in correctly.
-//   before the entry session                             stated as `report_date_unknown`: the next one is not known
+//   the signal night or before it                        stated as `report_date_unknown`: the next one is not known
+//   between the signal night and the entry session       Follow it only (`report_unreadable`): no trading session
 //   the entry session through the scheduled sale, both   Follow it only
 //   after the scheduled sale                             sized, nothing stated
 //   said to be known, with no date that can be read      Follow it only (`report_unreadable`)
+// NO TRADING SESSION (the plan thread's answer of 24 Dec 2026 to question 8; Astra may overrule). The entry session is
+// the first session after the signal night, so a date strictly between the two is a day the market is closed: a
+// Saturday, a Sunday, a market holiday. A report affects a session, so such a date was not handed in correctly: it is
+// not read as "before the entry", where the session it does affect, the entry session, would refuse. This file reads
+// no calendar: the setup's own two sessions are what tell it. A closed day handed in anywhere else is placed like the
+// next session after it, which gets the same answer: before the signal night, inside the hold, or after the sale.
 //
 // THE MONEY ANSWER IS JUDGED ON THE PRICE PAID (Astra's ruling 1), at the choice and at the fill. The scan's own
 // answers on the signal close stay what they are, whether there is a setup: its close check must still pass, and its
@@ -119,8 +126,12 @@ import { costFractionOf, isCostTier } from './fills.js';
 import { shareCeilCents, shareLimitCents, toMicroShares } from './money.js';
 import { PLANNED_LOSS_VERSION, plannedLossOf, worstFallOf } from './plannedLoss.js';
 
-/** The rule's name and version. Provisional: the joint stressed loss is a stress rule until an independent check. */
-export const TRADE_SIZING_VERSION = 'trade-sizing/v0.2-provisional';
+/**
+ * The rule's name and version. Provisional: the joint stressed loss is a stress rule until an independent check.
+ * v0.3 (24 Dec 2026): a known report date between the signal night and the entry session is no trading session, and
+ * refuses as `report_unreadable`; under v0.2 it was read as before the entry, stated and sized.
+ */
+export const TRADE_SIZING_VERSION = 'trade-sizing/v0.3-provisional';
 
 /** The two moments the rule is asked at. */
 export const MOMENTS = Object.freeze({ choice: 'choice', fill: 'fill' });
@@ -469,15 +480,21 @@ function healthOf(health, reasons, stated) {
 /**
  * ASTRA'S RULING 2 (and A8): a company report, by the session it affects. Unknown is said by leaving the report out
  * or by `known: false`, and is stated. A report said to be known whose date cannot be read, or one that does not say
- * whether it is known, is not taken for unknown: no size. A known one before the entry session is a report already
- * out, so the next one's date is not known: stated. One from the entry session through the scheduled sale refuses.
- * Hands back what was read, for the answer's `inputs`.
+ * whether it is known, is not taken for unknown: no size. A known one on the signal night or before it is a report
+ * already out, so the next one's date is not known: stated. One strictly between the signal night and the entry
+ * session is no trading session (the header says why): no size, as unreadable. One from the entry session through the
+ * scheduled sale refuses. Hands back what was read, for the answer's `inputs`.
  */
 function reportOf(report, schedule, reasons, stated) {
   if (report === null || report === undefined || (isObject(report) && report.known === false)) { stated.push('report_date_unknown'); return { known: false, touches: null, place: null }; }
   if (!isObject(report) || report.known !== true || !isSession(report.touches)) { reasons.add('report_unreadable', { input: 'report' }); return null; }
   // With no schedule the date cannot be placed: the schedule is the reason said.
   if (schedule === null) return { known: true, touches: report.touches, place: null };
+  // No session lies between the signal night and the entry session: a date there is not the session a report affects.
+  if (report.touches > schedule.signal && report.touches < schedule.entry) {
+    reasons.add('report_unreadable', { input: 'report', because: 'not_a_trading_session', touches: report.touches, after: schedule.signal, before: schedule.entry });
+    return null;
+  }
   if (report.touches < schedule.entry) { stated.push('report_date_unknown'); return { known: true, touches: report.touches, place: REPORT_PLACES.before }; }
   if (report.touches > schedule.sale) return { known: true, touches: report.touches, place: REPORT_PLACES.after };
   reasons.add('report_inside_hold', { input: 'report.touches', touches: report.touches, from: schedule.entry, through: schedule.sale });

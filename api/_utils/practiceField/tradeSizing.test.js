@@ -26,7 +26,7 @@ import {
 import {
   SIGNAL, NIGHT_BEFORE, ENTRY, DUE, SALE, DAY_AFTER_SALE, SYMBOL, TIERS, FOLLOW_ONLY_CASES,
   sizingInput, outOfRangeInput, notHandedBackInput, roundInput, emptyBook, bookBeside, astraBook, sameStockBook, position, pullbackBars, sessionsBack,
-  onLevels, paidEdgeInput, setupOf, pullbackLevels, averageLevels, lowFor, pricePaid,
+  onLevels, paidEdgeInput, setupOf, pullbackLevels, averageLevels, breakdownLevels, lowFor, pricePaid,
   ratio, whole, less, times, against, microWithin, centsDown, centsUp,
 } from './__fixtures__/tradeSizingCases.js';
 
@@ -274,7 +274,7 @@ describe('beside open positions and plans already chosen', () => {
     // 7,510.0547…, rounded UP to 7,510.06
     expect(plan).toEqual({
       id: `${SIGNAL}_FIXT_tf1`, symbol: 'FIXT', state: 'chosen', option: 'standard', shares: 74.726616, stop: 96.7459, target: 108.4, price: first.entry.price,
-      plannedLossPerShare: first.perShare.usd, allowancePerShare: first.perShare.allowance, reservedCents: 751_006, version: 'trade-sizing/v0.2-provisional',
+      plannedLossPerShare: first.perShare.usd, allowancePerShare: first.perShare.allowance, reservedCents: 751_006, version: 'trade-sizing/v0.3-provisional',
     });
     expect(plan.version).toBe(TRADE_SIZING_VERSION);
     const next = sizingInput();
@@ -899,17 +899,68 @@ describe('stated, never blocking', () => {
     expect(size({ report: { known: true, touches: SIGNAL } }).money.answer).toBe('sized');
   });
 
-  it('a date between the signal night and the entry session is no session, and is read as the table says: before the entry (the caller\'s to hand in correctly)', () => {
-    // A setup signalled on Wednesday the 10th whose entry is Monday the 15th (the days between closed). A report on
-    // Saturday the 13th affects the entry session: handed in as the 15th it is caught. Handed in as the 13th, the day
-    // it comes out, it is a date before the entry session: stated, and sized. The rule reads no calendar.
+  // QUESTION 8, THE OTHER READING (the plan thread's answer of 24 Dec 2026; Astra may overrule). Under v0.2 a date between
+  // the signal night and the entry session was read as the table's first row says, before the entry: stated, and sized.
+  const noSession = (touches, after, before) => ({ answer: 'follow_only', reasons: [{ code: 'report_unreadable', input: 'report', because: 'not_a_trading_session', touches, after, before }] });
+
+  it('question 8: a Saturday or a Sunday between the signal night and the entry session is no trading session: Follow it only, as unreadable', () => {
+    // The scan's own schedule: the pullback found on Friday 12 June 2026 enters on Monday the 15th.
+    const friday = (report) => sizeTradeOf({ ...sizingInput({ signal: '2026-06-12' }), report });
+    expect(sizingInput({ signal: '2026-06-12' }).setup).toMatchObject({ id: '2026-06-12_FIXT_tf1', signalSession: '2026-06-12', entrySession: '2026-06-15', saleSessionIfDue: '2026-07-01' });
+    // with no report date known it is the worked example's size, on the same figures a week on
+    expect(friday({ known: false })).toMatchObject({ money: { answer: 'sized', reasons: [] }, stated: ['report_date_unknown'], size: { shares: 74.726616 } });
+    // A report that comes out on Saturday the 13th affects Monday's entry session. Handed in as the 13th, or as Sunday
+    // the 14th, it is no session a report can affect: no size, the date and the two sessions it lies between named
+    for (const closed of ['2026-06-13', '2026-06-14']) {
+      const a = friday({ known: true, touches: closed });
+      expect(a.money, closed).toEqual(noSession(closed, '2026-06-12', '2026-06-15'));
+      expect([a.size, a.limits, a.stated, a.inputs.report], closed).toEqual([null, null, [], null]);
+    }
+    // the two sessions either side are read as ever: the signal night is a report already out, the entry session is inside
+    expect(friday({ known: true, touches: '2026-06-12' })).toMatchObject({ money: { answer: 'sized' }, stated: ['report_date_unknown'], inputs: { report: { place: 'before_entry' } } });
+    expect(friday({ known: true, touches: '2026-06-15' }).money.reasons).toEqual([{ code: 'report_inside_hold', input: 'report.touches', touches: '2026-06-15', from: '2026-06-15', through: '2026-07-01' }]);
+  });
+
+  it('question 8: a market holiday between the signal night and the entry session is none either', () => {
+    // Friday 19 June 2026 is a market holiday: the pullback found on Thursday the 18th enters on Monday the 22nd.
+    const thursday = (report) => sizeTradeOf({ ...sizingInput({ signal: '2026-06-18' }), report });
+    expect(sizingInput({ signal: '2026-06-18' }).setup).toMatchObject({ signalSession: '2026-06-18', entrySession: '2026-06-22' });
+    expect(thursday({ known: false })).toMatchObject({ money: { answer: 'sized', reasons: [] }, size: { shares: 74.726616 } });
+    // the holiday, then the Saturday and the Sunday after it
+    for (const closed of ['2026-06-19', '2026-06-20', '2026-06-21']) {
+      const a = thursday({ known: true, touches: closed });
+      expect(a.money, closed).toEqual(noSession(closed, '2026-06-18', '2026-06-22'));
+      expect([a.size, a.inputs.report], closed).toEqual([null, null]);
+    }
+    expect(thursday({ known: true, touches: '2026-06-18' })).toMatchObject({ money: { answer: 'sized' }, stated: ['report_date_unknown'] });
+    expect(codesOf(thursday({ known: true, touches: '2026-06-22' }))).toEqual(['report_inside_hold']);
+    // and on the worked example, whose entry session is the day after its signal night, no date lies between the two
+    expect(codesOf(size({ report: { known: true, touches: SIGNAL } }))).toEqual([]);
+    expect(codesOf(size({ report: { known: true, touches: ENTRY } }))).toEqual(['report_inside_hold']);
+  });
+
+  it('question 8: the rule reads no calendar: the setup\'s own two sessions say that none lies between them; a closed day anywhere else is placed like the session after it', () => {
+    // A record whose entry session is Monday the 15th for a signal on Wednesday the 10th: whatever a calendar says of
+    // the days between, the record says its entry is the first session after its signal night
     const later = (touches) => size({ setup: { ...sizingInput().setup, entrySession: '2026-06-15' }, report: { known: true, touches } });
     expect(codesOf(later('2026-06-15'))).toEqual(['report_inside_hold']);
     for (const between of ['2026-06-11', '2026-06-13', '2026-06-14']) {
       const a = later(between);
-      expect(a, between).toMatchObject({ money: { answer: 'sized', reasons: [] }, stated: ['report_date_unknown'] });
-      expect(a.inputs.report).toEqual({ known: true, touches: between, place: 'before_entry' });
+      expect(a.money, between).toEqual(noSession(between, SIGNAL, '2026-06-15'));
+      expect(a.inputs.report).toBeNull();
     }
+    // it is said beside every other reason, in the fixed order, and never twice
+    expect(codesOf(size({ setup: { ...sizingInput().setup, entrySession: '2026-06-15' }, report: { known: true, touches: '2026-06-13' }, health: { state: 'broken' }, cost: null }))).toEqual(['plan_broken', 'report_unreadable', 'cost_unknown']);
+    // with no schedule there are no two sessions to hold the date between: the schedule is the reason said
+    expect(codesOf(size({ setup: { ...sizingInput().setup, entrySession: null }, report: { known: true, touches: '2026-06-13' } }))).toEqual(['schedule_unknown']);
+    // NOT BUILT, AND SAID: a closed day that is not between the two sessions is not known for one. It is placed like
+    // the next session after it, which gets the same answer. The worked example's hold is 11 to 29 June 2026:
+    // Sunday 7 June (before the signal night): stated and sized, as Monday the 8th would be
+    expect(size({ report: { known: true, touches: '2026-06-07' } })).toMatchObject({ money: { answer: 'sized' }, stated: ['report_date_unknown'], inputs: { report: { place: 'before_entry' } } });
+    // Saturday 13 June and the holiday of the 19th (inside the hold): Follow it only, as the sessions after them would be
+    for (const inside of ['2026-06-13', '2026-06-19']) expect(codesOf(size({ report: { known: true, touches: inside } })), inside).toEqual(['report_inside_hold']);
+    // Saturday 4 July (after the scheduled sale): sized, nothing stated, as Monday the 6th would be
+    expect(size({ report: { known: true, touches: '2026-07-04' } })).toMatchObject({ money: { answer: 'sized', reasons: [] }, stated: [], inputs: { report: { place: 'after_hold' } } });
   });
 
   it('with no schedule a report date cannot be placed: the schedule is the reason said, and the date is not called unknown', () => {
@@ -1185,6 +1236,103 @@ describe('a record is believed only where the scan\'s own functions give it agai
     delete other.setup.levels.average;
     expect(sizeTradeOf(other).money.reasons).toEqual(unusable('average'));
   });
+
+  // THE THIRD FAMILY, `ct1` (the Contrarian's failed breakdown and reclaim; on main since 24 Dec 2026). THE RULE IS NOT
+  // CHANGED FOR IT: these rows hold what the rule answers today on a `ct1` setup made by the scan's own
+  // `breakdownLevelsFor`. Whether `ct1` takes paper money is with Astra.
+  const ct1Input = (figures = {}) => {
+    const x = sizingInput();
+    x.setup = setupOf(breakdownLevels({ close: 100.4, low: 97.51, atr: 3.0564, average: 108.4, ...figures }), { family: 'ct1', pattern: 'failed_breakdown_reclaim' });
+    return x;
+  };
+
+  it('ct1, as the rule stands today: a setup made by the scan\'s own breakdownLevelsFor is read by its own rule, its stored stop rebuilt exactly from its low and range, and sized', () => {
+    const x = ct1Input();
+    // the scan's own record: the stop is the signal night's low less a quarter of the range, the target the 20-session average of closes
+    expect(x.setup).toMatchObject({ id: `${SIGNAL}_FIXT_ct1`, pattern: 'failed_breakdown_reclaim', closeCheck: { passed: true, failed: [] }, stopBand: { side: 'inside' }, entrySession: ENTRY, saleSessionIfDue: SALE });
+    expect(x.setup.levels).toEqual({ rule: 'failed-breakdown-levels/v0.1', close: 100.4, low: 97.51, atr: 3.0564, average: 108.4, stop: 96.7459, risk: 3.6541, target: 108.4, reward: 8, ratio: 8 / 3.6541, targetWhy: null });
+    // rebuilt by the tests' own arithmetic: 97.51 less 0.25 × 3.0564 is 96.7459, exactly
+    expect(against(ratio(x.setup.levels.stop), less(ratio(97.51), times(ratio(0.25), ratio(3.0564))))).toBe(0);
+    const a = sizeTradeOf(x);
+    expect(a).toMatchObject({
+      money: { answer: 'sized', reasons: [] }, setup: { found: true, id: `${SIGNAL}_FIXT_ct1`, family: 'ct1' },
+      stop: { price: 96.7459, basis: 'price_paid', side: 'inside', scan: { side: 'inside' } }, target: { price: 108.4, check: 'passed', scan: 'passed' },
+    });
+    // on the pullback's own four figures it is the worked example's answer, figure by figure: the rule reads no family
+    const pullback = size();
+    expect(a.size).toEqual(pullback.size);
+    expect(a.size.shares).toBe(74.726616);
+    expect([a.entry, a.perShare, a.limits, a.binding, a.bindingAll, a.stated]).toEqual([pullback.entry, pullback.perShare, pullback.limits, pullback.binding, pullback.bindingAll, pullback.stated]);
+    // and its plan is the book's record of it, on its own stop and target
+    expect(plannedPositionOf(a)).toMatchObject({ id: `${SIGNAL}_FIXT_ct1`, symbol: 'FIXT', state: 'chosen', option: 'standard', shares: 74.726616, stop: 96.7459, target: 108.4, version: TRADE_SIZING_VERSION });
+  });
+
+  it('ct1: a stored stop that is not its low less a quarter of its range is not believed; the low and the range are what the rule reads', () => {
+    // a finer figure, the offline count's made-up dip: low 97.00, range 3.0643, so the stop is 96.233925, rebuilt exactly
+    const fine = ct1Input({ close: 99.4, low: 97, atr: 3.0643, average: 105.1 });
+    expect(fine.setup.levels).toMatchObject({ rule: 'failed-breakdown-levels/v0.1', stop: 96.233925, risk: 3.166075, target: 105.1, reward: 5.7 });
+    expect(against(ratio(fine.setup.levels.stop), less(ratio(97), times(ratio(0.25), ratio(3.0643))))).toBe(0);
+    expect(sizeTradeOf(fine)).toMatchObject({ money: { answer: 'sized', reasons: [] }, setup: { family: 'ct1' }, stop: { price: 96.233925, side: 'inside' } });
+    // another stop beside the same low and range: the second family's (the average less one range), a cent either
+    // way, the low itself
+    for (const stop of [108.4 - 3.0564, 96.7559, 96.7359, 97.51]) {
+      const other = ct1Input();
+      other.setup.levels.stop = stop;
+      expect(sizeTradeOf(other).money.reasons, String(stop)).toEqual(unusable('stop'));
+    }
+    // to a hair, as for the first family: the last digits of a double are the same stop
+    for (const factor of [1 + 1e-12, 1 - 1e-12]) {
+      const same = ct1Input();
+      same.setup.levels.stop = 96.7459 * factor;
+      expect(sizeTradeOf(same).money.answer, String(factor)).toBe('sized');
+    }
+    // without the low, or the range, the stop cannot be worked out again
+    const noLow = ct1Input();
+    delete noLow.setup.levels.low;
+    expect(sizeTradeOf(noLow).money.reasons).toEqual(unusable('low'));
+    const noRange = ct1Input();
+    noRange.setup.levels.atr = null;
+    expect(sizeTradeOf(noRange).money.reasons).toEqual(unusable('atr'));
+    // the stored average is not read again (as the first two families' 20-session high is not): the target is the stored target
+    const noAverage = ct1Input();
+    delete noAverage.setup.levels.average;
+    expect(sizeTradeOf(noAverage).size).toEqual(sizeTradeOf(ct1Input()).size);
+  });
+
+  it('ct1: refused on the price paid: the target further than the stop on the close and nearer on the price paid; the stop inside the band on the close and too far on the price paid', () => {
+    // close 100.40, stop 96.40 (the low 97.1641 less 0.7641), target the average 104.50. On the close the reward 4.10
+    // is over the risk 4.00, and the scan's check passes. The price paid is 100.5004: reward 3.9996 against risk 4.1004
+    const near = ct1Input({ low: lowFor(96.4, 3.0564), average: 104.5 });
+    expect(near.setup.levels).toMatchObject({ rule: 'failed-breakdown-levels/v0.1', low: 97.1641, stop: 96.4, risk: 4, target: 104.5, reward: 4.1 });
+    expect(near.setup).toMatchObject({ closeCheck: { passed: true, failed: [] }, stopBand: { side: 'inside' } });
+    const a = sizeTradeOf(near);
+    expect(a.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'target_nearer_than_stop', input: 'entry.price', basis: 'price_paid', price: 100.5004, distance: 3.9996, bound: 4.1004 }] });
+    expect(a).toMatchObject({ setup: { family: 'ct1' }, size: null, limits: null, target: { check: 'failed', reward: 3.9996, risk: 4.1004, scan: 'passed' }, stop: { side: 'inside' } });
+    // close 100.40, stop 92.40 (7.97% under the close: inside), target 110.00. On the price paid the stop is 8.1004 away,
+    // 8.06% of 100.5004: too far
+    const far = ct1Input({ low: lowFor(92.4, 3.0564), average: 110 });
+    expect(far.setup).toMatchObject({ levels: { stop: 92.4, risk: 8, target: 110 }, closeCheck: { passed: true }, stopBand: { side: 'inside' } });
+    const b = sizeTradeOf(far);
+    expect(b.money.reasons).toMatchObject([{ code: 'stop_too_far', input: 'entry.price', basis: 'price_paid', price: 100.5004, bound: 0.08 }]);
+    expect(b.money.reasons[0].distance).toBeCloseTo(8.1004 / 100.5004, 12);
+    expect(b).toMatchObject({ money: { answer: 'follow_only' }, size: null, stop: { side: 'above', scan: { side: 'inside' } }, target: { check: 'passed' } });
+  });
+
+  it('ct1: with no target (its 20-session average is not above its close) the scan\'s own close check has failed, and that is the reason said', () => {
+    // the average exactly at the close, and under it
+    for (const average of [100.4, 99.8]) {
+      const x = ct1Input({ average });
+      expect(x.setup.levels, String(average)).toMatchObject({ rule: 'failed-breakdown-levels/v0.1', average, stop: 96.7459, target: null, reward: null, ratio: null, targetWhy: 'average_not_above_close' });
+      expect(x.setup.closeCheck).toMatchObject({ passed: false, failed: ['no_target'] });
+      const a = sizeTradeOf(x);
+      expect(a.money, String(average)).toEqual({ answer: 'follow_only', reasons: [{ code: 'no_target', input: 'setup.closeCheck', basis: 'signal_close' }] });
+      expect(a).toMatchObject({ setup: { family: 'ct1' }, size: null, limits: null, target: { price: null, check: 'unknown', scan: 'failed' }, stop: { price: 96.7459 } });
+    }
+    // an average a cent over the close is a target: nearer than the stop, which the scan's check says
+    const cent = ct1Input({ average: 100.41 });
+    expect(cent.setup).toMatchObject({ levels: { target: 100.41, targetWhy: null }, closeCheck: { passed: false, failed: ['under_1_to_1'] } });
+    expect(sizeTradeOf(cent).money.reasons).toEqual([{ code: 'target_nearer_than_stop', input: 'setup.closeCheck', basis: 'signal_close' }]);
+  });
 });
 
 describe('exact arithmetic: every rounding makes the size smaller', () => {
@@ -1199,8 +1347,9 @@ describe('exact arithmetic: every rounding makes the size smaller', () => {
     expect(LIMIT_ORDER).toEqual(['budget', 'cash_kept_free', 'planned_risk', 'stop_distance', 'joint_stressed_loss', 'single_position', 'daily_volume', 'opening_volume', 'chosen_size']);
     expect(FILL_ONLY_LIMITS).toEqual(['opening_volume', 'chosen_size']);
     expect(MONEY_ANSWERS).toEqual({ sized: 'sized', followOnly: 'follow_only', locked: 'locked', notAsked: 'not_asked' });
-    // the rule's version moved on with Astra's three rulings, and stays provisional
-    expect(TRADE_SIZING_VERSION).toBe('trade-sizing/v0.2-provisional');
+    // the rule's version moved on with Astra's three rulings (v0.2), and once more with the plan thread's answer to
+    // question 8, a report date that is no trading session (v0.3). It stays provisional
+    expect(TRADE_SIZING_VERSION).toBe('trade-sizing/v0.3-provisional');
   });
 
   it('shares are rounded down once: 74.7266169 is 74.726616, never 74.726617', () => {
@@ -1262,7 +1411,7 @@ describe('the answer\'s shape', () => {
     answers.push(size({ book: sameStockBook() }), size({ report: { known: true, touches: NIGHT_BEFORE } }));
     for (const a of answers) {
       expect(Object.keys(a)).toEqual(KEYS);
-      expect(a).toMatchObject({ version: 'trade-sizing/v0.2-provisional', plannedLossVersion: 'planned-loss/v0.1-provisional', at: 'choice', plan: null });
+      expect(a).toMatchObject({ version: 'trade-sizing/v0.3-provisional', plannedLossVersion: 'planned-loss/v0.1-provisional', at: 'choice', plan: null });
       // where a stop, a target or the inputs are shown, they have the same fields in every answer
       if (a.stop !== null) expect(Object.keys(a.stop)).toEqual(['price', 'basis', 'distance', 'side', 'forBook', 'tie', 'scan']);
       if (a.target !== null) expect(Object.keys(a.target)).toEqual(['price', 'basis', 'check', 'reward', 'risk', 'tie', 'scan']);
@@ -1316,6 +1465,9 @@ describe('the answer\'s shape', () => {
     // the record as the scan names it: sized, the 20% counted in its own stock
     expect(at({})).toMatchObject({ money: { answer: 'sized' }, setup: { family: 'tf1' }, size: { shares: 24.875522 } });
     expect(at({ id: `${SIGNAL}_FIXT_dv1` })).toMatchObject({ money: { answer: 'sized' }, setup: { family: 'dv1' } });
+    // the scan's third family, on main since 24 Dec 2026, is named and sized the same way today: whether it takes paper
+    // money is with Astra, and no list of families is read until that is ruled
+    expect(at({ id: `${SIGNAL}_FIXT_ct1` })).toMatchObject({ money: { answer: 'sized' }, setup: { family: 'ct1' }, size: { shares: 24.875522 } });
     // an id or a symbol that is no word at all is named for that, once
     expect(codesOf(at({ id: 7 }))).toEqual(['setup_unreadable']);
     expect(at({ id: 7 }).money.reasons[0].fields).toEqual(['id']);

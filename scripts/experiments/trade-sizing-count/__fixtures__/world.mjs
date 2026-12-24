@@ -17,6 +17,17 @@
 // it by hand): every session before s closes 0.20 lower than the one before it, reaching 90.20 the night before s; s
 // closes at 97.30, back above its 50-session average (95.046); fifteen sessions before s the high is 104.00.
 //   stop 95.046 less the range 3.40 = 91.646; target 104.00; risk 5.654, 5.81% under the close.
+//
+// A DIP on signal night s is made up here for the Contrarian's family, `ct1` (the scan's third, on main since 24 Dec 2026):
+// a line that falls 0.60 a session to 100.00 the night before s, 1.50 either side, so the lowest low of the 20 sessions
+// before s is the last one's, 98.50. On s the low is 97.00 (under that floor), the close 99.40 (back above it), on one and
+// a half times the usual volume (the family asks for 1.2 times the 20-session average). After s the line goes on falling
+// from 99.40, on the usual volume. By hand:
+//   20-session average of closes, s included: (99.40 + 19 × 100.00 + 0.60 × 171) ÷ 20 = 105.10, above the close: the target;
+//   range (13 × 3.00 + 3.90) ÷ 14 = 3.0643 (on s the high 100.90 less the low 97.00);
+//   stop 97.00 less a quarter of the range, 0.766075 = 96.233925; risk 3.166075, 3.19% under the close; reward 5.70.
+//   The worst fall from a close to the next low over 60 sessions is the dip's: 1 less 97.00 ÷ 100.00 = 3.00%.
+// A falling line is no setup of the other two families, and on every other night its volume is the usual one.
 
 import { historyOf, sectorFundOf, sessionsBack } from '../source.mjs';
 
@@ -62,6 +73,15 @@ export function turnBars({ on = 100, range = 1.5, volume = 1_000_000 } = {}) {
   return bars;
 }
 
+/** A stock's kept bars for a dip under its 20-session floor and a close back above it on session `on` (see the header). */
+export function dipBars({ on = 100, low = 97, close = 99.4, fall = 0.6, range = 1.5, volume = 1_000_000, busy = 1.5 } = {}) {
+  const closeAt = (k) => (k < on ? cents(100 + fall * (on - 1 - k)) : cents(close - fall * (k - on)));
+  const bars = SESSIONS.map((date, k) => ({ date, open: closeAt(k), high: cents(closeAt(k) + range), low: cents(closeAt(k) - range), close: closeAt(k), volume, adjustedClose: closeAt(k), fetchedAt: FETCHED, source: 'made-up' }));
+  bars[on].low = low;
+  bars[on].volume = volume * busy;
+  return bars;
+}
+
 /** The made-up stocks. Each is one thing the count must tell apart. */
 export const STOCKS = Object.freeze({
   // the scan's own pullback on session 100: sized
@@ -78,6 +98,8 @@ export const STOCKS = Object.freeze({
   NVDA: () => lineBars({ first: 30, touches: [{ on: 80 }, { on: 100 }] }),
   // the Diversifier's fall and turn on session 100
   CSCO: () => turnBars({ on: 100 }),
+  // the Contrarian's dip and close back on session 100
+  INTC: () => dipBars({ on: 100 }),
 });
 export const SYMBOLS = Object.freeze(Object.keys(STOCKS));
 export const FUNDS = Object.freeze([...new Set(SYMBOLS.map(sectorFundOf))]);
