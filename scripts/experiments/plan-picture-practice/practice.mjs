@@ -108,6 +108,9 @@ function pictureFor(symbol, { others = [], form = false, turned = false } = {}) 
   });
 }
 
+/** The day a step's sentence names, by its placeholder, and that day as the page writes one: "Mon Dec 21". */
+const DAY_OF = Object.freeze({ low3_day: (p) => p.counts.low3.day, day: (p) => p.night, prev_day: (p) => p.candles.days.at(-2).date });
+const weekday = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).replace(',', '');
 const money = (text) => Number(text.replace(/[$,]/g, ''));
 /** Every number of a step against the row, read off the sentence itself. */
 function numbersApart(p, row) {
@@ -120,7 +123,7 @@ function numbersApart(p, row) {
       if (!rest.includes(text)) { apart.push(`step ${s.number}: ${name} ${text} is not in its sentence`); continue; }
       rest = rest.replace(text, '');
       if (name === 'sector') { if (text !== STOCK_UNIVERSE[row.sectorId]?.name) apart.push(`${name}: ${text}`); continue; }
-      if (name === 'low3_day') { if (value !== p.counts.low3.day || text !== new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })) apart.push(`${name}: ${value} ${text}`); continue; }
+      if (Object.hasOwn(DAY_OF, name)) { if (value !== DAY_OF[name](p) || text !== weekday(value)) apart.push(`${name}: ${value} ${text}`); continue; }
       if (name === 'volume_floor') { if (text !== '1.5') apart.push(`${name}: ${text}`); continue; }
       if (name === 'volume_multiple') {
         // cut to one decimal: tenths <= 10 * volume / usual < tenths + 1
@@ -264,12 +267,13 @@ const listed = STOCKS.filter((s) => notTrustedIn(s, sessionsBack(NIGHT, BACK).at
 let join7 = null;
 if (FAMILIES[family].needsCover) {
   const NOT_SET = [null, 'Not set.'];
+  const NOT_KNOWN = [null, `Not known for ${weekday(NIGHT)}. The sector of another plan you follow could not be read.`];
   const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   /** What the last two steps and the state must be, by this file's own words. */
   const must = {
     notCovered: (x, name, row) => x.state === 'found' && x.through === 5 && x.steps[3].holds === true && x.steps[3].line === `Your plans do not cover ${name}.` && x.steps[4].holds === (row.levels !== null) && numbersApart(x, row).length === 0 && verdictsApart(x, row).length === 0,
     covered: (x, name) => x.state === 'nothing_yet' && x.through === 4 && alike(lastTwo(x), [[false, `Your plans already cover ${name}.`], NOT_SET]),
-    notKnown: (x) => x.state === 'not_judged' && x.through === 4 && x.steps[3].why === 'cover_not_known' && alike(lastTwo(x), [[null, null], NOT_SET]),
+    notKnown: (x) => x.state === 'not_judged' && x.through === 4 && x.steps[3].why === 'cover_not_known' && alike(lastTwo(x), [NOT_KNOWN, NOT_SET]),
   };
   const lastTwo = (x) => x.steps.slice(-2).map((s) => [s.holds, s.line]);
   const ways = { noOtherPlan: 'notCovered', anotherStockOfItsSector: 'covered', theSameStock: 'covered', aStockWithNoRow: 'notKnown' };

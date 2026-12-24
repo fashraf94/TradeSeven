@@ -18,10 +18,13 @@ import { EvidenceWords, PlanRing } from './PlanParts';
 const heading = { margin: 0, fontSize: 13, fontWeight: 600 };
 const small = { margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.45, textWrap: 'pretty' };
 
-/** @param {object} [p.report]  the picture's `plan.nextReport`, when there is a picture */
-export function RiskCard({ wrongIf, report = null }) {
+/**
+ * @param {object} [p.report]  the picture's `plan.nextReport`, when there is a picture
+ * @param {boolean} [p.inTab]  it is the Risks tab's own copy, not the card beside the chart
+ */
+export function RiskCard({ wrongIf, report = null, inTab = false }) {
   return (
-    <Card data-hub-plan-part="wrongIf" style={{ minWidth: 0, border: `1px solid ${tint('red', 0.32)}`, background: `linear-gradient(${tint('red', 0.12)}, ${tint('red', 0.04)}), ${C.surface}` }}>
+    <Card {...(inTab ? { 'data-hub-plan-risk': 'wrongIf' } : { 'data-hub-plan-part': 'wrongIf' })} style={{ minWidth: 0, border: `1px solid ${tint('red', 0.32)}`, background: `linear-gradient(${tint('red', 0.12)}, ${tint('red', 0.04)}), ${C.surface}` }}>
       <h3 style={{ ...heading, color: C.ink2 }}>{PLANS.chart.risk}</h3>
       <div style={{ margin: '6px 0 0', fontSize: 16, fontWeight: 600, lineHeight: 1.45, color: C.ink, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{wrongIf}</div>
       <p style={{ ...small, fontSize: 13.5, color: C.ink2 }}>{PLANS.chart.riskMeans}</p>

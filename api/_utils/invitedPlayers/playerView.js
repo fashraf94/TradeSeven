@@ -13,7 +13,8 @@
 // list, the plan's `ended.reason` and its story's `code`); and what a later request sends back (a candidate's or a
 // context entry's `symbol`, the plan's `rev`). Never named: a cost, a time taken, a call or search count, what the
 // model said (`said`) or why code overrode it (`overrode`, `failed`), any record or finding id but the three, the
-// player's id, a top-level reason code.
+// player's id, a top-level reason code. (The plan page's picture is answered with a top-level `code`: why there is no
+// picture, from the picture's own fixed list, which the screen picks its words by.)
 //
 // The founder's answers, `formViewOf`, every stored form and plan, and the exam are untouched: this module only reads
 // an answer about to be sent. Pure; never throws on a value it does not know (it leaves it out).
@@ -145,6 +146,38 @@ const TAB_ROW = Object.freeze({
   ended: P,
 });
 
+/** A number the picture draws, beside the text a player reads. */
+const DRAWN = Object.freeze({ value: P, text: P });
+/**
+ * The plan page's picture (its session 2, 3.2): what "Play the pattern", its chart and the page's Technical tab draw and
+ * read, field by field. Four parts of the picture are not named, so none reaches an invited player: the versions of our
+ * rules, our own name of the rule family, a step's numbers apart from its sentence (the sentence holds each), and the slot of
+ * the usual range, which is empty until its rule is set. A field added to the picture reaches no player until it is named.
+ */
+const PICTURE = Object.freeze({
+  state: P, reason: P, night: P, answerWord: P, pattern: P, title: P, through: P, sameDayBreakout: P, line: P,
+  candles: { restated: P, splits: [{ date: P, ratio: P, text: P }], days: [{ date: P, open: P, high: P, low: P, close: P, volume: P }] },
+  averages: [{ date: P, sma20: P, sma50: P }],
+  latest: { close: DRAWN, sma20: DRAWN, sma50: DRAWN },
+  levels: {
+    high20: { ...DRAWN, day: P }, low20: { ...DRAWN, day: P }, extensionLimit: { ...DRAWN, why: P }, stop: { ...DRAWN, why: P }, target: { ...DRAWN, why: P },
+  },
+  tiles: { stop: P, target: P, ratio: P },
+  counts: { closesUnderSma50: { count: P, of: P }, low3: { ...DRAWN, day: P, why: P } },
+  fund: {
+    symbol: P, closes: [{ date: P, close: P }], base: { date: P, close: P }, restated: P,
+    moves: { from: P, to: P, stock: DRAWN, fund: DRAWN, why: P }, why: P,
+  },
+  steps: [{ number: P, check: P, heading: P, holds: P, why: P, day: P, line: P }],
+  plan: {
+    wrongIf: { level: P, text: P, direction: P, setOn: P, why: P }, wrongIfDate: { date: P, why: P },
+    nextCheck: { date: P, why: P }, nextReport: { date: P, symbol: P, why: P },
+  },
+  bands: { support: [{ low: P, high: P, lowText: P, highText: P }], resistance: [{ low: P, high: P, lowText: P, highText: P }], why: P },
+  case: { foundOn: P, filled: P, daysRun: P },
+  labels: [P],
+});
+
 /** Every top-level key an invited player's answer may carry. */
 export const PLAYER_ANSWER = Object.freeze({
   error: P,
@@ -175,6 +208,9 @@ export const PLAYER_ANSWER = Object.freeze({
   rows: [TAB_ROW],
   counts: { toChoose: P, following: P, max: P },
   blocked: { code: P, message: P },
+  // the plan page's picture, or null and why
+  picture: PICTURE,
+  code: P,
 });
 
 const DROP = Symbol('drop');

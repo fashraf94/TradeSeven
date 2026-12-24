@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { FAMILIES } from './families.js';
 import { readCases, readLatestNight, readNight, readRow, readSeries } from './reader.js';
+import { CT1_STOCKS, CT1_WORLD } from './__fixtures__/ct1World.js';
 import { DV1_STOCKS, DV1_WORLD } from './__fixtures__/dv1World.js';
 import { run, worldTo } from './__fixtures__/scanRun.js';
 import { morningAfter, NIGHTS, S, STOCKS } from './__fixtures__/scanWorld.js';
@@ -53,10 +54,10 @@ const pathsOf = (doc, above = '') => Object.entries(doc).flatMap(([k, v]) => [`$
 let dbs;
 const docs = (c) => dbs.flatMap((db) => Object.values(db.all(c)));
 beforeAll(async () => {
-  // fourteen nights of the two small worlds, every family of the register on each: setups, cases, fill checks and endings; then
-  // every question the read door takes
+  // fourteen nights of the three small worlds, every family of the register on each: setups, cases, fill checks and endings;
+  // then every question the read door takes. A third family (session 5) is a third world here and no line of the index file
   dbs = [];
-  for (const [stocks, world] of [[STOCKS, undefined], [DV1_STOCKS, DV1_WORLD]]) {
+  for (const [stocks, world] of [[STOCKS, undefined], [DV1_STOCKS, DV1_WORLD], [CT1_STOCKS, CT1_WORLD]]) {
     const db = worldTo(NIGHTS.at(-1), world);
     dbs.push(db);
     while ((await run(db, morningAfter(NIGHTS.at(-1)), { stocks, families: FAMILIES })).answer.families.some((f) => f.finished.length > 0));

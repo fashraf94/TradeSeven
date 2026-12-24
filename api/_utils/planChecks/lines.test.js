@@ -91,7 +91,7 @@ describe('the approved lines, word for word', () => {
     for (const code of [...movedKeys.map((k) => k[3]), ...fallbackKeys.map((k) => k[2])]) expect(Object.hasOwn(LINES, code), code).toBe(true);
   });
 
-  // DRAFT words (session 2; they await the founder's yes): a page the one search found may state no date
+  // approved as written by the founder on 23 Dec 2026: a page the one search found may state no date
   it.each([null, undefined, ''])('a found page that states no date (%o): the item\'s line says so in the date\'s place, and never ends ", ."', (publishedDate) => {
     expect(DATE_NOT_STATED_WORDS).toBe('date not stated');
     for (const [code, start] of [['read_through_item', 'A new item may relate to your reason: '], ['strained_item', 'A new item may go against your reason: '], ['strained_wrong_if_item', 'A new item may match your wrong-if. It is not confirmed: ']]) {
@@ -129,8 +129,8 @@ describe('the approved lines, word for word', () => {
     expect(new Set(LINE_CODES).size).toBe(33);
     expect(() => codeLineOf('quiet_maybe', {})).toThrow(TypeError);
     expect(() => codeLineOf('toString', {})).toThrow(TypeError);
-    // raised with the rulings on session 1
-    expect(PLAN_CHECK_WORDS_VERSION).toBe(2);
+    // raised to 2 with the rulings on session 1, and to 3 when "date not stated" was approved (23 Dec 2026)
+    expect(PLAN_CHECK_WORDS_VERSION).toBe(3);
   });
 
   it('"session" and "tonight" are not player words: no line holds either', () => {

@@ -42,6 +42,8 @@ export const reading = (name) => Object.freeze({ kind: 'reading', name });
 export const level = (which) => Object.freeze({ kind: 'level', which });
 /** The display name of the row's sector. */
 export const SECTOR = Object.freeze({ kind: 'sector' });
+/** The night the row is of: the day a line speaks of (version 3 of the lines). */
+export const NIGHT = Object.freeze({ kind: 'night' });
 /** One of the fixed reasons N3 names (lines.js NOT_JUDGED_WHY), and what it was read from. */
 const why = (key, from) => Object.freeze({ kind: 'why', key, from });
 /** Tonight's volume over the usual volume, cut to one decimal; `holds` is what the row's own volume check found. */
@@ -74,15 +76,15 @@ function tf1Of(row) {
       const both = { sameDayBreakout: breakout };
       // the rule made no levels at all (a stop at or under zero): the line says so, and nothing is drawn
       if (row.levels === null) {
-        return row.levelsWhy === LEVELS_WHY.none ? said(ANSWERS.found, 'T9', 'pullback_resume_no_levels', plays, { sma20: TF.sma20, close: TF.close }, { ...both, notKnown: noLevels(LEVELS_WHY.none) }) : null;
+        return row.levelsWhy === LEVELS_WHY.none ? said(ANSWERS.found, 'T9', 'pullback_resume_no_levels', plays, { day: NIGHT, sma20: TF.sma20, close: TF.close }, { ...both, notKnown: noLevels(LEVELS_WHY.none) }) : null;
       }
       if (row.levels?.target === null) {
-        return said(ANSWERS.found, 'T2', 'pullback_resume_no_target', plays, { sma20: TF.sma20, high20: TF.high20 }, { ...both, showLevels: true, notKnown: NO_TARGET });
+        return said(ANSWERS.found, 'T2', 'pullback_resume_no_target', plays, { day: NIGHT, sma20: TF.sma20, high20: TF.high20 }, { ...both, showLevels: true, notKnown: NO_TARGET });
       }
-      return said(ANSWERS.found, 'T1', 'pullback_resume', plays, { sma20: TF.sma20, close: TF.close, stop: level('stop'), target: level('target') }, { ...both, showLevels: true });
+      return said(ANSWERS.found, 'T1', 'pullback_resume', plays, { day: NIGHT, sma20: TF.sma20, close: TF.close, stop: level('stop'), target: level('target') }, { ...both, showLevels: true });
     }
     if (breakout && row.levels === null && row.levelsWhy === LEVELS_WHY.breakout) {
-      return said(ANSWERS.found, 'T3', 'breakout', { pattern: PATTERNS.breakout, lastStep: TF_STEPS.all }, { close: TF.close, high20: TF.high20, volume_multiple: volumeMultiple(true) }, { notKnown: noLevels(LEVELS_WHY.breakout) });
+      return said(ANSWERS.found, 'T3', 'breakout', { pattern: PATTERNS.breakout, lastStep: TF_STEPS.all }, { day: NIGHT, close: TF.close, high20: TF.high20, volume_multiple: volumeMultiple(true) }, { notKnown: noLevels(LEVELS_WHY.breakout) });
     }
     return null;
   }
@@ -136,12 +138,12 @@ function dv1KindOf(failed) {
 /** The found line of a setup row, by its levels; null for levels the scan does not make. */
 function dv1FoundOf(row, whole) {
   if (row.levels === null) {
-    return row.levelsWhy === LEVELS_WHY.none ? said(ANSWERS.found, 'D8', 'first_close_above_average_no_levels', whole, { close: DV.close, sma50: DV.sma50, sector: SECTOR }, { notKnown: noLevels(LEVELS_WHY.none) }) : null;
+    return row.levelsWhy === LEVELS_WHY.none ? said(ANSWERS.found, 'D8', 'first_close_above_average_no_levels', whole, { day: NIGHT, close: DV.close, sma50: DV.sma50, sector: SECTOR }, { notKnown: noLevels(LEVELS_WHY.none) }) : null;
   }
   if (row.levels?.target === null) {
-    return said(ANSWERS.found, 'D2', 'first_close_above_average_no_target', whole, { sma50: DV.sma50, high20: DV.high20 }, { showLevels: true, notKnown: NO_TARGET });
+    return said(ANSWERS.found, 'D2', 'first_close_above_average_no_target', whole, { day: NIGHT, sma50: DV.sma50, high20: DV.high20 }, { showLevels: true, notKnown: NO_TARGET });
   }
-  return said(ANSWERS.found, 'D1', 'first_close_above_average', whole, { close: DV.close, sma50: DV.sma50, sector: SECTOR, stop: level('stop'), target: level('target') }, { showLevels: true });
+  return said(ANSWERS.found, 'D1', 'first_close_above_average', whole, { day: NIGHT, close: DV.close, sma50: DV.sma50, sector: SECTOR, stop: level('stop'), target: level('target') }, { showLevels: true });
 }
 
 function dv1Of(row, cover) {
@@ -154,12 +156,12 @@ function dv1Of(row, cover) {
     const found = dv1FoundOf(row, whole);
     if (found === null) return null;
     // "Covered" (section 3): another of the player's followed plans is in the sector, by the scan's own sector fund
-    if (cover.funds.includes(row.sectorFund)) return said(ANSWERS.nothingYet, 'D3', 'sector_covered', { pattern: PATTERNS.firstCloseAbove, lastStep: DV_STEPS.sector }, { sector: SECTOR });
+    if (cover.funds.includes(row.sectorFund)) return said(ANSWERS.nothingYet, 'D3', 'sector_covered', { pattern: PATTERNS.firstCloseAbove, lastStep: DV_STEPS.sector }, { day: NIGHT, sector: SECTOR });
     // The setup is "in a sector the player does not already cover" (section 3). When the join could not read the sector
     // of another followed plan, that is not known, and "not known, never held" (section 12, ruling 1): the row is not
     // read as found and no line says "which your plans do not cover". It is not judged, and N3 names what is missing.
     if (Array.isArray(cover.unknown) && cover.unknown.length > 0) {
-      return said(ANSWERS.notJudged, 'N3', COVER_NOT_KNOWN_REASON, NOTHING_PLAYS, { why: why('another_plans_sector', 'cover.unknown') }, { notKnown: Object.freeze([COVER_UNKNOWN]) });
+      return said(ANSWERS.notJudged, 'N3', COVER_NOT_KNOWN_REASON, NOTHING_PLAYS, { day: NIGHT, why: why('another_plans_sector', 'cover.unknown') }, { notKnown: Object.freeze([COVER_UNKNOWN]) });
     }
     return found;
   }
@@ -170,7 +172,7 @@ function dv1Of(row, cover) {
   if (kind === 'below_average') return said(ANSWERS.waiting, 'D4', kind, { pattern: PATTERNS.firstCloseAbove, lastStep: DV_STEPS.closedBackAbove }, { close: DV.close, sma50: DV.sma50 });
   if (kind === 'below_average_lagging') return said(ANSWERS.nothingYet, 'D5', kind, NOTHING_PLAYS, { sma50: DV.sma50 });
   if (kind === 'already_above') return said(ANSWERS.nothingYet, 'D6', kind, NOTHING_PLAYS, { sma50: DV.sma50 });
-  return said(ANSWERS.nothingYet, 'D7', kind, NOTHING_PLAYS, { sma50: DV.sma50 });
+  return said(ANSWERS.nothingYet, 'D7', kind, NOTHING_PLAYS, { day: NIGHT, sma50: DV.sma50 });
 }
 
 // ── the register ────────────────────────────────────────────────────────────

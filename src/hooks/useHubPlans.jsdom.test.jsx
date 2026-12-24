@@ -10,7 +10,7 @@ import React, { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
 
-const r = vi.hoisted(() => ({ identity: null, reads: [], accepts: [], asks: [] }));
+const r = vi.hoisted(() => ({ identity: null, reads: [], accepts: [], asks: [], charts: [] }));
 /** Every other request, held until it is answered by hand. */
 const held = vi.hoisted(() => (what) => (args) => new Promise((resolve) => { r.asks.push({ what, args, resolve }); }));
 vi.mock('../services/authIdentity', () => ({ useAuthIdentity: () => r.identity }));
@@ -22,6 +22,8 @@ vi.mock('../services/directionPlansService', async (importOriginal) => ({
   advancePlansRun: held('advance'),
   readPlansRun: held('run'),
   readPlanToChoose: held('session'),
+  // Kept apart from the others: the page's own rows are about the plan.
+  readPlanChart: (args) => new Promise((resolve) => { r.charts.push({ args, resolve }); }),
   readFollowedPlan: held('plan'),
   followPlan: held('follow'),
   stopFollowingPlan: held('stop'),
@@ -59,7 +61,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
   vi.setSystemTime(Date.UTC(2026, 11, 22, 15, 0));
   forgetHubPlansForTests();
-  Object.assign(r, { identity: who('uid-A'), reads: [], accepts: [], asks: [] });
+  Object.assign(r, { identity: who('uid-A'), reads: [], accepts: [], asks: [], charts: [] });
   roots = [];
   hidden = false;
   frames = [];
@@ -1307,5 +1309,174 @@ describe('one plan\'s page', () => {
     r.identity = who('uid-B');
     roots[0].rerender();
     expect(seen.page).toBeNull();
+  });
+
+  describe('its chart', () => {
+    const PICTURE = { state: 'found', candles: { days: [] } };
+    const ready = { ok: true, picture: PICTURE, code: null };
+    const refusedAs = (code) => ({ ok: true, picture: null, code });
+    const chart = async (i, out) => { await act(async () => { r.charts[i].resolve(out); await Promise.resolve(); }); };
+
+    it('one request as the page opens, by the plan\'s id, beside the plan\'s own read; neither waits for the other', async () => {
+      await open(CHOOSE);
+      expect([r.charts.map((c) => c.args), names(), seen.page.chart]).toEqual([[{ id: CHOOSE.sessionId }], ['session'], { status: 'loading' }]);
+      await chart(0, ready);
+      expect([seen.page.status, seen.page.chart]).toEqual(['loading', { status: 'ready', picture: PICTURE }]);
+      await answerTo('session', { ok: true, page: facts() });
+      expect([seen.page.status, seen.page.chart.picture]).toEqual(['ready', PICTURE]);
+      await open(FOLLOWED);
+      expect([r.charts.at(-1).args, seen.page.chart]).toEqual([{ id: FOLLOWED.planId }, { status: 'loading' }]);
+      // The plan first, and the chart after it.
+      await answerTo('plan', { ok: true, page: plan() });
+      expect([seen.page.status, seen.page.chart]).toEqual(['ready', { status: 'loading' }]);
+    });
+
+    it('not again after Follow or Stop, nor on a return to the app, nor on a clock', async () => {
+      await open(CHOOSE);
+      await chart(0, ready);
+      await answerTo('session', { ok: true, page: facts() });
+      act(() => { seen.follow(); });
+      await answerTo('follow', { ok: true, page: plan({ id: CHOOSE.sessionId }) });
+      expect([seen.page.kind, seen.page.chart.picture]).toEqual(['followed', PICTURE]);
+      act(() => { seen.stopFollowing(); });
+      await settle();
+      await answerTo('plan', { ok: true, page: plan({ id: CHOOSE.sessionId }) });
+      await answerTo('stop', { ok: true, page: plan({ id: CHOOSE.sessionId, following: false }) });
+      act(() => { vi.advanceTimersByTime(3600_000); });
+      comeBack();
+      await settle();
+      expect([r.charts.length, seen.page.chart.picture]).toEqual([1, PICTURE]);
+    });
+
+    it('it holds nothing back: a chart that is refused or fails leaves the plan, Follow and the page as they are', async () => {
+      for (const [i, out, is] of [[0, refusedAs('plan_unreadable'), { status: 'refused', code: 'plan_unreadable' }], [1, PLANS_REQUESTS.cut, { status: 'error' }], [2, { ok: false, message: 'x', code: 'server_error', unsure: true }, { status: 'error' }]]) {
+        await open(CHOOSE);
+        await answerTo('session', { ok: true, page: facts() });
+        await chart(i, out);
+        expect([seen.page.chart, seen.page.status, seen.page.error, seen.page.busy]).toEqual([is, 'ready', null, null]);
+      }
+    });
+
+    it('Try again asks for the chart alone, once, and only when it failed', async () => {
+      await open(CHOOSE);
+      act(() => { seen.retryChart(); });
+      expect(r.charts).toHaveLength(1);
+      await chart(0, PLANS_REQUESTS.cut);
+      act(() => { seen.retryChart(); seen.retryChart(); });
+      expect([r.charts.length, r.charts[1].args, seen.page.chart, names()]).toEqual([2, { id: CHOOSE.sessionId }, { status: 'loading' }, ['session']]);
+      await chart(1, ready);
+      act(() => { seen.retryChart(); });
+      expect([r.charts.length, seen.page.chart.status]).toEqual([2, 'ready']);
+      act(() => { seen.closePage(); });
+      act(() => { seen.retryChart(); });
+      expect([r.charts.length, seen.page]).toEqual([2, null]);
+    });
+
+    it('the plan\'s own "Try again" leaves the chart as it is: here already, still on its way, or failed; one request for one opening', async () => {
+      const failed = async () => { await answerTo('session', PLANS_REQUESTS.cut); expect(seen.page.status).toBe('error'); };
+      await open(CHOOSE);
+      await chart(0, ready);
+      await failed();
+      await open(CHOOSE);
+      expect([seen.page.status, seen.page.chart.picture, r.charts.length]).toEqual(['loading', PICTURE, 1]);
+      await answerTo('session', { ok: true, page: facts() });
+      expect([seen.page.status, seen.page.chart.picture]).toEqual(['ready', PICTURE]);
+      // Still on its way: its answer lands on the page it was asked for.
+      act(() => { seen.closePage(); });
+      await open(CHOOSE);
+      await failed();
+      await open(CHOOSE);
+      expect([seen.page.chart, r.charts.length]).toEqual([{ status: 'loading' }, 2]);
+      await chart(1, PLANS_REQUESTS.cut);
+      expect([seen.page.status, seen.page.chart]).toEqual(['loading', { status: 'error' }]);
+      await failed();
+      await open(CHOOSE);
+      expect([seen.page.chart, r.charts.length]).toEqual([{ status: 'error' }, 2]);
+      // Another plan's page is another opening, though the one before had failed.
+      await failed();
+      await open(FOLLOWED);
+      expect([seen.page.chart, r.charts.length]).toEqual([{ status: 'loading' }, 3]);
+    });
+
+    it('a chart that failed is not asked for again once the plan is stopped, or once the server has said off', async () => {
+      await open(FOLLOWED);
+      await answerTo('plan', { ok: true, page: plan() });
+      await chart(0, PLANS_REQUESTS.cut);
+      act(() => { seen.stopFollowing(); });
+      await settle();
+      await answerTo('plan', { ok: true, page: plan() });
+      await answerTo('stop', { ok: true, page: plan({ following: false }) });
+      act(() => { seen.retryChart(); });
+      expect([r.charts.length, seen.page.chart]).toEqual([1, null]);
+      // Two pages, one after the other: the first one's "off" comes last.
+      await open(CHOOSE);
+      act(() => { seen.closePage(); });
+      await open(CHOOSE);
+      await chart(2, PLANS_REQUESTS.cut);
+      await chart(1, refusedAs('off'));
+      act(() => { seen.retryChart(); });
+      expect([r.charts.length, seen.page.chart]).toEqual([3, null]);
+    });
+
+    it('an answer for a page that was closed, or for the one before, fills nothing', async () => {
+      await open(CHOOSE);
+      await open(FOLLOWED);
+      await chart(0, ready);
+      expect([seen.page.id, seen.page.chart]).toEqual([FOLLOWED.planId, { status: 'loading' }]);
+      // The same plan opened again is another opening.
+      await open(FOLLOWED);
+      await chart(1, refusedAs('not_found'));
+      expect(seen.page.chart).toEqual({ status: 'loading' });
+      act(() => { seen.closePage(); });
+      await chart(2, ready);
+      expect(seen.page).toBeNull();
+    });
+
+    it('"off" is no chart, remembered until the app is loaded again: no page asks after it, in this hub or the next, for this player alone', async () => {
+      await open(CHOOSE);
+      await chart(0, refusedAs('off'));
+      expect(seen.page.chart).toBeNull();
+      await open(FOLLOWED);
+      expect([r.charts.length, seen.page.chart]).toEqual([1, null]);
+      roots[0].unmount();
+      mountProbe();
+      await settle();
+      await open(CHOOSE);
+      expect([r.charts.length, seen.page.chart]).toEqual([1, null]);
+      r.identity = who('uid-B');
+      roots[1].rerender();
+      await settle();
+      await open(CHOOSE);
+      expect([r.charts.length, seen.page.chart]).toEqual([2, { status: 'loading' }]);
+      // A fresh load of the app asks again.
+      forgetHubPlansForTests();
+      r.identity = who('uid-A');
+      roots[1].rerender();
+      await settle();
+      await open(CHOOSE);
+      expect(r.charts).toHaveLength(3);
+    });
+
+    it('it counts also when the page that asked has closed; any other refusal is asked about again', async () => {
+      await open(CHOOSE);
+      await chart(0, refusedAs('form_not_finished'));
+      await open(CHOOSE);
+      expect(r.charts).toHaveLength(2);
+      act(() => { seen.closePage(); });
+      await chart(1, refusedAs('off'));
+      await open(CHOOSE);
+      expect(r.charts).toHaveLength(2);
+    });
+
+    it('the gate\'s 404 is this player\'s for the whole tab, as every other request\'s is', async () => {
+      await open(CHOOSE);
+      await chart(0, { ok: false, off: true });
+      expect(seen.read.status).toBe('off');
+    });
+
+    it('a plan that has ended has no picture: none is asked for', async () => {
+      await open({ ...FOLLOWED, ended: 'You stopped following it on Dec 20' });
+      expect([r.charts.length, seen.page.chart, names()]).toEqual([0, null, ['plan']]);
+    });
   });
 });

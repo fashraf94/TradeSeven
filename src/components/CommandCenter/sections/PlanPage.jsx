@@ -4,9 +4,12 @@
 // server already has, and Follow or Stop. The plan page's own task fills it; its place, its way in and its way back stay.
 //   - It takes the panel's place, and on the wide compositions the whole width: the side column goes under it (FULL_WIDTH_CSS, a style that
 //     goes with the page). Nothing is unmounted, and Deploy stays on the page.
-//   - THE CHART (the plan page's own task, the go of 23 Dec 2026) is `chart`, and sections/PlanPlayer.jsx says what it can be. Null, as the app
-//     hands it in this session, is a finished page: what could go wrong and Confidence stand side by side, and nothing says a chart is missing.
-//   - The facts are the server's: the row's, and the five parts of the research, each only when it is filled. No price, no code. A source is
+//   - THE CHART (the plan page's own task, the go of 23 Dec 2026) is `chart`, and sections/PlanPlayer.jsx says what it can be. Null is a finished
+//     page: what could go wrong and Confidence stand side by side, and nothing says a chart is missing.
+//   - THE TABS (its session 2) come with the plan's facts: Why, Technical, Risks, Evidence, Dates. Each shows only what the server sent and works
+//     out no number; one with nothing to show is not drawn. Only the one that is open is on the page. The plan's story stands under them
+//     whichever is open: it is where Follow and Stop say what they did.
+//   - The facts are the server's: the row's, and the parts of the research, each only when it is filled. No price, no code. A source is
 //     a link the player may open; only a web address is one (src/services/directionPlansService.js linkOf).
 //   - Follow and Stop are taps and nothing else. What the server refuses (at five plans; a plan changed elsewhere) is its own line, and the
 //     page then shows the plan as the server says it is.
@@ -19,13 +22,14 @@
 // one exception is the step itself: "Keep following" takes the focus as it opens.
 // No effect, timer, listener or observer.
 
-import React, { useId, useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { formatHubMarketDate } from '../hub/activityDates';
+import { rovingIndex } from '../hub/composition';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
-import { C, HAIR, PHONE_TARGET } from '../hub/hubStyle';
-import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono } from '../HubParts';
-import { Unseen, joined, quoted } from './PlanParts';
-import PlanStage from './PlanPlayer';
+import { C, HAIR, HAIR_2, PHONE_TARGET } from '../hub/hubStyle';
+import { Card, HubButton, HubLink, Icon, Label, LoadingLine, Mono, useHubComposition } from '../HubParts';
+import { EvidenceWords, Unseen, joined, quoted } from './PlanParts';
+import PlanStage, { PlanTechnical } from './PlanPlayer';
 import { ConfidenceCard, RiskCard } from './PlanSideCards';
 
 /** The two wide compositions while a page is open: this layout's own three places (BookLayout.jsx bookWideGrid) in one column, Deploy under
@@ -41,10 +45,10 @@ const siteOf = (link) => new URL(link).hostname.replace(/^www\./, '');
 /** A source opens beside the app, and is told nothing of where it was opened from. */
 const OUTSIDE = /* @__PURE__ */ Object.freeze({ target: '_blank', rel: 'noopener noreferrer' });
 
-function Part({ name, children }) {
+function Part({ name, title = PLANS.run.parts[name], children }) {
   return (
     <Card data-hub-plan-part={name} style={{ minWidth: 0 }}>
-      <h3 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.ink2 }}>{PLANS.run.parts[name]}</h3>
+      <h3 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.ink2 }}>{title}</h3>
       <div style={{ marginTop: 5, fontSize: 14.5, lineHeight: 1.5, color: C.ink, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{children}</div>
     </Card>
   );
@@ -52,43 +56,155 @@ function Part({ name, children }) {
 
 const small = { margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.45 };
 
-/** The parts of the research that have no place of their own on the page: what would prove it wrong is the side card's. */
-function SavedParts({ saved }) {
-  const { question, fact, peers, nextCheck } = saved;
+/** Where a line comes from and its day, each only when it is there. */
+function From({ link = null, day }) {
+  if (!link && !day) return null;
   return (
-    <div data-hub-plan-saved="" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: 12, alignItems: 'start' }}>
+    <p style={{ ...small, color: C.ink2 }}>
+      {link ? <a href={link} {...OUTSIDE} style={{ color: C.teal, fontWeight: 600 }}>{siteOf(link)}</a> : null}
+      {link && day ? ' · ' : null}
+      {day ? formatHubMarketDate(day) : null}
+    </p>
+  );
+}
+
+/** Companies, each with its line. */
+function Companies({ list }) {
+  return (
+    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
+      {list.map(({ symbol, name, line }) => (
+        <li key={`${symbol} ${name}`}>
+          <strong style={{ fontWeight: 600 }}>{name}</strong> <Mono style={{ fontSize: 12, color: C.ink2 }}>{symbol}</Mono>
+          {line ? <span style={{ display: 'block', fontSize: 13, color: C.ink2 }}>{line}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const CARDS = /* @__PURE__ */ Object.freeze({ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 290px), 1fr))', gap: 12, alignItems: 'start' });
+
+/** Why: the question, what has to be true (only when a source showed it), what each company sells, the dated fact, the related companies. */
+function whyOf({ facts: { saved: { question, isTrue, sells, fact, peers } } }) {
+  if (!question && !isTrue && sells.length === 0 && !fact && peers.length === 0) return null;
+  return (
+    <div data-hub-plan-saved="" style={CARDS}>
       {question ? <Part name="question">{question}</Part> : null}
-      {fact ? (
-        <Part name="fact">
-          {fact.text}
-          {fact.link || fact.day ? (
-            <p style={{ ...small, color: C.ink2 }}>
-              {fact.link ? <a href={fact.link} {...OUTSIDE} style={{ color: C.teal, fontWeight: 600 }}>{siteOf(fact.link)}</a> : null}
-              {fact.link && fact.day ? ' · ' : null}
-              {fact.day ? formatHubMarketDate(fact.day) : null}
-            </p>
-          ) : null}
-        </Part>
+      {isTrue ? <Part name="isTrue" title={PLANS.page.whatIsTrue}>{isTrue.text}<From day={isTrue.day} /></Part> : null}
+      {sells.length > 0 ? <Part name="sells" title={PLANS.page.whatItSells}><Companies list={sells.map((c) => ({ ...c, line: c.sells }))} /></Part> : null}
+      {fact ? <Part name="fact">{fact.text}<From link={fact.link} day={fact.day} /></Part> : null}
+      {peers.length > 0 ? <Part name="peers"><Companies list={peers.map((c) => ({ ...c, line: c.why }))} /></Part> : null}
+    </div>
+  );
+}
+
+/** Technical: only with a chart to draw. */
+const technicalOf = ({ picture, row, view, onView }) => (picture ? <PlanTechnical picture={picture} row={row} view={view} onView={onView} /> : null);
+
+/** Risks: what would end the idea, and how much the stock usually moves. */
+function risksOf({ facts: { saved: { wrongIf } }, row: { risk }, picture }) {
+  if (!wrongIf && !risk) return null;
+  return (
+    <div style={CARDS}>
+      {wrongIf ? <RiskCard wrongIf={wrongIf} report={picture?.plan?.nextReport} inTab /> : null}
+      {risk ? (
+        <Card data-hub-plan-risk="moves" style={{ minWidth: 0 }}>
+          <h3 style={{ margin: 0, fontSize: 13, fontWeight: 600, color: C.ink2 }}>{PLANS.board.sorts.risk}</h3>
+          <div style={{ marginTop: 5, fontSize: 14.5, lineHeight: 1.5, color: C.ink }}>{joined(risk.word, risk.usualMove)}</div>
+          <p style={{ ...small, color: C.ink2, textWrap: 'pretty' }}>{PLANS.board.risk}</p>
+        </Card>
       ) : null}
-      {peers.length > 0 ? (
-        <Part name="peers">
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 7 }}>
-            {peers.map((peer) => (
-              <li key={`${peer.symbol} ${peer.name}`}>
-                <strong style={{ fontWeight: 600 }}>{peer.name}</strong> <Mono style={{ fontSize: 12, color: C.ink2 }}>{peer.symbol}</Mono>
-                {peer.why ? <span style={{ display: 'block', fontSize: 13, color: C.ink2 }}>{peer.why}</span> : null}
+    </div>
+  );
+}
+
+/** Evidence: how much there is, in the server's words, with what that is not; and the sources themselves. */
+function evidenceOf({ facts: { sources }, row }) {
+  if (!row.evidence && sources.length === 0) return null;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {row.evidence ? <div data-hub-plan-evidence-level=""><EvidenceWords row={row} /><p style={{ ...small, margin: '3px 0 0', color: C.ink2, textWrap: 'pretty' }}>{PLANS.board.confidence}</p></div> : null}
+      {sources.length > 0 ? (
+        <section>
+          <h3 style={{ margin: '0 0 8px', fontSize: 15, fontWeight: 600, color: C.ink }}>{PLANS.page.sources}</h3>
+          <ul data-hub-plan-sources="" style={{ ...CARDS, listStyle: 'none', margin: 0, padding: 0 }}>
+            {sources.map((source, at) => (
+              <li key={`${at} ${source.link}`} data-hub-plan-source="" style={{ minWidth: 0 }}>
+                <Card pad={14} style={{ fontSize: 14, lineHeight: 1.5, color: C.ink, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{source.text}<From link={source.link} day={source.day} /></Card>
               </li>
             ))}
           </ul>
-        </Part>
-      ) : null}
-      {nextCheck ? (
-        <Part name="nextCheck">
-          {nextCheck.day ? <strong style={{ fontWeight: 600 }}>{formatHubMarketDate(nextCheck.day)}</strong> : null}
-          {nextCheck.what ? <span style={{ display: 'block' }}>{nextCheck.what}</span> : null}
-        </Part>
+        </section>
       ) : null}
     </div>
+  );
+}
+
+/** Dates: the ones the server sent, the soonest first; one without its day comes last. */
+function datesOf({ facts: { saved: { nextCheck, wrongIf } }, picture }) {
+  const { wrongIfDate, nextReport } = picture?.plan ?? {};
+  const dates = [
+    nextCheck ? { key: 'nextCheck', day: nextCheck.day, name: PLANS.run.parts.nextCheck, line: nextCheck.what } : null,
+    wrongIfDate?.date && wrongIf ? { key: 'wrongIf', day: wrongIfDate.date, name: PLANS.chart.risk, line: wrongIf } : null,
+    nextReport?.date && nextReport.symbol ? { key: 'report', day: nextReport.date, name: null, line: PLANS.chart.reports(nextReport.symbol, formatHubMarketDate(nextReport.date)) } : null,
+  ].filter(Boolean);
+  if (dates.length === 0) return null;
+  const placeOf = ({ day }) => day ?? 'no day';
+  dates.sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : placeOf(a) > placeOf(b) ? 1 : 0));
+  return (
+    <ol data-hub-plan-dates="" style={{ ...CARDS, listStyle: 'none', margin: 0, padding: 0, gap: '18px 12px' }}>
+      {dates.map(({ key, day, name, line }) => (
+        <li key={key} data-hub-plan-date={key} style={{ minWidth: 0, paddingTop: 12, borderTop: `2px solid ${HAIR_2}` }}>
+          {day ? <Mono style={{ display: 'block', fontSize: 13.5, fontWeight: 600, lineHeight: 1.4, color: C.teal }}>{formatHubMarketDate(day)}</Mono> : null}
+          {name ? <span style={{ display: 'block', marginTop: 3, fontSize: 13, fontWeight: 600, lineHeight: 1.4, color: C.ink2 }}>{name}</span> : null}
+          {line ? <span style={{ display: 'block', marginTop: 3, fontSize: 14.5, lineHeight: 1.5, color: C.ink, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{line}</span> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/**
+ * The tabs under the chart. Which there are comes from what each holds, and the open one is kept by its name, also the one that was open at
+ * first: a tab that comes later (the chart's) moves nobody, and one that goes leaves the first in its place. What the player switched in the
+ * Technical tab is kept here, so it is as they left it when they come back.
+ */
+function PlanTabs({ facts, row, picture }) {
+  const id = useId();
+  const phone = useHubComposition() === 'phone';
+  const refs = useRef([]);
+  const [view, onView] = useState({ levels: true, averages: true, reach: true });
+  const given = { facts, row, picture, view, onView };
+  const tabs = [['why', whyOf(given)], ['technical', technicalOf(given)], ['risks', risksOf(given)], ['evidence', evidenceOf(given)], ['dates', datesOf(given)]].filter(([, holds]) => holds !== null);
+  const [picked, setPicked] = useState(tabs[0]?.[0]);
+  if (tabs.length === 0) return null;
+  const at = Math.max(0, tabs.findIndex(([key]) => key === picked));
+  const [open, holds] = tabs[at];
+  const onKeyDown = (event) => {
+    // A modified arrow is the browser's own (Alt+Left is Back), as on the hub's tabs.
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const next = rovingIndex(event.key, at, tabs.length);
+    if (next === null) return;
+    event.preventDefault();
+    setPicked(tabs[next][0]);
+    refs.current[next]?.focus();
+  };
+  return (
+    <section data-hub-plan-tabs="" style={{ minWidth: 0 }}>
+      <div role="tablist" aria-label={joined(row.name, row.symbol)} onKeyDown={onKeyDown} style={{ display: 'flex', gap: phone ? 0 : 4, justifyContent: phone ? 'space-between' : 'flex-start', borderBottom: `1px solid ${HAIR}` }}>
+        {tabs.map(([key], i) => (
+          <button
+            key={key} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={`${id}-${key}`} aria-selected={i === at} aria-controls={`${id}-panel`} tabIndex={i === at ? 0 : -1}
+            onClick={() => setPicked(key)} data-hub-plan-tab={key}
+            style={{ appearance: 'none', font: 'inherit', background: 'transparent', border: 'none', cursor: 'pointer', position: 'relative', minHeight: 46, padding: phone ? '0 7px' : '0 15px', borderRadius: 8, whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink2 }}
+          >
+            <Label size={phone ? 13 : 14} weight={600}>{PLANS.page.tabs[key]}</Label>
+            {i === at ? <span aria-hidden="true" style={{ position: 'absolute', left: phone ? 4 : 8, right: phone ? 4 : 8, bottom: -1, height: 3, borderRadius: 2, background: C.teal }} /> : null}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" tabIndex={0} id={`${id}-panel`} aria-labelledby={`${id}-${open}`} data-hub-plan-tab-panel={open} style={{ paddingTop: 16, minWidth: 0 }}>{holds}</div>
+    </section>
   );
 }
 
@@ -142,14 +258,16 @@ function PlanAction({ page, onFollow, onStop }) {
 /**
  * @param {object} p.row       the plan's row as the board holds it now, or as it was when the page opened
  * @param {Function} p.arrive  the page's ref: the focus, as it opens
- * @param {object}   [p.chart] the plan's chart, as sections/PlanPlayer.jsx takes it; the app hands none in this session
+ * @param {object}   [p.chart] the plan's chart, as sections/PlanPlayer.jsx takes it; `onRetryChart` asks for it again
  * @param {object}   [p.clock] a test's own clock for the play
  */
-export default function PlanPage({ page, row, chart = null, clock, arrive, onBack, onRetry, onFollow, onStop }) {
+export default function PlanPage({ page, row, chart = null, onRetryChart, clock, arrive, onBack, onRetry, onFollow, onStop }) {
   const { facts } = page;
   const story = facts?.story ?? [];
   const broken = page.status === 'error';
   const wrongIf = facts?.saved.wrongIf;
+  // The chart's own picture, when it holds days to draw: the Technical tab, and the dates only it knows.
+  const picture = chart?.status === 'ready' && chart.picture?.candles?.days?.length > 0 ? chart.picture : null;
   const lines = [row.span?.words, joined(row.risk?.word, row.risk?.usualMove), row.answerBy, row.health?.words].filter(Boolean);
   return (
     <article ref={arrive} tabIndex={-1} aria-label={row.name ? `${row.name}, ${row.symbol}` : row.symbol} data-hub-plan-page={page.kind} style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: 64 }}>
@@ -169,7 +287,7 @@ export default function PlanPage({ page, row, chart = null, clock, arrive, onBac
         </div>
         <PlanAction page={page} onFollow={onFollow} onStop={onStop} />
       </header>
-      <PlanStage chart={chart} row={row} clock={clock}>
+      <PlanStage chart={chart} onRetryChart={onRetryChart} row={row} clock={clock}>
         {wrongIf ? <RiskCard wrongIf={wrongIf} report={chart?.picture?.plan?.nextReport} /> : null}
         <ConfidenceCard row={row} />
       </PlanStage>
@@ -180,7 +298,7 @@ export default function PlanPage({ page, row, chart = null, clock, arrive, onBac
         {broken ? <span style={{ minWidth: 0 }}>{page.error.message ?? (page.error.network ? PLANS.dropped : PLANS.failed)}</span> : null}
         {broken ? <HubLink onPress={(event) => { pageOf(event.currentTarget).focus({ preventScroll: true }); onRetry(); }}>{PLANS.retry}</HubLink> : null}
       </div>
-      {facts ? <SavedParts saved={facts.saved} /> : null}
+      {facts ? <PlanTabs key={page.opened} facts={facts} row={row} picture={picture} /> : null}
       {story.length > 0 ? (
         <ul data-hub-plan-story="" style={{ listStyle: 'none', margin: 0, padding: '12px 0 0', borderTop: `1px solid ${HAIR}`, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13.5, lineHeight: 1.5, color: C.ink2 }}>
           {story.map((line, at) => <li key={`${at} ${line.text}`} style={{ overflowWrap: 'anywhere' }}>{line.day ? <><Label size={12.5} weight={600} style={{ color: C.ink }}>{formatHubMarketDate(line.day)}</Label>{' · '}</> : null}{line.text}</li>)}

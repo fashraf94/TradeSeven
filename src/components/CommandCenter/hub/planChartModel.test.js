@@ -1,18 +1,19 @@
 // src/components/CommandCenter/hub/planChartModel.test.js
 //
 // The plan page, session 1 — THE ONE DRAWING FILE'S THREE BOUNDS (the go of 23 Dec 2026, answer 4), held over every example the server's
-// own functions made (__fixtures__/planPageAnswers.json) at both sizes, at rest and in the play:
+// own functions made (__fixtures__/planPageAnswers.json) at both sizes, at rest and in the play
+// (since session 2 in the Technical tab too):
 //   (a) positions, sizes and colours, never text;  (b) it never decides a fact: `holds` and `day` alone;  (c) is the page's own test
 //   (PlanPage.chart.jsdom.test.jsx), which reads every number on the screen.
 // And that the drawing is true: a higher price stands higher, everything is on the chart, and no price tag lies over another.
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import ANSWERS from '../__fixtures__/planPageAnswers.json';
-import { WIDE, besideOf, chartOf, drawnFor, lineOf, markOf, placeOf, tagsOf } from './planChartModel';
+import { pictures as ANSWERS } from '../__fixtures__/planPageAnswers.json';
+import { WIDE, besideOf, chartOf, drawnFor, levelsInOrder, lineOf, markOf, placeOf, tagsOf } from './planChartModel';
 
 const DRAWN = Object.entries(ANSWERS).filter(([, picture]) => picture.candles);
-const LOOKS = [{ phone: false, playing: false }, { phone: false, playing: true }, { phone: true, playing: false }, { phone: true, playing: true }];
+const LOOKS = [{ phone: false, playing: false }, { phone: false, playing: true }, { phone: true, playing: false }, { phone: true, playing: true }, { phone: false, technical: true }, { phone: true, technical: true }];
 const TONES = ['pos', 'neg', 'gold', 'ink2'];
 /** M and L with numbers, and nothing else. */
 const PATH = /^(?:[ML]-?\d+(?:\.\d+)? -?\d+(?:\.\d+)?)*$/;
@@ -87,16 +88,21 @@ describe('the drawing is true', () => {
     for (const look of LOOKS) {
       const chart = chartOf(picture, look);
       expect(chart.candles).toHaveLength(days.length);
-      const ys = look.playing ? days.map((day, at) => [day.high, chart.candles[at].high]).concat(days.map((day, at) => [day.low, chart.candles[at].low])) : days.map((day, at) => [day.close, chart.closes[at][1]]);
+      const candles = look.playing || look.technical;
+      const ys = candles ? days.map((day, at) => [day.high, chart.candles[at].high]).concat(days.map((day, at) => [day.low, chart.candles[at].low])) : days.map((day, at) => [day.close, chart.closes[at][1]]);
       for (const key of ['stop', 'target']) if (chart[key] !== null) ys.push([picture.levels[key].value, chart[key]]);
       if (chart.wrong !== null) ys.push([picture.plan.wrongIf.level, chart.wrong]);
+      for (const key of ['high20', 'low20']) {
+        expect(key in chart).toBe(look.technical === true);
+        if (chart[key]) { ys.push([picture.levels[key].value, chart[key].y]); expect(chart[key].x).toBe(chart.candles[placeOf(days, picture.levels[key].day)].x); }
+      }
       ys.sort((a, b) => a[0] - b[0]);
       for (let i = 1; i < ys.length; i += 1) expect(ys[i][1]).toBeLessThanOrEqual(ys[i - 1][1]);
       for (const [, y] of ys) { expect(y).toBeGreaterThanOrEqual(chart.top); expect(y).toBeLessThanOrEqual(chart.floor); }
       for (let i = 1; i < days.length; i += 1) expect(chart.candles[i].x).toBeGreaterThan(chart.candles[i - 1].x);
       expect(chart.candles[days.length - 1].x + chart.body / 2).toBeLessThanOrEqual(WIDE);
-      // The volume has a strip of its own, under every price (it is drawn in the play).
-      if (look.playing) expect(Math.min(...chart.candles.map((c) => c.volume.top))).toBeGreaterThan(chart.floor);
+      // The volume has a strip of its own, under every price (it is drawn with the candles).
+      if (candles) expect(Math.min(...chart.candles.map((c) => c.volume.top))).toBeGreaterThan(chart.floor);
     }
   });
   it('a level is on the chart when the answer holds its value, and not when it does not', () => {
@@ -105,6 +111,14 @@ describe('the drawing is true', () => {
     expect([drawn('wrongIfPrice'), drawn('wrongIfRises'), drawn('wrongIfDate'), drawn('wrongIfWithheld')]).toEqual([['stop', 'target', 'wrong'], ['stop', 'target', 'wrong'], ['stop', 'target', 'due'], ['stop', 'target']]);
     // The plan's own line is the page's at rest. The play is the pattern's.
     expect([drawn('wrongIfPrice', true), drawn('wrongIfDate', true)]).toEqual([['stop', 'target'], ['stop', 'target']]);
+  });
+  it('the Technical tab has every level there is, and no dated mark: the plan\'s price too, and the highest and lowest of the 20 sessions from their own days', () => {
+    const drawn = (name) => { const c = chartOf(ANSWERS[name], { technical: true }); return ['stop', 'target', 'wrong', 'due', 'high20', 'low20'].filter((key) => c[key] !== null); };
+    expect([drawn('T1'), drawn('T2'), drawn('T3'), drawn('wrongIfPrice'), drawn('wrongIfDate')]).toEqual([
+      ['stop', 'target', 'high20', 'low20'], ['stop', 'high20', 'low20'], ['high20', 'low20'], ['stop', 'target', 'wrong', 'high20', 'low20'], ['stop', 'target', 'high20', 'low20']]);
+    // Without its value or its day, there is none of it to draw.
+    const without = (over) => chartOf({ ...ANSWERS.T1, levels: { ...ANSWERS.T1.levels, high20: { ...ANSWERS.T1.levels.high20, ...over } } }, { technical: true }).high20;
+    expect([without({ value: null, text: null }), without({ day: null }), without({ day: '2020-01-01' })]).toEqual([null, null, null]);
   });
   it('the plan\'s date is ahead of the last day, or it has no mark: a day that has come is not drawn as one to come', () => {
     const picture = ANSWERS.wrongIfDate;
@@ -122,6 +136,9 @@ describe('the drawing is true', () => {
       expect(usual).toBeGreaterThanOrEqual(phone ? 97 : 112);
     }
     expect(chartOf(ANSWERS.T3).gutter).toBe(chartOf(ANSWERS.T1).gutter);
+    // The highest and lowest of the 20 sessions have tags in the Technical tab alone, so they widen that chart alone.
+    const looks = [{}, { playing: true }, { technical: true }].map((look) => chartOf(long('$1,084.00', 'high20'), look).gutter - chartOf(ANSWERS.T1, look).gutter);
+    expect(looks).toEqual([0, 0, 14]);
   });
   it('a candle is green when it closed at or over its open, and red when it did not', () => {
     const { days } = ANSWERS.naturalTurn.candles;
@@ -155,6 +172,23 @@ describe('the price tags', () => {
       for (const tag of tags) { expect(tag.top).toBeGreaterThanOrEqual(-chart.tag / 2); expect(tag.top + chart.tag).toBeLessThanOrEqual(chart.height); }
     }
   });
+  it.each(DRAWN)('%s: every level of the Technical tab, on the phone in two lines each: none over another, none off the card', (_, picture) => {
+    for (const phone of [false, true]) {
+      const chart = chartOf(picture, { phone, technical: true });
+      const ys = { target: chart.target, stop: chart.stop, close: chart.close.y, sma20: chart.sma20.at(-1)?.[1] ?? null, sma50: chart.sma50.at(-1)?.[1] ?? null, high20: chart.high20?.y ?? null, low20: chart.low20?.y ?? null, wrong: chart.floor };
+      const tags = tagsOf(chart, Object.entries(ys).map(([key, y]) => ({ key, y, two: phone && key !== 'wrong' })));
+      for (let i = 1; i < tags.length; i += 1) expect(tags[i].top).toBeGreaterThanOrEqual(tags[i - 1].top + tags[i - 1].tall);
+      for (const tag of tags) { expect(tag.top).toBeGreaterThanOrEqual(-chart.tag / 2); expect(tag.top + tag.tall).toBeLessThanOrEqual(chart.height); }
+    }
+  });
+  it('a tag of two lines has the room of two, on each layout, and one of one line the room of one', () => {
+    for (const phone of [false, true]) {
+      const chart = chartOf(ANSWERS.T1, { phone, technical: true });
+      expect(chart.two).toBeGreaterThanOrEqual(chart.tag + 10);
+      const tags = tagsOf(chart, [{ key: 'one', y: 100 }, { key: 'two', y: 200, two: true }]);
+      expect(tags.map((tag) => [tag.key, tag.tall, tag.top])).toEqual([['one', chart.tag, 100 - chart.tag / 2], ['two', chart.two, 200 - chart.two / 2]]);
+    }
+  });
   it('five levels at one price, at the top and at the foot', () => {
     const chart = chartOf(ANSWERS.T1);
     for (const y of [chart.top, chart.floor]) {
@@ -165,6 +199,19 @@ describe('the price tags', () => {
       // Crowded at the top they go down, not off the card.
       expect(tags[0].top).toBeGreaterThanOrEqual(-chart.tag / 2);
     }
+  });
+});
+
+describe('the levels in order', () => {
+  it.each(DRAWN)('%s: every one the answer holds a value for, the highest first; their names, and no number', (_, picture) => {
+    const valueOf = { target: picture.levels.target.value, stop: picture.levels.stop.value, close: picture.latest.close.value, sma20: picture.latest.sma20.value, sma50: picture.latest.sma50.value, high20: picture.levels.high20.value, low20: picture.levels.low20.value, wrong: picture.plan.wrongIf.level };
+    const order = levelsInOrder(picture);
+    expect([...order].sort()).toEqual(Object.keys(valueOf).filter((key) => valueOf[key] !== null).sort());
+    for (let i = 1; i < order.length; i += 1) expect(valueOf[order[i]]).toBeLessThanOrEqual(valueOf[order[i - 1]]);
+  });
+  it('two at one price stand in the list\'s own order: the target, then the high it was set from', () => {
+    const order = levelsInOrder(ANSWERS.T1);
+    expect([ANSWERS.T1.levels.target.value === ANSWERS.T1.levels.high20.value, order.slice(0, 2)]).toEqual([true, ['target', 'high20']]);
   });
 });
 

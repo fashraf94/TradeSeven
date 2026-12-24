@@ -1,6 +1,6 @@
 // api/_utils/planPicture/steps.js
 //
-// Pilot build S3 — "PLAY THE PATTERN", the steps, pure (the lines file, sections 7 to 12 and 14). Each step is one of the
+// Pilot build S3 — "PLAY THE PATTERN", the steps, pure (the lines file, sections 7 to 12, 14 and 15). Each step is one of the
 // scan's own stored checks, read off the archetype read's answer and never made again (rule 2), with its numbers read off
 // the stored row by the archetype read's own value rules, and its line filled from the one constants file (rule 4).
 //
@@ -19,10 +19,10 @@
 // rule. On any other rule the last step is not available, by name, and no stop or target is handed on.
 
 import { FROM, WHY } from './model.js';
-import { dayText, percentText } from './format.js';
+import { percentText } from './format.js';
 import {
-  ANSWERS, COVER_NOT_KNOWN_REASON, DV1_FAMILY, DV_CHECKS, LEVELS_WHY, NO_TARGET_WHY, PATTERNS, PLAY_THE_PATTERN, SECTOR, TF1_FAMILY, VOLUME_FLOOR,
-  compareDecimal, filled, level, reading, toDecimal, valueOf, volumeMultiple,
+  ANSWERS, COVER_NOT_KNOWN_REASON, DV1_FAMILY, DV_CHECKS, LEVELS_WHY, NIGHT, NO_TARGET_WHY, PATTERNS, PLAY_THE_PATTERN, SECTOR, TF1_FAMILY, VOLUME_FLOOR,
+  compareDecimal, dayText, filled, level, reading, toDecimal, valueOf, volumeMultiple,
 } from './source.js';
 
 /** The levels rule each family's step words were written for. A new rule needs new words before it is written here. */
@@ -68,9 +68,9 @@ const STEPS = Object.freeze({
     Object.freeze({ check: LEVELS, uses: {} }),
   ]),
   [PATTERNS.firstCloseAbove]: Object.freeze([
-    Object.freeze({ check: DV_CHECKS.first, day: 'yesterday', uses: { close_prev: DV.close_prev, sma50_prev: DV.sma50_prev } }),
+    Object.freeze({ check: DV_CHECKS.first, day: 'yesterday', uses: { prev_day: counted('prev_day'), close_prev: DV.close_prev, sma50_prev: DV.sma50_prev } }),
     Object.freeze({ check: DV_CHECKS.ahead, restsOn: 'moves', uses: { stock_move_20: move('dv1/move20'), sector_move_20: move('dv1/fund_move20') } }),
-    Object.freeze({ check: DV_CHECKS.above, uses: { close: DV.close, sma50: DV.sma50 } }),
+    Object.freeze({ check: DV_CHECKS.above, uses: { day: NIGHT, close: DV.close, sma50: DV.sma50 } }),
     Object.freeze({ check: COVER, uses: { sector: SECTOR } }),
     Object.freeze({ check: LEVELS, uses: { ...STOP_AND_TARGET, high20: DV.high20 } }),
   ]),
@@ -92,16 +92,19 @@ export function playsOf(said) {
 }
 
 /**
- * Section 8 of the lines file: a found night on which both trend patterns hold plays Pullback and Resume "with 'and a
- * breakout on the same day'". The scan's row lists every pattern that held; the words are the lines file's. Else null.
+ * Section 8 of the lines file: a found night on which both trend patterns hold plays Pullback and Resume, and says the
+ * second one in a sentence of its own. The scan's row lists every pattern that held; the words are the lines file's. Else null.
  */
 export const sameDayBreakoutOf = ({ said, row }) => (said.answer === ANSWERS.found && said.pattern === PATTERNS.pullback && row.patternsSatisfied.includes(PATTERNS.breakout) ? PLAY_THE_PATTERN.sameDayBreakout : null);
 
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 const readingValue = (row, name) => (isNumber(row.readings?.[name]?.value) ? row.readings[name].value : null);
 /** One number of a step: its value, as the line writes it, and where it is from. Null when the row does not hold it. */
-function numberOf(name, source, { row, low3 }) {
-  if (source.kind === 'counted') return low3.day === null ? null : { value: low3.day, text: dayText(low3.day), from: FROM.bars };
+function numberOf(name, source, { row, low3, days }) {
+  if (source.kind === 'counted') {
+    const day = source.what === 'low3_day' ? low3.day : days.yesterday;
+    return day === null ? null : { value: day, text: dayText(day), from: FROM.bars };
+  }
   if (source.kind === 'move') {
     const v = readingValue(row, source.name);
     return v === null ? null : { value: v, text: percentText(v), from: FROM.row };
@@ -130,8 +133,7 @@ function heldOf(spec, { row, said }) {
  */
 function coverStep({ cover, said }) {
   if (cover.funds.includes(said.sectorFund)) return { holds: false, why: null };
-  // no approved words say this yet: the step is named, and says nothing (the two lines come with the route)
-  if (cover.unknown.length > 0) return { holds: null, why: WHY.coverNotKnown, line: null };
+  if (cover.unknown.length > 0) return { holds: null, why: WHY.coverNotKnown, line: shared.coverNotKnown };
   return { holds: true, why: null };
 }
 
@@ -140,15 +142,18 @@ function coverStep({ cover, said }) {
  * holds levels: only then are a stop and a target handed on, the row's own two (said.levels).
  */
 function levelsStep({ pattern, row, said, family, before }) {
-  if (row.scan?.levelsRule !== LEVELS_WORDS_WRITTEN_FOR[family] || (row.levels !== null && row.levels?.rule !== LEVELS_WORDS_WRITTEN_FOR[family])) {
-    return { holds: null, why: WHY.levelsRuleNotKnown, line: null, stop: null, target: null, noTarget: null };
-  }
   const not = (why, line, holds = null) => ({ holds, why, line, stop: null, target: null, noTarget: null });
+  if (row.scan?.levelsRule !== LEVELS_WORDS_WRITTEN_FOR[family] || (row.levels !== null && row.levels?.rule !== LEVELS_WORDS_WRITTEN_FOR[family])) {
+    return not(WHY.levelsRuleNotKnown, shared.levelsRuleNotKnown);
+  }
   if (!before) return not(WHY.stepBefore, shared.notSet);
   if (pattern === PATTERNS.breakout) return not(LEVELS_WHY.breakout, WORDS[pattern].steps.at(-1).holds);
   if (said.levels === null) return not(LEVELS_WHY.none, shared.notSetNoLevels, false);
   return { holds: true, why: null, stop: said.levels.stop, target: said.levels.target, noTarget: said.levels.target === null ? NO_TARGET_WHY : null };
 }
+
+/** What a step that is not set or not known may name: the night it speaks of, and no number of the row's. */
+const OF_THE_NIGHT = Object.freeze({ day: NIGHT });
 
 const namesIn = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
 
@@ -168,6 +173,7 @@ const namesIn = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
  */
 export function stepsOf({ pattern, said, row, family, cover, low3, moves, days }) {
   const words = WORDS[pattern];
+  const from = { row, low3, days };
   const steps = [];
   let before = true;
   let levels = null;
@@ -176,10 +182,10 @@ export function stepsOf({ pattern, said, row, family, cover, low3, moves, days }
     const base = { number: i + 1, check: spec.check, heading: text.heading };
     if (spec.check === LEVELS) {
       const s = levelsStep({ pattern, row, said, family, before });
-      const template = s.holds === true ? (s.target === null ? words.noTarget : text.holds) : null;
-      const numbers = template === null ? {} : numbersOf(template, spec.uses, { row, low3 });
+      const template = s.holds === true ? (s.target === null ? words.noTarget : text.holds) : s.line;
+      const numbers = numbersOf(template, s.holds === true ? spec.uses : OF_THE_NIGHT, from);
       if (numbers === null) return { ok: false };
-      steps.push({ ...base, holds: s.holds, why: s.why, day: s.holds === true ? days.tonight : null, numbers, line: template === null ? s.line : filled(template, numbers) });
+      steps.push({ ...base, holds: s.holds, why: s.why, day: s.holds === true ? days.tonight : null, numbers, line: filled(template, numbers) });
       levels = { stop: s.stop, target: s.target, stopWhy: s.stop === null ? s.why : null, targetWhy: s.target === null ? s.noTarget ?? s.why : null };
       continue;
     }
@@ -195,14 +201,16 @@ export function stepsOf({ pattern, said, row, family, cover, low3, moves, days }
     }
     const judged = spec.check === COVER ? coverStep({ cover, said }) : { holds: heldOf(spec, { row, said }), why: null };
     if (judged.why !== null) {
-      steps.push({ ...base, holds: null, why: judged.why, day: null, numbers: {}, line: judged.line });
+      const numbers = numbersOf(judged.line, OF_THE_NIGHT, from);
+      if (numbers === null) return { ok: false };
+      steps.push({ ...base, holds: null, why: judged.why, day: null, numbers, line: filled(judged.line, numbers) });
       before = false;
       continue;
     }
     if (judged.holds === null) return { ok: false };
     const template = judged.holds ? text.holds : text.not;
     const uses = typeof spec.uses === 'function' ? spec.uses(judged.holds) : spec.uses;
-    const numbers = numbersOf(template, uses, { row, low3 });
+    const numbers = numbersOf(template, uses, from);
     if (numbers === null) return { ok: false };
     const day = spec.day === 'low3' ? low3.day : spec.day === 'yesterday' ? days.yesterday : days.tonight;
     steps.push({ ...base, holds: judged.holds, why: null, day, numbers, line: filled(template, numbers) });

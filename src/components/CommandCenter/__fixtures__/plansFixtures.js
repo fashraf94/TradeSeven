@@ -237,9 +237,36 @@ const PLAN = {
   story: [{ at: '2026-12-22T15:10:00.000Z', day: '2026-12-22', code: 'followed', text: 'You started following NRTL. Its next check is Feb 18.' }],
 };
 
+/** A form made from an idea, as the server stores it: its claim, which a source showed, and what each company it looked at sells. */
+const RESEARCHED = {
+  ...FORM,
+  premise: { claim: 'event', state: 'shown', date: '2026-12-08', ageDays: 14, lastConfirmed: null, reason: 'made-up-reason', findingId: 'finding-secret', line: 'A trade paper reports a year\'s wait for switchgear.' },
+  candidates: [
+    { symbol: 'CPVL', name: 'Coppervale Cable', role: 'made-up-role', sells: 'It sells the heavy cable inside each unit.', ifRight: 'gains', findingId: 'finding-secret' },
+    { symbol: 'NRTL', name: 'Northline Grid', role: 'made-up-role', sells: 'It sells the switchgear.', ifRight: 'gains', findingId: 'finding-secret' },
+  ],
+};
+/** One finding of a research session's record, as the server's own view of it has them (companies.js findingViewOf). */
+const finding = (over) => ({ findingId: 'finding-secret', kind: 'coverage', symbol: 'NRTL', fact: 'Orders grew by a third.', source: { recordKind: 'retrieval', recordId: 'record-secret', label: 'news.example.com', url: 'https://news.example.com/orders' }, at: '2026-12-21T15:00:00.000Z', asOf: '2026-12-09T00:00:00.000Z', status: 'verified', statusReason: null, supersedes: null, ...over });
+const FOUND = [
+  finding({}),
+  finding({ symbol: 'CPVL', fact: 'It names Northline among its customers.', source: { recordKind: 'retrieval', recordId: 'record-secret', label: 'filings.example.com', url: 'https://www.filings.example.com/cpvl' }, asOf: null }),
+  finding({ kind: 'inference', fact: 'An inferred line.' }),
+  finding({ status: 'unverified', statusReason: 'made-up-reason', fact: 'A line nobody has checked.' }),
+  finding({ kind: 'next_action', fact: 'A next step.', source: { recordKind: 'exchange', recordId: null, label: 'x' } }),
+  finding({ fact: 'A line with no web address.', source: { recordKind: 'retrieval', recordId: 'record-secret', label: 'x', url: 'javascript:alert(1)' } }),
+];
+
 export const PLANS_PAGES = Object.freeze({
   /** `GET ?sessionId=`: a plan to choose */
   free: { session: { sessionId: 'form-northline', costUsd: 0.42 }, record: null, companies: null, form: FORM, next: 'done', quota: null },
+  /** The same from an idea, with its record; and followed, with what the plan knows. */
+  researched: { session: { sessionId: 'form-northline', costUsd: 0.42 }, record: { researchWorkId: 'work-secret', findings: FOUND, superseded: [finding({ fact: 'A corrected line.' })] }, companies: null, form: RESEARCHED, next: 'done', quota: null },
+  researchedFollowed: { plan: { ...PLAN, research: RESEARCHED, known: [
+    { kind: 'fact', symbol: 'NRTL', text: 'Orders grew by a third.', source: { from: 'form', url: 'https://news.example.com/orders', publishedDate: '2026-12-09', findingId: 'finding-secret' }, addedAt: '2026-12-22T15:10:00.000Z' },
+    { kind: 'peer', symbol: 'CPVL', relation: 'supplier', text: 'It sells Northline the heavy cable.', quote: 'a quoted line', source: { from: 'map', url: 'https://filings.example.com/cpvl', publishedDate: null, linkId: 'link-secret' }, addedAt: '2026-12-22T15:10:00.000Z' },
+    { kind: 'peer', symbol: 'HLDN', relation: 'customer', text: 'No source for this one.', source: { from: 'form', url: null, publishedDate: null }, addedAt: '2026-12-22T15:10:00.000Z' },
+  ] } },
   /** `plan` read, save or stop: a followed one, the same after a check raised its revision, and one that was stopped */
   followed: { plan: PLAN },
   checked: { plan: { ...PLAN, rev: 2, story: [...PLAN.story, { at: '2026-12-23T09:00:00.000Z', day: '2026-12-23', code: 'checked', text: 'Nothing new on NRTL since you followed it.' }] } },

@@ -73,6 +73,8 @@ const FLAG_SOURCE_MODULES = [
   'src/config/setupScanFlags.js',
   // Beta task 3.2: the switch of the check on a followed plan, a module of its own (its header says why).
   'src/config/planCheckFlags.js',
+  // Plans from a direction, session 3: the switch of the job that finishes a run, a module of its own (its header says why).
+  'src/config/directionPlansFlags.js',
 ];
 
 // ── Deliberately-dark flags (founder ruling 2026-08-10: keep the loud tripwire) ─
@@ -559,6 +561,8 @@ const DARK_BY_DESIGN = {
     'The price-move wake (rule version plan-wake/2, build record docs/audits/20261223_PLAN_WAKE_MOVES_BUILD.md): with it off the nightly job makes no read of the stored price facts and decides every night exactly as rule version 1 did. The stored fact fires on about one night in forty for a stock; the line to wake on goes to Astra first. It turns on in its own pull request, after PLAN_WAKE_ENABLED and task 3.2 are on, which drops this entry in the same commit.',
   PLAN_CHECK_ENABLED:
     'The check on a followed plan (beta task 3.2, build record docs/audits/20261223_PLAN_CHECK_SESSION2_BUILD.md): with it off the nightly job answers skipped before it takes a Firestore handle or makes a request. A check sets a player\'s money aside, may make up to two paid model steps, and changes a plan; Gate B (the paid sitting, session 3) has not been read. It turns on in its own pull request, after the wake job is on, the rules are deployed and the founder says so. The flip sets the literal to true with its paragraph in planCheckFlags.js, moves planCheckFlags.test.js and plan-check.dark.test.js, and drops this entry, in ONE commit (BUILD_RULES §2).',
+  DIRECTION_PLANS_JOB_ENABLED:
+    'The job that finishes a run after the app closes (plans from a direction, session 3, build record docs/audits/20261223_DIRECTION_PLANS_SESSION3_BUILD.md): with it off the job answers skipped before it takes a Firestore handle, and every run answers finishesAlone false, so the Plans tab asks the player to stay. Its steps are paid research taken with nobody watching: the founder turns it on, in a pull request of its own, which drops this entry in the same commit.',
   // SETUP_SCAN_ENABLED intentionally ABSENT: the setup scan's nightly job flipped
   // true in task 5.2's own pull request (the plan thread's prompt of 22 Dec 2026,
   // after #1212, #1214 and #1215 merged, the indexes were deployed and the nightly
