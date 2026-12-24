@@ -28,9 +28,10 @@
 //   A SEARCH THAT DID NOT ANSWER   is paid for at its set-aside. With nothing else to read, the model is not called
 //                                  to read nothing: the step answers `search_failed`, a gap by name (never "nothing
 //                                  found"). With a headline's own article in hand, the turn is made on what is there
-//                                  and its answer carries `searchFailed`: when the turn finishes, the check
-//                                  records the same gap by name; when the turn fails too, the gap carries the turn's
-//                                  own reason, and the record's `searchFailed` still says the search did not answer.
+//                                  and its answer carries `searchFailed`: when the turn's answer passes the
+//                                  check's tests, the check records the same gap by name; when the turn fails, or
+//                                  its answer is refused, the gap carries that reason, and the record's
+//                                  `searchFailed` still says the search did not answer.
 //   TOO LITTLE TIME LEFT           no reservation and no call: the step answers `out_of_time`, a gap by name, and
 //                                  counts as no failed reading against the things it would have read.
 

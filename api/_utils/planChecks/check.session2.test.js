@@ -1070,6 +1070,25 @@ describe('a flagged move that had no place in the second step is not called answ
       expect(out.carry.seen.moves).toEqual([]);
     });
 
+    it('the same crowd ahead of the same move at the next check: the move is not stated a second time in the same words (the fourth fresh reader\'s JK-1)', async () => {
+      const first = await check(withReports([report('DE'), report('CAT')]), { wakes: [moveWake(NIGHT)], paidStep: stepOf({ one: { flagged: [1, 2, 3, 4] } }).paidStep });
+      expect([first.line.code, first.carry.moveSaid]).toEqual(['quiet_moved_no_reading', NIGHT]);
+      // Friday: two newer reports, the headline that waited, and the move that waited, read from the stored prices
+      const later = (symbol) => ({ symbol, date: FRIDAY, timing: 'BeforeMarket', period: '2027-01-31', epsActual: 5.1, epsEstimate: 4.9 });
+      const friday = caseOf({
+        night: FRIDAY, wokenBy: ['check_date'], canSearch: true, plan: { peers }, reports: [later('DE'), later('CAT')],
+        items: [headline('a', '2027-02-11T14:30:00.000Z')], prices: { sessions: [OWN_SESSION(NIGHT, { unusual: true }), S(FRIDAY, 509.1)] },
+      });
+      const two = await check(friday, { last: first.carry, paidStep: stepOf({ one: { flagged: [1, 2, 3, 4] } }).paidStep });
+      expect(daysOf(two)).toEqual([NIGHT]);
+      expect(twoFacts(two).movesNotRead).toEqual(['move:2027-02-11']);
+      // a paid check that again had no place for the move says nothing of it: it was stated once, and still waits
+      expect([two.result, two.paidSteps, two.reason]).toEqual(['quiet', 2, 'nothing_flagged']);
+      expect(MOVED_LINES).not.toContain(two.line?.code);
+      expect(two.carry.moveSaid).toBe(NIGHT);
+      expect(two.carry.movesSince).toBe(first.carry.movesSince);
+    });
+
     it('planted: with one report the move has its place: it is read, and the line says no public cause was found', async () => {
       const out = await check(withReports([report('CAT')]), { wakes: [moveWake(NIGHT)], paidStep: stepOf({ one: { flagged: [1, 2, 3] } }).paidStep });
       expect(handedOf(out)).toEqual(['CAT|2026-12-31|2027-02-11', 'move:2027-02-11', 'found']);

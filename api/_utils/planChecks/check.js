@@ -577,8 +577,11 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const result = CHECK_RESULT_ORDER.find((r) => applies[r]);
   const paidSteps = paid.filter((p) => p.called).length;
   const heldUnread = rested && readable.length > 0;
-  // a move already stated is not stated again in the very same words
-  const movedSayable = moved !== null && !(paidSteps === 0 && !first && last.moveSaid === moved.day);
+  // "We found no public cause." is said only of a move a paid reading looked into: a flagged move that had no place
+  // in the second step is stated alone, and waits for the next check
+  const movedLooked = moved !== null && paidSteps > 0 && !movesNotRead.includes(moved.id);
+  // a move already stated is not stated again in the very same words: the line with no reading is said once
+  const movedSayable = moved !== null && !(!movedLooked && !first && last.moveSaid === moved.day);
   // the quiet check that completes a strained plan's calm checks returns it to holding (ruling 2 of the go)
   const strainedBefore = before.state === 'strained';
   const returnsToHolding = result === 'quiet' && strainedBefore && before.calmChecks + 1 >= CALM_CHECKS_TO_HOLDING;
@@ -603,12 +606,9 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     reason = ruled.resultGap.code;
     if (ruled.lineGap) line = codeLineOf(gapLineCodeOf(ruled.lineGap), { symbol: ruled.lineGap.symbol ?? symbol, period: ruled.lineGap.period ?? null, day: ruled.lineGap.day ?? null, night });
   } else if (movedSayable) {
-    // the move line wins over the "back to holding" line; the health change is on the update's health fields.
-    // "We found no public cause." is said only of a move a paid reading looked into: a flagged move that had no place
-    // in the second step is stated alone, and waits for the next check
-    const looked = paidSteps > 0 && !movesNotRead.includes(moved.id);
-    reason = looked ? 'moved_nothing_found' : 'moved_no_reading';
-    line = codeLineOf(movedLineCodeOf({ found: looked, fundStored, marketStored }), { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
+    // the move line wins over the "back to holding" line; the health change is on the update's health fields
+    reason = movedLooked ? 'moved_nothing_found' : 'moved_no_reading';
+    line = codeLineOf(movedLineCodeOf({ found: movedLooked, fundStored, marketStored }), { symbol, move: moved.move, fundMove: moved.fundMove, marketMove: moved.marketMove, day: moved.day, night });
   } else {
     reason = heldUnread ? 'rest_turn' : paidSteps > 0 ? 'nothing_flagged' : 'nothing_new';
     // the check that returns a strained plan to holding says so, once (ruling 10 on session 1). A rest turn that
