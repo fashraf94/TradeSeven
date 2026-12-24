@@ -51,6 +51,7 @@ export const STATES = Object.freeze({
   factsNotIn: 'facts_not_in', // the night's facts are not in yet: rotation only, nothing stored
   noNight: 'no_night', // no market night could be named
   storedNotUnderstood: 'stored_not_understood', // a stored night this code cannot read: rotation only
+  notChosen: 'not_chosen', // a night named after it passed, with nothing stored: what it showed, rotation only; it is never chosen now
 });
 
 /** Why a slot carries a reason line, by code. Slot three has none. */
@@ -72,4 +73,6 @@ export const MISSING = Object.freeze({
   unusualMovesOnlySlotOne: 'unusual_moves_only_slot_one', // only slot one's sector reaches the floor
   unusualMovesNoEntry: 'unusual_moves_no_entry', // no entry left for any sector at the floor
   storedNight: 'stored_night', // the stored night could not be read
+  nightPassed: 'night_passed', // a later night's prices are final: this night's three were never chosen, and are not chosen now
+  nightNotReached: 'night_not_reached', // the night named has no final prices yet at the time asked
 });

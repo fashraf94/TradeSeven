@@ -306,11 +306,16 @@ describe('the lanes: a slot that steps stays in the night\'s own lane', () => {
   });
 
   it.each([
-    ['every weekday', () => true],
-    ['a holiday now and then', (i) => i % 9 !== 4],
-    ['holidays, and the market shut two days running', (i) => i % 9 !== 4 && i % 17 !== 5 && i % 17 !== 6],
-  ])('over a year of nights (%s), asked early or not, stored or not: nothing a night showed, early or stored, had been shown by the night before', (_what, open) => {
-    const days = weekdays(260).filter((_d, i) => open(i));
+    ['every weekday', () => true, 0],
+    ['a holiday now and then', (i) => i % 9 !== 4, 1],
+    // a cycle of 18 weekdays: one shut alone, two shut running, and never three
+    ['holidays, and the market shut two days running', (i) => i % 18 !== 4 && i % 18 !== 11 && i % 18 !== 12, 2],
+  ])('over a year of nights (%s), asked early or not, stored or not: nothing a night showed, early or stored, had been shown by the night before', (_what, open, longestShut) => {
+    const all = weekdays(260);
+    const days = all.filter((_d, i) => open(i));
+    // the calendar is the one the row's name says: the longest run of weekdays shut (three running is the lanes' limit)
+    const shutRuns = all.map((_d, i) => (open(i) ? '.' : 'x')).join('').split('.').map((run) => run.length);
+    expect(Math.max(...shutRuns)).toBe(longestShut);
     const stored = new Map();
     const early = new Map();
     const clash = [];

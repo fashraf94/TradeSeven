@@ -54,6 +54,18 @@ export function storedNightOf(night, data) {
   return { offered, missing: [...data.missing] };
 }
 
+/**
+ * The catalogue ids a stored night holds, for barring them on the market night after: its three; or, for a document this
+ * code cannot read whole, each id still found under `offered` that the catalogue holds (what it showed while it could be
+ * read). Never a guess: an id that is not the catalogue's is left out.
+ */
+export function storedIdsOf(night, data) {
+  const stored = storedNightOf(night, data);
+  if (stored) return stored.offered.map((o) => o.id);
+  const held = isObject(data) && Array.isArray(data.offered) ? data.offered : [];
+  return [...new Set(held.map((o) => (isObject(o) ? offeredEntryOf(o.id)?.id ?? null : null)).filter((id) => id !== null))];
+}
+
 /** An answer. `areas` is not built yet: always empty, and named in `missing`. */
 export function answerOf({ night, state, offered, missing }) {
   return { night, state, offered, areas: [], missing: [MISSING.areas, ...missing], version: OFFERED_DIRECTIONS_VERSION };

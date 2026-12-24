@@ -6,14 +6,22 @@
 //     db     the Admin SDK's database
 //     now    a Date: the time of the request. It names the night (the latest market day whose prices are final) and is
 //            the stored night's `createdAt`. This folder reads no clock of its own.
-//     night  optional: a market night to answer for in place of the one `now` names.
+//     night  optional: a market night to READ in place of the one `now` names. The route leaves it out.
 //   → { night, state, offered: [{ id, text, why, whyCode }], areas, missing, version }
 //
 // OFF (rule 6): while the switch is off it answers `off` before it looks at what it was handed. Nothing is read and
 // nothing is written.
 //
+// ONLY THE NIGHT `now` NAMES IS EVER CHOSEN AND STORED. A night named that has passed is read: its stored three, or,
+// with nothing stored, what it showed (`not_chosen`), and nothing is chosen for it now. A night named whose prices are
+// not final yet at `now` is no night. So a stored night is always made while it is the night being shown, before the
+// market night after it shows anything: what that next night steps past and bars cannot change under it later.
+//
 // WHAT IT READS AND WRITES.
-//   a night already built   ONE document: offeredDirectionNights/{night} (rule 8 allows two).
+//   a night already built   ONE document: offeredDirectionNights/{night} (rule 8 allows two). When that document is one
+//                           this code cannot read, the stored night of the market night before as well: two.
+//   a night named, passed, with nothing stored
+//                           those two. Nothing is stored.
 //   facts not in yet        that one, the night's own document (two small fields) and the stored night of the market
 //                           night before: three documents (two on the first night the nightly prices hold). The three
 //                           are rotation only, and NOTHING IS STORED (ruling 6 of 22 Dec).
@@ -25,13 +33,13 @@
 //                           give the stored three and one document is left.
 //
 // THE NIGHT BEFORE. No entry offered on the market night before is offered again. A night can offer two sets: the three
-// it showed before its facts came in, and the three it stored once they were in (the offers change once that day). Both
-// are barred:
-//   what it stored          its stored three; or, for a stored night this code cannot read, the rotation's own three,
-//                           which is what its answer shows.
-//   what it showed early    its rotation's three, stepped along its lane past what the night before IT stored (or
-//                           showed, when that stored night cannot be read): chooser.js's shownEarlyIds, the same
-//                           function the early answer itself is made by.
+// it showed while nothing was chosen for it, and the three it stored once its facts were in (the offers change once that
+// day). Both are barred:
+//   what it stored          its stored three; or, for a stored night this code cannot read, each catalogue id that
+//                           document still holds (night.js's storedIdsOf): what it showed while it could be read.
+//   what it showed early    its rotation's three, stepped along its lane past what the night before IT stored:
+//                           chooser.js's shownEarlyIds, the same function every answer with nothing chosen is made by
+//                           (facts not in, a stored night not understood, a night that passed unchosen).
 // TWO STORED NIGHTS TELL ALL OF IT, EXACTLY. What a night shows early steps past what the night before stored and past
 // nothing else, and it never needs to step past what the night before showed early: two market nights running stand in
 // different lanes of the rotation, and a slot that steps stays in its own lane (model.js, THE LANES). So no older night
@@ -41,10 +49,10 @@
 
 import { readHistories, readNightAnswers } from '../dailyBars/factsRun.js';
 import { LISTED_BY_SECTOR, marksOf, sectorMovesOf } from './basis.js';
-import { chooseOffered, rotationOnlyIds, shownEarlyIds } from './chooser.js';
+import { chooseOffered, shownEarlyIds } from './chooser.js';
 import { offeredDirectionsIsOn } from './mode.js';
 import { MARKET_SYMBOL, MARK_FACT, MARK_FIELDS, MISSING, OFFERED_NIGHTS_COLLECTION, SECTOR_MOVE_DAYS, STATES } from './model.js';
-import { answerOf, nightDocOf, offAnswer, offeredOf, storedNightOf } from './night.js';
+import { answerOf, nightDocOf, offAnswer, offeredOf, storedIdsOf, storedNightOf } from './night.js';
 import { COLLECTIONS, SECTOR_FUNDS, latestFetchableSession, sessionsBack } from './source.js';
 
 /** The database's own code for "a document is already there". */
@@ -63,51 +71,50 @@ function nightAndBefore(night) {
 
 const nightRef = (db, night) => db.collection(OFFERED_NIGHTS_COLLECTION).doc(night);
 
-/** The answer from a stored night; one this code cannot read is said so, with the rotation's three and nothing guessed. */
-function fromStored(night, data) {
+/** What a night shows while nothing is chosen for it: its rotation's three, stepped past what the night before stored, with no line. */
+const shownUnchosen = (night, storedBefore) => shownEarlyIds(night, storedBefore ?? []).map((id) => offeredOf(night, { id, whyCode: null, blanks: null })).filter(Boolean);
+
+/** The answer from a stored night this code can read whole; null for one it cannot. */
+function chosenFrom(night, data) {
   const stored = storedNightOf(night, data);
-  if (stored) return answerOf({ night, state: STATES.chosen, offered: stored.offered, missing: stored.missing });
-  return answerOf({ night, state: STATES.storedNotUnderstood, offered: withoutLines(night, rotationOnlyIds(night)), missing: [MISSING.storedNight] });
+  return stored ? answerOf({ night, state: STATES.chosen, offered: stored.offered, missing: stored.missing }) : null;
 }
 
-/**
- * What `night`'s stored document showed: its three ids; the rotation's own three when it is one this code cannot read
- * (its answer shows those); null when it stored none.
- */
+/** A stored night this code cannot read is said so, and shows what the night shows with nothing chosen: nothing is guessed from it. */
+const notUnderstood = (night, storedBefore) => answerOf({ night, state: STATES.storedNotUnderstood, offered: shownUnchosen(night, storedBefore), missing: [MISSING.storedNight] });
+
+/** The catalogue ids `night`'s stored document holds; null when it stored none, or when there is no such night. */
 async function storedShownOn(db, night) {
+  if (night === null) return null;
   const snap = await nightRef(db, night).get();
-  if (!snap.exists) return null;
-  const stored = storedNightOf(night, snap.data());
-  return stored ? stored.offered.map((o) => o.id) : rotationOnlyIds(night);
+  return snap.exists ? storedIdsOf(night, snap.data()) : null;
 }
-
-/** The rotation's entries as an answer carries them: no line. */
-const withoutLines = (night, ids) => ids.map((id) => offeredOf(night, { id, whyCode: null, blanks: null })).filter(Boolean);
 
 export async function offeredDirectionsFor(asked) {
   if (!offeredDirectionsIsOn()) return offAnswer();
   const { db, now, night: named = null } = asked ?? {};
   if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw new TypeError('offeredDirectionsFor: now must be a Date');
-  const latest = named === null ? latestFetchableSession(now) : null;
-  const at = nightAndBefore(named ?? (latest.ok ? latest.session : null));
-  if (!at) return answerOf({ night: null, state: STATES.noNight, offered: [], missing: [MISSING.calendar] });
+  const latest = latestFetchableSession(now);
+  const latestNight = latest.ok ? latest.session : null;
+  const at = nightAndBefore(named ?? latestNight);
+  if (!at || latestNight === null) return answerOf({ night: null, state: STATES.noNight, offered: [], missing: [MISSING.calendar] });
   const { night } = at;
+  // a night named whose prices are not final yet at `now`: no night, and the database is not asked
+  if (night > latestNight) return answerOf({ night: null, state: STATES.noNight, offered: [], missing: [MISSING.nightNotReached] });
 
   const ref = nightRef(db, night);
   const kept = await ref.get();
-  if (kept.exists) return fromStored(night, kept.data());
+  if (kept.exists) return chosenFrom(night, kept.data()) ?? notUnderstood(night, await storedShownOn(db, at.before));
+  // a night named that has passed with nothing stored: what it showed, and NOTHING IS CHOSEN FOR IT NOW (above)
+  if (night < latestNight) return answerOf({ night, state: STATES.notChosen, offered: shownUnchosen(night, await storedShownOn(db, at.before)), missing: [MISSING.nightPassed] });
 
   const [tonight] = await db.getAll(db.collection(COLLECTIONS.nights).doc(night), { fieldMask: ['status', 'facts.status'] });
   const held = tonight.exists ? tonight.data() : null;
   const factsIn = held?.status === 'complete' && held?.facts?.status === 'complete';
   // THE NIGHT BEFORE (above): what it stored, and, once tonight's facts are in, what the night before IT stored
-  const [storedBefore, storedBeforeThat] = await Promise.all([
-    at.before === null ? null : storedShownOn(db, at.before),
-    factsIn && at.beforeThat !== null ? storedShownOn(db, at.beforeThat) : null,
-  ]);
+  const [storedBefore, storedBeforeThat] = await Promise.all([storedShownOn(db, at.before), factsIn ? storedShownOn(db, at.beforeThat) : null]);
   if (!factsIn) {
-    const offered = withoutLines(night, shownEarlyIds(night, storedBefore ?? []));
-    return answerOf({ night, state: STATES.factsNotIn, offered, missing: [held?.status !== 'complete' ? MISSING.nightNotComplete : MISSING.factsNotComputed] });
+    return answerOf({ night, state: STATES.factsNotIn, offered: shownUnchosen(night, storedBefore), missing: [held?.status !== 'complete' ? MISSING.nightNotComplete : MISSING.factsNotComputed] });
   }
   // what the night before offered: what it stored, then what it showed early, each once
   const before = at.before === null ? [] : [...new Set([...(storedBefore ?? []), ...shownEarlyIds(at.before, storedBeforeThat ?? [])])];
@@ -132,7 +139,7 @@ export async function offeredDirectionsFor(asked) {
   } catch (err) {
     if (err?.code !== ALREADY_EXISTS) throw err;
     const first = await ref.get();
-    return fromStored(night, first.exists ? first.data() : null);
+    return (first.exists ? chosenFrom(night, first.data()) : null) ?? notUnderstood(night, storedBefore);
   }
-  return fromStored(night, doc);
+  return chosenFrom(night, doc) ?? notUnderstood(night, storedBefore);
 }

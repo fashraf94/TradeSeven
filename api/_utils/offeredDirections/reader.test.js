@@ -31,6 +31,8 @@ vi.mock('./source.js', async (importOriginal) => {
 
 const now = MORNING_AFTER;
 const ask = (w, more = {}) => offeredDirectionsFor({ db: w.db, now, ...more });
+/** A time at which `night` is the latest market night whose prices are final: the morning of the day after it. */
+const morningAfter = (night) => new Date(Date.parse(`${night}T15:00:00Z`) + 86_400_000);
 const sectorsOf = (answer) => answer.offered.map((o) => offeredEntryOf(o.id).sectors[0]);
 /** A world where Energy moved furthest from the market and Financials has the highest share of marked stocks. */
 const usual = (over = {}) => worldOf({ market: 1.1, moves: { XLE: 6.4, XLK: 2.2, XLU: -1.3 }, marks: { XLF: 9, XLV: 6 }, ...over });
@@ -164,7 +166,7 @@ describe('rule 8: a night already built', () => {
     expect(await ask(w)).toEqual(first);
   });
 
-  it('a stored night this code cannot read is said so: rotation only, no line, nothing written over it', async () => {
+  it('a stored night this code cannot read is said so: rotation only, no line, nothing written over it, and two documents read', async () => {
     const whole = storedNight(NIGHT, rotationOnlyIds(NIGHT_BEFORE));
     // the control: whole, it is read
     const control = usual();
@@ -178,8 +180,27 @@ describe('rule 8: a night already built', () => {
       expect(answer).toMatchObject({ night: NIGHT, state: 'stored_not_understood', missing: ['areas', 'stored_night'] });
       expect(answer.offered.map((o) => [o.id, o.why, o.whyCode])).toEqual(rotationOnlyIds(NIGHT).map((id) => [id, null, null]));
       expect(w.fake.writes).toEqual([]);
-      expect(w.fake.readTotal()).toBe(1);
+      // the night's own document and the stored night before: rule 8's two
+      expect(w.fake.reads).toEqual({ [OFFERED_NIGHTS_COLLECTION]: 2 });
     }
+  });
+
+  it('a stored night this code cannot read shows nothing the night before stored: its rotation steps past it, as it did before its facts were in', async () => {
+    const places = rotationOnlyIds(NIGHT);
+    // last night stored the entry at tonight's third place (a sector slot can take any entry)
+    const lastNight = [places[2], ...rotationOnlyIds(NIGHT_BEFORE).slice(0, 2)];
+    const w = usual();
+    w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, lastNight));
+    w.fake.put(nightPath(NIGHT), { ...storedNight(NIGHT, places), version: 'offered-directions/0' });
+    const answer = await ask(w);
+    expect(answer.state).toBe('stored_not_understood');
+    const shown = answer.offered.map((o) => o.id);
+    expect(shown).toEqual(shownEarlyIds(NIGHT, lastNight));
+    expect(shown).toHaveLength(3);
+    expect(shown.filter((id) => lastNight.includes(id))).toEqual([]);
+    // the control: the plain places hold the entry last night stored
+    expect(places.filter((id) => lastNight.includes(id))).toEqual([places[2]]);
+    expect(w.fake.writes).toEqual([]);
   });
 
   it('a stored id the catalogue no longer holds, or a line whose number is gone, makes the whole night not understood', async () => {
@@ -309,14 +330,99 @@ describe('rule 7: nothing about a player is stored', () => {
 });
 
 describe('the night', () => {
-  it('is the latest market day whose prices are final at `now`; a night named is answered for instead', async () => {
+  it('is the latest market day whose prices are final at `now`; naming that same night changes nothing', async () => {
     expect((await ask(usual())).night).toBe(NIGHT);
     // before midnight in New York on the 22nd the latest final night is still the 21st
-    const early = await offeredDirectionsFor({ db: usual().db, now: new Date('2026-12-23T04:30:00Z') });
+    const lateOnThe22nd = new Date('2026-12-23T04:30:00Z');
+    const early = await offeredDirectionsFor({ db: usual().db, now: lateOnThe22nd });
     expect(early.night).toBe(NIGHT_BEFORE);
-    const named = await offeredDirectionsFor({ db: worldOf({ night: NIGHT_BEFORE, market: 0.5, moves: { XLV: 3 } }).db, now, night: NIGHT_BEFORE });
+    const w = worldOf({ night: NIGHT_BEFORE, market: 0.5, moves: { XLV: 3 } });
+    const named = await offeredDirectionsFor({ db: w.db, now: lateOnThe22nd, night: NIGHT_BEFORE });
     expect(named).toMatchObject({ night: NIGHT_BEFORE, state: 'chosen' });
     expect(named.offered[0].why).toBe('The Healthcare sector fund moved +3.0% over the 20 market days to Monday, December 21. The market fund moved +0.5%.');
+    expect(w.fake.writes.map((x) => x.path)).toEqual([nightPath(NIGHT_BEFORE)]);
+    expect(await offeredDirectionsFor({ db: w.db, now: lateOnThe22nd })).toEqual(named);
+  });
+
+  it('a night named after it passed is read and never chosen: with nothing stored it shows what it showed, says so, and stores nothing, though its facts are in', async () => {
+    // the 21st's facts are in, and it is asked for by name on the morning after the 22nd
+    const w = worldOf({ night: NIGHT_BEFORE, market: 0.5, moves: { XLV: 3 } });
+    const twoBack = [rotationOnlyIds(NIGHT_BEFORE)[1], ...rotationOnlyIds(TWO_NIGHTS_BEFORE).slice(0, 2)];
+    w.fake.put(nightPath(TWO_NIGHTS_BEFORE), storedNight(TWO_NIGHTS_BEFORE, twoBack));
+    const passed = await ask(w, { night: NIGHT_BEFORE });
+    expect(passed).toEqual({
+      night: NIGHT_BEFORE,
+      state: 'not_chosen',
+      offered: shownEarlyIds(NIGHT_BEFORE, twoBack).map((id) => ({ id, text: offeredTextOf(id), why: null, whyCode: null })),
+      areas: [],
+      missing: ['areas', 'night_passed'],
+      version: OFFERED_DIRECTIONS_VERSION,
+    });
+    expect(passed.offered).toHaveLength(3);
+    expect(passed.offered.map((o) => o.id).filter((id) => twoBack.includes(id))).toEqual([]);
+    expect(w.fake.writes).toEqual([]);
+    // its own stored night and the one before: the night's facts are not even looked at
+    expect(w.fake.reads).toEqual({ [OFFERED_NIGHTS_COLLECTION]: 2 });
+    // the control: asked while it is the night `now` names, the same world is chosen and stored
+    const control = worldOf({ night: NIGHT_BEFORE, market: 0.5, moves: { XLV: 3 } });
+    expect(await offeredDirectionsFor({ db: control.db, now: new Date('2026-12-23T04:30:00Z'), night: NIGHT_BEFORE })).toMatchObject({ night: NIGHT_BEFORE, state: 'chosen' });
+    expect(control.fake.writes).toHaveLength(1);
+  });
+
+  it('a night named after it passed, with its three stored: the stored three, in one read', async () => {
+    const w = usual();
+    const ids = rotationOnlyIds(TWO_NIGHTS_BEFORE);
+    w.fake.put(nightPath(NIGHT_BEFORE), storedNight(NIGHT_BEFORE, ids));
+    const answer = await ask(w, { night: NIGHT_BEFORE });
+    expect(answer).toMatchObject({ night: NIGHT_BEFORE, state: 'chosen', missing: ['areas'] });
+    expect(answer.offered.map((o) => o.id)).toEqual(ids);
+    expect(w.fake.readTotal()).toBe(1);
+    expect(w.fake.writes).toEqual([]);
+  });
+
+  it('a night named whose prices are not final yet at `now` is no night: nothing is offered, the answer says so, and the database is not asked', async () => {
+    // the 23rd is a market day, and on its own morning its prices are not in: the latest final night is the 22nd
+    for (const night of ['2026-12-23', '2026-12-24', '2027-03-01']) {
+      const w = usual();
+      expect(await ask(w, { night })).toEqual({ night: null, state: 'no_night', offered: [], areas: [], missing: ['areas', 'night_not_reached'], version: OFFERED_DIRECTIONS_VERSION });
+      expect(w.fake.readTotal()).toBe(0);
+    }
+    // the control: once the 23rd's prices are final it is the night, by name or not
+    const later = new Date('2026-12-24T15:00:00Z');
+    expect((await offeredDirectionsFor({ db: worldOf({ night: '2026-12-23' }).db, now: later, night: '2026-12-23' })).night).toBe('2026-12-23');
+  });
+
+  it('a time the calendar holds no market night for is no night, whatever night is named', async () => {
+    const w = usual();
+    const beyond = new Date('2031-06-02T15:00:00Z');
+    for (const more of [{}, { night: NIGHT }]) {
+      expect(await offeredDirectionsFor({ db: w.db, now: beyond, ...more })).toEqual({ night: null, state: 'no_night', offered: [], areas: [], missing: ['areas', 'calendar'], version: OFFERED_DIRECTIONS_VERSION });
+    }
+    expect(w.fake.readTotal()).toBe(0);
+  });
+
+  it('a night stored late cannot change what the night after it showed: the reviewer\'s case, on the reader', async () => {
+    // Friday the 18th is never stored. On the morning after Monday the 21st, before its facts are in, the screen shows
+    // Monday's three.
+    const w = usual();
+    const mondayMorning = morningAfter(NIGHT_BEFORE);
+    const keptMonday = w.fake.get(keptNightPath(NIGHT_BEFORE));
+    w.fake.put(keptNightPath(NIGHT_BEFORE), { ...keptMonday, facts: { status: 'waiting' } });
+    const mondayShowed = await offeredDirectionsFor({ db: w.db, now: mondayMorning });
+    expect(mondayShowed).toMatchObject({ night: NIGHT_BEFORE, state: 'facts_not_in' });
+    // then somebody asks for Friday by name: its facts are in, and it is NOT chosen and stored now
+    const friday = await offeredDirectionsFor({ db: w.db, now: mondayMorning, night: TWO_NIGHTS_BEFORE });
+    expect(friday).toMatchObject({ night: TWO_NIGHTS_BEFORE, state: 'not_chosen', missing: ['areas', 'night_passed'] });
+    expect(w.fake.writes).toEqual([]);
+    expect(w.fake.get(nightPath(TWO_NIGHTS_BEFORE))).toBeUndefined();
+    // so Monday's early three are the same when asked again
+    expect(await offeredDirectionsFor({ db: w.db, now: mondayMorning })).toEqual(mondayShowed);
+    // and Tuesday the 22nd, with its facts in, bars exactly what Monday showed
+    w.fake.put(keptNightPath(NIGHT_BEFORE), keptMonday);
+    const tuesday = await ask(w);
+    expect(tuesday).toMatchObject({ night: NIGHT, state: 'chosen' });
+    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual(mondayShowed.offered.map((o) => o.id));
+    expect(tuesday.offered.map((o) => o.id).filter((id) => mondayShowed.offered.some((o) => o.id === id))).toEqual([]);
   });
 
   it.each([['a holiday', '2026-12-25'], ['a Saturday', '2026-12-19'], ['before the nightly prices begin', '2025-12-31'], ['not a day', '2026-13-40'], ['not text', 20261222]])('%s is no night: nothing is offered, the answer says so, and the database is not asked', async (_what, night) => {
@@ -336,7 +442,7 @@ describe('the night', () => {
     const [second, first] = sessionsBack(NIGHT, 100_000).slice(-2);
     expect(sessionsBack(first, 3)).toEqual([first]);
     const w = worldOf({ night: first });
-    const answer = await ask(w, { night: first });
+    const answer = await offeredDirectionsFor({ db: w.db, now: morningAfter(first) });
     // one day of prices is no 20-day move, and no stock is marked: all three are the rotation's, and the answer says why
     expect(answer).toMatchObject({ night: first, state: 'chosen', missing: ['areas', 'market_move', 'unusual_moves_below_floor'] });
     expect(answer.offered.map((o) => [o.id, o.why])).toEqual(rotationOnlyIds(first).map((id) => [id, null]));
@@ -344,7 +450,7 @@ describe('the night', () => {
     expect(w.fake.get(nightPath(first)).basis).toMatchObject({ nightBefore: null, offeredBefore: [] });
     // the second night: one night before it, and none before that
     const next = worldOf({ night: second });
-    await ask(next, { night: second });
+    expect(await offeredDirectionsFor({ db: next.db, now: morningAfter(second) })).toMatchObject({ night: second, state: 'chosen' });
     expect(next.fake.reads[OFFERED_NIGHTS_COLLECTION]).toBe(2);
     expect(next.fake.get(nightPath(second)).basis).toMatchObject({ nightBefore: first, offeredBefore: rotationOnlyIds(first) });
   });
@@ -390,18 +496,45 @@ describe('the night before', () => {
     expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual([...stored, ...early]);
   });
 
-  it('a stored night before that this code cannot read counts as the rotation\'s own three, which its answer shows, and as what it showed early', async () => {
+  it('a stored night before that this code cannot read: the catalogue ids it still holds are barred, with what that night showed early, and nothing is guessed', async () => {
     // two nights back stored the entry at last night's own place, so what last night showed early stepped past it
     const places = rotationOnlyIds(NIGHT_BEFORE);
     const twoBack = [places[2], ...rotationOnlyIds(TWO_NIGHTS_BEFORE).slice(0, 2)];
     const early = shownEarlyIds(NIGHT_BEFORE, twoBack);
     expect(early).not.toContain(places[2]);
-    const w = usual();
-    w.fake.put(nightPath(TWO_NIGHTS_BEFORE), storedNight(TWO_NIGHTS_BEFORE, twoBack));
-    w.fake.put(nightPath(NIGHT_BEFORE), { ...storedNight(NIGHT_BEFORE, places), version: 'offered-directions/0' });
+    // last night's stored night was made under another version of the rule: it showed its three while that version ran.
+    // It holds two entries that are tonight's own places, an id the catalogue does not hold, one entry twice, and two
+    // things that are no entry
+    const tonightPlaces = rotationOnlyIds(NIGHT);
+    const held = [tonightPlaces[0], tonightPlaces[2]];
+    const notRead = { ...storedNight(NIGHT_BEFORE, places), version: 'offered-directions/0', offered: [{ id: held[0] }, { id: 'not-in-the-catalogue' }, { id: held[1] }, { id: held[1] }, 'x', null] };
+    // a night where no sector stands apart and no stock is marked: all three are the rotation's
+    const quiet = () => {
+      const w = worldOf({});
+      w.fake.put(nightPath(TWO_NIGHTS_BEFORE), storedNight(TWO_NIGHTS_BEFORE, twoBack));
+      return w;
+    };
+    const w = quiet();
+    w.fake.put(nightPath(NIGHT_BEFORE), notRead);
     const answer = await ask(w);
-    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual([...new Set([...places, ...early])]);
-    expect(answer.offered.map((o) => o.id).filter((id) => places.includes(id) || early.includes(id))).toEqual([]);
+    expect(w.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual([...held, ...early]);
+    expect(answer.offered).toHaveLength(3);
+    expect(answer.offered.map((o) => o.id).filter((id) => held.includes(id) || early.includes(id))).toEqual([]);
+    // the control: with no stored night before, tonight's three are its own places, the two it held among them
+    const control = await ask(quiet());
+    expect(control.offered.map((o) => o.id)).toEqual(tonightPlaces);
+    // before the facts are in, too: tonight's rotation steps past what that document holds
+    const waiting = worldOf({ factsStatus: 'waiting' });
+    waiting.fake.put(nightPath(NIGHT_BEFORE), notRead);
+    const shownEarly = await ask(waiting);
+    expect(shownEarly.state).toBe('facts_not_in');
+    expect(shownEarly.offered.map((o) => o.id)).toEqual(shownEarlyIds(NIGHT, held));
+    expect(shownEarly.offered.map((o) => o.id).filter((id) => held.includes(id))).toEqual([]);
+    // a document that is no document at all holds nothing: nothing is barred for it but what that night showed early
+    const junk = quiet();
+    junk.fake.put(nightPath(NIGHT_BEFORE), 'x');
+    await ask(junk);
+    expect(junk.fake.get(nightPath(NIGHT)).basis.offeredBefore).toEqual(early);
   });
 
   it('before the facts are in, too: the rotation steps past what the night before stored', async () => {
@@ -456,7 +589,7 @@ describe('the night before', () => {
     const askEarly = async (night) => {
       const kept = w.fake.get(keptNightPath(night));
       w.fake.put(keptNightPath(night), { ...kept, facts: { status: 'waiting' } });
-      const answer = await ask(w, { night });
+      const answer = await offeredDirectionsFor({ db: w.db, now: morningAfter(night) });
       w.fake.put(keptNightPath(night), kept);
       expect(answer).toMatchObject({ night, state: 'facts_not_in' });
       return answer.offered.map((o) => o.id);
