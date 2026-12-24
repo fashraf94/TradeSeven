@@ -1,0 +1,241 @@
+// api/_utils/directionPlans/job.js
+//
+// THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES (plans from a direction, session 3; the one-page look of session 1,
+// ruled on 23 Dec 2026 with four changes, and the go of 23 Dec 2026, section 4). One pass, every minute
+// (api/cron/direction-plans-job.js, vercel.json). The pass moves a run by THE SAME ADVANCE a screen's request runs
+// (advance.js advanceRun, with `by: 'job'`), handed the same form step: there is no second copy of a step, a check or a
+// price here, and everything the step refuses a screen it refuses the job (the month, the day of steps, the app's
+// ceiling, paid research switched off, a form held after a lost save).
+//
+// ONE PASS
+//   1. One query: research sessions where `run.open == true`. Only a run's first session holds that field, so the
+//      answer is one document for each open run of every player, from the single-field index the store keeps by itself.
+//   2. Each open run gets one turn, from its stored block alone (jobTurnOf, pure):
+//        close     nothing moved it for seven days: it is closed, not advanced (run.js RUN_IDLE_MS)
+//        fresh     something moved it less than two minutes ago: a screen is on it, or was a moment ago; left alone
+//        gave_up   five tries of the job's in a row moved nothing: left alone until a screen moves it or its week
+//                  runs out (run.js RUN_JOB_TRIES, jobGaveUp)
+//        waiting   it waits for the day (`run.wait.code` 'day') and the New York date has not changed since: skipped
+//        advance   everything else
+//   3. PAID RESEARCH. When a run to advance waits for paid research (`run.wait.code` 'paused'), the paid-calls switch
+//      is read, once a pass. While it is off, or cannot be read, the pass advances nothing: every run it would have
+//      advanced is counted as waiting, and no try is spent.
+//   4. With nothing to close and nothing to advance the pass ends here: it has written nothing.
+//   5. THE LEASE: one document, taken for 50 seconds in a transaction. A pass that finds it held does nothing more, so
+//      two passes never work side by side (a pass comes every 60 seconds, and a function lives 30).
+//   6. THE PLAYER MUST STILL BE ALLOWED IN. Before each advance the job asks what the route asks for that player: the
+//      form's switch and the lists (sharedResearch/gate.js researchFormAdmissionOf), and for an invited player the
+//      notice accepted. A player who is no longer admitted gets no step from the job. Closing a run at seven days asks
+//      nothing: it takes no step and costs the player nothing.
+//   7. At most three runs are advanced, side by side, the one that moved longest ago first; at most three are closed.
+//      No run is taken once five seconds of the function have gone, so every step has its deadlines as the route's
+//      steps have them: they count from the function's start, and the function's limit is the route's (30 seconds).
+//   8. One count line for the log, and the same counts as the answer: no player id, no run id, nothing a player typed.
+//
+// WAITING IS NOT FAILING (the ruling's first change). A try of the job's that ends waiting for the day or for paid
+// research is not counted (store.js settleRun), and a run that waits is not advanced at all. Only a try that moved
+// nothing for another reason counts toward the five.
+//
+// Server only. The lease's document holds two times and nothing of a player.
+
+import { SESSIONS_COLLECTION, etDateOf } from '../sharedResearch/session.js';
+import { readPaidCallsSwitch } from '../playerSpend/switch.js';
+import { RUN_IDLE_MS, isRunOrigin, jobGaveUp } from './run.js';
+import { advanceRun } from './advance.js';
+import { settleRun } from './store.js';
+
+/** A run nothing moved for this long has no screen on it: two minutes. */
+export const JOB_STALLED_MS = 2 * 60_000;
+/** The runs one pass advances, side by side: three (nine model calls at once at most). */
+export const JOB_RUNS_A_PASS = 3;
+/** The runs one pass closes at seven days: three. */
+export const JOB_CLOSES_A_PASS = 3;
+/** No run is taken once this much of the function has gone: five seconds. */
+export const JOB_TAKE_BY_MS = 5_000;
+/** How long a pass holds the lease: 50 seconds, under the minute between two passes. */
+export const JOB_LEASE_MS = 50_000;
+/** The most open runs one pass reads. A queue is looked at when about 20 are open at once (the ruling). */
+export const JOB_OPEN_READ = 200;
+/** Where the lease lives: one document, server only (firestore.rules denies every collection it does not name). */
+export const JOB_COLLECTION = 'directionPlansJob';
+export const JOB_LEASE_ID = 'lease';
+/** How the pass's one log line starts: the words to search the log for. */
+export const JOB_LOG_PREFIX = '[direction-plans] job';
+
+/**
+ * The counts of one pass. Every open run the pass read is in exactly one of them, so they add up to `open`:
+ *   advanced    this pass moved it                      busy        a step of it was in flight: nothing taken
+ *   waiting     it waits for the day or paid research    closed      this pass closed it, or found it over, with no step
+ *   gaveUp      the job's five tries are spent           fresh       something moved it in the last two minutes
+ *   idle        the advance ran and moved nothing        notAllowed  its player is no longer admitted: no step
+ *   later       not taken this pass: over three, after five seconds, or the lease was held
+ *   failed      the advance or the closing threw (the log has its name and code)
+ */
+export const JOB_COUNTS = Object.freeze(['advanced', 'busy', 'waiting', 'closed', 'gaveUp', 'fresh', 'idle', 'notAllowed', 'later', 'failed']);
+const newCounts = () => ({ open: 0, ...Object.fromEntries(JOB_COUNTS.map((k) => [k, 0])), lease: 'none', full: false });
+
+const plainly = { get: (target) => target.get() };
+const waitsAs = (origin, code) => origin.run.wait?.code === code;
+
+/**
+ * What the job does with one open run, from the block on its first session and the time. Pure.
+ * @returns {'close'|'fresh'|'gave_up'|'waiting'|'advance'}
+ */
+export function jobTurnOf(origin, { nowMs }) {
+  const run = origin.run;
+  const movedMs = Date.parse(run.movedAt);
+  if (nowMs >= movedMs + RUN_IDLE_MS) return 'close';
+  if (nowMs - movedMs < JOB_STALLED_MS) return 'fresh';
+  if (jobGaveUp(run)) return 'gave_up';
+  if (waitsAs(origin, 'day') && etDateOf(run.wait.at) === etDateOf(new Date(nowMs).toISOString())) return 'waiting';
+  return 'advance';
+}
+
+/** The lease: true when this pass took it, false while another pass holds it. One transaction, one document. */
+export async function takeJobLease(db, { nowMs }) {
+  const ref = db.collection(JOB_COLLECTION).doc(JOB_LEASE_ID);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const until = Date.parse(snap.exists ? snap.data()?.until : null);
+    if (Number.isFinite(until) && until > nowMs) return false;
+    tx.set(ref, { until: new Date(nowMs + JOB_LEASE_MS).toISOString(), takenAt: new Date(nowMs).toISOString() });
+    return true;
+  });
+}
+
+/** Is paid research running now? A read that fails is not a yes. */
+async function paidResearchRunning(db) {
+  try {
+    return (await readPaidCallsSwitch(plainly, db)).running === true;
+  } catch {
+    return false;
+  }
+}
+
+/** A response that keeps what the step answers: how an advance reads its steps' endings (the route's own shape). */
+function heldAnswer() {
+  const held = { status: 200, body: null };
+  const res = {
+    status(code) { held.status = code; return res; },
+    setHeader() { return res; },
+    json(body) { held.body = body; return res; },
+  };
+  return { res, held };
+}
+
+/** The step an advance is handed, from the route's own form step: the same wrapper the route's advance makes. */
+export const jobStepOf = (formStep) => async (stepBody, stepCtx) => {
+  const { res, held } = heldAnswer();
+  await formStep(stepBody, res, stepCtx);
+  return held;
+};
+
+/** What a failure may say in the log: a name and a code, never a message (a message can carry an id or a word). */
+const failureOf = (err) => ({
+  name: String(err?.name ?? 'Error').slice(0, 40),
+  code: Number.isInteger(err?.code) ? err.code : null,
+});
+
+/** One run, advanced once: which count it lands in. */
+async function advanceOne({ db, t0, step }, origin) {
+  try {
+    const out = await advanceRun({ db, uid: origin.userId, runId: origin.sessionId, t0, by: 'job' }, { step });
+    if (out.busy) return 'busy';
+    const settled = out.read.origin;
+    // the run was stalled when the pass read it, so a move by the job since the function began is this pass's own
+    if (settled.run.movedBy === 'job' && Date.parse(settled.run.movedAt) >= t0) return 'advanced';
+    if (settled.run.open !== true) return 'closed';
+    // the advance ended waiting for the day or for paid research: the wait was written now, and no try was spent
+    const waits = (waitsAs(settled, 'day') || waitsAs(settled, 'paused')) && Date.parse(settled.run.wait.at) >= t0;
+    return waits ? 'waiting' : 'idle';
+  } catch (err) {
+    console.error(`${JOB_LOG_PREFIX}: a run could not be advanced`, JSON.stringify(failureOf(err)));
+    return 'failed';
+  }
+}
+
+/** One run past its seven days, closed: the same settling a screen's advance ends with, and no step. */
+async function closeOne({ db, now }, origin) {
+  try {
+    const nowMs = now();
+    const out = await settleRun(db, { uid: origin.userId, runId: origin.sessionId, nowIso: new Date(nowMs).toISOString(), nowMs, by: 'job' });
+    return out.origin.run.open === true ? 'idle' : 'closed';
+  } catch (err) {
+    console.error(`${JOB_LOG_PREFIX}: a run could not be closed`, JSON.stringify(failureOf(err)));
+    return 'failed';
+  }
+}
+
+/** Is this player still allowed in? The route's own questions, with no request in hand. Never throws: no answer is a no. */
+async function allowedIn(uid, { admissionOf, noticeAcceptedOf }) {
+  try {
+    const path = admissionOf(uid);
+    if (path === 'owner') return true;
+    return path === 'invited' && (await noticeAcceptedOf(uid)) === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * One pass. `t0` is the function's start (every deadline of every step counts from it); `step` is the route's form step
+ * wrapped by jobStepOf; `admissionOf(uid)` answers 'owner', 'invited' or null; `noticeAcceptedOf(uid)` answers true when
+ * an invited player accepted the notice.
+ * @returns {Promise<object>} the pass's counts: `open`, JOB_COUNTS, `lease` ('none' | 'taken' | 'held') and `full` (the
+ *   read came back at its cap, so there may be open runs this pass did not see)
+ */
+export async function runJobPass({ db, t0, now = () => Date.now(), step, admissionOf, noticeAcceptedOf }) {
+  const counts = newCounts();
+  const snap = await db.collection(SESSIONS_COLLECTION).where('run.open', '==', true).limit(JOB_OPEN_READ).get();
+  const origins = snap.docs.map((d) => d.data()).filter((s) => isRunOrigin(s) && typeof s.userId === 'string' && s.userId.length > 0);
+  counts.open = origins.length;
+  counts.full = snap.docs.length >= JOB_OPEN_READ;
+  const readMs = now();
+  const toClose = [];
+  let toAdvance = [];
+  for (const origin of origins) {
+    const turn = jobTurnOf(origin, { nowMs: readMs });
+    if (turn === 'close') toClose.push(origin);
+    else if (turn === 'advance') toAdvance.push(origin);
+    else counts[turn === 'gave_up' ? 'gaveUp' : turn] += 1;
+  }
+  // paid research: a run that waits for it has the switch read, once a pass; while it is off nothing is advanced
+  if (toAdvance.some((origin) => waitsAs(origin, 'paused')) && !(await paidResearchRunning(db))) {
+    counts.waiting += toAdvance.length;
+    toAdvance = [];
+  }
+  if (toClose.length === 0 && toAdvance.length === 0) return counts;
+  if (!(await takeJobLease(db, { nowMs: now() }))) {
+    counts.lease = 'held';
+    counts.later += toClose.length + toAdvance.length;
+    return counts;
+  }
+  counts.lease = 'taken';
+  const inTime = () => now() - t0 < JOB_TAKE_BY_MS;
+  const work = [];
+  // the runs past their seven days: closed one after another, beside the advances
+  work.push((async () => {
+    for (const [i, origin] of toClose.entries()) {
+      if (i >= JOB_CLOSES_A_PASS || !inTime()) counts.later += 1;
+      else counts[await closeOne({ db, now }, origin)] += 1;
+    }
+  })());
+  // the runs to advance: the one that moved longest ago first, three at most, side by side
+  toAdvance.sort((a, b) => (a.run.movedAt < b.run.movedAt ? -1 : a.run.movedAt > b.run.movedAt ? 1 : 0));
+  let taken = 0;
+  for (const origin of toAdvance) {
+    if (taken >= JOB_RUNS_A_PASS || !inTime()) { counts.later += 1; continue; }
+    const allowed = await allowedIn(origin.userId, { admissionOf, noticeAcceptedOf });
+    if (!allowed) counts.notAllowed += 1;
+    // the question took time (a notice's read): the five seconds are looked at again before the run is taken
+    else if (inTime()) {
+      taken += 1;
+      work.push(advanceOne({ db, t0, step }, origin).then((count) => { counts[count] += 1; }));
+    } else counts.later += 1;
+  }
+  await Promise.all(work);
+  return counts;
+}
+
+/** The pass's one line for the log: counts and the lease's word. No id of a player or a run, nothing a player typed. */
+export const jobLogLineOf = (counts) => `${JOB_LOG_PREFIX} ${JSON.stringify(counts)}`;

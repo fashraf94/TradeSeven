@@ -138,7 +138,16 @@ const TOKENS_OUT = 9_177_402_655_318;
 const ELAPSED = 9_876_512_340_671;
 const SEARCH_ELAPSED = 4_321_098_765_123;
 const MODEL = 'claude-sonnet-5-5';
-const PLANTED_TEXT = ['0.0271828', '0.0031415', STEP_COST, String(TOKENS_IN), String(TOKENS_OUT), String(ELAPSED), String(SEARCH_ELAPSED)];
+// WHERE AN UNCUT ANSWER HOLDS A FIGURE (plans from a direction, session 3; the follow-up's note). The model call's own
+// cost, its token counts and its time, and the search's cost and time, are in NO answer the route builds, cut or not:
+// they go to the research record and the ledger. So looking for those six proves the route does not send them, and not
+// that the cut removes them. What an uncut answer DOES hold is what the form keeps of each step: its cost rounded to
+// the millionth (a step's, a read's, and the form's running total) and the time it took by the route's own clock. The
+// two costs below are those, as stored, and the scan looks for them too; the times are planted and looked for in "what
+// an uncut answer holds" near the end, as values (a time is a short number, which an id could hold as text).
+const READ_COST = '0.027183'; // a read's cost, as the form's route stores it (COST to the millionth)
+const FORM_COST = '0.057507'; // a read and one step together, as the form's running total holds them
+const PLANTED_TEXT = ['0.0271828', '0.0031415', STEP_COST, String(TOKENS_IN), String(TOKENS_OUT), String(ELAPSED), String(SEARCH_ELAPSED), READ_COST, FORM_COST];
 /** A key that is ours wherever it stands (a reason code at the top level is checked apart: `reason` is a plain line below it). */
 const OUR_KEY = /cost|usd|dollar|token|usage|elapsed|^calls$|^searched$|^searches$|model|said$|overrode|^failed$|userId|researchWorkId|findingId|linkId|spend|eventGaps|attribution|requestId|^query$|method|retrieval|telemetry|schema|wordsVersion|marks|sellsRemoved|forcedBy|recordId|recordKind|statusReason|^word$/i;
 
@@ -1153,9 +1162,72 @@ describe('the planted figures cannot turn up by chance (the founder\'s ruling of
       expect(String(n), String(n)).toMatch(/^[2-9]\d{12}$/);
       expect(PLANTED_TEXT, String(n)).toContain(String(n));
     }
-    // the three with a point in them cannot sit inside an id either: an id holds no point
+    // the five with a point in them cannot sit inside an id either: an id holds no point
     for (const text of PLANTED_TEXT.filter((x) => !/^\d+$/.test(x))) expect(text).toMatch(/^0\.\d{6,7}$/);
-    expect(PLANTED_TEXT.length).toBe(7);
+    expect(PLANTED_TEXT.length).toBe(9);
+  });
+
+  it('the costs the scan looks for are the planted ones as the form stores them: a step\'s, a read\'s, and the two together, each to the millionth', () => {
+    const millionth = (n) => String(Math.round(n * 1e6) / 1e6);
+    expect([STEP_COST, READ_COST, FORM_COST]).toEqual([millionth(COST + SEARCH_COST), millionth(COST), millionth(Number(millionth(COST)) + Number(millionth(COST + SEARCH_COST)))]);
+    for (const text of [STEP_COST, READ_COST, FORM_COST]) expect(PLANTED_TEXT).toContain(text);
+  });
+});
+
+// Plans from a direction, session 3 (the follow-up's note, taken as a test-only change). The rows above look for figures
+// that no answer holds, cut or not. This row plants the figures an UNCUT answer does hold, shows that the founder's
+// answer (which is not cut) and the store hold each one where the form keeps it, and that no answer to the invited
+// player holds any of them. The times are made real: the model's fake moves the clock, and the route measures a step by
+// its own clock.
+describe('what an uncut answer holds, and the cut keeps back (session 3)', () => {
+  const READ_MS = 4_219;
+  const STEP_MS = 21_713;
+  const leavesOf = (v, out = []) => {
+    if (Array.isArray(v)) for (const x of v) leavesOf(x, out);
+    else if (v && typeof v === 'object') for (const x of Object.values(v)) leavesOf(x, out);
+    else out.push(v);
+    return out;
+  };
+  /** A sentence form for `uid`: opened, read (the read takes READ_MS), then its find (which takes STEP_MS). Every answer. */
+  const walk = async (uid, n) => {
+    const opened = await post(uid, { action: 'form', op: 'open', requestId: `req-cut-${n}`, text: 'Data centers are running short of power.' });
+    expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+    const id = opened.body.session.sessionId;
+    state.turnQueue.push(() => { vi.setSystemTime(Date.now() + READ_MS); return READ_IDEA(); });
+    const read = await post(uid, { action: 'form', op: 'step', sessionId: id, stepId: uuid(200 + n) });
+    searched();
+    state.turnQueue.push(() => { vi.setSystemTime(Date.now() + STEP_MS); return FIND(); });
+    const found = await post(uid, { action: 'form', op: 'step', sessionId: id, stepId: uuid(210 + n) });
+    expect([read.status, found.status], JSON.stringify([read.body?.error, found.body?.error])).toEqual([200, 200]);
+    return { id, answers: [opened, read, found] };
+  };
+  /** The five figures, where a form keeps them. */
+  const figuresOf = (form) => [form.route.costUsd, form.route.elapsedMs, form.steps[0].costUsd, form.steps[0].elapsedMs, form.costUsd];
+  const FIGURES = [Number(READ_COST), READ_MS, Number(STEP_COST), STEP_MS, Number(FORM_COST)];
+
+  it('a read and a step, each with its cost and its time: the founder\'s uncut answer and the store hold all five where the form keeps them; no answer to the invited player holds one, as text or as a value', async () => {
+    accept(A);
+    const before = state.scanned.length;
+    const founder = await walk(FOUNDER, 1);
+    const invited = await walk(A, 2);
+    // the founder is not an invited player: their answers are not cut, and not scanned
+    expect(state.scanned.length - before).toBe(3);
+    // what could leak: the uncut answer holds each figure, and so does the invited player's own form in the store
+    expect(figuresOf(founder.answers[2].body.form)).toEqual(FIGURES);
+    expect(figuresOf(state.env.doc(`sharedResearchSessions/${invited.id}`).form)).toEqual(FIGURES);
+    // what does not: every answer to the invited player
+    for (const r of invited.answers) {
+      const text = JSON.stringify(r.body);
+      const leaves = leavesOf(r.body);
+      for (const cost of [READ_COST, STEP_COST, FORM_COST]) expect(text, `a cost ${cost}`).not.toContain(cost);
+      for (const n of FIGURES) expect(leaves.filter((x) => x === n || x === String(n)), `a figure ${n}`).toEqual([]);
+    }
+    // the keys that carry them are in the founder's answer and in none of the invited player's
+    const figureKeys = (r) => [...new Set(keysOf(r.body).filter((k) => /cost|elapsed/i.test(k)))].sort();
+    expect(figureKeys(founder.answers[2])).toEqual(['costUsd', 'elapsedMs']);
+    expect(invited.answers.map(figureKeys)).toEqual([[], [], []]);
+    // and the invited player's form still says where it stands
+    expect(invited.answers[2].body.next).toBe('choose');
   });
 });
 

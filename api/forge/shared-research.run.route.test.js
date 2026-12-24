@@ -13,14 +13,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeRaceFirestore } from '../_utils/directionPlans/__fixtures__/raceFirestore.js';
 import { makeMaskedDb } from '../_utils/directionPlans/__fixtures__/maskedFirestore.js';
 import { ledgerWith, lineLimit, reserveLimit, N, usd } from '../_utils/playerSpend/__fixtures__/spendFixtures.js';
+import { cronHeaders, withCronTestSecret } from '../_utils/__fixtures__/cronAuth.js';
 
 const state = vi.hoisted(() => ({
-  form: 'allowlist', allowlisted: true, user: { uid: 'u1' }, db: null, turns: [], answer: null, retrievals: [], logs: [],
+  form: 'allowlist', allowlisted: true, user: { uid: 'u1' }, db: null, turns: [], answer: null, retrievals: [], logs: [], job: false, mode: 'on',
 }));
+
+// session 3: the switch of the job that finishes a run. Off in every row but the job's own, as it ships.
+vi.mock('../../src/config/directionPlansFlags.js', () => ({ get DIRECTION_PLANS_JOB_ENABLED() { return state.job; } }));
 
 vi.mock('../../src/config/sharedResearchFlags.js', () => ({
   SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']),
-  get SHARED_RESEARCH_MODE() { return 'on'; },
+  get SHARED_RESEARCH_MODE() { return state.mode; }, // 'on' in every row but the job's invited player (session 3)
   SHARED_RESEARCH_BUILDER_MODES: Object.freeze(['off', 'on']),
   get SHARED_RESEARCH_BUILDER_MODE() { return 'on'; },
   SHARED_RESEARCH_QUESTIONS_MODES: Object.freeze(['off', 'on']),
@@ -58,6 +62,9 @@ vi.mock('../_utils/sharedResearch/formMarket.js', () => ({
 }));
 
 const { default: handler } = await import('./shared-research.js');
+const { default: jobHandler } = await import('../cron/direction-plans-job.js');
+const { JOB_LOG_PREFIX } = await import('../_utils/directionPlans/job.js');
+const { NOTICE_VERSION } = await import('../_utils/invitedPlayers/notice.js');
 const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { FORM_SCHEMAS, FORM_READ_SCHEMA, FORM_AREA_SCHEMA } = await import('../_utils/sharedResearch/formSchema.js');
 const { FORM_NONE_LINES, FORM_NO_AREA_SELLER } = await import('../_utils/sharedResearch/formWords.js');
@@ -66,7 +73,7 @@ const { formStepKindOf, chooseIn } = await import('../_utils/sharedResearch/form
 const { FORM_FIELDS, FORM_INTENT, FORM_SHAPE, FORM_PER_DAY, FORM_STEP_CALLS_PER_DAY, PER_DAY } = await import('../../src/constants/sharedResearch.js');
 const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
 const { isUuid, isHostId } = await import('../_utils/researchRecords/model.js');
-const { runFormIdOf, runStepIdOf, RUN_IDLE_MS, RUN_SCHEMA, RUN_STUCK_TRIES, RUN_LOG_PREFIX } = await import('../_utils/directionPlans/run.js');
+const { runFormIdOf, runStepIdOf, RUN_IDLE_MS, RUN_SCHEMA, RUN_STUCK_TRIES, RUN_JOB_TRIES, RUN_LOG_PREFIX } = await import('../_utils/directionPlans/run.js');
 const { ROW } = await import('../_utils/directionPlans/lines.js');
 const { labelOf } = await import('../_utils/sharedResearch/form.js');
 const { advanceRun } = await import('../_utils/directionPlans/advance.js');
@@ -207,7 +214,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
   useEnv(seed());
-  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, turns: [], retrievals: [], logs: [], answer: answers(), items: null });
+  Object.assign(state, { form: 'allowlist', allowlisted: true, user: { uid: UID }, turns: [], retrievals: [], logs: [], answer: answers(), items: null, job: false, mode: 'on' });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -3176,5 +3183,577 @@ describe('dark: with the form\'s switch off', () => {
     expect(unknownRead.reads).toBeGreaterThan(0);
     expect(sessions()).toEqual([]);
     expect(state.turns).toEqual([]);
+  });
+});
+
+// ── the job that finishes a run after the app closes (session 3) ─────────────
+//
+// The plan thread's go of 23 Dec 2026, section 4. The pass's own rules (which runs, how many, by when, the lease, the
+// counts) are in api/_utils/directionPlans/job.test.js, on doubles. HERE the job's real handler moves a run through the
+// real advance and the route's real form step, on the same store double the screen's rows use: the scheduler's call
+// (`jobPass`) is the only thing a row sends once the screen has gone.
+
+describe('the job that finishes a run after the app closes (session 3)', () => {
+  withCronTestSecret();
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  const MIN = 60_000;
+  const iso = (ms) => new Date(ms).toISOString();
+  const LEASE = 'directionPlansJob/lease';
+  /** The scheduler's call at a moment: the answer, and the lines the job printed (its own, by their first words). */
+  const jobPass = async (ms, headers = cronHeaders()) => {
+    if (ms !== undefined) vi.setSystemTime(NOW_MS + ms);
+    const r = res();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await jobHandler({ method: 'GET', headers }, r);
+      return { status: r.statusCode, body: r.body, lines: log.mock.calls.map((c) => c.join(' ')).filter((l) => l.startsWith(JOB_LOG_PREFIX)) };
+    } finally {
+      log.mockRestore();
+    }
+  };
+  /** What the store has seen so far: every read, every write, every model call, every reservation. */
+  const tally = () => ({ reads: env.reads.length, writes: env.writes.length, turns: state.turns.length, ops: ops().length });
+  const NO_WORK = { open: 0, advanced: 0, busy: 0, waiting: 0, closed: 0, gaveUp: 0, fresh: 0, idle: 0, notAllowed: 0, later: 0, failed: 0, lease: 'none', full: false };
+  const DIRECTION_ANSWERS = () => answers({ read: readTurn('direction', { area: 'AI chips and servers' }), area: areaOf(['NVDA', 'AVGO', 'MSFT']) });
+  /** The store loses the write that saves a step's result, from here on (the failure is still written down). */
+  const loseSaves = () => {
+    const inner = state.db;
+    const losing = (tx) => ({
+      ...tx,
+      update: (ref, data) => {
+        if (ref.path.startsWith('sharedResearchSessions/') && data?.lastStep?.status === 'completed') throw new Error('test: the write that saves a step is lost');
+        return tx.update(ref, data);
+      },
+    });
+    state.db = { ...inner, runTransaction: (fn, options) => inner.runTransaction((tx) => fn(losing(tx)), options) };
+  };
+
+  describe('one switch, off (the go\'s item 2)', () => {
+    it('with it off the job answers skipped at once and reads nothing, however many runs are open; every run says it does not finish alone', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      const first = await start(DIRECTION);
+      const runId = first.body.run.runId;
+      const before = tally();
+      const transactions = env.log.length;
+      for (const ms of [3 * MIN, 10 * MIN, RUN_IDLE_MS + MIN]) expect(await jobPass(ms)).toEqual({ status: 200, body: { skipped: true }, lines: [] });
+      expect([tally(), env.log.length, env.doc(LEASE)]).toEqual([before, transactions, undefined]);
+      vi.setSystemTime(NOW_MS + 3 * MIN);
+      expect([first.body.run.finishesAlone, (await readRun(runId)).body.run.finishesAlone, (await advance(runId)).body.run.finishesAlone]).toEqual([false, false, false]);
+    });
+
+    it('with it on a run says it finishes alone: at its start, on an advance and on a read; and not once the job has given it up', async () => {
+      state.job = true;
+      const first = await start(DIRECTION);
+      const runId = first.body.run.runId;
+      expect([first.body.run.finishesAlone, (await readRun(runId)).body.run.finishesAlone, (await advance(runId)).body.run.finishesAlone]).toEqual([true, true, true]);
+      expect(Object.keys(first.body.run)).toEqual(RUN_KEYS);
+      env.store.set(`sharedResearchSessions/${runId}`, { ...sessionDoc(runId), run: { ...sessionDoc(runId).run, jobTries: RUN_JOB_TRIES - 1 } });
+      expect((await readRun(runId)).body.run.finishesAlone).toBe(true);
+      env.store.set(`sharedResearchSessions/${runId}`, { ...sessionDoc(runId), run: { ...sessionDoc(runId).run, jobTries: RUN_JOB_TRIES } });
+      expect((await readRun(runId)).body.run.finishesAlone).toBe(false);
+      state.job = false;
+      env.store.set(`sharedResearchSessions/${runId}`, { ...sessionDoc(runId), run: { ...sessionDoc(runId).run, jobTries: 0 } });
+      expect((await readRun(runId)).body.run.finishesAlone).toBe(false);
+    });
+
+    it('a call without the scheduler\'s secret is refused before anything is read, switch on or off', async () => {
+      await start(DIRECTION);
+      for (const on of [false, true]) {
+        state.job = on;
+        const before = tally();
+        for (const headers of [{}, { 'x-vercel-cron': '1' }, { authorization: 'Bearer wrong' }]) {
+          expect(await jobPass(3 * MIN, headers)).toEqual({ status: 401, body: { error: 'Unauthorized' }, lines: [] });
+        }
+        expect(tally()).toEqual(before);
+      }
+    });
+  });
+
+  describe('the job moves a run by the same advance and the same step', () => {
+    it('a direction started on a screen that then closes: the job finishes it, with the steps a screen would have run and nothing else', async () => {
+      // the same direction, moved by a screen alone: what it ran and how it ended
+      state.answer = DIRECTION_ANSWERS();
+      const byScreen = await drive(DIRECTION);
+      const screen = { kinds: state.turns.map(kindOfTurn).sort(), ops: ops().map((o) => o.state), forms: byScreen.run.forms.map((f) => [f.symbol, f.state, f.parts.map((p) => p.state)]), finished: byScreen.run.finished };
+      expect([byScreen.run.state, screen.finished]).toEqual(['done', 3]);
+
+      useEnv(seed());
+      Object.assign(state, { turns: [], job: true });
+      state.answer = DIRECTION_ANSWERS();
+      const started = (await start(DIRECTION)).body.run;
+      expect([started.state, started.finishesAlone, state.turns.length]).toEqual(['reading', true, 0]);
+      const runId = started.runId;
+      // a pass a minute. [minute, runs open, advanced, fresh, the lease, model calls so far]
+      const seen = [];
+      const lines = [];
+      for (let m = 1; m <= 8; m += 1) {
+        const p = await jobPass(m * MIN);
+        expect(p.status).toBe(200);
+        seen.push([m, p.body.open, p.body.advanced, p.body.fresh, p.body.lease, state.turns.length]);
+        lines.push(p.lines);
+        expect(p.lines).toEqual([`${JOB_LOG_PREFIX} ${JSON.stringify(p.body)}`]);
+      }
+      // nothing moved it for two minutes: taken. Its own move makes it fresh for the next pass
+      expect(seen).toEqual([
+        [1, 1, 0, 1, 'none', 0],
+        [2, 1, 1, 0, 'taken', 1],
+        [3, 1, 0, 1, 'none', 1],
+        [4, 1, 1, 0, 'taken', 2],
+        [5, 1, 0, 1, 'none', 2],
+        [6, 1, 1, 0, 'taken', 5],
+        [7, 0, 0, 0, 'none', 5],
+        [8, 0, 0, 0, 'none', 5],
+      ]);
+      const run = (await readRun(runId)).body.run;
+      expect([run.state, run.finished, run.message]).toEqual(['done', 3, null]);
+      expect({ kinds: state.turns.map(kindOfTurn).sort(), ops: ops().map((o) => o.state), forms: run.forms.map((f) => [f.symbol, f.state, f.parts.map((p) => p.state)]), finished: run.finished }).toEqual(screen);
+      expect(ledger().open).toEqual({});
+      expect(quotaDoc().investigationsOpened).toBe(1);
+      // the stored run: closed, moved last by the job, with no count of the job's left on it
+      const stored = sessionDoc(runId).run;
+      expect(stored).toMatchObject({ open: false, movedBy: 'job', movedAt: iso(NOW_MS + 6 * MIN), finished: 3, found: 3, stop: null, wait: null, idleTries: 0 });
+      expect(Object.hasOwn(stored, 'jobTries')).toBe(false);
+      // the lease: two times, nothing of the player
+      expect(env.doc(LEASE)).toEqual({ until: iso(NOW_MS + 6 * MIN + 50_000), takenAt: iso(NOW_MS + 6 * MIN) });
+      // the log: one line a pass, counts only
+      for (const text of lines.flat()) expect(text).not.toMatch(new RegExp(`${runId}|"${UID}"|AI stocks|NVDA`));
+    });
+
+    it('an idle pass (a run a screen is on) costs one query and writes nothing: no lease, no transaction', async () => {
+      state.job = true;
+      await start(DIRECTION);
+      const before = tally();
+      const transactions = env.log.length;
+      const costs = env.masked.costs.length;
+      const p = await jobPass(2 * MIN - 1);
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, fresh: 1 });
+      expect(env.masked.costs.slice(costs)).toEqual([{ kind: 'query', path: 'sharedResearchSessions', fields: null, docs: 1 }]);
+      expect([tally().writes, tally().turns, env.log.length, env.doc(LEASE)]).toEqual([before.writes, before.turns, transactions, undefined]);
+    });
+
+    it('a pass with nothing open: one query that finds none', async () => {
+      state.job = true;
+      const costs = env.masked.costs.length;
+      const p = await jobPass(5 * MIN);
+      expect(p).toEqual({ status: 200, body: NO_WORK, lines: [`${JOB_LOG_PREFIX} ${JSON.stringify(NO_WORK)}`] });
+      expect(env.masked.costs.slice(costs)).toEqual([{ kind: 'query', path: 'sharedResearchSessions', fields: null, docs: 0 }]);
+      expect(env.writes).toEqual([]);
+    });
+
+    it('a run nothing moved for seven days is closed by the job with no step, also for a player who is no longer allowed in', async () => {
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      state.allowlisted = false;
+      const before = tally();
+      expect((await jobPass(RUN_IDLE_MS - MIN)).body).toMatchObject({ open: 1, notAllowed: 1, closed: 0 });
+      expect(sessionDoc(runId).run.open).toBe(true);
+      const p = await jobPass(RUN_IDLE_MS);
+      expect(p.body).toEqual({ ...NO_WORK, open: 1, closed: 1, lease: 'taken' });
+      expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: { code: 'week', at: iso(NOW_MS + RUN_IDLE_MS) }, finished: 0, movedBy: 'screen' });
+      expect([tally().turns, tally().ops]).toEqual([before.turns, before.ops]);
+      expect((await jobPass(RUN_IDLE_MS + MIN)).body).toEqual(NO_WORK);
+    });
+
+    it('the pass fails: the answer and the log have a name and a code, never the message', async () => {
+      state.job = true;
+      await start(DIRECTION);
+      env.masked.fails.set('sharedResearchSessions', Object.assign(new Error(`14 UNAVAILABLE: ${UID} typed "${DIRECTION}"`), { code: 14 }));
+      const printed = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const p = await jobPass(3 * MIN);
+      const said = JSON.stringify(printed.mock.calls);
+      printed.mockRestore();
+      expect(p).toEqual({ status: 500, body: { error: 'direction_plans_job_failed', name: 'Error', code: 14 }, lines: [] });
+      expect(said).toBe(JSON.stringify([[`${JOB_LOG_PREFIX}: the pass failed`, '{"name":"Error","code":14}']]));
+    });
+  });
+
+  describe('the player must still be allowed in (the go\'s item 4)', () => {
+    // THE PLANTED ROW: a player taken off the list gets no more paid steps from the job.
+    it('a player taken off the list: no model call, no reservation, no day\'s step, the run as it was; back on the list, the job goes on', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      state.allowlisted = false;
+      const before = [JSON.stringify(sessions()), tally().turns, tally().ops, JSON.stringify(quotaDoc()), JSON.stringify(ledger() ?? null)];
+      for (const m of [3, 4, 5, 60]) {
+        const p = await jobPass(m * MIN);
+        expect(p.body).toEqual({ ...NO_WORK, open: 1, notAllowed: 1, lease: 'taken' });
+      }
+      expect([JSON.stringify(sessions()), tally().turns, tally().ops, JSON.stringify(quotaDoc()), JSON.stringify(ledger() ?? null)]).toEqual(before);
+      expect(Object.hasOwn(sessionDoc(runId).run, 'jobTries')).toBe(false);
+      state.allowlisted = true;
+      expect((await jobPass(61 * MIN)).body).toMatchObject({ advanced: 1, notAllowed: 0 });
+      expect(state.turns.map(kindOfTurn)).toEqual(['read']);
+    });
+
+    it('the form\'s switch off: nobody is allowed in, so the job takes no step', async () => {
+      state.job = true;
+      await start(DIRECTION);
+      state.form = 'off';
+      const before = tally();
+      expect((await jobPass(3 * MIN)).body).toMatchObject({ open: 1, advanced: 0, notAllowed: 1 });
+      expect([tally().turns, tally().ops]).toEqual([before.turns, before.ops]);
+    });
+
+    it('an invited player: on the invited list and the notice accepted, as the route asks; off the list, or the notice not accepted, no step', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      // from here the player is no owner, and research is at its list (as it ships): only the invited list and the
+      // notice can let them in
+      state.allowlisted = false;
+      state.mode = 'allowlist';
+      const accepted = { userId: UID, version: NOTICE_VERSION, acceptedAt: NOW };
+      const pass = async (m) => { const p = await jobPass(m * MIN); return [p.body.advanced, p.body.notAllowed, state.turns.length]; };
+      // on no list
+      expect(await pass(3)).toEqual([0, 1, 0]);
+      // on the invited list, no notice accepted
+      vi.stubEnv('INVITED_PLAYER_UIDS', `someone-else,${UID}`);
+      expect(await pass(4)).toEqual([0, 1, 0]);
+      // an older version of the notice is not the current one
+      env.store.set(`playerNotices/${UID}`, { ...accepted, version: NOTICE_VERSION - 1 });
+      expect(await pass(5)).toEqual([0, 1, 0]);
+      // another player's acceptance is not theirs
+      env.store.set(`playerNotices/${UID}`, { ...accepted, userId: 'someone-else' });
+      expect(await pass(6)).toEqual([0, 1, 0]);
+      // accepted: the job takes the run's next step
+      env.store.set(`playerNotices/${UID}`, accepted);
+      expect(await pass(7)).toEqual([1, 0, 1]);
+      // the notice's read fails: no answer is a no
+      env.masked.fails.set('playerNotices', Object.assign(new Error('14 UNAVAILABLE'), { code: 14 }));
+      expect(await pass(10)).toEqual([0, 1, 1]);
+      env.masked.fails.delete('playerNotices');
+      // taken off the invited list, the notice still accepted
+      vi.stubEnv('INVITED_PLAYER_UIDS', 'someone-else');
+      expect(await pass(11)).toEqual([0, 1, 1]);
+      vi.stubEnv('INVITED_PLAYER_UIDS', UID);
+      expect(await pass(12)).toEqual([1, 0, 2]);
+      expect(sessionDoc(runId).run.movedBy).toBe('job');
+    });
+  });
+
+  describe('waiting is not failing (the go\'s item 3)', () => {
+    it('paid research switched off: the step refuses once and the run says it waits; after that the job reads the switch once a pass and advances nothing, spends no try and writes nothing; switched back on, the run goes on', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      env.store.set(SWITCH, { paidCalls: 'stopped' });
+      // the first pass: the run does not say it waits yet, so the step is asked, and refuses
+      const first = await quietly(() => jobPass(3 * MIN));
+      expect(first.body).toEqual({ ...NO_WORK, open: 1, waiting: 1, lease: 'taken' });
+      expect(sessionDoc(runId).run).toMatchObject({ open: true, wait: { code: 'paused', at: iso(NOW_MS + 3 * MIN) }, movedAt: NOW });
+      expect((await readRun(runId)).body.run).toMatchObject({ state: 'reading', message: L.RUN_PAUSED });
+      // every pass after: the switch, read once; no transaction, no write, no lease taken
+      const written = JSON.stringify(sessionDoc(runId));
+      const lease = JSON.stringify(env.doc(LEASE));
+      for (const m of [4, 5, 6, 7, 8, 9, 10, 30, 600]) {
+        const costs = env.masked.costs.length;
+        const transactions = env.log.length;
+        const p = await jobPass(m * MIN);
+        expect(p.body).toEqual({ ...NO_WORK, open: 1, waiting: 1 });
+        expect(env.masked.costs.slice(costs)).toEqual([
+          { kind: 'query', path: 'sharedResearchSessions', fields: null, docs: 1 },
+          { kind: 'get', path: SWITCH, fields: null, docs: 1 },
+        ]);
+        expect(env.log.length).toBe(transactions);
+      }
+      expect([JSON.stringify(sessionDoc(runId)), JSON.stringify(env.doc(LEASE)), state.turns.length]).toEqual([written, lease, 0]);
+      expect(Object.hasOwn(sessionDoc(runId).run, 'jobTries')).toBe(false);
+      // switched back on
+      env.store.delete(SWITCH);
+      expect((await jobPass(601 * MIN)).body).toMatchObject({ advanced: 1, waiting: 0 });
+      expect([state.turns.map(kindOfTurn), sessionDoc(runId).run.wait]).toEqual([['read'], null]);
+    });
+
+    it('the day\'s steps are used up: the step refuses once and the run says it waits; the job skips it, with no try spent, until the New York date has changed', async () => {
+      state.answer = DIRECTION_ANSWERS();
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      env.store.set(`sharedResearchQuota/${UID}`, { ...quotaDoc(), stepCalls: FORM_STEP_CALLS_PER_DAY });
+      const first = await quietly(() => jobPass(3 * MIN));
+      expect(first.body).toEqual({ ...NO_WORK, open: 1, waiting: 1, lease: 'taken' });
+      expect(sessionDoc(runId).run).toMatchObject({ open: true, wait: { code: 'day', at: iso(NOW_MS + 3 * MIN) } });
+      const written = JSON.stringify(sessionDoc(runId));
+      // 10:03 AM Eastern. Midnight in New York is 14 hours after the run's start
+      const MIDNIGHT = 14 * 60 * MIN;
+      for (const ms of [4 * MIN, 60 * MIN, MIDNIGHT - 1]) {
+        const costs = env.masked.costs.length;
+        const transactions = env.log.length;
+        expect((await jobPass(ms)).body).toEqual({ ...NO_WORK, open: 1, waiting: 1 });
+        expect(env.masked.costs.slice(costs)).toEqual([{ kind: 'query', path: 'sharedResearchSessions', fields: null, docs: 1 }]);
+        expect(env.log.length).toBe(transactions);
+      }
+      expect([JSON.stringify(sessionDoc(runId)), state.turns.length]).toEqual([written, 0]);
+      expect(Object.hasOwn(sessionDoc(runId).run, 'jobTries')).toBe(false);
+      // the New York date has changed: the day's steps are new, and the job takes the run's step
+      expect((await jobPass(MIDNIGHT)).body).toMatchObject({ advanced: 1, waiting: 0 });
+      expect([state.turns.map(kindOfTurn), sessionDoc(runId).run.wait]).toEqual([['read'], null]);
+    });
+
+    // The steps handed in (as "how an advance reads its steps" does), so each try's ending is the row's own.
+    const ENDS = {
+      moved: { status: 200, body: {} },
+      busy: { status: 409, body: { error: 'step_in_flight' } },
+      month: { status: 429, body: { error: 'month_limit' } },
+      day: { status: 429, body: { error: 'step_limit' } },
+      paused: { status: 503, body: { error: 'research_paused' } },
+      stuck: { status: 409, body: { error: 'findings_full' } },
+    };
+    const tryAs = async (runId, ids, by, ends) => {
+      const step = async ({ sessionId }) => {
+        const end = ends[ids.indexOf(sessionId)];
+        if (end === 'moved') {
+          const s = sessionDoc(sessionId);
+          env.store.set(`sharedResearchSessions/${sessionId}`, { ...s, form: { ...s.form, stepsUsed: (s.form.stepsUsed ?? 0) + 1 } });
+        }
+        return ENDS[end];
+      };
+      await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now(), ...(by ? { by } : {}) }, { step });
+      const run = sessionDoc(runId).run;
+      return [Object.hasOwn(run, 'jobTries') ? run.jobTries : null, run.idleTries];
+    };
+
+    it('the job\'s five tries: a try of the job\'s that moved nothing counts one; a wait for the day or for paid research counts none; a screen\'s try counts none; whatever moves the run takes the count off', async () => {
+      const { runId, ids } = await allRunning();
+      const NOTHING_MOVED = ['stuck', 'month', 'month']; // the run waits for the month's room: one of the five
+      // a screen's tries: the block has no count of the job's at all, as before the job existed
+      expect(await tryAs(runId, ids, null, NOTHING_MOVED)).toEqual([null, 1]);
+      expect(await tryAs(runId, ids, 'screen', NOTHING_MOVED)).toEqual([null, 2]);
+      // the job's
+      expect(await tryAs(runId, ids, 'job', NOTHING_MOVED)).toEqual([1, 3]);
+      expect(await tryAs(runId, ids, 'job', ['stuck', 'stuck', 'stuck'])).toEqual([2, 4]);
+      // waiting is not failing
+      expect(await tryAs(runId, ids, 'job', ['day', 'day', 'day'])).toEqual([2, 5]);
+      expect(await tryAs(runId, ids, 'job', ['paused', 'paused', 'paused'])).toEqual([2, 6]);
+      expect(await tryAs(runId, ids, 'job', ['day', 'month', 'stuck'])).toEqual([2, 7]);
+      expect(await tryAs(runId, ids, 'job', ['paused', 'month', 'stuck'])).toEqual([2, 8]);
+      // a step in flight is no try at all
+      expect(await tryAs(runId, ids, 'job', ['busy', 'month', 'month'])).toEqual([2, 8]);
+      // a screen's try that moves nothing leaves the job's count where it is
+      expect(await tryAs(runId, ids, 'screen', NOTHING_MOVED)).toEqual([2, 9]);
+      // a move takes it off, whoever moved
+      expect(await tryAs(runId, ids, 'job', ['moved', 'busy', 'busy'])).toEqual([null, 0]);
+      expect(await tryAs(runId, ids, 'job', NOTHING_MOVED)).toEqual([1, 1]);
+      expect(await tryAs(runId, ids, 'screen', ['busy', 'moved', 'busy'])).toEqual([null, 0]);
+    });
+
+    it('at five the job leaves the run alone, and the run no longer says it finishes alone, until a screen moves it', async () => {
+      state.job = true;
+      const { runId, ids } = await allRunning();
+      for (let n = 1; n <= RUN_JOB_TRIES; n += 1) expect((await tryAs(runId, ids, 'job', ['stuck', 'month', 'month']))[0]).toBe(n);
+      expect((await readRun(runId)).body.run.finishesAlone).toBe(false);
+      // the job: one query, no transaction, nothing written, for as many passes as come
+      const written = JSON.stringify(sessionDoc(runId));
+      for (const m of [5, 6, 7, 60]) {
+        const transactions = env.log.length;
+        expect((await jobPass(m * MIN)).body).toEqual({ ...NO_WORK, open: 1, gaveUp: 1 });
+        expect(env.log.length).toBe(transactions);
+      }
+      expect(JSON.stringify(sessionDoc(runId))).toBe(written);
+      // a screen moves it: the count is gone, and the job comes back two minutes later
+      vi.setSystemTime(NOW_MS + 61 * MIN);
+      const r = await advance(runId);
+      expect([r.statusCode, r.body.run.finishesAlone, Object.hasOwn(sessionDoc(runId).run, 'jobTries')]).toEqual([200, true, false]);
+    });
+  });
+
+  describe('the wait holds for the job too (the go\'s item 6)', () => {
+    // Through the real step. The player ran the form's read on the older form's screen and its save was lost: the model
+    // was called and paid, the failure was written down, and the form stands where it stood. That request is not the
+    // run's, so the run was not moved: the job finds it stalled. It does not ask the form until 35 seconds after the
+    // failed save, exactly as a screen's advance does not.
+    it.each([
+      [1, false],
+      [34_999, false],
+      [35_000, true],
+      [3 * MIN, true],
+    ])('a pass %i ms after a lost save: the form is asked again = %s', async (after, asked) => {
+      state.job = true;
+      const runId = (await start(DIRECTION)).body.run.runId;
+      const LOST_AT = 10 * MIN;
+      vi.setSystemTime(NOW_MS + LOST_AT);
+      const inner = state.db;
+      loseSaves();
+      await quietly(() => post({ action: 'form', op: 'step', sessionId: runId, stepId: '44444444-4444-4444-8444-444444444444' }));
+      state.db = inner;
+      // paid once, lost, and written down as a lost save; the run itself was not moved
+      expect(state.turns.map(kindOfTurn)).toEqual(['read']);
+      expect(sessionDoc(runId).lastStep).toMatchObject({ status: 'failed', error: 'persist_failed', endedAt: iso(NOW_MS + LOST_AT) });
+      expect(sessionDoc(runId).run.movedAt).toBe(NOW);
+      const before = [JSON.stringify(sessionDoc(runId)), ops().length, quotaDoc().stepCalls];
+      const p = await quietly(() => jobPass(LOST_AT + after));
+      if (asked) {
+        expect(p.body).toMatchObject({ open: 1, advanced: 1, busy: 0 });
+        expect(state.turns.map(kindOfTurn)).toEqual(['read', 'read']);
+        expect(sessionDoc(runId).run).toMatchObject({ movedBy: 'job', movedAt: iso(NOW_MS + LOST_AT + after) });
+      } else {
+        // held: no model call, no reservation, no day's step, nothing written on the form or the run; no try spent
+        expect(p.body).toEqual({ ...NO_WORK, open: 1, busy: 1, lease: 'taken' });
+        expect(state.turns.map(kindOfTurn)).toEqual(['read']);
+        expect([JSON.stringify(sessionDoc(runId)), ops().length, quotaDoc().stepCalls]).toEqual(before);
+      }
+    });
+  });
+
+  describe('three tries are three payments at most (the go\'s item 7; the review\'s FX-5)', () => {
+    /**
+     * The store loses the write that saves a read, every time; the failure IS written down. `gaps`: after each failure
+     * is written, the clock moves on by so many milliseconds before the run is settled (a slow store), in order.
+     * `loseSettle`: the settling that follows a failure is lost too, every time.
+     */
+    const loseReads = ({ gaps = [], loseSettle = false } = {}) => {
+      const inner = state.db;
+      let failures = 0;
+      let justFailed = false;
+      state.db = {
+        ...inner,
+        runTransaction: async (fn, options) => {
+          let noted = false;
+          const out = await inner.runTransaction((tx) => fn({
+            ...tx,
+            update: (ref, data) => {
+              const session = ref.path.startsWith('sharedResearchSessions/');
+              if (session && data?.lastStep?.status === 'completed') throw new Error('test: the write that saves a step is lost');
+              if (session && data?.lastStep?.status === 'failed') noted = true;
+              // the settling of the run: its `run` block alone
+              if (session && loseSettle && justFailed && Object.keys(data).join() === 'run') { justFailed = false; throw new Error('test: the settling of the run is lost'); }
+              return tx.update(ref, data);
+            },
+          }), options);
+          if (noted) {
+            justFailed = true;
+            vi.setSystemTime(Date.now() + (gaps[failures] ?? 0));
+            failures += 1;
+          }
+          return out;
+        },
+      };
+    };
+    /** Advance as early as the wait allows, until the run is over: every advance is sent the instant the form is free. */
+    const hurry = async (runId) => quietly(async () => {
+      for (let i = 0; i < 16 && sessionDoc(runId).run.open; i += 1) {
+        const last = sessionDoc(runId).lastStep;
+        const free = last?.status === 'failed' ? Date.parse(last.endedAt) + 35_000 : 0;
+        if (Date.now() < free) vi.setSystemTime(free);
+        await advance(runId);
+      }
+    });
+
+    it.each([
+      ['the run is settled the instant the failure is written', []],
+      ['the first settling comes 6 seconds late (the review\'s case: four payments before)', [6_000]],
+      ['every other settling comes 6 seconds late (five payments before)', [6_000, 0, 6_000, 0, 6_000, 0]],
+      ['every settling comes 34 seconds late', [34_000, 34_000, 34_000, 34_000, 34_000]],
+      ['the settlings come later and later', [1_000, 9_000, 20_000, 34_999, 34_999]],
+    ])('a read whose save is lost every time, %s: the read is run and paid three times, then the first look is given up', async (_title, gaps) => {
+      const runId = (await start(DIRECTION)).body.run.runId;
+      loseReads({ gaps });
+      await hurry(runId);
+      expect(state.turns.map(kindOfTurn)).toEqual(['read', 'read', 'read']);
+      expect(quotaDoc().stepCalls).toBe(RUN_STUCK_TRIES);
+      expect(ops()).toHaveLength(RUN_STUCK_TRIES);
+      expect(sessionDoc(runId).run).toMatchObject({ open: false, stop: null, tries: { [runId]: { n: RUN_STUCK_TRIES } } });
+      expect((await readRun(runId)).body.run).toMatchObject({ state: 'done', finished: 0, message: L.RUN_FIRST_LOOK_FAILED });
+    });
+
+    it('the settling that should count a paid try is lost, every time: the try is counted before the step is asked for again, so the read is still paid three times and no more', async () => {
+      const runId = (await start(DIRECTION)).body.run.runId;
+      loseReads({ loseSettle: true });
+      await hurry(runId);
+      expect(state.turns.map(kindOfTurn)).toEqual(['read', 'read', 'read']);
+      expect(quotaDoc().stepCalls).toBe(RUN_STUCK_TRIES);
+      expect(sessionDoc(runId).run).toMatchObject({ open: false, tries: { [runId]: { n: RUN_STUCK_TRIES } } });
+    });
+
+    it('each paid try is counted once, by the moment that run of the step began, however many advances find it', async () => {
+      const runId = (await start(DIRECTION)).body.run.runId;
+      loseReads();
+      await quietly(() => advance(runId));
+      const began = sessionDoc(runId).lastStep.startedAt;
+      expect(sessionDoc(runId).run.tries[runId]).toMatchObject({ n: 1, seen: began });
+      // advances inside the wait, and one long after it with the step refused before it began: the same run of the step
+      for (const ms of [1, 20_000, 34_999]) { vi.setSystemTime(NOW_MS + ms); await quietly(() => advance(runId)); }
+      expect(sessionDoc(runId).run.tries[runId]).toMatchObject({ n: 1, seen: began });
+      expect(state.turns).toHaveLength(1);
+    });
+
+    it('a failed run of the step, then every retake refused before it begins: counted 35 seconds apart, as before, and the form is given up (it never stays at one for ever)', async () => {
+      const runId = (await start(DIRECTION)).body.run.runId;
+      loseReads();
+      await quietly(() => advance(runId));
+      expect(sessionDoc(runId).run.tries[runId].n).toBe(1);
+      // from here the step can never begin: it is refused before it runs
+      const step = async () => ({ status: 409, body: { error: 'findings_full' } });
+      const go = async (ms) => {
+        vi.setSystemTime(NOW_MS + ms);
+        await advanceRun({ db: env.db, uid: UID, runId, t0: Date.now() }, { step });
+        return [sessionDoc(runId).run.tries?.[runId]?.n ?? null, sessionDoc(runId).run.open];
+      };
+      expect(await go(35_000)).toEqual([2, true]);
+      expect(await go(36_000)).toEqual([2, true]);
+      expect(await go(69_999)).toEqual([2, true]);
+      expect(await go(70_000)).toEqual([3, false]);
+      expect(state.turns).toHaveLength(1);
+    });
+  });
+
+  describe('KNOWN LIMIT, pinned (the go\'s item 7; the review\'s FU-2): the save and its note both lost', () => {
+    // The step ran and was paid; the write that saves it is lost, and so is the note of its failure, so the store still
+    // says "running" and nothing says when it ended. Ruling 3.7 finds such a step dead once it BEGAN more than 35 seconds
+    // ago and takes it again then. When the step ran long, that is sooner than ruling 7's 35 seconds after the failed
+    // save. THE WORST CASE is here: a step saves only when its model answered within 28 seconds of its request's start
+    // (the route's DEADLINE_MS; later than that it gives up as out of time and saves nothing), so the failed save is at
+    // most 28 seconds after the step began and the next try comes 7 seconds after it, not 35. It is never a fourth
+    // payment: each dead step is one try. NOT FIXED in session 3 (the record says why): this row holds what happens, so
+    // a change to it is seen.
+    it('a step that ran 28 seconds (the longest that still saves), its save and its note lost: taken again 35 seconds after it began, 7 seconds after the failed save; three payments, never a fourth', async () => {
+      const runId = (await start('DE')).body.run.runId;
+      const inner = state.db;
+      const lostAt = [];
+      const losing = (tx) => ({
+        ...tx,
+        update: (ref, data) => {
+          if (ref.path.startsWith('sharedResearchSessions/') && data?.lastStep && data.lastStep.status !== 'running') {
+            lostAt.push([data.lastStep.status, data.lastStep.error ?? null, Date.now() - NOW_MS]);
+            throw new Error('test: the write that ends a step is lost');
+          }
+          return tx.update(ref, data);
+        },
+      });
+      state.db = { ...inner, runTransaction: (fn, options) => inner.runTransaction((tx) => fn(losing(tx)), options) };
+      // the model takes 28 seconds to answer
+      const base = state.answer;
+      state.answer = (args) => { vi.setSystemTime(Date.now() + 28_000); return base(args); };
+      const seen = await quietly(async () => {
+        const out = [];
+        for (const ms of [0, 35_000, 35_001, 70_001, 70_002, 105_002, 105_003, 140_000]) {
+          if (Date.now() < NOW_MS + ms) vi.setSystemTime(NOW_MS + ms);
+          const r = await advance(runId);
+          out.push([ms, r.body.busy === true, state.turns.length, sessionDoc(runId).run.tries?.[runId]?.n ?? 0, r.body.run.state]);
+        }
+        return out;
+      });
+      // [the advance's moment, busy, model calls so far, tries counted, the run's state]
+      expect(seen).toEqual([
+        [0, false, 1, 0, 'filling'],
+        [35_000, true, 1, 0, 'filling'],
+        [35_001, false, 2, 1, 'filling'],
+        [70_001, true, 2, 1, 'filling'],
+        [70_002, false, 3, 2, 'filling'],
+        [105_002, true, 3, 2, 'filling'],
+        [105_003, false, 3, 3, 'done'],
+        [140_000, false, 3, 3, 'done'],
+      ]);
+      // each time the save was tried 28 seconds after its step began and lost, and so was the note of that; the next
+      // try began 7,001 ms after the failed save
+      expect(lostAt).toEqual([
+        ['completed', null, 28_000], ['failed', 'persist_failed', 28_000],
+        ['completed', null, 63_001], ['failed', 'persist_failed', 63_001],
+        ['completed', null, 98_002], ['failed', 'persist_failed', 98_002],
+      ]);
+      expect(ops().map((o) => o.state)).toEqual(['reserved', 'reserved', 'reserved']);
+      expect(quotaDoc().stepCalls).toBe(RUN_STUCK_TRIES);
+    });
   });
 });

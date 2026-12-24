@@ -5,8 +5,8 @@
 // screen never names a step. One request moves every form that can move, side by side, inside the one function.
 //
 // THE STEP IS NOT HERE. `step(body, ctx)` is handed in by the caller: the route gives its own form step (the same
-// function its `form` operation runs), answering into a held response instead of the wire. The job of session 3 will
-// hand the same one. There is no second copy of a step, a check or a price: this module only asks for steps and reads
+// function its `form` operation runs), answering into a held response instead of the wire. The job of session 3
+// (job.js) hands the same one. There is no second copy of a step, a check or a price: this module only asks for steps and reads
 // how each ended.
 //
 //   body  { sessionId, stepId }: the step's id comes from the server (run.js runStepIdOf), never from the screen
@@ -18,7 +18,7 @@
 // the writes are made one after another, so no two transactions of this request meet on the player's month. One form's
 // failure never stops the others: each step's ending is read apart.
 //
-/// HOW A STEP ENDED, AS THE RUN READS IT:
+// HOW A STEP ENDED, AS THE RUN READS IT:
 //   moved    the step answered as run: it ran, or it failed and said so. Whether the form changed is read from the form
 //            itself when the run is settled (store.js settleRun): a failure whose note could not be written answers as
 //            a failure all the same, and counts as a try
@@ -40,6 +40,10 @@
 // A STEP THAT BEGAN AND NEVER ENDED (ruling 3.7) is taken again once it is 35 seconds old. Before it is, the try is
 // counted on the run (store.js settleRun, run.js RUN_STUCK_TRIES): after three in a row the run gives the form up.
 //
+// A STEP THAT RAN, FAILED AND LEFT ITS FORM WHERE IT STOOD (a lost read) is one try, counted once. When the settling
+// of the run that should have counted it was itself lost, the count is made here, before the step is asked for again
+// (run.js uncountedFailure): three tries are three runs of the step, never four (the review's FX-5).
+//
 // A STEP WHOSE RESULT COULD NOT BE SAVED (the founder's ruling of 23 Dec 2026, question 7) ran, and its result was not
 // kept; the failure was written down. That form is not asked for a step again until 35 seconds after the failure was
 // written (run.js heldAfterLostSave says which failures those are): its next try, or the same step when the form stood
@@ -53,7 +57,7 @@
 // it lost nothing; and the older screen's own step operation is not held.
 
 import { refuse } from '../sharedResearch/session.js';
-import { runMovesOf, runStepIdOf, inFlight, diedStep, heldAfterLostSave } from './run.js';
+import { runMovesOf, runStepIdOf, inFlight, diedStep, heldAfterLostSave, uncountedFailure } from './run.js';
 import { readRun, openRunForms, settleRun } from './store.js';
 
 /** The longest one holder keeps the turnstile before the next goes ahead anyway: a stalled write never stalls the rest. */
@@ -120,8 +124,9 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen' }, { step }
   if (read.origin.run.open === true) {
     // a step already in flight: busy at once, the run as it is, nothing charged
     if (sessionsOf(read).some((s) => inFlight(s, t0))) return { read, busy: true, endings: [] };
-    // a step that began and never ended: the try is counted before the step is taken again
-    if (sessionsOf(read).some((s) => diedStep(s, t0))) read = await settleRun(db, { uid, runId, nowIso, nowMs: t0, by });
+    // a step that began and never ended, or one that ran and failed with its try not yet counted: the try is counted
+    // before the step is taken again
+    if (sessionsOf(read).some((s) => diedStep(s, t0) || uncountedFailure(read.origin.run, s))) read = await settleRun(db, { uid, runId, nowIso, nowMs: t0, by });
   }
   let moves = runMovesOf({ ...read, nowMs: t0 });
   let moved = false;

@@ -30,6 +30,7 @@ import { RESEARCH_WORK_COLLECTION, isOwnedRecord } from '../researchRecords/mode
 import { researchWorkRefOf } from '../researchRecords/store.js';
 import {
   isRunOrigin, isRunFormOf, newRunOf, runStandingOf, runPhaseOf, closedRunOf, ranEmpty, runViewOf, inFlight, diedStep, runTriesOf, triedLately, runStepIdOf,
+  failedRunOf, jobTriesOf, withoutJobTries,
 } from './run.js';
 import { fanOutOf, formsWantedOf, leftOutOf } from './fanOut.js';
 import { runStartAskOf, runFormsAskOf } from './money.js';
@@ -267,7 +268,14 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *     counted less than RUN_TRY_GAP_MS ago (a burst of failing requests is one try);
  *   - a dead step already counted, whose step was asked for again and refused before it began, counts the same way;
  *   - a dead step is counted once, also when the form is moved with no step taken while it is still the session's last
- *     step (the research's own choice; the player's pick): it is not counted again against a step that never ran.
+ *     step (the research's own choice; the player's pick): it is not counted again against a step that never ran;
+ *   - a step that RAN and failed, leaving the form where it stood (a read whose save was lost), is counted once, by the
+ *     moment that run of it began, whichever request settles the run and however late: three tries are three runs of
+ *     the step, never four (session 3, the go's item 7; the review's FX-5). The 35 seconds between two counts are not
+ *     asked of it: an advance does not run the step again inside them (run.js heldAfterLostSave). A request that asked
+ *     for the step and began no new run of it (it was refused before it began) is counted as before, 35 seconds apart.
+ * THE JOB'S OWN COUNT (session 3): a try by the job that moved nothing adds one to `jobTries`, unless the run only
+ * waits for the day or for paid research; whatever moves the run takes the count off (run.js, the header).
  * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more).
  * Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
@@ -279,8 +287,12 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
     const { origin, siblings } = read;
     if (origin.run.open !== true) return read;
     let run = origin.run;
-    if (moved) run = { ...run, movedAt: nowIso, movedBy: by, idleTries: 0, wait: null };
-    else if (idle) run = { ...run, idleTries: (Number.isInteger(run.idleTries) ? run.idleTries : 0) + 1 };
+    if (moved) run = withoutJobTries({ ...run, movedAt: nowIso, movedBy: by, idleTries: 0, wait: null });
+    else if (idle) {
+      run = { ...run, idleTries: (Number.isInteger(run.idleTries) ? run.idleTries : 0) + 1 };
+      // the job's own patience: waiting for the day or for paid research is not a try (the go's item 3)
+      if (by === 'job' && wait !== 'day' && wait !== 'paused') run = { ...run, jobTries: jobTriesOf(run) + 1 };
+    }
     if (wait) run = { ...run, wait: { code: wait, at: nowIso } };
     if (monthStop) run = { ...run, stop: { code: 'month', at: nowIso } };
     const tries = { ...(run.tries ?? {}) };
@@ -301,9 +313,13 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
       // counts as a try only when the step asked for is known and is still the form's own.
       const stood = stuckIds.includes(id) ? asked[id] === undefined || asked[id] === step : movedIds.includes(id) && asked[id] === step;
       const lately = triedLately({ tries }, id, nowMs);
+      const ran = failedRunOf(s);
       if (diedStep(s, nowMs)) {
         if (tries[id]?.seen !== s.lastStep.startedAt) tries[id] = { n: n + 1, seen: s.lastStep.startedAt, at: nowIso, step };
         else if (stood && stuckIds.includes(id) && !lately) tries[id] = { n: n + 1, seen: tries[id].seen, at: nowIso, step };
+      } else if (ran !== null && tries[id]?.seen !== ran) {
+        // the step ran, failed and left the form where it stood: that run of it is one try, counted once
+        tries[id] = { n: n + 1, seen: ran, at: nowIso, step };
       } else if (stood && s.lastStep?.status !== 'running' && !lately) {
         tries[id] = { n: n + 1, seen: tries[id]?.seen ?? null, at: nowIso, step };
       }

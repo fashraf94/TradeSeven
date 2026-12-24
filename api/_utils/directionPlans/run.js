@@ -19,6 +19,11 @@
 // are worked out here from those (runViewOf), so a write that was lost can never leave a run showing something its forms
 // do not.
 //
+// THE JOB'S OWN COUNT (session 3). `jobTries`: the tries in a row of the job that finishes a run alone
+// (job.js) that moved nothing. It is on the block only once the job has counted one, and is taken off by whatever moves
+// the run, so a run only screens ever moved is stored exactly as before the job existed. A try that ended waiting for
+// the day or for paid research is not counted: waiting is not failing (the go of 23 Dec 2026, section 4, item 3).
+//
 // A STEP THAT CANNOT BE RUN (review B-5, A-5). A step that began and never ended (it died, or its request threw) is taken
 // again, as ruling 3.7 says; so is a step the store refused for a reason the run does not know. Each such try is counted
 // on the run, by form, and a form whose step could not be run RUN_STUCK_TRIES times in a row is given up: the run steps
@@ -32,6 +37,7 @@ import { FORM_FIELDS, FORM_SHAPE } from '../../../src/constants/sharedResearch.j
 import { etDateOf, isStaleRunning, RUNNING_STALE_MS } from '../sharedResearch/session.js';
 import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
+import { finishesAloneOn } from './jobGate.js';
 import {
   RUN_STOPPED_MONTH, RUN_STOPPED_MONTH_NO_PLAN, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
   RUN_NONE_LINES, RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
@@ -47,6 +53,8 @@ export const RUN_STUCK_TRIES = 3;
 export const RUN_TRY_GAP_MS = RUNNING_STALE_MS;
 /** Who moved a run last: the screen's request, or the job that finishes a run alone (session 3). */
 export const RUN_MOVERS = Object.freeze(['screen', 'job']);
+/** The job leaves a run alone once this many of its own tries in a row moved nothing (session 3, the go's item 3): five. */
+export const RUN_JOB_TRIES = 5;
 /** The contract's states (section 2). */
 export const RUN_STATES = Object.freeze(['reading', 'finding', 'filling', 'done', 'stopped']);
 export const RUN_FORM_STATES = Object.freeze(['running', 'finished', 'not_finished']);
@@ -119,6 +127,18 @@ export const newRunOf = ({ id, nowIso }) => ({
   passOne: null, // { steps, searches, costUsd }: the shared first look, counted once (every form's copy holds it)
 });
 
+/** The job's tries in a row that moved nothing: none until the job counts one (the header). */
+export const jobTriesOf = (run) => (Number.isInteger(run?.jobTries) && run.jobTries > 0 ? run.jobTries : 0);
+/** The job gave the run up: it leaves it alone until a screen moves it or its week runs out. */
+export const jobGaveUp = (run) => jobTriesOf(run) >= RUN_JOB_TRIES;
+/** The block with the job's count taken off: what a move leaves. A block that has none is handed back as it is. */
+export function withoutJobTries(run) {
+  if (!Object.hasOwn(run, 'jobTries')) return run;
+  const out = { ...run };
+  delete out.jobTries;
+  return out;
+}
+
 /** The pointer every other form of a direction holds. */
 export const runFormBlockOf = ({ id, index }) => ({ schema: RUN_SCHEMA, id, index });
 
@@ -182,6 +202,21 @@ export const RUN_LOST_SAVE = 'persist_failed';
 export const heldAfterLostSave = (s, nowMs) => s?.lastStep?.status === 'failed'
   && (s.lastStep.error === RUN_LOST_SAVE || s.lastStep.stepId === runStepIdOf(s))
   && nowMs < Date.parse(s.lastStep.endedAt) + RUN_TRY_GAP_MS;
+
+/**
+ * A failed run of the step the form still stands at: nothing was kept and nothing noted, so the very same step would
+ * run again (a lost read leaves its form so). `null` otherwise; else the moment that run of the step began, which names
+ * it: the run's count of tries takes each such run once, by this (store.js settleRun; the review's FX-5).
+ */
+export function failedRunOf(s) {
+  const last = s?.lastStep;
+  return last?.status === 'failed' && last.stepId === runStepIdOf(s) && typeof last.startedAt === 'string' ? last.startedAt : null;
+}
+/** Such a failed run that the run's count has not taken yet: it is counted before the step is asked for again (advance.js). */
+export function uncountedFailure(run, s) {
+  const ran = failedRunOf(s);
+  return ran !== null && run?.tries?.[s.sessionId]?.seen !== ran;
+}
 
 /**
  * The part of its work the first session is in:
@@ -332,7 +367,7 @@ const latestOf = (sessions) => sessions.map((s) => s?.updatedAt).filter((t) => t
 
 /**
  * The run as the screens read it: every field of the contract's section 2, by name, and nothing else. `finishesAlone`
- * is false until the job of session 3 is on. `note`: a line for this one answer (the start the give-back let in).
+ * is true only with the job's switch on (jobGate.js), and not for a run the job gave up (jobGaveUp). `note`: a line for this one answer (the start the give-back let in).
  * `givenBack`: whether the day gave this run's count back (the caller works it out only for a run that ended with
  * forms and none finished; null reads as not).
  */
@@ -347,7 +382,7 @@ export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack
     startedAt: run.startedAt,
     endedAt: at.over ? run.endedAt ?? at.stop?.at ?? latestOf([origin, ...siblings]) : null,
     movedAt: run.movedAt,
-    finishesAlone: false,
+    finishesAlone: finishesAloneOn() && !jobGaveUp(run),
     forms,
     leftOut: (Array.isArray(run.leftOut) ? run.leftOut : []).map(({ symbol, name }) => ({ symbol, name: name ?? symbol, line: RUN_LEFT_OUT })),
     finished: at.finished,
