@@ -244,6 +244,7 @@ describe('a document that cannot be read as what its store holds: named by its p
     ['a session with a form and no time', 'sharedResearchSessions/s_a_1', ({ createdAt, ...rest }) => (createdAt ? rest : rest)],
     ['a research record with the owner\'s fields alone', 'researchWork/rw_a_1', (d) => ({ userId: d.userId, origin: d.origin })],
     ['a research record with no state', 'researchWork/rw_a_1', ({ state, ...rest }) => (state ? rest : rest)],
+    ['a research record with no time', 'researchWork/rw_a_1', ({ createdAt, ...rest }) => (createdAt ? rest : rest)],
     ['a plan with no id', 'ideaPlans/s_a_1', ({ planId, ...rest }) => (planId ? rest : rest)],
     ['a plan with no time', 'ideaPlans/s_a_1', ({ createdAt, ...rest }) => (createdAt ? rest : rest)],
     ['an update with no plan', 'ideaUpdates/update_a_1', ({ planId, ...rest }) => (planId ? rest : rest)],
