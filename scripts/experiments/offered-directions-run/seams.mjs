@@ -1,0 +1,261 @@
+// scripts/experiments/offered-directions-run/seams.mjs
+//
+// Offered directions (pilot build S2), the run stop — THE SEAMS: the two places a request can leave the process (a model
+// call, a search), each behind the dollar cap, each recorded; and the guard on every other request.
+//
+// This folder is its own harness. It imports NOTHING from the research exam's folder (scripts/experiments/agent-evals/):
+// that folder's modules read the exam's packs when they load. The method is the same; the code is this folder's own.
+//
+// THE CAP (the plan thread's ruling 8 of 23 Dec 2026). Before EVERY send, the real spend so far plus the largest charge
+// the next call can make is checked against the cap. A call that does not fit is not sent, and nothing after it is sent
+// either: the run halts, and the print says which texts did not run.
+//
+//   a model call's largest charge   its request's bytes as input tokens (no text has more tokens than bytes), plus the
+//                                   allowance the app's own ledger adds for the answer's format, at the model's input
+//                                   price; and its whole output allowance at the output price. A model with no price
+//                                   row has no largest charge, and is not sent.
+//   a model call's real charge      the answer's own token counts at the same prices. An answer with no readable counts,
+//                                   and a call that ended with no answer from the API (it may still be billed), is
+//                                   charged its largest. A call the API refused with a status is charged nothing.
+//   a search's largest charge       SEARCH_LARGEST_USD, five times what the app's own ledger sets aside for a search.
+//                                   The vendor publishes no ceiling the harness can compute, so a search that reports
+//                                   more than this halts the run.
+//   a search's real charge          what the vendor reports for it; its largest when it reports nothing.
+//
+// Money is counted in millionths of a dollar, as whole numbers.
+
+import { createHash } from 'node:crypto';
+
+export const MODEL_HOST = 'api.anthropic.com';
+export const SEARCH_HOST = 'api.exa.ai';
+/** The only two hosts a real run may reach. A dry run may reach none. */
+export const ALLOWED_HOSTS = Object.freeze([MODEL_HOST, SEARCH_HOST]);
+
+/** The run stop's cap, in dollars. A setting may lower it, never raise it. */
+export const CAP_USD = 8;
+/** playerSpend/limits.js SEARCH_SET_ASIDE_USD is 0.012 (pinned in harness.test.js); this is five times it. */
+export const SEARCH_LARGEST_USD = 0.06;
+/** formSpend.js OUTPUT_FORMAT_ALLOWANCE_TOKENS (pinned in harness.test.js). */
+export const FORMAT_ALLOWANCE_TOKENS = 3_000;
+export const NOT_SENT_STATUS = 499;
+export const HALT_AFTER_MODEL_ERRORS = 4;
+export const HALT_AFTER_SEARCH_ERRORS = 3;
+
+export const sha256 = (text) => createHash('sha256').update(String(text), 'utf8').digest('hex');
+const micros = (usd) => Math.round(usd * 1_000_000);
+
+/** What the mocks and the driver share. One form at a time: nothing here is read by two requests at once. */
+export const seam = {
+  db: null, // the in-memory store of the form now running
+  uid: null, // the run's one made-up player
+  text: null, // the text of the form now running (the dry model answers from it)
+  transport: null, // 'real', or the dry run's fake model
+  searchTransport: null, // 'real', or the dry run's fake search
+  ledger: null,
+  prices: null, // the app's own price table (modelTurn.js MODEL_PRICES)
+  sends: [],
+  searches: [],
+  logs: [],
+  marketAsks: 0, // the form's price reads: none is expected before the area step ends
+  halt: null, // why nothing more is sent
+  blockNextModel: null,
+  modelErrorsInARow: 0,
+  searchErrorsInARow: 0,
+};
+
+/** Forget one form's recordings. The halt and the ledger are the run's, and stay. */
+export function resetRecording() {
+  seam.sends = [];
+  seam.searches = [];
+  seam.logs = [];
+  seam.marketAsks = 0;
+  seam.blockNextModel = null;
+}
+/** A new run: nothing recorded, nothing halted. */
+export function resetRun() {
+  resetRecording();
+  seam.halt = null;
+  seam.modelErrorsInARow = 0;
+  seam.searchErrorsInARow = 0;
+}
+export const haltOn = (why) => { if (!seam.halt) seam.halt = why; };
+
+// ── the ledger ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The run's spend against its cap. `onChange` is called with the state after every change (the entry saves it). */
+export function makeLedger(capUsd, onChange = () => {}) {
+  if (!Number.isFinite(capUsd) || capUsd <= 0) throw new Error('offered run: the cap must be a dollar figure above 0');
+  const state = { capUsd, spentMicros: 0, modelMicros: 0, searchMicros: 0, calls: 0, searches: 0, notSent: [] };
+  const changed = () => onChange(state);
+  return {
+    state,
+    spentUsd: () => state.spentMicros / 1_000_000,
+    /** Why the next call may not be sent, or null: the real spend so far plus its largest charge must fit under the cap. */
+    refuse(largestUsd) {
+      if (!Number.isFinite(largestUsd) || largestUsd < 0) return 'no_price';
+      return state.spentMicros + micros(largestUsd) > micros(capUsd) ? 'cap_usd' : null;
+    },
+    model(usd) { state.calls += 1; state.modelMicros += micros(usd); state.spentMicros += micros(usd); changed(); },
+    search(usd) { state.searches += 1; state.searchMicros += micros(usd); state.spentMicros += micros(usd); changed(); },
+    notSent(what) { state.notSent.push(what); changed(); },
+  };
+}
+
+// ── a model call's charges ──────────────────────────────────────────────────────────────────────────────────────────────
+
+const priceOf = (model) => {
+  const p = seam.prices?.[model];
+  return p && Number.isFinite(p.inputPerMTok) && Number.isFinite(p.outputPerMTok) ? p : null;
+};
+
+/** The largest charge one model attempt can make, in dollars; Infinity when its model has no price or no output ceiling. */
+export function largestModelUsdOf(body) {
+  const p = priceOf(body?.model);
+  if (!p || !Number.isSafeInteger(body?.max_tokens) || body.max_tokens <= 0) return Infinity;
+  const inputTokens = Buffer.byteLength(JSON.stringify(body), 'utf8') + FORMAT_ALLOWANCE_TOKENS;
+  return (inputTokens * p.inputPerMTok + body.max_tokens * p.outputPerMTok) / 1_000_000;
+}
+
+const count = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null);
+/** An answer's token counts, or null when they cannot be read. Cached tokens, if a request ever carried any, are counted. */
+export function usageOf(response) {
+  const u = response?.usage;
+  const input = count(u?.input_tokens);
+  const output = count(u?.output_tokens);
+  if (input === null || output === null) return null;
+  return { input, output, cacheWrite: count(u?.cache_creation_input_tokens) ?? 0, cacheRead: count(u?.cache_read_input_tokens) ?? 0 };
+}
+
+/** What an answer cost, in dollars, or null when its counts or its price cannot be read. A cached token is never under-counted. */
+export function realModelUsdOf(body, usage) {
+  const p = priceOf(body?.model);
+  if (!p || !usage) return null;
+  // a cache write is priced above plain input and a cache read below it: counted at twice and at once the input price
+  return ((usage.input + 2 * usage.cacheWrite + usage.cacheRead) * p.inputPerMTok + usage.output * p.outputPerMTok) / 1_000_000;
+}
+
+const textOf = (response) => (Array.isArray(response?.content) ? response.content : []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
+
+/** One model attempt, through the cap, recorded. `inner`: the SDK client's own `messages.create`. */
+export async function sendThroughSeam(body, options, inner) {
+  const json = JSON.stringify(body);
+  const largest = largestModelUsdOf(body);
+  const rec = { n: seam.sends.length + 1, at: new Date().toISOString(), model: body?.model ?? null, bodySha256: sha256(json), bodyBytes: Buffer.byteLength(json, 'utf8'), largestUsd: Number.isFinite(largest) ? largest : null, sent: false };
+  seam.sends.push(rec);
+  const refusal = (seam.halt ? 'halted' : null) ?? seam.blockNextModel ?? seam.ledger.refuse(largest);
+  if (refusal) {
+    seam.blockNextModel = null;
+    rec.notSent = refusal;
+    seam.ledger.notSent({ what: 'model', why: refusal, at: rec.at });
+    if (refusal === 'cap_usd' || refusal === 'no_price') haltOn(refusal);
+    throw Object.assign(new Error(`offered run: model call not sent (${refusal})`), { status: NOT_SENT_STATUS, notSent: refusal });
+  }
+  rec.sent = true;
+  const send = seam.transport === 'real' ? inner : seam.transport;
+  if (typeof send !== 'function') throw new Error('offered run: no model transport set');
+  try {
+    const response = await send(body, options);
+    const usage = usageOf(response);
+    const real = realModelUsdOf(body, usage);
+    const charged = real ?? largest; // an answer with no readable counts is charged its largest
+    seam.ledger.model(charged);
+    rec.response = { stopReason: response?.stop_reason ?? null, usage, realUsd: real, chargedUsd: charged, text: textOf(response) };
+    // the bound the cap rests on was wrong: nothing more is sent
+    if (real !== null && real > largest) { rec.response.overLargest = true; haltOn('model_over_largest'); }
+    seam.modelErrorsInARow = 0;
+    return response;
+  } catch (err) {
+    rec.error = { status: Number.isInteger(err?.status) ? err.status : null, name: err?.name ?? null, message: String(err?.message ?? err).slice(0, 300) };
+    // no answer from the API (a dropped connection, a timeout, an abort): it may still be billed, so its largest is
+    // charged. An error with a status was refused by the API, and is not billed
+    const charged = rec.error.status === null ? largest : 0;
+    rec.error.chargedUsd = charged;
+    seam.ledger.model(charged);
+    const s = rec.error.status;
+    if (s !== null && s >= 400 && s < 500 && s !== 429) haltOn(`model_${s}`); // the API refuses the run itself
+    seam.modelErrorsInARow += 1;
+    if (seam.modelErrorsInARow >= HALT_AFTER_MODEL_ERRORS) haltOn('model_errors_in_a_row');
+    if (seam.halt) rec.error.halted = seam.halt;
+    throw err;
+  }
+}
+
+// ── a search's charges ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What the vendor reported a search cost, in dollars, or null when it reported nothing readable. */
+export function reportedSearchUsdOf(out) {
+  const c = out?.costDollars;
+  const usd = Number.isFinite(c?.total) ? c.total : (Number.isFinite(c) ? c : null);
+  return usd !== null && usd >= 0 ? usd : null;
+}
+
+/** One search, through the cap, recorded. `real`: exaClient.js's own queryExa. */
+export async function searchThroughSeam(body, opts, real) {
+  const json = JSON.stringify(body);
+  const rec = { n: seam.searches.length + 1, at: new Date().toISOString(), bodySha256: sha256(json), query: body?.query ?? null, largestUsd: SEARCH_LARGEST_USD, sent: false };
+  seam.searches.push(rec);
+  const refusal = (seam.halt ? 'halted' : null) ?? seam.ledger.refuse(SEARCH_LARGEST_USD);
+  if (refusal) {
+    rec.notSent = refusal;
+    seam.blockNextModel = refusal; // the step's model call after a search that was not sent is not sent either
+    seam.ledger.notSent({ what: 'search', why: refusal, at: rec.at });
+    if (refusal === 'cap_usd') haltOn(refusal);
+    throw new Error(`offered run: search not sent (${refusal})`);
+  }
+  rec.sent = true;
+  const send = seam.searchTransport === 'real' ? real : seam.searchTransport;
+  if (typeof send !== 'function') throw new Error('offered run: no search transport set');
+  try {
+    const out = await send(body, opts);
+    const reported = reportedSearchUsdOf(out);
+    const charged = reported ?? SEARCH_LARGEST_USD; // nothing reported: charged its largest
+    seam.ledger.search(charged);
+    const results = Array.isArray(out?.results) ? out.results : [];
+    rec.results = results.map((r) => ({ title: r?.title ?? null, url: r?.url ?? null, publishedDate: r?.publishedDate ?? null }));
+    rec.reportedUsd = reported;
+    rec.chargedUsd = charged;
+    if (reported !== null && reported > SEARCH_LARGEST_USD) { rec.overLargest = true; haltOn('search_over_largest'); seam.blockNextModel = 'halted'; }
+    seam.searchErrorsInARow = 0;
+    return out;
+  } catch (err) {
+    rec.error = { message: String(err?.message ?? err).slice(0, 300) };
+    // exaClient.js's own wording: `Exa API error <status>: …`, `EXA_API_KEY not configured`. A search the vendor refused
+    // with a status is not billed; one that ended with no answer may be, and is charged its largest
+    const m = /Exa API error (\d{3})/.exec(rec.error.message);
+    const noKey = /EXA_API_KEY not configured/.test(rec.error.message);
+    const charged = m || noKey ? 0 : SEARCH_LARGEST_USD;
+    rec.chargedUsd = charged;
+    seam.ledger.search(charged);
+    if (noKey) haltOn('search_no_key');
+    else if (m && Number(m[1]) >= 400 && Number(m[1]) < 500 && Number(m[1]) !== 429) haltOn(`search_${m[1]}`);
+    seam.searchErrorsInARow += 1;
+    if (seam.searchErrorsInARow >= HALT_AFTER_SEARCH_ERRORS) haltOn('search_errors_in_a_row');
+    // the step's model call after a failed search is not sent: the form can no longer count
+    seam.blockNextModel = seam.halt ? 'halted' : 'search_failed';
+    if (seam.halt) rec.error.halted = seam.halt;
+    throw err;
+  }
+}
+
+// ── every other request ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Wrap the global fetch: only `allowHosts` pass (none in a dry run), every request is counted, and a refusal halts the run. */
+export function installFetchGuard(allowHosts, target = globalThis) {
+  const original = target.fetch;
+  const tally = { allowed: 0, refused: [], hosts: {} };
+  target.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : (input?.url ?? String(input));
+    let host = null;
+    let https = false;
+    try { const u = new URL(url); host = u.host; https = u.protocol === 'https:'; } catch { host = null; }
+    tally.hosts[host ?? '?'] = (tally.hosts[host ?? '?'] || 0) + 1;
+    if (!https || !allowHosts.includes(host)) {
+      tally.refused.push(host ?? 'an unreadable address');
+      haltOn('guard_refused');
+      throw new Error(`offered run fetch guard: ${host ?? 'an unreadable address'} is refused`);
+    }
+    tally.allowed += 1;
+    return original(input, init);
+  };
+  return { tally, undo: () => { target.fetch = original; } };
+}
