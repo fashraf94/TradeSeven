@@ -13,12 +13,12 @@ Thu Dec 24, 2026. Branch `claude/signal-drop-link-safety`, cut from main `3498fa
 | Tests | 373 rows in three files, all pass. No row makes a real request. Section 4. |
 | Planted bugs | 124 planted on the final code, 122 caught. One cannot be caught by any test, by its nature. One gave no answer and was planted again in a form that was caught. Section 5. |
 | Review | One fresh reviewer on Sonnet, two passes. It found no way to make the reader reach a non-public address. Its findings and what was done with each are in section 6. |
-| Full suite, Linux, Node 20 | PENDING: run on the tree that holds this record; the result goes in section 12. |
-| Lint gate | PENDING: section 12. |
-| Client bundle | PENDING: section 12. |
+| Full suite, Linux, Node 20 | Run once. 52,991 rows pass, among them all 373 of this branch. 18 rows in 16 files are red, and every one is a test that needs `scripts/experiments`, the folder the suite's tree had to leave out. The same 16 files are red in the same way on main in the same tree, so this branch adds no red row. Section 12. |
+| Lint gate | Pass, on the whole tree, Node 20, no warnings allowed. Section 12. |
+| Client bundle | Byte-for-byte the same as main's: 129 files. Section 12. |
 | Does any line a player reads change? | No. One line now says something untrue ("Use an http or https URL."). The proposed words are in section 10 and wait for the founder. |
 | Fenced files | None edited, none called. |
-| What could not be closed | Section 11. In short: results cached before this fix can be served for up to six hours after it goes live; the check was not run on Vercel itself; 46 test files under `scripts/experiments` were not run. |
+| What could not be closed | Section 11. In short: results cached before this fix can be served for up to six hours after it goes live; the check was not run on Vercel itself; the tests that need `scripts/experiments` (46 files inside it, 16 outside it) could not be run to a pass here. |
 
 ## 1. Files changed
 
@@ -212,11 +212,33 @@ The placeholder at line 721 (`https://...`) is already right.
 
 1. **Results cached before the fix.** A parse made from a non-public address before this goes live stays in `signalDropCache` and can be served to anyone dropping the same link for up to six hours after. Closing it means clearing that collection at deploy, which is a write to the live database: the founder's call.
 2. **Not run on Vercel.** The pin was shown on Node 20 on this PC (section 3), not on the live platform. One read of a public link on the preview or live site, by the founder, would close this.
-3. **46 test files were not run in the full suite.** The suite ran in a copy of the tree that leaves out `scripts/experiments`, because no tool of mine may copy that folder. Its 46 test files did not run. This branch changes nothing in or near that folder.
+3. **The tests that need `scripts/experiments` could not be run to a pass.** The suite ran in a copy of the tree that leaves that folder out, because no tool of mine may copy it. The 46 test files inside it did not run, and 16 test files outside it that need it were red (section 12). Main is red in exactly the same way in that tree. This branch changes nothing in or near the folder. The pull request's own CI run has the folder; I do not watch it.
 4. **A lookup that hangs is not cancelled.** The route still answers at three seconds and makes no request; the lookup itself ends on the operating system's own limit.
 5. **A compressed body that never yields text** is read until the three-second limit.
 6. **The planted-bug run used the code as committed at `5531449db`**; the commits after it change this record only.
 
 ## 12. The last checks
 
-PENDING: the full suite, the lint gate and the bundle comparison are run on the tree that holds this record, and their results are written here in the branch's last commit.
+All three ran in WSL on CI's Node (20.20.2), in a private copy of the tree at commit `2ca323ac5` (the commit that first holds this record) without `scripts/experiments`. The copy was proved equal to that commit, less the folder, by tree hash (`ea840eee58ae` on both sides). The commit after it changes this file only: the three verdict rows above, item 3 of section 11 and this section.
+
+**The full suite, once.** `TZ=UTC`, 8 workers, under the suite lock, 676 seconds.
+
+| | Total | Passed | Skipped | Red |
+|---|---|---|---|---|
+| Test files | 2,007 | 1,975 | 16 | 16 |
+| Rows | 53,238 | 52,991 | 229 | 18 |
+
+This branch's three files passed in full: 304, 32 and 37 rows.
+
+The 16 red files are all tests that need the folder that was left out:
+
+- Four could not load, because they import a module from the folder: `scripts/ci/tf-setup-golden-guard.test.js`, `api/_utils/setupEvaluator/golden.test.js`, `api/_utils/sharedResearch/form.test.js`, `scripts/bench/nightly-save/nightlySave.test.js`.
+- Twelve are boundary tests: lists of "which files import this module" that come up short when the folder's files are not there, or tests that open a file there (18 red rows between them): `api/_utils/researchUniverse.boundary.test.js`, `api/_utils/archetypeRead/archetypeReadImportGuard.test.js`, `api/_utils/dailyBars/dailyBarsImportGuard.test.js`, `api/_utils/factSheet/factSheetImportGuard.test.js`, `api/_utils/offeredDirections/offeredDirectionsImportGuard.test.js`, `api/_utils/planChecks/planChecks.guards.test.js`, `api/_utils/planPicture/planPictureImportGuard.test.js`, `api/_utils/planWakes/planWakes.census.test.js`, `api/_utils/practiceField/plannedLoss.test.js`, `api/_utils/practiceField/registryPresence.test.js`, `api/_utils/setupEvidence/setupEvidenceImportGuard.test.js`, `api/_utils/setupScan/setupScanImportGuard.test.js`.
+
+The control: the same 16 files were run on main (`3498fab63`) in the same tree without the folder. Result: the same 16 files red, the same 18 rows, and the first line of every failure the same, row for row. So this branch adds no red row and removes none. Main's own tree is green on GitHub, where the folder is (every test check of pull request 1237, whose merge is the commit this branch was cut from, passed), so on main the folder's absence is the whole cause.
+
+What that cannot show: that those 16 files pass on this branch with the folder present. Nothing in this branch touches the modules those lists are about, and the pull request's own CI run has the folder.
+
+**The lint gate.** `eslint . --config eslint.gate.config.js --max-warnings 0` on the whole tree: exit 0.
+
+**The build.** `vite build` on main's tree and on this tree, in the same place with the same tools: 129 files each, the same names and the same bytes in every file. The same held at commit `7c38eadfa`. So nothing in the new files reaches the client bundle or its style sheet.
