@@ -14,6 +14,7 @@ import { mintRecord } from '../sharedResearch/store.js';
 import {
   RUN_SCHEMA, RUN_IDLE_MS, RUN_OFFERS, runOfferOf, runFormIdOf, runStepIdOf, newRunOf, runFormBlockOf, isRunOrigin, isRunFormOf,
   runPhaseOf, runStandingOf, runMovesOf, runViewOf, closedRunOf, ranEmpty, RUN_STUCK_TRIES, RUN_TRY_GAP_MS, inFlight, diedStep, gaveUpOn, movableIn, runTriesOf, triedLately,
+  heldAfterLostSave, RUN_LOST_SAVE,
 } from './run.js';
 import { agentChoiceOf, formsWantedOf, fanOutOf, leftOutOf } from './fanOut.js';
 import { turnsOf, stepEndingOf, TURN_HOLD_MAX_MS } from './advance.js';
@@ -318,6 +319,68 @@ describe('where a run stands', () => {
     expect(triedLately(run(NOW), 'another', NOW_MS)).toBe(false);
   });
 
+  // The founder's ruling of 23 Dec 2026, question 7: "such a plan's step does not run again until 35 seconds after the
+  // failed save." The rule itself is here; advance.js applies it, and the route's rows hold that through the real step
+  // (shared-research.run.route.test.js). The fresh review of the follow-up (FU-1) found the first cut held a lost READ
+  // only, by asking that the form still stood at the failed step: a plan's own step is noted on its form, so the form
+  // stands at its next try. The rule now reads the reason the failure was written with, not where the form stands.
+  it('a form whose last step\'s result could not be saved is held until 35 seconds after that failure was written, whatever step it stands at now; it is held, never given up, and the run is not over', () => {
+    const f = atChoice(3);
+    const ids = [RUN_ID, runFormIdOf(RUN_ID, 1), runFormIdOf(RUN_ID, 2)];
+    const base = withForms([chosen(f, 0), chosen(f, 1), complete(f, 2)]);
+    const lostOn = (s, last = {}) => ({ ...s, lastStep: { stepId: runStepIdOf(s), status: 'failed', startedAt: NOW, endedAt: NOW, error: RUN_LOST_SAVE, ...last } });
+    const form1 = base.siblings[0];
+    expect([RUN_LOST_SAVE, RUN_TRY_GAP_MS]).toEqual(['persist_failed', 35_000]);
+    // held to the millisecond, counted from the moment the failure was written, never from the step's start
+    expect(heldAfterLostSave(lostOn(form1), NOW_MS)).toBe(true);
+    expect(heldAfterLostSave(lostOn(form1), NOW_MS + RUN_TRY_GAP_MS - 1)).toBe(true);
+    expect(heldAfterLostSave(lostOn(form1), NOW_MS + RUN_TRY_GAP_MS)).toBe(false);
+    expect(heldAfterLostSave(lostOn(form1, { startedAt: '2026-12-17T14:00:00.000Z' }), NOW_MS + RUN_TRY_GAP_MS - 1)).toBe(true);
+    expect(heldAfterLostSave(lostOn(form1, { startedAt: '2026-12-17T14:00:00.000Z', endedAt: new Date(NOW_MS + 20_000).toISOString() }), NOW_MS + RUN_TRY_GAP_MS + 19_999)).toBe(true);
+    // a plan's step: the failure was noted on the form, so the form stands at its NEXT try. That try is the one held
+    const noted = { ...lostOn(form1), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: 'persist_failed' }] } };
+    expect(runStepIdOf(noted)).not.toBe(noted.lastStep.stepId);
+    expect([heldAfterLostSave(noted, NOW_MS + 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS - 1), heldAfterLostSave(noted, NOW_MS + RUN_TRY_GAP_MS)]).toEqual([true, true, false]);
+    // a read: the form stands where it stood, waiting for its read. It is held whatever reason was written: the very
+    // same step would run again. (With another reason than the lost-save one this is the rule's safeguard: the form's
+    // step is not known to leave such a state today.)
+    const reading = lostOn(sessionOf(unread()));
+    expect(runStepIdOf(reading)).toBe(reading.lastStep.stepId);
+    for (const error of [RUN_LOST_SAVE, 'summary_conflict', 'record_refused', undefined, null]) {
+      const stood = lostOn(sessionOf(unread()), { error });
+      expect([heldAfterLostSave(stood, NOW_MS + 1), heldAfterLostSave(stood, NOW_MS + RUN_TRY_GAP_MS - 1), heldAfterLostSave(stood, NOW_MS + RUN_TRY_GAP_MS)], String(error)).toEqual([true, true, false]);
+    }
+    // a failure of another kind that was noted on the form (the model's answer could not be read, say) moved the form
+    // to its next try: that try is asked for at once, as before
+    const notedAs = (error) => ({ ...lostOn(form1, { error }), form: { ...form1.form, failedSteps: [{ stepId: runStepIdOf(form1), failed: error ?? 'unknown' }] } });
+    for (const error of ['invalid_json', 'model_error_529', 'summary_conflict', 'persist_failed_too', 'PERSIST_FAILED', '', undefined, null]) {
+      expect(runStepIdOf(notedAs(error))).not.toBe(notedAs(error).lastStep.stepId);
+      expect(heldAfterLostSave(notedAs(error), NOW_MS + 1), String(error)).toBe(false);
+    }
+    // not held either way: no last step; a step that was saved; a step still written as running (it waits by its own 35
+    // seconds); a failure with no end time that can be read; no session
+    const saved = notedAs(RUN_LOST_SAVE);
+    const free = [
+      { ...form1, lastStep: null }, { ...form1, lastStep: undefined }, lostOn(form1, { status: 'completed' }), lostOn(form1, { status: 'running' }),
+      { ...saved, lastStep: { ...saved.lastStep, status: 'completed' } }, { ...saved, lastStep: { ...saved.lastStep, status: 'running' } },
+      lostOn(form1, { endedAt: null }), lostOn(form1, { endedAt: 'not a time' }), lostOn(form1, { endedAt: undefined }), null, undefined,
+    ];
+    for (const s of free) expect(heldAfterLostSave(s, NOW_MS + 1), JSON.stringify(s?.lastStep ?? null)).toBe(false);
+    // The rule changes nothing about where the run stands or which forms an advance would step: a held form can still
+    // move, is not given up, reads as running with no line, and the run is not over. The advance alone leaves it be.
+    const one = { origin: base.origin, siblings: [lostOn(form1), base.siblings[1]] };
+    const moves = (run, nowMs) => { const m = runMovesOf({ ...run, nowMs }); return [m.kind, m.sessions.map((s) => s.sessionId)]; };
+    expect(moves(one, NOW_MS + 1)).toEqual(['step', [ids[0], ids[1]]]);
+    expect(moves(one, NOW_MS + 1)).toEqual(moves(base, NOW_MS + 1));
+    expect(runStandingOf({ ...one, nowMs: NOW_MS + 1 })).toMatchObject({ state: 'filling', over: false, stop: null });
+    expect(runViewOf({ ...one, nowMs: NOW_MS + 1 }).forms.map((x) => [x.state, x.line])).toEqual([['running', null], ['running', null], ['finished', null]]);
+    expect([gaveUpOn(one.origin.run, one.siblings[0]), movableIn(one.origin.run, one.siblings[0])]).toEqual([false, true]);
+    // every form that can move held, and a lost read: the run is still in flight
+    const all = { origin: lostOn(base.origin), siblings: [lostOn(form1), base.siblings[1]] };
+    expect(runStandingOf({ ...all, nowMs: NOW_MS + 1 })).toMatchObject({ state: 'filling', over: false });
+    expect(runStandingOf({ origin: reading, siblings: [], nowMs: NOW_MS + 1 })).toMatchObject({ state: 'reading', over: false });
+  });
+
   it('the first look given up: the run is done with no form, and says its first look could not be finished', () => {
     for (const form of [unread(), { ...unread(), route: { state: 'read', kind: 'idea' } }]) {
       const origin = sessionOf(form, { run: { ...newRunOf({ id: RUN_ID, nowIso: NOW }), tries: { [RUN_ID]: { n: RUN_STUCK_TRIES, seen: NOW } } } });
@@ -442,21 +505,30 @@ describe('the run as the screens read it (the contract, section 2)', () => {
     expect(view(withForms([incomplete(f3, 0), incomplete(f3, 1)])).message).toBe(L.RUN_NONE_FINISHED);
     expect(view(withForms([incomplete(f3, 0), incomplete(f3, 1)]), { givenBack: true }).message).toBe(L.RUN_NONE_FINISHED_GIVEN_BACK);
     expect(view(withForms([incomplete(f3, 0)]), { givenBack: false }).message).toBe(L.RUN_NONE_FINISHED);
-    // stopped
-    expect(view(withForms([chosen(f3, 0)], { stop: { code: 'month', at: NOW }, open: false })).message).toBe(L.RUN_STOPPED_MONTH);
-    // the Dec 23 rulings, section 3: "for a month that covers no plan when the plans would open" the line says nothing
-    // was made. That stop alone writes how many companies were found on a run that holds no forms (store.js openRunForms).
-    const stoppedBefore = (form, over = {}) => view({ origin: sessionOf(form, { run: { ...newRunOf({ id: RUN_ID, nowIso: NOW }), stop: { code: 'month', at: NOW }, open: false, ...over } }), siblings: [] });
+    // stopped by the month (the founder's ruling of 23 Dec 2026, question 2): whenever no plan of the run has finished,
+    // the line says the run stopped before a plan was made; with at least one finished it keeps the line of 22 Dec
+    const monthStop = { stop: { code: 'month', at: NOW }, open: false };
+    const stoppedBefore = (form, over = {}) => view({ origin: sessionOf(form, { run: { ...newRunOf({ id: RUN_ID, nowIso: NOW }), ...monthStop, ...over } }), siblings: [] });
     const noPlan = (form) => stoppedBefore(form, { found: 3, leftOut: [] });
+    // the plans would open and the month covers none (rulings of 23 Dec, section 3)
     expect([noPlan(atChoice(3)).state, noPlan(atChoice(3)).forms, noPlan(atChoice(3)).message]).toEqual(['stopped', [], L.RUN_STOPPED_MONTH_NO_PLAN]);
     expect(stoppedBefore(atChoice(3), { found: 1 }).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
-    // the month stopping the first look (nothing was found yet) is not that case: it keeps the line of 22 Dec, to the letter
-    expect(stoppedBefore(unread()).message).toBe(L.RUN_STOPPED_MONTH);
-    expect(stoppedBefore(atChoice(3)).message).toBe(L.RUN_STOPPED_MONTH);
-    for (const found of [null, undefined, '3', 2.5]) expect(stoppedBefore(atChoice(3), { found }).message, String(found)).toBe(L.RUN_STOPPED_MONTH);
-    // and so does a run that opened its plans, whatever it wrote as found
-    expect(view(withForms([chosen(f3, 0)], { stop: { code: 'month', at: NOW }, open: false, found: 3 })).message).toBe(L.RUN_STOPPED_MONTH);
+    // the first look: nothing was found yet, and whatever the run wrote as found
+    expect(stoppedBefore(unread()).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    expect(stoppedBefore(atChoice(3)).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    for (const found of [null, undefined, '3', 2.5]) expect(stoppedBefore(atChoice(3), { found }).message, String(found)).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    // its plans are open and none has finished: one still running, or one that ended unfinished
+    expect(view(withForms([chosen(f3, 0)], monthStop)).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    expect(view(withForms([chosen(f3, 0)], { ...monthStop, found: 3 })).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    expect(view(withForms([chosen(f3, 0), incomplete(f3, 1), chosen(f3, 2)], monthStop)).message).toBe(L.RUN_STOPPED_MONTH_NO_PLAN);
+    // one plan finished, or two: what they finished is kept
+    for (const forms of [[chosen(f3, 0), complete(f3, 1)], [complete(f3, 0), chosen(f3, 1), complete(f3, 2)], [complete(f3, 0), incomplete(f3, 1), chosen(f3, 2)]]) {
+      const stopped = view(withForms(forms, monthStop));
+      expect([stopped.state, stopped.finished > 0, stopped.message]).toEqual(['stopped', true, L.RUN_STOPPED_MONTH]);
+    }
+    // the week's stop has one line, whatever finished
     expect(view({ origin: sessionOf(unread()), siblings: [] }, { nowMs: NOW_MS + RUN_IDLE_MS }).message).toBe(L.RUN_STOPPED_WEEK);
+    expect(view(withForms([chosen(f3, 0), complete(f3, 1)]), { nowMs: NOW_MS + RUN_IDLE_MS }).message).toBe(L.RUN_STOPPED_WEEK);
     // a note is this answer's own line
     expect(view({ origin: sessionOf(unread()), siblings: [] }, { note: L.RUN_DAY_GIVEN_BACK }).message).toBe(L.RUN_DAY_GIVEN_BACK);
   });
@@ -721,5 +793,14 @@ describe('the lines: one file, every line a player can read', () => {
     const src = readFileSync(fileURLToPath(new URL('./lines.js', import.meta.url)), 'utf8');
     const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
     expect(code).not.toMatch(/\bword\b/);
+  });
+
+  // A line the founder has not approved yet is marked DRAFT in this file, on the line above it. The founder approved
+  // session 2's nine lines and the year rule as written (23 Dec 2026, 2:43 PM CT), and the marks came off. A later
+  // session that writes a new line marks it DRAFT and names it here, so that no line is merged unapproved unseen.
+  it('no line waits for the founder\'s yes: the file marks none DRAFT, comments included', () => {
+    const src = readFileSync(fileURLToPath(new URL('./lines.js', import.meta.url)), 'utf8');
+    expect(src.split('\n').filter((l) => /draft/i.test(l))).toEqual([]);
+    expect(src).toContain('No line here waits for a yes.');
   });
 });

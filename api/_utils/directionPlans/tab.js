@@ -14,13 +14,15 @@
 //                    ones already followed
 //   followed rows    the player's plans (their light fields), each with its form's stored row read by id (the plan's id
 //                    is its form session's id), also after seven days; an ended plan stays seven days after it ended
-//   the run          the one still open whatever day it began (`run.open`), and then the player's runs that ended in
-//                    those same days (`run.day`, on a run's first session only: the day a run ended, null while it
-//                    is open), one lookup after the other: the one in flight, else the last one that ended
+//   the run          the one still open whatever day it began (`run.open`), and then the player's runs that ended
+//                    today or in the two Eastern days before it (`run.day`, on a run's first session only: the day a
+//                    run ended, null while it is open; RUN_DAYS), one lookup after the other. The newest of them is
+//                    sent: the one in flight always, an ended one until 24 hours after it ended (RUN_SHOWN_MS; the
+//                    founder's ruling of 23 Dec 2026, question 10). A newer run takes its place at once
 //   the day          the player's day counts and the app's; today's runs that ended with no finished plan give one back
 //   the month        the ledger's own answer for a start (sharedResearch/store.js readFormRoom), read and never written
 //
-// The three queries on sessions use equalities only (`userId ==`, then `in` over those nine days, or `run.open ==`),
+// The three queries on sessions use equalities only (`userId ==`, then `in` over those days, or `run.open ==`),
 // which the store answers from the single-field indexes it keeps by itself. Should it ask for an index all the same
 // (FAILED_PRECONDITION), that query falls back to the player's sessions by `userId` alone, with the same fields, and
 // says so once in the log: the tab still answers, at the cost of one light document for each session the player ever
@@ -42,6 +44,19 @@ import { RUN_DAY_USED, RUN_MONTH_START, TAB_PAUSED, TAB_PAUSED_TODAY } from './l
  * past midnight EIGHT calendar days later, so seven days back would drop it for its last half hour.
  */
 export const TAB_DAYS = ROW_KEEP_DAYS + 2;
+/**
+ * How long the tab sends a run after it ended (the founder's ruling of 23 Dec 2026, question 10): 24 hours, or until a
+ * newer run starts, whichever comes first. A run in flight is always sent. A run nobody advanced for a week reads as
+ * stopped from the moment the week ran out (run.js runStandingOf), and its 24 hours count from that moment, though the
+ * store closes it only at the player's next start. The rows of its plans stay on the board by their own rule.
+ */
+export const RUN_SHOWN_MS = 24 * 60 * 60 * 1000;
+/**
+ * The Eastern days an ended run can still be sent in: today and the two before it. 24 hours back from ten past
+ * midnight, the day after the clocks went forward (a day of 23 hours), is ten past eleven at night TWO calendar days
+ * earlier, so today and yesterday alone would drop a run for its last hour.
+ */
+export const RUN_DAYS = 3;
 /** What the tab asks of a session for a row: never its exchanges. */
 export const ROW_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'planRow']);
 /** What the tab asks of a session for a run: what run.js reads, never its exchanges. */
@@ -77,6 +92,13 @@ async function sessionsWhere(db, { uid, field, op, value, fields }) {
     return (await mine.select(...fields).get()).docs.map((d) => d.data()).filter(holds);
   }
 }
+
+/**
+ * Whether the tab still sends this run (a run as the screens read it, run.js runViewOf): one in flight always; one that
+ * is over while fewer than RUN_SHOWN_MS have passed since it ended. A run that is over with no end time that can be
+ * read is not sent (none is written that way).
+ */
+export const runShownAt = (run, nowMs) => (run.state !== 'done' && run.state !== 'stopped') || nowMs < Date.parse(run.endedAt) + RUN_SHOWN_MS;
 
 /**
  * The player's runs' first sessions: the run still open, whatever day it began (a run stays open until seven days
@@ -164,8 +186,9 @@ export async function readPlansTab(db, { uid, nowMs }) {
     }),
     sessionsWhere(db, { uid, field: 'planRow.day', op: 'in', value: days, fields: ROW_FIELDS }),
     db.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).select(...PLAN_FIELDS).get(),
-    // the run in flight, as a start finds it (by its open mark), and then the runs that ended in the days asked for
-    runSessionsOf(db, { uid, days }),
+    // the run in flight, as a start finds it (by its open mark), and then the runs that ended in the days an ended run
+    // can still be sent in
+    runSessionsOf(db, { uid, days: days.slice(0, RUN_DAYS) }),
   ]);
   const playerDay = playerDayOf(dataOf(playerSnap), todayEt);
   const appDay = globalDayOf(dataOf(appSnap), todayEt);
@@ -211,6 +234,8 @@ export async function readPlansTab(db, { uid, nowMs }) {
     // ended today with forms and none finished
     const asks = at.state === 'done' && at.forms.length > 0 && at.finished === 0 && etDateOf(newest.run.startedAt) === todayEt;
     run = runViewOf({ origin: newest, siblings, nowMs, givenBack: asks ? empty.slice(0, FORM_GIVE_BACK_MAX).some((s) => s.sessionId === newest.sessionId) : null });
+    // an ended run is sent for 24 hours and no longer; an older run never takes the newest one's place
+    if (!runShownAt(run, nowMs)) run = null;
   }
 
   const day = dayStandingOf({ opened: playerDay.investigationsOpened, empty: empty.length });
