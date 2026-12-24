@@ -4,6 +4,7 @@
 - Branch: `claude/offered-directions`
 - The code is final at `5c80ea907ed9f74844e9c2636c18b373bce4c3e5` (it holds `origin/main` at `3567ce1893868706e4df72032476c7a4c4b4a983`, pull requests 1228 to 1231 merged in). The full suite, the rules tests, the lint gate and the build comparison ran on it.
 - One commit after it, `4adcdcea06a3b0703d2b2c993fa965be5881ebd1`, adds four test rows and changes no code. These two records were committed after that and change no code.
+- The paid run was made once, on December 24, 2026, on `3b9c475634251d43e3aba3dadd1b374db11d6c16`, after the plan thread cleared the harness and the founder typed "go". What this record says of the run was added after it: two rows of the verdict table, one cell of rule 3's row, section 6's first lines and its counts, section 9 point 9, and the answers under section 13. Nothing else was changed.
 - First cut from: `260ed463739f723cc74313138efc712f901a3c5c` (`origin/main` after pull request 1227)
 - Letters followed: the build prompt of December 22, 2026 ("letter 1") and "Phase 0 accepted, rulings, and the go for the build" of December 23, 2026 ("letter 2")
 - Review record: `docs/audits/20261223_OFFERED_DIRECTIONS_REVIEW.md`
@@ -14,7 +15,7 @@ Every claim marked VERIFIED was checked at `4adcdcea0`. ASSUMED means it was not
 
 | Question | Answer |
 |---|---|
-| Is the build finished up to the run stop? | Yes. The paid run was NOT made. It waits for the plan thread to read the harness and for the founder's own typed "go". |
+| Is the build finished? | Yes. The paid run was made once, on December 24, 2026, after the plan thread cleared the harness and the founder typed "go": 72 of 72 forms ran whole, for $2.7531 of the $8.00 cap. Its counts are in `docs/audits/20261224_OFFERED_DIRECTIONS_RUN_COUNTS.md`. |
 | Does product code call a model? | No. Code chooses the three from stored facts. VERIFIED by a test that reads every product file. |
 | Is it off? | Yes. `OFFERED_DIRECTIONS_MODE` is `'off'`. With it off nothing is read and nothing is written. VERIFIED by tests. |
 | Is it mounted on a route or a screen? | No. One function and one lookup are exported. Another chat mounts them later. |
@@ -24,7 +25,7 @@ Every claim marked VERIFIED was checked at `4adcdcea0`. ASSUMED means it was not
 | Planted bugs | 425 bugs were planted, one at a time, and all 425 were caught. None crashed. 418 were caught by the rows as they stood. 4 survived, and each got a row (tests only). 3 were planted in the rules file, on the emulator. Two more are controls that change nothing: both survived, as they should. |
 | Review | Five read-only reads by fresh reviewers on Sonnet 5.6. Every finding that changed code has a test. See the review record. |
 | Does the live site's bundle change? | No. The site built on Linux from `origin/main` (`3567ce189`) and from this branch (`5c80ea907`) is identical, byte for byte: 129 files each. |
-| What the founder does next | Bring the stop report to the plan thread. Mark the pull request ready and merge it when the plan thread agrees. Deploying the rules file is the founder's step. The new block equals the default deny, so deploying it changes nothing live. |
+| What the founder does next | Upload the file `for-exam-owner.md` from the run's folder to the exam owner's thread. Mark the pull request ready and merge it after the plan thread has read the new head and the exam owner's reading is in. Deploying the rules file is the founder's step. The new block equals the default deny, so deploying it changes nothing live. |
 
 ## 2. What was built
 
@@ -54,7 +55,7 @@ Outside the folder: a rules block in `firestore.rules`, two rules tests under `t
 |---|---|---|---|
 | 1. Code chooses. No model. The same night gives every player the same three. | The chooser is a pure function of the night, the catalogue and the stored facts. The reader takes no player. | `api/_utils/offeredDirections/chooser.js:75`, `reader.js:96` VERIFIED | `offeredDirectionsImportGuard.test.js` "rule 1: code chooses"; `reader.test.js` "the same stored facts give the same three" |
 | 2. A statement of an area, never advice. The line states a stored fact, in percent only. | Every text and both lines pass a banned-word check: no advice word, no forecast, no price, no odds, no company or ticker, no figure with a unit, no event word. | `rule2.js:9`, `rule2.js:16`, `rule2.js:28` VERIFIED | `catalogue.test.js` "rule 2, the plain part"; `words.test.js` "rule 2" |
-| 3. Every offered text must take the direction route. | The pure checks of `formRoute.js` and `form.js` run on all 36 texts in a test, for free. The model's own reading is proved at the run stop, which has not run. | `catalogue.test.js:105` VERIFIED | that row |
+| 3. Every offered text must take the direction route. | The pure checks of `formRoute.js` and `form.js` run on all 36 texts in a test, for free. The model's own reading was put to the run stop on December 24, 2026: all 72 reads came out a direction (section 6). | `catalogue.test.js:105` VERIFIED | that row |
 | 4. Do not touch the examined form. | No file under `api/forge/shared-research.js`, `api/_utils/sharedResearch/`, `api/_utils/directionPlans/`, `src/constants/sharedResearch.js` or any prompt is changed. | `git diff --stat` against main VERIFIED | the diff |
 | 5. Never open an exam file. | None was opened, by this session or by any reviewer. The harness imports nothing from the exam's folder. | VERIFIED for the harness by `harness.test.js` "the harness is its own"; the sessions' own conduct is ASSUMED from their briefs and reports | that group |
 | 6. Off by default. | `OFFERED_DIRECTIONS_MODE = 'off'`. The function answers `off` before it reads what it was handed. | `mode.js:9`, `reader.js:97` VERIFIED | `mode.test.js`; the guard's "rule 6: dark" |
@@ -168,7 +169,7 @@ A change of wording touches `lines.js` only (rule 11). It also changes two pinne
 
 ## 6. The run stop
 
-**It has not run.** No paid call was made by this build. The order is letter 2, section 3: the plan thread reads the harness on GitHub and tells the founder whether it is clear to run; only then the founder's own typed "go" in this chat, with the dollar cap printed first.
+**It ran once, on December 24, 2026.** The order was letter 2, section 3: the plan thread read the harness on GitHub at `3b9c47563` and cleared it, and then the founder typed "go" in the build chat, with the dollar cap printed first. The rest of this section, down to the counts, stands as it was written before the run.
 
 ### The harness
 
@@ -214,7 +215,24 @@ A real run refuses to start without `OD_FOUNDER_SAID_GO=yes` (`run.mjs:76-77`).
 
 ### Counts for the committed record
 
-None yet: the run has not been made. After it, this section takes, for each text, the route on each run and how many companies of the game's list came back. No company names and no model sentences go in any committed page. The print for the exam's owner goes to a file outside the repository and into the chat report only.
+The run's counts page is committed whole, byte for byte as the run wrote it: `docs/audits/20261224_OFFERED_DIRECTIONS_RUN_COUNTS.md`. For each text and each run it holds the route and how many companies of the game's list came back. It holds no company name and no model sentence.
+
+| What | Count |
+|---|---|
+| Forms planned, and forms that ran whole | 72 and 72 |
+| Reads read as a direction | 72 of 72 |
+| Area steps with two or more of the game's companies proposed | 55 |
+| Area steps with fewer than two | 17, in 10 texts |
+| Model calls and searches sent | 144 and 72 |
+| Calls not sent, and requests the guard refused | 0 and 0 |
+| Spend | $2.7531 of the $8.00 cap: $2.2491 for the model, $0.5040 for the search |
+| Charged for one search | $0.0070, against the assumed largest charge of $0.06 |
+
+The run did not halt, and it gave the runs' folder's lock back.
+
+The texts that brought back fewer than two of the game's companies in either run, by catalogue id: `prescription-medicines` (run 1, 2), `health-insurance` (run 1, 2), `banking-and-lending` (run 1, 2), `fast-food-and-coffee` (run 2), `supermarkets-and-discount-stores` (run 1, 2), `railroads-and-delivery` (run 1, 2), `nuclear-power` (run 1), `data-centers-and-cell-towers` (run 1), `warehouses-and-self-storage` (run 1, 2), `apartments-and-senior-housing` (run 1, 2).
+
+This build does not judge the texts. The exam's owner reads the print against a key no session sees, and the founder approves any text that is reworded or swapped. The print for the exam's owner stayed in the run's folder, outside the repository. It was not pasted into the chat: by the plan thread's page of December 24, 2026, the founder uploads that file to the exam owner's thread.
 
 A full dry run on the final code ran 72 of 72 forms, printed the $8.00 cap line first, read no key, and wrote the four pages and 72 records. Its answers are made up and say nothing about any text.
 
@@ -367,6 +385,7 @@ const answer = await offeredDirectionsFor({ db, now: new Date() });
 6. The stand-in on main is `RUN_OFFERS` in `api/_utils/directionPlans/run.js:64-68`, an empty map with two readers. The mount replaces those readers.
 7. The footnote is a fixed line for the screen: `UNUSUAL_MOVE_FOOTNOTE` in `lines.js:89`.
 8. An error from the database is thrown on to the caller. The function never answers a guess.
+9. A written limit, by the plan thread's ruling of December 24, 2026 (limit 2 in section 8). If nobody asked for a night all day, and one request is still choosing it in the moments after the next night became the one shown, that night can be stored late. An entry can then show on two nights running. The ruling: on a day nobody opened the app this harms nobody, and it stays a limit. The route has nothing to add for it. It must still pass the real time of the request as `now` (point 3).
 
 ## 10. For the screens
 
@@ -427,3 +446,15 @@ On this Windows PC one row of the nightly prices' own import guard fails in this
 5. **The `night` argument only reads (section 4, point 10).** Letter 1 names the argument and does not say what it may do. Keep it read-only?
 6. **Limit 2 (a request under way as the night changes).** Accept it as a limit, or close it before the mount with a check at the create?
 7. **Review shape.** The review followed letter 2's shape (one fresh reviewer, a second on the fixes, then narrow reads on each later fix round), not the multi-lens pass of `docs/BUILD_RULES.md`. Is that accepted for this build?
+
+### The plan thread's answers (December 24, 2026)
+
+| Question | Answer |
+|---|---|
+| 1. Is the harness clear to run? | Yes, as it stood at `3b9c47563`. |
+| 2. The cap, with $9.17 beside $5.40 | Keep $8.00. If the cap stops the run, stop and report, and start no second run without the plan thread's word. |
+| 3. Six cents as a search's largest charge | Keep. A search reported above six cents stops the run, and that is the right behaviour. |
+| 4. The four lanes in the rotation | Keep. |
+| 5. The `night` argument only reads | Keep. |
+| 6. A night stored late just as the next takes over | A written limit. It is said in the notes for the route's owner (section 9, point 9). |
+| 7. The review followed letter 2's shape | Accepted. The last two commits (the ledger fix and the four test rows) need no further read. |

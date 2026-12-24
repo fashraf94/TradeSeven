@@ -161,6 +161,6 @@ During the first planted-bug run, one planted bug broke the guard that refuses e
 
 ## 7. What no read could check
 
-- The model's own reading of each text. That is the paid run, which has not been made.
+- The model's own reading of each text. That was the paid run, made once on December 24, 2026, after these reads. Its counts are in `docs/audits/20261224_OFFERED_DIRECTIONS_RUN_COUNTS.md`, and the exam's owner reads its print.
 - The vendors' real billing of refused calls, and the search's real price. The cap's arithmetic rests on them (build record, section 13).
 - The live database. This build never reads it.
