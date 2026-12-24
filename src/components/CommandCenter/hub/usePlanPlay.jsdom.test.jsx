@@ -136,7 +136,9 @@ describe('the clock', () => {
     act(() => seen.press());
     clock.frame(16);
     view.rerender(<Probe reducedMotion />);
-    const { asked } = clock;
+    const [{ asked }, was] = [clock, at()];
+    act(() => seen.press());
+    expect([seen.running, at(), clock.waiting()]).toEqual([false, was, 0]);
     act(() => seen.seek(1));
     expect([seen.running, at(), clock.waiting(), clock.asked]).toEqual([false, [60, 1], 0, asked]);
     act(() => seen.press());

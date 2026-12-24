@@ -114,10 +114,12 @@ describe('the drawing is true', () => {
     expect([due('2026-12-22') !== null, due('2027-01-15') !== null, last]).toEqual([true, true, '2026-12-21']);
   });
   it('a longer price takes a wider column for its tag, and the chart gives it the room', () => {
-    const long = (text) => ({ ...ANSWERS.T1, levels: { ...ANSWERS.T1.levels, target: { ...ANSWERS.T1.levels.target, text } } });
+    const long = (text, key = 'target') => ({ ...ANSWERS.T1, levels: { ...ANSWERS.T1.levels, [key]: { ...ANSWERS.T1.levels[key], text } } });
     for (const phone of [false, true]) {
       const usual = chartOf(ANSWERS.T1, { phone }).gutter;
-      expect([chartOf(long('$8.40'), { phone }).gutter, chartOf(long('$1,084.00'), { phone }).gutter]).toEqual([usual, usual + 14]);
+      expect([chartOf(long('$8.40'), { phone }).gutter, chartOf(long('$1,084.00'), { phone }).gutter, chartOf(long('$1,084.00', 'stop'), { phone }).gutter]).toEqual([usual, usual + 14, usual + 14]);
+      // What "Target", a price of seven letters and "50-day average" take, measured in Edge.
+      expect(usual).toBeGreaterThanOrEqual(phone ? 97 : 112);
     }
     expect(chartOf(ANSWERS.T3).gutter).toBe(chartOf(ANSWERS.T1).gutter);
   });

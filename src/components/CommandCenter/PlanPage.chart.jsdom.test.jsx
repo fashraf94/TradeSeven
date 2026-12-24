@@ -591,6 +591,20 @@ describe('what is drawn is what was sent: places and colours', () => {
     expect(steps().map((s) => s.holds)).toEqual([null, null, null, null, null]);
     press('[data-hub-plan-go="2"]');
     expect(steps().map((s) => s.holds)).toEqual([WORDS.holds, WORDS.holds, null, null, null]);
+    // Paused, the same.
+    press('[data-hub-plan-play]');
+    expect([button()[0], steps().map((s) => s.holds)]).toEqual([WORDS.resume, [WORDS.holds, WORDS.holds, null, null, null]]);
+  });
+
+  it('a step that was not judged adds nothing to the chart: no bracket, no brighter average', () => {
+    f.reduced = true;
+    const widths = (n) => { press(`[data-hub-plan-go="${n}"]`); return ['2', '3.4'].map((width) => all(`[data-hub-plan-price-chart] path[stroke-width="${width}"]`).length); };
+    draw('naturalTurn');
+    expect([widths(2), widths(3)]).toEqual([[1, 0], [0, 1]]);
+    // The same two checks where step 1 failed: the fund's days are there, and neither step was judged.
+    expect([ANSWERS.D4a.steps.slice(1, 3).map((s) => [s.check, s.holds]), Boolean(ANSWERS.D4a.fund.moves.from)]).toEqual([ANSWERS.naturalTurn.steps.slice(1, 3).map((s) => [s.check, null]), true]);
+    draw('D4a');
+    expect([widths(2), widths(3)]).toEqual([[0, 0], [0, 0]]);
   });
 
   it.each(PLAYS)('%s: each ring stands on the candle of its step\'s day', (name) => {
@@ -710,13 +724,16 @@ describe('the app asks for no picture in this session', () => {
   const SRC = path.resolve(process.cwd(), 'src');
   const code = readdirSync(SRC, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const read = (name) => readFileSync(path.join(SRC, name), 'utf8');
-  it('one place draws the page, and it hands it no chart and no clock', () => {
-    const drawers = code.filter((name) => /<PlanPage\b/.test(read(name)));
-    expect(drawers).toEqual(['components/CommandCenter/sections/PlansTab.jsx']);
+  // One walk of the app's code, which takes a few seconds on a busy machine.
+  it('one place draws the page, and it hands it no chart and no clock; no code names the picture\'s read or reaches the examples', () => {
+    const [drawers, readers] = [[], []];
+    for (const name of code) {
+      const source = read(name);
+      if (/<PlanPage\b/.test(source)) drawers.push(name);
+      if (/[?&]picture=|planPageAnswers/.test(source)) readers.push(name);
+    }
+    expect([code.length > 500, drawers, readers]).toEqual([true, ['components/CommandCenter/sections/PlansTab.jsx'], []]);
     const [use] = read(drawers[0]).match(/<PlanPage\b[^]*?\/>/);
     expect(use).not.toMatch(/\bchart=|\bclock=|\{\.\.\./);
-  });
-  it('no code of the app names the picture\'s read or reaches the examples', () => {
-    expect(code.filter((name) => /[?&]picture=|planPageAnswers/.test(read(name)))).toEqual([]);
-  });
+  }, 60_000);
 });
