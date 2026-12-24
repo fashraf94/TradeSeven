@@ -12,15 +12,17 @@
 // And for the sizing: the worst fall from a close to the next low is bar 2's, 1 less 97.51 ÷ 99.50 = 2.00%; the
 // 20-session average dollar volume is 97.55 × 1,000,000 = 97,550,000.
 //
-// THE KEPT SETUP is written by hand to the shape api/_utils/setupScan/case.js `caseOf` gives. The sessions are weekdays
-// counted back from the signal night: the sizing reads order and dates, never a calendar.
+// THE KEPT SETUP is written by hand to the shape api/_utils/setupScan/case.js `caseOf` gives. Its entry, due and sale
+// sessions are the ones the scan's own schedule gives for that signal night (19 Jun 2026 is a market holiday). The bars'
+// dates are weekdays counted back from the signal night, holidays not left out: the sizing reads order and dates,
+// never a calendar.
 
 export const SIGNAL = '2026-06-10';
 export const NIGHT_BEFORE = '2026-06-09';
 export const ENTRY = '2026-06-11';
-export const DUE = '2026-06-25';
-export const SALE = '2026-06-26';
-export const DAY_AFTER_SALE = '2026-06-29';
+export const DUE = '2026-06-26';
+export const SALE = '2026-06-29';
+export const DAY_AFTER_SALE = '2026-06-30';
 export const SYMBOL = 'FIXT';
 
 /** The cost tiers as a holding stores them (mandateConfig.js MANDATE_FRICTION_TIERS; a test binds the figures). */
@@ -147,9 +149,31 @@ export function outOfRangeInput(largestEquityCents) {
   return input;
 }
 
+/**
+ * The same at five times the price: 6,730,775,269.369661 shares, a count a double does hold, but one the book's own
+ * conversion of a share count (money.js `toMicroShares`) hands back as one micro-share more.
+ */
+export function notHandedBackInput(largestEquityCents) {
+  const input = sizingInput({ scale: 0.00001, volume: 100_000_000_000_000 });
+  input.book = emptyBook(largestEquityCents);
+  return input;
+}
+
+/** The example with no cost and no fall, on round figures: close 100, stop 95, range 5, so a share plans to lose 10. */
+export function roundInput() {
+  const input = sizingInput();
+  for (const bar of input.prices.fallWindow.bars) Object.assign(bar, { open: 100, high: 100, low: 100, close: 100 });
+  input.prices.dollarVolume = dollarVolume(input.prices.fallWindow.bars);
+  input.setup.levels = { ...input.setup.levels, close: 100, low: 96, atr: 5, stop: 95, target: 120, risk: 5, reward: 20, ratio: 4 };
+  input.setup.stopBand = { side: 'inside', distance: 0.05, min: 0.03, max: 0.08, tie: null };
+  input.cost = { tier: { capTier: 'mid', slippageBps: 0, spreadProxyBps: 0 }, known: true };
+  return input;
+}
+
 // ── A SECOND ARITHMETIC, FOR THE TESTS' OWN EXPECTED FIGURES ─────────────────────────────────────────────────────
-// Exact fractions of whole numbers, written here and sharing nothing with the rule's decimals, so a test can work out
-// what an answer should be instead of asking the rule again.
+// Exact fractions of whole numbers, written here, so a test can work out what an answer should be instead of asking
+// the rule again. It reads a number the way the rule's decimals do, as the shortest decimal JavaScript prints for it;
+// every sum, product, comparison and division after that is its own.
 const FORM = /^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/;
 /** A finite number as an exact fraction: its shortest decimal, digit by digit. */
 export function ratio(x) {
@@ -167,6 +191,8 @@ export const smaller = (a, b) => (against(a, b) <= 0 ? a : b);
 export const notBelowZero = (a) => (a.n < 0n ? whole(0) : a);
 /** The most whole micro-shares within `room` at `perShare` a share; zero when there is no room. */
 export const microWithin = (room, perShare) => (room.n <= 0n ? 0n : (room.n * perShare.d * 1_000_000n) / (room.d * perShare.n));
+/** The number nearest a fraction whose bottom is a power of ten (every fraction `ratio`, `plus`, `less` and `times` make). */
+export const nearestNumber = (a) => Number(`${a.n}e-${String(a.d).length - 1}`);
 /** Whole cents rounded down, and up, of `pct` hundredths of `cents`. */
 export const centsDown = (cents, pct) => (BigInt(cents) * BigInt(pct)) / 100n;
 export const centsUp = (cents, pct) => (BigInt(cents) * BigInt(pct) + 99n) / 100n;
@@ -176,6 +202,7 @@ export const centsUp = (cents, pct) => (BigInt(cents) * BigInt(pct) + 99n) / 100
  * other. `change` edits a fresh input in place.
  */
 export const FOLLOW_ONLY_CASES = Object.freeze([
+  { reason: 'setup_unreadable', name: 'a setup with no id', change: (a) => { delete a.setup.id; } },
   { reason: 'option_unknown', name: 'an option nobody ruled', change: (a) => { a.option = 'medium'; } },
   { reason: 'no_levels', name: 'a breakout alone, which has no levels', change: (a) => { a.setup.levels = null; a.setup.levelsWhy = 'breakout'; a.setup.closeCheck = { passed: null, failed: ['no_levels'], tie: null }; a.setup.stopBand = null; } },
   { reason: 'levels_unusable', name: 'levels whose average range is not a price', change: (a) => { a.setup.levels.atr = null; } },
@@ -192,7 +219,8 @@ export const FOLLOW_ONLY_CASES = Object.freeze([
   { reason: 'plan_health_unknown', name: 'a plan whose health nobody gave', change: (a) => { a.health = null; } },
   { reason: 'plan_strained', name: 'a plan a check found strained', change: (a) => { a.health = { state: 'strained', checkOwed: false }; } },
   { reason: 'plan_broken', name: 'a plan that ended as broken', change: (a) => { a.health = { state: 'broken', checkOwed: false }; } },
-  { reason: 'report_inside_hold', name: 'a company report on the day before the scheduled sale', change: (a) => { a.report = { known: true, touches: DUE }; } },
+  { reason: 'report_unreadable', name: 'a report said to be known, with no date', change: (a) => { a.report = { known: true }; } },
+  { reason: 'report_inside_hold', name: 'a company report on the due session, before the scheduled sale', change: (a) => { a.report = { known: true, touches: DUE }; } },
   { reason: 'cost_unknown', name: 'a stock with no company size, so no cost tier', change: (a) => { a.cost = { tier: { capTier: 'unknown', slippageBps: 5, spreadProxyBps: 15 }, known: false }; } },
   { reason: 'fall_unknown', name: 'a stock before its 61st kept session', change: (a) => { a.prices.fallWindow = { ok: false, reason: 'too_few_sessions', required: 61, available: 40, since: '2026-01-02' }; } },
   { reason: 'fall_window_stale', name: 'a 61-bar window that ends the night before', change: (a) => { a.prices.fallWindow.window.to = NIGHT_BEFORE; } },
@@ -202,6 +230,14 @@ export const FOLLOW_ONLY_CASES = Object.freeze([
   { reason: 'book_unknown', name: 'a book whose equity is not whole cents', change: (a) => { a.book.equityCents = 10_000_000.5; } },
   { reason: 'book_marks_stale', name: 'a book valued on the night before', change: (a) => { a.book.marksSession = NIGHT_BEFORE; } },
   { reason: 'book_position_unusable', name: 'a position with no stop', change: (a) => { a.book.positions = [position('NOSTOP', { stop: null })]; } },
-  { reason: 'planned_loss_unknown', name: 'a stop that is not below the price paid, though the check says it passed', change: (a) => { a.setup.levels.stop = 101; } },
+  { reason: 'book_holds_this_setup', name: 'a book that already holds this setup\'s own plan', change: (a) => { a.book.positions = [position(`${SIGNAL}_${SYMBOL}_tf1`, { state: 'chosen' })]; } },
+  {
+    reason: 'planned_loss_unknown',
+    name: 'prices so large that the loss of a share is past what a number holds',
+    change: (a) => {
+      a.setup.levels = { ...a.setup.levels, close: 1e308, low: 9.7e307, atr: 1.75e308, stop: 9.6e307, target: 1.2e308 };
+      a.setup.stopBand = { ...a.setup.stopBand, distance: (1e308 - 9.6e307) / 1e308 };
+    },
+  },
   { reason: 'no_room', name: 'a book three cents short of its planned-risk limit', change: (a) => { a.book = bookBeside({ standard: 4, low: 1 }); } },
 ]);

@@ -7,9 +7,11 @@
 //
 // TWO ANSWERS, NEVER ONE (ruling 7): `setup` says whether there is a setup; `money` says whether it fits paper money.
 //   money.answer   'sized'        a size is given
-//                  'follow_only'  no size; `reasons` names every reason, in a fixed order, and every input that is unknown
+//                  'follow_only'  no size; `reasons` names every reason found, each once, in a fixed order, with the
+//                                 input it speaks of. A check that needs an input another check found unusable is
+//                                 not made: a window with no bars is not also called stale.
 //                  'locked'       the option is not offered in this release (high)
-//                  'not_asked'    the scan found no setup
+//                  'not_asked'    the scan found no setup (`setup` is null)
 //
 // THE RULE (the founder's rulings of 22 Dec 2026; Astra's of 23 Dec 2026 on points A1 to A12):
 //   entry E        the price paid: the signal close × (1 + the cost), the book's own price for a buy (A2)
@@ -41,7 +43,10 @@
 //
 // THE BAND AND THE TARGET, AT THE CHOICE, ARE THE SCAN'S OWN ANSWERS on the signal close (ruling 6; exact at a tie):
 // `setup.stopBand.side` and `setup.closeCheck`. A stop is never widened or moved to fit. `stop.forBook` is the distance
-// to hand a book whose own check compares a raw number: the bound itself at a tie.
+// to hand a book whose own check compares a raw number: the bound itself at a tie. Neither answer is worked out again
+// here, and neither is judged on the price paid (the check at the fill is session 2). Each is believed only beside
+// figures it could have been given on: a passed check has a close above the stop and under a target; an "inside" band
+// has the book's two bounds and this stop's own distance between them. A record that contradicts itself has no size.
 //
 // EXACT ARITHMETIC (ruling 11; A12). L is taken from plannedLoss.js as written, floating point, unrounded. Every
 // number after it is read as the shortest decimal of its double and worked in whole numbers (evidenceValues.js);
@@ -51,9 +56,11 @@
 // THE BOOK IS AN INPUT, valued by the caller at one set of prices dated the signal night:
 //   { equityCents, freeCashCents, marksSession, positions: [{ id, state: 'open' | 'chosen', shares, stop, price,
 //     plannedLossPerShare, allowancePerShare }] }
-// `freeCashCents` is cash no open position and no chosen plan has a claim on. `price` is the current mark of an open
-// position and the planned price paid of a chosen plan. The list must not hold this setup's own plan: it would be
-// counted beside itself (that can only reduce the size).
+// `freeCashCents` is cash no open position and no chosen plan has a claim on, never more than the equity. `price` is
+// the current mark of an open position and the planned price paid of a chosen plan. `shares` is whole micro-shares
+// (six decimals), as the book holds a count; the allowance is above zero and under the planned loss, as a fill makes
+// them. A position that cannot be read is never skipped: the book has no size. The list must not hold this setup's own
+// plan: the budget and the 20% for one setup would be handed out a second time, so that book has no size either.
 
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { roundUsd } from '../mandateRounding.js';
@@ -108,17 +115,18 @@ export const LOCKED_REASON = 'option_locked';
 
 /** Every reason for Follow it only, in the order an answer lists them. */
 export const FOLLOW_ONLY_REASONS = Object.freeze([
+  'setup_unreadable',
   'option_unknown',
   'no_levels', 'levels_unusable',
   'close_check_unknown', 'price_at_or_below_stop', 'no_target', 'price_at_or_above_target', 'target_nearer_than_stop', 'close_check_failed',
   'stop_band_unknown', 'stop_too_close', 'stop_too_far',
   'schedule_unknown',
   'plan_health_unknown', 'plan_strained', 'plan_broken',
-  'report_inside_hold',
+  'report_unreadable', 'report_inside_hold',
   'cost_unknown',
   'fall_unknown', 'fall_window_stale', 'fall_window_not_trusted',
   'daily_volume_unknown', 'daily_volume_stale',
-  'book_unknown', 'book_marks_stale', 'book_position_unusable',
+  'book_unknown', 'book_marks_stale', 'book_position_unusable', 'book_holds_this_setup',
   'planned_loss_unknown',
   'no_room', 'size_out_of_range',
 ]);
@@ -145,11 +153,15 @@ export const POSITION_STATES = Object.freeze(['open', 'chosen']);
 /** The largest equity, in cents, for which the book's cent limits (money.js) are exact: its product with a million stays a whole number a double holds. */
 export const EXACT_EQUITY_CENTS = 9_007_199_254;
 
-const SESSION_FORM = /^\d{4}-\d{2}-\d{2}$/;
+const SESSION_FORM = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const isSession = (v) => typeof v === 'string' && SESSION_FORM.test(v);
+const isWord = (v) => typeof v === 'string' && v.length > 0;
 const isPrice = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const isAmount = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 const isObject = (v) => v !== null && typeof v === 'object';
+/** How far two readings of one distance may sit apart and still be one number: the last digits of a double, no more. */
+const HAIR = 1e-9;
+const near = (a, b) => Math.abs(a - b) <= HAIR;
 
 // ── exact decimals ───────────────────────────────────────────────────────────────────────────────────────────────
 const D = toDecimal;
@@ -210,16 +222,22 @@ const blankAnswer = () => ({
 
 /** The family is the suffix of the scan's id: `{session}_{symbol}_{family}`. */
 function familyOf(setup) {
+  if (!isWord(setup.id) || !isWord(setup.symbol) || !isSession(setup.signalSession)) return null;
   const prefix = `${setup.signalSession}_${setup.symbol}_`;
-  return typeof setup.id === 'string' && setup.id.startsWith(prefix) && setup.id.length > prefix.length ? setup.id.slice(prefix.length) : null;
+  return setup.id.startsWith(prefix) && setup.id.length > prefix.length ? setup.id.slice(prefix.length) : null;
 }
 
 /** The setup's levels, or null with why they cannot be used. */
 function levelsOf(setup, reasons) {
   if (!isObject(setup.levels)) { reasons.add('no_levels', { input: 'setup.levels' }); return null; }
-  const { close, stop, atr } = setup.levels;
-  // Only that each is a price. Where the close stands against the stop is the scan's own exact check (closeCheckOf).
+  const { close, stop, atr, target } = setup.levels;
+  // Only that each is a price. Where the close stands against the stop and the target is the scan's own exact check
+  // (closeCheckOf). A check that says it passed is believed only beside levels it could have passed on: the scan
+  // passes a close that is above the stop and under a target, and the order of two doubles is exact.
   const fields = [['close', close], ['stop', stop], ['atr', atr]].filter(([, v]) => !isPrice(v)).map(([name]) => name);
+  const passed = setup.closeCheck?.passed === true;
+  if (passed && isPrice(stop) && isPrice(close) && !(stop < close)) fields.push('stop');
+  if (passed && (!isPrice(target) || (isPrice(close) && !(close < target)))) fields.push('target');
   if (fields.length > 0) { reasons.add('levels_unusable', { input: 'setup.levels', fields }); return null; }
   return setup.levels;
 }
@@ -232,9 +250,11 @@ function closeCheckOf(setup, reasons) {
     return 'unknown';
   }
   if (check.passed === true && check.failed.length === 0) return 'passed';
-  const known = check.failed.filter((code) => Object.hasOwn(CLOSE_CHECK_REASONS, code));
+  const known = check.failed.filter((code) => typeof code === 'string' && Object.hasOwn(CLOSE_CHECK_REASONS, code));
   for (const code of known) reasons.add(CLOSE_CHECK_REASONS[code], { input: 'setup.closeCheck' });
-  if (known.length < check.failed.length || check.failed.length === 0) reasons.add('close_check_failed', { input: 'setup.closeCheck', failed: [...check.failed].map(String).sort() });
+  if (known.length < check.failed.length || check.failed.length === 0) {
+    reasons.add('close_check_failed', { input: 'setup.closeCheck', failed: check.failed.map((code) => (typeof code === 'string' ? code : 'not_a_word')).sort() });
+  }
   return 'failed';
 }
 
@@ -244,23 +264,32 @@ function bandOf(setup, levels, reasons) {
   const said = isObject(band) && typeof band.side === 'string' ? band.side : null;
   const side = said === 'inside' || Object.hasOwn(BAND_REASONS, said ?? '') ? said : null;
   // A setup with no levels has no band to read: that is said once, as no levels.
-  if (side === null && isObject(setup.levels)) reasons.add('stop_band_unknown', { input: 'setup.stopBand' });
+  if (side === null && isObject(setup.levels)) reasons.add('stop_band_unknown', { input: 'setup.stopBand', because: 'side_missing' });
   if (side !== null && side !== 'inside') reasons.add(BAND_REASONS[side], { input: 'setup.stopBand', min: band.min ?? null, max: band.max ?? null });
   if (levels === null && side === null) return null;
-  const at = isObject(band?.tie) && Array.isArray(band.tie.at) ? band.tie.at : [];
+  const at = isObject(band?.tie) && Array.isArray(band.tie.at) ? band.tie.at.filter((word) => typeof word === 'string') : [];
   const { min, max } = PRACTICE_FIELD_SLOTS.B5_LINE_DISTANCE[SLOT];
-  const shown = isObject(band) && typeof band.distance === 'number' ? band.distance : null;
+  const shown = isObject(band) && isAmount(band.distance) ? band.distance : null;
   // What a book that compares a raw number is handed: the bound itself at a tie, and never a figure the last digit
   // put on the wrong side of a band the scan's exact answer placed it inside.
   let forBook = null;
-  if (side === 'inside' && shown !== null) forBook = at.includes('band_min') || shown < min ? min : at.includes('band_max') || shown > max ? max : shown;
+  if (side === 'inside') {
+    // An answer of "inside" is believed only with its own figures beside it: the band's two bounds are the book's, and
+    // the distance is this stop's distance from this close, inside those bounds. A hair is the last digits of a double.
+    const because = band.min !== min || band.max !== max ? 'bounds_differ'
+      : shown === null ? 'distance_missing'
+        : shown < min - HAIR || shown > max + HAIR ? 'distance_outside'
+          : levels !== null && !near(shown, (levels.close - levels.stop) / levels.close) ? 'distance_not_this_stop' : null;
+    if (because !== null) reasons.add('stop_band_unknown', { input: 'setup.stopBand', because });
+    else forBook = at.includes('band_min') || shown < min ? min : at.includes('band_max') || shown > max ? max : shown;
+  }
   return { price: levels?.stop ?? null, distance: shown, side, forBook, tie: isObject(band?.tie) ? { at: [...at], agrees: band.tie.agrees ?? null } : null };
 }
 
-/** The setup's three sessions, in order, or null. */
+/** The setup's three sessions, each after the one before (the scan sells on a session after the entry), or null. */
 function scheduleOf(setup, reasons) {
   const { signalSession: signal, entrySession: entry, saleSessionIfDue: sale } = setup;
-  if (isSession(signal) && isSession(entry) && isSession(sale) && signal < entry && entry <= sale) return { signal, entry, sale };
+  if (isSession(signal) && isSession(entry) && isSession(sale) && signal < entry && entry < sale) return { signal, entry, sale };
   reasons.add('schedule_unknown', { input: 'setup.entrySession' });
   return null;
 }
@@ -270,13 +299,20 @@ function healthOf(health, reasons, stated) {
   const state = isObject(health) && typeof health.state === 'string' && PLAN_HEALTH.includes(health.state) ? health.state : null;
   if (state === null) reasons.add('plan_health_unknown', { input: 'health.state' });
   else if (Object.hasOwn(HEALTH_REFUSALS, state)) reasons.add(HEALTH_REFUSALS[state], { input: 'health.state' });
-  if (isObject(health) && health.checkOwed === true) stated.push('plan_check_owed');
+  // Whether a check is owed is said with true or false, or not said at all. Any other word is not read as "not owed".
+  const owed = isObject(health) ? health.checkOwed : undefined;
+  if (owed === true) stated.push('plan_check_owed');
+  else if (owed !== false && owed !== undefined) reasons.add('plan_health_unknown', { input: 'health.checkOwed' });
 }
 
-/** A8: an unknown report date is stated; a known one inside the exposure, entry through the scheduled sale, refuses. */
+/**
+ * A8: an unknown report date is stated; a known one inside the exposure, entry through the scheduled sale, refuses.
+ * Unknown is said by leaving the report out or by `known: false`. A report said to be known whose date cannot be read,
+ * or one that does not say whether it is known, is not taken for unknown: no size.
+ */
 function reportOf(report, schedule, reasons, stated) {
-  const known = isObject(report) && report.known === true && isSession(report.touches);
-  if (!known) { stated.push('report_date_unknown'); return; }
+  if (report === null || report === undefined || (isObject(report) && report.known === false)) { stated.push('report_date_unknown'); return; }
+  if (!isObject(report) || report.known !== true || !isSession(report.touches)) { reasons.add('report_unreadable', { input: 'report' }); return; }
   if (schedule !== null && schedule.entry <= report.touches && report.touches <= schedule.sale) {
     reasons.add('report_inside_hold', { input: 'report.touches', touches: report.touches, from: schedule.entry, through: schedule.sale });
   }
@@ -297,12 +333,17 @@ function fallOf(prices, session, reasons) {
     reasons.add('fall_unknown', { input: 'prices.fallWindow', because: typeof w?.reason === 'string' ? w.reason : 'window_missing' });
     return null;
   }
-  if (session === null || w.window?.to !== session || w.bars[0]?.date !== session) {
-    reasons.add('fall_window_stale', { input: 'prices.fallWindow', to: w.window?.to ?? null, newest: w.bars[0]?.date ?? null });
-    return null;
-  }
   // The caller says whether a session of the window is on the nights' not-trusted list. Saying nothing is not "trusted".
   if (prices.fallWindowTrusted !== true) reasons.add('fall_window_not_trusted', { input: 'prices.fallWindowTrusted', because: prices.fallWindowTrusted === false ? 'said_not_trusted' : 'not_said' });
+  // Every bar is one dated session, newest first, none twice: a window that repeats a session is a shorter window.
+  if (!w.bars.every((bar, i) => isObject(bar) && isSession(bar.date) && (i === 0 || bar.date < w.bars[i - 1].date))) {
+    reasons.add('fall_unknown', { input: 'prices.fallWindow', because: 'sessions_not_in_order' });
+    return null;
+  }
+  if (session === null || w.window?.to !== session || w.bars[0]?.date !== session) {
+    reasons.add('fall_window_stale', { input: 'prices.fallWindow', to: isSession(w.window?.to) ? w.window.to : null, newest: w.bars[0]?.date ?? null });
+    return null;
+  }
   const fall = worstFallOf({ basis: FALL_BASIS, bars: w.bars });
   if (fall.ok) return { fall, window: { from: w.bars[fall.sessions].date, to: w.bars[0].date } };
   reasons.add('fall_unknown', { input: 'prices.fallWindow', because: fall.reason });
@@ -324,28 +365,38 @@ function dollarVolumeOf(prices, session, reasons) {
 /** One position of the book as exact decimals, or null when any field cannot be used. */
 function positionOf(p) {
   if (!isObject(p) || !POSITION_STATES.includes(p.state)) return null;
-  if (!isPrice(p.shares) || !isPrice(p.stop) || !isPrice(p.price) || !isPrice(p.plannedLossPerShare) || !isAmount(p.allowancePerShare)) return null;
+  if (!isPrice(p.shares) || !isPrice(p.stop) || !isPrice(p.price) || !isPrice(p.plannedLossPerShare) || !isPrice(p.allowancePerShare)) return null;
   const micro = toMicroShares(p.shares);
-  if (!Number.isSafeInteger(micro) || micro < 1) return null;
-  return { micro: BigInt(micro), stop: D(p.stop), price: D(p.price), plannedLoss: D(p.plannedLossPerShare), allowance: D(p.allowancePerShare) };
+  // A share count is whole micro-shares, as the book holds it. One with more decimals is not rounded to fit: unusable.
+  if (!Number.isSafeInteger(micro) || micro < 1 || sharesNumberOf(micro) !== p.shares) return null;
+  const exact = { micro: BigInt(micro), stop: D(p.stop), price: D(p.price), plannedLoss: D(p.plannedLossPerShare), allowance: D(p.allowancePerShare) };
+  // The planned loss of a share is its distance to the stop when bought, which is above zero, plus its allowance. A
+  // record whose allowance is not under its planned loss is not one this rule or a fill made: unusable.
+  return compareDecimal(exact.allowance, exact.plannedLoss) < 0 ? exact : null;
 }
 
 /** The book, with what its positions already use of each joint limit, or null. A position is never skipped. */
-function bookOf(book, session, reasons) {
+function bookOf(book, session, setupId, reasons) {
   if (!isObject(book)) { reasons.add('book_unknown', { input: 'book', because: 'book_missing' }); return null; }
   const wrong = [];
   if (!Number.isSafeInteger(book.equityCents) || book.equityCents < 0 || book.equityCents > EXACT_EQUITY_CENTS) wrong.push('equityCents');
-  if (!Number.isSafeInteger(book.freeCashCents)) wrong.push('freeCashCents');
+  // Free cash is part of equity: more of it than the whole book is worth is not a book this rule can read.
+  if (!Number.isSafeInteger(book.freeCashCents) || (Number.isSafeInteger(book.equityCents) && book.freeCashCents > book.equityCents)) wrong.push('freeCashCents');
   if (!Array.isArray(book.positions)) wrong.push('positions');
+  // The budget and the 20% for one setup are worked for a setup the book does not hold yet. A book that already holds
+  // this setup's own plan would be handed both a second time: no size, said.
+  if (Array.isArray(book.positions) && typeof setupId === 'string' && book.positions.some((p) => isObject(p) && p.id === setupId)) {
+    reasons.add('book_holds_this_setup', { input: 'book.positions', id: setupId });
+  }
   if (wrong.length > 0) reasons.add('book_unknown', { input: 'book', because: 'fields', fields: wrong });
-  if (session === null || book.marksSession !== session) reasons.add('book_marks_stale', { input: 'book.marksSession', marksSession: book.marksSession ?? null });
-  if (wrong.length > 0) return null;
+  if (session === null || book.marksSession !== session) reasons.add('book_marks_stale', { input: 'book.marksSession', marksSession: isSession(book.marksSession) ? book.marksSession : null });
 
+  // The positions are read whatever else is wrong with the book, so each thing wrong is named.
   const used = { plannedRisk: ZERO, stopDistance: ZERO, jointStressedLoss: ZERO };
   const seen = new Set();
   const unusable = new Set();
   let unnamed = 0;
-  for (const p of book.positions) {
+  for (const p of Array.isArray(book.positions) ? book.positions : []) {
     const id = isObject(p) && typeof p.id === 'string' && p.id.length > 0 ? p.id : null;
     const exact = positionOf(p);
     if (id === null) { unnamed += 1; continue; }
@@ -358,11 +409,9 @@ function bookOf(book, session, reasons) {
     // Each share's stressed loss is capped at its price; a position below its stop keeps its allowance.
     used.jointStressedLoss = addDecimal(used.jointStressedLoss, times(least(addDecimal(distance, exact.allowance), exact.price)));
   }
-  if (unnamed > 0 || unusable.size > 0) {
-    reasons.add('book_position_unusable', { input: 'book.positions', ids: [...unusable].sort(), unnamed });
-    return null;
-  }
-  return { equityCents: book.equityCents, freeCashCents: book.freeCashCents, marksSession: book.marksSession ?? null, positions: book.positions.length, used };
+  if (unnamed > 0 || unusable.size > 0) reasons.add('book_position_unusable', { input: 'book.positions', ids: [...unusable].sort(), unnamed });
+  if (wrong.length > 0 || unnamed > 0 || unusable.size > 0) return null;
+  return { equityCents: book.equityCents, freeCashCents: book.freeCashCents, marksSession: isSession(book.marksSession) ? book.marksSession : null, positions: book.positions.length, used };
 }
 
 /**
@@ -385,13 +434,18 @@ function limitsOf({ option, book, paid, stop, lossPerShare, allowance, dollarVol
   };
   return LIMIT_ORDER.map((id) => {
     const role = MEASURES.includes(id) ? 'measure' : 'limit';
-    if (FILL_ONLY_LIMITS.includes(id)) return { id, role, appliesAt: 'fill', micro: null, shares: null, limitUsd: null, usedUsd: null, roomUsd: null, perShareUsd: null };
+    if (FILL_ONLY_LIMITS.includes(id)) return { id, role, appliesAt: 'fill', micro: null, shares: null, usd: null, limitUsd: null, usedUsd: null, roomUsd: null, perShareUsd: null };
     const { limit, used, perShare, num = 1n, den = 1n } = rows[id];
     const room = subtractDecimal(limit, used);
     const micro = microSharesWithin(room, perShare, num, den);
     // The budget's and the daily volume's dollars are a fraction of their base: shown as the engine's rounder gives them.
     const scale = (d) => roundUsd((toNumber(d) * Number(num)) / Number(den));
-    return { id, role, appliesAt: 'choice', micro, shares: sharesNumberOf(micro), limitUsd: scale(limit), usedUsd: usdOf(used), roomUsd: scale(room), perShareUsd: toNumber(perShare) };
+    // `usd` is the position the ceiling allows, at the price paid; the three after it are in the limit's own dollars
+    // (dollars of loss for the budget and the three joint limits, dollars of position for the others).
+    return {
+      id, role, appliesAt: 'choice', micro, shares: sharesNumberOf(micro), usd: usdOf(multiplyDecimal(sharesOfMicro(micro), paid)),
+      limitUsd: scale(limit), usedUsd: usdOf(used), roomUsd: scale(room), perShareUsd: toNumber(perShare),
+    };
   });
 }
 
@@ -414,11 +468,20 @@ const shownLimit = ({ micro, ...rest }) => ({ ...rest, microShares: micro !== nu
  * @param {{ known: boolean, touches?: string }} [a.report]  the session the next company report touches, when known
  * @returns {object} the answer: see `blankAnswer` for its fields, the header for their meaning
  */
-export function sizeTradeOf({ setup = null, option = null, book = null, prices = null, cost = null, health = null, report = null } = {}) {
+export function sizeTradeOf(asked) {
+  const { setup = null, option = null, book = null, prices = null, cost = null, health = null, report = null } = isObject(asked) ? asked : {};
   const answer = blankAnswer();
-  if (!isObject(setup)) return answer;
+  // No setup is said with null (or by leaving it out). Anything else that is not the scan's kept setup is a setup this
+  // rule cannot read: there is one, and it takes no money.
+  if (setup === null) return answer;
+  if (!isObject(setup)) {
+    answer.setup = { ...answer.setup, found: true };
+    answer.money = { answer: MONEY_ANSWERS.followOnly, reasons: [reasonOf('setup_unreadable', { input: 'setup', fields: ['setup'] })] };
+    return answer;
+  }
   const session = isSession(setup.signalSession) ? setup.signalSession : null;
-  answer.setup = { found: true, id: setup.id ?? null, symbol: setup.symbol ?? null, session, family: familyOf(setup) };
+  const named = { id: isWord(setup.id) ? setup.id : null, symbol: isWord(setup.symbol) ? setup.symbol : null };
+  answer.setup = { found: true, ...named, session, family: familyOf(setup) };
 
   const chosen = typeof option === 'string' && Object.hasOwn(RISK_OPTIONS, option) ? RISK_OPTIONS[option] : null;
   if (chosen !== null) answer.option = { id: option, share: { num: chosen.num, den: chosen.den }, budgetUsd: null };
@@ -429,6 +492,9 @@ export function sizeTradeOf({ setup = null, option = null, book = null, prices =
 
   const reasons = reasonList();
   const stated = [];
+  // A setup with no name cannot be told from another in the book, and its record could not be read back.
+  const nameless = Object.keys(named).filter((field) => named[field] === null);
+  if (nameless.length > 0) reasons.add('setup_unreadable', { input: 'setup', fields: nameless });
   if (chosen === null) reasons.add('option_unknown', { input: 'option' });
   const levels = levelsOf(setup, reasons);
   const check = closeCheckOf(setup, reasons);
@@ -440,7 +506,7 @@ export function sizeTradeOf({ setup = null, option = null, book = null, prices =
   const fraction = costOf(cost, reasons);
   const fallen = fallOf(prices, session, reasons);
   const volume = dollarVolumeOf(prices, session, reasons);
-  const held = bookOf(book, session, reasons);
+  const held = bookOf(book, session, named.id, reasons);
   answer.stated = STATED.filter((s) => stated.includes(s));
   answer.inputs = {
     book: held === null ? null : { equityUsd: usdOf(dollarsOfCents(held.equityCents)), freeCashUsd: usdOf(dollarsOfCents(held.freeCashCents)), marksSession: held.marksSession, positions: held.positions },
@@ -450,12 +516,15 @@ export function sizeTradeOf({ setup = null, option = null, book = null, prices =
   if (chosen !== null && held !== null) answer.option.budgetUsd = roundUsd((toNumber(dollarsOfCents(held.equityCents)) * chosen.num) / chosen.den);
 
   // The price paid is the book's own price for a buy: the mark × (1 + the cost).
-  const paidNumber = levels !== null && fraction !== null ? levels.close * (1 + fraction) : null;
+  let paidNumber = levels !== null && fraction !== null ? levels.close * (1 + fraction) : null;
+  // A price too large for a double to hold its price paid, or its loss of a share, has no size.
+  if (paidNumber !== null && !isPrice(paidNumber)) { reasons.add('planned_loss_unknown', { input: 'setup.levels', because: 'price_paid_not_a_number' }); paidNumber = null; }
   if (paidNumber !== null) answer.entry = { price: paidNumber, mark: levels.close, basis: 'signal_close', session: schedule?.entry ?? null, costFraction: fraction };
   let plan = null;
   if (paidNumber !== null && fallen !== null) {
     plan = plannedLossOf({ entry: paidNumber, stop: levels.stop, atr14: levels.atr, fall: fallen.fall, costFraction: fraction });
-    if (!plan.ok) { reasons.add('planned_loss_unknown', { input: 'setup.levels', because: plan.reason }); plan = null; }
+    const because = !plan.ok ? plan.reason : !Number.isFinite(plan.perShare) || !Object.values(plan.parts).every(Number.isFinite) ? 'loss_not_a_number' : null;
+    if (because !== null) { reasons.add('planned_loss_unknown', { input: 'setup.levels', because }); plan = null; }
   }
   // The allowance below the stop, from the rule's own three parts as written. Its shown number is the one worked with,
   // so a book that stores it gets the same figure back.
@@ -486,7 +555,12 @@ export function sizeTradeOf({ setup = null, option = null, book = null, prices =
   const shares = sharesOfMicro(micro);
   const usd = multiplyDecimal(shares, paid);
   if (compareDecimal(usd, D(MIN_LEG_USD)) < 0) { reasons.add('no_room', { limit: answer.binding, limits: [...answer.bindingAll] }); return refuse(); }
-  if (micro > BigInt(Number.MAX_SAFE_INTEGER)) { reasons.add('size_out_of_range', { limit: answer.binding }); return refuse(); }
+  // The size of record is whole micro-shares, and the book reads a share count back through its own conversion. A
+  // count that a number cannot hold, or that the conversion would not hand back exactly, is not given.
+  if (micro > BigInt(Number.MAX_SAFE_INTEGER) || toMicroShares(sharesNumberOf(micro)) !== Number(micro)) {
+    reasons.add('size_out_of_range', { limit: answer.binding });
+    return refuse();
+  }
   const toStop = subtractDecimal(paid, stop);
   answer.size = {
     shares: sharesNumberOf(micro),

@@ -98,7 +98,7 @@ describe('g: the worst fall from a close to the next session\'s price, over 60 s
   });
 });
 
-describe('nothing the app runs reads it yet (task 6.2 decides)', () => {
+describe('nothing the app runs reads it yet (task 6.2\'s sizing rule does, and nothing the app runs reads that rule)', () => {
   const SKIP = new Set(['node_modules', 'dist', 'coverage', 'docs']);
   const walk = (rel, out) => {
     for (const e of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {

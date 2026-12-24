@@ -9,20 +9,20 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importSpecifiersOf } from '../filmRoom/__fixtures__/jsSource.js';
+import { importSpecifiersOf, memberNamesOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
 import { MANDATE_FRICTION_TIERS } from '../mandateConfig.js';
 import { executedPriceFor } from '../mandateExecution.js';
 import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { MIN_LEG_USD } from './constants.js';
 import { costFractionOf, costTierOf, isCostTier, modelledSaleProceeds } from './fills.js';
-import { shareCeilCents, shareLimitCents } from './money.js';
+import { shareCeilCents, shareLimitCents, toMicroShares } from './money.js';
 import {
   sizeTradeOf, plannedPositionOf, TRADE_SIZING_VERSION, RISK_OPTIONS, SIZING_SHARES, DAILY_VOLUME_ONE_IN, DAILY_VOLUME_SESSIONS, FALL_BASIS,
   LIMIT_ORDER, MEASURES, FILL_ONLY_LIMITS, MONEY_ANSWERS, LOCKED_REASON, FOLLOW_ONLY_REASONS, STATED, PLAN_HEALTH, POSITION_STATES, EXACT_EQUITY_CENTS,
 } from './tradeSizing.js';
 import {
   SIGNAL, NIGHT_BEFORE, ENTRY, DUE, SALE, DAY_AFTER_SALE, TIERS, FOLLOW_ONLY_CASES,
-  sizingInput, outOfRangeInput, emptyBook, bookBeside, astraBook, position, pullbackBars,
+  sizingInput, outOfRangeInput, notHandedBackInput, roundInput, emptyBook, bookBeside, astraBook, position, pullbackBars, sessionsBack,
   ratio, whole, times, microWithin, centsDown, centsUp,
 } from './__fixtures__/tradeSizingCases.js';
 
@@ -80,34 +80,57 @@ describe('the worked example: the scan\'s pullback on an empty book of 100,000, 
   });
 
   it('two answers, never one: with no setup, money is not asked', () => {
-    for (const setup of [null, undefined, 'a setup']) {
+    for (const setup of [null, undefined]) {
       const a = sizeTradeOf({ ...sizingInput(), setup });
       expect(a.setup).toEqual({ found: false, id: null, symbol: null, session: null, family: null });
       expect(a.money).toEqual({ answer: 'not_asked', reasons: [] });
       expect(a.size).toBeNull();
     }
-    expect(sizeTradeOf().money.answer).toBe('not_asked');
+    // asked with nothing at all, the rule answers the same and does not throw
+    for (const asked of [undefined, null, 'a question', 7]) expect(sizeTradeOf(asked).money, String(asked)).toEqual({ answer: 'not_asked', reasons: [] });
     // and a setup that takes no money is still a setup
     expect(size({ health: { state: 'broken' } })).toMatchObject({ setup: { found: true }, money: { answer: 'follow_only' } });
+  });
+
+  it('something handed in as a setup that is not the scan\'s record is a setup this rule cannot read: no money, said', () => {
+    for (const setup of ['a setup', 7, true]) {
+      const a = sizeTradeOf({ ...sizingInput(), setup });
+      expect(a.setup, String(setup)).toEqual({ found: true, id: null, symbol: null, session: null, family: null });
+      expect(a.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'setup_unreadable', input: 'setup', fields: ['setup'] }] });
+      expect([a.size, a.limits]).toEqual([null, null]);
+    }
+    // a record with no name: its plan could not be told from another in the book, nor read back
+    const nameless = (fields) => size({ setup: { ...sizingInput().setup, ...fields } });
+    expect(nameless({ id: undefined }).money.reasons).toEqual([{ code: 'setup_unreadable', input: 'setup', fields: ['id'] }]);
+    expect(nameless({ symbol: '' }).money.reasons).toEqual([{ code: 'setup_unreadable', input: 'setup', fields: ['symbol'] }]);
+    const neither = nameless({ id: 12, symbol: Symbol('FIXT') });
+    expect(neither.money.reasons).toEqual([{ code: 'setup_unreadable', input: 'setup', fields: ['id', 'symbol'] }]);
+    expect(neither.setup).toEqual({ found: true, id: null, symbol: null, session: SIGNAL, family: null });
   });
 
   it('every limit\'s ceiling on the example, in the fixed order: the budget binds', () => {
     const a = size();
     expect(a.limits.map((l) => l.id)).toEqual(LIMIT_ORDER);
-    const row = (id) => { const { shares, limitUsd, usedUsd, roomUsd, role, appliesAt } = limitOf(a, id); return { shares, limitUsd, usedUsd, roomUsd, role, appliesAt }; };
-    const atChoice = (shares, limitUsd, role = 'limit') => ({ shares, limitUsd, usedUsd: 0, roomUsd: limitUsd, role, appliesAt: 'choice' });
-    expect(row('budget')).toEqual(atChoice(74.726616, 666.67));
-    expect(row('cash_kept_free')).toEqual(atChoice(895.518823, 90000)); // 90,000 ÷ 100.5004
-    expect(row('planned_risk')).toEqual(atChoice(336.269775, 3000)); // 3,000 ÷ 8.9214084
-    expect(row('stop_distance')).toEqual(atChoice(2130.776401, 8000, 'measure')); // 8,000 ÷ 3.7545
-    expect(row('joint_stressed_loss')).toEqual(atChoice(896.719401, 8000)); // 8,000 ÷ 8.9214084
-    expect(row('single_position')).toEqual(atChoice(199.004183, 20000)); // 20,000 ÷ 100.5004
-    expect(row('daily_volume')).toEqual(atChoice(970.642902, 97550)); // 97,550 ÷ 100.5004
+    const row = (id) => { const { shares, usd, limitUsd, usedUsd, roomUsd, role, appliesAt } = limitOf(a, id); return { shares, usd, limitUsd, usedUsd, roomUsd, role, appliesAt }; };
+    // `usd` is the position each ceiling allows: its shares at the price paid, 100.5004
+    const atChoice = (shares, usd, limitUsd, role = 'limit') => ({ shares, usd, limitUsd, usedUsd: 0, roomUsd: limitUsd, role, appliesAt: 'choice' });
+    expect(row('budget')).toEqual(atChoice(74.726616, 7510.05, 666.67));
+    expect(row('cash_kept_free')).toEqual(atChoice(895.518823, 90000, 90000)); // 90,000 ÷ 100.5004
+    expect(row('planned_risk')).toEqual(atChoice(336.269775, 33795.25, 3000)); // 3,000 ÷ 8.9214084
+    expect(row('stop_distance')).toEqual(atChoice(2130.776401, 214143.88, 8000, 'measure')); // 8,000 ÷ 3.7545
+    expect(row('joint_stressed_loss')).toEqual(atChoice(896.719401, 90120.66, 8000)); // 8,000 ÷ 8.9214084
+    expect(row('single_position')).toEqual(atChoice(199.004183, 20000, 20000)); // 20,000 ÷ 100.5004
+    expect(row('daily_volume')).toEqual(atChoice(970.642902, 97550, 97550)); // 97,550 ÷ 100.5004
     // the opening half hour cannot be known the night before: listed, applied at the fill only
-    expect(limitOf(a, 'opening_volume')).toEqual({ id: 'opening_volume', role: 'limit', appliesAt: 'fill', shares: null, limitUsd: null, usedUsd: null, roomUsd: null, perShareUsd: null, microShares: null });
-    expect(limitOf(a, 'budget').perShareUsd).toBe(a.perShare.usd);
-    expect(limitOf(a, 'single_position').perShareUsd).toBe(a.entry.price);
-    expect(limitOf(a, 'stop_distance').perShareUsd).toBeCloseTo(3.7545, 12);
+    expect(limitOf(a, 'opening_volume')).toEqual({ id: 'opening_volume', role: 'limit', appliesAt: 'fill', shares: null, usd: null, limitUsd: null, usedUsd: null, roomUsd: null, perShareUsd: null, microShares: null });
+    // what one share takes of each limit: the price paid of the three that count a position's dollars, the loss of a
+    // share of the two that count planned loss, the distance to the stop, and the stressed loss of a share
+    for (const id of ['cash_kept_free', 'single_position', 'daily_volume']) expect(limitOf(a, id).perShareUsd, id).toBe(a.entry.price);
+    for (const id of ['budget', 'planned_risk']) expect(limitOf(a, id).perShareUsd, id).toBe(a.perShare.usd);
+    expect(limitOf(a, 'stop_distance').perShareUsd).toBe(3.7545); // 100.5004 less 96.7459, exactly
+    expect(limitOf(a, 'joint_stressed_loss').perShareUsd).toBeCloseTo(8.9214084, 10); // 3.7545 + the allowance of 5.1669084: under the price paid, so not capped
+    expect(limitOf(a, 'joint_stressed_loss').perShareUsd).toBeLessThan(a.entry.price);
+    for (const l of a.limits) expect(l.microShares, l.id).toBe(l.shares === null ? null : Math.round(l.shares * 1e6));
     expect(a.inputs).toEqual({
       book: { equityUsd: 100000, freeCashUsd: 100000, marksSession: SIGNAL, positions: 0 },
       dollarVolume: { value: 97_550_000, from: pullbackBars()[19].date, to: SIGNAL },
@@ -250,6 +273,50 @@ describe('beside open positions and plans already chosen', () => {
     expect(limitOf(capped, 'joint_stressed_loss').usedUsd).toBe(200); // 100 × 2.00, not 100 × 5.50
   });
 
+  it('A5: the new trade\'s stressed loss of a share is capped at its price paid too', () => {
+    // an average range of 96 a share: 3.7545 to the stop + 96 + 2.010008 + 0.1005004 is more than the 100.5004 paid
+    const wide = () => { const x = sizingInput(); x.setup.levels.atr = 96; return x; };
+    const alone = sizeTradeOf(wide());
+    expect(alone.perShare.usd).toBeCloseTo(101.8650084, 9);
+    expect(limitOf(alone, 'joint_stressed_loss')).toMatchObject({ perShareUsd: alone.entry.price, shares: 79.601673 }); // 8,000 ÷ 100.5004, not 8,000 ÷ 101.865
+    expect(alone.size).toMatchObject({ shares: 6.544609, usd: 657.74, plannedLossUsd: 666.67, stressedLossUsd: 657.74 }); // the whole position, no more
+    // on Astra's book, 116 of stressed loss is left: 116 ÷ 100.5004 = 1.154224 shares; uncapped it would be 1.138762
+    const beside = sizeTradeOf({ ...wide(), book: astraBook() });
+    expect(beside.binding).toBe('joint_stressed_loss');
+    expect(beside.size).toMatchObject({ shares: 1.154224, usd: 116, stressedLossUsd: 116 });
+  });
+
+  it('exactly at a limit is within it: 100 of stressed loss left, at 10 a share, is 10 shares and not one micro-share fewer', () => {
+    // round figures: close 100, stop 95, range 5, no fall, no cost, so a share plans to lose 10 and its stressed loss is 10
+    const x = roundInput();
+    x.book = { equityCents: 10_000_000, freeCashCents: 9_000_000, marksSession: SIGNAL, positions: [position('HELD', { shares: 100, price: 100, stop: 30, plannedLossPerShare: 15, allowancePerShare: 9 })] };
+    const a = sizeTradeOf(x);
+    expect(a.perShare).toMatchObject({ usd: 10, allowance: 5, parts: { toStop: 5, atr14: 5, overnight: 0, cost: 0 } });
+    expect(limitOf(a, 'joint_stressed_loss')).toMatchObject({ limitUsd: 8000, usedUsd: 7900, roomUsd: 100, shares: 10 }); // the held 100 × (70 + 9)
+    expect(a.size).toEqual({ shares: 10, microShares: 10_000_000, usd: 1000, plannedLossUsd: 100, toStopUsd: 50, stressedLossUsd: 100 });
+    expect(a.bindingAll).toEqual(['joint_stressed_loss']);
+  });
+
+  it('the smallest leg, exactly: one dollar is a size, a hundredth of a cent under it is no room, each naming its limit', () => {
+    const withVolume = (value) => { const x = roundInput(); x.prices.dollarVolume.value = value; return sizeTradeOf(x); };
+    // 0.1% of 1,000 a day is 1.00, which buys 0.01 shares at 100
+    expect(withVolume(1000)).toMatchObject({ money: { answer: 'sized' }, size: { shares: 0.01, usd: 1 }, binding: 'daily_volume' });
+    expect(withVolume(999.99).money).toEqual({ answer: 'follow_only', reasons: [{ code: 'no_room', limit: 'daily_volume', limits: ['daily_volume'] }] });
+    // a book of one dollar: two thirds of a cent to lose buys under a thousandth of a share
+    const book = roundInput();
+    book.book = emptyBook(100);
+    expect(sizeTradeOf(book).money).toEqual({ answer: 'follow_only', reasons: [{ code: 'no_room', limit: 'budget', limits: ['budget'] }] });
+  });
+
+  it('a book that already holds this setup\'s own plan gets no second size: the budget and the 20% are not handed out twice', () => {
+    const first = size();
+    const again = size({ book: { ...emptyBook(), freeCashCents: 10_000_000 - 751_005, positions: [plannedPositionOf(first)] } });
+    expect(again.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'book_holds_this_setup', input: 'book.positions', id: `${SIGNAL}_FIXT_tf1` }] });
+    expect([again.size, again.limits]).toEqual([null, null]);
+    // held as an open position, the same
+    expect(codesOf(size({ book: { ...emptyBook(), positions: [{ ...plannedPositionOf(first), state: 'open' }] } }))).toEqual(['book_holds_this_setup']);
+  });
+
   it('a plan chosen and not filled counts at its planned price paid, exactly as an open position does at its mark', () => {
     const book = (state) => ({ equityCents: 10_000_000, freeCashCents: 9_000_000, marksSession: SIGNAL, positions: [position('P', { state })] });
     expect(size({ book: book('chosen') }).limits).toEqual(size({ book: book('open') }).limits);
@@ -278,16 +345,39 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     expect(a.size).toBeNull();
   });
 
+  it('size_out_of_range: a count the book\'s own share conversion would not hand back is not given either', () => {
+    // 6,730,775,269.369661 shares: a double holds the count, but the book reads it back one micro-share more
+    const a = sizeTradeOf(notHandedBackInput(EXACT_EQUITY_CENTS));
+    expect(limitOf(a, 'budget')).toMatchObject({ microShares: 6_730_775_269_369_661, shares: 6730775269.369661 });
+    expect(toMicroShares(6730775269.369661)).toBe(6_730_775_269_369_662);
+    expect(a.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'size_out_of_range', limit: 'budget' }] });
+    expect(a.size).toBeNull();
+    // so the record of every size that IS given reads back as the same count
+    for (const sized of [size(), size({ option: 'low' }), size({ book: astraBook() }), sizeTradeOf(roundInput())]) {
+      expect(toMicroShares(plannedPositionOf(sized).shares)).toBe(sized.size.microShares);
+    }
+  });
+
   it('every reason has its fixture, and the list is the rule\'s own', () => {
     expect([...FOLLOW_ONLY_CASES.map((c) => c.reason), 'size_out_of_range'].sort()).toEqual([...FOLLOW_ONLY_REASONS].sort());
     expect(new Set(FOLLOW_ONLY_REASONS).size).toBe(FOLLOW_ONLY_REASONS.length);
-    expect(FOLLOW_ONLY_REASONS).toHaveLength(29);
+    expect(FOLLOW_ONLY_REASONS).toHaveLength(32);
+    // the list is the order every answer gives its reasons in: held whole here
+    expect(FOLLOW_ONLY_REASONS).toEqual([
+      'setup_unreadable', 'option_unknown', 'no_levels', 'levels_unusable', 'close_check_unknown', 'price_at_or_below_stop', 'no_target', 'price_at_or_above_target',
+      'target_nearer_than_stop', 'close_check_failed', 'stop_band_unknown', 'stop_too_close', 'stop_too_far', 'schedule_unknown', 'plan_health_unknown', 'plan_strained',
+      'plan_broken', 'report_unreadable', 'report_inside_hold', 'cost_unknown', 'fall_unknown', 'fall_window_stale', 'fall_window_not_trusted', 'daily_volume_unknown',
+      'daily_volume_stale', 'book_unknown', 'book_marks_stale', 'book_position_unusable', 'book_holds_this_setup', 'planned_loss_unknown', 'no_room', 'size_out_of_range',
+    ]);
   });
 
   it('each reason names the input it speaks of', () => {
     const named = {};
     for (const c of FOLLOW_ONLY_CASES) { const input = sizingInput(); c.change(input); named[c.reason] = sizeTradeOf(input).money.reasons[0].input ?? null; }
-    expect(named).toMatchObject({
+    expect(named).toEqual({
+      setup_unreadable: 'setup', report_unreadable: 'report', book_holds_this_setup: 'book.positions',
+      price_at_or_below_stop: 'setup.closeCheck', no_target: 'setup.closeCheck', price_at_or_above_target: 'setup.closeCheck', target_nearer_than_stop: 'setup.closeCheck',
+      close_check_failed: 'setup.closeCheck', stop_too_close: 'setup.stopBand', stop_too_far: 'setup.stopBand', plan_strained: 'health.state', plan_broken: 'health.state',
       option_unknown: 'option', no_levels: 'setup.levels', levels_unusable: 'setup.levels', close_check_unknown: 'setup.closeCheck', stop_band_unknown: 'setup.stopBand',
       schedule_unknown: 'setup.entrySession', plan_health_unknown: 'health.state', report_inside_hold: 'report.touches', cost_unknown: 'cost',
       fall_unknown: 'prices.fallWindow', fall_window_stale: 'prices.fallWindow', fall_window_not_trusted: 'prices.fallWindowTrusted',
@@ -305,6 +395,20 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     // the scan's failed checks arrive in the scan's order; the answer's order is this rule's
     const both = size({ setup: { ...sizingInput().setup, closeCheck: { passed: false, failed: ['at_or_above_target', 'at_or_below_stop'], tie: null } } });
     expect(codesOf(both)).toEqual(['price_at_or_below_stop', 'price_at_or_above_target']);
+  });
+
+  it('two things wrong with one input are both named: a stale window that is also not trusted, a bad book with a bad position', () => {
+    const window = sizingInput();
+    window.prices.fallWindow.window.to = NIGHT_BEFORE;
+    window.prices.fallWindowTrusted = false;
+    expect(codesOf(sizeTradeOf(window))).toEqual(['fall_window_stale', 'fall_window_not_trusted']);
+    const book = size({ book: { equityCents: 1.5, freeCashCents: 10_000_000, marksSession: NIGHT_BEFORE, positions: [position('B', { stop: null }), position('A', { stop: null })] } });
+    expect(book.money.reasons).toEqual([
+      { code: 'book_unknown', input: 'book', because: 'fields', fields: ['equityCents'] },
+      { code: 'book_marks_stale', input: 'book.marksSession', marksSession: NIGHT_BEFORE },
+      { code: 'book_position_unusable', input: 'book.positions', ids: ['A', 'B'], unnamed: 0 }, // by name, whatever order the book lists them in
+    ]);
+    expect(book.inputs.book).toBeNull();
   });
 
   it('a stop a hundredth of a cent under the price gets no size: nothing is worked out for a setup the band refused', () => {
@@ -342,13 +446,44 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     const stated = sizingInput();
     stated.prices.fallWindow.window.to = NIGHT_BEFORE;
     expect(sizeTradeOf(stated).money.reasons).toEqual([{ code: 'fall_window_stale', input: 'prices.fallWindow', to: NIGHT_BEFORE, newest: SIGNAL }]);
+    // the same bars a night older, under a window that still states the signal night
     const newest = sizingInput();
-    newest.prices.fallWindow.bars[0] = { ...newest.prices.fallWindow.bars[0], date: NIGHT_BEFORE };
+    const older = sessionsBack(NIGHT_BEFORE, 61);
+    newest.prices.fallWindow.bars = newest.prices.fallWindow.bars.map((bar, i) => ({ ...bar, date: older[i] }));
     expect(sizeTradeOf(newest).money.reasons).toEqual([{ code: 'fall_window_stale', input: 'prices.fallWindow', to: SIGNAL, newest: NIGHT_BEFORE }]);
     // a window that ends the night AFTER is not the signal night's either
     const later = sizingInput();
     later.prices.fallWindow.window.to = ENTRY;
     expect(codesOf(sizeTradeOf(later))).toEqual(['fall_window_stale']);
+    // and the same for the dollar volume and for the book's marks: dated after the signal night is not dated on it
+    const volume = sizingInput();
+    volume.prices.dollarVolume.window.to = ENTRY;
+    expect(sizeTradeOf(volume).money.reasons).toEqual([{ code: 'daily_volume_stale', input: 'prices.dollarVolume', to: ENTRY }]);
+    expect(size({ book: { ...emptyBook(), marksSession: ENTRY } }).money.reasons).toEqual([{ code: 'book_marks_stale', input: 'book.marksSession', marksSession: ENTRY }]);
+  });
+
+  it('the 61 bars are 61 dated sessions, newest first, none twice: a window that repeats a session is a shorter window', () => {
+    const withBars = (change) => { const x = sizingInput(); change(x.prices.fallWindow.bars); return sizeTradeOf(x).money.reasons; };
+    const outOfOrder = [{ code: 'fall_unknown', input: 'prices.fallWindow', because: 'sessions_not_in_order' }];
+    expect(withBars((bars) => { bars[0] = { ...bars[0], date: bars[1].date }; })).toEqual(outOfOrder); // the newest session twice
+    expect(withBars((bars) => { bars[40] = { ...bars[40], date: bars[39].date }; })).toEqual(outOfOrder);
+    expect(withBars((bars) => { bars.reverse(); })).toEqual(outOfOrder); // oldest first
+    for (const date of [[], null, 20260609, '9 Jun 2026', '2026-13-45']) expect(withBars((bars) => { bars[60] = { ...bars[60], date }; }), String(date)).toEqual(outOfOrder);
+    expect(withBars((bars) => { bars[7] = null; })).toEqual(outOfOrder);
+    // a 62nd bar is not read: the fall is over the newest 61, and the answer records where those begin
+    const longer = sizingInput();
+    const bars = pullbackBars({ n: 62 });
+    longer.prices.fallWindow.bars = bars;
+    expect(sizeTradeOf(longer)).toMatchObject({ money: { answer: 'sized' }, size: { shares: 74.726616 }, inputs: { bars: { from: bars[60].date, to: SIGNAL } } });
+  });
+
+  it('a fact that says it is not usable is not used, whatever else it carries', () => {
+    const window = sizingInput();
+    window.prices.fallWindow.ok = false;
+    expect(sizeTradeOf(window).money.reasons).toEqual([{ code: 'fall_unknown', input: 'prices.fallWindow', because: 'window_missing' }]);
+    const volume = sizingInput();
+    volume.prices.dollarVolume.ok = false;
+    expect(sizeTradeOf(volume).money.reasons).toEqual([{ code: 'daily_volume_unknown', input: 'prices.dollarVolume', because: 'fact_missing' }]);
   });
 
   it('a dollar volume that is not a positive number is unknown, never a limit of nothing', () => {
@@ -374,16 +509,20 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     expect(codesOf(withCheck({ passed: true, failed: ['under_1_to_1'], tie: null }))).toEqual(['target_nearer_than_stop']);
     expect(withCheck({ passed: true, failed: ['under_1_to_1'], tie: null }).target.check).toBe('failed');
     for (const passed of [false, null]) expect(withCheck({ passed, failed: [], tie: null }).money.reasons, String(passed)).toEqual([{ code: 'close_check_failed', input: 'setup.closeCheck', failed: [] }]);
+    // a failure that is not a word at all is still a failure, and the rule does not throw on it
+    expect(withCheck({ passed: false, failed: [Object.create(null), 7], tie: null }).money.reasons).toEqual([{ code: 'close_check_failed', input: 'setup.closeCheck', failed: ['not_a_word', 'not_a_word'] }]);
     for (const check of [null, {}, { passed: true }, { passed: 'yes', failed: [] }, { passed: true, failed: 'none' }]) expect(codesOf(withCheck(check)), JSON.stringify(check)).toEqual(['close_check_unknown']);
     // the same failure listed twice is said once
     expect(codesOf(withCheck({ passed: false, failed: ['no_target', 'no_target'], tie: null }))).toEqual(['no_target']);
   });
 
-  it('the three sessions must be dates in order: the entry after the signal night, the scheduled sale not before the entry', () => {
+  it('the three sessions must be dates in order: the entry after the signal night, the scheduled sale after the entry', () => {
     const withSessions = (entrySession, saleSessionIfDue) => size({ setup: { ...sizingInput().setup, entrySession, saleSessionIfDue } });
-    for (const [entry, sale] of [[SIGNAL, SALE], [NIGHT_BEFORE, SALE], [ENTRY, SIGNAL], [SALE, ENTRY], ['11 Jun 2026', SALE], [ENTRY, 20260626], [ENTRY, null]]) {
+    for (const [entry, sale] of [[SIGNAL, SALE], [NIGHT_BEFORE, SALE], [ENTRY, SIGNAL], [SALE, ENTRY], [ENTRY, ENTRY], ['11 Jun 2026', SALE], [`${ENTRY}T00:00`, SALE], [ENTRY, `x${SALE}`], ['2026-06-31x', SALE], [ENTRY, '2026-13-01'], [ENTRY, 20260626], [ENTRY, null]]) {
       expect(withSessions(entry, sale).money.reasons, `${entry} ${sale}`).toEqual([{ code: 'schedule_unknown', input: 'setup.entrySession' }]);
     }
+    // with no entry session the answer shows none: the signal night is not put in its place
+    expect(withSessions(null, SALE).entry).toMatchObject({ price: 100.4 * (1 + 0.001), session: null });
     expect(size({ setup: { ...sizingInput().setup, signalSession: '10 Jun 2026' } }).money.reasons.map((r) => r.code)).toContain('schedule_unknown');
     // with no schedule the report cannot be placed: it refuses for the schedule and is not also guessed at
     expect(codesOf(size({ setup: { ...sizingInput().setup, entrySession: null }, report: { known: true, touches: DUE } }))).toEqual(['schedule_unknown']);
@@ -402,15 +541,20 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     expect(reasonOf([position('B'), position('A', { shares: 0 })])).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['A'], unnamed: 0 }]);
     expect(reasonOf([position('A'), position('A')])).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['A'], unnamed: 0 }]);
     expect(reasonOf([{ ...position('A'), id: '' }, null])).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [], unnamed: 2 }]);
-    for (const fields of [{ state: 'closed' }, { price: '100' }, { plannedLossPerShare: 0 }, { allowancePerShare: -1 }, { shares: 0.0000004 }, { stop: Infinity }]) {
+    // 75.0000004 shares is not a count the book holds (six decimals): it is not rounded to 75 and counted.
+    // An allowance is above zero and under the planned loss, as a fill makes them (the default is 4.8888 under 8.8888).
+    for (const fields of [{ state: 'closed' }, { price: '100' }, { plannedLossPerShare: 0 }, { allowancePerShare: -1 }, { allowancePerShare: 0 }, { allowancePerShare: 8.8888 }, { allowancePerShare: 9 }, { shares: 0.0000004 }, { shares: 75.0000004 }, { stop: Infinity }]) {
       expect(codesOf(withPositions([position('A', fields)])), JSON.stringify(fields)).toEqual(['book_position_unusable']);
     }
-    // an allowance of zero is a number
-    expect(withPositions([position('A', { allowancePerShare: 0 })]).money.answer).toBe('sized');
+    expect(withPositions([position('A', { allowancePerShare: 8.8887 })]).money.answer).toBe('sized');
     // and the book's own fields: each is named
     expect(size({ book: null }).money.reasons).toEqual([{ code: 'book_unknown', input: 'book', because: 'book_missing' }]);
     expect(size({ book: { equityCents: -1, freeCashCents: 1.5, marksSession: SIGNAL } }).money.reasons).toEqual([{ code: 'book_unknown', input: 'book', because: 'fields', fields: ['equityCents', 'freeCashCents', 'positions'] }]);
+    expect(size({ book: { ...emptyBook(), positions: {} } }).money.reasons).toEqual([{ code: 'book_unknown', input: 'book', because: 'fields', fields: ['positions'] }]);
     expect(codesOf(size({ book: emptyBook(EXACT_EQUITY_CENTS + 1) }))).toEqual(['book_unknown']);
+    // free cash is part of equity: a cent more of it than the book is worth is not a book
+    expect(size({ book: { ...emptyBook(), freeCashCents: 10_000_001 } }).money.reasons).toEqual([{ code: 'book_unknown', input: 'book', because: 'fields', fields: ['freeCashCents'] }]);
+    expect(size({ book: { ...emptyBook(), freeCashCents: 10_000_000 } }).money.answer).toBe('sized');
   });
 
   it('a book with nothing in it, or with cash under its floor, has no room: said, with the limit', () => {
@@ -431,14 +575,34 @@ describe('stated, never blocking', () => {
     // owed is stated on a refusal too
     expect(size({ health: { state: 'strained', checkOwed: true } })).toMatchObject({ money: { answer: 'follow_only' }, stated: ['plan_check_owed'] });
     for (const state of ['Holding', 'fine', '', 'toString', undefined]) expect(codesOf(size({ health: { state } })), String(state)).toEqual(['plan_health_unknown']);
+    // whether a check is owed is said with true or false, or not said: any other word is not read as "not owed"
+    for (const checkOwed of [false, undefined]) expect(size({ health: { state: 'holding', checkOwed } })).toMatchObject({ money: { answer: 'sized' }, stated: [] });
+    for (const checkOwed of ['true', 'false', 1, 0, null]) {
+      expect(size({ health: { state: 'holding', checkOwed } }), String(checkOwed)).toMatchObject({ money: { answer: 'follow_only', reasons: [{ code: 'plan_health_unknown', input: 'health.checkOwed' }] }, stated: [] });
+    }
+  });
+
+  it('an option is one of the three by name: a word that only looks like one is unknown, never locked', () => {
+    for (const option of ['toString', 'constructor', 'HIGH', 'Standard', '', null, undefined, 2]) {
+      expect(size({ option }), String(option)).toMatchObject({ money: { answer: 'follow_only', reasons: [{ code: 'option_unknown', input: 'option' }] }, option: null });
+    }
   });
 
   it('A8: an unknown report date is stated and does not block', () => {
-    for (const report of [null, undefined, { known: false }, { known: true }, { known: true, touches: 'soon' }, { known: 'yes', touches: DUE }]) {
+    // unknown is said by leaving the report out, or by known: false (whatever date sits beside it)
+    for (const report of [null, undefined, { known: false }, { known: false, touches: DUE }]) {
       expect(size({ report }), JSON.stringify(report)).toMatchObject({ money: { answer: 'sized' }, stated: ['report_date_unknown'], size: { shares: 74.726616 } });
     }
     expect(size({ report: null, health: { state: 'holding', checkOwed: true } }).stated).toEqual(STATED);
     expect(STATED).toEqual(['plan_check_owed', 'report_date_unknown']);
+  });
+
+  it('a report said to be known whose date cannot be read, or that does not say whether it is known, is not taken for unknown: no size', () => {
+    for (const report of [{ known: true }, { known: true, touches: 'soon' }, { known: true, touches: `${DUE}T00:00:00Z` }, { known: true, touches: '2026-13-45' }, { known: true, touches: 20260626 }, { known: 'yes', touches: DUE }, { touches: DUE }, {}, 'soon', DUE]) {
+      const a = size({ report });
+      expect(a.money, JSON.stringify(report)).toEqual({ answer: 'follow_only', reasons: [{ code: 'report_unreadable', input: 'report' }] });
+      expect(a.stated).toEqual([]);
+    }
   });
 
   it('A8: a known report inside the exposure, entry session through the scheduled sale, is Follow it only; outside it, nothing is said', () => {
@@ -452,22 +616,49 @@ describe('stated, never blocking', () => {
 
 describe('ruling 6: the band is the scan\'s own answer, and a book that compares a raw number is handed the bound at a tie', () => {
   const withBand = (stopBand) => size({ setup: { ...sizingInput().setup, stopBand } });
+  /** The example with its stop moved to `stop`, and the band reading the scan would keep beside it. */
+  const withStop = (stop, stopBand) => {
+    const x = sizingInput();
+    x.setup.levels.stop = stop;
+    x.setup.stopBand = { side: 'inside', distance: (100.4 - stop) / 100.4, min: 0.03, max: 0.08, tie: null, ...stopBand };
+    return sizeTradeOf(x);
+  };
   it('inside the band: the distance as the scan wrote it', () => {
-    expect(withBand({ side: 'inside', distance: 0.0511, min: 0.03, max: 0.08, tie: null }).stop).toMatchObject({ side: 'inside', distance: 0.0511, forBook: 0.0511, tie: null });
+    expect(withStop(95.27).stop).toEqual({ price: 95.27, distance: (100.4 - 95.27) / 100.4, side: 'inside', forBook: (100.4 - 95.27) / 100.4, tie: null }); // 5.11%
+    expect(withStop(95.27).money.answer).toBe('sized');
   });
   it('exactly 3% or exactly 8%: inside, and the book is handed 0.03 or 0.08 itself whichever side the last digit fell', () => {
+    // 100.40 × 0.97 = 97.388 and 100.40 × 0.92 = 92.368
     for (const distance of [0.029999999999999995, 0.03, 0.030000000000000002]) {
-      const a = withBand({ side: 'inside', distance, min: 0.03, max: 0.08, tie: { at: ['band_min'], agrees: distance >= 0.03 } });
+      const a = withStop(97.388, { distance, tie: { at: ['band_min'], agrees: distance >= 0.03 } });
       expect(a.money.answer).toBe('sized');
       expect(a.stop).toMatchObject({ side: 'inside', distance, forBook: 0.03, tie: { at: ['band_min'], agrees: distance >= 0.03 } });
     }
     for (const distance of [0.07999999999999999, 0.08, 0.08000000000000002]) {
-      expect(withBand({ side: 'inside', distance, min: 0.03, max: 0.08, tie: { at: ['band_max'], agrees: distance <= 0.08 } }).stop.forBook).toBe(0.08);
+      expect(withStop(92.368, { distance, tie: { at: ['band_max'], agrees: distance <= 0.08 } }).stop.forBook).toBe(0.08);
     }
   });
   it('inside by the exact answer though the shown figure slipped out by its last digit: the book is handed the bound', () => {
-    expect(withBand({ side: 'inside', distance: 0.08000000000000002, min: 0.03, max: 0.08, tie: { at: [], agrees: false } }).stop.forBook).toBe(0.08);
-    expect(withBand({ side: 'inside', distance: 0.029999999999999995, min: 0.03, max: 0.08, tie: { at: [], agrees: false } }).stop.forBook).toBe(0.03);
+    expect(withStop(92.368, { distance: 0.08000000000000002, tie: { at: [], agrees: false } })).toMatchObject({ money: { answer: 'sized' }, stop: { forBook: 0.08 } });
+    expect(withStop(97.388, { distance: 0.029999999999999995, tie: { at: [], agrees: false } })).toMatchObject({ money: { answer: 'sized' }, stop: { forBook: 0.03 } });
+  });
+  it('"inside" is believed only beside its own figures: the book\'s two bounds, and this stop\'s distance between them', () => {
+    const refused = (a, because) => {
+      expect(a.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'stop_band_unknown', input: 'setup.stopBand', because }] });
+      expect(a.stop.forBook).toBeNull();
+    };
+    for (const distance of [NaN, undefined, null, '0.05', -0.05, Infinity]) refused(withBand({ side: 'inside', distance, min: 0.03, max: 0.08, tie: null }), 'distance_missing');
+    // a distance that is not between the bounds, however the last digit fell: more than a hair out is out
+    for (const distance of [0.5, 0.0299, 0.0801, 0.029999998, 0.080000002, 0]) refused(withBand({ side: 'inside', distance, min: 0.03, max: 0.08, tie: null }), 'distance_outside');
+    // a distance between the bounds that is not this stop's (the example's stop is 3.64% under its close)
+    for (const distance of [0.05, 0.0365, 0.036395]) refused(withBand({ side: 'inside', distance, min: 0.03, max: 0.08, tie: null }), 'distance_not_this_stop');
+    // a stop 20% away, or a tenth of 1% away, called inside with its true distance
+    refused(withStop(80.32), 'distance_outside');
+    refused(withStop(100.3), 'distance_outside');
+    // a band read against other bounds than the book's is not this band
+    refused(withBand({ ...sizingInput().setup.stopBand, min: 0.02 }), 'bounds_differ');
+    refused(withBand({ ...sizingInput().setup.stopBand, max: 0.1 }), 'bounds_differ');
+    refused(withBand({ side: 'inside', distance: 3.6541 / 100.4 }), 'bounds_differ');
   });
   it('outside the band: which side is said, the stop is never moved, and the book is handed nothing', () => {
     const close = withBand({ side: 'below', distance: 0.0247, min: 0.03, max: 0.08, tie: null });
@@ -476,8 +667,49 @@ describe('ruling 6: the band is the scan\'s own answer, and a book that compares
     const far = withBand({ side: 'above', distance: 0.0804, min: 0.03, max: 0.08, tie: null });
     expect(far.money.reasons).toEqual([{ code: 'stop_too_far', input: 'setup.stopBand', min: 0.03, max: 0.08 }]);
     expect(far.stop).toMatchObject({ price: 96.7459, side: 'above', forBook: null });
-    for (const side of ['Inside', 'near', '', 'toString']) expect(codesOf(withBand({ side, distance: 0.05 })), side).toEqual(['stop_band_unknown']);
+    for (const side of ['Inside', 'near', '', 'toString', undefined, 7]) expect(withBand({ side, distance: 0.05 }).money.reasons, String(side)).toEqual([{ code: 'stop_band_unknown', input: 'setup.stopBand', because: 'side_missing' }]);
     expect(PRACTICE_FIELD_SLOTS.B5_LINE_DISTANCE.short).toEqual({ min: 0.03, max: 0.08 });
+  });
+});
+
+describe('at the choice the band and the target are judged on the signal close, as the scan judged them, not on the price paid', () => {
+  // THE READING BUILT, put to Astra as a question (the build record, "where the code chose"): ruling 6 says the scan's own
+  // side is the band's answer; A2 says entry is the price paid. With a cost of 0.20% the two differ in a thin strip.
+  const small = (levels, stopBand) => {
+    const x = sizingInput();
+    x.cost = { tier: { ...TIERS.small }, known: true };
+    x.setup.levels = { ...x.setup.levels, close: 100, ...levels };
+    x.setup.stopBand = { ...x.setup.stopBand, ...stopBand };
+    return sizeTradeOf(x);
+  };
+  it('a stop 7.95% under the close is inside and sized, though it is 8.13% under the price paid', () => {
+    const a = small({ stop: 92.05, target: 120 }, { side: 'inside', distance: (100 - 92.05) / 100 });
+    expect(a.entry.price).toBe(100 * (1 + 0.002));
+    expect((a.entry.price - 92.05) / a.entry.price).toBeGreaterThan(0.08);
+    expect(a).toMatchObject({ money: { answer: 'sized' }, size: { shares: 49.711178 }, stop: { side: 'inside' } }); // 666.67 ÷ (8.15 + 3.0564 + 2.004 + 0.2004)
+  });
+  it('a stop 2.90% under the close is too close and gets no size, though it is 3.09% under the price paid', () => {
+    const a = small({ stop: 97.1, target: 120 }, { side: 'below', distance: (100 - 97.1) / 100 });
+    expect((a.entry.price - 97.1) / a.entry.price).toBeGreaterThan(0.03);
+    expect(codesOf(a)).toEqual(['stop_too_close']);
+  });
+  it('a target exactly as far above the close as the stop is below passes and is sized, though on the price paid it is nearer', () => {
+    const a = small({ stop: 95, target: 105 }, { side: 'inside', distance: 0.05 });
+    expect(105 - a.entry.price).toBeLessThan(a.entry.price - 95); // 4.80 of reward against 5.20 of risk
+    expect(a).toMatchObject({ money: { answer: 'sized' }, size: { shares: 63.729988 }, target: { price: 105, check: 'passed' } }); // 666.67 ÷ (5.20 + 3.0564 + 2.004 + 0.2004)
+  });
+  it('a check that says it passed is believed only beside levels it could have passed on', () => {
+    const withLevels = (levels) => size({ setup: { ...sizingInput().setup, levels: { ...sizingInput().setup.levels, ...levels } } }).money.reasons;
+    // no target, or one that is not above the close: the scan passes neither
+    for (const target of [null, undefined, NaN, 50, 100.4, '108.40']) expect(withLevels({ target }), String(target)).toEqual([{ code: 'levels_unusable', input: 'setup.levels', fields: ['target'] }]);
+    // a stop that is not below the close
+    for (const stop of [100.4, 101]) expect(withLevels({ stop }), String(stop)).toEqual([{ code: 'levels_unusable', input: 'setup.levels', fields: ['stop'] }]);
+    expect(withLevels({ stop: 101, target: 99 })).toEqual([{ code: 'levels_unusable', input: 'setup.levels', fields: ['stop', 'target'] }]);
+    // a failed check is the scan's own word: the levels beside it are not looked at again
+    const failed = sizingInput();
+    failed.setup.levels.target = null;
+    failed.setup.closeCheck = { passed: false, failed: ['no_target'], tie: null };
+    expect(codesOf(sizeTradeOf(failed))).toEqual(['no_target']);
   });
 });
 
@@ -544,7 +776,10 @@ describe('exact arithmetic: every rounding makes the size smaller', () => {
 describe('the answer\'s shape', () => {
   const KEYS = ['version', 'plannedLossVersion', 'at', 'setup', 'money', 'option', 'entry', 'stop', 'target', 'perShare', 'size', 'limits', 'binding', 'bindingAll', 'stated', 'inputs'];
   it('every answer has the same fields, and names both versions', () => {
-    const answers = [size(), size({ option: 'low' }), size({ option: 'high' }), size({ setup: null }), sizeTradeOf(), size({ book: bookBeside({ standard: 4, low: 1 }) }), sizeTradeOf(outOfRangeInput(EXACT_EQUITY_CENTS))];
+    const answers = [
+      size(), size({ option: 'low' }), size({ option: 'high' }), size({ setup: null }), size({ setup: 'a setup' }), sizeTradeOf(), sizeTradeOf(null),
+      size({ book: bookBeside({ standard: 4, low: 1 }) }), sizeTradeOf(outOfRangeInput(EXACT_EQUITY_CENTS)), sizeTradeOf(notHandedBackInput(EXACT_EQUITY_CENTS)), sizeTradeOf(roundInput()),
+    ];
     for (const c of FOLLOW_ONLY_CASES) { const input = sizingInput(); c.change(input); answers.push(sizeTradeOf(input)); }
     for (const a of answers) {
       expect(Object.keys(a)).toEqual(KEYS);
@@ -589,45 +824,84 @@ describe('the cost is the book\'s own: one function, exported from fills.js for 
 });
 
 describe('nothing the app runs reads it yet (tasks 6.4 and 7.1 will)', () => {
-  const SKIP = new Set(['node_modules', 'dist', 'coverage', 'docs']);
+  // Every folder of the repository and the scripts at its top. Left out: vendored code and build output at any depth,
+  // and the written records (the top folder `docs`).
+  const SKIP = new Set(['node_modules', 'dist', 'coverage']);
+  const SCRIPT = /\.(?:[cm]?[jt]s|[jt]sx)$/;
   const walk = (rel, out) => {
     for (const e of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
       if (e.name.startsWith('.') || SKIP.has(e.name)) continue;
-      const child = `${rel}/${e.name}`;
-      if (e.isDirectory()) walk(child, out);
-      else if (/\.(?:[cm]?js|jsx|ts|tsx)$/.test(e.name)) out.push(child);
+      const child = rel === '' ? e.name : `${rel}/${e.name}`;
+      if (e.isDirectory()) { if (child !== 'docs') walk(child, out); } else if (SCRIPT.test(e.name)) out.push(child);
     }
     return out;
   };
-  const importers = (files) => files.filter((f) => /tradeSizing/i.test(f.text) && importSpecifiersOf(f.text, f.path).some((s) => /(?:^|\/)tradeSizing(?:\.js)?(?:[?#].*)?$/i.test(s))).map((f) => f.path).sort();
+  const importers = (files) => files.filter((f) => /tradeSizing/i.test(f.text) && importSpecifiersOf(f.text, f.path).some((s) => /(?:^|\/)tradeSizing(?:\.[cm]?[jt]s)?(?:[?#].*)?$/i.test(s))).map((f) => f.path).sort();
+  // A wider net for the ways in that no import line shows (a pattern for many files, a loader called by hand): every
+  // file whose code, comments apart, so much as names the rule.
+  const namers = (files) => files.filter((f) => /tradeSizing/i.test(f.text) && /tradeSizing/i.test(stripComments(f.text, f.path))).map((f) => f.path).sort();
   // read once, outside a row's five seconds, as the planned-loss row does
-  const files = ['api', 'src', 'scripts', 'test'].flatMap((top) => walk(top, [])).map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') }));
+  const files = walk('', []).map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') }));
   const text = readFileSync(path.join(HERE, 'tradeSizing.js'), 'utf8');
-  const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const code = (s) => stripComments(s, 'tradeSizing.js');
 
-  it('its only importers are its two test files', () => {
-    expect(files.length).toBeGreaterThan(1000);
+  it('its only importers are its two test files, and no other file\'s code so much as names it', () => {
+    expect(files.length).toBeGreaterThan(4000);
+    for (const top of ['api/', 'src/', 'scripts/', 'test/', 'research/', 'discovery/', 'tracer/']) expect(files.some((f) => f.path.startsWith(top)), top).toBe(true);
+    expect(files.some((f) => !f.path.includes('/'))).toBe(true); // the scripts at the top
     expect(importers(files)).toEqual(['api/_utils/practiceField/tradeSizing.properties.test.js', 'api/_utils/practiceField/tradeSizing.test.js']);
+    // the third is the planned-loss rule's own list of who may import it, which names this rule's file
+    expect(namers(files)).toEqual(['api/_utils/practiceField/plannedLoss.test.js', 'api/_utils/practiceField/tradeSizing.properties.test.js', 'api/_utils/practiceField/tradeSizing.test.js']);
   });
-  it('the scan sees each way in: a plain import, a re-export and a dynamic import; a comment is not one', () => {
-    const f = (t) => importers([{ path: 'api/x.js', text: t }]);
+  it('the scan sees each way in: a plain import, a re-export, a dynamic import, another ending; a comment is not one', () => {
+    const f = (t, p = 'api/x.js') => importers([{ path: p, text: t }]);
     expect(f("import { sizeTradeOf } from './_utils/practiceField/tradeSizing.js';")).toHaveLength(1);
     expect(f("export * from './tradeSizing.js';")).toHaveLength(1);
     expect(f("const m = await import('./tradeSizing.js');")).toHaveLength(1);
+    expect(f("import { sizeTradeOf } from './tradeSizing';")).toHaveLength(1);
+    expect(f("import { sizeTradeOf } from './tradeSizing.mjs';")).toHaveLength(1);
+    expect(f("import { sizeTradeOf } from '../practiceField/TradeSizing.js?raw';")).toHaveLength(1);
     expect(f('// see tradeSizing.js\nexport const a = 1;')).toHaveLength(0);
+    // and the wider net sees what no import line shows; a comment is still not one
+    const n = (t) => namers([{ path: 'api/x.js', text: t }]);
+    expect(n("const all = import.meta.glob('./tradeSizing*.js');")).toHaveLength(1);
+    expect(n("const load = createRequire(import.meta.url); const m = load('./tradeSizing.js');")).toHaveLength(1);
+    expect(n("const m = await import(`./${'tradeSizing'}.js`);")).toHaveLength(1);
+    expect(n('/* tradeSizing.js sizes it */\nexport const a = 1; // see tradeSizing.js')).toHaveLength(0);
+    expect(SCRIPT.test('x.mts') && SCRIPT.test('x.cjs') && SCRIPT.test('x.tsx') && !SCRIPT.test('x.json')).toBe(true);
   });
   it('it imports these seven files and no other, and its code names no clock, chance, process or network', () => {
     expect(importSpecifiersOf(text, 'tradeSizing.js')).toEqual([
       '../../../src/data/practiceFieldSlots.js', '../mandateRounding.js', '../setupEvaluator/evidenceValues.js', './constants.js', './fills.js', './money.js', './plannedLoss.js',
     ]);
-    const REACH = /\b(?:Date|random|performance|process|globalThis|fetch|console|setTimeout|require)\b/;
+    // and it loads nothing by a path worked out as it runs
+    expect(opaqueImportsOf(text, 'tradeSizing.js')).toEqual([]);
+    const LOADS = /\bimport\s*\(|\bimport\s*\.\s*meta\b/;
+    const REACH = /\b(?:Date|random|randomUUID|getRandomValues|performance|process|globalThis|navigator|document|fetch|XMLHttpRequest|WebSocket|console|setTimeout|setInterval|setImmediate|queueMicrotask|require|Intl|Temporal|crypto|localStorage)\b/;
     expect(code(text)).not.toMatch(REACH);
-    expect(code(text.replace('  const answer = blankAnswer();', '  if (Date.now() < 0) return null;\n  const answer = blankAnswer();'))).toMatch(REACH); // planted
+    expect(code(text)).not.toMatch(LOADS);
+    // planted, each where the rule begins: a clock read, one hidden between two strings that look like a comment's
+    // ends, a timer, and a load by a path worked out as it runs
+    const planted = (line) => code(text.replace('  const answer = blankAnswer();', `  ${line}\n  const answer = blankAnswer();`));
+    expect(planted('if (Date.now() < 0) return null;')).toMatch(REACH);
+    expect(planted('const open = "/*"; if (Date.now() < 0) return null; const shut = "*/";')).toMatch(REACH);
+    expect(planted('queueMicrotask(() => {});')).toMatch(REACH);
+    expect(planted('const day = new Intl.DateTimeFormat().format();')).toMatch(REACH);
+    expect(planted('const more = import(asked.path);')).toMatch(LOADS);
+    expect(planted('// Date.now() is never read here')).not.toMatch(REACH);
   });
   it('it has no rounding call of its own, so it can join the money path with no entry in the rounding scan', () => {
     const RAW_ROUNDING = /Math\.round\s*\(|Math\.floor\s*\(|Math\.ceil\s*\(|\.toFixed\s*\(/;
     expect(text).not.toMatch(RAW_ROUNDING);
     expect(`${text}\nconst n = Math.floor(1.5);`).toMatch(RAW_ROUNDING); // planted
+    // nor by another spelling: no member of that name is read at all, called or not, and no shortcut that drops a fraction
+    const ROUNDERS = ['round', 'floor', 'ceil', 'trunc', 'fround', 'toFixed', 'toPrecision'];
+    const named = (s) => memberNamesOf(s, 'tradeSizing.js').map((m) => m.name).filter((name) => ROUNDERS.includes(name));
+    const SHORTCUT = /~~|[^|]\|\s*0\b|>>>?\s*0\b|\bparseInt\s*\(|\bMath\s*\[/;
+    expect(named(text)).toEqual([]);
+    expect(code(text)).not.toMatch(SHORTCUT);
+    expect(named(`${text}\nconst a = Math?.floor(1.5); const b = Math['trunc'](1.5); const c = (1.5).toPrecision(1); const f = Math.round;`).sort()).toEqual(['floor', 'round', 'toPrecision', 'trunc']); // planted
+    for (const line of ['const n = ~~1.5;', 'const n = 1.5 | 0;', 'const n = 1.5 >> 0;', "const n = parseInt('1.5', 10);", "const n = Math['flo' + 'or'](1.5);"]) expect(code(`${text}\n${line}`), line).toMatch(SHORTCUT); // planted
     // and it never names the engine's price function or calls a fill (exits.test.js holds the folder to that)
     expect(code(text)).not.toMatch(/\b(?:executedPriceFor|executeIdeaFill|computeExecution)\b/);
   });
