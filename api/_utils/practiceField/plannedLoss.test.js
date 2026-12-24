@@ -98,7 +98,7 @@ describe('g: the worst fall from a close to the next session\'s price, over 60 s
   });
 });
 
-describe('nothing the app runs reads it yet (task 6.2 decides)', () => {
+describe('nothing the app runs reads it yet (task 6.2\'s sizing rule does, and nothing the app runs reads that rule)', () => {
   const SKIP = new Set(['node_modules', 'dist', 'coverage', 'docs']);
   const walk = (rel, out) => {
     for (const e of readdirSync(path.join(ROOT, rel), { withFileTypes: true })) {
@@ -112,10 +112,11 @@ describe('nothing the app runs reads it yet (task 6.2 decides)', () => {
   const importers = (files) => files.filter((f) => /plannedLoss/i.test(f.text) && importSpecifiersOf(f.text, f.path).some((s) => /(?:^|\/)plannedLoss(?:\.js)?(?:[?#].*)?$/i.test(s))).map((f) => f.path).sort();
   // read once, outside a row's five seconds, as the daily-bars import guard does
   const files = ['api', 'src', 'scripts', 'test'].flatMap((top) => walk(top, [])).map((p) => ({ path: p, text: readFileSync(path.join(ROOT, p), 'utf8') }));
-  it('its only importers are this test and the measurement that produced its figures', () => {
+  it('its only importers are this test, the sizing rule that takes the loss of a share from it (task 6.2) and the measurement that produced its figures', () => {
     expect(files.length).toBeGreaterThan(1000);
     expect(importers(files)).toEqual([
-      'api/_utils/practiceField/plannedLoss.test.js', 'scripts/experiments/stop-room/run.mjs', 'scripts/experiments/stop-room/sizes.mjs', 'scripts/experiments/stop-room/stops.mjs',
+      'api/_utils/practiceField/plannedLoss.test.js', 'api/_utils/practiceField/tradeSizing.js',
+      'scripts/experiments/stop-room/run.mjs', 'scripts/experiments/stop-room/sizes.mjs', 'scripts/experiments/stop-room/stops.mjs',
     ]);
   });
   it('the scan sees each way in: a plain import, a re-export and a dynamic import; a comment is not one', () => {
