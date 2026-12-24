@@ -51,6 +51,13 @@ export const MAX_SESSIONS = 250;
 /** The most comparisons a card's conditions may unfold into: a wrapper inside a wrapper multiplies. */
 export const MAX_COMPARISONS = 5000;
 
+/**
+ * How many sector funds there are: "the 11". A place among the sector funds is a place among all of them, so the reading is
+ * not known unless the input holds exactly this many. Written here, not read from the nightly prices' list module, so the lab
+ * adds no reader to that module; a test holds that the stocks' sectors name exactly this many funds between them.
+ */
+export const SECTOR_FUND_COUNT = 11;
+
 /** The reasons a suggestion may give (session 2): a short fixed list, none of them a result. */
 export const SUGGESTION_REASONS = Object.freeze(['fired_too_early', 'fired_too_late', 'fired_too_often', 'fired_too_rarely', 'missed_a_condition', 'one_condition_too_many', 'worth_a_look']);
 

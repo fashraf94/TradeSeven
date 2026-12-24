@@ -22,7 +22,6 @@ export { hashOf } from '../setup-scan-2026/files.mjs';
 export { loadFile, offlineDb } from '../setup-scan-2026/offline.mjs';
 
 export { FACT_WINDOWS } from '../../../api/_utils/dailyBars/constants.js';
-export { SECTOR_FUNDS } from '../../../api/_utils/dailyBars/list.js';
 export { dollarVolumeOf, liquidityTierOf, rankSwings, sectorFundFactOf, splitAnswerAt, swingOf, symbolFactsOf } from '../../../api/_utils/dailyBars/facts.js';
 export { readHistories, readNightAnswers } from '../../../api/_utils/dailyBars/factsRun.js';
 

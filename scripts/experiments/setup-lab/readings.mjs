@@ -39,10 +39,10 @@
 //
 // NOTHING AFTER THE NIGHT IS READ (rule 1): every family reads bars at or before the session it is asked about.
 
-import { LabError, MAX_SESSIONS, ON, ON_PREFIX, SPY, WHY } from './constants.mjs';
+import { LabError, MAX_SESSIONS, ON, ON_PREFIX, SECTOR_FUND_COUNT, SPY, WHY } from './constants.mjs';
 import {
   addDecimal, calculateATR, calculateBollingerBands, calculateMACD, calculateRSISeries, calculateSMA, classifyVolume, compareDecimal, computeRS,
-  divideByInteger, dollarVolumeOf, FACT_WINDOWS, liquidityTierOf, multiplyDecimal, SECTOR_FUNDS, sectorFundFactOf, sectorFundOf, subtractDecimal, swingOf,
+  divideByInteger, dollarVolumeOf, FACT_WINDOWS, liquidityTierOf, multiplyDecimal, sectorFundFactOf, sectorFundOf, subtractDecimal, swingOf,
   TF_SETUP_V1_THRESHOLDS as T, toDecimal, toNumber,
 } from './source.mjs';
 
@@ -366,7 +366,7 @@ const FAMILIES = {
       nomemo: true,
       at(s, j, i) {
         // a place among the sector funds is a place among all of them: with one missing from the input it is not known
-        if (s.input.sectorFunds.length !== SECTOR_FUNDS.length) return unknown(WHY.fundsMissing);
+        if (s.input.sectorFunds.length !== SECTOR_FUND_COUNT) return unknown(WHY.fundsMissing);
         const funds = s.input.sectorFunds.map((f) => s.input.reader(f));
         for (const f of funds) {
           const why = f.trust(j - n, i);

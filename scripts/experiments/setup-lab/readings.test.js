@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { marketOf, SECTOR_FUNDS, SESSIONS, SPY, statedSplit, STOCKS } from './__fixtures__/market.mjs';
-import { LabError, WHY } from './constants.mjs';
+import { LabError, SECTOR_FUND_COUNT, WHY } from './constants.mjs';
 import { inputOf } from './input.mjs';
 import { answerOf, catalogue, compareValues, LATER, readingOf, SCAN_READINGS } from './readings.mjs';
 import {
@@ -358,6 +358,10 @@ describe('ties, the other symbol\'s own questions, and what a reading may hold (
     const fewer = inputOf({ sessions: m.sessions, histories: new Map([...m.histories].filter(([s]) => s !== 'XLB')), nights: m.nights });
     expect(readingOf(place).cell(fewer, fewer.reader(S), I)).toEqual({ why: WHY.fundsMissing });
     expect(cellOf(place).v).toBeGreaterThanOrEqual(1);
+    // the 11 is the product's own: the stocks' sectors name 11 funds between them, and the input reads each as a sector fund
+    expect(new Set(STOCKS.map(sectorFundOf)).size).toBe(SECTOR_FUND_COUNT);
+    expect([...new Set(STOCKS.map(sectorFundOf))].sort()).toEqual([...m.input.sectorFunds].sort());
+    expect(SECTOR_FUND_COUNT).toBe(11);
   });
 
   it('the relative strength asks the fund\'s own window, and SPY\'s, and says whose is not held', () => {
