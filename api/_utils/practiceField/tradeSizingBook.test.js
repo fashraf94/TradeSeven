@@ -721,6 +721,19 @@ describe('the two volume limits are the stock\'s in this window, across families
     // TWO STRAYS IN ONE STOCK: each is refused by its own check, and neither is named to the other
     const both = windowOf({ made: [changed({ entrySession: '2026-06-12' }), { ...forty(), record: { ...forty().record, entrySession: '2026-06-12' } }], price: 100.4, opening: 5000 }).window;
     expect(both.answers.map(codesOf)).toEqual([['plan_unusable'], ['plan_unusable']]);
+    // EVERY OTHER PLAN OF THE STOCK IS REFUSED, WHEREVER IT STANDS AMONG THE ANSWERS, not the first alone. The stray is the
+    // plan whose answer comes first:
+    const strayForty = () => { const second = forty(); return { ...second, record: { ...second.record, entrySession: '2026-06-12' } }; };
+    const turned = windowOf({ made: [sixty(), strayForty()], price: 100.4, opening: 5000 }).window;
+    expect(turned.answers.map((x) => [x.setup.family, x.size?.shares ?? null, codesOf(x)])).toEqual([['dv1', null, ['plan_unusable']], ['tf1', null, ['book_position_unusable']]]);
+    expect(turned.answers[1].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [turned.answers[0].setup.id], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
+    // and a stock of three plans, of 60, 40 and 25 shares. The control: the 50 are shared 24, 16 and 10
+    const third = () => byHand(breakdownIn('FIXT'), 25);
+    expect(windowOf({ made: [sixty(), forty(), third()], price: 100.4, opening: 5000 }).window.answers.map((x) => [x.setup.family, x.size.shares])).toEqual([['ct1', 10], ['dv1', 16], ['tf1', 24]]);
+    const three = windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty(), third()], price: 100.4, opening: 5000 }).window;
+    expect(three.answers.map((x) => [x.setup.family, x.size?.shares ?? null, codesOf(x)])).toEqual([['ct1', null, ['book_position_unusable']], ['dv1', null, ['book_position_unusable']], ['tf1', null, ['plan_unusable']]]);
+    for (const other of three.answers.slice(0, 2)) expect(other.money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [three.answers[2].setup.id], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
+    expect(three.combined).toBeNull();
     // WHAT THE WINDOW CANNOT SEE, and the build record says: the same record NOT HANDED IN is, by the book, a plan of
     // another session, and the second is given its 40
     expect(sharesOf(windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty()], handIn: [forty()], price: 100.4, opening: 5000 }).window)).toEqual([40]);
