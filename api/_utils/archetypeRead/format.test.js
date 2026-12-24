@@ -54,7 +54,7 @@ describe('a day: as the plan\'s page writes one', () => {
     expect(days).toBe(10957);
   });
   it('what is no day of the calendar has no text', () => {
-    for (const d of [null, undefined, '', '2026-13-01', '2026-00-10', '2026-12-00', '2026-12-32', '2026-02-29', '2100-02-29', '2026-02-31', '2026-04-31', '2026-12-8', 20261208, '2026-12-08T00:00:00Z', ' 2026-12-08']) expect(dayText(d), String(d)).toBeNull();
+    for (const d of [null, undefined, '', '0000-01-01', '2026-13-01', '2026-00-10', '2026-12-00', '2026-12-32', '2026-02-29', '2100-02-29', '2026-02-31', '2026-04-31', '2026-12-8', 20261208, '2026-12-08T00:00:00Z', ' 2026-12-08']) expect(dayText(d), String(d)).toBeNull();
   });
 });
 

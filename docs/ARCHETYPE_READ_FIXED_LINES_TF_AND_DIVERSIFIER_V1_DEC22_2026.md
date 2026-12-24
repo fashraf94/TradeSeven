@@ -199,7 +199,7 @@ The lines' version is `archetype-read-lines/3`. No rule version moves with it. T
   - The last step for T9 and D8: **"Not set. The numbers of {day} give no stop and target."**
   - The sector step when another plan's sector could not be read: **"Not known for {day}. The sector of another plan you follow could not be read."**
   - The last step when the row was made by another levels rule: **"Not set. The stop and target cannot be shown for {day}."**
-- Four lines for the plan page's two tiles, from the row's own stored levels at the close of {day}. {percent} is a bare number with one decimal, the line supplies the percent sign. {number} is a bare number with one decimal, cut and never rounded up.
+- Four lines for the plan page's two tiles, from the row's own stored levels at the close of {day}. {percent} is a bare number with one decimal, the line supplies the percent sign. {number} is a bare number with one decimal, cut and never rounded up. The four lines' words are approved; how the two numbers are written is the builder's choice, put to Flash in session 2's stop report, and so is this: {percent} is rounded half up, and has two decimals when one would read 0.0.
   - Under the Target tile: **"{percent}% above the close"**
   - Under the Stop tile: **"{percent}% below the close"**
   - Beside the tiles: **"The target is {number} times as far as the stop."**

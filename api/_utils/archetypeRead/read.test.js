@@ -357,6 +357,14 @@ describe('a row this folder does not understand says nothing: not judged, with n
     nothingSaid(readOf({ family: 'tf1', symbol: 'AAPL', door: { state: 'computed', night: S, row: altered(ROWS.T1, { session: '2026-12-18' }) } }));
     nothingSaid(readOf({ family: 'dv1', symbol: 'CSCO', door: doorOf(altered(ROWS.D1, { symbol: 'MSFT' })), cover: NOT_COVERED }));
   });
+  it('a row of a night that is no day of the calendar, judged or not: also one whose line names no day', () => {
+    const never = '2026-02-30';
+    for (const row of [ROWS.T1, ROWS.split, ROWS.gap, ROWS.short]) {
+      const said = altered(row, { session: never, id: row.id.replace(S, never) });
+      expect(readOf({ family: 'tf1', symbol: row.symbol, door: doorOf(row) }).code).not.toBeNull();
+      nothingSaid(readOf({ family: 'tf1', symbol: row.symbol, door: { state: 'computed', night: never, row: said } }));
+    }
+  });
   it.each([
     ['an answer the scan does not give', altered(ROWS.T1, { answer: 'maybe' })],
     ['a setup of a pattern with no line', altered(ROWS.T3, { pattern: 'gap_and_go', patternsSatisfied: ['gap_and_go'] })],

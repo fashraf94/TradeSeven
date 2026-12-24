@@ -36,9 +36,9 @@
 // reads the plan again just before, because a check raises its revision.
 //
 // ITS CHART (`page.chart`) is asked for once, as the page opens, beside the plan's own read: neither waits for the other, and a chart that is
-// refused or fails holds nothing back. Never by a timer, and not again after Follow or Stop; only "Try again" on its own card asks again. The
-// server's "off" is remembered by uid until the app is loaded again, as its 404 is: from then on no page asks. A plan that has ended has no
-// picture, so none is asked for.
+// refused or fails holds nothing back. Never by a timer, and not again after Follow or Stop, nor when the plan's own read is tried again; only
+// "Try again" on its own card asks again. The server's "off" is remembered by uid until the app is loaded again, as its 404 is: from then on
+// no page asks. A plan that has ended has no picture, so none is asked for.
 //
 // ACCEPTING THE NOTICE (`accept`) sends the version the player was shown, one request at a time for that sign-in: a hub opened
 // again while it is out follows the same request and never sends a second. When the server takes it, the answer is put on the last
@@ -407,17 +407,22 @@ export default function useHubPlans({ noBook = null } = {}) {
   const retryChart = useCallback(() => {
     const now = pageRef.current;
     if (now?.chart?.status !== 'error') return;
-    turn({ ...now, chart: LOADING_CHART });
-    askChart(now.opened, now.id);
-  }, [turn, askChart]);
+    // Switched off, or stopped on this very page, since it failed: there is none to ask for.
+    const none = NO_CHARTS.has(uid) || (now.kind === 'followed' && now.facts?.following === false);
+    turn({ ...now, chart: none ? null : LOADING_CHART });
+    if (!none) askChart(now.opened, now.id);
+  }, [uid, turn, askChart]);
 
   const openPage = useCallback(async (row) => {
     if (!key) return;
     const id = row.kind === 'followed' ? row.planId : row.sessionId;
-    const opened = {};
-    const hasChart = !row.ended && !NO_CHARTS.has(uid);
-    turn({ key, opened, id, kind: row.kind, row, status: 'loading', facts: null, busy: null, error: null, said: null, chart: hasChart ? LOADING_CHART : null });
-    if (hasChart) askChart(opened, id);
+    const was = pageRef.current;
+    // The plan's own read once more is the same opening: its chart is not in it, and stays as it is or on its way.
+    const again = was?.status === 'error' && was.key === key && was.id === id;
+    const opened = again ? was.opened : {};
+    const asks = !again && !row.ended && !NO_CHARTS.has(uid);
+    turn({ key, opened, id, kind: row.kind, row, status: 'loading', facts: null, busy: null, error: null, said: null, chart: again ? was.chart : asks ? LOADING_CHART : null });
+    if (asks) askChart(opened, id);
     const out = row.kind === 'followed' ? await readFollowedPlan({ planId: id }) : await readPlanToChoose({ sessionId: id });
     if (out.off) NOT_ADMITTED.add(uid);
     if (!onPage(opened)) return;

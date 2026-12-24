@@ -112,6 +112,9 @@ function finishedWithoutChart() {
   expect(text('[data-hub-plans-nothing-bought]')).toBe('Nothing has been bought');
 }
 
+// Some rows draw a play frame by frame, more than once.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
   it('picture off, or not asked: the page without a chart, and not a word about one', () => {
     for (const none of [null, undefined, { status: 'ready', picture: null }]) {
@@ -131,6 +134,8 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     draw(name, layout);
     // How far each is from the close, and how the two compare, in the server's words.
     expect(beside()).toEqual(besideOf(ANSWERS[name]));
+    // Beside the tiles while there is room for a line of it, and under them when there is not: never in a column a word wide.
+    expect([q('[data-hub-plan-tiles]').style.flexWrap, q('[data-hub-plan-tiles]').contains(q('[data-hub-plan-ratio]')), q('[data-hub-plan-ratio]').style.flexBasis]).toEqual(layout === 'phone' ? ['', false, '150px'] : ['wrap', true, '150px']);
     expect(beside().every((words) => words.length > 15)).toBe(true);
     expect([stage(), chartIs(), button(), levels(), tiles()]).toEqual(['rest', 'rest', REST, ['target', 'stop'], [['target', target.text], ['stop', stop.text]]]);
     expect(tags()).toMatchObject({ target: `${WORDS.target}${target.text}`, stop: `${WORDS.stop}${stop.text}`, close: `${WORDS.lastClose}${latest.close.text}`, sma50: `${WORDS.average(50)}${latest.sma50.text}` });
@@ -142,6 +147,48 @@ describe.each(LAYOUTS)('every row of the state table, %s', (layout) => {
     pass(3_001);
     expect([button(), levels(), tiles(), clock.due.size]).toEqual([[WORDS.again, WORDS.againHint], ['target', 'stop'], [['target', target.text], ['stop', stop.text]], 0]);
     expect(beside()).toEqual(besideOf(ANSWERS[name]));
+  });
+
+  it.each(['T1', 'D1', 'T2', 'T4', 'T9', 'naturalPullback', 'naturalBreakout', 'naturalTurn'])('the place over the chart (%s): all that will stand there is in it from the first moment to the last, and one is seen, so the chart never moves', (name) => {
+    const { steps: all6, through, levels: { stop, target } } = ANSWERS[name];
+    const both = stop.value !== null && target.value !== null;
+    draw(name, layout);
+    const over = () => [...q('[data-hub-plan-top]').children];
+    // At rest there are the two tiles and nothing that waits.
+    expect(all('[data-hub-plan-unseen]')).toHaveLength(0);
+    const headings = all6.slice(0, through).map((step) => step.heading);
+    const wait = () => {
+      const all7 = over();
+      expect(all7.map((el) => [el.style.gridArea.replace(/ \/ auto/g, ''), el.style.minWidth])).toEqual(all7.map(() => ['1 / 1', '0px']));
+      expect(all7.map((el) => el.textContent).filter((words, at) => at < through && !words.includes(headings[at]))).toEqual([]);
+      expect(all7).toHaveLength(through + (both ? 1 : 0));
+      // One that is not seen is not read out either, and carries no mark of the one that is.
+      for (const el of all7) expect([el.style.visibility === 'hidden', el.getAttribute('aria-hidden') === 'true', el.querySelector('[data-hub-plan-lit], [data-hub-plan-tile], [data-hub-plan-tiles], [data-hub-plan-ratio], [data-hub-plan-tile-under]') === null]).toEqual(Array(3).fill(el.dataset.hubPlanUnseen === ''));
+      return all7.findIndex((el) => el.style.visibility !== 'hidden');
+    };
+    press('[data-hub-plan-play]');
+    act(() => clock.frame(0));
+    // Before the first step lights nothing is seen, and the room is there.
+    expect(wait()).toBe(-1);
+    const seen = [];
+    for (let at = 0; at < through; at += 1) { pass(momentOf(playOf(ANSWERS[name]), at) - (at ? momentOf(playOf(ANSWERS[name]), at - 1) : -1)); seen.push(wait()); }
+    expect(seen).toEqual(headings.map((_, at) => at));
+    pass(6_000);
+    expect(wait()).toBe(both ? through : through - 1);
+    expect(tiles()).toHaveLength(both ? 2 : 0);
+  });
+
+  it.each(['T1', 'naturalPullback'])('the tags beside the chart do not move as the stop and the target come in (%s)', (name) => {
+    draw(name, layout);
+    const places = () => Object.fromEntries(all('[data-hub-plan-tag]').map((el) => [el.dataset.hubPlanTag, el.style.top]));
+    playTo(name, ANSWERS[name].steps.length - 2);
+    const before = places();
+    expect(Object.keys(before)).toEqual(['close']);
+    pass(6_002);
+    const after = places();
+    expect(Object.keys(after).sort()).toEqual(['close', 'stop', 'target']);
+    expect(after.close).toBe(before.close);
+    expect(new Set(Object.values(after)).size).toBe(3);
   });
 
   it.each(['T2', 'D2'])('found, a stop but no target (%s): the stop\'s line alone, and no box', (name) => {

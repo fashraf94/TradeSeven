@@ -88,7 +88,8 @@ export function chartOf(picture, { phone = false, playing = false, technical = f
 
   const step = WIDE / (days.length + (stop !== null || target !== null || due !== null ? room.ahead : 1));
   const x = (at) => round((at + 0.5) * step);
-  const busiest = Math.max(...days.map((day) => day.volume), 1);
+  // A stored day may have no volume: then it has no bar.
+  const busiest = Math.max(...days.map((day) => day.volume ?? 0), 1);
   const last = days.length - 1;
   const [from, to] = [placeOf(days, picture.fund?.moves?.from), placeOf(days, picture.fund?.moves?.to)];
   const peak = placeOf(days, picture.levels?.high20?.day);
@@ -110,7 +111,7 @@ export function chartOf(picture, { phone = false, playing = false, technical = f
     body: round(step * 0.64),
     candles: days.map((day, at) => {
       const [upper, lower] = [y(Math.max(day.open, day.close)), y(Math.min(day.open, day.close))];
-      const tall = round((day.volume / busiest) * room.volume);
+      const tall = round(((day.volume ?? 0) / busiest) * room.volume);
       return {
         x: x(at), high: y(day.high), low: y(day.low), top: upper, tall: round(Math.max(1.5, lower - upper)), tone: day.close >= day.open ? 'pos' : 'neg',
         volume: { top: round(room.height - UNDER - tall), tall },

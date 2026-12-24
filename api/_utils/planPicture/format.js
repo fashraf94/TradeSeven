@@ -8,7 +8,7 @@
 //   a split's ratio  a bare number, no more decimals than it has and three at most: 2, 1.118
 // A price and a day are written by the archetype read's own two functions.
 
-import { tenthsText, toDecimal, unitsOf } from './source.js';
+import { tenthsText, unitsOf } from './source.js';
 
 /** A fraction as a percent with a sign: 0.0425 → `+4.25%`. Null when it is not a finite number. */
 export function percentText(x) {
@@ -22,15 +22,13 @@ const pow10 = (n) => 10n ** BigInt(n);
 
 /**
  * What percent `part` is of `whole`: 3.65 of 100.4 is `3.6`. One that would read `0.0` is written with two decimals, so a
- * level is never said to be at the close it is not at. Null unless both are finite numbers above zero, and when two decimals
- * would read zero too.
+ * level is never said to be at the close it is not at. Both are read to a hundred-millionth: a stored distance is a price less
+ * a price in floating point (20.11 less 20 is 0.10999999999999943), and what that left behind must not turn a half down. Null
+ * unless both are finite numbers above zero, and when two decimals would read zero too.
  */
 export function sizeText(part, whole) {
-  const p = toDecimal(part);
-  const w = toDecimal(whole);
-  if (p === null || w === null || p.m <= 0n || w.m <= 0n) return null;
-  const e = p.e < w.e ? p.e : w.e;
-  const [over, under] = [p.m * pow10(p.e - e), w.m * pow10(w.e - e)];
+  const [over, under] = [unitsOf(part, 8), unitsOf(whole, 8)];
+  if (over === null || under === null || over <= 0n || under <= 0n) return null;
   /** The percent in whole units of 10^-places, half up. */
   const at = (places) => (over * pow10(2 + places) * 2n + under) / (under * 2n);
   if (at(1) > 0n) return tenthsText(at(1));

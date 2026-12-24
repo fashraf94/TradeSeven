@@ -384,7 +384,7 @@ const isLevelOfADay = (v) => isLevel(v) && orNone(isDay)(v.day);
 const chartShape = () => ({
   night: isDay,
   ...Object.fromEntries(['answerWord', 'pattern', 'title', 'sameDayBreakout', 'line'].map((key) => [key, orNone(isText)])),
-  candles: { splits: [{ date: isDay }], days: [{ date: isDay, open: isNumber, high: isNumber, low: isNumber, close: isNumber, volume: isNumber }] },
+  candles: { splits: [{ date: isDay }], days: [{ date: isDay, open: isNumber, high: isNumber, low: isNumber, close: isNumber, volume: orNone(isNumber) }] },
   averages: [{ sma20: orNone(isNumber), sma50: orNone(isNumber) }],
   latest: { close: isLevel, sma20: isLevel, sma50: isLevel },
   levels: { stop: isLevel, target: isLevel, high20: isLevelOfADay, low20: isLevelOfADay },
@@ -393,7 +393,7 @@ const chartShape = () => ({
   plan: {
     wrongIf: { level: orNone(isNumber), text: orNone(isText) }, wrongIfDate: { date: orNone(isDay) }, nextReport: { date: orNone(isDay), symbol: orNone(isText) },
   },
-  fund: orNone({ symbol: isText, closes: [{ date: isDay, close: isNumber }], base: orNone({ date: isDay, close: isNumber }), moves: orNone({ from: orNone(isDay), to: orNone(isDay) }) }),
+  fund: orNone({ symbol: orNone(isText), closes: [{ date: isDay, close: isNumber }], base: orNone({ date: isDay, close: isNumber }), moves: orNone({ from: orNone(isDay), to: orNone(isDay) }) }),
   case: orNone({ foundOn: orNone(isDay) }),
   labels: [isText],
 });

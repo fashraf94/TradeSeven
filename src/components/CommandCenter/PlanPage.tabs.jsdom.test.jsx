@@ -203,6 +203,13 @@ describe('which tab is open', () => {
     again(ready('T1'));
     expect([tabs(), opened()]).toEqual([TABS, [['risks'], ['risks']]]);
   });
+  it('nor when the tab that was open at first was not picked, and the chart\'s comes in before it', () => {
+    const more = { facts: { saved: { ...SAVED, question: null, isTrue: null, sells: [], fact: null, peers: [] } } };
+    show({ status: 'loading' }, 'desktop', more);
+    expect([tabs(), opened()[0]]).toEqual([['risks', 'evidence', 'dates'], ['risks']]);
+    again(ready('T1'), more);
+    expect([tabs(), opened()]).toEqual([['technical', 'risks', 'evidence', 'dates'], [['risks'], ['risks']]]);
+  });
   it('the open one goes: the first is open in its place, and the one that comes back is open again', () => {
     show(ready('T1'));
     openTab('technical');
@@ -301,6 +308,15 @@ describe.each(LAYOUTS)('Technical, %s', (layout) => {
       toggle(key);
       expect([tags(), lines()]).toEqual(whole.slice(0, 2));
     }
+    // Nor do the tags of the others: each stands where it stood with every group on.
+    const places = () => Object.fromEntries([...chart().querySelectorAll('[data-hub-plan-tag]')].map((el) => [el.dataset.hubPlanTag, el.style.top]));
+    const stood = places();
+    expect(new Set(Object.values(stood)).size).toBe(8);
+    for (const [key, own] of Object.entries(groups)) {
+      toggle(key);
+      expect(places()).toEqual(Object.fromEntries(Object.entries(stood).filter(([tag]) => !own.includes(tag))));
+      toggle(key);
+    }
     // All of them off: the candles, the last close and the plan's own price stay.
     for (const key of Object.keys(groups)) toggle(key);
     expect(Object.keys(tags()).sort()).toEqual(['close', 'wrong']);
@@ -352,6 +368,36 @@ describe.each(LAYOUTS)('Technical, %s', (layout) => {
     const last = picture.steps[picture.through - 1];
     const place = placeOf(picture.candles.days, last.day);
     expect([pressed(), ring()?.[0] ?? null]).toEqual(place >= 0 ? [[last.number], last.number] : [[], null]);
+    // And only the step with the ring stands out in the list.
+    const marked = all('[data-hub-plan-pattern-step]').filter((el) => el.firstElementChild.style.background !== 'transparent').map((el) => Number(el.dataset.hubPlanPatternStep));
+    expect(marked).toEqual(place >= 0 ? [last.number] : []);
+  });
+
+  it('what the player switched, and the step they picked, are as they left them when they come back to the tab; another opening starts anew', () => {
+    technical('T1', layout);
+    const atFirst = [switches(), pressed(), tags()];
+    toggle('averages');
+    press('[data-hub-plan-pick="3"]');
+    const left = [switches(), pressed(), ring(), tags()];
+    expect([left[0].map(([, , on]) => on), left[1], 'sma20' in left[3]]).toEqual([['true', 'false', 'true'], [3], false]);
+    openTab('risks');
+    expect(q('[data-hub-plan-levels-chart]')).toBeNull();
+    openTab('technical');
+    expect([switches(), pressed(), ring(), tags()]).toEqual(left);
+    // A ring that was taken off stays off.
+    press('[data-hub-plan-pick="3"]');
+    openTab('why');
+    openTab('technical');
+    expect([pressed(), ring()]).toEqual([[], null]);
+    technical('T1', layout);
+    expect([switches(), pressed(), tags()]).toEqual(atFirst);
+  });
+
+  it('a switch keeps its focus ring inside itself: on the phone the row scrolls, and would cut one outside', () => {
+    technical('T1', layout);
+    const row = q('[data-hub-plan-switch]').parentElement;
+    expect(row.style.overflowX).toBe(layout === 'phone' ? 'auto' : '');
+    expect(all('[data-hub-plan-switch]').map((el) => el.hasAttribute('data-hub-inset-focus'))).toEqual([true, true, true]);
   });
 
   it('one ring at a time, and a second press takes it off', () => {

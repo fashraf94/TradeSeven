@@ -202,11 +202,11 @@ export function researchFormAdmissionOf(uid) {
 
 /**
  * Is this the Plans tab's read, the run's own read, the plan page's picture or one of the run's operations (plans from a
- * direction)? Read from the request alone: `GET ?list=plans`, `GET ?runId=` or `GET ?picture=` with no list, or a POST
- * whose action is `run`.
+ * direction)? Read from the request alone: `GET ?list=plans`, `GET ?runId=` with no list, `GET ?picture=` with no list,
+ * run or session, or a POST whose action is `run`.
  */
 export function isPlansRequest(req) {
-  if (req?.method === 'GET') return req.query?.list === 'plans' || (req.query?.list === undefined && (typeof req.query?.runId === 'string' || (typeof req.query?.picture === 'string' && req.query?.runId === undefined)));
+  if (req?.method === 'GET') return req.query?.list === 'plans' || (req.query?.list === undefined && (typeof req.query?.runId === 'string' || (typeof req.query?.picture === 'string' && req.query?.runId === undefined && req.query?.sessionId === undefined)));
   return req?.method === 'POST' && req.body !== null && typeof req.body === 'object' && !Array.isArray(req.body) && req.body.action === 'run';
 }
 

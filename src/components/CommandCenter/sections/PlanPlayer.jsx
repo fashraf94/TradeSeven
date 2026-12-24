@@ -17,7 +17,7 @@
 // `PlanTechnical` is the Technical tab (session 2), below: the same picture with every level on it, the list of them, and the pattern's steps.
 // No timer, listener or observer; the frames are hub/usePlanPlay.js's.
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import { cssVar } from '../../../theme/cssTokens';
 import { formatHubMarketDate } from '../hub/activityDates';
@@ -51,26 +51,26 @@ function shownOf(chart) {
 }
 
 /** A level's name, its own `text`, and how far it is from the close, in the server's words. */
-function Tile({ name, level, under, tone }) {
+function Tile({ name, level, under, tone, seen }) {
   return (
-    <div data-hub-plan-tile={tone === 'pos' ? 'target' : 'stop'} style={{ flex: '0 1 200px', minWidth: 0, padding: '9px 14px 7px', borderRadius: 13, background: tint(tone === 'pos' ? 'emerald' : 'red', 0.09), border: `1px solid ${tint(tone === 'pos' ? 'emerald' : 'red', 0.3)}` }}>
+    <div data-hub-plan-tile={!seen ? undefined : tone === 'pos' ? 'target' : 'stop'} style={{ flex: '0 1 200px', minWidth: 0, padding: '9px 14px 7px', borderRadius: 13, background: tint(tone === 'pos' ? 'emerald' : 'red', 0.09), border: `1px solid ${tint(tone === 'pos' ? 'emerald' : 'red', 0.3)}` }}>
       <span style={{ display: 'block', fontSize: 12.5, lineHeight: 1.3, color: C.ink2 }}>{name}</span>
       <Mono style={{ display: 'block', fontSize: 23, lineHeight: 1.25, fontWeight: 600, letterSpacing: '-0.02em', color: cssVar(tone) }}>{level.text}</Mono>
-      <span data-hub-plan-tile-under="" style={{ display: 'block', minHeight: 17, fontSize: 12.5, lineHeight: '17px', color: C.ink2 }}>{under}</span>
+      <span data-hub-plan-tile-under={seen ? '' : undefined} style={{ display: 'block', minHeight: 17, fontSize: 12.5, lineHeight: '17px', color: C.ink2 }}>{under}</span>
     </div>
   );
 }
 
-/** The two tiles, and beside them (under them on the phone) how the one compares with the other. */
-function Tiles({ picture: { levels, tiles }, phone }) {
+/** The two tiles, and beside them (under them on the phone, and where there is no room for a line of it) how the one compares with the other. */
+function Tiles({ picture: { levels, tiles }, phone, seen = true }) {
   const has = (level) => level?.value !== null && level?.value !== undefined;
   if (!has(levels?.target) && !has(levels?.stop)) return null;
-  const ratio = tiles?.ratio ? <p data-hub-plan-ratio="" style={{ margin: phone ? '7px 0 0' : 0, minWidth: 0, flex: '1 1 0', fontSize: 13.5, lineHeight: 1.45, color: C.ink, textWrap: 'pretty' }}>{tiles.ratio}</p> : null;
+  const ratio = tiles?.ratio ? <p data-hub-plan-ratio={seen ? '' : undefined} style={{ margin: phone ? '7px 0 0' : 0, minWidth: 0, flex: '1 1 150px', fontSize: 13.5, lineHeight: 1.45, color: C.ink, textWrap: 'pretty' }}>{tiles.ratio}</p> : null;
   return (
     <>
-      <div data-hub-plan-tiles="" style={{ display: 'flex', alignItems: 'center', gap: phone ? 10 : 14 }}>
-        {has(levels.target) ? <Tile name={PLANS.chart.target} level={levels.target} under={tiles?.target} tone="pos" /> : null}
-        {has(levels.stop) ? <Tile name={PLANS.chart.stop} level={levels.stop} under={tiles?.stop} tone="neg" /> : null}
+      <div data-hub-plan-tiles={seen ? '' : undefined} style={{ display: 'flex', alignItems: 'center', ...(phone ? { gap: 10 } : { flexWrap: 'wrap', gap: '8px 14px' }) }}>
+        {has(levels.target) ? <Tile name={PLANS.chart.target} level={levels.target} under={tiles?.target} tone="pos" seen={seen} /> : null}
+        {has(levels.stop) ? <Tile name={PLANS.chart.stop} level={levels.stop} under={tiles?.stop} tone="neg" seen={seen} /> : null}
         {phone ? null : ratio}
       </div>
       {phone ? ratio : null}
@@ -201,6 +201,35 @@ function Labels({ labels }) {
   return <p data-hub-plan-labels="" style={{ margin: 0, display: 'flex', flexWrap: 'wrap', gap: '2px 16px', fontSize: 12.5, fontWeight: 600, lineHeight: 1.45, color: C.ink2 }}>{labels.map((label) => <span key={label}>{label}</span>)}</p>;
 }
 
+/** The lit step over the chart: its number and its heading; on the phone its sentence too. The list beside it says the same to a screen reader. */
+function LitStep({ step, phone, seen }) {
+  return (
+    <div aria-hidden="true" data-hub-plan-lit={seen ? step.number : undefined} style={{ display: 'flex', alignItems: phone ? 'flex-start' : 'center', gap: 13 }}>
+      <StepNumber step={step} reached size={phone ? 32 : 40} />
+      <div style={{ minWidth: 0 }}>
+        <p style={{ margin: 0, fontSize: phone ? 20 : 27, fontWeight: 700, lineHeight: 1.22, letterSpacing: '-0.02em', color: step.holds === true ? C.gold : C.ink, textWrap: 'balance' }}>{step.heading}</p>
+        {!phone && step.holds === false ? <p style={{ margin: '2px 0 0', fontSize: 13.5, fontWeight: 600, lineHeight: 1.35, color: C.neg }}>{PLANS.chart.doesNotHold}</p> : null}
+        {phone && step.line ? <p style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty' }}>{step.line}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What stands over the chart. At rest, the two tiles. In the play every step it reaches and, when it ends on them, the tiles all stand in one
+ * place and one of them is seen: the place is as tall as the tallest from the first moment to the last, at any width, so the chart stays still.
+ */
+function OverTheChart({ picture, phone, open, lit, tiles, both }) {
+  if (!open) return <div data-hub-plan-top=""><Tiles picture={picture} phone={phone} /></div>;
+  const place = (key, seen, what) => <div key={key} aria-hidden={seen ? undefined : 'true'} data-hub-plan-unseen={seen ? undefined : ''} style={{ gridArea: '1 / 1', minWidth: 0, visibility: seen ? undefined : 'hidden' }}>{what}</div>;
+  return (
+    <div data-hub-plan-top="" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      {picture.steps.slice(0, picture.through).map((step) => place(step.number, !tiles && step === lit, <LitStep step={step} phone={phone} seen={!tiles && step === lit} />))}
+      {both ? place('tiles', tiles, <Tiles picture={picture} phone={phone} seen={tiles} />) : null}
+    </div>
+  );
+}
+
 /** The card with the chart on it. */
 function ChartCard({ picture, row, player, button, plays, phone }) {
   const name = row.name || row.symbol;
@@ -210,7 +239,7 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
   const { stop, target } = picture.levels ?? {};
   const both = typeof stop?.value === 'number' && typeof target?.value === 'number';
   // The play ends on the stop and the target only when it holds both; else its last step stays.
-  const tiles = !frame || (frame.ended && both);
+  const tiles = Boolean(frame?.ended && both);
   return (
     <Card pad={phone ? 12 : 16} data-hub-plan-card="" data-hub-plan-running={player.running ? '' : undefined} style={{ flex: '1.9 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12, ...(phone ? { flexBasis: '100%' } : null), ...(player.open ? { border: `1px solid ${tint('gold', 0.42)}`, boxShadow: `0 0 44px ${tint('gold', 0.08)}` } : null) }}>
       {player.running ? <style>{QUIET_CSS}</style> : null}
@@ -218,21 +247,7 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
         <span style={{ fontSize: 15, fontWeight: 600, color: C.ink, minWidth: 0, overflowWrap: 'anywhere' }}>{name}{row.name ? <> <Mono style={{ fontSize: 12.5, color: C.ink2 }}>{row.symbol}</Mono></> : null}</span>
         <span>{PLANS.chart.from(formatHubMarketDate(picture.night))}</span>
       </p>
-      {/* The tallest thing that stands here in the play: the two tiles with their lines, or a step's own. Less, and the chart moves as the play ends. */}
-      <div data-hub-plan-top="" style={player.open ? { minHeight: phone ? 112 : 80 } : undefined}>
-        {tiles ? <Tiles picture={picture} phone={phone} /> : null}
-        {!tiles && lit ? (
-          // The list beside it says the same to a screen reader.
-          <div aria-hidden="true" data-hub-plan-lit={lit.number} style={{ display: 'flex', alignItems: phone ? 'flex-start' : 'center', gap: 13 }}>
-            <StepNumber step={lit} reached size={phone ? 32 : 40} />
-            <div style={{ minWidth: 0 }}>
-              <p style={{ margin: 0, fontSize: phone ? 20 : 27, fontWeight: 700, lineHeight: 1.22, letterSpacing: '-0.02em', color: lit.holds === true ? C.gold : C.ink, textWrap: 'balance' }}>{lit.heading}</p>
-              {!phone && lit.holds === false ? <p style={{ margin: '2px 0 0', fontSize: 13.5, fontWeight: 600, lineHeight: 1.35, color: C.neg }}>{PLANS.chart.doesNotHold}</p> : null}
-              {phone && lit.line ? <p style={{ margin: '4px 0 0', fontSize: 13.5, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty' }}>{lit.line}</p> : null}
-            </div>
-          </div>
-        ) : null}
-      </div>
+      <OverTheChart picture={picture} phone={phone} open={player.open} lit={lit} tiles={tiles} both={both} />
       <PlanChart picture={picture} chart={chart} name={name} phone={phone} frame={frame} />
       {frame ? <AverageNames picture={picture} whole={frame.shown === picture.candles.days.length} /> : null}
       {plays ? <Bar picture={picture} player={player} button={button} /> : null}
@@ -307,7 +322,7 @@ export default function PlanStage({ chart, onRetryChart, row, clock, children })
 /** A switch for one group of levels: a press takes the group off the chart, or puts it back. */
 function Switch({ name, on, onPress, colors }) {
   return (
-    <button type="button" aria-pressed={on} onClick={onPress} data-hub-plan-switch={name.key} style={{
+    <button type="button" aria-pressed={on} onClick={onPress} data-hub-plan-switch={name.key} data-hub-inset-focus="" style={{
       appearance: 'none', font: 'inherit', cursor: 'pointer', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: PHONE_TARGET, padding: '0 13px', borderRadius: 11, whiteSpace: 'nowrap',
       border: `1px solid ${on ? HAIR_2 : HAIR}`, background: on ? C.raised : 'transparent', color: on ? C.ink : C.ink2,
     }}>
@@ -384,13 +399,18 @@ function PatternCard({ picture, row, picked, onPick }) {
   );
 }
 
-/** @param {object} p.picture  one with days to draw */
-export function PlanTechnical({ picture, row }) {
+/**
+ * @param {object}   p.picture  one with days to draw
+ * @param {object}   p.view     what the player made of the tab, kept by the tabs: `{ levels, averages, reach }`, which groups are on, and `step`,
+ *                              the number of the step with the ring (null: none; not there: none chosen yet)
+ * @param {Function} p.onView   sets it
+ */
+export function PlanTechnical({ picture, row, view, onView }) {
   const phone = useHubComposition() === 'phone';
   const chart = useMemo(() => chartOf(picture, { phone, technical: true }), [picture, phone]);
-  const [on, setOn] = useState({ levels: true, averages: true, reach: true });
-  // The step the play ends on is the one with its ring at first.
-  const [picked, setPicked] = useState(() => (picture.pattern ? picture.steps[picture.through - 1].number : null));
+  // The step the play ends on has its ring at first, when it has a day on the chart; a step without one is never the picked one.
+  const last = picture.pattern ? picture.steps[picture.through - 1] : null;
+  const picked = view.step !== undefined ? view.step : last && placeOf(picture.candles.days, last.day) >= 0 ? last.number : null;
   const { levels } = picture;
   const has = (level) => typeof level?.value === 'number';
   const violet = cssVar('purple');
@@ -402,12 +422,12 @@ export function PlanTechnical({ picture, row }) {
   const drawing = (
     <Card pad={phone ? 12 : 16} data-hub-plan-technical-chart="" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div role="group" aria-label={PLANS.chart.keyLevels} style={{ display: 'flex', gap: 8, minWidth: 0, ...(phone ? { overflowX: 'auto', paddingBottom: 2 } : { flexWrap: 'wrap' }) }}>
-        {switches.map((name) => <Switch key={name.key} name={name} colors={name.colors} on={on[name.key]} onPress={() => setOn((was) => ({ ...was, [name.key]: !was[name.key] }))} />)}
+        {switches.map((name) => <Switch key={name.key} name={name} colors={name.colors} on={view[name.key]} onPress={() => onView((was) => ({ ...was, [name.key]: !was[name.key] }))} />)}
       </div>
-      <LevelsChart picture={picture} chart={chart} name={row.name || row.symbol} phone={phone} on={on} step={picture.steps.find((step) => step.number === picked) ?? null} />
+      <LevelsChart picture={picture} chart={chart} name={row.name || row.symbol} phone={phone} on={view} step={picture.steps.find((step) => step.number === picked) ?? null} />
     </Card>
   );
-  const pattern = picture.pattern ? <PatternCard picture={picture} row={row} picked={picked} onPick={setPicked} /> : null;
+  const pattern = picture.pattern ? <PatternCard picture={picture} row={row} picked={picked} onPick={(step) => onView((was) => ({ ...was, step }))} /> : null;
   const list = <KeyLevels picture={picture} />;
   if (phone) return <div style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>{drawing}{pattern}{list}</div>;
   return (

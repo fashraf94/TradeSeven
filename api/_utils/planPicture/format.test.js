@@ -26,9 +26,23 @@ describe('how far a level is from the close: a bare percent with one decimal', (
     [3.6541, 100.4, '3.6'], [8, 100.4, '8.0'], [108.4 - 100.4, 100.4, '8.0'],
     // half goes up, exactly, on the decimal the number prints as: 0.35 of 10 is 3.5, 0.345 of 10 is 3.45
     [0.345, 10, '3.5'], [0.3449, 10, '3.4'], [0.0149, 0.4, '3.7'], [12.345, 100, '12.3'], [1, 3, '33.3'], [2, 3, '66.7'], [150, 100, '150.0'],
+    // what floating point leaves of a price less a price is no distance: 0.11 of 20 is 0.55, and 0.27 of 24 is 1.125
+    [20.11 - 20, 20, '0.6'], [20.13 - 20, 20, '0.7'], [100.45 - 100.4, 100, '0.1'], [20.10999999 - 20, 20, '0.5'],
     // never "0.0% above the close": one that small has two decimals, and past two there is nothing to say
     [0.05, 100, '0.1'], [0.049, 100, '0.05'], [0.005, 100, '0.01'], [0.0049, 100, null],
   ])('%s of %s is %s', (part, whole, text) => { expect(sizeText(part, whole)).toBe(text); });
+  it('a level and a close of whole cents: the percent their two prices give, half up, whatever the subtraction left', () => {
+    let halves = 0;
+    const wrong = [];
+    for (let close = 2000; close <= 50_000; close += 40) for (let up = 1; up <= 400; up += 7) {
+      const tenths = (BigInt(up) * 2000n + BigInt(close)) / (BigInt(close) * 2n);
+      if ((up * 2000) % close === 0 && ((up * 2000) / close) % 2 === 1) halves += 1;
+      const said = sizeText((close + up) / 100 - close / 100, close / 100);
+      if (tenths > 0n && said !== `${tenths / 10n}.${tenths % 10n}`) wrong.push([up, close, said]);
+    }
+    expect(wrong).toEqual([]);
+    expect(halves).toBeGreaterThan(100);
+  });
   it('nothing is said of what is no number, of zero, or of a side under zero', () => {
     for (const [a, b] of [[null, 1], [1, null], [undefined, 1], [0, 1], [1, 0], [-1, 2], [1, -2], [NaN, 1], [1, Infinity], ['1', 2]]) expect(sizeText(a, b)).toBeNull();
   });

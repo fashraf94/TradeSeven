@@ -72,7 +72,7 @@ describe('the lines file', () => {
     });
     expect(FORMATS).toEqual({
       price: 'a dollar sign and two decimals', times: 'a bare number with one decimal; the sentence supplies "times"', percent: 'a percent with a sign',
-      day: 'a session\'s date as the page writes it, "Mon Dec 21"', size: 'a bare number with one decimal; the line supplies the percent sign', name: 'the sector\'s display name', reason: 'a short plain reason from a fixed list',
+      day: 'a session\'s date as the page writes it, "Mon Dec 21"', size: 'a bare number with one decimal, or two when one would read 0.0; the line supplies the percent sign', name: 'the sector\'s display name', reason: 'a short plain reason from a fixed list',
     });
   });
 

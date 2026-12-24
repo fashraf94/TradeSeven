@@ -290,6 +290,8 @@ describe('what a player reads, written here (the plan page, session 2)', () => {
     expect(await tilesWith({ risk: null })).toEqual({ stop: null, target: '8.0% above the close', ratio: 'The target is 2.1 times as far as the stop.' });
     expect(await tilesWith({ reward: null })).toEqual({ stop: '3.6% below the close', target: null, ratio: 'The target is 2.1 times as far as the stop.' });
     expect((await tilesWith({ ratio: null })).ratio).toBeNull();
+    // With no target handed on there is no line for it and none for the two, whatever else the row's levels hold.
+    expect(await tilesWith({ reward: 8, ratio: 2.19 }, 'T2')).toEqual({ stop: '5.1% below the close', target: null, ratio: null });
     expect(await tilesWith({ close: null })).toEqual({ stop: null, target: null, ratio: 'The target is 2.1 times as far as the stop.' });
   });
   it('no line where the last step hands on no stop: a breakout, one waiting, one under the cost line, nothing yet, not judged', async () => {

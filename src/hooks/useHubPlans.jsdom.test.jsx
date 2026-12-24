@@ -1372,6 +1372,52 @@ describe('one plan\'s page', () => {
       expect([r.charts.length, seen.page]).toEqual([2, null]);
     });
 
+    it('the plan\'s own "Try again" leaves the chart as it is: here already, still on its way, or failed; one request for one opening', async () => {
+      const failed = async () => { await answerTo('session', PLANS_REQUESTS.cut); expect(seen.page.status).toBe('error'); };
+      await open(CHOOSE);
+      await chart(0, ready);
+      await failed();
+      await open(CHOOSE);
+      expect([seen.page.status, seen.page.chart.picture, r.charts.length]).toEqual(['loading', PICTURE, 1]);
+      await answerTo('session', { ok: true, page: facts() });
+      expect([seen.page.status, seen.page.chart.picture]).toEqual(['ready', PICTURE]);
+      // Still on its way: its answer lands on the page it was asked for.
+      act(() => { seen.closePage(); });
+      await open(CHOOSE);
+      await failed();
+      await open(CHOOSE);
+      expect([seen.page.chart, r.charts.length]).toEqual([{ status: 'loading' }, 2]);
+      await chart(1, PLANS_REQUESTS.cut);
+      expect([seen.page.status, seen.page.chart]).toEqual(['loading', { status: 'error' }]);
+      await failed();
+      await open(CHOOSE);
+      expect([seen.page.chart, r.charts.length]).toEqual([{ status: 'error' }, 2]);
+      // Another plan's page is another opening, though the one before had failed.
+      await failed();
+      await open(FOLLOWED);
+      expect([seen.page.chart, r.charts.length]).toEqual([{ status: 'loading' }, 3]);
+    });
+
+    it('a chart that failed is not asked for again once the plan is stopped, or once the server has said off', async () => {
+      await open(FOLLOWED);
+      await answerTo('plan', { ok: true, page: plan() });
+      await chart(0, PLANS_REQUESTS.cut);
+      act(() => { seen.stopFollowing(); });
+      await settle();
+      await answerTo('plan', { ok: true, page: plan() });
+      await answerTo('stop', { ok: true, page: plan({ following: false }) });
+      act(() => { seen.retryChart(); });
+      expect([r.charts.length, seen.page.chart]).toEqual([1, null]);
+      // Two pages, one after the other: the first one's "off" comes last.
+      await open(CHOOSE);
+      act(() => { seen.closePage(); });
+      await open(CHOOSE);
+      await chart(2, PLANS_REQUESTS.cut);
+      await chart(1, refusedAs('off'));
+      act(() => { seen.retryChart(); });
+      expect([r.charts.length, seen.page.chart]).toEqual([3, null]);
+    });
+
     it('an answer for a page that was closed, or for the one before, fills nothing', async () => {
       await open(CHOOSE);
       await open(FOLLOWED);

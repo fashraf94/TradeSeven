@@ -277,8 +277,8 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   // plans from a direction (session 2): the Plans tab's one read, only for a caller the form's switch admits; for any
   // other caller `plans` is an unknown list and the request goes on below exactly as before
   if (req.query?.list === 'plans' && (invited || sharedResearchFormOnFor(uid))) return readTabOp(res, { db, uid, invited, nowMs: t0 });
-  // the plan page (session 2): one plan's or one finished form's picture, by its id, only when no list and no run is asked for
-  if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined) return readPictureOp(req, res, { db, uid, invited });
+  // the plan page (session 2): one plan's or one finished form's picture, by its id, only when no list, run or session is asked for
+  if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined && req.query?.sessionId === undefined) return readPictureOp(req, res, { db, uid, invited });
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's

@@ -40,10 +40,10 @@ function withLine(starts, change, section = null) {
 const ADDED = '\n   Changed by the plan thread on Dec 23, 2026: the step is judged on a finished form as on a followed plan, because the archetype\'s read makes the join with the player\'s other followed plans for both.';
 
 describe('the lines in code against the founder\'s lines file', () => {
-  it('the file kept in docs is version 3, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, and nothing else', () => {
+  it('the file kept in docs is version 3, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, and nothing else', () => {
     expect(TEXT.split(ADDED)).toHaveLength(2);
     expect(TEXT.split(ADDED)[0].split('\n').at(-1)).toMatch(/^1\. Card 5 keeps the step .*\*\*"Not known until you follow this plan\."\*\*$/);
-    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([21025, '14e07a7d55aa49dd869e7893c018be11d09c604767b36eb5a519e2830df8d99b']);
+    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([21251, '7be0e37b106389da35ab882e8f9bf149704ff15498231d63f669096b9e48839e']);
   });
   it('says the same, letter for letter, in both directions: 20 read lines and 21 steps of the file, 46 texts in their own places, 139 texts of the code', () => {
     const { wrong, compared } = compareWith(TEXT);

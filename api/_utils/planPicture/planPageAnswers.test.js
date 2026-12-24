@@ -172,6 +172,8 @@ const MAKERS = {
     'T1', 'T2', 'T2b', 'T3', 'T4', 'T5', 'T6', 'T6p', 'T7', 'T8', 'T9', 'D1', 'D2', 'D4', 'D4a', 'D5', 'D6', 'D7', 'D8',
     'T1split', 'D1split', 'splitInside', 'D1fundSplit', 'fundSplit', 'fundGap',
   ].map((name) => [name, world(name)])),
+  // a stored day may have no volume (dailyBars/file.js, 2): its candle is drawn, and it has no bar
+  dayWithoutVolume: world('T1', { docs: changed('dailyBars/AAPL_2026', (year) => { year.bars[MADE_OF.T1.bars[25].date].volume = null; }) }),
   covered: world('D1', { docs: { ...otherPlan('plan-2', 'AAPL'), ...otherRow('AAPL') } }),
   coverNotKnown: world('D1', { docs: otherPlan('plan-2', 'AAPL') }),
   levelsRuleNotKnown: onRow((row) => { row.scan.levelsRule = 'made-up-levels/v9'; }),

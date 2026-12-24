@@ -207,10 +207,11 @@ describe('a caller\'s own line picker (plans from a direction)', () => {
     [{ method: 'GET', query: { runId: 'r' } }, true],
     [{ method: 'GET', query: { runId: 'r', list: 'open' } }, false],
     [{ method: 'GET', query: { runId: ['r'] } }, false],
-    // the plan page, session 2: one plan's picture, when neither a list nor a run is asked for
+    // the plan page, session 2: one plan's picture, when no list, run or session is asked for
     [{ method: 'GET', query: { picture: 'p' } }, true],
     [{ method: 'GET', query: { picture: 'p', list: 'open' } }, false],
     [{ method: 'GET', query: { picture: 'p', runId: ['r'] } }, false],
+    [{ method: 'GET', query: { picture: 'p', sessionId: 's' } }, false],
     [{ method: 'GET', query: { picture: ['p'] } }, false],
     [{ method: 'POST', query: { picture: 'p' }, body: {} }, false],
     [{ method: 'GET', query: { list: 'open' } }, false],

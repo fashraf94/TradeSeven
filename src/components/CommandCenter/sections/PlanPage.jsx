@@ -99,7 +99,7 @@ function whyOf({ facts: { saved: { question, isTrue, sells, fact, peers } } }) {
 }
 
 /** Technical: only with a chart to draw. */
-const technicalOf = ({ picture, row }) => (picture ? <PlanTechnical picture={picture} row={row} /> : null);
+const technicalOf = ({ picture, row, view, onView }) => (picture ? <PlanTechnical picture={picture} row={row} view={view} onView={onView} /> : null);
 
 /** Risks: what would end the idea, and how much the stock usually moves. */
 function risksOf({ facts: { saved: { wrongIf } }, row: { risk }, picture }) {
@@ -165,16 +165,18 @@ function datesOf({ facts: { saved: { nextCheck, wrongIf } }, picture }) {
 }
 
 /**
- * The tabs under the chart. Which there are comes from what each holds, and the open one is kept by its name: one that comes later (the chart's)
- * moves nobody, and one that goes leaves the first in its place.
+ * The tabs under the chart. Which there are comes from what each holds, and the open one is kept by its name, also the one that was open at
+ * first: a tab that comes later (the chart's) moves nobody, and one that goes leaves the first in its place. What the player switched in the
+ * Technical tab is kept here, so it is as they left it when they come back.
  */
 function PlanTabs({ facts, row, picture }) {
   const id = useId();
   const phone = useHubComposition() === 'phone';
   const refs = useRef([]);
-  const [picked, setPicked] = useState(null);
-  const given = { facts, row, picture };
+  const [view, onView] = useState({ levels: true, averages: true, reach: true });
+  const given = { facts, row, picture, view, onView };
   const tabs = [['why', whyOf(given)], ['technical', technicalOf(given)], ['risks', risksOf(given)], ['evidence', evidenceOf(given)], ['dates', datesOf(given)]].filter(([, holds]) => holds !== null);
+  const [picked, setPicked] = useState(tabs[0]?.[0]);
   if (tabs.length === 0) return null;
   const at = Math.max(0, tabs.findIndex(([key]) => key === picked));
   const [open, holds] = tabs[at];

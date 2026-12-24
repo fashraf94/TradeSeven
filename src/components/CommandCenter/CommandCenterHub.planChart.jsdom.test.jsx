@@ -82,6 +82,9 @@ const T1 = good({ picture: PICTURES.T1, code: null });
 /** The page is whole: the plan's own facts and its control are there whatever became of the chart. */
 const whole = () => { expect([q('[data-hub-plan-part="wrongIf"]') !== null, q('[data-hub-plan-action]').disabled, textOf('[data-hub-plan-page] [data-hub-plans-nothing-bought]')]).toEqual([true, false, PLANS.nothingBought]); };
 
+// The whole hub is mounted in every row, and more than once in some.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe.each(SITES)('a plan\'s chart in the hub, %s', (site) => {
   it('none is asked for on the board; one is as a page opens, by that plan\'s id, for a plan to choose and for one that is followed', async () => {
     f.route.on.readChart = T1;

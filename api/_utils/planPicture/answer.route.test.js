@@ -38,6 +38,7 @@ const { ADDRESS_COUNTS, RATE_LIMITS, resetUidRateLimits } = await import('../sha
 const { NOTICE_VERSION } = await import('../invitedPlayers/notice.js');
 const { RUN_RATE_LIMITED, RUN_SERVER_ERROR } = await import('../directionPlans/lines.js');
 const { playerAnswerOf } = await import('../invitedPlayers/playerView.js');
+const { pictureAnswerOf } = await import('./answer.js');
 
 const [ID, PLAN, SESSION] = ['plan-1', 'ideaPlans/plan-1', 'sharedResearchSessions/plan-1'];
 const OFF = { picture: null, code: 'off' };
@@ -219,8 +220,26 @@ describe('a failure is the route\'s to say', () => {
   });
 });
 
+describe('the answer\'s own second lock', () => {
+  it('a caller that handed over another player\'s plan or form would still be answered "not found", as for a missing one', async () => {
+    state.picture = true;
+    const log = holding();
+    const nothing = async () => { throw Object.assign(new Error('x'), { sharedResearch: true, status: 404 }); };
+    const theirs = { userId: 'player-9' };
+    const askedWith = (readers) => pictureAnswerOf(() => state.db, { uid: PLAYER, id: ID, admitted: true, readPlan: nothing, readForm: nothing, ...readers });
+    expect(await askedWith({ readPlan: async () => ({ ...planOn('AAPL'), ...theirs }) })).toEqual(NOT_FOUND);
+    expect(await askedWith({ readForm: async () => ({ ...sessionOn('AAPL'), ...theirs }) })).toEqual(NOT_FOUND);
+    expect(await askedWith({})).toEqual(NOT_FOUND);
+    expect(log.order).toEqual([]);
+    // "Not there" is a reader's own word: a failure that carries the number 404 is still a failure, and so is a reader's other refusal.
+    for (const failure of [Object.assign(new Error('the database'), { status: 404 }), Object.assign(new Error('refused'), { sharedResearch: true, status: 400 })]) {
+      for (const which of ['readPlan', 'readForm']) await expect(askedWith({ [which]: async () => { throw failure; } })).rejects.toBe(failure);
+    }
+  });
+});
+
 describe('how the request is told from the others, and counted', () => {
-  it('beside a list, or a run\'s id, it is that request and no picture is asked for', async () => {
+  it('beside a list, a run\'s id or a session\'s, it is that request and no picture is asked for', async () => {
     // an invited player who has not accepted the notice: the tab's read answers them, and the picture's would refuse
     asInvited();
     let log = holding(plan());
@@ -231,6 +250,15 @@ describe('how the request is told from the others, and counted', () => {
     log = holding(plan());
     const run = await ask(ID, { runId: 'r-1' });
     expect([run.statusCode, run.body.error]).toEqual([404, 'run_not_found']);
+    expect(log.order).not.toContain(`read ${PLAN}`);
+    const session = await ask(ID, { sessionId: 's-1' });
+    expect([session.statusCode, session.body.error]).toEqual([404, 'session_not_found']);
+    expect(log.order).not.toContain(`read ${PLAN}`);
+    // Every other list, and a run's id that is none, are read as they were before there was a picture.
+    // (The scan's database makes no query, so the list of open sessions is a failure here, and still no picture.)
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect('picture' in (await ask(ID, { list: 'open' })).body).toBe(false);
+    for (const more of [{ list: 'made-up' }, { runId: ['r-1'] }]) { const r = await ask(ID, more); expect([r.statusCode, r.body.error]).toEqual([400, 'invalid_request']); }
     expect(log.order).not.toContain(`read ${PLAN}`);
   });
   it('sent as a list or an object it is no picture\'s request: a session\'s read with no session, as before', async () => {

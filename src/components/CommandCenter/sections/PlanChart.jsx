@@ -92,9 +92,12 @@ function Mark({ mark, number, phone }) {
   );
 }
 
-/** The tags beside the chart: a level's name and its own `text`, one over the other where the column has no room for both on a line. */
+/**
+ * The tags beside the chart: a level's name and its own `text`, one over the other where the column has no room for both on a line. One that is
+ * `off` is not drawn and keeps its place, so none of the others moves as it comes or goes.
+ */
 function Tags({ chart, tags, phone }) {
-  const placed = tagsOf(chart, tags);
+  const placed = tagsOf(chart, tags).filter((tag) => !tag.off);
   return (
     <>
       <svg viewBox={`0 0 10 ${chart.height}`} style={{ position: 'absolute', top: 0, right: chart.gutter - 10, width: 10, height: chart.height, overflow: 'visible' }}>
@@ -133,10 +136,10 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
   const text = (key) => levels?.[key]?.text;
   const now = (key) => ({ text: latest?.[key]?.text, two: phone });
   const tags = [
-    levelsOn && { key: 'target', y: chart.target, color: C.pos, name: PLANS.chart.target, text: text('target') },
-    whole && { key: 'close', y: chart.close.y, color: C.ink, name: PLANS.chart.lastClose, ...now('close') },
+    { key: 'target', off: !levelsOn, y: chart.target, color: C.pos, name: PLANS.chart.target, text: text('target') },
+    { key: 'close', off: !whole, y: chart.close.y, color: C.ink, name: PLANS.chart.lastClose, ...now('close') },
     !frame && { key: 'sma50', y: chart.sma50[chart.sma50.length - 1]?.[1] ?? null, color: C.gold, name: PLANS.chart.average(50), ...now('sma50') },
-    levelsOn && { key: 'stop', y: chart.stop, color: C.neg, name: PLANS.chart.stop, text: text('stop') },
+    { key: 'stop', off: !levelsOn, y: chart.stop, color: C.neg, name: PLANS.chart.stop, text: text('stop') },
     { key: 'wrong', y: chart.wrong, color: C.neg, text: plan?.wrongIf?.text },
   ].filter(Boolean);
   return (
@@ -199,12 +202,15 @@ export function LevelsChart({ picture, chart, name, phone, on, step = null }) {
   const mark = step ? markOf(chart, days, step) : null;
   const violet = cssVar('purple');
   const end = (points) => points[points.length - 1]?.[1] ?? null;
-  const tag = (key, y, color, words, from) => ({ key, y, color, name: words, text: from?.text, two: phone });
+  const tag = (key, shown, y, color, words, from) => ({ key, off: !shown, y, color, name: words, text: from?.text, two: phone });
   const tags = [
-    ...(on.levels ? [tag('target', chart.target, C.pos, PLANS.chart.target, levels.target), tag('stop', chart.stop, C.neg, PLANS.chart.stop, levels.stop)] : []),
-    tag('close', chart.close.y, C.ink, PLANS.chart.lastClose, latest.close),
-    ...(on.averages ? [tag('sma20', end(chart.sma20), cssVar('teal-2'), PLANS.chart.average(20), latest.sma20), tag('sma50', end(chart.sma50), C.gold, PLANS.chart.average(50), latest.sma50)] : []),
-    ...(on.reach ? [tag('high20', chart.high20?.y ?? null, violet, PLANS.chart.high(20), levels.high20), tag('low20', chart.low20?.y ?? null, violet, PLANS.chart.low(20), levels.low20)] : []),
+    tag('target', on.levels, chart.target, C.pos, PLANS.chart.target, levels.target),
+    tag('stop', on.levels, chart.stop, C.neg, PLANS.chart.stop, levels.stop),
+    tag('close', true, chart.close.y, C.ink, PLANS.chart.lastClose, latest.close),
+    tag('sma20', on.averages, end(chart.sma20), cssVar('teal-2'), PLANS.chart.average(20), latest.sma20),
+    tag('sma50', on.averages, end(chart.sma50), C.gold, PLANS.chart.average(50), latest.sma50),
+    tag('high20', on.reach, chart.high20?.y ?? null, violet, PLANS.chart.high(20), levels.high20),
+    tag('low20', on.reach, chart.low20?.y ?? null, violet, PLANS.chart.low(20), levels.low20),
     { key: 'wrong', y: chart.wrong, color: C.neg, text: plan?.wrongIf?.text },
   ];
   return (
