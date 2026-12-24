@@ -42,10 +42,16 @@ vi.mock('../../../api/helpers/exaClient.js', async (importOriginal) => (await im
 vi.mock('../../../src/config/sharedResearchFlags.js', async (importOriginal) => (await import('./mocks.mjs')).formFlags(await importOriginal()));
 vi.mock('../../../api/_utils/sharedResearch/formMarket.js', async () => (await import('./mocks.mjs')).formMarket());
 // this file's own: the real-mode rows name a temporary folder as the one real runs are made under. The real one still counts
-const rowsOwn = vi.hoisted(() => ({ runsFolder: null }));
+const rowsOwn = vi.hoisted(() => ({ runsFolder: null, afterEarlierSpend: null }));
 vi.mock('./runtime.mjs', async (importOriginal) => {
   const real = await importOriginal();
-  return { ...real, underTheRunsFolder: (dir) => real.underTheRunsFolder(dir) || (rowsOwn.runsFolder !== null && real.underTheRunsFolder(dir, rowsOwn.runsFolder)) };
+  return {
+    ...real,
+    underTheRunsFolder: (dir) => real.underTheRunsFolder(dir) || (rowsOwn.runsFolder !== null && real.underTheRunsFolder(dir, rowsOwn.runsFolder)),
+    // and one row acts just after a run has read what the runs before it spent, which is when a run started beside it
+    // would make its own folder
+    earlierSpendOf: (...args) => { const out = real.earlierSpendOf(...args); rowsOwn.afterEarlierSpend?.(); return out; },
+  };
 });
 
 const { runOffered, seedDocsOf, RUN_PLAYER } = await import('./run.mjs');
@@ -478,11 +484,14 @@ describe('a key never reaches a file', () => {
     const name = `row-${n}`;
     let thrown = null;
     let made = 0;
+    // the error's words are long, and the key starts ten characters before where the pages cut them
+    const WORDS = `the store broke ${'z'.repeat(174)}`;
+    expect(WORDS).toHaveLength(190);
     try {
       const inner = dry();
       // something prints a line that holds the key while the first form runs; then the store breaks with the key in its words
       const dryModel = async (body) => { console.log(`a vendor's own words: ${MADE_UP}`); return inner(body); };
-      const withDeps = { ...deps, makeDb: () => { made += 1; if (made === 2) throw new Error(`the store broke at ${MADE_UP}`); return deps.makeDb(); } };
+      const withDeps = { ...deps, makeDb: () => { made += 1; if (made === 2) throw new Error(`${WORDS}${MADE_UP} and more`); return deps.makeDb(); } };
       await runOffered(withDeps, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, log: () => {}, dryModel }).catch((err) => { thrown = err; });
       // the console is as it was before the run
       expect(console.log).toBe(recorder);
@@ -492,15 +501,17 @@ describe('a key never reaches a file', () => {
       delete process.env.CLAUDE_API_KEY;
     }
     expect(thrown).toBeInstanceOf(Error);
-    expect(thrown.message).toBe('the store broke at [CLAUDE_API_KEY]');
+    expect(thrown.message).toBe(`${WORDS}[CLAUDE_API_KEY] and more`);
     expect(String(thrown.stack).includes(MADE_UP)).toBe(false);
     expect(printed.filter((l) => l === 'a vendor\'s own words: [CLAUDE_API_KEY]')).toHaveLength(2);
     // the control: once the run has ended, the same words are printed as they were written
     expect(printed.at(-1)).toBe(`after the run: ${MADE_UP}`);
     expect(printed.slice(0, -1).join('\n').includes(MADE_UP)).toBe(false);
+    // on the pages the words are cut to length after the key is taken out: no part of it is left at the cut
     const written = everyTextIn(path.join(parent, name));
     expect(written.includes(MADE_UP)).toBe(false);
-    expect(written).toContain('the store broke at [CLAUDE_API_KEY]');
+    expect(written.includes(MADE_UP.slice(0, 10))).toBe(false);
+    expect(written).toContain(`THE RUN STOPPED ON AN ERROR OF ITS OWN (${WORDS}[CLAUDE_AP): `);
   });
 
   it('nor a line the run prints, nor a page it hands back: here the value is put where a catalogue id goes', async () => {
@@ -706,17 +717,132 @@ describe('a run that stops on an error of its own', () => {
     expect(earlierSpendOf(parent).unreadable).toEqual([]);
   });
 
-  it('a run that ends by itself names no form as under way, and a run of the whole catalogue does not say it was asked for part of it', async () => {
+  it('stopped between two forms, after a form left its record: no form is named as under way', async () => {
+    n += 1;
+    const name = `row-${n}`;
+    // the run's own printing breaks on the first form's line, which is printed after that form's record is written
+    const log = (line) => { if (line.includes(' 1/6 ')) throw new Error('the printer broke'); };
+    await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, log })).rejects.toThrow('the printer broke');
+    const dir = path.join(parent, name);
+    const first = readFileSync(path.join(dir, 'first-paragraph.md'), 'utf8');
+    expect(first).toContain('THE RUN STOPPED ON AN ERROR OF ITS OWN (the printer broke)');
+    expect(first).toContain('1 of 6 forms ran whole.');
+    expect(first).toContain('Left no record (never started, or under way when the run stopped): `card-payments` (run 2), `nuclear-power` (run 1 and 2), `streaming-video` (run 1 and 2).');
+    expect(first).not.toContain('Under way');
+    expect(readFileSync(path.join(dir, 'counts.md'), 'utf8')).not.toContain('Under way');
+    expect(JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8')).under).toBeNull();
+  });
+
+  it('a run that ends by itself names no form as under way, and a run of the whole catalogue, both runs, does not say it was asked for part of anything', async () => {
     const two = CATALOGUE.slice(0, 2).map((e) => ({ id: e.id, text: e.text }));
-    const out = await run({ textIds: null, runs: [1] }, { ...deps, entries: two });
-    expect(out.records.map((r) => r.stop)).toEqual(['after_area_step', 'after_area_step']);
+    const out = await run({ textIds: null }, { ...deps, entries: two });
+    expect(out.records.map((r) => r.stop)).toEqual(Array(4).fill('after_area_step'));
     for (const page of [out.first, out.counts]) {
       expect(page).not.toContain('Under way');
       expect(page).not.toContain('was asked for');
       expect(page).not.toContain('Left no record');
     }
+    expect(out.first).toMatch(/ No text was left out\.$/);
     expect(out.counts).toContain('Texts with a planned form that left no record (never started, or under way when the run stopped), by catalogue id: none.');
     const summary = JSON.parse(readFileSync(path.join(out.dir, 'summary.json'), 'utf8'));
-    expect([summary.crashed, summary.under, summary.catalogueSize, summary.planned]).toEqual([null, null, 2, 2]);
+    expect([summary.crashed, summary.under, summary.catalogueSize, summary.planned, summary.runs, summary.allRuns]).toEqual([null, null, 2, 4, [1, 2], [1, 2]]);
+  });
+
+  it('a run asked for one of the two runs says which run it was not asked for, on both pages, and never says "no text was left out" of the whole', async () => {
+    const two = CATALOGUE.slice(0, 2).map((e) => ({ id: e.id, text: e.text }));
+    for (const [asked, left] of [[1, 2], [2, 1]]) {
+      const out = await run({ textIds: null, runs: [asked] }, { ...deps, entries: two });
+      expect(out.records.map((r) => [r.run, r.stop])).toEqual(Array(2).fill([asked, 'after_area_step']));
+      const line = `This run was asked for run ${asked} only; run ${left} was not asked for and was not run.`;
+      expect(out.first).toContain(` ${line} 2 of 2 forms ran whole. `);
+      expect(out.first).toMatch(/ No text that was asked for was left out\.$/);
+      expect(out.counts).toContain(`\n\n${line}\n`);
+      expect(readFileSync(path.join(out.dir, 'first-paragraph.md'), 'utf8')).toBe(`${out.first}\n`);
+      expect(readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8')).toContain(line);
+      for (const page of [out.first, out.counts]) expect(page).not.toContain('Left no record');
+      expect(JSON.parse(readFileSync(path.join(out.dir, 'summary.json'), 'utf8'))).toMatchObject({ runs: [asked], allRuns: [1, 2], planned: 2 });
+    }
+  });
+
+  it('a record the pages cannot read into counts: the pages are still written for the rest, its form is named as the one the run stopped under, and the error is thrown on with any key\'s value taken out', async () => {
+    const MADE_UP = 'sk-made-up-key-for-this-row-0007';
+    // a scripted route whose area step names one company; the game's list breaks when asked about the second form's
+    let form = null;
+    let opened = 0;
+    const route = async (req, res) => {
+      if (req.body.op === 'open') {
+        opened += 1;
+        form = { list: 'research', input: { read: 'sentence' }, route: { state: 'unread' } };
+        return res.status(200).json({ session: { sessionId: `s${opened}`, universe: 'research' }, form });
+      }
+      if (form.route.state === 'unread') {
+        form = { ...form, route: { state: 'read', kind: 'direction', said: 'direction', overrode: null, failed: null, area: 'an area', line: 'A scripted line.' } };
+        return res.status(200).json({});
+      }
+      form = { ...form, state: 'running', next: 'choose', steps: [{ kind: 'area', pass: 1 }], candidates: [{ symbol: opened === 2 ? 'BREAKS' : 'HOLDS', name: 'Made Up Holdings', role: 'Supplier', linkFound: 'area_step' }], pending: [], context: [] };
+      return res.status(200).json({});
+    };
+    const db = { collection: () => ({ doc: () => ({ get: async () => ({ data: () => ({ form }) }) }) }) };
+    const gameHas = (symbol) => { if (symbol === 'BREAKS') throw new Error(`the game's list broke on ${MADE_UP}`); return true; };
+    n += 1;
+    const name = `row-${n}`;
+    const dir = path.join(parent, name);
+    let thrown;
+    process.env.CLAUDE_API_KEY = MADE_UP;
+    try {
+      thrown = await runOffered({ ...deps, handler: route, makeDb: () => db, gameHas }, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, runs: [1], log: () => {} }).catch((err) => err);
+    } finally {
+      delete process.env.CLAUDE_API_KEY;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown.message).toBe('the game\'s list broke on [CLAUDE_API_KEY]');
+    expect(String(thrown.stack).includes(MADE_UP)).toBe(false);
+    // every page is there, and both forms' records: the run stopped after the second form's record was written
+    expect(filesOf(dir)).toEqual(['counts.md', 'first-paragraph.md', 'for-exam-owner.md', 'ledger.json', 'records', 'records/card-payments.run1.json', 'records/nuclear-power.run1.json', 'summary.json']);
+    const first = readFileSync(path.join(dir, 'first-paragraph.md'), 'utf8');
+    expect(first).toContain('THE RUN STOPPED ON AN ERROR OF ITS OWN (the game\'s list broke on [CLAUDE_API_KEY])');
+    expect(first).toContain('1 of 3 forms ran whole.');
+    expect(first).toContain('Left no record (never started, or under way when the run stopped): `nuclear-power` (run 1), `streaming-video` (run 1).');
+    expect(first).toContain('Under way when the run stopped, and it may have been charged for: `nuclear-power` (run 1).');
+    const summary = JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8'));
+    expect([summary.facts.map((f) => f.id), summary.under]).toEqual([['card-payments'], { id: 'nuclear-power', run: 1 }]);
+    // the owner's print holds the form that could be read, and not the one that could not
+    const owner = readFileSync(path.join(dir, 'for-exam-owner.md'), 'utf8');
+    expect([owner.includes('HOLDS'), owner.includes('BREAKS')]).toEqual([true, false]);
+    expect(everyTextIn(dir).includes(MADE_UP)).toBe(false);
+  });
+
+  it('a page that cannot be written keeps no other page back, and the run throws on what stopped it', async () => {
+    n += 1;
+    const name = `row-${n}`;
+    const dir = path.join(parent, name);
+    // a folder comes to stand where the counts page is written
+    const log = (line) => { if (line.includes(' 1/6 ')) mkdirSync(path.join(dir, 'counts.md')); };
+    await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent, name, textIds: THREE, log })).rejects.toThrow(/counts\.md/);
+    expect(filesOf(dir).filter((f) => !f.startsWith('records'))).toEqual(['counts.md', 'first-paragraph.md', 'for-exam-owner.md', 'ledger.json', 'summary.json']);
+    expect(statSync(path.join(dir, 'counts.md')).isDirectory()).toBe(true);
+    expect(readFileSync(path.join(dir, 'first-paragraph.md'), 'utf8')).toContain('6 of 6 forms ran whole.');
+    expect(JSON.parse(readFileSync(path.join(dir, 'summary.json'), 'utf8')).facts).toHaveLength(6);
+    expect(readFileSync(path.join(dir, 'for-exam-owner.md'), 'utf8')).toMatch(/^# Offered directions, the run stop: the print for the exam's owner/);
+  });
+
+  it('the run\'s folder is made by the run alone: one that appears after the run looked for it is not written into, and the run is refused', async () => {
+    const mine = freshParent();
+    // another run, started beside this one under the same name, makes the folder and saves its ledger just after this
+    // run has read what the runs before it spent
+    const theirs = { mode: 'real', name: 'same-name', spentMicros: 1_250_000, reservedMicros: 0 };
+    rowsOwn.afterEarlierSpend = () => { rowsOwn.afterEarlierSpend = null; plantRun(mine, 'same-name', theirs); };
+    try {
+      await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent: mine, name: 'same-name', textIds: THREE, log: () => {} })).rejects.toThrow('the run\'s folder exists already; a run never writes over another');
+    } finally {
+      rowsOwn.afterEarlierSpend = null;
+    }
+    // the other run's folder holds what it wrote and nothing else, and what it spent still counts
+    expect(filesOf(path.join(mine, 'same-name'))).toEqual([LEDGER_FILE]);
+    expect(JSON.parse(readFileSync(path.join(mine, 'same-name', LEDGER_FILE), 'utf8'))).toEqual(theirs);
+    expect(earlierSpendOf(mine)).toMatchObject({ spentMicros: 1_250_000, unreadable: [] });
+    // the control: with no folder appearing, the same run goes through
+    const out = await runOffered(deps, { mode: 'dry', capUsd: 8, parent: mine, name: 'another-name', textIds: ['card-payments'], runs: [1], log: () => {} });
+    expect(out.records.map((r) => r.stop)).toEqual(['after_area_step']);
   });
 });

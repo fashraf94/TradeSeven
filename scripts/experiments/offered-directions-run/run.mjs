@@ -130,7 +130,16 @@ export async function runOffered(deps, opts) {
     const earlier = earlierSpendOf(path.dirname(dir));
     if (earlier.unreadable.length > 0) throw new Error(`offered run: a folder beside the run's holds no ledger that can be read (${earlier.unreadable.join(', ')}), so what was spent before is not known; nothing was sent. Do not delete or move it to get past this: what it spent would then count as nothing`);
 
-    mkdirSync(path.join(dir, 'records'), { recursive: true });
+    // THE RUN'S FOLDER IS MADE HERE, BY THIS RUN ALONE: making it fails if it is there. So of two runs given one name
+    // (a dry run takes no lock) only one goes on, and neither writes into the other's folder or over its ledger
+    mkdirSync(path.dirname(dir), { recursive: true });
+    try {
+      mkdirSync(dir);
+    } catch (err) {
+      if (err?.code === 'EEXIST') throw new Error('offered run: the run\'s folder exists already; a run never writes over another');
+      throw err;
+    }
+    mkdirSync(path.join(dir, 'records'));
     // every file of the run is written here, and nowhere else, with any key's value taken out first
     const put = (file, text) => writeFileSync(path.join(dir, file), scrubKeys(text));
     const say = (line) => log(scrubKeys(line));
@@ -170,9 +179,19 @@ export async function runOffered(deps, opts) {
     } finally {
       guard.undo();
     }
-    const facts = records.map((r) => factsOf(r, gameHas));
+    // a record the pages cannot read is left out of them, and its form is named as the one the run stopped under
+    const read = [];
+    for (const record of records) {
+      try {
+        read.push({ record, facts: factsOf(record, gameHas) });
+      } catch (err) {
+        crashed ??= err;
+        under ??= { id: record.id, run: record.run };
+      }
+    }
+    const facts = read.map((x) => x.facts);
     const meta = {
-      name, dry, startedAt, finishedAt: new Date().toISOString(), catalogueVersion, catalogueSize: entries.length, planned, runs: [...runs], ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally,
+      name, dry, startedAt, finishedAt: new Date().toISOString(), catalogueVersion, catalogueSize: entries.length, planned, runs: [...runs], allRuns: [...RUNS], ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally,
       earlier: { spentMicros: earlier.spentMicros, runs: earlier.runs },
       // the error's words with any key's value taken out before they are cut, and the form that was under way
       crashed: crashed ? scrubKeys(String(crashed?.message ?? crashed)).slice(0, 200) : null, under: crashed ? under : null,
@@ -180,12 +199,23 @@ export async function runOffered(deps, opts) {
     // what is handed back is what was written: the entry prints these two
     const first = scrubKeys(firstParagraphOf(facts, chosen, meta));
     const counts = scrubKeys(countsPageOf(facts, chosen, meta));
-    put('for-exam-owner.md', ownerPrintOf(records, chosen, gameHas, meta));
-    put('counts.md', counts);
-    put('first-paragraph.md', `${first}\n`);
-    put('summary.json', json({ ...meta, facts }));
-    if (crashed) throw scrubbedErrorOf(crashed);
+    // each page is written on its own, the first paragraph first: one that cannot be made or written keeps no other back
+    const page = (file, make) => {
+      try {
+        put(file, make());
+      } catch (err) {
+        crashed ??= err;
+      }
+    };
+    page('first-paragraph.md', () => `${first}\n`);
+    page('counts.md', () => counts);
+    page('summary.json', () => json({ ...meta, facts }));
+    page('for-exam-owner.md', () => ownerPrintOf(read.map((x) => x.record), chosen, gameHas, meta));
+    if (crashed) throw crashed;
     return { dir, records, facts, first, counts, ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally, earlier };
+  } catch (err) {
+    // whatever a run throws on, from wherever in it, has any key's value taken out of its words and its trace
+    throw scrubbedErrorOf(err);
   } finally {
     unscrub();
     release();

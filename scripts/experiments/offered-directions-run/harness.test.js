@@ -622,7 +622,7 @@ describe('the keys, by name', () => {
     expect(scrubKeys('the read ran', { CLAUDE_API_KEY: 'the', EXA_API_KEY: '' })).toBe('the read ran');
     expect(scrubKeys(42, source)).toBe('42');
   });
-  it('an error\'s words have any key\'s value taken out before they are cut to length, so no part of a key is left at the cut', async () => {
+  it('an error\'s words have any key\'s value taken out before they are cut to length, so no part of a key is left at the cut; and a refused search keeps its status alone, for the client has cut the vendor\'s answer already', async () => {
     const MODEL_KEY = 'sk-made-up-key-for-this-row-0004';
     const SEARCH_KEY = 'exa-made-up-key-for-this-row-0005';
     process.env.CLAUDE_API_KEY = MODEL_KEY;
@@ -632,9 +632,16 @@ describe('the keys, by name', () => {
       seam.transport = async () => { throw Object.assign(new Error(`${'x'.repeat(290)}${MODEL_KEY} and more`), { status: 529 }); };
       await expect(sendThroughSeam(body(), {}, null)).rejects.toThrow();
       expect(seam.sends[0].error.message).toBe(`${'x'.repeat(290)}[CLAUDE_AP`);
-      seam.searchTransport = async () => { throw new Error(`Exa API error 500: ${'y'.repeat(271)}${SEARCH_KEY} and more`); };
-      await expect(searchThroughSeam({ query: 'q' }, {}, null)).rejects.toThrow('500');
-      expect(seam.searches[0].error.message).toBe(`Exa API error 500: ${'y'.repeat(271)}[EXA_API_K`);
+      // a search the vendor refused: the search client cuts the vendor's answer at 200 characters before this code sees
+      // it (here ten characters into the key), so the answer is left out whole, of the record and of the error thrown on
+      seam.searchTransport = async () => { throw new Error(`Exa API error 500: ${'y'.repeat(190)}${SEARCH_KEY.slice(0, 10)}`); };
+      const thrown = await searchThroughSeam({ query: 'q' }, {}, null).catch((err) => err);
+      expect([thrown.message, seam.searches[0].error.message]).toEqual(['Exa API error 500', 'Exa API error 500']);
+      expect([seam.searches[0].chargedUsd, seam.halt]).toEqual([0, null]);
+      // a search that ended with no status keeps its words, with a key's value taken out before the cut
+      seam.searchTransport = async () => { throw new Error(`${'y'.repeat(290)}${SEARCH_KEY} and more`); };
+      await expect(searchThroughSeam({ query: 'q' }, {}, null)).rejects.toThrow(`${SEARCH_KEY} and more`);
+      expect(seam.searches[1].error.message).toBe(`${'y'.repeat(290)}[EXA_API_K`);
       expect(JSON.stringify([seam.sends, seam.searches])).not.toMatch(/sk-made|exa-made/);
     } finally {
       delete process.env.CLAUDE_API_KEY;
@@ -741,13 +748,19 @@ describe('the run\'s folder', () => {
     mkdirSync(join(base, 'plain'));
     expect(outDirOf({ name: 'run-1', parent: join(base, 'plain'), repoRoot, mainRoot: null })).toMatch(/plain\/run-1$/);
   });
-  it('two files write: the run file, through one function and only under the run\'s folder; and the process\'s file, the lock alone, in the runs\' folder', () => {
+  it('two files write: the run file, which makes the run\'s folder once and writes through one function, only under it; and the process\'s file, the lock alone, in the runs\' folder', () => {
     const WRITES = /^(?:writeFileSync|writeFile|appendFileSync|appendFile|mkdirSync|createWriteStream|renameSync|copyFileSync|cpSync|rmSync|rmdirSync|unlinkSync|openSync|writeSync|symlinkSync|linkSync|truncateSync)$/;
     const writers = PRODUCT.filter((f) => callNamesOf(f.text, f.path).some((c) => WRITES.test(c.name))).map((f) => f.name);
     expect(writers).toEqual(['run.mjs', 'runtime.mjs']);
     const writeCalls = (text) => [...text.matchAll(/\b([A-Za-z]+)\(([^,)]+)/g)].filter((m) => WRITES.test(m[1])).map((m) => `${m[1]}(${m[2].trim()}`);
     const run = code(own('run.mjs'));
-    expect(writeCalls(run)).toEqual(['mkdirSync(path.join(dir', 'writeFileSync(path.join(dir']);
+    expect(writeCalls(run)).toEqual(['mkdirSync(path.dirname(dir', 'mkdirSync(dir', 'mkdirSync(path.join(dir', 'writeFileSync(path.join(dir']);
+    // the run's folder is made without "make it if it is not there": a folder already there is an error, so two runs
+    // given one name cannot both go on. Only the runs' folder above it is made that way
+    expect(run).toContain('mkdirSync(path.dirname(dir), { recursive: true });');
+    expect(run).toContain('      mkdirSync(dir);\n');
+    expect(run).toContain('    mkdirSync(path.join(dir, \'records\'));\n');
+    expect(run.match(/recursive/g)).toHaveLength(1);
     // the one write takes any key's value out of its text first; and `dir` is the folder outDirOf answered
     expect(run).toContain('const put = (file, text) => writeFileSync(path.join(dir, file), scrubKeys(text));');
     expect(run).toContain('const dir = outDirOf({ name, parent, repoRoot: REPO_ROOT });');
@@ -759,6 +772,14 @@ describe('the run\'s folder', () => {
     expect(lock).toContain('const file = path.join(parent, LOCK_FILE);');
     // and it is given back only when the file still holds this run's own words
     expect(lock).toContain('if (held === mine) unlinkSync(file);');
+  });
+  it('the real-mode rows\' file sets the process\'s fetch once, to its stub, and never puts the network back', () => {
+    const rows = code(own('offeredRun.real.test.js'));
+    expect([...rows.matchAll(/globalThis\.fetch\s*=(?!=)/g)]).toHaveLength(1);
+    expect(rows).toContain('globalThis.fetch = state.stub;');
+    // nothing in it keeps the fetch it found
+    expect(rows).not.toMatch(/(?:real|kept|original)\s*:\s*globalThis\.fetch/);
+    expect(rows).not.toMatch(/=\s*globalThis\.fetch\s*;/);
   });
 });
 
@@ -927,10 +948,20 @@ describe('the pages', () => {
     // where a form stopped is a code in this paragraph too, never a sentence
     expect(flaggedOf([{ ...facts[4], stop: 'read_failed_Aaa Corp said: no | really' }], [entries[2]], [1]).didNotRun).toEqual([{ id: 'three-text', runs: ['1 (read_failed_Aaa_Corp_said_no_really)'] }]);
   });
-  it('the forms planned are the texts asked for times the runs asked for, whatever else is handed in; a run of one run plans half', () => {
+  it('the forms planned are the texts asked for times the runs asked for, whatever else is handed in; a run of one run plans half, and says on both pages which run it was not asked for', () => {
     const clean = [whole('one-text', 1), whole('one-text', 2)].map((r) => factsOf(r, gameHas));
     expect(firstParagraphOf(clean, [entries[0]], { planned: 99 })).toMatch(/^2 of 2 forms ran whole\./);
-    expect(firstParagraphOf([clean[0]], [entries[0]], { runs: [1] })).toBe('1 of 1 forms ran whole. Every text whose read ran was read as a direction. Every text whose area step ran brought back at least two of the game\'s companies. No text was left out.');
+    // one run of the two, over every text asked for: the paragraph says which run was not asked for, and does not say
+    // "no text was left out" of the whole
+    expect(firstParagraphOf([clean[0]], [entries[0]], { runs: [1] })).toBe('This run was asked for run 1 only; run 2 was not asked for and was not run. 1 of 1 forms ran whole. Every text whose read ran was read as a direction. Every text whose area step ran brought back at least two of the game\'s companies. No text that was asked for was left out.');
+    expect(firstParagraphOf([clean[1]], [entries[0]], { runs: [2] })).toMatch(/^This run was asked for run 2 only; run 1 was not asked for and was not run\. 1 of 1 forms ran whole\. /);
+    // a run stop made of one run, asked for it: nothing was left unasked
+    expect(firstParagraphOf([clean[0]], [entries[0]], { runs: [1], allRuns: [1] })).toBe('1 of 1 forms ran whole. Every text whose read ran was read as a direction. Every text whose area step ran brought back at least two of the game\'s companies. No text was left out.');
+    // the counts page says the same line, and says nothing of it when both runs were asked for
+    const oneRun = countsPageOf([clean[0]], [entries[0]], { ...meta, planned: 1, runs: [1], allRuns: [1, 2] });
+    expect(oneRun).toContain('\n\nThis run was asked for run 1 only; run 2 was not asked for and was not run.\n');
+    expect(countsPageOf(clean, [entries[0]], { ...meta, planned: 2, runs: [1, 2], allRuns: [1, 2] })).not.toContain('was asked for');
+    expect(countsPageOf(clean, [entries[0]], { ...meta, planned: 2, runs: [1, 2] })).not.toContain('was asked for');
     // the same one form, with both runs planned: the second left no record, and nothing says no text was left out
     expect(firstParagraphOf([clean[0]], [entries[0]])).toBe('1 of 2 forms ran whole. Every text whose read ran was read as a direction. Every text whose area step ran brought back at least two of the game\'s companies. Left no record (never started, or under way when the run stopped): `one-text` (run 2).');
   });

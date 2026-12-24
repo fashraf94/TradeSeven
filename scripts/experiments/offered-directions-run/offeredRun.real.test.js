@@ -6,8 +6,9 @@
 // an answer), the search client, the cap, the guard, the lock, the pages.
 //
 // NOTHING LEAVES THE PROCESS. The process's fetch is a stub for the whole of this file, put in place before any module
-// of the route or the SDK is loaded, so a fetch kept at load time, or when a client is built, is the stub too. The two
-// keys in the process are made up for this file.
+// of the route or the SDK is loaded, so a fetch kept at load time, or when a client is built, is the stub too. IT IS
+// NEVER PUT BACK: this file keeps no hold of the fetch it found, so a run still under way after a row timed out finds
+// the stub and nothing else. The two keys in the process are made up for this file.
 //
 // What these rows hold, which no dry run can:
 //   · a real-mode form runs whole through the route: the read, the search and the area step each make ONE request for
@@ -15,7 +16,8 @@
 //     answer said
 //   · the model client never retries by itself: answered 529 it asks once, where the SDK's own client, left to
 //     itself, asks again; and a search the vendor refuses is asked once for each cap check too
-//   · the made-up keys go out on the requests, and are in no file the run writes and no line it prints
+//   · the made-up keys go out on the requests, and are in no file the run writes and no line it prints: also when a
+//     vendor sends one back in its refusal, across the place where the search client cuts the vendor's answer short
 //
 // The module mocks are offered.run.mjs's, declared again here (the test runner hoists them per file), and this file's
 // own: the folder real runs are made under may be a temporary one.
@@ -28,7 +30,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } 
 
 // the network, for the whole file: every request is kept, and answered by the row's own `answer`
 const net = vi.hoisted(() => {
-  const state = { real: globalThis.fetch, reached: [], answer: null, stub: null };
+  const state = { reached: [], answer: null, stub: null };
   state.stub = async (url, init = {}) => {
     const call = {
       url: typeof url === 'string' ? url : String(url?.url ?? url),
@@ -112,7 +114,6 @@ afterAll(() => {
   rmSync(root, { recursive: true, force: true });
   delete process.env.CLAUDE_API_KEY;
   delete process.env.EXA_API_KEY;
-  globalThis.fetch = net.real;
 });
 beforeEach(() => { net.reached.length = 0; net.answer = null; rowsOwn.runsFolder = null; });
 // whatever a row did, the process's fetch is the stub again when it ends: the guard came off, and nothing put the network back
@@ -142,7 +143,8 @@ describe('a real-mode run through the route\'s own handler, on a stubbed network
     expect(out.counts).toContain('Mode: real.');
     expect(JSON.parse(readFileSync(path.join(out.dir, LEDGER_FILE), 'utf8'))).toMatchObject({ mode: 'real', name: 'real-1', calls: 2, searches: 1, reservedMicros: 0 });
     expect(readdirSync(mine)).toEqual(['real-1']);
-    // the made-up keys went out on the requests, each to its own host, and are in no file the run wrote and no line it printed
+    // the made-up keys went out on the requests, each to its own host, and are in no file the run wrote and no line it
+    // printed (no answer here sends one back: the last row's vendors do)
     expect(net.reached.map((c) => c.key)).toEqual([MODEL_KEY, SEARCH_KEY, MODEL_KEY]);
     const written = everyTextIn(out.dir);
     for (const key of [MODEL_KEY, SEARCH_KEY]) expect([written.includes(key), lines.join('\n').includes(key)]).toEqual([false, false]);
@@ -194,6 +196,57 @@ describe('a real-mode run through the route\'s own handler, on a stubbed network
     expect(out.guard).toMatchObject({ allowed: net.reached.length, refused: [] });
     // a refusal with a status is charged nothing: the run spent its read alone
     expect(out.ledger).toMatchObject({ searchMicros: 0, calls: 1 });
+  });
+
+  it('vendors that send a key back: no part of either key is in any file the run wrote, any line the process printed, or the record of the error', async () => {
+    const part = (key) => key.slice(0, 10);
+    // everything the process prints while the rows run, as it would reach the console
+    const printed = [];
+    const spies = ['log', 'info', 'warn', 'error', 'debug'].map((method) => vi.spyOn(console, method).mockImplementation((...args) => { printed.push(args.map(String).join(' ')); }));
+    const lines = [];
+    let modelRun;
+    let searchRun;
+    try {
+      // the control: the search client's own code cuts the vendor's answer at 200 characters, here ten characters into
+      // the key, before the harness can see the answer whole
+      const { queryExa } = await vi.importActual('../../../api/helpers/exaClient.js');
+      const cutAcrossTheKey = async () => new Response(`${'y'.repeat(190)}${SEARCH_KEY}`, { status: 500 });
+      net.answer = cutAcrossTheKey;
+      const clientError = await queryExa({ query: 'made-up words' }).catch((err) => err);
+      expect(clientError.message).toBe(`Exa API error 500: ${'y'.repeat(190)}${part(SEARCH_KEY)}`);
+      net.reached.length = 0;
+
+      // the model API refuses the read, and its error repeats the key it was sent
+      net.answer = async (call) => (hostOf(call) === MODEL_HOST
+        ? json(529, { type: 'error', error: { type: 'overloaded_error', message: `Overloaded for ${MODEL_KEY}` } }, { 'retry-after-ms': '1' })
+        : vendors(call));
+      modelRun = await realRun({ parent: runsFolder(), name: 'real-1', log: (line) => lines.push(line) });
+      // the search vendor refuses the search, and its answer repeats the key across the client's cut
+      net.answer = async (call) => (hostOf(call) === SEARCH_HOST ? cutAcrossTheKey() : vendors(call));
+      searchRun = await realRun({ parent: runsFolder(), name: 'real-1', log: (line) => lines.push(line) });
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    // the keys did go out, and each vendor's refusal was recorded
+    expect(net.reached.some((c) => c.key === SEARCH_KEY)).toBe(true);
+    const modelErrors = modelRun.records[0].sends.map((s) => s.error.message);
+    expect(modelErrors.length).toBeGreaterThan(0);
+    for (const message of modelErrors) expect(message).toContain('Overloaded for [CLAUDE_API_KEY]');
+    const searchErrors = searchRun.records[0].searches.filter((s) => s.sent).map((s) => s.error.message);
+    expect(searchErrors.length).toBeGreaterThan(0);
+    // a refused search keeps its status and none of the vendor's answer
+    expect(searchErrors).toEqual(searchErrors.map(() => 'Exa API error 500'));
+    const everywhere = [
+      ['the files of the run the model refused', everyTextIn(modelRun.dir)], ['the files of the run the search refused', everyTextIn(searchRun.dir)],
+      ['what the process printed', printed.join('\n')], ['the run\'s own lines', lines.join('\n')],
+      ['the records in memory', JSON.stringify([modelRun.records, searchRun.records])], ['the pages handed back', [modelRun.first, modelRun.counts, searchRun.first, searchRun.counts].join('\n')],
+    ];
+    for (const [where, text] of everywhere) {
+      for (const key of [MODEL_KEY, SEARCH_KEY]) expect([text.includes(key), text.includes(part(key))], `${where}: ${part(key)}`).toEqual([false, false]);
+    }
+    // the control: the model key's name stands where its value was, in the run's files
+    expect(everywhere[0][1]).toContain('Overloaded for [CLAUDE_API_KEY]');
+    expect(lines.length).toBeGreaterThan(2);
   });
 
   it('a request the SDK\'s client would send to another host is refused by the guard before it reaches the network, and halts the run', async () => {

@@ -246,10 +246,16 @@ export async function searchThroughSeam(body, opts, real) {
     seam.searchErrorsInARow = 0;
     return out;
   } catch (err) {
-    rec.error = { message: scrubKeys(String(err?.message ?? err)).slice(0, 300) };
-    // exaClient.js's own wording: `Exa API error <status>: …`, `EXA_API_KEY not configured`. A search the vendor refused
-    // with a status is not billed; one that ended with no answer may be, and is charged its largest
-    const m = /Exa API error (\d{3})/.exec(rec.error.message);
+    // exaClient.js's own wording: `Exa API error <status>: <the vendor's answer, cut at 200 characters>`, `EXA_API_KEY not
+    // configured`. THE VENDOR'S ANSWER IS LEFT OUT, of the record and of the error thrown on to the route: the client cut
+    // it short before a key's value could be taken out of it whole, so a key the vendor sent back across that cut would
+    // leave a part of itself behind. The status is kept
+    const raw = String(err?.message ?? err);
+    const m = /^Exa API error (\d{3})\b/.exec(raw);
+    const thrown = m ? new Error(`Exa API error ${m[1]}`) : err;
+    rec.error = { message: m ? thrown.message : scrubKeys(raw).slice(0, 300) };
+    // a search the vendor refused with a status is not billed; one that ended with no answer may be, and is charged its
+    // largest
     const noKey = /EXA_API_KEY not configured/.test(rec.error.message);
     const charged = m || noKey ? 0 : SEARCH_LARGEST_USD;
     rec.chargedUsd = charged;
@@ -261,7 +267,7 @@ export async function searchThroughSeam(body, opts, real) {
     // the step's model call after a failed search is not sent: the form can no longer count
     seam.blockNextModel = 'search_failed';
     if (seam.halt) rec.error.halted = seam.halt;
-    throw err;
+    throw thrown;
   } finally {
     seam.ticket = null;
   }

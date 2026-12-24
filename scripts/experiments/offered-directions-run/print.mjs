@@ -76,6 +76,12 @@ export function flaggedOf(facts, entries, runs = [1, 2]) {
 
 const list = (rows, runsOf = (r) => r.runs.join(' and ')) => rows.map((r) => `\`${r.id}\` (run ${runsOf(r)})`).join(', ');
 
+/** What a run asked for fewer runs than the run stop is made of says, on both pages; null when it was asked for them all. */
+function runsNotAskedLine(runs, allRuns) {
+  const left = allRuns.filter((r) => !runs.includes(r));
+  return left.length ? `This run was asked for run ${runs.join(' and ')} only; run ${left.join(' and ')} was not asked for and was not run.` : null;
+}
+
 /**
  * The report's first paragraph. Every planned form is accounted for: it ran whole, it is named with where it stopped,
  * or it is named as having left no record.
@@ -84,23 +90,26 @@ const list = (rows, runsOf = (r) => r.runs.join(' and ')) => rows.map((r) => `\`
  *   crashed        the run stopped on an error of its own (its words), and the paragraph says that first
  *   under          the form that was under way when it did: { id, run }
  *   catalogueSize  how many texts the catalogue holds; a run asked for fewer says so
+ *   allRuns        the runs the run stop is made of; a run asked for fewer says which it was not asked for
  */
-export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], crashed = null, under = null, catalogueSize = entries.length } = {}) {
+export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], allRuns = [1, 2], crashed = null, under = null, catalogueSize = entries.length } = {}) {
   const flagged = flaggedOf(facts, entries, runs);
   const planned = entries.length * runs.length;
   const whole = facts.filter((f) => f.ranWhole).length;
   const part = entries.length < catalogueSize;
+  const fewerRuns = runsNotAskedLine(runs, allRuns);
   const parts = [];
   if (dry) parts.push('THIS WAS A DRY RUN: every answer below is made up, no request left the machine, and nothing about any text is learned from it.');
   if (crashed) parts.push(`THE RUN STOPPED ON AN ERROR OF ITS OWN (${crashed}): what follows covers only the forms that left a record before it.`);
   if (part) parts.push(`This run was asked for ${entries.length} of the catalogue's ${catalogueSize} texts; the others were not run.`);
+  if (fewerRuns) parts.push(fewerRuns);
   parts.push(`${whole} of ${planned} forms ran whole.`);
   parts.push(flagged.notDirection.length ? `Not read as a direction: ${list(flagged.notDirection)}.` : 'Every text whose read ran was read as a direction.');
   parts.push(flagged.fewerThanTwo.length ? `Brought back fewer than two of the game's companies: ${list(flagged.fewerThanTwo)}.` : 'Every text whose area step ran brought back at least two of the game\'s companies.');
   if (flagged.didNotRun.length) parts.push(`Did not run whole: ${list(flagged.didNotRun, (r) => r.runs.join('; run '))}.`);
   if (flagged.noRecord.length) parts.push(`Left no record (never started, or under way when the run stopped): ${list(flagged.noRecord)}.`);
   if (under) parts.push(`Under way when the run stopped, and it may have been charged for: \`${under.id}\` (run ${under.run}).`);
-  if (!flagged.didNotRun.length && !flagged.noRecord.length) parts.push(part ? 'No text that was asked for was left out.' : 'No text was left out.');
+  if (!flagged.didNotRun.length && !flagged.noRecord.length) parts.push(part || fewerRuns ? 'No text that was asked for was left out.' : 'No text was left out.');
   return parts.join(' ');
 }
 
@@ -164,11 +173,13 @@ export function countsPageOf(facts, entries, meta) {
   const n = (pick) => facts.filter(pick).length;
   const ids = (rows) => (rows.length ? rows.map((r) => `\`${r.id}\` (run ${Array.isArray(r.runs) ? r.runs.join(', ') : r.runs})`).join(', ') : 'none');
   const catalogueSize = meta.catalogueSize ?? entries.length;
+  const fewerRuns = runsNotAskedLine(meta.runs ?? runs, meta.allRuns ?? [1, 2]);
   const out = [
     '# Offered directions, the run stop: counts',
     '',
     `Mode: ${meta.dry ? 'dry (made-up answers, no request left the machine)' : 'real'}. Run: ${meta.name}. Catalogue version ${meta.catalogueVersion}.`,
     ...(entries.length < catalogueSize ? ['', `This run was asked for ${entries.length} of the catalogue's ${catalogueSize} texts; the others were not run.`] : []),
+    ...(fewerRuns ? ['', fewerRuns] : []),
     ...(meta.crashed ? ['', 'The run stopped on an error of its own: these counts cover only the forms that left a record before it.'] : []),
     '',
     '| What | Count |',
