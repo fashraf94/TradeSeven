@@ -844,6 +844,9 @@ const ALLOWED_ACTIVITY = Object.freeze({
   // Build A2 (FD-3): the League lock — one effect that starts the owner's one subscription (the client read's) and stops it.
   // Call by call in commandCenterHub.activity.guard.test.js.
   [HUB_FILE('hub/useLeagueLoadoutLock.js')]: ['\\bsubscribe\\w*\\s*\\(', '\\buseEffect\\b'],
+  // The plan page, session 1 (the go of 23 Dec 2026, answer 6): the play's one clock — its frame, asked for by a press or by the frame
+  // before it, and the effect that stops it on leaving. Call by call in commandCenterHub.activity.guard.test.js.
+  [HUB_FILE('hub/usePlanPlay.js')]: ['\\brequestAnimationFrame\\b', '\\buseEffect\\b'],
 });
 
 function activityInCode(rel, code) {
@@ -1273,6 +1276,10 @@ describe('S1 hub side — nothing reads, waits, listens or subscribes beyond the
       [HUB_FILE('__fixtures__/shadowCanvasKit.js')]: ['setTimeout(f, 0);', 'new ResizeObserver(cb);', 'useEffect(() => {}, []);', 'new MutationObserver(cb);'],
       [HUB_FILE('hub/shadowCanvas.js')]: ['requestAnimationFrame(f);', 'setTimeout(f, 0);', 'useEffect(() => {}, []);', 'new IntersectionObserver(cb);', "document.addEventListener('visibilitychange', f);"],
       [HUB_FILE('hub/shadowBloom.js')]: ['setTimeout(f, 0);', 'useEffect(() => {}, []);', 'requestAnimationFrame(f);'],
+      // The plan page: the clock allows its frame and its effect and nothing else; the drawing file and the play's model allow nothing.
+      [HUB_FILE('hub/usePlanPlay.js')]: ['setTimeout(f, 0);', 'setInterval(f, 16);', "document.addEventListener('visibilitychange', f);", 'new ResizeObserver(cb);', 'useLayoutEffect(() => {});', 'getDocs(q);'],
+      [HUB_FILE('hub/planChartModel.js')]: ['requestAnimationFrame(f);', 'useEffect(() => {}, []);', 'new ResizeObserver(cb);'],
+      [HUB_FILE('hub/planPlayModel.js')]: ['requestAnimationFrame(f);', 'setTimeout(f, 0);', 'useEffect(() => {}, []);'],
       [HUB_FILE('hub/shadowStatus.js')]: ['setTimeout(f, 0);', 'useEffect(() => {}, []);', "window.addEventListener('focus', f);"],
     };
     for (const [rel, lines] of Object.entries(negatives)) {

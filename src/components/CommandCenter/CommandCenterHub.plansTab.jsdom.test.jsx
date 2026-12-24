@@ -635,6 +635,6 @@ it('the tab\'s words and its scope are named in these files only: those reached 
   const root = path.resolve(process.cwd(), 'src');
   const files = fs.readdirSync(root, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const readers = (word) => files.filter((name) => fs.readFileSync(path.join(root, name), 'utf8').includes(word)).map((name) => name.replace('components/CommandCenter/', '')).sort();
-  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'sections/DirectionBox.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
+  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'sections/DirectionBox.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanChart.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
   expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js', 'sections/PlansTab.jsx']);
 });

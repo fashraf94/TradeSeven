@@ -206,8 +206,11 @@ export default function useHubPlans({ noBook = null } = {}) {
     setRead((prev) => (prev.key === key && prev.status === 'off' ? prev : { ...IDLE, key, status: 'off' }));
   }, [key]);
 
-  /** `returned`: made on coming back to the app, so what it brings is drawn at once and nothing is played (`jump`). */
-  const load = useCallback(async function readTab({ returned = false } = {}) {
+  /**
+   * `returned`: made on coming back to the app, so what it brings is drawn at once and nothing is played (`jump`). `once`: made for a torn
+   * answer (isTorn). It asks for no other: a run that keeps moving under each read would have it read the tab again and again.
+   */
+  const load = useCallback(async function readTab({ returned = false, once = false } = {}) {
     if (!key) return;
     if (NOT_ADMITTED.has(uid)) {
       refused();
@@ -253,7 +256,7 @@ export default function useHubPlans({ noBook = null } = {}) {
       LAST_GOOD.clear();
       LAST_GOOD.set(key, next);
       setRead(next);
-      if (torn && seq === seqRef.current) readTab();
+      if (torn && !once && seq === seqRef.current) readTab({ once: true });
       // A line about the run ("this is the last update we have") goes once the run is over, or is another one.
       const { stopped } = loopRef.current;
       setRun((prev) => (returned || (prev.error && !stopped()) ? { ...prev, key, error: stopped() ? prev.error : null, jump: prev.jump + (returned ? 1 : 0) } : prev));

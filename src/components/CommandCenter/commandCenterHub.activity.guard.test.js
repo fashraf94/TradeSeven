@@ -337,8 +337,13 @@ const HUB_PLANS = [
 /** The loop's own: the clock it is handed, asked at one place and cleared at one. */
 const HUB_PLANS_RUN = ['clock.clearTimer', 'clock.setTimer'];
 /** What the Plans tab draws: the scope, the panels and their parts, and its pure models. */
-const PLANS_FILES = ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx', 'sections/PlanParts.jsx', 'sections/DirectionBox.jsx', 'sections/RunPanel.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx'];
-const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'useRunTicks.js'];
+const PLANS_FILES = ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx', 'sections/PlanParts.jsx', 'sections/DirectionBox.jsx', 'sections/RunPanel.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx'];
+const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'useRunTicks.js', 'planChartModel.js', 'planPlayModel.js'];
+/**
+ * The plan page, session 1's NAMED ADDITION (the go of 23 Dec 2026, answer 6: "usePlanPlay.js with one frame request, one frame cancel and
+ * the one effect that stops it on leaving"). The play's clock, and the only file of the page with any.
+ */
+const PLAN_PLAY = ['cancelAnimationFrame', 'requestAnimationFrame', 'useEffect'];
 
 describe('the Plans tab: its one read holds exactly the activity it was allowed, and the scope and its panels none', () => {
   it('useHubPlans: two effects (its reads; and that this owner has no book, kept while the app is loaded), one focus and one visibility listener, each removed; one timer, the run\'s, and what clears it; no poll', () => {
@@ -355,6 +360,15 @@ describe('the Plans tab: its one read holds exactly the activity it was allowed,
   it('the scope, the panels and their parts, the band, the notice and the pure models hold no activity at all', () => {
     for (const name of PLANS_FILES) expect(activityOf(readShell(name), parseJsx), name).toEqual([]);
     for (const name of PLANS_MODELS) expect(activityOf(read(name)), name).toEqual([]);
+  });
+
+  it('usePlanPlay: one frame request, one frame cancel, and one effect; and that effect does nothing but stop', () => {
+    const clock = read('usePlanPlay.js');
+    expect(activityOf(clock)).toEqual(PLAN_PLAY);
+    expect(clock).toContain('useEffect(() => halt, [play]);');
+    for (const snippet of ['requestAnimationFrame(() => {});', 'setTimeout(() => {}, 16);', 'setInterval(() => {}, 16);', 'useEffect(() => {}, []);', "window.addEventListener('focus', () => {});"]) {
+      expect(activityOf(`${clock}\n${snippet}\n`), snippet).not.toEqual(PLAN_PLAY);
+    }
   });
 
   it('the scan bites: a poll, a timer, a second listener or an effect planted in the hook or a panel changes what the rows see', () => {

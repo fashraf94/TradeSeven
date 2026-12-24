@@ -1035,8 +1035,8 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
 // them word for word, and may reword any, so a reword is a change to these rows and to nothing else. The counts are filled in, so no new number is written.
 describe('the Plans tab: its lines, exactly', () => {
   it('every line of the table, and none beside them', () => {
-    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, ...rest } = PLANS_HUB_COPY;
-    expect({ ...rest, pilot, direction, run, board }).toEqual({
+    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, from, restated, found, label, step, reports, none, ...chart }, ...rest } = PLANS_HUB_COPY;
+    expect({ ...rest, pilot, direction, run, board, chart }).toEqual({
       tab: 'Plans',
       nothingBought: 'Nothing has been bought',
       noPlansYet: 'No plans yet. Give your agents a direction to start.',
@@ -1078,6 +1078,25 @@ describe('the Plans tab: its lines, exactly', () => {
         noneFollowed: 'You are not following any plans yet.', noneToChoose: 'No plans to choose from right now.',
       },
       page: { back: 'Back to plans', follow: 'Follow this plan', stop: 'Stop following', stopAsks: 'Stop following this plan? You cannot follow it again.', keep: 'Keep following', nothingIsBought: 'Nothing is bought.', loading: 'Loading this plan.' },
+      // The plan page, session 1 (the go of 23 Dec 2026, answer 7): the drafts of the Phase 0 report's item 8, as the go changed them.
+      chart: {
+        play: 'Play the pattern', playHint: 'Watch it step by step', soFar: 'Play the pattern so far', soFarHint: 'See how far it got',
+        pause: 'Pause', pauseHint: 'Tap a step to jump to it', resume: 'Keep playing', again: 'Play it again', againHint: 'Or tap any step', close: 'Back to the plan',
+        holds: 'Holds', doesNotHold: 'Does not hold', target: 'Target', stop: 'Stop', lastClose: 'Last close',
+        below: 'Below here the idea is wrong', above: 'Above here the idea is wrong',
+        risk: 'What could go wrong', riskMeans: 'If that happens, the idea is wrong.',
+        loading: 'Loading the chart.', failed: 'The chart could not be loaded.',
+      },
+    });
+    expect([average(20), average(50), high(20), from('Mon Dec 21'), restated('Wed Aug 12'), found('Mon Dec 14'), reports('NRTL', 'Thu Feb 18')]).toEqual([
+      '20-day average', '50-day average', '20-session high', 'From the close on Mon Dec 21.', 'Prices before Wed Aug 12 are restated for a stock split.', 'Setup first found on Mon Dec 14.', 'NRTL reports next on Thu Feb 18.']);
+    expect([label('Northline Grid', 60, 'Mon Dec 21'), step(3, 'It closed back above')]).toEqual(['Price chart of Northline Grid, 60 market days to Mon Dec 21.', 'Step 3. It closed back above.']);
+    const [short, broken, latest] = ['This stock\'s price history is too short for the chart.', 'Some of this stock\'s past prices are missing or cannot be trusted, so there is no chart.', 'The chart could not be made from the latest prices.'];
+    expect(none).toEqual({
+      no_archetype: 'Your agent has no archetype yet, so there is no pattern to show.', archetype_has_no_family: 'Your agent\'s archetype has no pattern to show here yet.',
+      too_little_history: short, split_check_too_short: short,
+      missing_bar: broken, price_unusable: broken, not_trusted: broken, split_no_exact_ratio: broken, splits_unknown: broken,
+      no_bar_tonight: latest, two_nights: latest, split_check_not_held: latest, differs_from_the_row: latest, row_not_understood: latest,
     });
     expect([countSpoken(3), used(1, 2), toChoose(3), toChoose(null), followingHalf(2), followingHalf(null)]).toEqual([', 3 to choose from', '1 of 2 today', 'To choose from · 3', 'To choose from', 'Following · 2', 'Following']);
     expect([ready(1, 'Water'), ready(3, 'Water')]).toEqual(['1 plan is ready from "Water".', '3 plans are ready from "Water".']);
