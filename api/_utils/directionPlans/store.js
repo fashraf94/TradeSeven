@@ -257,6 +257,8 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  *              advance hands its own; the day a step refused is that moment's New York date, also when midnight has
  *              passed by the time the run is settled). Without it, the moment of the settling
  *   paidOn     the caller read the paid-calls switch and found it on (the job): see THE JOB'S OWN COUNT below
+ *   pass       which pass settles, for the job: the moment that pass began (an advance hands its own start). Without
+ *              it, the moment of this settling. See ONE PASS, ONE TRY below
  *   monthStop  the month could not pay a step and nothing else of the run was held open (ruling 3.5): the run stops
  *   movedIds   the forms whose step answered as run (it ran, or it failed and said so)
  *   stuckIds   the forms whose step could not be run (the store refused it for a reason the run does not know, or it
@@ -290,11 +292,32 @@ export async function openRunForms(db, { uid, runId, nowIso, nowMs = Date.parse(
  * switch and for every fault of the player's ledger alike; the go's item 3 spends no try "while it is off", so a try
  * that ends paused when the job read the switch as ON (`paidOn`) is one of the five (review JB-1, JA-1). Whatever moves
  * the run takes the count off (run.js, the header).
+ * ONE PASS, ONE TRY (the follow-up of 24 Dec 2026, question 13). The store runs this function AGAIN when a commit fails
+ * with some codes. When the commit had landed and only its answer was lost, the second run reads the block the first
+ * one wrote, and it used to add one more to the job's count each time: one pass could spend all five tries. So the
+ * count is written together with the pass that made it (`jobTryPass`), and a settling that finds its own pass on the
+ * block adds nothing to the count. `pass` is the same in every run of this function for one settling, and the next
+ * pass has another. NOT CHANGED: the run's own count of idle tries (`idleTries`, older than the job; nothing reads it)
+ * is still added to by each run of the function. KNOWN: whatever moves the run takes the pass off with the count
+ * (run.js), so a move that lands between this settling's commit and the store running it again lets the second run
+ * count one try anew, on a run that has just moved. The count then stands at one, as it did before the follow-up
+ * (review QA-3).
+ * A COUNTED TRY OF THE JOB'S TAKES AN OLD MARK OF WAITING FOR PAID RESEARCH OFF (the same follow-up, question 15;
+ * reviews NA-2 and OA-2). A run that is marked so when a pass reads it is advanced only if that pass read the switch as
+ * on (job.js), so a try that then moved nothing and met no wait is counted, and the mark, which the switch no longer
+ * explains, goes with it. (The mark is also written when the player's own ledger cannot be read. If that fault lasts
+ * and the try ends another way, the mark goes all the same, and the next request that meets the pause writes it
+ * again: review QA-5.) Only a counted try takes it off: the same settling run again, its pass already on the block,
+ * leaves a mark another request wrote meanwhile (review QA-2).
+ * A wait this try met is written just after, as before. KNOWN: a mark another request writes between the pass's read
+ * and this settling is taken off the same way, with no reading of the switch behind it; the next request that meets
+ * the pause writes it again. And a run whose mark was taken off is not marked when the next pass reads it, so that
+ * pass may not read the switch, and a try of it that ends paused is then free once more, as a first one is (job.js).
  * And the close, once nothing more will move the run (a form given up after RUN_STUCK_TRIES tries can move no more).
  * Written only when the block changes.
  * @returns {Promise<{ origin: object, siblings: object[] }>} the run's sessions as this leaves them
  */
-export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, waitAt = null, paidOn = false, monthStop = false, movedIds = [], stuckIds = [], asked = {} }) {
+export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', moved = false, idle = false, wait = null, waitAt = null, paidOn = false, pass = null, monthStop = false, movedIds = [], stuckIds = [], asked = {} }) {
   return db.runTransaction(async (tx) => {
     const read = await runOf(tx, db, { uid, runId });
     if (!read) throw refuse(404, 'run_not_found');
@@ -306,7 +329,12 @@ export async function settleRun(db, { uid, runId, nowIso, nowMs, by = 'screen', 
       run = { ...run, idleTries: (Number.isInteger(run.idleTries) ? run.idleTries : 0) + 1 };
       // the job's own patience: waiting for the day is not a try, nor is waiting for paid research, unless the job read
       // the switch as on (the go's item 3: "while it is off")
-      if (by === 'job' && wait !== 'day' && (wait !== 'paused' || paidOn === true)) run = { ...run, jobTries: jobTriesOf(run) + 1 };
+      const counted = by === 'job' && wait !== 'day' && (wait !== 'paused' || paidOn === true);
+      // one pass, one try: a settling that finds its own pass on the block has counted already, and the store is
+      // running this function again. A counted try takes an old mark of waiting for paid research off; a wait this try
+      // met is written just below (the header)
+      const passAt = pass ?? nowIso;
+      if (counted && run.jobTryPass !== passAt) run = { ...run, jobTries: jobTriesOf(run) + 1, jobTryPass: passAt, ...(run.wait?.code === 'paused' ? { wait: null } : {}) };
     }
     if (wait) run = { ...run, wait: { code: wait, at: waitAt ?? nowIso } };
     if (monthStop) run = { ...run, stop: { code: 'month', at: nowIso } };

@@ -448,3 +448,82 @@ that survived is in the section of its reading.
   which no reader on Windows could have seen.
 - The seventh reader ran on Windows only, and did not run the sixth reader's probes again.
 - The commits that hold these two records were read by no reader. They hold no code.
+
+## 12. The follow-up of 24 Dec 2026: one fresh reading
+
+The plan thread's page of 24 Dec 2026 asked for "one fresh reviewer on Sonnet 5.6, on a snapshot, with a file list
+(no folder-wide compare, search or copy over `scripts/experiments`, and no file whose name holds "cases.",
+"answer_key" or "KEY_SOURCES")". What the follow-up built is in the build record, section 19.
+
+**Verdict.** No blocker. Six findings (prefix QA-): one for the founder's ruling, four notes taken in comments and
+two rows, one note outside the change. No product code was changed for any of them.
+
+### Who read, and how
+
+One reader, Claude Sonnet 5.6, fresh (it wrote none of the code and made none of the earlier readings). It read
+commit `4ecd92632` against main `7d0791646`: nine files, a patch of 649 lines. Its snapshot was a plain copy of that
+commit made **without** `scripts/experiments`. Its brief carried the letter's section 3 word for word, the file
+list (the nine changed files, and named files it could read to judge them), nine questions, and the rule above in
+the founder's words. Its baseline with nothing planted: 9 files, 932 of 932 rows; the same after it put everything
+back.
+
+**Its commands, checked.** VERIFIED from the reader's own transcript, listed by the shape of every call and not by
+its account: 15 searches, each on one named folder (`api/_utils/directionPlans`, `api/_utils/sharedResearch`,
+`api/_utils/playerSpend`) or on one file; no search at a tree's root; no recursive shell command; nothing under
+`scripts/experiments` and no exam-named file. The scan reads the commands' text: a search written inside a script
+it ran would show only as that script's text; its one script (the planting script) holds no directory listing, search or
+copy of a folder.
+One thing outside its list: it compared the six examined files and the route's file with main's copy, byte for
+byte and by name, to prove them untouched. They are not exam files, and it did not read them.
+
+### What it found, and what was done
+
+| Id | Severity | Finding | Done |
+| --- | --- | --- | --- |
+| QA-1 | SHOULD FIX, the founder's call on scope | Five other lines of `api/_utils/sharedResearch/store.js` still print an error's message (no player id in the line). A store's message can carry the ledger's path, which is the player's id. | **Not changed.** The letter named the lines that print a player's id, and "Nothing else". Put to the founder (build record, 19.9, item 4). |
+| QA-2 | NOTE | No row said that only a counted try takes the mark off: a version that also took it off when the same settling ran again passed all 932 rows (its planted bug M10). | **Row added** (`api/forge/shared-research.run.route.test.js:3799`). M10 planted again on the final code: caught by that row, 1 red of 678. |
+| QA-3 | NOTE | "A settling that finds its own pass on the block adds nothing" is true, but a move takes the pass off: a screen's move between the commit and the second run lets the second run count one, on a run that has just moved. Small, and as before the follow-up. | **Said in the code** (`api/_utils/directionPlans/store.js:304`) **and pinned as known** (`api/forge/shared-research.run.route.test.js:3815`). |
+| QA-4 | NOTE | "Up to ten times, not six" leaves waits for the day out: a wait for the day is not counted and is written over the mark, so a run can be asked more than ten times. Bounded by the run's seven days; nothing is paid. | **Comment corrected** (`api/_utils/directionPlans/job.js:72`). VERIFIED by the builder by reading, and by the existing case "a try that waits for the day is not counted: the day is written over the mark". |
+| QA-5 | NOTE | The header said the mark is "no longer true" when a counted try takes it off. The code knows only what the switch says: the mark is also written when the player's own ledger cannot be read. | **Comment corrected** (`api/_utils/directionPlans/store.js:310`). |
+| QA-6 | NOTE, outside the change | The ledger's own lines in `api/_utils/playerSpend/store.js` and `api/_utils/playerSpend/refusals.js` print the player's id; two in the second print an error's message. The builder's account had not named the second file. | **Not changed.** Put to the founder (build record, 19.9, item 5). |
+
+**It corrected the builder twice.** The builder's brief said 14 rows fail under main's code; the reader got 16, and
+so did the builder's own run on Linux afterwards (the 14 was counted before the second commit added two rows). And
+the builder's reason for leaving `api/_utils/playerSpend/store.js` ("pinned with the player's id by its own tests")
+holds for the refusal line only; the build record now says so.
+
+### What it measured that stands
+
+- Question 13: one pass counts once when the settling is run again after a commit that landed (rows for one and
+  four more runs), and after a commit that did not land the second run reads the old block and counts once (its
+  reading). It could build no order in which a try that should count is dropped. The settling at the top of an
+  advance and the closing settling never count, so handing them no pass is harmless. A screen's request, or the
+  job's switch off, changes nothing.
+- Question 15: the line is the sixth reader's, in the place it named. It found no paid step, no run the job never
+  leaves or leaves too early, no loop, and no new untrue sentence shown to a player.
+- The helper's change to one millisecond between tries is honest: real passes have distinct starts.
+- The seventh reader's three notes are taken. It planted a failure in the stalled row's first case: that case
+  failed and the second passed. It notes that the row's first wait (for the held step to be reached) sits outside
+  the try/finally; a stall there holds nothing.
+- The log lines: session and step remain in each line, and the session's document holds its player.
+- The stale comment's figures are true (its own tally on Windows: 112, 77, 14, 14, 7).
+- `api/forge/shared-research.js` and the six examined files are byte for byte main's.
+
+### Its planted bugs
+
+20, one at a time, against the five test paths: **19 caught, 1 survived** (M10, above: now caught). They covered
+the pass check, the handed pass, the written pass, the mark (never, always, by any idle try), the two fields'
+removal, the three log lines (the id, the message, the code, the cut of the name), and the job's settlings counting
+with no idle try.
+
+### Read by nobody
+
+The commit made after this reading (`158a7d75a`: two rows and three comments) was not read by a reviewer. VERIFIED
+by the builder: its two product files differ from the read commit in comment lines only (0 other changed lines),
+and the planted bug it answers is caught.
+
+### Not checked by the reader
+
+Linux, the full suite, the lint gate, a build, the rules suite (the builder ran the first three: build record,
+19.8). A real store or emulator, and the store library's real behaviour when it runs a transaction again. The
+builder's 33 planted bugs. The whole build record, and this record beyond the seventh reader's notes.

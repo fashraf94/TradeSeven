@@ -78,13 +78,16 @@
 // and the settling (review NA-1: asked after it, a move that landed while the switch was being read was not seen).
 // KNOWN LIMITS. (1) Anything that lands between the run's second read and the settling's own transaction (this
 // advance's opening, late; another request's opening; a step beginning) is settled as a try that moved nothing, or as
-// a wait for paid research, on a run that did move. The next move takes the count and the mark off. When that false
-// try is the FIFTH, the job leaves the run alone until a screen moves it or its week ends; and a player's own pick on
-// the older form's screen does not write the run's block, so it does not take the count off (review OA-1). (2) A
-// mark of waiting for paid research is taken off by a move, by another wait written over it, or by the close; a
-// counted try that met no wait leaves it. So a run marked while the switch could not be read, whose opening then
-// throws five times with the switch on, is given up with the mark still on it, and its player reads that research is
-// paused (reviews NA-2 and OA-2; a mark written while the switch really was off stays the same way, which is older).
+// a wait for paid research, on a run that did move. The next move takes the count and the mark off. That false try
+// can be the FIFTH only when what landed is a step beginning (a player's own pick on the older form's screen): an
+// opening that lands there takes the old count off first, so the false try is the first of a new count (review
+// PA-2). The pick does not write the run's block, so it does not take the count off, and the job then leaves the run
+// alone until a screen moves it or its week ends (review OA-1). (2) CLOSED for the job (the follow-up of 24 Dec
+// 2026, question 15; reviews NA-2 and OA-2). A mark of waiting for paid research is taken off by a move, by another
+// wait written over it, by the close, and now by a try of the job's that is counted (store.js settleRun). So a run
+// marked while the switch could not be read, whose opening then throws five times with the switch on, loses the mark
+// at the first of those tries and is given up without it: its player no longer reads that research is paused. A
+// screen's own try that moved nothing leaves the mark, as before.
 // (3) Not changed here: an opening that SUCCEEDS late in a pass goes on to the forms' steps in that advance, for the
 // job as for a screen (the step looks at its time after it has reserved and searched: the route's file).
 // Every OTHER throw of an advance (its reads, its settlings) still spends no try: there the run may only be waiting,
@@ -251,8 +254,9 @@ export async function advanceRun({ db, uid, runId, t0, by = 'screen', paidOn = f
   const wait = any('day') ? 'day' : any('paused') || paused ? 'paused' : any('month') && !monthStop ? 'month' : null;
   const settled = await settleRun(db, {
     // a wait carries the request's START: the moment its steps were judged at (the day refused is that moment's New
-    // York date, also when midnight passes before the run is settled; session 3, review JA-3)
-    uid, runId, nowIso: new Date().toISOString(), nowMs: Date.now(), by, moved, idle: !moved && !busy, wait, waitAt: nowIso, paidOn, monthStop,
+    // York date, also when midnight passes before the run is settled; session 3, review JA-3). The same moment says
+    // which pass this is: the job counts one try for a pass, however often the store runs the settling (store.js)
+    uid, runId, nowIso: new Date().toISOString(), nowMs: Date.now(), by, moved, idle: !moved && !busy, wait, waitAt: nowIso, paidOn, pass: nowIso, monthStop,
     movedIds: idsOf('moved'), stuckIds: idsOf('stuck'),
     asked: moves.kind === 'step' ? Object.fromEntries(moves.sessions.map((s) => [s.sessionId, runStepIdOf(s)])) : {},
   });

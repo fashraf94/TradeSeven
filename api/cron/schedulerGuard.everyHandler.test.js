@@ -194,8 +194,9 @@ describe('the matrix covers THE LIST, and its "no work" is not vacuous', () => {
     const calls = GUARDED_HANDLERS.flatMap((e) => (e.methods ?? ['GET', 'POST']).map((m) => `${e.file} ${m}`));
     expect(calls.filter((k) => !admittedDid.has(k)), 'an admission row that did not run').toEqual([]);
     const worked = calls.filter((k) => admittedDid.get(k) === 'work');
-    // At the pinned instant, 75 of the 104 admitted calls start work (counted per call); the other 29 answer first: a
-    // switch that is off or a time window (200), a missing parameter (400), a method served only after the guard (405).
+    // At the pinned instant, with the list's 58 handlers (24 Dec 2026), 77 of the 112 admitted calls start work (counted
+    // per call); the other 35 answer first: a switch that is off or a time window (200: 14 calls), a missing parameter
+    // (400: 14), a method served only after the guard (405: 7).
     // The floor proves the counters are wired; the admission rows above check each call.
     expect(worked.length).toBeGreaterThanOrEqual(60);
   });

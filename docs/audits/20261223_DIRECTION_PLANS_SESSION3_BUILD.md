@@ -1008,3 +1008,230 @@ Each has a default. If nothing is ruled, the default is what is built.
    in the second full run (section 14). Not this change.
 6. On Windows, under a loaded machine, one row of `api/_utils/planChecks/planChecks.guards.test.js` timed out once
    after the merge of `main`; alone it passes, 53 of 53, and it is green on Linux. Not this change.
+
+## 19. The follow-up of 24 Dec 2026: questions 13 and 15, and four small things
+
+The plan thread's page of 24 Dec 2026 (11:55 AM CT) accepted session 3 as built, answered the fifteen questions of
+section 17, and asked for one small follow-up: close questions 13 and 15, take the seventh reader's three notes, two
+log lines, one stale comment, "Nothing else". This section is that follow-up's record. Sections 1 to 18 stand as
+written for the code of pull request 1234; where this section says otherwise, this one is the later. Branch
+`claude/direction-plans-job-2`, cut from main `7d0791646` once pull request 1234 was read as merged on GitHub (merge
+commit `8134c9797`). Commits: `7b899560f` (the change and its rows), `4ecd92632` (two more rows), `2cbc7263e` (main
+`0d64b1a60` merged in: pull request 1232, which touches none of these files), `158a7d75a` (the fresh review's notes: two rows and three comments, no product code), and the commit that
+adds this section. Nine files changed. The
+route's file `api/forge/shared-research.js` is not touched, nor any of the six examined files, nor a guard list. No
+line a player reads is added or changed. The job's switch stays off.
+
+### 19.1 Question 13: one pass, one try
+
+**Before.** The settling added one to the job's count each time its function ran. The store's library runs the
+function again when a commit's answer is lost, so one pass could count several tries (section 17, question 13).
+
+**Now.** The run's block holds one more field beside `jobTries`: `jobTryPass`, the moment the pass that counted last
+began. A settling that finds its own pass on the block adds nothing: `api/_utils/directionPlans/store.js:336`
+and the line under it. The advance hands the start of its request as the pass
+(`api/_utils/directionPlans/advance.js:259`); for the job that is the start of the pass's
+function, the same for every run of that pass and different for the next pass a minute later. Handed no pass, the
+settling's own moment stands for it, and that moment is one value for every run of the function inside one call.
+Whatever moves the run takes both fields off (`api/_utils/directionPlans/run.js:150`).
+VERIFIED by rows: `api/forge/shared-research.run.route.test.js:3721`,
+`api/forge/shared-research.run.route.test.js:3753`,
+`api/forge/shared-research.run.route.test.js:4093` (the store
+runs every settling one and four more times: five passes still make five tries, and the job leaves the run at the
+fifth pass, not the first), `api/forge/shared-research.run.route.test.js:4373`,
+and `api/_utils/directionPlans/job.test.js:174`.
+
+**Left as it was, and said in the code.** The run's older count `idleTries` is still added to by each run of the
+function. Nothing reads it (VERIFIED by the follow-up's reviewer for the folder `api/_utils/directionPlans` and the
+route's file; the row above pins its value as known). The letter asked for the job's count.
+
+**KNOWN, pinned (review QA-3).** Whatever moves the run takes the pass off with the count. So when a screen's move
+lands between a settling's commit and the store running that settling again, the second run counts one try anew, on
+a run that has just moved. The count stands at one, as it did before the follow-up
+(`api/_utils/directionPlans/store.js:304`;
+`api/forge/shared-research.run.route.test.js:3815`).
+
+### 19.2 Question 15: the mark of waiting for paid research
+
+**Before.** A run marked as waiting for paid research while the switch could not be read, then given up by the job
+after five openings that threw with the switch on, kept the mark. Its player read "Research is paused right now."
+while research was on (reviews NA-2 and OA-2).
+
+**Now.** The sixth reader's line, as it wrote it, in the place it named: where the job counts a try, an old `paused`
+mark is taken off (`api/_utils/directionPlans/store.js:337`); a wait this very
+try met is written just after, as before. The row that pinned the old behaviour moved with it
+(`api/forge/shared-research.run.route.test.js:4396`, two cases: the switch could not
+be read, and the switch was off): the job gives the run up without the mark, and the player's view carries no line.
+Eight more cases say when the mark goes and when it stays
+(`api/forge/shared-research.run.route.test.js:3788`): it stays on a try
+that is not counted (a screen's, a try that waits for the day, a first paused try with the switch not read as on),
+and a month's or a day's wait is never taken off this way. Only a counted try takes the mark off: the same settling
+run again leaves a mark another request wrote meanwhile
+(`api/forge/shared-research.run.route.test.js:3799`,
+added for review QA-2, whose planted bug had passed every row).
+
+**What the code does not know (review QA-5).** The mark is also written when the player's own ledger cannot be
+read. If that fault lasts and a counted try ends another way (an opening that throws), the mark goes although
+research is still paused for that player. It changes the line the player reads only: nothing is paid, and the next
+request that meets the pause writes the mark again. Said in `api/_utils/directionPlans/store.js:310`.
+
+**What the line changes besides (found by the builder, pinned, for the founder to know).** The pass reads the
+paid-calls switch only when a run to advance carries the mark
+(`api/_utils/directionPlans/job.js:307`). A counted try now takes the
+mark off, so the next try that ends paused is a first one again, and free. A run whose tries end paused (the
+player's ledger cannot be read, the switch on) and otherwise (an opening that throws) in turn is asked **ten** times
+before the job leaves it, where it was six. No step runs in any of them and nothing is paid. Pinned:
+`api/forge/shared-research.run.route.test.js:4435`; said in
+`api/_utils/directionPlans/job.js:72`. Both figures leave waits for the day out
+(review QA-4): a wait for the day is not counted and is written over the mark, so the next try that ends paused, on
+a later New York day, is free again; at most one such a day, inside the run's seven days, and it was so before the
+follow-up too (`api/_utils/directionPlans/job.js:72`). KNOWN besides: a mark another request
+writes between the pass's read and the settling is taken off the same way, with no reading of the switch behind it;
+the next request that meets the pause writes it again.
+
+### 19.3 The seventh reader's three notes
+
+- **PA-1** (a failed first case left its stalled request running into the second): the row's body is in a
+  try/finally that lets the held step go and ends the stalled request
+  (`api/forge/shared-research.run.route.test.js:4792`). VERIFIED
+  on Linux by a probe on a scratch copy of the file: with the first case's wait cut to 50 ms, the first case is red
+  and the second green; with the finally's two lines taken out as well, both are red.
+- **PA-2** (KNOWN LIMITS (1) said "when that false try is the FIFTH" after three events, and only one can lead
+  there): rewritten (`api/_utils/directionPlans/advance.js:82`).
+- **PA-3** (the comment said the default five seconds "are too few"): now "leave too little room", with the
+  reader's figure.
+
+### 19.4 The log lines
+
+The letter named one line in each of two files. `api/_utils/sharedResearch/store.js` held **three** lines that
+printed a player's id, two of them with the failure's message. All three now print the session, the step where there
+is one, and the failure's name (cut at 40 characters) and code, by one small private helper
+(`api/_utils/sharedResearch/store.js:108`;
+`api/_utils/sharedResearch/store.js:652`,
+`api/_utils/sharedResearch/store.js:706`,
+`api/_utils/sharedResearch/store.js:960`). The session's document holds its
+player, so the reservation can still be found from the line. The file is not one of the six examined files.
+
+`api/_utils/playerSpend/store.js` is **left as it is**, by the letter's own condition ("Only if the change is the log
+line alone"). Its lines are the ledger's own refusal and alarm lines (`api/_utils/playerSpend/store.js:64`,
+`api/_utils/playerSpend/store.js:71`): they print a refusal's code and the player by design, not a thrown error's
+message; the functions have no session in hand, only the operation's id; and two rows of its own test pin the
+player's id in the refusal line (`api/_utils/playerSpend/store.test.js:213`,
+`api/_utils/playerSpend/store.test.js:244`; the reviewer found no row that pins it in the file's two other lines).
+A change there is a change to the ledger's log format and its tests, not a log line alone.
+
+Seen, not changed, for the founder (19.9): other lines of `api/_utils/sharedResearch/store.js` print an error's
+message, with no player id in the line itself (review QA-1); and the ledger's own lines in
+`api/_utils/playerSpend/store.js` and `api/_utils/playerSpend/refusals.js` print the player's id, two of the latter
+with an error's message (review QA-6). They are outside the letter's item.
+
+### 19.5 The stale comment
+
+"75 of the 104 admitted calls" is now the measured figure, with what the others do
+(`api/cron/schedulerGuard.everyHandler.test.js:197`): 112 admitted calls over the list's 58
+handlers, 77 start work, 35 answer first (a switch that is off or a time window: 14; a missing parameter: 14; a
+method served only after the guard: 7). VERIFIED by a count on Windows and the same count on Linux (Node 20.20.2,
+TZ=UTC), each on a scratch copy of the test that states its tally.
+
+### 19.6 Rows that fail under today's code
+
+The letter asked for "Tests that fail under today's code". VERIFIED on Linux (Node 20.20.2, TZ=UTC): the branch's
+three changed test files, run against main's product code (`0d64b1a60`) from scratch copies beside the originals:
+434 rows, **16 fail**, 418 pass. With the change, all 434 pass.
+
+| Test file | Rows that fail under main's code |
+| --- | --- |
+| `api/forge/shared-research.run.route.test.js` | 11: one pass, one try; the settling counts by the pass it is handed; the store runs every settling again (two cases); a slow store; the mark is taken off by a counted try that met no wait; the job gives the run up without the mark (two cases); the settling run again for a try that took the mark off; the ten askings; the refused step's log line |
+| `api/_utils/directionPlans/job.test.js` | 1: the job's count is taken off whole, the pass with it |
+| `api/_utils/sharedResearch/store.spend.test.js` | 4: the three log lines, word for word (the failed read with a code and without one, the closer handed no attempt, the failed close) |
+
+The other rows of the eight cases on the mark, and the rows on a try that is not counted, pass under both: they say
+what did not change.
+
+### 19.7 Planted bugs on the changed lines
+
+33 bugs, planted one at a time on the changed product lines of commit `4ecd92632`, each run against the folder
+`api/_utils/directionPlans` and the run's route test (F01 to F31) or the two spend tests and the run's route test
+(F40 to F49). **33 of 33 caught**; none crashed, none timed out. Every planted file was put back and checked equal
+to the commit, byte for byte.
+
+| Bugs | File | What was planted |
+| --- | --- | --- |
+| F01 to F06, F17, F18 | `api/_utils/directionPlans/store.js` | the pass never looked at; not written; the check turned round; the handed pass ignored; nothing standing for a pass not handed; the block given the settling's moment; a counted try adds two; the first pass's name kept for ever |
+| F07 to F10, F12 | the same | a counted try leaves the mark; takes any wait off; takes the month's wait off and leaves the mark; a screen's try takes the mark off; the mark taken off only when this try met the pause |
+| F13 to F16 | the same | a screen's try counts as the job's; a try that waits for the day counts; a paused try never counts; a paused try always counts |
+| F20 to F23 | `api/_utils/directionPlans/run.js` | a move takes one of the two fields off and leaves the other (both ways); a block holding only one field is handed back as it is (both ways) |
+| F30, F31 | `api/_utils/directionPlans/advance.js` | the advance hands no pass; it hands the settling's moment as the pass |
+| F40 to F49 | `api/_utils/sharedResearch/store.js` | each of the three lines names the player again; two carry the message again; the code not printed; the message in the name's place; a stray space when there is no code; the name not cut at 40 characters; the session not named |
+
+The ids F11 and F19 were never used: the list holds 33 bugs.
+
+After the review, the one bug of the reviewer's that had passed every row (its M10: the mark also taken off when the
+same settling runs again) was planted on the final code `158a7d75a`: caught by the row added for it, 1 red of 678,
+and the file put back equal to the commit. The two product files that changed after the battery's commit differ from
+it in comment lines only (0 other changed lines), so the 33 stand for the final code.
+
+### 19.8 Checks run on the final code
+
+The code was frozen at `158a7d75a` before these ran. The commit after it adds this section and the review record's
+section 12: two files under `docs/audits`, nothing else.
+
+- **The full suite, once, in WSL** (Node 20.20.2, TZ=UTC, 8 workers, under the suite lock, nothing else running) at
+  `158a7d75a`: **exit code 0**. Its lines, as printed:
+
+  ```
+   Test Files  2035 passed | 16 skipped (2051)
+        Tests  55650 passed | 231 skipped (55881)
+  ```
+
+- **The lint gate** in WSL at `158a7d75a`: exit code 0, no line printed.
+- **The follow-up's own test files** (the folder `api/_utils/directionPlans`, the run's route test, the two spend
+  tests, the scheduler guard's test: 9 files): 934 of 934 on Windows at `158a7d75a`; 932 of 932 on Linux at
+  `2cbc7263e`, before the review's two rows, which then ran on Linux inside the full suite.
+- **Planted bugs:** 19.7. **Rows that fail under main's code:** 19.6. **The stale comment's count, the probe of the
+  stalled row:** 19.5 and 19.3, both on Linux.
+- **The merge:** main moved by one merge after the branch was cut (pull request 1232). It is merged in (`2cbc7263e`)
+  and touches none of the nine files; every check above ran on the merged tree.
+
+**Not run:** the rules suite (the follow-up changes no rule and no rule test), a build, the full suite on Windows,
+and anything against a real store: that the store's library runs a settling again after a lost answer is the
+earlier readers' reading of it, imitated in the rows, not seen live.
+
+### 19.9 For the founder
+
+1. **The human note in the guard list.** `api/_utils/compositionProtectedStoresAllowlist.json:971` describes what
+   the settling writes. It names `jobTries`; it does not name `jobTryPass`, nor that a counted try of the job's can
+   take a pause mark off. The builder did not edit a guard list without leave. Proposed, a note only, no entry added
+   or removed: after "`jobTries`" add ", and from the follow-up of 24 Dec 2026 the pass that counted last,
+   `jobTryPass`", and after "why it waits (the day's steps, a pause, the month)" add "; a counted try of the job's
+   takes an old pause mark off".
+2. **Ten askings, not six** (19.2): a consequence of the sixth reader's line. Nothing is paid.
+3. **`api/_utils/playerSpend/store.js` left** (19.4).
+4. **Review QA-1: the other message-carrying lines of `api/_utils/sharedResearch/store.js`.** Five lines there
+   still print an error's message, one of them cut to 200 characters (VERIFIED by reading:
+   `api/_utils/sharedResearch/store.js:459`, `api/_utils/sharedResearch/store.js:767`,
+   `api/_utils/sharedResearch/store.js:920`, `api/_utils/sharedResearch/store.js:925`,
+   `api/_utils/sharedResearch/store.js:955`). None prints a player's id itself, but a store's message can carry the
+   path of the player's ledger, which holds the id. By the reviewer's reading three of them (920, 925, 955) are on
+   the failure of a write that touches a quota or a ledger document (ASSUMED: the builder did not trace it). The
+   reviewer's fix is the same small helper on those three lines. Not done: the letter named the lines that print a
+   player's id, and "Nothing else". A yes makes it one more small change.
+5. **Review QA-6: the ledger's own log lines** in `api/_utils/playerSpend/store.js` and
+   `api/_utils/playerSpend/refusals.js` print the player's id by design. Whether the ledger's log should name the
+   player at all is the ledger's owner's to rule; nothing was changed.
+
+### 19.10 A rule the builder broke, and what was done
+
+The standing rule of 23 Dec 2026 allows no folder-wide copy over `scripts/experiments`. The builder's scratch
+snapshot tool, carried over from session 1, archived the whole tree. Over the three days of this build it made 89
+such copies in the session's scratch folder (84 in sessions 1 to 3, five in this follow-up: four for the planted
+bugs and one of main). Found on 24 Dec 2026 during this follow-up. The folder was removed from all 89, the tool now
+leaves it out and stops if it finds it, and the one reviewer of this follow-up worked on a copy made without it.
+In this follow-up no command of the builder's searched, compared or printed anything in those copies. What the
+readers of sessions 1 to 3 did on theirs is in those sessions' records and was not checked again here.
+
+### 19.11 After the plan thread's reading (24 Dec 2026, 2:02 PM CT): accepted, two adds
+
+One commit, `a0b75b39d`, nothing else changed. (1) The two clauses of 19.9 item 1 are in the guard list's note, word for word (`api/_utils/compositionProtectedStoresAllowlist.json:971`; a note only, no entry added, removed or renamed). (2) Of the five lines of 19.9 item 4, the three that sit on a write touching the player's count or closing the ledger's step now print the failure's name and code by the same helper (`api/_utils/sharedResearch/store.js:920`, `api/_utils/sharedResearch/store.js:925`, `api/_utils/sharedResearch/store.js:955`), with a row each (`api/_utils/sharedResearch/store.spend.test.js:580`, `api/_utils/sharedResearch/store.spend.test.js:588`, `api/_utils/sharedResearch/store.spend.test.js:648`); the two other lines (`api/_utils/sharedResearch/store.js:459`, `api/_utils/sharedResearch/store.js:767`) and the ledger's own lines stay, as ruled. Items 2 and 5 of 19.9 are accepted as written limits. So this section's opening "nor a guard list" holds up to `84cc477ee`: from this commit one guard list's note is changed, on the plan thread's word.
+
+Checks at `a0b75b39d`, VERIFIED: the three rows fail under the lines as they were (3 red of 52) and pass now; the touched tests on Windows (the spend test, the composition guard's scan test and the follow-up's other files: 10 files, 967 of 967); on Linux (Node 20.20.2, TZ=UTC) the same 10 files, 967 of 967, then every test folder that reads the two changed files: 273 files, 9,090 of 9,090; the lint gate on Linux: exit code 0. No second full suite and no second reviewer, as ruled: the full suite's result of 19.8 is for `158a7d75a`.
