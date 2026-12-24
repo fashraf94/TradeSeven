@@ -134,6 +134,11 @@ describe('a dry run, through the route\'s own handler', () => {
     ].sort());
     expect(readFileSync(path.join(out.dir, 'first-paragraph.md'), 'utf8')).toMatch(/^THIS WAS A DRY RUN: /);
     await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent, name: path.basename(out.dir), textIds: THREE, log: () => {} })).rejects.toThrow('exists already');
+    // a folder of that name that holds nothing is refused in the same words, before anything beside it is read, and stays empty
+    const mine = path.join(root, 'runs-with-an-empty-folder');
+    mkdirSync(path.join(mine, 'empty-there'), { recursive: true });
+    await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent: mine, name: 'empty-there', textIds: THREE, log: () => {} })).rejects.toThrow('the run\'s folder exists already; a run never writes over another');
+    expect(filesOf(mine)).toEqual(['empty-there']);
   });
 });
 

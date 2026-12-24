@@ -16,7 +16,7 @@ import { RESEARCH_SESSION_UNIVERSE } from '../sharedResearch/sessionUniverse.js'
 import { FORM_AREA_WORDS_MAX } from '../../../src/constants/sharedResearch.js';
 import { CATALOGUE_VERSION, ROTATION_ORDER, SECTOR_IDS, catalogueProblemsOf, offeredEntryOf, offeredTextOf, rotationOrderOf } from './catalogue.js';
 import { CATALOGUE, SECTOR_NAMES } from './lines.js';
-import { ROTATION_LANES, TEXT_MAX } from './model.js';
+import { ROTATION_LANES, ROTATION_SPREAD, TEXT_MAX } from './model.js';
 import { directionTextProblemsOf } from './rule2.js';
 
 const LISTS = [['the game\'s list', gameUniverse], ['the research list', RESEARCH_SESSION_UNIVERSE]];
@@ -159,6 +159,14 @@ describe('what is wrong with a catalogue is said', () => {
     const problems = catalogueProblemsOf(c);
     expect(problems.join('\n')).toMatch(new RegExp(`^rotation: a_night_shares_a_sector \\(${first.id}, [a-z-]+, ${third.id}\\)$`, 'm'));
     expect(problems.filter((p) => /neighbours/.test(p))).toEqual([]);
+  });
+  it('a night\'s first and second share a sector: said of that night, once, and of the lane the two stand in', () => {
+    const c = made(44);
+    const [first, second, third] = [atPlace(c, 0), atPlace(c, ROTATION_SPREAD), atPlace(c, 2 * ROTATION_SPREAD)]; // one night's three
+    second.sectors = [...second.sectors, first.sectors[0]];
+    const problems = catalogueProblemsOf(c);
+    expect(problems.filter((p) => /a_night_shares/.test(p))).toEqual([`rotation: a_night_shares_a_sector (${first.id}, ${second.id}, ${third.id})`]);
+    expect(problems.filter((p) => /a_lane_shares/.test(p))).toEqual([`rotation: a_lane_shares_a_sector (${first.id}, ${second.id})`]);
   });
   it('two entries of one lane share a sector, though no night\'s three and no neighbours do: caught, and nothing else is said', () => {
     const c = made(44);

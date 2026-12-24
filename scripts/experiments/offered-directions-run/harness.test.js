@@ -767,6 +767,16 @@ describe('the run\'s folder', () => {
     mkdirSync(join(base, 'plain'));
     expect(outDirOf({ name: 'run-1', parent: join(base, 'plain'), repoRoot, mainRoot: null })).toMatch(/plain\/run-1$/);
   });
+  it('the main checkout is refused by its name too, where no .git says it is a repository (a made-up one in the temporary folder)', () => {
+    const base = freshDir();
+    const madeUpMain = join(base, 'main-checkout');
+    mkdirSync(join(madeUpMain, 'docs'), { recursive: true });
+    for (const parent of [madeUpMain, join(madeUpMain, 'docs'), join(madeUpMain, 'not-made-yet')]) {
+      expect(() => outDirOf({ name: 'run-1', parent, repoRoot, mainRoot: madeUpMain }), parent).toThrow('the run\'s folder must be outside the repository');
+    }
+    // the control: with no main checkout named, the same folder is under no repository and is taken
+    expect(outDirOf({ name: 'run-1', parent: join(madeUpMain, 'docs'), repoRoot, mainRoot: null })).toMatch(/main-checkout\/docs\/run-1$/);
+  });
   it('two files write: the run file, which makes the run\'s folder once and writes through one function, only under it; and the process\'s file, the lock alone, in the runs\' folder', () => {
     const WRITES = /^(?:writeFileSync|writeFile|appendFileSync|appendFile|mkdirSync|createWriteStream|renameSync|copyFileSync|cpSync|rmSync|rmdirSync|unlinkSync|openSync|writeSync|symlinkSync|linkSync|truncateSync)$/;
     const writers = PRODUCT.filter((f) => callNamesOf(f.text, f.path).some((c) => WRITES.test(c.name))).map((f) => f.name);
@@ -1047,6 +1057,8 @@ describe('the pages', () => {
     expect(page).toContain('by catalogue id: none.\n\nTexts with a form whose record the pages could not read, by catalogue id: `three-text` (run 2).\n');
     // the table's own row for that form says its record was not read, never that it did not start
     expect(page).toContain('| `three-text` | 2 | record_not_read | — | — | — | — |');
+    // and that form's row alone: the same text's other run keeps its own route
+    expect(page.split('\n').filter((line) => line.includes('record_not_read'))).toEqual(['| `three-text` | 2 | record_not_read | — | — | — | — |']);
     expect(countsPageOf(facts.slice(0, 5), entries, { ...meta, crashed: 'the list broke' })).toContain('| `three-text` | 2 | not_started | — | — | — | — |');
     // and "every text" is said only of the records that could be read: that form's read and area step may have run
     const oneUnread = firstParagraphOf([clean[0]], [entries[0]], { unread: [{ id: 'one-text', run: 2 }] });
