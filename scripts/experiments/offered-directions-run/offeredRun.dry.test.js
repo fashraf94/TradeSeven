@@ -341,7 +341,18 @@ describe('a third host', () => {
       if (asked === 2) await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', body: '{}' }).catch(() => {});
       return inner(body);
     };
-    const out = await run({ dryModel });
+    // this row makes a request on purpose. The process's fetch is a stub for its length, so if the guard ever let it
+    // through it would reach the stub and never the network
+    const real = globalThis.fetch;
+    const reached = [];
+    globalThis.fetch = async (url) => { reached.push(String(url)); return 'the stub answered'; };
+    let out;
+    try {
+      out = await run({ dryModel });
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(reached).toEqual([]);
     expect(out.guard.refused).toEqual(['api.anthropic.com']);
     expect(out.guard.allowed).toBe(0);
     expect(out.halt).toBe('guard_refused');
