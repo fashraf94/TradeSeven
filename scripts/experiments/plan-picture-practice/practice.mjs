@@ -108,6 +108,9 @@ function pictureFor(symbol, { others = [], form = false, turned = false } = {}) 
   });
 }
 
+/** The day a step's sentence names, by its placeholder, and that day as the page writes one: "Mon Dec 21". */
+const DAY_OF = Object.freeze({ low3_day: (p) => p.counts.low3.day, day: (p) => p.night, prev_day: (p) => p.candles.days.at(-2).date });
+const weekday = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }).replace(',', '');
 const money = (text) => Number(text.replace(/[$,]/g, ''));
 /** Every number of a step against the row, read off the sentence itself. */
 function numbersApart(p, row) {
@@ -120,7 +123,7 @@ function numbersApart(p, row) {
       if (!rest.includes(text)) { apart.push(`step ${s.number}: ${name} ${text} is not in its sentence`); continue; }
       rest = rest.replace(text, '');
       if (name === 'sector') { if (text !== STOCK_UNIVERSE[row.sectorId]?.name) apart.push(`${name}: ${text}`); continue; }
-      if (name === 'low3_day') { if (value !== p.counts.low3.day || text !== new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })) apart.push(`${name}: ${value} ${text}`); continue; }
+      if (Object.hasOwn(DAY_OF, name)) { if (value !== DAY_OF[name](p) || text !== weekday(value)) apart.push(`${name}: ${value} ${text}`); continue; }
       if (name === 'volume_floor') { if (text !== '1.5') apart.push(`${name}: ${text}`); continue; }
       if (name === 'volume_multiple') {
         // cut to one decimal: tenths <= 10 * volume / usual < tenths + 1

@@ -1,10 +1,10 @@
 // api/_utils/planPicture/format.test.js
 //
-// Pilot build S3 — THE TWO FORMATS, AND THE LEVEL DETECTOR ON THE SERVER. The detector is loaded here through the folder's
+// Pilot build S3, and the plan page's session 2 — THE FORMATS, AND THE LEVEL DETECTOR ON THE SERVER. The detector is loaded here through the folder's
 // own door with nothing mocked: a browser-only import added to src/services/levelDetection.js turns this file red.
 
 import { describe, it, expect } from 'vitest';
-import { dayText, percentText } from './format.js';
+import { percentText, ratioOf, sizeText, splitText } from './format.js';
 import { bandsOf } from './bands.js';
 import { WHY } from './model.js';
 import { detectLevels } from './source.js';
@@ -20,28 +20,58 @@ describe('a percent, with a sign and two decimals', () => {
   });
 });
 
-describe('a day, as a line writes it', () => {
-  it.each([['2026-12-08', 'December 8'], ['2027-01-15', 'January 15'], ['2026-02-28', 'February 28'], ['2026-10-01', 'October 1'], ['2028-02-29', 'February 29'], ['2026-04-30', 'April 30']])('%s is %s', (d, text) => { expect(dayText(d)).toBe(text); });
-  it('what is no day has none', () => {
-    for (const d of [null, undefined, '', '2026-13-01', '2026-00-10', '2026-12-00', '2026-12-32', '2026-02-29', '2026-02-31', '2026-04-31', '2026-12-8', 20261208, '2026-12-08T00:00:00Z']) expect(dayText(d)).toBeNull();
+describe('how far a level is from the close: a bare percent with one decimal', () => {
+  it.each([
+    // the T1 world: a close of 100.4, a stop 3.6541 under it, a target 8 over it (floating point: 8.000000000000014… is no matter)
+    [3.6541, 100.4, '3.6'], [8, 100.4, '8.0'], [108.4 - 100.4, 100.4, '8.0'],
+    // half goes up, exactly, on the decimal the number prints as: 0.35 of 10 is 3.5, 0.345 of 10 is 3.45
+    [0.345, 10, '3.5'], [0.3449, 10, '3.4'], [0.0149, 0.4, '3.7'], [12.345, 100, '12.3'], [1, 3, '33.3'], [2, 3, '66.7'], [150, 100, '150.0'],
+    // never "0.0% above the close": one that small has two decimals, and past two there is nothing to say
+    [0.05, 100, '0.1'], [0.049, 100, '0.05'], [0.005, 100, '0.01'], [0.0049, 100, null],
+  ])('%s of %s is %s', (part, whole, text) => { expect(sizeText(part, whole)).toBe(text); });
+  it('nothing is said of what is no number, of zero, or of a side under zero', () => {
+    for (const [a, b] of [[null, 1], [1, null], [undefined, 1], [0, 1], [1, 0], [-1, 2], [1, -2], [NaN, 1], [1, Infinity], ['1', 2]]) expect(sizeText(a, b)).toBeNull();
+  });
+});
+
+describe('the target against the stop: the stored ratio, cut to one decimal', () => {
+  it.each([
+    [2.19, { closer: false, text: '2.1' }], [2.1, { closer: false, text: '2.1' }], [2.0999, { closer: false, text: '2.0' }], [1, { closer: false, text: '1.0' }], [1.04, { closer: false, text: '1.0' }], [12.96, { closer: false, text: '12.9' }],
+    // what a division leaves past a millionth is no distance: 0.3 ÷ 0.1 is 2.9999999999999996
+    [0.3 / 0.1, { closer: false, text: '3.0' }], [1 - 1e-12, { closer: false, text: '1.0' }],
+    // under 1 the target is the closer one, and the sentence for it holds no number
+    [0.99, { closer: true, text: '0.9' }], [0.999999, { closer: true, text: '0.9' }], [0.02, { closer: true, text: '0.0' }],
+  ])('%s', (ratio, said) => { expect(ratioOf(ratio)).toEqual(said); });
+  it('no ratio is said that is not a number above zero', () => {
+    for (const r of [null, undefined, 0, -1, NaN, Infinity, '2']) expect(ratioOf(r)).toBeNull();
+  });
+});
+
+describe('a split\'s ratio', () => {
+  it.each([[2, '2'], [20, '20'], [100, '100'], [1.118, '1.118'], [1.05, '1.05'], [0.1, '0.1'], [0.5, '0.5'], [1.5, '1.5'], [1.00049, '1'], [3.3333333, '3.333']])('%s is %s', (ratio, text) => { expect(splitText(ratio)).toBe(text); });
+  it('no text for what is no ratio', () => {
+    for (const r of [null, undefined, 0, -2, NaN, '2', 0.0001]) expect(splitText(r)).toBeNull();
   });
 });
 
 describe('the older level detector, run here unchanged', () => {
+  const money = (v) => `$${v.toFixed(2)}`;
+  /** A band as it is sent: its two prices, each with its text. */
+  const asBand = ({ priceRange: { low, high } }) => ({ low, high, lowText: money(low), highText: money(high) });
   it('on 109 bars: pairs of prices, of the bands it found, nearest first, and none of its scores or words', () => {
     const bars = turnBars(S, { n: 109 });
     const found = detectLevels(bars, {});
     const bands = bandsOf(bars);
     expect(found.support.length + found.resistance.length).toBeGreaterThan(0);
     expect(found.resistance[0]).toMatchObject({ confluenceScore: expect.any(Number), strength: expect.any(String), explanation: expect.any(String) });
-    expect(bands).toEqual({ support: found.support.map((l) => ({ low: l.priceRange.low, high: l.priceRange.high })), resistance: found.resistance.map((l) => ({ low: l.priceRange.low, high: l.priceRange.high })), why: null });
+    expect(bands).toEqual({ support: found.support.map(asBand), resistance: found.resistance.map(asBand), why: null });
   });
   it('it is handed no average, so no band is one of the two lines drawn beside it', () => {
     const bars = keptBars(S, { n: 109 });
     const [plain, withAverages] = [detectLevels(bars, {}), detectLevels(bars, { sma20: 97.55, sma50: 93.05 })];
     expect(JSON.stringify(plain)).not.toMatch(/SMA/);
     expect(JSON.stringify(withAverages)).toMatch(/SMA/);
-    expect(bandsOf(bars).support).toEqual(plain.support.map((l) => ({ low: l.priceRange.low, high: l.priceRange.high })));
+    expect(bandsOf(bars).support).toEqual(plain.support.map(asBand));
   });
   it('none found: empty, by name', () => {
     expect(bandsOf([])).toEqual({ support: [], resistance: [], why: WHY.noBand });

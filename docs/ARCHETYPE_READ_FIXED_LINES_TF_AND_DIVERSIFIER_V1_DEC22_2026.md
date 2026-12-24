@@ -22,17 +22,17 @@ Precondition: an uptrend (price above its 20-day average, that above its 50-day,
 
 | Code | State in the row | Answer | Line |
 |---|---|---|---|
-| T1 | setup, Pullback and Resume, target present | Found | Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The stop would sit at {stop} and the target at {target}. |
-| T2 | setup, Pullback and Resume, no target | Found | Setup today. It is in an uptrend and dipped to its 20-day average ({sma20}) in the last three sessions. It already closed at or above its 20-session high ({high20}), so there is no target. |
-| T3 | setup, Breakout only | Found | Setup today: a breakout. It closed at {close}, at or above its 20-session high ({high20}), on {volume_multiple} times its usual volume. This pattern has no stop and target rule yet. |
+| T1 | setup, Pullback and Resume, target present | Found | Setup on {day}. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The stop would sit at {stop} and the target at {target}. |
+| T2 | setup, Pullback and Resume, no target | Found | Setup on {day}. It is in an uptrend and dipped to its 20-day average ({sma20}) in the last three sessions. It already closed at or above its 20-session high ({high20}), so there is no target. |
+| T3 | setup, Breakout only | Found | Setup on {day}: a breakout. It closed at {close}, at or above its 20-session high ({high20}), on {volume_multiple} times its usual volume. This pattern has no stop and target rule yet. |
 | T4 | nothing_yet / no_setup, close under the high | Waiting | Waiting. It is in an uptrend but has not come back to its 20-day average ({sma20}) in the last three sessions. I am looking for a dip to that average that closes back above it, or a close at or above {high20} on at least {volume_floor} times its usual volume. |
 | T5 | nothing_yet / no_setup, close at or above the high, volume short | Waiting | Waiting. It closed at {close}, at or above its 20-session high ({high20}), but on {volume_multiple} times its usual volume. A breakout needs at least {volume_floor}. |
 | T6 | nothing_yet / extended | Waiting | Waiting. The pattern is there but the price is stretched: it closed at {close}, above my limit of {extension_limit}. I do not chase. I am waiting for it to come back under that. |
 | T7 | nothing_yet / regime, no trend | Nothing yet | Nothing yet. It is not in an uptrend, and I only join one: price above its 20-day average ({sma20}), that above its 50-day ({sma50}), and the 50-day rising. |
 | T8 | nothing_yet / regime, downtrend | Nothing yet | Nothing yet. It is in a downtrend, and I only join strength. |
-| T9 | setup, Pullback and Resume, no stop and no target on the row | Found | Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. Tonight's numbers give no stop and target. |
+| T9 | setup, Pullback and Resume, no stop and no target on the row | Found | Setup on {day}. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The numbers of {day} give no stop and target. |
 
-When both patterns hold on one night, T1 or T2 is shown with "and a breakout on the same day" added after "Setup today".
+When both patterns hold on one night, T1, T2 or T9 is shown with "and a breakout on the same day" added after "Setup on {day}".
 
 ## 3. Diversifier (card 5, "Uncovered sector entry"; the family is built in task 5.2's card 5 session)
 
@@ -40,14 +40,14 @@ The setup: the first close back above the 50-day average, by a stock that has be
 
 | Code | State | Answer | Line |
 |---|---|---|---|
-| D1 | setup, target present, sector not covered | Found | Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The stop would sit at {stop} and the target at {target}. |
-| D2 | setup, no target | Found | Setup today. It closed back above its 50-day average ({sma50}) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ({high20}), so there is no target. |
-| D3 | price setup on, sector already covered (`sector_covered`) | Nothing yet | The price setup is there today, but your plans already cover {sector}. I add what is missing, so this one is not for me. |
+| D1 | setup, target present, sector not covered | Found | Setup on {day}. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The stop would sit at {stop} and the target at {target}. |
+| D2 | setup, no target | Found | Setup on {day}. It closed back above its 50-day average ({sma50}) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ({high20}), so there is no target. |
+| D3 | price setup on, sector already covered (`sector_covered`) | Nothing yet | The price setup was there on {day}, but your plans already cover {sector}. I add what is missing, so this one is not for me. |
 | D4 | close at or under the 50-day, ahead of its sector fund (`below_average`) | Waiting | Waiting. It closed at {close}, at or under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average. |
 | D5 | close at or under the 50-day, behind its sector fund (`below_average_lagging`) | Nothing yet | Nothing yet. It is at or under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions. |
 | D6 | above the 50-day today and yesterday (`already_above`) | Nothing yet | Nothing yet. It is already above its 50-day average ({sma50}). My setup is the first close back above it, and that day has passed. |
-| D7 | first close above today, behind its sector fund (`lagging_sector`) | Nothing yet | Nothing yet. It closed back above its 50-day average ({sma50}) today, but it has lagged its sector fund over the last 20 sessions. |
-| D8 | setup, no stop and no target on the row, sector not covered | Found | Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. Tonight's numbers give no stop and target. |
+| D7 | first close above today, behind its sector fund (`lagging_sector`) | Nothing yet | Nothing yet. It closed back above its 50-day average ({sma50}) on {day}, but it has lagged its sector fund over the last 20 sessions. |
+| D8 | setup, no stop and no target on the row, sector not covered | Found | Setup on {day}. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The numbers of {day} give no stop and target. |
 
 **"Covered" in the pilot (decided with the plan thread, 22 Dec):** a sector is covered when another of the player's followed plans is in it, by the same sector fund the scan uses for the stock. The scan's row stays book-free, one row per stock. The join with the player's plans happens in task 6.5, which is where the paper book joins once paper opens (covered then means a plan with money on). With one plan and no others, nothing is covered and D3 never shows.
 
@@ -56,12 +56,12 @@ The setup: the first close back above the 50-day average, by a stock that has be
 | Code | When | Line |
 |---|---|---|
 | N1 | too little history | Not judged. It has too little price history for this read. |
-| N2 | a split inside the window, or a listed date | Not judged. A stock split falls inside the price window, so tonight's numbers cannot be trusted. |
-| N3 | any other missing reading | Not judged tonight. A reading is missing: {why}. |
+| N2 | a split inside the window, or a listed date | Not judged. A stock split falls inside the price window, so the numbers of {day} cannot be trusted. |
+| N3 | any other missing reading | Not judged on {day}. A reading is missing: {why}. |
 
 ## 5. Placeholders
 
-Prices with a dollar sign and two decimals: {close}, {sma20}, {sma50}, {high20}, {stop}, {target}, {extension_limit}. Bare numbers with one decimal, the sentence supplies "times": {volume_multiple}, {volume_floor} (1.5 for the trend breakout). {sector} is the sector's display name. {why} is a short plain reason from a fixed list.
+Prices with a dollar sign and two decimals: {close}, {sma20}, {sma50}, {high20}, {stop}, {target}, {extension_limit}. Bare numbers with one decimal, the sentence supplies "times": {volume_multiple}, {volume_floor} (1.5 for the trend breakout). {sector} is the sector's display name. {why} is a short plain reason from a fixed list. Days as the page writes them, "Mon Dec 21": {day}, the night the line speaks of.
 
 The fixed list for {why}, in full:
 
@@ -119,7 +119,7 @@ Step 6 with no target: "Stop {stop}: just under the dip's low. No target: it alr
 | 5 | It is not stretched | as step 5 above | as step 5 above | `extension` |
 | 6 | Stop and target | This pattern has no stop and target rule yet. | Not set. | none |
 
-**Which trend pattern plays:** a found night plays its own pattern (both hold: Pullback and Resume, with "and a breakout on the same day"). Waiting T4 plays Pullback and Resume as far as step 3. Waiting T5 plays Breakout as far as step 4. Waiting T6 plays the pattern that held, as far as step 5. T7 and T8 play nothing and show their quiet line.
+**Which trend pattern plays:** a found night plays its own pattern (both hold: Pullback and Resume, with "It also broke out on the same day."). Waiting T4 plays Pullback and Resume as far as step 3. Waiting T5 plays Breakout as far as step 4. Waiting T6 plays the pattern that held, as far as step 5. T7 and T8 play nothing and show their quiet line.
 
 ## 9. Diversifier, card 5: first close back above the 50-day average
 
@@ -127,9 +127,9 @@ The mockup's four steps, in its order, with one step added for the sector.
 
 | # | Heading | Holds | Does not hold yet | From |
 |---|---|---|---|---|
-| 1 | It was under its 50-day average | Yesterday it closed at {close_prev}, at or under the average ({sma50_prev}). | Not now. Yesterday it closed at {close_prev}, already above the average ({sma50_prev}). | yesterday's close against yesterday's average |
+| 1 | It was under its 50-day average | On {prev_day} it closed at {close_prev}, at or under the average ({sma50_prev}). | Not now. On {prev_day} it closed at {close_prev}, already above the average ({sma50_prev}). | yesterday's close against yesterday's average |
 | 2 | It beats its sector | Over 20 sessions it moved {stock_move_20}. Its sector fund moved {sector_move_20}. | Not yet. Over 20 sessions it moved {stock_move_20}. Its sector fund moved {sector_move_20}. | strength against the sector fund |
-| 3 | Today it closed back above | It closed at {close}, above the average ({sma50}). | Not yet. It closed at {close}, at or under the average ({sma50}). | today's close against today's average |
+| 3 | It closed back above | On {day} it closed at {close}, above the average ({sma50}). | Not yet. On {day} it closed at {close}, at or under the average ({sma50}). | today's close against today's average |
 | 4 | It adds a sector you do not cover | Your plans do not cover {sector}. | Your plans already cover {sector}. | the join in task 6.5 |
 | 5 | That sets the stop and the target | Stop {stop}: the average less one usual day's range. Target {target}: the 20-session high. | Not set. | levels |
 
@@ -152,7 +152,7 @@ This pattern has no waiting state. A night that stops at step 2 or 3 plays that 
 
 ## 11. New placeholders and notes for the build
 
-- New: {sma50_5ago}, {low3} and {low3_day} (the lowest low of the last three sessions and its day), {close_prev}, {sma50_prev}, {stock_move_20} and {sector_move_20} (percents with a sign), {sector}.
+- New: {sma50_5ago}, {low3} and {low3_day} (the lowest low of the last three sessions and its day), {close_prev}, {sma50_prev}, {stock_move_20} and {sector_move_20} (percents with a sign), {sector}. Days written the same way as {day}: {prev_day}, the session before it, and {low3_day}.
 - **One stored check becomes two shown steps.** `regime_stack` is a chain (close above the 20-day above the 50-day). Its first pair is the same comparison as `pullback_close`, so step 4 uses that. Its second pair (20-day against 50-day) needs the server to compare the two stored numbers. That is the only comparison not already stored as its own check.
 - **Beating the sector is two plain numbers.** The stored test is the change in the stock-to-fund ratio above zero, which is the same as the stock's 20-session move being larger than the fund's. Showing both moves needs those two numbers on the row.
 - If six steps is too many for the trend patterns on a phone, steps 1 and 2 can share one stop on the chart under the heading "The trend is up".
@@ -186,4 +186,21 @@ This copy is the copy of record. A wording change edits it and `api/_utils/arche
 - Changed: D4 and D5 (section 3) say "at or under", which is the rule. They said "under".
 - Two lines for the plan's page:
   - A stock with no read yet, because the scan has not finished a night or its rules changed that day: **"No read yet for this stock."**
-  - The last step of "Play the pattern" for T9 and D8: **"Not set. Tonight's numbers give no stop and target."**
+  - The last step of "Play the pattern" for T9 and D8: its words are section 15's.
+
+## 15. Version 3 (approved by Flash, 23 Dec 2026, late evening)
+
+The lines' version is `archetype-read-lines/3`. No rule version moves with it. The tables above hold the new words.
+
+- **Dates in place of "today", "yesterday" and "tonight".** {day} is the night the line speaks of and {prev_day} the session before it, both written the way the page writes a day. Only day words change. Changed: T1, T2, T3, T9, D1, D2, D3, D7, D8, N2, N3 (sections 2 to 4), and steps 1 and 3 of the Diversifier's pattern (section 9). The day in step 3 of Pullback and Resume is written the same way.
+- The Contrarian's steps (section 10) keep their day words. They are not in this version: that family is not on `main`.
+- The second pattern of a night is a sentence of its own beside the steps (section 8). The read's line keeps the joined form (section 2).
+- Three shared lines for a step that is not set or not known:
+  - The last step for T9 and D8: **"Not set. The numbers of {day} give no stop and target."**
+  - The sector step when another plan's sector could not be read: **"Not known for {day}. The sector of another plan you follow could not be read."**
+  - The last step when the row was made by another levels rule: **"Not set. The stop and target cannot be shown for {day}."**
+- Four lines for the plan page's two tiles, from the row's own stored levels at the close of {day}. {percent} is a bare number with one decimal, the line supplies the percent sign. {number} is a bare number with one decimal, cut and never rounded up.
+  - Under the Target tile: **"{percent}% above the close"**
+  - Under the Stop tile: **"{percent}% below the close"**
+  - Beside the tiles: **"The target is {number} times as far as the stop."**
+  - Beside the tiles, when the stored ratio is under 1: **"The target is closer than the stop."**

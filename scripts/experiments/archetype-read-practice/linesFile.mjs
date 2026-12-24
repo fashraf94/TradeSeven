@@ -16,9 +16,9 @@
 // last paragraph; the same-day breakout words are the two quoted phrases under section 2's table, and Part 2's the one in
 // section 8's "Which trend pattern plays"; a pattern's title is its section's heading; its line with no target is its
 // section's "Step N with no target", N its last step, and a pattern with none has no such line; the shared lines are the
-// bold quoted line of the three rules, of section 12's rulings 1 and 3 and of section 14's two bullets, and "Not set." is
-// the last step's cell of every pattern; the reasons {why} takes are section 5's numbered list, in order; a placeholder's
-// format is the one sections 5 and 11 give it.
+// bold quoted line of the three rules, of section 12's rulings 1 and 3, of section 14's bullet and of section 15's three, and
+// "Not set." is the last step's cell of every pattern; the two tiles' four lines are section 15's bullets; the reasons {why}
+// takes are section 5's numbered list, in order; a placeholder's format is the one sections 5, 11 and 15 give it.
 //
 // FROM THE CODE TO THE FILE: every text of lines.js is in the file as a table cell, a quoted or a bold phrase or a
 // heading, but the texts lines.js itself lists as not in the file (NOT_APPROVED_YET) and its own notes on formats.
@@ -37,11 +37,20 @@ const quotedIn = (s) => [...s.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 const boldIn = (s) => [...s.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1].replace(/^"|"$/g, '').replace(/:$/, ''));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Section 15's bullets of version 3, each by the words it opens with: a shared line, or a tile's. */
+const SECTION_15 = Object.freeze({
+  shared: Object.freeze({
+    notSetNoLevels: 'The last step for T9 and D8', coverNotKnown: 'The sector step when another plan\'s sector could not be read',
+    levelsRuleNotKnown: 'The last step when the row was made by another levels rule',
+  }),
+  tiles: Object.freeze({ target: 'Under the Target tile', stop: 'Under the Stop tile', ratio: 'Beside the tiles', closer: 'Beside the tiles, when the stored ratio is under 1' }),
+});
+
 /** The lines file read once: its tables' rows, and each text outside a table by the place it stands in. */
 function placesOf(text) {
   const file = {
     phrases: new Set(), rows: [], stepRows: [], answerWords: [], answers: {}, labels: null, sameDay: null, sameDayPart2: null,
-    titles: {}, noTarget: {}, lastNot: {}, shared: {}, formats: {}, reasons: [],
+    titles: {}, noTarget: {}, lastNot: {}, shared: {}, tiles: {}, formats: {}, reasons: [],
   };
   let section = null;
   let title = null;
@@ -70,8 +79,8 @@ function placesOf(text) {
     if (split) file.shared.splitInWindow = split[1];
     const noRead = section === 14 ? /^ {2}- A stock with no read yet, .*: \*\*"([^"]+)"\*\*$/.exec(line) : null;
     if (noRead) file.shared.noReadYet = noRead[1];
-    const noLevels = section === 14 ? /^ {2}- The last step of "Play the pattern" for T9 and D8: \*\*"([^"]+)"\*\*$/.exec(line) : null;
-    if (noLevels) file.shared.notSetNoLevels = noLevels[1];
+    const bullet = section === 15 ? /^ {2}- ([^:]+): \*\*"([^"]+)"\*\*$/.exec(line) : null;
+    if (bullet) for (const kind of ['shared', 'tiles']) for (const [k, opens] of Object.entries(SECTION_15[kind])) if (bullet[1] === opens) file[kind][k] = bullet[2];
     const listed = section === 5 ? /^\d+\. "([^"]+)"$/.exec(line) : null;
     if (listed) file.reasons.push(listed[1]);
     if (section === 5) {
@@ -83,7 +92,15 @@ function placesOf(text) {
       if (times) file.formats.times = namesIn(times[1]);
       if (name) file.formats.name = [name[1]];
       if (reason) file.formats.reason = [reason[1]];
+      const day = /Days as the page writes them, "Mon Dec 21": \{(\w+)\}, the night the line speaks of\./.exec(line);
+      if (day) file.formats.day = [day[1]];
     }
+    const days = section === 11 ? /Days written the same way as \{day\}: \{(\w+)\}, the session before it, and \{(\w+)\}\./.exec(line) : null;
+    if (days) file.formats.day = [...(file.formats.day ?? []), days[1], days[2]];
+    const size = section === 15 ? /\{(\w+)\} is a bare number with one decimal, the line supplies the percent sign\./.exec(line) : null;
+    if (size) file.formats.size = [size[1]];
+    const cut = section === 15 ? /\{(\w+)\} is a bare number with one decimal, cut and never rounded up\./.exec(line) : null;
+    if (cut) file.formats.times = [...(file.formats.times ?? []), cut[1]];
     const percent = section === 11 ? /(\{\w+\}(?: and \{\w+\})*) \(percents with a sign\)/.exec(line) : null;
     if (percent) file.formats.percent = namesIn(percent[1]);
 
@@ -109,7 +126,7 @@ function placesOf(text) {
  * @param {object} [lines]  the constants to hold to it: api/_utils/archetypeRead/lines.js, unless a test hands in a copy
  */
 export function compareWith(text, lines = LINES) {
-  const { ANSWER_WORDS, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT } = lines;
+  const { ANSWER_WORDS, LABELS, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = lines;
   const file = placesOf(text);
   const wrong = [];
   let places = 0;
@@ -150,13 +167,16 @@ export function compareWith(text, lines = LINES) {
     place(`${name}'s line with no target`, p.noTarget === null ? null : { step: p.steps.length, text: p.noTarget }, file.noTarget[name] ?? null);
     place(`${name}'s last step, not set`, PLAY_THE_PATTERN.shared.notSet, file.lastNot[name]);
   }
-  const shared = ['afterAStepThatFails', 'noReadYet', 'notKnownUntilFollowed', 'notSetNoLevels', 'splitInWindow'];
+  const shared = ['afterAStepThatFails', 'coverNotKnown', 'levelsRuleNotKnown', 'noReadYet', 'notKnownUntilFollowed', 'notSetNoLevels', 'splitInWindow'];
   for (const k of shared) place(`the shared line ${k}`, PLAY_THE_PATTERN.shared[k], file.shared[k]);
   if (!same(Object.keys(PLAY_THE_PATTERN.shared).sort(), [...shared, 'notSet'].sort())) wrong.push(`the shared lines differ: the code has ${Object.keys(PLAY_THE_PATTERN.shared).join(' ')}`);
+  const tiles = Object.keys(SECTION_15.tiles);
+  for (const k of tiles) place(`the tiles' line ${k}`, TILE_LINES[k], file.tiles[k]);
+  if (!same(Object.keys(TILE_LINES).sort(), [...tiles].sort())) wrong.push(`the tiles' lines differ: the code has ${Object.keys(TILE_LINES).join(' ')}`);
   const reasons = Object.entries(NOT_JUDGED_WHY).filter(([k]) => !NOT_APPROVED_YET.why.includes(k));
   place('the reasons N3 gives, in section 5\'s order', reasons.map(([, v]) => v), file.reasons);
-  // a placeholder's format: the one sections 5 and 11 give it, and every placeholder a read's line uses has one there
-  for (const format of ['price', 'times', 'name', 'reason', 'percent']) {
+  // a placeholder's format: the one sections 5, 11 and 15 give it, and every placeholder a read's line uses has one there
+  for (const format of ['price', 'times', 'name', 'reason', 'percent', 'day', 'size']) {
     if (!Array.isArray(file.formats[format]) || file.formats[format].length === 0) { wrong.push(`the file no longer says which placeholders are a ${format}`); continue; }
     for (const name of file.formats[format]) place(`{${name}}'s format`, PLACEHOLDER_FORMATS[name], format);
   }
@@ -172,6 +192,7 @@ export function compareWith(text, lines = LINES) {
     ['the opening words a same-day breakout is added after', SAME_DAY_BREAKOUT.after], ['the same-day breakout words', SAME_DAY_BREAKOUT.add.trim()],
     ['the same-day breakout words, Part 2', PLAY_THE_PATTERN.sameDayBreakout],
     ...Object.entries(PLAY_THE_PATTERN.shared).map(([k, v]) => [`the shared line ${k}`, v]),
+    ...Object.entries(TILE_LINES).map(([k, v]) => [`the tiles' line ${k}`, v]),
     ...Object.entries(PLAY_THE_PATTERN.patterns).flatMap(([name, p]) => [
       [`${name}'s title`, p.title], ...(p.noTarget === null ? [] : [[`${name}'s line with no target`, p.noTarget]]),
       ...p.steps.flatMap((s, i) => ['heading', 'holds', 'not', 'from'].map((k) => [`${name} step ${i + 1} ${k}`, s[k]])),

@@ -4,7 +4,8 @@
 // floating-point slip would show.
 
 import { describe, it, expect } from 'vitest';
-import { isWholeUnits, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
+import { formatHubMarketDate } from '../../../src/components/CommandCenter/hub/activityDates.js';
+import { dayText, isWholeUnits, priceText, tenthsCutOf, tenthsText, unitsOf } from './format.js';
 
 describe('a price: a dollar sign and two decimals', () => {
   it.each([
@@ -35,6 +36,25 @@ describe('whole units, exactly', () => {
   });
   it('tenths are written with one decimal', () => {
     expect([tenthsText(14n), tenthsText(15n), tenthsText(20n), tenthsText(0n), tenthsText(123n), tenthsText(9n)]).toEqual(['1.4', '1.5', '2.0', '0.0', '12.3', '0.9']);
+  });
+});
+
+describe('a day: as the plan\'s page writes one', () => {
+  it.each([
+    ['2026-12-21', 'Mon Dec 21'], ['2026-12-18', 'Fri Dec 18'], ['2027-01-04', 'Mon Jan 4'], ['2026-09-08', 'Tue Sep 8'], ['2028-02-29', 'Tue Feb 29'], ['2000-02-29', 'Tue Feb 29'], ['2100-03-01', 'Mon Mar 1'],
+  ])('%s is %s', (date, text) => { expect(dayText(date)).toBe(text); });
+  it('is the page\'s own way of writing a day, on every day of thirty years', () => {
+    let days = 0;
+    for (let ms = Date.UTC(2010, 0, 1, 12); ms < Date.UTC(2040, 0, 1); ms += 86_400_000) {
+      const date = new Date(ms).toISOString().slice(0, 10);
+      const mine = dayText(date);
+      if (mine !== formatHubMarketDate(date)) expect([date, mine]).toEqual([date, formatHubMarketDate(date)]);
+      days += 1;
+    }
+    expect(days).toBe(10957);
+  });
+  it('what is no day of the calendar has no text', () => {
+    for (const d of [null, undefined, '', '2026-13-01', '2026-00-10', '2026-12-00', '2026-12-32', '2026-02-29', '2100-02-29', '2026-02-31', '2026-04-31', '2026-12-8', 20261208, '2026-12-08T00:00:00Z', ' 2026-12-08']) expect(dayText(d), String(d)).toBeNull();
   });
 });
 

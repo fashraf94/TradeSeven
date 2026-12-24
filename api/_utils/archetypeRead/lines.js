@@ -13,9 +13,13 @@
 //
 // VERSION 2 (approved by the founder as written, 23 Dec 2026): T9, D8 and the words N3's {why} takes are in the lines file;
 // D4 and D5 say "at or under", which is the rule; two lines for the plan's page are added. NOT_APPROVED_YET is empty.
+// VERSION 3 (approved by the founder the same evening; section 15): a line says the day it speaks of, "Mon Dec 21", and no
+// longer "today", "yesterday" or "tonight"; the two steps that waited for words have them; the second pattern is a sentence
+// of its own on the plan's page; and the four lines of the stop's and the target's tiles (TILE_LINES). Only day words change
+// in the read's lines. The Contrarian's steps keep theirs: its family is not on main, and its lines are not in the ruling.
 
 /** The lines' version. A wording change raises it; no rule version moves with it. */
-export const LINES_VERSION = 'archetype-read-lines/2';
+export const LINES_VERSION = 'archetype-read-lines/3';
 
 // ── Part 1: the read ────────────────────────────────────────────────────────
 
@@ -35,34 +39,34 @@ export const LABELS = Object.freeze({
 
 /** The read's lines by code: T the Trend Follower's (section 2), D the Diversifier's (section 3), N not judged (section 4). */
 export const READ_LINES = Object.freeze({
-  T1: 'Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The stop would sit at {stop} and the target at {target}.',
-  T2: 'Setup today. It is in an uptrend and dipped to its 20-day average ({sma20}) in the last three sessions. It already closed at or above its 20-session high ({high20}), so there is no target.',
-  T3: 'Setup today: a breakout. It closed at {close}, at or above its 20-session high ({high20}), on {volume_multiple} times its usual volume. This pattern has no stop and target rule yet.',
+  T1: 'Setup on {day}. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The stop would sit at {stop} and the target at {target}.',
+  T2: 'Setup on {day}. It is in an uptrend and dipped to its 20-day average ({sma20}) in the last three sessions. It already closed at or above its 20-session high ({high20}), so there is no target.',
+  T3: 'Setup on {day}: a breakout. It closed at {close}, at or above its 20-session high ({high20}), on {volume_multiple} times its usual volume. This pattern has no stop and target rule yet.',
   T4: 'Waiting. It is in an uptrend but has not come back to its 20-day average ({sma20}) in the last three sessions. I am looking for a dip to that average that closes back above it, or a close at or above {high20} on at least {volume_floor} times its usual volume.',
   T5: 'Waiting. It closed at {close}, at or above its 20-session high ({high20}), but on {volume_multiple} times its usual volume. A breakout needs at least {volume_floor}.',
   T6: 'Waiting. The pattern is there but the price is stretched: it closed at {close}, above my limit of {extension_limit}. I do not chase. I am waiting for it to come back under that.',
   T7: 'Nothing yet. It is not in an uptrend, and I only join one: price above its 20-day average ({sma20}), that above its 50-day ({sma50}), and the 50-day rising.',
   T8: 'Nothing yet. It is in a downtrend, and I only join strength.',
   // Pullback and Resume is found and the row holds no levels at all
-  T9: 'Setup today. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. Tonight\'s numbers give no stop and target.',
+  T9: 'Setup on {day}. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The numbers of {day} give no stop and target.',
 
-  D1: 'Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The stop would sit at {stop} and the target at {target}.',
-  D2: 'Setup today. It closed back above its 50-day average ({sma50}) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ({high20}), so there is no target.',
-  D3: 'The price setup is there today, but your plans already cover {sector}. I add what is missing, so this one is not for me.',
+  D1: 'Setup on {day}. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The stop would sit at {stop} and the target at {target}.',
+  D2: 'Setup on {day}. It closed back above its 50-day average ({sma50}) for the first time and has beaten its sector fund, but it already closed at or above its 20-session high ({high20}), so there is no target.',
+  D3: 'The price setup was there on {day}, but your plans already cover {sector}. I add what is missing, so this one is not for me.',
   D4: 'Waiting. It closed at {close}, at or under its 50-day average ({sma50}), and it has beaten its sector fund over the last 20 sessions. I am looking for the first close back above that average.',
   D5: 'Nothing yet. It is at or under its 50-day average ({sma50}) and has lagged its sector fund over the last 20 sessions.',
   D6: 'Nothing yet. It is already above its 50-day average ({sma50}). My setup is the first close back above it, and that day has passed.',
-  D7: 'Nothing yet. It closed back above its 50-day average ({sma50}) today, but it has lagged its sector fund over the last 20 sessions.',
+  D7: 'Nothing yet. It closed back above its 50-day average ({sma50}) on {day}, but it has lagged its sector fund over the last 20 sessions.',
   // the setup is found, the sector is not covered, and the row holds no levels
-  D8: 'Setup today. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. Tonight\'s numbers give no stop and target.',
+  D8: 'Setup on {day}. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The numbers of {day} give no stop and target.',
 
   N1: 'Not judged. It has too little price history for this read.',
-  N2: 'Not judged. A stock split falls inside the price window, so tonight\'s numbers cannot be trusted.',
-  N3: 'Not judged tonight. A reading is missing: {why}.',
+  N2: 'Not judged. A stock split falls inside the price window, so the numbers of {day} cannot be trusted.',
+  N3: 'Not judged on {day}. A reading is missing: {why}.',
 });
 
-/** Section 2's last line: when both trend patterns hold on one night, this is added after these opening words of T1 or T2. */
-export const SAME_DAY_BREAKOUT = Object.freeze({ after: 'Setup today', add: ' and a breakout on the same day' });
+/** Section 2's last line: when both trend patterns hold on one night, this is added after these opening words of T1, T2 or T9. */
+export const SAME_DAY_BREAKOUT = Object.freeze({ after: 'Setup on {day}', add: ' and a breakout on the same day' });
 
 /**
  * What N3's {why} says, by a fixed name: "a short plain reason from a fixed list" (section 5, which holds the list since
@@ -87,7 +91,8 @@ export const FORMATS = Object.freeze({
   price: 'a dollar sign and two decimals',
   times: 'a bare number with one decimal; the sentence supplies "times"',
   percent: 'a percent with a sign',
-  day: 'a session\'s date',
+  day: 'a session\'s date as the page writes it, "Mon Dec 21"',
+  size: 'a bare number with one decimal; the line supplies the percent sign',
   name: 'the sector\'s display name',
   reason: 'a short plain reason from a fixed list',
 });
@@ -99,10 +104,28 @@ export const PLACEHOLDER_FORMATS = Object.freeze({
   volume_multiple: 'times', volume_floor: 'times',
   sector: 'name',
   why: 'reason',
+  day: 'day', // the night the line speaks of
   // Part 2 (section 11), and the Contrarian's three of section 10
   sma50_5ago: 'price', low3: 'price', low3_day: 'day', close_prev: 'price', sma50_prev: 'price',
   stock_move_20: 'percent', sector_move_20: 'percent',
   low: 'price', floor: 'price', average_20: 'price',
+  prev_day: 'day', // the session before the night
+  // the tiles' two (section 15)
+  percent: 'size', number: 'times',
+});
+
+// ── the plan page's two tiles (section 15) ──
+
+/**
+ * Under the Target and the Stop tiles, and the one line beside them: how far each is from the night's close, and the one against
+ * the other. Every number is the row's own stored level (api/_utils/planPicture/picture.js fills them, and is their only user).
+ */
+export const TILE_LINES = Object.freeze({
+  target: '{percent}% above the close',
+  stop: '{percent}% below the close',
+  ratio: 'The target is {number} times as far as the stop.',
+  // when the stored ratio is under 1
+  closer: 'The target is closer than the stop.',
 });
 
 // ── Part 2: "Play the pattern", a fixed line for each step. ──
@@ -127,7 +150,7 @@ const NOT_STRETCHED = Object.freeze({
 });
 
 export const PLAY_THE_PATTERN = Object.freeze({
-  /** The lines every pattern shares (the three rules, section 12's two more), and section 14's two. */
+  /** The lines every pattern shares (the three rules, section 12's two more), section 14's one and section 15's three. */
   shared: Object.freeze({
     afterAStepThatFails: 'Comes after the step before it.',
     notSet: 'Not set.',
@@ -135,12 +158,16 @@ export const PLAY_THE_PATTERN = Object.freeze({
     // the read makes the join for a finished form too, so the step is judged there as on a followed plan
     notKnownUntilFollowed: 'Not known until you follow this plan.',
     splitInWindow: 'Not available: a stock split falls inside the price window.',
-    // section 14: the last step of a found setup whose row holds no levels (T9, D8), and a stock with no read yet
-    notSetNoLevels: 'Not set. Tonight\'s numbers give no stop and target.',
+    // section 14: a stock with no read yet
     noReadYet: 'No read yet for this stock.',
+    // section 15: the last step of a found setup whose row holds no levels (T9, D8); a sector step whose join could not read
+    // another plan's sector; and a last step whose row was made by a levels rule these words were not written for
+    notSetNoLevels: 'Not set. The numbers of {day} give no stop and target.',
+    coverNotKnown: 'Not known for {day}. The sector of another plan you follow could not be read.',
+    levelsRuleNotKnown: 'Not set. The stop and target cannot be shown for {day}.',
   }),
-  /** Section 8: a found night with both trend patterns plays Pullback and Resume, with these words. */
-  sameDayBreakout: 'and a breakout on the same day',
+  /** Section 8: a found night with both trend patterns plays Pullback and Resume, with this sentence beside its steps. */
+  sameDayBreakout: 'It also broke out on the same day.',
   /** The patterns, by the scan's own names for them, each step in the order it is shown. */
   patterns: Object.freeze({
     // section 7
@@ -205,8 +232,8 @@ export const PLAY_THE_PATTERN = Object.freeze({
       steps: Object.freeze([
         Object.freeze({
           heading: 'It was under its 50-day average',
-          holds: 'Yesterday it closed at {close_prev}, at or under the average ({sma50_prev}).',
-          not: 'Not now. Yesterday it closed at {close_prev}, already above the average ({sma50_prev}).',
+          holds: 'On {prev_day} it closed at {close_prev}, at or under the average ({sma50_prev}).',
+          not: 'Not now. On {prev_day} it closed at {close_prev}, already above the average ({sma50_prev}).',
           from: 'yesterday\'s close against yesterday\'s average',
         }),
         Object.freeze({
@@ -216,9 +243,9 @@ export const PLAY_THE_PATTERN = Object.freeze({
           from: 'strength against the sector fund',
         }),
         Object.freeze({
-          heading: 'Today it closed back above',
-          holds: 'It closed at {close}, above the average ({sma50}).',
-          not: 'Not yet. It closed at {close}, at or under the average ({sma50}).',
+          heading: 'It closed back above',
+          holds: 'On {day} it closed at {close}, above the average ({sma50}).',
+          not: 'Not yet. On {day} it closed at {close}, at or under the average ({sma50}).',
           from: 'today\'s close against today\'s average',
         }),
         Object.freeze({

@@ -8,9 +8,8 @@
 // dated after that day, one after the picture's night included, puts the level on another basis than the price the player
 // sees: it is then withheld, by name, and never restated here. So is a level set after the night, with a split between.
 
-import { dayText } from './format.js';
 import { WHY } from './model.js';
-import { exactSplitsIn, priceText } from './source.js';
+import { dayText, exactSplitsIn, priceText } from './source.js';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;

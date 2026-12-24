@@ -129,6 +129,7 @@ import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { planRowOf } from '../_utils/directionPlans/row.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
+import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
 
 export const config = { maxDuration: 30 };
 
@@ -276,6 +277,8 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   // plans from a direction (session 2): the Plans tab's one read, only for a caller the form's switch admits; for any
   // other caller `plans` is an unknown list and the request goes on below exactly as before
   if (req.query?.list === 'plans' && (invited || sharedResearchFormOnFor(uid))) return readTabOp(res, { db, uid, invited, nowMs: t0 });
+  // the plan page (session 2): one plan's or one finished form's picture, by its id, only when no list and no run is asked for
+  if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined) return readPictureOp(req, res, { db, uid, invited });
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
@@ -1697,6 +1700,15 @@ async function readRunOp(req, res, { db, uid, invited, nowMs }) {
   const read = await readRun(db, { uid, runId });
   if (!read) throw refuse(404, 'run_not_found');
   return res.status(200).json({ run: await runAnswerOf(db, { uid, origin: read.origin, siblings: read.siblings, nowMs }) });
+}
+
+/** The plan page's picture (planPicture/answer.js, which reads nothing while it is off, or for a caller the form's switch does not admit). */
+async function readPictureOp(req, res, { db, uid, invited }) {
+  if (invited) await assertNoticeAccepted(db, { uid });
+  return res.status(200).json(await pictureAnswerOf(() => db, {
+    uid, id: invited ? invitedIdOf(req.query.picture) : req.query.picture, admitted: invited || sharedResearchFormOnFor(uid),
+    readPlan: (planId) => readPlan(db, { uid, planId }), readForm: (sessionId) => readOwnedSession(db, { uid, sessionId }),
+  }));
 }
 
 /**

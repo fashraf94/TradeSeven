@@ -6,6 +6,7 @@
 //
 //   a price    a dollar sign and two decimals, rounded half away from zero, with a comma at each thousand
 //   times      a bare number with one decimal
+//   a day      the weekday, the month and the day, as the plan's page writes one: Mon Dec 21 (version 3 of the lines)
 //
 // A MULTIPLE IS CUT, NEVER ROUNDED UP (docs/BUILD_RULES.md §9, a label must agree with its decision). "On 1.5 times its
 // usual volume. A breakout needs at least 1.5" must never be said of a volume the row found short, and rounding 1.46 would
@@ -59,4 +60,26 @@ export function tenthsCutOf(numerator, denominator) {
   if (n === null || d === null || n.m < 0n || d.m <= 0n) return null;
   const e = Math.min(n.e, d.e);
   return (n.m * pow10(n.e - e) * 10n) / (d.m * pow10(d.e - e));
+}
+
+const WEEKDAYS = Object.freeze(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']);
+const MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+/** Each month's part of the weekday's count, January's and February's taken with the year before. */
+const MONTH_PART = Object.freeze([0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4]);
+const isLeap = (year) => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+const daysIn = (year, month) => (month === 2 ? (isLeap(year) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31);
+
+/**
+ * A session's date as a line writes it: 2026-12-21 → `Mon Dec 21`, the way the plan's page writes a day (its own function,
+ * src/components/CommandCenter/hub/activityDates.js, takes a clock's calendar; a test holds the two alike). Whole numbers
+ * only: no clock and no calendar of the machine's is asked. Null when it is not a day of the calendar.
+ */
+export function dayText(date) {
+  const m = typeof date === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (month < 1 || month > 12 || day < 1 || day > daysIn(year, month)) return null;
+  const y = month < 3 ? year - 1 : year;
+  const weekday = (y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) + MONTH_PART[month - 1] + day) % 7;
+  return `${WEEKDAYS[weekday]} ${MONTHS[month - 1]} ${day}`;
 }

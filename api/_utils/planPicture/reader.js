@@ -5,7 +5,7 @@
 // search and no vendor is called (planPictureImportGuard.test.js follows every module it loads).
 //
 // SERVER ONLY, AND OFF. mode.js holds the switch: while it is off this answers `off` and the caller's getDb is never
-// called. Nothing in the app imports this folder yet; the task that mounts it adds its route to the guards.
+// called. One route of the app reaches this folder, through answer.js (planPictureImportGuard.test.js names it).
 //
 // WHAT IS READ, each answer one document unless it says otherwise:
 //   for a form, the plan it would have become  its id is the form's own (ideaPlans/store.js savePlan). One there, followed or
