@@ -74,6 +74,10 @@ const ALLOWED_OUTSIDE = new Set([
   'api/_utils/planPicture/source.js',
   'api/_utils/planPicture/reader.js',
   'api/_utils/planPicture/__fixtures__/worlds.js',
+  // Beta task 6.2, session 2 (the offline count of sized setups; the plan thread's go of 23 Dec 2026, P3): its one door
+  // (hand-run, offline, from the measurement's saved file: the two readers of that file and the facts' own functions for
+  // the 61-session window and the 20-session dollar volume, never the store).
+  'scripts/experiments/trade-sizing-count/source.mjs',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];

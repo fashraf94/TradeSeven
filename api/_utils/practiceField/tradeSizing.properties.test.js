@@ -1,179 +1,37 @@
 // api/_utils/practiceField/tradeSizing.properties.test.js
 //
-// Beta task 6.2, session 1: the sizing rule's four properties, over many made-up books and setups from a fixed seed.
+// Beta task 6.2: the sizing rule's four properties at the choice, over many made-up books and setups from a fixed seed.
 //   1. a size never exceeds any limit;
 //   2. removing a limit never reduces a size;
 //   3. the answer does not depend on the order of its inputs;
 //   4. rounding only ever goes down.
-// Every expected figure is worked here by a second arithmetic (exact fractions of whole numbers, in the fixture file),
-// from the inputs, and shares nothing with the rule's own decimals. NO PRICE HERE IS REAL.
+// Every expected figure is worked by a second arithmetic (exact fractions of whole numbers, in the fixture files),
+// from the inputs, and shares nothing with the rule's own decimals. NO PRICE HERE IS REAL. Every made-up setup is the
+// scan's own record on levels that agree, with its stop placed against the price paid (Astra's ruling 1); now and then
+// the book already holds the setup's own stock (her ruling 3).
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { MIN_LEG_USD } from './constants.js';
-import { sizeTradeOf, LIMIT_ORDER, RISK_OPTIONS, MEASURES, FOLLOW_ONLY_REASONS } from './tradeSizing.js';
+import { sizeTradeOf, LIMIT_ORDER, FILL_ONLY_LIMITS, MEASURES, FOLLOW_ONLY_REASONS } from './tradeSizing.js';
 import {
-  SIGNAL, ENTRY, DUE, SALE, DAY_AFTER_SALE, TIERS, sessionsBack, setupCase, sizingInput, FOLLOW_ONLY_CASES,
-  ratio, whole, plus, less, times, against, smaller, notBelowZero, microWithin, centsDown, centsUp, nearestNumber,
+  ENTRY, DUE, SALE, sizingInput, FOLLOW_ONLY_CASES,
+  ratio, whole, against, times, microWithin, centsDown, centsUp, nearestNumber,
 } from './__fixtures__/tradeSizingCases.js';
+import { sequenceOf, shuffled, madeUpInputs, roomsOf, microShares } from './__fixtures__/tradeSizingMadeUp.js';
 
 const CASES = 600;
+// Over a thousand made-up cases are sized, in exact arithmetic: seconds of work on a busy machine, over the default 5.
+vi.setConfig({ testTimeout: 30_000 });
+
 const SEED = 20261223;
 
-/** A fixed sequence of numbers in [0, 1) from a seed (mulberry32): the same cases on every run. */
-function sequenceOf(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-const wholeOf = (r, lo, hi) => lo + Math.floor(r() * (hi - lo + 1));
-const fourPlaces = (x) => Math.max(1, Math.floor(x * 10000)) / 10000;
-const pick = (r, list) => list[wholeOf(r, 0, list.length - 1)];
-const shuffled = (r, list) => {
-  const out = [...list];
-  for (let i = out.length - 1; i > 0; i -= 1) { const j = wholeOf(r, 0, i); [out[i], out[j]] = [out[j], out[i]]; }
-  return out;
-};
-
-/** One made-up setup on one made-up book: every input known, every check passed. */
-function madeUp(r, n) {
-  const closeCents = wholeOf(r, 250, 90_000);
-  const close = closeCents / 100;
-  const kind = r();
-  const quiet = kind < 0.2; // a stock that hardly moves: a small loss of a share, so a large position
-  // and one that never fell at all, with its stop just past 3%: the only place the 20% limit for one setup can bind
-  // (the budget buys more than 20% of the book only when a share plans to lose under 3.33% of its price)
-  const still = kind < 0.1;
-  // and one whose average range is about its whole price: the allowance alone passes the price paid, so each new
-  // share's stressed loss is capped at the price paid
-  const wild = kind > 0.96;
-  const stop = fourPlaces(close * (1 - (still ? 0.03 + r() * 0.0008 : 0.03 + r() * 0.05)));
-  const atr = fourPlaces(close * (still ? 0.0001 : quiet ? 0.0002 + r() * 0.002 : wild ? 0.9 + r() * 0.6 : 0.005 + r() * 0.045));
-  const dates = sessionsBack(SIGNAL, 61);
-  const bars = [];
-  // from a stock that hardly trades to one that trades 40 million shares a day; a still stock is a heavily traded one
-  const usualVolume = still ? 2_000_000 * 20 ** r() : 2_000 * 20_000 ** r();
-  let c = closeCents;
-  for (let i = 0; i < 61; i += 1) {
-    const reach = still ? 0 : quiet ? 0.001 : 0.04;
-    const low = Math.max(1, c - wholeOf(r, 0, Math.floor(c * reach)));
-    bars.push({ date: dates[i], open: c / 100, high: (c + wholeOf(r, 0, Math.floor(c * reach))) / 100, low: low / 100, close: c / 100, volume: Math.max(100, Math.floor(usualVolume * (0.5 + r()))) });
-    // the session before: a quiet stock only ever rose into the next one, so its worst fall is small or nothing
-    c = Math.max(100, quiet ? c - wholeOf(r, 0, Math.floor(c * 0.002)) : c + wholeOf(r, -Math.floor(c * 0.03), Math.floor(c * 0.03)));
-  }
-  const daily = bars.slice(0, 20).map((b) => b.close * b.volume);
-
-  const equityCents = wholeOf(r, 500_000, 500_000_000);
-  const heldPosition = (i) => {
-    const price = wholeOf(r, 150, 80_000) / 100;
-    const shape = r();
-    const risen = shape < 0.4; // a position that rose a long way since it was admitted: far above its stop, a small planned loss
-    // and one bought far higher: its allowance, fixed when it was bought, is more than a share is now worth, so each
-    // share's stressed loss is capped at its price
-    const fallen = shape > 0.9;
-    const worth = (equityCents / 100) * r() * (fallen ? 0.02 : 0.15);
-    // as a fill makes them: the planned loss of a share is its distance to the stop when bought plus its allowance
-    const allowance = fourPlaces(price * (fallen ? 1.1 + r() : risen ? 0.001 + r() * 0.01 : 0.002 + r() * 0.06));
-    const whenBought = fourPlaces(price * (fallen ? 0.2 + r() : risen ? 0.005 + r() * 0.02 : 0.02 + r() * 0.06));
-    return {
-      id: `P${n}_${i}`, symbol: `P${i}`, state: r() < 0.3 ? 'chosen' : 'open',
-      shares: Math.max(1, Math.floor((worth / price) * 1e6)) / 1e6,
-      price,
-      stop: fourPlaces(price * (fallen ? 0.7 + r() * 2 : risen ? 0.5 + r() * 0.3 : 0.86 + r() * 0.17)), // above the price now and then: a position below its stop
-      plannedLossPerShare: Math.round((whenBought + allowance) * 10000) / 10000,
-      allowancePerShare: allowance,
-    };
-  };
-  const bookKind = r();
-  // a book one risen position has brought to within a tenth of its joint stressed limit: the limit with least room left
-  const nearlyFull = bookKind < 0.08;
-  // a new book: nothing held, all of its cash free (a still stock is more often met by one)
-  const fresh = !nearlyFull && bookKind < (still ? 0.6 : 0.2);
-  let positions = [];
-  if (nearlyFull) {
-    const price = wholeOf(r, 1_000, 80_000) / 100;
-    const stop = fourPlaces(price * 0.5);
-    const allowance = fourPlaces(price * 0.01);
-    // each share's stressed loss is its distance to the stop plus its allowance: shares enough to use 90% to 99.9% of the 8%
-    const shares = Math.max(1, Math.floor((((equityCents / 100) * 0.08 * (0.9 + r() * 0.099)) / (price - stop + allowance)) * 1e6)) / 1e6;
-    positions = [{ id: `P${n}_0`, symbol: 'P0', state: 'open', shares, price, stop, plannedLossPerShare: Math.round((fourPlaces(price * 0.02) + allowance) * 10000) / 10000, allowancePerShare: allowance }];
-  } else if (!fresh) positions = Array.from({ length: wholeOf(r, 1, 5) }, (_, i) => heldPosition(i));
-  const freeShare = fresh ? 1 : nearlyFull ? 0.4 + r() * 0.4 : r() < 0.15 ? r() * 0.2 : r();
-  const setup = setupCase();
-  setup.id = `${SIGNAL}_M${n}_tf1`;
-  setup.symbol = `M${n}`;
-  setup.levels = { ...setup.levels, close, low: stop, atr, stop, target: fourPlaces(close * (1.1 + r() * 0.2)), risk: close - stop, reward: close * 0.1, ratio: 2 };
-  setup.stopBand = { side: 'inside', distance: (close - stop) / close, min: 0.03, max: 0.08, tie: null };
-  return {
-    setup,
-    option: pick(r, ['low', 'standard']),
-    book: { equityCents, freeCashCents: Math.floor(equityCents * freeShare), marksSession: SIGNAL, positions },
-    prices: {
-      fallWindow: { ok: true, sessions: dates, bars, restated: [], window: { from: dates[60], to: dates[0], sessions: 61, required: 61 } },
-      fallWindowTrusted: true,
-      dollarVolume: { ok: true, value: daily.reduce((a, b) => a + b, 0) / 20, daily, window: { from: dates[19], to: dates[0], sessions: 20, required: 20 }, restated: [] },
-    },
-    cost: { tier: { ...pick(r, Object.values(TIERS)) }, known: true },
-    health: { state: pick(r, ['not_checked', 'holding']), checkOwed: r() < 0.2 },
-    report: r() < 0.5 ? { known: true, touches: DAY_AFTER_SALE } : { known: false },
-  };
-}
-
-const sequence = sequenceOf(SEED);
-const inputs = Array.from({ length: CASES }, (_, n) => madeUp(sequence, n));
+const inputs = madeUpInputs(SEED, CASES);
 const answers = inputs.map((x) => sizeTradeOf(x));
 const sized = answers.map((a, i) => ({ a, x: inputs[i] })).filter(({ a }) => a.money.answer === 'sized');
 
-const cents = (c) => ({ n: BigInt(c), d: 100n });
-const microShares = (m) => ({ n: BigInt(m), d: 1_000_000n });
-
-/** What each limit leaves in dollars and what one share takes of it, worked from the inputs by the second arithmetic. */
-function roomsOf(x) {
-  const fraction = (x.cost.tier.slippageBps + x.cost.tier.spreadProxyBps) / 10000;
-  const paidNumber = x.setup.levels.close * (1 + fraction);
-  let g = 0;
-  const { bars } = x.prices.fallWindow;
-  for (let i = 0; i < 60; i += 1) g = Math.max(g, 1 - bars[i].low / bars[i + 1].close);
-  const overnight = paidNumber * g;
-  const cost = paidNumber * fraction;
-  const lossNumber = paidNumber - x.setup.levels.stop + x.setup.levels.atr + overnight + cost;
-  const E = ratio(paidNumber);
-  const toStop = less(E, ratio(x.setup.levels.stop));
-  const allowance = plus(plus(ratio(x.setup.levels.atr), ratio(overnight)), ratio(cost));
-  const L = ratio(lossNumber);
-  let risk = whole(0);
-  let distance = whole(0);
-  let joint = whole(0);
-  for (const p of x.book.positions) {
-    const n = ratio(p.shares);
-    const gap = notBelowZero(less(ratio(p.price), ratio(p.stop)));
-    risk = plus(risk, times(n, ratio(p.plannedLossPerShare)));
-    distance = plus(distance, times(n, gap));
-    joint = plus(joint, times(n, smaller(plus(gap, ratio(p.allowancePerShare)), ratio(p.price))));
-  }
-  const equity = x.book.equityCents;
-  const { num, den } = RISK_OPTIONS[x.option];
-  return {
-    numbers: { paid: paidNumber, loss: lossNumber, g, allowance, allowanceAsFloats: x.setup.levels.atr + overnight + cost },
-    rooms: {
-      budget: { room: times(cents(equity), whole(num, den)), per: L },
-      cash_kept_free: { room: cents(BigInt(x.book.freeCashCents) - centsUp(equity, 10)), per: E },
-      planned_risk: { room: less(cents(centsDown(equity, 3)), risk), per: L },
-      stop_distance: { room: less(cents(centsDown(equity, 8)), distance), per: toStop },
-      joint_stressed_loss: { room: less(cents(centsDown(equity, 8)), joint), per: smaller(plus(toStop, allowance), E) },
-      single_position: { room: cents(centsDown(equity, 20)), per: E },
-      daily_volume: { room: times(ratio(x.prices.dollarVolume.value), whole(1, 1000)), per: E },
-    },
-  };
-}
-
-const ceilingsOf = (a) => Object.fromEntries(a.limits.filter((l) => l.appliesAt === 'choice').map((l) => [l.id, l.microShares]));
+const CHOICE_LIMITS = LIMIT_ORDER.filter((id) => !FILL_ONLY_LIMITS.includes(id));
+const ceilingsOf = (a) => Object.fromEntries(a.limits.filter((l) => l.appliesAt === 'choice_and_fill').map((l) => [l.id, l.microShares]));
 const sizeOf = (a) => (a.money.answer === 'sized' ? a.size.microShares : 0);
-const CHOICE_LIMITS = LIMIT_ORDER.filter((id) => id !== 'opening_volume');
 
 describe('the made-up cases are worth the name', () => {
   it('every one is sized or has no room, and none is refused for anything else', () => {
@@ -190,10 +48,10 @@ describe('the made-up cases are worth the name', () => {
   it('every limit is the binding one somewhere, and the measure never is', () => {
     const binding = {};
     for (const { a } of sized) binding[a.binding] = (binding[a.binding] ?? 0) + 1;
-    // on this seed, of 402 sized: budget 198, daily volume 157, joint stressed loss 17, cash 14, planned risk 9, one setup 7
+    // on this seed, of 412 sized: budget 183, daily volume 157, joint stressed loss 22, one stock 17, planned risk 17, cash 16
     for (const id of CHOICE_LIMITS.filter((l) => !MEASURES.includes(l))) expect(binding[id] ?? 0, id).toBeGreaterThanOrEqual(5);
     expect(binding.stop_distance).toBeUndefined();
-    expect(binding.opening_volume).toBeUndefined();
+    for (const id of FILL_ONLY_LIMITS) expect(binding[id], id).toBeUndefined();
   });
 
   it('the rule worked on the numbers the second arithmetic gets from the inputs: the price paid, the loss of a share, the allowance', () => {
@@ -223,6 +81,23 @@ describe('the made-up cases are worth the name', () => {
     expect(heldCapped).toBeGreaterThan(50);
     expect(belowStop).toBeGreaterThan(50);
     expect(newCapped).toBeGreaterThan(10);
+  });
+
+  it('Astra\'s rulings are reached: a stop the scan read as too close on the close and the price paid puts inside; a book that already holds the stock', () => {
+    // ruling 1: the scan's own side on the close is reported and is no reason by itself
+    const tooCloseOnTheClose = answers.filter((a) => a.stop.scan.side === 'below');
+    expect(tooCloseOnTheClose.length).toBeGreaterThan(10);
+    for (const a of tooCloseOnTheClose) expect(a.stop.side).toBe('inside');
+    for (const a of answers) expect([a.stop.basis, a.target.basis, a.target.check, a.target.scan]).toEqual(['price_paid', 'price_paid', 'passed', 'passed']);
+    // ruling 3: one stock across the book
+    const holding = inputs.map((x, i) => ({ x, a: answers[i] })).filter(({ x }) => x.book.positions.some((p) => p.symbol === x.setup.symbol));
+    expect(holding.length).toBeGreaterThan(60);
+    for (const { a } of holding) expect(a.limits.find((l) => l.id === 'single_position').usedUsd).toBeGreaterThan(0);
+    for (const { x, a } of inputs.map((y, i) => ({ x: y, a: answers[i] })).filter(({ x: y }) => !holding.some((h) => h.x === y))) expect(a.limits.find((l) => l.id === 'single_position').usedUsd, x.setup.id).toBe(0);
+    // and somewhere the stock is already past its 20%: the room is shown below zero and the ceiling is nothing
+    const over = holding.filter(({ a }) => a.limits.find((l) => l.id === 'single_position').roomUsd < 0);
+    expect(over.length).toBeGreaterThan(3);
+    for (const { a } of over) expect(a.limits.find((l) => l.id === 'single_position').microShares).toBe(0);
   });
 });
 
@@ -269,8 +144,8 @@ describe('1. a size never exceeds any limit', () => {
 });
 
 // A limit has no switch to turn it off. Each row loosens the inputs one limit reads, and shows that only that limit's
-// ceiling moves, and never down, so the size (the least ceiling) never falls. The 20% for one setup reads equity alone,
-// which every other money limit reads too, so no input loosens it by itself: the last row is the one that covers it.
+// ceiling moves, and never down, so the size (the least ceiling) never falls. The 20% for one stock reads equity and
+// what the book already has in that stock: a held position moved to another stock loosens it alone.
 describe('2. removing a limit never reduces a size', () => {
   const others = (before, after, except) => { for (const id of CHOICE_LIMITS.filter((l) => !except.includes(l))) expect(after[id], id).toBe(before[id]); };
   /**
@@ -319,7 +194,7 @@ describe('2. removing a limit never reduces a size', () => {
     }
   });
 
-  it('one position fewer lifts only the three limits a position counts toward, or leaves them; the size never falls', () => {
+  it('one position fewer lifts only the limits a position counts toward (the stock\'s 20% only when it was in that stock), or leaves them; the size never falls', () => {
     let lifted = 0;
     for (let i = 0; i < CASES; i += 1) {
       const x = inputs[i];
@@ -327,8 +202,10 @@ describe('2. removing a limit never reduces a size', () => {
       for (let k = 0; k < x.book.positions.length; k += 1) {
         const fewer = sizeTradeOf({ ...x, book: { ...x.book, positions: x.book.positions.filter((_, j) => j !== k) } });
         const after = ceilingsOf(fewer);
-        others(before, after, ['planned_risk', 'stop_distance', 'joint_stressed_loss']);
-        for (const id of ['planned_risk', 'stop_distance', 'joint_stressed_loss']) expect(after[id], id).toBeGreaterThanOrEqual(before[id]);
+        const sameStock = x.book.positions[k].symbol === x.setup.symbol;
+        const counted = ['planned_risk', 'stop_distance', 'joint_stressed_loss', ...(sameStock ? ['single_position'] : [])];
+        others(before, after, counted);
+        for (const id of counted) expect(after[id], id).toBeGreaterThanOrEqual(before[id]);
         expect(sizeOf(fewer)).toBeGreaterThanOrEqual(sizeOf(answers[i]));
         if (sizeOf(fewer) > sizeOf(answers[i])) lifted += 1;
       }
@@ -350,30 +227,41 @@ describe('2. removing a limit never reduces a size', () => {
   it('a held position that planned to lose less lifts the planned-risk ceiling alone', () => {
     // down to a ten-thousandth above its allowance: the least a fill could have made it
     const { raised, moved } = withOnePositionChanged((p) => ({ ...p, plannedLossPerShare: Math.round((p.allowancePerShare + 0.0001) * 10000) / 10000 }), ['planned_risk']);
-    // on this seed the ceiling rises for 1,121 positions and the size with it for 74
+    // on this seed the ceiling rises for 1,198 positions and the size with it for 107
     expect(moved).toBeGreaterThan(1000);
     expect(raised).toBeGreaterThan(50);
   });
 
   it('a held position with a smaller allowance lifts the joint stressed loss alone', () => {
     const { raised, moved } = withOnePositionChanged((p) => ({ ...p, allowancePerShare: 0.0001 }), ['joint_stressed_loss']);
-    // on this seed: 1,104 positions, and the size with it for 33
+    // on this seed: 1,220 positions, and the size with it for 41
     expect(moved).toBeGreaterThan(1000);
     expect(raised).toBeGreaterThan(20);
   });
 
   it('a held position at its stop lifts the distance to stops and the joint stressed loss, and nothing else', () => {
     const { raised, moved } = withOnePositionChanged((p) => ({ ...p, stop: Math.max(p.stop, p.price) }), ['stop_distance', 'joint_stressed_loss']);
-    // on this seed: 1,101 positions, and the size with it for 113. A row that lifted nothing would prove nothing
+    // on this seed: 1,154 positions, and the size with it for 108. A row that lifted nothing would prove nothing
     expect(moved).toBeGreaterThan(1000);
     expect(raised).toBeGreaterThan(80);
+  });
+
+  it('a held position moved to another stock lifts the 20% for one stock alone', () => {
+    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, symbol: 'ELSE' }), ['single_position']);
+    // every position that was in the setup's own stock lifts it, but for one in a book still past its 20% without it;
+    // a row that lifted nothing would prove nothing. On this seed: 204 of the 205, and the size with it for 8
+    const inTheStock = inputs.reduce((n, x) => n + x.book.positions.filter((p) => p.symbol === x.setup.symbol).length, 0);
+    expect(moved).toBeLessThanOrEqual(inTheStock);
+    expect(inTheStock - moved).toBeLessThan(5);
+    expect(moved).toBeGreaterThan(150);
+    expect(raised).toBeGreaterThan(5);
   });
 
   it('the joint stressed loss is never looser than the distance to stops', () => {
     for (const a of answers) expect(ceilingsOf(a).joint_stressed_loss).toBeLessThanOrEqual(ceilingsOf(a).stop_distance);
   });
 
-  it('a limit left out would change the size only where it was the one named, alone; and every limit is that somewhere, the 20% for one setup among them', () => {
+  it('a limit left out would change the size only where it was the one named, alone; and every limit is that somewhere, the 20% for one stock among them', () => {
     // The least of fewer ceilings is never under the size: that much is arithmetic and proves nothing. What this row
     // holds is the two things after it: where leaving a limit out would give more, that limit was named and named
     // alone; and each limit is in that place in at least five of the cases.
@@ -386,7 +274,7 @@ describe('2. removing a limit never reduces a size', () => {
         if (without > a.size.microShares) { expect(a.bindingAll).toEqual([id]); boundAlone[id] = (boundAlone[id] ?? 0) + 1; }
       }
     }
-    // the 20% for one setup among them; the measure never binds alone, the joint stressed loss being at least as tight
+    // the 20% for one stock among them; the measure never binds alone, the joint stressed loss being at least as tight
     for (const id of CHOICE_LIMITS.filter((l) => !MEASURES.includes(l))) expect(boundAlone[id] ?? 0, id).toBeGreaterThanOrEqual(5);
     expect(boundAlone.stop_distance).toBeUndefined();
   });
@@ -424,20 +312,32 @@ describe('3. the answer does not depend on the order of its inputs', () => {
     const r = sequenceOf(SEED + 2);
     const codes = (changes) => { const x = sizingInput(); for (const c of changes) c.change(x); return sizeTradeOf(x).money.reasons; };
     // one refusal for each input a reason names, so no change undoes another (the levels feed several checks: left out;
-    // the two report fixtures both write the report)
+    // the two report fixtures both write the report). A fixture that makes the whole setup again would undo one that
+    // edits the setup by hand, so a mix holds one or the other. And a reason of the price-paid check needs a price
+    // paid: it is not mixed with an unknown cost. Three more pairs where one refusal leaves the other nothing to be
+    // asked of: a setup with no name and the book that holds that name; a window that is not there and one that is not
+    // trusted; a setup with no schedule and a report to place in it.
     const mixable = FOLLOW_ONLY_CASES.filter((c) => !['no_room', 'no_levels', 'levels_unusable', 'planned_loss_unknown'].includes(c.reason))
-      .map((c) => ({ ...c, input: c.reason.startsWith('report_') ? 'report' : codes([c])[0].input }));
+      .map((c) => ({ ...c, onPaid: codes([c])[0].basis === 'price_paid', input: c.remakes ? 'setup, made again' : c.reason.startsWith('report_') ? 'report' : codes([c])[0].input }));
+    const apart = [
+      ['cost_unknown', 'stop_too_close'], ['cost_unknown', 'stop_too_far'], ['setup_unreadable', 'book_holds_this_setup'],
+      ['fall_unknown', 'fall_window_not_trusted'], ['schedule_unknown', 'report_inside_hold'],
+    ];
+    const clashes = (c, held) => held.some((h) => (c.remakes && h.input.startsWith('setup')) || (h.remakes && c.input.startsWith('setup'))
+      || apart.some((pair) => pair.includes(c.reason) && pair.includes(h.reason) && c.reason !== h.reason));
+    expect(mixable.filter((c) => c.onPaid).map((c) => c.reason)).toEqual(['stop_too_close', 'stop_too_far']);
     let mixed = 0;
     let outOfCodeOrder = 0;
     for (let n = 0; n < 80; n += 1) {
       const byInput = new Map();
-      for (const c of shuffled(r, mixable)) if (!byInput.has(c.input) && r() < 0.6) byInput.set(c.input, c);
+      for (const c of shuffled(r, mixable)) if (!byInput.has(c.input) && !clashes(c, [...byInput.values()]) && r() < 0.6) byInput.set(c.input, c);
       const some = [...byInput.values()];
       if (some.length < 2) continue;
       const first = codes(some);
       expect(codes([...some].reverse())).toEqual(first);
       expect(codes(shuffled(r, some))).toEqual(first);
-      expect(first.length).toBeGreaterThanOrEqual(2);
+      // every refusal mixed in is said, each once
+      expect(first.map((reason) => reason.code).sort(), some.map((c) => c.reason).join(' ')).toEqual(some.map((c) => c.reason).sort());
       // and that order is the rule's own list, not the order its checks happen to run in
       const said = first.map((reason) => reason.code);
       expect(said).toEqual(FOLLOW_ONLY_REASONS.filter((code) => said.includes(code)));
