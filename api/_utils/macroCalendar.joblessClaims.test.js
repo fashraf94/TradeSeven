@@ -36,6 +36,12 @@ describe('getJoblessClaimsDates (R-A1)', () => {
     expect(shifted.day).toBe('Wednesday');
   });
 
+  it("2027's two moved weeks are the DOL's own: Wed Nov 10 (Veterans Day, market open) and Wed Nov 24", () => {
+    // https://oui.doleta.gov/unemploy/claims_arch.asp, read 2026-12-25
+    const offThursday = getJoblessClaimsDates(2027).filter((e) => e.day !== 'Thursday');
+    expect(offThursday.map((e) => `${e.day} ${e.date}`)).toEqual(['Wednesday 2027-11-10', 'Wednesday 2027-11-24']);
+  });
+
   it('joins the unified window query (Tier-1 membership by array set)', () => {
     // Thu 2026-07-30: claims week + PCE (June) + GDP Q2 advance.
     const events = getMacroEventsInWindow({ fromDate: '2026-07-30', toDate: '2026-07-30' });

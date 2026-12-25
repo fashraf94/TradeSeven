@@ -8,17 +8,20 @@
 //
 //   1. Hardcoded arrays (7 categories: FOMC, CPI, PPI, PCE, Retail Sales,
 //      GDP, Productivity). Releases that follow agency-published annual
-//      calendars. Each array holds 2026 entries in MacroEvent shape;
-//      refresh annually from the source URLs in the table below.
+//      calendars. One array per category per year (2026 and 2027 today), in
+//      MacroEvent shape; add the next year from the source URLs in the
+//      table below.
 //
 //   2. Computed helpers (5 categories in the unified query: NFP,
 //      ISM Manufacturing, ISM Services, Consumer Confidence, Jobless
 //      Claims). Releases that follow deterministic patterns (first Friday,
 //      Nth business day, last Tuesday, every Thursday). Compiled at call
 //      time for the year(s) the window touches, so they need no annual
-//      refresh. getJOLTSDates still exists but is EXCLUDED from the query
-//      — dropped from the Tier-1 set by the Econ Capture rulings §2
-//      (Jul 30 2026); see the note at the concat site.
+//      list. They do need an annual check: where a publisher's own page
+//      gives a different date, RELEASE_DATE_EXCEPTIONS holds it and is
+//      looked up before the rule. getJOLTSDates still exists but is
+//      EXCLUDED from the query — dropped from the Tier-1 set by the Econ
+//      Capture rulings §2 (Jul 30 2026); see the note at the concat site.
 //
 //   3. getMacroEventsInWindow({ fromDate, toDate }) — concatenates every
 //      source, filters inclusively by date, returns sorted ascending.
@@ -37,9 +40,10 @@
 //     event:    string,
 //   }
 //
-// SOURCES (hardcoded arrays — refresh annually, typically in December for
-// the next year). Computed-helper categories don't appear here; the rule
-// itself is the schedule.
+// SOURCES (hardcoded arrays — add the next year's lists from these pages,
+// typically in December). macroCalendar.test.js asks for every list in every
+// year of MAINTAINED_HOLIDAY_YEARS (src/utils/marketCalendar.js), so extending
+// the market calendar by a year goes red here until the lists exist.
 //
 //   FOMC          https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
 //                 Fed; 8 meetings/year. Schedule published years in advance.
@@ -48,28 +52,39 @@
 //   PPI           https://www.bls.gov/schedule/news_release/ppi.htm
 //                 BLS; monthly.
 //   PCE           https://www.bea.gov/news/schedule
-//                 BEA; monthly (Personal Income & Outlays release).
+//                 BEA; monthly (Personal Income & Outlays release). The next
+//                 year is on https://www.bea.gov/news/schedule/next-year
 //   Retail Sales  https://www.census.gov/economic-indicators/calendar-listview.html
 //                 Census; monthly (Advance Monthly Retail Trade).
 //   GDP           https://www.bea.gov/news/schedule
 //                 BEA; 3 releases per quarter (advance / second / third).
+//                 The next year is on the same next-year page as PCE.
 //   Productivity  https://www.bls.gov/schedule/news_release/prod2.htm
 //                 BLS; quarterly (Productivity and Costs).
 //
-// When a computed rule diverges from agency reality for a specific month
-// (e.g. an NFP holiday shift where BLS actually publishes earlier rather
-// than later), the lightweight fix is a small per-category override array
-// consulted before the computed result. None are needed for 2026 as of PR 2;
-// PR 3 will add overrides surgically only where cross-referencing the
-// hardcoded sources surfaces a real divergence.
+// SOURCES (computed rules — check the next year's dates against these pages at
+// the same time, and put only the differences in RELEASE_DATE_EXCEPTIONS):
 //
-// PR 3 WIRING
-// -----------
-// This module is not consumed by anything in PR 2. PR 3 introduces
-// fetchMacroEvents.js (replacing fetchEconomicEvents.js), which calls
-// getMacroEventsInWindow, partitions the result into thisWeek/nextWeek,
-// and feeds dailyRegimeBriefPrompt.js. The DRB cron continues running on
-// the Sonar fetcher until then.
+//   NFP                  https://www.bls.gov/schedule/news_release/empsit.htm
+//   ISM (both reports)   https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/
+//   Consumer Confidence  https://www.conference-board.org/topics/consumer-confidence
+//                        The Economic Indicator Calendar on that page. Go by
+//                        the calendar, not by the page's sentence "the last
+//                        Tuesday of every month".
+//   Jobless Claims       https://oui.doleta.gov/unemploy/claims_arch.asp
+//                        Its list of weeks published on a day other than
+//                        Thursday.
+//
+// The exceptions start with 2027. The 2026 computed dates are the rules' alone.
+//
+// CONSUMERS
+// ---------
+//   api/_utils/fetchMacroEvents.js       the daily market brief (partitions the
+//                                        window into thisWeek / nextWeek for
+//                                        dailyRegimeBriefPrompt.js)
+//   api/fantasytimes/generate-econ.js    the econ recaps (the weekly preview
+//                                        reads Sonar, not this module)
+//   api/_utils/huddle/sharedLayer.js     the Huddle's shared layer
 //
 // Category vocabulary uses specific release identifiers (FOMC / NFP / CPI / …),
 // which differs from the Sonar fetcher's thematic vocabulary (manufacturing /
@@ -227,6 +242,157 @@ export const PRODUCTIVITY_RELEASES_2026 = [
   { date: '2026-12-08', day: 'Tuesday',   time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q3 2026 revised' },
 ];
 
+// -----------------------------------------------------------------------------
+// 2027
+// -----------------------------------------------------------------------------
+
+// Source: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm
+//   (revised 2027 schedule: https://www.federalreserve.gov/newsevents/pressreleases/monetary20261112a.htm)
+// Verified: 2026-12-25
+// 7 decisions from 8 meetings. The October 26-27 meeting is left out on purpose:
+// the Fed calls it a "Monetary Policy Strategy Meeting" and says it announces its
+// policy decision on the second day of every meeting except that one. There is no
+// December meeting. The SEP meetings are the ones the Fed itself stars: March,
+// June, September and November (not December). Every date is tentative until the
+// Fed confirms it at the meeting before. The Fed's schedule prints no hour; the
+// time is the 2:00 PM ET the 2026 list uses.
+export const FOMC_DECISIONS_2027 = [
+  { date: '2027-01-27', day: 'Wednesday', time: '2:00 PM ET', category: 'FOMC', impact: 'high', event: 'FOMC rate decision' },
+  { date: '2027-03-17', day: 'Wednesday', time: '2:00 PM ET', category: 'FOMC', impact: 'high', event: 'FOMC rate decision + Summary of Economic Projections' },
+  { date: '2027-04-28', day: 'Wednesday', time: '2:00 PM ET', category: 'FOMC', impact: 'high', event: 'FOMC rate decision' },
+  { date: '2027-06-09', day: 'Wednesday', time: '2:00 PM ET', category: 'FOMC', impact: 'high', event: 'FOMC rate decision + Summary of Economic Projections' },
+  { date: '2027-07-28', day: 'Wednesday', time: '2:00 PM ET', category: 'FOMC', impact: 'high', event: 'FOMC rate decision' },
+  { date: '2027-09-15', day: 'Wednesday', time: '2:00 PM ET', category: 'FOMC', impact: 'high', event: 'FOMC rate decision + Summary of Economic Projections' },
+  { date: '2027-11-17', day: 'Wednesday', time: '2:00 PM ET', category: 'FOMC', impact: 'high', event: 'FOMC rate decision + Summary of Economic Projections' },
+];
+
+// Source: https://www.bls.gov/schedule/news_release/cpi.htm
+//   (same dates on https://www.bls.gov/schedule/2027/home.htm)
+// Verified: 2026-12-25
+export const CPI_RELEASES_2027 = [
+  { date: '2027-01-13', day: 'Wednesday', time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (December)' },
+  { date: '2027-02-11', day: 'Thursday',  time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (January)' },
+  { date: '2027-03-10', day: 'Wednesday', time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (February)' },
+  { date: '2027-04-13', day: 'Tuesday',   time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (March)' },
+  { date: '2027-05-12', day: 'Wednesday', time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (April)' },
+  { date: '2027-06-10', day: 'Thursday',  time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (May)' },
+  { date: '2027-07-14', day: 'Wednesday', time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (June)' },
+  { date: '2027-08-11', day: 'Wednesday', time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (July)' },
+  { date: '2027-09-14', day: 'Tuesday',   time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (August)' },
+  { date: '2027-10-14', day: 'Thursday',  time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (September)' },
+  { date: '2027-11-10', day: 'Wednesday', time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (October)' },
+  { date: '2027-12-10', day: 'Friday',    time: '8:30 AM ET', category: 'CPI', impact: 'high', event: 'CPI (November)' },
+];
+
+// Source: https://www.bls.gov/schedule/news_release/ppi.htm
+//   (same dates on https://www.bls.gov/schedule/2027/home.htm)
+// Verified: 2026-12-25
+export const PPI_RELEASES_2027 = [
+  { date: '2027-01-14', day: 'Thursday',  time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (December)' },
+  { date: '2027-02-12', day: 'Friday',    time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (January)' },
+  { date: '2027-03-12', day: 'Friday',    time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (February)' },
+  { date: '2027-04-14', day: 'Wednesday', time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (March)' },
+  { date: '2027-05-13', day: 'Thursday',  time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (April)' },
+  { date: '2027-06-11', day: 'Friday',    time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (May)' },
+  { date: '2027-07-15', day: 'Thursday',  time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (June)' },
+  { date: '2027-08-10', day: 'Tuesday',   time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (July)' },
+  { date: '2027-09-10', day: 'Friday',    time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (August)' },
+  { date: '2027-10-15', day: 'Friday',    time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (September)' },
+  { date: '2027-11-12', day: 'Friday',    time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (October)' },
+  { date: '2027-12-15', day: 'Wednesday', time: '8:30 AM ET', category: 'PPI', impact: 'medium', event: 'PPI (November)' },
+];
+
+// Source: https://www.bea.gov/news/schedule/next-year (Personal Income & Outlays)
+// Verified: 2026-12-25
+export const PCE_RELEASES_2027 = [
+  { date: '2027-01-28', day: 'Thursday',  time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (December)' },
+  { date: '2027-02-25', day: 'Thursday',  time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (January)' },
+  { date: '2027-03-31', day: 'Wednesday', time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (February)' },
+  { date: '2027-04-29', day: 'Thursday',  time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (March)' },
+  { date: '2027-05-27', day: 'Thursday',  time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (April)' },
+  { date: '2027-06-25', day: 'Friday',    time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (May)' },
+  { date: '2027-07-29', day: 'Thursday',  time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (June)' },
+  { date: '2027-08-25', day: 'Wednesday', time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (July)' },
+  { date: '2027-09-30', day: 'Thursday',  time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (August)' },
+  { date: '2027-10-28', day: 'Thursday',  time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (September)' },
+  { date: '2027-11-24', day: 'Wednesday', time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (October)' },
+  { date: '2027-12-22', day: 'Wednesday', time: '8:30 AM ET', category: 'PCE', impact: 'high', event: 'PCE (November)' },
+];
+
+// Source: https://www.census.gov/economic-indicators/calendar-listview.html
+//   ("Advance Monthly Sales for Retail and Food Services"; the month in brackets
+//    is the page's own "Period Covered")
+// Verified: 2026-12-25
+export const RETAIL_SALES_RELEASES_2027 = [
+  { date: '2027-01-15', day: 'Friday',    time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (December)' },
+  { date: '2027-02-17', day: 'Wednesday', time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (January)' },
+  { date: '2027-03-16', day: 'Tuesday',   time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (February)' },
+  { date: '2027-04-16', day: 'Friday',    time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (March)' },
+  { date: '2027-05-14', day: 'Friday',    time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (April)' },
+  { date: '2027-06-16', day: 'Wednesday', time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (May)' },
+  { date: '2027-07-16', day: 'Friday',    time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (June)' },
+  { date: '2027-08-16', day: 'Monday',    time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (July)' },
+  { date: '2027-09-16', day: 'Thursday',  time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (August)' },
+  { date: '2027-10-15', day: 'Friday',    time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (September)' },
+  { date: '2027-11-16', day: 'Tuesday',   time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (October)' },
+  { date: '2027-12-15', day: 'Wednesday', time: '8:30 AM ET', category: 'Retail Sales', impact: 'high', event: 'Retail Sales (November)' },
+];
+
+// Source: https://www.bea.gov/news/schedule/next-year (GDP — advance / second / third per quarter)
+// Verified: 2026-12-25
+export const GDP_RELEASES_2027 = [
+  { date: '2027-01-28', day: 'Thursday',  time: '8:30 AM ET', category: 'GDP', impact: 'high',   event: 'GDP Q4 2026 advance estimate' },
+  { date: '2027-02-25', day: 'Thursday',  time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q4 2026 second estimate' },
+  { date: '2027-03-31', day: 'Wednesday', time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q4 2026 third estimate' },
+  { date: '2027-04-29', day: 'Thursday',  time: '8:30 AM ET', category: 'GDP', impact: 'high',   event: 'GDP Q1 2027 advance estimate' },
+  { date: '2027-05-27', day: 'Thursday',  time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q1 2027 second estimate' },
+  { date: '2027-06-25', day: 'Friday',    time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q1 2027 third estimate' },
+  { date: '2027-07-29', day: 'Thursday',  time: '8:30 AM ET', category: 'GDP', impact: 'high',   event: 'GDP Q2 2027 advance estimate' },
+  { date: '2027-08-25', day: 'Wednesday', time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q2 2027 second estimate' },
+  { date: '2027-09-30', day: 'Thursday',  time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q2 2027 third estimate' },
+  { date: '2027-10-28', day: 'Thursday',  time: '8:30 AM ET', category: 'GDP', impact: 'high',   event: 'GDP Q3 2027 advance estimate' },
+  { date: '2027-11-24', day: 'Wednesday', time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q3 2027 second estimate' },
+  { date: '2027-12-22', day: 'Wednesday', time: '8:30 AM ET', category: 'GDP', impact: 'medium', event: 'GDP Q3 2027 third estimate' },
+];
+
+// Source: https://www.bls.gov/schedule/news_release/prod2.htm (Productivity and Costs, quarterly)
+//   (same dates on https://www.bls.gov/schedule/2027/home.htm)
+// Verified: 2026-12-25
+// 8 entries: 4 quarters (Q4-2026 through Q3-2027), each with a preliminary and a
+// revised estimate.
+export const PRODUCTIVITY_RELEASES_2027 = [
+  { date: '2027-02-04', day: 'Thursday',  time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q4 2026 preliminary' },
+  { date: '2027-03-04', day: 'Thursday',  time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q4 2026 revised' },
+  { date: '2027-05-06', day: 'Thursday',  time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q1 2027 preliminary' },
+  { date: '2027-06-03', day: 'Thursday',  time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q1 2027 revised' },
+  { date: '2027-08-05', day: 'Thursday',  time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q2 2027 preliminary' },
+  { date: '2027-09-02', day: 'Thursday',  time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q2 2027 revised' },
+  { date: '2027-11-04', day: 'Thursday',  time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q3 2027 preliminary' },
+  { date: '2027-12-07', day: 'Tuesday',   time: '8:30 AM ET', category: 'Productivity', impact: 'medium', event: 'Productivity Q3 2027 revised' },
+];
+
+// =============================================================================
+// Exceptions to the computed rules
+// =============================================================================
+
+// Looked up BEFORE the rule. An entry belongs here only when the publisher's own
+// page gives a different date from the rule; macroCalendar.test.js fails on one
+// the rule already gets right. `slot` is the release month (YYYY-MM). For the
+// weekly Jobless Claims it is the Thursday of that week (YYYY-MM-DD).
+export const RELEASE_DATE_EXCEPTIONS = [
+  // https://www.bls.gov/schedule/news_release/empsit.htm — verified 2026-12-25
+  { category: 'NFP', slot: '2027-01', date: '2027-01-08' }, // rule: Mon Jan 4 (Fri Jan 1 is a holiday)
+  { category: 'NFP', slot: '2027-10', date: '2027-10-08' }, // rule: Fri Oct 1
+  // https://www.ismworld.org/supply-management-news-and-reports/reports/rob-report-calendar/ — verified 2026-12-25
+  { category: 'ISM Manufacturing', slot: '2027-01', date: '2027-01-05' }, // rule: Mon Jan 4
+  { category: 'ISM Services', slot: '2027-01', date: '2027-01-07' }, // rule: Wed Jan 6
+  // https://www.conference-board.org/topics/consumer-confidence (its Economic Indicator Calendar) — verified 2026-12-25
+  { category: 'Consumer Confidence', slot: '2027-11', date: '2027-11-23' }, // rule: Tue Nov 30
+  { category: 'Consumer Confidence', slot: '2027-12', date: '2027-12-21' }, // rule: Tue Dec 28
+  // https://oui.doleta.gov/unemploy/claims_arch.asp — verified 2026-12-25
+  { category: 'Jobless Claims', slot: '2027-11-11', date: '2027-11-10' }, // rule: Thu Nov 11 (Veterans Day; the market is open)
+];
+
 // =============================================================================
 // Computed schedule helpers
 // =============================================================================
@@ -236,17 +402,18 @@ export const PRODUCTIVITY_RELEASES_2026 = [
 // release on a federal holiday). The description references the prior month
 // (release month - 1) because each NFP report covers the prior month's data.
 //
-// Known computed-rule limitations to revisit in PR 3:
-//   - April 2026 first Friday (Apr 3) is Good Friday → shifts to Mon Apr 6.
-//   - July 2026 first Friday (Jul 3) is observed Independence Day → shifts to Mon Jul 6.
-// Real BLS practice can also shift earlier (Thursday) rather than later. If
-// historical data shows the BLS schedule diverges from this forward-shift rule,
-// PR 3 may need a hardcoded override list.
+// BLS does not always follow this rule (it can publish a week later, or on the
+// Thursday before). A month that differs goes in RELEASE_DATE_EXCEPTIONS, which
+// wins. In 2026 the rule stands alone: April (Good Friday, Apr 3) shifts to Mon
+// Apr 6 and July (Independence Day observed, Jul 3) to Mon Jul 6.
 export function getNFPDates(year) {
   return MONTHS.map((month) => {
-    let date = nthWeekdayOfMonth(year, month, 1, FRIDAY);
-    if (isMarketHoliday(formatDateString(date))) {
-      date = nextBusinessDay(date);
+    let date = exceptionDate('NFP', monthSlot(year, month));
+    if (!date) {
+      date = nthWeekdayOfMonth(year, month, 1, FRIDAY);
+      if (isMarketHoliday(formatDateString(date))) {
+        date = nextBusinessDay(date);
+      }
     }
     const dataMonth = priorMonth(month);
     return makeMacroEvent(date, '8:30 AM ET', 'NFP', 'high',
@@ -273,7 +440,8 @@ export function getJOLTSDates(year) {
 // References prior-month data.
 export function getISMManufacturingDates(year) {
   return MONTHS.map((month) => {
-    const date = nthBusinessDayOfMonth(year, month, 1);
+    const date = exceptionDate('ISM Manufacturing', monthSlot(year, month))
+      ?? nthBusinessDayOfMonth(year, month, 1);
     const dataMonth = priorMonth(month);
     return makeMacroEvent(date, '10:00 AM ET', 'ISM Manufacturing', 'medium',
       `ISM Manufacturing PMI (${MONTH_NAMES[dataMonth - 1]})`);
@@ -284,7 +452,8 @@ export function getISMManufacturingDates(year) {
 // References prior-month data.
 export function getISMServicesDates(year) {
   return MONTHS.map((month) => {
-    const date = nthBusinessDayOfMonth(year, month, 3);
+    const date = exceptionDate('ISM Services', monthSlot(year, month))
+      ?? nthBusinessDayOfMonth(year, month, 3);
     const dataMonth = priorMonth(month);
     return makeMacroEvent(date, '10:00 AM ET', 'ISM Services', 'medium',
       `ISM Services PMI (${MONTH_NAMES[dataMonth - 1]})`);
@@ -296,7 +465,8 @@ export function getISMServicesDates(year) {
 // for the month it surveys, which is the release month).
 export function getConsumerConfidenceDates(year) {
   return MONTHS.map((month) => {
-    const date = lastWeekdayOfMonth(year, month, TUESDAY);
+    const date = exceptionDate('Consumer Confidence', monthSlot(year, month))
+      ?? lastWeekdayOfMonth(year, month, TUESDAY);
     return makeMacroEvent(date, '10:00 AM ET', 'Consumer Confidence', 'medium',
       `Consumer Confidence (${MONTH_NAMES[month - 1]})`);
   });
@@ -307,20 +477,37 @@ export function getConsumerConfidenceDates(year) {
 // is Tier-1 by array membership; its weekly cadence is what gives the R9
 // liveness row its ≤1-week bound. When Thursday is a market holiday, DOL
 // releases EARLIER (the prior business day — Thanksgiving-week practice),
-// unlike NFP's forward shift.
+// unlike NFP's forward shift. DOL goes by federal holidays, so a week it moves
+// for a day the market is open (Veterans Day) is in RELEASE_DATE_EXCEPTIONS.
 export function getJoblessClaimsDates(year) {
   const events = [];
   let date = firstWeekdayOfYear(year, THURSDAY);
   while (date.getFullYear() === year) {
-    let releaseDate = date;
-    if (isMarketHoliday(formatDateString(releaseDate))) {
-      releaseDate = previousBusinessDay(releaseDate);
+    let releaseDate = exceptionDate('Jobless Claims', formatDateString(date));
+    if (!releaseDate) {
+      releaseDate = isMarketHoliday(formatDateString(date)) ? previousBusinessDay(date) : date;
     }
     events.push(makeMacroEvent(releaseDate, '8:30 AM ET', 'Jobless Claims', 'medium',
       'Initial Jobless Claims'));
     date = addDays(date, 7);
   }
   return events;
+}
+
+// =============================================================================
+// Exception lookup
+// =============================================================================
+
+// The publisher's own date for this release, or null when the rule applies.
+function exceptionDate(category, slot) {
+  const hit = RELEASE_DATE_EXCEPTIONS.find((x) => x.category === category && x.slot === slot);
+  if (!hit) return null;
+  const [year, month, day] = hit.date.split('-').map(Number);
+  return dateAt(year, month, day);
+}
+
+function monthSlot(year, month) {
+  return `${year}-${String(month).padStart(2, '0')}`;
 }
 
 // =============================================================================
@@ -415,11 +602,10 @@ function makeMacroEvent(date, time, category, impact, event) {
  * Return all macro events whose date falls within [fromDate, toDate], inclusive,
  * sorted ascending by date.
  *
- * Pulls from all 7 hardcoded arrays plus all 5 computed helpers. Computed helpers
- * are called once per year the window touches (typically 1 year; year-spanning
- * windows touch 2). Hardcoded arrays are 2026-only — for year-spanning windows
- * that include 2027+, only computed helpers contribute to the non-2026 portion
- * until those hardcoded arrays exist.
+ * Pulls from the 7 hardcoded categories (a 2026 and a 2027 array each) plus all 5
+ * computed helpers. Computed helpers are called once per year the window touches
+ * (typically 1 year; year-spanning windows touch 2). For 2028+ only computed
+ * helpers contribute until that year's hardcoded arrays exist.
  *
  * @param {{ fromDate: string, toDate: string }} args
  *   fromDate / toDate are YYYY-MM-DD; both inclusive.
@@ -445,12 +631,19 @@ export function getMacroEventsInWindow({ fromDate, toDate }) {
 
   const hardcoded = [
     ...FOMC_DECISIONS_2026,
+    ...FOMC_DECISIONS_2027,
     ...CPI_RELEASES_2026,
+    ...CPI_RELEASES_2027,
     ...PPI_RELEASES_2026,
+    ...PPI_RELEASES_2027,
     ...PCE_RELEASES_2026,
+    ...PCE_RELEASES_2027,
     ...RETAIL_SALES_RELEASES_2026,
+    ...RETAIL_SALES_RELEASES_2027,
     ...GDP_RELEASES_2026,
+    ...GDP_RELEASES_2027,
     ...PRODUCTIVITY_RELEASES_2026,
+    ...PRODUCTIVITY_RELEASES_2027,
   ];
 
   return [...hardcoded, ...computed]
