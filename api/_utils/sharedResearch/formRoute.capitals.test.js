@@ -58,6 +58,9 @@ describe('which capitals are lowered (capitalsLoweredOf)', () => {
     // ... where every word begins with a capital too
     ['FedEx Trucks And Vans', 'fedEx trucks and vans'],
     ['DoorDash', 'doorDash'],
+    // ... and only the first run of letters of the first word: a part after its hyphen keeps a capital after its first letter
+    ['Non-FedEx Trucks', 'non-FedEx trucks'],
+    ['Non-FedEx trucks', 'non-FedEx trucks'],
     // the whole text in capitals: everything
     ['PAPER CUPS AND PLATES', 'paper cups and plates'],
     ['PAPER', 'paper'],
@@ -181,6 +184,10 @@ describe('the route of a read the model calls a direction', () => {
     ['a model area that adds a game company in small letters: still an idea', 'paper cups and plates', 'cups for nvidia', 'idea (area_words)'],
     ['a model area that adds a symbol in capitals: still an idea', 'paper cups and plates', 'Cups Like CCK', 'idea (area_words)'],
     ['a model area with a figure: still an idea', 'paper cups and plates', 'Paper cups worth $10 billion', 'idea (area_words)'],
+    // a first capital that reads a name the small letters do not hold excuses nothing in the model's area
+    ['a first capital on a word that only begins a name, and that name inside the model\'s area: still an idea, as in small letters', 'Paper cups and plates', 'cups made of Paper', 'idea (area_words)'],
+    ['... the same in small letters', 'paper cups and plates', 'cups made of Paper', 'idea (area_words)'],
+    ['... and with every word capital', 'Paper Cups And Plates', 'cups made of Paper', 'idea (area_words)'],
   ])('%s', (_what, sentence, area, route) => {
     expect(short(routeOf(sentence, direction(area)))).toBe(route);
   });
@@ -199,6 +206,9 @@ describe('the route of a read the model calls a direction', () => {
       ['the name with its capitals inside the player\'s text: still an idea', 'cheap Waste Management stocks', AREA, 'idea (names_company)'],
       ['a model area that brings another company of its own: still an idea', 'Waste management stocks', 'Waste Management and FedEx', 'idea (area_words)'],
       ['a model area that names a company the player\'s words do not hold: still an idea', 'Paper management stocks', AREA, 'idea (area_words)'],
+      // the rule's own test, lower and read again: "waste Management stocks" holds the name only as a whole phrase, so the
+      // name typed first with both its capitals is a direction, as its small letters are (a question for the plan thread)
+      ['the name typed first, with both its capitals: a direction, as its small letters are', 'Waste Management stocks', AREA, 'direction'],
     ])('%s', (_what, sentence, area, route) => {
       expect(short(routeOf(sentence, direction(area), universe))).toBe(route);
     });
