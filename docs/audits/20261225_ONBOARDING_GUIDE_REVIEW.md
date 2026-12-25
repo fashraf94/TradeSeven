@@ -1,6 +1,6 @@
 # Review record: the onboarding guide, sessions 1 and 2
 
-**Date:** 25 Dec 2026. **Branch:** `claude/onboarding-guide`. The build record is `20261225_ONBOARDING_GUIDE_BUILD.md`. Lines are those of `4a54e4676`, the last commit before the records. The app's own code is the same since `4a54e4676`: the commits after that one change only tests.
+**Date:** 25 Dec 2026. **Branch:** `claude/onboarding-guide`. The build record is `20261225_ONBOARDING_GUIDE_BUILD.md`. Lines are those of `4a54e4676`, the last commit before the records: after it come only the build record and this one.
 
 ## 1. Verdict
 
@@ -31,7 +31,7 @@
 | The same two, last | The two small commits after that. Each was told to refute what the other had found | `2b78c167e` with its tests (`55451a8b3`); `4a54e4676` |
 
 - **Isolation** (`docs/BUILD_RULES.md` section 2): each had an archive of the commit in a folder of its own, made without `scripts/experiments` and without any file whose name holds "cases.", "answer_key" or "KEY_SOURCES". Each was told to use no git, no network and not the worktree. One ran `git --version` once, and read the saved output of its own commands outside its copy. It said so itself. Refuter R kept its helper scripts for a while in the folder above its copies, and removed them. The copies were not touched.
-- **The reader that tries the tests came last of the lenses,** on its own copy of `c71927591`. After it three small commits changed the app: `d749e851b` (four files, ten lines), read by the reader of the third fixes; `2b78c167e` (three files, ten lines), read by refuter S; and `4a54e4676` (one line), read by refuter R. All others after it change only tests.
+- **The reader that tries the tests came last of the lenses,** on its own copy of `c71927591`. After it three small commits changed the app: `d749e851b` (four files, ten lines), read by the reader of the third fixes; `2b78c167e` (three files, ten lines), read by refuter S; and `4a54e4676` (one line), read by refuter R. All others after it change only tests, or are the two records.
 - **A slip of mine:** I had told that other reader that its first copy held `c71927591`. It held the commit before, `a62ccc8d1`. I found it because it named a line that does not stand there in `c71927591`, and then matched every copy with its commit by git's own hashes: the others held what this table says. What it means for a verdict is said in section 9.
 - **The findings of rounds 2 to 4 got their refuters late.** Until then each had been seen by the one who found it and by me, in a test that failed before the fix. The house rule asks for a reader who is told to refute it, so two fresh ones did that at the end. Their verdicts stand in sections 4 to 7 and in section 9.
 - I tried to refute each finding myself before I changed anything, and wrote a test that failed first for each fix.
