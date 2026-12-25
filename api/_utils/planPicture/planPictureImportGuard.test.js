@@ -63,7 +63,7 @@ const withLine = (file, line) => (p) => (p === file ? `${onDisk(p)}\n${line}\n` 
 
 describe('the folder as the guard reads it', () => {
   it('holds these files, and reads the repository (the guard itself is running)', () => {
-    expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual(['answer.js', 'bands.js', 'format.js', 'held.js', 'mode.js', 'model.js', 'picture.js', 'plan.js', 'reader.js', 'source.js', 'steps.js', 'window.js']);
+    expect(product.map((f) => f.path.slice(LIB.length)).sort()).toEqual(['answer.js', 'bands.js', 'format.js', 'held.js', 'mode.js', 'model.js', 'picture.js', 'plan.js', 'reader.js', 'replay.js', 'source.js', 'steps.js', 'window.js']);
     expect(FILES.length).toBeGreaterThan(1500);
     expect(TOPS).toEqual(expect.arrayContaining(['api', 'public', 'scripts', 'src', 'test']));
   });
@@ -80,11 +80,14 @@ describe('the folder as the guard reads it', () => {
       'model.js': [],
       'picture.js': ['format.js', 'model.js', 'plan.js', 'source.js', 'steps.js', 'window.js'],
       'plan.js': ['model.js', 'source.js'],
-      // the reader: four folders' read doors, the plans' schema and finished-form rule, the form's shape, and its own files
+      // the reader: five folders' read doors (the company's stored report dates are the replay's: monitoring in tabs, Part E), the
+      // plans' schema and finished-form rule, the form's shape, and its own files
       'reader.js': [
-        'api/_utils/archetypeRead/reader.js', 'api/_utils/dailyBars/factsReader.js', 'api/_utils/dailyBars/reader.js', 'api/_utils/ideaPlans/model.js', 'api/_utils/setupScan/reader.js',
-        'mode.js', 'model.js', 'picture.js', 'plan.js', 'source.js', 'src/constants/sharedResearch.js', 'window.js',
+        'api/_utils/archetypeRead/reader.js', 'api/_utils/companyReports/reader.js', 'api/_utils/dailyBars/factsReader.js', 'api/_utils/dailyBars/reader.js', 'api/_utils/ideaPlans/model.js', 'api/_utils/setupScan/reader.js',
+        'held.js', 'mode.js', 'model.js', 'picture.js', 'plan.js', 'replay.js', 'source.js', 'src/constants/sharedResearch.js', 'window.js',
       ],
+      // the pattern's replay: the picture's own function for the night the plan came in, the days since and tonight's levels
+      'replay.js': ['format.js', 'model.js', 'picture.js', 'source.js', 'steps.js', 'window.js'],
       // the one door of the pure files: constants and pure functions
       'source.js': [
         ...['families', 'format', 'lines', 'model', 'read', 'view'].map((n) => `api/_utils/archetypeRead/${n}.js`), 'api/_utils/corporateActionsNotTrusted.js', ...['facts', 'splits'].map((n) => `api/_utils/dailyBars/${n}.js`),
@@ -98,7 +101,7 @@ describe('the folder as the guard reads it', () => {
   it('the one door passes on these names and no other, and holds nothing of its own', () => {
     expect(Object.keys(source).sort()).toEqual([
       'ANSWERS', 'COVER_NOT_KNOWN_REASON', 'DV1_FAMILY', 'DV_CHECKS', 'LABELS', 'LEVELS_WHY', 'LINES_VERSION', 'NIGHT', 'NOT_TRUSTED_VERSION', 'NO_TARGET_WHY', 'PATTERNS', 'PLAY_THE_PATTERN', 'ROW_NOT_UNDERSTOOD', 'SECTOR',
-      'STATES', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'TILE_LINES', 'VOLUME_FLOOR', 'compareDecimal', 'computeTfFacts', 'dayText', 'detectLevels', 'entryChecks', 'exactSplitsIn', 'filled', 'historyOf', 'level', 'notTrustedIn', 'playerViewOf',
+      'STATES', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'TILE_LINES', 'VOLUME_FLOOR', 'compareDecimal', 'computeTfFacts', 'coverOf', 'coverStocksOf', 'dayText', 'detectLevels', 'entryChecks', 'exactSplitsIn', 'filled', 'historyOf', 'level', 'notTrustedIn', 'planReadOf', 'playerViewOf',
       'priceText', 'reading', 'restateBars', 'scheduleOf', 'sessionsBack', 'strengthOf', 'tenthsText', 'toDecimal', 'unitsOf', 'valueOf', 'volumeMultiple', 'windowOf',
     ]);
     expect(code(own('source.js')).replace(/export\s*\{[^}]*\}\s*from\s*'[^']+';/g, '').trim()).toBe('');
@@ -130,22 +133,29 @@ describe('rule 1: code only, and it writes nothing', () => {
   it('one file takes a database; the answer\'s file hands the route\'s function on to it and never calls it; those two alone wait for anything', () => {
     expect(product.filter((f) => /\bdb\b/.test(code(f))).map((f) => f.path)).toEqual([READER]);
     expect(product.filter((f) => /getDb/.test(code(f))).map((f) => f.path)).toEqual([ANSWER, READER]);
-    // named twice in the answer's file: it takes the function, and hands it to the reader
-    expect(code(own('answer.js')).match(/\bgetDb\b.?/g)).toEqual(['getDb,', 'getDb,']);
+    // named three times in the answer's file: it takes the function, and hands it to the picture's reader or to the replay's
+    expect(code(own('answer.js')).match(/\bgetDb\b.?/g)).toEqual(['getDb,', 'getDb,', 'getDb,']);
     expect(code(own('answer.js'))).toContain('await readPlanPicture(getDb, { uid, plan, session })');
+    expect(code(own('answer.js'))).toContain('await readPatternReplay(getDb, { uid, plan, startDay: replay.startDayOf(plan), todayEt: replay.todayEt })');
     expect(product.filter((f) => /\basync\b|\bawait\b|\bPromise\b|\.then\s*\(/.test(code(f))).map((f) => f.path)).toEqual([ANSWER, READER]);
     expect(PURE.flatMap((f) => importsOf(f)).filter((p) => p.endsWith('eader.js') || p.endsWith('/store.js'))).toEqual([]);
   });
-  it('the reader hands the database to these five readers, by name, and asks it for nothing but a document\'s or a query\'s get', () => {
+  it('the reader hands the database to these six folders\' readers, by name, and asks it for nothing but a document\'s or a query\'s get', () => {
     const reader = code({ path: READER, text: onDisk(READER) });
     expect([...reader.matchAll(/import\s*\{([^}]*)\}\s*from\s*'\.\.\/([^.'][^']*)'/g)].map(([, names, from]) => [from, names.split(',').map((n) => n.trim()).filter(Boolean)])).toEqual([
-      ['archetypeRead/reader.js', ['readArchetypeRead']], ['dailyBars/factsReader.js', ['readFacts']], ['dailyBars/reader.js', ['readBars']], ['ideaPlans/model.js', ['IDEA_PLANS_COLLECTION', 'PLAN_SCHEMA_ID', 'planRefusalOf']], ['setupScan/reader.js', ['readCases', 'readRow']],
+      ['archetypeRead/reader.js', ['readArchetypeRead']], ['dailyBars/factsReader.js', ['readFacts']], ['dailyBars/reader.js', ['readBars']], ['companyReports/reader.js', ['readReportDates']],
+      ['ideaPlans/model.js', ['IDEA_PLANS_COLLECTION', 'PLAN_SCHEMA_ID', 'planRefusalOf']], ['setupScan/reader.js', ['readCases', 'readRow', 'readRowOfNight']],
     ]);
     // the wrapper is the one place a call is made on it; the rest hand it on
     expect([...reader.matchAll(/db\.(\w+)\(/g)].map((m) => m[1])).toEqual(['collection', 'collection']);
-    expect([...reader.matchAll(/(?<!function )\b(\w+)\((db|scan), /g)].map((m) => `${m[1]}(${m[2]})`).sort()).toEqual(['readArchetypeRead(scan)', 'readBars(db)', 'readCases(scan)', 'readFacts(db)', 'readFacts(db)', 'readHistory(db)', 'readHistory(db)', 'readRow(scan)']);
-    // it asks for one document itself, by the plans' own constant; every other one is the doors' to name
-    expect(reader.match(/scan\.\w+\([^)]*\)/g)).toEqual(['scan.collection(IDEA_PLANS_COLLECTION)']);
+    expect([...reader.matchAll(/(?<!function )\b(\w+)\((db|scan), /g)].map((m) => `${m[1]}(${m[2]})`).sort()).toEqual([
+      // the picture's, and the replay's (its own two steps are readCame and readCoverThen)
+      'readArchetypeRead(scan)', 'readArchetypeRead(scan)', 'readBars(db)', 'readCame(scan)', 'readCases(scan)', 'readCoverThen(scan)', 'readFacts(db)', 'readFacts(db)', 'readFacts(scan)', 'readFacts(scan)', 'readFacts(scan)',
+      'readHistory(db)', 'readHistory(db)', 'readHistory(db)', 'readHistory(db)', 'readReportDates(db)', 'readRow(scan)', 'readRowOfNight(scan)', 'readRowOfNight(scan)', 'readRowOfNight(scan)',
+    ]);
+    // it asks for one document and one list itself, both by the plans' own constant; every other one is the doors' to name
+    expect(reader.match(/scan\.\w+\([^)]*\)/g)).toEqual(['scan.collection(IDEA_PLANS_COLLECTION)', 'scan.collection(IDEA_PLANS_COLLECTION)']);
+    expect(reader.match(/\.where\([^)]*\)/g)).toEqual(['.where(...by)', ".where('userId', '==', uid)"]);
     expect(/dailyBars'|setupScan\w*'|'agents'|'ideaPlans'|dailyRiskFacts/.test(reader)).toBe(false);
   });
   it('no file names a call that writes to a database', () => {
@@ -211,8 +221,9 @@ describe('dark: one route imports the folder, and the folder is off', () => {
     expect(atRoot).toEqual(expect.arrayContaining(['index.html', 'vercel.json', 'firestore.rules', 'firestore.indexes.json', 'package.json']));
     expect(atRoot.filter((n) => names(readFileSync(join(ROOT, n), 'utf8')))).toEqual([]);
     expect(FILES.filter((f) => /^(?:api|src|public)\//.test(f.path) && !f.path.startsWith(LIB) && names(f.text)).map((f) => f.path).sort()).toEqual([
-      // the archetype read's two files say who fills its steps; the three guards list this folder's files as users of theirs
+      // the archetype read's two files say who fills its steps; the four guards list this folder's files as users of theirs
       'api/_utils/archetypeRead/archetypeReadImportGuard.test.js', 'api/_utils/archetypeRead/families.js', 'api/_utils/archetypeRead/lines.js',
+      'api/_utils/companyReports/companyReportsImportGuard.test.js',
       'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
       // beta task 3.3 (the update panel): its one door, which reads this folder's switch, its own guard, which says so,
       // and its reader's test, whose fixture is this folder's stored worlds

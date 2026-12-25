@@ -5,7 +5,7 @@
 // the row." The ways a plan leaves the server are held at the route (shared-research.guideGroundwork.route.test.js).
 
 import { describe, it, expect } from 'vitest';
-import { pageFormOf, pagePictureOf, pagePlanOf } from './pageCheckDay.js';
+import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from './pageCheckDay.js';
 import { PLAN_ROW_SCHEMA, rowViewOf } from './row.js';
 
 const TODAY = '2026-12-22';
@@ -91,6 +91,23 @@ describe('the chart\'s picture as the page is sent it', () => {
   });
   it('nothing passed, no mark, or no picture: the same object', () => {
     for (const picture of [marked(TODAY, TODAY), marked('2026-12-29', '2027-01-28'), marked(null, null), { state: 'not_available', reason: 'missing_bar' }, { plan: null }, { plan: {} }, null, undefined]) expect(pagePictureOf(picture, TODAY)).toBe(picture);
+  });
+});
+
+// Monitoring in tabs, the server half, Part E: the replay holds the page's picture of the night the plan came in.
+describe('the pattern\'s replay as the screen is sent it', () => {
+  const replayOf = (check, report) => freeze({
+    version: 'pattern-replay/1', reportDay: '2026-12-21', now: { night: '2026-12-18' },
+    then: { night: '2026-12-10', why: null, picture: { state: 'found', plan: { nextCheck: { date: check, why: null }, nextReport: { date: report, symbol: 'ETN', why: null } } } },
+  });
+  it('its picture\'s marks are cut as any picture\'s, and nothing else of it is', () => {
+    const stored = replayOf('2026-12-21', '2026-12-29');
+    expect(pageReplayOf(stored, TODAY)).toEqual({ ...stored, then: { ...stored.then, picture: pagePictureOf(stored.then.picture, TODAY) } });
+    expect(pageReplayOf(stored, TODAY).then.picture.plan).toEqual({ nextCheck: { date: null, why: 'not_stored' }, nextReport: { date: '2026-12-29', symbol: 'ETN', why: null } });
+    expect(stored.then.picture.plan.nextCheck.date).toBe('2026-12-21');
+  });
+  it('nothing passed, no picture of that night, or no replay: the same object', () => {
+    for (const replay of [replayOf(TODAY, '2026-12-29'), freeze({ then: { night: '2026-12-10', picture: null, why: 'row_not_kept' } }), null, undefined]) expect(pageReplayOf(replay, TODAY)).toBe(replay);
   });
 });
 

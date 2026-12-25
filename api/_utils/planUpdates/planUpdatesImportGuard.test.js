@@ -233,13 +233,16 @@ describe('no spend: the folder calls no model, no search and no vendor', () => {
 describe('one way in: the research route, through answer.js', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planupdates') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder only the route imports it, and the route its three functions', () => {
+  it('outside the folder only the route imports it, and the route its four functions', () => {
     // the route; and the route's own panel test, which holds the route's answer equal to the panel's (a test: no file
     // the app runs but the route loads this folder)
     expect(importersIn(FILES)).toEqual([ROUTE, 'api/forge/shared-research.panel.route.test.js']);
     expect(importersIn(FILES.filter((f) => !isTest(f.path)))).toEqual([ROUTE]);
     const route = code({ path: ROUTE, text: onDisk(ROUTE) });
-    expect(route.match(/import[^;]*planUpdates[^;]*;/g)).toEqual(["import { panelAnswerOf, panelActionOf, rowCheckOf } from '../_utils/planUpdates/answer.js';"]);
+    // the fourth is a rule and no reader: the night a plan came in, which the route hands to the pattern's replay, so that
+    // night and the price line's first day are one (monitoring in tabs, the server half, Part E; ruling 6 of 25 Dec 2026)
+    expect(route.match(/import[^;]*planUpdates[^;]*;/g)).toEqual(["import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf } from '../_utils/planUpdates/answer.js';"]);
+    expect(route.match(/\bstartDayOf\b/g)).toHaveLength(2); // its import and the replay's read
     expect(route.match(/\bpanelAnswerOf\(/g)).toHaveLength(1);
     expect(route.match(/\bpanelActionOf\(/g)).toHaveLength(1);
     expect(route.match(/\browCheckOf\b/g)).toHaveLength(2); // its import and the tab's read

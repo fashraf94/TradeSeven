@@ -52,3 +52,12 @@ export function pagePictureOf(picture, todayEt) {
   const gone = Object.keys(NO_MARK).filter((mark) => passed(picture?.plan?.[mark]?.date, todayEt));
   return gone.length === 0 ? picture : { ...picture, plan: { ...picture.plan, ...Object.fromEntries(gone.map((mark) => [mark, { ...NO_MARK[mark] }])) } };
 }
+
+/**
+ * The pattern's replay as the screen is sent it (the picture's own replay.js): the picture in it is of the night the plan came in, so
+ * its marks are the oldest there are, and are cut as any picture's.
+ */
+export function pageReplayOf(replay, todayEt) {
+  const picture = pagePictureOf(replay?.then?.picture, todayEt);
+  return picture === replay?.then?.picture ? replay : { ...replay, then: { ...replay.then, picture } };
+}

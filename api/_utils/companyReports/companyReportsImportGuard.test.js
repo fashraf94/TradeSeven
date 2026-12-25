@@ -26,7 +26,7 @@ const ROUTE = 'api/forge/shared-research.js';
 /** Who may load each file of the folder from outside it. */
 const IMPORTERS = Object.freeze({
   'model.js': [],
-  'reader.js': ['api/_utils/planUpdates/source.js'],
+  'reader.js': ['api/_utils/planPicture/reader.js', 'api/_utils/planUpdates/source.js'],
   'run.js': [JOB],
   'store.js': [],
 });

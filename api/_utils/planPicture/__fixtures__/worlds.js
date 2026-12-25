@@ -16,9 +16,10 @@ import { unusualMoveOf } from '../../dailyBars/facts.js';
 import { formDocs, formOf } from '../../ideaPlans/__fixtures__/planForms.js';
 import { planOf } from '../../ideaPlans/model.js';
 import { caseOf, withEnding, withFillCheck } from '../../setupScan/case.js';
+import { DV1 } from '../../setupScan/dv1.js';
 import { fundBars, turnBars } from '../../setupScan/__fixtures__/dv1World.js';
 import { rowOf } from '../../setupScan/row.js';
-import { COMPUTED_AT, breakoutBars, historyFrom, indicatedFor, keptBars, nightsTo, pullbackBars, sessionsAfter } from '../../setupScan/__fixtures__/scanBars.js';
+import { COMPUTED_AT, barsAfter, breakoutBars, historyFrom, indicatedFor, keptBars, nightsTo, pullbackBars, sessionsAfter } from '../../setupScan/__fixtures__/scanBars.js';
 import { yearlyDocs } from '../../setupScan/__fixtures__/scanWorld.js';
 
 export { S, historyFrom, indicatedFor, keptBars, makeScanDb, nightsTo, pullbackBars, sectorFundOf, sessionsAfter, turnBars, fundBars, tf1Row, unusualMoveOf };
@@ -187,6 +188,54 @@ export function caseFoundOn(signalSession, stage, { family = 'tf1', symbol = 'AA
   const [entry] = sessionsAfter(signalSession, 1);
   const id = `${signalSession}_${symbol}_${family}`;
   return { [`setupScanCases/${id}`]: { ...kase, id, signalSession, group: signalSession, entrySession: entry, fillCheck: kase.fillCheck && { ...kase.fillCheck, session: entry } } };
+}
+
+// ── two nights: a plan followed on one and read on a later one (monitoring in tabs, the server half, Part E) ──
+
+/** A time whose last seen close is S's: that evening. */
+export const EVENING_OF_S = '2026-12-21T22:00:00.000Z';
+/** The company's stored report dates, as the nightly job keeps them (companyReports/model.js). */
+export const reportDates = (symbol, days, night = S) => ({
+  [`companyReportDates/${symbol}`]: {
+    schema: 'fantasytrades.companyReportDates/1', symbol, night, readAt: '2026-12-22T11:40:00.000Z', from: '2026-12-14', through: '2027-03-23', reports: days.map((date) => ({ date, timing: null, period: null })),
+  },
+});
+
+/**
+ * A named world some sessions later: the bars after S, and what the jobs had stored by the last of them. S's own documents
+ * are left as they were stored that night, and the later night's row and split check are made from every bar and split.
+ * @param {string} name   a world of MADE_OF
+ * @param {object} a
+ * @param {Array} a.later         the stock's bars after S, one for each session in order (scanBars.js barsAfter): `[open, close]`, or null for none
+ * @param {object[]} [a.splits]   stored splits after S. The bars before each stay as they were kept
+ * @param {object} [a.answers]    session → that night's split answer in place of "none" (nightsTo)
+ * @param {object} [a.docs]       documents added or replaced
+ * @param {object} [a.plan]       fields of the plan, over the one followed on the evening of S
+ */
+export function laterWorld(name, { later, splits = [], answers = {}, docs = {}, plan = {}, ...more }) {
+  const made = MADE_OF[name];
+  const { family, symbol } = made;
+  const night = later.length === 0 ? S : sessionsAfter(S, later.length).at(-1);
+  const [bars, all] = [[...barsAfter(S, later), ...made.bars], [...(made.splits ?? []), ...splits]];
+  const fundSymbol = sectorFundOf(symbol);
+  const fund = [...barsAfter(S, later.map(() => [50.1, 50.1])), ...made.fund];
+  const nights = nightsTo(night, answers);
+  const history = historyFrom(symbol, bars, all);
+  const rowBy = (rules) => rowOf({ session: night, symbol, history, fundHistory: historyFrom(fundSymbol, fund, made.fundSplits ?? []), nights, computedAt: COMPUTED_AT, reconstruction: true, ...rules });
+  const rows = night === S ? [] : [rowBy(family === 'dv1' ? { rules: DV1 } : {}), ...(family === 'dv1' ? [rowBy({})] : [])];
+  // the momentum scan runs for every stock, whichever family the plan's archetype reads
+  const besideOnS = family === 'dv1' ? [rowOf({ session: S, symbol, history: historyFrom(symbol, made.bars, made.splits ?? []), nights: nightsTo(S), computedAt: COMPUTED_AT, reconstruction: true })] : [];
+  const stateOf = (f) => ({ [`setupScanState/${f}`]: { family: f, floor: S, lastFinished: night, lastFinishedAt: `${night}T23:59:00.000Z` } });
+  const held = {
+    ...docsOf(made, more),
+    ...yearlyDocs(symbol, bars, all, night), ...yearlyDocs(fundSymbol, fund, made.fundSplits ?? [], night),
+    ...(night === S ? {} : { [`dailyRiskFacts/${night}_${symbol}`]: { session: night, symbol, facts: { unusualMove: unusualMoveOf(history, night, nights) } } }),
+    ...Object.fromEntries([...nights].filter(([, doc]) => doc !== null).map(([n, doc]) => [`dailyBarNights/${n}`, doc])), // the nights' split answers, which the update panel's price line reads
+    ...stateOf('tf1'), ...(family === 'dv1' ? stateOf('dv1') : {}),
+    ...Object.fromEntries([...rows, ...besideOnS].map((row) => [`setupScanRows/${row.id}`, row])),
+    ...docs,
+  };
+  return { made, night, docs: held, db: makeScanDb(held), plan: { ...planOn(symbol), createdAt: EVENING_OF_S, ...plan }, session: sessionOn(symbol) };
 }
 
 /** The archetype read's own answer for a world's plan: the read and the rows it rests on. */

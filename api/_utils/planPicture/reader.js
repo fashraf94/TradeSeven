@@ -25,19 +25,33 @@
 //
 // THE PLAN'S OTHER STOCKS ARE NOT READ. The archetype's read is handed the plan without its research, so it reads the
 // plan's own stock and no candidate or peer: reader.test.js holds its answer for that stock the same either way.
+//
+// THE PATTERN'S REPLAY (monitoring in tabs, the server half, Part E; replay.js) is a second answer about a followed plan, read only when
+// the player asks for it. It rests on two nights: tonight's, by the archetype the plan was followed with (or today's, for a
+// plan that keeps none), and the night the plan came in, whose day the caller hands in. What it reads:
+//   tonight        the agents (only for a plan that keeps no archetype); the family's state and the stock's row; for the
+//                  Diversifier also the momentum scan's state and row, for two averages its own row does not hold
+//   that night     the stock's row, and only when one is kept the rest: the stored facts of the stock and of its sector fund,
+//                  the fund's bars, and for the Diversifier a row for each other plan the player followed then
+//   both           the stock's bars and splits from that night's window to tonight, and the stored facts of tonight
+//   the calendar   the company's stored report dates, one document
+// The player's plans are asked for by one query, whichever night they are for.
 
 import { FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
 import { readArchetypeRead } from '../archetypeRead/reader.js';
 import { readFacts } from '../dailyBars/factsReader.js';
 import { readBars } from '../dailyBars/reader.js';
+import { readReportDates } from '../companyReports/reader.js';
 import { IDEA_PLANS_COLLECTION, PLAN_SCHEMA_ID, planRefusalOf } from '../ideaPlans/model.js';
-import { readCases, readRow } from '../setupScan/reader.js';
+import { readCases, readRow, readRowOfNight } from '../setupScan/reader.js';
 import { planPictureIsOn } from './mode.js';
 import { REFUSALS } from './model.js';
-import { ANSWERS, STATES, historyOf, scheduleOf, sessionsBack } from './source.js';
+import { ANSWERS, STATES, TF1_FAMILY, coverOf, coverStocksOf, historyOf, planReadOf, scheduleOf, sessionsBack } from './source.js';
+import { replayCodeOf } from './held.js';
 import { levelSetOn, marksSourceOf } from './plan.js';
 import { FUND_SESSIONS, WINDOW_SESSIONS } from './window.js';
 import { pictureOf } from './picture.js';
+import { canBeDrawn, followedThen, patternReplayOf } from './replay.js';
 
 const FOLLOWING = 'following';
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -62,14 +76,14 @@ function formAsked(session, uid) {
   return { asked, follows: false, marksFrom: marksSourceOf({ form: session.form }) };
 }
 
-/** The database for the scan's doors: a document asked for twice is read once, and nothing can be written (see the header). */
+/** The database for the scan's doors: a document or a query asked for twice is read once, and nothing can be written (see the header). */
 function askingOnce(db) {
   const asked = new Map();
   const once = (path, get) => { if (!asked.has(path)) asked.set(path, get()); return asked.get(path); };
   return {
     collection: (name) => ({
       doc: (id) => ({ get: () => once(`${name}/${id}`, () => db.collection(name).doc(id).get()) }),
-      where: (...by) => { const query = db.collection(name).where(...by); return { get: () => query.get() }; },
+      where: (...by) => { const query = db.collection(name).where(...by); return { get: () => once(`${name}?${JSON.stringify(by)}`, () => query.get()) }; },
     }),
   };
 }
@@ -78,6 +92,18 @@ function askingOnce(db) {
 async function readHistory(db, symbol, { from, to }) {
   const kept = await readBars(db, symbol, { from: `${from.slice(0, 4)}-01-01`, to });
   return historyOf({ symbol, bars: kept.bars, splits: kept.splits });
+}
+
+/**
+ * The days a stock's bars and splits are read for: from a window's oldest session to the end of the year of the session after
+ * `night`, which on every night but the year's last is the same document. The plan's level may have been set before the window
+ * or after the night, and a split after either withholds it: the splits are needed from its day. Nothing after the night is
+ * drawn (window.js).
+ */
+function spanOf({ oldest, setOn, night }) {
+  const next = scheduleOf(night)?.entrySession ?? night;
+  const last = setOn !== null && setOn > next ? setOn : next;
+  return { from: setOn !== null && setOn < oldest ? setOn : oldest, to: `${last.slice(0, 4)}-12-31` };
 }
 
 /**
@@ -107,14 +133,7 @@ export async function readPlanPicture(getDb, { uid, plan = null, session = null 
   if (said === null || said.answer === ANSWERS.notComputedYet) return { ok: true, picture: pictureOf({ read, marksFrom }) };
 
   const { night, symbol, sectorFund } = said;
-  const oldest = sessionsBack(night, WINDOW_SESSIONS).at(-1);
-  const setOn = levelSetOn(marksFrom, night);
-  // the level may have been set before the window or after the night, and a split after either withholds it: the splits are
-  // needed from its day to the end of the year of the session after the night, which on every night but the year's last is
-  // the same document. Nothing after the night is drawn (window.js)
-  const next = scheduleOf(night)?.entrySession ?? night;
-  const last = setOn !== null && setOn > next ? setOn : next;
-  const span = { from: setOn !== null && setOn < oldest ? setOn : oldest, to: `${last.slice(0, 4)}-12-31` };
+  const span = spanOf({ oldest: sessionsBack(night, WINDOW_SESSIONS).at(-1), setOn: levelSetOn(marksFrom, night), night });
   const [door, cases, history, facts, fundHistory, fundFacts] = await Promise.all([
     readRow(scan, read.family, symbol),
     readCases(scan, read.family, symbol),
@@ -124,4 +143,75 @@ export async function readPlanPicture(getDb, { uid, plan = null, session = null 
     sectorFund === null ? null : readFacts(db, night, sectorFund),
   ]);
   return { ok: true, picture: pictureOf({ read, door, marksFrom, stock: { history, facts }, fund: { symbol: sectorFund, history: fundHistory, facts: fundFacts }, cases }) };
+}
+
+// ── the pattern's replay ────────────────────────────────────────────────────
+
+/** What the player's other plans covered when this one was followed: the join of a Diversifier's read, by their stocks' rows of that night. */
+async function readCoverThen(scan, { uid, plan, family, night }) {
+  const snap = await scan.collection(IDEA_PLANS_COLLECTION).where('userId', '==', uid).get();
+  const plans = followedThen(snap.docs.map((d) => d.data()), plan);
+  const symbols = coverStocksOf({ plan, plans });
+  const doors = await Promise.all(symbols.map((symbol) => readRowOfNight(scan, family, symbol, night)));
+  return coverOf({ plan, plans, doors: new Map(symbols.map((symbol, i) => [symbol, doors[i]])) });
+}
+
+/** The archetype's read of the night the plan came in, from that night's own stored row; null when none is kept. `read`: tonight's, for the family. */
+async function readCame(scan, { uid, plan, read, night }) {
+  const { archetype, family, stocks: [{ symbol }] } = read;
+  const door = await readRowOfNight(scan, family, symbol, night);
+  if (door.row === null) return null;
+  const cover = read.cover === null ? null : await readCoverThen(scan, { uid, plan, family, night });
+  return { door, read: planReadOf({ archetype, plan, doors: new Map([[symbol, door]]), cover }) };
+}
+
+/**
+ * The pattern's replay for one plan the player follows (replay.js says what it holds).
+ * @param {() => object} getDb   as readPlanPicture takes it
+ * @param {object} a
+ * @param {string} a.uid              the signed-in player's id, from the verified token, never from a request body
+ * @param {object} a.plan             the stored plan (ideaPlans/{planId})
+ * @param {string|null} a.startDay    the night the plan came in, by the price line's own rule; null when its time cannot be read
+ * @param {string} a.todayEt          the Eastern day of the read
+ * @returns {Promise<{ ok: true, patternReplay: object } | { ok: false, code: string }>}  `code`: one of model.js REFUSALS, or
+ *   held.js replayCodeOf's: the very cases in which the update panel does not offer the way in
+ */
+export async function readPatternReplay(getDb, { uid, plan, startDay, todayEt }) {
+  if (!planPictureIsOn()) return { ok: false, code: REFUSALS.off };
+  if (!hasText(uid)) throw new TypeError('readPatternReplay needs the signed-in player\'s id');
+  if (typeof getDb !== 'function') throw new TypeError('readPatternReplay takes the function that hands over the database, not the database');
+  const { code, asked } = planAsked(plan, uid);
+  if (code) return { ok: false, code };
+
+  const db = getDb();
+  const scan = askingOnce(db);
+  const answer = await readArchetypeRead(scan, { uid, plan: asked, asFollowed: true });
+  if (!answer.ok) return { ok: false, code: REFUSALS.planUnreadable };
+  const { read, doors } = answer;
+  const none = replayCodeOf(read);
+  if (none !== null) return { ok: false, code: none };
+
+  const { night, symbol } = read.stocks[0];
+  // the marks as the plan was followed: its next check has moved since
+  const marksFrom = marksSourceOf({ form: plan.research });
+  const reached = startDay !== null && startDay <= night;
+  const came = reached ? await readCame(scan, { uid, plan: asked, read, night: startDay }) : null;
+  const drawn = canBeDrawn(came);
+  const fund = drawn ? came.read.stocks[0].sectorFund : null;
+  const [history, facts, factsThen, fundHistory, fundFacts, beside, dates] = await Promise.all([
+    reached ? readHistory(db, symbol, spanOf({ oldest: drawn ? sessionsBack(startDay, WINDOW_SESSIONS).at(-1) : startDay, setOn: drawn ? levelSetOn(marksFrom, startDay) : null, night })) : null,
+    reached ? readFacts(scan, night, symbol) : null,
+    drawn ? readFacts(scan, startDay, symbol) : null,
+    fund === null ? null : readHistory(db, fund, { from: sessionsBack(startDay, FUND_SESSIONS).at(-1), to: startDay }),
+    fund === null ? null : readFacts(scan, startDay, fund),
+    read.family === TF1_FAMILY ? null : readRowOfNight(scan, TF1_FAMILY, symbol, night),
+    readReportDates(db, [symbol]),
+  ]);
+  return {
+    ok: true,
+    patternReplay: patternReplayOf({
+      read, row: doors.get(symbol).row, beside: beside?.row ?? null, from: startDay, came, marksFrom,
+      stock: { history, facts, factsThen }, fund: { symbol: fund, history: fundHistory, facts: fundFacts }, dates: dates.get(symbol) ?? null, todayEt,
+    }),
+  };
 }

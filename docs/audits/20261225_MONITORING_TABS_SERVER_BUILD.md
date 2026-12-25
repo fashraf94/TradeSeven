@@ -11,6 +11,9 @@ This page says what was built and why each choice was made where the prompt left
 | A. Report dates, stored each night | `api/_utils/companyReports/`, called by `api/cron/plan-wake.js` | After the wake run has answered, a second and separate read of the vendor's report calendar: each admitted player's followed plan's own stock and its related companies, 5 market days back to 63 ahead. One document a stock in `companyReportDates`, naming no player and no plan. |
 | B. The calendar | `api/_utils/planUpdates/calendar.js`, `holidays.js` | The panel's `calendar`: what happened on the plan and what is set to come, by day, in codes, days and names. |
 | C. The price line, the sources, the level, the company | `api/_utils/planUpdates/since.js`, `sources.js`, `panel.js` | `price.series`: the price since following, day by day. `sources`: what the plan's research counted, one a site. `level`: the stored evidence level. `companyInfo`: the stock's name, its industry, and which list that came from. |
+| E1. The pattern, now | `api/_utils/planUpdates/pattern.js`, `api/_utils/planPicture/held.js` | The panel's `pattern`: how many of the archetype's steps hold tonight, the first one that does not with its own approved line, and whether the replay has an answer. |
+| E2. The pattern's replay | `api/_utils/planPicture/replay.js`, `reader.js` `readPatternReplay`, `answer.js` | A second answer of the picture's route, `GET ?picture=<planId>&replay=1` → `{ patternReplay, code }`: the plan page's picture of the night the plan came in, the days since, and tonight's numbers and levels. |
+| Two fields on a stored plan | `api/_utils/ideaPlans/model.js` | `ended.day`: the day of the close that ended the plan (ruling 5). `archetype`: the player's archetype on a new plan (the rulings' first addition). |
 
 ## 2. Decisions
 
@@ -41,3 +44,30 @@ This page says what was built and why each choice was made where the prompt left
 - **`sources`** asks the level's own counter again, over the plan's research session and its record. A plan alone cannot give the list: it keeps no search's date and no finding's words. A site's link and day are of its newest counted page. `parts` is a list of codes: `premise`, `company`, `link`, `fact`, `wrong_if`, `question`, `peers`.
 - **Null is not "none".** `sources` is null when the research could not be read, and an empty list when nothing was counted. `level` is null when none is stored.
 - **`companyInfo.industry`** is the game's own list first, then the wider research list, in that list's own words. `list` says which (`game` or `research`), because the two lists name industries differently.
+
+### Part E
+
+- **The day a plan ended (ruling 5).** `ended.day` is set only when the nightly check hands over a day that reads as one. The plan, the board's row and the panel use it. Where it is absent every reader answers as before. A player's own Stop has no such day. The player's copy carries it (`playerExport/model.js`).
+- **The archetype on a new plan (the rulings' first addition).** The code that makes a plan has it in hand with no read: it is stamped on the research's session when the research is opened. So a new plan keeps the archetype its research was opened with. Plans made before have none, and today's is used for them.
+  - It is cut from every answer that holds a plan whole (`pageCheckDay.js` `pagePlanOf`), so those answers are byte for byte what they were.
+  - It is not in the player's copy, as the same stamp on the research session is not. It goes with the plan when the plan is removed.
+- **`pattern.now` is today's archetype, the replay the plan's own.** Ruling 8 asks for today's. The replay prefers the stored one. For a player who has changed archetype since, the two can differ, and the panel then reads one more scan row to know whether the replay has an answer (only while the picture is on).
+- **`pattern.replay` is true wherever the replay has an answer**, which is wider than the Phase 0 report's list: also on a night on which no step can be played, such as the night after a Diversifier's pattern was found. One function decides both (`planPicture/held.js` `replayCodeOf`), and a test at the route holds the yes-or-no to whether an answer comes back.
+- **`pattern.now.step.why`** is a code for a step whose answer is not known, and null for one that plainly does not hold. A breakout's last step on a night with no stop is such a step.
+- **The night the plan came in (ruling 6)** is the price line's first day. The rule stays in `planUpdates/since.js` (`startDayOf`), and the route hands that function to the picture's answer. This adds a fourth name to the one line by which the route imports the panel's folder. **That guard line is outside the ruled table.**
+- **The picture of that night** is `pictureOf` itself, fed that night's stored row, stored split checks and stored prices. A test holds it equal, whole, to what the plan's page drew that night, in every world the picture's tests have. Two things differ from the page by design: `case` is always null, because the scan keeps a case as it stands today and not as it stood; and the marks are the form's as it was followed, not the plan's since-moved next check.
+- **Why there is no such picture** is one code: `start_not_known`, `night_not_finished` (followed after the scan's latest finished night), `row_not_kept`, `row_of_other_rules`, `too_long_ago` (older than the stored split check looks back, about 122 sessions), `split_since`, `split_not_known`, or the picture's own reason (`differs_from_the_row`, `missing_bar` and the like). The rest of the answer still stands.
+- **The days since** use the picture's own window and split rule. Past the sessions the stored split check asked about nothing is claimed: no day is sent. On a night within them the days before a stored split are restated by its ratio, and the split is named.
+- **Tonight's numbers** are the stored row's. A Diversifier's row holds no 20-day average and no 50-day average five sessions back. Those two come from the momentum scan's row of the same stock and night, and only when both rows were made by one version of the scan and agree on the close and the 50-day average.
+- **The three lists (ruling 9).** `hurdles`: above the close, the nearest first. `below`: the stop and the averages at or under it. `passed`: a target or a 20-session high at or under it, and a stop above it. A level exactly at the close is under it, at `0.0%`. `away` is null for a distance two decimals cannot say.
+- **A Diversifier's cover that night** is rebuilt from the player's stored plans: those begun before this one and not ended by then, each by its stock's stored row of that night. A stock with no row leaves that step not known.
+
+## 3. What was changed in others' tests
+
+| File | What changed |
+|---|---|
+| `ideaPlans/model.checked.test.js` | Ruling 5 names three rows that pin the old choice. One changed: what the check hands over now keeps its day. The other two hand over no day and stand as the "absent" half. Rows for a day that is no day were added. |
+| `ideaPlans/model.test.js` | The list of a new plan's fields holds `archetype`, with a row for where it comes from. |
+| `shared-research.plan.route.test.js`, `planUpdates/answer.test.js` | An answer that holds a plan whole is the stored plan less the archetype. |
+| `shared-research.planOff.golden.test.js`, `shared-research.invitedOff.golden.test.js` | The archetype is checked to be the agent's own, then taken out before the plan is stored. The golden files are main's, unchanged. |
+| `playerExport` | The fixture and the list of plan fields hold `ended.day`. |

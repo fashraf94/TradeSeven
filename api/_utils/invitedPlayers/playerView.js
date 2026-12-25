@@ -260,6 +260,23 @@ const PICTURE = Object.freeze({
   labels: [P],
 });
 
+/** A number of the replay: as the picture draws one, and why there is none. A level of it: against tonight's close, and how far. */
+const DRAWN_OR_WHY = Object.freeze({ ...DRAWN, why: P });
+const HURDLE = Object.freeze({ code: P, value: P, text: P, away: P });
+/**
+ * The replay of a followed plan's pattern (monitoring in tabs, the server half, Part E; the picture's own replay.js): the
+ * plan page's picture of the night the plan came in, cut as any picture is; the days since; tonight's numbers and levels.
+ */
+const PATTERN_REPLAY = Object.freeze({
+  version: P,
+  then: { night: P, picture: PICTURE, why: P },
+  since: { from: P, through: P, restated: P, splits: [{ date: P, ratio: P, text: P }], days: [{ date: P, open: P, high: P, low: P, close: P, volume: P }], why: P },
+  now: { night: P, close: DRAWN_OR_WHY, sma20: DRAWN_OR_WHY, sma50: DRAWN_OR_WHY, sma50_5ago: DRAWN_OR_WHY, high20: DRAWN_OR_WHY, stop: DRAWN_OR_WHY, target: DRAWN_OR_WHY },
+  hurdles: [HURDLE], below: [HURDLE], passed: [HURDLE],
+  reportDay: P,
+  labels: [P],
+});
+
 /** Every top-level key an invited player's answer may carry. */
 export const PLAYER_ANSWER = Object.freeze({
   error: P,
@@ -290,8 +307,9 @@ export const PLAYER_ANSWER = Object.freeze({
   rows: [TAB_ROW],
   counts: { toChoose: P, following: P, max: P },
   blocked: { code: P, message: P },
-  // the plan page's picture, or null and why
+  // the plan page's picture, or null and why; and the replay of a followed plan's pattern, asked for in its place
   picture: PICTURE,
+  patternReplay: PATTERN_REPLAY,
   code: P,
   // the update panel (beta task 3.3), and what one of the player's answers came to (planUpdates/answer.js)
   panel: PANEL,
