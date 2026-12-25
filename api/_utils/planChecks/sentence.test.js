@@ -97,7 +97,7 @@ describe('2. a sentence ends at its end mark, with at most one closing quote mar
     [`${S} at Deere., verdict: strained`, 'other'], [`${S} at Deere.: null`, 'other'], [`${S} at Deere.-null`, 'other'], [`${S} at Ill./verdict`, 'other'], [`${S}., null`, 'other'],
     // a field's name with its colon, and a web address, wherever they stand and whatever ends them
     [`${S}, ${Q}verdict${Q}: ${Q}strained${Q}`, 'other'], [`${S} ${Q}verdict${Q} : ${Q}strained${Q}.`, 'other'], [`${S}, 'verdict': 'strained'`, 'other'], [`${S} in the U.S. ${Q}verdict${Q}: ${Q}strained${Q}.`, 'other'],
-    [`${S} ${cp(0x201c)}verdict${cp(0x201d)}: strained.`, 'other'], [`${S} https://example.com/a`, 'other'], [`${S} (https://example.com/a).`, 'other'],
+    [`${S} ${cp(0x201c)}verdict${cp(0x201d)}: ${cp(0x201c)}strained${cp(0x201d)}.`, 'other'], [`${S}, ${Q}item${Q}: 1.`, 'other'], [`${S}, ${Q}item${Q}: null.`, 'other'], [`${S} https://example.com/a`, 'other'], [`${S} (https://example.com/a).`, 'other'],
     // a full stop of another script
     [`${S}${cp(0x3002)}}`, 'closers'], [`${S}${cp(0x3002)}null`, 'other'],
   ];
@@ -141,11 +141,13 @@ describe('2. a sentence ends at its end mark, with at most one closing quote mar
     // so are words that end in an end mark of their own after an abbreviation, and a site's ending stuck to the full stop
     expect(wordOf(`${S} in the U.S. null.`)).toBe('kept');
     expect(wordOf(`${S}.com`)).toBe('kept');
+    // and words after a capital word's full stop and a comma, when they have an end mark of their own
+    expect(wordOf(`${S} at Ford., null.`)).toBe('kept');
     // two closing marks that were both opened are refused though the sentence is a fair one: at most one is allowed
     expect(wordOf('Dealers said "farms (some of them.)"')).toBe('stray_tail:closers');
     // and so are these fair ones; code's line stands in. No full stop at the end of a sentence with an abbreviation in it;
-    // a word in quote marks right before a colon; a full stop inside a name that is no site's; inches before a full stop
-    for (const line of ['Dealers in the U.S. said orders fell', 'The dealers said "no": orders fell.', 'Dealers use ASP.NET software.', 'Dealers sold a screen of 65".']) expect(endOfSentence(line).tail, line).not.toBe(null);
+    // a full stop inside a name that is no site's; inches before a full stop
+    for (const line of ['Dealers in the U.S. said orders fell', 'Dealers use ASP.NET software.', 'Dealers sold a screen of 65".']) expect(endOfSentence(line).tail, line).not.toBe(null);
   });
 });
 
@@ -169,6 +171,10 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     'Farm orders in the U.S. fell, dealers said.', 'U.S. dealers said farms cancelled orders.', 'The U.S.-based dealers said orders fell.', 'Orders in the U.S., dealers said, fell.', 'Dealers (Deere & Co. among them) said orders fell.',
     'J.P. Morgan said farms cancelled orders.', 'Dealers said orders fell in the U.S.', 'Dealers said orders fell vs. last year.', 'Non-U.S. farms cancelled orders, dealers said.', 'Dealers in the U.K./U.S. said orders fell.',
     'Farms, e.g. in Iowa, cancelled orders, dealers said.', 'Deere Inc.\'s dealers said farms cancelled orders.', 'The dealers (J. Smith among them) said orders fell.', 'Dealers in the U.S.A. said orders fell.',
+    // an abbreviation that is not on the list, before a mark that goes on with the sentence; an initial after a long dash
+    'Dealers in Fresno, Calif., said farms cancelled orders.', 'Dealers near Moline, Ill.; many said orders fell.', 'Dealers sued Acme Bros.: orders fell, they said.', `The dealers${cp(0x2014)}J. Smith among them${cp(0x2014)}said orders fell.`,
+    // a word in quote marks before a colon is no field's name
+    'The dealers called the season "slow": farms cancelled orders.',
     // the company's own plan, as reported: "it will" is not the agent's, with or without the abbreviation
     'The U.S. maker said it will buy fewer parts.',
   ])('%j passes every rule', (line) => {
@@ -203,6 +209,11 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     for (const name of ['AT&T', 'BHP', 'A4B', 'R&D', '10-K', '8-K', 'Q-A']) expect(endOfSentence(`Dealers near ${name}. Farms cancelled orders.`), name).toEqual({ tail: null, second: name });
     for (const name of ['P/E', `40${cp(0xb0)}F`]) expect(endOfSentence(`Dealers near ${name}. Farms cancelled orders.`).second, name).not.toBe(null);
   });
+  // the second reading of the word rules leaves a figure's point alone: without it "$1_5 billion" would read as a price of $1
+  // (review S4E-1). A forecast across a figure's point is not seen, as before this round: the form's own rule
+  it.each(['The deal is worth $1.5 billion.', 'Deere said the award is worth $12.5 million.', 'Dealers said the deal in the U.S. is worth $1.5 billion.', 'Deere shares rose 3.2% after it agreed to double its buyback.'])('%j is kept', (line) => {
+    expect(lineCheckOf(line, { universe: { has: () => false }, itemText: 'worth $1.5 billion, $12.5 million, 3.2%' })).toEqual({ text: line, removed: [] });
+  });
   // Some of the form's rules look from one word to another and stop at a full stop. Each of these was kept with the
   // abbreviation in it and refused with a plain word in its place (review S4B-1): now both are refused, for one reason
   it.each([
@@ -214,7 +225,6 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     ['The shares of J. Deere will soar.', 'The shares of John Deere will soar.', 'forecast'],
     ['Deere shares near Moline, Ill., could fall.', 'Deere shares near Moline could fall.', 'forecast'],
     ['Shares of Booking.com will fall.', 'Shares of Booking will fall.', 'forecast'],
-    ['Shares, up 2.5% again, will fall.', 'Shares, up again, will fall.', 'forecast'],
     ['Confidence in the U.S. is 40%.', 'Confidence in Ohio is 40%.', 'forbidden'],
     [`Deere shares in the U.S.${cp(0x2014)}based group could fall.`, 'Deere shares in the group could fall.', 'forecast'],
   ])('%j is refused as %j is: %s', (line, plain, code) => {

@@ -247,10 +247,13 @@ const OPENER_OF = Object.freeze({ ')': '(', ']': '[' });
 const NEVER_IN_ONE = /[`\\{}]/;
 /** What a quote mark may stand after when it opens: a space, an opening bracket, a hyphen, a slash, another quote mark. */
 const BEFORE_OPENING = /[\s(["'/-]/;
-/** A single capital letter that is a word of its own, or a chain of them ("J.P.", "U.S.A."): not the last letter of "10-K." or "P/E.". */
-const LONE_CAPITAL = /(?:^|[\s(["'])(?:\p{Lu}\.)*\p{Lu}\.$/u;
-/** What no plain sentence holds: a field's name in quote marks with its colon ("verdict":), and a web address. */
-const DATA_SHAPE = /(["'])[\p{L}\p{N}_-]+\1\s*:|[\p{L}\p{N}]+:\/\//u;
+/**
+ * A single capital letter that is a word of its own, or a chain of them ("J.P.", "U.S.A.", "the chief-J. Smith" where a
+ * long dash stood): not the last letter of "10-K." or "P/E.".
+ */
+const LONE_CAPITAL = /(?:^|[\s(["']|(?<=\p{Ll})-)(?:\p{Lu}\.)*\p{Lu}\.$/u;
+/** What no plain sentence holds: a field's name in quote marks with its colon and a value ("verdict": "strained"), and a web address. */
+const DATA_SHAPE = /(["'])[\p{L}\p{N}_-]+\1\s*:\s*(?:["'{[\d]|(?:null|true|false)\b)|[\p{L}\p{N}]+:\/\//u;
 /** A year cut short (the '90s, fiscal '27): its apostrophe opens no quotation. */
 const SHORT_YEAR = /^\d\d(?:s|(?![\p{L}\p{N}-]))/u;
 /** What may follow the last word of a sentence that has no end mark: a unit or a mark of the word itself. */
@@ -265,24 +268,29 @@ const AFTER_LAST_WORD = /[\s%+\u00ae\u2122\u00b0\p{Sc}\p{M}]/u;
  *            a unit or a closing mark opened inside; and the first DATA_SHAPE, wherever it stands
  *   second   the word before the first end mark that has more words after it, or null: more than one sentence
  * An end mark that ends nothing: the full stop of ABBREVIATIONS and of a single capital letter; a point inside a number;
- * a full stop inside a site's name; and one right before a comma, a hyphen or an apostrophe that goes on with a word,
- * when the word before it has at most four letters and starts with a capital, or is one letter long (an abbreviation
- * that is not on the list: "Moline, Ill., plant", "9 a.m., they said"). A sentence that passed such an abbreviation has
- * to reach an end mark of its own: with none, the abbreviation's full stop was the end, and what follows it is a tail.
- * WRITTEN LIMITS: words after the last word of a sentence with no end mark at all; words after an abbreviation that end
- * in an end mark of their own; a site's ending glued to the full stop ("tractors.com").
+ * a full stop inside a site's name; and one right before a comma, a semicolon, a colon, a hyphen, a slash or an
+ * apostrophe that goes on with a word, when the word before it starts with a capital or is one letter long (an
+ * abbreviation that is not on the list: "Fresno, Calif., plant", "9 a.m., they said"). A sentence that passed an
+ * abbreviation has to reach an end mark of its own: with none, the abbreviation's full stop was the end, and what
+ * follows it is a tail.
+ * WRITTEN LIMITS: words after the last word of a sentence with no end mark at all; words that end in an end mark of their
+ * own, after an abbreviation or after a capital word's full stop and a comma ("at Ford., null."); a site's ending glued
+ * to the full stop ("tractors.com").
  */
 export function endOfSentence(text) {
   const { tail, second } = walkOf(text);
   const at = tail === null ? text.search(DATA_SHAPE) : -1;
   return { tail: at < 0 ? tail : text.slice(at).trim(), second };
 }
-/** The sentence without the full stops that end nothing: "in the U_S_ could fall". Only for the rules that stop at a full stop. */
+/**
+ * The sentence without the full stops that end nothing: "in the U_S_ could fall". Only for the rules that stop at a full
+ * stop. A figure keeps its point: "$1.5 billion" read as "$1_5 billion" would name a price.
+ */
 function withoutInnerStops(text) {
   const inner = new Set(walkOf(text).inner);
   return [...text].map((c, i) => (inner.has(i) ? '_' : c)).join('');
 }
-/** The walk itself. `inner`: where the full stops that end nothing stand. */
+/** The walk itself. `inner`: where the full stops of abbreviations and of sites' names stand (not the points of figures). */
 function walkOf(text) {
   const chars = [...text];
   const n = chars.length;
@@ -310,8 +318,8 @@ function walkOf(text) {
     }
     return LONE_CAPITAL.test(chars.slice(0, i + 1).join('')) ? i : -1;
   };
-  /** One of `marks` at `i`, with a word right after it or after one space. */
-  const goesOn = (i, marks = /[,;:/'-]/) => marks.test(chars[i] ?? '') && wordAt(pastSpaces(i + 1));
+  /** A comma, a hyphen and the like at `i`, with a word right after it or after a space. */
+  const goesOn = (i) => /[,;:/'-]/.test(chars[i] ?? '') && wordAt(pastSpaces(i + 1));
   /** Pass over the full stop at `i`, which ends nothing. */
   const passOver = (i) => { inner.push(i); passed = i + 1; };
 
@@ -352,7 +360,7 @@ function walkOf(text) {
       const inNumber = /\d/.test(chars[next]) && (i === 0 || /[\d\s(+\p{Sc}-]/u.test(chars[i - 1]));
       const inName = /\p{Ll}/u.test(chars[next]) && (/^\p{Ll}$/u.test(wordBefore(i)) || SITE_ENDINGS.test(chars.slice(next).join('')));
       if (!inNumber && !inName) return found(next);
-      inner.push(i);
+      if (inName) inner.push(i);
       continue;
     }
     const word = wordBefore(i);
@@ -365,7 +373,7 @@ function walkOf(text) {
       second ??= word;
       passed = -1;
     } else {
-      if (!(next === i + 1 && goesOn(next, /[,'-]/) && (isShortCapital(word) || [...word].length === 1))) return found(next);
+      if (!(goesOn(next) && (/^\p{Lu}/u.test(word) || [...word].length === 1))) return found(next);
       passOver(i);
     }
     i = next - 1;
@@ -393,10 +401,8 @@ function tailKindOf(tail) {
   if (tail.includes('`')) return 'backticks';
   return /^[\s()[\]{}"']+$/.test(tail) ? 'closers' : 'other';
 }
-/** A capital first and at most four letters: it may be an abbreviation that is not on the list. */
-const isShortCapital = (word) => /^\p{Lu}/u.test(word) && (word.match(/\p{L}/gu) ?? []).length <= 4;
-/** The word before the end mark: a short one with a capital, or any other. */
-const secondKindOf = (word) => (isShortCapital(word) ? 'after_short_capital_word' : 'other');
+/** The word before the end mark: a capital and at most four letters (it may be an abbreviation that is not on the list), or any other. */
+const secondKindOf = (word) => (/^\p{Lu}/u.test(word) && (word.match(/\p{L}/gu) ?? []).length <= 4 ? 'after_short_capital_word' : 'other');
 
 /**
  * The model's one sentence, held to this task's own rules and then to the form's word rules. Kept only when it holds
