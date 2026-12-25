@@ -9,7 +9,7 @@ vi.mock('./mode.js', () => ({ PLAN_PICTURE_MODE: 'on', planPictureIsOn: () => tr
 // It draws every world: near the default 5 seconds on a busy machine.
 vi.setConfig({ testTimeout: 20_000 });
 
-import { MADE_OF, PLAYER, S, answerOfWorld, otherPlan, otherRow, worldOf } from './__fixtures__/worlds.js';
+import { MADE_OF, PLAYER, S, answerOfWorld, makeScanDb, otherPlan, otherRow, worldOf } from './__fixtures__/worlds.js';
 import { replayCodeOf, stepsHeldOf } from './held.js';
 import { readPlanPicture } from './reader.js';
 
@@ -46,6 +46,17 @@ describe('how far the pattern holds is the picture\'s own steps', () => {
     expect(now).toEqual(saidBy(await pictureOfWorld(w)));
     expect([now.held, now.of]).toEqual([held, 5]);
     expect(now.step).toMatchObject(step);
+  });
+  it.each(['tf1/low3_min', 'tf1/sma50', 'tf1/sma50_5ago', 'tf1/extension_guard'])('a stored row that lacks %s, which a step needs: nothing is said of the pattern, and nothing breaks', async (name) => {
+    const w = worldOf('T1');
+    const path = `setupScanRows/${S}_${w.made.symbol}_tf1`;
+    const row = structuredClone(w.docs[path]);
+    const held = [row.readings, row.checks].filter((part) => part && Object.hasOwn(part, name));
+    expect(held).toHaveLength(1);
+    delete held[0][name];
+    const lacking = { ...w, db: makeScanDb({ ...w.docs, [path]: row }) };
+    expect(stepsHeldOf(await answerOfWorld(lacking))).toEqual({ now: null, replay: true });
+    expect((await pictureOfWorld(lacking)).state).toBe('not_available');
   });
   it('in words: a whole pattern has no step to say; a part says the first that does not hold; a breakout says why its last sets no levels', async () => {
     const nowOf = async (name) => stepsHeldOf(await answerOfWorld(worldOf(name))).now;

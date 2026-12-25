@@ -55,10 +55,12 @@ describe('which part of the idea a source was cited for', () => {
 });
 
 describe('one a site', () => {
-  it('the link and the day are of the site\'s newest counted page; its parts are all its pages\'', () => {
+  it('the link and the day are of the site\'s newest counted page, whichever is cited first; its parts are all its pages\'', () => {
     const pages = [at(1, 'https://www.news.example.com/old'), at(2, 'https://news.example.com/new'), at(3, 'https://m.news.example.com/undated')];
     const days = [['https://www.news.example.com/old', '2026-11-02'], ['https://news.example.com/new', '2026-12-10'], ['https://m.news.example.com/undated', null]];
-    expect(ask(formCiting(['f1', 'f2', 'f3']), pages, days)).toEqual([{ site: 'news.example.com', url: 'https://news.example.com/new', day: '2026-12-10', parts: ['premise', 'company', 'link'] }]);
+    for (const cited of [['f1', 'f2', 'f3'], ['f2', 'f1', 'f3'], ['f3', 'f2', 'f1']]) {
+      expect(ask(formCiting(cited), pages, days), cited.join()).toEqual([{ site: 'news.example.com', url: 'https://news.example.com/new', day: '2026-12-10', parts: ['premise', 'company', 'link'] }]);
+    }
   });
   it('two pages of one day: the first one cited; a site with no dated page: its first, with no day', () => {
     const pages = [at(1, 'https://news.example.com/a'), at(2, 'https://news.example.com/b')];

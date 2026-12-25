@@ -155,6 +155,12 @@ describe('the days since', () => {
     expect([now.close, now.sma20, now.sma50, now.sma50_5ago, now.high20]).toEqual([withheld, withheld, withheld, withheld, withheld]);
     expect([hurdles, below, passed, reportDay]).toEqual([[], [], [], null]);
   });
+  it('across two stored splits both are named, the older first, and each day is restated by those after it', async () => {
+    const [D22, D23] = sessionsAfter(S, 2);
+    const { since } = await replayOf(laterWorld('T1', { later: [[50, 50.6], [25.2, 24.8], [24.7, 24.6]], splits: [SPLITS.twoForOne(D22), SPLITS.twoForOne(D23)] }));
+    expect(since).toMatchObject({ restated: true, splits: [{ date: D22, ratio: 2, text: '2' }, { date: D23, ratio: 2, text: '2' }], why: null });
+    expect(since.days.map((d) => [d.close, d.volume])).toEqual([[25.1, 4_000_000], [25.3, 2_200_000], [24.8, 1_100_000], [24.6, 1_100_000]]);
+  });
   it('they run across the new year', async () => {
     const { since } = await replayOf(laterWorld('T1', { later: flat(9) }), { todayEt: '2027-01-06' });
     expect([since.days.length, since.days.at(-1).date, since.days.filter((d) => d.date > '2026-12-31').length]).toEqual([10, '2027-01-05', 2]);
@@ -190,6 +196,13 @@ describe('tonight\'s numbers', () => {
     const gone = { value: null, text: null, why };
     expect([now.sma20, now.sma50_5ago, now.close.why, now.sma50.why, now.high20.why]).toEqual([gone, gone, null, null, null]);
     expect([...below, ...hurdles, ...passed].map((l) => l.code).sort()).toEqual(['high20', 'sma50', 'stop', 'target']);
+  });
+  it('when its own row withholds the close: the two borrowed averages go with it though the momentum row is whole, and no level is placed', async () => {
+    const w = withRow(laterWorld('D1', { later: DAYS }), '2026-12-24_CSCO_dv1', (row) => { row.readings['dv1/close'] = { value: null, from: null, to: null, why: 'splits_unknown' }; });
+    const { now, below, hurdles, passed } = await replayOf(w);
+    const gone = { value: null, text: null, why: 'splits_unknown' };
+    expect([now.night, now.close, now.sma20, now.sma50_5ago, now.sma50.why, now.high20.why]).toEqual(['2026-12-24', gone, gone, gone, null, null]);
+    expect([hurdles, below, passed]).toEqual([[], [], []]);
   });
   it('a later night the momentum scan has finished does not change which row is read', async () => {
     const w = laterWorld('D1', { later: DAYS });
