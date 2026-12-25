@@ -14,8 +14,8 @@ Fri Dec 25, 2026. Branch `claude/monitoring-tabs-server`. The reviewers read com
 | Does anything a player would read change? | No new words. The calendar holds more of what was stored. |
 | Guard lists | None loosened. The new folder's own guard got two rows more, and two of its rows are stricter. Two guard lines outside the ruled table are now both named in the build record. |
 | Tests | Fifteen rows added for the findings, and six more for four gaps that a second reader's own planted bugs showed. Three older rows are stricter. 183 bugs were planted on the finished code, 28 of them new: 183 caught. Section 4. |
-| Full suite, Linux, Node 20 | Runs next. Section 9. |
-| Lint gate and build | Run next. Section 9. |
+| Full suite, Linux, Node 20 | Run once, after the last code edit. Exit code 0. Test Files 2081 passed and 16 skipped (2097). Tests 57954 passed and 231 skipped (58185). |
+| Lint gate and build | Both exit code 0. |
 | Fenced files | None edited. |
 | Limits | No helper wrote to git, touched my working tree, opened `scripts/experiments` or asked the app's built-in advisor. Section 8 names a few small slips, one of them mine. |
 
@@ -122,7 +122,7 @@ Two older rows changed as well. The one on `afterCheck` now holds that today's r
 
 **Rows added for the four gaps the second reader of lens X showed:** `api/_utils/planUpdates/sources.test.js:58` (made stricter), `api/_utils/planPicture/held.test.js:50` (four rows), `api/_utils/planPicture/replay.test.js:200`, `api/_utils/planPicture/replay.test.js:158`.
 
-**Planted bugs.** All were planted one at a time in scratch copies of the finished code: 183 planted, 183 caught. 28 are new since the review: 23 aimed at what it changed or asked for, the second reader's four, and one on a report due today. The build record's section 5 has the count by part. Two bugs from the first round no longer fitted their lines, because those lines had changed. Both were written again for the new code and caught.
+**Planted bugs.** All were planted one at a time in scratch copies of the finished code: 183 planted, 183 caught. 28 are new since the review: 23 aimed at what it changed or asked for, the second reader's four, and one on a report due today. The build record's section 5 has the count by part. Three bugs from the first round no longer fitted their lines, because those lines had changed. Each was written again for the new code and caught.
 
 ## 5. Questions for the plan thread, and notes for the screens
 
@@ -170,4 +170,21 @@ Two older rows changed as well. The one on `afterCheck` now holds that today's r
 
 ## 9. Checks on the final code
 
-They run once, on the commit after the last code edit. Their results are written here then.
+The last code edit is commit `3e41f867a`. `8e6eb2dbe` on top of it holds documents only.
+
+| Check | On | Result |
+|---|---|---|
+| Full suite, run once | `8e6eb2dbe`, Linux, Node 20.20.2, UTC, 8 workers | Exit code 0. `Test Files 2081 passed and 16 skipped (2097)`. `Tests 57954 passed and 231 skipped (58185)`. This branch adds no skipped test. |
+| Rules and emulator files | `3e41f867a`, Linux | Exit code 0. 67 files, 1,109 passed, none failed. |
+| Lint gate | `3e41f867a`, Linux | Exit code 0. |
+| `vite build` | `8e6eb2dbe`, Linux | Exit code 0. |
+| Planted bugs | copies of `3e41f867a` | 183 planted, 183 caught. The unchanged copy passed 27 of its 28 sets of rows; section 7 names the other. |
+| Main | `8fa0b7b33`, merged in before the review | It has not moved since. |
+| Trial merges with the other open pull requests | ten of them | Seven are clean with this branch. The other three (760, 427, 422) conflict with main in the same way without it. |
+
+The suite's own two lines:
+
+```text
+Test Files 2081 passed | 16 skipped (2097)
+Tests 57954 passed | 231 skipped (58185)
+```
