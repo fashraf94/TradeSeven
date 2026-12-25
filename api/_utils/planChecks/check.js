@@ -114,7 +114,7 @@ import {
 } from './lines.js';
 import {
   FUND_SPLIT_REASONS, PRICE_TEST_STOPS, closesOf, dateTestOf, gapLineCodeOf, gapsRuledOf, marketDayOnOrAfter, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf,
-  priceStopCauseOf, priceStopHides, priceTestOf, reportsOf, threeMovesOf, withoutSplitFund,
+  priceStopCauseOf, priceStopHides, priceTestOf, reportsOf, splitSidesOf, threeMovesOf, withoutSplitFund,
 } from './free.js';
 import { PROMPT_VERSIONS, checkStepOne, checkStepTwo, planBlockOf, stepOneRequestOf, stepTwoRequestOf } from './paid.js';
 import {
@@ -209,7 +209,7 @@ const sentenceOf = (answer) => answer.lineIsCodes ?? (answer.line ? 'passed' : '
  * What the check read, for the player's update (updates.js: counts of what was read, never of calls or money). Each
  * from what the check already has in hand:
  *   headlines        the headlines it was handed (none when the news was not read)
- *   headlinesCut     the vendor's list was cut at its limit: there were more
+ *   headlinesCut     the vendor's answer came back at its limit, so there may have been more
  *   priceNights      the nights whose stored close it was handed, a first check's starting night among them
  *   reportCalendar   the report calendar was read for the plan's own stock. A read that failed for the stock, or a stock
  *                    the vendor cannot be asked about, is not one
@@ -253,10 +253,11 @@ function wakeSpanOf(m) {
  * section 3 point 2). A part the wake says is not known is not said here either; a fund's side withheld for the fund's
  * own split names the split.
  */
-function threeOfRecordOf({ symbol, three, move, span }) {
+function threeOfRecordOf({ symbol, three, move, span, splitSides }) {
+  const splitOf = (sym, was) => splitSides.find((s) => s.symbol === sym)?.reason ?? (FUND_SPLIT_REASONS.includes(was?.reason) ? was.reason : null);
   const side = (sym, value, closes, was) => (Number.isFinite(value)
     ? { symbol: sym ?? was?.symbol ?? null, fromClose: closes.from, toClose: closes.to, move: value }
-    : { symbol: sym ?? was?.symbol ?? null, fromClose: null, toClose: null, move: null, reason: FUND_SPLIT_REASONS.includes(was?.reason) ? was.reason : 'not_known_on_the_wake' });
+    : { symbol: sym ?? was?.symbol ?? null, fromClose: null, toClose: null, move: null, reason: splitOf(sym, was) ?? 'not_known_on_the_wake' });
   return {
     from: three.from, to: three.to, ofRecord: true,
     stock: { symbol, fromClose: span.stock.from, toClose: span.stock.to, move: move.move },
@@ -387,7 +388,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const nightOfRecord = wakeMoves.find((m) => m.day === night) ?? null;
   const nightSpan = nightOfRecord === null ? null : wakeSpans.get(night) ?? null;
   const three = nightSpan !== null && threeFromCloses.from === nightSpan.from
-    ? threeOfRecordOf({ symbol, three: threeFromCloses, move: nightOfRecord, span: nightSpan })
+    ? threeOfRecordOf({ symbol, three: threeFromCloses, move: nightOfRecord, span: nightSpan, splitSides: splitSidesOf(nightOfRecord, fundSplits) })
     : threeFromCloses;
 
   // a reading that failed READING_FAILED_MAX times on a thing is not paid for again on it (ruling 11 on session 1):
@@ -413,6 +414,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // a fund's own split inside the stretch the three moves are measured over: that side is not known there, and it is
   // named (never the result, never a line; its reason is on the side itself)
   for (const side of [threeFromCloses.fund, threeFromCloses.market]) if (FUND_SPLIT_REASONS.includes(side.reason)) addGap({ code: side.reason, symbol: side.symbol, from: threeFromCloses.from, to: night });
+  // and a one-day move whose day is not in that stretch (a reading that failed held it), or with no close to measure from
+  for (const s of movesAll.flatMap((m) => splitSidesOf(m, fundSplits))) addGap({ code: s.reason, symbol: s.symbol, day: s.day });
   if (date.applies) decide('date', date.first ? 'reached_now' : date.reached ? 'reached_before' : 'not_reached', { day: date.day, night });
   for (const g of [...reports.gaps, ...news.gaps]) addGap(g);
   decide('reports', reports.fresh.length > 0 ? 'new' : 'none_new', { fresh: reports.fresh.map((r) => r.id), waiting: reports.waiting.map((r) => r.id), earningsState: readings?.earnings?.state ?? null });
@@ -597,6 +600,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // states the parts that are stored (ruling 2 on session 1)
   const fundStored = moved !== null && Number.isFinite(moved.fundMove);
   const marketStored = moved !== null && Number.isFinite(moved.marketMove);
+  if (moved !== null) for (const s of splitSidesOf(moved, fundSplits)) addGap({ code: s.reason, symbol: s.symbol, day: s.day });
   if (moved !== null && !(fundStored && marketStored)) addGap({ code: 'moves_not_stored', symbol, day: moved.day, fundStored, marketStored });
   const ruled = gapsRuledOf(gaps, { gapRuns: first ? null : last.gapRuns });
   const applies = {

@@ -90,6 +90,16 @@ describe('2. a sentence ends at its end mark, with at most one closing quote mar
     [`${S}.The dealers did not comment.`, 'other'], [`${S}. .`, 'other'], [`${S}.;`, 'other'], [`${S}. ${cp(0x1f69c)}`, 'other'], [`${S}.${cp(0xb2)}`, 'other'], [`Prices rose 5.2.${cp(0xb2)}`, 'other'], [`${S}.1`, 'other'],
     // an apostrophe that stands for the first half of a year opens nothing
     [`${S} in the '90s.'`, 'closers'],
+    // words after an abbreviation, and no end mark after them: the abbreviation's full stop was the end
+    [`${S} in the U.S. null`, 'other'], [`${S} in the U.S. ${Q}verdict${Q}`, 'other'], [`${S} in the U.S. [1]`, 'other'], [`${S} in the U.S.Null`, 'other'], [`${S} in the U.S.-null`, 'other'], [`${S} in the U.S., null`, 'other'],
+    [`${S} from Deere Inc. and`, 'other'], [`${S} at J.P. null`, 'other'], [`${S} near Moline, Ill., null`, 'other'],
+    // a full stop that is not an abbreviation's, then a comma and the like and a word
+    [`${S} at Deere., verdict: strained`, 'other'], [`${S} at Deere.: null`, 'other'], [`${S} at Deere.-null`, 'other'], [`${S} at Ill./verdict`, 'other'], [`${S}., null`, 'other'],
+    // a field's name with its colon, and a web address, wherever they stand and whatever ends them
+    [`${S}, ${Q}verdict${Q}: ${Q}strained${Q}`, 'other'], [`${S} ${Q}verdict${Q} : ${Q}strained${Q}.`, 'other'], [`${S}, 'verdict': 'strained'`, 'other'], [`${S} in the U.S. ${Q}verdict${Q}: ${Q}strained${Q}.`, 'other'],
+    [`${S} ${cp(0x201c)}verdict${cp(0x201d)}: strained.`, 'other'], [`${S} https://example.com/a`, 'other'], [`${S} (https://example.com/a).`, 'other'],
+    // a full stop of another script
+    [`${S}${cp(0x3002)}}`, 'closers'], [`${S}${cp(0x3002)}null`, 'other'],
   ];
   it.each(refused)('%j is refused: %s', (line, category) => {
     const out = lineOf(line);
@@ -127,8 +137,15 @@ describe('2. a sentence ends at its end mark, with at most one closing quote mar
     expect(wordOf(S)).toBe('kept');
     // a sentence wrapped whole in quote marks: its last one was opened inside, by the first
     expect(wordOf(`"${S}."`)).toBe('kept');
+    expect(wordOf(`${S} null`)).toBe('kept');
+    // so are words that end in an end mark of their own after an abbreviation, and a site's ending stuck to the full stop
+    expect(wordOf(`${S} in the U.S. null.`)).toBe('kept');
+    expect(wordOf(`${S}.com`)).toBe('kept');
     // two closing marks that were both opened are refused though the sentence is a fair one: at most one is allowed
     expect(wordOf('Dealers said "farms (some of them.)"')).toBe('stray_tail:closers');
+    // and so are these fair ones; code's line stands in. No full stop at the end of a sentence with an abbreviation in it;
+    // a word in quote marks right before a colon; a full stop inside a name that is no site's; inches before a full stop
+    for (const line of ['Dealers in the U.S. said orders fell', 'The dealers said "no": orders fell.', 'Dealers use ASP.NET software.', 'Dealers sold a screen of 65".']) expect(endOfSentence(line).tail, line).not.toBe(null);
   });
 });
 
@@ -150,7 +167,10 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
   });
   it.each([
     'Farm orders in the U.S. fell, dealers said.', 'U.S. dealers said farms cancelled orders.', 'The U.S.-based dealers said orders fell.', 'Orders in the U.S., dealers said, fell.', 'Dealers (Deere & Co. among them) said orders fell.',
-    'J.P. Morgan said farms cancelled orders.', 'Dealers said orders fell in the U.S.', 'Dealers said orders fell vs. last year.',
+    'J.P. Morgan said farms cancelled orders.', 'Dealers said orders fell in the U.S.', 'Dealers said orders fell vs. last year.', 'Non-U.S. farms cancelled orders, dealers said.', 'Dealers in the U.K./U.S. said orders fell.',
+    'Farms, e.g. in Iowa, cancelled orders, dealers said.', 'Deere Inc.\'s dealers said farms cancelled orders.', 'The dealers (J. Smith among them) said orders fell.', 'Dealers in the U.S.A. said orders fell.',
+    // the company's own plan, as reported: "it will" is not the agent's, with or without the abbreviation
+    'The U.S. maker said it will buy fewer parts.',
   ])('%j passes every rule', (line) => {
     expect(wordOf(line)).toBe('kept');
   });
@@ -167,7 +187,7 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
   });
   it.each([
     [`${S}. Deere did not comment.`, 'other'],
-    [`${S}! Deere did not comment.`, 'other'],
+    [`${S}! Deere did not comment.`, 'other'], [`${S}${cp(0x3002)} Deere did not comment.`, 'other'],
     [`Dealers said "farms cancelled orders." Deere did not comment.`, 'other'],
     [`${S}.  Deere did not comment.`, 'other'],
     // not on the list, so the full stop is read as an end mark: refused, as before, and the category says what it may be
@@ -180,7 +200,27 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     expect(lineOf(line)).toEqual({ text: null, removed: [{ code: 'more_than_one_sentence', category, length: line.length, hash: sha256(line) }] });
   });
   it('the last letter of a longer name is not a single capital letter', () => {
-    for (const name of ['AT&T', 'BHP', 'A4B', 'R&D']) expect(endOfSentence(`Dealers near ${name}. Farms cancelled orders.`), name).toEqual({ tail: null, second: name });
+    for (const name of ['AT&T', 'BHP', 'A4B', 'R&D', '10-K', '8-K', 'Q-A']) expect(endOfSentence(`Dealers near ${name}. Farms cancelled orders.`), name).toEqual({ tail: null, second: name });
+    for (const name of ['P/E', `40${cp(0xb0)}F`]) expect(endOfSentence(`Dealers near ${name}. Farms cancelled orders.`).second, name).not.toBe(null);
+  });
+  // Some of the form's rules look from one word to another and stop at a full stop. Each of these was kept with the
+  // abbreviation in it and refused with a plain word in its place (review S4B-1): now both are refused, for one reason
+  it.each([
+    ['Deere shares in the U.S. could fall.', 'Deere shares in Europe could fall.', 'forecast'],
+    ['Deere stock vs. peers will rise.', 'Deere stock against peers will rise.', 'forecast'],
+    ['Deere shares, e.g. in Europe, will climb.', 'Deere shares, say in Europe, will climb.', 'forecast'],
+    ['The stock of Deere & Co. will likely fall.', 'The stock of Deere will likely fall.', 'forecast'],
+    ['Shares of Deere Inc. may rise further.', 'Shares of Deere may rise further.', 'forecast'],
+    ['The shares of J. Deere will soar.', 'The shares of John Deere will soar.', 'forecast'],
+    ['Deere shares near Moline, Ill., could fall.', 'Deere shares near Moline could fall.', 'forecast'],
+    ['Shares of Booking.com will fall.', 'Shares of Booking will fall.', 'forecast'],
+    ['Shares, up 2.5% again, will fall.', 'Shares, up again, will fall.', 'forecast'],
+    ['Confidence in the U.S. is 40%.', 'Confidence in Ohio is 40%.', 'forbidden'],
+    [`Deere shares in the U.S.${cp(0x2014)}based group could fall.`, 'Deere shares in the group could fall.', 'forecast'],
+  ])('%j is refused as %j is: %s', (line, plain, code) => {
+    const ask = (l) => lineCheckOf(l, { universe: { has: () => false }, itemText: 'Confidence is 40%, up 2.5%' });
+    expect(ask(plain).removed.map((r) => r.code)).toEqual([code]);
+    expect(ask(line)).toEqual({ text: null, removed: [{ code, length: line.length, hash: sha256(line) }] });
   });
   it('WRITTEN LIMIT: a real second sentence that starts right after a listed abbreviation, or after a single capital letter, is not caught by this rule', () => {
     expect(wordOf('Dealers said orders fell in the U.S. Deere did not comment.')).toBe('kept');

@@ -44,7 +44,7 @@
 // The model is never asked whether a price or a date wrong-if was met, and nothing it answers can end a plan: the
 // strongest thing a model's answer can become is `strained` (rule 8).
 
-import { keptLinesOf } from '../sharedResearch/form.js';
+import { keptLinesOf, wordsFailOf } from '../sharedResearch/form.js';
 import { quoteIn, underRule } from '../explore/matchRule.js';
 import { publicationNameOf } from '../evidence/publicationNames.js';
 import {
@@ -219,8 +219,9 @@ const PLAN_WORDS = /\bwrong[\s-]?ifs?\b|\byou(?:rs?)?\b|\b(?:this|the|that) plan
 /**
  * The abbreviations whose full stop does not end a sentence (a full stop after a single capital letter does not either).
  * Matched whole and by case: "PepsiCo." and "said no." are not on it. None that also ends ordinary sentences is added.
- * WRITTEN LIMIT: a real second sentence that starts right after one of these is not caught by the one-sentence rule.
- * Every other word rule still reads the whole text.
+ * WRITTEN LIMIT: a real second sentence that starts right after one of these, or right after a single capital letter, is
+ * not caught by the one-sentence rule. Every other word rule still reads the whole text: some of them stop at a full
+ * stop, so they read the sentence once more without the full stops that end nothing (lineCheckOf).
  */
 export const ABBREVIATIONS = Object.freeze(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Corp.', 'Co.', 'Ltd.', 'vs.', 'No.', 'St.', 'Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Jr.', 'Sr.', 'e.g.', 'i.e.']);
 /** The endings of a site's name, the one place where a small letter may follow a full stop with no space ("Booking.com"). */
@@ -238,7 +239,7 @@ export const STRAY_TAIL = 'stray_tail';
 /** Why no sentence of the model's is judged on a report: the line is code's (not a refusal: it is counted apart). */
 export const REPORT_LINE_IS_CODES = 'report_line_is_codes';
 
-const END_MARK = /[.!?\u2026]/;
+const END_MARK = /[.!?\u2026\u3002]/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 const IN_WORD = /[\p{L}\p{M}\p{N}&'-]/u;
 const OPENER_OF = Object.freeze({ ')': '(', ']': '[' });
@@ -246,6 +247,10 @@ const OPENER_OF = Object.freeze({ ')': '(', ']': '[' });
 const NEVER_IN_ONE = /[`\\{}]/;
 /** What a quote mark may stand after when it opens: a space, an opening bracket, a hyphen, a slash, another quote mark. */
 const BEFORE_OPENING = /[\s(["'/-]/;
+/** A single capital letter that is a word of its own, or a chain of them ("J.P.", "U.S.A."): not the last letter of "10-K." or "P/E.". */
+const LONE_CAPITAL = /(?:^|[\s(["'])(?:\p{Lu}\.)*\p{Lu}\.$/u;
+/** What no plain sentence holds: a field's name in quote marks with its colon ("verdict":), and a web address. */
+const DATA_SHAPE = /(["'])[\p{L}\p{N}_-]+\1\s*:|[\p{L}\p{N}]+:\/\//u;
 /** A year cut short (the '90s, fiscal '27): its apostrophe opens no quotation. */
 const SHORT_YEAR = /^\d\d(?:s|(?![\p{L}\p{N}-]))/u;
 /** What may follow the last word of a sentence that has no end mark: a unit or a mark of the word itself. */
@@ -256,36 +261,59 @@ const AFTER_LAST_WORD = /[\s%+\u00ae\u2122\u00b0\p{Sc}\p{M}]/u;
  *   tail     what follows the sentence's end and is not another sentence, or null. It starts at the first of: whatever
  *            follows an end mark, past at most one closing quote mark or bracket that was opened inside; a closing mark
  *            nothing opened; a brace, a backtick or a backslash (none has a place in a plain sentence, so a brace is
- *            never the one closing mark allowed); and, in a sentence with no end mark, anything after its last word that
- *            is not a unit or a closing mark opened inside
+ *            never the one closing mark allowed); in a sentence with no end mark, anything after its last word that is not
+ *            a unit or a closing mark opened inside; and the first DATA_SHAPE, wherever it stands
  *   second   the word before the first end mark that has more words after it, or null: more than one sentence
  * An end mark that ends nothing: the full stop of ABBREVIATIONS and of a single capital letter; a point inside a number;
- * a full stop inside a site's name; and one right before a comma, a semicolon, a colon, a hyphen, a slash or an
- * apostrophe that goes on with a word, when the word before it starts with a capital or is one letter long (an
- * abbreviation that is not on the list: "Peoria, Ill., plant").
+ * a full stop inside a site's name; and one right before a comma, a hyphen or an apostrophe that goes on with a word,
+ * when the word before it has at most four letters and starts with a capital, or is one letter long (an abbreviation
+ * that is not on the list: "Moline, Ill., plant", "9 a.m., they said"). A sentence that passed such an abbreviation has
+ * to reach an end mark of its own: with none, the abbreviation's full stop was the end, and what follows it is a tail.
+ * WRITTEN LIMITS: words after the last word of a sentence with no end mark at all; words after an abbreviation that end
+ * in an end mark of their own; a site's ending glued to the full stop ("tractors.com").
  */
 export function endOfSentence(text) {
+  const { tail, second } = walkOf(text);
+  const at = tail === null ? text.search(DATA_SHAPE) : -1;
+  return { tail: at < 0 ? tail : text.slice(at).trim(), second };
+}
+/** The sentence without the full stops that end nothing: "in the U_S_ could fall". Only for the rules that stop at a full stop. */
+function withoutInnerStops(text) {
+  const inner = new Set(walkOf(text).inner);
+  return [...text].map((c, i) => (inner.has(i) ? '_' : c)).join('');
+}
+/** The walk itself. `inner`: where the full stops that end nothing stand. */
+function walkOf(text) {
   const chars = [...text];
   const n = chars.length;
   const open = []; // the brackets and quote marks opened and not closed yet, oldest first
+  const inner = [];
   let second = null;
+  let passed = -1; // right after the last abbreviation's full stop that was passed over, with no end mark since
   const wordAt = (i) => i < n && WORD_CHAR.test(chars[i]);
   const wordsFrom = (i) => chars.slice(i).some((c) => WORD_CHAR.test(c));
   const pastSpaces = (i) => { let k = i; while (k < n && /\s/.test(chars[k])) k += 1; return k; };
   const wordBefore = (i) => { let k = i; while (k > 0 && IN_WORD.test(chars[k - 1])) k -= 1; return chars.slice(k, i).join(''); };
-  const found = (from) => ({ tail: chars.slice(from).join('').trim(), second });
+  const found = (from) => ({ tail: chars.slice(from).join('').trim(), second, inner });
   /** Close the newest open `mark`, and everything opened inside it. False when nothing opened it. */
   const close = (mark) => { const at = open.lastIndexOf(mark); if (at < 0) return false; open.length = at; return true; };
   /** Close with the character at `i`. False when it is no closing mark, or nothing inside the sentence opened it. */
   const closeAt = (i) => /[)\]"']/.test(chars[i] ?? '') && close(OPENER_OF[chars[i]] ?? chars[i]);
-  /** Does the full stop at `i` belong to an abbreviation: one on the list, or a single capital letter? */
-  const isShortForm = (i) => {
-    const before = chars.slice(0, i + 1).join('');
-    const alone = (form) => before.endsWith(form) && !/[\p{L}\p{M}\p{N}&]$/u.test(before.slice(0, before.length - form.length));
-    return ABBREVIATIONS.some(alone) || (/\p{Lu}/u.test(chars[i - 1] ?? '') && alone(`${chars[i - 1]}.`));
+  /** Where the abbreviation that the full stop at `i` belongs to ends (one on the list, or a single capital letter); -1 for none. */
+  const shortFormEnd = (i) => {
+    for (const form of ABBREVIATIONS) {
+      for (let k = form.indexOf('.'); k >= 0; k = form.indexOf('.', k + 1)) {
+        // it stands whole around this full stop, and is not the end of a longer word
+        const at = i - k;
+        if (at >= 0 && chars.slice(at, at + form.length).join('') === form && !/[\p{L}\p{M}\p{N}&]/u.test(chars[at - 1] ?? '')) return at + form.length - 1;
+      }
+    }
+    return LONE_CAPITAL.test(chars.slice(0, i + 1).join('')) ? i : -1;
   };
-  /** A comma, a hyphen and the like at `i`, with a word right after it or after one space. */
-  const goesOn = (i) => /[,;:/'-]/.test(chars[i] ?? '') && wordAt(pastSpaces(i + 1));
+  /** One of `marks` at `i`, with a word right after it or after one space. */
+  const goesOn = (i, marks = /[,;:/'-]/) => marks.test(chars[i] ?? '') && wordAt(pastSpaces(i + 1));
+  /** Pass over the full stop at `i`, which ends nothing. */
+  const passOver = (i) => { inner.push(i); passed = i + 1; };
 
   for (let i = 0; i < n; i += 1) {
     const c = chars[i];
@@ -311,33 +339,44 @@ export function endOfSentence(text) {
     let next = i + 1;
     while (next < n && END_MARK.test(chars[next])) next += 1;
     const oneStop = c === '.' && next === i + 1;
-    if (oneStop && isShortForm(i) && wordsFrom(next)) {
+    const formEnd = oneStop ? shortFormEnd(i) : -1;
+    if (formEnd > i) { inner.push(i); continue; } // the first full stop of "U.S." or "e.g."
+    if (formEnd === i && wordsFrom(next)) {
       // the sentence goes on: a space, a capital or a figure ("J.P.Morgan", "No.1"), a closing mark (the walk asks whether
       // it was opened), or a comma and the like with a word after it
-      if (/[\s\p{Lu}\p{N})\]"]/u.test(chars[next]) || goesOn(next)) continue;
-      return found(next);
+      if (!/[\s\p{Lu}\p{N})\]"]/u.test(chars[next]) && !goesOn(next)) return found(next);
+      passOver(i);
+      continue;
     }
     if (oneStop && wordAt(next)) {
       const inNumber = /\d/.test(chars[next]) && (i === 0 || /[\d\s(+\p{Sc}-]/u.test(chars[i - 1]));
       const inName = /\p{Ll}/u.test(chars[next]) && (/^\p{Ll}$/u.test(wordBefore(i)) || SITE_ENDINGS.test(chars.slice(next).join('')));
-      if (inNumber || inName) continue;
-      return found(next);
+      if (!inNumber && !inName) return found(next);
+      inner.push(i);
+      continue;
     }
     const word = wordBefore(i);
     if (closeAt(next)) next += 1;
     if (!wordsFrom(next)) {
       const rest = found(next);
-      return rest.tail === '' ? { tail: null, second } : rest;
+      return rest.tail === '' ? { tail: null, second, inner } : rest;
     }
-    if (/\s/.test(chars[next])) second ??= word;
-    else if (!(goesOn(next) && (/^\p{Lu}/u.test(word) || [...word].length === 1))) return found(next);
+    if (/\s/.test(chars[next])) {
+      second ??= word;
+      passed = -1;
+    } else {
+      if (!(next === i + 1 && goesOn(next, /[,'-]/) && (isShortCapital(word) || [...word].length === 1))) return found(next);
+      passOver(i);
+    }
     i = next - 1;
   }
 
-  // no end mark at the end: after the last word, only its own unit and the closing marks opened before it
+  // no end mark at the end. An abbreviation was the last to have one: that was the end, and this is what follows it
+  if (passed >= 0) return found(passed);
+  // and none before: after the last word, only its own unit and the closing marks opened before it
   const last = chars.findLastIndex((c) => WORD_CHAR.test(c));
   const stray = chars.findIndex((c, i) => i > last && !AFTER_LAST_WORD.test(c) && !/[)\]}"']/.test(c));
-  return stray < 0 ? { tail: null, second } : found(last + 1);
+  return stray < 0 ? { tail: null, second, inner } : found(last + 1);
 }
 
 /** A sentence with only its brackets, quote marks and dashes folded to the plain ones: every other character stays as written. */
@@ -354,8 +393,10 @@ function tailKindOf(tail) {
   if (tail.includes('`')) return 'backticks';
   return /^[\s()[\]{}"']+$/.test(tail) ? 'closers' : 'other';
 }
-/** The word before the end mark: a capital and at most four letters (it may be an abbreviation that is not on the list), or any other. */
-const secondKindOf = (word) => (/^\p{Lu}/u.test(word) && (word.match(/\p{L}/gu) ?? []).length <= 4 ? 'after_short_capital_word' : 'other');
+/** A capital first and at most four letters: it may be an abbreviation that is not on the list. */
+const isShortCapital = (word) => /^\p{Lu}/u.test(word) && (word.match(/\p{L}/gu) ?? []).length <= 4;
+/** The word before the end mark: a short one with a capital, or any other. */
+const secondKindOf = (word) => (isShortCapital(word) ? 'after_short_capital_word' : 'other');
 
 /**
  * The model's one sentence, held to this task's own rules and then to the form's word rules. Kept only when it holds
@@ -369,7 +410,8 @@ export function lineCheckOf(line, { universe, itemText, itemDate = null }) {
   if (UNSEEN_CHARACTER.test(line)) return { text: null, removed: [removedOf(INVISIBLE_CHARACTER, line, unseenKindOf(line))] };
   // then its end, on the sentence folded and on the sentence with only its marks folded (a small raised figure after the
   // full stop reads as a plain digit once folded)
-  const walks = [endOfSentence(underRule(line).trim()), endOfSentence(marksFolded(line.trim()))];
+  const read = [underRule(line).trim(), marksFolded(line.trim())];
+  const walks = read.map(endOfSentence);
   const tailed = walks.find((w) => w.tail !== null);
   if (tailed) return { text: null, removed: [removedOf(STRAY_TAIL, line, tailKindOf(tailed.tail))] };
   const held = [{ fact: itemText, ...(itemDate ? { at: `${itemDate}T12:00:00.000Z` } : {}) }];
@@ -383,6 +425,11 @@ export function lineCheckOf(line, { universe, itemText, itemDate = null }) {
   if (PLAN_WORDS.test(folded) || PLAN_WORDS.test(own)) return { text: null, removed: [removedOf('plan_words', own)] };
   const second = [endOfSentence(folded), ...walks].find((w) => w.second !== null);
   if (second) return { text: null, removed: [removedOf('more_than_one_sentence', own, secondKindOf(second.second))] };
+  // Some of the form's rules look from one word to another and stop at a full stop: a forecast with an abbreviation in
+  // the middle ("shares in the U.S. could fall") passed them. So its word rules read the sentence once more, without the
+  // full stops that end nothing
+  const why = read.map((text) => wordsFailOf(withoutInnerStops(text))).find((w) => w !== null);
+  if (why) return { text: null, removed: [removedOf(why, own)] };
   return { text: kept.text, removed: [] };
 }
 

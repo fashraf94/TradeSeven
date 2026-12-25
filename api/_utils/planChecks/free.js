@@ -377,8 +377,14 @@ function fundWithheldOf({ symbol, fundSplits, from, to }) {
  * stored move says. The stock's move stands.
  */
 export function withoutSplitFund(m, fundSplits) {
-  const withheld = (symbol) => fundWithheldOf({ symbol, fundSplits, from: dayBefore(m.day), to: m.day }) !== null;
-  return { ...m, fundMove: withheld(m.fundSymbol) ? null : m.fundMove, marketMove: withheld(m.marketSymbol) ? null : m.marketMove };
+  const withheld = new Set(splitSidesOf(m, fundSplits).map((s) => s.symbol));
+  return { ...m, fundMove: withheld.has(m.fundSymbol) ? null : m.fundMove, marketMove: withheld.has(m.marketSymbol) ? null : m.marketMove };
+}
+/** The sides of a one-day move that are withheld for the fund's own split, each with why: `[{ symbol, reason, day }]`. */
+export function splitSidesOf(m, fundSplits) {
+  return [m.fundSymbol, m.marketSymbol].filter(hasText)
+    .map((symbol) => ({ symbol, reason: fundWithheldOf({ symbol, fundSplits, from: dayBefore(m.day), to: m.day }), day: m.day }))
+    .filter((s) => s.reason !== null);
 }
 
 /**

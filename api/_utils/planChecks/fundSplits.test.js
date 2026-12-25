@@ -222,6 +222,31 @@ describe('4. the record says why, with a code of its own, and no line does', () 
     expect(both.record.gaps.map((g) => [g.code, g.symbol])).toEqual([['fund_own_split', 'XLI'], ['fund_split_unknown', 'SPY']]);
     for (const code of FUND_SPLIT_REASONS) expect(GAPS[code]).toEqual({ result: false, forward: false, line: null });
   });
+  it('a one-day move on a day before that stretch: its fund\'s side is withheld and named too, with its own day (review S4D-1)', async () => {
+    // the last reading failed, so the moves are read from an earlier day than the closes the three moves are measured from
+    const early = { date: '2027-02-09', close: 505, move: 0.03, unusual: true, fund: { symbol: 'XLI', close: 70.4, move: -0.5 }, market: { symbol: 'SPY', close: 702, move: 0.001 } };
+    const usual = (date) => ({ date, close: 509.1, move: 0, unusual: false, fund: { symbol: 'XLI', close: 70.65, move: 0 }, market: { symbol: 'SPY', close: 702.1, move: 0 } });
+    const held = inputs({ fundSplits: [{ symbol: 'XLI', date: '2027-02-09', kind: 'exact' }], sessions: [early, usual('2027-02-10'), usual(N)], paidStep: async () => ({ ok: true, output: { flagged: [] }, model: 'row-model', costUsd: 0.01, elapsedMs: 5 }) });
+    held.last = { ...held.last, movesSince: '2027-02-08', closes: { ...held.last.closes, fund: { symbol: 'XLI', close: 70.65 } } };
+    const out = await runCheck(held);
+    expect(out.items).toMatchObject([{ kind: 'move', day: '2027-02-09', move: 0.03, fundMove: null }]);
+    expect(out.record.gaps).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'fund_own_split', symbol: 'XLI', day: '2027-02-09' })]));
+    // the stretch the three moves are measured over has no split in it: the fund's side stands there
+    expect(out.update.moves.fund.move).toBeCloseTo(0, 10);
+  });
+  it('the wake\'s own move, when the last check left no close of the fund: the side still names the split (review S4D-2)', async () => {
+    const move = { day: N, from: '2027-02-10', move: 0.0201, priorClose: 509.1, close: 519.33, fundSymbol: 'XLI', fundMove: -0.5, fundPriorClose: 141.3, fundClose: 70.65, marketSymbol: 'SPY', marketMove: 0.001, marketPriorClose: 702.1, marketClose: 702.8 };
+    const run = async (fundSplits) => { const o = inputs({ fundSplits, wakes: [{ wakeId: 'wake-1', reason: 'unusual_move', move }], paidStep: async () => ({ ok: true, output: { flagged: [] }, model: 'row-model', costUsd: 0.01, elapsedMs: 5 }) }); o.last = { ...o.last, closes: { ...o.last.closes, fund: null } }; return runCheck(o); };
+    const out = await run(XLI_SPLIT);
+    expect(out.update.moves).toMatchObject({ ofRecord: true, fund: { symbol: 'XLI', move: null, reason: 'fund_own_split' } });
+    expect(out.record.gaps.filter((g) => g.code === 'fund_own_split')).toMatchObject([{ symbol: 'XLI', day: N }]);
+    // the same when the wake carries no move and the night's own is the one stated
+    const own = inputs({ fundSplits: XLI_SPLIT, wakes: [{ wakeId: 'wake-1', reason: 'unusual_move' }] });
+    own.last = { ...own.last, closes: { ...own.last.closes, fund: null } };
+    expect((await runCheck(own)).record.gaps.filter((g) => g.code === 'fund_own_split')).toMatchObject([{ symbol: 'XLI', day: N }]);
+    // and without a split nothing says there was one
+    expect((await run(undefined)).record.gaps.map((g) => g.code)).not.toContain('fund_own_split');
+  });
   it('the splits are among the record\'s inputs, so a second reader works out the same moves (rule 10); a check without one says nothing of it', async () => {
     expect((await runCheck(inputs({ fundSplits: XLI_SPLIT }))).record.inputs.prices.fundSplits).toEqual(XLI_SPLIT);
     for (const none of [undefined, []]) expect(Object.hasOwn((await runCheck(inputs({ fundSplits: none }))).record.inputs.prices, 'fundSplits')).toBe(false);
