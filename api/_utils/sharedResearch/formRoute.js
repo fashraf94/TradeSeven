@@ -17,6 +17,17 @@
 //   none             the model said so, with one of the three kinds, and no listed company is named by strict, everyday
 //                    or lower case (the plan's "one more rule")
 //
+// A CAPITAL THAT CARRIES NO INFORMATION (the exam thread's rule, 24 Dec 2026). On the research list an ordinary word
+// with a capital can be read as a company's name by `strict` ("Uranium", "Natural gas", "Grocery stores"), and a phone
+// adds that capital by itself: a direction then became an idea, which opens one plan where a direction opens up to
+// three. For a read the model calls a direction or none, AND ONLY THERE, a `strict` reading does not count when it rests
+// only on such a capital: the first word's, every word's in a text where every word begins with one, or all of them in
+// a text wholly in capitals. Code lowers those capitals (capitalsLoweredOf) and reads again: the company counts only
+// if it is still named by strict, everyday or lower case. The same rule reads the model's area words. A capital inside
+// text written in ordinary case keeps its full weight, and so does a word wholly in capitals (a symbol typed on
+// purpose) unless the whole text is in capitals. An idea reading, the one_company branch, the event words, the figures
+// and what is stored as `named` (every reading, capitals as typed) are as they were.
+//
 // The model's own reading is stored beside code's (`said`), as the premise keeps `stateSaid`, with the reason code
 // overrode it (`overrode`), and everything companiesNamedBy returned (`named`, with `by`) whatever the route. The model's
 // plain line is stored (`line`) and never shown; a none form shows only its fixed line (`shown`). Code reads the names
@@ -33,6 +44,86 @@ const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const READ_LINE_MAX = 300;
 /** The readings by which a named company moves a direction or a none reading to an idea (the plan's ruling, 13 Dec). */
 export const NAMES_A_COMPANY = Object.freeze(['strict', 'everyday', 'lower case']);
+
+// ── a capital that carries no information ──────────────────────────────────────────────────────────────────────────
+
+const lettersOf = (s) => (String(s).match(/\p{L}+/gu) ?? []).join('');
+/** Every letter that has a case is a capital, and there is at least one. */
+const inCapitals = (letters) => letters !== '' && letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+const isCapital = (ch) => ch !== ch.toLowerCase();
+/** A word wholly in capitals, two letters or more ("GO", "NVDA", "U.S.", "AT&T"): a symbol typed on purpose. */
+const typedOnPurpose = (word) => { const letters = lettersOf(word); return [...letters].length >= 2 && inCapitals(letters); };
+/**
+ * How a word begins: 'capital' or 'small' by its first letter, or 'none' when it holds no letter and no digit, or
+ * begins with a digit ("3M", "5G"): such a word has no case to read at its start, counts neither for nor against a
+ * text where every word begins with a capital, and is left as typed.
+ */
+function startOf(word) {
+  const m = /[\p{L}\p{N}]/u.exec(word);
+  if (!m) return 'none';
+  const first = String.fromCodePoint(word.codePointAt(m.index));
+  if (!/\p{L}/u.test(first)) return 'none';
+  return isCapital(first) ? 'capital' : 'small';
+}
+/**
+ * A word with its capitals that carry no information lowered. Each run of letters is read by itself ("Weight-Loss" is
+ * two): a run that begins with a capital and is otherwise small has that first letter lowered, a one-letter run too
+ * ("A", "I"). A run wholly in capitals of two letters or more keeps its weight, and so does a run with a capital
+ * after its first letter ("McDonald", "FedEx": that capital is not a first capital, and nothing more is loosened).
+ * `firstRunOnly`: the first word of a text in ordinary case has only its first letter lowered.
+ */
+function wordLoweredOf(word, { firstRunOnly = false } = {}) {
+  if (typedOnPurpose(word)) return word;
+  let i = -1;
+  return word.replace(/\p{L}+/gu, (run) => {
+    i += 1;
+    if (firstRunOnly && i > 0) return run;
+    const [first, ...rest] = [...run];
+    const tail = rest.join('');
+    if (!isCapital(first) || tail !== tail.toLowerCase()) return run;
+    return first.toLowerCase() + tail;
+  });
+}
+
+/**
+ * The text with every capital that carries no information lowered (the exam thread's rule, 24 Dec 2026, made exact):
+ *   - the whole text is in capitals: everything is lowered;
+ *   - every word begins with a capital: each word is lowered by wordLoweredOf (a word wholly in capitals, two letters
+ *     or more, keeps its weight: "Chips Like NVDA");
+ *   - otherwise, text in ordinary case: only the first word, and only its first letter (a first word wholly in
+ *     capitals, two letters or more, is a symbol typed on purpose and keeps its weight: "GO stores are expanding").
+ * Every other capital stays as typed: one inside text written in ordinary case keeps its full weight.
+ * Pure; a text with no such capital comes back as it was.
+ */
+export function capitalsLoweredOf(text) {
+  const s = String(text ?? '');
+  if (inCapitals(lettersOf(s))) return s.toLowerCase();
+  const tokens = s.split(/(\s+)/);
+  const starts = tokens.map((t) => (/^\s*$/.test(t) ? 'space' : startOf(t)));
+  const read = starts.filter((k) => k === 'capital' || k === 'small');
+  if (read.length > 0 && read.every((k) => k === 'capital')) return tokens.map((t, i) => (starts[i] === 'capital' ? wordLoweredOf(t) : t)).join('');
+  // ordinary case: the first word of the text (the first that holds a letter or a digit), when it begins with a capital
+  const at = tokens.findIndex((t) => /[\p{L}\p{N}]/u.test(t));
+  if (at < 0 || starts[at] !== 'capital') return s;
+  return tokens.map((t, i) => (i === at ? wordLoweredOf(t, { firstRunOnly: true }) : t)).join('');
+}
+
+/**
+ * Does a reading of `text` count as naming a company, for a read the model calls a direction or none? By everyday or
+ * lower case: yes, as before (they read any case). By strict: only where the company is still named by strict, everyday
+ * or lower case once the capitals that carry no information are lowered. `whole` never counted and does not now.
+ * @returns {(n: { symbol: string, by: string }) => boolean}
+ */
+function countsIn(text, universe) {
+  const lowered = capitalsLoweredOf(text);
+  let still = null;
+  const stillNamed = (symbol) => {
+    if (lowered === text) return true;
+    still ??= new Set(companiesNamedBy(lowered, { universe }).filter((n) => NAMES_A_COMPANY.includes(n.by)).map((n) => n.symbol));
+    return still.has(symbol);
+  };
+  return (n) => NAMES_A_COMPANY.includes(n.by) && (n.by !== 'strict' || stillNamed(n.symbol));
+}
 
 /** The first figure with a unit in the player's words ("$10 billion", "40%"), as written or as a percent; else null. */
 export function figureOf(text) {
@@ -104,8 +195,10 @@ export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
     if (given.size !== 1 || !given.has(named[0].symbol)) return idea('company_mismatch');
     return { ...base, kind: 'one_company', overrode: null, company: { symbol: named[0].symbol, name: named[0].name } };
   }
-  // direction and none: a company named by strict, everyday or lower case makes it an idea; `whole` alone does not
-  if (named.some((n) => NAMES_A_COMPANY.includes(n.by))) return idea('names_company');
+  // direction and none: a company named by strict, everyday or lower case makes it an idea; `whole` alone does not, and
+  // neither does a strict reading that rests only on a capital that carries no information (countsIn; 24 Dec 2026).
+  // `named` itself is stored as it was read, capitals as typed
+  if (named.some(countsIn(text, universe))) return idea('names_company');
   if (said === 'direction') {
     const area = clean(output.area);
     if (!area) return idea('unrecognised');
@@ -116,7 +209,9 @@ export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
     // already names it only by `whole`: then the model has only repeated the player's phrase ("quantum computing
     // stocks", area "Quantum Computing"), and the direction stands (the plan's ruling on Q4, 14 Dec)
     const repeated = (n) => named.some((p) => p.symbol === n.symbol && p.by === 'whole');
-    if (figureOf(area) || companiesNamedBy(area, { universe }).some((n) => NAMES_A_COMPANY.includes(n.by) && !repeated(n))) return idea('area_words');
+    // the area words are read by the same rule on their capitals ("uranium", written back as "Uranium")
+    const countsInArea = countsIn(area, universe);
+    if (figureOf(area) || companiesNamedBy(area, { universe }).some((n) => countsInArea(n) && !repeated(n))) return idea('area_words');
     return { ...base, kind: 'direction', overrode: null, area };
   }
   if (!FORM_NONE_KINDS.includes(output.noneKind)) return idea('unrecognised');
