@@ -94,7 +94,7 @@ describe('2. a sentence ends at its end mark, with at most one closing quote mar
     [`${S} in the U.S. null`, 'other'], [`${S} in the U.S. ${Q}verdict${Q}`, 'other'], [`${S} in the U.S. [1]`, 'other'], [`${S} in the U.S.Null`, 'other'], [`${S} in the U.S.-null`, 'other'], [`${S} in the U.S., null`, 'other'],
     [`${S} from Deere Inc. and`, 'other'], [`${S} at J.P. null`, 'other'], [`${S} near Moline, Ill., null`, 'other'],
     // a full stop that is not an abbreviation's, then a comma and the like and a word
-    [`${S} at Deere., verdict: strained`, 'other'], [`${S} at Deere.: null`, 'other'], [`${S} at Deere.-null`, 'other'], [`${S} at Ill./verdict`, 'other'], [`${S}., null`, 'other'],
+    [`${S} at Deere., verdict: strained`, 'other'], [`${S} at Deere.: null`, 'other'], [`${S} at Deere.-null`, 'other'], [`${S} at Ill./verdict`, 'other'], [`${S}., null`, 'other'], [`${S}., null.`, 'other'], [`${S}.: null.`, 'other'],
     // a field's name with its colon, and a web address, wherever they stand and whatever ends them
     [`${S}, ${Q}verdict${Q}: ${Q}strained${Q}`, 'other'], [`${S} ${Q}verdict${Q} : ${Q}strained${Q}.`, 'other'], [`${S}, 'verdict': 'strained'`, 'other'], [`${S} in the U.S. ${Q}verdict${Q}: ${Q}strained${Q}.`, 'other'],
     [`${S} ${cp(0x201c)}verdict${cp(0x201d)}: ${cp(0x201c)}strained${cp(0x201d)}.`, 'other'], [`${S}, ${Q}item${Q}: 1.`, 'other'], [`${S}, ${Q}item${Q}: null.`, 'other'], [`${S} https://example.com/a`, 'other'], [`${S} (https://example.com/a).`, 'other'],
@@ -163,6 +163,8 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     expect(endOfSentence(`Orders fell near ${short}`)).toEqual({ tail: null, second: null });
     // the abbreviation is there, and a real second sentence is still a second one
     expect(endOfSentence(`Dealers near ${short} farms said orders fell. Deere did not comment.`)).toEqual({ tail: null, second: 'fell' });
+    // the end mark it owed was the first sentence's: the second one, with none, is a second sentence and not a tail
+    expect(endOfSentence(`Dealers near ${short} farms said orders fell. Deere did not comment`)).toEqual({ tail: null, second: 'fell' });
     // and a tail after it is still a tail
     expect(endOfSentence(`Orders fell near ${short}}`)).toEqual({ tail: '}', second: null });
     expect(endOfSentence(`Orders fell near ${short}"}`)).toEqual({ tail: '"}', second: null });
@@ -227,6 +229,8 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     ['Shares of Booking.com will fall.', 'Shares of Booking will fall.', 'forecast'],
     ['Confidence in the U.S. is 40%.', 'Confidence in Ohio is 40%.', 'forbidden'],
     [`Deere shares in the U.S.${cp(0x2014)}based group could fall.`, 'Deere shares in the group could fall.', 'forecast'],
+    // read folded: a wide letter hides nothing beside an abbreviation
+    [`Deere shares in the U.S. could f${cp(0xff41)}ll.`, 'Deere shares in Europe could fall.', 'forecast'],
   ])('%j is refused as %j is: %s', (line, plain, code) => {
     const ask = (l) => lineCheckOf(l, { universe: { has: () => false }, itemText: 'Confidence is 40%, up 2.5%' });
     expect(ask(plain).removed.map((r) => r.code)).toEqual([code]);

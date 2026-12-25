@@ -432,9 +432,9 @@ export function lineCheckOf(line, { universe, itemText, itemDate = null }) {
   const second = [endOfSentence(folded), ...walks].find((w) => w.second !== null);
   if (second) return { text: null, removed: [removedOf('more_than_one_sentence', own, secondKindOf(second.second))] };
   // Some of the form's rules look from one word to another and stop at a full stop: a forecast with an abbreviation in
-  // the middle ("shares in the U.S. could fall") passed them. So its word rules read the sentence once more, without the
-  // full stops that end nothing
-  const why = read.map((text) => wordsFailOf(withoutInnerStops(text))).find((w) => w !== null);
+  // the middle ("shares in the U.S. could fall") passed them. So its word rules read the sentence once more, folded and
+  // without the full stops that end nothing
+  const why = wordsFailOf(withoutInnerStops(read[0]));
   if (why) return { text: null, removed: [removedOf(why, own)] };
   return { text: kept.text, removed: [] };
 }

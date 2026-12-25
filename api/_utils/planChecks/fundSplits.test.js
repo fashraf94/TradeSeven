@@ -233,6 +233,11 @@ describe('4. the record says why, with a code of its own, and no line does', () 
     expect(out.record.gaps).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'fund_own_split', symbol: 'XLI', day: '2027-02-09' })]));
     // the stretch the three moves are measured over has no split in it: the fund's side stands there
     expect(out.update.moves.fund.move).toBeCloseTo(0, 10);
+    // and it is named when a newer move is the one the line states
+    held.readings.prices.sessions = [early, usual('2027-02-10'), { ...usual(N), move: 0.04, unusual: true }];
+    const two = await runCheck(held);
+    expect(two.items.map((i) => i.day)).toEqual([N]);
+    expect(two.record.gaps.filter((g) => g.code === 'fund_own_split')).toMatchObject([{ symbol: 'XLI', day: '2027-02-09' }]);
   });
   it('the wake\'s own move, when the last check left no close of the fund: the side still names the split (review S4D-2)', async () => {
     const move = { day: N, from: '2027-02-10', move: 0.0201, priorClose: 509.1, close: 519.33, fundSymbol: 'XLI', fundMove: -0.5, fundPriorClose: 141.3, fundClose: 70.65, marketSymbol: 'SPY', marketMove: 0.001, marketPriorClose: 702.1, marketClose: 702.8 };
