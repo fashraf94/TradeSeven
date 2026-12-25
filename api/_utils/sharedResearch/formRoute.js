@@ -151,6 +151,9 @@ const spellingsOf = (word) => {
  * names the hyphen and no other mark, so "Monday.Com" is one word. A typed text is read that way, and also the way
  * companiesNamedBy ends a word (form.js spelledOf), at white space and at every mark but "&" and an apostrophe: a
  * mark typed with no space after it does not glue a name's word to the next ("Union Pacific,and its rivals").
+ * One case is still missed, and known: a listed word that itself holds a mark, typed as listed and then followed by a
+ * mark with no space ("Alarm.com Holdings,and rivals"). Neither reading matches it. Counted over both lists on 25 Dec
+ * 2026: ten names of the research list are missed this way, and no game company.
  */
 const NAME_WORD_ENDS = /[\s\p{Pd}]+/u;
 const TYPED_WORD_ENDS = [NAME_WORD_ENDS, /[^\p{L}\p{N}&'\u2018\u2019]+/u];
@@ -170,7 +173,8 @@ const holdsCapital = (word) => [...lettersOf(word)].some(isCapital);
  * capital. A word after the name is not the name's ("Dow Chemical rivals": "Chemical" is no word of "Dow Inc."), and a
  * later word with no capital brings nothing back ("Union pacific rivals", "Phillips 66 rivals"). Words are compared as
  * companiesNamedBy spells them (spellingsOf), so a possessive ending, a mark after the word and a dropped apostrophe
- * do not hide a name's word ("Union Pacific's, and its rivals"; "Macys Inc rivals"). Never true of a text where every
+ * do not hide a name's word ("Union Pacific's, and its rivals"; "Macys Inc rivals"), but for the one case named at
+ * TYPED_WORD_ENDS. Never true of a text where every
  * word begins with a capital or one wholly in capitals: those are as the rule of 24 Dec left them.
  * Read only for a company the strict test already names in the text as typed (countsIn), so this decides one thing:
  * whether the capital the text's first word lost was a name's own, typed on purpose.
