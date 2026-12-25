@@ -572,7 +572,7 @@ const GUIDE_SITES = Object.freeze([
   ['src/components/CommandCenter/sections/PlanPage.jsx', ['default'], 3],
   ['src/components/CommandCenter/sections/PlanPlayer.jsx', ['default', 'PlanTechnical'], 3],
   ['src/components/CommandCenter/sections/PlanChart.jsx', ['default', 'AverageNames', 'BesideFund', 'LevelsChart'], 2],
-  ['src/hooks/useHubPlans.js', ['default', 'PLANS_REFOCUS_QUIET_MS', 'forgetHubPlansForTests'], 1],
+  ['src/hooks/useHubPlans.js', ['default', 'PLANS_REFOCUS_QUIET_MS', 'forgetHubPlansForTests'], 2],
 ]);
 const GUIDE_MODULES = Object.freeze(['GuideScope.jsx', 'hub/guideContext.js', 'hub/guideCopy.js', 'hub/guideExamples.js', 'hub/guideModel.js', 'hub/useGuideMarks.js', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx']
   .map((name) => `src/components/CommandCenter/${name}`));

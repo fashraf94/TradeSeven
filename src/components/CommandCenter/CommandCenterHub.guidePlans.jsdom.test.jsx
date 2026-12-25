@@ -510,6 +510,25 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect([point(), q('[data-hub-guide-point-next]')]).toEqual(['pattern', null]);
   });
 
+  it('nor does a plan with no chart end it, although all there is on that page is behind the player: the pointer they had not gone on from is said yet', async () => {
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await openPlan(site);
+    await next();
+    await next();
+    await late.land();
+    await next();
+    expect(point()).toBe('pattern');
+    await go('[data-hub-plan-back]');
+    f.route.on.readChart = CUT;
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect([page() !== null, point(), marks()]).toEqual([true, null, null]);
+    await go('[data-hub-plan-back]');
+    f.route.on.readChart = chart('D1');
+    await go(`[data-hub-plan-row="${FIRST}"]`);
+    expect(point()).toBe('pattern');
+  });
+
   it('a page that opens with its chart on the way does not ask for the Follow first: the chart\'s own pointer comes with it, and takes no card\'s place', async () => {
     f.route.on.readChart = chart('D5');
     await openPlan(site);
@@ -818,7 +837,7 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     f.route.on.follow = good({ plan: { ...P.stopped.plan, planId: FIRST }, replay: true });
     f.route.on.list = good({ ...DONE_THREE, rows: afterFollow(DONE_THREE).rows.map((r) => (r.kind === 'followed' ? { ...r, ended: 'You stopped following it on Dec 23' } : r)), counts: { ...DONE_THREE.counts, toChoose: 2 } });
     await go('[data-hub-plan-action="follow"]');
-    expect([followed(), page().dataset.hubPlanPage, guideParts(), marks()]).toEqual([null, 'followed', [], { over: true, pointers: false }]);
+    expect([followed(), page()?.dataset.hubPlanPage, guideParts(), marks()]).toEqual([null, 'followed', [], { over: true, pointers: false }]);
     expect(page().textContent).toContain(P.stopped.plan.story.at(-1).text);
     await go('[data-hub-plan-back]');
     expect([page(), guideParts()]).toEqual([null, []]);
@@ -1021,9 +1040,13 @@ describe('what moves, and what does not with reduced motion', () => {
   it('the example plays from its first days; with reduced motion it opens on its last', async () => {
     f.reduced = false;
     await looksOn('desktop');
+    // No frame comes until it is let: the play stands on its first moment, however slow the computer is.
+    const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
     await go(playExample());
     expect(all('[data-hub-guide-example] [data-hub-plan-candle]').length).toBeLessThan(60);
     expect(q('[data-hub-guide-example] [data-hub-plan-tile]')).toBeNull();
+    expect(frames).toHaveBeenCalled();
+    frames.mockRestore();
     f.reduced = true;
     mounted.unmount();
     forgetHubPlansForTests();

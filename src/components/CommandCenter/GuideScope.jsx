@@ -22,7 +22,7 @@ import useGuideMarks from './hub/useGuideMarks';
  *   saved      { to, after }: the change of archetype this visit saved, and the record of the agent it was made on (hub/guideModel.js)
  *   refused    the lock the server named when it refused a change, and the hub's own read it was ahead of (the same)
  *   thoughts   what the player typed about each place, by its code: { text, words }, the thought and the direction for it, in the order the directions
- *              were typed in. It stays with its place until the server has that direction (hub/guideModel.js typedInto, takenOf, draftOf)
+ *              were typed or sent in. It stays with its place until the server has that direction (hub/guideModel.js typedInto, takenOf, draftOf)
  *   open       the screen that stands over the places: { place, step: 'say' | 'shape' }, or null
  *   sent       what the last start was made with, { place, thought }, until it is settled: what the server says of it is said over that thought
  *   cleared    how often the tab took a direction out of its box because the server had it, as this visit saw it last (src/hooks/useHubPlans.js)

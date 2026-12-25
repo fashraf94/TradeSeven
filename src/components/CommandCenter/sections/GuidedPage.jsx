@@ -58,7 +58,8 @@ export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, o
   const archetype = hasPattern(guide?.archetype?.codeId) ? guide.archetype : null;
   const { picture, player } = useExample(archetype?.codeId ?? null, reducedMotion);
   const [opener, setOpener] = useState(null);
-  // The pointer that stands, or that the player went on to, and the plan whose page it is on. As the page opens again there is none.
+  // The pointer that stands, or that the player went on to; none as the page opens. Another plan's page is another one of these, but for the one opened
+  // from right after the first Follow, and by then no pointer stands any more.
   const [stood, setStood] = useState(null);
   const body = useRef(null);
 
@@ -132,20 +133,17 @@ export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, o
     );
   }
 
-  const plan = page.row.sessionId;
-  const at = stood !== null && stood.of === plan ? stood.at : null;
-  const stand = (next) => setStood({ of: plan, at: next });
   const waits = archetype !== null && page.chart?.status === 'loading';
-  const walk = walkOf(points, { at, seen: visit.seen, waits });
+  const walk = walkOf(points, { at: stood, seen: visit.seen, waits });
   // Set while it renders, the hub's own pattern.
-  if (walk.now !== null && walk.now.at !== at) stand(walk.now.at);
+  if (walk.now !== null && walk.now.at !== stood) setStood(walk.now.at);
   const covered = visit.playing || player.open || sheet.sheet !== null;
   const now = covered ? null : walk.now;
   const end = () => guide.mark('pointers');
   const [title, text] = now === null ? [] : wordsOf(now, { stock, agent, archetype, several: toChooseOf(view, endOf) > 1 });
   const card = now === null ? null : {
     at: now.at, title, text, place: walk.place, of: points.length, arrive: arriveCard, reducedMotion,
-    onNext: walk.next === null ? null : () => { moved.current = true; stand(walk.next.at); change({ seen: behind(visit.seen, pointName(now)) }); },
+    onNext: walk.next === null ? null : () => { moved.current = true; setStood(walk.next.at); change({ seen: behind(visit.seen, pointName(now)) }); },
     onClose: end,
   };
   // All are behind the player, and the last by a press on Play: there is no card left to close.

@@ -85,7 +85,7 @@ export function guideAtOf({ view, endOf = null, over = false, after = null, held
 /** A place nothing was typed about yet: the thought, and the direction for it. */
 const NOTHING_TYPED = /* @__PURE__ */ Object.freeze({ text: '', words: '' });
 export const typedOf = (thoughts, place) => thoughts[place] ?? NOTHING_TYPED;
-/** With what is typed about a place now. The places stand in the order their directions were typed in. */
+/** With what is typed about a place now. The places stand in the order their directions were worked on: typed, or sent. */
 export function typedInto(thoughts, place, part) {
   const others = Object.entries(thoughts).filter(([one]) => one !== place);
   const typed = { ...typedOf(thoughts, place), ...part };
@@ -99,13 +99,15 @@ export function takenOf({ thoughts, open, sent }) {
 }
 /**
  * What the tab's own box holds when the guide is gone (src/hooks/useHubPlans.js `draft`): the direction of the last start until that is settled, so
- * what the server says of it, and "Try again", stand by their own words; else the one that was typed last. With its thought, as it reads now.
+ * what the server says of it, and "Try again", stand by their own words; else the one they worked on last. With its thought, as it reads now. `next`
+ * is what the box holds once the server has the one that was sent.
  */
 export function draftOf({ thoughts, sent }) {
   const place = sent?.place ?? Object.keys(thoughts).reverse().find((one) => thoughts[one].words.trim() !== '');
   const { text, words } = typedOf(thoughts, place);
   const thought = text.trim();
-  return { text: words, offer: null, from: words.trim() === '' || thought === '' ? null : { place, thought } };
+  const draft = { text: words, offer: null, from: words.trim() === '' || thought === '' ? null : { place, thought } };
+  return sent === null ? draft : { ...draft, next: draftOf(takenOf({ thoughts, open: null, sent })) };
 }
 
 // ── Meet ────────────────────────────────────────────────────────────────────

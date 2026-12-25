@@ -177,7 +177,10 @@ describe('what was typed about each place, and what today\'s box has of it', () 
 
   it('until a start is settled it is the direction that was sent, whatever was typed since; one the server has is done with, and its screen', () => {
     const sent = { place: 'x', thought: 'Data centers' };
-    expect(draftOf({ thoughts, sent })).toEqual({ text: 'power', offer: null, from: { place: 'x', thought: 'Data centers' } });
+    // With what is in the box once the server has that one: the one that was typed last of what is left, or nothing.
+    const next = { text: 'power lines', offer: null, from: { place: 'news', thought: 'The grid is old' } };
+    expect(draftOf({ thoughts, sent })).toEqual({ text: 'power', offer: null, from: { place: 'x', thought: 'Data centers' }, next });
+    expect(draftOf({ thoughts: { x }, sent }).next).toEqual({ text: '', offer: null, from: null });
     const left = { news, reddit: thoughts.reddit };
     expect(takenOf({ thoughts, open: { place: 'x', step: 'shape' }, sent })).toEqual({ thoughts: left, open: null, sent: null });
     expect(takenOf({ thoughts, open: { place: 'news', step: 'say' }, sent })).toEqual({ thoughts: left, open: { place: 'news', step: 'say' }, sent: null });
@@ -187,7 +190,7 @@ describe('what was typed about each place, and what today\'s box has of it', () 
     expect(takenOf({ thoughts: other, open: { place: 'x', step: 'say' }, sent })).toEqual({ thoughts: other, open: { place: 'x', step: 'say' }, sent: null });
     // From today's box, or from before the hub was left: nothing of the guide's was sent.
     expect(takenOf({ thoughts, open: { place: 'news', step: 'say' }, sent: null })).toEqual({ thoughts, open: { place: 'news', step: 'say' }, sent: null });
-    expect(draftOf({ ...takenOf({ thoughts, open: null, sent }) }).text).toBe('power lines');
+    expect(draftOf(takenOf({ thoughts, open: null, sent }))).toEqual(next);
   });
 });
 

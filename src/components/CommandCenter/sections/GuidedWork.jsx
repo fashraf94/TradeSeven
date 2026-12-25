@@ -116,12 +116,9 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
   const { busy, error } = plans.starting;
   const sent = busy || error !== null ? visit.sent : null;
   const failed = sent === null ? null : error;
-  /** What today's box has once the guide is gone goes along with what is typed here, and with what is sent. */
-  const hand = (part) => {
-    plans.draft.current = draftOf({ thoughts: visit.thoughts, sent, ...part });
-    change(part);
-  };
-  const type = (place, part) => hand({ thoughts: typedInto(visit.thoughts, place, part) });
+  const type = (place, part) => change({ thoughts: typedInto(visit.thoughts, place, part) });
+  // What today's box has once the guide is gone: in step with all that is typed and sent here, and with what becomes of a start.
+  const draft = <span key="draft" ref={(el) => { if (el) plans.draft.current = draftOf({ thoughts: visit.thoughts, sent }); }} hidden data-hub-guide-draft="" />;
   // A start that the run drawn in part 3 was in the way of: what today's box says of it, which is its own line once the day's directions are used. The
   // line stands in the page from the thought's screen on, with nothing in it: one that came with its words would not be heard.
   const inTheWay = at.part === GUIDE_PARTS.WORK && error?.inFlight ? closedLineOf(view) ?? saidOf(error) : null;
@@ -142,13 +139,14 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
             agent={agent}
             onType={(part) => type(place, part)}
             onNext={() => go({ place, step: 'shape' })}
-            onSend={() => hand({ sent: from })}
+            onSend={() => change({ sent: from, thoughts: typedInto(visit.thoughts, place, { words: typed.words }) })}
             onBack={() => (step === 'shape' && place !== OWN_WORDS ? go({ place, step: 'say' }) : go(null, place))}
             arrive={arrive}
             reducedMotion={reducedMotion}
           />
         </div>
         {refusal}
+        {draft}
       </>
     );
   }
@@ -163,8 +161,6 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
   const tells = brought !== null && visit.saw === brought.runId && visit.told !== brought.runId && sheet.sheet === null;
   const skip = () => {
     player.close();
-    // One that was sent can have been taken since: the direction typed last is another then.
-    hand({});
     guide.mark('over');
   };
   const play = () => {
@@ -184,6 +180,7 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
         </GuideStrip>
       </div>
       {refusal}
+      {draft}
       {watches ? (
         // The browser may not hold the example still by scrolling when the run over it grows: on the phone the run would come to lie on it.
         <div key="example" ref={onExample} data-hub-guide-screen="" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: phone ? 0 : 64, overflowAnchor: 'none' }}>

@@ -174,7 +174,8 @@ function startOf(uid, key) {
  *   run: { working: boolean, waits: boolean, error: object|null, jump: number },
  *   start: (p: { text: string, offerId?: string|null, startedFrom?: { place: string, thought: string }|null }) => Promise<boolean>,
  *   starting: { busy: boolean, error: object|null },
- *   draft: { current: { text: string, offer: object|null } }, cleared: number,   the words in the box, and how often they were taken out of it
+ *   draft: { current: { text: string, offer: object|null, from?: object|null, next?: object } }, cleared: number,   the words in the box (with the guide: the
+ *           thought they came from too, and what the box has after them), and how often they were taken out of it
  *   board: { current: object|null },   what the player last picked on the board
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
  *           chart: { status: 'loading'|'ready'|'refused'|'error', picture?: object, code?: string }|null }|null,   no chart: it is off, or the plan has ended
@@ -215,7 +216,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const mine = useCallback(() => hereRef.current && keyRef.current === key, [key]);
 
   const clearDraft = useCallback(() => {
-    draft.current = NO_DRAFT;
+    draft.current = ONBOARDING_GUIDE_ENABLED ? draft.current.next ?? NO_DRAFT : NO_DRAFT;
     setCleared((n) => n + 1);
   }, []);
 
