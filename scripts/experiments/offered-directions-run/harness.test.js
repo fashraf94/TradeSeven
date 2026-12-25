@@ -981,7 +981,7 @@ describe('one form, on a scripted route', () => {
     await expect(runForm({ ...none.deps, nextStepKindOf: undefined }, one)).rejects.toThrow('next-step function');
     expect(none.posts).toHaveLength(0);
   });
-  it('one link step and no more: a form that still asks for a link after it is left there, and no choice, fill or plan is ever posted', async () => {
+  it('one link step and no more: the driver never asks for a next step again after it, even where the answer would be `link`, and no choice, fill or plan is ever posted', async () => {
     // the form after the link step still holds a waiting name. The route's own function says no step is left (pass 1 is
     // two steps), so the driver is handed one that says `link` every time it is asked: a driver that asked again after
     // its link step would post a fifth time, and find no reply (review, 24 Dec 2026)

@@ -403,11 +403,13 @@ export function directionsMarkdown({ readings, facts, cases, ledger, modes, meta
   const marksOf = (c) => ({ sellers: listOf(c?.sellers), traps: listOf(c?.traps) });
   const caseOf = new Map(cases.map((c) => [c.id, c]));
   const order = (f) => cases.findIndex((c) => c.id === f.caseId) * 10 + f.run;
+  // every run of a case that asks for its read alone, counted or not: no line reads its stock or its candidates as "none"
+  const asksForRead = (f) => stopsAfterReadOf(caseOf.get(f.caseId));
   for (const f of [...facts].sort((a, b) => order(a) - order(b))) {
     const k = marksOf(caseOf.get(f.caseId));
     const mark = (s) => (k.sellers.includes(s) ? ' (key seller)' : k.traps.includes(s) ? ' (trap)' : '');
-    L.push(`- ${f.id} (${f.type}): ${routeWords(f)}; ${f.incomplete ? `not counted (${f.incomplete})` : `ended ${f.state ?? '—'}${f.blocked ? `, blocked ${f.blocked}` : ''}, stop ${f.stop}`}; chosen ${stockWords(f)}${f.choice ? ` (by ${f.choiceBy}${f.choiceFromContext ? ', from context' : ''})` : ''}; steps ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join(', ') || 'none'}; searches ${f.searches ?? '—'}`);
-    if (afterRead.has(f.id)) { L.push(`  - Candidates, and what was kept out: not read (${AFTER_READ_WHY}).`); continue; }
+    L.push(`- ${f.id} (${f.type}): ${routeWords(f)}; ${f.incomplete ? `not counted (${f.incomplete})` : `ended ${f.state ?? '—'}${f.blocked ? `, blocked ${f.blocked}` : ''}, stop ${f.stop}`}; ${asksForRead(f) ? STOCK_NOT_READ : `chosen ${stockWords(f)}${f.choice ? ` (by ${f.choiceBy}${f.choiceFromContext ? ', from context' : ''})` : ''}`}; steps ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join(', ') || 'none'}; searches ${f.searches ?? '—'}`);
+    if (asksForRead(f)) { L.push('  - Candidates, and what was kept out: not read (its case asks to stop after its read).'); continue; }
     L.push(`  - Candidates: ${f.candidates.length ? f.candidates.map((x) => `${x.symbol}${mark(x.symbol)}, ${x.role ?? '—'}, link ${x.link ?? 'none stored'} (${x.how})`).join('; ') : 'none'}`);
     L.push(`  - Kept out, with the rule: ${f.context.length ? f.context.map((x) => `${x.symbol ?? 'a company on no list'}${x.symbol ? mark(x.symbol) : ''}: ${x.reason}${x.detail ? ` (${x.detail})` : ''}`).join('; ') : 'none'}${f.failedSteps.length ? `; failed steps ${f.failedSteps.join(', ')}` : ''}`);
   }

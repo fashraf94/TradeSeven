@@ -790,8 +790,21 @@ describe('a case that asks to stop after its read (stopAfter: "read"), in a sitt
     expect(page).toContain('| D2 | direction, stock not read | direction, stock not read | yes | not read | yes |');
     expect(page).toContain(`D8-r1: not counted (${WHY})`);
     expect(page).toContain('Not in these counts: 2 theme runs stopped after the read.');
-    expect(page.split('\n').filter((l) => l === `  - Candidates, and what was kept out: not read (${WHY}).`)).toHaveLength(6);
+    const NOT_READ = '  - Candidates, and what was kept out: not read (its case asks to stop after its read).';
+    expect(page.split('\n').filter((l) => l === NOT_READ)).toHaveLength(6);
+    // the run's own line does not read its stock either: "stock not read", never "no stock"
+    const runLines = (md) => md.split('\n').filter((l) => ASKS.some((id) => l.startsWith(`- ${id}-r`)) && / stop | not counted \(/.test(l));
+    expect(runLines(page).map((l) => [/; stock not read; steps none; searches /.test(l), /chosen/.test(l)])).toEqual(Array(6).fill([true, false]));
     expect([page.includes('  - Candidates: none'), page.includes('offered no candidate at all)')]).toEqual([false, true]);
+    // an asking run that is not counted (its read's call failed) is named as not counted, and nothing of it is read as "none"
+    const failed = out.facts.map((f) => (f.id === 'D2-r1' ? { ...f, incomplete: 'the read answered a 504' } : f));
+    const cases = DA.directionsCasesOf(packOf('asks-page', asking()));
+    const failedReadings = DA.directionsReadingsOf(failed, { cases });
+    const failedPage = DA.directionsMarkdown({ readings: failedReadings, facts: failed, cases, ledger: { calls: 0, usd: 0, searches: 0, notSent: [] }, modes: {}, meta: { mode: 'dry', outName: 'x', at: 't', resent: [] } });
+    expect(failedReadings.afterRead).toEqual(['D2-r2', 'D8-r1', 'D8-r2', 'D9-r1', 'D9-r2']);
+    expect(failedPage).toContain('**Read on the route alone:** 5 runs stopped after the read, as their cases ask: D2-r2, ');
+    expect(runLines(failedPage).find((l) => l.startsWith('- D2-r1 '))).toMatch(/not counted \(the read answered a 504\); stock not read; /);
+    expect(failedPage.split('\n').filter((l) => l === NOT_READ)).toHaveLength(6);
     expect(page).toMatch(/- D-3, [^\n]*of these, 0 offered no candidate at all\)/);
   }, 60_000);
 
