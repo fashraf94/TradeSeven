@@ -366,20 +366,23 @@ function formViewOf(s, at, run) {
   };
 }
 
+/** The player's words got no reading (formRoute.js `overrode`): their read failed, or its answer could not be used. Any words are then researched as an idea. */
+const NO_READING = ['read_failed', 'unrecognised'];
+
 /**
- * Did the research look, to this form's end, with no part of it failed on the way? Its parts read the same when one did, so the
- * form's own record is asked, and only a yes that it shows is one. A plan's form holds a copy of the first look's record, which
- * is asked with its own:
- *   - its steps did not end it (its own two notes), and the read of the player's words went through: with that read failed, any
- *     words are researched as an idea (formRoute.js);
+ * Did the research look, to this form's end, with nothing failed on the way that could have cost it a company or a part? Its
+ * parts read the same when something did, so the form's own record is asked, and only a yes that it shows is one. A plan's form
+ * holds a copy of the first look's record, which is asked with its own:
+ *   - its steps did not end it (its own two notes), and the player's words got a reading;
  *   - in the pass it ended in, a step searched, and no search failed: a step goes on without one, and the model answers with
  *     nothing in front of it;
  *   - no search was lost with a step that failed. Such a step is run again, but with a search only while one is left (form.js
  *     formStepKindOf), so it is lost when no search of its pass went through after it;
  *   - the last close was read, or a later step filled the wrong-if all the same; and the market calendar had a day.
+ * The earnings dates are not asked for: without them the check day is the first one all the same (formSchedule.js nextCheckOf).
  */
 function lookedToItsEnd(form) {
-  if (noted(form, 'steps_failed') || noted(form, 'searches_spent') || form?.route?.failed) return false;
+  if (noted(form, 'steps_failed') || noted(form, 'searches_spent') || NO_READING.includes(form?.route?.overrode)) return false;
   const steps = form?.steps ?? [];
   const searched = steps.filter((step) => step.searched === true);
   if (!searched.some((step) => step.pass === form.pass) || searched.some((step) => step.searchFailed === true)) return false;

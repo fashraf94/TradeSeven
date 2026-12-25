@@ -5,15 +5,16 @@
 // No new words."
 //
 // WHAT A SCREEN MAY LEAN ON, and what this file holds: `no_company` and `nothing_verified` say the research looked and
-// nothing held up. Neither is ever given to a run whose research failed, wholly or in a part that the form's own end does
-// not name (the read of the words, a search, the last close, the market calendar; the first look's part of it too), was
-// given up, was closed or was stopped. The run's lines cannot be read that way: two of them are also said when no other
-// reason is known.
+// nothing held up. Neither is ever given to a run whose research failed, wholly or in a part that could have cost it a
+// company or a part of a plan and that the form's own end does not name (the read of the words, a search, the last close,
+// the market calendar; the first look's part of it too), was given up, was closed or was stopped. The run's lines cannot be
+// read that way: two of them are also said when no other reason is known.
 // Every sentence here is made up.
 
 import { describe, it, expect, vi } from 'vitest';
 import { FORM_FIELDS, FORM_SHAPE } from '../../../src/constants/sharedResearch.js';
-import { awaitingReadOf, failedFormStep, formStepKindOf, openingFormOf, settleFormStep } from '../sharedResearch/form.js';
+import { awaitingReadOf, failedFormStep, formReadOf, formStepKindOf, openingFormOf, settleFormStep } from '../sharedResearch/form.js';
+import { formRouteOf } from '../sharedResearch/formRoute.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import { RUN_ENDINGS, RUN_IDLE_MS, RUN_STOPS, RUN_STUCK_TRIES, newRunOf, runFormBlockOf, runFormIdOf, runViewOf } from './run.js';
 import { agentChoiceOf } from './fanOut.js';
@@ -199,6 +200,22 @@ describe('how a run ended', () => {
     expect([form.state, form.blocked, form.context.map((c) => c.detail)]).toEqual(['incomplete', 'no_listed_company', ['searches_spent']]);
     expect(view(early(form))).toMatchObject({ ending: 'first_look_failed', message: FORM_NO_LISTED_PAID });
   });
+  // through the reader's own answers (formRoute.js): with no reading, any words are researched as an idea; an idea by a rule of the reader's is one that was read
+  it.each([
+    ['it failed', { ok: false, reason: 'timeout' }, 'read_failed', 'first_look_failed'],
+    ['it was never made', null, 'read_failed', 'first_look_failed'],
+    ['its answer names no kind that there is', { ok: true, output: { reading: 'a poem' } }, 'unrecognised', 'first_look_failed'],
+    ['its answer is a direction with no area', { ok: true, output: { reading: 'direction', area: null } }, 'unrecognised', 'first_look_failed'],
+    ['its answer is nothing to research, and does not say why', { ok: true, output: { reading: 'none', noneKind: null } }, 'unrecognised', 'first_look_failed'],
+    ['its answer is an idea', { ok: true, output: { reading: 'idea' } }, null, 'no_company'],
+    ['its answer is a direction, and the words hold a figure', { ok: true, output: { reading: 'direction', area: 'Power' } }, 'figure', 'no_company'],
+  ])('the read of the words, and no company found for them as an idea: %s', (_what, turn, overrode, ending) => {
+    const text = overrode === 'figure' ? 'Power prices rise 20% next year.' : 'Power for data centers';
+    const opened = awaitingReadOf(openingFormOf({ text, input: { read: 'sentence' }, nowIso: NOW }));
+    const read = formReadOf(opened, formRouteOf({ sentence: text, turn }), { nowIso: NOW });
+    expect([read.route.kind, read.route.overrode]).toEqual(['idea', overrode]);
+    expect(view(early({ ...read, ...after(FIND), blocked: 'no_listed_company', state: 'incomplete', next: 'done' }))).toMatchObject({ ending, message: FORM_NO_LISTED_PAID });
+  });
   const SETTLE = { close: { ok: true, close: 100, date: '2026-12-16' }, earnings: { ok: true, dates: {} }, todayEt: '2026-12-17', findingsById: new Map(), nowIso: NOW };
   const endingOfPlan = (form) => {
     expect(form.state).toBe('incomplete');
@@ -213,6 +230,10 @@ describe('how a run ended', () => {
     };
     const endOf = (more) => endingOfPlan(settleFormStep(last, { ...SETTLE, step: RETRY, ...more }));
     expect([endOf({}), endOf({ close: { ok: false, reason: 'timeout' }, step: { ...RETRY, closeFailed: true } }), endOf({ todayEt: '2099-01-02' })]).toEqual(['nothing_verified', 'none_finished', 'none_finished']);
+    // without the earnings dates the check day is set all the same, so no part is missing for that
+    const noDates = { earnings: { ok: false, reason: 'timeout' } };
+    const { nextCheck } = settleFormStep(last, { ...SETTLE, step: RETRY, ...noDates }).fields;
+    expect([nextCheck.earningsRead, nextCheck.state, nextCheck.date, endOf(noDates)]).toEqual(['failed', 'filled', settleFormStep(last, { ...SETTLE, step: RETRY }).fields.nextCheck.date, 'nothing_verified']);
   });
   // a step that failed is run again with a search only while one is left: the form says which step comes next, and the record is what it keeps
   it.each([

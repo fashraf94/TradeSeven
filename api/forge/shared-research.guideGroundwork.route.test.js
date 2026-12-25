@@ -276,6 +276,7 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
     ['no company is paid in the idea', { read: readTurn('idea') }, 'no_company', FORM_NO_LISTED_PAID],
     // words whose read failed are researched as an idea, whatever they were: the same answer, and not the same end
     ['no company is paid in the words, taken as an idea because their read failed', { read: turnFailed() }, 'first_look_failed', FORM_NO_LISTED_PAID],
+    ['no company is paid in the words, taken as an idea because the answer of their read could not be used', { read: readTurn('direction') }, 'first_look_failed', FORM_NO_LISTED_PAID],
     ['words nothing can be researched for', { read: readTurn('none', { noneKind: 'market_view' }) }, 'not_researchable', L.RUN_NONE_LINES.market_view],
     ['the first look failed', { area: turnFailed() }, 'first_look_failed', L.RUN_FIRST_LOOK_FAILED],
   ])('how a run ended, by its code (%s); none while it goes on', async (_what, fakes, ending, message) => {
