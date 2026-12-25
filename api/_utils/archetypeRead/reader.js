@@ -19,6 +19,14 @@
 //   the ranked agent   of the player's agents, the first that is neither a training nor a casual clone
 //   a followed plan    the player's own, of the plan's schema, with the state `following`
 //
+// THE ARCHETYPE A PLAN WAS FOLLOWED WITH (monitoring in tabs, the server half; the plan thread's ruling 8 of 25 Dec 2026). A plan
+// made since then keeps the archetype its research was opened with, stamped by the server from the player's own agent
+// (ideaPlans/model.js). `asFollowed` asks for the read by that one; a plan that keeps none is read by today's, as every
+// other caller's is. The plan is the stored one, so what decides is still never the caller's to say.
+//
+// THE ROWS GO WITH THE READ. `doors` holds what the scan's read door answered for each of the plan's stocks, for a caller
+// that needs a number the answer does not carry; the player's view of a read (view.js) never sees them.
+//
 // EACH ANSWER NAMES ITS NIGHT. The door reads the family's latest finished night once for each stock, so if the nightly job
 // finishes a night between two of those reads, two stocks of one plan can rest on two nights, each saying which.
 
@@ -52,29 +60,31 @@ export async function readFollowedPlans(db, uid) {
  * @param {object} a
  * @param {string} a.uid   the signed-in player's id, from the verified token, never from a request body
  * @param {object} a.plan  the stored plan (ideaPlans/{planId}), the player's own
- * @returns {Promise<{ ok: true, read: object } | { ok: false, code: 'plan_unreadable'|'plan_not_the_players' }>}
- *   `read` is read.js planReadOf's; cut it with view.js playerViewOf before it is sent to a player
+ * @param {boolean} [a.asFollowed]  by the archetype the plan keeps, when it keeps one, and not by today's
+ * @returns {Promise<{ ok: true, read: object, doors: Map<string, object> } | { ok: false, code: 'plan_unreadable'|'plan_not_the_players' }>}
+ *   `read` is read.js planReadOf's; cut it with view.js playerViewOf before it is sent to a player. `doors`: the scan's read
+ *   door's answer for each of the plan's stocks, by symbol; empty for an archetype with no family
  */
-export async function readArchetypeRead(db, { uid, plan }) {
+export async function readArchetypeRead(db, { uid, plan, asFollowed = false }) {
   if (!hasText(uid)) throw new TypeError('readArchetypeRead needs the signed-in player\'s id');
   const stocks = stocksOfPlan(plan);
   if (!hasText(plan?.planId) || !hasText(plan?.userId) || plan.schema !== PLAN_SCHEMA_ID || stocks === null) return { ok: false, code: 'plan_unreadable' };
   if (plan.userId !== uid) return { ok: false, code: 'plan_not_the_players' };
 
-  const archetype = await readArchetypeOf(db, uid);
+  const archetype = asFollowed === true && hasText(plan.archetype) ? plan.archetype : await readArchetypeOf(db, uid);
   const family = familyOfArchetype(archetype);
-  if (family === null) return { ok: true, read: planReadOf({ archetype, plan }) };
+  if (family === null) return { ok: true, read: planReadOf({ archetype, plan }), doors: new Map() };
 
   const [answers, followed] = await Promise.all([
     Promise.all(stocks.map(({ symbol }) => readRow(db, family, symbol))),
     FAMILIES[family].needsCover ? readFollowedPlans(db, uid) : null,
   ]);
   const doors = new Map(stocks.map(({ symbol }, i) => [symbol, answers[i]]));
-  if (followed === null) return { ok: true, read: planReadOf({ archetype, plan, doors }) };
+  if (followed === null) return { ok: true, read: planReadOf({ archetype, plan, doors }), doors };
 
   // the join: the row of each other followed plan's stock, for its sector fund; one already read for this plan is not read twice
   const others = coverStocksOf({ plan, plans: followed }).filter((symbol) => !doors.has(symbol));
   const more = await Promise.all(others.map((symbol) => readRow(db, family, symbol)));
   const cover = coverOf({ plan, plans: followed, doors: new Map([...doors, ...others.map((symbol, i) => [symbol, more[i]])]) });
-  return { ok: true, read: planReadOf({ archetype, plan, doors, cover }) };
+  return { ok: true, read: planReadOf({ archetype, plan, doors, cover }), doors };
 }

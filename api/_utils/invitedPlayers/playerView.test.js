@@ -118,7 +118,7 @@ describe('a field added later never reaches a player until it is named', () => {
       quota: '{investigationsToday,perDay,framingsToday,framingsPerDay,stepsToday,stepsPerDay}',
       changed: '{findings}',
       replay: '',
-      plan: `{planId,rev,createdAt,updatedAt,status,ended{at,by,reason},choice{symbol,name,by,fromContext,option,at},research${FORM},`
+      plan: `{planId,rev,createdAt,updatedAt,status,ended{at,by,reason,day},choice{symbol,name,by,fromContext,option,at},research${FORM},`
         + 'known[{kind,symbol,relation,text,quote,source{from,url,publishedDate},addedAt}],nextCheck{date,rule,what},health{state,at,reason},story[{at,day,code,text}]}',
       plans: '[{planId,symbol,name,status,health{state,at,reason},nextCheckDate,lastLine{day,text}}]',
       following: '',
@@ -164,7 +164,8 @@ describe('a field added later never reaches a player until it is named', () => {
         + 'scan{state,why,answer,answerWord,line,labels[],night,nightWords,play},actions{first,keep,again,stop,mark,newIdea},'
         // monitoring in tabs, the server half (the plan thread's rulings of 25 Dec 2026, ruling 10)
         + 'calendar{from,to,reports{by,readOn,through},days[{day,kind,code,symbol,name,relation,timing,expected,afterCheck}],noDate[{symbol,name,relation,why}]},'
-        + 'sources[{site,url,day,parts[]}],level,companyInfo{name,industry,list}}',
+        + 'sources[{site,url,day,parts[]}],level,companyInfo{name,industry,list},'
+        + 'pattern{now{night,title,held,of,step{number,heading,why,line}},replay}}',
       // what one of the player's answers to an update came to
       done: '{op,saved,replay,request,allowedFrom,allowedFromWords}',
     });

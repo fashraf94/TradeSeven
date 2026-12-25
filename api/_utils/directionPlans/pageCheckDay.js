@@ -24,14 +24,19 @@ export function pageFormOf(form, todayEt) {
   return said === stored ? form : { ...form, fields: { ...form.fields, nextCheck: said } };
 }
 
+/** The one field a plan keeps for the server alone: the archetype it was followed with, which the pattern's replay reads (ideaPlans/model.js). */
+const NOT_SENT = 'archetype';
+
 /**
  * A plan file as the plan's page is sent it: its own next check, and the one in its copy of the research. Both, because the
- * screen says the research's own when the plan's is missing (src/services/directionPlansService.js planPageOf).
+ * screen says the research's own when the plan's is missing (src/services/directionPlansService.js planPageOf). The
+ * archetype it was followed with stays here: every answer that holds a plan whole comes through this function.
  */
 export function pagePlanOf(plan, todayEt) {
   const nextCheck = saidOf(plan?.nextCheck, todayEt);
   const research = pageFormOf(plan?.research, todayEt);
-  return nextCheck === plan?.nextCheck && research === plan?.research ? plan : { ...plan, nextCheck, research };
+  const said = nextCheck === plan?.nextCheck && research === plan?.research ? plan : { ...plan, nextCheck, research };
+  return said && Object.hasOwn(said, NOT_SENT) ? Object.fromEntries(Object.entries(said).filter(([name]) => name !== NOT_SENT)) : said;
 }
 
 /** The picture's two marks of a day to come, as it says each when it has none: its own reasons, held to them by its own route test. */

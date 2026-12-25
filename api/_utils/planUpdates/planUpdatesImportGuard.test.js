@@ -81,6 +81,8 @@ const DOOR = Object.freeze({
   readScanOf: 'archetypeRead/reader.js', scanViewOf: 'archetypeRead/view.js',
   NO_FAMILY_WHY: 'archetypeRead/model.js', SCAN_ANSWERS: 'archetypeRead/model.js', SCAN_READ_STATES: 'archetypeRead/model.js',
   pictureIsOn: 'planPicture/mode.js',
+  // how many of the pattern's steps hold tonight, by the picture's own steps, and whether its replay has an answer: pure
+  stepsHeldOf: 'planPicture/held.js',
   // the plan's calendar: the companies' report dates as the nightly job keeps them, and the big days of the economy
   readReportDates: 'companyReports/reader.js', getMacroEventsInWindow: 'macroCalendar.js',
   // the sources the plan's research counted (each finding's day comes from the searches it ran), and the stock's industry
@@ -103,7 +105,7 @@ const TAKES_A_DATABASE = ['appendEventsIn', 'eventRefOf', 'planRefOf', 'playerUp
 
 describe('the folder as the guard reads it', () => {
   it('holds these files, and reads api/ and src/ (the guard itself is running)', () => {
-    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'calendar.js', 'holidays.js', 'lines.js', 'model.js', 'panel.js', 'reader.js', 'since.js', 'source.js', 'sources.js', 'store.js']);
+    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'calendar.js', 'holidays.js', 'lines.js', 'model.js', 'panel.js', 'pattern.js', 'reader.js', 'since.js', 'source.js', 'sources.js', 'store.js']);
     expect(FILES.length).toBeGreaterThan(1500);
     for (const p of [ROUTE, 'src/App.jsx', 'api/_utils/ideaPlans/store.js']) expect(FILES.some((f) => f.path === p), p).toBe(true);
   });
@@ -118,7 +120,9 @@ describe('the folder as the guard reads it', () => {
       'lines.js': [],
       'model.js': [],
       'panel.js': ['model.js', 'since.js', 'source.js'],
-      'reader.js': ['calendar.js', 'model.js', 'panel.js', 'since.js', 'source.js', 'sources.js'],
+      // how far the pattern holds, and whether its replay has an answer: handed the scan's read the reader made
+      'pattern.js': ['source.js'],
+      'reader.js': ['calendar.js', 'model.js', 'panel.js', 'pattern.js', 'since.js', 'source.js', 'sources.js'],
       'since.js': ['source.js'],
       // the one door: every other task's file the folder uses
       'source.js': [...new Set(Object.values(DOOR))].map((m) => `api/_utils/${m}`).sort(),
@@ -147,6 +151,7 @@ describe('the folder as the guard reads it', () => {
       'lines.js': [],
       'model.js': [],
       'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'STOCK_INDUSTRIES', 'checkLineOf', 'dayAheadOf', 'etDateOf', 'linkOf', 'listIndustryOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
+      'pattern.js': ['stepsHeldOf'],
       'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readInvestigation', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
       'since.js': ['nightCloseIsoOf', 'splitAnswerAt'],
       'sources.js': ['countedSourcesOf', 'resultDaysOf'],
@@ -174,7 +179,7 @@ describe('one writer: store.js, inside a transaction', () => {
   const writesIn = (text, path) => memberNamesOf(text, path).filter((m) => WRITES.has(m.name)).map((m) => m.name).sort();
   it('no other file of the folder writes; the store runs one transaction, with one update (the gap\'s count) and the record\'s own write', () => {
     expect(Object.fromEntries(product.map((f) => [short(f.path), writesIn(f.text, f.path)]))).toEqual({
-      'answer.js': [], 'calendar.js': [], 'holidays.js': [], 'lines.js': [], 'model.js': [], 'panel.js': [], 'reader.js': [], 'since.js': [], 'source.js': [], 'sources.js': [],
+      'answer.js': [], 'calendar.js': [], 'holidays.js': [], 'lines.js': [], 'model.js': [], 'panel.js': [], 'pattern.js': [], 'reader.js': [], 'since.js': [], 'source.js': [], 'sources.js': [],
       'store.js': ['runTransaction', 'update', 'write'],
     });
     const store = code(own('store.js'));

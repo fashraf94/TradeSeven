@@ -189,6 +189,8 @@ export function caseFoundOn(signalSession, stage, { family = 'tf1', symbol = 'AA
   return { [`setupScanCases/${id}`]: { ...kase, id, signalSession, group: signalSession, entrySession: entry, fillCheck: kase.fillCheck && { ...kase.fillCheck, session: entry } } };
 }
 
-/** The archetype read's own answer for a world's plan, for the pure rows. */
-export const readOfWorld = async ({ db, plan }) => (await readArchetypeRead(db, { uid: PLAYER, plan: { ...plan, research: null } })).read;
+/** The archetype read's own answer for a world's plan: the read and the rows it rests on. */
+export const answerOfWorld = ({ db, plan }) => readArchetypeRead(db, { uid: PLAYER, plan: { ...plan, research: null } });
+/** The read alone, for the pure rows. */
+export const readOfWorld = async (world) => (await answerOfWorld(world)).read;
 export { formOf };

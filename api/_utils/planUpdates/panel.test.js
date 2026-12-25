@@ -406,6 +406,9 @@ describe('the panel whole', () => {
   it('its head: the version, the plan\'s id and revision, the stock, whether it is followed, how it ended', () => {
     expect(panel()).toMatchObject({ version: PANEL_VERSION, planId: 'plan-1', rev: 2, symbol: 'DE', name: 'Deere & Company', following: true, ended: null, health: { state: 'holding', words: 'Holding' } });
     expect(panel({ plan: endedPlan('player') })).toMatchObject({ following: false, ended: { by: 'player', reason: 'player_stopped', day: '2026-12-21', words: 'Dec 21' } });
+    // ended by its own price test: the day of the close that ended it, which the plan keeps, not the morning after
+    expect(panel({ plan: endedPlan('code', { ended: { at: '2026-12-22T12:30:00.000Z', by: 'code', reason: 'wrong_if_price', day: '2026-12-21' } }) }).ended).toEqual({ by: 'code', reason: 'wrong_if_price', day: '2026-12-21', words: 'Dec 21' });
+    expect(panel({ plan: endedPlan('code', { ended: { at: '2026-12-22T12:30:00.000Z', by: 'code', reason: 'wrong_if_price', day: 'Monday' } }) }).ended).toMatchObject({ day: '2026-12-22' });
     // 11 PM in New York is the next day in UTC: the day said is the Eastern one
     expect(panel({ plan: endedPlan('player', { ended: { at: '2026-12-22T03:30:00.000Z', by: 'player', reason: 'player_stopped' } }) }).ended).toMatchObject({ day: '2026-12-21', words: 'Dec 21' });
     expect(panel({ plan: checkedPlan('quiet', { health: { state: 'fine' } }) }).health).toBeNull();
@@ -431,6 +434,7 @@ describe('the panel whole', () => {
     stored: new Map([['DE', { night: '2026-12-21', through: '2027-03-23', reports: [{ date: '2027-02-18', timing: 'BeforeMarket' }] }], ['NUE', { night: '2026-12-21', through: '2027-03-23', reports: [{ date: '2027-01-26', timing: null }] }], ['CAT', null]]),
   });
   const SOURCES = [{ site: 'news1.example.com', url: 'https://news1.example.com/story-1', day: '2026-12-01', parts: ['fact', 'wrong_if'] }];
+  const PATTERN = { now: { night: '2026-12-18', title: 'A title', held: 2, of: 6, step: { number: 3, heading: 'A heading', why: null, line: 'A line.' } }, replay: true };
   const FULL = [
     panel({
       plan: { ...checkedPlan('read_through'), research: { ...planOfNight().research, premise: { claim: 'c', state: 'not_shown', line: 'l' }, choice: { symbol: 'DE', by: 'agent' }, candidates: [{ symbol: 'DE', sells: 's', ifRight: 'i', linkFindingId: 'f' }], fields: { wrongIf: { text: 't', check: 'date', value: { date: '2027-01-15' } } } } },
@@ -441,15 +445,15 @@ describe('the panel whole', () => {
         ],
         more: false,
       },
-      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(), calendar: CALENDAR, sources: SOURCES, level: 'well',
+      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(), calendar: CALENDAR, sources: SOURCES, level: 'well', pattern: PATTERN,
     }),
     panel({ plan: endedPlan('player'), price: null, scan: null }),
     panel({ price: { state: 'withheld', why: 'split_since' }, scan: { ok: true, read: { state: 'no_family', why: 'no_archetype' } } }),
   ];
   it('the parts made elsewhere stand in it as they were made, and one that could not be is null', () => {
     expect(CALENDAR.days.filter((d) => d.code === 'report')).toHaveLength(2);
-    expect(FULL[0]).toMatchObject({ calendar: CALENDAR, sources: SOURCES, level: 'well' });
-    expect(panel()).toMatchObject({ calendar: null, sources: null, level: null });
+    expect(FULL[0]).toMatchObject({ calendar: CALENDAR, sources: SOURCES, level: 'well', pattern: PATTERN });
+    expect(panel()).toMatchObject({ calendar: null, sources: null, level: null, pattern: null });
   });
   it('passes through the invited players\' view whole: every field it sends is named there', () => {
     for (const p of FULL) expect(playerAnswerOf({ panel: p })).toEqual({ panel: p });

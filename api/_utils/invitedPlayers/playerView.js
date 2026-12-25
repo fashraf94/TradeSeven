@@ -102,7 +102,9 @@ const QUOTA = Object.freeze({ investigationsToday: P, perDay: P, framingsToday: 
 /** A plan (planOf, as stored) as an invited player reads it: no player id, no schema, no source ids. */
 const PLAN = Object.freeze({
   planId: P, rev: P, createdAt: P, updatedAt: P, status: P,
-  ended: { at: P, by: P, reason: P },
+  // `day`: the day of the close that ended a plan by its own price test (the plan thread's ruling 5 of 25 Dec 2026). The
+  // archetype a plan keeps is not named: it leaves the server in no answer (directionPlans/pageCheckDay.js pagePlanOf)
+  ended: { at: P, by: P, reason: P, day: P },
   choice: { symbol: P, name: P, by: P, fromContext: P, option: P, at: P },
   research: FORM,
   known: [{ kind: P, symbol: P, relation: P, text: P, quote: P, source: { from: P, url: P, publishedDate: P }, addedAt: P }],
@@ -222,6 +224,8 @@ const PANEL = Object.freeze({
   sources: [{ site: P, url: P, day: P, parts: [P] }],
   level: P,
   companyInfo: { name: P, industry: P, list: P },
+  // Part E: how far the archetype's pattern holds tonight, in the picture's own words, and whether its replay has an answer
+  pattern: { now: { night: P, title: P, held: P, of: P, step: { number: P, heading: P, why: P, line: P } }, replay: P },
 });
 
 /** A number the picture draws, beside the text a player reads. */

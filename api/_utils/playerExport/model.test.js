@@ -142,7 +142,7 @@ describe('the file of one player\'s work', () => {
     ['forms[0].session', 'sharedResearchSessions/s_a_1', '', ['userId', 'shape', 'requestId', 'itemKey', 'entry', 'researchWorkId', 'adoption', 'retrieval', 'provenance', 'form', 'exchanges[0].exchangeId', 'exchanges[1].lines', 'lastStep.requestKey', 'question.proposedAt']],
     ['forms[0].form', 'sharedResearchSessions/s_a_1', 'form.', ['cost', 'route.line', 'route.said', 'premise.findingId', 'candidates[0].findingIds', 'fields.fact.findingId', 'fields.peers.items[0].findingId', 'fields.nextCheck.earningsSymbol', 'steps[0].costUsd', 'steps[0].model', 'steps[0].searches', 'notes[0].code']],
     ['research[0]', 'researchWork/rw_a_1', '', ['researchWorkId', 'userId', 'origin', 'sessionId', 'telemetry', 'summaryRevisions', 'superseded', 'lines', 'age', 'summary.rev', 'summary.basedOn', 'findings[0].findingId', 'findings[0].statusReason', 'findings[0].supersedes', 'findings[0].source.recordKind', 'findings[0].source.recordId']],
-    ['plans[0]', 'ideaPlans/s_a_1', '', ['schema', 'userId', 'source', 'wordsVersion', 'lastCheck', 'reviewDate', 'marketFacts', 'marks', 'sizing', 'bookIdeaId', 'health.strainedChecks', 'health.calmChecks', 'nextCheck.earningsSymbol', 'nextCheck.setOn', 'known[0].source.findingId', 'research.cost', 'research.route.line']],
+    ['plans[0]', 'ideaPlans/s_a_1', '', ['schema', 'userId', 'source', 'archetype', 'wordsVersion', 'lastCheck', 'reviewDate', 'marketFacts', 'marks', 'sizing', 'bookIdeaId', 'health.strainedChecks', 'health.calmChecks', 'nextCheck.earningsSymbol', 'nextCheck.setOn', 'known[0].source.findingId', 'research.cost', 'research.route.line']],
     ['planUpdates[0]', 'ideaUpdates/update_a_1', '', ['schema', 'updateId', 'checkId', 'userId', 'wokenBy', 'figures', 'priceTest', 'wordsVersion', 'wokenMoves', 'line.by', 'line.code', 'items[0].id', 'items[1].id', 'items[1].figures', 'items[2].id', 'moves.stock.fromCloseRestated', 'moves.market.fromSymbol', 'moves.market.reason']],
   ];
   // made by the route's view at the moment of a read and never stored, so the fixture cannot plant them: the view of a
@@ -229,6 +229,14 @@ describe('the file of one player\'s work', () => {
     // the same file whatever the moment it is made at: nothing in it is counted from now
     const later = copyOf({ stores: (await readPlayerStores(makeCopyDb(BOTH), A)).stores, madeAt: '2027-03-01T00:00:00.000Z' });
     expect(later.file.parts).toEqual((await copyFor(A)).file.parts);
+  });
+
+  it('a plan its own price test ended carries the day of the close that ended it; one the player stopped has none to carry', async () => {
+    const endedAs = async (ended) => (await copyFor(A, { ...seedA.docs, 'ideaPlans/s_a_1': { ...seedA.docs['ideaPlans/s_a_1'], status: 'ended', ended } })).file.parts.plans[0].ended;
+    const byCode = { at: '2026-12-22T12:30:00.000Z', by: 'code', reason: 'wrong_if_price', day: '2026-12-21' };
+    expect(await endedAs({ ...byCode, checkId: 'held-back' })).toEqual(byCode);
+    const byPlayer = { at: '2026-12-22T12:30:00.000Z', by: 'player', reason: 'player_stopped' };
+    expect(await endedAs(byPlayer)).toEqual(byPlayer);
   });
 
   it('each list is oldest first, whatever order the store answers in: the forms, the research, the plans, the updates', async () => {

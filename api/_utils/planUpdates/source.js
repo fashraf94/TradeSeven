@@ -39,6 +39,9 @@ export { readArchetypeRead as readScanOf } from '../archetypeRead/reader.js';
 export { playerViewOf as scanViewOf } from '../archetypeRead/view.js';
 export { ANSWERS as SCAN_ANSWERS, NO_FAMILY_WHY, STATES as SCAN_READ_STATES } from '../archetypeRead/model.js';
 export { planPictureIsOn as pictureIsOn } from '../planPicture/mode.js';
+// how many of the pattern's steps hold on the night of that read, and whether its replay has an answer (Part E of monitoring
+// in tabs): pure, and it draws nothing
+export { stepsHeldOf } from '../planPicture/held.js';
 
 // ── the plan's calendar (monitoring in tabs, the server half, Part B) ────────
 // the companies' report dates as the nightly job keeps them, and the big days of the economy

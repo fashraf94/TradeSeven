@@ -7,7 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { FAMILIES } from './families.js';
 import { idOf } from './row.js';
-import { readCases, readLatestNight, readNight, readRow, readSeries } from './reader.js';
+import { readCases, readLatestNight, readNight, readRow, readRowOfNight, readSeries } from './reader.js';
 import { rowIdOf } from './series.js';
 import { storeOf } from './store.js';
 import { makeScanDb } from './__fixtures__/scanDb.js';
@@ -160,6 +160,25 @@ describe('the read door', () => {
     await run(db, morningAfter(NIGHTS[2]));
     expect(db.peek(`setupScanCases/${NIGHTS[2]}_MSFT_tf1`)).toBeDefined();
     expect([(await readRow(db, 'tf1', 'MSFT')).night, (await readCases(db, 'tf1', 'MSFT')).open.map((c) => c.signalSession)]).toEqual([NIGHTS[1], [S]]);
+  });
+  it('a stock\'s row on a named night is that night\'s own, however many have finished since; a night with no row for it, one before the first and one not finished yet hold none', async () => {
+    const db = worldTo(NIGHTS[3]);
+    db.hooks.beforeWrite = (path) => { if (path === `setupScanNights/${NIGHTS[3]}_tf1`) throw new Error('killed'); };
+    await run(db, morningAfter(NIGHTS[3]));
+    for (const night of NIGHTS.slice(0, 3)) {
+      expect(await readRowOfNight(db, 'tf1', 'MSFT', night), night).toEqual({ state: 'computed', night, row: db.peek(`setupScanRows/${night}_MSFT_tf1`) });
+      expect((await readRowOfNight(db, 'tf1', 'MSFT', night)).row.session).toBe(night);
+    }
+    // the same as the door's own answer on the latest night
+    expect(await readRowOfNight(db, 'tf1', 'MSFT', NIGHTS[2])).toEqual(await readRow(db, 'tf1', 'MSFT'));
+    // written, and its night not finished: not shown
+    expect(db.peek(`setupScanRows/${NIGHTS[3]}_MSFT_tf1`)).toBeDefined();
+    const none = (night) => ({ state: 'not_computed_yet', night, row: null });
+    expect(await readRowOfNight(db, 'tf1', 'MSFT', NIGHTS[3])).toEqual(none(NIGHTS[3]));
+    expect(await readRowOfNight(db, 'tf1', 'ZZNONE', S)).toEqual(none(S));
+    expect(await readRowOfNight(db, 'tf1', 'MSFT', '2026-12-18')).toEqual(none('2026-12-18'));
+    expect(await readRowOfNight(db, 'zz', 'MSFT', S)).toEqual(none(S)); // another family's series
+    expect(await readRowOfNight(makeScanDb(), 'tf1', 'MSFT', S)).toEqual(none(S));
   });
   it('what an unfinished night has added to an older case is not shown: every case stands as it did on the finished night', async () => {
     const DOOR = ['AAPL', 'JPM', 'MSFT', 'NVDA', 'ORCL'];

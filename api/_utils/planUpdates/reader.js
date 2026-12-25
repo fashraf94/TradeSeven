@@ -27,25 +27,31 @@
 //   the price since following        the stock's and its sector fund's yearly bars from the day the count starts, and a
 //                                    night document and a splits file for each market day since (a followed plan only)
 //   the scan's read of the stock     the player's agents, the family's state and the stock's row (a followed plan only);
-//                                    handed the plan WITHOUT its research, so the plan's own stock is read and no other
+//                                    handed the plan WITHOUT its research, so the plan's own stock is read and no other.
+//                                    The same again by the archetype the plan keeps, only for a player who has changed
+//                                    theirs since and only while the picture is on: the replay is offered by that one
 //   the companies' report dates      a document for the plan's stock and one for each related company it kept
 //   the plan's own research          its session and its research record, by the session's id, owner-checked by the
 //                                    research store's own read: the sources it counted, and the level stored with them
 //
 // A PART THAT CANNOT BE READ DOES NOT TAKE THE PANEL WITH IT. The prices, the scan's read and the answers are each read
 // on their own: one that throws is logged once and the panel says "not read this time" for that part. The newer parts
-// (the calendar, the sources) are read AND BUILT on their own: whatever goes wrong in one, it is null and said once in the log. The
+// (the calendar, the sources, the pattern) are read AND BUILT on their own: whatever goes wrong in one, it is null and said once in the log. The
 // plan and the updates are the panel itself: a failure there is the route's error.
 
 import { calendarOf, companiesOf } from './calendar.js';
 import { ANSWERS, MARKS, UPDATES_READ } from './model.js';
 import { checkStateOf, endedDayOf, isAnswerable, lastCheckOf, panelOf, testOf } from './panel.js';
-import { baseDayOf, sinceOf } from './since.js';
+import { patternOf } from './pattern.js';
+import { sinceOf, startDayOf } from './since.js';
 import { sourcesOf, storedLevelOf } from './sources.js';
 import {
   etDateOf, eventIdOf, eventRefOf, historyOf, latestNightOf, planCheckFlagOn, pictureIsOn, planWakeFlagOn, readScanOf, readBars,
   readInvestigation, readNightAnswers, readPlan, readPlayerUpdates, readReportDates, sectorFundFactOf, sessionsBack,
 } from './source.js';
+
+// the night a plan came in, for the route to hand to the pattern's replay: the price line's own first day
+export { startDayOf } from './since.js';
 
 const FOLLOWING = 'following';
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -87,9 +93,9 @@ async function readSince(db, { plan, nowMs }) {
     if (!hasText(symbol)) return sinceOf({ baseDay: null, span: [] });
     const latest = latestNightOf(nowMs);
     if (!latest.ok) return NOT_READ;
-    const sessions = sessionsBack(latest.night, Infinity); // the newest first, back to the first night kept
-    const baseDay = baseDayOf({ createdAt: plan.createdAt, sessions });
-    const span = baseDay === null ? [] : sessions.filter((d) => d > baseDay).reverse();
+    const baseDay = startDayOf(plan);
+    // the market days since, back to the first night kept: none when the plan was followed after the latest night
+    const span = baseDay === null ? [] : sessionsBack(latest.night, Infinity).filter((d) => d > baseDay).reverse();
     // followed after the latest night, or before the first one kept: nothing to read
     if (span.length === 0) return sinceOf({ baseDay, span });
     const fundSymbol = sectorFundFactOf(symbol, null, null, null).fund ?? null;
@@ -105,16 +111,22 @@ async function readSince(db, { plan, nowMs }) {
   }
 }
 
+/** The plan without its research: the scan's read is then of the plan's own stock, and of no candidate or peer. */
+const ownStock = (plan) => ({ ...plan, research: null });
+
 /** The scan's read of the plan's own stock for the player's archetype. Never throws: a failed read reads as not read. */
 async function readScan(db, { uid, plan }) {
   try {
-    // without its research: the plan's own stock is read, and no candidate or peer
-    return await readScanOf(db, { uid, plan: { ...plan, research: null } });
+    return await readScanOf(db, { uid, plan: ownStock(plan) });
   } catch (err) {
     console.warn('[plan-updates] the scan\'s read was not read for a panel:', err?.message || err);
     return { ok: false, code: 'not_read' };
   }
 }
+
+/** The same read by the archetype the plan was followed with: `scan` itself, unless the plan keeps another than today's and the picture is on. */
+const readAsFollowed = (db, { uid, plan, scan, pictureOn }) => (pictureOn && hasText(plan.archetype) && plan.archetype !== scan.read.archetype
+  ? readScanOf(db, { uid, plan: ownStock(plan), asFollowed: true }) : scan);
 
 /**
  * What the player already answered on one update: their mark, and which of the three answers they gave. Each is an
@@ -172,5 +184,9 @@ export async function readPanel(db, { uid, planId, nowMs }) {
     nextDay: checkStateOf({ plan, todayEt, checksOn: switches.checksOn }).next?.day ?? null, testDay: testOf(plan.research, todayEt)?.answerBy?.day ?? null,
   }));
   const sources = research === null ? null : await partOf('the sources', () => sourcesOf(research));
-  return panelOf({ plan, updates, answered, price, scan, todayEt, ...switches, calendar, sources, level: storedLevelOf(research?.session) });
+  // a read that failed said so already; a plan that has ended has none
+  const pattern = scan?.ok === false ? null : await partOf('the pattern', async () => patternOf({
+    scan, asFollowed: scan === null ? null : await readAsFollowed(db, { uid, plan, scan, pictureOn: switches.pictureOn }), pictureOn: switches.pictureOn,
+  }));
+  return panelOf({ plan, updates, answered, price, scan, todayEt, ...switches, calendar, sources, level: storedLevelOf(research?.session), pattern });
 }

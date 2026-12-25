@@ -54,6 +54,17 @@ describe('a plan file as its page is sent it', () => {
     const other = pagePlanOf(freeze(planWith('2026-12-21', '2026-12-29')), TODAY);
     expect([other.nextCheck.date, other.research.fields.nextCheck.date]).toEqual([null, '2026-12-29']);
   });
+  it('the archetype it was followed with is not sent, whether or not a day is cut; what is stored keeps it', () => {
+    for (const day of ['2026-12-21', TODAY, '2026-12-29']) {
+      for (const archetype of ['momentum_chaser', null]) {
+        const stored = freeze({ ...planWith(day), archetype });
+        const sent = pagePlanOf(stored, TODAY);
+        // byte for byte what a plan without the field is sent as
+        expect(JSON.stringify(sent), day).toBe(JSON.stringify(pagePlanOf(planWith(day), TODAY)));
+        expect([Object.hasOwn(sent, 'archetype'), stored.archetype]).toEqual([false, archetype]);
+      }
+    }
+  });
   it('nothing passed, or no plan at all: the same object', () => {
     for (const plan of [planWith(TODAY), planWith('2026-12-29'), null, undefined, {}, { planId: 'p' }, { nextCheck: null, research: null }]) expect(pagePlanOf(plan, TODAY)).toBe(plan);
   });

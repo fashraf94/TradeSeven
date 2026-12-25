@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { followedPlan } from '../factSheet/__fixtures__/stored.js';
 import { NIGHT, checkDbOf, runAt, seedOf } from '../planChecks/__fixtures__/checkNight.js';
 import { FUND_LEFT_OUT, PRICE_WITHHELD } from './model.js';
-import { baseDayOf, sinceOf, tenthsOf, tenthsText } from './since.js';
+import { baseDayOf, sinceOf, startDayOf, tenthsOf, tenthsText } from './since.js';
 import { historyOf, nightCloseIsoOf, sessionsBack } from './source.js';
 
 describe('the percent: exact on the closes\' own digits, rounded once, half away from zero', () => {
@@ -99,6 +99,40 @@ describe('the day it counts from: the last market day whose close the follow had
     expect(seen).toEqual(GRID);
     // and the days differ across the grid, so the comparison is of more than one answer
     expect(new Set(GRID.map((createdAt) => baseDayOf({ createdAt, sessions }))).size).toBeGreaterThanOrEqual(6);
+  });
+});
+
+// The pattern's replay takes "the night the plan came in" from here (monitoring in tabs, the server half, Part E): the
+// price line's own first day, worked out from the plan alone.
+describe('the same day from the plan alone, with no list of market days handed in', () => {
+  it('equal to the rule above at each close of half a year, one millisecond either side of it, and between closes', { timeout: 30_000 }, () => {
+    const sessions = sessionsBack(NIGHT, Infinity);
+    const seen = new Set();
+    for (const d of sessions.slice(0, 120)) {
+      const close = Date.parse(nightCloseIsoOf(d));
+      for (const at of [close - 1, close, close + 1, close + 9 * 3_600_000, close + 40 * 3_600_000]) {
+        const createdAt = new Date(at).toISOString();
+        if (createdAt.slice(0, 10) > NIGHT) continue; // the list handed in ends there
+        const day = startDayOf({ createdAt });
+        expect(day, createdAt).toBe(baseDayOf({ createdAt, sessions }));
+        seen.add(day);
+      }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(120);
+  });
+  it.each([
+    ['this evening, before any job has decided the night', '2026-12-24T22:00:00.000Z', '2026-12-24'],
+    ['on Christmas Day', '2026-12-25T18:00:00.000Z', '2026-12-24'],
+    ['on a half day, after its early close', '2026-12-24T18:00:00.000Z', '2026-12-24'],
+    ['on a half day, before it', '2026-12-24T17:59:59.999Z', '2026-12-23'],
+    ['on the first Monday of a year, before the close', '2027-01-04T20:00:00.000Z', '2026-12-31'],
+    ['after the last close the market calendar holds', '2027-12-31T21:00:00.000Z', '2027-12-31'],
+    ['a few days after its end', '2028-01-05T15:00:00.000Z', '2027-12-31'],
+  ])('a plan followed %s', (_what, createdAt, day) => {
+    expect(startDayOf({ createdAt })).toBe(day);
+  });
+  it('none for a plan whose time cannot be read, and for one followed long after the calendar\'s end', () => {
+    for (const plan of [null, undefined, {}, { createdAt: null }, { createdAt: 'last week' }, { createdAt: '2028-03-01T15:00:00.000Z' }]) expect(startDayOf(plan)).toBeNull();
   });
 });
 

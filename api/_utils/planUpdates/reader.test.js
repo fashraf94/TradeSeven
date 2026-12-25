@@ -22,6 +22,7 @@ vi.mock('../../../src/config/planWakeFlags.js', async (original) => ({ ...(await
 vi.mock('../planPicture/mode.js', async (original) => ({ ...(await original()), planPictureIsOn: () => flags.picture }));
 // a newer part whose own code fails: the part named in `flags.broken` throws while it is built
 vi.mock('./calendar.js', async (original) => { const real = await original(); return { ...real, calendarOf: (a) => { if (flags.broken === 'calendar') throw new Error('planted: the calendar broke'); return real.calendarOf(a); } }; });
+vi.mock('./pattern.js', async (original) => { const real = await original(); return { ...real, patternOf: (a) => { if (flags.broken === 'pattern') throw new Error('planted: the pattern broke'); return real.patternOf(a); } }; });
 
 // the stored report dates' own names, as companyReports/model.js holds them (that folder's guard lists who may load it)
 const REPORT_DATES = 'companyReportDates';
@@ -80,6 +81,8 @@ describe('one plan\'s panel, from what the real job stored', () => {
       sources: [{ site: 'news1.example.com', url: 'https://news1.example.com/story-1', day: '2026-12-01', parts: ['fact', 'wrong_if'] }],
       level: 'thin',
       companyInfo: { name: 'Deere & Company', industry: 'Machinery', list: 'game' },
+      // a player with no agent has no pattern (its own rows are below)
+      pattern: { now: null, replay: false },
     });
     // the line day by day: every market day from the day it counts from, and its last entry is the two figures
     const { series } = (await ask(db)).price;
@@ -208,7 +211,9 @@ describe('a part that cannot be read does not take the panel with it', () => {
   it('the scan\'s read, and the player\'s answers', async () => {
     const db = await checkedWorld();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect((await ask(failing(db, ({ collection }) => collection === 'agents'))).scan).toEqual({ state: 'not_read' });
+    // the pattern rests on that same read: null with it, and the log says it once
+    expect(await ask(failing(db, ({ collection }) => collection === 'agents'))).toMatchObject({ scan: { state: 'not_read' }, pattern: null });
+    expect(warn).toHaveBeenCalledTimes(1);
     const got = await ask(failing(db, ({ path }) => path?.startsWith('ideaEvents/')));
     expect(got).toMatchObject({ update: { mark: null, answers: [] }, price: { state: 'shown' } });
     expect(warn).toHaveBeenCalledTimes(2);
@@ -222,6 +227,14 @@ describe('a part that cannot be read does not take the panel with it', () => {
     flags.broken = 'calendar';
     expect(await ask(db)).toEqual({ ...whole, calendar: null });
     expect(warn.mock.calls.slice(1)).toEqual([[expect.stringMatching(/the calendar was not read/), 'planted: the calendar broke']]);
+  });
+  it('the pattern: null when its own code fails; the scan\'s word and line stand, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    flags.broken = 'pattern';
+    expect(await ask(db)).toEqual({ ...whole, pattern: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the pattern was not read/), 'planted: the pattern broke']]);
   });
   it('the sources and the level: null when the plan\'s research cannot be read; the sources alone when only its record cannot', async () => {
     const db = await checkedWorld();
@@ -291,7 +304,9 @@ describe('the price since following, from the stored bars', () => {
     db.put(`ideaPlans/${PLAN_ID}`, { ...plan, status: 'ended', ended: { at: '2026-12-19T13:30:00.000Z', by: 'player', reason: 'player_stopped' } });
     const queries = db.log.queries.length;
     const gets = db.log.getAlls.length;
+    flags.picture = true;
     const got = await ask(db);
+    expect(got.pattern).toEqual({ now: null, replay: false });
     expect(got).toMatchObject({ following: false, price: null, scan: null, check: { code: 'ended', next: null }, head: { code: 'ended' }, actions: { first: null, keep: false, again: false, stop: false, mark: true, newIdea: true } });
     expect(got.ended).toEqual({ by: 'player', reason: 'player_stopped', day: '2026-12-19', words: 'Dec 19' });
     const read = [...db.log.queries.slice(queries).map((q) => q.collection), ...db.log.getAlls.slice(gets).flatMap((g) => g.paths.map((p) => p.split('/')[0]))];
@@ -388,6 +403,44 @@ describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype
     expect(got.price).toMatchObject({ state: 'shown', from: '2026-12-11', through: S, stock: { symbol: 'AAPL', text: '+1.8' }, fund: { symbol: 'XLK', text: '-1.2' } });
     // not checked yet, and no update: nothing to keep or to mark; Stop is there
     expect(got).toMatchObject({ head: { code: 'not_checked' }, update: null, actions: { first: null, keep: false, again: false, stop: true, mark: false, newIdea: false } });
+  });
+  it('the pattern (Part E): how many of its steps hold tonight and the first that does not, in the picture\'s own line, whether the picture is on or not; its replay only while it is on', async () => {
+    const off = await read('T4');
+    expect(off.pattern).toEqual({
+      now: { night: S, title: 'Trend Follower, Pullback and Resume', held: 2, of: 6, step: { number: 3, heading: 'It dipped to its 20-day average', why: null, line: expect.stringMatching(/^Not yet\. Its lowest low of the last three sessions is \$/) } },
+      replay: false,
+    });
+    expect((await read('T1')).pattern).toEqual({ now: { night: S, title: 'Trend Follower, Pullback and Resume', held: 6, of: 6, step: null }, replay: false });
+    flags.picture = true;
+    expect((await read('T4')).pattern).toEqual({ ...off.pattern, replay: true });
+    // no steps play tonight, or the stock was not judged: the night the plan came in can still be replayed
+    for (const name of ['T7', 'D6', 'splitInside']) expect((await read(name)).pattern, name).toEqual({ now: null, replay: true });
+    // no pattern for the archetype, no agent, and no row for the night: neither
+    const agent = (over) => ({ 'agents/agent-1': { ownerId: PLAYER, archetype: 'momentum_chaser', name: 'Ace', ...over } });
+    const night = { 'setupScanState/tf1': { family: 'tf1', floor: S, lastFinished: '2026-12-22', lastFinishedAt: 'x' } };
+    for (const more of [agent({ archetype: 'contrarian' }), agent({ ownerId: 'someone-else' }), night]) expect((await read('T1', more)).pattern).toEqual({ now: null, replay: false });
+  });
+  it('a player who has changed archetype since: `now` is by today\'s, as the scan\'s line beside it, and the replay by the one the plan was followed with; the second read is made only then, and only while the picture is on', async () => {
+    /** One read of world T1 (the Trend Follower's), by this agent, of a plan that keeps this archetype: its answer, and which scan states and agents it asked for. */
+    const by = async (today, kept) => {
+      const { world, db } = scanWorld('T1', { 'agents/agent-1': { ownerId: PLAYER, archetype: today, name: 'Ace' } });
+      const { archetype: _none, ...plan } = world.plan;
+      db.put(`ideaPlans/${plan.planId}`, kept === undefined ? plan : { ...plan, archetype: kept });
+      const states = [];
+      const watched = { ...db, collection: (name) => { const col = db.collection(name); return name === 'setupScanState' ? { ...col, doc: (id) => { states.push(id); return col.doc(id); } } : col; } };
+      const { pattern, scan } = await readPanel(watched, { uid: PLAYER, planId: world.plan.planId, nowMs: AT });
+      return { held: pattern.now?.held ?? null, replay: pattern.replay, scan: scan.state, states, agents: db.log.queries.filter((q) => q.collection === 'agents').length };
+    };
+    flags.picture = true;
+    // today's has no pattern, the plan's own has one: the replay stands. The other way round it does not
+    expect(await by('contrarian', 'momentum_chaser')).toEqual({ held: null, replay: true, scan: 'no_pattern', states: ['tf1'], agents: 1 });
+    expect(await by('momentum_chaser', 'contrarian')).toEqual({ held: 6, replay: false, scan: 'read', states: ['tf1'], agents: 1 });
+    // the plan's own family has no night yet
+    expect(await by('momentum_chaser', 'diversifier')).toEqual({ held: 6, replay: false, scan: 'read', states: ['tf1', 'dv1'], agents: 1 });
+    // nothing changed, or the plan keeps none: one read
+    for (const kept of ['momentum_chaser', null, undefined]) expect(await by('momentum_chaser', kept), String(kept)).toEqual({ held: 6, replay: true, scan: 'read', states: ['tf1'], agents: 1 });
+    flags.picture = false;
+    expect(await by('contrarian', 'momentum_chaser')).toEqual({ held: null, replay: false, scan: 'no_pattern', states: [], agents: 1 });
   });
   it('only the plan\'s own stock is read: no scan row of a candidate or a peer of its research is opened', async () => {
     const world = worldOf('T1');

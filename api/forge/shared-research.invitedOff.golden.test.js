@@ -216,8 +216,11 @@ async function runAll({ form = 'off', invited = undefined, players = PLAYERS } =
   const session = env.doc(`sharedResearchSessions/${a}`);
   const built = planOf({ session, record: env.doc(`researchWork/${session.researchWorkId}`), userId: FOUNDER, nowIso: NOW });
   expect(built.ok).toBe(true);
-  // saved before 24 Dec 2026, as the golden holds it: with the words' first version (words.js is at its second since)
-  env.store.set(`ideaPlans/${a}`, { ...built.plan, wordsVersion: 1 });
+  // saved before 24 Dec 2026, as the golden holds it: with the words' first version (words.js is at its second since), and
+  // without the archetype a plan keeps since 25 Dec 2026: the one stamped on the form's session, checked here and taken out
+  const { archetype, ...made } = built.plan;
+  expect(archetype).toBe(AGENTS['agents/agent-1'].archetype);
+  env.store.set(`ideaPlans/${a}`, { ...made, wordsVersion: 1 });
   env.store.set(`ideaPlanIndex/${FOUNDER}`, { userId: FOUNDER, following: [a], updatedAt: NOW });
   const rowsAtSetup = { [`sharedResearchSessions/${a}`]: env.doc(`sharedResearchSessions/${a}`).planRow };
   state.form = form;

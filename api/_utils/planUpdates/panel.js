@@ -27,8 +27,9 @@
 //   calendar what happened on the plan and what is set to come, by day (monitoring in tabs, the server half; calendar.js)
 //   sources  the sources the plan's research counted, one a site, and `level`, the evidence level stored with them (sources.js)
 //   companyInfo  the stock's name, its industry, and which stock list that came from
+//   pattern  how many of the archetype's steps hold tonight, the first that does not, and whether the replay has an answer (pattern.js)
 //
-// A PART MADE ELSEWHERE COMES IN WHOLE. The calendar and the sources are built by their own files and handed in finished;
+// A PART MADE ELSEWHERE COMES IN WHOLE. The calendar, the sources and the pattern are built by their own files and handed in finished;
 // one that could not be read or built is null here and takes nothing with it (reader.js).
 //
 // WHAT A PLAYER NEVER GETS FROM HERE: an id of a check or of an item, a cost, a count of calls or searches, a reason code
@@ -64,8 +65,11 @@ export function lastCheckOf(plan) {
   return { night: c.night, result: c.result, checkId: hasText(c.checkId) ? c.checkId : null };
 }
 
-/** The day a plan ended, or null while it is followed. */
-export const endedDayOf = (plan) => (plan.status !== FOLLOWING && typeof plan.ended?.at === 'string' ? etDateOf(plan.ended.at) : null);
+/**
+ * The day a plan ended, or null while it is followed: the day of the close that ended it where the plan keeps one (its own
+ * price test's; the check runs the morning after), else the Eastern day it was ended on. The board's row says the same day.
+ */
+export const endedDayOf = (plan) => (plan.status === FOLLOWING ? null : isDay(plan.ended?.day) ? plan.ended.day : typeof plan.ended?.at === 'string' ? etDateOf(plan.ended.at) : null);
 
 const STATE_OF_RESULT = Object.freeze({ quiet: 'quiet', read_through: 'read_through', data_gap: 'gap', strained: 'strained' });
 
@@ -347,8 +351,9 @@ export function actionsOf({ following, state, shown, newest, requestsOn }) {
  * @param {object|null} [a.calendar]  calendar.js calendarOf's answer; null when it could not be made
  * @param {object[]|null} [a.sources]  sources.js sourcesOf's answer; null when the plan's research could not be read
  * @param {string|null} [a.level]      sources.js storedLevelOf's answer
+ * @param {object|null} [a.pattern]    pattern.js patternOf's answer; null when the scan's read could not be read
  */
-export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn, calendar = null, sources = null, level = null }) {
+export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn, calendar = null, sources = null, level = null, pattern = null }) {
   const following = plan.status === FOLLOWING;
   const symbol = text(plan.choice?.symbol);
   const state = checkStateOf({ plan, todayEt, checksOn });
@@ -379,5 +384,6 @@ export function panelOf({ plan, updates, answered = null, price, scan, todayEt, 
     calendar,
     sources, level,
     companyInfo: companyInfoOf(plan),
+    pattern,
   };
 }

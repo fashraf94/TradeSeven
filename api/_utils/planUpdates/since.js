@@ -10,6 +10,9 @@
 // load, so it is written again here (the plan thread's ruling of 24 Dec 2026, answer 17) and since.test.js holds the two
 // equal over a grid of follow times, through the real job.
 //
+// THE SAME DAY IS THE NIGHT THE PLAN CAME IN for the pattern's replay (startDayOf; the plan thread's ruling 6 of 25 Dec 2026: one
+// starting close for the price line and the picture). It is worked out from the plan's own time alone, with no clock.
+//
 // THE DAY IT RUNS TO is the newest night after that day with a stored bar of the stock, no later than the latest night a
 // job has decided. The answer names both days: the update's own moves run over a different span (since the last check).
 //
@@ -28,6 +31,7 @@
 
 import { nightCloseIsoOf, splitAnswerAt } from './source.js';
 
+const DAY_MS = 86_400_000;
 const isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 const isPos = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
@@ -47,6 +51,21 @@ export function baseDayOf({ createdAt, sessions }) {
     if (Number.isFinite(close) && close <= made) return d;
   }
   return null;
+}
+
+/** How many days back startDayOf looks: more than the market has ever been closed in a row. */
+const LOOK_BACK_DAYS = 10;
+
+/**
+ * The day a plan's count starts from: baseDayOf's answer for the plan's own time, whatever night a job has decided since.
+ * The days asked are the plan's own and those just before it; one the market was closed on has no close and is passed over.
+ * Null for a plan with no time that can be read.
+ */
+export function startDayOf(plan) {
+  const made = Date.parse(plan?.createdAt);
+  if (!Number.isFinite(made)) return null;
+  const sessions = Array.from({ length: LOOK_BACK_DAYS }, (_, i) => new Date(made - i * DAY_MS).toISOString().slice(0, 10));
+  return baseDayOf({ createdAt: plan.createdAt, sessions });
 }
 
 /** A positive number's own decimal digits and how many of them follow the point; null for a number not written that way. */

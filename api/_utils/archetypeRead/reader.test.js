@@ -144,6 +144,30 @@ describe('the archetype\'s read for a plan, from the database', () => {
     const { read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN, archetype: 'diversifier', family: 'dv1' });
     expect([read.family, read.archetype]).toEqual(['tf1', 'momentum_chaser']);
   });
+  it('asked as the plan was followed: by the archetype the plan itself keeps, and no agent is read. A plan that keeps none, and every caller that does not ask, is read by today\'s', async () => {
+    const agent = agentDoc('agent-1', 'player-1', 'momentum_chaser');
+    const kept = { ...PLAN, archetype: 'diversifier' };
+    const db = dbOf(agent);
+    const { read } = await readArchetypeRead(db, { uid: 'player-1', plan: kept, asFollowed: true });
+    expect([read.family, read.archetype, codes(read)[0]]).toEqual(['dv1', 'diversifier', ['stock', 'CSCO', 'found', 'D1']]);
+    expect(db.log.queries).toEqual([{ collection: 'ideaPlans', where: [['userId', '==', 'player-1']] }]); // the join's own, and no agent
+    for (const [plan, asFollowed] of [[kept, false], [kept, undefined], [kept, 'yes'], [PLAN, true], [{ ...PLAN, archetype: null }, true], [{ ...PLAN, archetype: ' ' }, true], [{ ...PLAN, archetype: 7 }, true]]) {
+      const today = (await readArchetypeRead(dbOf(agent), { uid: 'player-1', plan, asFollowed })).read;
+      expect([today.family, today.archetype], JSON.stringify([plan.archetype, asFollowed])).toEqual(['tf1', 'momentum_chaser']);
+    }
+    const none = await readArchetypeRead(dbOf(agent), { uid: 'player-1', plan: { ...PLAN, archetype: 'contrarian' }, asFollowed: true });
+    expect([none.read.state, none.read.why, [...none.doors]]).toEqual(['no_family', 'archetype_has_no_family', []]);
+  });
+  it('the rows go with the read: what the scan\'s door answered for each of the plan\'s stocks, and none of another plan\'s; the player\'s view holds none of it', async () => {
+    for (const [archetype, family, other] of [['momentum_chaser', 'tf1', []], ['diversifier', 'dv1', [planDoc('plan-2', 'player-1', 'AAPL'), AAPL_ROW]]]) {
+      const db = dbOf(agentDoc('agent-1', 'player-1', archetype), ...other);
+      const { read, doors } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
+      expect([...doors.keys()]).toEqual(['CSCO', 'MSFT', 'ORCL']);
+      for (const s of read.stocks) expect(doors.get(s.symbol)).toEqual({ state: 'computed', night: S, row: db.peek(`setupScanRows/${S}_${s.symbol}_${family}`) });
+      expect(read.stocks.map((s) => s.rowId)).toEqual([...doors.values()].map((d) => d.row.id));
+      expect(JSON.stringify(playerViewOf(read))).not.toMatch(/doors|readings|_tf1|_dv1/);
+    }
+  });
   it.each([
     ['contrarian', 'archetype_has_no_family'], ['analyst', 'archetype_has_no_family'], ['degen', 'archetype_has_no_family'], ['guardian', 'archetype_has_no_family'], ['', 'no_archetype'],
   ])('an archetype with no family on main (%j): `no_family`, and no row and no plan is read', async (archetype, why) => {

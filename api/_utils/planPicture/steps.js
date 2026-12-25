@@ -80,6 +80,9 @@ const STEPS = Object.freeze({
 export const PATTERNS_BUILT = Object.freeze(Object.keys(STEPS));
 for (const name of PATTERNS_BUILT) if (STEPS[name].length !== WORDS[name].steps.length) throw new Error(`planPicture: ${name}'s steps are not the lines file's`);
 
+/** A pattern's own title, by the lines file. */
+export const titleOf = (pattern) => WORDS[pattern].title;
+
 /**
  * Which pattern plays and how far: the archetype read's own (rule 2). One reason of its "not judged" plays too (the
  * addition's ruling 2): a Diversifier's setup whose sector step could not be read plays as far as that step.
