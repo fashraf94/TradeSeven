@@ -520,7 +520,7 @@ Over thirteen typed forms and every listed company, no name the first clause bro
 
 ### The proofs again
 
-**Proof 1.** The same stored reads, with the second run's 72 added. The script printed and wrote ids, counts and route names only. The read-b folder was read once for this, as the exam thread allowed. **That one pass ran on the first clause, `c6f7cbcf6`, before the reader's findings.**
+**Proof 1.** The same stored reads, with the second run's 72 added. The script printed and wrote ids, counts and route names only. The read-b folder was read once for this, as the exam thread allowed. **That pass ran on the first clause, `c6f7cbcf6`, before the reader's findings. A second pass over the read-b folder ran on the last commit: it is below the table.**
 
 | Stored reads | How many | The route gives the stored route again | Differs from main's route | Differs from the route as built |
 |---|---|---|---|---|
@@ -533,11 +533,16 @@ Over thirteen typed forms and every listed company, no name the first clause bro
 - No read moved from the route as built: 0 of 502, on either list.
 - `nuclear-power`, run 2: main's route would have made it an idea by the model's area words. The area has five words in ordinary case and begins with a capital, and main's strict test read a company from that first capital alone. This is what the rule of Dec 24 was for. The clause does not touch it.
 
-**What holds for the last commit, and what was not read again.** The sitting folders were not opened a second time.
+**What holds for the last commit.** The read-a and directions-a folders were not opened a second time. The read-b folder was, once more, on the exam thread's later word (the last bullet).
 
 - 499 of the 502 reads take the same route on main and as built. The route now can only lie between those two, so they cannot have moved.
 - `nuclear-power`, run 2, is in this build's own run folder. It was replayed on the last commit: still a direction.
-- **`RB-T1`, run 1 and run 2, were not read on the last commit.** On the first clause they are directions. The later commits only widen which spellings count as a name's own later word, so a read can only have moved if its words hold a name in one of those spellings. Only a pass over that folder can show it. That needs the exam thread's word (question 7, below).
+- **`RB-T1`, run 1 and run 2, are still directions on the last commit.** The first stop report asked for one more pass, because the clause was widened twice after the first one. The exam thread allowed it (the plan thread's page of December 25, 2026, 5:00 PM CT): one pass over every stored read of the read-b folder, on `6a9e43f61`. It ran once, at 5:03 PM CT, by the same script, which printed and wrote ids, counts, list names and route names only. The folder was not opened again after it. Its counts:
+  - 48 stored reads, all opened on the research list. The saved reply was read for all 48.
+  - On the research list, 2 reads differ from main's route: `RB-T1`, run 1 and run 2. Main makes each an idea (`names_company`). The last commit makes each a direction, as the exam thread's key expects. The other 46 get the route main gives them.
+  - None of the 48 differs from the route as built on December 24.
+  - On the game list, none of the 48 differs from main's route.
+  - The 48 by route, on the research list. Main: 14 directions, 2 ideas by a named company, 8 ideas by the model's own reading, 16 none, 8 one company. The last commit: 16 directions, 8 ideas by the model's own reading, 16 none, 8 one company.
 
 **Proof 2.** The 74 short directions in five casings, on both lists, for a direction reading and for a none reading, on the last commit. The numbers are those of section 6, and the script's output file is byte for byte the one made on the first clause. A first capital and Title Case equal small letters for every one of the 74.
 
@@ -627,6 +632,18 @@ Duration  556.67s (transform 99.16s, setup 0ms, import 837.68s, tests 3049.09s, 
 ### A question for the plan thread
 
 7. **May `RB-T1` be read once more, on the last commit?** The one allowed pass over the read-b folder ran on the first clause. The clause was then widened twice on a reader's findings. One more pass, ids and route names only, would show whether the two reads of `RB-T1` are still directions. Without it, that one line of proof 1 stands for the first clause only.
+
+   **Answered on December 25, 2026, 5:00 PM CT: yes, one pass, over every stored read of that folder.** It ran, and both reads are still directions. The counts are under "The proofs again".
+
+### The exam thread's answers to the stop report
+
+From the plan thread's page of December 25, 2026, 5:00 PM CT. Nothing to build.
+
+- **The readings added on the reader's findings are accepted:** a name's words compared as the name reader spells them (a possessive ending, a dropped apostrophe, a mark typed with no space); a "&" standing alone is the word "and"; an "and" or "&" the name does not hold is an ordinary word and ends the name's run.
+- **The hyphen,** at 34 of the 42: as ruled.
+- **The eight game names that stay directions** when typed first with their capitals are accepted. They are listed by name under "The counts, over every listed company", so the pilot's counts can be read against them.
+- **The three known limits are accepted as limits:** a capital inside the first word; a capital after a mark that is no hyphen; ten research-only names in one typed form.
+- **The read-b pack stays sealed** for a blind read of the read step's words.
 
 ## 14. The five fixed lines, as the founder approved them
 
