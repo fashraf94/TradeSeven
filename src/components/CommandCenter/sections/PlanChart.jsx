@@ -12,8 +12,10 @@
 // No effect, timer, listener or observer.
 
 import React, { memo } from 'react';
+import { ONBOARDING_GUIDE_ENABLED } from '../../../config/onboardingGuideFlags';
 import { cssVar } from '../../../theme/cssTokens';
 import { formatHubMarketDate } from '../hub/activityDates';
+import { chartDay } from '../hub/guideExamples';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR_2, MONO, tint } from '../hub/hubStyle';
 import { WIDE, besideOf, drawnFor, lineOf, markOf, tagsOf } from '../hub/planChartModel';
@@ -143,7 +145,7 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
     { key: 'wrong', y: chart.wrong, color: C.neg, text: plan?.wrongIf?.text },
   ].filter(Boolean);
   return (
-    <div role="img" aria-label={PLANS.chart.label(name, CHART_DAYS, formatHubMarketDate(days[days.length - 1].date))} data-hub-plan-price-chart={frame ? 'play' : 'rest'} data-hub-plan-shown={shown} style={{ position: 'relative', height: chart.height, minWidth: 0, userSelect: 'none' }}>
+    <div role="img" aria-label={PLANS.chart.label(name, CHART_DAYS, ONBOARDING_GUIDE_ENABLED ? chartDay(days[days.length - 1].date) : formatHubMarketDate(days[days.length - 1].date))} data-hub-plan-price-chart={frame ? 'play' : 'rest'} data-hub-plan-shown={shown} style={{ position: 'relative', height: chart.height, minWidth: 0, userSelect: 'none' }}>
       <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: chart.gutter }}>
         {levelsOn ? <Levels chart={chart} /> : null}
         <svg viewBox={`0 0 ${WIDE} ${chart.height}`} preserveAspectRatio="none" style={fillsPlace}>
@@ -172,7 +174,7 @@ export default function PlanChart({ picture, chart, name, phone, frame = null })
         {frame && !frame.ended && shown > 0 ? (
           <>
             <span style={{ position: 'absolute', left: across(chart.candles[head].x), top: chart.top - 6, height: chart.foot - chart.top + 6, borderLeft: `1px solid ${HAIR_2}` }} />
-            <Word data-hub-plan-head="" style={{ left: across(chart.candles[head].x), top: 0, transform: `translateX(${head >= days.length / 4 ? '-88%' : '-12%'})`, fontFamily: MONO, fontSize: 11, color: C.ink, background: C.raised, border: `1px solid ${HAIR_2}` }}>{formatHubMarketDate(days[head].date)}</Word>
+            <Word data-hub-plan-head="" style={{ left: across(chart.candles[head].x), top: 0, transform: `translateX(${head >= days.length / 4 ? '-88%' : '-12%'})`, fontFamily: MONO, fontSize: 11, color: C.ink, background: C.raised, border: `1px solid ${HAIR_2}` }}>{ONBOARDING_GUIDE_ENABLED ? chartDay(days[head].date) : formatHubMarketDate(days[head].date)}</Word>
           </>
         ) : null}
         {adds.levels && chart.peak ? (

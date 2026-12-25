@@ -11,10 +11,12 @@ import { RESEARCH_DIRECTORY, RESEARCH_DIRECTORY_META } from './researchDirectory
 import { ALL_TICKERS, INDUSTRY_ETFS, SECTOR_ETFS, STOCK_UNIVERSE } from './rankingConfig.js';
 import { INDEX_SYMBOLS as INDEX_REGISTRY_SYMBOLS } from './indexRegistry.js';
 import { INDEX_SYMBOLS as INTRADAY_INDEX_SYMBOLS } from './intraday/universe.js';
+import { GAME_COMPANY_NAMES } from './sharedResearch/gameCompanyNames.js';
 import { INDEX_NAMES } from './sharedResearch/stepSchema.js';
 import { INDEX_SUBJECTS } from './wireContracts.js';
 import { PRACTICE_FIELD_FUNDS } from '../../src/data/practiceFieldFunds.js';
 import { INDEX_SYMBOLS as CLIENT_INDEX_SYMBOLS } from '../../src/constants/indexRegistry.js';
+import { stockOf } from '../../src/components/CommandCenter/hub/guideModel.js';
 
 const SRC = readFileSync(fileURLToPath(new URL('./researchDirectory.js', import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 const SECTOR_IDS = Object.keys(STOCK_UNIVERSE);
@@ -109,6 +111,27 @@ describe('the header', () => {
   it('is between 1,000 and 5,000 entries (the generator\'s own stop)', () => {
     expect(SYMBOLS.length).toBeGreaterThanOrEqual(1000);
     expect(SYMBOLS.length).toBeLessThanOrEqual(5000);
+  });
+});
+
+// The onboarding guide says a company by a short name, which it works out from the name as it is written here, or on the game's list (stockOf in
+// src/components/CommandCenter/hub/guideModel.js; its examples are in that file's own test). A name this row gives back is written in a way the
+// rule does not know yet.
+describe('the short name the onboarding guide says', () => {
+  /** The names whose legal form people say as well: it stays. */
+  const SAID_WHOLE = { 'Southern Company': 'Southern Company', 'News Corp B': 'News Corp', 'People Incorporated': 'People Incorporated', 'Pool Corporation': 'Pool Corporation', 'TMC the metals company Inc': 'TMC the metals company' };
+  const LEFT_ON = /^(?:the|joint\s+stock\s+company)\s|[\s,](?:inc|incorporated|corp|corporation|co|company|ltd|limited|p\.?l\.?c|llc|l\.?p|[bn]\.?v|s\.?a|saa|sab|s\/a|s\.?p\.?a|a\/?s|asa|oyj|pbc|tbk|pt|association|adr|ads|drc|snats|sponsored|ord|pref|units?|bats|rep \d+|stock|shares?|receipts?|[a-c])\.?$|[\s,&)-]$/i;
+  it('is a part of the whole one, as it is written: its legal form and its kind of share are gone, and nothing else is', () => {
+    const names = [...Object.values(RESEARCH_DIRECTORY).map(([name]) => name), ...Object.values(GAME_COMPANY_NAMES)];
+    expect(names.length).toBeGreaterThan(2000);
+    const wrong = names.filter((name) => {
+      const short = stockOf({ name, symbol: 'S' });
+      if (Object.hasOwn(SAID_WHOLE, name)) return short !== SAID_WHOLE[name];
+      const at = name.indexOf(short);
+      const lost = [name.slice(0, at), name.slice(at + short.length)];
+      return short === '' || at < 0 || !/^(?:(?:the|joint\s+stock\s+company)\s+)?$/i.test(lost[0]) || (/group|holding|\.com|bank|trust/i.test(lost[1]) && !/^liberty live/i.test(name)) || LEFT_ON.test(short);
+    });
+    expect(wrong).toEqual([]);
   });
 });
 

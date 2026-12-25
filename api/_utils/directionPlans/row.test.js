@@ -499,6 +499,22 @@ describe('a followed plan\'s row', () => {
     expect(at(plan({ nextCheck: { date: 'soon' } }), '2026-12-24')).toMatchObject({ answerBy: 'Next check Wed Dec 30' });
     expect(at(plan(), '2027-02-10')).toMatchObject({ answerBy: null });
   });
+  // Beta task 3.3 (the update panel): the row's "last check" state is the panel's own rule, handed in by the route. The
+  // row holds none of the rule: it calls what it is handed with the plan and the day of the read, and adds the answer.
+  it('the "last check" state: what the handed rule answers for the plan and the day of the read; with no rule handed, no such field', () => {
+    const seen = [];
+    const checkOf = (p, o) => { seen.push([p, o]); return { code: 'quiet', day: '2026-12-22', words: 'Dec 22', next: null, on: true }; };
+    const checked = plan({ lastCheck: { night: '2026-12-22', result: 'quiet' } });
+    const row = followedRowOf({ plan: checked, row: stored(), nowMs: NOW_MS, todayEt: TODAY, checkOf });
+    expect(row.check).toEqual({ code: 'quiet', day: '2026-12-22', words: 'Dec 22', next: null, on: true });
+    expect(seen).toEqual([[checked, { todayEt: TODAY }]]);
+    // every other field is as it is with no rule handed, and then there is no such field at all
+    expect({ ...row, check: undefined }).toEqual({ ...followed(checked), check: undefined });
+    expect(Object.hasOwn(followed(checked), 'check')).toBe(false);
+    for (const notOne of [null, undefined, {}, 'quiet', true]) {
+      expect(Object.hasOwn(followedRowOf({ plan: checked, row: stored(), nowMs: NOW_MS, todayEt: TODAY, checkOf: notOne }), 'check'), String(notOne)).toBe(false);
+    }
+  });
   it('the health\'s word by its state; a state this build does not know is no health', () => {
     expect(PLAN_HEALTH_STATES).toEqual(['not_checked', 'holding', 'strained', 'broken']);
     expect(Object.keys(ROW.health)).toEqual([...PLAN_HEALTH_STATES]);

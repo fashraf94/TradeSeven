@@ -637,6 +637,8 @@ const CALLS_PINNED = {
   'api/forge/shared-research.js recordStep': 3,
   'api/forge/shared-research.js savePlan': 1,
   'api/forge/shared-research.js stopPlan': 1,
+  // beta task 3.3, the update panel: a Stop from the panel is the plan store's own stop, called once (stopFromPanel)
+  'api/_utils/planUpdates/store.js stopPlan': 1,
 };
 
 describe('the censuses', () => {
@@ -656,16 +658,20 @@ describe('the censuses', () => {
   // the check on a followed plan (beta task 3.2, session 2; the plan thread's ruling 17 of 22 Dec 2026): an eighth
   // writer, the check's one transaction (planChecks/store.js finishCheck), which writes `check_ran` and, when the check
   // adds to what we know, `known_entry_added`
-  it('the eight writers each call it once, on their own transaction, and nothing else does', { timeout: 30_000 }, () => {
+  // the update panel (beta task 3.3; the plan thread's ruling of 24 Dec 2026, answer 4): a ninth writer, the one
+  // transaction of a player's answer to an update (planUpdates/store.js recordAnswer), which writes `update_answered`,
+  // or `player_marked` for the mark. (A Stop from the panel writes its two entries through the plan store's own stop.)
+  it('the nine writers each call it once, on their own transaction, and nothing else does', { timeout: 30_000 }, () => {
     const sr = callsIn(sourceOf('api/_utils/sharedResearch/store.js'), 'appendEventsIn');
     const plans = callsIn(sourceOf('api/_utils/ideaPlans/store.js'), 'appendEventsIn');
     const runs = callsIn(sourceOf('api/_utils/directionPlans/store.js'), 'appendEventsIn');
     const checks = callsIn(sourceOf('api/_utils/planChecks/store.js'), 'appendEventsIn');
-    expect([...sr, ...plans, ...runs, ...checks].map((c) => c.fn).sort()).toEqual(['failStep', 'finishCheck', 'openOwnWords', 'openRunForms', 'recordRead', 'recordStep', 'savePlan', 'stopPlan']);
-    expect([...sr, ...plans, ...runs, ...checks].map((c) => c.first)).toEqual(Array(8).fill('tx'));
+    const panel = callsIn(sourceOf('api/_utils/planUpdates/store.js'), 'appendEventsIn');
+    expect([...sr, ...plans, ...runs, ...checks, ...panel].map((c) => c.fn).sort()).toEqual(['failStep', 'finishCheck', 'openOwnWords', 'openRunForms', 'recordAnswer', 'recordRead', 'recordStep', 'savePlan', 'stopPlan']);
+    expect([...sr, ...plans, ...runs, ...checks, ...panel].map((c) => c.first)).toEqual(Array(9).fill('tx'));
     // no other module under api/ calls it (a file that only names it in a comment is not a caller)
     const callers = execGrep('appendEventsIn').filter((f) => callsIn(sourceOf(f), 'appendEventsIn').length > 0);
-    expect(callers).toEqual(['api/_utils/directionPlans/store.js', 'api/_utils/ideaEvents/store.test.js', 'api/_utils/ideaPlans/store.js', 'api/_utils/planChecks/store.js', 'api/_utils/sharedResearch/store.js']);
+    expect(callers).toEqual(['api/_utils/directionPlans/store.js', 'api/_utils/ideaEvents/store.test.js', 'api/_utils/ideaPlans/store.js', 'api/_utils/planChecks/store.js', 'api/_utils/planUpdates/store.js', 'api/_utils/sharedResearch/store.js']);
     // the walk is alive
     expect(callsIn('function f(tx) { appendEventsIn(db, 1); }', 'appendEventsIn')).toEqual([{ fn: 'f', first: 'db' }]);
   });
@@ -675,8 +681,14 @@ describe('the censuses', () => {
     // those four are reached only through the form's actions, admitted only on the form's switch. Plans from a direction
     // (session 1, rulings 3.1 and 3.3 of 22 Dec 2026): `run` is a third action on that switch; its start opens through
     // openForm and its advance runs the route's own step (stepFormClosing), so there is one open and one step.
-    expect(src).toContain('const FORM_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun };');
+    // The update panel (beta task 3.3): `panel` is a fourth action on that switch. It hands no builder from the route:
+    // its answers are written in the panel's own folder (planUpdates/store.js, counted in the two rows around this one).
+    expect(src).toContain('const FORM_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, panel: handlePanel };');
     expect(src).toContain('(sharedResearchFormOnFor(ctx.uid) ? FORM_ACTIONS[body.action] : null)');
+    expect(src.match(/\bhandlePanel\b/g)).toHaveLength(3); // its declaration, FORM_ACTIONS and INVITED_ACTIONS: on the form's switch only
+    expect(src.match(/\bpanelActionOf\(/g)).toHaveLength(1); // handlePanel's one call
+    expect(src.match(/\breadPanelOp\(/g)).toHaveLength(1 + 1); // its declaration and handleGet's call, on the form's condition
+    expect(src).toContain("req.query?.picture === undefined && (invited || sharedResearchFormOnFor(uid))) return readPanelOp(req, res, { db, uid, invited, nowMs: t0 });");
     // beta task 2.3, session 2 (review SA-1): handleForm reaches stepForm through stepFormClosing, which closes the step's
     // reservation when the request throws (it hands no builder)
     expect(src).toMatch(/async function handleForm\(body, res, ctx\) \{\n\s+if \(body\.op === 'open'\) return openForm\(body, res, ctx\);\n\s+if \(body\.op === 'step'\) return stepFormClosing\(body, res, ctx\);/);
@@ -690,7 +702,7 @@ describe('the censuses', () => {
     // its declaration, FORM_ACTIONS, and (beta task 2.4) INVITED_ACTIONS: the invited players' actions, reached only when
     // the gate admitted the caller from the invited list, which it does only on the form's switch (gate.js)
     expect(src.match(/\bhandlePlan\b/g)).toHaveLength(3);
-    expect(src).toContain('const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, notice: handleNotice };');
+    expect(src).toContain('const INVITED_ACTIONS = { form: handleForm, plan: handlePlan, run: handleRun, panel: handlePanel, notice: handleNotice };');
     expect(src.match(/\bINVITED_ACTIONS\b/g)).toHaveLength(3); // its declaration and handleInvited's two reads
     expect(src).toContain('if (gated.invited === true) return handleInvited(req, res, gated);');
     expect(src.match(/\bhandleInvited\(/g)).toHaveLength(1 + 1); // its declaration and the handler's call
@@ -707,7 +719,8 @@ describe('the censuses', () => {
     const counted = {};
     for (const c of calls) counted[`${c.file} ${c.writer}`] = (counted[`${c.file} ${c.writer}`] ?? 0) + 1;
     expect(counted).toEqual(CALLS_PINNED);
-    expect(calls.filter((c) => c.events).map((c) => c.fn).sort()).toEqual(['handlePlan', 'handlePlan', 'openForm', 'readStep', 'readStep', 'stepForm', 'stepForm', 'stepForm']);
+    // (stopFromPanel: the update panel's Stop, beta task 3.3, which hands the stop its two entries)
+    expect(calls.filter((c) => c.events).map((c) => c.fn).sort()).toEqual(['handlePlan', 'handlePlan', 'openForm', 'readStep', 'readStep', 'stepForm', 'stepForm', 'stepForm', 'stopFromPanel']);
   });
   it('the writers\' census bites: options by a variable, a spread, a computed key, an assignment or a renamed import are each refused', () => {
     for (const planted of [
@@ -730,7 +743,8 @@ describe('the censuses', () => {
     const found = FILES.map((f) => [f, throwsIn(sourceOf(`api/_utils/ideaEvents/${f}`))]);
     for (const [f, list] of found) for (const t of list) expect(t.names, `${f}: ${t.at}`).not.toBeNull();
     // the walk is alive: it finds each module's throws (the gap line prints store.js's own; every other is a builder's)
-    expect(Object.fromEntries(found.map(([f, list]) => [f, list.length]))).toEqual({ 'model.js': 33, 'words.js': 0, 'read.js': 2, 'store.js': 3 });
+    // (model.js: 34 since beta task 3.3, the update panel: an answer's update that is not the player's own, or not of the plan)
+    expect(Object.fromEntries(found.map(([f, list]) => [f, list.length]))).toEqual({ 'model.js': 34, 'words.js': 0, 'read.js': 2, 'store.js': 3 });
     // and the names a message may carry are codes, each one named here: an entry's kind, a step kind, a choice's by, a
     // maker's name, and two of the model's own limits
     expect([...new Set(found.flatMap(([, list]) => list.flatMap((t) => t.names)))].sort()).toEqual(['RANK_MAX', 'SUMMARY_MAX', 'by', 'kind', 'who']);

@@ -126,8 +126,41 @@ describe('what the tab asks the store for', () => {
   it('a row\'s own fields, a run\'s, a plan\'s light ones: never the searches, the findings or the plan\'s copy of its research', () => {
     expect(ROW_FIELDS).toEqual(['sessionId', 'userId', 'status', 'shape', 'planRow']);
     expect(RUN_FIELDS).toEqual(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'startedFrom', 'lastStep', 'createdAt', 'updatedAt']);
-    expect(PLAN_FIELDS).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'createdAt', 'updatedAt']);
+    // (`lastCheck`, beta task 3.3, the update panel: the night and the result of the plan's last check, four short fields)
+    expect(PLAN_FIELDS).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'lastCheck', 'createdAt', 'updatedAt']);
     for (const list of [ROW_FIELDS, RUN_FIELDS, PLAN_FIELDS]) for (const heavy of ['exchanges', 'research', 'known', 'findings']) expect(list).not.toContain(heavy);
+  });
+  // Beta task 3.3 (the update panel): a followed row's "last check" state is a rule the route hands in. The tab holds
+  // none of the rule: it hands each FOLLOWED plan, as its light read gave it, and the day of the read. The plan it hands
+  // holds what the rule reads (the last check, the health, the next check, how it ended) and never the plan's research.
+  it('a followed row\'s "last check" state: the handed rule is asked once for each followed plan, with the plan\'s light fields, and for no row to choose', async () => {
+    const at = '2026-12-22T15:00:00.000Z';
+    const row = (symbol) => ({ schema: 'plan-row/v1', lead: 'research', day: '2026-12-22', at, symbol });
+    const stored = {
+      schema: 'fantasytrades.plan/1', planId: 's1', userId: 'u1', rev: 2, status: 'following', ended: null, choice: { symbol: 'ETN', name: 'Eaton' },
+      health: { state: 'holding', at, reason: 'nothing_new', strainedChecks: 0, calmChecks: 1 }, story: [],
+      nextCheck: { date: '2026-12-30', rule: 'interval' }, lastCheck: { night: '2026-12-22', checkId: 'check-1', at, result: 'quiet' },
+      createdAt: at, updatedAt: at, research: { fields: { heavy: 'x'.repeat(50) } }, known: { items: ['heavy'] },
+    };
+    const masked = makeMaskedDb(makeSrFirestore({
+      'sharedResearchSessions/s1': { sessionId: 's1', userId: 'u1', status: 'completed', shape: 'form', planRow: row('ETN') },
+      'sharedResearchSessions/s2': { sessionId: 's2', userId: 'u1', status: 'completed', shape: 'form', planRow: row('DE') },
+      'ideaPlans/s1': stored,
+      // another player's plan is never handed to the rule
+      'ideaPlans/s9': { ...stored, planId: 's9', userId: 'u9' },
+    }).db);
+    const seen = [];
+    const checkOf = (plan, o) => { seen.push([plan, o]); return { code: 'quiet', day: plan.lastCheck?.night ?? null }; };
+    const out = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS, checkOf });
+    expect(out.rows.map((r) => [r.kind, r.symbol, r.check])).toEqual([['choose', 'DE', undefined], ['followed', 'ETN', { code: 'quiet', day: '2026-12-22' }]]);
+    expect(Object.hasOwn(out.rows[0], 'check')).toBe(false);
+    expect(seen).toHaveLength(1);
+    const { research: _research, known: _known, ...light } = stored;
+    expect(seen[0]).toEqual([light, { todayEt: TODAY }]);
+    // with no rule handed (every caller before the panel), no row has the field
+    const bare = await readPlansTab(masked.db, { uid: 'u1', nowMs: NOW_MS });
+    expect(bare.rows.map((r) => Object.hasOwn(r, 'check'))).toEqual([false, false]);
+    expect(out.rows.map((r) => ({ ...r, check: undefined }))).toEqual(bare.rows.map((r) => ({ ...r, check: undefined })));
   });
   // a static hold, scoped to this one file: every read of a session or a plan in tab.js names its fields
   it('tab.js reads no session and no plan whole: every query ends in `select`, every read by id is a masked `getAll`', () => {

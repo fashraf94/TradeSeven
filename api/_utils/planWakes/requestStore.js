@@ -1,8 +1,8 @@
 // api/_utils/planWakes/requestStore.js
 //
 // "CHECK NOW": THE REQUEST'S ONE WRITE (beta task 3.1, session 2; ruling R-9, Phase 0 Q8). A file of its own, so that the
-// route task 3.3 adds can make a request without reaching the job's writes or task 3.2's reader. Nothing calls it yet: the
-// button, its route action and its words are task 3.3's.
+// route task 3.3 adds can make a request without reaching the job's writes or task 3.2's reader. Called since beta task
+// 3.3 by the update panel's "Check again": planUpdates/store.js askAgain, from the research route's `panel` action.
 //
 // One transaction: the plan and the plan's request record are read before the one write, so two requests at once cannot
 // both pass (the second retries, and its retry reads the first). Every limit is checkRequestOf's (requests.js). It writes

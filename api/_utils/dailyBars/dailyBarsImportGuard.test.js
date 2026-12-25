@@ -82,6 +82,9 @@ const ALLOWED_OUTSIDE = new Set([
   // (hand-run and offline: the two readers, which read the database they are handed, here the measurement's saved file and
   // never the live store; and the facts' own functions for the 61-session window and the 20-session dollar volume).
   'scripts/experiments/trade-sizing-count/source.mjs',
+  // Beta task 3.3 (the update panel): its one door (the price since following: a symbol's stored bars, a history as the
+  // facts read it, the sessions back from a night, a night's split answer, the stock's sector fund and the nights' answers).
+  'api/_utils/planUpdates/source.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];
