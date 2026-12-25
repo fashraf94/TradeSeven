@@ -171,7 +171,7 @@ function usesOf({ runs }) {
 }
 
 /** The thought, what the agent asks of it, and the box for the answer. */
-function Shape({ plans, from, words, failed, agent, onWrite, onSend, arrive, reducedMotion }) {
+function Shape({ plans, from, words, failed, agent, paused, onWrite, onSend, arrive, reducedMotion }) {
   const { view } = plans.read;
   const { busy } = plans.starting;
   const box = useId();
@@ -212,7 +212,7 @@ function Shape({ plans, from, words, failed, agent, onWrite, onSend, arrive, red
         </Arrive>
         <Arrive as="section" at={2} arrival={arrival} style={{ position: 'relative', minWidth: 0, textAlign: 'center' }}>
           <Joins />
-          <span style={{ display: 'inline-block' }}><GuideFigure size={104} alive reducedMotion={reducedMotion} /></span>
+          <span style={{ display: 'inline-block' }}><GuideFigure size={104} alive paused={paused} reducedMotion={reducedMotion} /></span>
           <Small color={C.teal} style={{ marginBottom: 5 }}>{GUIDE.direction.asks(agent)}</Small>
           <p style={{ margin: 0, fontSize: 19, fontWeight: 700, lineHeight: 1.32, letterSpacing: '-0.014em', color: C.ink, textWrap: 'balance' }}>{GUIDE.direction.question}</p>
           <p style={{ margin: '6px 0 0', fontSize: 15, lineHeight: 1.45, color: C.ink2, textWrap: 'balance' }}>{GUIDE.direction.then}</p>
@@ -255,16 +255,17 @@ function Shape({ plans, from, words, failed, agent, onWrite, onSend, arrive, red
  * @param {object} p.from             the place, and the thought as a start is made with it
  * @param {object} p.typed            what the player typed about that place: { text, words } (GuideScope.jsx)
  * @param {object|null} p.failed      why the last start did not go through, when it was made with this very thought
+ * @param {boolean} p.paused          a sheet lies over the page: the figure rests under it
  * @param {function} p.onType(part)   as they type; `onNext` on to the direction; `onSend` a start is made with this thought
  */
-export default function GuideThought({ plans, step, from, typed, failed, agent, onType, onNext, onSend, onBack, arrive, reducedMotion }) {
+export default function GuideThought({ plans, step, from, typed, failed, agent, paused, onType, onNext, onSend, onBack, arrive, reducedMotion }) {
   const { view } = plans.read;
   return (
     <div data-hub-guide-screen="" style={{ minWidth: 0, borderRadius: 18, border: `1px solid ${HAIR}`, padding: '4px 14px 8px', background: `radial-gradient(ellipse at 50% 0%, ${tint('teal', 0.07)}, transparent 60%), ${C.bg}` }}>
       <TopLine view={view} onBack={onBack} />
       {step === 'say'
         ? <Say place={from.place} text={typed.text} onWrite={(text) => onType({ text })} onNext={onNext} arrive={arrive} />
-        : <Shape plans={plans} from={from} words={typed.words} failed={failed} agent={agent} onWrite={(words) => onType({ words })} onSend={onSend} arrive={arrive} reducedMotion={reducedMotion} />}
+        : <Shape plans={plans} from={from} words={typed.words} failed={failed} agent={agent} paused={paused} onWrite={(words) => onType({ words })} onSend={onSend} arrive={arrive} reducedMotion={reducedMotion} />}
     </div>
   );
 }

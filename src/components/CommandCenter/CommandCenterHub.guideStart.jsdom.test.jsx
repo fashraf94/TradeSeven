@@ -35,6 +35,12 @@ vi.mock('../../utils/fetchWithAuth', () => ({
     return { ok: a.status === 200, status: a.status, json: async () => a.body };
   },
 }));
+// The real figure, with what it was given written beside it: whether it rests.
+vi.mock('../AgentForm/AgentForm', async (importOriginal) => {
+  const { default: Real } = await importOriginal();
+  const { createElement } = await import('react');
+  return { ...(await importOriginal()), default: (props) => createElement('span', { 'data-given-paused': String(props.paused === true) }, createElement(Real, props)) };
+});
 
 import CommandCenterHub from './CommandCenterHub';
 import useIdeaBook from '../PracticeField/useIdeaBook';
@@ -95,6 +101,8 @@ const wears = (archetype, over = {}) => { f.reads.agent = { ...f.reads.agent, ag
 const today = () => q('[data-hub-plans-box]');
 const ENDS = Date.UTC(2026, 11, 30, 21);
 const inWeek = (onLock) => onLock({ locked: true, groupId: 'g1', status: 'registered', endsAtMs: ENDS });
+/** How many figures move in a part of the page. */
+const moving = (sel) => all(`${sel} [data-given-paused="false"]`).length;
 
 describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
   it('stands in the place of the card, and the archetype they have is chosen already: Continue opens the note and sends nothing', async () => {
@@ -145,6 +153,21 @@ describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
     await tap(goMeet());
     expect(f.changes).toHaveLength(3);
     expect(note()).not.toBeNull();
+  });
+
+  it('while a pick is being saved the two cards rest; one that was not saved is said so, and another pick is not that one', async () => {
+    const answer = held({ status: 500, body: { error: 'server_error' } });
+    f.change = answer;
+    wears('degen');
+    await open(site, A.noticeDue);
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    await tap(pickOf('diversifier'));
+    expect([chosen(), all('[data-hub-guide-pick]').map((el) => el.disabled)]).toEqual([['momentum_chaser'], [true, true]]);
+    await answer.land();
+    expect(textOf('[data-hub-guide-meet-line]')).toBe(GUIDE.meet.notSaved);
+    await tap(pickOf('diversifier'));
+    expect([chosen(), textOf('[data-hub-guide-meet-line]')]).toEqual([['diversifier'], GUIDE.meet.later]);
   });
 
   it('the pick that was saved is the one they have, before the hub\'s own record says so: Continue does not send it twice', async () => {
@@ -405,6 +428,21 @@ describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
   });
 });
 
+describe.each(SITES)('a sheet of the hub over the guide, at the %s site', (site) => {
+  it.each([
+    ['Meet', 2, '[data-hub-guide-meet]', A.noticeDue, async () => {}],
+    ['the direction', 1, '[data-hub-guide-thought="shape"]', A.empty, async () => { await tap(place('x')); await typeIn('[data-hub-guide-words]', WORDS); await tap('[data-hub-guide-words-go]'); }],
+  ])('%s: the figures that move rest under it, and go on as it is closed', async (_where, count, part, view, on) => {
+    await open(site, view);
+    await on();
+    expect(moving(part)).toBe(count);
+    await tap('[data-hub-band-open="agent"]');
+    expect([q('[data-hub-sheet-close]') !== null, moving(part)]).toEqual([true, 0]);
+    await tap('[data-hub-sheet-close]');
+    expect(moving(part)).toBe(count);
+  });
+});
+
 describe.each(SITES)('the strip, at the %s site', (site) => {
   it('marks part 2 of the five, and says what to do in the agent\'s name', async () => {
     await open(site, A.empty);
@@ -529,6 +567,7 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
       await tap(place(code));
       expect(textOf('[data-hub-guide-head]'), code).toBe(GUIDE.thought.saw[code]);
       expect(q('[data-hub-guide-words]').placeholder, code).toBe(GUIDE.thought.example[code]);
+      expect(q('[data-hub-guide-words]').maxLength, code).toBe(STARTED_FROM_MAX);
       expect(document.activeElement, code).toBe(q('[data-hub-guide-words]'));
       expect(q('[data-hub-guide-words-go]').disabled, code).toBe(true);
       expect(strip(), code).toBeNull();
@@ -538,7 +577,8 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
   });
 
   it('the thought is shown as they said it, beside what the agent asks; the direction\'s box is empty, with one fixed hint', async () => {
-    await open(site, A.empty);
+    await open(site, { ...A.empty, directionMax: 120 });
+    expect(place(OWN_WORDS).maxLength).toBe(STARTED_FROM_MAX);
     await toDirection('news', '  The grid is <b>old</b>  ');
     expect(textOf('[data-hub-guide-said]')).toBe('The grid is <b>old</b>');
     expect(q('[data-hub-guide-said] b')).toBeNull();
@@ -546,6 +586,7 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     expect(panel().textContent).toContain('What Atlas asks');
     expect(direction().value).toBe('');
     expect(direction().placeholder).toBe('For example: electricity for data centers');
+    expect(direction().maxLength).toBe(120);
     // A capital of the phone's own can turn an area into another kind of direction.
     expect(direction().getAttribute('autocapitalize')).toBe('none');
     expect(document.activeElement).toBe(q('[data-hub-guide-head]'));
@@ -561,6 +602,46 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     expect(starts()).toEqual([]);
     await typeIn('[data-hub-guide-direction-words]', 'p');
     expect(q('[data-hub-guide-direction-empty]')).toBeNull();
+  });
+
+  it('Enter goes on, and sends; with Shift it is a new line, and while a word is still being put together it belongs to that word', async () => {
+    const enter = async (el, how) => {
+      const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...how });
+      act(() => { el.dispatchEvent(event); });
+      await settle();
+      return event.defaultPrevented;
+    };
+    const step = () => q('[data-hub-guide-thought]').dataset.hubGuideThought;
+    f.route.on.start = refused(429, { error: 'busy', message: 'No.' });
+    await open(site, A.empty);
+    await tap(place('x'));
+    await typeIn('[data-hub-guide-words]', WORDS);
+    for (const how of [{ shiftKey: true }, { isComposing: true }]) expect([await enter(q('[data-hub-guide-words]'), how), step()], JSON.stringify(how)).toEqual([false, 'say']);
+    expect([await enter(q('[data-hub-guide-words]')), step()]).toEqual([true, 'shape']);
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    for (const how of [{ shiftKey: true }, { isComposing: true }]) expect([await enter(direction(), how), starts().length], JSON.stringify(how)).toEqual([false, 0]);
+    expect([await enter(direction()), starts().length]).toEqual([true, 1]);
+    // The server said no, and why. That is not a start whose answer is missing, so there is nothing to send once more as it was.
+    expect([textOf('[data-hub-plans-start-error]'), link('Try again')]).toEqual(['No.', null]);
+  });
+
+  it('while a start is out its words stay as they were sent, and another press sends nothing: not with the thought put in other words meanwhile either', async () => {
+    const answer = held(refused(500, { error: 'server_error', message: 'No.' }));
+    f.route.on.start = answer;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    expect([direction().readOnly, find().getAttribute('aria-busy')]).toEqual([true, 'true']);
+    await tap(find());
+    await tap(link('Back'));
+    await typeIn('[data-hub-guide-words]', 'Everyone at my gym is on the shot');
+    await tap('[data-hub-guide-words-go]');
+    await tap(find());
+    expect(starts()).toHaveLength(1);
+    await answer.land();
+    // It was made with the thought as it was, and why it failed is said over that one alone.
+    expect([q('[data-hub-plans-start-error]'), direction().readOnly]).toEqual([null, false]);
   });
 
   it('"Find plans" sends the direction with the place and the thought beside it; the run is there, and the thought\'s screen is not', async () => {
@@ -779,6 +860,28 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     expect(q('[data-hub-plans-words]').value).toBe('power');
     await tap(link('Try again', today()));
     expect(starts()[1]).toEqual(starts()[0]);
+  });
+
+  it.each([
+    ['its words were taken out', async () => typeIn('[data-hub-plans-words]', '')],
+    ['an offered direction was picked', async () => tap(all('[data-hub-plans-offer]')[0])],
+  ])('today\'s box lets go of the thought once %s: what is sent from there after that did not start from it', async (_how, lets) => {
+    f.route.on.start = CUT;
+    await open(site, A.offers);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await tap(skip());
+    const words = () => q('[data-hub-plans-words]').value;
+    expect(words()).toBe('power');
+    await lets();
+    const picked = words();
+    if (picked) await tap('[data-hub-plans-find]');
+    await typeIn('[data-hub-plans-words]', 'Power lines');
+    await tap('[data-hub-plans-find]');
+    const sent = starts().map(({ requestId: _id, action: _action, op: _op, ...rest }) => rest);
+    expect(sent).toEqual([...(picked ? [{ offerId: A.offers.offers[0].id }] : []), { text: 'Power lines' }]);
   });
 
   it('with the thought as it reads now, when it was put in other words after the start failed: that is a new press', async () => {
@@ -1230,6 +1333,16 @@ describe('the thought\'s three parts come in one after another', () => {
     await settle();
     expect(arrived()).toEqual(['here', 'here', 'here']);
   });
+
+  it('nobody has to tap: each comes by itself as the one before it has come to rest', async () => {
+    f.reduced = false;
+    await open('desktop', A.empty);
+    await tap(place('x'));
+    await typeIn('[data-hub-guide-words]', WORDS);
+    await tap('[data-hub-guide-words-go]');
+    expect(arrived()).toEqual(['here', 'waits', 'waits']);
+    await vi.waitFor(async () => { await settle(); expect(arrived()).toEqual(['here', 'here', 'here']); }, { timeout: 20_000, interval: 50 });
+  }, 30_000);
 
   it('with reduced motion all are there at once', async () => {
     await open('desktop', A.empty);

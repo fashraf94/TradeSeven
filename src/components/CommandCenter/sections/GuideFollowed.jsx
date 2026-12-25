@@ -32,9 +32,10 @@ function Watcher({ figure, day = null, tone, children }) {
  * @param {object}      p.agent      what the research agent is called (guideCopy.js agentCalled)
  * @param {object|null} p.archetype  the player's archetype when it has a pattern; else null
  * @param {string|null} p.other      another plan of the run that is left to open: its stock
+ * @param {boolean}     p.paused     a sheet lies over the page: the figure rests under it
  * @param {Function}    p.arrive     the heading's ref
  */
-export default function GuideFollowed({ stock, day, agent, archetype, other, arrive, onWhere, onOther, reducedMotion }) {
+export default function GuideFollowed({ stock, day, agent, archetype, other, paused, arrive, onWhere, onOther, reducedMotion }) {
   const phone = useHubComposition() === 'phone';
   const { title, bought, nights, checks, nextNight, questions, where, openOther } = GUIDE.followed;
   const asked = questions.filter((_, i) => i < 2 || archetype);
@@ -55,7 +56,7 @@ export default function GuideFollowed({ stock, day, agent, archetype, other, arr
         ) : null}
         {archetype ? <span aria-hidden="true" style={{ alignSelf: 'center', height: 3, borderRadius: 2, background: between, opacity: 0.6 }} /> : null}
         <Arrive at={first + 1} arrival={arrival} data-hub-guide-check="">
-          <Watcher figure={<GuideFigure size={big} alive reducedMotion={reducedMotion} />} day={day ?? nextNight} tone={C.teal}>{checks(agent)}</Watcher>
+          <Watcher figure={<GuideFigure size={big} alive paused={paused} reducedMotion={reducedMotion} />} day={day ?? nextNight} tone={C.teal}>{checks(agent)}</Watcher>
         </Arrive>
       </div>
       <ol style={{ listStyle: 'none', margin: 0, padding: 0, width: '100%', maxWidth: 1060, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 250px), 1fr))', gap: phone ? 9 : 12 }}>

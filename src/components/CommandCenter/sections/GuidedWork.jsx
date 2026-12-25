@@ -137,6 +137,7 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
             typed={typed}
             failed={sent?.place === place && sent.thought === from.thought ? failed : null}
             agent={agent}
+            paused={sheet.sheet !== null}
             onType={(part) => type(place, part)}
             onNext={() => go({ place, step: 'shape' })}
             onSend={() => change({ sent: from, thoughts: typedInto(visit.thoughts, place, { words: typed.words }) })}

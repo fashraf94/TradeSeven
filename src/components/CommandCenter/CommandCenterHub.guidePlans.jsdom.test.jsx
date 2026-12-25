@@ -28,6 +28,12 @@ vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, 
 vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] }) }));
 vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
 vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.route.answer(url, opts) }));
+// The real figure, with what it was given written beside it: whether it rests.
+vi.mock('../AgentForm/AgentForm', async (importOriginal) => {
+  const { default: Real } = await importOriginal();
+  const { createElement } = await import('react');
+  return { ...(await importOriginal()), default: (props) => createElement('span', { 'data-given-paused': String(props.paused === true) }, createElement(Real, props)) };
+});
 
 import CommandCenterHub from './CommandCenterHub';
 import useIdeaBook from '../PracticeField/useIdeaBook';
@@ -133,6 +139,8 @@ const says = () => textOf('[data-hub-guide-run-says]');
 const companies = () => all('[data-hub-guide-run-company]').map((el) => [el.querySelector('strong').textContent, el.dataset.hubGuideRunCompany, el.querySelectorAll('[data-hub-plans-tick-fill]').length]);
 const planSheet = () => q('[data-hub-guide-plan-sheet]');
 const beside = (row) => { const el = q(`[data-hub-guide-beside="${row}"]`); return el && [el.querySelector(':scope > p').textContent, el.querySelector('h3').textContent, el.querySelector(':scope > div > p').textContent]; };
+/** How many figures move in a part of the page. */
+const moving = (sel) => all(`${sel} [data-given-paused="false"]`).length;
 
 describe.each(SITES)('part 3, the wait, at the %s site', (site) => {
   it('says to watch the pattern; the example then stands in the run\'s place, says what it is, and asks nobody for anything', async () => {
@@ -255,6 +263,41 @@ describe.each(SITES)('part 3, the wait, at the %s site', (site) => {
     await go('[data-hub-guide-example-close]');
     expect([strip(), line(), q('[data-hub-guide-places]') !== null]).toEqual(['2', GUIDE.strip.nothing, true]);
     expect(document.activeElement).toBe(q('[data-hub-guide-strip]'));
+  });
+
+  it('the run\'s last tick lights before anything says that it has ended: the strip, the plan beside the thought, or the small run over the example', async () => {
+    f.reduced = false;
+    const [one, two, three] = DONE_THREE.run.forms.map((form) => ({ ...form, state: 'running' }));
+    const nearly = { ...RUNNING, run: { ...RUNNING.run, forms: [one, two, { ...three, parts: [...three.parts.slice(0, -1), { ...three.parts.at(-1), state: 'not_verified' }] }] } };
+    for (const small of [false, true]) {
+      const ends = await looksOn(site, nearly);
+      if (small) await go(playExample());
+      // Every frame is kept until it is let: the tick has not lit yet, however fast the computer is.
+      const kept = [];
+      const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => kept.push(frame));
+      await ends(DONE_THREE);
+      expect([strip(), planSheet(), small ? says() : run() !== null, q('[data-hub-guide-see]')]).toEqual(['3', null, small ? PLANS.run.stages.filling : true, null]);
+      frames.mockRestore();
+      kept.forEach((frame) => frame(performance.now()));
+      await vi.waitFor(async () => {
+        await settle();
+        expect(small ? [strip(), says(), q('[data-hub-guide-see]') !== null] : [strip(), planSheet() !== null]).toEqual(small ? ['3', PLANS.run.ready(3, DONE_THREE.run.direction), true] : ['4', true]);
+      }, { timeout: 20_000, interval: 50 });
+      mounted.unmount();
+      forgetHubPlansForTests();
+      forgetRunLoopForTests();
+    }
+    mounted = null;
+  }, 45_000);
+
+  it('the small run\'s figure rests while a sheet of the hub lies over the page', async () => {
+    await looksOn(site);
+    await go(playExample());
+    expect(moving('[data-hub-guide-run]')).toBe(1);
+    await tap('[data-hub-band-open="agent"]');
+    expect([q('[data-hub-sheet-close]') !== null, moving('[data-hub-guide-run]')]).toEqual([true, 0]);
+    await tap('[data-hub-sheet-close]');
+    expect(moving('[data-hub-guide-run]')).toBe(1);
   });
 
   it('leaving for another of the hub\'s tabs closes the example: the run is there again, and nothing takes the focus on the way back', async () => {
@@ -564,6 +607,10 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     f.route.on.readChart = late;
     await go('[data-hub-plan-row="run-form-2"]');
     expect([page() !== null, point(), marks()]).toEqual([true, null, null]);
+    // Escape closes the card that stands, and there is none: it ends nothing.
+    press(page(), 'Escape');
+    await settle();
+    expect(marks()).toBeNull();
     await late.land();
     expect([point(), pointSays()[0], dots()]).toEqual(['pattern', GUIDE.points.found('Diversifier'), ['on', 'on', 'on', 'off']]);
     await go('[data-hub-plan-back]');
@@ -706,6 +753,10 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     await walkTo('pattern');
     await go('[data-hub-plan-play]');
     expect([q('[data-hub-plan-stage]').dataset.hubPlanStage, point(), q('[data-hub-guide-shade]')]).toEqual(['play', null, null]);
+    // Escape closes the card that stands, and none does: the ones that are left are not lost by it.
+    press(q('[data-hub-plan-stage]'), 'Escape');
+    await settle();
+    expect(marks()).toBeNull();
     await go('[data-hub-plan-close]');
     expect([point(), dots()]).toEqual(['follow', ['on', 'on', 'on', 'on']]);
     expect(focusIn('[data-hub-guide-point]')).toBe(true);
@@ -875,6 +926,16 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect([q('[data-hub-guide-nights]'), all('[data-hub-guide-question]').length, q('[data-hub-guide-other]')]).toEqual([null, 2, null]);
     expect(textOf('[data-hub-guide-check]')).toContain('Your agent checks the idea every five market days');
     expect(followed().textContent).not.toContain('Speculator');
+  });
+
+  it('its figure rests while a sheet of the hub lies over it', async () => {
+    await openPlan(site);
+    await follow();
+    expect(moving('[data-hub-guide-followed]')).toBe(1);
+    await tap('[data-hub-band-open="agent"]');
+    expect([q('[data-hub-sheet-close]') !== null, moving('[data-hub-guide-followed]')]).toEqual([true, 0]);
+    await tap('[data-hub-sheet-close]');
+    expect(moving('[data-hub-guide-followed]')).toBe(1);
   });
 
   it('a Follow that did not go through changes nothing: the page, its line and its pointers are there, and no mark is kept', async () => {

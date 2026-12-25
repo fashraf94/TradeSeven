@@ -125,6 +125,7 @@ export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, o
         agent={agent}
         archetype={archetype}
         other={other === null ? null : stockOf(other)}
+        paused={sheet.sheet !== null}
         arrive={arriveFollowed}
         onWhere={(event) => { change({ after: { ...visit.after, end: true } }); onBack(event); }}
         onOther={() => { change({ after: null }); onOpen(other); }}

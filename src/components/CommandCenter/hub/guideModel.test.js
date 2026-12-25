@@ -307,6 +307,8 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(seen({})).toMatchObject({ is: 'found', levels: true });
     expect(seen({ levels: { stop: { value: 1 }, target: { value: null } } })).toMatchObject({ is: 'found', levels: false });
     expect(seen({ state: 'nothing_yet', through: 1 })).toMatchObject({ is: 'part' });
+    // Not one of its steps holds: there is nothing to play, and the page has no Play for it.
+    expect(seen({ state: 'nothing_yet', through: 0, line: 'Nothing yet.' })).toMatchObject({ is: 'none' });
     expect(seen({ state: 'nothing_yet', pattern: null, line: 'Nothing yet.' })).toMatchObject({ is: 'none' });
     expect(seen({ state: 'not_judged', pattern: null, line: 'Not judged.' })).toBeUndefined();
   });
