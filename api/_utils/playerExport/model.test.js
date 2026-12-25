@@ -187,10 +187,11 @@ describe('the file of one player\'s work', () => {
   it('the parts cut by the app\'s own lists hold no key those lists do not name', async () => {
     const { parts } = (await copyFor(A)).file;
     const named = (shape) => Object.keys(shape).sort();
-    for (const f of parts.forms) {
-      expect(Object.keys(f)).toEqual(['session', 'form']);
-      expect(named(PLAYER_ANSWER.session)).toEqual(expect.arrayContaining(Object.keys(f.session)));
-      expect(named(PLAYER_ANSWER.form)).toEqual(expect.arrayContaining(Object.keys(f.form)));
+    for (const { session, form, startedFrom = {}, ...rest } of parts.forms) {
+      expect(Object.keys(rest)).toEqual([]);
+      expect(named(PLAYER_ANSWER.session)).toEqual(expect.arrayContaining(Object.keys(session)));
+      expect(named(PLAYER_ANSWER.form)).toEqual(expect.arrayContaining(Object.keys(form)));
+      expect(named(PLAYER_ANSWER.run.startedFrom)).toEqual(expect.arrayContaining(Object.keys(startedFrom)));
     }
     for (const p of parts.plans) expect(named(PLAYER_ANSWER.plan)).toEqual(expect.arrayContaining(Object.keys(p)));
     for (const r of parts.research) expect(named(PLAYER_ANSWER.record).filter((key) => key !== 'age')).toEqual(expect.arrayContaining(Object.keys(r)));
@@ -199,6 +200,20 @@ describe('the file of one player\'s work', () => {
     expect(parts.forms[0].session).toMatchObject({ sessionId: 's_a_1', createdAt: '2026-12-19T09:30:00.000Z' });
     expect(parts.plans[0]).toMatchObject({ planId: 's_a_1', status: 'following', createdAt: '2026-12-19T10:00:00.000Z' });
     expect(parts.research[0].findings).toEqual([{ kind: 'fact', symbol: 'MUCH', fact: 'kept-a-finding-1-1', source: { label: 'kept-a-finding-source-1-1', url: 'https://example.test/source' }, at: '2026-12-19T09:35:00.000Z', asOf: '2026-12-19', status: 'verified' }]);
+  });
+
+  it('where a direction started: the place and the player\'s own words, on the form that has them; on one that began without, no word of it', async () => {
+    const { parts } = (await copyFor(A)).file;
+    expect(parts.forms.map((f) => Object.keys(f))).toEqual([['session', 'form', 'startedFrom'], ['session', 'form']]);
+    expect(parts.forms[0].startedFrom).toEqual({ place: 'x', thought: 'kept-a-started-from-1' });
+    // the plan followed is matched to its form by their one id, so the thought it began with is in the file once
+    expect(parts.plans[0].planId).toBe(parts.forms[0].session.sessionId);
+    // what is stored and is not one is left out whole, as on the run and the plan's page, and refuses nothing
+    for (const broken of [{ place: 'elsewhere', thought: 'words' }, { place: 'x' }, { place: 'x', thought: ' ' }, 'words', null]) {
+      const stored = seedA.docs['sharedResearchSessions/s_a_1'];
+      const { file, unshaped } = await copyFor(A, { ...seedA.docs, 'sharedResearchSessions/s_a_1': { ...stored, startedFrom: broken } });
+      expect([Object.keys(file.parts.forms[0]), unshaped], JSON.stringify(broken)).toEqual([['session', 'form'], []]);
+    }
   });
 
   it('a finding that a later finding replaced is not in the copy; the record\'s age (days from a read) is not either', async () => {
