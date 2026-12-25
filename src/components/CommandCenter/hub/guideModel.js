@@ -226,7 +226,7 @@ export const companyOf = (row) => row.name ?? row.symbol;
 /** A stock as the guide says it in a sentence, by its short name: "Home Depot" for "The Home Depot, Inc.". */
 export function stockOf(row) {
   const whole = companyOf(row);
-  let short = whole.trim().replace(/^the\s+/i, '');
+  let short = whole.trim().replace(/^(?:the|joint\s+stock\s+company)\s+/i, '');
   while ((FORM.test(short) || SHARE.test(short)) && !SAID_WHOLE.test(short)) short = short.replace(FORM, '').replace(SHARE, '').trim();
   return short || whole;
 }

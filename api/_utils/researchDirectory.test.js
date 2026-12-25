@@ -120,16 +120,16 @@ describe('the header', () => {
 describe('the short name the onboarding guide says', () => {
   /** The names whose legal form people say as well: it stays. */
   const SAID_WHOLE = { 'Southern Company': 'Southern Company', 'News Corp B': 'News Corp', 'People Incorporated': 'People Incorporated', 'Pool Corporation': 'Pool Corporation', 'TMC the metals company Inc': 'TMC the metals company' };
-  const LEFT_ON = /^the\s|[\s,](?:inc|incorporated|corp|corporation|co|company|ltd|limited|p\.?l\.?c|llc|l\.?p|[bn]\.?v|s\.?a|saa|sab|s\/a|s\.?p\.?a|a\/?s|asa|oyj|pbc|tbk|pt|association|adr|ads|drc|snats|sponsored|ord|pref|units?|bats|rep \d+|stock|shares?|receipts?|[a-c])\.?$|[\s,&)-]$/i;
+  const LEFT_ON = /^(?:the|joint\s+stock\s+company)\s|[\s,](?:inc|incorporated|corp|corporation|co|company|ltd|limited|p\.?l\.?c|llc|l\.?p|[bn]\.?v|s\.?a|saa|sab|s\/a|s\.?p\.?a|a\/?s|asa|oyj|pbc|tbk|pt|association|adr|ads|drc|snats|sponsored|ord|pref|units?|bats|rep \d+|stock|shares?|receipts?|[a-c])\.?$|[\s,&)-]$/i;
   it('is a part of the whole one, as it is written: its legal form and its kind of share are gone, and nothing else is', () => {
     const names = [...Object.values(RESEARCH_DIRECTORY).map(([name]) => name), ...Object.values(GAME_COMPANY_NAMES)];
-    expect(names.length).toBeGreaterThan(1000);
+    expect(names.length).toBeGreaterThan(2000);
     const wrong = names.filter((name) => {
       const short = stockOf({ name, symbol: 'S' });
       if (Object.hasOwn(SAID_WHOLE, name)) return short !== SAID_WHOLE[name];
       const at = name.indexOf(short);
       const lost = [name.slice(0, at), name.slice(at + short.length)];
-      return short === '' || at < 0 || !/^(?:the\s+)?$/i.test(lost[0]) || (/group|holding|\.com|bank|trust/i.test(lost[1]) && !/^liberty live/i.test(name)) || LEFT_ON.test(short);
+      return short === '' || at < 0 || !/^(?:(?:the|joint\s+stock\s+company)\s+)?$/i.test(lost[0]) || (/group|holding|\.com|bank|trust/i.test(lost[1]) && !/^liberty live/i.test(name)) || LEFT_ON.test(short);
     });
     expect(wrong).toEqual([]);
   });
