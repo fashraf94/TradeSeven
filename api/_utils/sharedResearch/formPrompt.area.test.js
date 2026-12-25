@@ -61,7 +61,7 @@ const AREA_LINES = [
 /** The five field descriptions of the area answer that moved, by their place in the schema. */
 const AREA_DESCRIPTIONS = {
   '$.properties.sellers': "Every one of the area's companies the search shows, the companies whose own business the area names: by name, with its symbol only from the list. A company that runs the business the area names belongs here, never among the area's buyers.",
-  '$.properties.candidates': "At most 3 of the area's companies on the list: each one gains as the area grows. Never a company that only sells goods, equipment, software or services to the area's businesses, unless the area's own words name supplying.",
+  '$.properties.candidates': "At most 3 of the area's companies on the list: each one gains as the area grows. Never a company that sells goods, equipment, software or services to the area's businesses, unless the area's own words name supplying.",
   '$.properties.candidates.items.properties.sells': 'What it sells and who pays it, one sentence, at most 200 characters.',
   '$.properties.context': "At most 5 companies named or found that are not candidates (companies that sell to the area's businesses, customers, partners, companies off the list). Never a company in the business the area names as a buyer of the area.",
   '$.properties.plain': "One or two plain sentences on what this search shows. If none of the area's companies is on the list, say so plainly.",

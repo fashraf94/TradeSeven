@@ -223,7 +223,7 @@ const NEW_PINS = {
   'area/research:user': '359bdef5313d68dac04c7cec9694103a254987563f19edcd50e00df09a413bbe',
   'area/research:focus': 'f05ce642551e83eaa3e99031f7df9b13baef2aca1acc3c01c05ecc605fe52dee',
   'schema:read': '0a8faaa7bd22ba1ae540a7f0d6a82fbe03ae58fe72f16f111cac70e09b098b07',
-  'schema:area': 'd0a3e2c02096ee3e709feba05b96094894687010ba88da8503424958e0f45dc5',
+  'schema:area': 'c24424e876ca356fed7498fe9146efb2e6663615fd7bd2952e3b6aee18936347',
 };
 
 function computed() {

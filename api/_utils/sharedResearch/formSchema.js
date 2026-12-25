@@ -173,7 +173,7 @@ export const FORM_AREA_SCHEMA = Object.freeze(obj({
     sells: str('What it sells and who pays it, one sentence, at most 200 characters.'),
     ifRight: AREA_IF_RIGHT,
     link: nullable(str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link; null when no item names it yet (the next step searches for it).')),
-  }), 'At most 3 of the area\'s companies on the list: each one gains as the area grows. Never a company that only sells goods, equipment, software or services to the area\'s businesses, unless the area\'s own words name supplying.'),
+  }), 'At most 3 of the area\'s companies on the list: each one gains as the area grows. Never a company that sells goods, equipment, software or services to the area\'s businesses, unless the area\'s own words name supplying.'),
   context: arr(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
