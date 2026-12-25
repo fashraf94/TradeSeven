@@ -462,6 +462,7 @@ export const RECORD_OFF_ITS_ENTRY_SESSION = 'record_entry_session_not_its_ids';
 /** Why an entry session is not the one its id gives, in the order they are asked. */
 export const ENTRY_OFF_ITS_ID = Object.freeze({
   unreadable: 'not_a_date',
+  night: 'id_names_no_night',
   calendar: 'calendar_does_not_reach',
   closed: 'not_a_trading_session',
   another: 'not_the_session_after_the_ids_night',
@@ -493,9 +494,13 @@ function calendarDayOf(date) {
  * The calendar answers null for a date it cannot read or a year it does not hold, and no previous session where the
  * walk back leaves the years it holds: each is a contradiction, never a pass. (A date is asked to be a real one first:
  * the calendar takes the 31st of June for the 1st of July. Every caller here has read the date already.)
+ * A NIGHT THAT IS NO DATE HAS NO SESSION AFTER IT (the fresh review of Part 4): the first trading day the calendar
+ * holds has no session before it, and a night of null would equal that. No caller here hands one in; it is refused
+ * for a caller to come.
  */
 export function entryOffItsIdOf(entrySession, signalFromId) {
   if (!isSession(entrySession)) return ENTRY_OFF_ITS_ID.unreadable;
+  if (!isSession(signalFromId)) return ENTRY_OFF_ITS_ID.night;
   const day = calendarDayOf(entrySession);
   if (day?.isTradingDay === true && day.previousEtDate === signalFromId) return null;
   if (!isObject(day) || (day.isTradingDay === true && !isSession(day.previousEtDate))) return ENTRY_OFF_ITS_ID.calendar;

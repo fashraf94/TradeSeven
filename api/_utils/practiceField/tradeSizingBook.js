@@ -57,10 +57,11 @@
 // names its entry session and its window), never from the fills that went through. So the book handed in must be that
 // book: one in which a plan of this window is already an open position has lost that plan from its stock's group.
 //   A RECORD THAT PUTS ITS PLAN IN ANOTHER ENTRY SESSION THAN ITS SETUP DOES  is refused by its own check
-//                        (`plan_unusable`, naming `entrySession`). By the book it was no plan of this window, so the
-//                        stock's other plans were shared out without it; by its setup it is one. Which is right
-//                        cannot be told here, so the stock's group cannot be named: none of the stock's other plans
-//                        is filled, and each names the record (`book_position_unusable`, `GROUP_NOT_AS_RECORDED`).
+//                        (`plan_unusable`, naming `entrySession`). By one of the two it is a plan of this window and
+//                        by the other it is not, so the stock's other plans may have been shared out without it.
+//                        Which is right cannot be told here, so the stock's group cannot be named: none of the
+//                        stock's other plans is filled, and each that had a size names the record
+//                        (`book_position_unusable`, `GROUP_NOT_AS_RECORDED`).
 //                        A plan that fails keeps its part of the stock's volume, and here its part cannot be worked.
 //                        Such a plan is its stock's whatever symbol the setup handed in for it says: it is held
 //                        against the stock its id names as well.
@@ -69,14 +70,19 @@
 //                        whether or not its own plan is handed in to this window.
 //   A RECORD ON ANOTHER ENTRY SESSION THAN ITS ID GIVES  (Astra, 25 Dec 2026, question 25) is held the same way, by
 //                        each plan's own check: the session after the id's night, a trading day of the market
-//                        calendar. No plan of its stock is filled beside it, handed in or not. (So the stock's other
-//                        plans are refused before this file looks: the protection two paragraphs up now answers
-//                        only for a plan handed in under another stock's name, whose other plans it still holds.)
+//                        calendar. No plan of its stock is filled beside it, handed in or not. (So where the record
+//                        is the one that is wrong, the stock's other plans are refused before this file looks. The
+//                        protection two paragraphs up still answers where the SETUP handed in for a plan is not the
+//                        one its id names, so that the rule reads another entry session from it than the plan's true
+//                        record says: handed in under another stock's name, or with a signal session that is not
+//                        its id's night. The record it names may then be the true one: which of the two is wrong
+//                        cannot be told here, and the stock's other plans are not filled.)
 //   A PLAN HANDED IN THAT THE BOOK HOLDS NO RECORD OF  (Astra, 25 Dec 2026, question 24) says so itself
 //                        (`plan_not_chosen`), and goes on saying it. The book handed in is then not the book that
 //                        stood before the window for that plan's stock: a plan said to fill this morning reserved
 //                        nothing in it, so the stock's other plans were shared out without it. None of them is
-//                        filled: each names the plan (`book_position_unusable`, `PLAN_HAS_NO_RECORD`). Whose such a
+//                        filled: each names the plan (`book_position_unusable`, `PLAN_HAS_NO_RECORD`), the ones
+//                        that had no size for a reason of their own as well, beside that reason. Whose such a
 //                        plan is is told as a reading's stock is: by the setup handed in and by the stock its id
 //                        names. Other stocks go on. A RESERVATION WHOSE PLAN IS NOT HANDED IN KEEPS ITS PART, as
 //                        ever: the stock's other plan is shared out beside it.
@@ -84,7 +90,7 @@
 import { roundUsd } from '../mandateRounding.js';
 import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
 import { shareCeilCents, shareLimitCents } from './money.js';
-import { DAILY_VOLUME_ONE_IN, MONEY_ANSWERS, OPENING_VOLUME_ONE_IN, SIZING_SHARES, TRADE_SIZING_VERSION, isObject, positionUseOf, stockOfId } from './tradeSizing.js';
+import { DAILY_VOLUME_ONE_IN, FOLLOW_ONLY_REASONS, MONEY_ANSWERS, OPENING_VOLUME_ONE_IN, SIZING_SHARES, TRADE_SIZING_VERSION, isObject, positionUseOf, stockOfId } from './tradeSizing.js';
 import { fillTradeOf } from './tradeSizingFill.js';
 
 /** Why a window cannot be read at all: nothing is answered. */
@@ -300,14 +306,28 @@ export function fillWindowOf(asked) {
   // handed in and by the stock its id names. One handed in under another symbol is still its own stock's.
   const stocksById = new Map(plans.map((plan) => [plan.setup.id, stocksOf(plan)]));
   const ofOneStock = (a, b) => stocksById.get(a.setup.id).some((stock) => stocksById.get(b.setup.id).includes(stock));
-  // A PLAN HANDED IN HERE THAT THE BOOK HOLDS NO RECORD OF (Astra, 25 Dec 2026, question 24; the header): its own
-  // check has said `plan_not_chosen`, and that answer stands. The other plans of every stock it is said to be of, by
-  // its setup's symbol or by its id, are not filled: each names it. A plan of another stock is answered as ever.
-  const unrecorded = each.filter((a) => a.money.reasons.some((r) => r.code === 'plan_not_chosen'));
+  // A PLAN HANDED IN HERE THAT THE BOOK HOLDS NO RECORD OF (Astra, 25 Dec 2026, question 24; the header). The other
+  // plans of every stock it is said to be of, by its setup's symbol or by its id, are not filled: each names it. A
+  // plan of another stock is answered as ever. Its own answer stands: `plan_not_chosen` where the book holds nothing
+  // under its id.
+  // THE BOOK HOLDS NO RECORD OF A PLAN IN A STOCK where no position of the book carries the plan's id in that stock
+  // (the second readers of Part 4). A plan with no record at all is so in every stock it is said to be of. A plan
+  // handed in under one stock's symbol with the id of ANOTHER stock's record is so in the stock its symbol says:
+  // its own check refuses it against the record its id finds, and says nothing of a plan with no record, so it is
+  // asked of the book here. (A record of the plan's own stock that the book holds as an open position is a record:
+  // that is question 23's, which stays with task 7.1. A book whose positions cannot be listed is unknown to every
+  // plan, and each says so.)
+  const listed = isObject(book) && Array.isArray(book.positions) ? book.positions.filter(isObject) : null;
+  const noRecordIn = new Map(plans.map((plan) => [plan.setup.id, listed === null ? [] : stocksOf(plan).filter((stock) => !listed.some((p) => p.id === plan.setup.id && p.symbol === stock))]));
+  const unrecordedBeside = (answer) => [...noRecordIn].filter(([id, stocks]) => id !== answer.setup.id && stocks.some((stock) => stocksById.get(answer.setup.id).includes(stock))).map(([id]) => id);
   const besideOf = (list, answer) => list.filter((s) => s.setup.id !== answer.setup.id && ofOneStock(s, answer)).map((s) => s.setup.id);
   // why a plan's stock cannot be grouped, each with the plans named for it; `because` where there is one why, and
-  // `causes` (the plans of each) where there are both
-  const whyNot = (answer) => [[GROUP_NOT_AS_RECORDED, besideOf(strays, answer)], [PLAN_HAS_NO_RECORD, besideOf(unrecorded, answer)]].filter(([, ids]) => ids.length > 0);
+  // `causes` (the plans of each) where there are both. A plan named under the first why is not named again under the
+  // second (one handed in under another stock's symbol, whose record is on another entry session, is both).
+  const whyNot = (answer) => {
+    const astray = besideOf(strays, answer);
+    return [[GROUP_NOT_AS_RECORDED, astray], [PLAN_HAS_NO_RECORD, unrecordedBeside(answer).filter((id) => !astray.includes(id))]].filter(([, ids]) => ids.length > 0);
+  };
   const ungrouped = (answer, found) => ({
     ...answer, size: null,
     money: {
@@ -318,7 +338,30 @@ export function fillWindowOf(asked) {
       }],
     },
   });
-  const alone = each.map((answer) => (isSized(answer) && whyNot(answer).length > 0 ? ungrouped(answer, whyNot(answer)) : answer));
+  // A PLAN OF THE STOCK THAT HAD NO SIZE FOR A REASON OF ITS OWN NAMES THE PLAN WITH NO RECORD TOO (the fresh review of
+  // Part 4; Astra: "Refuse the other plans of every stock identified by its setup symbol or ID, with the offending ID
+  // named"). Its own reasons are kept, and this one stands among them in the fixed order. Where its own check has
+  // already named records of the book that cannot be used, the plan is added to those, each under its own why; where
+  // a position that cannot be read at all is among them no why is said, as ever. A plan its own check has named
+  // already is not named a second time. (The older protection, the first of the two whys, is as it was: it is said
+  // by the plans that had a size. An option that is locked is not a refusal of this rule's, and is left as it is.)
+  const besideOwn = (answer) => {
+    const held = answer.money.reasons.find((r) => r.code === 'book_position_unusable') ?? null;
+    const more = unrecordedBeside(answer).filter((id) => held === null || !held.ids.includes(id)).sort();
+    if (more.length === 0) return answer;
+    const found = [[PLAN_HAS_NO_RECORD, more]];
+    const whys = held === null ? found : held.because !== undefined ? [[held.because, [...held.ids]], ...found] : held.causes !== undefined ? [...Object.entries(held.causes), ...found] : null;
+    const reason = {
+      code: 'book_position_unusable', input: 'book.positions', ids: [...(held?.ids ?? []), ...more].sort(), unnamed: held?.unnamed ?? 0,
+      ...(whys === null ? {} : whys.length === 1 ? { because: whys[0][0] } : { causes: Object.fromEntries(whys) }),
+    };
+    const placeOf = (r) => FOLLOW_ONLY_REASONS.indexOf(r.code);
+    return { ...answer, money: { ...answer.money, reasons: [...answer.money.reasons.filter((r) => r !== held), reason].sort((a, b) => placeOf(a) - placeOf(b)) } };
+  };
+  const alone = each.map((answer) => {
+    if (isSized(answer)) return whyNot(answer).length > 0 ? ungrouped(answer, whyNot(answer)) : answer;
+    return answer.money.answer === MONEY_ANSWERS.followOnly ? besideOwn(answer) : answer;
+  });
   const combined = combinedOf(book, alone);
   if (combined === null || combined.kept) return { ...out, usable: true, answers: alone, combined };
   // The combined fills break a limit: none is committed. Each that had a size keeps its limits, for the record, and

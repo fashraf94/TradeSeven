@@ -785,7 +785,7 @@ describe('Follow it only: one fixture for every reason, each the smallest change
   it('question 25 when a setup is chosen: its entry session is the one its id gives, a trading day whose session before is the night its id names', () => {
     const moved = (entrySession, signal = SIGNAL) => { const input = sizingInput({ signal }); return sizeTradeOf({ ...input, setup: { ...input.setup, entrySession } }); };
     const refusal = (because, entrySession, night = SIGNAL) => ({ answer: 'follow_only', reasons: [{ code: 'schedule_unknown', input: 'setup.entrySession', because, entrySession, night }] });
-    expect(ENTRY_OFF_ITS_ID).toEqual({ unreadable: 'not_a_date', calendar: 'calendar_does_not_reach', closed: 'not_a_trading_session', another: 'not_the_session_after_the_ids_night' });
+    expect(ENTRY_OFF_ITS_ID).toEqual({ unreadable: 'not_a_date', night: 'id_names_no_night', calendar: 'calendar_does_not_reach', closed: 'not_a_trading_session', another: 'not_the_session_after_the_ids_night' });
     // THE CONTROL: Wednesday night's setup enters on Thursday the 11th
     expect(moved(ENTRY)).toEqual(size());
     expect(size().money.answer).toBe('sized');
@@ -840,8 +840,14 @@ describe('Follow it only: one fixture for every reason, each the smallest change
       ['2028-01-03', '2027-12-31', 'calendar_does_not_reach'], ['2025-12-31', '2025-12-30', 'calendar_does_not_reach'], ['2026-01-02', '2025-12-31', 'calendar_does_not_reach'],
       // no date at all: the calendar takes the 31st of June for the 1st of July, a Wednesday, so it is asked to be a date first
       ['2026-06-31', '2026-06-30', 'not_a_date'], ['2026-13-01', '2026-06-30', 'not_a_date'], ['15 Jun 2026', '2026-06-12', 'not_a_date'], [null, '2026-06-12', 'not_a_date'], [undefined, '2026-06-12', 'not_a_date'], [20260615, '2026-06-12', 'not_a_date'],
-      // and a night that is none: nothing is the session after it
-      ['2026-06-15', null, 'not_the_session_after_the_ids_night'], ['2026-06-15', undefined, 'not_the_session_after_the_ids_night'], ['2026-06-15', '2026-06-13', 'not_the_session_after_the_ids_night'],
+      // a night the market did not trade: no session is the one after it
+      ['2026-06-15', '2026-06-13', 'not_the_session_after_the_ids_night'],
+      // and a night that is no date: nothing is the session after it. THE FIRST TRADING DAY THE CALENDAR HOLDS (2 January
+      // 2026) has no session before it, and a night of null would equal that: it passed, until the fresh review of Part 4
+      ['2026-06-15', null, 'id_names_no_night'], ['2026-06-15', undefined, 'id_names_no_night'], ['2026-06-15', '', 'id_names_no_night'], ['2026-06-15', '2026-06-31', 'id_names_no_night'], ['2026-06-15', 20260612, 'id_names_no_night'],
+      ['2026-01-02', null, 'id_names_no_night'], ['2026-01-02', undefined, 'id_names_no_night'], ['2026-01-02', '', 'id_names_no_night'], ['2026-01-02', 'null', 'id_names_no_night'],
+      // a date that is none is said first
+      [null, null, 'not_a_date'],
     ];
     for (const [entry, night, why] of TABLE) expect(entryOffItsIdOf(entry, night), `${entry} after ${night}`).toBe(why);
     // the night an id names is its first part, for an id of the scan's form and no other

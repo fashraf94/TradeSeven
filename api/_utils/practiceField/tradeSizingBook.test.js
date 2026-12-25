@@ -997,6 +997,22 @@ describe('the two volume limits are the stock\'s in this window, across families
       const a = sizeTradeOf({ ...second(), book: beside({ ...reservation, entrySession }) });
       expect(a.money, entrySession).toEqual(offItsSession(reservation.id));
       expect([a.size, a.limits], entrySession).toEqual([null, null]);
+      // and the book is not used at all beside such a record: the answer shows no book and no budget, as beside any
+      // position that cannot be read (the control shows both)
+      expect([a.inputs.book, typeof a.option.budgetUsd === 'number'], entrySession).toEqual([null, false]);
+    }
+    expect([control.inputs.book === null, typeof control.option.budgetUsd]).toEqual([false, 'number']);
+    // A RECORD THAT JOINED THE WINDOW (the fresh review of Part 4): its entry session is this setup's own, and its id
+    // names another night than the one before that session. It is refused as the records that left the window are: at
+    // the choice, at another plan's fill, and with its own plan left out of the window
+    for (const night of ['2026-06-09', '2026-06-03', '2026-06-11']) {
+      const joined = { ...reservation, id: `${night}_FIXT_tf1` };
+      const a = sizeTradeOf({ ...second(), book: beside(joined) });
+      expect([a.money, a.size], night).toEqual([offItsSession(joined.id), null]);
+      const first = sixty();
+      const w = windowOf({ made: [{ ...first, record: { ...first.record, id: joined.id } }, forty()], handIn: [forty()], price: 100.4, opening: 5000 });
+      expect(w.window.answers.map((x) => [x.size, x.money]), night).toEqual([[null, offItsSession(joined.id)]]);
+      expect(w.alone.map((x) => [x.size, x.money]), night).toEqual([[null, offItsSession(joined.id)]]);
     }
     // A SETUP OF ANOTHER STOCK is sized beside the changed record as ever: the contradiction blocks the stock it is of
     const elsewhere = () => trading(inStock('OTHR'), 8_000_000);
@@ -1062,10 +1078,69 @@ describe('the two volume limits are the stock\'s in this window, across families
     expect(answersIn(last)).toEqual([['FIXT', 'ct1', null, ['book_position_unusable']], ['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_not_chosen']]]);
     expect(last.answers.slice(0, 2).map((x) => x.money)).toEqual([noRecord(FIRST), noRecord(FIRST)]);
     expect(last.combined).toBeNull();
-    // two plans with no record beside one with: it names both, in the order of their ids
+    // two plans with no record beside one with: it names both, in the order of their ids. EACH OF THE TWO IS AN OTHER
+    // PLAN OF THE STOCK TO THE OTHER: it keeps its own `plan_not_chosen`, and names the other beside it
     const two = windowOf({ made: [forty()], handIn: [sixty(), forty(), third()], price: 100.4, opening: 5000 }).window;
-    expect(answersIn(two)).toEqual([['FIXT', 'ct1', null, ['plan_not_chosen']], ['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_not_chosen']]]);
+    expect(answersIn(two)).toEqual([['FIXT', 'ct1', null, ['book_position_unusable', 'plan_not_chosen']], ['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['book_position_unusable', 'plan_not_chosen']]]);
     expect(two.answers[1].money).toEqual(noRecord(`${SIGNAL}_FIXT_ct1`, FIRST));
+    expect(two.answers[0].money).toEqual({ answer: 'follow_only', reasons: [...noRecord(FIRST).reasons, { code: 'plan_not_chosen', input: 'book.positions', id: `${SIGNAL}_FIXT_ct1` }] });
+    expect(two.answers[2].money).toEqual({ answer: 'follow_only', reasons: [...noRecord(`${SIGNAL}_FIXT_ct1`).reasons, { code: 'plan_not_chosen', input: 'book.positions', id: FIRST }] });
+    expect(two.combined).toBeNull();
+
+    // AN OTHER PLAN THAT HAD NO SIZE FOR A REASON OF ITS OWN NAMES IT TOO (the fresh review of Part 4): "with the
+    // offending ID named". The second family's plan is broken, the third family's is sound, the pullback's has no record
+    const broken = windowOf({ made: [forty(), third()], handIn: [sixty(), forty(), third()], price: 100.4, opening: 5000, amend: (plan, i) => (i === 1 ? { ...plan, health: { state: 'broken' } } : plan) }).window;
+    expect(answersIn(broken)).toEqual([['FIXT', 'ct1', null, ['book_position_unusable']], ['FIXT', 'dv1', null, ['plan_broken', 'book_position_unusable']], ['FIXT', 'tf1', null, ['plan_not_chosen']]]);
+    expect(broken.answers[1].money).toEqual({ answer: 'follow_only', reasons: [{ code: 'plan_broken', input: 'health.state' }, ...noRecord(FIRST).reasons] });
+    // left out of the window, the plan with no record is nothing the window can see: the broken plan says its own reason alone
+    const brokenAlone = windowOf({ made: [forty(), third()], price: 100.4, opening: 5000, amend: (plan, i) => (i === 0 ? { ...plan, health: { state: 'broken' } } : plan) }).window;
+    expect(brokenAlone.answers.map((x) => codesOf(x))).toEqual([[], ['plan_broken']]);
+    // a plan of ANOTHER stock that had no size of its own says its own reason alone: unrelated stocks proceed
+    const apartBroken = windowOf({ made: [forty(), byHand(inStock('OTHR'), 30)], handIn: [sixty(), forty(), byHand(inStock('OTHR'), 30)], price: 100.4, opening: 5000, amend: (plan, i) => (i === 2 ? { ...plan, health: { state: 'broken' } } : plan) }).window;
+    expect(answersIn(apartBroken)).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_not_chosen']], ['OTHR', 'tf1', null, ['plan_broken']]]);
+    // WHERE ITS OWN CHECK HAS ALREADY NAMED A RECORD OF THE BOOK (the third family's, on another entry session than its
+    // id gives; its plan is left out), the plan with no record is added, each under its own why
+    const offSession = { ...third(), record: { ...third().record, entrySession: '2026-06-13' } };
+    const both24 = windowOf({ made: [forty(), offSession], handIn: [sixty(), forty()], price: 100.4, opening: 5000 }).window;
+    expect(both24.answers.map((x) => [x.setup.family, x.size])).toEqual([['dv1', null], ['tf1', null]]);
+    expect(both24.answers[0].money).toEqual({
+      answer: 'follow_only',
+      reasons: [{
+        code: 'book_position_unusable', input: 'book.positions', ids: [`${SIGNAL}_FIXT_ct1`, FIRST], unnamed: 0,
+        causes: { [RECORD_OFF_ITS_ENTRY_SESSION]: [`${SIGNAL}_FIXT_ct1`], [PLAN_HAS_NO_RECORD]: [FIRST] },
+      }],
+    });
+    // and beside a position that cannot be read at all, the plan is named and no why is said, as ever
+    const unread24 = windowOf({ made: [forty()], handIn: [sixty(), forty()], price: 100.4, opening: 5000, others: [position('BROKEN', { stop: null })] }).window;
+    expect(unread24.answers[0].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['BROKEN', FIRST].sort(), unnamed: 0 }]);
+    // nor beside a position with no name, which is still counted
+    const unnamed24 = windowOf({ made: [forty()], handIn: [sixty(), forty()], price: 100.4, opening: 5000, others: [{ ...position('X'), id: undefined }] }).window;
+    expect(unnamed24.answers[0].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [FIRST], unnamed: 1 }]);
+    // AN OPTION THAT IS NOT OFFERED is locked, and that is no refusal of this rule's: its answer is left as it is
+    const high = { ...forty(), record: { ...forty().record, option: 'high' } };
+    const locked = windowOf({ made: [high], handIn: [sixty(), high], price: 100.4, opening: 5000 });
+    expect(locked.window.answers[0].money).toEqual({ answer: 'locked', reasons: [{ code: 'option_locked', option: 'high', because: 'not_offered_in_this_release' }] });
+    expect(locked.window.answers[0]).toEqual(locked.alone[1]);
+    // A BOOK WHOSE POSITIONS CANNOT BE LISTED is unknown to every plan: each says that, and names no other
+    const unlisted = fillWindowOf({ book: { equityCents: 10_000_000, freeCashCents: 6_000_000, marksSession: ENTRY, positions: null }, plans: [sixty(), forty()].map((m) => atWindow(m.input, { price: 100.4, openingShares: 5000 })) });
+    expect(unlisted.answers.map((x) => codesOf(x).filter((code) => code.startsWith('book') || code.startsWith('plan')))).toEqual([['book_unknown'], ['book_unknown']]);
+
+    // A PLAN HANDED IN UNDER THE STOCK'S SYMBOL WITH THE ID OF ANOTHER STOCK'S RECORD (the second readers of Part 4): the
+    // book holds no record of it IN THIS STOCK. Its own check refuses it against the record its id finds; the stock's
+    // other plan was given all 40. It is not filled, and names the plan. The other stock's own plans go on: its
+    // record is there, and keeps its part
+    const elsewhere = byHand(inStock('OTHR'), 30);
+    const borrowed = (id, more = [], others = []) => windowOf({ made: [forty(), ...more], handIn: [sixty(), forty(), ...more], price: 100.4, opening: 5000, others, amend: (plan, i) => (i === 0 ? { ...plan, setup: { ...plan.setup, id } } : plan) }).window;
+    const asOthers = borrowed(elsewhere.record.id, [], [elsewhere.record]);
+    expect(asOthers.answers.map((x) => [x.setup.id, x.setup.symbol, x.size?.shares ?? null])).toEqual([[`${SIGNAL}_FIXT_dv1`, 'FIXT', null], [elsewhere.record.id, 'FIXT', null]]);
+    expect(asOthers.answers[0].money).toEqual(noRecord(elsewhere.record.id));
+    expect(codesOf(asOthers.answers[1])).not.toContain('plan_not_chosen');
+    // under the id of an open position of another stock, whether or not that id is a setup's
+    for (const id of ['HELD', '2026-06-01_HELD_tf1']) {
+      const w = borrowed(id, [], [position(id, { symbol: 'HELD', shares: 10, price: 50, stop: 48, plannedLossPerShare: 2, allowancePerShare: 1 })]);
+      expect(w.answers.map((x) => [x.setup.id, x.size?.shares ?? null]).sort(), id).toEqual([[`${SIGNAL}_FIXT_dv1`, null], [id, null]].sort());
+      expect(w.answers.find((x) => x.setup.id === `${SIGNAL}_FIXT_dv1`).money, id).toEqual(noRecord(id));
+    }
 
     // UNRELATED STOCKS PROCEED: a plan of another stock with no record leaves this stock's two plans their 30 and 20
     const apart = windowOf({ made: [sixty(), forty()], handIn: [sixty(), forty(), byHand(inStock('OTHR'), 30)], price: 100.4, opening: 5000 }).window;
@@ -1293,14 +1368,17 @@ describe('the two volume limits are the stock\'s in this window, across families
       expect(w.answers.filter((x) => x.money.answer === 'sized').map((x) => x.setup.symbol), String(symbol)).toEqual(['OTHR']);
       expect(otherOf(w), String(symbol)).toEqual(alone[2]);
     }
-    // said to be the third plan's stock: its reading stands against that stock's too, and neither stock's plan is filled
+    // said to be the third plan's stock: its reading stands against that stock's too, and neither stock's plan is filled.
+    // (Since Part 4 that stock's plan also names it: the book holds no record of it in the stock it is handed in as.)
+    const beside = (money, ...ids) => ({ ...money, reasons: [...money.reasons, { code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: PLAN_HAS_NO_RECORD }] });
     const intoOther = secondAs((setup) => ({ ...setup, symbol: 'OTHR' }));
-    expect([firstOf(intoOther).money, otherOf(intoOther).money]).toEqual([unknown, unknown]);
+    expect([firstOf(intoOther).money, otherOf(intoOther).money]).toEqual([unknown, beside(unknown, plans[1].setup.id)]);
     expect(intoOther.combined).toBeNull();
-    // the id changed and the symbol left: by its symbol it is still handed in as the stock's plan, and its reading the stock's
+    // the id changed and the symbol left: by its symbol it is still handed in as the stock's plan, and its reading the
+    // stock's. (Since Part 4 the stock's other plan also names it: the book holds no record under that id.)
     for (const id of [`${SIGNAL}_ELSE_dv1`, 'A_PLAN', `${SIGNAL}_FIXT_dv1_x`]) {
       const w = secondAs((setup) => ({ ...setup, id }));
-      expect([firstOf(w).money, firstOf(w).size], id).toEqual([unknown, null]);
+      expect([firstOf(w).money, firstOf(w).size], id).toEqual([beside(unknown, id), null]);
     }
     // WHAT CANNOT BE TOLD: the id and the symbol changed alike to another stock's. Nothing handed in says that plan is
     // this stock's, so its reading is the other stock's; the first plan fills, beside the second's record still
