@@ -10,6 +10,20 @@ import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null, lock: null, changes: [], change: null }));
+/**
+ * Every frame of the page, held while a row looks at a movement that is not over. It stands there before anything is loaded: framer-motion takes
+ * the browser's function as it is loaded, so a spy that came later would not hold its frames.
+ */
+const frames = vi.hoisted(() => {
+  const [next, cancel] = [globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame];
+  const real = new Map();
+  const gate = { kept: null, n: 0 };
+  gate.hold = () => { gate.kept ??= new Map(); };
+  gate.let = () => { const kept = gate.kept ?? []; gate.kept = null; for (const [id, run] of kept) real.set(id, next(run)); };
+  globalThis.requestAnimationFrame = (run) => { if (gate.kept === null) return next(run); gate.n -= 1; gate.kept.set(gate.n, run); return gate.n; };
+  globalThis.cancelAnimationFrame = (id) => { if (gate.kept?.delete(id) !== true) cancel(real.get(id) ?? id); };
+  return gate;
+});
 vi.mock('../../config/onboardingGuideFlags', () => ({ ONBOARDING_GUIDE_ENABLED: true }));
 vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
@@ -84,6 +98,7 @@ beforeEach(async () => {
 afterEach(() => {
   const thrown = errorSpy.mock.calls.map((c) => String(c[0])).filter((m) => /TypeError|error occurred|Cannot read|same key|Cannot update a component/.test(m));
   mounted?.unmount();
+  frames.let();
   removeNav();
   layout.restore();
   vi.restoreAllMocks();
@@ -92,6 +107,8 @@ afterEach(() => {
 });
 
 const open = async (site, view) => { if (view) f.route.on.list = good(view); mounted = await openHub(CommandCenterHub, site, layout); };
+/** Longer than any one part of the guide takes to come in, or a tick to light, on the clock of the computer the tests run on. */
+const muchLater = () => act(() => new Promise((done) => { setTimeout(done, 700); }));
 
 const goMeet = () => q('[data-hub-guide-meet-go]');
 const pickOf = (code) => q(`[data-hub-guide-pick="${code}"]`);
@@ -1338,6 +1355,7 @@ describe('the thought\'s three parts come in one after another', () => {
     await open('desktop', A.empty);
     await tap(place('x'));
     await typeIn('[data-hub-guide-words]', WORDS);
+    frames.hold();
     await tap('[data-hub-guide-words-go]');
     expect(arrived()).toEqual(['here', 'waits', 'waits']);
     // Its box can be used before it is drawn.
@@ -1352,8 +1370,11 @@ describe('the thought\'s three parts come in one after another', () => {
     await open('desktop', A.empty);
     await tap(place('x'));
     await typeIn('[data-hub-guide-words]', WORDS);
+    frames.hold();
     await tap('[data-hub-guide-words-go]');
+    await muchLater();
     expect(arrived()).toEqual(['here', 'waits', 'waits']);
+    frames.let();
     await vi.waitFor(async () => { await settle(); expect(arrived()).toEqual(['here', 'here', 'here']); }, { timeout: 20_000, interval: 50 });
   }, 30_000);
 

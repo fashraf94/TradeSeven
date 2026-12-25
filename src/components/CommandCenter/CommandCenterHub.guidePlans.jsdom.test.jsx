@@ -11,6 +11,20 @@ import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null }));
+/**
+ * Every frame of the page, held while a row looks at a movement that is not over. It stands there before anything is loaded: framer-motion takes
+ * the browser's function as it is loaded, so a spy that came later would not hold its frames.
+ */
+const frames = vi.hoisted(() => {
+  const [next, cancel] = [globalThis.requestAnimationFrame, globalThis.cancelAnimationFrame];
+  const real = new Map();
+  const gate = { kept: null, n: 0 };
+  gate.hold = () => { gate.kept ??= new Map(); };
+  gate.let = () => { const kept = gate.kept ?? []; gate.kept = null; for (const [id, run] of kept) real.set(id, next(run)); };
+  globalThis.requestAnimationFrame = (run) => { if (gate.kept === null) return next(run); gate.n -= 1; gate.kept.set(gate.n, run); return gate.n; };
+  globalThis.cancelAnimationFrame = (id) => { if (gate.kept?.delete(id) !== true) cancel(real.get(id) ?? id); };
+  return gate;
+});
 vi.mock('../../config/onboardingGuideFlags', () => ({ ONBOARDING_GUIDE_ENABLED: true }));
 vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
@@ -86,6 +100,7 @@ beforeEach(async () => {
 afterEach(() => {
   const thrown = errorSpy.mock.calls.map((c) => String(c[0])).filter((m) => /TypeError|error occurred|Cannot read|same key|Cannot update a component/.test(m));
   mounted?.unmount();
+  frames.let();
   removeNav();
   layout.restore();
   delete Element.prototype.scrollIntoView;
@@ -95,6 +110,8 @@ afterEach(() => {
 });
 
 const open = async (site, view) => { if (view) f.route.on.list = good(view); mounted = await openHub(CommandCenterHub, site, layout); };
+/** Longer than any one part of the guide takes to come in, or a tick to light, on the clock of the computer the tests run on. */
+const muchLater = () => act(() => new Promise((done) => { setTimeout(done, 700); }));
 /** The browser is reloaded: what the page knew is gone, what the browser keeps is not. */
 const reload = async (site, view) => {
   mounted.unmount();
@@ -275,13 +292,11 @@ describe.each(SITES)('part 3, the wait, at the %s site', (site) => {
     for (const small of [false, true]) {
       const ends = await looksOn(site, nearly);
       if (small) await go(playExample());
-      // Every frame is kept until it is let: the tick has not lit yet, however fast the computer is.
-      const kept = [];
-      const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => kept.push(frame));
+      frames.hold();
       await ends(DONE_THREE);
+      await muchLater();
       expect([strip(), planSheet(), small ? says() : run() !== null, q('[data-hub-guide-see]')]).toEqual(['3', null, small ? PLANS.run.stages.filling : true, null]);
-      frames.mockRestore();
-      kept.forEach((frame) => frame(performance.now()));
+      frames.let();
       await vi.waitFor(async () => {
         await settle();
         expect(small ? [strip(), says(), q('[data-hub-guide-see]') !== null] : [strip(), planSheet() !== null]).toEqual(small ? ['3', PLANS.run.ready(3, DONE_THREE.run.direction), true] : ['4', true]);
@@ -602,7 +617,7 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect(point()).toBe('pattern');
   });
 
-  it('a page that opens with its chart on the way does not ask for the Follow first: the chart\'s own pointer comes with it, and takes no card\'s place', async () => {
+  it('a page that opens with its chart on the way does not ask for the Follow first: the chart\'s own pointer comes with it, and takes no card\'s place; Escape before it comes ends nothing', async () => {
     f.route.on.readChart = chart('D5');
     await openPlan(site);
     await walkTo('follow');
@@ -753,7 +768,7 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect(pointSays()[1]).toContain('Your agent wrote it');
   });
 
-  it('while the pattern plays nothing stands over it; after it the walk goes on past the pointer that asked for it', async () => {
+  it('while the pattern plays nothing stands over it, and Escape ends nothing; after it the walk goes on past the pointer that asked for it', async () => {
     await openPlan(site);
     await walkTo('pattern');
     await go('[data-hub-plan-play]');
@@ -1120,8 +1135,10 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await land.land();
     await settle();
     await follow();
+    frames.hold();
     await go('[data-hub-guide-where]');
     expect([strip(), run() !== null]).toEqual(['5', true]);
+    frames.let();
     // The run draws nothing once its last tick is lit and its plans are all on the board (sections/RunPanel.jsx).
     await vi.waitFor(async () => { await settle(); expect(run()).toBeNull(); }, { timeout: 20_000, interval: 100 });
     await tap('[data-hub-plans-choice="half:choose"]');
@@ -1171,15 +1188,15 @@ describe('what moves, and what does not with reduced motion', () => {
   it('the example plays from its first days; with reduced motion it opens on its last', async () => {
     f.reduced = false;
     await looksOn('desktop');
-    // No frame comes until it is let: the play stands on its first moment, however slow the computer is.
-    const frames = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    frames.hold();
     await go(playExample());
     expect(all('[data-hub-guide-example] [data-hub-plan-candle]').length).toBeLessThan(60);
     expect(q('[data-hub-guide-example] [data-hub-plan-tile]')).toBeNull();
-    expect(frames).toHaveBeenCalled();
-    frames.mockRestore();
+    // And it plays: the next frame is asked for.
+    expect(q('[data-hub-guide-example] [data-hub-plan-play]').dataset.hubPlanPlay).toBe('pause');
     f.reduced = true;
     mounted.unmount();
+    frames.let();
     forgetHubPlansForTests();
     forgetRunLoopForTests();
     await looksOn('desktop');
@@ -1192,11 +1209,13 @@ describe('what moves, and what does not with reduced motion', () => {
     for (const reduced of [false, true]) {
       f.reduced = reduced;
       const ends = await looksOn('desktop', { ...RUNNING, run: { ...RUNNING.run, forms: DONE_THREE.run.forms.map((form) => ({ ...form, state: 'running' })) } });
+      frames.hold();
       await ends(DONE_THREE);
       expect(arrived()).toEqual(reduced ? ['here', 'here', 'here'] : ['here', 'waits', 'waits']);
       if (!reduced) await tap(planSheet());
       expect(arrived()).toEqual(['here', 'here', 'here']);
       mounted.unmount();
+      frames.let();
       forgetHubPlansForTests();
       forgetRunLoopForTests();
     }
@@ -1206,11 +1225,14 @@ describe('what moves, and what does not with reduced motion', () => {
   it('a pointer glides in and up to its part; with reduced motion it is there', async () => {
     for (const reduced of [false, true]) {
       f.reduced = reduced;
+      frames.hold();
       await openPlan('desktop');
-      // Read a frame or two after it came: on its way, or there.
-      for (const sel of ['[data-hub-guide-point]', '[data-hub-guide-shade]']) expect(drawnAt(sel) === 1, sel).toBe(reduced);
+      // Before its first frame: still to come, or there.
+      for (const sel of ['[data-hub-guide-point]', '[data-hub-guide-shade]']) expect(drawnAt(sel), sel).toBe(reduced ? 1 : 0);
       const [, how] = scrolls.filter(([el]) => el === q('[data-hub-guide-point]')).at(-1);
       expect(how).toEqual({ block: 'nearest', behavior: reduced ? 'instant' : 'smooth' });
+      frames.let();
+      await vi.waitFor(async () => { await settle(); for (const sel of ['[data-hub-guide-point]', '[data-hub-guide-shade]']) expect(drawnAt(sel), sel).toBe(1); }, { timeout: 20_000, interval: 50 });
       mounted.unmount();
       forgetHubPlansForTests();
       forgetRunLoopForTests();
@@ -1223,6 +1245,7 @@ describe('what moves, and what does not with reduced motion', () => {
       f.reduced = reduced;
       localStorage.clear();
       await openPlan('desktop');
+      frames.hold();
       await follow();
       expect(arrived()).toEqual(reduced ? Array(6).fill('here') : ['here', ...Array(5).fill('waits')]);
       // The way on is there from the start.
@@ -1230,6 +1253,7 @@ describe('what moves, and what does not with reduced motion', () => {
       if (!reduced) await tap(followed());
       expect(arrived()).toEqual(Array(6).fill('here'));
       mounted.unmount();
+      frames.let();
       forgetHubPlansForTests();
       forgetRunLoopForTests();
     }
