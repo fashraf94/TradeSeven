@@ -137,12 +137,12 @@ export function archetypeNowOf(agent, saved = null) {
 /**
  * What Meet knows of the archetype. The week is asked first, as the server does. A lock that could not be read, or that is not read at all
  * (League is hidden), holds nobody here: the cards are open, and the server decides.
- * @param {object} p.scope    the hub's loadout scope: the agent's record, the League lock and whether its read failed
+ * @param {object} p.scope    the hub's loadout scope: the agent's record, the League lock, whether its read failed, and whether League is hidden
  * @param {object|null} p.has      the archetype the player has (archetypeNowOf)
  * @param {object|null} p.refused  a lock the server named when it refused a pick (lockRefusalOf)
  */
-export function meetOf({ scope, has, leagueHidden = false, refused = null }) {
-  const { agent, lock, lockFailed } = scope;
+export function meetOf({ scope, has, refused = null }) {
+  const { agent, lock, lockFailed, leagueHidden } = scope;
   const read = lock?.locked === true && !lockFailed ? { kind: 'week', day: formatLockDay(lock.endsAtMs) } : null;
   const named = refused !== null && refused.after === (refused.kind === 'week' ? lock : agent) ? { kind: refused.kind, day: refused.day } : null;
   const game = typeof agent.activeBattleId === 'string' && agent.activeBattleId !== '' ? { kind: 'game', day: null } : null;
@@ -219,14 +219,14 @@ export const otherPlanOf = (rows, followedId) => rows.find((row) => isChoose(row
  */
 const FORM = /[\s,]+(?:inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|p\.?l\.?c\.?|llc|l\.?p\.?|[nb]\.?v\.?|s\.?p\.?a\.?|s\.?a\.?(?:a|b\.?(?:\s+de\s+c\.?v\.?)?)?|s\/a|a\/?s|asa|oyj|ag|se|pbc|tbk|pt|national\s+association|\((?:the|cayman|persero)\))$/i;
 const SHARE = /(?:[\s,]+(?:(?:(?:class|series)\s+)?[a-c]|(?:common|ordinary|capital)\s+(?:stock|shares?)|(?:american\s+)?deposit[ao]ry\s+(?:shares?|receipts?)|new\s+york\s+registry\s+shares|ad[rs]|drc|snats|sponsored|rep\s+\d+|ord|pref|units?|bats|(?:inc\.?|corporation)\s+series\s+[a-c]\s.+)|\s*&|\s+and|\s+-)$/i;
-/** Southern Company: the one of them all of which another word would be left. */
-const SOUTHERN = /^southern\s+co(?:\.|mpany)?$/i;
+/** The names whose legal form people say as well: what is left without it is no name of the company ("News", "People", "TMC the metals"). */
+const SAID_WHOLE = /^(?:southern\s+co(?:\.|mpany)?|(?:news|pool)\s+corp(?:\.|oration)?|people\s+inc(?:\.|orporated)?|tmc\s+the\s+metals\s+company)$/i;
 /** A plan's company, by its whole name, or by its symbol. */
 export const companyOf = (row) => row.name ?? row.symbol;
 /** A stock as the guide says it in a sentence, by its short name: "Home Depot" for "The Home Depot, Inc.". */
 export function stockOf(row) {
   const whole = companyOf(row);
   let short = whole.trim().replace(/^the\s+/i, '');
-  while ((FORM.test(short) || SHARE.test(short)) && !SOUTHERN.test(short)) short = short.replace(FORM, '').replace(SHARE, '').trim();
+  while ((FORM.test(short) || SHARE.test(short)) && !SAID_WHOLE.test(short)) short = short.replace(FORM, '').replace(SHARE, '').trim();
   return short || whole;
 }

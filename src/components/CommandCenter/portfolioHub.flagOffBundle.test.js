@@ -563,10 +563,11 @@ function readsGuideFirst(test) {
   while (node && node.type === 'LogicalExpression' && node.operator === '&&') node = node.left;
   return node?.type === 'Identifier' && node.name === 'ONBOARDING_GUIDE_ENABLED';
 }
-const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|GuidedPage|endInView|Pointed|PatternLine|PlayerOpen|chartDay|useGuide|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
+const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|GuidedPage|endInView|Pointed|PatternLine|PlayerOpen|chartDay|useGuide|leagueHidden|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
 const GUIDE_SITES = Object.freeze([
   // [file, the exports the tab takes from it, the guide's sites it holds]
   ['src/components/CommandCenter/HubPlansScope.jsx', ['default'], 1],
+  ['src/components/CommandCenter/PerGameLoadoutScope.jsx', ['default'], 1],
   ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'PlansCount'], 6],
   ['src/components/CommandCenter/sections/DirectionBox.jsx', ['default'], 2],
   ['src/components/CommandCenter/sections/PlanPage.jsx', ['default'], 3],

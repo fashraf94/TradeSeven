@@ -9,7 +9,7 @@
 import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null, lock: null, changes: [], change: null }));
+const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null, lock: null, hidden: false, changes: [], change: null }));
 /**
  * Every frame of the page, held while a row looks at a movement that is not over. It stands there before anything is loaded: framer-motion takes
  * the browser's function as it is loaded, so a spy that came later would not hold its frames.
@@ -25,6 +25,7 @@ const frames = vi.hoisted(() => {
   return gate;
 });
 vi.mock('../../config/onboardingGuideFlags', () => ({ ONBOARDING_GUIDE_ENABLED: true }));
+vi.mock('../../config/featureFlags', async (importOriginal) => ({ ...(await importOriginal()), get LEAGUE_HIDE_ENABLED() { return f.hidden; } }));
 vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
 vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'off', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), SHARED_RESEARCH_FORM_MODE: 'allowlist' }));
@@ -87,7 +88,7 @@ beforeEach(async () => {
   localStorage.clear();
   forgetHubPlansForTests();
   forgetRunLoopForTests();
-  Object.assign(f, { reduced: true, reads: readsOf(), lock: free, changes: [], change: async (body) => ({ status: 200, body: { ...body, idempotent: false } }) });
+  Object.assign(f, { reduced: true, reads: readsOf(), lock: free, hidden: false, changes: [], change: async (body) => ({ status: 200, body: { ...body, idempotent: false } }) });
   f.route.reset();
   mounted = null;
   layout = installFakeLayout();
@@ -403,6 +404,18 @@ describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
     wears('degen');
     await open(site, A.noticeDue);
     expect(goMeet().disabled).toBe(true);
+  });
+
+  it('with the League hidden nobody asks about a week, so nobody waits for one: a pick goes out at the first press', async () => {
+    let asked = 0;
+    Object.assign(f, { hidden: true, lock: () => { asked += 1; } });
+    await open(site, A.noticeDue);
+    expect(panel().textContent).not.toContain('Checking your League week');
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    expect(f.changes.map((body) => body.archetype)).toEqual(['momentum_chaser']);
+    expect(note()).not.toBeNull();
+    expect(asked).toBe(0);
   });
 
   it('without a name the agent is "Your agent", and nobody is told that they named it', async () => {

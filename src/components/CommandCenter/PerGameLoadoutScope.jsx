@@ -15,6 +15,7 @@ import { LOADOUT_KINDS } from '../../constants/perGameLoadout';
 import { PerGameLoadoutContext } from './hub/perGameLoadoutContext';
 import { useLeagueLoadoutLock } from './hub/useLeagueLoadoutLock';
 import { LEAGUE_HIDE_ENABLED } from '../../config/featureFlags';
+import { ONBOARDING_GUIDE_ENABLED } from '../../config/onboardingGuideFlags';
 
 /**
  * @param {{ status: string, agent: object|null }} props.agentRead  the hub's owner-tagged read (useHubReaders)
@@ -38,5 +39,7 @@ export default function PerGameLoadoutScope({ agentRead, activeBattles = null, c
     bookKind,
     setBookKind,
   };
+  // The onboarding guide's Meet waits for the lock's answer: with the League hidden nobody asks for it, and it is told so here.
+  if (ONBOARDING_GUIDE_ENABLED) value.leagueHidden = LEAGUE_HIDE_ENABLED;
   return <PerGameLoadoutContext.Provider value={value}>{children}</PerGameLoadoutContext.Provider>;
 }

@@ -2,15 +2,14 @@
 //
 // The guide's part model against the table of its Phase 0 report (section 2), row by row and in that order; Meet's locks; what a run's plans,
 // the pointers and the first Follow take from the tab. That each offered archetype has a pattern the plan page's reader finds is held beside
-// that reader (guideExamples.test.js under api/): nothing out here may read the server's list of them.
+// that reader (guideExamples.test.js under api/), and the short name of every company the server can name in the test of the server's own list:
+// nothing out here may read either.
 
 import { describe, expect, it, vi } from 'vitest';
 
 // The service that reads the tab's answer builds its client on the app's sign-in, which this file never asks for anything.
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: vi.fn() }));
 
-import { RESEARCH_DIRECTORY } from '../../../../api/_utils/researchDirectory.js';
-import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { GUIDE_COPY } from './guideCopy';
 import {
@@ -221,7 +220,7 @@ describe('Meet: what holds an archetype', () => {
   it('only "no answer yet" waits: a read that failed, or a League that is hidden, holds nobody', () => {
     expect(meetOf({ scope: scope({ lock: null }), has }).state).toBe(MEET_STATES.CHECKING);
     expect(meetOf({ scope: scope({ lock: null, lockFailed: true }), has }).state).toBe(MEET_STATES.OPEN);
-    expect(meetOf({ scope: scope({ lock: null }), has, leagueHidden: true }).state).toBe(MEET_STATES.OPEN);
+    expect(meetOf({ scope: scope({ lock: null, leagueHidden: true }), has }).state).toBe(MEET_STATES.OPEN);
   });
 
   it('a League week, with its day; without one when the calendar cannot say', () => {
@@ -378,20 +377,7 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
   });
 
   it('a word that belongs to the name people say stays in it: without it the rest is another word', () => {
-    const said = { 'Southern Company': 'Southern Company', 'The Southern Co.': 'Southern Co.', 'Match Group Inc': 'Match Group', 'Simon Property Group Inc': 'Simon Property Group', 'On Holding Ltd': 'On Holding', 'City Holding Company': 'City Holding', 'Vertiv Holdings Co': 'Vertiv Holdings', 'Amazon.com, Inc.': 'Amazon.com', 'Alarm.com Holdings Inc': 'Alarm.com Holdings' };
+    const said = { 'Southern Company': 'Southern Company', 'The Southern Co.': 'Southern Co.', 'News Corp B': 'News Corp', 'News Corporation Class A': 'News Corporation', 'People Incorporated': 'People Incorporated', 'Pool Corporation': 'Pool Corporation', 'TMC the metals company Inc': 'TMC the metals company', 'Match Group Inc': 'Match Group', 'Simon Property Group Inc': 'Simon Property Group', 'On Holding Ltd': 'On Holding', 'City Holding Company': 'City Holding', 'Vertiv Holdings Co': 'Vertiv Holdings', 'Amazon.com, Inc.': 'Amazon.com', 'Alarm.com Holdings Inc': 'Alarm.com Holdings' };
     for (const [name, short] of Object.entries(said)) expect(stockOf({ name, symbol: 'S' }), name).toBe(short);
-  });
-
-  it('and so for every company the server can name: a part of its name, as it is written there, that lost its legal form and its kind of share alone', () => {
-    const names = [...Object.values(RESEARCH_DIRECTORY).map(([name]) => name), ...Object.values(GAME_COMPANY_NAMES)];
-    expect(names.length).toBeGreaterThan(2000);
-    const wrong = names.filter((name) => {
-      const short = stockOf({ name, symbol: 'S' });
-      const at = name.indexOf(short);
-      const lost = [name.slice(0, at), name.slice(at + short.length)];
-      return short === '' || at < 0 || !/^(?:the\s+)?$/i.test(lost[0]) || (/group|holding|\.com|bank|trust/i.test(lost[1]) && !/^liberty live/i.test(name))
-        || /^the\s|[\s,](?:inc|corp|corporation|ltd|limited|p\.?l\.?c|llc|l\.?p|[bn]\.?v|s\.?a|saa|sab|s\/a|s\.?p\.?a|a\/?s|asa|oyj|pbc|tbk|pt|association|adr|ads|drc|snats|sponsored|ord|pref|units?|bats|rep \d+|stock|shares?|receipts?|[a-c])\.?$|[\s,&)-]$/i.test(short);
-    });
-    expect(wrong).toEqual([]);
   });
 });

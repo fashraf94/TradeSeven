@@ -14,7 +14,6 @@
 // No effect, timer, listener or observer.
 
 import React, { use, useId } from 'react';
-import { LEAGUE_HIDE_ENABLED } from '../../../config/featureFlags';
 import { LOADOUT_COPY } from '../../../constants/loadoutCopy';
 import { LOADOUT_KINDS } from '../../../constants/perGameLoadout';
 import { changeLoadoutArchetype } from '../../../services/loadoutService';
@@ -80,7 +79,7 @@ function GuideMeet({ guide, scope, sheet, reducedMotion }) {
   const wide = useHubComposition() !== 'phone';
   const role = useId();
   const { saving: busy } = visit;
-  const meet = meetOf({ scope, has, leagueHidden: LEAGUE_HIDE_ENABLED, refused: visit.refused });
+  const meet = meetOf({ scope, has, refused: visit.refused });
   const locked = meet.state === MEET_STATES.LOCKED;
   const pick = locked ? has?.codeId ?? null : visit.pick ?? (meet.pattern ? has.codeId : null);
   const changes = !locked && pick !== null && pick !== has?.codeId;
