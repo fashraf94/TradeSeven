@@ -4,7 +4,7 @@
 - Branch: `claude/offered-directions-area-fix`, cut from `origin/main` at `3efc710d3b9a82ebd5f348d0e32c302953df7eba`. The letter names `3498fab63`; main had moved on by pull requests 1238, 1239 and 1241 when the branch was cut. Main had not moved again when this was written.
 - The code is final at `2b937e91887b5757ec23a658d5413b8cf0471d4f`. One commit after it, `d5ae337d3b5fab0231042bf3b2de2fc4558fa5e3`, adds test rows only. The planted bugs, the lint gate, the build comparison and the full suite ran on that one. This record comes after both and changes no code.
 - Letter followed: "Offered directions: both pages in one paste (the area-step fix, then the capital rule)", the plan thread, December 24, 2026, 8:05 PM CT. Part I is the area step and the harness. Part II is the capital rule. Where they differ, Part II wins.
-- **The second paid run has not been made.** It waits for the plan thread's word on this diff and for the founder's own typed "go".
+- **The second paid run was made once**, on December 25, 2026, from 11:41 AM to 11:59 AM CT, on `de4276ec40cee1dfe2b16c6c7b9e6c01e09ea565` (the commit before this line), after the plan thread's page of 11:38 AM CT and the founder's own typed "go". It did not halt. 71 of 72 forms ran whole: one read was aborted after 10 seconds and its form went no further. It spent $4.1037, and both runs together $6.8568 of the $10.00 cap. Its counts page is committed whole, byte for byte as the run wrote it: `docs/audits/20261225_OFFERED_DIRECTIONS_RUN2_COUNTS.md`. Everything below was written before the run and speaks of it as still to come.
 
 VERIFIED means it was checked on the final code in this session. ASSUMED means it was not, and why is said.
 
