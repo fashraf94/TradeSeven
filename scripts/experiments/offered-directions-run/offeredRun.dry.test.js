@@ -73,6 +73,8 @@ const { gameUniverse } = await import('../../../api/_utils/sharedResearch/compan
 const { GAME_COMPANY_NAMES } = await import('../../../api/_utils/sharedResearch/gameCompanyNames.js');
 const { CATALOGUE } = await import('../../../api/_utils/offeredDirections/lines.js');
 const { CATALOGUE_VERSION } = await import('../../../api/_utils/offeredDirections/catalogue.js');
+const { buildFormSystemPrompt, formFocusOf } = await import('../../../api/_utils/sharedResearch/formPrompt.js');
+const { FORM_AREA_SCHEMA } = await import('../../../api/_utils/sharedResearch/formSchema.js');
 
 const THREE = ['card-payments', 'nuclear-power', 'streaming-video'];
 const textOfId = (id) => CATALOGUE.find((e) => e.id === id).text;
@@ -225,23 +227,32 @@ describe('the link step, dry, through the route\'s own handler', () => {
     expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
   });
 
-  it('the cap is checked before the link step\'s search and before its model call: one that does not fit is not sent, the run halts, and the pages say so', async () => {
-    // what one form's calls really cost here, and the largest each could: the cap is set so everything through the area
-    // step fits and the link step does not. Which of its two calls is refused depends on the sizes; one of the two
-    // windows is always open
-    const probe = await run(ONE, withCompany);
-    const [read, area, link] = probe.records[0].sends;
-    expect(probe.records[0].sends).toHaveLength(3);
-    const mustFit = Math.max(read.largestUsd, read.chargedUsd + SEARCH_LARGEST_USD, read.chargedUsd + area.largestUsd);
-    const afterArea = read.chargedUsd + area.chargedUsd;
-    // window A: the link step's search is the first call that does not fit
-    const searchRefused = mustFit < afterArea + SEARCH_LARGEST_USD;
-    // window B: its search fits and its model call does not
-    const modelMust = Math.max(mustFit, afterArea + SEARCH_LARGEST_USD);
-    const modelRefused = modelMust < afterArea + link.largestUsd;
-    expect(searchRefused || modelRefused).toBe(true);
-    const capUsd = searchRefused ? (mustFit + afterArea + SEARCH_LARGEST_USD) / 2 : (modelMust + afterArea + link.largestUsd) / 2;
-    const out = await run({ capUsd }, withCompany);
+  /**
+   * The cap is checked before the link step's search and before its model call. Which of the two is the first call that
+   * does not fit is decided by the sizes of the form's calls, so each has a row of its own (review, 24 Dec 2026):
+   *   the search       a search's largest charge is above the link call's largest, so with the dry search (it charges
+   *                    nothing) any cap that lets the link's search through lets its model call through too: the default
+   *                    dry run opens the search's window alone
+   *   the model call   it is the first not to fit only when the link's search was sent and charged: a dry search whose
+   *                    second answer (the link step's) reports a charge
+   */
+  const windowsOf = ({ sends: [read, area, link], searches: [first, second] }) => {
+    // everything through the area step must fit; then the link's search; then, after its charge, the link's model call
+    const beforeArea = read.chargedUsd + first.chargedUsd;
+    const mustFit = Math.max(read.largestUsd, read.chargedUsd + SEARCH_LARGEST_USD, beforeArea + area.largestUsd);
+    const afterArea = beforeArea + area.chargedUsd;
+    const searchAt = afterArea + SEARCH_LARGEST_USD;
+    const modelAt = afterArea + second.chargedUsd + link.largestUsd;
+    return {
+      search: { open: mustFit < searchAt, capUsd: (mustFit + searchAt) / 2 },
+      model: { open: Math.max(mustFit, searchAt) < modelAt, capUsd: (Math.max(mustFit, searchAt) + modelAt) / 2 },
+    };
+  };
+  /** A dry search whose second answer of a run (the first form's link step) reports a charge; every other is free. */
+  const SECOND_SEARCH_USD = 0.05;
+  const secondCharged = () => { let n = 0; return async () => { n += 1; return { results: [], costDollars: { total: n === 2 ? SECOND_SEARCH_USD : 0 } }; }; };
+  /** What both rows share: the run halted on the cap inside the first form's link step, and the pages say so. */
+  const expectLinkRefused = (out, capUsd) => {
     expect(out.halt).toBe('cap_usd');
     expect(out.records.map((r) => r.stop)).toEqual(['link_not_sent_cap_usd', ...Array(5).fill('not_run_cap_usd')]);
     const [rec] = out.records;
@@ -249,15 +260,6 @@ describe('the link step, dry, through the route\'s own handler', () => {
     expect(rec.area).toMatchObject({ ran: true, next: 'link' });
     expect(rec.link).toMatchObject({ notSent: 'cap_usd', waitedBefore: 1 });
     expect(rec.link.ran).toBeUndefined();
-    if (searchRefused) {
-      expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [false, 'cap_usd']]);
-      expect(rec.sends.filter((s) => s.sent)).toHaveLength(2);
-      expect(out.ledger).toMatchObject({ calls: 2, searches: 1 });
-    } else {
-      expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null]]);
-      expect(rec.sends.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null], [false, 'cap_usd']]);
-      expect(out.ledger).toMatchObject({ calls: 2, searches: 2 });
-    }
     expect(out.ledger.spentMicros).toBeLessThanOrEqual(Math.round(capUsd * 1e6));
     // the area step's counts stand, the form is not whole, and both pages name it
     expect(out.facts[0]).toMatchObject({ ranWhole: false, areaRan: true, linkAsked: true, linkRan: false, linkFailed: false, gameProposed: 1, waitedBefore: 1 });
@@ -265,6 +267,36 @@ describe('the link step, dry, through the route\'s own handler', () => {
     expect(out.counts).toContain('| `card-payments` | 1 | link_not_sent_cap_usd | direction | 1 | 0 | 1 | 1 | not_whole |');
     expect(out.counts).toContain('| Link steps that did not run whole for another reason | 1 |');
     expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
+    return rec;
+  };
+
+  it('the cap is checked before the link step\'s search: the search does not fit and is not sent, no model call of the link step is sent after it, the run halts, and the pages say so', async () => {
+    const probe = await run(ONE, withCompany);
+    expect([probe.records[0].stop, probe.records[0].sends.length, probe.records[0].searches.length]).toEqual(['after_link_step', 3, 2]);
+    const w = windowsOf(probe.records[0]);
+    // the dry search charges nothing: only the search's window is open
+    expect([w.search.open, w.model.open]).toEqual([true, false]);
+    const out = await run({ capUsd: w.search.capUsd }, withCompany);
+    const rec = expectLinkRefused(out, w.search.capUsd);
+    expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [false, 'cap_usd']]);
+    // the route asks for the link step's model call all the same: the run is halted by then, and it is never sent
+    expect(rec.sends.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null], [false, 'halted']]);
+    expect(out.ledger.notSent.map((x) => [x.what, x.why])).toEqual([['search', 'cap_usd'], ['model', 'halted']]);
+    expect(out.ledger).toMatchObject({ calls: 2, searches: 1 });
+  });
+
+  it('the cap is checked before the link step\'s model call too: its search was sent and charged, its model call does not fit and is not sent, the run halts, and the pages say so', async () => {
+    const probe = await run({ ...ONE, drySearch: secondCharged() }, withCompany);
+    expect([probe.records[0].stop, probe.records[0].sends.length]).toEqual(['after_link_step', 3]);
+    expect(probe.records[0].searches.map((s) => s.chargedUsd)).toEqual([0, SECOND_SEARCH_USD]);
+    const w = windowsOf(probe.records[0]);
+    expect(w.model.open).toBe(true);
+    const out = await run({ capUsd: w.model.capUsd, drySearch: secondCharged() }, withCompany);
+    const rec = expectLinkRefused(out, w.model.capUsd);
+    // both searches were sent; the read and the area step's calls were sent, and the link step's was refused by the cap
+    expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null]]);
+    expect(rec.sends.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null], [false, 'cap_usd']]);
+    expect(out.ledger).toMatchObject({ calls: 2, searches: 2 });
   });
 
   it('a link step whose call failed is a failed call: named with its reason, never counted as a link step that ran, and the area step\'s counts stand', async () => {
@@ -1030,5 +1062,66 @@ describe('a run that stops on an error of its own', () => {
     // the control: with no folder appearing, the same run goes through
     const out = await runOffered(deps, { mode: 'dry', capUsd: 8, parent: mine, name: 'another-name', textIds: ['card-payments'], runs: [1], log: () => {} });
     expect(out.records.map((r) => r.stop)).toEqual(['after_area_step']);
+  });
+});
+
+describe('the area step\'s words name no catalogue text', () => {
+  // the plan's honest test (24 Dec 2026, section 3): the fix is a general rule. No catalogue id and no catalogue text
+  // is in the words the area step sends, whichever text the player typed. These rows live in this file because it is
+  // one of the few the offered-directions folder's guard lets read the catalogue
+  const words = (s) => String(s).toLowerCase().match(/[a-z][a-z'-]+/g) ?? [];
+  const descriptionsOf = (node, out = []) => {
+    if (Array.isArray(node)) node.forEach((x) => descriptionsOf(x, out));
+    else if (node && typeof node === 'object') Object.entries(node).forEach(([k, v]) => (k === 'description' && typeof v === 'string' ? out.push(v) : descriptionsOf(v, out)));
+    return out;
+  };
+  const formOf = (area) => ({ list: 'research', route: { state: 'read', kind: 'direction', area }, candidates: [], pending: [], context: [], steps: [], fields: {} });
+  /**
+   * The area step's own words: its lines (what the system prompt holds under "This step:"; the rules and the stock list
+   * above are every step's, and main's) and its answer's field descriptions. No player text is in them.
+   */
+  const stepLines = () => {
+    const system = buildFormSystemPrompt({ kind: 'area' });
+    const at = system.indexOf('\nThis step:\n');
+    return at < 0 ? '' : system.slice(at);
+  };
+  const fixedWords = () => `${stepLines()}\n${descriptionsOf(FORM_AREA_SCHEMA).join('\n')}`;
+  const SOURCES = ['formPrompt.js', 'formSchema.js', 'form.js', 'formRoute.js', 'formWords.js'];
+
+  it('the catalogue holds 36 texts, and the step\'s own words are read whole', () => {
+    expect(CATALOGUE).toHaveLength(36);
+    expect(stepLines().split('\n').filter(Boolean)).toHaveLength(7); // "This step:" and the six lines
+    expect(fixedWords()).toContain('The area\'s companies are the ones whose own business the area names.');
+    expect(fixedWords()).toContain('What it sells and who pays it, one sentence, at most 200 characters.');
+    expect(descriptionsOf(FORM_AREA_SCHEMA).length).toBeGreaterThan(15);
+  });
+  it('no catalogue id is in the form\'s code: not in its prompts, its schemas, its steps, its route or its fixed lines', () => {
+    for (const name of SOURCES) {
+      const text = readFileSync(new URL(`../../../api/_utils/sharedResearch/${name}`, import.meta.url), 'utf8').toLowerCase();
+      expect(CATALOGUE.filter((e) => text.includes(e.id.toLowerCase()) || text.includes(e.id.toLowerCase().replace(/-/g, ' '))).map((e) => `${name}: ${e.id}`)).toEqual([]);
+      expect(CATALOGUE.filter((e) => text.includes(String(e.text).toLowerCase())).map((e) => `${name}: ${e.id}`)).toEqual([]);
+    }
+    // every id is a slug of two words or more, so an id is never an ordinary word of the code
+    expect(CATALOGUE.filter((e) => !e.id.includes('-')).map((e) => e.id)).toEqual([]);
+  });
+  it('no catalogue id and no catalogue text is in them', () => {
+    const fixed = fixedWords().toLowerCase();
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase())).map((e) => e.id)).toEqual([]);
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.text).toLowerCase())).map((e) => e.id)).toEqual([]);
+    // an id as words ("card payments" for card-payments) is not in them either
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase().replace(/-/g, ' '))).map((e) => e.id)).toEqual([]);
+  });
+  it('no run of three words of any catalogue text is in them', () => {
+    const fixed = ` ${words(fixedWords()).join(' ')} `;
+    const runs = (text) => { const w = words(text); return w.length < 3 ? [] : w.slice(0, w.length - 2).map((_, i) => ` ${w.slice(i, i + 3).join(' ')} `); };
+    expect(CATALOGUE.flatMap((e) => runs(e.text).filter((r) => fixed.includes(r)).map((r) => `${e.id}:${r.trim()}`))).toEqual([]);
+    // the check can fail: a text's own words, put in, are found
+    expect(runs('the main listed companies in zzqx yarn').some((r) => ` ${words('find the main listed companies today').join(' ')} `.includes(r))).toBe(true);
+  });
+  it('the search text holds a text only as the player\'s own words, where the route puts them', () => {
+    for (const e of CATALOGUE) {
+      const focus = formFocusOf({ kind: 'area', observation: e.text, form: formOf('zzqx') });
+      expect(focus, e.id).toBe(`the main listed companies in zzqx, what they sell and who pays them: ${e.text}`);
+    }
   });
 });

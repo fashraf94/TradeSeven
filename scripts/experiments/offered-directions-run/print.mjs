@@ -14,8 +14,11 @@
 //
 // A FORM RAN WHOLE when its read gave a reading and, for a direction, its area step ran and, where names waited for a
 // link, its link step ran too. A read that gave no reading (a timeout, a refusal, a reply cut off), an area step whose
-// call failed and a link step whose call failed are failed calls: such a form DID NOT RUN WHOLE, is named with its
-// reason, and is never counted as "not a direction" or as "fewer than two".
+// call failed and a link step whose call failed are failed calls: such a form DID NOT RUN WHOLE and is named with its
+// reason. A form whose read or area step failed is never counted as "not a direction" or as "fewer than two". A form
+// whose area step ran and whose LINK step then failed or was not sent keeps its area step's counts: it is named as
+// not whole AND, where its area step proposed fewer than two of the game's companies, as "fewer than two" (the bar
+// reads the area step, which ran).
 //
 // "BROUGHT BACK", as these pages count it: the companies the area step proposed (its candidates, and the ones it named
 // that wait for a link), each counted once, that are on the game's list. Names kept only as context (buyers, partners,

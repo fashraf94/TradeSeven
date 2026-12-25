@@ -17,10 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { callNamesOf, importSpecifiersOf, opaqueImportsOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 import { formStepKindOf } from '../../../api/_utils/sharedResearch/form.js';
-import { buildFormSystemPrompt, formFocusOf } from '../../../api/_utils/sharedResearch/formPrompt.js';
 import { FORM_AREA_SCHEMA } from '../../../api/_utils/sharedResearch/formSchema.js';
 import { OUTPUT_FORMAT_ALLOWANCE_TOKENS } from '../../../api/_utils/sharedResearch/formSpend.js';
-import { CATALOGUE } from '../../../api/_utils/offeredDirections/lines.js';
 import { MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import { becameOf, runForm } from './drive.mjs';
 import { fakeModel } from './fakes.mjs';
@@ -1047,66 +1045,6 @@ describe('the dry model', () => {
   });
 });
 
-describe('the area step\'s words name no catalogue text', () => {
-  // the plan's honest test (24 Dec 2026, section 3): the fix is a general rule. No catalogue id and no catalogue text
-  // is in the words the area step sends, whichever text the player typed
-  const words = (s) => String(s).toLowerCase().match(/[a-z][a-z'-]+/g) ?? [];
-  const descriptionsOf = (node, out = []) => {
-    if (Array.isArray(node)) node.forEach((x) => descriptionsOf(x, out));
-    else if (node && typeof node === 'object') Object.entries(node).forEach(([k, v]) => (k === 'description' && typeof v === 'string' ? out.push(v) : descriptionsOf(v, out)));
-    return out;
-  };
-  const formOf = (area) => ({ list: 'research', route: { state: 'read', kind: 'direction', area }, candidates: [], pending: [], context: [], steps: [], fields: {} });
-  /**
-   * The area step's own words: its lines (what the system prompt holds under "This step:"; the rules and the stock list
-   * above are every step's, and main's) and its answer's field descriptions. No player text is in them.
-   */
-  const stepLines = () => {
-    const system = buildFormSystemPrompt({ kind: 'area' });
-    const at = system.indexOf('\nThis step:\n');
-    return at < 0 ? '' : system.slice(at);
-  };
-  const fixedWords = () => `${stepLines()}\n${descriptionsOf(FORM_AREA_SCHEMA).join('\n')}`;
-  const SOURCES = ['formPrompt.js', 'formSchema.js', 'form.js', 'formRoute.js', 'formWords.js'];
-
-  it('the catalogue holds 36 texts, and the step\'s own words are read whole', () => {
-    expect(CATALOGUE).toHaveLength(36);
-    expect(stepLines().split('\n').filter(Boolean)).toHaveLength(7); // "This step:" and the six lines
-    expect(fixedWords()).toContain('The area\'s companies are the ones whose own business the area names.');
-    expect(fixedWords()).toContain('What it sells and who pays it, one sentence, at most 200 characters.');
-    expect(descriptionsOf(FORM_AREA_SCHEMA).length).toBeGreaterThan(15);
-  });
-  it('no catalogue id is in the form\'s code: not in its prompts, its schemas, its steps, its route or its fixed lines', () => {
-    for (const name of SOURCES) {
-      const text = readFileSync(join(ROOT, 'api/_utils/sharedResearch', name), 'utf8').toLowerCase();
-      expect(CATALOGUE.filter((e) => text.includes(e.id.toLowerCase()) || text.includes(e.id.toLowerCase().replace(/-/g, ' '))).map((e) => `${name}: ${e.id}`)).toEqual([]);
-      expect(CATALOGUE.filter((e) => text.includes(String(e.text).toLowerCase())).map((e) => `${name}: ${e.id}`)).toEqual([]);
-    }
-    // every id is a slug of two words or more, so an id is never an ordinary word of the code
-    expect(CATALOGUE.filter((e) => !e.id.includes('-')).map((e) => e.id)).toEqual([]);
-  });
-  it('no catalogue id and no catalogue text is in them', () => {
-    const fixed = fixedWords().toLowerCase();
-    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase())).map((e) => e.id)).toEqual([]);
-    expect(CATALOGUE.filter((e) => fixed.includes(String(e.text).toLowerCase())).map((e) => e.id)).toEqual([]);
-    // an id as words ("card payments" for card-payments) is not in them either
-    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase().replace(/-/g, ' '))).map((e) => e.id)).toEqual([]);
-  });
-  it('no run of three words of any catalogue text is in them', () => {
-    const fixed = ` ${words(fixedWords()).join(' ')} `;
-    const runs = (text) => { const w = words(text); return w.length < 3 ? [] : w.slice(0, w.length - 2).map((_, i) => ` ${w.slice(i, i + 3).join(' ')} `); };
-    expect(CATALOGUE.flatMap((e) => runs(e.text).filter((r) => fixed.includes(r)).map((r) => `${e.id}:${r.trim()}`))).toEqual([]);
-    // the check can fail: a text's own words, put in, are found
-    expect(runs('the main listed companies in card payments').some((r) => ` ${words('find the main listed companies today').join(' ')} `.includes(r))).toBe(true);
-  });
-  it('the search text holds a text only as the player\'s own words, where the route puts them', () => {
-    for (const e of CATALOGUE) {
-      const focus = formFocusOf({ kind: 'area', observation: e.text, form: formOf('zzqx') });
-      expect(focus, e.id).toBe(`the main listed companies in zzqx, what they sell and who pays them: ${e.text}`);
-    }
-  });
-});
-
 describe('the pages', () => {
   const gameHas = (s) => ['AAA', 'BBB', 'CCC'].includes(s);
   const entries = [{ id: 'one-text', text: 'One text' }, { id: 'two-text', text: 'Two text' }, { id: 'three-text', text: 'Three text' }];
@@ -1165,6 +1103,17 @@ describe('the pages', () => {
     // a read whose call was not sent, or that answered an error, did not run either
     expect(factsOf(whole('one-text', 1, { stop: 'read_not_sent_cap_usd', read: { status: 499, notSent: 'cap_usd', route: null } }), gameHas).readRan).toBe(false);
     expect(factsOf(whole('one-text', 1, { stop: 'read_500', read: { status: 500, notSent: null, route: direction } }), gameHas).readRan).toBe(false);
+  });
+  it('a form whose area step ran and whose link step then failed, or was not sent, keeps its area step\'s counts: named as not whole and, under the bar, as fewer than two', () => {
+    // the bar reads the area step, which ran: a link step after it takes nothing from that count (review, 24 Dec 2026)
+    const under = (stop) => ({ id: 'one-text', run: 1, stop, ranWhole: false, direction: true, areaRan: true, gameProposed: 1 });
+    for (const stop of ['link_step_failed_timeout', 'link_not_sent_cap_usd']) {
+      const flagged = flaggedOf([under(stop)], [entries[0]], [1]);
+      expect([flagged.fewerThanTwo, flagged.didNotRun, flagged.notDirection], stop).toEqual([[{ id: 'one-text', runs: [1] }], [{ id: 'one-text', runs: [`1 (${stop})`] }], []]);
+    }
+    // at the bar it is named as not whole alone, and a form whose area step did not run is never "fewer than two"
+    expect(flaggedOf([{ ...under('link_step_failed_timeout'), gameProposed: 2 }], [entries[0]], [1]).fewerThanTwo).toEqual([]);
+    expect(flaggedOf([{ ...under('area_step_failed_timeout'), areaRan: false, gameProposed: null }], [entries[0]], [1]).fewerThanTwo).toEqual([]);
   });
   it('the first paragraph names every text not read as a direction, every text with fewer than two, and every text that did not run, with its runs', () => {
     expect(flaggedOf(facts, entries)).toEqual({
