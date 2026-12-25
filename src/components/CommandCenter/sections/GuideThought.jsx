@@ -7,7 +7,8 @@
 //     thought to fill that box in, no word of it is picked out, and the thought is never sent as the direction. It goes along beside it
 //     (`startedFrom`), so the plan can say later where it came from.
 // The words are held by the visit (GuideScope.jsx), and the direction by the box's own draft (src/hooks/useHubPlans.js), so a start that
-// failed is sent again whole and nothing typed is lost to another tab. Nothing is kept in the browser.
+// failed is sent again whole and nothing typed is lost to another tab. What the server says of a start is said over the thought it was made
+// with (`sent`), and over no other. Nothing is kept in the browser.
 // No effect, timer, listener or observer.
 
 import React, { useId, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, MONO, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { HubButton, HubLink } from '../HubParts';
-import { Arrive, GuideFigure, GuideHead, fieldStyle, useArrival } from './GuideParts';
+import { Arrive, CONTAINER, GuideFigure, GuideHead, fieldStyle, useArrival } from './GuideParts';
 
 /** The place of a thought that comes from nowhere in particular, by the server's code. */
 export const OWN_WORDS = 'own_words';
@@ -47,8 +48,8 @@ export function PlaceIcon({ place, size = 22 }) {
 const PLACES_CSS = `[data-hub-guide-places] { container-type: inline-size; }
 [data-hub-guide-place-list] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 [data-hub-guide-place] { display: flex; align-items: center; gap: 12px; } [data-hub-guide-tell] { margin-left: auto; }
-@container (min-width: 480px) { [data-hub-guide-place-list] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } [data-hub-guide-place] { flex-direction: column; align-items: flex-start; gap: 9px; } [data-hub-guide-tell] { margin-left: 0; margin-top: auto; } }
-@container (min-width: 780px) { [data-hub-guide-place-list] { grid-template-columns: repeat(5, minmax(0, 1fr)); } }`;
+${CONTAINER} (min-width: 480px) { [data-hub-guide-place-list] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; } [data-hub-guide-place] { flex-direction: column; align-items: flex-start; gap: 9px; } [data-hub-guide-tell] { margin-left: 0; margin-top: auto; } }
+${CONTAINER} (min-width: 780px) { [data-hub-guide-place-list] { grid-template-columns: repeat(5, minmax(0, 1fr)); } }`;
 
 const used = (view) => (view.runs ? <span data-hub-plans-used="" style={{ fontFamily: MONO, fontSize: 12.5, color: C.ink2, whiteSpace: 'nowrap' }}>{PLANS.direction.used(view.runs.usedToday, view.runs.perDay)}</span> : null);
 
@@ -153,7 +154,7 @@ function Say({ thought, onWrite, onNext, arrive }) {
 /** Three columns where there is room, else one under the other. The short line before a column is drawn only between two columns. */
 const THREE_CSS = `[data-hub-guide-thought] { container-type: inline-size; }
 [data-hub-guide-three] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: center; } [data-hub-guide-joins] { display: none; }
-@container (min-width: 760px) { [data-hub-guide-three] { grid-template-columns: minmax(0, 1fr) minmax(0, 0.86fr) minmax(0, 1.1fr); gap: 0 46px; } [data-hub-guide-joins] { display: block; } }`;
+${CONTAINER} (min-width: 760px) { [data-hub-guide-three] { grid-template-columns: minmax(0, 1fr) minmax(0, 0.86fr) minmax(0, 1.1fr); gap: 0 46px; } [data-hub-guide-joins] { display: block; } }`;
 
 const Small = ({ children, id, color = C.ink2, style }) => <h3 id={id} style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, lineHeight: 1.4, color, overflowWrap: 'anywhere', ...style }}>{children}</h3>;
 const Joins = () => <span aria-hidden="true" data-hub-guide-joins="" style={{ position: 'absolute', left: -36, top: '50%', width: 26, height: 2, borderRadius: 2, background: `linear-gradient(90deg, ${tint('teal', 0.15)}, ${C.teal})` }} />;
@@ -164,8 +165,8 @@ function usesOf({ runs }) {
   return runs.usedToday === 0 ? GUIDE.direction.usesOneOfTwo : GUIDE.direction.usesLast;
 }
 
-/** The thought, what the agent asks of it, and the box for the answer. */
-function Shape({ plans, thought, agent, arrive, reducedMotion }) {
+/** The thought, what the agent asks of it, and the box for the answer. `onSend`: a start is made with this thought. */
+function Shape({ plans, thought, agent, onSend, arrive, reducedMotion }) {
   const { view } = plans.read;
   const { busy, error } = plans.starting;
   const box = useId();
@@ -188,6 +189,7 @@ function Shape({ plans, thought, agent, arrive, reducedMotion }) {
       return;
     }
     write(words);
+    onSend();
     await plans.start({ text: words, startedFrom: from });
   };
   // The link goes as it is pressed, so it hands the focus to the button first.
@@ -195,7 +197,7 @@ function Shape({ plans, thought, agent, arrive, reducedMotion }) {
     form.current?.querySelector('[data-hub-guide-find]')?.focus();
     send(event);
   };
-  const line = error ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null;
+  const line = error && thought.sent ? error.message ?? (error.network ? PLANS.dropped : PLANS.failed) : null;
   return (
     <div data-hub-guide-thought="shape" onPointerDown={arrival.all} style={{ minWidth: 0, padding: '6px 0 14px' }}>
       <style>{THREE_CSS}</style>
@@ -255,7 +257,7 @@ export default function GuideThought({ plans, thought, agent, onThought, onBack,
       <TopLine view={view} onBack={onBack} />
       {thought.step === 'say'
         ? <Say thought={thought} onWrite={(text) => onThought({ ...thought, text })} onNext={() => onThought({ ...thought, step: 'shape' })} arrive={arrive} />
-        : <Shape plans={plans} thought={thought} agent={agent} arrive={arrive} reducedMotion={reducedMotion} />}
+        : <Shape plans={plans} thought={thought} agent={agent} onSend={() => onThought({ ...thought, sent: true })} arrive={arrive} reducedMotion={reducedMotion} />}
     </div>
   );
 }

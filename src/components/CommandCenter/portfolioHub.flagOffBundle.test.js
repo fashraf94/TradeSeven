@@ -21,7 +21,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Parser } from 'acorn';
@@ -593,6 +593,29 @@ describe('the guide\'s switch off: the onboarding guide folds away', () => {
   it.each(GUIDE_MODULES)('%s, imported and unused: nothing', async (rel) => {
     expect((await bundle(rel, [], read(rel), GUIDE_SWITCH)).trim()).toBe('');
   }, 30000);
+
+  // The two lists above are held against the disk: a file that reads the switch, or takes something from the guide, is on one of them.
+  it('every file of the app that reads the guide\'s switch or imports one of its modules is on one of the two lists', () => {
+    const named = (list) => list.map((rel) => rel.split('/').pop().replace(/\.jsx?$/, ''));
+    const reaches = new RegExp(`(?:from|import)\\s*\\(?\\s*['"][^'"]*/(?:onboardingGuideFlags|${named(GUIDE_MODULES).join('|')})(?:\\.jsx?)?['"]`);
+    const files = readdirSync(path.join(REPO, 'src'), { recursive: true }).map((name) => `src/${name.split(path.sep).join('/')}`)
+      .filter((rel) => /\.(?:jsx?|tsx?)$/.test(rel) && !/\.test\.|\/__(?:tests|fixtures|testsupport)__\//.test(rel));
+    expect(files.length).toBeGreaterThan(500);
+    const found = files.filter((rel) => reaches.test(read(rel)));
+    const listed = [...GUIDE_SITES.map(([rel]) => rel), ...GUIDE_MODULES];
+    expect(found.filter((rel) => !listed.includes(rel))).toEqual([]);
+    // It finds them: each site is found, by the switch's module or by one of the guide's.
+    expect(GUIDE_SITES.map(([rel]) => rel).filter((rel) => !found.includes(rel))).toEqual([]);
+  });
+
+  // Tailwind reads the text of every file for its own class names, whatever the switch says. The at-rule the guide's screens are laid out by is one of
+  // them: written in one piece, the app's stylesheet has a rule more with the switch off too (GuideParts.jsx CONTAINER). The whole build's stylesheet is
+  // compared once, in the build report.
+  it('no file of the guide names that at-rule in one piece, so the stylesheet is the same too', () => {
+    const word = new RegExp(`@${'container'}\\b`);
+    expect(GUIDE_MODULES.filter((rel) => word.test(read(rel)))).toEqual([]);
+    expect(read('src/components/CommandCenter/sections/GuideParts.jsx')).toContain("export const CONTAINER = `@${'container'}`;");
+  });
 
   it('the check bites: a site that does not fold differs, and a top-level read of the copy table survives', async () => {
     const tab = 'src/components/CommandCenter/sections/PlansTab.jsx';

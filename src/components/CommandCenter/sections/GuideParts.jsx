@@ -3,7 +3,7 @@
 // The onboarding guide — THE STRIP over the tab, and the small parts its screens share: a figure, a page's head, one card that is typed in,
 // and the parts that come in one after another.
 //   - THE STRIP names the five parts; those behind the player are checked, the one they are at is marked. Where the words do not fit, the
-//     numbers stand alone and "Step 2 of 5" says the rest. "Skip the guide" is over at once, and for good in this browser.
+//     numbers stand with "Step 2 of 5", on a phone without the lines between them. "Skip the guide" is over at once, and for good in this browser.
 //   - ONE AFTER ANOTHER (`useArrival`): a part comes in when the one before it has come to rest, so nothing here is timed; a tap brings all
 //     of them. With reduced motion everything is there at once.
 // No effect, timer, listener or observer.
@@ -17,11 +17,18 @@ import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { C, HAIR_2, MONO, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { HubLink, Icon } from '../HubParts';
 
-/** The width the strip itself has decides, not the window's: the same strip sits in a phone, a tablet and the desktop's column. */
+/**
+ * The at-rule of the guide's screens that are laid out by the width they have, not the window's. Its name stands in two parts: Tailwind reads this text
+ * for its own class names, the name in one piece is one of them, and the app's stylesheet would have a rule more with the guide's switch off too.
+ */
+export const CONTAINER = `@${'container'}`;
+
+/** The same strip sits in a phone, a tablet and the desktop's column. */
 const STRIP_CSS = `[data-hub-guide-strip] { container-type: inline-size; }
-@container (max-width: 879px) { [data-hub-guide-part-name] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); } [data-hub-guide-part]:not(:last-child) { flex: 1; } }
-@container (min-width: 880px) { [data-hub-guide-step] { display: none; } }
-@container (max-width: 459px) { [data-hub-guide-step] { display: none; } }`;
+[data-hub-guide-strip-top] { display: flex; align-items: center; gap: 12px; min-height: 32px; } [data-hub-guide-strip-top] > ol { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+${CONTAINER} (max-width: 879px) { [data-hub-guide-part-name] { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); } [data-hub-guide-part]:not(:last-child) { flex: 1; } }
+${CONTAINER} (min-width: 880px) { [data-hub-guide-step] { display: none; } }
+${CONTAINER} (max-width: 459px) { [data-hub-guide-strip-top] { flex-wrap: wrap; gap: 0 8px; } [data-hub-guide-strip-top] > ol { flex: none; gap: 5px; } [data-hub-guide-part]:not(:last-child) { flex: none; } [data-hub-guide-part-line] { display: none; } [data-hub-guide-step] { flex: 1; } }`;
 
 function Part({ n, name, at }) {
   const done = n < at;
@@ -33,7 +40,7 @@ function Part({ n, name, at }) {
         {done ? <Icon name="check" size={12} weight={3} /> : n}
       </span>
       <span data-hub-guide-part-name="">{name}</span>
-      {n < GUIDE.strip.parts.length ? <span aria-hidden="true" style={{ flex: '1 1 14px', minWidth: 6, maxWidth: 46, height: 1, background: HAIR_2 }} /> : null}
+      {n < GUIDE.strip.parts.length ? <span aria-hidden="true" data-hub-guide-part-line="" style={{ flex: '1 1 14px', minWidth: 6, maxWidth: 46, height: 1, background: HAIR_2 }} /> : null}
     </li>
   );
 }
@@ -51,8 +58,8 @@ export function GuideStrip({ part, line, keeps = null, onSkip = null, children =
     <section tabIndex={-1} aria-label={step(part, parts.length)} data-hub-guide-strip={part} style={{ minWidth: 0, borderRadius: 16, border: `1px solid ${tint('teal', 0.22)}`, background: `linear-gradient(100deg, ${tint('teal', 0.08)}, ${tint('gold', 0.05)}), ${C.surface}` }}>
       <style>{STRIP_CSS}</style>
       <div style={{ padding: '9px 14px 12px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 }}>
-          <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+        <div data-hub-guide-strip-top="">
+          <ol>
             {parts.map((name, i) => <Part key={name} n={i + 1} name={name} at={part} />)}
           </ol>
           <span aria-hidden="true" data-hub-guide-step="" style={{ fontSize: 13, color: C.ink2, whiteSpace: 'nowrap' }}>{step(part, parts.length)}</span>

@@ -158,6 +158,47 @@ describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
     expect(note()).not.toBeNull();
   });
 
+  it('once the hub\'s record has said the saved pick, the record alone is asked: put back in the Loadout, it is a pick to make again', async () => {
+    wears('degen');
+    await open(site, A.noticeDue);
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    await tap(all('[data-hub-sheet-overlay] button').find((b) => /close/i.test(b.getAttribute('aria-label') ?? b.textContent)));
+    // Still the record of before: the pick that was saved stands.
+    await mounted.again();
+    expect(chosen()).toEqual(['momentum_chaser']);
+    wears('momentum_chaser');
+    await mounted.again();
+    expect(chosen()).toEqual(['momentum_chaser']);
+    wears('degen');
+    await mounted.again();
+    expect([chosen(), goMeet().disabled]).toEqual([[], true]);
+    await tap(pickOf('momentum_chaser'));
+    expect(q('[data-hub-guide-traits]')).not.toBeNull();
+    await tap(goMeet());
+    expect(f.changes).toHaveLength(2);
+  });
+
+  it('a save that fails while another of the hub\'s tabs is open is said on the way back; one still on its way is not sent twice', async () => {
+    const answer = held({ status: 500, body: { error: 'server_error' } });
+    f.change = answer;
+    await open(site, A.noticeDue);
+    const tabTo = (name) => tap(all('[role="tab"]').find((t) => t.textContent.startsWith(name)));
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    await tabTo('Overview');
+    await tabTo('Plans');
+    await tap(goMeet());
+    expect([f.changes.length, note()]).toEqual([1, null]);
+    await tabTo('Overview');
+    await answer.land();
+    await tabTo('Plans');
+    expect([textOf('[data-hub-guide-meet-line]'), chosen()]).toEqual([GUIDE.meet.notSaved, ['momentum_chaser']]);
+    f.change = async (body) => ({ status: 200, body });
+    await tap(goMeet());
+    expect(note()).not.toBeNull();
+  });
+
   it('a League week is said before any press, with its day; the cards rest, and Continue goes on without a request', async () => {
     f.lock = inWeek;
     await open(site, A.noticeDue);
@@ -202,6 +243,22 @@ describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
     await tap(goMeet());
     expect(f.changes).toHaveLength(1);
     expect(note()).not.toBeNull();
+  });
+
+  it('a game only the server knew of is said until the record of the agent knows of it too, and is over when the record says so', async () => {
+    f.change = async () => ({ status: 409, body: { error: 'battle_active' } });
+    await open(site, A.noticeDue);
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    expect(textOf('[data-hub-guide-meet-lock]')).toBe(GUIDE.meet.lockedGame('Diversifier'));
+    await mounted.again();
+    expect(q('[data-hub-guide-meet-lock]')).not.toBeNull();
+    wears('diversifier', { activeBattleId: 'b1' });
+    await mounted.again();
+    expect(textOf('[data-hub-guide-meet-lock]')).toBe(GUIDE.meet.lockedGame('Diversifier'));
+    wears('diversifier', { activeBattleId: null });
+    await mounted.again();
+    expect([q('[data-hub-guide-meet-lock]'), pickOf('momentum_chaser').disabled]).toEqual([null, false]);
   });
 
   it('while the week is not known the cards wait, in the Loadout\'s own words; one who keeps what they have is not held up', async () => {
@@ -464,6 +521,47 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     await tap(link('Back'));
     await toDirection('news');
     expect(direction().value).toBe('');
+  });
+
+  it('"Back" from the thought keeps its words with their place; another place starts empty', async () => {
+    await open(site, A.empty);
+    await tap(place('x'));
+    await typeIn('[data-hub-guide-words]', WORDS);
+    await tap(link('Back'));
+    await tap(place('reddit'));
+    expect(q('[data-hub-guide-words]').value).toBe('');
+    await tap(link('Back'));
+    await tap(place('x'));
+    expect(q('[data-hub-guide-words]').value).toBe('');
+    await typeIn('[data-hub-guide-words]', WORDS);
+    await tap(link('Back'));
+    expect(q('[data-hub-guide-places]')).not.toBeNull();
+    await tap(place('x'));
+    expect(q('[data-hub-guide-words]').value).toBe(WORDS);
+  });
+
+  it('a start that failed is said over its own direction only, never in the empty box of another thought', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    expect(q('[data-hub-plans-start-error]')).not.toBeNull();
+    // The same thought, looked at again: still its line, still its words.
+    await tap(link('Back'));
+    await tap('[data-hub-guide-words-go]');
+    expect([q('[data-hub-plans-start-error]') !== null, direction().value]).toEqual([true, 'power']);
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await toDirection('news', 'The grid is old');
+    expect([q('[data-hub-plans-start-error]'), direction().value]).toEqual([null, '']);
+    await typeIn('[data-hub-guide-direction-words]', 'new power lines');
+    await tap(link('Back'));
+    await tap('[data-hub-guide-words-go]');
+    expect([q('[data-hub-plans-start-error]'), direction().value]).toEqual([null, 'new power lines']);
+    await tap(find());
+    expect(q('[data-hub-plans-start-error]')).not.toBeNull();
+    expect(starts().at(-1)).toMatchObject({ startedFrom: { place: 'news', thought: 'The grid is old' } });
   });
 
   it('what a press costs is the server\'s count: one of two, or the last', async () => {

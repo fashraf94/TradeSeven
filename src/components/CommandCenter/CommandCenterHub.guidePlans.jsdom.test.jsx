@@ -123,6 +123,8 @@ async function looksOn(site, going = RUNNING) {
   };
 }
 
+/** The same plans, each company by its whole legal name, as the server sends one. */
+const IN_FULL = { ...DONE_THREE, rows: DONE_THREE.rows.map((r) => ({ ...r, name: `The ${r.name} Company, Inc.` })) };
 const example = () => q('[data-hub-guide-example="wait"]');
 const playExample = () => q('[data-hub-guide-takes="example"]');
 const says = () => textOf('[data-hub-guide-run-says]');
@@ -181,6 +183,13 @@ describe.each(SITES)('part 3, the wait, at the %s site', (site) => {
     await reload(site, RUNNING);
     expect([strip(), line(), playExample()]).toEqual(['3', '', null]);
     expect(textOf('[data-hub-plans-error] span')).toBe(PLANS.dropped);
+  });
+
+  it('through the minute\'s limit no step is running: the sentence rests with its place kept, and the button stays where it is', async () => {
+    f.route.on.advance = refused(429, { error: 'rate_limited', retryAfter: 40 });
+    await open(site, RUNNING);
+    expect([strip(), line(), textOf('[data-hub-guide-line-kept]'), playExample() !== null]).toEqual(['3', '', GUIDE.strip.wait, true]);
+    expect(textOf('[data-hub-plans-run-wait]')).toContain(PLANS.run.minutes);
   });
 
   it('"Close" goes back to the run and gives the button the focus; "Skip the guide" closes the example with the guide', async () => {
@@ -288,6 +297,13 @@ describe.each(SITES)('"You brought a thought. This is a plan.", at the %s site',
     expect(beside('watch')).toEqual([GUIDE.sheet.lookAgain, GUIDE.sheet.watches, 'Follow it, and Atlas keeps checking it.']);
     expect(textOf('[data-hub-guide-plan-sheet-go]')).toBe('See my plan');
     expect([strip(), line()]).toEqual(['4', GUIDE.strip.read(false, 'Diversifier')]);
+  });
+
+  it('the plan is named by the stock\'s short name, and the row about the company by its whole one', async () => {
+    const ends = await looksOn(site);
+    await ends(IN_FULL);
+    expect(planSheet().textContent).toContain('The Northline Grid plan');
+    expect(beside('idea')[1]).toBe(GUIDE.sheet.reaches('The Northline Grid Company, Inc.'));
   });
 
   it('a fact the plan does not have leaves its row out, never a line without it', async () => {
@@ -423,6 +439,57 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect(point()).toBe('pattern');
   });
 
+  it('the chart draws its side of the page anew as it comes: the card there keeps the focus it had, and Escape still closes', async () => {
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await openPlan(site);
+    await next();
+    act(() => q('[data-hub-guide-point-next]').focus());
+    await late.land();
+    expect([point(), focusIn('[data-hub-guide-point]')]).toEqual(['wrong', true]);
+    press(document.activeElement, 'Escape');
+    await settle();
+    expect([point(), document.activeElement === page()]).toEqual([null, true]);
+  });
+
+  it('a chart that comes while nobody is in the card takes the focus to nothing', async () => {
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await openPlan(site);
+    await next();
+    act(() => q('[data-hub-plan-back]').focus());
+    await late.land();
+    expect([point(), document.activeElement]).toEqual(['wrong', q('[data-hub-plan-back]')]);
+  });
+
+  it('a chart that comes after its place was passed is the next one all the same, and then the walk is over', async () => {
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await openPlan(site);
+    await next();
+    await next();
+    expect([point(), dots(), textOf('[data-hub-guide-point-close]')]).toEqual(['follow', ['on', 'on', 'on'], GUIDE.points.close]);
+    await late.land();
+    expect([point(), dots(), textOf('[data-hub-guide-point-close]')]).toEqual(['follow', ['on', 'on', 'on', 'off'], GUIDE.points.skip]);
+    await next();
+    expect([point(), pointSays()[0], dots(), q('[data-hub-guide-point-next]')]).toEqual(['pattern', GUIDE.points.found('Diversifier'), ['on', 'on', 'on', 'on'], null]);
+    await closePoint();
+    expect(marks()).toEqual({ over: false, pointers: true });
+  });
+
+  it('a pattern played on one plan says nothing for another that has none: there the pointer still says so', async () => {
+    await openPlan(site);
+    await go('[data-hub-plan-play]');
+    await go('[data-hub-plan-close]');
+    await go('[data-hub-plan-back]');
+    f.route.on.readChart = chart('D5');
+    await go('[data-hub-plan-row="run-form-2"]');
+    await walkTo('pattern');
+    expect(pointSays()).toEqual([GUIDE.points.none, GUIDE.points.noneIs('Diversifier')]);
+    await next();
+    expect([point(), dots()]).toEqual(['follow', ['on', 'on', 'on', 'on']]);
+  });
+
   it('F2 names the Evidence tab only when it has a source to show', async () => {
     f.route.on.readSession = good(P.free);
     await openPlan(site);
@@ -549,9 +616,9 @@ describe('what the pointer at the chart says, by what the chart shows', () => {
 });
 
 const followed = () => q('[data-hub-guide-followed]');
-async function follow({ view = DONE_THREE, id = FIRST, date } = {}) {
+async function follow({ view = DONE_THREE, id = FIRST, date = '2026-12-30' } = {}) {
   f.route.on.follow = planOf(id, date);
-  f.route.on.list = good(afterFollow(view, id));
+  f.route.on.list = good(afterFollow(view, id, date));
   await go('[data-hub-plan-action="follow"]');
 }
 
@@ -578,6 +645,36 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect(followed().textContent).not.toMatch(REAL_DAY);
   });
 
+  it('left open until that day has passed, it says so too, from the tab\'s next read', async () => {
+    await openPlan(site);
+    await follow();
+    expect(textOf('[data-hub-guide-check-day]')).toBe('Wed Dec 30');
+    f.route.on.list = good(afterFollow(DONE_THREE, FIRST, null));
+    vi.setSystemTime(Date.UTC(2026, 11, 31, 15));
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect(textOf('[data-hub-guide-check-day]')).toBe(GUIDE.followed.nextNight);
+  });
+
+  it('the stock is said by its short name, on the page, after its Follow, and on the way to the other plan', async () => {
+    await openPlan(site, { view: IN_FULL });
+    expect(pointSays()[1]).toBe(GUIDE.points.ideaIs('Northline Grid', ATLAS, true));
+    await follow({ view: IN_FULL });
+    expect(textOf('[data-hub-guide-followed] h2')).toBe('You follow Northline Grid. Now your agents watch it for you.');
+    expect(textOf('[data-hub-guide-other]')).toBe('Open the Coppervale Cable plan');
+  });
+
+  it('a Follow that the server answers with a plan stopped already: nobody watches it, so nothing says so; its page does, and the guide is over', async () => {
+    await openPlan(site);
+    f.route.on.follow = good({ plan: { ...P.stopped.plan, planId: FIRST }, replay: true });
+    f.route.on.list = good({ ...DONE_THREE, rows: afterFollow(DONE_THREE).rows.map((r) => (r.kind === 'followed' ? { ...r, ended: 'You stopped following it on Dec 23' } : r)), counts: { ...DONE_THREE.counts, toChoose: 2 } });
+    await go('[data-hub-plan-action="follow"]');
+    expect([followed(), page().dataset.hubPlanPage, guideParts(), marks()]).toEqual([null, 'followed', [], { over: true, pointers: false }]);
+    expect(page().textContent).toContain(P.stopped.plan.story.at(-1).text);
+    await go('[data-hub-plan-back]');
+    expect([page(), guideParts()]).toEqual([null, []]);
+  });
+
   it('an archetype with no pattern reads no chart here: no night of its own and two questions; without another plan, one way on', async () => {
     wears('degen', { name: null });
     await openPlan(site, { view: DONE_ONE });
@@ -596,6 +693,55 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
   });
 
+  it('a Follow whose answer comes after the player went back ends the guide too: the mark is kept as the tab shows the plan', async () => {
+    await openPlan(site);
+    const answer = held(planOf(FIRST));
+    f.route.on.follow = answer;
+    await go('[data-hub-plan-action="follow"]');
+    await go(all('[data-hub-plan-page] button').find((b) => b.textContent === PLANS.page.back));
+    expect([strip(), localStorage.getItem(guideStorageKey(UID))]).toEqual(['4', null]);
+    f.route.on.list = good(afterFollow(DONE_THREE));
+    await answer.land();
+    await settle();
+    expect([guideParts(), marks()]).toEqual([[], { over: true, pointers: false }]);
+    // Stopped since, and gone from the tab.
+    await reload(site, A.empty);
+    expect(guideParts()).toEqual([]);
+  });
+
+  it('a plan followed before the guide came, or in another browser, ends it for good; a player who is asked for no note gets no mark', async () => {
+    await open(site, { ...A.boardFollowing, notice: null, pilot: false });
+    expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
+    await reload(site, A.boardFollowing);
+    expect([guideParts(), marks()]).toEqual([[], { over: true, pointers: false }]);
+    await reload(site, A.empty);
+    expect(guideParts()).toEqual([]);
+  });
+
+  it('a plan followed while the agents are still at work: the end shows them, and keeps how it ended', async () => {
+    const [one, two] = DONE_THREE.rows;
+    const [a, b, c] = DONE_THREE.run.forms;
+    // The third one is not finished: today's tab keeps its box, and the words on how the run ended.
+    const ended = { ...DONE_THREE.run, forms: [a, b, { ...c, state: 'not_finished', line: 'No dated fact was found for it.' }], finished: 2, message: '2 of 3 plans are finished. The other could not be finished.' };
+    const land = held(good({ run: ended }));
+    f.route.on.advance = land;
+    const forms = [DONE_THREE.run.forms[0], ...RUNNING.run.forms.slice(1)];
+    const view = { ...RUNNING, run: { ...RUNNING.run, forms, finished: 1 }, rows: [one], counts: { ...RUNNING.counts, toChoose: 1 } };
+    await open(site, view);
+    f.route.on.advance = NEVER;
+    expect([strip(), rowIds()]).toEqual(['3', [FIRST]]);
+    await go(`[data-hub-plan-row="${FIRST}"]`);
+    await follow({ view });
+    await go('[data-hub-guide-where]');
+    expect([strip(), run() !== null, rowIds()]).toEqual(['5', true, [FIRST]]);
+    f.route.on.list = good(afterFollow({ ...DONE_THREE, run: ended, rows: [one, two], counts: { ...DONE_THREE.counts, toChoose: 2 } }));
+    await land.land();
+    await settle();
+    expect([strip(), textOf('[data-hub-plans-run-result]')]).toEqual(['5', ended.message]);
+    await go('[data-hub-guide-finish]');
+    expect([guideParts(), textOf('[data-hub-plans-run-result]')]).toEqual([[], ended.message]);
+  });
+
   it('"Show me where I see it" is the half it lives in, with the strip\'s last part and one way out; then today\'s tab', async () => {
     await openPlan(site);
     await follow();
@@ -610,6 +756,35 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect(focusIn('[data-hub-book-panel]')).toBe(true);
     await go(`[data-hub-plan-row="${FIRST}"]`);
     expect([page().dataset.hubPlanPage, guideParts()]).toEqual(['followed', []]);
+  });
+
+  it('the last sentence is said over the half it is about, and there only; the way out stays', async () => {
+    await openPlan(site);
+    await follow();
+    await go('[data-hub-guide-where]');
+    expect(line()).toBe(GUIDE.end.where);
+    await tap('[data-hub-plans-choice="half:choose"]');
+    expect([strip(), line(), textOf('[data-hub-guide-line-kept]'), q('[data-hub-guide-finish]') !== null]).toEqual(['5', '', GUIDE.end.where, true]);
+    await tap('[data-hub-plans-choice="half:followed"]');
+    expect(line()).toBe(GUIDE.end.where);
+  });
+
+  it('a run that ended while a plan of it was open has its last ticks still to light: the end draws it, and no plan is held back', async () => {
+    f.reduced = false;
+    const [one, two] = DONE_THREE.rows;
+    const land = held(good({ run: DONE_THREE.run }));
+    f.route.on.advance = land;
+    const forms = [DONE_THREE.run.forms[0], ...RUNNING.run.forms.slice(1)];
+    await open(site, { ...RUNNING, run: { ...RUNNING.run, forms, finished: 1 }, rows: [one], counts: { ...RUNNING.counts, toChoose: 1 } });
+    f.route.on.advance = NEVER;
+    await go(`[data-hub-plan-row="${FIRST}"]`);
+    f.route.on.list = good(DONE_THREE);
+    await land.land();
+    await settle();
+    await follow();
+    await go('[data-hub-guide-where]');
+    expect([strip(), run() !== null]).toEqual(['5', true]);
+    expect(two.sessionId).toBe('run-form-2');
   });
 
   it('"Open the other plan" goes there, and the guide is over: no pointer, and a second Follow is today\'s', async () => {
@@ -643,7 +818,8 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await go(`[data-hub-plan-row="${FIRST}"]`);
     await follow({ view: before });
     expect([page().dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
-    expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
+    // Kept as the tab showed the plan of before.
+    expect(marks()).toEqual({ over: true, pointers: false });
   });
 });
 

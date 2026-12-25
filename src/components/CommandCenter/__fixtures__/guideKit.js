@@ -36,9 +36,9 @@ export const DONE_NONE = more(A.runNoneFound, { run: { ...A.runNoneFound.run, st
 
 /** The board's first plan, and the board after its Follow: the plan followed is in the other half. */
 export const FIRST = 'run-form-1';
-export const afterFollow = (view, id = FIRST) => ({
+export const afterFollow = (view, id = FIRST, checkDay = '2026-12-30') => ({
   ...view,
-  rows: view.rows.map((r) => (r.sessionId === id ? { ...r, kind: 'followed', planId: id, rev: 1, isNew: false, health: { state: 'not_checked', words: 'Not checked yet' } } : r)),
+  rows: view.rows.map((r) => (r.sessionId === id ? { ...r, kind: 'followed', planId: id, rev: 1, checkDay, isNew: false, health: { state: 'not_checked', words: 'Not checked yet' } } : r)),
   counts: { ...view.counts, toChoose: view.counts.toChoose - 1, following: 1 },
 });
 /** The server's answer to a Follow, with the day of the first check (null: it has passed). */

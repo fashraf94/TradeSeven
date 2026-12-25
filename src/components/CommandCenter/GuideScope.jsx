@@ -15,18 +15,24 @@ import useGuideMarks from './hub/useGuideMarks';
 
 /**
  *   pick       the card chosen on Meet, not saved yet
- *   saved      { from, to }: the change of archetype this visit saved
- *   refused    the lock the server named when it refused a change
+ *   saving     the change is on its way
+ *   failed     it did not go through: Meet says so, also to a player who comes back from another tab
+ *   saved      { to, after }: the change of archetype this visit saved, and the record of the agent it was made on (hub/guideModel.js)
+ *   refused    the lock the server named when it refused a change, and the hub's own read it was ahead of (the same)
  *   own        the words in the box beside the places
- *   thought    the screen over them: { place, text, step: 'say' | 'shape' }, or null
+ *   thought    the last thought: { place, text, step: 'say' | 'shape', or null once it was put away, sent: true once a start was made with it }
  *   saw        the run this visit saw going
  *   told       the run whose "You brought a thought" sheet was closed
  *   point      the pointer on a plan's page the player is at, by its name; null until one was passed
+ *   seen       the pointers they went on from
  *   playing    a plan's pattern is open in its player: no pointer stands on the page meanwhile
  *   watched    one was opened in this visit, so the pointer that asks for it has nothing left to say
- *   after      this visit's first Follow, until the guide is finished: { end }, true once the player asked where the plan is
+ *   after      this visit's first Follow, until the guide is finished: { end, runs }. `end` once the player asked where the plan is; `runs` when the
+ *              run still had something to show them then
  */
-const FRESH = /* @__PURE__ */ Object.freeze({ pick: null, saved: null, refused: null, own: '', thought: null, saw: null, told: null, point: null, playing: false, watched: false, after: null });
+const FRESH = /* @__PURE__ */ Object.freeze({
+  pick: null, saving: false, failed: false, saved: null, refused: null, own: '', thought: null, saw: null, told: null, point: null, seen: [], playing: false, watched: false, after: null,
+});
 
 export default function GuideScope({ children }) {
   const plans = use(HubPlansContext);

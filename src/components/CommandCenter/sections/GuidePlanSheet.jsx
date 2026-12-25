@@ -12,7 +12,7 @@
 import React from 'react';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
-import { stockOf } from '../hub/guideModel';
+import { companyOf, stockOf } from '../hub/guideModel';
 import { C, HAIR, tint } from '../hub/hubStyle';
 import { HubButton } from '../HubParts';
 import HubSheet from '../HubSheet';
@@ -27,7 +27,7 @@ const SIDES = /* @__PURE__ */ Object.freeze({ display: 'grid', gridTemplateColum
 function rowsOf({ from, plan }, agent) {
   const { sheet } = GUIDE;
   return [
-    plan.idea ? { key: 'idea', left: quoted(from.thought), mine: true, head: sheet.reaches(stockOf(plan)), right: plan.idea } : null,
+    plan.idea ? { key: 'idea', left: quoted(from.thought), mine: true, head: sheet.reaches(companyOf(plan)), right: plan.idea } : null,
     // The sentence has its own full stop, and a stored test can end in one.
     plan.test?.line ? { key: 'wrong', left: sheet.neverSays, head: sheet.wrongFirst, right: sheet.wrongIf(plan.test.line.replace(/\.+$/, '')) } : null,
     { key: 'watch', left: from.place === OWN_WORDS ? sheet.lookAgain : sheet.tomorrow, head: sheet.watches, right: sheet.checks(agent, plan.checkDay ? formatHubMarketDate(plan.checkDay) : null) },
@@ -37,7 +37,7 @@ function rowsOf({ from, plan }, agent) {
 /**
  * @param {object}   p.brought  broughtOf(view): the run, the thought it began with, its first plan on the board, and how many there are
  * @param {Function} p.onClose  any way it is closed
- * @param {object}   p.opener   what takes the focus after it: it opened by itself, so the panel does
+ * @param {object}   p.opener   what takes the focus after it: it opened by itself, so the strip does, which says what to do now
  */
 export default function GuidePlanSheet({ brought, agent, phone, opener, onClose, reducedMotion }) {
   const { from, plan, count } = brought;

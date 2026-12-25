@@ -9,10 +9,11 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: vi.fn() }));
 
 import { FAMILIES } from '../../../../api/_utils/archetypeRead/families.js';
+import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { GUIDE_COPY } from './guideCopy';
 import {
-  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, guideAtOf, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointNowOf, pointsOf, stockOf,
+  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, companyOf, guideAtOf, hasFollowed, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointsOf, stockOf, toChooseOf, walkOf,
 } from './guideModel';
 
 const NOTICE = { version: 2, title: 'T', paragraphs: ['P'], button: 'Start', ready: true, accepted: true };
@@ -59,8 +60,11 @@ describe('the part, from the first row that fits', () => {
   });
 
   it('a player who followed a plan before never sees it: one followed, or one stopped since', () => {
-    expect(at(viewIs({ rows: [followed('s1'), choose('s2')], following: 1 }))).toBeNull();
-    expect(at(viewIs({ rows: [followed('s1', { ended: 'You stopped following it.' })], following: 0 }))).toBeNull();
+    for (const view of [viewIs({ rows: [followed('s1'), choose('s2')], following: 1 }), viewIs({ rows: [followed('s1', { ended: 'You stopped following it.' })], following: 0 }), viewIs({ following: 1 })]) {
+      expect(at(view)).toBeNull();
+      expect(hasFollowed(view)).toBe(true);
+    }
+    expect(hasFollowed(viewIs({ rows: [choose('s2')] }))).toBe(false);
   });
 
   it('a run that is going wins over plans to choose from', () => {
@@ -87,8 +91,17 @@ describe('the part, from the first row that fits', () => {
     expect(at(viewIs({ rows: [choose('s1'), choose('s2')] }))).toEqual({ part: PART.READ, line: LINE.READ_SEVERAL });
   });
 
-  it('a run that finished a plan whose row is not here yet is part 4, never "nothing this time"', () => {
-    expect(at(viewIs({ run: runIs('done', { forms: [finishedForm], finished: 1, ending: 'all_finished' }) })).part).toBe(PART.READ);
+  it('a run that finished a plan whose row is not here yet is part 4, never "nothing this time", and that plan is counted', () => {
+    const second = { ...finishedForm, sessionId: 's2' };
+    const over = (...forms) => runIs('done', { forms: [...forms, { ...finishedForm, sessionId: 's9', state: 'not_finished' }], finished: forms.length, ending: 'some_finished' });
+    expect(at(viewIs({ run: over(finishedForm) }))).toEqual({ part: PART.READ, line: LINE.READ_ONE });
+    expect(at(viewIs({ run: over(finishedForm, second) }))).toEqual({ part: PART.READ, line: LINE.READ_SEVERAL });
+    // One of the two is on the board; one from another day and one that is still to come; and with its row here a plan is counted once.
+    expect(toChooseOf(viewIs({ rows: [choose('s1')], run: over(finishedForm, second) }))).toBe(2);
+    expect(at(viewIs({ rows: [choose('s0')], run: over(finishedForm) })).line).toBe(LINE.READ_SEVERAL);
+    expect(at(viewIs({ rows: [choose('s1')], run: over(finishedForm) })).line).toBe(LINE.READ_ONE);
+    // What a run that goes has finished so far is on its own panel.
+    expect(toChooseOf(viewIs({ run: runIs('filling', { forms: [finishedForm], finished: 1 }) }))).toBe(0);
   });
 
   it('nothing yet: the thought, and G4 only when a start is possible', () => {
@@ -120,9 +133,11 @@ describe('G7, the comfort after a run with no plan', () => {
     }
   });
 
-  it('none when a company was left out for the month\'s money, and none when no start is possible for another reason', () => {
-    expect(at(ended('nothing_verified', { run: { leftOut: [{ symbol: 'ETN', name: 'Eaton', line: 'Left out.' }] } })).line).toBeNull();
+  it('none when no start is possible for another reason; a company that was left out takes nothing from it', () => {
     expect(at(ended('no_company', { blocked: { code: 'month_limit', message: 'Closed.' } })).line).toBeNull();
+    const leftOut = [{ symbol: 'ETN', name: 'Eaton', line: 'Left out.' }];
+    expect(at(ended('nothing_verified', { run: { leftOut } })).line).toBe(LINE.NOTHING);
+    expect(at(ended('nothing_verified', { run: { leftOut }, blocked: { code: 'month_limit', message: 'Closed.' } })).line).toBeNull();
   });
 });
 
@@ -171,19 +186,29 @@ describe('Meet: what holds an archetype', () => {
   });
 
   it('a lock the server named when it refused a pick holds it too, with the day of its answer', () => {
-    const week = lockRefusalOf({ status: 409, code: 'league_locked', payload: { lock: { endsAt: '2026-12-30T21:00:00.000Z' } } });
-    expect(week).toEqual({ kind: 'week', day: 'Wed Dec 30' });
-    expect(meetOf({ scope: scope({ lock: null, lockFailed: true }), has, refused: week })).toMatchObject({ lock: week, state: MEET_STATES.LOCKED });
-    expect(lockRefusalOf({ status: 409, code: 'league_locked', payload: {} })).toEqual({ kind: 'week', day: null });
-    expect(lockRefusalOf({ status: 409, code: 'battle_active' })).toEqual({ kind: 'game', day: null });
-    for (const other of [{ status: 409, code: 'epoch_closed' }, { status: 429, code: 'rate_limited' }, { status: 500, code: 'battle_active' }, new Error('cut'), null]) expect(lockRefusalOf(other)).toBeNull();
+    const now = scope({ lock: null, lockFailed: true });
+    const week = lockRefusalOf({ status: 409, code: 'league_locked', payload: { lock: { endsAt: '2026-12-30T21:00:00.000Z' } } }, now);
+    expect(meetOf({ scope: now, has, refused: week })).toEqual({ pattern: true, lock: { kind: 'week', day: 'Wed Dec 30' }, state: MEET_STATES.LOCKED });
+    expect(lockRefusalOf({ status: 409, code: 'league_locked', payload: {} }, now)).toMatchObject({ kind: 'week', day: null });
+    expect(lockRefusalOf({ status: 409, code: 'battle_active' }, now)).toMatchObject({ kind: 'game', day: null });
+    for (const other of [{ status: 409, code: 'epoch_closed' }, { status: 429, code: 'rate_limited' }, { status: 500, code: 'battle_active' }, new Error('cut'), null]) expect(lockRefusalOf(other, now)).toBeNull();
   });
 
-  it('a pick this visit saved is the archetype they have until the record says so; a change made elsewhere since is the newer one', () => {
-    const saved = { from: 'degen', to: 'diversifier' };
-    expect(archetypeNowOf({ ...agent, archetype: 'degen' }, saved)).toEqual({ codeId: 'diversifier', name: 'Diversifier' });
-    expect(archetypeNowOf({ ...agent, archetype: 'diversifier' }, saved)).toEqual({ codeId: 'diversifier', name: 'Diversifier' });
-    expect(archetypeNowOf({ ...agent, archetype: 'analyst' }, saved)).toMatchObject({ codeId: 'analyst' });
+  it('and holds it only until the hub\'s own next read of that lock, which knows it, and knows when it is over', () => {
+    const now = scope();
+    const [week, game] = [{ status: 409, code: 'league_locked', payload: {} }, { status: 409, code: 'battle_active' }].map((error) => lockRefusalOf(error, now));
+    const lockOf = (more, refused) => meetOf({ scope: scope({ agent: now.agent, lock: now.lock, ...more }), has, refused }).lock?.kind ?? null;
+    const [record, lock] = [{ ...agent }, { ...now.lock }];
+    expect([lockOf({}, week), lockOf({ agent: record }, week), lockOf({ lock }, week)]).toEqual(['week', 'week', null]);
+    expect([lockOf({}, game), lockOf({ lock }, game), lockOf({ agent: record }, game)]).toEqual(['game', 'game', null]);
+    expect(lockOf({ agent: { ...agent, activeBattleId: 'b1' } }, game)).toBe('game');
+  });
+
+  it('a pick this visit saved is the archetype they have, beside the record it was made on; the next record is asked alone, whatever it says', () => {
+    const record = { ...agent, archetype: 'degen' };
+    const saved = { to: 'diversifier', after: record };
+    expect(archetypeNowOf(record, saved)).toEqual({ codeId: 'diversifier', name: 'Diversifier' });
+    for (const archetype of ['diversifier', 'analyst', 'degen']) expect(archetypeNowOf({ ...record, archetype }, saved), archetype).toMatchObject({ codeId: archetype });
     expect(archetypeNowOf(agent)).toEqual(has);
     for (const none of [null, {}, { archetype: null }, { archetype: 'nothing_known' }]) expect(archetypeNowOf(none)).toBeNull();
   });
@@ -233,14 +258,23 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(seen({ state: 'not_judged', pattern: null, line: 'Not judged.' })).toBeUndefined();
   });
 
-  it('the one that stands is the one the player is at, or the next with a place: a chart that comes late is not missed, nor gone back to', () => {
-    const now = (point, ...at) => pointNowOf(at.map((name) => ({ at: name })), point)?.at ?? null;
-    expect(now(null, 'idea', 'wrong', 'follow')).toBe('idea');
-    expect(now(null, 'wrong', 'follow')).toBe('wrong');
-    expect(now('pattern', 'idea', 'wrong', 'pattern', 'follow')).toBe('pattern');
-    expect(now('pattern', 'idea', 'wrong', 'follow')).toBe('follow');
-    expect(now('follow', 'idea', 'wrong', 'pattern', 'follow')).toBe('follow');
-    expect(now(null)).toBeNull();
+  const walk = (point, seen, ...at) => {
+    const { now, next, place } = walkOf(at.map((name) => ({ at: name })), { point, seen });
+    return [now?.at ?? null, next?.at ?? null, place];
+  };
+  it('the one that stands is the one the player is at, or the next with a place; then the one after it, and how many are behind them', () => {
+    expect(walk(null, [], 'idea', 'wrong', 'follow')).toEqual(['idea', 'wrong', 0]);
+    expect(walk(null, [], 'wrong', 'follow')).toEqual(['wrong', 'follow', 0]);
+    expect(walk('pattern', ['idea', 'wrong'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['pattern', 'follow', 2]);
+    expect(walk('pattern', ['idea', 'wrong'], 'idea', 'wrong', 'follow')).toEqual(['follow', null, 2]);
+    expect(walk('follow', ['idea', 'wrong', 'pattern'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['follow', null, 3]);
+    expect(walk(null, [])).toEqual([null, null, 0]);
+  });
+
+  it('one that comes after the player went past its place takes nothing from under them, and is the next all the same: none is lost', () => {
+    expect(walk('follow', ['idea', 'wrong'], 'idea', 'wrong', 'follow')).toEqual(['follow', null, 2]);
+    expect(walk('follow', ['idea', 'wrong'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['follow', 'pattern', 2]);
+    expect(walk('pattern', ['idea', 'wrong', 'follow'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['pattern', null, 3]);
   });
 
   it('the Evidence tab is named only when it has a source to show', () => {
@@ -252,6 +286,22 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
   it('the other plan is never the one just followed, whose row can still be on the list', () => {
     expect(otherPlanOf([choose('s1'), choose('s2')], 's1').sessionId).toBe('s2');
     expect(otherPlanOf([choose('s1'), followed('s3')], 's1')).toBeNull();
-    expect(stockOf({ name: null, symbol: 'PWR' })).toBe('PWR');
+  });
+
+  it('a stock is said by its short name: no article, no legal form, no kind of share; its company by the whole one', () => {
+    const said = { 'The Boeing Company': 'Boeing', 'The Home Depot Inc': 'Home Depot', 'Eli Lilly and Company': 'Eli Lilly', 'JPMorgan Chase & Co': 'JPMorgan Chase', 'Amazon.com, Inc.': 'Amazon', 'Linde plc Ordinary Shares': 'Linde', 'GE Vernova LLC': 'GE Vernova', 'Quanta Services': 'Quanta Services', 'Ingersoll Rand': 'Ingersoll Rand', 'Theravance': 'Theravance' };
+    for (const [name, short] of Object.entries(said)) expect([stockOf({ name, symbol: 'S' }), companyOf({ name, symbol: 'S' })], name).toEqual([short, name]);
+    expect([stockOf({ name: null, symbol: 'PWR' }), companyOf({ name: null, symbol: 'PWR' })]).toEqual(['PWR', 'PWR']);
+    // A name of which nothing would be left stays as it is.
+    expect(stockOf({ name: '.com', symbol: 'DOT' })).toBe('.com');
+  });
+
+  it('and so for each of the game\'s companies: a part of its name, as it is written there, that reads on in a sentence', () => {
+    for (const [symbol, name] of Object.entries(GAME_COMPANY_NAMES)) {
+      const short = stockOf({ name, symbol });
+      expect(name, symbol).toContain(short);
+      expect(short, name).not.toBe('');
+      expect(short, name).not.toMatch(/^the\s|[\s,](?:inc|corp|corporation|co|company|ltd|limited|plc|llc|n\.?v|s\.?a|a\/s|stock|shares?)\.?$|[\s,&]$/i);
+    }
   });
 });

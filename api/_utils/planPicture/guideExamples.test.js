@@ -115,11 +115,16 @@ function tableOf() {
     return `  ${codeId}: {\n    days: [\n${rows.join('\n')}\n    ],\n    said: {\n${words.join('\n')}\n    },\n  },`;
   }).join('\n');
 }
-if (process.env.WRITE_GUIDE_EXAMPLES === '1') {
-  const text = readFileSync(FILE, 'utf8');
+/** The file in three: what is before its table, the table, and what is after it. */
+function partsOfFile() {
+  const text = readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n');
   const [open, close] = ['  // <answers>\n', '  // </answers>'];
   const [from, to] = [text.indexOf(open) + open.length, text.indexOf(close)];
-  writeFileSync(FILE, `${text.slice(0, from)}${tableOf()}\n${text.slice(to)}`);
+  return [text.slice(0, from), text.slice(from, to), text.slice(to)];
+}
+if (process.env.WRITE_GUIDE_EXAMPLES === '1') {
+  const [before, , after] = partsOfFile();
+  writeFileSync(FILE, `${before}${tableOf()}\n${after}`);
 }
 
 describe('the example of the wait', () => {
@@ -129,6 +134,12 @@ describe('the example of the wait', () => {
   });
   it.each(CODES)('%s: it is the reader\'s own answer for its days, with "day 12" where a date was', (codeId) => {
     expect(exampleOf(codeId)).toEqual(shipped(made[codeId]));
+  });
+  // The guard of the hub's words reads the whole file but for this table (hubCopy.guard.test.js), so what stands in it is the reader's to the letter.
+  it('the table is written from those answers, and nothing in it was typed by hand', () => {
+    const [before, table, after] = partsOfFile();
+    expect(table).toBe(`${tableOf()}\n`);
+    for (const rest of [before, after]) expect(rest.match(/<\/?answers>/g)).toHaveLength(1);
   });
   it('each is a whole pattern: found, played to its last step, every step holding, with a stop and a target at the end', () => {
     expect(CODES.map((codeId) => { const p = made[codeId]; return [codeId, p.state, p.pattern, p.through, p.steps.length, p.steps.every((s) => s.holds === true), p.levels.stop.value !== null, p.levels.target.value !== null]; }).sort()).toEqual([

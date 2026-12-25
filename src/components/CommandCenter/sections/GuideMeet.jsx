@@ -6,16 +6,17 @@
 //     of the two, and are told that their agent's traits are replaced;
 //   - A LOCKED ONE (a League week, or a game on the ranked agent) is said before any press, the cards rest, and Continue goes on with it. A
 //     lock only the server knew of is said the same way when it refuses;
-//   - A PICK THAT COULD NOT BE SAVED keeps the player here, with Continue as the way to try again.
+//   - A PICK THAT COULD NOT BE SAVED keeps the player here, with Continue as the way to try again. That it is on its way, and that it failed, is
+//     the visit's to know (GuideScope.jsx): another of the hub's tabs can be open when the answer comes.
 // The pick is saved through the Loadout's own route, for the League loadout by its name: that one is the ranked agent, whose archetype the
 // plan page reads. The hub's record of the agent follows by itself.
 // Without that record nothing can be said about the archetype: while it loads the tab's own line stands, and with none the card of today does.
 // No effect, timer, listener or observer.
 
-import React, { use, useId, useState } from 'react';
+import React, { use, useId } from 'react';
 import { LEAGUE_HIDE_ENABLED } from '../../../config/featureFlags';
 import { LOADOUT_COPY } from '../../../constants/loadoutCopy';
-import { LOADOUT_KINDS, leagueLoadoutOf } from '../../../constants/perGameLoadout';
+import { LOADOUT_KINDS } from '../../../constants/perGameLoadout';
 import { changeLoadoutArchetype } from '../../../services/loadoutService';
 import { HubAgentFormContext } from '../HubAgentForm';
 import { HubButton, LoadingLine, useHubComposition } from '../HubParts';
@@ -78,8 +79,7 @@ function GuideMeet({ guide, scope, sheet, reducedMotion }) {
   const { visit, change, archetype: has, agent, named } = guide;
   const wide = useHubComposition() !== 'phone';
   const role = useId();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const { saving: busy, failed } = visit;
   const meet = meetOf({ scope, has, leagueHidden: LEAGUE_HIDE_ENABLED, refused: visit.refused });
   const locked = meet.state === MEET_STATES.LOCKED;
   const pick = locked ? has?.codeId ?? null : visit.pick ?? (meet.pattern ? has.codeId : null);
@@ -89,26 +89,19 @@ function GuideMeet({ guide, scope, sheet, reducedMotion }) {
   const ready = locked || (pick !== null && (!changes || meet.state === MEET_STATES.OPEN));
   const figure = wide ? 120 : 84;
 
-  const choose = (codeId) => {
-    setFailed(false);
-    change({ pick: codeId });
-  };
+  const choose = (codeId) => change({ pick: codeId, failed: false });
   const go = async (event) => {
     if (busy) return;
     const button = event.currentTarget;
     if (changes) {
-      setBusy(true);
-      setFailed(false);
-      const from = leagueLoadoutOf(scope.agent).archetype;
+      change({ saving: true, failed: false });
       const error = await changeLoadoutArchetype(scope.agent.id, pick, LOADOUT_KINDS.LEAGUE).then(() => null, (e) => e ?? new Error());
-      setBusy(false);
       if (error !== null) {
-        const refused = lockRefusalOf(error);
-        if (refused) change({ refused, pick: null });
-        else setFailed(true);
+        const refused = lockRefusalOf(error, scope);
+        change(refused ? { saving: false, refused, pick: null } : { saving: false, failed: true });
         return;
       }
-      change({ saved: { from, to: pick }, pick: null });
+      change({ saving: false, saved: { to: pick, after: scope.agent }, pick: null });
     }
     // Another of the hub's tabs was opened meanwhile: the note does not open over it. The pick is saved, and Meet says so on return.
     if (button.isConnected) sheet.open(PLANS_SHEETS.NOTICE)({ currentTarget: button });

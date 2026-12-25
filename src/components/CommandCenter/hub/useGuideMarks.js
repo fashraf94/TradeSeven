@@ -50,7 +50,7 @@ export default function useGuideMarks(uid) {
 
   const mark = (name) => {
     const [here, kept] = [latest.current.marks, load(uid)];
-    const marks = { over: here.over || kept.over, pointers: here.pointers || kept.pointers, [name]: true };
+    const marks = { over: here.over || kept.over || name === 'over', pointers: here.pointers || kept.pointers || name === 'pointers' };
     latest.current = { uid, marks };
     setState(latest.current);
     if (uid) save(uid, marks);

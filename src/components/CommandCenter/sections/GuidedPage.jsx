@@ -2,21 +2,23 @@
 //
 // The onboarding guide, parts 4 and 5 — A PLAN'S OWN PAGE while the guide is on, in the page's place (sections/PlansTab.jsx). The page is
 // today's (sections/PlanPage.jsx) with what the guide has to say about it:
-//   - THE POINTERS, one at a time, in their order (hub/guideModel.js pointsOf). A part that is not there is passed over, also one that comes later:
-//     the walk never waits for a chart. None stands while a pattern plays or a sheet is open, and once a player was opened the pointer that asks
-//     for it is behind the player. Skip, Close and Escape end them for good in this browser;
+//   - THE POINTERS, one at a time, in their order (hub/guideModel.js pointsOf, walkOf). A part that is not there is passed over: the walk never
+//     waits for a chart, and one that comes after its place was passed is the next. None stands while a pattern plays or a sheet is open, and once
+//     a player was opened the pointer that asks for it is behind the player. Skip, Close and Escape end them for good in this browser;
 //   - THE EXAMPLE, for a plan whose chart has nothing to play;
 //   - THE FIRST FOLLOW: the guide's mark is written at once, so a reload does not bring the guide back, and this visit is shown what happens now
-//     (sections/GuideFollowed.jsx) until the player goes on.
+//     (sections/GuideFollowed.jsx) until the player goes on. A plan that turns out to be stopped already is watched by nobody: its own page says so.
 // For a player whose guide is over, or who has followed a plan before, it is today's page.
-// THE FOCUS: a pointer the player moved to takes it, and gives it to the page as it goes. The first one takes nothing: the page has just opened.
+// THE FOCUS: a pointer the player moved to takes it, and gives it to the page as it goes. The first one takes nothing: the page has just opened. A
+// chart that comes draws the page's side anew, with the card that stands there: the new card has the focus the old one had.
 // No effect, timer, listener or observer.
 
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { formatHubMarketDate } from '../hub/activityDates';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { GuidePointsContext, useGuide } from '../hub/guideContext';
-import { POINTS, guideAtOf, hasPattern, otherPlanOf, pointNowOf, pointsOf, stockOf } from '../hub/guideModel';
+import { POINTS, guideAtOf, hasPattern, otherPlanOf, pointsOf, stockOf, toChooseOf, walkOf } from '../hub/guideModel';
+import { runIsOn } from '../hub/planRunModel';
 import { GuideExampleSheet, useExample } from './GuideExample';
 import GuideFollowed from './GuideFollowed';
 import PlanPage from './PlanPage';
@@ -40,11 +42,12 @@ const pageIn = (el) => el.querySelector('[data-hub-plan-page]');
  * @param {object}   p.plans   the hub's one read of the tab; its `page` is open
  * @param {object}   p.row     the plan's row as the board holds it now, or as it was when the page opened
  * @param {object}   p.sheet   the tab's own sheets
+ * @param {string[]} p.queue   the run's ticks that are still to light: none lights while this page is open
  * @param {Function} p.arrive  the page's ref (sections/PlansTab.jsx)
  * @param {Function} p.onBack  to the board, on the half the plan is in
  * @param {Function} p.onOpen  opens another plan's page
  */
-export default function GuidedPage({ plans, row, sheet, arrive, onBack, onOpen, reducedMotion }) {
+export default function GuidedPage({ plans, row, sheet, queue, arrive, onBack, onOpen, reducedMotion }) {
   const guide = useGuide();
   const { page } = plans;
   const { view } = plans.read;
@@ -56,8 +59,14 @@ export default function GuidedPage({ plans, row, sheet, arrive, onBack, onOpen, 
   // The player went on, or came back from a pattern: the pointer that comes takes the focus the last control had, once. One that is there as
   // the page opens, or as the player comes back to this tab, takes nothing.
   const moved = useRef(false);
+  const standing = useRef(null);
   const arriveCard = useCallback((el) => {
-    if (!el) return;
+    // Told of its going too, while it is still in the page: framer-motion hands a ref no cleanup.
+    if (!el) {
+      if (standing.current.contains(document.activeElement)) moved.current = true;
+      return;
+    }
+    standing.current = el;
     if (moved.current) el.focus({ preventScroll: true });
     moved.current = false;
     el.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion ? 'instant' : 'smooth' });
@@ -86,14 +95,18 @@ export default function GuidedPage({ plans, row, sheet, arrive, onBack, onOpen, 
   const walks = on && !guide.marks.pointers;
   const points = useMemo(() => (walks ? pointsOf({ page, row, chart: page.chart, archetype: archetype?.codeId ?? null }) : []), [walks, page, row, archetype?.codeId]);
 
-  const drawn = (onFollow) => <PlanPage arrive={arrive} page={page} row={row} chart={page.chart} onRetryChart={plans.retryChart} onBack={onBack} onRetry={() => plans.openPage(row)} onFollow={onFollow} onStop={plans.stopFollowing} />;
-  if (guide === null) return drawn(plans.follow);
+  const drawn = (onFollow, toBoard) => <PlanPage arrive={arrive} page={page} row={row} chart={page.chart} onRetryChart={plans.retryChart} onBack={toBoard} onRetry={() => plans.openPage(row)} onFollow={onFollow} onStop={plans.stopFollowing} />;
+  if (guide === null) return drawn(plans.follow, onBack);
 
   const { agent, visit } = guide;
   const stock = stockOf(row);
-  if (visit.after !== null && !visit.after.end && page.kind === 'followed') {
+  // Did the run have something to show that the player has not seen? It goes on, or its last ticks light only where it is drawn.
+  const runs = runIsOn(view.run) || queue.length > 0;
+  const first = visit.after !== null && !visit.after.end;
+  if (first && page.facts?.following) {
     const other = otherPlanOf(view.rows, page.row.sessionId);
-    const day = page.facts?.saved.nextCheck?.day ?? null;
+    // The board's own row is read again after the Follow, and as the player comes back to the app: it knows of a day that has passed since.
+    const day = row.kind === 'followed' ? row.checkDay : page.facts.saved.nextCheck?.day ?? null;
     return (
       <GuideFollowed
         stock={stock}
@@ -102,26 +115,25 @@ export default function GuidedPage({ plans, row, sheet, arrive, onBack, onOpen, 
         archetype={archetype}
         other={other === null ? null : stockOf(other)}
         arrive={arriveFollowed}
-        onWhere={(event) => { change({ after: { end: true } }); onBack(event); }}
+        onWhere={(event) => { change({ after: { end: true, runs: visit.after.runs || runs } }); onBack(event); }}
         onOther={() => { change({ after: null }); onOpen(other); }}
         reducedMotion={reducedMotion}
       />
     );
   }
 
-  const list = visit.watched ? points.filter(({ at }) => at !== POINTS.PATTERN) : points;
-  const now = visit.playing || player.open || sheet.sheet !== null ? null : pointNowOf(list, visit.point);
-  const place = list.indexOf(now);
-  const next = now === null ? null : list[place + 1] ?? null;
+  // The one that asks for a player has nothing left to say once one was opened. The one that says there is no pattern asks for nothing.
+  const list = visit.watched ? points.filter(({ at, is }) => at !== POINTS.PATTERN || is === 'none') : points;
+  const { now, next, place } = walkOf(visit.playing || player.open || sheet.sheet !== null ? [] : list, visit);
   /** The pointers are over. The page takes the focus the card had. */
   const end = () => {
     if (document.activeElement?.closest('[data-hub-guide-point]')) pageIn(body.current)?.focus({ preventScroll: true });
     guide.mark('pointers');
   };
-  const [title, text] = now === null ? [] : wordsOf(now, { stock, agent, archetype, several: view.counts.toChoose > 1 });
+  const [title, text] = now === null ? [] : wordsOf(now, { stock, agent, archetype, several: toChooseOf(view) > 1 });
   const card = now === null ? null : {
     at: now.at, title, text, place, of: list.length, arrive: arriveCard, reducedMotion,
-    onNext: next === null ? null : () => { moved.current = true; change({ point: next.at }); },
+    onNext: next === null ? null : () => { moved.current = true; change({ point: next.at, seen: [...visit.seen, now.at] }); },
     onClose: end,
   };
   const onExample = on && picture !== null ? (event) => { setOpener(event.currentTarget); player.press(); } : null;
@@ -131,14 +143,16 @@ export default function GuidedPage({ plans, row, sheet, arrive, onBack, onOpen, 
     if (done && on) {
       followed.current = true;
       guide.mark('over');
-      change({ after: { end: false } });
+      change({ after: { end: false, runs } });
     }
     return done;
   };
+  // Back from a plan that was stopped already: nothing of the first Follow was shown, and nothing of it is left to finish.
+  const back = first ? (event) => { change({ after: null }); onBack(event); } : onBack;
   return (
     <GuidePointsContext value={{ card, watch: walks ? watch : null, onExample }}>
       <div ref={body} style={{ minWidth: 0 }} onKeyDown={(event) => { if (event.key === 'Escape' && card !== null) end(); }}>
-        {drawn(follow)}
+        {drawn(follow, back)}
       </div>
       {player.open ? <GuideExampleSheet picture={picture} player={player} archetype={archetype} opener={opener} fallbackFocus={pageIn(body.current)} onClose={player.close} reducedMotion={reducedMotion} /> : null}
     </GuidePointsContext>

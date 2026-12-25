@@ -1988,9 +1988,13 @@ describe('S4 — the brief is read only through the connected readers; Later sto
     expect(marks).not.toMatch(/\bsessionStorage\b|\bdocument\.cookie\b|\bindexedDB\b/);
     expect(marks).toContain('export const guideStorageKey = (uid) => `cc.guide.${uid}`;');
     expect(marks.match(/\blocalStorage\.\w+\([^\n]*\)/g)).toEqual(['localStorage.getItem(guideStorageKey(uid)) ?? \'null\')', 'localStorage.setItem(guideStorageKey(uid), JSON.stringify(marks))']);
+    // Those two calls are the only places that name the store: no other name for it, and no third call.
+    expect(marks.match(/\blocalStorage\b/g)).toHaveLength(2);
     expect(marks).toMatch(/const NO_MARKS =\s+Object\.freeze\(\{ over: false, pointers: false \}\);/);
-    // Everything that can call it hands it a mark's name, so no word a player types has a way in.
-    const callers = hubDirFiles().flatMap((rel) => stripComments(read(rel)).match(/\bmark\([^)]*\)/g) ?? []).filter((call) => call !== 'mark(name)');
+    // What is written is two answers of yes or no, whatever a caller hands over: no word a player types has a way in.
+    expect(marks.match(/\bsave\([^\n]*/g)).toEqual(['save(uid, marks) {', 'save(uid, marks);']);
+    expect(marks).toContain("const marks = { over: here.over || kept.over || name === 'over', pointers: here.pointers || kept.pointers || name === 'pointers' };");
+    const callers = hubDirFiles().flatMap((rel) => stripComments(read(rel)).match(/\bmark\([^)]*\)/g) ?? []);
     expect([...new Set(callers)].sort()).toEqual(["mark('over')", "mark('pointers')"]);
     expect(importsOf('src/config/onboardingGuideFlags.js')).toEqual([]);
     expect(lazyImportsOfCode(stripComments(read('src/config/onboardingGuideFlags.js')))).toEqual([]);

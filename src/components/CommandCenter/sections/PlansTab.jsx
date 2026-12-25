@@ -136,13 +136,13 @@ function PlansWork({ plans, sheet, reducedMotion }) {
       plans.closePage();
     };
     return ONBOARDING_GUIDE_ENABLED
-      ? <GuidedPage plans={plans} row={row} sheet={sheet} arrive={arrivePage} onBack={back} onOpen={(other) => { opening.current = true; plans.openPage(other); }} reducedMotion={reducedMotion} />
+      ? <GuidedPage plans={plans} row={row} sheet={sheet} queue={queue} arrive={arrivePage} onBack={back} onOpen={(other) => { opening.current = true; plans.openPage(other); }} reducedMotion={reducedMotion} />
       : <PlanPage arrive={arrivePage} page={page} row={row} chart={page.chart} onRetryChart={plans.retryChart} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
   }
   const held = rowsHeldBack(view.run, { queue, endOf, landed });
   return (
     <>
-      {ONBOARDING_GUIDE_ENABLED ? <GuidedWork plans={plans} sheet={sheet} queue={queue} lit={lit} reducedMotion={reducedMotion} /> : <DirectionBox plans={plans} />}
+      {ONBOARDING_GUIDE_ENABLED ? <GuidedWork plans={plans} sheet={sheet} queue={queue} lit={lit} half={shown.half} reducedMotion={reducedMotion} /> : <DirectionBox plans={plans} />}
       {ONBOARDING_GUIDE_ENABLED ? null : view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null}
       {plansAnyYet(view) ? (
         <PlanBoard

@@ -208,6 +208,10 @@ describe('the file of one player\'s work', () => {
     expect(parts.forms[0].startedFrom).toEqual({ place: 'x', thought: 'kept-a-started-from-1' });
     // the plan followed is matched to its form by their one id, so the thought it began with is in the file once
     expect(parts.plans[0].planId).toBe(parts.forms[0].session.sessionId);
+    // each of a run's companies has a form, and the run's thought goes with it to each (directionPlans/fanOut.js): so in the copy
+    const [one, two] = ['s_a_1', 's_a_2'].map((id) => seedA.docs[`sharedResearchSessions/${id}`]);
+    const both = (await copyFor(A, { ...seedA.docs, 'sharedResearchSessions/s_a_2': { ...two, startedFrom: one.startedFrom } })).file.parts.forms;
+    expect(both.map((f) => [f.session.sessionId, f.startedFrom])).toEqual([['s_a_1', parts.forms[0].startedFrom], ['s_a_2', parts.forms[0].startedFrom]]);
     // what is stored and is not one is left out whole, as on the run and the plan's page, and refuses nothing
     for (const broken of [{ place: 'elsewhere', thought: 'words' }, { place: 'x' }, { place: 'x', thought: ' ' }, 'words', null]) {
       const stored = seedA.docs['sharedResearchSessions/s_a_1'];

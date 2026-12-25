@@ -68,7 +68,9 @@ export async function openHub(Hub, site, layout) {
   };
   const mounted = mount(<Hub site={site} hub={hub} />);
   await settle();
-  return mounted;
+  /** The app draws the hub again, and its reads are asked once more. */
+  const again = async () => { mounted.rerender(<Hub site={site} hub={{ ...hub }} />); await settle(); };
+  return { ...mounted, again };
 }
 
 export const q = (sel) => document.querySelector(sel);
