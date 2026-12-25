@@ -447,7 +447,7 @@ describe('the routes off idea (build prompt 3.3, 3.4)', () => {
     expect(state.retrievals[0].symbols).toEqual(['DE']);
   });
 
-  it('a direction: the area step runs in place of find, in its own schema and words, its search aimed at who sells into the area', async () => {
+  it('a direction: the area step runs in place of find, in its own schema and words, its search aimed at the companies in the area', async () => {
     const id = await openSentence(AREA_WORDS);
     state.turnQueue.push(readTurn('direction', { area: 'AI chips and servers' }));
     const r = await stepForm(id, 100);
@@ -459,7 +459,7 @@ describe('the routes off idea (build prompt 3.3, 3.4)', () => {
     expect(state.turns.at(-1).schema).toBe(FORM_AREA_SCHEMA);
     expect(state.turns.at(-1).system).toContain('This step looks in the area the player named.');
     expect(state.turns.at(-1).user).toContain('The area to look in: AI chips and servers.');
-    expect(state.retrievals[0].focus).toBe(`which companies sell into AI chips and servers, and who buys from them: ${AREA_WORDS}`);
+    expect(state.retrievals[0].focus).toBe(`the main listed companies in AI chips and servers, what they sell and who pays them: ${AREA_WORDS}`);
     expect(a.body.form.candidates.map((c) => c.symbol)).toEqual(['NVDA']);
     expect(a.body.form.context.map((c) => [c.symbol, c.reason])).toEqual([['AVGO', 'area_not_proposed']]);
     expect(a.body.form).toMatchObject({ flow: { payers: [], bought: '', paid: [] }, premise: { state: 'not_applicable' }, stepsUsed: 1, next: 'choose' });

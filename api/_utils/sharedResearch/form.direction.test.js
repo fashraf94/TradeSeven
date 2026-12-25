@@ -190,7 +190,7 @@ describe('the schemas and prompts of the read and the area step', () => {
     expect(renderFormReadUser({ observation: '  What   about Apple? ' })).toBe("The player's words: What about Apple?");
     expect([FORM_READ_MODEL_MS, FORM_READ_OUTPUT_TOKENS]).toEqual([10_000, 300]);
   });
-  it('the area step: the game\'s 228 as its stock list, the research rule on a research session, its own lines; its message names the area; it searches for who sells into it', () => {
+  it('the area step: the game\'s 228 as its stock list, the research rule on a research session, its own lines; its message names the area; it searches for the companies in it', () => {
     const g = buildFormSystemPrompt({ kind: 'area', universe: gameUniverse });
     const r = buildFormSystemPrompt({ kind: 'area', universe: RESEARCH_SESSION_UNIVERSE });
     const find = buildFormSystemPrompt({ kind: 'find', universe: gameUniverse });
@@ -202,7 +202,7 @@ describe('the schemas and prompts of the read and the area step', () => {
     const user = renderFormUser({ kind: 'area', observation: AREA_OBS, form: f, universe: gameUniverse, stepsLeft: FORM_STEP_MAX - f.stepsUsed - 1, items: [item(1)] });
     expect(user).toContain('The area to look in: AI chips and servers.');
     expect(user).toContain('Steps left in this form after this one: 5.');
-    expect(formFocusOf({ kind: 'area', observation: AREA_OBS, form: f })).toBe(`which companies sell into AI chips and servers, and who buys from them: ${AREA_OBS}`);
+    expect(formFocusOf({ kind: 'area', observation: AREA_OBS, form: f })).toBe(`the main listed companies in AI chips and servers, what they sell and who pays them: ${AREA_OBS}`);
     // the find step's message never shows an area line
     expect(renderFormUser({ kind: 'find', observation: AREA_OBS, form: f, universe: gameUniverse })).not.toContain('The area to look in');
   });

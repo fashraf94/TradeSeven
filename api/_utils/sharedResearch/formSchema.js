@@ -155,25 +155,29 @@ export const FORM_READ_SCHEMA = Object.freeze(obj({
 const AREA_IF_RIGHT = { type: 'string', enum: [...FORM_IF_RIGHT], description: 'gains: growth in this area brings this company more sales. loses: it is losing customers, share or sales in this area.' };
 
 /**
- * A direction's first step, in place of find: no flow and no premise. The sellers it found (by name, a symbol only from
- * the list), up to three candidates, the names kept as context, and the plain line. Code reads the sellers as the paid
- * side only for a context name's reason and for the honest end (the plan's ruling on Q-C).
+ * A direction's first step, in place of find: no flow and no premise. The area's companies it found (the field keeps its
+ * name, `sellers`: by name, a symbol only from the list), up to three candidates, the names kept as context, and the
+ * plain line. Code reads the sellers as the paid side only for a context name's reason and for the honest end (the
+ * plan's ruling on Q-C).
+ * Words version 2 (the plan's ruling, 24 Dec 2026): the descriptions ask for the area's companies, the ones whose own
+ * business the area names, as the step's lines do (formPrompt.js). Only descriptions changed: the fields, the two roles
+ * and every type are as before.
  */
 export const FORM_AREA_SCHEMA = Object.freeze(obj({
   findings: FINDINGS,
-  sellers: arr(NAMED, 'Every company the search shows selling into this area: by name, with its symbol only from the list.'),
+  sellers: arr(NAMED, 'Every one of the area\'s companies the search shows, the companies whose own business the area names: by name, with its symbol only from the list. A company that runs the business the area names belongs here, never among the area\'s buyers.'),
   candidates: arr(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     role: { type: 'string', enum: [...RELATIONSHIP_ROLES] },
-    sells: str('What it sells into this area and who buys it, one sentence, at most 200 characters.'),
+    sells: str('What it sells and who pays it, one sentence, at most 200 characters.'),
     ifRight: AREA_IF_RIGHT,
     link: nullable(str('The tempId of a finding from this step, or the id of a finding on the record, that shows this one company\'s link; null when no item names it yet (the next step searches for it).')),
-  }), 'At most 3 companies on the list that sell into this area: each one gains as the area grows.'),
+  }), 'At most 3 of the area\'s companies on the list: each one gains as the area grows. Never a company that only sells goods, equipment, software or services to the area\'s businesses, unless the area\'s own words name supplying.'),
   context: arr(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     why: str('One line: why it is context, not a candidate, at most 200 characters.'),
-  }), `At most ${FORM_MODEL_CONTEXT_MAX} companies named or found that are not candidates (buyers, partners, competitors, companies off the list).`),
-  plain: str('One or two plain sentences on what this search shows. If no company on the list sells into this area, say so plainly.'),
+  }), `At most ${FORM_MODEL_CONTEXT_MAX} companies named or found that are not candidates (companies that sell to the area's businesses, customers, partners, companies off the list). Never a company in the business the area names as a buyer of the area.`),
+  plain: str('One or two plain sentences on what this search shows. If none of the area\'s companies is on the list, say so plainly.'),
 }));
