@@ -11,7 +11,8 @@
 //                   module that would open one is replaced, and every database setting is cleared (runtime.mjs)
 //   the shadow log  shadowLogger.js: kept in memory, written nowhere
 //   the platform    @vercel/functions waitUntil: the promise itself
-//   prices          formMarket.js: counted and answered "not in this run" (no form reaches a price before its area step ends)
+//   prices          formMarket.js: counted and answered "not in this run" (no form reaches a price before pass 1 ends:
+//                   the area step, and the link step after it)
 //
 // And two pass-through seams that change nothing the route sends or decides (seams.mjs): the model SDK's
 // `messages.create`, and exaClient.js `queryExa`. THE FLAGS are the ones committed on main, with the research form's own

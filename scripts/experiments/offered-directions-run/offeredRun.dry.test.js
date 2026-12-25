@@ -3,7 +3,8 @@
 // Offered directions (pilot build S2), the run stop — THE HARNESS, DRY, THROUGH THE ROUTE'S OWN HANDLER. The same code
 // the real run uses (run.mjs, drive.mjs, seams.mjs, mocks.mjs), with a fake model and a fake search and the fetch guard
 // allowing no host at all. What these rows hold:
-//   · a text opens as the player's words, its read runs, and its first step is the area step, on a store in memory
+//   · a text opens as the player's words, its read runs, and its first step is the area step, on a store in memory;
+//     where a name waits for a link the one link step after it runs too, through the same cap, and the form ends there
 //   · no request leaves the process, and no key is in it
 //   · the cap is checked before every send: a call that does not fit is not sent, the run halts, and the pages name the
 //     texts that did not run; and the spend of the real runs before this one counts against it from the first call
@@ -55,6 +56,7 @@ vi.mock('./runtime.mjs', async (importOriginal) => {
 });
 
 const { runOffered, seedDocsOf, RUN_PLAYER } = await import('./run.mjs');
+// (formStepKindOf, the route's own next-step function, is loaded below with the route's modules)
 const { fakeModel } = await import('./fakes.mjs');
 const { KEY_NAMES, LEDGER_FILE, LOCK_FILE, earlierSpendOf, prepareEnv } = await import('./runtime.mjs');
 const { seam, searchThroughSeam, sendThroughSeam, SEARCH_LARGEST_USD } = await import('./seams.mjs');
@@ -64,6 +66,7 @@ prepareEnv(null);
 const { default: handler } = await import('../../../api/forge/shared-research.js');
 const { resetUidRateLimits } = await import('../../../api/_utils/sharedResearch/gate.js');
 const { SESSIONS_COLLECTION } = await import('../../../api/_utils/sharedResearch/session.js');
+const { formStepKindOf } = await import('../../../api/_utils/sharedResearch/form.js');
 const { MODEL_PRICES } = await import('../../../api/_utils/sharedResearch/modelTurn.js');
 const { makeSrFirestore } = await import('../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { gameUniverse } = await import('../../../api/_utils/sharedResearch/companies.js');
@@ -75,7 +78,7 @@ const THREE = ['card-payments', 'nuclear-power', 'streaming-video'];
 const textOfId = (id) => CATALOGUE.find((e) => e.id === id).text;
 const deps = {
   handler, resetUidRateLimits, makeDb: () => makeSrFirestore(seedDocsOf(GAME_COMPANY_NAMES)).db, sessionsCollection: SESSIONS_COLLECTION, prices: MODEL_PRICES,
-  entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID,
+  entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID, nextStepKindOf: formStepKindOf,
 };
 let root; // this file's own temporary folder
 let parent; // the runs' folder most rows share
@@ -139,6 +142,156 @@ describe('a dry run, through the route\'s own handler', () => {
     mkdirSync(path.join(mine, 'empty-there'), { recursive: true });
     await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent: mine, name: 'empty-there', textIds: THREE, log: () => {} })).rejects.toThrow('the run\'s folder exists already; a run never writes over another');
     expect(filesOf(mine)).toEqual(['empty-there']);
+  });
+});
+
+describe('the link step, dry, through the route\'s own handler', () => {
+  // a company of the game's list for the dry model to propose with no link: the first by symbol, as the entry picks it
+  const [SYM, NAME] = Object.entries(GAME_COMPANY_NAMES).sort(([a], [b]) => (a < b ? -1 : 1))[0];
+  const withCompany = { ...deps, dryCompany: { symbol: SYM, name: NAME } };
+  const isLink = (body) => Boolean(body?.output_config?.format?.schema?.properties?.links);
+  const isArea = (body) => Boolean(body?.output_config?.format?.schema?.properties?.sellers);
+  const ONE = { textIds: ['card-payments'], runs: [1] };
+
+  it('a form whose area step leaves a name waiting drives its link step too, and ends there: three model calls and two searches a form', async () => {
+    const out = await run({}, withCompany);
+    expect(out.records.map((r) => [r.id, r.run, r.stop])).toEqual([1, 2].flatMap((k) => THREE.map((id) => [id, k, 'after_link_step'])));
+    for (const r of out.records) {
+      expect(r.area).toMatchObject({ status: 200, kind: 'area', failed: false, ran: true, next: 'link', sent: 1, searchesSent: 1, notSent: null });
+      expect(r.link).toMatchObject({ status: 200, kind: 'link', failed: false, failedWhy: null, ran: true, sent: 1, searchesSent: 1, notSent: null, waitedBefore: 1 });
+      // the dry link answer gives no link: the name that waited is context, with the form's own reason code
+      expect(r.link.became).toEqual([{ symbol: SYM, name: NAME, role: 'Product owner', waitedFor: 'link_missing', became: 'context', code: 'unsupported:link_not_found' }]);
+      // the form as the area step left it, and as the link step left it: nothing waits, pass 1 is over, and no step follows
+      expect([r.afterArea.pending.map((p) => p.symbol), r.afterArea.next, r.afterArea.steps]).toEqual([[SYM], 'step', [{ kind: 'area', pass: 1 }]]);
+      expect([r.stored.pending, r.stored.next, r.stored.steps]).toEqual([[], 'choose', [{ kind: 'area', pass: 1 }, { kind: 'link', pass: 1 }]]);
+      expect(formStepKindOf({ ...r.stored, choice: null })).toBeNull();
+      // no choice, no fill, no plan, no price read
+      expect(r.stored.searches).toBe(2);
+      expect(r.marketAsks).toBe(0);
+      expect(r.sends.map((s) => s.sent)).toEqual([true, true, true]);
+      expect(r.searches.map((s) => s.sent)).toEqual([true, true]);
+    }
+    expect(out.ledger).toMatchObject({ calls: 18, searches: 12, notSent: [] });
+    expect(out.halt).toBeNull();
+  });
+
+  it('with the link step in it, a dry run still lets no request through', async () => {
+    const out = await run({}, withCompany);
+    expect(out.records.every((r) => r.stop === 'after_link_step')).toBe(true);
+    expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
+    for (const name of KEY_NAMES) expect(Object.hasOwn(process.env, name), name).toBe(false);
+  });
+
+  it('the pages say what the link steps did: the bar still reads the area step, and the counts are numbers only', async () => {
+    const out = await run({}, withCompany);
+    // one company of the game's list proposed at every area step: under the bar of two, as the area step left it
+    expect(out.facts.map((f) => [f.gameProposed, f.gameKept, f.waitedBefore, f.waitedAfter, f.becameContext, f.keptLast])).toEqual(Array(6).fill([1, 0, 1, 0, 1, 0]));
+    expect(out.first).toContain('Link steps: 6 ran of the 6 forms with names waiting; of 6 names that waited for a link: 0 became candidates, 6 went to context, 0 still wait.');
+    expect(out.counts).toContain('| Link steps that ran | 6 |');
+    expect(out.counts).toContain('| Names waiting for a link, before the link steps | 6 |');
+    expect(out.counts).toContain('| Names waiting for a link, after the last step | 0 |');
+    expect(out.counts).toContain('| Names that waited and went to context | 6 |');
+    expect(out.counts).toContain('| 0 | 6 | 6 |');
+    for (const id of THREE) for (const k of [1, 2]) expect(out.counts).toContain(`| \`${id}\` | ${k} | after_link_step | direction | 1 | 0 | 1 | 1 | ran | 0 | 0 |`);
+    // the counts page holds no company and no reason code; the owner's print holds both
+    expect([out.counts.includes(NAME), out.counts.includes('link_not_found')]).toEqual([false, false]);
+    const owner = readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8');
+    expect(owner).toContain(`| 1 | ${NAME} | ${SYM} | yes | waiting_for_link | Product owner | link_missing | context (unsupported:link_not_found) |`);
+    expect(owner).toContain('- Link step: ran; form now running, next choose; of 1 name that waited for a link: 0 became candidates, 1 went to context, 0 still wait. Candidates kept after the last step: 0 (0 on the game\'s list).');
+  });
+
+  it('a link the link step\'s own search shows makes the waiting name a candidate, through the route\'s own checks', async () => {
+    const fact = `${NAME} sells its products to the companies in this area.`;
+    const dryModel = async (body) => {
+      if (!isLink(body)) return dry()(body);
+      const output = { findings: [{ tempId: 't1', kind: 'relationship', fact, symbol: SYM, company: NAME, item: 0, date: null }], links: [{ name: NAME, symbol: SYM, sells: fact, ifRight: 'gains', link: 't1' }], plain: 'A scripted answer: one link.' };
+      return { id: 'dry', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(output) }], usage: { input_tokens: 100, output_tokens: 60 } };
+    };
+    // the link step's search brings one item (the route numbers a step's items from 0); the area step's brings none
+    let searched = 0;
+    const drySearch = async () => {
+      searched += 1;
+      return { results: searched === 2 ? [{ title: 'Story 1', url: 'https://news1.example.com/story-1', publishedDate: '2026-12-01T00:00:00.000Z', highlights: [fact], text: fact }] : [], costDollars: { total: 0 } };
+    };
+    // the area step's answer is the default dry one with the company proposed; the link step's is the scripted one
+    const area = fakeModel({ textOf: () => seam.text, waiting: { symbol: SYM, name: NAME } });
+    const out = await run({ ...ONE, dryModel: (body) => (isLink(body) ? dryModel(body) : area(body)), drySearch });
+    const [rec] = out.records;
+    expect([rec.stop, searched]).toEqual(['after_link_step', 2]);
+    expect(rec.link.became).toEqual([{ symbol: SYM, name: NAME, role: 'Product owner', waitedFor: 'link_missing', became: 'candidate', code: 'link_step' }]);
+    expect([rec.stored.candidates.map((c) => [c.symbol, c.linkFound]), rec.stored.pending, rec.stored.next]).toEqual([[[SYM, 'link_step']], [], 'choose']);
+    expect(out.facts[0]).toMatchObject({ waitedBefore: 1, waitedAfter: 0, becameCandidate: 1, becameContext: 0, keptLast: 1, gameKeptLast: 1, gameKept: 0 });
+    expect(out.counts).toContain('| `card-payments` | 1 | after_link_step | direction | 1 | 0 | 1 | 1 | ran | 0 | 1 |');
+    expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
+  });
+
+  it('the cap is checked before the link step\'s search and before its model call: one that does not fit is not sent, the run halts, and the pages say so', async () => {
+    // what one form's calls really cost here, and the largest each could: the cap is set so everything through the area
+    // step fits and the link step does not. Which of its two calls is refused depends on the sizes; one of the two
+    // windows is always open
+    const probe = await run(ONE, withCompany);
+    const [read, area, link] = probe.records[0].sends;
+    expect(probe.records[0].sends).toHaveLength(3);
+    const mustFit = Math.max(read.largestUsd, read.chargedUsd + SEARCH_LARGEST_USD, read.chargedUsd + area.largestUsd);
+    const afterArea = read.chargedUsd + area.chargedUsd;
+    // window A: the link step's search is the first call that does not fit
+    const searchRefused = mustFit < afterArea + SEARCH_LARGEST_USD;
+    // window B: its search fits and its model call does not
+    const modelMust = Math.max(mustFit, afterArea + SEARCH_LARGEST_USD);
+    const modelRefused = modelMust < afterArea + link.largestUsd;
+    expect(searchRefused || modelRefused).toBe(true);
+    const capUsd = searchRefused ? (mustFit + afterArea + SEARCH_LARGEST_USD) / 2 : (modelMust + afterArea + link.largestUsd) / 2;
+    const out = await run({ capUsd }, withCompany);
+    expect(out.halt).toBe('cap_usd');
+    expect(out.records.map((r) => r.stop)).toEqual(['link_not_sent_cap_usd', ...Array(5).fill('not_run_cap_usd')]);
+    const [rec] = out.records;
+    // the read and the area step ran; the link step's refused call was not sent, and nothing after it
+    expect(rec.area).toMatchObject({ ran: true, next: 'link' });
+    expect(rec.link).toMatchObject({ notSent: 'cap_usd', waitedBefore: 1 });
+    expect(rec.link.ran).toBeUndefined();
+    if (searchRefused) {
+      expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [false, 'cap_usd']]);
+      expect(rec.sends.filter((s) => s.sent)).toHaveLength(2);
+      expect(out.ledger).toMatchObject({ calls: 2, searches: 1 });
+    } else {
+      expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null]]);
+      expect(rec.sends.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null], [false, 'cap_usd']]);
+      expect(out.ledger).toMatchObject({ calls: 2, searches: 2 });
+    }
+    expect(out.ledger.spentMicros).toBeLessThanOrEqual(Math.round(capUsd * 1e6));
+    // the area step's counts stand, the form is not whole, and both pages name it
+    expect(out.facts[0]).toMatchObject({ ranWhole: false, areaRan: true, linkAsked: true, linkRan: false, linkFailed: false, gameProposed: 1, waitedBefore: 1 });
+    expect(out.first).toMatch(/Did not run whole: `card-payments` \(run 1 \(link_not_sent_cap_usd\); run 2 \(not_run_cap_usd\)\)/);
+    expect(out.counts).toContain('| `card-payments` | 1 | link_not_sent_cap_usd | direction | 1 | 0 | 1 | 1 | not_whole |');
+    expect(out.counts).toContain('| Link steps that did not run whole for another reason | 1 |');
+    expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
+  });
+
+  it('a link step whose call failed is a failed call: named with its reason, never counted as a link step that ran, and the area step\'s counts stand', async () => {
+    const area = fakeModel({ textOf: () => seam.text, waiting: { symbol: SYM, name: NAME } });
+    const dryModel = async (body) => {
+      if (isLink(body)) throw Object.assign(new Error('the link step\'s call broke'), { status: 500 });
+      return area(body);
+    };
+    const out = await run({ ...ONE, dryModel });
+    const [rec] = out.records;
+    expect(rec.stop).toMatch(/^link_step_failed_/);
+    expect(rec.area).toMatchObject({ ran: true, next: 'link' });
+    expect(rec.link).toMatchObject({ failed: true, kind: 'link', waitedBefore: 1 });
+    expect(rec.link.ran).toBeUndefined();
+    // the link step's call was sent, and failed, as many times as the route tried it
+    const linkSends = rec.sends.slice(2);
+    expect(linkSends.length).toBeGreaterThan(0);
+    expect(linkSends.map((s) => [s.sent, s.error?.status])).toEqual(linkSends.map(() => [true, 500]));
+    expect(rec.sends.slice(0, 2).map((s) => Boolean(s.error))).toEqual([false, false]);
+    expect(isArea({})).toBe(false);
+    expect(out.facts[0]).toMatchObject({ ranWhole: false, areaRan: true, linkAsked: true, linkRan: false, linkFailed: true, gameProposed: 1 });
+    // what became of the name is read from the form as it stands: still waiting, or settled to context by the form
+    expect(['still_waiting', 'context']).toContain(rec.link.became[0].became);
+    expect(out.first).toMatch(/Link steps: 0 ran of the 1 form with names waiting \(1 failed\)/);
+    expect(out.first).toMatch(/Did not run whole: `card-payments` \(run 1 \(link_step_failed_/);
+    expect(out.counts).toContain('| Link steps whose call failed | 1 |');
+    expect(out.counts).toContain('| Link steps that ran | 0 |');
   });
 });
 

@@ -16,11 +16,16 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect } from 'vitest';
 import { callNamesOf, importSpecifiersOf, opaqueImportsOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
+import { formStepKindOf } from '../../../api/_utils/sharedResearch/form.js';
+import { buildFormSystemPrompt, formFocusOf } from '../../../api/_utils/sharedResearch/formPrompt.js';
+import { FORM_AREA_SCHEMA } from '../../../api/_utils/sharedResearch/formSchema.js';
 import { OUTPUT_FORMAT_ALLOWANCE_TOKENS } from '../../../api/_utils/sharedResearch/formSpend.js';
+import { CATALOGUE } from '../../../api/_utils/offeredDirections/lines.js';
 import { MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
-import { runForm } from './drive.mjs';
+import { becameOf, runForm } from './drive.mjs';
+import { fakeModel } from './fakes.mjs';
 import { anthropicSdk } from './mocks.mjs';
-import { countsPageOf, factsOf, firstParagraphOf, flaggedOf, namesOf, ownerPrintOf } from './print.mjs';
+import { afterAreaOf, countsPageOf, factsOf, firstParagraphOf, flaggedOf, linkTallyOf, namesOf, ownerPrintOf } from './print.mjs';
 import { RUN_AGENT_DOC, RUN_PLAYER, askedOf, capLineOf, capOf, runOffered, seedDocsOf } from './run.mjs';
 import { DATABASE_ENV, DEFAULT_OUT_PARENT, KEY_NAMES, LEDGER_FILE, LOCK_FILE, earlierSpendOf, envFileOf, loadKeys, outDirOf, prepareEnv, scrubConsole, scrubKeys, takeRunLock, underTheRunsFolder } from './runtime.mjs';
 import {
@@ -81,6 +86,8 @@ describe('the harness is its own', () => {
         './mocks.mjs', './run.mjs', './runtime.mjs',
         'api/_utils/offeredDirections/catalogue.js', 'api/_utils/offeredDirections/lines.js',
         'api/_utils/sharedResearch/__fixtures__/srFirestore.js', 'api/_utils/sharedResearch/companies.js', 'api/_utils/sharedResearch/gameCompanyNames.js',
+        // form.js for one function: the route's own answer to "what is this form's next step", which the driver asks
+        'api/_utils/sharedResearch/form.js',
         'api/_utils/sharedResearch/gate.js', 'api/_utils/sharedResearch/modelTurn.js', 'api/_utils/sharedResearch/session.js', 'api/forge/shared-research.js',
         'node:crypto', 'node:fs', 'node:path', 'node:url', 'src/config/sharedResearchFlags.js', 'vitest',
       ].sort(),
@@ -196,28 +203,33 @@ describe('the two hosts', () => {
 });
 
 describe('the cap', () => {
-  it('is 8 dollars; a setting may lower it and never raise it; and it is the first thing a run prints', () => {
-    expect([CAP_USD, capOf(undefined), capOf(''), capOf('5'), capOf(8)]).toEqual([8, 8, 8, 5, 8]);
-    for (const bad of ['8.01', '100', '0', '-1', 'eight', NaN]) expect(() => capOf(bad), String(bad)).toThrow();
-    expect(capLineOf(8, 'real')).toMatch(/^\[offered run\] THE CAP: \$8\.00, over every real run of the run stop together\. A real run/);
-    expect(capLineOf(8, 'dry')).toMatch(/^\[offered run\] THE CAP: \$8\.00, over every real run of the run stop together\. A dry run/);
+  it('is 10 dollars, over every real run together; a setting may lower it and never raise it; and it is the first thing a run prints', () => {
+    expect([CAP_USD, capOf(undefined), capOf(''), capOf('5'), capOf(8), capOf(10), capOf('9.99')]).toEqual([10, 10, 10, 5, 8, 10, 9.99]);
+    for (const bad of ['10.01', '10.000001', '100', '0', '-1', 'ten', NaN]) expect(() => capOf(bad), String(bad)).toThrow();
+    expect(capLineOf(10, 'real')).toMatch(/^\[offered run\] THE CAP: \$10\.00, over every real run of the run stop together\. A real run/);
+    expect(capLineOf(10, 'dry')).toMatch(/^\[offered run\] THE CAP: \$10\.00, over every real run of the run stop together\. A dry run/);
+    // the figure is written once, in seams.mjs: no other file of the harness holds a cap of its own
+    expect(code(own('seams.mjs'))).toMatch(/export const CAP_USD = 10;/);
+    expect(PRODUCT.filter((f) => f.name !== 'seams.mjs' && /CAP_USD\s*=[^=]/.test(code(f))).map((f) => f.name)).toEqual([]);
     const logs = [...code(own('offered.run.mjs')).matchAll(/console\.log\(([^\n]*)/g)].map((m) => m[1]);
     expect(logs[0]).toMatch(/^capLineOf\(capOf\(env\.OD_CAP_USD\), /);
   });
   it('a real run with no go from the founder is refused: only the exact word counts, and a dry run needs none', () => {
-    expect(askedOf({})).toEqual({ mode: 'dry', capUsd: 8, runs: [1, 2], textIds: null, founderSaidGo: false });
+    expect(askedOf({})).toEqual({ mode: 'dry', capUsd: 10, runs: [1, 2], textIds: null, founderSaidGo: false });
     expect(askedOf({ OD_MODE: 'dry', OD_FOUNDER_SAID_GO: 'no' }).mode).toBe('dry');
     // a dry run never carries the go, whatever is set
     expect(askedOf({ OD_MODE: 'dry', OD_FOUNDER_SAID_GO: 'yes' }).founderSaidGo).toBe(false);
     for (const said of [undefined, '', 'no', 'YES', 'Yes', ' yes', 'yes ', 'true', '1', 'go']) {
       expect(() => askedOf({ OD_MODE: 'real', OD_FOUNDER_SAID_GO: said }), String(said)).toThrow('the founder\'s own typed "go"');
     }
-    expect(askedOf({ OD_MODE: 'real', OD_FOUNDER_SAID_GO: 'yes' })).toEqual({ mode: 'real', capUsd: 8, runs: [1, 2], textIds: null, founderSaidGo: true });
+    expect(askedOf({ OD_MODE: 'real', OD_FOUNDER_SAID_GO: 'yes' })).toEqual({ mode: 'real', capUsd: 10, runs: [1, 2], textIds: null, founderSaidGo: true });
     // a mode that is neither is refused, never read as a dry run or a real one
     for (const mode of ['REAL', 'live', '', 'Dry']) expect(() => askedOf({ OD_MODE: mode, OD_FOUNDER_SAID_GO: 'yes' }), mode).toThrow('OD_MODE must be dry or real');
     // the cap may be lowered, never raised; the runs are 1 and 2, each once; the texts are ids, each once
     expect(askedOf({ OD_CAP_USD: '2.5', OD_RUNS: '1', OD_TEXTS: 'card-payments, nuclear-power,' })).toEqual({ mode: 'dry', capUsd: 2.5, runs: [1], textIds: ['card-payments', 'nuclear-power'], founderSaidGo: false });
-    expect(() => askedOf({ OD_CAP_USD: '9' })).toThrow('never raised');
+    expect(askedOf({ OD_CAP_USD: '9' }).capUsd).toBe(9);
+    expect(() => askedOf({ OD_CAP_USD: '11' })).toThrow('never raised');
+    expect(() => askedOf({ OD_CAP_USD: '10.01' })).toThrow('never raised');
     for (const runs of ['3', '1,1', '0', 'one', '1,2,3']) expect(() => askedOf({ OD_RUNS: runs }), runs).toThrow('OD_RUNS');
     expect(() => askedOf({ OD_TEXTS: 'card-payments,nuclear-power, card-payments' })).toThrow('each catalogue id once');
     // a setting that names no text is refused, never read as "every text" or as "none"; a setting left empty is not set
@@ -236,14 +248,14 @@ describe('the cap', () => {
     expect(text.includes('OD_FOUNDER_SAID_GO')).toBe(false);
     expect(text.includes('founderSaidGo')).toBe(false);
   });
-  it('the run itself refuses, whoever calls it, before it makes a folder: a real run with no go, a cap above 8, a real run outside the one runs\' folder, a folder in the repository', async () => {
+  it('the run itself refuses, whoever calls it, before it makes a folder: a real run with no go, a cap above 10, a real run outside the one runs\' folder, a folder in the repository', async () => {
     const parent = freshDir();
     const ask = (over) => runOffered({}, { mode: 'dry', capUsd: 8, parent, name: 'x', log: () => {}, ...over });
     await expect(ask({ mode: 'real' })).rejects.toThrow('the founder\'s own typed "go"');
     await expect(ask({ mode: 'real', founderSaidGo: 'yes' })).rejects.toThrow('the founder\'s own typed "go"');
     await expect(ask({ mode: 'real', founderSaidGo: true })).rejects.toThrow('the one runs\' folder');
     await expect(ask({ mode: 'live' })).rejects.toThrow('the mode must be dry or real');
-    for (const capUsd of [8.01, 80]) await expect(ask({ capUsd }), String(capUsd)).rejects.toThrow('never raised');
+    for (const capUsd of [10.01, 80]) await expect(ask({ capUsd }), String(capUsd)).rejects.toThrow('never raised');
     for (const capUsd of [0, -1, NaN]) await expect(ask({ capUsd }), String(capUsd)).rejects.toThrow('a dollar figure above 0');
     await expect(ask({ parent: join(ROOT, 'docs') })).rejects.toThrow('outside the repository');
     await expect(ask({ name: '../x' })).rejects.toThrow('OD_OUT');
@@ -847,7 +859,8 @@ describe('one form, on a scripted route', () => {
       res.status(next.status ?? 200).json(next.body ?? {});
     };
     let n = 0;
-    return { posts, deps: { handler, resetUidRateLimits: () => {}, makeDb: () => db, mintId: () => { n += 1; return `id-${n}`; }, sessionsCollection: 'sessions' } };
+    // the next step is asked of the route's own function, on the form the script stored
+    return { posts, deps: { handler, resetUidRateLimits: () => {}, makeDb: () => db, mintId: () => { n += 1; return `id-${n}`; }, sessionsCollection: 'sessions', nextStepKindOf: formStepKindOf } };
   }
   const opened = { body: { session: { sessionId: 's1', universe: 'research' }, form: { list: 'research', input: { read: 'sentence' }, route: { state: 'unread' } } } };
   const route = (over) => ({ state: 'read', kind: 'direction', said: 'direction', overrode: null, failed: null, area: 'an area', ...over });
@@ -909,6 +922,188 @@ describe('one form, on a scripted route', () => {
   it('once the run has halted, a form is not opened at all', async () => {
     seam.halt = 'cap_usd';
     expect(await stopOf([opened])).toEqual(['not_run_cap_usd', 0]);
+  });
+
+  // ── the link step (the plan thread's page of 24 Dec 2026, section 4) ────────────────────────────────────────────────
+  const AAA = { symbol: 'AAA', name: 'Aaa Corp', role: 'Supplier', linkFound: 'area_step' };
+  const waits = (symbol, reason = 'link_missing') => ({ symbol, name: `${symbol} Inc`, role: 'Product owner', reason, nullLink: true });
+  /** A form as the area step leaves it when names wait: pass 1, one search spent, one step made, and the route says `link`. */
+  const afterArea = (over = {}) => ({ route: route(), state: 'running', next: 'step', pass: 1, stepsUsed: 1, searches: 1, steps: [{ kind: 'area', pass: 1 }], candidates: [AAA], pending: [waits('BBB'), waits('DDD'), waits('EEE')], context: [], notes: [], ...over });
+  const afterLink = (over = {}) => afterArea({
+    next: 'choose', stepsUsed: 2, searches: 2, steps: [{ kind: 'area', pass: 1 }, { kind: 'link', pass: 1 }], pending: [],
+    candidates: [AAA, { symbol: 'BBB', name: 'BBB Inc', role: 'Product owner', linkFound: 'link_step' }],
+    context: [{ symbol: 'DDD', name: 'DDD Inc', role: 'Product owner', reason: 'unsupported', detail: 'link_not_found' }],
+    notes: [{ code: 'context:over_cap', field: 'candidates', reason: 'left out' }], ...over,
+  });
+  const form = (f, over = {}) => ({ body: {}, form: f, ...over });
+  const one = { entry: { id: 'one-text', text: 'One text' }, run: 1 };
+
+  it('the scripted forms are read by the route\'s own function: `link` while a name waits in pass 1 with a search and a step left, and nothing else', () => {
+    expect(formStepKindOf(afterArea())).toBe('link');
+    expect(formStepKindOf(afterArea({ pending: [] }))).toBeNull();
+    expect(formStepKindOf(afterArea({ searches: 3 }))).toBeNull();
+    expect(formStepKindOf(afterLink())).toBeNull();
+    // the form the rows above end on: no pass, so no step
+    expect(formStepKindOf({ route: route(), state: 'running', next: 'choose', steps: [{ kind: 'area', pass: 1 }] })).toBeNull();
+  });
+  it('when the route\'s next step after the area step is `link`, that one step is driven too: four posts, and the record says what each waiting name became', async () => {
+    const s = scripted([opened, read(), form(afterArea()), form(afterLink())]);
+    const rec = await runForm(s.deps, one);
+    expect([rec.stop, s.posts.length]).toEqual(['after_link_step', 4]);
+    expect(s.posts.map((p) => [p.action, p.op])).toEqual([['form', 'open'], ['form', 'step'], ['form', 'step'], ['form', 'step']]);
+    // every post is the same session's, each step with an id of its own
+    expect(s.posts.slice(1).map((p) => p.sessionId)).toEqual(['s1', 's1', 's1']);
+    expect(new Set(s.posts.slice(1).map((p) => p.stepId)).size).toBe(3);
+    expect(rec.area).toMatchObject({ ran: true, next: 'link', kind: 'area', failed: false });
+    expect(rec.link).toMatchObject({ ran: true, status: 200, failed: false, kind: 'link', failedWhy: null, notSent: null, waitedBefore: 3 });
+    expect(rec.link.became).toEqual([
+      { symbol: 'BBB', name: 'BBB Inc', role: 'Product owner', waitedFor: 'link_missing', became: 'candidate', code: 'link_step' },
+      { symbol: 'DDD', name: 'DDD Inc', role: 'Product owner', waitedFor: 'link_missing', became: 'context', code: 'unsupported:link_not_found' },
+      { symbol: 'EEE', name: 'EEE Inc', role: 'Product owner', waitedFor: 'link_missing', became: 'left_out', code: 'context_over_cap' },
+    ]);
+    // the form as the area step left it is kept beside the form after the last step
+    expect([rec.afterArea.pending.map((p) => p.symbol), rec.afterArea.candidates.map((c) => c.symbol), rec.afterArea.next]).toEqual([['BBB', 'DDD', 'EEE'], ['AAA'], 'step']);
+    expect([rec.stored.pending, rec.stored.candidates.map((c) => c.symbol), rec.stored.next, rec.stored.steps]).toEqual([[], ['AAA', 'BBB'], 'choose', [{ kind: 'area', pass: 1 }, { kind: 'link', pass: 1 }]]);
+  });
+  it('a form with nothing waiting ends after the area step, as before: three posts, no link block, no snapshot', async () => {
+    const s = scripted([opened, read(), form(afterArea({ pending: [], next: 'choose' }))]);
+    const rec = await runForm(s.deps, one);
+    expect([rec.stop, s.posts.length, rec.link, rec.afterArea, rec.area.next, rec.area.ran]).toEqual(['after_area_step', 3, null, null, null, true]);
+  });
+  it('the link step is driven only when the route\'s own function says `link`: names that wait with no search left end after the area step', async () => {
+    const s = scripted([opened, read(), form(afterArea({ searches: 3 }))]);
+    const rec = await runForm(s.deps, one);
+    expect([rec.stop, s.posts.length, rec.link, rec.area.next]).toEqual(['after_area_step', 3, null, null]);
+    // and whatever it says is what is done: a driver handed a function that never says `link` drives none
+    const never = scripted([opened, read(), form(afterArea())]);
+    expect((await runForm({ ...never.deps, nextStepKindOf: () => 'fill' }, one)).stop).toBe('after_area_step');
+    expect(never.posts).toHaveLength(3);
+    // a driver handed no such function refuses to start, before any post
+    const none = scripted([opened]);
+    await expect(runForm({ ...none.deps, nextStepKindOf: undefined }, one)).rejects.toThrow('next-step function');
+    expect(none.posts).toHaveLength(0);
+  });
+  it('one link step and no more: a form that still asks for a link after it is left there, and no choice, fill or plan is ever posted', async () => {
+    // the form after the link step still holds a waiting name and still says `link`: a fifth post would find no reply
+    const still = afterArea({ stepsUsed: 2, searches: 2, steps: [{ kind: 'area', pass: 1 }, { kind: 'link', pass: 1 }], pending: [waits('DDD', 'link_not_found')] });
+    expect(formStepKindOf({ ...still, steps: [{ kind: 'area', pass: 1 }] })).toBe('link');
+    const s = scripted([opened, read(), form(afterArea()), form(still)]);
+    const rec = await runForm(s.deps, one);
+    expect([rec.stop, s.posts.length]).toEqual(['after_link_step', 4]);
+    expect(rec.link.became.map((b) => [b.symbol, b.became, b.code])).toEqual([['BBB', 'left_out', 'not_held'], ['DDD', 'still_waiting', 'link_not_found'], ['EEE', 'left_out', 'not_held']]);
+    expect(s.posts.every((p) => p.op === 'open' || p.op === 'step')).toBe(true);
+    expect(code(own('drive.mjs'))).not.toMatch(/op: '(?!open'|step')/);
+  });
+  it('a link step whose call failed is named with the reason the form stored on that step; the area step ran, and the names still wait', async () => {
+    const failedLink = { status: 504, body: { error: 'step_failed', reason: 'timeout' }, form: afterArea({ searches: 2, failedSteps: [{ kind: 'link', failed: 'model_timeout' }] }) };
+    const s = scripted([opened, read(), form(afterArea()), failedLink]);
+    const rec = await runForm(s.deps, one);
+    expect([rec.stop, s.posts.length]).toEqual(['link_step_failed_model_timeout', 4]);
+    expect(rec.area.ran).toBe(true);
+    expect(rec.link).toMatchObject({ failed: true, failedWhy: 'model_timeout', kind: 'link', waitedBefore: 3 });
+    expect(rec.link.ran).toBeUndefined();
+    expect(rec.link.became.map((b) => b.became)).toEqual(['still_waiting', 'still_waiting', 'still_waiting']);
+    // with no reason on the stored step, the answer's own
+    expect(await stopOf([opened, read(), form(afterArea()), { ...failedLink, form: afterArea({ failedSteps: [{ kind: 'link' }] }) }])).toEqual(['link_step_failed_timeout', 4]);
+  });
+  it('a second step that is not the link step, or a link step that answers an error, is said', async () => {
+    expect(await stopOf([opened, read(), form(afterArea()), form(afterLink({ steps: [{ kind: 'area', pass: 1 }, { kind: 'fill', pass: 2 }] }))])).toEqual(['second_step_was_fill', 4]);
+    expect(await stopOf([opened, read(), form(afterArea()), { status: 409, body: { error: 'busy' }, form: afterArea() }])).toEqual(['link_busy', 4]);
+    expect(await stopOf([opened, read(), form(afterArea()), { status: 500, body: { error: 'server', reason: 'boom' }, form: afterArea() }])).toEqual(['link_server_boom', 4]);
+    expect(await stopOf([opened, read(), form(afterArea()), { status: 504, body: { error: 'step_failed', reason: 'timeout' }, form: afterArea({ failedSteps: [{ kind: 'area', failed: 'timeout' }] }) }])).toEqual(['second_step_was_area', 4]);
+  });
+  it('what a waiting name became is read from the form after the link step, by its symbol', () => {
+    const after = afterLink();
+    expect(becameOf(afterArea().pending, after).map((b) => b.became)).toEqual(['candidate', 'context', 'left_out']);
+    // a context entry with no detail is its reason alone; a candidate with no mark of how its link was found is "kept"
+    expect(becameOf([waits('DDD')], { context: [{ symbol: 'DDD', reason: 'loses', detail: null }] })[0]).toMatchObject({ became: 'context', code: 'loses' });
+    expect(becameOf([waits('BBB')], { candidates: [{ symbol: 'BBB' }] })[0]).toMatchObject({ became: 'candidate', code: 'kept' });
+    // a name held nowhere, with no note that the context was full
+    expect(becameOf([waits('EEE')], { candidates: [], pending: [], context: [], notes: [] })[0]).toMatchObject({ became: 'left_out', code: 'not_held' });
+    // another company's entry is never taken for it; no form, nothing waited
+    expect(becameOf([waits('EEE')], { candidates: [{ symbol: 'EEX' }], context: [{ symbol: 'EE', reason: 'role' }] })[0].became).toBe('left_out');
+    expect([becameOf([], after), becameOf(null, after), becameOf([waits('BBB')], null).map((b) => b.became)]).toEqual([[], [], ['left_out']]);
+  });
+});
+
+describe('the dry model', () => {
+  const ask = (model, props) => model({ model: MODEL, output_config: { format: { schema: { properties: props } } } }).then((r) => JSON.parse(r.content[0].text));
+  it('answers the read, the area step and the link step, and refuses any other request', async () => {
+    const model = fakeModel({ textOf: () => 'Some area' });
+    expect(await ask(model, { reading: {} })).toMatchObject({ reading: 'direction', area: 'Some area' });
+    expect(await ask(model, { sellers: {} })).toEqual({ findings: [], sellers: [], candidates: [], context: [], plain: 'A dry answer: nothing was searched.' });
+    expect(await ask(model, { links: {} })).toEqual({ findings: [], links: [], plain: 'A dry answer: nothing was searched.' });
+    await expect(model({ model: MODEL, output_config: { format: { schema: { properties: { question: {} } } } } })).rejects.toThrow('a step this run never makes');
+    await expect(model({ model: MODEL })).rejects.toThrow('a step this run never makes');
+  });
+  it('handed a company, its area step proposes that one company with no link, so it waits and the link step runs', async () => {
+    const model = fakeModel({ textOf: () => 'Some area', waiting: { name: 'Aaa Corp', symbol: 'AAA' } });
+    const area = await ask(model, { sellers: {} });
+    expect(area.sellers).toEqual([{ name: 'Aaa Corp', symbol: 'AAA' }]);
+    expect(area.candidates).toEqual([{ name: 'Aaa Corp', symbol: 'AAA', role: 'Product owner', sells: 'A dry answer: nothing is known of what it sells.', ifRight: 'gains', link: null }]);
+    // the shape is the area answer's own: every field its schema requires of a candidate, and no other
+    expect(Object.keys(area.candidates[0]).sort()).toEqual([...FORM_AREA_SCHEMA.properties.candidates.items.required].sort());
+    expect((await ask(model, { links: {} })).links).toEqual([]);
+  });
+});
+
+describe('the area step\'s words name no catalogue text', () => {
+  // the plan's honest test (24 Dec 2026, section 3): the fix is a general rule. No catalogue id and no catalogue text
+  // is in the words the area step sends, whichever text the player typed
+  const words = (s) => String(s).toLowerCase().match(/[a-z][a-z'-]+/g) ?? [];
+  const descriptionsOf = (node, out = []) => {
+    if (Array.isArray(node)) node.forEach((x) => descriptionsOf(x, out));
+    else if (node && typeof node === 'object') Object.entries(node).forEach(([k, v]) => (k === 'description' && typeof v === 'string' ? out.push(v) : descriptionsOf(v, out)));
+    return out;
+  };
+  const formOf = (area) => ({ list: 'research', route: { state: 'read', kind: 'direction', area }, candidates: [], pending: [], context: [], steps: [], fields: {} });
+  /**
+   * The area step's own words: its lines (what the system prompt holds under "This step:"; the rules and the stock list
+   * above are every step's, and main's) and its answer's field descriptions. No player text is in them.
+   */
+  const stepLines = () => {
+    const system = buildFormSystemPrompt({ kind: 'area' });
+    const at = system.indexOf('\nThis step:\n');
+    return at < 0 ? '' : system.slice(at);
+  };
+  const fixedWords = () => `${stepLines()}\n${descriptionsOf(FORM_AREA_SCHEMA).join('\n')}`;
+  const SOURCES = ['formPrompt.js', 'formSchema.js', 'form.js', 'formRoute.js', 'formWords.js'];
+
+  it('the catalogue holds 36 texts, and the step\'s own words are read whole', () => {
+    expect(CATALOGUE).toHaveLength(36);
+    expect(stepLines().split('\n').filter(Boolean)).toHaveLength(7); // "This step:" and the six lines
+    expect(fixedWords()).toContain('The area\'s companies are the ones whose own business the area names.');
+    expect(fixedWords()).toContain('What it sells and who pays it, one sentence, at most 200 characters.');
+    expect(descriptionsOf(FORM_AREA_SCHEMA).length).toBeGreaterThan(15);
+  });
+  it('no catalogue id is in the form\'s code: not in its prompts, its schemas, its steps, its route or its fixed lines', () => {
+    for (const name of SOURCES) {
+      const text = readFileSync(join(ROOT, 'api/_utils/sharedResearch', name), 'utf8').toLowerCase();
+      expect(CATALOGUE.filter((e) => text.includes(e.id.toLowerCase()) || text.includes(e.id.toLowerCase().replace(/-/g, ' '))).map((e) => `${name}: ${e.id}`)).toEqual([]);
+      expect(CATALOGUE.filter((e) => text.includes(String(e.text).toLowerCase())).map((e) => `${name}: ${e.id}`)).toEqual([]);
+    }
+    // every id is a slug of two words or more, so an id is never an ordinary word of the code
+    expect(CATALOGUE.filter((e) => !e.id.includes('-')).map((e) => e.id)).toEqual([]);
+  });
+  it('no catalogue id and no catalogue text is in them', () => {
+    const fixed = fixedWords().toLowerCase();
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase())).map((e) => e.id)).toEqual([]);
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.text).toLowerCase())).map((e) => e.id)).toEqual([]);
+    // an id as words ("card payments" for card-payments) is not in them either
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase().replace(/-/g, ' '))).map((e) => e.id)).toEqual([]);
+  });
+  it('no run of three words of any catalogue text is in them', () => {
+    const fixed = ` ${words(fixedWords()).join(' ')} `;
+    const runs = (text) => { const w = words(text); return w.length < 3 ? [] : w.slice(0, w.length - 2).map((_, i) => ` ${w.slice(i, i + 3).join(' ')} `); };
+    expect(CATALOGUE.flatMap((e) => runs(e.text).filter((r) => fixed.includes(r)).map((r) => `${e.id}:${r.trim()}`))).toEqual([]);
+    // the check can fail: a text's own words, put in, are found
+    expect(runs('the main listed companies in card payments').some((r) => ` ${words('find the main listed companies today').join(' ')} `.includes(r))).toBe(true);
+  });
+  it('the search text holds a text only as the player\'s own words, where the route puts them', () => {
+    for (const e of CATALOGUE) {
+      const focus = formFocusOf({ kind: 'area', observation: e.text, form: formOf('zzqx') });
+      expect(focus, e.id).toBe(`the main listed companies in zzqx, what they sell and who pays them: ${e.text}`);
+    }
   });
 });
 
@@ -1036,7 +1231,7 @@ describe('the pages', () => {
     expect(page).not.toContain('the store broke');
     // a run that ended by itself: no form left no record, and the page says "none"
     const ended = countsPageOf(facts, entries, meta);
-    expect(ended).toContain('by catalogue id: none.\n\n## Each text, each run');
+    expect(ended).toContain('by catalogue id: none.\n\n## Candidates kept after the last step');
     expect(ended).not.toContain('Under way');
   });
   it('a form whose record could not be read back for the pages is named as that, on both pages, and never as having left no record', () => {
@@ -1058,7 +1253,7 @@ describe('the pages', () => {
     // the table's own row for that form says its record was not read, never that it did not start
     expect(page).toContain('| `three-text` | 2 | record_not_read | — | — | — | — |');
     // and that form's row alone: the same text's other run keeps its own route
-    expect(page.split('\n').filter((line) => line.includes('record_not_read'))).toEqual(['| `three-text` | 2 | record_not_read | — | — | — | — |']);
+    expect(page.split('\n').filter((line) => line.includes('record_not_read'))).toEqual(['| `three-text` | 2 | record_not_read | — | — | — | — | — | — | — | — |']);
     expect(countsPageOf(facts.slice(0, 5), entries, { ...meta, crashed: 'the list broke' })).toContain('| `three-text` | 2 | not_started | — | — | — | — |');
     // and "every text" is said only of the records that could be read: that form's read and area step may have run
     const oneUnread = firstParagraphOf([clean[0]], [entries[0]], { unread: [{ id: 'one-text', run: 2 }] });
@@ -1109,16 +1304,146 @@ describe('the pages', () => {
   it('the counts page says, for each text and each run, the route and how many of the game\'s companies came back', () => {
     const page = countsPageOf(facts, entries, meta);
     const rows = page.slice(page.indexOf('| Catalogue id |')).split('\n').filter((l) => l.startsWith('| `'));
+    // these are records as the first run wrote them (no link step was driven): a name that waited still waits
     expect(rows).toEqual([
-      '| `one-text` | 1 | after_area_step | direction | 2 | 1 | 3 |',
-      '| `one-text` | 2 | not_read_as_a_direction | none | — | — | — |',
-      '| `two-text` | 1 | after_area_step | direction | 1 | 1 | 2 |',
-      '| `two-text` | 2 | not_run_cap_usd | — | — | — | — |',
-      '| `three-text` | 1 | read_failed_timeout | — | — | — | — |',
-      '| `three-text` | 2 | area_step_failed_timeout | direction | — | — | — |',
+      '| `one-text` | 1 | after_area_step | direction | 2 | 1 | 3 | 1 | none | 1 | 1 |',
+      '| `one-text` | 2 | not_read_as_a_direction | none | — | — | — | — | — | — | — |',
+      '| `two-text` | 1 | after_area_step | direction | 1 | 1 | 2 | 0 | none | 0 | 1 |',
+      '| `two-text` | 2 | not_run_cap_usd | — | — | — | — | — | — | — | — |',
+      '| `three-text` | 1 | read_failed_timeout | — | — | — | — | — | — | — | — |',
+      '| `three-text` | 2 | area_step_failed_timeout | direction | — | — | — | — | — | — | — |',
     ]);
     // a stop's reason is a code on this page, never a sentence: anything else in it is flattened
     const odd = countsPageOf([{ ...facts[4], stop: 'read_failed_Aaa Corp said: no | really' }], [entries[2]], { ...meta, runs: [1] });
     expect(odd).toContain('| `three-text` | 1 | read_failed_Aaa_Corp_said_no_really | — | — | — | — |');
+  });
+
+  // ── the link step on the pages ──────────────────────────────────────────────────────────────────────────────────────
+  const BBB_KEPT = { symbol: 'BBB', name: 'Bbb Inc', role: 'Supplier', linkFound: 'link_step' };
+  const QQQ = { symbol: 'QQQ', name: 'Qqq Plc', role: 'Product owner', reason: 'link_missing' };
+  const became = (c, what, why) => ({ symbol: c.symbol, name: c.name, role: c.role, waitedFor: c.reason ?? 'link_missing', became: what, code: why });
+  /** A record whose link step was asked for: the form as the area step left it, and as the link step left it. */
+  const linked = (id, run, { atArea = stored, atEnd, stop = 'after_link_step', link = {} } = {}) => whole(id, run, {
+    stop, area: { status: 200, ran: true, next: 'link' }, afterArea: atArea, stored: atEnd,
+    link: { status: 200, failed: false, kind: 'link', waitedBefore: atArea.pending.length, ...(stop === 'after_link_step' ? { ran: true } : {}), ...link },
+    sends: [{ sent: true }, { sent: true }, { sent: true }], searches: [{ sent: true }, { sent: true }],
+  });
+  // BBB waited and became a candidate
+  const keptOne = linked('one-text', 1, { atEnd: { ...stored, next: 'choose', candidates: [...stored.candidates, BBB_KEPT], pending: [] }, link: { became: [became(stored.pending[0], 'candidate', 'link_step')] } });
+  // two waited (one off the game's list): one to context, one left out
+  const twoWaited = { ...stored, candidates: [stored.candidates[0]], pending: [stored.pending[0], QQQ] };
+  const keptNone = linked('two-text', 1, {
+    atArea: twoWaited, atEnd: { ...twoWaited, next: 'choose', pending: [], context: [...stored.context, { symbol: 'BBB', name: 'Bbb Inc', role: 'Supplier', reason: 'unsupported', detail: 'link_not_found' }] },
+    link: { became: [became(stored.pending[0], 'context', 'unsupported:link_not_found'), became(QQQ, 'left_out', 'context_over_cap')] },
+  });
+  // the link step's call failed: the name still waits, and the area step's counts stand
+  const failedLink = linked('three-text', 1, { stop: 'link_step_failed_timeout', atEnd: stored, link: { status: 504, failed: true, failedWhy: 'timeout', became: [became(stored.pending[0], 'still_waiting', 'link_missing')] } });
+  // nothing waited: a record as the driver writes it now, with no link block
+  const nothingWaited = whole('three-text', 2, { area: { status: 200, ran: true, next: null }, stored: { ...stored, pending: [] } });
+  const linkRecords = [keptOne, keptNone, failedLink, nothingWaited];
+  const linkFacts = linkRecords.map((r) => factsOf(r, gameHas));
+  const linkMeta = { ...meta, planned: 4, halt: null, runs: [1, 2] };
+
+  it('a form\'s counts for the bar are read from the form as the area step left it, with or without a link step after it', () => {
+    expect(afterAreaOf(keptOne)).toBe(stored);
+    expect(afterAreaOf(nothingWaited)).toBe(nothingWaited.stored);
+    expect(afterAreaOf(null)).toBeNull();
+    // the same three counts as the same form with no link step driven (facts[0])
+    expect(linkFacts[0]).toMatchObject({ gameProposed: 2, gameKept: 1, gameAll: 3, candidates: 2, waiting: 1, context: 2 });
+    expect(linkFacts[0]).toMatchObject({ gameProposed: facts[0].gameProposed, gameKept: facts[0].gameKept, gameAll: facts[0].gameAll });
+  });
+  it('a form whose link step ran is whole; one whose link step failed is not, and its area step still ran', () => {
+    expect(linkFacts.map((f) => [f.stop, f.ranWhole, f.areaRan, f.linkAsked, f.linkRan, f.linkFailed])).toEqual([
+      ['after_link_step', true, true, true, true, false],
+      ['after_link_step', true, true, true, true, false],
+      ['link_step_failed_timeout', false, true, true, false, true],
+      ['after_area_step', true, true, false, false, false],
+    ]);
+    // a failed link step is named with its reason, and its text is still counted for the bar
+    expect(flaggedOf(linkFacts, entries).didNotRun).toEqual([{ id: 'three-text', runs: ['1 (link_step_failed_timeout)'] }]);
+    expect(linkFacts[2]).toMatchObject({ gameProposed: 2, gameKept: 1 });
+    // a link step that was asked for and not sent is neither "ran" nor "failed", and the form is not whole
+    expect(factsOf(linked('one-text', 1, { stop: 'link_not_sent_cap_usd', atEnd: stored, link: { status: 499, notSent: 'cap_usd', became: [became(stored.pending[0], 'still_waiting', 'link_missing')] } }), gameHas)).toMatchObject({ ranWhole: false, areaRan: true, linkAsked: true, linkRan: false, linkFailed: false, waitedAfter: 1 });
+  });
+  it('names waiting before and after, what each became, and the candidates kept after the last step', () => {
+    expect(linkFacts.map((f) => [f.waitedBefore, f.waitedAfter, f.becameCandidate, f.becameContext, f.stillWaiting, f.leftOut, f.keptLast, f.gameKeptLast])).toEqual([
+      [1, 0, 1, 0, 0, 0, 3, 2],
+      [2, 0, 0, 1, 0, 1, 1, 1],
+      [1, 1, 0, 0, 1, 0, 2, 1],
+      [0, 0, 0, 0, 0, 0, 2, 1],
+    ]);
+    expect(linkTallyOf(linkFacts)).toEqual({ asked: 3, ran: 2, failed: 1, waited: 4, candidates: 1, context: 1, stillWaiting: 1, leftOut: 1 });
+    // no form asked for a link step: no tally, and a record of the first run says its names still wait
+    expect(linkTallyOf(facts)).toBeNull();
+    expect(facts[0]).toMatchObject({ linkAsked: false, linkRan: false, waitedBefore: 1, waitedAfter: 1, keptLast: 2, gameKeptLast: 1, becameCandidate: 0 });
+    // a form whose area step did not run has none of these
+    expect(facts[5]).toMatchObject({ waitedBefore: null, waitedAfter: null, keptLast: null, gameKeptLast: null });
+  });
+  it('the first paragraph says what the link steps did, in numbers, only when a form asked for one', () => {
+    expect(firstParagraphOf(linkFacts, entries, { runs: [1, 2] })).toBe('3 of 6 forms ran whole. Every text whose read ran was read as a direction. Brought back fewer than two of the game\'s companies: `three-text` (run 2). Link steps: 2 ran of the 3 forms with names waiting (1 failed); of 4 names that waited for a link: 1 became a candidate, 1 went to context, 1 still waits, 1 was left out (the form\'s context was full). Did not run whole: `three-text` (run 1 (link_step_failed_timeout)). Left no record (never started, or under way when the run stopped): `one-text` (run 2), `two-text` (run 2).');
+    expect(firstParagraphOf([linkFacts[0]], [entries[0]], { runs: [1] })).toContain('Link steps: 1 ran of the 1 form with names waiting; of 1 name that waited for a link: 1 became a candidate, 0 went to context, 0 still wait.');
+    expect(firstParagraphOf(facts, entries)).not.toContain('Link step');
+  });
+  it('the owner\'s print says, for each name that waited, what it became, and keeps the table of the area step', () => {
+    const page = ownerPrintOf(linkRecords, entries, gameHas, linkMeta);
+    const part = (id) => page.slice(page.indexOf(`## \`${id}\``), page.indexOf('## `', page.indexOf(`## \`${id}\``) + 4) === -1 ? undefined : page.indexOf('## `', page.indexOf(`## \`${id}\``) + 4));
+    // the area step's line and table are the same form's as with no link step: the order the area step left
+    expect(part('one-text')).toContain('- Area step: ran; form now running, next choose. Companies on the game\'s list: 2 proposed (1 kept as candidates), 3 counting context.');
+    expect(part('one-text')).toContain('- Link step: ran; form now running, next choose; of 1 name that waited for a link: 1 became a candidate, 0 went to context, 0 still wait. Candidates kept after the last step: 3 (2 on the game\'s list).');
+    expect(part('one-text')).toContain('| # | Company | Symbol | On the game\'s list | Held as | Role | Reason code | After the link step |');
+    expect(part('one-text')).toContain('| 1 | Aaa Corp | AAA | yes | candidate | Supplier | area_step | — |');
+    expect(part('one-text')).toContain('| 3 | Bbb Inc | BBB | yes | waiting_for_link | Supplier | link_missing | candidate (link_step) |');
+    expect(part('one-text')).toContain('| 4 | Ccc Co | CCC | yes | context | Customer | role | — |');
+    expect(part('two-text')).toContain('| 2 | Bbb Inc | BBB | yes | waiting_for_link | Supplier | link_missing | context (unsupported:link_not_found) |');
+    expect(part('two-text')).toContain('| 3 | Qqq Plc | QQQ | no | waiting_for_link | Product owner | link_missing | left_out (context_over_cap) |');
+    expect(part('two-text')).toContain('of 2 names that waited for a link: 0 became candidates, 1 went to context, 0 still wait, 1 was left out (the form\'s context was full). Candidates kept after the last step: 1 (1 on the game\'s list).');
+    // a failed link step is printed as a failed call, with the names still waiting
+    expect(part('three-text')).toContain('- Link step: its call failed (timeout); of 1 name that waited for a link: 0 became candidates, 0 went to context, 1 still waits. Candidates kept after the last step: 2 (1 on the game\'s list).');
+    expect(part('three-text')).toContain('| 3 | Bbb Inc | BBB | yes | waiting_for_link | Supplier | link_missing | still_waiting (link_missing) |');
+    // nothing waited: the table has no such column
+    expect(part('three-text')).toContain('- Link step: none. Nothing waited for a link after the area step.');
+    expect(part('three-text')).toContain('| # | Company | Symbol | On the game\'s list | Held as | Role | Reason code |\n|---|---|---|---|---|---|---|\n| 1 | Aaa Corp | AAA | yes | candidate | Supplier | area_step |\n');
+    // a record of the first run (a name waits, and no link step was driven) says so
+    expect(ownerPrintOf([records[0]], [entries[0]], gameHas, meta)).toContain('- Link step: none. 1 name waited for a link and no link step was driven.');
+    // a link step that was asked for and did not run whole says where it stopped
+    const notSent = linked('one-text', 1, { stop: 'link_not_sent_cap_usd', atEnd: stored, link: { status: 499, notSent: 'cap_usd', became: [became(stored.pending[0], 'still_waiting', 'link_missing')] } });
+    expect(ownerPrintOf([notSent], [entries[0]], gameHas, meta)).toContain('- Link step: asked for, and it did not run whole (link_not_sent_cap_usd); of 1 name that waited for a link: 0 became candidates, 0 went to context, 1 still waits.');
+  });
+  it('the counts page adds, by numbers only: link steps run, names waiting before and after, and forms by candidates kept after the last step', () => {
+    const page = countsPageOf(linkFacts, entries, linkMeta);
+    for (const word of ['Aaa', 'AAA', 'Zzz', 'ZZZ', 'Bbb', 'BBB', 'Qqq', 'QQQ', 'Ccc', 'Private Co', 'Supplier', 'The model said', 'an area', 'link_not_found', 'context_over_cap']) expect(page.includes(word), word).toBe(false);
+    expect(page).toContain('| Area steps that ran | 4 |');
+    expect(page).toContain('| Area steps that left nothing waiting for a link | 1 |');
+    expect(page).toContain('| Link steps asked for (names waited after the area step) | 3 |');
+    expect(page).toContain('| Link steps that ran | 2 |');
+    expect(page).toContain('| Link steps whose call failed | 1 |');
+    expect(page).toContain('| Link steps that did not run whole for another reason | 0 |');
+    expect(page).toContain('| Names waiting for a link, before the link steps | 4 |');
+    expect(page).toContain('| Names waiting for a link, after the last step | 1 |');
+    expect(page).toContain('| Names that waited and became candidates | 1 |');
+    expect(page).toContain('| Names that waited and went to context | 1 |');
+    expect(page).toContain('| Names that waited and were left out (the form\'s context was full) | 1 |');
+    // forms by candidates kept after the last step: every company on the form's list, and the game's alone
+    const kept = page.slice(page.indexOf('## Candidates kept after the last step'), page.indexOf('## Each text, each run')).split('\n').filter((l) => /^\| \d /.test(l));
+    expect(kept).toEqual(['| 0 | 0 | 0 |', '| 1 | 1 | 3 |', '| 2 | 2 | 1 |', '| 3 | 1 | 0 |']);
+    const rows = page.slice(page.indexOf('| Catalogue id |')).split('\n').filter((l) => l.startsWith('| `'));
+    expect(rows).toEqual([
+      '| `one-text` | 1 | after_link_step | direction | 2 | 1 | 3 | 1 | ran | 0 | 2 |',
+      '| `one-text` | 2 | not_started | — | — | — | — | — | — | — | — |',
+      '| `two-text` | 1 | after_link_step | direction | 2 | 1 | 3 | 2 | ran | 0 | 1 |',
+      '| `two-text` | 2 | not_started | — | — | — | — | — | — | — | — |',
+      '| `three-text` | 1 | link_step_failed_timeout | direction | 2 | 1 | 3 | 1 | failed | 1 | 1 |',
+      '| `three-text` | 2 | after_area_step | direction | 1 | 1 | 2 | 0 | none | 0 | 1 |',
+    ]);
+    // a link step asked for and not sent is "not_whole" in the table and counted as such
+    const notSent = factsOf(linked('one-text', 1, { stop: 'link_not_sent_cap_usd', atEnd: stored, link: { status: 499, notSent: 'cap_usd', became: [became(stored.pending[0], 'still_waiting', 'link_missing')] } }), gameHas);
+    const cut = countsPageOf([notSent], [entries[0]], { ...linkMeta, planned: 1, runs: [1] });
+    expect(cut).toContain('| `one-text` | 1 | link_not_sent_cap_usd | direction | 2 | 1 | 3 | 1 | not_whole | 1 | 1 |');
+    expect(cut).toContain('| Link steps that did not run whole for another reason | 1 |');
+    // a page of the first run's records: its names still wait, and no link step ran
+    const first = countsPageOf(facts, entries, meta);
+    expect(first).toContain('| Link steps that ran | 0 |');
+    expect(first).toContain('| Names waiting for a link, before the link steps | 1 |');
+    expect(first).toContain('| Names waiting for a link, after the last step | 1 |');
   });
 });
