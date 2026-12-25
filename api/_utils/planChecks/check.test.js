@@ -811,7 +811,8 @@ describe('what the check read, on the update (the round after the Gate B sitting
     // the starting night listed among the days too is one night, and a day with no close is none
     expect(await readOf({ ...first, readings: { ...first.readings, start: { ...start, date: '2027-02-09' } } })).toMatchObject({ priceNights: 3 });
     expect(await readOf(withSessions([session('2027-02-09'), { ...session('2027-02-10'), close: null }, session(NIGHT)]))).toMatchObject({ priceNights: 2 });
-    expect(await readOf(readings({ prices: { state: 'failed', source: 'row', sessions: [], splits: [] } }))).toMatchObject({ priceNights: 0 });
+    // a read that failed is no night read, whatever is beside it
+    for (const sessions of [[], days]) expect(await readOf(readings({ prices: { state: 'failed', source: 'row', sessions, splits: [] } }))).toMatchObject({ priceNights: 0 });
   });
   it('the report calendar is "read" only when it was read for the plan\'s own stock', async () => {
     const row = async (earnings) => (await readOf(readings({ earnings }))).reportCalendar;
