@@ -208,17 +208,17 @@ describe('the route of a read the model calls a direction', () => {
       ['the name with its capitals inside the player\'s text: still an idea', 'cheap Waste Management stocks', AREA, 'idea (names_company)'],
       ['a model area that brings another company of its own: still an idea', 'Waste management stocks', 'Waste Management and FedEx', 'idea (area_words)'],
       ['a model area that names a company the player\'s words do not hold: still an idea', 'Paper management stocks', AREA, 'idea (area_words)'],
-      // the rule's own test, lower and read again: "waste Management stocks" holds the name only as a whole phrase, so the
-      // name typed first with both its capitals is a direction, as its small letters are (a question for the plan thread)
-      ['the name typed first, with both its capitals: a direction, as its small letters are', 'Waste Management stocks', AREA, 'direction'],
+      // the exam thread's ruling of 25 Dec 2026: "A capital on a later word of a name is a capital inside the sentence, so
+      // it keeps its weight." The name typed first with both its capitals is named, as it was before the rule of 24 Dec;
+      // with the first capital alone (the second row of this table) it is not
+      ['the name typed first, with both its capitals: an idea, as before the rule', 'Waste Management stocks', AREA, 'idea (names_company)'],
       // the same for any name the small letters hold only as a whole phrase, a game company's too: "strict" reads the first
-      // letter of a name and no other, so the capital of the text's first word is all it rests on. The rule gives up
-      // knowingly only "a company found only on the wider list, named by one word", so this is a question for the exam
-      // thread; the rows hold what is built (refuter, 24 Dec 2026)
-      ['a game company\'s name of two words typed first: a direction, as its small letters are', 'Union Pacific rivals', 'railroads', 'direction'],
+      // letter of a name and no other, so with the first capital alone the capital of the text's first word is all it rests on
+      ['a game company\'s name of two words typed first, with both its capitals: an idea, as before the rule', 'Union Pacific rivals', 'railroads', 'idea (names_company)'],
+      ['... with the first capital alone, which a phone adds: a direction, as its small letters are', 'Union pacific rivals', 'railroads', 'direction'],
       ['... in small letters, as before the rule', 'union pacific rivals', 'railroads', 'direction'],
       ['... inside the text: still an idea', 'rivals of Union Pacific', 'railroads', 'idea (names_company)'],
-      ['a model area that is such a name and nothing else, which the player never typed: a direction', 'freight trains', 'Union Pacific', 'direction'],
+      ['a model area that is such a name and nothing else, which the player never typed: a direction (every word capital, as the rule left it)', 'freight trains', 'Union Pacific', 'direction'],
       ['... inside the area\'s words: still an idea', 'freight trains', 'rivals of Union Pacific', 'idea (area_words)'],
     ])('%s', (_what, sentence, area, route) => {
       expect(short(routeOf(sentence, direction(area), universe))).toBe(route);
@@ -239,6 +239,85 @@ describe('the route of a read the model calls a direction', () => {
 
   it('the model\'s area is stored as the model wrote it', () => {
     expect(routeOf('paper cups and plates', direction('Paper Cups And Plates')).area).toBe('Paper Cups And Plates');
+  });
+});
+
+// THE LATER WORD'S CAPITAL (the exam thread's ruling, 25 Dec 2026; formRoute.js namedFirstWithALaterCapital). "A capital
+// on a later word of a name is a capital inside the sentence, so it keeps its weight." In text written in ordinary case,
+// a company's name typed first whose later word carries a capital still counts as named, as it did before the rule of
+// 24 Dec. A part of a name after a hyphen is a later word. A name of one word typed first, and a name whose later words
+// carry no capital, stay as that rule left them; so do a text where every word begins with a capital and a text wholly
+// in capitals. The names are listed companies' own, read on both lists.
+describe.each(LISTS)('the later word\'s capital, on %s', (_name, universe) => {
+  it.each([
+    // [what it shows, the player's words, the model's area, the route]
+    ['a name of two words typed first, a capital on its second word: an idea', 'Union Pacific rivals', 'railroads', 'idea (names_company)'],
+    ['... the same name with the first capital alone: a direction', 'Union pacific rivals', 'railroads', 'direction'],
+    ['... every word of the text with a capital: a direction, as the rule left it', 'Union Pacific Rivals', 'railroads', 'direction'],
+    ['... the whole text in capitals: a direction, as the rule left it', 'UNION PACIFIC RIVALS', 'railroads', 'direction'],
+    ['... the later word wholly in capitals: an idea', 'Union PACIFIC rivals', 'railroads', 'idea (names_company)'],
+    ['... a mark before the name: an idea', '"Union Pacific" rivals', 'railroads', 'idea (names_company)'],
+    ['... the name with a possessive ending: an idea', 'Union Pacific\'s rivals', 'railroads', 'idea (names_company)'],
+    ['... more of its listed name typed: an idea', 'Union Pacific Corporation shares', 'railroads', 'idea (names_company)'],
+    ['a name with a small word inside it: an idea', 'Bank of America rivals', 'banks', 'idea (names_company)'],
+    ['... with the first capital alone: a direction', 'Bank of america rivals', 'banks', 'direction'],
+    ['a capital after a hyphen inside a name is a later word\'s (the listed name begins "The"): an idea', 'Coca-Cola rivals', 'soft drinks', 'idea (names_company)'],
+    ['... the same name with the first capital alone: a direction', 'Coca-cola rivals', 'soft drinks', 'direction'],
+    ['... typed with a space for the hyphen: an idea', 'Coca Cola rivals', 'soft drinks', 'idea (names_company)'],
+    ['the other game company the hyphen brings back: an idea', 'Sherwin-Williams paint', 'house paint', 'idea (names_company)'],
+    ['... with the first capital alone: a direction', 'Sherwin-williams paint', 'house paint', 'direction'],
+    ['... with a hyphen of another kind (U+2011): an idea', 'Sherwin\u2011Williams paint', 'house paint', 'idea (names_company)'],
+    ['a name of one word typed first: a direction, as the rule left it', 'Dow rivals', 'chemicals', 'direction'],
+    ['... with a word of its listed name after it, with its capital: an idea', 'Dow Inc rivals', 'chemicals', 'idea (names_company)'],
+    ['... with a capital on a word that is no word of its name: a direction', 'Dow Chemical rivals', 'chemicals', 'direction'],
+    ['another name of one word, and a word of its listed name after it: an idea', 'Match Group rivals', 'dating apps', 'idea (names_company)'],
+    ['... and a word with a capital that is not its name\'s: a direction', 'Match Day rivals', 'dating apps', 'direction'],
+    ['a name whose later word has no capital to carry: a direction', 'Phillips 66 rivals', 'fuel refining', 'direction'],
+  ])('%s', (_what, sentence, area, route) => {
+    expect(short(routeOf(sentence, direction(area), universe))).toBe(route);
+  });
+
+  // what stays loosened, accepted by the exam thread: the eight game companies whose own name typed first, with its
+  // capitals, is still a direction (seven names of one word, and one whose second word is a number)
+  it.each(['Progressive', 'Phillips 66', 'Booking', 'Dow', 'Mosaic', 'Southern', 'Match', 'News'])('what stays loosened: "%s rivals" is a direction, though the strict test reads the name', (name) => {
+    const r = routeOf(`${name} rivals`, direction('the wider field'), universe);
+    expect(short(r)).toBe('direction');
+    expect(r.named.some((n) => n.by === 'strict')).toBe(true);
+  });
+
+  it.each([
+    ['a model area that opens with such a name, a small word after it: an idea', 'freight trains', 'Union Pacific rivals', 'idea (area_words)'],
+    ['... with the first capital alone: a direction', 'freight trains', 'Union pacific rivals', 'direction'],
+    ['... the name alone, every word capital: a direction, as the rule left it', 'freight trains', 'Union Pacific', 'direction'],
+    ['... a name with a small word inside it, alone: its text is in ordinary case, so an idea', 'the wider field', 'Bank of America', 'idea (area_words)'],
+    ['... where the player\'s own small letters hold the name as a whole phrase, the model only repeats it: a direction', 'union pacific rivals', 'Union Pacific rivals', 'direction'],
+    ['... and with the player\'s first capital alone: the same', 'Union pacific rivals', 'Union Pacific rivals', 'direction'],
+  ])('%s', (_what, sentence, area, route) => {
+    expect(short(routeOf(sentence, direction(area), universe))).toBe(route);
+  });
+
+  it('a read the model calls none: the name typed first with its capitals is an idea, and with the first capital alone it is none', () => {
+    expect(short(routeOf('Union Pacific rivals', none(), universe))).toBe('idea (names_company)');
+    expect(short(routeOf('Union pacific rivals', none(), universe))).toBe('none');
+  });
+
+  it('what is stored as named is as it was read, whatever the route', () => {
+    for (const sentence of ['Union Pacific rivals', 'Union pacific rivals', 'Union Pacific Rivals']) expect(namedOf(routeOf(sentence, direction('railroads'), universe))).toEqual(['UNP:strict']);
+    expect(routeOf('Union Pacific rivals', direction('railroads'), universe)).toMatchObject({ kind: 'idea', overrode: 'names_company', said: 'direction' });
+  });
+});
+
+describe('the later word\'s capital, for a company of the wider list alone', () => {
+  it('its name typed first with both its capitals is an idea on the research list, and with the first capital alone a direction', () => {
+    expect(short(routeOf('Quantum Computing stocks', direction('quantum computing')))).toBe('idea (names_company)');
+    expect(short(routeOf('Quantum computing stocks', direction('quantum computing')))).toBe('direction');
+    expect(short(routeOf('Quantum Computing Stocks', direction('quantum computing')))).toBe('direction');
+    // the game's list does not hold the company, so nothing is named there
+    expect(short(routeOf('Quantum Computing stocks', direction('quantum computing'), gameUniverse))).toBe('direction');
+  });
+  it('a name typed from one of its middle words is read the same way', () => {
+    expect(short(routeOf('York Mellon rivals', direction('banks')))).toBe('idea (names_company)');
+    expect(short(routeOf('York mellon rivals', direction('banks')))).toBe('direction');
   });
 });
 

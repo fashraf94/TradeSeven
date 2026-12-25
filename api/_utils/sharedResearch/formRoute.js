@@ -28,6 +28,14 @@
 // purpose) unless the whole text is in capitals. An idea reading, the one_company branch, the event words, the figures
 // and what is stored as `named` (every reading, capitals as typed) are as they were.
 //
+// THE LATER WORD'S CAPITAL (the exam thread's ruling, 25 Dec 2026): "A capital on a later word of a name is a capital
+// inside the sentence, so it keeps its weight." In text written in ordinary case, a company's name typed first whose
+// later word carries a capital still counts as named, as it did before the rule ("Home Depot rivals", "Union Pacific
+// rivals": an idea). A part of a name after a hyphen is a later word ("Coca-Cola rivals"). A name of one word typed
+// first stays as the rule left it ("Dow rivals": a direction), and so does a name whose later words carry no capital
+// ("Union pacific rivals", "Phillips 66 rivals"). A text where every word begins with a capital, and a text wholly in
+// capitals, are as the rule left them (namedFirstWithALaterCapital).
+//
 // The model's own reading is stored beside code's (`said`), as the premise keeps `stateSaid`, with the reason code
 // overrode it (`overrode`), and everything companiesNamedBy returned (`named`, with `by`) whatever the route. The model's
 // plain line is stored (`line`) and never shown; a none form shows only its fixed line (`shown`). Code reads the names
@@ -91,6 +99,20 @@ function wordLoweredOf(word, { first = false, firstRunOnly = false } = {}) {
 }
 
 /**
+ * How a text is cased, as the rule reads it: 'capitals' (wholly in capitals), 'every word' (every word that has a case
+ * at its start begins with a capital), else 'ordinary'. With its tokens (white space kept), how each begins (startOf)
+ * and where its first word is: the first token that holds a letter or a digit, or -1.
+ */
+function casingOf(s) {
+  if (inCapitals(lettersOf(s))) return { casing: 'capitals', tokens: [], starts: [], at: -1 };
+  const tokens = s.split(/(\s+)/);
+  const starts = tokens.map((t) => (/^\s*$/.test(t) ? 'space' : startOf(t)));
+  const read = starts.filter((k) => k === 'capital' || k === 'small');
+  const at = tokens.findIndex((t) => /[\p{L}\p{N}]/u.test(t));
+  return { casing: read.length > 0 && read.every((k) => k === 'capital') ? 'every word' : 'ordinary', tokens, starts, at };
+}
+
+/**
  * The text with every capital that carries no information lowered (the exam thread's rule, 24 Dec 2026, made exact):
  *   - the whole text is in capitals: everything is lowered;
  *   - every word begins with a capital: each word is lowered by wordLoweredOf (a word wholly in capitals, two letters
@@ -104,21 +126,53 @@ function wordLoweredOf(word, { first = false, firstRunOnly = false } = {}) {
  */
 export function capitalsLoweredOf(text) {
   const s = String(text ?? '');
-  if (inCapitals(lettersOf(s))) return s.toLowerCase();
-  const tokens = s.split(/(\s+)/);
-  const starts = tokens.map((t) => (/^\s*$/.test(t) ? 'space' : startOf(t)));
-  const read = starts.filter((k) => k === 'capital' || k === 'small');
-  const at = tokens.findIndex((t) => /[\p{L}\p{N}]/u.test(t));
-  if (read.length > 0 && read.every((k) => k === 'capital')) return tokens.map((t, i) => (starts[i] === 'capital' ? wordLoweredOf(t, { first: i === at }) : t)).join('');
+  const { casing, tokens, starts, at } = casingOf(s);
+  if (casing === 'capitals') return s.toLowerCase();
+  if (casing === 'every word') return tokens.map((t, i) => (starts[i] === 'capital' ? wordLoweredOf(t, { first: i === at }) : t)).join('');
   // ordinary case: the first word of the text, when it begins with a capital
   if (at < 0 || starts[at] !== 'capital') return s;
   return tokens.map((t, i) => (i === at ? wordLoweredOf(t, { first: true, firstRunOnly: true }) : t)).join('');
 }
 
+// ── the later word's capital (the exam thread's ruling, 25 Dec 2026) ───────────────────────────────────────────────
+
+/** A word of a name as it is compared: its letters and digits in small letters, a possessive ending left off ("Depot's"). */
+const nameKeyOf = (word) => word.replace(/['\u2019]s?$/iu, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+/**
+ * The words of a text or of a listed name, each as typed and with its key: split at white space and at a hyphen
+ * ("Coca-Cola" is two words). A mark with no letter and no digit ("&") is no word.
+ */
+const nameWordsOf = (s) => String(s ?? '').split(/[\s\p{Pd}]+/u).map((typed) => ({ typed, key: nameKeyOf(typed) })).filter((w) => w.key !== '');
+const holdsCapital = (word) => [...lettersOf(word)].some(isCapital);
+
+/**
+ * In text written in ordinary case, is the listed `name` typed first with a capital on one of its later words? The
+ * text's first word begins with a capital; from it on, the typed words are the name's own words in the name's order,
+ * from any word of the name ("Home Depot" for "The Home Depot, Inc."); and one of those words after the first holds a
+ * capital. A word after the name is not the name's ("Dow Chemical rivals": "Chemical" is no word of "Dow Inc."), and a
+ * later word with no capital brings nothing back ("Union pacific rivals", "Phillips 66 rivals"). Never true of a text
+ * where every word begins with a capital or one wholly in capitals: those are as the rule of 24 Dec left them.
+ * Read only for a company the strict test already names in the text as typed (countsIn), so this decides one thing:
+ * whether the capital the text's first word lost was a name's own, typed on purpose.
+ */
+function namedFirstWithALaterCapital(text, name) {
+  const { casing, tokens, starts, at } = casingOf(String(text ?? ''));
+  if (casing !== 'ordinary' || at < 0 || starts[at] !== 'capital') return false;
+  const typed = nameWordsOf(tokens.slice(at).join(''));
+  if (typed.length === 0) return false; // every word is a bare possessive ending ("'S 's"): no name is typed
+  const listed = nameWordsOf(name).map((w) => w.key);
+  return listed.some((key, from) => {
+    if (key !== typed[0].key) return false;
+    for (let j = 1; j < typed.length && listed[from + j] === typed[j].key; j += 1) if (holdsCapital(typed[j].typed)) return true;
+    return false;
+  });
+}
+
 /**
  * Does a reading of `text` count as naming a company, for a read the model calls a direction or none? By everyday or
  * lower case: yes, as before (they read any case). By strict: only where the company is still named by strict, everyday
- * or lower case once the capitals that carry no information are lowered. `whole` never counted and does not now.
+ * or lower case once the capitals that carry no information are lowered, or where its name is typed first with a
+ * capital on a later word (namedFirstWithALaterCapital; 25 Dec 2026). `whole` never counted and does not now.
  * @returns {(n: { symbol: string, by: string }) => boolean}
  */
 function countsIn(text, universe) {
@@ -129,7 +183,7 @@ function countsIn(text, universe) {
     still ??= new Set(companiesNamedBy(lowered, { universe }).filter((n) => NAMES_A_COMPANY.includes(n.by)).map((n) => n.symbol));
     return still.has(symbol);
   };
-  return (n) => NAMES_A_COMPANY.includes(n.by) && (n.by !== 'strict' || stillNamed(n.symbol));
+  return (n) => NAMES_A_COMPANY.includes(n.by) && (n.by !== 'strict' || stillNamed(n.symbol) || namedFirstWithALaterCapital(text, n.name));
 }
 
 /** The first figure with a unit in the player's words ("$10 billion", "40%"), as written or as a percent; else null. */
