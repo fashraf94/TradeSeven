@@ -477,6 +477,47 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect(marks()).toEqual({ over: false, pointers: true });
   });
 
+  it('when the last of them is the one that asks for the player, a press on Play ends the walk: none stands a second time, and the mark is kept', async () => {
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await openPlan(site);
+    await next();
+    await next();
+    await late.land();
+    await next();
+    expect(point()).toBe('pattern');
+    await go('[data-hub-plan-play]');
+    expect(marks()).toBeNull();
+    await go('[data-hub-plan-close]');
+    expect([point(), marks()]).toEqual([null, { over: false, pointers: true }]);
+  });
+
+  it('that a plan has no pattern is said there too when one was found on another, which the player went past: a new plan starts at the first they have not seen', async () => {
+    await openPlan(site);
+    await walkTo('follow');
+    await go('[data-hub-plan-back]');
+    f.route.on.readChart = chart('D5');
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect([point(), pointSays()[0], dots()]).toEqual(['pattern', GUIDE.points.none, ['on', 'on', 'on', 'off']]);
+    await next();
+    expect([point(), q('[data-hub-guide-point-next]')]).toEqual(['follow', null]);
+  });
+
+  it('the pointers go as the tab learns that another plan is followed: the page takes the focus the card had', async () => {
+    await openPlan(site);
+    const answer = held(planOf(FIRST));
+    f.route.on.follow = answer;
+    await go('[data-hub-plan-action="follow"]');
+    await go('[data-hub-plan-back]');
+    await go('[data-hub-plan-row="run-form-2"]');
+    await next();
+    expect([point(), focusIn('[data-hub-guide-point]')]).toEqual(['wrong', true]);
+    f.route.on.list = good(afterFollow(DONE_THREE));
+    await answer.land();
+    await settle();
+    expect([point(), document.activeElement === page()]).toEqual([null, true]);
+  });
+
   it('a pattern played on one plan says nothing for another that has none: there the pointer still says so', async () => {
     await openPlan(site);
     await go('[data-hub-plan-play]');
@@ -514,7 +555,7 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     await go('[data-hub-plan-play]');
     expect([q('[data-hub-plan-stage]').dataset.hubPlanStage, point(), q('[data-hub-guide-shade]')]).toEqual(['play', null, null]);
     await go('[data-hub-plan-close]');
-    expect([point(), dots().length]).toEqual(['follow', 3]);
+    expect([point(), dots()]).toEqual(['follow', ['on', 'on', 'on', 'on']]);
     expect(focusIn('[data-hub-guide-point]')).toBe(true);
     // Opened before its pointer came: the same, and the ones before it are not lost.
     localStorage.clear();
@@ -524,7 +565,7 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     await go('[data-hub-plan-play]');
     expect(point()).toBeNull();
     await go('[data-hub-plan-close]');
-    expect([point(), dots().length]).toEqual(['idea', 3]);
+    expect([point(), dots()]).toEqual(['idea', ['on', 'on', 'off', 'off']]);
   });
 
   it('nothing to play: the pointer says so, and the example opens over the page, asks nobody, and leaves the pointer where it was', async () => {
@@ -742,6 +783,25 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect([guideParts(), textOf('[data-hub-plans-run-result]')]).toEqual([[], ended.message]);
   });
 
+  it('a run that ends while "You follow" stands is drawn at the end all the same: how it ended was not seen yet', async () => {
+    const [one, two] = DONE_THREE.rows;
+    const [a, b, c] = DONE_THREE.run.forms;
+    const ended = { ...DONE_THREE.run, forms: [a, b, { ...c, state: 'not_finished', line: 'No dated fact was found for it.' }], finished: 2, message: '2 of 3 plans are finished. The other could not be finished.' };
+    const land = held(good({ run: ended }));
+    f.route.on.advance = land;
+    const view = { ...RUNNING, run: { ...RUNNING.run, forms: [a, ...RUNNING.run.forms.slice(1)], finished: 1 }, rows: [one], counts: { ...RUNNING.counts, toChoose: 1 } };
+    await open(site, view);
+    f.route.on.advance = NEVER;
+    await go(`[data-hub-plan-row="${FIRST}"]`);
+    await follow({ view });
+    f.route.on.list = good(afterFollow({ ...DONE_THREE, run: ended, rows: [one, two], counts: { ...DONE_THREE.counts, toChoose: 2 } }));
+    await land.land();
+    await settle();
+    expect([followed() !== null, run()]).toEqual([true, null]);
+    await go('[data-hub-guide-where]');
+    expect([strip(), textOf('[data-hub-plans-run-result]')]).toEqual(['5', ended.message]);
+  });
+
   it('"Show me where I see it" is the half it lives in, with the strip\'s last part and one way out; then today\'s tab', async () => {
     await openPlan(site);
     await follow();
@@ -769,9 +829,9 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect(line()).toBe(GUIDE.end.where);
   });
 
-  it('a run that ended while a plan of it was open has its last ticks still to light: the end draws it, and no plan is held back', async () => {
+  it('a run that ended while a plan of it was open has its last ticks still to light: the end draws it, and once they are lit no plan is held back', async () => {
     f.reduced = false;
-    const [one, two] = DONE_THREE.rows;
+    const [one] = DONE_THREE.rows;
     const land = held(good({ run: DONE_THREE.run }));
     f.route.on.advance = land;
     const forms = [DONE_THREE.run.forms[0], ...RUNNING.run.forms.slice(1)];
@@ -784,7 +844,10 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await follow();
     await go('[data-hub-guide-where]');
     expect([strip(), run() !== null]).toEqual(['5', true]);
-    expect(two.sessionId).toBe('run-form-2');
+    // The run draws nothing once its last tick is lit and its plans are all on the board (sections/RunPanel.jsx).
+    await vi.waitFor(async () => { await settle(); expect(run()).toBeNull(); }, { timeout: 20_000, interval: 100 });
+    await tap('[data-hub-plans-choice="half:choose"]');
+    expect(rowIds()).toEqual(['run-form-2', 'run-form-3']);
   });
 
   it('"Open the other plan" goes there, and the guide is over: no pointer, and a second Follow is today\'s', async () => {

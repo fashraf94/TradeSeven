@@ -51,6 +51,8 @@ function lineOf(line, { agent, archetype }) {
 /** The screen a press opened, and the strip's button that opens the example. */
 const SCREEN = 'screen';
 const EXAMPLE = 'example';
+/** A place nothing was typed about yet: the thought, and the direction for it. */
+const NOTHING_TYPED = /* @__PURE__ */ Object.freeze({ text: '', words: '' });
 /** A part that can go while the focus is in it (a run was started from it): the panel, which stays, takes it. Read as the part goes, while it is still there. */
 const handsOn = (el) => () => {
   if (el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
@@ -86,6 +88,7 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
   const run = view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null;
   const at = guide === null ? null : guideAtOf({
     view,
+    endOf: plans.read.endOf,
     over: guide.marks.over,
     after: guide.visit.after,
     held: runIsOver(view.run) && (queue.length > 0 || player.open),
@@ -104,26 +107,38 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
   }
 
   const { visit, change, agent } = guide;
-  const think = (thought, takes = SCREEN) => {
+  /** To a screen over the places, or back to them (`open` null): the focus goes to the screen, or to the place it was opened from. */
+  const go = (open, takes = SCREEN) => {
     going.current = takes;
-    change({ thought });
+    change({ open });
   };
-  // One that was put away is kept with its place: pressed again, it is as it was left.
-  const keptOf = (place) => (visit.thought?.place === place ? visit.thought : { place, text: '' });
-  if (at.part === GUIDE_PARTS.THOUGHT && canStartOf(view) && visit.thought?.step) {
-    const { thought } = visit;
-    const back = () => {
-      if (thought.step === 'shape' && thought.place !== OWN_WORDS) think({ ...thought, step: 'say' });
-      else think({ ...thought, step: null }, thought.place);
-    };
+  const typedOf = (place) => visit.thoughts[place] ?? NOTHING_TYPED;
+  /** What is typed about a place stays with that place. The direction typed last is the tab's own draft as well, with its thought as it is now: today's box has it once the guide is skipped. */
+  const type = (place, part) => {
+    const typed = { ...typedOf(place), ...part };
+    const thought = typed.text.trim();
+    if ('words' in part || plans.draft.current.from?.place === place) plans.draft.current = { text: typed.words, offer: null, from: thought === '' ? null : { place, thought } };
+    change((prev) => ({ thoughts: { ...prev.thoughts, [place]: typed } }));
+  };
+  // Why the last start did not go through. It is said over the thought that start was made with, and over the places, where every way back leads.
+  const failed = visit.sent === null ? null : plans.starting.error;
+  if (at.part === GUIDE_PARTS.THOUGHT && canStartOf(view) && visit.open !== null) {
+    const { place, step } = visit.open;
+    const typed = typedOf(place);
+    const from = { place, thought: typed.text.trim() };
     return (
       <div key="thought" ref={handsOn} style={{ minWidth: 0 }}>
         <GuideThought
           plans={plans}
-          thought={thought}
+          step={step}
+          from={from}
+          typed={typed}
+          failed={visit.sent?.place === place && visit.sent.thought === from.thought ? failed : null}
           agent={agent}
-          onThought={(next) => (next.step === thought.step ? change({ thought: next }) : think(next))}
-          onBack={back}
+          onType={(part) => type(place, part)}
+          onNext={() => go({ place, step: 'shape' })}
+          onSend={() => change({ sent: from })}
+          onBack={() => (step === 'shape' && place !== OWN_WORDS ? go({ place, step: 'say' }) : go(null, place))}
           arrive={arrive}
           reducedMotion={reducedMotion}
         />
@@ -171,12 +186,13 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
         <GuidePlaces
           view={view}
           agent={agent}
-          own={visit.own}
+          own={typedOf(OWN_WORDS).text}
+          failed={failed}
           phone={phone}
           arrive={arrive}
-          onWrite={(own) => change({ own })}
-          onPlace={(place) => think({ ...keptOf(place), step: 'say' })}
-          onOwn={(text) => think({ ...keptOf(OWN_WORDS), text, step: 'shape' })}
+          onWrite={(text) => type(OWN_WORDS, { text })}
+          onPlace={(place) => go({ place, step: 'say' })}
+          onOwn={() => go({ place: OWN_WORDS, step: 'shape' })}
         />
       ) : <DirectionBox plans={plans} />}
     </>

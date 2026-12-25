@@ -6,7 +6,7 @@
 // It asks nobody for anything: the tab's one read is HubPlansScope's.
 // No effect, timer or listener: another account's visit is dropped, and a run seen going is noted, while it renders.
 
-import React, { use, useCallback, useMemo, useState } from 'react';
+import React, { use, useCallback, useMemo, useRef, useState } from 'react';
 import { useAuthIdentity } from '../../services/authIdentity';
 import { GuideContext } from './hub/guideContext';
 import { HubPlansContext } from './hub/hubBookRead';
@@ -19,19 +19,19 @@ import useGuideMarks from './hub/useGuideMarks';
  *   failed     it did not go through: Meet says so, also to a player who comes back from another tab
  *   saved      { to, after }: the change of archetype this visit saved, and the record of the agent it was made on (hub/guideModel.js)
  *   refused    the lock the server named when it refused a change, and the hub's own read it was ahead of (the same)
- *   own        the words in the box beside the places
- *   thought    the last thought: { place, text, step: 'say' | 'shape', or null once it was put away, sent: true once a start was made with it }
+ *   thoughts   what the player typed about each place, by its code: { text, words }, the thought and the direction for it. It stays with its place
+ *   open       the screen that stands over the places: { place, step: 'say' | 'shape' }, or null
+ *   sent       what the last start was made with, { place, thought }: what the server says of a start is said over that thought
  *   saw        the run this visit saw going
  *   told       the run whose "You brought a thought" sheet was closed
- *   point      the pointer on a plan's page the player is at, by its name; null until one was passed
- *   seen       the pointers they went on from
+ *   point      the pointer the player moved to, and the plan whose page it stands on: { of, at }; null until one was passed
+ *   seen       the pointers that are behind them, by name: those they went on from, and the one that asks for the player once one was opened
  *   playing    a plan's pattern is open in its player: no pointer stands on the page meanwhile
- *   watched    one was opened in this visit, so the pointer that asks for it has nothing left to say
  *   after      this visit's first Follow, until the guide is finished: { end, runs }. `end` once the player asked where the plan is; `runs` when the
  *              run still had something to show them then
  */
 const FRESH = /* @__PURE__ */ Object.freeze({
-  pick: null, saving: false, failed: false, saved: null, refused: null, own: '', thought: null, saw: null, told: null, point: null, seen: [], playing: false, watched: false, after: null,
+  pick: null, saving: false, failed: false, saved: null, refused: null, thoughts: {}, open: null, sent: null, saw: null, told: null, point: null, seen: [], playing: false, after: null,
 });
 
 export default function GuideScope({ children }) {
@@ -44,11 +44,13 @@ export default function GuideScope({ children }) {
   if (current.uid !== uid) current = { uid, visit: FRESH };
   const run = plans?.read?.view?.run ?? null;
   // A direction was given: the thought it came from is behind the player, and a run that ends with nothing leads back to the places.
-  if (runIsOn(run) && current.visit.saw !== run.runId) current = { uid, visit: { ...current.visit, saw: run.runId, thought: null, own: '' } };
+  if (runIsOn(run) && current.visit.saw !== run.runId) current = { uid, visit: { ...current.visit, saw: run.runId, thoughts: {}, open: null, sent: null } };
   if (current !== state) setState(current);
   const { visit } = current;
   // An answer that comes after the account changed changes nothing of the new one's.
-  const change = useCallback((part) => setState((prev) => (prev.uid === uid ? { uid, visit: { ...prev.visit, ...part } } : prev)), [uid]);
-  const guide = useMemo(() => ({ marks, mark, visit, change }), [marks, mark, visit, change]);
+  const change = useCallback((part) => setState((prev) => (prev.uid === uid ? { uid, visit: { ...prev.visit, ...(typeof part === 'function' ? part(prev.visit) : part) } } : prev)), [uid]);
+  // The hub's reads of the agent and of the League lock as Meet drew them last: an answer that comes later than its press stands beside these.
+  const reads = useRef(null);
+  const guide = useMemo(() => ({ marks, mark, visit, change, reads }), [marks, mark, visit, change]);
   return <GuideContext.Provider value={guide}>{children}</GuideContext.Provider>;
 }

@@ -1994,7 +1994,7 @@ describe('S4 — the brief is read only through the connected readers; Later sto
     // What is written is two answers of yes or no, whatever a caller hands over: no word a player types has a way in.
     expect(marks.match(/\bsave\([^\n]*/g)).toEqual(['save(uid, marks) {', 'save(uid, marks);']);
     expect(marks).toContain("const marks = { over: here.over || kept.over || name === 'over', pointers: here.pointers || kept.pointers || name === 'pointers' };");
-    const callers = hubDirFiles().flatMap((rel) => stripComments(read(rel)).match(/\bmark\([^)]*\)/g) ?? []);
+    const callers = hubDirFiles().flatMap((rel) => stripComments(read(rel)).match(/\bmark(?:\?\.)?\([^)]*\)/g) ?? []);
     expect([...new Set(callers)].sort()).toEqual(["mark('over')", "mark('pointers')"]);
     expect(importsOf('src/config/onboardingGuideFlags.js')).toEqual([]);
     expect(lazyImportsOfCode(stripComments(read('src/config/onboardingGuideFlags.js')))).toEqual([]);

@@ -76,14 +76,16 @@ function heldLineOf({ lock, pattern }, name) {
 }
 
 function GuideMeet({ guide, scope, sheet, reducedMotion }) {
-  const { visit, change, archetype: has, agent, named } = guide;
+  const { visit, change, reads, archetype: has, agent, named } = guide;
   const wide = useHubComposition() !== 'phone';
   const role = useId();
-  const { saving: busy, failed } = visit;
+  const { saving: busy } = visit;
   const meet = meetOf({ scope, has, leagueHidden: LEAGUE_HIDE_ENABLED, refused: visit.refused });
   const locked = meet.state === MEET_STATES.LOCKED;
   const pick = locked ? has?.codeId ?? null : visit.pick ?? (meet.pattern ? has.codeId : null);
   const changes = !locked && pick !== null && pick !== has?.codeId;
+  // Said of a pick that is still to be saved: one the hub's record holds by now was saved after all.
+  const failed = visit.failed && changes;
   const name = pick === null ? null : archetypeLines(pick).name;
   // An unchanged pick needs no answer about the week: nothing is asked for.
   const ready = locked || (pick !== null && (!changes || meet.state === MEET_STATES.OPEN));
@@ -96,19 +98,20 @@ function GuideMeet({ guide, scope, sheet, reducedMotion }) {
     if (changes) {
       change({ saving: true, failed: false });
       const error = await changeLoadoutArchetype(scope.agent.id, pick, LOADOUT_KINDS.LEAGUE).then(() => null, (e) => e ?? new Error());
+      // The answer is newer than the hub's own reads as they are now, and one of them can have come since the press.
       if (error !== null) {
-        const refused = lockRefusalOf(error, scope);
+        const refused = lockRefusalOf(error, reads.current);
         change(refused ? { saving: false, refused, pick: null } : { saving: false, failed: true });
         return;
       }
-      change({ saving: false, saved: { to: pick, after: scope.agent }, pick: null });
+      change({ saving: false, saved: { to: pick, after: reads.current.agent }, pick: null });
     }
     // Another of the hub's tabs was opened meanwhile: the note does not open over it. The pick is saved, and Meet says so on return.
     if (button.isConnected) sheet.open(PLANS_SHEETS.NOTICE)({ currentTarget: button });
   };
 
   return (
-    <div data-hub-guide-meet={meet.state} style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
+    <div ref={(el) => { if (el) reads.current = scope; }} data-hub-guide-meet={meet.state} style={{ display: 'flex', flexDirection: 'column', gap: 18, minWidth: 0 }}>
       <GuideHead title={GUIDE.meet.title} lead={GUIDE.meet.lead} center size={wide ? 28 : 24} />
       {/* The hairline between the halves is the gap, so it lies between them side by side and one over the other. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 1, borderRadius: 20, overflow: 'hidden', border: `1px solid ${HAIR}`, background: HAIR }}>

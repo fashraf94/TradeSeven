@@ -9,11 +9,12 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: vi.fn() }));
 
 import { FAMILIES } from '../../../../api/_utils/archetypeRead/families.js';
+import { RESEARCH_DIRECTORY } from '../../../../api/_utils/researchDirectory.js';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { GUIDE_COPY } from './guideCopy';
 import {
-  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, companyOf, guideAtOf, hasFollowed, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointsOf, stockOf, toChooseOf, walkOf,
+  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, companyOf, guideAtOf, hasFollowed, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointName, pointsOf, stockOf, toChooseOf, walkOf,
 } from './guideModel';
 
 const NOTICE = { version: 2, title: 'T', paragraphs: ['P'], button: 'Start', ready: true, accepted: true };
@@ -102,6 +103,16 @@ describe('the part, from the first row that fits', () => {
     expect(at(viewIs({ rows: [choose('s1')], run: over(finishedForm) })).line).toBe(LINE.READ_ONE);
     // What a run that goes has finished so far is on its own panel.
     expect(toChooseOf(viewIs({ run: runIs('filling', { forms: [finishedForm], finished: 1 }) }))).toBe(0);
+  });
+
+  it('a plan that a read made after the run\'s end does not hold has left the board: nothing is on its way, so nothing says to open it', () => {
+    // A run that stood still for seven days is stopped, and a plan leaves the board seven days after it was finished.
+    const stopped = viewIs({ run: runIs('stopped', { forms: [finishedForm, { ...finishedForm, sessionId: 's2', state: 'not_finished' }], finished: 1, ending: 'week', message: 'It stood still.' }) });
+    expect(at(stopped, { endOf: 'r1' })).toEqual({ part: PART.THOUGHT, line: null });
+    const two = viewIs({ rows: [choose('s2')], run: runIs('done', { forms: [finishedForm, { ...finishedForm, sessionId: 's2' }], finished: 2, ending: 'all_finished' }) });
+    expect(at(two, { endOf: 'r1' })).toEqual({ part: PART.READ, line: LINE.READ_ONE });
+    // That the read knew of another run's end says nothing of this one's.
+    expect(at(two, { endOf: 'r0' })).toEqual({ part: PART.READ, line: LINE.READ_SEVERAL });
   });
 
   it('nothing yet: the thought, and G4 only when a start is possible', () => {
@@ -258,8 +269,8 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(seen({ state: 'not_judged', pattern: null, line: 'Not judged.' })).toBeUndefined();
   });
 
-  const walk = (point, seen, ...at) => {
-    const { now, next, place } = walkOf(at.map((name) => ({ at: name })), { point, seen });
+  const walk = (from, seen, ...list) => {
+    const { now, next, place } = walkOf(list.map((name) => (name === 'none' ? { at: 'pattern', is: 'none' } : { at: name })), { at: from, seen });
     return [now?.at ?? null, next?.at ?? null, place];
   };
   it('the one that stands is the one the player is at, or the next with a place; then the one after it, and how many are behind them', () => {
@@ -277,6 +288,19 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(walk('pattern', ['idea', 'wrong', 'follow'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['pattern', null, 3]);
   });
 
+  it('never one twice: one that was answered by a press on Play is behind them as well, and when all are, none stands', () => {
+    expect(walk('pattern', ['idea', 'wrong', 'pattern'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['follow', null, 3]);
+    expect(walk(null, ['pattern'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['idea', 'wrong', 1]);
+    expect(walk('pattern', ['idea', 'wrong', 'follow', 'pattern'], 'idea', 'wrong', 'pattern', 'follow')).toEqual([null, null, 4]);
+  });
+
+  it('that a plan has no pattern is another thing to say than that one was found: each is said once', () => {
+    expect(walk(null, ['idea', 'wrong', 'pattern'], 'idea', 'wrong', 'none', 'follow')).toEqual(['pattern', 'follow', 2]);
+    expect(walk(null, ['idea', 'wrong', 'none'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['pattern', 'follow', 2]);
+    expect(walk(null, ['idea', 'wrong', 'none'], 'idea', 'wrong', 'none', 'follow')).toEqual(['follow', null, 3]);
+    expect([{ at: 'pattern', is: 'none' }, { at: 'pattern', is: 'part' }, { at: 'pattern', is: 'found' }, { at: 'idea' }].map(pointName)).toEqual(['none', 'pattern', 'pattern', 'idea']);
+  });
+
   it('the Evidence tab is named only when it has a source to show', () => {
     const sources = (list) => pointsOf({ page: { ...page, facts: { ...facts, sources: list } }, row, chart: null, archetype: TF })[0].sources;
     expect(sources([{ text: 'a' }])).toBe(true);
@@ -289,19 +313,28 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
   });
 
   it('a stock is said by its short name: no article, no legal form, no kind of share; its company by the whole one', () => {
-    const said = { 'The Boeing Company': 'Boeing', 'The Home Depot Inc': 'Home Depot', 'Eli Lilly and Company': 'Eli Lilly', 'JPMorgan Chase & Co': 'JPMorgan Chase', 'Amazon.com, Inc.': 'Amazon', 'Linde plc Ordinary Shares': 'Linde', 'GE Vernova LLC': 'GE Vernova', 'Quanta Services': 'Quanta Services', 'Ingersoll Rand': 'Ingersoll Rand', 'Theravance': 'Theravance' };
+    const said = { 'The Boeing Company': 'Boeing', 'The Home Depot Inc': 'Home Depot', 'Eli Lilly and Company': 'Eli Lilly', 'JPMorgan Chase & Co': 'JPMorgan Chase', 'Linde plc Ordinary Shares': 'Linde', 'GE Vernova LLC': 'GE Vernova', 'Energy Transfer LP': 'Energy Transfer', 'Toyota Motor Corporation ADR': 'Toyota Motor', 'Arm Holdings plc American Depositary Shares': 'Arm Holdings', 'Central Garden & Pet Company A': 'Central Garden & Pet', 'Quanta Services': 'Quanta Services', 'Ingersoll Rand': 'Ingersoll Rand', 'Theravance': 'Theravance' };
     for (const [name, short] of Object.entries(said)) expect([stockOf({ name, symbol: 'S' }), companyOf({ name, symbol: 'S' })], name).toEqual([short, name]);
     expect([stockOf({ name: null, symbol: 'PWR' }), companyOf({ name: null, symbol: 'PWR' })]).toEqual(['PWR', 'PWR']);
     // A name of which nothing would be left stays as it is.
-    expect(stockOf({ name: '.com', symbol: 'DOT' })).toBe('.com');
+    expect(stockOf({ name: '& Co.', symbol: 'AND' })).toBe('& Co.');
   });
 
-  it('and so for each of the game\'s companies: a part of its name, as it is written there, that reads on in a sentence', () => {
-    for (const [symbol, name] of Object.entries(GAME_COMPANY_NAMES)) {
-      const short = stockOf({ name, symbol });
-      expect(name, symbol).toContain(short);
-      expect(short, name).not.toBe('');
-      expect(short, name).not.toMatch(/^the\s|[\s,](?:inc|corp|corporation|co|company|ltd|limited|plc|llc|n\.?v|s\.?a|a\/s|stock|shares?)\.?$|[\s,&]$/i);
-    }
+  it('a word that belongs to the name people say stays in it: without it the rest is another word', () => {
+    const said = { 'Southern Company': 'Southern Company', 'The Southern Co.': 'Southern Co.', 'Match Group Inc': 'Match Group', 'Simon Property Group Inc': 'Simon Property Group', 'On Holding Ltd': 'On Holding', 'City Holding Company': 'City Holding', 'Vertiv Holdings Co': 'Vertiv Holdings', 'Amazon.com, Inc.': 'Amazon.com', 'Alarm.com Holdings Inc': 'Alarm.com Holdings' };
+    for (const [name, short] of Object.entries(said)) expect(stockOf({ name, symbol: 'S' }), name).toBe(short);
+  });
+
+  it('and so for every company the server can name: a part of its name, as it is written there, that lost its legal form and its kind of share alone', () => {
+    const names = [...Object.values(RESEARCH_DIRECTORY).map(([name]) => name), ...Object.values(GAME_COMPANY_NAMES)];
+    expect(names.length).toBeGreaterThan(2000);
+    const wrong = names.filter((name) => {
+      const short = stockOf({ name, symbol: 'S' });
+      const at = name.indexOf(short);
+      const lost = [name.slice(0, at), name.slice(at + short.length)];
+      return short === '' || at < 0 || !/^(?:the\s+)?$/i.test(lost[0]) || /group|holding|\.com|bank|trust/i.test(lost[1])
+        || (/^the\s|[\s,](?:inc|corp|corporation|ltd|limited|plc|llc|l\.?p|n\.?v|s\.?a|a\/s|adr|ads|stock|shares?|[a-c])\.?$|[\s,&-]$/i.test(short) && !/liberty formula one/i.test(name));
+    });
+    expect(wrong).toEqual([]);
   });
 });

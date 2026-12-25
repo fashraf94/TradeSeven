@@ -27,9 +27,12 @@ export const GUIDE_PARTS = /* @__PURE__ */ Object.freeze({ MEET: 1, THOUGHT: 2, 
 export const GUIDE_LINES = /* @__PURE__ */ Object.freeze({ START: 'start', NOTHING: 'nothing', NOTHING_BOTH_USED: 'nothingBothUsed', WAIT: 'wait', READ_ONE: 'readOne', READ_SEVERAL: 'readSeveral', END: 'end' });
 
 const isChoose = (row) => row.kind === 'choose';
-/** How many plans there are to choose from: the server's count, and those of a run that ended whose rows the next read brings. */
-export function toChooseOf({ counts, rows, run }) {
-  const late = runIsOver(run) ? run.forms.filter((form) => form.state === 'finished' && !rows.some((row) => rowIdOf(row) === form.sessionId)) : [];
+/**
+ * How many plans there are to choose from: the server's count, and those of a run that ended whose rows the next read brings. `endOf` is the run
+ * whose end the tab's last read knew of (src/hooks/useHubPlans.js): a plan of it that read does not hold has left the board since.
+ */
+export function toChooseOf({ counts, rows, run }, endOf = null) {
+  const late = runIsOver(run) && run.runId !== endOf ? run.forms.filter((form) => form.state === 'finished' && !rows.some((row) => rowIdOf(row) === form.sessionId)) : [];
   return Math.max(counts.toChoose ?? 0, rows.filter(isChoose).length) + late.length;
 }
 /** Is there a plan the player follows, or has followed? One stopped since is on the tab for some days, and counts too. */
@@ -55,13 +58,14 @@ function thoughtLineOf(view) {
 /**
  * The part and the strip's line, or null for no guide: today's tab, or its own line.
  * @param {object|null} p.view       the tab's last good answer
+ * @param {string|null} p.endOf      the run whose end that answer knew of (toChooseOf)
  * @param {boolean}     p.over       this browser's mark: the guide was skipped, or a plan was followed
  * @param {object|null} p.after      this visit's first Follow, until the guide is finished
  * @param {boolean}     p.held       the run ended, and is still drawn: its last ticks are lighting, or the player has not left the example
  * @param {boolean}     p.moves      the agents are at work on the run, or go on by themselves
  * @param {string|null} p.archetype  the player's archetype, by its code
  */
-export function guideAtOf({ view, over = false, after = null, held = false, moves = false, archetype = null }) {
+export function guideAtOf({ view, endOf = null, over = false, after = null, held = false, moves = false, archetype = null }) {
   if (after) return { part: GUIDE_PARTS.FOLLOW, line: GUIDE_LINES.END };
   if (over || !view || view.notice === null) return null;
   const notice = noticeStateOf(view);
@@ -71,7 +75,7 @@ export function guideAtOf({ view, over = false, after = null, held = false, move
   if (hasFollowed(view)) return null;
   if (runIsOn(view.run)) return { part: GUIDE_PARTS.WORK, line: moves && hasPattern(archetype) ? GUIDE_LINES.WAIT : null };
   if (runIsOver(view.run) && held) return { part: GUIDE_PARTS.WORK, line: null };
-  const plans = toChooseOf(view);
+  const plans = toChooseOf(view, endOf);
   if (plans > 0) return { part: GUIDE_PARTS.READ, line: plans === 1 ? GUIDE_LINES.READ_ONE : GUIDE_LINES.READ_SEVERAL };
   return { part: GUIDE_PARTS.THOUGHT, line: thoughtLineOf(view) };
 }
@@ -152,34 +156,43 @@ export function pointsOf({ page, row, chart, archetype }) {
   ].filter(Boolean);
 }
 
+/** What a pointer is remembered by. That a plan has no pattern is another thing to say than that one was found, or a part of one. */
+export const pointName = ({ at, is }) => (is === 'none' ? is : at);
+
 /**
- * The walk over the pointers a page has a place for. Never one twice, and none lost: a chart can come after the player went past its place, and
- * then its pointer is the next one, whatever its number.
- * @param {Array} list             pointsOf
- * @param {string|null} at.point   the one the player is at; null at the start
- * @param {string[]} at.seen       those they went on from
- * @returns {{ now, next, place: number }}  the one that stands (theirs, or the first after it that has a place), the one after it, and how
- *                                          many of them are behind the player; null for none
+ * The walk over the pointers a page has a place for. Each is said once, and none is lost: a chart can come after the player went past its place,
+ * and then its pointer is the next one, whatever its number.
+ * @param {Array} list         pointsOf
+ * @param {string|null} p.at   the one the player moved to on this page; null at the start
+ * @param {string[]} p.seen    those that are behind them, by pointName
+ * @returns {{ now, next, place: number }}  the one that stands (theirs, or the next they have not seen), the one after it, and how many of them
+ *                                          are behind the player; null for none
  */
-export function walkOf(list, { point, seen }) {
+export function walkOf(list, { at, seen }) {
   const order = Object.values(POINTS);
-  const now = list.find(({ at }) => order.indexOf(at) >= Math.max(0, order.indexOf(point))) ?? null;
-  if (now === null) return { now, next: null, place: 0 };
-  const left = list.filter((one) => one !== now && !seen.includes(one.at));
-  return { now, next: left.find((one) => list.indexOf(one) > list.indexOf(now)) ?? left[0] ?? null, place: list.length - left.length - 1 };
+  const left = list.filter((one) => !seen.includes(pointName(one)));
+  const now = left.find((one) => order.indexOf(one.at) >= order.indexOf(at)) ?? left[0] ?? null;
+  const rest = left.filter((one) => one !== now);
+  return { now, next: rest.find((one) => list.indexOf(one) > list.indexOf(now)) ?? rest[0] ?? null, place: list.length - left.length };
 }
 
 /** A plan to choose from that is not the one just followed. Its row can still be on the list: the read after a Follow comes later. */
 export const otherPlanOf = (rows, followedId) => rows.find((row) => isChoose(row) && row.sessionId !== followedId) ?? null;
 
-/** What a company's whole name can end in that nobody says: its legal form, and the kind of its share. */
-const TAIL = /(?:[\s,]+(?:inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|plc|llc|holdings?|group|n\.?v\.?|s\.?a\.?|a\/s|ag|se|class\s+[a-c]|(?:common|ordinary)\s+(?:stock|shares?)|\(the\))|\s*&|\s+and|\.com)$/i;
+/**
+ * What a company's whole name can end in that nobody says: its legal form, and the kind of its share. The server takes these off to look for a
+ * company in a text (api/_utils/sharedResearch/companies.js coreNameOf, sessionUniverse.js SHARE_TAIL), and "Group", "Holding" and ".com" with
+ * them. Those can be a part of the name people say (Match Group, On Holding, Trip.com), so here they stay.
+ */
+const TAIL = /(?:[\s,]+(?:inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|plc|llc|l\.?p\.?|n\.?v\.?|s\.?a\.?(?:b\.?\s+de\s+c\.?v\.?)?|a\/s|ag|se|(?:(?:class|series)\s+)?[a-c]|(?:common|ordinary|capital)\s+(?:stock|shares?)|(?:american\s+)?deposit[ao]ry\s+(?:shares?|receipts?)|new\s+york\s+registry\s+shares|ad[rs]|\(the\))|\s*&|\s+and|\s+-)$/i;
+/** Southern Company: the one of them all of which another word would be left. */
+const SOUTHERN = /^southern\s+co(?:\.|mpany)?$/i;
 /** A plan's company, by its whole name, or by its symbol. */
 export const companyOf = (row) => row.name ?? row.symbol;
-/** A stock as the guide says it in a sentence, by its short name: "Home Depot" for "The Home Depot, Inc.". As the server shortens one to look for it in a text (api/_utils/sharedResearch/companies.js coreNameOf), and the kinds of share too. */
+/** A stock as the guide says it in a sentence, by its short name: "Home Depot" for "The Home Depot, Inc.". */
 export function stockOf(row) {
   const whole = companyOf(row);
   let short = whole.trim().replace(/^the\s+/i, '');
-  while (TAIL.test(short)) short = short.replace(TAIL, '').trim();
+  while (TAIL.test(short) && !SOUTHERN.test(short)) short = short.replace(TAIL, '').trim();
   return short || whole;
 }

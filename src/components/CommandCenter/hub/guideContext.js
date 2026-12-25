@@ -22,7 +22,7 @@ export const GuideContext = /* @__PURE__ */ createContext(null);
 export const GuidePointsContext = /* @__PURE__ */ createContext(null);
 
 /**
- * @returns {null|{ marks: object, mark: Function, visit: object, change: Function,
+ * @returns {null|{ marks: object, mark: Function, visit: object, change: Function, reads: { current: object|null },
  *                  named: string|null, agent: { first: string, inside: string }, archetype: { codeId: string, name: string }|null }}
  */
 export function useGuide() {
