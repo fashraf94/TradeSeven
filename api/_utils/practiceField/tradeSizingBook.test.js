@@ -734,6 +734,25 @@ describe('the two volume limits are the stock\'s in this window, across families
     expect(three.answers.map((x) => [x.setup.family, x.size?.shares ?? null, codesOf(x)])).toEqual([['ct1', null, ['book_position_unusable']], ['dv1', null, ['book_position_unusable']], ['tf1', null, ['plan_unusable']]]);
     for (const other of three.answers.slice(0, 2)) expect(other.money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [three.answers[2].setup.id], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
     expect(three.combined).toBeNull();
+    // THE STRAY HANDED IN UNDER ANOTHER NAME (the fresh review's second look at Part 3): its record puts it in another
+    // entry session AND the setup handed in for it says another symbol. It is still its stock's stray, by the stock
+    // its id names: the second plan is not given the stock's whole 50 (before: 40 shares, where the control gives 20)
+    const unnamedStray = (symbol, more = []) => windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty(), ...more], price: 100.4, opening: 5000, amend: (plan, i) => (i === 0 ? { ...plan, setup: { ...plan.setup, symbol } } : plan) }).window;
+    const strayId = changed({}).record.id;
+    for (const symbol of ['ELSE', 'fixt', 'FIXT ', '', undefined, null, 7]) {
+      const w = unnamedStray(symbol);
+      expect([w.answers[0].setup.family, w.answers[0].size, w.answers[0].money], String(symbol)).toEqual(['dv1', null, { answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids: [strayId], unnamed: 0, because: GROUP_NOT_AS_RECORDED }] }]);
+      expect([w.answers[1].setup.id, w.answers[1].size, w.answers[1].money.reasons.filter((r) => r.code === 'plan_unusable').map((r) => r.fields)], String(symbol)).toEqual([strayId, null, [['symbol', 'entrySession']]]);
+      expect(w.combined, String(symbol)).toBeNull();
+    }
+    // under the name of another stock of the window, neither stock's plan is filled beside it (which of its two names
+    // is the wrong one is not for the window to say): the stricter reading. A plan of a third stock fills as ever
+    const under = unnamedStray('OTHR', [byHand(inStock('OTHR'), 30), byHand(inStock('THRD'), 10)]);
+    expect(under.answers.map((x) => [x.setup.id.split('_').slice(1).join(' '), x.size?.shares ?? null, codesOf(x).filter((code) => code !== 'setup_unreadable')])).toEqual([['FIXT dv1', null, ['book_position_unusable']], ['FIXT tf1', null, ['plan_unusable']], ['OTHR tf1', null, ['book_position_unusable']], ['THRD tf1', 10, []]]);
+    for (const i of [0, 2]) expect(under.answers[i].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [strayId], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
+    expect(under.combined.checked.map((f) => [f.symbol, f.shares])).toEqual([['THRD', 10]]);
+    // (the control: the same two more plans beside a stray under its own name fill, 30 and 10)
+    expect(sharesOf(windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty(), byHand(inStock('OTHR'), 30), byHand(inStock('THRD'), 10)], price: 100.4, opening: 5000 }).window)).toEqual([null, null, 30, 10]);
     // WHAT THE WINDOW CANNOT SEE, and the build record says: the same record NOT HANDED IN is, by the book, a plan of
     // another session, and the second is given its 40
     expect(sharesOf(windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty()], handIn: [forty()], price: 100.4, opening: 5000 }).window)).toEqual([40]);

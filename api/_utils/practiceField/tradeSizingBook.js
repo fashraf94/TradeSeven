@@ -62,6 +62,8 @@
 //                        cannot be told here, so the stock's group cannot be named: none of the stock's other plans
 //                        is filled, and each names the record (`book_position_unusable`, `GROUP_NOT_AS_RECORDED`).
 //                        A plan that fails keeps its part of the stock's volume, and here its part cannot be worked.
+//                        Such a plan is its stock's whatever symbol the setup handed in for it says: it is held
+//                        against the stock its id names as well.
 //   A RECORD WHOSE SYMBOL IS NOT THE STOCK ITS ID NAMES  is held by each plan's own check, before any plan is grouped
 //                        with its stock (tradeSizing.js, the book): no plan of either stock is filled beside it,
 //                        whether or not its own plan is handed in to this window.
@@ -274,7 +276,11 @@ export function fillWindowOf(asked) {
   // naming `entrySession`. The stock's other plans were shared out without it, so none of them is filled: each says
   // which record, and keeps the rest of its answer for the record.
   const strays = each.filter((a) => a.money.reasons.some((r) => r.code === 'plan_unusable' && r.fields.includes('entrySession')));
-  const straysBeside = (answer) => strays.filter((s) => s.setup.symbol === answer.setup.symbol && s.setup.id !== answer.setup.id).map((s) => s.setup.id);
+  // WHOSE SUCH A PLAN IS (the fresh review's second look at Part 3) is told as a reading's stock is: by the setup
+  // handed in and by the stock its id names. One handed in under another symbol is still its own stock's.
+  const stocksById = new Map(plans.map((plan) => [plan.setup.id, stocksOf(plan)]));
+  const ofOneStock = (a, b) => stocksById.get(a.setup.id).some((stock) => stocksById.get(b.setup.id).includes(stock));
+  const straysBeside = (answer) => strays.filter((s) => s.setup.id !== answer.setup.id && ofOneStock(s, answer)).map((s) => s.setup.id);
   const ungrouped = (answer, ids) => ({ ...answer, size: null, money: { answer: MONEY_ANSWERS.followOnly, reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: GROUP_NOT_AS_RECORDED }] } });
   const alone = each.map((answer) => (isSized(answer) && straysBeside(answer).length > 0 ? ungrouped(answer, straysBeside(answer)) : answer));
   const combined = combinedOf(book, alone);
