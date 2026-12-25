@@ -118,9 +118,10 @@ export const FORM_NO_LISTED_PAID = "No company on the list is paid in this idea'
  * A direction's honest end (the plan's ruling on Q-B): pass 1 after an area step ends with no candidate and no company on
  * the list found selling into the area (blocked `no_listed_company`, as an idea's). Written by code first among the
  * step's words, with the area step's words version (FORM_AREA_WORDS_VERSION). FORM_NO_LISTED_PAID does not change.
- * Placeholder words: the founder reads them at the second STOP.
+ * The founder's words of 25 Dec 2026, in place of the placeholder "No company on the list was found selling into this
+ * area.": the area step looks for the area's own companies.
  */
-export const FORM_NO_AREA_SELLER = 'No company on the list was found selling into this area.';
+export const FORM_NO_AREA_SELLER = 'None of this area\'s companies was found on the list.';
 
 /**
  * The fixed line a `none` form shows, by its kind (build prompt section 3.4; the plan's ruling on Q-H): the only words

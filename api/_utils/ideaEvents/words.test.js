@@ -61,14 +61,14 @@ describe('the 22 new lines, word for word (ruling Q-H; session 2, ruling 1)', ()
     expect(OPENED_WORDS_LINE).toBe('You opened research on an idea in your own words.');
     expect(openedTickerLineOf({ label: DE })).toBe('You opened research on Deere & Company (DE).');
     expect(READ_IDEA_LINE).toBe('Your words were read as an idea, so the research looks for who gets paid.');
-    expect(READ_DIRECTION_LINE).toBe('Your words were read as an area, so the research looks for companies selling into it.');
+    expect(READ_DIRECTION_LINE).toBe('Your words were read as an area, so the research looks for the companies in it.');
     expect(readOneCompanyLineOf({ label: DE })).toBe('Your words were read as one company, Deere & Company (DE), so the research is on it.');
     // a read that failed or made no call (session 2, ruling 1): the founder's words, as pasted
     expect(READ_FAILED_LINE).toBe('The read of your words did not finish, so the research treats them as an idea.');
   });
   it('step_ran', () => {
     expect(STEP_FIND_LINE).toBe('The research looked for the companies paid in this idea.');
-    expect(STEP_AREA_LINE).toBe('The research looked for companies selling into this area.');
+    expect(STEP_AREA_LINE).toBe('The research looked for this area\'s companies.');
     expect(STEP_LINK_LINE).toBe('The research looked for sources that link the companies to this idea.');
     expect(stepFillLineOf({ label: DE })).toBe('The research looked for sources on Deere & Company (DE) to fill in its parts.');
     expect(stepRetryLineOf({ label: DE })).toBe('The research tried once more, with no search, to fill the parts still open on Deere & Company (DE).');

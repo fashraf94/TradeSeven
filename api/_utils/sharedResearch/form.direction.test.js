@@ -281,7 +281,7 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
 
   it('a seller on the list that was not proposed is context the player may pick, with the area\'s own reason; its pick is the player\'s', () => {
     const r = runArea(areaOut({ findings: [nvdaLink], sellers: [{ name: 'Nvidia', symbol: 'NVDA' }, { name: 'Broadcom', symbol: 'AVGO' }], candidates: [nvda] }));
-    expect(contextOf(r.form, 'AVGO')).toMatchObject({ reason: 'area_not_proposed', why: 'It sells into this area, but it was not proposed as a candidate.' });
+    expect(contextOf(r.form, 'AVGO')).toMatchObject({ reason: 'area_not_proposed', why: 'It is one of this area\'s companies, but it was not proposed as a candidate.' });
     const after = settleFormStep(r.form, { todayEt: TODAY, step: step(), findingsById: byId(r.findings), nowIso: NOW });
     const chosen = chooseIn(after, { symbol: 'AVGO' }, { universe: gameUniverse, names });
     expect(chosen.form.choice).toMatchObject({ symbol: 'AVGO', by: 'player', fromContext: true });
@@ -305,7 +305,7 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
     }));
     expect(contextOf(r.form, 'AVGO')).toMatchObject({ reason: 'area_not_proposed' });
     // words about the answer only: code never checks a search named it (review DWA-3)
-    expect(contextOf(r.form, 'MSFT')).toMatchObject({ reason: 'area_not_seller', why: 'It was named here, but not among the sellers found in this area.' });
+    expect(contextOf(r.form, 'MSFT')).toMatchObject({ reason: 'area_not_seller', why: 'It was named here, but it is not one of this area\'s companies.' });
     expect(contextOf(r.form, 'Schneider Electric')).toMatchObject({ reason: 'off_list' });
     expect(r.form.context.map((c) => c.reason)).not.toContain('not_in_flow');
   });
