@@ -203,8 +203,11 @@ export function researchFormAdmissionOf(uid) {
 /**
  * Is this the Plans tab's read, the run's own read, the plan page's picture or one of the run's operations (plans from a
  * direction)? Read from the request alone: `GET ?list=plans`, `GET ?runId=` with no list, `GET ?picture=` with no list,
- * run or session, or a POST whose action is `run`. Also the update panel, which is drawn on the Plans tab (beta task
- * 3.3): `GET ?panel=` with no list, run, session or picture, and a POST whose action is `panel`.
+ * run or session, or a POST whose action is `run`. Also the update panel (beta task 3.3): `GET ?panel=` with no list,
+ * run, session or picture, and a POST whose action is `panel`. The panel is drawn in the portfolio Overview's rows, not
+ * on the Plans tab; its failures are counted here so that they read the Plans tab's lines (the builder's reading, put to
+ * the plan thread: the lines a player reads there are not approved yet). The route keeps the plan's own line for a
+ * refused Stop (shared-research.js plansLineFor).
  */
 export function isPlansRequest(req) {
   if (req?.method === 'GET') {

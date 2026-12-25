@@ -79,7 +79,7 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
   });
 });
 
-describe('no route reaches them: only the nightly job does', () => {
+describe('of the wakes\' modules a route reaches only the request\'s one write; the rest only the nightly job reaches', () => {
   const byTarget = new Map(FILES.map((f) => [norm(f), f]));
   const closureOf = (start) => {
     const seen = new Set([start]);

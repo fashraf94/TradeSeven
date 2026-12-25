@@ -180,7 +180,7 @@ describe('rules 3 and 5: no rule is copied, and no price is restated here', () =
 describe('dark: one route imports the folder, and the folder is off', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planpicture') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder, only the shared-research route and its own practice run import it, and the route its one function', () => {
+  it('outside the folder, only the shared-research route, the update panel\'s door (the switch alone), that panel\'s reader test and the folder\'s own practice run import it, and the route its one function', () => {
     // Beta task 3.3 (the update panel): its one door imports mode.js alone, the switch's reader, so the panel offers the
     // way into "Play the pattern" only while the picture is on (the plan thread's ruling of 24 Dec 2026, answer 10). It
     // loads no reader and no picture of this folder (the row below holds that). The panel reader's own test reads this

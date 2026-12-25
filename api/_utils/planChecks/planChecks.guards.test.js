@@ -322,7 +322,7 @@ describe('4. who loads the check from outside its folder, by name', () => {
     // sorted on both sides: a folder's listing comes in the file system's order, which differs by machine
     expect(IMPORTERS.filter((f) => !isTestFile(f)).sort()).toEqual([...SHIPPED_IMPORTERS].sort());
   });
-  it('no player-facing route, no screen and no other job loads it: every importer is the job, the removal list, a night script or the sitting', () => {
+  it('no screen and no other job loads it: every importer is the job, the removal list, a night script, the sitting, or the update panel\'s door (through which the research route\'s panel reads whether checks run and the player\'s own updates)', () => {
     expect(IMPORTERS.filter((f) => !isTestFile(f) && (f.startsWith('src/') || f.startsWith('api/agent/') || f.startsWith('api/forge/') || f.startsWith('api/league/')))).toEqual([]);
     expect(IMPORTERS.filter((f) => f.startsWith('api/cron/') && !isTestFile(f))).toEqual(['api/cron/plan-check.js']);
   });

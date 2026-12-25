@@ -21,6 +21,8 @@ vi.mock('../planPicture/mode.js', async (original) => ({ ...(await original()), 
 
 const NOW = MORNING + 3_600_000; // an hour after the job's run: Saturday 19 Dec, 9 AM in New York
 const ask = (db, over = {}) => readPanel(db, { uid: UID, planId: PLAN_ID, nowMs: NOW, ...over });
+// every collection one panel's read asks a document of BY ITS ID
+const BY_ID = ['dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaPlans'];
 
 /** The check's fixture night after the real job ran it: the plan checked once, and its update stored. */
 async function checkedWorld({ plan = planOfNight(), more = {} } = {}) {
@@ -75,6 +77,19 @@ describe('one plan\'s panel, from what the real job stored', () => {
     expect([...new Set(read)].sort()).toEqual(['agents', 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaUpdates']);
     // the one query on updates is by the player's id alone: no composite index
     expect(db.log.queries.slice(queries).filter((q) => q.collection === 'ideaUpdates')).toEqual([{ collection: 'ideaUpdates', where: [['userId', '==', UID]], orderBy: null, limit: null, select: null }]);
+  });
+  // The fake database's log keeps queries and getAlls: a document asked for BY ITS ID leaves no line there, so the row
+  // above cannot see one. This row watches those (review UP8-3).
+  it('by document id it asks only for what the row above names and the plan: no check\'s record, no wake, no request', async () => {
+    const db = await checkedWorld();
+    const asked = [];
+    const watched = { ...db, collection: (name) => { const col = db.collection(name); return { ...col, doc: (id) => { asked.push(name); return col.doc(id); } }; } };
+    expect(await readPanel(watched, { uid: UID, planId: PLAN_ID, nowMs: NOW })).toEqual(await ask(db));
+    expect([...new Set(asked)].sort()).toEqual(BY_ID);
+    for (const never of ['ideaChecks', 'ideaWakes', 'ideaWakeNights', 'ideaCheckRequests']) expect(asked, never).not.toContain(never);
+    // the control: the watch does see a document asked for by its id
+    await watched.collection('ideaChecks').doc('any').get();
+    expect(asked).toContain('ideaChecks');
   });
   it('the switches change what it says: the next check\'s day, "Check again", the way into the pattern', async () => {
     const db = await checkedWorld();

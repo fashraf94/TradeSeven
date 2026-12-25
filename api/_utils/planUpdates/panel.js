@@ -179,8 +179,9 @@ function updateViewOf(update, { current, answered, todayEt }) {
     night: update.night, words: ROW.dayOf(update.night, todayEt),
     result: CHECK_RESULTS.includes(update.result) ? update.result : null,
     current,
-    // woken by anything but its own date: the check came early
-    early: reasons.some((r) => r !== WAKE_ON_DATE),
+    // woken, and NOT on its own date: the check came early. A check that was due that night came on time, whatever
+    // else joined it (a report set for the same day, a price move): its own date is among the reasons (review UP7-1)
+    early: reasons.length > 0 && !reasons.includes(WAKE_ON_DATE),
     line: lineViewOf(update.line),
     items: (Array.isArray(update.items) ? update.items : []).map((i) => itemViewOf(i, todayEt)).filter((i) => i !== null),
     figures: text(update.figures),
@@ -246,17 +247,26 @@ function priceViewOf(price, { symbol, todayEt }) {
  * (the read's own view), with its own approved word and line and the night it rests on. `play`: the way into "Play the
  * pattern" is there only for a found setup AND while the plan page's picture is on (answer 10). A player whose archetype
  * has no pattern, or who has no archetype, gets which of the two. Null for a plan that has ended.
+ * `labels`: THE READ'S OWN LABELS GO WITH ITS LINE ("Look only", and for some patterns "No finished cases yet"). They are
+ * the scan's approved words, every read carries them, and a found setup's line names a stop and a target: it is never
+ * sent without them (review UP4-1).
  */
 function scanPartOf(scan, { symbol, todayEt, pictureOn }) {
   if (scan === null) return null;
   const read = scan?.ok === true ? scan.read : null;
   if (read?.state === SCAN_READ_STATES.noFamily) return { state: 'no_pattern', why: read.why === NO_FAMILY_WHY.noArchetype ? 'no_archetype' : 'no_family' };
   if (read?.state !== SCAN_READ_STATES.read) return { state: 'not_read' };
-  const stock = scanViewOf(read).stocks.find((s) => s.symbol === symbol) ?? null;
+  const view = scanViewOf(read);
+  const stock = view.stocks.find((s) => s.symbol === symbol) ?? null;
   if (stock === null) return { state: 'not_read' };
+  // the stock's own labels, else the read's; a read that carries none at all is not sent (no job writes one)
+  const said = (list) => list.filter((l) => hasText(l));
+  const labels = said(stock.labels).length > 0 ? said(stock.labels) : said(view.labels);
+  if (labels.length === 0) return { state: 'not_read' };
   return {
     // `answerWord`: the scan's own word for its answer, under the name the plan page's picture sends it by
     state: 'read', answer: stock.answer, answerWord: stock.word, line: stock.line, night: stock.night, nightWords: ROW.dayOf(stock.night, todayEt),
+    labels,
     play: stock.answer === SCAN_ANSWERS.found && pictureOn === true,
   };
 }

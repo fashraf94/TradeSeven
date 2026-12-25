@@ -1661,8 +1661,15 @@ function heldResponse() {
  * and only for a caller the form's switch admits; null for every other request, so the older form's lines, and every
  * answer with the switch off, stay as they are. The handler's two catches hand it, so a failure anywhere in such a
  * request (the notice's read included) is answered through it.
+ * THE PANEL'S ACTION KEEPS ONE LINE OF THE PLAN'S OWN (beta task 3.3, review UP4-2): a Stop from the panel refused for
+ * a revision that moved (`plan_stale`) is answered with the plan's approved line for exactly that (ideaPlans/words.js),
+ * as the plan page's own Stop is. The plan moved; nothing went wrong, and the picker would have said that something did.
  */
-const plansLineFor = (req, admitted) => (admitted && isPlansRequest(req) ? runFailureLineOf : null);
+const panelLineOf = (code, line, extra) => (code === 'plan_stale' ? line : runFailureLineOf(code, line, extra));
+const plansLineFor = (req, admitted) => {
+  if (!admitted || !isPlansRequest(req)) return null;
+  return req.method === 'POST' && req.body?.action === 'panel' ? panelLineOf : runFailureLineOf;
+};
 
 /**
  * Start: one POST with the player's text, or an offer's id, and a requestId. The same requestId again answers the same

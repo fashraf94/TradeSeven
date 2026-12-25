@@ -16,13 +16,15 @@
 //                  transaction. THE TWO ARE NOT ONE TRANSACTION: the request's file is another task's, written to make
 //                  the request and nothing else. If the entry cannot be written after the request was made, the request
 //                  still stands, the failure is logged, and the player is told the request was sent: the same press
-//                  again finds the request and writes the entry then.
+//                  again, while the request is still the open one, finds it and writes the entry then. Once the night's
+//                  run has answered the request, its press id writes nothing more (it is looked up, and no more).
 //                  THE SAME CHECK, SOONER (answer 7): a request wakes the plan's ordinary check at the next nightly run.
 //                  Nothing about the check differs for it (the reason is only recorded on the check and its update).
 //   stopFromPanel  the plan store's own stop (ideaPlans/store.js stopPlan), which re-reads the plan in its transaction:
 //                  a plan that ended meanwhile is not stopped twice and nothing is written; a moved revision is refused
-//                  with the plan as it is now. It is handed the two entries of a Stop from the panel, `plan_stopped` and
-//                  the answer, so both are created in that ONE transaction with the stop (answer 4).
+//                  with the plan as it is now. It is handed the entries of a Stop from the panel: `plan_stopped`, and
+//                  the answer when the panel named an update (with none named, `plan_stopped` alone, as the plan page's
+//                  Stop writes it). They are created in that ONE transaction with the stop (answer 4).
 //
 // ONLY THAT PLAYER. `uid` is the signed-in player's id, from the verified token. The plan must be the player's own, the
 // update must say it is the player's and this plan's (the check's own test, planChecks/updates.js), and every entry is
@@ -63,10 +65,11 @@ function answerableOr404(data, { uid, planId, updateId }) {
  * @returns {Promise<{ saved: boolean, replay: boolean, ended: boolean, mark: string|null }>}
  *   saved   the entry is in the record (written now, or already there)
  *   replay  it was already there
- *   ended   nothing was written because the plan has ended (an answer that needs a followed plan)
+ *   ended   nothing was written because the plan has ended (an answer that needs a followed plan, and is not there yet)
  *   mark    for a mark: the mark the record holds (the first one given)
+ * `writes: false` only looks: an entry already there is answered as there, and none is written.
  */
-async function recordAnswer(db, { uid, planId, updateId, kind, value, nowIso, needsFollowing }) {
+async function recordAnswer(db, { uid, planId, updateId, kind, value, nowIso, needsFollowing, writes = true }) {
   if (!hasText(uid)) throw new TypeError('an answer needs the signed-in player\'s id');
   if (!isHostId(planId) || !isHostId(updateId)) throw refuse(400, 'invalid_request');
   const planRef = planRefOf(db, planId);
@@ -75,11 +78,15 @@ async function recordAnswer(db, { uid, planId, updateId, kind, value, nowIso, ne
     const plan = dataOf(await tx.get(planRef));
     if (!isOwnedPlan(plan, uid) || plan.planId !== planId) throw refuse(404, 'plan_not_found');
     const update = answerableOr404(dataOf(await tx.get(updateRef)), { uid, planId, updateId });
-    if (needsFollowing && plan.status !== FOLLOWING) return { saved: false, replay: false, ended: true, mark: null };
     // the entry's id is made of the plan, the kind, the update and the update's own time (and, for an answer, the answer)
     const entryId = eventIdOf({ sessionId: planId, kind, stepId: updateId, attempt: update.at, variant: kind === ANSWERED ? value : null });
     const had = dataOf(await tx.get(eventRefOf(db, entryId)));
+    // an entry that is already there is answered as there, FIRST: the same press again says the same after the plan has
+    // ended as before it (review UP2-1: asked the other way round, a recorded Keep answered "not saved" once the plan ended)
     if (had !== null) return { saved: true, replay: true, ended: false, mark: kind === MARKED && MARKS.includes(had.detail?.mark) ? had.detail.mark : null };
+    // asked only whether the entry is there (askAgain, for a press whose request no longer stands): nothing is written
+    if (!writes) return { saved: false, replay: false, ended: false, mark: null };
+    if (needsFollowing && plan.status !== FOLLOWING) return { saved: false, replay: false, ended: true, mark: null };
     const build = kind === MARKED
       ? () => [updateMarkedEventOf({ userId: uid, plan, at: nowIso, update, mark: value, summary: MARK_LINES[value] })]
       : () => [updateAnsweredEventOf({ userId: uid, plan, at: nowIso, update, answer: value, summary: ANSWER_LINES[value] })];
@@ -133,13 +140,22 @@ export async function askAgain(db, { uid, planId, requestId, updateId = null, no
     if (asked.code === 'check_plan_not_found') throw refuse(404, 'plan_not_found');
     throw refuse(400, 'invalid_request');
   }
+  // THE ENTRY IS WRITTEN ONLY WHILE THE REQUEST STANDS: made now, or the same press again while it is still the open one
+  // (the repair in the header). A press id of a request the night's run has already answered writes nothing, whatever
+  // update the body names: no request stands, and nothing was asked about that update (review UP2-3). The record is
+  // then only looked at, so `saved` still says whether the entry is there.
+  const stands = asked.replay !== true || asked.record?.open?.requestId === requestId;
   let saved = false;
   if (updateId !== null) {
+    // the request was made; only its entry is missing. Said once, with ids and never a word of the player's
+    const unsaid = (why) => console.error(`[plan-updates] a check was asked for and its answer was not recorded: plan ${planId}, update ${updateId}: ${String(why).slice(0, 200)}`);
     try {
-      saved = (await recordAnswer(db, { uid, planId, updateId, kind: ANSWERED, value: ANSWERS.again, nowIso, needsFollowing: true })).saved;
+      const entry = await recordAnswer(db, { uid, planId, updateId, kind: ANSWERED, value: ANSWERS.again, nowIso, needsFollowing: true, writes: stands });
+      saved = entry.saved;
+      // the plan ended between the two transactions: nothing threw and nothing was written, so it is said here
+      if (entry.ended) unsaid('the plan ended meanwhile');
     } catch (err) {
-      // the request stands; only its entry is missing. Said once, with ids and never a word of the player's
-      console.error(`[plan-updates] a check was asked for and its answer was not recorded: plan ${planId}, update ${updateId}: ${String(err?.code ?? err?.message ?? err).slice(0, 200)}`);
+      unsaid(err?.code ?? err?.message ?? err);
     }
   }
   return told('sent', { replay: asked.replay === true, saved });

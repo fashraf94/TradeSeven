@@ -88,6 +88,15 @@ describe('Keep following', () => {
     expect(await keepUpdate(again.db, again.base)).toMatchObject({ saved: false, ended: true });
     expect(again.mine()).toEqual([]);
   });
+  it('the same Keep again after the plan has ended is still the Keep that was recorded: a replay, and nothing is written (review UP2-1)', async () => {
+    const { db, base, mine } = await world();
+    await keepUpdate(db, base);
+    db.put(PLAN, endedByCode(db.peek(PLAN)));
+    const before = db.everything();
+    expect(await keepUpdate(db, { ...base, nowIso: '2026-12-22T15:00:00.000Z' })).toEqual({ saved: true, replay: true, ended: false, mark: null });
+    expect(db.everything()).toEqual(before);
+    expect(mine()).toHaveLength(1);
+  });
 });
 
 describe('only the player\'s own plan and update', () => {
@@ -263,6 +272,72 @@ describe('Check again: the wakes\' own request, then the answer\'s entry', () =>
     db.hooks.failCommitOf = null;
     expect(await askAgain(db, { ...base, requestId: 'press-1' })).toEqual({ state: 'sent', allowedFrom: null, replay: true, saved: true });
     expect(mine().map((e) => e.entryId)).toEqual([idOf('update_answered', 'check_again')]);
+  });
+  it('the same press again after the plan has ended: the request and its recorded answer are answered as they stand, and nothing is said or written (review UP2-1)', async () => {
+    const { db, base } = await world();
+    await askAgain(db, { ...base, requestId: 'press-1' });
+    db.put(PLAN, endedByCode(db.peek(PLAN)));
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const before = db.everything();
+    expect(await askAgain(db, { ...base, requestId: 'press-1' })).toEqual({ state: 'sent', allowedFrom: null, replay: true, saved: true });
+    expect(db.everything()).toEqual(before);
+    expect(said).not.toHaveBeenCalled();
+  });
+  it('the plan ends between the request and its entry: the request was made, no entry is written, and it is said once (review UP2-2)', async () => {
+    const { db, base, mine } = await world();
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    // the first commit is the request's: it arms the second, the entry's, where the plan ends before the entry lands
+    db.beforeNextCommit(() => { db.beforeNextCommit(() => db.put(PLAN, endedByCode(db.peek(PLAN)))); });
+    expect(await askAgain(db, { ...base, requestId: 'press-1' })).toEqual({ state: 'sent', allowedFrom: null, replay: false, saved: false });
+    expect(db.peek(REQUEST).open.requestId).toBe('press-1');
+    expect(db.peek(PLAN).status).toBe('ended');
+    expect(mine()).toEqual([]);
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(said.mock.calls[0][0]).toMatch(/^\[plan-updates\] a check was asked for and its answer was not recorded: plan plan-1, update [0-9a-f]+: the plan ended meanwhile$/);
+  });
+  describe('a press id of a request the night\'s run has already answered (review UP2-3)', () => {
+    /** The request made on the job's update, then answered by the night's run (the wakes' own closed shape), then a later check's update. */
+    async function answered() {
+      const w = await world();
+      await askAgain(w.db, { ...w.base, requestId: 'press-1' });
+      const asked = w.db.peek(REQUEST);
+      w.db.put(REQUEST, { ...asked, open: null, recent: [{ ...asked.open, outcome: 'woken', wakeId: 'wake-1', night: '2026-12-21', ruleVersion: 'plan-wake/2' }], updatedAt: '2026-12-22T02:00:00.000Z' });
+      w.db.put('ideaUpdates/later', { ...w.update, updateId: 'later', at: '2026-12-22T02:00:00.000Z' });
+      return { ...w, later: { ...w.base, updateId: 'later', requestId: 'press-1', nowIso: '2026-12-22T15:00:00.000Z' } };
+    }
+    it('writes no entry on another update: no request stands, and nothing was asked about it', async () => {
+      const { db, later, update, mine } = await answered();
+      const before = db.everything();
+      expect(await askAgain(db, later)).toEqual({ state: 'sent', allowedFrom: null, replay: true, saved: false });
+      expect(db.everything()).toEqual(before);
+      expect(mine().map((e) => e.detail.updateId)).toEqual([update.updateId]);
+    });
+    it('control: the later update can be answered, so the row above is refused for the request and not for the update', async () => {
+      const { db, later, mine } = await answered();
+      expect(await keepUpdate(db, { uid: later.uid, planId: later.planId, updateId: 'later', nowIso: later.nowIso })).toMatchObject({ saved: true, replay: false });
+      expect(mine().map((e) => `${e.detail.answer} ${e.detail.updateId}`).sort()).toContain('keep later');
+    });
+    it('on its own update the recorded answer is still answered as there, and nothing more is written', async () => {
+      const { db, base } = await answered();
+      const before = db.everything();
+      expect(await askAgain(db, { ...base, requestId: 'press-1', nowIso: '2026-12-22T15:00:00.000Z' })).toEqual({ state: 'sent', allowedFrom: null, replay: true, saved: true });
+      expect(db.everything()).toEqual(before);
+    });
+    it('an entry that failed while the request was open is not written once the request is answered: said the first time, and not owed after', async () => {
+      const w = await world();
+      const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+      w.db.hooks.failCommitOf = (path) => path.startsWith('ideaEvents/');
+      await askAgain(w.db, { ...w.base, requestId: 'press-1' });
+      w.db.hooks.failCommitOf = null;
+      expect(said).toHaveBeenCalledTimes(1);
+      const asked = w.db.peek(REQUEST);
+      w.db.put(REQUEST, { ...asked, open: null, recent: [{ ...asked.open, outcome: 'woken', wakeId: 'wake-1', night: '2026-12-21', ruleVersion: 'plan-wake/2' }], updatedAt: '2026-12-22T02:00:00.000Z' });
+      const before = w.db.everything();
+      expect(await askAgain(w.db, { ...w.base, requestId: 'press-1', nowIso: '2026-12-22T15:00:00.000Z' })).toEqual({ state: 'sent', allowedFrom: null, replay: true, saved: false });
+      expect(w.db.everything()).toEqual(before);
+      expect(w.mine()).toEqual([]);
+      expect(said).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

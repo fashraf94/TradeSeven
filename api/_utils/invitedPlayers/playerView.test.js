@@ -161,7 +161,7 @@ describe('a field added later never reaches a player until it is named', () => {
         + `earlier{items[{night,words,result,line${LINE}}],more},`
         + 'parts{premise{state,open,claim,line},link{state,open,sells,ifRight},open},test{line,check,answerBy{day,words,passed}},'
         + 'price{state,why,from,fromWords,through,throughWords,stock{symbol,percent,text},fund{symbol,percent,text},fundLeftOut},'
-        + 'scan{state,why,answer,answerWord,line,night,nightWords,play},actions{first,keep,again,stop,mark,newIdea}}',
+        + 'scan{state,why,answer,answerWord,line,labels[],night,nightWords,play},actions{first,keep,again,stop,mark,newIdea}}',
       // what one of the player's answers to an update came to
       done: '{op,saved,replay,request,allowedFrom,allowedFromWords}',
     });

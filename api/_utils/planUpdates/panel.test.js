@@ -37,7 +37,7 @@ const REPORT = { kind: 'report', id: 'item-id-report', symbol: 'DE', date: '2026
 const MOVE = { kind: 'move', id: 'item-id-move', symbol: 'DE', day: '2026-12-16', move: -0.094, fundSymbol: 'XLI', fundMove: 0.003, marketSymbol: 'SPY', marketMove: -0.011 };
 const HEADLINE = { kind: 'headline', id: 'item-id-headline', title: 'Deere raises its outlook', url: 'https://www.reuters.com/markets/deere-1', source: 'eodhd_news', publication: 'reuters.com', publishedDate: '2026-12-17', quote: 'Orders rose again this quarter.' };
 const SHOWN = { state: 'shown', from: '2026-12-10', through: '2026-12-18', stock: { tenths: 37 }, fund: { symbol: 'XLI', tenths: 27 }, fundLeftOut: null };
-const READ_T1 = { symbol: 'DE', as: 'momentum_chaser', answer: 'found', word: 'Setup found', line: 'DE is in a pullback inside an uptrend.', labels: [], night: '2026-12-21', levels: null, pattern: 'pullback', lastStep: null };
+const READ_T1 = { symbol: 'DE', as: 'momentum_chaser', answer: 'found', word: 'Setup found', line: 'DE is in a pullback inside an uptrend.', labels: ['Look only', 'No finished cases yet'], night: '2026-12-21', levels: null, pattern: 'pullback', lastStep: null };
 const scanOf = (stock = READ_T1) => ({ ok: true, read: { state: 'read', archetype: 'momentum_chaser', family: 'tf1', stocks: [stock] } });
 
 const panel = (over = {}) => panelOf({ plan: checkedPlan(), updates: { updates: [updateOf()], more: false }, answered: null, price: SHOWN, scan: null, todayEt: TODAY, ...ON, ...over });
@@ -192,12 +192,25 @@ describe('the newest update, as the check stored it', () => {
     expect(why({ wokenBy: ['unusual_move'], wokenMoves: [HEADLINE, null] })).toBeNull();
     expect(why({ wokenBy: 'unusual_move', wokenMoves: [MOVE] })).toBeNull();
   });
-  it('"early": woken by anything but its own date', () => {
+  it('"early": woken, and not on its own date. A check that was due that night came on time, whatever joined it (review UP7-1)', () => {
     const early = (wokenBy) => panel({ updates: { updates: [updateOf({ wokenBy })], more: false } }).update.early;
     expect(early(['check_date'])).toBe(false);
-    for (const reason of WAKE_REASONS.filter((r) => r !== 'check_date')) { expect(early([reason]), reason).toBe(true); expect(early(['check_date', reason]), reason).toBe(true); }
-    // a reason this build does not know is not read as one
+    for (const reason of WAKE_REASONS.filter((r) => r !== 'check_date')) {
+      expect(early([reason]), reason).toBe(true);
+      // the report set for the plan's own check day, a price move on a due night: the check was due, in either order
+      expect(early(['check_date', reason]), reason).toBe(false);
+      expect(early([reason, 'check_date']), reason).toBe(false);
+    }
+    // a reason this build does not know is not read as one; and no reason at all is not "early"
     expect(early(['check_date', 'something_new'])).toBe(false);
+    expect(early(['something_new'])).toBe(false);
+    expect(early([])).toBe(false);
+    expect(early(undefined)).toBe(false);
+  });
+  it('"why now" does not wait on "early": a price move that woke a check on its due night is still shown (part F)', () => {
+    const u = panel({ updates: { updates: [updateOf({ wokenBy: ['check_date', 'unusual_move'], wokenMoves: [MOVE] })], more: false } }).update;
+    expect(u.early).toBe(false);
+    expect(u.why).toHaveLength(1);
   });
   it('what the check read is drawn only when the update holds the block, and only as its four counts (part D)', () => {
     const read = (over) => panel({ updates: { updates: [updateOf(over)], more: false } }).update;
@@ -326,11 +339,24 @@ describe('the price since following, in words (part E), and the scan\'s read (th
     expect(panel({ plan: endedPlan(), price: null }).price).toBeNull();
   });
   it('the scan\'s read of the plan\'s own stock: its own word and line, the night, and the way into "Play the pattern" only for a found setup while the picture is on', () => {
-    expect(panel({ scan: scanOf() }).scan).toEqual({ state: 'read', answer: 'found', answerWord: 'Setup found', line: 'DE is in a pullback inside an uptrend.', night: '2026-12-21', nightWords: 'Dec 21', play: true });
+    expect(panel({ scan: scanOf() }).scan).toEqual({ state: 'read', answer: 'found', answerWord: 'Setup found', line: 'DE is in a pullback inside an uptrend.', labels: ['Look only', 'No finished cases yet'], night: '2026-12-21', nightWords: 'Dec 21', play: true });
     expect(panel({ scan: scanOf(), pictureOn: false }).scan.play).toBe(false);
     for (const answer of ['waiting', 'nothing_yet', 'not_judged', 'not_computed_yet']) expect(panel({ scan: scanOf({ ...READ_T1, answer }) }).scan, answer).toMatchObject({ state: 'read', answer, play: false });
     // a read of another stock is not this plan's
     expect(panel({ scan: scanOf({ ...READ_T1, symbol: 'CNH' }) }).scan).toEqual({ state: 'not_read' });
+  });
+  it('the read\'s labels go with its line, to an invited player too; a read that carries none is not sent (review UP4-1)', () => {
+    // the stock's own labels, for every answer: a line is never sent without them
+    for (const answer of ['found', 'waiting', 'nothing_yet', 'not_judged', 'not_computed_yet']) {
+      const sent = playerAnswerOf({ panel: panel({ scan: scanOf({ ...READ_T1, answer }) }) }).panel.scan;
+      expect(sent.labels, answer).toEqual(['Look only', 'No finished cases yet']);
+    }
+    expect(panel({ scan: scanOf({ ...READ_T1, labels: ['Look only'] }) }).scan.labels).toEqual(['Look only']);
+    // a stock with none of its own takes the read's
+    const readWide = { ok: true, read: { state: 'read', archetype: 'momentum_chaser', family: 'tf1', labels: ['Look only'], stocks: [{ ...READ_T1, labels: [] }] } };
+    expect(panel({ scan: readWide }).scan).toMatchObject({ state: 'read', line: READ_T1.line, labels: ['Look only'] });
+    // none anywhere: the line, with whatever stop and target it names, does not go out
+    for (const labels of [[], undefined, null, [''], [7]]) expect(panel({ scan: scanOf({ ...READ_T1, labels }) }).scan, JSON.stringify(labels)).toEqual({ state: 'not_read' });
   });
   it('a player with no archetype, or one whose archetype has no pattern, is told which; a read that failed is "not read"; an ended plan has none', () => {
     expect(panel({ scan: { ok: true, read: { state: 'no_family', why: 'no_archetype' } } }).scan).toEqual({ state: 'no_pattern', why: 'no_archetype' });

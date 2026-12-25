@@ -164,6 +164,18 @@ describe('the line: shown, or withheld and why', () => {
     // a known split outranks an unknown night
     expect(ask({ nights: nightsOf({ '2026-12-11': null, '2026-12-16': { splits: { held: true, splits: [], rejected: ['DE'] } } }) })).toEqual({ state: 'withheld', why: 'split_since' });
   });
+  it('withheld when only ONE of the two has no answer on a night: the stock alone, and the fund alone (review UP8-1)', () => {
+    // a night answered by the ratio check: each stock it could not check is named, and only those have no answer
+    const ratioNight = (unknown) => ({ splits: { by: 'ratio_check', scan: { indicated: [], unknown } } });
+    const on = (unknown, over = {}) => ask({ nights: nightsOf({ '2026-12-14': ratioNight(unknown) }), ...over });
+    // the control: a night that answers for both shows the line, whatever it could not check elsewhere
+    expect(on([]).state).toBe('shown');
+    expect(on(['CAT']).state).toBe('shown');
+    expect(on(['DE'])).toEqual({ state: 'withheld', why: 'split_not_known' });
+    expect(on(['XLI'])).toEqual({ state: 'withheld', why: 'split_not_known' });
+    // a fund that is left out has no say here either: its night with no answer does not withhold the stock's own percent
+    expect(on(['XLI'], { fundSymbol: null, fundHistory: null })).toMatchObject({ state: 'shown', fund: null });
+  });
   it('a split on the base day itself is not across the line: that day\'s close is already after it', () => {
     expect(ask({ history: closesOf('DE', STOCK, [{ date: BASE, ratio: 2 }]) }).state).toBe('shown');
     expect(ask({ nights: nightsOf({ [BASE]: null }) }).state).toBe('shown');

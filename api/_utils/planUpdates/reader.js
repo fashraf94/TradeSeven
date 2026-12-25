@@ -13,8 +13,11 @@
 // NO SWITCH OF ITS OWN (the plan thread's ruling of 24 Dec 2026, answer 9). The panel sits behind the research form's
 // switch, which the route checks. The three switches read here change what the panel SAYS, never whether it answers:
 //   the check's   while it is off no check runs, so a row says "not checked yet" and names no day for the first one
-//   the wakes'    a player may ask for another check only while the wake job AND the check both run: a request that no
-//                 job would ever answer is never offered (answer 6: "while they are closed there is no button")
+//   the wakes'    a player may ask for another check only while the wake job AND the check both run: while either
+//                 switch is off no request is offered (answer 6: "while they are closed there is no button"). THE TWO
+//                 SWITCHES ARE ALL THIS LOOKS AT: whether tonight's job will judge this one plan is the wake job's to
+//                 know, and a player's route reads no wakes. So a request can stand on a plan the job passes over (its
+//                 check date did not move: the market calendar ran out), until the job judges it again (review UP3-2)
 //   the picture's "Play the pattern" has a way in only while the plan page's picture is on (answer 10)
 //
 // WHAT IS READ for one panel, each a stored document:

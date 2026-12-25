@@ -15,8 +15,8 @@
 //   requestId  the id of the press, made by the screen once for a press (again): the same press twice is one request
 //
 // `done` says what the operation came to, as codes and days: { op, saved, replay, request, allowedFrom, allowedFromWords }.
-//   saved      what was asked now holds: the entry is in the record (keep, mark), the request stands (again), the plan
-//              has ended (stop)
+//   saved      what was asked now holds: the entry is in the record (keep, mark), the request was made (again: it
+//              stands, or, for a press sent again later, the night's run has since answered it), the plan has ended (stop)
 //   replay     it already held before this request
 //   request    again only: model.js REQUEST_STATES. A refusal that is a state of the plan's requests (one is open, it
 //              is too soon, requests are closed, the plan has ended) is answered here, never as an error, and never as sent

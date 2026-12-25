@@ -263,13 +263,13 @@ describe('rule 2: it writes nothing', () => {
   });
 });
 
-describe('dark: nothing the app runs imports the folder', () => {
+describe('what imports the folder: dark, but for the update panel\'s door', () => {
   /** The folder, or a file under it, however the path's case is written. */
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   /** Only a file that names the folder can import it by a written path; only those are parsed. */
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('archetyperead') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
 
-  it('outside the folder, only the plan page\'s picture, which is off, and the two practice runs\' scripts import it', () => {
+  it('outside the folder, only the plan page\'s picture (which is off), the update panel\'s door and the two practice runs\' scripts import it', () => {
     // Pilot build S3 (the plan page's picture): its reader calls readArchetypeRead; its one door takes the lines, the view and the value rules.
     const picture = ['__fixtures__/worlds.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
     // Beta task 3.3 (the update panel): its one door imports the reader, the view and the codes. THIS ONE IS NOT DARK: the

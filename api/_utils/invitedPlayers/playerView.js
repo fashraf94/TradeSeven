@@ -208,7 +208,7 @@ const PANEL = Object.freeze({
   parts: { premise: { state: P, open: P, claim: P, line: P }, link: { state: P, open: P, sells: P, ifRight: P }, open: P },
   test: { line: P, check: P, answerBy: { day: P, words: P, passed: P } },
   price: { state: P, why: P, from: P, fromWords: P, through: P, throughWords: P, stock: PERCENT, fund: PERCENT, fundLeftOut: P },
-  scan: { state: P, why: P, answer: P, answerWord: P, line: P, night: P, nightWords: P, play: P },
+  scan: { state: P, why: P, answer: P, answerWord: P, line: P, labels: [P], night: P, nightWords: P, play: P },
   actions: { first: P, keep: P, again: P, stop: P, mark: P, newIdea: P },
 });
 

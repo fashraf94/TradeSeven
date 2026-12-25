@@ -44,11 +44,15 @@ const { resetUidRateLimits } = await import('../_utils/sharedResearch/gate.js');
 const { NOTICE_VERSION } = await import('../_utils/invitedPlayers/notice.js');
 const { panelAnswerOf } = await import('../_utils/planUpdates/answer.js');
 const { playerAnswerOf } = await import('../_utils/invitedPlayers/playerView.js');
+const { PLAN_STALE_LINE } = await import('../_utils/ideaPlans/words.js');
 
 const INVITED_ENV = 'INVITED_PLAYER_UIDS';
 const OWNER = 'u-owner'; // on the cockpit list and admitted to the idea records: the founder's path
 const GUEST = 'u-invited'; // on the invited list only
-const IDEAS = 'u-ideas-only'; // admitted to the research route, not to the form
+// admitted to the idea records, not on the cockpit list. While the research route's mode is 'allowlist' (this file's
+// default) the SHARED gate refuses them, before the panel is asked anything; with the mode 'on' they reach the route,
+// and only the form's own switch, asked about this caller, stands between them and the panel (review UP3-1)
+const IDEAS = 'u-ideas-only';
 const STRANGER = 'u-nobody';
 const NOW = Date.parse('2026-12-21T15:00:00.000Z'); // Monday 21 Dec, 10 AM in New York
 const PLAN = { [OWNER]: 'plan-owner', [GUEST]: 'plan-guest' };
@@ -138,6 +142,16 @@ describe('GET ?panel=<planId>: one plan\'s panel', () => {
     state.mode = 'off';
     for (const uid of [OWNER, GUEST]) expect(await read(uid, { panel: PLAN[uid] })).toMatchObject({ status: 404, body: { error: 'disabled' } });
   });
+  it('a caller the route admits and the form does not: the form\'s switch is asked about THIS caller, and no panel is read (review UP3-1)', async () => {
+    state.mode = 'on';
+    const bare = await read(IDEAS, {});
+    // the control: this caller is past the shared gate (one it refuses answers 404 `disabled`, and the row would hold nothing)
+    expect(bare).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    for (const panel of [PLAN[OWNER], 'no-such-plan']) expect(await read(IDEAS, { panel }), panel).toEqual(bare);
+    expect(JSON.stringify(bare.body)).not.toContain('panel');
+    // and under the same mode the founder's path still reads its own
+    expect(await read(OWNER, { panel: PLAN[OWNER] })).toMatchObject({ status: 200, body: { panel: { planId: PLAN[OWNER] } } });
+  });
   it('beside a list, a run, a session or a picture, the other read answers and no panel is read', async () => {
     for (const other of [{ list: 'plans' }, { list: 'open' }, { runId: 'run-1' }, { sessionId: 'session-1' }, { picture: PLAN[OWNER] }]) {
       const withPanel = await read(OWNER, { panel: PLAN[OWNER], ...other });
@@ -146,6 +160,14 @@ describe('GET ?panel=<planId>: one plan\'s panel', () => {
     }
     // a panel named more than once is no plan's id
     expect(await read(OWNER, { panel: [PLAN[OWNER], PLAN[OWNER]] })).toEqual(await read(OWNER, {}));
+    // ANOTHER parameter named more than once is no string either, and no earlier read takes the request: it is refused
+    // as the same request without `panel` is, and no panel is read in its place (review UP8-4)
+    for (const other of [{ picture: ['q', 'r'] }, { runId: ['r', 's'] }, { sessionId: ['a', 'b'] }, { list: ['plans', 'open'] }]) {
+      const withPanel = await read(OWNER, { panel: PLAN[OWNER], ...other });
+      expect(withPanel, JSON.stringify(other)).toEqual(await read(OWNER, other));
+      expect(withPanel, JSON.stringify(other)).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+      expect(Object.keys(withPanel.body ?? {})).not.toContain('panel');
+    }
   });
 });
 
@@ -189,7 +211,11 @@ describe('POST { action: \'panel\' }: the player\'s answers', () => {
     accept(GUEST);
     const kept = await act(GUEST, { op: 'keep', planId: PLAN[GUEST], updateId });
     expect(kept.status, JSON.stringify(kept.body)).toBe(200);
-    expect(kept.body).toEqual(playerAnswerOf(kept.body));
+    // held against the answer as it is BEFORE the view, built here: an answer already cut can only equal itself cut
+    // again, and would show no loss (review UP8-5)
+    const raw = { ...(await panelAnswerOf(state.db, { uid: GUEST, planId: PLAN[GUEST], nowMs: NOW })), done: { op: 'keep', saved: true, replay: false, request: null, allowedFrom: null, allowedFromWords: null } };
+    expect(kept.body).toEqual(raw);
+    expect(kept.body).toEqual(playerAnswerOf(raw));
     expect(kept.body).toMatchObject({ done: { op: 'keep', saved: true }, panel: { update: { updateId, answers: ['keep'] } } });
     // an id that is none is read as a missing one (ruling R3): the update's, and the plan's
     expect(await act(GUEST, { op: 'keep', planId: PLAN[GUEST], updateId: 'a/b' })).toMatchObject({ status: 404, body: { error: 'update_not_found' } });
@@ -226,11 +252,39 @@ describe('POST { action: \'panel\' }: the player\'s answers', () => {
     expect(await act(OWNER, { op: 'keep', planId: PLAN[OWNER], updateId })).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
     expect(state.db.everything()).toEqual(before);
   });
+  it('a caller the route admits and the form does not: `panel` is an unknown action for THIS caller, and nothing is written (review UP3-1)', async () => {
+    state.mode = 'on';
+    const updateId = updateOf(OWNER).updateId;
+    const before = state.db.everything();
+    const unknown = await call(IDEAS, { method: 'POST', body: { action: 'no-such-action' } });
+    // the control: this caller is past the shared gate, and is told the action is none (not 404 `disabled`)
+    expect(unknown).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    for (const op of ['keep', 'mark', 'again', 'stop']) expect(await act(IDEAS, { op, planId: PLAN[OWNER], updateId, mark: 'useful', rev: 2, requestId: 'press-1' }), op).toEqual(unknown);
+    expect(state.db.everything()).toEqual(before);
+    // and under the same mode the founder's path still answers
+    expect(await act(OWNER, { op: 'keep', planId: PLAN[OWNER], updateId })).toMatchObject({ status: 200, body: { done: { op: 'keep', saved: true } } });
+  });
   it('a stale revision answers with the plan store\'s refusal; an operation that is none is refused', async () => {
     const updateId = updateOf(OWNER).updateId;
     expect(await act(OWNER, { op: 'stop', planId: PLAN[OWNER], updateId, rev: 1 })).toMatchObject({ status: 409, body: { error: 'plan_stale' } });
     for (const op of [undefined, 'delete', 'Keep', ['keep']]) expect(await act(OWNER, { op, planId: PLAN[OWNER], updateId }), String(op)).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
     expect(state.db.peek(`ideaPlans/${PLAN[OWNER]}`).status).toBe('following');
+  });
+  it('a refused Stop reads the plan\'s own line for a plan that moved, as the plan page\'s Stop does, on both paths: nothing went wrong (review UP4-2)', async () => {
+    accept(GUEST);
+    for (const uid of [OWNER, GUEST]) {
+      const body = { op: 'stop', planId: PLAN[uid], updateId: updateOf(uid).updateId, rev: 1 };
+      const fromPanel = await act(uid, body);
+      const fromPlanPage = await call(uid, { method: 'POST', body: { action: 'plan', op: 'stop', planId: PLAN[uid], rev: 1 } });
+      expect(fromPlanPage, uid).toMatchObject({ status: 409, body: { error: 'plan_stale', message: PLAN_STALE_LINE } });
+      expect(fromPanel, uid).toMatchObject({ status: 409, body: { error: 'plan_stale', message: PLAN_STALE_LINE } });
+      // the panel's other failures still read the Plans tab's lines: none ends with "Try again"
+      for (const bad of [{ ...body, op: 'none' }, { ...body, planId: 'no-such-plan' }, { op: 'keep', planId: PLAN[uid], updateId: 'no-such-update' }]) {
+        const r = await act(uid, bad);
+        expect(r.status, JSON.stringify(bad)).toBeGreaterThanOrEqual(400);
+        expect(r.body.message, JSON.stringify(bad)).not.toMatch(/try again\.?$/i);
+      }
+    }
   });
   // Main's rule since the onboarding guide's groundwork: wherever a plan is answered whole, a check day that has passed is
   // left out (directionPlans/pageCheckDay.js). The panel's refused Stop is one more such answer.

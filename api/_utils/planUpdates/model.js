@@ -17,7 +17,7 @@ export const CHECK_RESULTS = Object.freeze(['quiet', 'read_through', 'strained',
 export const HEALTH_STATES = Object.freeze(['not_checked', 'holding', 'strained', 'broken']);
 /** What can wake a check (planWakes/model.js WAKE_REASONS). */
 export const WAKE_REASONS = Object.freeze(['check_date', 'earnings_own', 'earnings_peer', 'request', 'unusual_move']);
-/** The reason of a check that came on its own date: every other reason is a check that came early. */
+/** The reason of a check that came on its own date. A check woken WITHOUT it came early; one woken with it and another reason was due that night. */
 export const WAKE_ON_DATE = 'check_date';
 /** The reason of a check a price move woke: the only one "why now" is said for. */
 export const WAKE_BY_MOVE = 'unusual_move';
