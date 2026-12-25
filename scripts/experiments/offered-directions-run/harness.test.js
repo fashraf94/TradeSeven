@@ -982,11 +982,15 @@ describe('one form, on a scripted route', () => {
     expect(none.posts).toHaveLength(0);
   });
   it('one link step and no more: a form that still asks for a link after it is left there, and no choice, fill or plan is ever posted', async () => {
-    // the form after the link step still holds a waiting name and still says `link`: a fifth post would find no reply
+    // the form after the link step still holds a waiting name. The route's own function says no step is left (pass 1 is
+    // two steps), so the driver is handed one that says `link` every time it is asked: a driver that asked again after
+    // its link step would post a fifth time, and find no reply (review, 24 Dec 2026)
     const still = afterArea({ stepsUsed: 2, searches: 2, steps: [{ kind: 'area', pass: 1 }, { kind: 'link', pass: 1 }], pending: [waits('DDD', 'link_not_found')] });
-    expect(formStepKindOf({ ...still, steps: [{ kind: 'area', pass: 1 }] })).toBe('link');
+    expect([formStepKindOf(still), formStepKindOf({ ...still, steps: [{ kind: 'area', pass: 1 }] })]).toEqual([null, 'link']);
     const s = scripted([opened, read(), form(afterArea()), form(still)]);
-    const rec = await runForm(s.deps, one);
+    let asked = 0;
+    const rec = await runForm({ ...s.deps, nextStepKindOf: () => { asked += 1; return 'link'; } }, one);
+    expect(asked).toBe(1);
     expect([rec.stop, s.posts.length]).toEqual(['after_link_step', 4]);
     expect(rec.link.became.map((b) => [b.symbol, b.became, b.code])).toEqual([['BBB', 'left_out', 'not_held'], ['DDD', 'still_waiting', 'link_not_found'], ['EEE', 'left_out', 'not_held']]);
     expect(s.posts.every((p) => p.op === 'open' || p.op === 'step')).toBe(true);
