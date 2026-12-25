@@ -428,11 +428,13 @@ describe('the gaps as ruled (ruling 8)', () => {
       // a reading given up after three failures on the same things (ruling 11 on session 1): shown once, never brought forward
       reading_given_up: [true, false],
       earnings_unknown: [false, false], price_missing_day: [false, false],
+      // a fund's own split inside the stretch, or no answer whether it had one: that side is not known (25 Dec 2026)
+      fund_own_split: [false, false], fund_split_unknown: [false, false],
     };
     expect(Object.fromEntries(Object.entries(GAPS).map(([code, g]) => [code, [g.result, g.forward]]))).toEqual(table);
     // every gap with a line is in the order the line is chosen by; the gaps with no line are these, by name
     expect(Object.entries(GAPS).filter(([, g]) => g.line !== null).map(([code]) => code).sort()).toEqual([...GAP_LINE_ORDER].sort());
-    expect(Object.entries(GAPS).filter(([, g]) => g.line === null).map(([code]) => code).sort()).toEqual(['earnings_unknown', 'moves_not_stored', 'price_missing_day']);
+    expect(Object.entries(GAPS).filter(([, g]) => g.line === null).map(([code]) => code).sort()).toEqual(['earnings_unknown', 'fund_own_split', 'fund_split_unknown', 'moves_not_stored', 'price_missing_day']);
     // every gap that can be the result has a line: no update is ever without one (ruling 8 on session 1)
     for (const [code, g] of Object.entries(GAPS)) if (g.result) expect(g.line, code).not.toBe(null);
     // each gap's line, written by hand

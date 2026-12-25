@@ -24,7 +24,10 @@ import { publicationNameOf } from '../evidence/publicationNames.js';
 // {publication} are filled only from a headline or a found page); and the line of a plan that returns to holding.
 // Version 3 (23 Dec 2026): "date not stated" joins the approved words. The founder chose "Yes, use them as written";
 // session 2's record said the version would go from 2 to 3 in the change that takes the DRAFT mark off.
-export const PLAN_CHECK_WORDS_VERSION = 3;
+// Version 4 (the round after the Gate B sitting, 25 Dec 2026): no line of code's changed a word. What changed is which
+// words a player may read: a model's sentence with anything after its end is refused, an abbreviation's full stop no
+// longer ends a sentence, and a report's line is always code's (paid.js).
+export const PLAN_CHECK_WORDS_VERSION = 4;
 
 /** A day in words against the check's own day; the day itself when it is not a date (never an empty blank). */
 export const dayWordsOf = (day, night) => planDateWordsOf(day, night) ?? String(day ?? '');

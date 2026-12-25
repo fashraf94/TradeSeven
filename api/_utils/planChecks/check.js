@@ -20,8 +20,10 @@
 //      search found, and only where the caller can search.
 //   5. The result: the first of wrong_if, strained, data_gap, read_through, quiet that applies (ruling 7).
 //   6. The line: the model's own sentence only for a read-through or a strained result, and only when it passed
-//      (paid.js lineCheckOf); else code's line from the founder's tables (lines.js). Every update has a line: a check
-//      with no line sends no update, and its record says so (`updateNotSent`), so the night script can count it.
+//      (paid.js lineCheckOf); else code's line from the founder's tables (lines.js). A result that rests on a report
+//      always has code's line: the model's sentence for it is not judged, not shown and not kept. Every update has a
+//      line: a check with no line sends no update, and its record says so (`updateNotSent`), so the night script can
+//      count it.
 //
 // A STRAINED PLAN'S REST CHECK reads nothing paid. What it did not read stays new for the next check (headlines,
 // reports and unusual moves alike), and a plan never rests two checks running.
@@ -73,7 +75,7 @@
 //               check's night; the earnings read the same for a report that waits for its figures
 //   readings.prices.sessions   when `last.priceStopped` is set, the caller hands the closes since the level's own
 //               day, not only those after the day last tested: a cause that has gone restarts the test from that day
-//   readings    `{ prices: { state, source, sessions, splits }, start, earnings: { state, readAt, bySymbol },
+//   readings    `{ prices: { state, source, sessions, splits, fundSplits? }, start, earnings: { state, readAt, bySymbol },
 //               news: { state, readAt, cut, reason, items } }` (free.js says each shape)
 //   notTrusted  `(fromDay, toDay) => { kind, from, to } | null`: the repo's "not trusted" list asked for this stock
 //               (corporateActionsNotTrusted.js notTrustedIn, bound to the stock by the caller). Not a function: the
@@ -111,8 +113,8 @@ import {
   LINES_PROMISING_NEXT_DAY, LINE_WITHOUT_PROMISE, MOVED_LINES, PLAN_CHECK_WORDS_VERSION, codeLineOf, fallbackLineCodeOf, movedLineCodeOf, storyEndedLineOf,
 } from './lines.js';
 import {
-  PRICE_TEST_STOPS, closesOf, dateTestOf, gapLineCodeOf, gapsRuledOf, marketDayOnOrAfter, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf, priceStopCauseOf,
-  priceStopHides, priceTestOf, reportsOf, threeMovesOf,
+  FUND_SPLIT_REASONS, PRICE_TEST_STOPS, closesOf, dateTestOf, gapLineCodeOf, gapsRuledOf, marketDayOnOrAfter, movesOf, newsOf, nextMarketDayOf, nightMoveOf, paidTurnOf,
+  priceStopCauseOf, priceStopHides, priceTestOf, reportsOf, threeMovesOf, withoutSplitFund,
 } from './free.js';
 import { PROMPT_VERSIONS, checkStepOne, checkStepTwo, planBlockOf, stepOneRequestOf, stepTwoRequestOf } from './paid.js';
 import {
@@ -199,6 +201,9 @@ const paidEntryOf = (step, answer, extra) => ({
   ...extra,
 });
 
+/** What became of the model's sentence, as the record says it: it passed, it was removed, or none was judged (the line is code's: paid.js). */
+const sentenceOf = (answer) => answer.lineIsCodes ?? (answer.line ? 'passed' : 'removed');
+
 /**
  * A wake's move of record as a thing the check carries (see the header). Null for anything that is not one: a move with
  * no day or no number is never stated.
@@ -225,12 +230,13 @@ function wakeSpanOf(m) {
 /**
  * The three moves side by side when their span IS a day a wake carries (the last check answered the session before):
  * the wake's own numbers and closes, whole, so no second figure is ever shown for that day (the go of 23 Dec 2026,
- * section 3 point 2). A part the wake says is not known is not said here either.
+ * section 3 point 2). A part the wake says is not known is not said here either; a fund's side withheld for the fund's
+ * own split names the split.
  */
 function threeOfRecordOf({ symbol, three, move, span }) {
   const side = (sym, value, closes, was) => (Number.isFinite(value)
     ? { symbol: sym ?? was?.symbol ?? null, fromClose: closes.from, toClose: closes.to, move: value }
-    : { symbol: sym ?? was?.symbol ?? null, fromClose: null, toClose: null, move: null, reason: 'not_known_on_the_wake' });
+    : { symbol: sym ?? was?.symbol ?? null, fromClose: null, toClose: null, move: null, reason: FUND_SPLIT_REASONS.includes(was?.reason) ? was.reason : 'not_known_on_the_wake' });
   return {
     from: three.from, to: three.to, ofRecord: true,
     stock: { symbol, fromClose: span.stock.from, toClose: span.stock.to, move: move.move },
@@ -307,6 +313,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   const wokenBy = [...new Set(answered.map((w) => (hasText(w.reason) ? w.reason : 'not_stated')))];
   const sessions = Array.isArray(readings?.prices?.sessions) ? readings.prices.sessions : [];
   const splits = Array.isArray(readings?.prices?.splits) ? readings.prices.splits : [];
+  // the sector fund's and the market fund's own splits: across one, that fund's side of a move is withheld
+  const fundSplits = Array.isArray(readings?.prices?.fundSplits) ? readings.prices.fundSplits : [];
   const decisions = [];
   const decide = (step, code, facts = {}) => { decisions.push({ step, code, facts, ruleVersion: PLAN_CHECK_RULE_VERSION }); };
 
@@ -346,15 +354,15 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   for (const w of answered) {
     const m = wakeMoveOf(w.move);
     if (m === null || m.day > night || wakeMoves.some((x) => x.day === m.day)) continue;
-    wakeMoves.push(m);
+    wakeMoves.push(withoutSplitFund(m, fundSplits));
     const span = wakeSpanOf(w.move);
     if (span !== null) wakeSpans.set(m.day, span);
   }
   wakeMoves.sort((a, b) => (a.day < b.day ? 1 : -1));
   const wakeMoveDays = new Set(wakeMoves.map((m) => m.day));
-  const sessionMoves = movesOf({ sessions, sinceDay: movesSince, night, seen: first ? [] : last.seen?.moves ?? [] });
+  const sessionMoves = movesOf({ sessions, sinceDay: movesSince, night, seen: first ? [] : last.seen?.moves ?? [] }).map((m) => withoutSplitFund(m, fundSplits));
   const movesAll = wakeMoves.length === 0 ? sessionMoves : [...wakeMoves, ...sessionMoves.filter((m) => !wakeMoveDays.has(m.day))].sort((a, b) => (a.day < b.day ? 1 : -1));
-  const threeFromCloses = threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, night });
+  const threeFromCloses = threeMovesOf({ symbol, base: first ? readings?.start ?? null : last.closes ?? null, sessions, splits, fundSplits, night });
   // a span that is exactly the night's own move of record is stated in the wake's numbers, never in a second figure
   const nightOfRecord = wakeMoves.find((m) => m.day === night) ?? null;
   const nightSpan = nightOfRecord === null ? null : wakeSpans.get(night) ?? null;
@@ -382,6 +390,9 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // the night's own price is needed whatever the wrong-if's kind: the moves are read from it
   const pricesIn = readings?.prices?.state === 'read' && sessions.some((s) => s?.date === night);
   if (!pricesIn) addGap({ code: 'prices_not_in', symbol, days: [night] });
+  // a fund's own split inside the stretch the three moves are measured over: that side is not known there, and it is
+  // named (never the result, never a line; its reason is on the side itself)
+  for (const side of [threeFromCloses.fund, threeFromCloses.market]) if (FUND_SPLIT_REASONS.includes(side.reason)) addGap({ code: side.reason, symbol: side.symbol, from: threeFromCloses.from, to: night });
   if (date.applies) decide('date', date.first ? 'reached_now' : date.reached ? 'reached_before' : 'not_reached', { day: date.day, night });
   for (const g of [...reports.gaps, ...news.gaps]) addGap(g);
   decide('reports', reports.fresh.length > 0 ? 'new' : 'none_new', { fresh: reports.fresh.map((r) => r.id), waiting: reports.waiting.map((r) => r.id), earningsState: readings?.earnings?.state ?? null });
@@ -503,7 +514,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
         handed: (request?.handed ?? []).map((h) => ({ n: h.n, kind: h.thing.kind, id: h.thing.id, textLength: h.text.length, textHash: sha256(h.text) })),
         verdict: checked?.ok ? checked.verdict : null, itemId: checked?.ok && checked.verdict !== 'none' ? checked.thing.id : null,
         quote: checked?.ok && checked.verdict !== 'none' ? checked.quote : null,
-        sentence: checked?.ok && checked.verdict !== 'none' ? (checked.line ? 'passed' : 'removed') : null,
+        sentence: checked?.ok && checked.verdict !== 'none' ? sentenceOf(checked) : null,
         removed: checked?.ok && checked.verdict !== 'none' ? checked.removed : [],
         refusedClaim: checked !== null && !checked.ok ? checked.code : null,
       }));
@@ -536,7 +547,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
         if (movesNotRead.length === 0) movesHandled = true;
         else movesReadHere = moves.filter((m) => readingDone.has(m.id)).map((m) => m.id);
         decide('paid_two', checked.verdict, {
-          itemId: finding?.thing.id ?? null, sentence: finding ? (finding.line ? 'passed' : 'removed') : null,
+          itemId: finding?.thing.id ?? null, sentence: finding ? sentenceOf(checked) : null,
           ...(searchFailed ? { searchFailed: true, notRead: unreadId } : {}), ...(movesNotRead.length > 0 ? { movesNotRead } : {}),
         });
       }
@@ -560,7 +571,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
   // ── 5. the result ──────────────────────────────────────────────────────────
   // a check woken for a move with no unusual day in its span: the wake's own move of record when it carries one; the
   // night's stored figure only when no wake carries a move (the replay's cases, and a wake made before rule plan-wake/2)
-  const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? (wakeMoves.length > 0 ? wakeMoves[0] : nightMoveOf({ sessions, night })) : null);
+  const nightMove = wokenBy.includes('unusual_move') && wakeMoves.length === 0 ? nightMoveOf({ sessions, night }) : null;
+  const moved = moves[0] ?? (wokenBy.includes('unusual_move') ? wakeMoves[0] ?? (nightMove === null ? null : withoutSplitFund(nightMove, fundSplits)) : null);
   // a move whose fund's or market's move is not stored: the gap is recorded, never the result, and the "moved" line
   // states the parts that are stored (ruling 2 on session 1)
   const fundStored = moved !== null && Number.isFinite(moved.fundMove);
@@ -598,7 +610,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     reason = finding.verdict === 'wrong_if_claim' ? 'wrong_if_claimed' : finding.verdict === 'strained' ? 'model_strained' : 'model_read_through';
     // a wrong-if the model believes was met is always said in code's words, as not confirmed (the approved line);
     // the model's own sentence, when it passed, is kept for "what we know" only. Code's fallback line is the thing's
-    // own: a headline's or a found page's, a report's, a move's (ruling 3 on session 1)
+    // own: a headline's or a found page's, a report's, a move's (ruling 3 on session 1). On a report there is no
+    // sentence of the model's here at all: `finding.line` is null
     line = finding.line && finding.verdict !== 'wrong_if_claim'
       ? { text: finding.line, by: 'model', code: null }
       : codeLineOf(fallbackLineCodeOf({ verdict: finding.verdict, kind: finding.thing.kind }), fallbackFactsOf(finding.thing, { symbol, night }));
@@ -767,7 +780,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     since: { first, night: first ? null : last.night, checkId: first ? null : last.checkId ?? null, startDay },
     plan: { wrongIf: wrongIf === null ? null : structuredClone(wrongIf), wrongIfKind, counted: (Array.isArray(counted) ? counted : []).map((c) => (hasText(c) ? { symbol: c } : { symbol: c?.symbol, as: c?.as })), healthBefore: before },
     inputs: {
-      prices: { state: readings?.prices?.state ?? null, source: readings?.prices?.source ?? null, sessions: structuredClone(sessions), splits: structuredClone(splits), start: first ? readings?.start ?? null : null },
+      prices: { state: readings?.prices?.state ?? null, source: readings?.prices?.source ?? null, sessions: structuredClone(sessions), splits: structuredClone(splits), ...(fundSplits.length > 0 ? { fundSplits: structuredClone(fundSplits) } : {}), start: first ? readings?.start ?? null : null },
       earnings: { state: readings?.earnings?.state ?? null, readAt: readings?.earnings?.readAt ?? null, bySymbol: isObject(readings?.earnings?.bySymbol) ? structuredClone(readings.earnings.bySymbol) : null },
       news: {
         state: readings?.news?.state ?? null, readAt: readings?.news?.readAt ?? null, cut: readings?.news?.cut === true, returned: news.known,

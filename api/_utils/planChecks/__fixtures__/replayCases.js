@@ -27,6 +27,9 @@
 // last night now says the plan is back to holding. Cases 31 to 34 were added by hand for them (30 is the wake job's
 // second run, in wakeRunMeets.test.js): the price test said once and then standing, a move with a part not stored,
 // a report's fallback line, and a reading given up after three failures.
+//
+// THE ROUND AFTER THE GATE B SITTING (25 Dec 2026, section 3) changed the line of cases 03 and 22, rewritten by hand: a
+// report's line is always code's approved one, whatever sentence the model wrote.
 
 const DAYS = Object.freeze([
   '2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05', '2027-02-08', '2027-02-09', '2027-02-10', '2027-02-11', '2027-02-12',
@@ -113,7 +116,7 @@ export const REPLAY_CASES = Object.freeze([
       night: '2027-02-10', wokenBy: ['earnings_peer'], prices: { sessions: flat('2027-02-08', '2027-02-10'), splits: [] },
       reports: [{ symbol: 'CNH', date: '2027-02-10', period: '2026-12-31', timing: 'BeforeMarket', epsActual: 0.41, epsEstimate: 0.36 }], items: [],
       canned: { one: { flagged: [1] }, two: { verdict: 'read_through', item: 1, quote: 'CNH reported earnings per share of 0.41', line: 'CNH reported earnings per share of 0.41.' } },
-      expect: { result: 'read_through', reason: 'model_read_through', paidSteps: 2, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-18', line: 'CNH reported earnings per share of 0.41.', lineBy: 'model', gaps: [], known: false, update: true },
+      expect: { result: 'read_through', reason: 'model_read_through', paidSteps: 2, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-18', line: 'A new report may relate to your reason: CNH\'s earnings per share, reported Wednesday, February 10.', lineBy: 'code', gaps: [], known: false, update: true },
     }],
   },
   {
@@ -367,7 +370,7 @@ export const REPLAY_CASES = Object.freeze([
         night: '2027-02-17', wokenBy: ['earnings_own'], prices: { sessions: flat('2027-02-11', '2027-02-17'), splits: [] },
         reports: [{ symbol: 'DE', date: '2027-02-17', period: '2027-01-31', timing: 'BeforeMarket', epsActual: 5.31, epsEstimate: 5.2 }], items: [],
         canned: { one: { flagged: [1] }, two: { verdict: 'read_through', item: 1, quote: 'DE reported earnings per share of 5.31', line: 'Deere reported earnings per share of 5.31.' } },
-        expect: { result: 'read_through', reason: 'model_read_through', paidSteps: 2, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-24', line: 'Deere reported earnings per share of 5.31.', lineBy: 'model', gaps: [], known: false, update: true },
+        expect: { result: 'read_through', reason: 'model_read_through', paidSteps: 2, health: ['holding', 0, 0], ended: false, nextCheck: '2027-02-24', line: 'A new report may relate to your reason: DE\'s earnings per share, reported Wednesday, February 17.', lineBy: 'code', gaps: [], known: false, update: true },
       },
     ],
   },
@@ -492,11 +495,11 @@ export const REPLAY_CASES = Object.freeze([
     }],
   },
   {
-    id: '33', title: 'a model\'s line about a peer\'s report fails the word rules: code\'s line is the report\'s own, and names the peer', plan: PLAN(), lastCheck: LAST('2027-02-08'),
+    id: '33', title: 'a model\'s line about a peer\'s report is not judged: code\'s line is the report\'s own, and names the peer', plan: PLAN(), lastCheck: LAST('2027-02-08'),
     nights: [{
       night: '2027-02-10', wokenBy: ['earnings_peer'], prices: { sessions: flat('2027-02-08', '2027-02-10'), splits: [] },
       reports: [{ symbol: 'CNH', date: '2027-02-10', period: '2026-12-31', timing: 'BeforeMarket', epsActual: 0.31, epsEstimate: 0.36 }], items: [],
-      // the sentence does not name the figures as earnings per share, so it is removed
+      // a report's line is always code's (25 Dec 2026): the model's sentence is not judged, and it is kept nowhere
       canned: { one: { flagged: [1] }, two: { verdict: 'strained', item: 1, quote: 'CNH reported earnings per share of 0.31', line: 'CNH came in at 0.31 against an expected 0.36.' } },
       absent: ['came in at', 'against an expected'],
       expect: {
