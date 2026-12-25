@@ -203,7 +203,18 @@ export const WIRE_VALIDATOR_VERSION = '1.7.0';
 // moves mechanically as the constant host: NINE per-file hashes move.
 // TICKER_TO_SECTOR untouched (no validator bump). Editorial gate off, so the
 // gateEpoch reset is dormant.
-export const WIRE_GENERATION_VERSION = 25;
+// v26 (the 2027 macro dates, Dec 25, 2026): the value lock on
+// macroCalendar#TIER1_CALENDAR_VALUE_LOCK fires — the seven typed lists gain
+// their 2027 entries (75 events), and seven computed 2027 dates move to the
+// publishers' own (RELEASE_DATE_EXCEPTIONS; the January jobs report is Jan 8,
+// not Jan 4). No 2026 event changes. This changes WHICH econ recaps Neta can
+// write from January 2027, NOT the request bytes of any story. The version is a
+// provenance label on Wire envelopes and entries; it is in no idempotency,
+// payload, chain or story key (read again before the bump), so no story
+// generates twice. This file moves mechanically as the constant host: ONE
+// per-file hash and ONE value hash move. TICKER_TO_SECTOR untouched (no
+// validator bump). Editorial gate off, so the gateEpoch reset is dormant.
+export const WIRE_GENERATION_VERSION = 26;
 export const WIRE_DIGEST_RENDERER_VERSION = '1.0.0';
 
 // ── N3 editorial version constants (Spec V1.2 N3, F-M3/F-M4) ──────────────

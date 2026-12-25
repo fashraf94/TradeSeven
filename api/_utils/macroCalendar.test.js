@@ -15,13 +15,24 @@ import {
   RETAIL_SALES_RELEASES_2026,
   GDP_RELEASES_2026,
   PRODUCTIVITY_RELEASES_2026,
+  FOMC_DECISIONS_2027,
+  CPI_RELEASES_2027,
+  PPI_RELEASES_2027,
+  PCE_RELEASES_2027,
+  RETAIL_SALES_RELEASES_2027,
+  GDP_RELEASES_2027,
+  PRODUCTIVITY_RELEASES_2027,
+  RELEASE_DATE_EXCEPTIONS,
+  TIER1_CALENDAR_VALUE_LOCK,
   getMacroEventsInWindow,
   getNFPDates,
   getJOLTSDates,
   getISMManufacturingDates,
   getISMServicesDates,
   getConsumerConfidenceDates,
+  getJoblessClaimsDates,
 } from './macroCalendar.js';
+import { MAINTAINED_HOLIDAY_YEARS, isMarketHoliday } from './marketSchedule.js';
 
 const ALL_HARDCODED_ARRAYS = [
   FOMC_DECISIONS_2026,
@@ -31,6 +42,14 @@ const ALL_HARDCODED_ARRAYS = [
   RETAIL_SALES_RELEASES_2026,
   GDP_RELEASES_2026,
   PRODUCTIVITY_RELEASES_2026,
+  FOMC_DECISIONS_2027,
+  CPI_RELEASES_2027,
+  PPI_RELEASES_2027,
+  PCE_RELEASES_2027,
+  RETAIL_SALES_RELEASES_2027,
+  GDP_RELEASES_2027,
+  PRODUCTIVITY_RELEASES_2027,
+  RELEASE_DATE_EXCEPTIONS,
 ];
 const SNAPSHOTS = ALL_HARDCODED_ARRAYS.map((arr) => arr.slice());
 
@@ -455,16 +474,235 @@ describe('getMacroEventsInWindow — integration with computed helpers + FOMC', 
   });
 
   it('year-spanning window 2026-12-28 → 2027-01-05 returns Dec 2026 entries and computed Jan 2027 entries', () => {
-    // Documented PR 2 behavior: hardcoded arrays are 2026-only; computed
-    // helpers are called per-year for both 2026 and 2027. So the 2027 portion
-    // gets NFP / JOLTS / ISM / Consumer Confidence but no CPI/PPI/etc.
+    // Computed helpers are called per-year for both 2026 and 2027. The first
+    // typed 2027 date is Jan 13 (CPI), so this window's 2027 part is computed.
     const events = getMacroEventsInWindow({ fromDate: '2026-12-28', toDate: '2027-01-05' });
 
-    // Should include at least one 2027 computed event (ISM Mfg first BD of Jan 2027 = Jan 4 Mon)
+    // Should include at least one 2027 computed event (ISM Mfg, Tue Jan 5 2027)
     const jan2027 = events.filter((e) => e.date.startsWith('2027'));
     expect(jan2027.length).toBeGreaterThan(0);
     // And the Consumer Confidence Dec 2026 last Tuesday is Dec 29
     const cc = events.filter((e) => e.category === 'Consumer Confidence' && e.date === '2026-12-29');
     expect(cc).toHaveLength(1);
+  });
+});
+
+// =============================================================================
+// 2027 — the typed lists
+// =============================================================================
+
+// Every date as the publisher printed it on 2026-12-25 (sources in
+// macroCalendar.js). The whole list is pinned, not only its ends: a middle entry
+// moved with its weekday would pass the weekday row below.
+const LISTS_2027 = [
+  ['FOMC', FOMC_DECISIONS_2027, [
+    '2027-01-27', '2027-03-17', '2027-04-28', '2027-06-09', '2027-07-28', '2027-09-15', '2027-11-17',
+  ], 'FOMC rate decision', 'FOMC rate decision + Summary of Economic Projections'],
+  ['CPI', CPI_RELEASES_2027, [
+    '2027-01-13', '2027-02-11', '2027-03-10', '2027-04-13', '2027-05-12', '2027-06-10',
+    '2027-07-14', '2027-08-11', '2027-09-14', '2027-10-14', '2027-11-10', '2027-12-10',
+  ], 'CPI (December)', 'CPI (November)'],
+  ['PPI', PPI_RELEASES_2027, [
+    '2027-01-14', '2027-02-12', '2027-03-12', '2027-04-14', '2027-05-13', '2027-06-11',
+    '2027-07-15', '2027-08-10', '2027-09-10', '2027-10-15', '2027-11-12', '2027-12-15',
+  ], 'PPI (December)', 'PPI (November)'],
+  ['PCE', PCE_RELEASES_2027, [
+    '2027-01-28', '2027-02-25', '2027-03-31', '2027-04-29', '2027-05-27', '2027-06-25',
+    '2027-07-29', '2027-08-25', '2027-09-30', '2027-10-28', '2027-11-24', '2027-12-22',
+  ], 'PCE (December)', 'PCE (November)'],
+  ['Retail Sales', RETAIL_SALES_RELEASES_2027, [
+    '2027-01-15', '2027-02-17', '2027-03-16', '2027-04-16', '2027-05-14', '2027-06-16',
+    '2027-07-16', '2027-08-16', '2027-09-16', '2027-10-15', '2027-11-16', '2027-12-15',
+  ], 'Retail Sales (December)', 'Retail Sales (November)'],
+  ['GDP', GDP_RELEASES_2027, [
+    '2027-01-28', '2027-02-25', '2027-03-31', '2027-04-29', '2027-05-27', '2027-06-25',
+    '2027-07-29', '2027-08-25', '2027-09-30', '2027-10-28', '2027-11-24', '2027-12-22',
+  ], 'GDP Q4 2026 advance estimate', 'GDP Q3 2027 third estimate'],
+  ['Productivity', PRODUCTIVITY_RELEASES_2027, [
+    '2027-02-04', '2027-03-04', '2027-05-06', '2027-06-03', '2027-08-05', '2027-09-02', '2027-11-04', '2027-12-07',
+  ], 'Productivity Q4 2026 preliminary', 'Productivity Q3 2027 revised'],
+];
+
+describe('2027 typed lists', () => {
+  for (const [category, list, dates, firstEvent, lastEvent] of LISTS_2027) {
+    it(`${category}: the first and last entry`, () => {
+      expect(list[0]).toMatchObject({ date: dates[0], category, event: firstEvent });
+      expect(list.at(-1)).toMatchObject({ date: dates.at(-1), category, event: lastEvent });
+    });
+
+    it(`${category}: every date the publisher printed, in order`, () => {
+      expect(list.map((e) => e.date)).toEqual(dates);
+    });
+
+    it(`${category}: the same time and category on every entry, and an impact the brief reads`, () => {
+      for (const e of list) {
+        expect(e.time).toBe(category === 'FOMC' ? '2:00 PM ET' : '8:30 AM ET');
+        expect(e.category).toBe(category);
+        expect(['high', 'medium']).toContain(e.impact);
+      }
+    });
+  }
+
+  it('the monthly reports name the month before the release', () => {
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    for (const [category, list] of LISTS_2027.filter(([c]) => ['CPI', 'PPI', 'PCE', 'Retail Sales'].includes(c))) {
+      for (const e of list) {
+        const release = Number(e.date.slice(5, 7));
+        expect(e.event, e.date).toBe(`${category} (${months[(release + 10) % 12]})`);
+      }
+    }
+  });
+
+  it('the October 26-27 strategy meeting is not a rate decision', () => {
+    const october = getMacroEventsInWindow({ fromDate: '2027-10-01', toDate: '2027-10-31' });
+    expect(october.filter((e) => e.category === 'FOMC')).toEqual([]);
+  });
+
+  it('the projections meetings are the ones the Fed stars: March, June, September, November', () => {
+    expect(FOMC_DECISIONS_2027.filter((e) => e.event.includes('Summary of Economic Projections')).map((e) => e.date))
+      .toEqual(['2027-03-17', '2027-06-09', '2027-09-15', '2027-11-17']);
+  });
+
+  it('only the advance GDP estimate is high impact, as in 2026', () => {
+    for (const e of GDP_RELEASES_2027) {
+      expect(e.impact, e.event).toBe(e.event.includes('advance') ? 'high' : 'medium');
+    }
+  });
+});
+
+// =============================================================================
+// Every maintained year has every typed list
+// =============================================================================
+
+// Extending the market calendar (MAINTAINED_HOLIDAY_YEARS) by a year turns these
+// rows red until that year's lists are typed in. They read through
+// getMacroEventsInWindow, so a list that exists but is not wired in fails too.
+describe('every typed list covers every maintained year', () => {
+  const TYPED = ['FOMC', 'CPI', 'PPI', 'PCE', 'Retail Sales', 'GDP', 'Productivity'];
+
+  for (const year of MAINTAINED_HOLIDAY_YEARS) {
+    for (const category of TYPED) {
+      it(`${category} has entries in ${year}`, () => {
+        const found = getMacroEventsInWindow({ fromDate: `${year}-01-01`, toDate: `${year}-12-31` })
+          .filter((e) => e.category === category);
+        expect(
+          found.length,
+          `macroCalendar.js has no ${category} dates for ${year}. Add the ${year} list from the publisher's page named in ` +
+          'its header, and check the computed rules against their pages (RELEASE_DATE_EXCEPTIONS) at the same time.',
+        ).toBeGreaterThan(0);
+      });
+    }
+
+    it(`the Wire value lock covers ${year}`, () => {
+      const locked = TIER1_CALENDAR_VALUE_LOCK.filter((e) => e.date.startsWith(`${year}-`));
+      expect(locked.length, `extend TIER1_CALENDAR_VALUE_LOCK to ${year}-12-31`)
+        .toBe(getMacroEventsInWindow({ fromDate: `${year}-01-01`, toDate: `${year}-12-31` }).length);
+    });
+  }
+});
+
+// =============================================================================
+// Exceptions to the computed rules
+// =============================================================================
+
+describe('RELEASE_DATE_EXCEPTIONS', () => {
+  const HELPERS = {
+    NFP: getNFPDates,
+    'ISM Manufacturing': getISMManufacturingDates,
+    'ISM Services': getISMServicesDates,
+    'Consumer Confidence': getConsumerConfidenceDates,
+    'Jobless Claims': getJoblessClaimsDates,
+  };
+
+  it('January 2027: the jobs report is on Friday Jan 8, not on Monday Jan 4', () => {
+    const jobs = getMacroEventsInWindow({ fromDate: '2027-01-01', toDate: '2027-01-31' }).filter((e) => e.category === 'NFP');
+    expect(jobs).toEqual([{
+      date: '2027-01-08', day: 'Friday', time: '8:30 AM ET', category: 'NFP', impact: 'high', event: 'Nonfarm Payrolls (December)',
+    }]);
+  });
+
+  // The publishers' whole 2027 schedules, read 2026-12-25: BLS, ISM, and the
+  // Conference Board's Economic Indicator Calendar.
+  it.each([
+    ['NFP', [
+      '2027-01-08', '2027-02-05', '2027-03-05', '2027-04-02', '2027-05-07', '2027-06-04',
+      '2027-07-02', '2027-08-06', '2027-09-03', '2027-10-08', '2027-11-05', '2027-12-03',
+    ]],
+    ['ISM Manufacturing', [
+      '2027-01-05', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-03', '2027-06-01',
+      '2027-07-01', '2027-08-02', '2027-09-01', '2027-10-01', '2027-11-01', '2027-12-01',
+    ]],
+    ['ISM Services', [
+      '2027-01-07', '2027-02-03', '2027-03-03', '2027-04-05', '2027-05-05', '2027-06-03',
+      '2027-07-06', '2027-08-04', '2027-09-03', '2027-10-05', '2027-11-03', '2027-12-03',
+    ]],
+    ['Consumer Confidence', [
+      '2027-01-26', '2027-02-23', '2027-03-30', '2027-04-27', '2027-05-25', '2027-06-29',
+      '2027-07-27', '2027-08-31', '2027-09-28', '2027-10-26', '2027-11-23', '2027-12-21',
+    ]],
+  ])('%s: all twelve 2027 dates match the publisher', (category, dates) => {
+    expect(HELPERS[category](2027).map((e) => e.date)).toEqual(dates);
+  });
+
+  it('holds only dates the rule gets wrong, and every entry is used', () => {
+    const entries = RELEASE_DATE_EXCEPTIONS.slice();
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      const label = `${entry.category} ${entry.slot}`;
+      const helper = HELPERS[entry.category];
+      expect(helper, `${label}: no computed rule for this category`).toBeDefined();
+      const year = Number(entry.slot.slice(0, 4));
+      const withEntry = helper(year);
+      RELEASE_DATE_EXCEPTIONS.splice(0, RELEASE_DATE_EXCEPTIONS.length, ...entries.filter((x) => x !== entry));
+      const withoutEntry = helper(year);
+      RELEASE_DATE_EXCEPTIONS.splice(0, RELEASE_DATE_EXCEPTIONS.length, ...entries);
+
+      const moved = withEntry.flatMap((e, i) => (e.date === withoutEntry[i].date ? [] : [[withoutEntry[i], e]]));
+      expect(moved.length, `${label}: the entry must move exactly one release`).toBe(1);
+      const [[rule, published]] = moved;
+      expect(published.date, label).toBe(entry.date);
+      expect(published.event, `${label}: the report keeps its month`).toBe(rule.event);
+      // The slot is the rule's month, or its Thursday for the weekly claims.
+      if (entry.slot.length === 10) expect(rule.date, label).toBe(entry.slot);
+      else expect(rule.date.slice(0, 7), label).toBe(entry.slot);
+    }
+  });
+});
+
+// =============================================================================
+// The whole of 2027, and the new year
+// =============================================================================
+
+describe('2027 as a reader sees it', () => {
+  const YEAR = { fromDate: '2027-01-01', toDate: '2027-12-31' };
+
+  it('every weekday matches its date', () => {
+    for (const e of getMacroEventsInWindow(YEAR)) {
+      expect(e.day, `${e.date} ${e.event}`).toBe(expectedWeekday(e.date));
+    }
+  });
+
+  // No publisher lists a 2027 release on a market holiday or a weekend. If one
+  // ever does, name that date here with its page.
+  it('no release falls on a market holiday or a weekend', () => {
+    const closed = getMacroEventsInWindow(YEAR)
+      .filter((e) => isMarketHoliday(e.date) || ['Saturday', 'Sunday'].includes(expectedWeekday(e.date)));
+    expect(closed).toEqual([]);
+  });
+
+  it('a window across the new year returns both years, in order', () => {
+    const events = getMacroEventsInWindow({ fromDate: '2026-12-15', toDate: '2027-01-15' });
+    const dates = events.map((e) => e.date);
+    expect(dates).toEqual([...dates].sort());
+    const typed = events.filter((e) => !['Jobless Claims', 'ISM Manufacturing', 'ISM Services', 'Consumer Confidence'].includes(e.category));
+    expect(typed.map((e) => `${e.date} ${e.event}`)).toEqual([
+      '2026-12-15 PPI (November)',
+      '2026-12-23 PCE (November)',
+      '2026-12-23 GDP Q3 2026 third estimate',
+      '2027-01-08 Nonfarm Payrolls (December)',
+      '2027-01-13 CPI (December)',
+      '2027-01-14 PPI (December)',
+      '2027-01-15 Retail Sales (December)',
+    ]);
   });
 });

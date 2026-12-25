@@ -526,7 +526,7 @@ describe('file-directive — the budget is SERVER-DERIVED from the game mode (ru
     expect(b.id).toBe('group-xyz_owner-1_3');
     expect(b.data).toMatchObject({ groupId: 'group-xyz', uid: 'owner-1', dayN: 3, count: 5 });
     expect(b.opts).toEqual({ merge: true });
-    expect(b.data.updatedAt).toMatch(/^2026-/);
+    expect(b.data.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     // The tournament exchange carries the group (Catalog #9).
     expect(w.data.chatExchanges.items[0].groupId).toBe('group-xyz');
     // Both writes landed as ONE commit (one transaction attempt).
