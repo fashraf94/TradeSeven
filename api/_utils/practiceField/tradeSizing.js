@@ -141,7 +141,8 @@
 // the scan's own, `{session}_{symbol}_{family}`, and the record's `symbol` is what every limit of a stock groups it
 // by. A record whose symbol is not the one its id names was changed after the rule made it, and which of the two was
 // changed cannot be told: no plan of either stock is sized or filled beside it (`book_position_unusable`, because
-// `RECORD_NAMES_ANOTHER_STOCK`), whether or not that record's own plan is handed in. Other stocks go on.
+// `RECORD_NAMES_ANOTHER_STOCK`), whether or not that record's own plan is handed in. Other stocks go on. A chosen
+// plan whose id is no setup's id at all names no stock: it cannot be read, and no setup of any stock is sized beside it.
 // A BOOK IN WHICH ONE OF THE WINDOW'S PLANS IS ALREADY AN OPEN POSITION IS NOT THE BOOK BEFORE THE
 // WINDOW: an open position is in no stock's group, so the plans still to fill would be shared out without it. A
 // caller fills a whole window from the one book (tradeSizingBook.js), or keeps that book until the window is done.
@@ -430,12 +431,12 @@ export const RECORD_NAMES_ANOTHER_STOCK = 'record_names_another_stock';
 
 /**
  * What a scan id names as its stock (`{session}_{symbol}_{family}`: three parts, none holding an underscore, the
- * first a session and the last a family's name), or null for an id of another form, which names none. It is only
- * ever compared with a record's own symbol, which is a symbol: a middle part that is none equals no record's.
+ * first a session, the second a symbol and the last a family's name), or null for an id of another form, which is no
+ * setup's id and names no stock.
  */
-function stockOfId(id) {
+export function stockOfId(id) {
   const parts = id.split('_');
-  return parts.length === 3 && isSession(parts[0]) && parts[2].length > 0 ? parts[1] : null;
+  return parts.length === 3 && isSession(parts[0]) && isSymbol(parts[1]) && parts[2].length > 0 ? parts[1] : null;
 }
 
 /** The family is the suffix of the scan's id: `{session}_{symbol}_{family}`. */
@@ -818,9 +819,13 @@ function bookOf(book, marks, setup, at, reasons) {
     // review of session 2). Where the two differ the record left one stock's group and joined another's, and which of
     // the two is right cannot be told: a setup in either stock has no size beside it. Every chosen plan of the book
     // is checked, handed in to this window or not. A setup in a third stock is answered as ever.
+    // AN ID THAT IS NO SETUP'S NAMES NO STOCK (the fresh review of Part 3): the record cannot be held to its id, and
+    // which stock's plans it stood among cannot be told at all. It is a position that cannot be read, and no setup is
+    // sized beside it, in whatever stock. (Every plan this rule chose carries its setup's id: `plannedPositionOf`.)
     if (exact.state === 'chosen') {
       const named = stockOfId(id);
-      if (named !== exact.symbol && (named === setup.symbol || exact.symbol === setup.symbol)) strays.add(id);
+      if (named === null) unusable.add(id);
+      else if (named !== exact.symbol && (named === setup.symbol || exact.symbol === setup.symbol)) strays.add(id);
     }
     const use = takenBy(exact);
     used.plannedRisk = addDecimal(used.plannedRisk, use.plannedRisk);
@@ -838,7 +843,7 @@ function bookOf(book, marks, setup, at, reasons) {
   // record of another stock than its id names; a book that also holds a position that cannot be read at all says none.
   if (unnamed > 0 || unusable.size > 0 || strays.size > 0) {
     const onlyStrays = unnamed === 0 && unusable.size === 0;
-    reasons.add('book_position_unusable', { input: 'book.positions', ids: [...unusable, ...strays].sort(), unnamed, ...(onlyStrays ? { because: RECORD_NAMES_ANOTHER_STOCK } : {}) });
+    reasons.add('book_position_unusable', { input: 'book.positions', ids: [...new Set([...unusable, ...strays])].sort(), unnamed, ...(onlyStrays ? { because: RECORD_NAMES_ANOTHER_STOCK } : {}) });
   }
   if (ownWrong !== null) reasons.add('plan_unusable', { input: 'book.positions', id: setup.id, fields: ownWrong });
   // The cash a fill works with is free cash plus the plan's own claim given back: together they are part of equity too.

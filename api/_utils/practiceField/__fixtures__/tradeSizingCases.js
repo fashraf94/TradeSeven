@@ -149,8 +149,8 @@ export const scanOf = (family) => FAMILIES.find((f) => f.family === family)?.ver
 
 /**
  * The scan's own names, as the scan's own files give them today: its families' ids in the order it lists them, the
- * levels rule each works its stop out by, and every family it has. For the row that holds the rule reads its three
- * reviewed families from these and types none again. (Handed on from here: this file is one the scan's import guard
+ * levels rule each works its stop out by, and every family it has. For the row that compares the three reviewed
+ * pairs the rule writes out with the scan's own of today. (Handed on from here: this file is one the scan's import guard
  * names; the rule's test files are not.)
  */
 export const SCAN_NAMES = Object.freeze({

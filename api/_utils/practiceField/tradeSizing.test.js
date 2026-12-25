@@ -385,7 +385,8 @@ describe('beside open positions and plans already chosen', () => {
   });
 
   it('a plan chosen and not filled counts at its planned price paid, exactly as an open position does at its mark', () => {
-    const book = (state) => ({ equityCents: 10_000_000, freeCashCents: 9_000_000, marksSession: SIGNAL, positions: [position('P', { state })] });
+    // (a chosen plan is named by its setup's id; an open position by whatever name the book gives it)
+    const book = (state) => ({ equityCents: 10_000_000, freeCashCents: 9_000_000, marksSession: SIGNAL, positions: [position(`${SIGNAL}_P_tf1`, { symbol: 'P', state })] });
     expect(size({ book: book('chosen') }).limits).toEqual(size({ book: book('open') }).limits);
     expect(POSITION_STATES).toEqual(['open', 'chosen']);
   });
@@ -797,19 +798,29 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     expect(withPositions([position('A', { allowancePerShare: 8.8887 })]).money.answer).toBe('sized');
     // A CHOSEN PLAN SAYS WHICH WINDOW IT FILLS IN (Astra, 24 Dec 2026, question 2): its entry session, and the one window.
     // One that does not is never read as a plan of no window, outside every stock's volume: the book cannot be read
-    const chosen = position('A', { state: 'chosen' });
+    const A_PLAN = `${SIGNAL}_A_tf1`;
+    const chosen = position(A_PLAN, { symbol: 'A', state: 'chosen' });
     expect(chosen).toMatchObject({ entrySession: ENTRY, window: FILL_WINDOW });
     expect(withPositions([chosen]).money.answer).toBe('sized');
     for (const fields of [{ entrySession: null }, { entrySession: undefined }, { entrySession: '2026-6-11' }, { entrySession: '2026-06-31' }, { entrySession: 20260611 }, { window: null }, { window: undefined }, { window: '1200_central' }]) {
-      expect(withPositions([{ ...chosen, ...fields }]).money.reasons, JSON.stringify(fields)).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['A'], unnamed: 0 }]);
+      expect(withPositions([{ ...chosen, ...fields }]).money.reasons, JSON.stringify(fields)).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [A_PLAN], unnamed: 0 }]);
     }
+    // A CHOSEN PLAN IS NAMED BY ITS SETUP'S ID (`{session}_{symbol}_{family}`; the fresh review of Part 3). One named
+    // any other way names no stock, so it cannot be held to the stock its record says, nor put in any stock's window:
+    // the book cannot be read, whichever stock is being sized. An open position is named as the book names it
+    for (const id of ['A', 'A_PLAN', `${SIGNAL}_A`, `${SIGNAL}_A_`, `${SIGNAL}_a_tf1`, `${SIGNAL}_A.B_tf1`, `${SIGNAL}_A_tf1_x`, `${SIGNAL}__tf1`, `x${SIGNAL}_A_tf1`, '2026-06-31_A_tf1', '2026-6-10_A_tf1']) {
+      expect(withPositions([{ ...chosen, id }]).money.reasons, id).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [id], unnamed: 0 }]);
+      expect(withPositions([{ ...position(id), symbol: 'A' }]).money.answer, id).toBe('sized');
+    }
+    // (a family's name is not held to the reviewed three: a share class in the symbol, and any family, name a stock)
+    for (const id of [`${SIGNAL}_BRK-B_tf1`, `${SIGNAL}_A_zz9`]) expect(withPositions([{ ...chosen, id, symbol: id.split('_')[1] }]).money.answer, id).toBe('sized');
     // A CHOSEN PLAN SAYS ITS CLAIM ON CASH, its shares at its planned price paid rounded up to the cent, whichever
     // setup is being sized: 75 shares at 100 claim 7,500.00. One that says another claim, or none, was changed after
     // the rule made it, and its shares are no more to be trusted than its claim. (v0.4 as first built held only the
     // plan being filled to its claim, and counted every other plan at whatever shares its record said.)
     expect(chosen.reservedCents).toBe(750_000);
     for (const fields of [{ reservedCents: 750_001 }, { reservedCents: 749_999 }, { reservedCents: 0 }, { reservedCents: null }, { reservedCents: undefined }, { reservedCents: '750000' }, { reservedCents: 750_000.5 }, { shares: 74 }, { price: 100.01 }]) {
-      expect(withPositions([{ ...chosen, ...fields }]).money.reasons, JSON.stringify(fields)).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['A'], unnamed: 0 }]);
+      expect(withPositions([{ ...chosen, ...fields }]).money.reasons, JSON.stringify(fields)).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [A_PLAN], unnamed: 0 }]);
       expect(positionUseOf({ ...chosen, ...fields }), JSON.stringify(fields)).toBeNull();
     }
     // the claim is rounded UP: 75.000001 shares at 100.01 are 7,500.7501 dollars, and claim 7,500.76
@@ -1455,6 +1466,11 @@ describe('a record is believed only where the scan\'s own functions give it agai
     expect([a.money.answer, a.size?.shares ?? null]).toEqual(['follow_only', null]); // v0.4: sized, at the size above
     expect(a.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'levels_unusable', input: 'setup.levels', fields: ['target'] }] });
     expect([a.size, a.limits]).toEqual([null, null]);
+    // a stop that is not its rule's beside a target that is not: both are named, the stop first
+    const twice = made();
+    twice.setup.levels.stop += 1;
+    twice.setup.levels.target = 125;
+    expect(sizeTradeOf(twice).money.reasons).toEqual([{ code: 'levels_unusable', input: 'setup.levels', fields: ['stop', 'target'] }]);
     // nor a target a cent off the high, either side, nor a hair off it: the scan's rule gives the high itself
     for (const target of [108.39, 108.41, 108.4 * (1 + 1e-12), 108]) {
       const off = made();

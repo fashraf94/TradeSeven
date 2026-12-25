@@ -12,8 +12,8 @@
 //   comes back in the order of the setups' ids
 //
 // THEN THE COMBINED FILLS ARE CHECKED AGAINST EVERY LIMIT BEFORE ANY IS COMMITTED (A11): the cash floor, the 3%, the 8%
-// of distance to the stops, the 8% of joint stressed loss, and the 20% for each stock a fill is in. (The budget and the
-// two volume limits are each plan's own and were kept when it was answered.) Each limit is checked twice:
+// of distance to the stops, the 8% of joint stressed loss, and the 20% and the two volume limits for each stock a
+// fill is in. (The budget is each plan's own and was kept when it was answered.) Each limit is checked twice:
 //   WITHIN THE LIMIT     the book after the window keeps it: every position that is not one of this window's
 //                        reservations, plus every fill at its own price paid, with the window's reservations of cash
 //                        given back
@@ -42,6 +42,8 @@
 //                        the stock's plans is refused before any is sized (`readings_differ`): the opening volume
 //                        unknown for readings of the opening half hour, the daily volume unknown for readings of the
 //                        20-session dollar volume (Astra's review of session 2, question 19). Other stocks go on.
+//                        A reading is held against every stock its plan is said to be of: by the setup handed in
+//                        and by the stock the setup's id names.
 //                        (Before that ruling each plan's own check used its own reading of the dollar volume, and
 //                        the fills together were held to the smallest reading AMONG THE FILLS THAT WENT THROUGH: a
 //                        plan refused on a smaller reading took that reading out of the check with it.)
@@ -67,7 +69,7 @@
 import { roundUsd } from '../mandateRounding.js';
 import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
 import { shareCeilCents, shareLimitCents } from './money.js';
-import { DAILY_VOLUME_ONE_IN, MONEY_ANSWERS, OPENING_VOLUME_ONE_IN, SIZING_SHARES, TRADE_SIZING_VERSION, isObject, positionUseOf } from './tradeSizing.js';
+import { DAILY_VOLUME_ONE_IN, MONEY_ANSWERS, OPENING_VOLUME_ONE_IN, SIZING_SHARES, TRADE_SIZING_VERSION, isObject, positionUseOf, stockOfId } from './tradeSizing.js';
 import { fillTradeOf } from './tradeSizingFill.js';
 
 /** Why a window cannot be read at all: nothing is answered. */
@@ -248,14 +250,23 @@ export function fillWindowOf(asked) {
     const w = isObject(v) && isObject(v.window) ? v.window : null;
     return JSON.stringify(isObject(v) ? [v.ok === true, partOf(v.value), w === null ? null : [partOf(w.sessions), partOf(w.from), partOf(w.to)]] : null);
   };
+  // WHOSE A READING IS (the fresh review of Part 3): every stock its plan is said to be of, by the setup handed in and
+  // by the stock the setup's id names. They are one stock for every setup the rule can read. Where they are two, the
+  // plan fails by its own check, and its reading still stands against both stocks': a plan of the stock handed in
+  // under another stock's name does not take its reading out of the stock's readings with it. (A plan that names no
+  // stock either way is nobody's: its reading stands against no other.)
+  const stocksOf = (plan) => [plan.setup.symbol, stockOfId(plan.setup.id)].filter((stock) => typeof stock === 'string');
   const readings = new Map();
   const dailies = new Map();
   for (const plan of plans) {
-    readings.set(plan.setup.symbol, (readings.get(plan.setup.symbol) ?? new Set()).add(readingOf(plan)));
-    dailies.set(plan.setup.symbol, (dailies.get(plan.setup.symbol) ?? new Set()).add(dailyOf(plan)));
+    for (const stock of stocksOf(plan)) {
+      readings.set(stock, (readings.get(stock) ?? new Set()).add(readingOf(plan)));
+      dailies.set(stock, (dailies.get(stock) ?? new Set()).add(dailyOf(plan)));
+    }
   }
-  const withOpening = (plan) => (readings.get(plan.setup.symbol).size === 1 ? plan : { ...plan, fill: { ...(isObject(plan.fill) ? plan.fill : {}), openingVolume: { ok: false, reason: READINGS_DIFFER } } });
-  const withDaily = (plan) => (dailies.get(plan.setup.symbol).size === 1 ? plan : { ...plan, prices: { ...(isObject(plan.prices) ? plan.prices : {}), dollarVolume: { ok: false, reason: READINGS_DIFFER } } });
+  const oneIn = (sets, plan) => stocksOf(plan).every((stock) => sets.get(stock).size === 1);
+  const withOpening = (plan) => (oneIn(readings, plan) ? plan : { ...plan, fill: { ...(isObject(plan.fill) ? plan.fill : {}), openingVolume: { ok: false, reason: READINGS_DIFFER } } });
+  const withDaily = (plan) => (oneIn(dailies, plan) ? plan : { ...plan, prices: { ...(isObject(plan.prices) ? plan.prices : {}), dollarVolume: { ok: false, reason: READINGS_DIFFER } } });
   const asAsked = (plan) => withDaily(withOpening(plan));
 
   const each = plans.map((plan) => fillTradeOf({ ...asAsked(plan), book })).sort((a, b) => (a.setup.id < b.setup.id ? -1 : 1));

@@ -786,14 +786,27 @@ describe('the two volume limits are the stock\'s in this window, across families
     expect([into.answers[0].money, into.answers[2].money]).toEqual([beside(FIRST), beside(FIRST)]);
     expect(into.combined.checked.map((f) => f.symbol)).toEqual(['THRD']);
 
-    // AN ID THAT NAMES NO STOCK (not the scan's form) is no stock's: the plans of the stock the record is filed under
-    // are refused beside it, and its own setup has no plan in the book
+    // AN ID THAT IS NO SETUP'S (not the scan's form) names no stock. The record cannot be held to its id, and which
+    // stock's plans it stood among cannot be told at all: it is a position that cannot be read, and no plan of the book
+    // is filled beside it, in whatever stock, whether or not its symbol was changed as well. (As v0.5 was first built
+    // only the plans of the stock the record was filed under were refused: with the symbol changed too, the stock it
+    // had left got the whole opening allowance again, 40 shares and not 20. The fresh review of Part 3.)
+    const unread = (...ids) => ({ answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0 }] });
     for (const id of ['A_PLAN', `${SIGNAL}_FIXT`, `${SIGNAL}_FIXT_`, `${SIGNAL}_fixt_tf1`, `${SIGNAL}_FIXT_tf1_x`, `x${SIGNAL}_FIXT_tf1`, '2026-06-31_FIXT_tf1']) {
-      const renamed = { ...sixty(), record: { ...sixty().record, id } };
-      const w = windowOf({ made: [renamed, ...others()], handIn: others(), price: 100.4, opening: 5000 }).window;
-      expect(answersOf(w), id).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['OTHR', 'tf1', 30, []]]);
-      expect(w.answers[0].money, id).toEqual(beside(id));
+      for (const symbol of ['FIXT', 'ELSE']) {
+        const renamed = { ...sixty(), record: { ...sixty().record, id, symbol } };
+        // its plan not handed in: by that id no setup handed in has a plan in the book
+        const w = windowOf({ made: [renamed, ...others()], handIn: others(), price: 100.4, opening: 5000 }).window;
+        expect(answersOf(w), `${id} ${symbol}`).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['OTHR', 'tf1', null, ['book_position_unusable']]]);
+        expect(w.answers.map((x) => x.money), `${id} ${symbol}`).toEqual([unread(id), unread(id)]);
+        expect(w.combined, `${id} ${symbol}`).toBeNull();
+        // and its setup handed in: no plan of the three is filled
+        const handed = windowOf({ made: [renamed, ...others()], price: 100.4, opening: 5000 }).window;
+        expect(handed.answers.map((x) => x.size), `${id} ${symbol}`).toEqual([null, null, null]);
+      }
     }
+    // a symbol with a share class is a stock an id names: the two plans of BRK-B are shared out as any stock's are
+    expect(answersOf(windowOf({ made: [byHand(inStock('BRK-B'), 60), byHand(averageIn('BRK-B'), 40)], price: 100.4, opening: 5000 }).window)).toEqual([['BRK-B', 'dv1', 20, []], ['BRK-B', 'tf1', 30, []]]);
     // and an id that names another stock than the record is filed under, with the symbol left as it was: both stocks
     const named = { ...sixty(), record: { ...sixty().record, id: `${SIGNAL}_OTHR_dv1` } };
     expect(answersOf(windowOf({ made: [named, ...others(), third()], handIn: [...others(), third()], price: 100.4, opening: 5000 }).window))
@@ -807,6 +820,10 @@ describe('the two volume limits are the stock\'s in this window, across families
     expect(two.answers[0].money).toEqual(beside(`${SIGNAL}_FIXT_dv1`, FIRST));
     const mixed = windowOf({ made: [moved(), ct()], others: [position('HELD', { shares: -1 })], handIn: [ct()], price: 100.4, opening: 5000 }).window;
     expect(mixed.answers[0].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [FIRST, 'HELD'].sort(), unnamed: 0 }]);
+    // the same record written twice in the book is named once (it was named twice), and beside a name used twice no
+    // one cause is given
+    const twice = windowOf({ made: [moved(), ct()], others: [moved().record], handIn: [ct()], price: 100.4, opening: 5000 }).window;
+    expect(twice.answers[0].money).toEqual(unread(FIRST));
 
     // AT THE CHOICE TOO: a setup of the stock is not sized beside that record, where it would have been held to what
     // the 60 shares leave of the stock's limits; a setup in a third stock is sized as ever
@@ -816,6 +833,15 @@ describe('the two volume limits are the stock\'s in this window, across families
     expect(choose(breakdownIn('FIXT'), moved().record).money).toEqual(beside(FIRST));
     expect(choose(breakdownIn('ELSE'), moved().record).money).toEqual(beside(FIRST));
     expect(choose(breakdownIn('THRD'), moved().record)).toMatchObject({ money: { answer: 'sized' }, size: { shares: 74.726616 } });
+    // and the book is not used at all beside such a record: the answer shows no book and no budget, as beside any
+    // position that cannot be read (with the record as the rule made it, both are there)
+    const shown = (record) => { const a = choose(breakdownIn('FIXT'), record); return [a.inputs.book === null, typeof a.option.budgetUsd]; };
+    expect(shown(sixty().record)).toEqual([false, 'number']);
+    expect(shown(moved().record)[0]).toBe(true);
+    expect(shown(moved().record)[1]).not.toBe('number');
+    // and beside a chosen record whose id is no setup's, no setup of any stock is sized
+    expect(choose(breakdownIn('THRD'), { ...sixty().record, id: 'A_PLAN' }).money).toEqual(unread('A_PLAN'));
+    expect(choose(breakdownIn('THRD'), { ...sixty().record, id: `${SIGNAL}_fixt_tf1`, symbol: 'ELSE' }).money).toEqual(unread(`${SIGNAL}_fixt_tf1`));
 
     // AN OPEN POSITION IS NOT A RESERVATION: it has traded already and takes none of the window's volume, and its id is
     // not held to the scan's form (the book's own positions are named as the book names them)
@@ -879,6 +905,22 @@ describe('the two volume limits are the stock\'s in this window, across families
       expect(window.answers[2], how).toMatchObject({ money: { answer: 'sized' }, size: { shares: 30 } });
       expect(window.combined.checked.map((f) => f.symbol)).toEqual(['OTHR']);
     }
+    // A PLAN OF THE STOCK HANDED IN UNDER ANOTHER NAME (the fresh review of Part 3): the second plan's setup says
+    // another symbol, and its id still names FIXT. It fails alone, as it must, and its reading still stands against
+    // the stock's: the first plan, handed a busier half hour (100,000 shares, on which it would fill all its 60), is
+    // not filled. A reading is held against every stock its plan is said to be of
+    const busier = (plan) => ({ ...plan, fill: { ...plan.fill, openingVolume: { ...plan.fill.openingVolume, value: 100_000 } } });
+    const firstOf = (w) => w.answers.find((x) => x.setup.id === `${SIGNAL}_FIXT_tf1`);
+    for (const symbol of ['ELSE', 'fixt', undefined]) {
+      const renamed = windowOf({ made: [sixty(), forty(), byHand(inStock('OTHR'), 30)], price: 100.4, opening: 5000, amend: (plan, i) => (i === 0 ? busier(plan) : i === 1 ? { ...plan, setup: { ...plan.setup, symbol } } : plan) }).window;
+      expect([firstOf(renamed).money, firstOf(renamed).size], String(symbol)).toEqual([unknown, null]); // as first built: sized, 60 shares
+      // and the plan under two names is itself told that its stock's readings differ, beside what is wrong with its setup
+      expect(renamed.answers.find((x) => x.setup.id === `${SIGNAL}_FIXT_dv1`).money.reasons.filter((r) => r.because === 'readings_differ').map((r) => r.code), String(symbol)).toEqual(['opening_volume_unknown']);
+      expect(renamed.answers.filter((x) => x.money.answer === 'sized').map((x) => [x.setup.symbol, x.size.shares]), String(symbol)).toEqual([['OTHR', 30]]);
+    }
+    // the control: the busier reading for both plans of the stock, each under its own name, fills both whole
+    const busy = windowOf({ made: [sixty(), forty()], price: 100.4, opening: 5000, amend: busier }).window;
+    expect(busy.answers.map((x) => [x.setup.family, x.size.shares])).toEqual([['dv1', 40], ['tf1', 60]]);
     // ONE READING FOR BOTH THAT DOES NOT SAY IT IS THE ENTRY SESSION'S is no reading (the second confirmation)
     const stale = windowOf({ made: [sixty(), forty()], price: 100.4, amend: (plan) => ({ ...plan, fill: { ...plan.fill, openingVolume: { ok: true, value: 5000, session: SIGNAL } } }) }).window;
     for (const answer of stale.answers) expect(answer.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'opening_volume_unknown', input: 'fill.openingVolume', because: 'another_session' }] });
@@ -974,6 +1016,42 @@ describe('the two volume limits are the stock\'s in this window, across families
     const apart = chosenOn(emptyBook(), [trading(inStock('FIXT'), 8_000_000), trading(averageIn('OTHR'), 5_000_000)]);
     const across = fillWindowOf({ book: apart.book, plans: [atWindow(trading(inStock('FIXT'), 8_000_000)), atWindow(trading(averageIn('OTHR'), 5_000_000))] });
     expect(across.answers.map((x) => [x.setup.symbol, x.money.answer])).toEqual([['FIXT', 'sized'], ['OTHR', 'sized']]);
+
+    // A PLAN OF THE STOCK HANDED IN UNDER ANOTHER NAME (the fresh review of Part 3). Her case once more, the $8 million
+    // and the $5 million, and the second plan's SETUP now says another symbol; its id still names FIXT, and so does its
+    // record in the book. That plan fails alone, as it must. As v0.5 was first built it took its reading out of the
+    // stock's readings with it, and the first plan filled its 7,510.05 again. A reading is held against every stock
+    // its plan is said to be of: by the setup handed in, and by the stock the setup's id names
+    const firstOf = (w) => w.answers.find((x) => x.setup.id === plans[0].setup.id);
+    const otherOf = (w) => w.answers.find((x) => x.setup.id === plans[2].setup.id);
+    const secondAs = (change) => fillWindowOf({ book, plans: plans.map((plan, i) => (i === 1 ? { ...plan, setup: change(plan.setup) } : plan)) });
+    for (const symbol of ['ELSE', 'fixt', 'FIXT ', '', undefined, null, 7]) {
+      const w = secondAs((setup) => ({ ...setup, symbol }));
+      expect([firstOf(w).money, firstOf(w).size], String(symbol)).toEqual([unknown, null]); // as first built: sized, 7,510.05
+      // and the plan under two names is itself told that its stock's readings differ, beside what is wrong with its setup
+      expect(w.answers.find((x) => x.setup.id === plans[1].setup.id).money.reasons.filter((r) => r.because === 'readings_differ').map((r) => r.code), String(symbol)).toEqual(['daily_volume_unknown']);
+      expect(w.answers.filter((x) => x.money.answer === 'sized').map((x) => x.setup.symbol), String(symbol)).toEqual(['OTHR']);
+      expect(otherOf(w), String(symbol)).toEqual(alone[2]);
+    }
+    // said to be the third plan's stock: its reading stands against that stock's too, and neither stock's plan is filled
+    const intoOther = secondAs((setup) => ({ ...setup, symbol: 'OTHR' }));
+    expect([firstOf(intoOther).money, otherOf(intoOther).money]).toEqual([unknown, unknown]);
+    expect(intoOther.combined).toBeNull();
+    // the id changed and the symbol left: by its symbol it is still handed in as the stock's plan, and its reading the stock's
+    for (const id of [`${SIGNAL}_ELSE_dv1`, 'A_PLAN', `${SIGNAL}_FIXT_dv1_x`]) {
+      const w = secondAs((setup) => ({ ...setup, id }));
+      expect([firstOf(w).money, firstOf(w).size], id).toEqual([unknown, null]);
+    }
+    // WHAT CANNOT BE TOLD: the id and the symbol changed alike to another stock's. Nothing handed in says that plan is
+    // this stock's, so its reading is the other stock's; the first plan fills, beside the second's record still
+    // reserved in full in the book
+    const alike = secondAs((setup) => ({ ...setup, id: `${SIGNAL}_ELSE_dv1`, symbol: 'ELSE' }));
+    expect([firstOf(alike).money.answer, firstOf(alike).size.usd]).toEqual(['sized', 7510.05]);
+    // and plans that name no stock either way (no symbol, an id that is no setup's) are nobody's: their readings, which
+    // differ, stand against no other plan's and against each other's not at all
+    const nameless = fillWindowOf({ book, plans: plans.map((plan, i) => (i === 0 ? plan : { ...plan, setup: { ...plan.setup, id: `PLAN_${i}`, symbol: undefined } })) });
+    expect([firstOf(nameless).money.answer, firstOf(nameless).size.usd]).toEqual(['sized', 7510.05]);
+    expect(nameless.answers.flatMap((x) => x.money.reasons).filter((r) => r.because === 'readings_differ')).toEqual([]);
   });
 });
 
