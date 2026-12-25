@@ -61,6 +61,8 @@ describe('which capitals are lowered (capitalsLoweredOf)', () => {
     // ... and only the first run of letters of the first word: a part after its hyphen keeps a capital after its first letter
     ['Non-FedEx Trucks', 'non-FedEx trucks'],
     ['Non-FedEx trucks', 'non-FedEx trucks'],
+    // in ordinary-case text a later part keeps even a plain first capital: only the first letter of the text is lowered
+    ['Paper-Cup makers', 'paper-Cup makers'],
     // the whole text in capitals: everything
     ['PAPER CUPS AND PLATES', 'paper cups and plates'],
     ['PAPER', 'paper'],
@@ -209,6 +211,15 @@ describe('the route of a read the model calls a direction', () => {
       // the rule's own test, lower and read again: "waste Management stocks" holds the name only as a whole phrase, so the
       // name typed first with both its capitals is a direction, as its small letters are (a question for the plan thread)
       ['the name typed first, with both its capitals: a direction, as its small letters are', 'Waste Management stocks', AREA, 'direction'],
+      // the same for any name the small letters hold only as a whole phrase, a game company's too: "strict" reads the first
+      // letter of a name and no other, so the capital of the text's first word is all it rests on. The rule gives up
+      // knowingly only "a company found only on the wider list, named by one word", so this is a question for the exam
+      // thread; the rows hold what is built (refuter, 24 Dec 2026)
+      ['a game company\'s name of two words typed first: a direction, as its small letters are', 'Union Pacific rivals', 'railroads', 'direction'],
+      ['... in small letters, as before the rule', 'union pacific rivals', 'railroads', 'direction'],
+      ['... inside the text: still an idea', 'rivals of Union Pacific', 'railroads', 'idea (names_company)'],
+      ['a model area that is such a name and nothing else, which the player never typed: a direction', 'freight trains', 'Union Pacific', 'direction'],
+      ['... inside the area\'s words: still an idea', 'freight trains', 'rivals of Union Pacific', 'idea (area_words)'],
     ])('%s', (_what, sentence, area, route) => {
       expect(short(routeOf(sentence, direction(area), universe))).toBe(route);
     });
