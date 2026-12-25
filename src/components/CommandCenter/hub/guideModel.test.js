@@ -329,6 +329,9 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(walk('follow', ['idea', 'wrong'], 'idea', 'wrong', 'follow')).toEqual(['follow', null, 2]);
     expect(walk('follow', ['idea', 'wrong'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['follow', 'pattern', 2]);
     expect(walk('pattern', ['idea', 'wrong', 'follow'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['pattern', null, 3]);
+    // Also with the last one behind them: nothing is left after it, and the one that came stands.
+    expect(walk('follow', ['idea', 'wrong', 'follow'], 'idea', 'wrong', 'follow')).toEqual([null, null, 3]);
+    expect(walk('follow', ['idea', 'wrong', 'follow'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['pattern', null, 3]);
   });
 
   it('while the chart is on its way the Follow is not asked for before it, unless the player went on to that; every other one stands', () => {

@@ -3,9 +3,25 @@
 // The onboarding guide — THE TESTS' OWN PARTS, over the Plans tab's kit (plansHubKit.jsx): the guide's marks in the page, a field typed into the
 // way a keyboard does it, and the answers a new player's first plan goes through. Made-up answers only; nothing here reaches a network.
 
-import { act } from 'react';
+import { act, createElement } from 'react';
+import { buildBookView } from '../../../../api/_utils/practiceField/bookView.js';
+import { sceneInput } from '../../../../api/_utils/practiceField/__testsupport__/bookViewScenes.js';
+import { mount } from './hubTestKit';
 import { all, good, q, settle, textOf } from './plansHubKit';
-import { PLANS_ANSWERS as A, PLANS_PAGES as P } from './plansFixtures';
+import { PLANS_ANSWERS as A, PLANS_PAGES as P, asOwner } from './plansFixtures';
+
+/** The founder's own account: a book of ideas, so the tab beside today's four, and the server asks for no note. */
+export const OWNER_BOOK = { book: JSON.parse(JSON.stringify(buildBookView(sceneInput('sample')))) };
+export const ownersOf = ({ notice: _none, ...view }) => asOwner(view);
+/** The app keeps the last book it read. After a row with one, a read that finds none forgets it, as in the hub's own tests; the test hands over the reader. */
+export async function forgetBook(route, useBook) {
+  if (!route.on.book) return;
+  route.on.book = null;
+  function Reads() { useBook({ enabled: true }); return null; }
+  const reader = mount(createElement(Reads));
+  await settle();
+  reader.unmount();
+}
 
 /** Words into any field of the guide, the way React hears a keyboard. */
 export async function typeIn(selector, words) {

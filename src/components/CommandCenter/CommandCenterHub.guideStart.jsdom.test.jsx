@@ -37,6 +37,7 @@ vi.mock('../../utils/fetchWithAuth', () => ({
 }));
 
 import CommandCenterHub from './CommandCenterHub';
+import useIdeaBook from '../PracticeField/useIdeaBook';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { GUIDE_COPY as GUIDE } from './hub/guideCopy';
@@ -45,7 +46,7 @@ import { STARTED_FROM_PLACES, STARTED_FROM_MAX } from '../../../api/_utils/direc
 import { OWN_WORDS, THOUGHT_MAX } from './sections/GuideThought';
 import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
 import { CUT, NEVER, NOW, SITES, UID, all, good, held, openHub, panel, plansRoute, q, readsOf, refused, settle, tap, textOf } from './__fixtures__/plansHubKit';
-import { DONE_NONE, DONE_ONE, FROM_X, RUNNING, WORDS, line, link, place, skip, strip, typeIn } from './__fixtures__/guideKit';
+import { DONE_NONE, DONE_ONE, FROM_X, OWNER_BOOK, RUNNING, WORDS, forgetBook, line, link, ownersOf, place, skip, strip, typeIn } from './__fixtures__/guideKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,9 +59,10 @@ let errorSpy;
 const free = (onLock) => onLock({ locked: false, groupId: null, status: null, endsAtMs: null });
 beforeAll(() => { removeTokens = injectTokens(); f.route = plansRoute(); });
 afterAll(() => removeTokens());
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
+  await forgetBook(f.route, useIdeaBook);
   sessionStorage.clear();
   localStorage.clear();
   forgetHubPlansForTests();
@@ -476,10 +478,10 @@ describe.each(SITES)('the strip, at the %s site', (site) => {
     expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(WORDS);
   });
 
-  it('is not drawn for a plan followed before, a note that is not ready, a player with no note, or no answer', async () => {
-    for (const view of [A.boardFollowing, A.boardEnded, A.noticeNotReady, { ...A.empty, notice: null, pilot: false }]) {
+  it('is not drawn for a plan followed before, a note that is not ready, or no answer', async () => {
+    for (const view of [A.boardFollowing, A.boardEnded, A.noticeNotReady]) {
       await open(site, view);
-      expect(strip()).toBeNull();
+      expect([q('[data-hub-plans]') !== null, strip()]).toEqual([true, null]);
       expect(q('[data-hub-guide-meet]')).toBeNull();
       mounted.unmount();
       forgetHubPlansForTests();
@@ -487,6 +489,21 @@ describe.each(SITES)('the strip, at the %s site', (site) => {
     f.route.on.list = () => new Promise(() => {});
     await open(site);
     expect(strip()).toBeNull();
+  });
+
+  it('nor for the owner of a book, who is asked for no note: the tab is today\'s', async () => {
+    f.route.on.book = OWNER_BOOK;
+    for (const view of [A.empty, RUNNING, DONE_ONE]) {
+      await open(site, ownersOf(view));
+      // They open on the Overview.
+      await tap(all('[role="tab"]').find((t) => t.textContent.startsWith('Plans')));
+      expect([today() !== null, strip(), all('[data-hub-guide-places], [data-hub-guide-meet]')]).toEqual([true, null, []]);
+      mounted.unmount();
+      forgetHubPlansForTests();
+      forgetRunLoopForTests();
+    }
+    mounted = null;
+    expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
   });
 });
 
@@ -762,6 +779,22 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     expect(q('[data-hub-plans-words]').value).toBe('power');
     await tap(link('Try again', today()));
     expect(starts()[1]).toEqual(starts()[0]);
+  });
+
+  it('with the thought as it reads now, when it was put in other words after the start failed: that is a new press', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    await tap(link('Back'));
+    await typeIn('[data-hub-guide-words]', 'The grid is old');
+    await tap(link('Back'));
+    await tap(skip());
+    expect(q('[data-hub-plans-words]').value).toBe('power');
+    await tap(link('Try again', today()));
+    expect(starts().map((b) => [b.text, b.startedFrom])).toEqual([['power', FROM_X], ['power', { place: 'x', thought: 'The grid is old' }]]);
+    expect(starts()[1].requestId).not.toBe(starts()[0].requestId);
   });
 
   it('a thought put in other words once its direction was typed goes along as it reads now, from today\'s box too; with none of it left, the direction goes alone', async () => {

@@ -30,6 +30,7 @@ vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRe
 vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.route.answer(url, opts) }));
 
 import CommandCenterHub from './CommandCenterHub';
+import useIdeaBook from '../PracticeField/useIdeaBook';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { GUIDE_COPY as GUIDE, agentCalled } from './hub/guideCopy';
@@ -38,7 +39,7 @@ import { guideStorageKey } from './hub/useGuideMarks';
 import { pictures as PICTURES, refusals as REFUSALS } from './__fixtures__/planPageAnswers.json';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P } from './__fixtures__/plansFixtures';
 import { CUT, NEVER, NOW, SITES, UID, all, good, held, openHub, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
-import { DONE_NONE, DONE_ONE, DONE_THREE, FIRST, RUNNING, WORDS, afterFollow, line, link, planOf, skip, strip } from './__fixtures__/guideKit';
+import { DONE_NONE, DONE_ONE, DONE_THREE, FIRST, OWNER_BOOK, RUNNING, WORDS, afterFollow, forgetBook, line, link, ownersOf, planOf, skip, strip } from './__fixtures__/guideKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,9 +59,10 @@ let errorSpy;
 let scrolls;
 beforeAll(() => { removeTokens = injectTokens(); f.route = plansRoute(); });
 afterAll(() => removeTokens());
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
+  await forgetBook(f.route, useIdeaBook);
   sessionStorage.clear();
   localStorage.clear();
   forgetHubPlansForTests();
@@ -357,6 +359,20 @@ async function openPlan(site, { view = DONE_THREE, id = FIRST } = {}) {
 async function walkTo(at) { while (point() !== at) await next(); }
 
 describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (site) => {
+  it('the line over the plans promises what the archetype sees on the chart only for one that has a pattern', async () => {
+    for (const [codeId, name] of [['momentum_chaser', NAMES.momentum_chaser], ['degen', null]]) {
+      for (const [view, several] of [[DONE_THREE, true], [DONE_ONE, false]]) {
+        wears(codeId);
+        await open(site, view);
+        expect([strip(), line()]).toEqual(['4', GUIDE.strip.read(several, name)]);
+        mounted.unmount();
+        forgetHubPlansForTests();
+        forgetRunLoopForTests();
+      }
+    }
+    mounted = null;
+  });
+
   it('one at a time, in their order, each at its own part; the last one closes them for good', async () => {
     await openPlan(site);
     const { points } = GUIDE;
@@ -388,6 +404,15 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect(strip()).toBe('4');
     await go(`[data-hub-plan-row="${FIRST}"]`);
     expect([page() !== null, point()]).toEqual([true, null]);
+  });
+
+  it('none stands under another sheet: it waits where it was, and comes back as that is closed', async () => {
+    await openPlan(site);
+    await next();
+    await tap('[data-hub-band-open="agent"]');
+    expect([q('[data-hub-sheet-close]') !== null, point(), q('[data-hub-guide-shade]')]).toEqual([true, null, null]);
+    await tap('[data-hub-sheet-close]');
+    expect([page() !== null, point()]).toEqual([true, 'wrong']);
   });
 
   it('"Skip" at the first ends them all, and Escape does too', async () => {
@@ -877,10 +902,24 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect(guideParts()).toEqual([]);
   });
 
-  it('a plan followed before the guide came, or in another browser, ends it for good; a player who is asked for no note gets no mark', async () => {
-    await open(site, { ...A.boardFollowing, notice: null, pilot: false });
-    expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
-    await reload(site, A.boardFollowing);
+  it('the owner of a book, who is asked for no note, has today\'s pages: no pointer, no example, and no mark for a plan they follow', async () => {
+    f.route.on.book = OWNER_BOOK;
+    f.route.on.readChart = chart('D5');
+    for (const view of [DONE_THREE, afterFollow(DONE_THREE)]) {
+      await open(site, ownersOf(view));
+      await tabTo('Plans');
+      expect([q('[data-hub-plans-box]') !== null, guideParts()]).toEqual([true, []]);
+      await go('[data-hub-plan-row="run-form-2"]');
+      expect([page() !== null, guideParts(), localStorage.getItem(guideStorageKey(UID))]).toEqual([true, [], null]);
+      mounted.unmount();
+      forgetHubPlansForTests();
+      forgetRunLoopForTests();
+    }
+    mounted = null;
+  });
+
+  it('a plan followed before the guide came, or in another browser, ends it for good', async () => {
+    await open(site, A.boardFollowing);
     expect([guideParts(), marks()]).toEqual([[], { over: true, pointers: false }]);
     await reload(site, A.empty);
     expect(guideParts()).toEqual([]);
@@ -963,6 +1002,18 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect(focusIn('[data-hub-book-panel]')).toBe(true);
     await go(`[data-hub-plan-row="${FIRST}"]`);
     expect([page().dataset.hubPlanPage, guideParts()]).toEqual(['followed', []]);
+  });
+
+  it('how a run ended that was over before the Follow steps aside there, and is said again once the guide is finished', async () => {
+    const ended = DONE_ONE.run.message;
+    await open(site, DONE_ONE);
+    expect([strip(), textOf('[data-hub-plans-run-result]')]).toEqual(['4', ended]);
+    await go(`[data-hub-plan-row="${FIRST}"]`);
+    await follow({ view: DONE_ONE });
+    await go('[data-hub-guide-where]');
+    expect([strip(), rowIds(), run()]).toEqual(['5', [FIRST], null]);
+    await go('[data-hub-guide-finish]');
+    expect([guideParts(), textOf('[data-hub-plans-run-result]')]).toEqual([[], ended]);
   });
 
   it('the last sentence is said over the half it is about, and there only; the way out stays', async () => {
