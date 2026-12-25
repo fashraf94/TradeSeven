@@ -826,7 +826,8 @@ describe('the app asks for the picture in one place', () => {
   const code = readdirSync(SRC, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const read = (name) => readFileSync(path.join(SRC, name), 'utf8');
   // One walk of the app's code, which takes a few seconds on a busy machine.
-  it('one place draws the page, and hands it the hook\'s chart and no clock; one file names the picture\'s read, and no code reaches the examples', () => {
+  // The onboarding guide (the go of Dec 24, 2026) draws it once more, in the tab's place while its switch is on (sections/GuidedPage.jsx).
+  it('the tab draws the page, and the guide in its place; each once, handed the hook\'s chart and no clock; one file names the picture\'s read, and no code reaches the examples', () => {
     const [drawers, readers, examples] = [[], [], []];
     for (const name of code) {
       const source = read(name);
@@ -834,9 +835,12 @@ describe('the app asks for the picture in one place', () => {
       if (/[?&]picture=/.test(source)) readers.push(name);
       if (/planPageAnswers/.test(source)) examples.push(name);
     }
-    expect([code.length > 500, drawers, readers, examples]).toEqual([true, ['components/CommandCenter/sections/PlansTab.jsx'], ['services/directionPlansService.js'], []]);
-    const [use] = read(drawers[0]).match(/<PlanPage\b[^]*?\/>/);
-    expect(use).toContain('chart={page.chart} onRetryChart={plans.retryChart}');
-    expect(use).not.toMatch(/\bclock=|\{\.\.\./);
+    expect([code.length > 500, drawers.sort(), readers, examples]).toEqual([true, ['components/CommandCenter/sections/GuidedPage.jsx', 'components/CommandCenter/sections/PlansTab.jsx'], ['services/directionPlansService.js'], []]);
+    for (const name of drawers) {
+      const uses = read(name).match(/<PlanPage\b[^]*?\/>/g);
+      expect(uses, name).toHaveLength(1);
+      expect(uses[0], name).toContain('chart={page.chart} onRetryChart={plans.retryChart}');
+      expect(uses[0], name).not.toMatch(/\bclock=|\{\.\.\./);
+    }
   }, 60_000);
 });

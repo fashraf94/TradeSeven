@@ -49,6 +49,7 @@
 // It is mounted only behind the form switch's literal (SHARED_RESEARCH_FORM_MODE), so with the switch off no request is made.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ONBOARDING_GUIDE_ENABLED } from '../config/onboardingGuideFlags';
 import { useAuthIdentity } from '../services/authIdentity';
 import {
   acceptPlansNotice, advancePlansRun, followPlan, newRequestId, readDirectionPlans, readFollowedPlan, readPlanChart, readPlansRun, readPlanToChoose,
@@ -91,6 +92,9 @@ const NO_DRAFT = /* @__PURE__ */ Object.freeze({ text: '', offer: null });
 const plainOf = (words) => (words ?? '').replace(/[<>{}\s]/g, '');
 /** Was a press whose answer never came taken after all? A run that was not there before it, from its own words. */
 const wasTaken = (press, run) => Boolean(press && run) && run.runId !== press.before && plainOf(run.direction) === plainOf(press.text);
+/** With the onboarding guide a press can carry a thought too: the same words from another one are another press, and that one was not taken. */
+const fromOf = (from) => `${from?.place ?? ''} ${plainOf(from?.thought)}`;
+const tookThought = (press, run) => wasTaken(press, run) && fromOf(JSON.parse(press.what).startedFrom) === fromOf(run.startedFrom);
 
 /** The app's clock, for the run's loop: the one timer of the Plans tab. */
 const REAL_CLOCK = /* @__PURE__ */ Object.freeze({
@@ -170,7 +174,8 @@ function startOf(uid, key) {
  *   run: { working: boolean, waits: boolean, error: object|null, jump: number },
  *   start: (p: { text: string, offerId?: string|null, startedFrom?: { place: string, thought: string }|null }) => Promise<boolean>,
  *   starting: { busy: boolean, error: object|null },
- *   draft: { current: { text: string, offer: object|null } }, cleared: number,   the words in the box, and how often they were taken out of it
+ *   draft: { current: { text: string, offer: object|null, from?: object|null, next?: object } }, cleared: number,   the words in the box (with the guide: the
+ *           thought they came from too, and what the box has after them), and how often they were taken out of it
  *   board: { current: object|null },   what the player last picked on the board
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
  *           chart: { status: 'loading'|'ready'|'refused'|'error', picture?: object, code?: string }|null }|null,   no chart: it is off, or the plan has ended
@@ -211,7 +216,7 @@ export default function useHubPlans({ noBook = null } = {}) {
   const mine = useCallback(() => hereRef.current && keyRef.current === key, [key]);
 
   const clearDraft = useCallback(() => {
-    draft.current = NO_DRAFT;
+    draft.current = ONBOARDING_GUIDE_ENABLED ? draft.current.next ?? NO_DRAFT : NO_DRAFT;
     setCleared((n) => n + 1);
   }, []);
 
@@ -278,7 +283,7 @@ export default function useHubPlans({ noBook = null } = {}) {
       setRun((prev) => (returned || (prev.error && !stopped()) ? { ...prev, key, error: stopped() ? prev.error : null, jump: prev.jump + (returned ? 1 : 0) } : prev));
       // A press whose answer never came was taken after all: its run is here. The next press is a new one, and its words are done with.
       const press = STARTING.has(key) ? null : UNANSWERED.get(key);
-      const taken = wasTaken(press, next.view.run);
+      const taken = ONBOARDING_GUIDE_ENABLED ? tookThought(press, next.view.run) : wasTaken(press, next.view.run);
       if (taken) {
         UNANSWERED.delete(key);
         if (draft.current.text === press.text) clearDraft();

@@ -46,6 +46,8 @@ export function plansRoute() {
   route.reset = (on = {}) => Object.assign(route, { calls: [], on: { list: good(PLANS_ANSWERS.empty), advance: NEVER, readChart: good({ picture: null, code: 'off' }), notice: good({ notice: { version: NOTICE_ACCEPTED.version, accepted: true } }), ...on } });
   route.named = (name) => route.calls.filter((c) => c.name === name);
   route.answer = async (url, opts) => {
+    // The idea book's read, for an owner of one (`on.book`); everyone else has none.
+    if (route.on.book && String(url).startsWith('/api/practice-field/book')) return { ok: true, status: 200, json: async () => route.on.book };
     if (!String(url).startsWith('/api/forge/shared-research')) return { ok: false, status: 404, json: async () => ({ error: 'not_found' }) };
     const method = opts?.method ?? 'GET';
     const body = opts?.body ? JSON.parse(opts.body) : null;
@@ -68,7 +70,9 @@ export async function openHub(Hub, site, layout) {
   };
   const mounted = mount(<Hub site={site} hub={hub} />);
   await settle();
-  return mounted;
+  /** The app draws the hub again, and its reads are asked once more. */
+  const again = async () => { mounted.rerender(<Hub site={site} hub={{ ...hub }} />); await settle(); };
+  return { ...mounted, again };
 }
 
 export const q = (sel) => document.querySelector(sel);

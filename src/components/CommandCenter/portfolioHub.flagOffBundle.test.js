@@ -21,7 +21,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Parser } from 'acorn';
@@ -546,5 +546,83 @@ describe('the form switch off: the Plans tab folds away (the Plans tab, session 
     // The one leak session 1's first build had: a style constant beside the panels.
     const panels = 'src/components/CommandCenter/sections/PilotSections.jsx';
     expect((await bundle(panels, [], `${read(panels)}\nconst LINE = { color: C.ink2 };\n`, FORM_SWITCH)).trim()).not.toBe('');
+  }, 60000);
+});
+
+// ── The onboarding guide (the go of Dec 24, 2026): its own switch's sites, all on the Plans tab, fold away too ────────────────────────
+//
+// ONBOARDING_GUIDE_ENABLED is read at every site as that one name. The same two checks again: each file with its sites is the same code as
+// the file with each site turned to its off arm, and each of the guide's modules, imported and unused, leaves nothing: not a word of its copy.
+const GUIDE_FLAGS = 'src/config/onboardingGuideFlags.js';
+const guideAt = (on) => (code) => replaceOnce(code, code.match(/^export const ONBOARDING_GUIDE_ENABLED = (?:true|false);$/m)?.[0] ?? '(no guide switch)', `export const ONBOARDING_GUIDE_ENABLED = ${on};`, 'onboardingGuideFlags.js');
+const GUIDE_SWITCH = { file: GUIDE_FLAGS, spec: /(^|\/)onboardingGuideFlags(\.js)?$/, off: guideAt(false) };
+const GUIDE_SWITCH_ON = { ...GUIDE_SWITCH, off: guideAt(true) };
+/** A test whose leftmost operand is the guide's switch. */
+function readsGuideFirst(test) {
+  let node = test;
+  while (node && node.type === 'LogicalExpression' && node.operator === '&&') node = node.left;
+  return node?.type === 'Identifier' && node.name === 'ONBOARDING_GUIDE_ENABLED';
+}
+const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|GuidedPage|endInView|Pointed|PatternLine|PlayerOpen|chartDay|useGuide|leagueHidden|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
+const GUIDE_SITES = Object.freeze([
+  // [file, the exports the tab takes from it, the guide's sites it holds]
+  ['src/components/CommandCenter/HubPlansScope.jsx', ['default'], 1],
+  ['src/components/CommandCenter/PerGameLoadoutScope.jsx', ['default'], 1],
+  ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'PlansCount'], 6],
+  ['src/components/CommandCenter/sections/DirectionBox.jsx', ['default'], 2],
+  ['src/components/CommandCenter/sections/PlanPage.jsx', ['default'], 3],
+  ['src/components/CommandCenter/sections/PlanPlayer.jsx', ['default', 'PlanTechnical'], 3],
+  ['src/components/CommandCenter/sections/PlanChart.jsx', ['default', 'AverageNames', 'BesideFund', 'LevelsChart'], 2],
+  ['src/hooks/useHubPlans.js', ['default', 'PLANS_REFOCUS_QUIET_MS', 'forgetHubPlansForTests'], 2],
+]);
+const GUIDE_MODULES = Object.freeze(['GuideScope.jsx', 'hub/guideContext.js', 'hub/guideCopy.js', 'hub/guideExamples.js', 'hub/guideModel.js', 'hub/useGuideMarks.js', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx']
+  .map((name) => `src/components/CommandCenter/${name}`));
+
+describe('the guide\'s switch off: the onboarding guide folds away', () => {
+  it.each(GUIDE_SITES)('%s: the same code as the file without the switch (%j used; %i sites)', async (rel, used, sites) => {
+    const source = read(rel);
+    const without = withoutSwitch(source, readsGuideFirst);
+    expect(without.count, `${rel}: the guide's sites. If you added or removed one on purpose, update this count (GUIDE_SITES)`).toBe(sites);
+    expect(without.text.match(/\bONBOARDING_GUIDE_ENABLED\b/g), 'only the import still names it').toHaveLength(1);
+    const [now, today] = [await bundle(rel, used, source, GUIDE_SWITCH), await bundle(rel, used, without.text, GUIDE_SWITCH)];
+    expect(now).toBe(today);
+    expect(now).not.toMatch(GUIDE_NAMES);
+    // The control: with the switch on, the same file does reach the guide.
+    expect(await bundle(rel, used, source, GUIDE_SWITCH_ON)).toMatch(GUIDE_NAMES);
+  }, 60000);
+
+  it.each(GUIDE_MODULES)('%s, imported and unused: nothing', async (rel) => {
+    expect((await bundle(rel, [], read(rel), GUIDE_SWITCH)).trim()).toBe('');
+  }, 30000);
+
+  // The two lists above are held against the disk: a file that reads the switch, or takes something from the guide, is on one of them.
+  it('every file of the app that reads the guide\'s switch or imports one of its modules is on one of the two lists', () => {
+    const named = (list) => list.map((rel) => rel.split('/').pop().replace(/\.jsx?$/, ''));
+    const reaches = new RegExp(`(?:from|import)\\s*\\(?\\s*['"][^'"]*/(?:onboardingGuideFlags|${named(GUIDE_MODULES).join('|')})(?:\\.jsx?)?['"]`);
+    const files = readdirSync(path.join(REPO, 'src'), { recursive: true }).map((name) => `src/${name.split(path.sep).join('/')}`)
+      .filter((rel) => /\.(?:jsx?|tsx?)$/.test(rel) && !/\.test\.|\/__(?:tests|fixtures|testsupport)__\//.test(rel));
+    expect(files.length).toBeGreaterThan(500);
+    const found = files.filter((rel) => reaches.test(read(rel)));
+    const listed = [...GUIDE_SITES.map(([rel]) => rel), ...GUIDE_MODULES];
+    expect(found.filter((rel) => !listed.includes(rel))).toEqual([]);
+    // It finds them: each site is found, by the switch's module or by one of the guide's.
+    expect(GUIDE_SITES.map(([rel]) => rel).filter((rel) => !found.includes(rel))).toEqual([]);
+  });
+
+  // Tailwind reads the text of every file for its own class names, whatever the switch says. The at-rule the guide's screens are laid out by is one of
+  // them: written in one piece, the app's stylesheet has a rule more with the switch off too (GuideParts.jsx CONTAINER). The whole build's stylesheet is
+  // compared once, in the build report.
+  it('no file of the guide names that at-rule in one piece, so the stylesheet is the same too', () => {
+    const word = new RegExp(`@${'container'}\\b`);
+    expect(GUIDE_MODULES.filter((rel) => word.test(read(rel)))).toEqual([]);
+    expect(read('src/components/CommandCenter/sections/GuideParts.jsx')).toContain("export const CONTAINER = `@${'container'}`;");
+  });
+
+  it('the check bites: a site that does not fold differs, and a top-level read of the copy table survives', async () => {
+    const tab = 'src/components/CommandCenter/sections/PlansTab.jsx';
+    const unfolded = replaceOnce(read(tab), '{ONBOARDING_GUIDE_ENABLED ? <GuidedWork ', '{ONBOARDING_GUIDE_ENABLED || held ? <GuidedWork ', 'PlansTab.jsx');
+    expect(await bundle(tab, ['default'], unfolded, GUIDE_SWITCH)).toMatch(GUIDE_NAMES);
+    const parts = 'src/components/CommandCenter/sections/GuideParts.jsx';
+    expect((await bundle(parts, [], `${read(parts)}\nconst PARTS = GUIDE.strip.parts;\n`, GUIDE_SWITCH)).trim()).not.toBe('');
   }, 60000);
 });

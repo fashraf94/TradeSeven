@@ -97,6 +97,8 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
     sessionId: id, userId: uid, shape: 'form', status: 'ended', universe: 'research',
     requestId: h(`request-key-${n}`), itemKey: h(`item-key-${n}`),
     entry: { kind: 'observation', observation: `the opening words of ${id}` },
+    // where the direction started (directionPlans/startedFrom.js), on the first form alone; its last field is none the app has
+    ...(n === 1 ? { startedFrom: { place: 'x', thought: k(`started-from-${n}`), post: h(`started-from-post-${n}`) } } : {}),
     lastError: null,
     exchanges: [
       { exchangeId: h(`exchange-${n}-1`), who: 'player', kind: 'step', text: k(`player-said-${n}`), at: at('09:33'), stepId: `step_${tag}_${n}` },

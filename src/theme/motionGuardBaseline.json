@@ -792,6 +792,70 @@
     "src/components/CommandCenter/sections/PlanSideCards.jsx": {
       "count": 0,
       "authority": "The plan page, session 1 (the go of 23 Dec 2026): two still cards. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/__fixtures__/guideKit.js": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the tests' own parts and made-up answers; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/GuideScope.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the scope around the shells; it draws nothing of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/guideContext.js": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): a context and its reader; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/guideCopy.js": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the words; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/guideExamples.js": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the example's made-up prices, and what the app's own reader found in them; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/guideModel.js": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the pure part model; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/useGuideMarks.js": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the two marks in the browser; it draws nothing. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuidedPage.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): which of the guide's parts stands on a plan's page; its motion is theirs. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuidedWork.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): which of the guide's screens stands over the board; its motion is theirs. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuideExample.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the example: it moves by the plan page's own player (hub/usePlanPlay.js) and the run's own ticks (RunPanel.jsx). Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuideFollowed.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): right after the first Follow; its parts come in through GuideParts.jsx. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuideMeet.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): Meet: two cards that stand still; the figures move by the agent form's own engine. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuideParts.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the strip and the arrivals, one after another through motionToken('smooth'); reduced motion shows all at once. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuidePlanSheet.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the thought beside the plan; its rows come in through GuideParts.jsx, and the sheet is the hub's own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuidePoints.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the pointers: the card by motionToken('snappy'), the shade by motionToken('fade'); reduced motion shows both at once. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/GuideThought.jsx": {
+      "count": 0,
+      "authority": "The onboarding guide (the go of Dec 24, 2026): the places, the thought and its direction; the three parts come in through GuideParts.jsx. Zero raw transition literals from birth."
     }
   }
 }
