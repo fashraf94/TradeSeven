@@ -213,17 +213,17 @@ const PINS = {
 const NEW_PINS = {
   'system:read': '7fc3f8a2a14cfb78963a665d6fa512739fca4f7d0f6b2685d616d24e185d761f',
   'read:user': '769db23b8b89bd5be96d5ea536347bf2bb1e44d309409f9a29f06e8cc3c45bfa',
-  'system:area/game/no-partner': 'a685b8e627abb71edbac6542925484bc82dbf0da96ee2410b4add3297bb9bd11',
-  'system:area/game/Atlas': '8ffe982bd8a8dc47948773004f209725fd1d7eebee9105fdd0b213605fc3796e',
-  'system:area/research/no-partner': 'd8f13316b603883b81d9dbd8870a5007c925d379ee98825645a94b86c68e7ee4',
-  'system:area/research/Atlas': 'cc771152ca18d403df2246d902613e31ad12f68bd5cac40df3afd61e0e340710',
+  'system:area/game/no-partner': '60159a36713703a90ef4aa07fa17a689320bb99eea0deca800505e75ab8e6ea8',
+  'system:area/game/Atlas': '160100da9aeed3ce125204f7dbba04b629ad09791cfcb6a8a8bee58688f0a14a',
+  'system:area/research/no-partner': '1a0a6a2d240d0ccf4c58e16bdbdd81a139fc84d2b538d9b9345fd6fe584b7327',
+  'system:area/research/Atlas': '1efc70aa5417d19f734ddc40741ec60724f7e0658bd68140c59d993deacfee9a',
   // the area's message and search words read no list, so the two lists send the same words
   'area/game:user': '359bdef5313d68dac04c7cec9694103a254987563f19edcd50e00df09a413bbe',
   'area/game:focus': 'f05ce642551e83eaa3e99031f7df9b13baef2aca1acc3c01c05ecc605fe52dee',
   'area/research:user': '359bdef5313d68dac04c7cec9694103a254987563f19edcd50e00df09a413bbe',
   'area/research:focus': 'f05ce642551e83eaa3e99031f7df9b13baef2aca1acc3c01c05ecc605fe52dee',
   'schema:read': '0a8faaa7bd22ba1ae540a7f0d6a82fbe03ae58fe72f16f111cac70e09b098b07',
-  'schema:area': 'c24424e876ca356fed7498fe9146efb2e6663615fd7bd2952e3b6aee18936347',
+  'schema:area': '9bfc72f0da8b76f5235da56d18d8b795cdaded53a64435bc323c720d7a139e1e',
 };
 
 function computed() {

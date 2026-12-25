@@ -178,6 +178,6 @@ export const FORM_AREA_SCHEMA = Object.freeze(obj({
     name: str('The company, in words.'),
     symbol: nullable(str('Its symbol, only from the list; otherwise null.')),
     why: str('One line: why it is context, not a candidate, at most 200 characters.'),
-  }), `At most ${FORM_MODEL_CONTEXT_MAX} companies named or found that are not candidates (companies that sell to the area's businesses, customers, partners, companies off the list). Never a company in the business the area names as a buyer of the area.`),
+  }), `At most ${FORM_MODEL_CONTEXT_MAX} companies named or found that are not candidates (companies that sell to the area's businesses, unless the area's own words name supplying; customers; partners; companies off the list). Never a company in the business the area names as a buyer of the area.`),
   plain: str('One or two plain sentences on what this search shows. If none of the area\'s companies is on the list, say so plainly.'),
 }));

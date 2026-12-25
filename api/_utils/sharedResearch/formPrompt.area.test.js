@@ -54,7 +54,7 @@ const AREA_LINES = [
   '1. findings: at most 6, each one fact a search item states in at most 250 characters, citing its item number. A fact no item states is not written.',
   "2. sellers: every one of the area's companies the search shows, by name, with its symbol only from the list. A company that runs the business the area names belongs here: never file it as a buyer of the area.",
   "3. candidates: at most 3 of the area's companies on the list, each with role Product owner or Supplier, a sells line (what it sells and who pays it) and one link: a finding about that one company, from this step or on the record. Name the area's listed companies even when no item in this step names them: give such a candidate link null, and the next step searches for each missing link. A company the player names is never a candidate here. ifRight: gains when growth in the area brings that company more sales; loses when it is losing customers, share or sales in it. Only a company that gains is a candidate.",
-  "4. context: the other companies named or found (a company that sells to the area's businesses, a customer, a partner, a company off the list), at most 5, each with one line on why. A company in the business the area names is one of the area's companies: never write it here as a buyer of the area.",
+  "4. context: the other companies named or found (a company that sells to the area's businesses, unless the area's own words name supplying; a customer; a partner; a company off the list), at most 5, each with one line on why. A company in the business the area names is one of the area's companies: never write it here as a buyer of the area.",
   "5. plain: one or two plain sentences on what the search shows. When none of the area's companies is on the list, say so plainly.",
 ];
 
@@ -63,7 +63,7 @@ const AREA_DESCRIPTIONS = {
   '$.properties.sellers': "Every one of the area's companies the search shows, the companies whose own business the area names: by name, with its symbol only from the list. A company that runs the business the area names belongs here, never among the area's buyers.",
   '$.properties.candidates': "At most 3 of the area's companies on the list: each one gains as the area grows. Never a company that sells goods, equipment, software or services to the area's businesses, unless the area's own words name supplying.",
   '$.properties.candidates.items.properties.sells': 'What it sells and who pays it, one sentence, at most 200 characters.',
-  '$.properties.context': "At most 5 companies named or found that are not candidates (companies that sell to the area's businesses, customers, partners, companies off the list). Never a company in the business the area names as a buyer of the area.",
+  '$.properties.context': "At most 5 companies named or found that are not candidates (companies that sell to the area's businesses, unless the area's own words name supplying; customers; partners; companies off the list). Never a company in the business the area names as a buyer of the area.",
   '$.properties.plain': "One or two plain sentences on what this search shows. If none of the area's companies is on the list, say so plainly.",
 };
 
@@ -114,6 +114,19 @@ describe('the area step asks for the area\'s companies (words version 2)', () =>
     const now = descriptionsOf(FORM_AREA_SCHEMA);
     expect(now['$.properties.sellers']).toContain("never among the area's buyers");
     expect(now['$.properties.context']).toContain('Never a company in the business the area names as a buyer of the area.');
+  });
+
+  it('the one exception goes wherever the rule goes: every line and description that sends a seller to the area\'s businesses elsewhere says "supplying" too', () => {
+    // an area whose own words name supplying: there the suppliers are the area. Said in one place and left out of
+    // another, it would file those suppliers as context (second review, 24 Dec 2026)
+    const texts = { ...Object.fromEntries(stepLinesOf('area').split('\n').map((l, i) => [`line ${i + 1}`, l])), ...descriptionsOf(FORM_AREA_SCHEMA) };
+    const RULE = /sells? (?:goods, equipment, software or services )?to the area's businesses/;
+    const said = Object.entries(texts).filter(([, t]) => RULE.test(t));
+    expect(said.map(([at]) => at)).toEqual(['line 1', 'line 5', '$.properties.candidates', '$.properties.context']);
+    for (const [at, t] of said) expect(t, at).toMatch(/(?:whose|the area's) own words name supplying/);
+    // the check can fail: the context line as it was, with the rule and no exception
+    const before = '4. context: the other companies named or found (a company that sells to the area\'s businesses, a customer, a partner, a company off the list)';
+    expect([RULE.test(before), /own words name supplying/.test(before)]).toEqual([true, false]);
   });
 });
 
