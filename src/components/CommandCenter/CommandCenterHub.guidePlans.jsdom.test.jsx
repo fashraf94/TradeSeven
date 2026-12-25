@@ -169,6 +169,9 @@ describe.each(SITES)('part 3, the wait, at the %s site', (site) => {
     expect(q('[data-hub-plan-price-chart]').getAttribute('aria-label')).toContain('day 60');
     // What is lit is read aloud, and it is the last step the picture shows.
     expect(textOf('[data-hub-guide-example-said]')).toContain(PLANS.chart.step(steps.length, 'That sets the stop and the target'));
+    // A step they go back to has its day on the chart, and it is one of the sixty, no date.
+    await go('[data-hub-plan-go="1"]');
+    expect(textOf('[data-hub-plan-head]')).toMatch(/^day \d{1,2}$/);
   });
 
   it('an archetype with no pattern, and an agent whose record is not there: no line and no example, and the run as it is', async () => {
@@ -283,6 +286,8 @@ describe.each(SITES)('part 3, the wait, at the %s site', (site) => {
         await settle();
         expect(small ? [strip(), says(), q('[data-hub-guide-see]') !== null] : [strip(), planSheet() !== null]).toEqual(small ? ['3', PLANS.run.ready(3, DONE_THREE.run.direction), true] : ['4', true]);
       }, { timeout: 20_000, interval: 50 });
+      // Nobody works on it any more, so its figure does not either.
+      if (small) expect(moving('[data-hub-guide-run]')).toBe(0);
       mounted.unmount();
       forgetHubPlansForTests();
       forgetRunLoopForTests();
@@ -790,6 +795,20 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect(document.activeElement).toBe(q('[data-hub-guide-play-example]'));
   });
 
+  it('the example closed after the guide came to an end under it: "Play the example" is gone, so the plan\'s page takes the focus', async () => {
+    f.route.on.readChart = chart('D5');
+    await openPlan(site);
+    await go('[data-hub-guide-play-example]');
+    // A plan was followed in another browser: the tab reads it as the player comes back to the app.
+    f.route.on.list = good(afterFollow(DONE_THREE, 'run-form-3'));
+    vi.setSystemTime(Date.now() + 3_600_000);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect([q('[role="dialog"]') !== null, q('[data-hub-guide-play-example]')]).toEqual([true, null]);
+    await go('[data-hub-sheet-close]');
+    expect([q('[role="dialog"]'), document.activeElement === page()]).toEqual([null, true]);
+  });
+
   it('Escape in the example closes the example, and the pointers stay', async () => {
     f.route.on.readChart = chart('D5');
     await openPlan(site);
@@ -1062,7 +1081,7 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect([guideParts(), q('[data-hub-plans-box]') !== null]).toEqual([[], true]);
     expect(focusIn('[data-hub-book-panel]')).toBe(true);
     await go(`[data-hub-plan-row="${FIRST}"]`);
-    expect([page().dataset.hubPlanPage, guideParts()]).toEqual(['followed', []]);
+    expect([page()?.dataset.hubPlanPage, guideParts()]).toEqual(['followed', []]);
   });
 
   it('how a run ended that was over before the Follow steps aside there, and is said again once the guide is finished', async () => {
@@ -1113,9 +1132,9 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await openPlan(site);
     await follow();
     await go('[data-hub-guide-other]');
-    expect([page().dataset.hubPlanPage, page().textContent.includes('Coppervale Cable'), guideParts()]).toEqual(['choose', true, []]);
+    expect([page()?.dataset.hubPlanPage, page()?.textContent.includes('Coppervale Cable'), guideParts()]).toEqual(['choose', true, []]);
     await follow({ view: afterFollow(DONE_THREE), id: 'run-form-2' });
-    expect([page().dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
+    expect([page()?.dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
   });
 
   it('is still there after another of the hub\'s tabs was open, and takes no focus on the way back', async () => {
@@ -1131,7 +1150,7 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     localStorage.setItem(guideStorageKey(UID), JSON.stringify({ over: true, pointers: false }));
     await openPlan(site);
     await follow();
-    expect([page().dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
+    expect([page()?.dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
     localStorage.clear();
     const before = afterFollow(DONE_THREE, 'run-form-3');
     await reload(site, before);
@@ -1139,7 +1158,7 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await tap('[data-hub-plans-choice="half:choose"]');
     await go(`[data-hub-plan-row="${FIRST}"]`);
     await follow({ view: before });
-    expect([page().dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
+    expect([page()?.dataset.hubPlanPage, followed()]).toEqual(['followed', null]);
     // Kept as the tab showed the plan of before.
     expect(marks()).toEqual({ over: true, pointers: false });
   });

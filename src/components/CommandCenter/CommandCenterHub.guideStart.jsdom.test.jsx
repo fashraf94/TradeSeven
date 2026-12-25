@@ -334,6 +334,13 @@ describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
     expect(textOf('[data-hub-guide-meet-lock]')).toBe(GUIDE.meet.lockedGame('Diversifier'));
     await tap(goMeet());
     expect(note()).not.toBeNull();
+    // With an archetype that has no pattern its own line, and nothing about a chart that it would read.
+    mounted.unmount();
+    forgetHubPlansForTests();
+    wears('degen', { activeBattleId: 'b1' });
+    await open(site, A.noticeDue);
+    expect(textOf('[data-hub-guide-meet-lock]')).toBe(GUIDE.meet.lockedGameNoPattern('Speculator'));
+    expect(panel().textContent).not.toContain(GUIDE.meet.archetypeDoes);
   });
 
   it('a lock only the server knew of is said when it refuses, with its day; Continue then goes on, and asks nothing again', async () => {
@@ -826,6 +833,12 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     await toDirection();
     expect(textOf('[data-hub-guide-uses]')).toBe(GUIDE.direction.usesLast);
     expect(textOf('[data-hub-plans-used]')).toBe('1 of 2 today');
+    // Both lines are about two a day. With another number the server's count stands alone.
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await open(site, { ...A.empty, runs: { usedToday: 1, perDay: 3 } });
+    await toDirection();
+    expect([textOf('[data-hub-guide-uses]'), textOf('[data-hub-plans-used]')]).toEqual(['', '1 of 3 today']);
   });
 
   it('"Try again" after a cut connection is the same press, whole; a changed thought is a new one', async () => {
