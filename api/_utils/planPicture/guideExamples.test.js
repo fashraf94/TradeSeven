@@ -71,8 +71,7 @@ async function answered(codeId) {
     readPlan: (planId) => readPlan(db, { uid: PLAYER, planId }),
     readForm: (sessionId) => readOwnedSession(db, { uid: PLAYER, sessionId }),
   });
-  expect(answer.code).toBe(null);
-  return JSON.parse(JSON.stringify(playerAnswerOf(answer))).picture;
+  return { code: answer.code, picture: JSON.parse(JSON.stringify(playerAnswerOf(answer))).picture };
 }
 
 const only = (from, keys) => Object.fromEntries(keys.map((key) => [key, from[key]]));
@@ -96,7 +95,8 @@ function shipped(picture) {
 
 const CODES = Object.keys(STANDS_IN);
 const made = {};
-for (const codeId of CODES) made[codeId] = await answered(codeId);
+const codes = {};
+for (const codeId of CODES) ({ code: codes[codeId], picture: made[codeId] } = await answered(codeId));
 
 /** A value as the file writes one: single quotes, and a name without any where it needs none. */
 function js(value) {
@@ -132,6 +132,10 @@ describe('the example of the wait', () => {
   it('is there for each archetype the guide offers, and for no other', () => {
     expect([...CODES].sort()).toEqual([...GUIDE_ARCHETYPES].sort());
     for (const codeId of ['contrarian', 'degen', 'analyst', 'guardian', 'toString', null, undefined]) expect(exampleOf(codeId), String(codeId)).toBe(null);
+  });
+  it('the plan page\'s reader has a pattern for each of them, and answers without a fault', () => {
+    expect(codes).toEqual(Object.fromEntries(CODES.map((codeId) => [codeId, null])));
+    expect(CODES.map((codeId) => made[codeId]?.state)).toEqual(CODES.map(() => 'found'));
   });
   it.each(CODES)('%s: it is the reader\'s own answer for its days, with "day 12" where a date was', (codeId) => {
     expect(exampleOf(codeId)).toEqual(shipped(made[codeId]));
