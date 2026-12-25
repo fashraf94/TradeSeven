@@ -2,7 +2,7 @@
 
 Started Fri Dec 25, 2026. Branch `claude/monitoring-tabs-server`, cut from main at `9421a7a99`. Ordered by the plan thread's build prompt of Dec 25 (1:39 AM CT, last changed 11:49 AM CT) and its ten rulings of 2:00 PM CT the same day ("Go: build Parts A to E as the prompt says, with these rulings"). Builder: Claude, Opus 5.6. The founder merges.
 
-This page says what was built and why each choice was made where the prompt left one open. The review has its own page.
+This page says what was built and why each choice was made where the prompt left one open. The review has [its own page](20261225_MONITORING_TABS_SERVER_REVIEW.md).
 
 ## 1. What each part is
 
@@ -71,6 +71,7 @@ This page says what was built and why each choice was made where the prompt left
 - **Two guard lines are outside the ruled table:** that one, and `coverStocksOf` beside the ruled `coverOf` in the list of names the picture's one door passes on (`planPictureImportGuard.test.js`). It is the pure half of the cover: it names the stocks whose rows the cover needs.
 - **The picture of that night** is `pictureOf` itself, fed that night's stored row, stored split checks and stored prices. A test holds it equal, whole, to what the plan's page drew that night, in every world the picture's tests have. Two things differ from the page by design: `case` is always null, because the scan keeps a case as it stands today and not as it stood; and the marks are the form's as it was followed, not the plan's since-moved next check.
 - **Why there is no such picture** is one code: `start_not_known`, `night_not_finished` (followed after the scan's latest finished night), `row_not_kept`, `row_of_other_rules`, `too_long_ago` (older than the stored split check looks back, about 122 sessions), `split_since`, `split_not_known`, or the picture's own reason (`differs_from_the_row`, `missing_bar` and the like). The rest of the answer still stands.
+- **The days between the two nights are bars alone.** The drawing runs its two average lines on through them. The prompt asks for the bars only, so no average of those days is sent.
 - **The days since** use the picture's own window and split rule. Past the sessions the stored split check asked about nothing is claimed: no day is sent. On a night within them the days before a stored split are restated by its ratio, and the split is named.
 - **Tonight's numbers** are the stored row's. A number the row withholds is null with the row's own reason code, which an invited player is sent too: `missing_bar`, `missing_fact`, `not_trusted`, `basis_discontinuity` (a split inside the window), `split_unverified`. The plan page's picture says the same facts in its own codes and lines. A Diversifier's row holds no 20-day average and no 50-day average five sessions back. Those two come from the momentum scan's row of the same stock and night, and only when both rows were made by one version of the scan and agree on the close and the 50-day average.
 - **The three lists (ruling 9).** `hurdles`: above the close, the nearest first. `below`: the stop and the averages at or under it. `passed`: a target or a 20-session high at or under it, and a stop above it. A level exactly at the close is under it, at `0.0%`. `away` is null for a distance two decimals cannot say.
@@ -78,7 +79,7 @@ This page says what was built and why each choice was made where the prompt left
 
 ## 3. The documents one open panel reads
 
-Counted by one throwaway test, run the same on main and on this branch: a followed plan of a Trend Follower with five related companies, three months (63 market days) after the follow, with every switch on.
+Counted by one throwaway test, run the same on main (`8fa0b7b33`) and on this branch's finished code: a followed plan of a Trend Follower with five related companies, three months (63 market days) after the follow, with every switch on.
 
 | What is read | On main | On this branch |
 |---|---|---|
@@ -105,3 +106,24 @@ The pattern's replay is asked for by a press of its own and reads 11 documents f
 | `shared-research.plan.route.test.js`, `planUpdates/answer.test.js` | An answer that holds a plan whole is the stored plan less the archetype. |
 | `shared-research.planOff.golden.test.js`, `shared-research.invitedOff.golden.test.js` | The archetype is checked to be the agent's own, then taken out before the plan is stored. The golden files are main's, unchanged. |
 | `playerExport` | The fixture and the list of plan fields hold `ended.day`. |
+
+## 5. The planted bugs
+
+Each bug was one small change to one file in a scratch copy of the branch, never in the working tree. That part's tests were run, and the original bytes put back. A bug counts as caught only when a row ran and failed for a reason other than time.
+
+| Part | Planted | Caught |
+|---|---|---|
+| A, the nightly read | 30 | 30 |
+| B, the calendar | 41 | 41 |
+| C, the price line, the sources, the level, the company | 18 | 18 |
+| D, the notes | 29 | 29 |
+| E1, the pattern now | 19 | 19 |
+| E2, the replay | 34 | 34 |
+| The guard lists and the player's allowlist | 13 | 13 |
+| **All of them** | **184** | **184** |
+
+Three more were planted in the database rules on a copy, against the emulator: a signed-in read opened, a write opened, an admin claim opened. Each turned the denial test red.
+
+- **The first round** had 156. It caught 153. Two got through: a second check in the notes that did nothing, which was removed, and a report on the plan's own night read that same evening, which got a row. One was caught only because a test ran out of time, and that test now fails by its own check.
+- **The review** added 29 more: 25 for what it changed or asked for, and the four that its own planted bugs showed no row for. The one aimed at the removed check was dropped. All 184 were then planted on the finished code.
+- **The unchanged copy** passed every set of rows but one. The picture's guard names a practice run under `scripts/experiments`, which the copies do not hold. In the full tree it passes.
