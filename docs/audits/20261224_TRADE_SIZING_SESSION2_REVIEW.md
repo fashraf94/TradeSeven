@@ -4,8 +4,10 @@ Dec 24, 2026. Branch `claude/trade-sizing-fill`. The code reviewed first is `f15
 the fixes are `25718404a14989925e5eacd2138e681d2b105800`; the second look's fixes and rows are `c882a9e0941037fa37d8151abb0d986a2f0b740c` and `07f49d76cb9a06286fd596aaa33c2473b1b5e8c9`; the final code of those reviews is `07f49d76cb9a06286fd596aaa33c2473b1b5e8c9`. **Parts 1 and 2 (Astra's rulings of
 24 December) came after, the same day, with planted bugs and a fresh review of their own: section 10. The final code
 of Part 2 is `0da86753bf1a2c4afc7e43106fecd1723fcd3d12`.** **Part 3 (Astra's review of session 2, her four changes
-before the merge) came after that, with planted bugs and a fresh review of its own: section 11. The final code now is
-`b071931c688cad2eada37bf87c0e07ba4820cc30`.** The build
+before the merge) came after that, with planted bugs and a fresh review of its own: section 11. The final code of
+Part 3 is `b071931c688cad2eada37bf87c0e07ba4820cc30`.** **Part 4 (Astra's review of Part 3, her questions 25 and 24,
+the last planned round) came on Dec 25, with fresh readers and planted bugs of its own: section 12. The final code
+now is `c1b59f8ee237723ba26637aab36a5652b36d6013`.** The build
 record beside this one (`docs/audits/20261224_TRADE_SIZING_SESSION2_BUILD.md`) says what was built. $0: no model call
 outside the reviewers themselves, no search, no vendor call, no read or write of the live database, no request to the
 live site.
@@ -30,6 +32,8 @@ otherwise. Claims about the code are cited line by line in the build record.
 | **Parts 1 and 2: the builder's planted bugs** | Before the review: 84 on Part 2's lines, all caught after three rounds (the first caught 76 of 83). On the final code: 104, of which 103 were caught and the one that got through is closed with a test block. The reviewer's own, run again on the final code: 24 of 24 caught. **Section 10** |
 | **Part 3 (the rule at v0.5): the fresh review** | One fresh session on Sonnet 5.6, two looks. Changes A and C held under every probe. It got round changes B and D as first built, and in its second look round an older protection of Part 2. Eight findings by its own grades (6 confirmed, 2 ungraded): 5 fixed, 2 kept as built and stated, 1 a limit put to Astra as question 24. **The last fix was seen by no reviewer. Section 11** |
 | **Part 3: the builder's planted bugs** | On the final code: 177 planted, 176 caught, 1 got through, none crashed. The one changes no answer any more. **Section 11** |
+| **Part 4 (the rule at v0.6): the fresh readers** | One fresh reader on Sonnet 5.6, as the page asks: no finding above MINOR, and no plan given money against Astra's rulings. 5 findings by its own grades, each confirmed by a second fresh reader told to refute it: 4 fixed, 1 stated. A second look at those fixes, beyond the page: 5 findings; second readers 4 CONFIRMED and 1 PARTLY; 3 fixed, 2 kept as built and stated. The second look's fixes were read by no reader. **Section 12** |
+| **Part 4: the builder's planted bugs** | On the final code: 61 planted, 60 caught by failing rows, 1 got through, none crashed. The one changes no answer. **Section 12** |
 
 ## 2. Who reviewed, and how
 
@@ -659,3 +663,166 @@ The other red rows hold the new version, the nine imports, the typed list, and t
   plan, or where it takes the two readings from.
 - **The planted bugs against the whole suite.** Each ran against this build's own test files, not every test of the
   repository.
+
+
+## 12. Part 4 (Astra's review of Part 3, questions 25 and 24, the rule at v0.6): the fresh readers and the planted bugs
+
+The plan thread's Part 4 page asks for: "One fresh reader on Sonnet 5.6, read-only, on a `git archive` copy of the
+commit, with a file list, Astra's review word for word and this page. It reads the two checks and the corrected
+fixtures. It may not use the app's built-in advisor. Each finding it grades goes to a second fresh reader told to
+refute it, as the build rules require." And: "Planted bugs on the two new checks: at least eight, each caught by a
+failing row." Both were done. The code the reader read is `9b0e34ca84ff742990d7d651ce8a024fb780f715`; its findings were
+fixed in `789a250718df5a5c0eda3364789af4710a9914cc`. Those fixes changed the rule after the reader had read it, so one
+more fresh reader was asked to read the fixes alone (the page does not ask for it); what it found was fixed in
+`c1b59f8ee237723ba26637aab36a5652b36d6013`. The final code is `c1b59f8ee237723ba26637aab36a5652b36d6013`.
+
+### The verdict first
+
+| What | Verdict |
+|---|---|
+| Did any reader find a plan given money against Astra's rulings? | **No.** The fresh reader: "I found no MAJOR finding and no sizing violation inside Astra's scope." The second look: "I found no plan that gets more shares than before, and no true window refused" |
+| The fresh reader's findings, by its own grades | **5: 1 MINOR and 4 NOTE.** Each went to a second fresh reader told to refute it: **5 CONFIRMED, 0 refuted.** 4 fixed in the code or the tests; 1 stated as outside the ruling, and the case its second reader added was built the stricter way |
+| The second look's findings, by its own grades | **5: 2 MINOR and 3 NOTE.** Each went to a second fresh reader told to refute it: **4 CONFIRMED and 1 PARTLY** (the behaviour confirmed; that it goes beyond Astra's words, refuted); none refuted whole. 3 fixed in the code, the tests or the comments; 2 kept as built and stated |
+| A true window refused by the fixes | **None found.** One second reader ran 2,430 honest windows of its own on the code before and after the fixes: the answers were the same to the byte, and no plan lost a fill |
+| Planted bugs, on the final code | **61 planted on the final code, one at a time: 60 caught, each by a failing row; 1 got through, and it changes no answer; none crashed.** The six the page names are among the caught. One of the 60 was written badly at first (it named a variable that does not exist, so it was caught by a thrown error and not by a changed answer): written again as a real change and run alone, 144 rows caught it |
+| The `advisor` tool, a subagent, or the web, used by any reader | **None,** by a count of each reader's own tool calls |
+| What no reader read | **The fixes of the second look** (`c1b59f8ee`): one list put in order, rows, and five lines of comment. Their rows, their planted bugs and the full suite are the check on them |
+
+### Who read, and how
+
+Every reader was a fresh session on Sonnet 5.6 with no earlier context, read-only, on a copy of the commit made with
+`git archive` outside the repository, with Linux line endings. Each copy was checked against its commit by the hashes
+of the 134 files under the rule's folder and the calendar's three files: none differed, before or after. Each was
+given Astra's review word for word, the plan thread's Part 4 page word for word, the diff, and a list of files by
+name. Each was told: change nothing; no model call; never the `advisor` tool, by name; no subagent; no web; no folder
+walk; nothing under `scripts/experiments`; no file whose name holds `cases.`, `answer_key` or `KEY_SOURCES` (the
+build's own fixture `tradeSizingCases.js` apart, by name); nothing under the measurements folder.
+
+| Reader | The copy | Its tool calls, counted from its own record | `advisor`, subagent, web |
+|---|---|---|---|
+| The fresh reader | `9b0e34ca8` | 20 shell commands, 2 file reads | 0, 0, 0 |
+| Five second readers, one a finding | `9b0e34ca8` | 8, 14, 12, 11 and 12 shell commands | 0, 0, 0 each |
+| The second look at the fixes | `789a25071` | 14 shell commands | 0, 0, 0 |
+| Five second readers, one a finding | `789a25071` | 8, 13, 11, 9 and 11 shell commands; the second of them also one tool search and one wait on its own test run | 0, 0, 0 each |
+
+No command of any reader named `scripts/experiments` or the measurements folder. Their reports are saved word for
+word outside the repository, and the tables below are taken from those files.
+
+**What the readers did beside the brief.** The fresh reader left four scratch files in its copy's `_review` folder,
+renamed so that the copy's tests pass, and said so. It also said that its plain test runs "may have written their
+default cache through the `node_modules` link into the real `node_modules/.vite`", and that it had not checked. Every
+second reader wrote its scratch files outside its copy. One second reader of the second look
+(finding 2) ran its 42 test runs in the background and waited on them, and said: "I did not diff the copy afterwards
+to check it is unchanged." The builder did: 134 files hashed after the last reader had finished, none differing.
+
+### The fresh reader's findings, and what was done
+
+Its verdict: "I found no MAJOR finding and no sizing violation inside Astra's scope." Checked and found right, in its
+own words, shortened: both conditions of the comparison are built at the choice, at the own fill and for every chosen
+record of the stock; one field of the first record set to every date from December 2025 to January 2028 and to odd
+values, 804 values, plan left out and handed in, "none gave the other plan any shares"; the kept calendar answers stay
+correct; the two fixtures "were put right and the check was not loosened"; "I found no answer that was right at the
+previous commit and is wrong now."
+
+| | Its finding | Its grade | The second reader, told to refute | What was done |
+|---|---|---|---|---|
+| P4R-1 | **No row held the "joined the window" half of question 25.** A record whose entry session is the setup's own and whose id names another night. The rule refused it; a change that let it through passed every row | MINOR | **CONFIRMED, MINOR.** The changed rule sized 24.875522 and 74.621892 shares where the real rule refuses | **Rows added:** at the choice, at another plan's fill, and with its own plan left out. The same change is planted now, and caught |
+| P4R-2 | **An other plan already refused for its own reason did not name the plan with no record.** Astra: "with the offending ID named" | NOTE | **CONFIRMED, NOTE.** No money either way. The header and one row's title said "each naming it", which was untrue of such a plan | **Built.** Such a plan names it beside its own reasons, in the fixed order. Rows |
+| P4R-3 | **A header comment was untrue,** and the older protection can name a true record: it also fires where the setup handed in carries a signal session that is not its id's night | NOTE | **CONFIRMED, NOTE.** It errs to no money: 10,368 windows tried, no fill other than 30 and 20 | **The header corrected,** and the build record's lines that described that reason by the plan's own record |
+| P4R-4 | **A missing reservation whose plan is handed in with neither a usable symbol nor a usable id for its stock** still gives the other plan 40. By the letter's "identified by its setup symbol or ID", it says, nothing identifies the stock: "I don't consider it a breach of the ruling" | NOTE | **CONFIRMED, NOTE, outside the ruling.** And a case of its own, not in the finding: the reservation missing, the plan handed in under its stock's symbol with the id of ANOTHER record of the book. The other plan got 40, or 30.76923 | **The finding: stated,** as outside Astra's words (build record, section 21). **The second reader's case: built the stricter way** for a record of another stock: "no record" is read stock by stock. For a record of the same stock it is stated, with why |
+| P4R-5 | **The exported comparison passed on a night that is null,** for the first session the calendar holds. No caller in the rule can reach it | NOTE | **CONFIRMED, NOTE.** 720 calls of the rule's own doors sized nothing | **Fixed:** a night that is no date is refused. Rows |
+
+The fresh reader also named two cases that still give the other plan 40, "both outside this round", each with two
+fields changed: the entry session moved and the state written as open (question 23); and the entry session and the
+id's night changed together so that they agree, with the plan left out. Both stay with task 7.1's reconciliation.
+
+### The second look at the fixes, and what was done
+
+One more fresh reader read the fixes alone, on a copy of `789a25071`, with the first reader's report beside the
+letters. Its verdict: "I found no plan that gets more shares than before, and no true window refused. I found one new
+order dependence, one test gap and some comment problems." Checked and found right, in its words, shortened: 1,502
+made-up windows and 325 subset and order runs "gave output identical to before the fix and independent of order"; a
+fuzz of 5,067 usable windows with changed ids, symbols, records and books: "No plan got more shares than before the
+fix." "Nothing threw."
+
+| | Its finding | Its grade | The second reader, told to refute | What was done |
+|---|---|---|---|---|
+| P4S-1 | **The answers depended on the order the plans were handed in,** in one list: the plans with no record, inside `causes`, where a plan that had a size stood beside one plan of the older protection and two plans with no record. The fixes had introduced it | MINOR | **CONFIRMED, MINOR, "at the low end".** Only that list's order: no size, no answer, no `ids`, no `because` differs. All 24 orders gave 2 outputs; the code before the fixes gave 1 | **Fixed:** the plans are named in the order of their ids. A row hands the four plans in all 24 orders and expects one answer |
+| P4S-2 | **Four changed lines no row would catch a change to:** a position that is no object, positions that are no list, the order of the names beside a plan's own reason, and a plan's two own causes kept when a third is added | MINOR | **CONFIRMED, MINOR.** "This is a test gap only." Each of the four changes passed all seven rule test files, run and not reasoned (42 runs); none changed a share count: two turn a refusal into a thrown error, two change only what a reason holds. One overstatement of the finding put right: a null position is read for its id only where it stands before the matching record | **Rows added** for all four: positions that are no list; a position that is no object; two plans with no record beside a plan's own reason, handed in three orders; a plan's two own causes with a third beside them. Each change is planted now (S-02 to S-05), and each is caught by a row |
+| P4S-3 | **Two comments made untrue by the stricter reading:** they said a plan with no record always answers `plan_not_chosen`. One handed in under another position's id answers in other words | NOTE | **CONFIRMED, NOTE.** It named three more lines of comment that overstated: a locked plan names nothing; beside an unreadable position no why is said; and "By one of the two it is a plan of this window" | **All five corrected** |
+| P4S-4 | **The stricter reading stops an honest plan of another stock:** a plan that HAS a record, handed in with only its setup's symbol changed to another stock's, stops that stock's plan | NOTE | **PARTLY.** The behaviour is as said. Refuted: that it goes beyond Astra's words. "The plan's setup symbol is OTHR, and the book holds no record of it in OTHR", and the same input comes from a real plan of that stock whose record is missing: there the code before gave the other plan the whole 50 shares. Honest windows: 2,430 tried, none refused, answers the same to the byte | **Kept as built, and stated** (build record, section 21, among what was built stricter) |
+| P4S-5 | **Two fields changed can still give the other plan shares, and this is not new:** the reservation gone and the plan handed in under the id of another position of the SAME stock (30.76923 shares, or 40 under an open position's id) | NOTE | **CONFIRMED, NOTE.** "It takes two faults together." With one thing wrong, Astra's sentence holds. Its own remark: the comment's "that is question 23's" did not account for the open position's case | **Stated** in the build record, section 21, as what question 24 does not reach, and put as a question in the stop report. **The comment corrected** |
+
+### The planted bugs
+
+One at a time, in a scratch copy of the commit outside the repository (never the repository's own files), under the
+lock that keeps other chats' full runs off the machine. Each is undone by writing the file's bytes back, and the three
+rule files' hashes are checked to be as they were after the run. A control run first, with nothing planted: 313 rows
+pass. A planted bug counts as caught when at least one row goes red.
+
+| Run | On which code | Planted | Caught | Got through | Crashed or timed out |
+|---|---|---:|---:|---:|---:|
+| 1. Questions 25 and 24 as first built | `9b0e34ca8` | 38 | 36 | 2 | 0 |
+| 2. With the fixes of the fresh reader's findings | `789a25071` | 56 | 55 | 1 | 0 |
+| **3. The whole list, once, on the final code** | `c1b59f8ee` | **61** | **60** | **1** | **0** |
+
+The final list of 61: 26 on question 25 (P4-01 to P4-26), 13 on question 24 (Q24-01 to Q24-13), 17 on the fixes of
+the fresh reader's findings (R-01 to R-17) and 5 on the fixes of the second look (S-01 to S-05).
+
+**The six the page names, each caught by failing rows on the final code:**
+
+| The page's words | Planted as | Rows that went red |
+|---|---|---:|
+| "the trading-day half removed" | P4-01: the session before alone is asked | 5 |
+| "the previous-date half removed" | P4-02: any trading day passes | 8 |
+| "the check skipped for a plan left out" | P4-03: the check of every other chosen record skipped | 5 |
+| "the check skipped at the choice" | P4-04: the check of the other records skipped at the choice | 1 |
+| "question 24's refusal skipped" | Q24-13: skipped altogether; Q24-01: skipped for the plans that had a size | 2; 1 |
+| "question 24 refusing an unrelated stock" | Q24-02: an unrelated stock's plans are refused too | 8 |
+
+**The one that got through changes no answer** (P4-24): take the night from the setup's signal session field and not
+from its id. A setup whose id and signal session disagree is refused as unreadable before the comparison is asked, so
+the two are the same date wherever the line is reached.
+
+**One planted bug was badly written, and is said here.** P4-25 as first written named a variable that does not exist.
+Five test files then failed to run and five rows of the sixth went red: it was counted as caught in all three runs,
+by a thrown error and not by a changed answer. It was written again as a real change of the answer (the kept calendar
+day loses its session before) and run alone on the final code: 144 rows went red. The 60 above counts it by that
+second run.
+
+**What got through on the way, and what was done.** Run 1: P4-09 (a record off its session is named, and the book is
+read all the same): rows added, caught since. Run 1 and after: P4-24, above.
+
+### The new tests on Part 3's code
+
+Run in a scratch copy of the final commit, outside the repository, with the three rule files as `6d876cd83` (Part 3's
+head) has them put in their place and Part 4's tests and fixtures kept. Exit code 1; 3 test files failed; 16 rows
+failed, 297 passed. Astra's figures are among the red rows, each on its first failing line:
+
+| The row | Part 3's code gave |
+|---|---|
+| A reservation moved to Saturday June 13, its plan left out | `[ 'FIXT', 'dv1', 40, [] ]`: the other plan filled 40 shares, where no fill and the record's name are expected |
+| A reservation moved to Thanksgiving (2026-11-26) | The same 40 |
+| Her second figure, the first reservation moved to 2026-06-12 | `{ answer: 'sized', reasons: [] }` where `follow_only` is expected |
+| A record and a setup moved together to a Saturday, at its own fill | `shares: 74.726616`: filled whole on a book marked for that day |
+| Question 24 | Red on its first line: the reason's name is not in Part 3's code. Measured by a scratch script on that code: the other plan filled 40 |
+
+The other red rows hold the new version, the comparison and its words, the reasons' new fields, and one report row
+whose made-up setup was no setup of the scan's.
+
+### Not checked by anybody in Part 4
+
+- **The fixes of the second look** (`c1b59f8ee`), by any reader: one list put in order, rows, five lines of comment.
+- **The cases that take two things wrong at once,** beyond the readers' own measurements of them: the reservation
+  gone and its plan handed in under the id of another position of the same stock; the entry session moved and the
+  state written as open; the entry session and the id's night changed together, with the plan left out.
+- **Astra's own list of 490 dates.** It was not handed over. Her two counts were reproduced from the final code by a
+  scratch script: 490 signal dates with a complete schedule; the comparison accepts the correct entry of each and no
+  other date; the session-before comparison alone admits 222 closed dates. The 490 is held by a test row; the 222 is
+  the script's, and no row holds it as a number (the weekend and holiday rows and planted bug P4-01 hold what it
+  stands for).
+- **A caller.** Nothing calls the rule, so nobody has seen what a real caller hands it.
+- **The planted bugs against the whole suite.** Each ran against the rule's own six test files, not every test of
+  the repository.
+- **The count's history, by a reader.** The count ran once on the final code and its 662 cells were compared by
+  script. No reader opened a measurement file.
