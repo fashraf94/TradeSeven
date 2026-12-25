@@ -9,11 +9,12 @@ import { EVENT_DETAIL_SHAPES, EVENT_ID_VARIANT_FIELD, EVENT_KINDS } from '../ide
 import { CHECK_RESULTS as CHECKS_RESULTS, PLAN_HEALTH_STATES } from '../planChecks/model.js';
 import { UPDATES_READ_MAX } from '../planChecks/updates.js';
 import { WAKE_REASONS as WAKES_REASONS } from '../planWakes/model.js';
+import { EVIDENCE_LEVELS as STORED_LEVELS } from '../directionPlans/evidence.js';
 import { ROW } from '../directionPlans/lines.js';
 import { ANSWER_LINES, LINES_STATUS, MARK_LINES } from './lines.js';
 import {
-  ANSWERS, CALENDAR_KINDS, CALENDAR_MONTHS, CALENDAR_PLAN_CODES, CHECK_RESULTS, CHECK_STATES, EARLIER_MAX, ECONOMY_CODES, EXPECTED_AFTER_SESSIONS, FUND_LEFT_OUT, HEAD_CODES, HEAD_WITH_PARTS, HEALTH_STATES, KEEP_FIRST_STATES, LINES_STATUSES, MARKS, NO_DATE_WHY,
-  NO_PATTERN_WHY, PANEL_OPS, PANEL_VERSION, PART_NOT_APPLICABLE, PART_OPEN, PRICE_WITHHELD, REPORTS_BY, REQUEST_STATES, SCAN_STATES, UPDATES_READ, UPDATE_NOT_FOUND, WAKE_BY_MOVE, WAKE_ON_DATE,
+  ANSWERS, CALENDAR_KINDS, CALENDAR_MONTHS, CALENDAR_PLAN_CODES, CHECK_RESULTS, CHECK_STATES, EARLIER_MAX, ECONOMY_CODES, EVIDENCE_LEVELS, EXPECTED_AFTER_SESSIONS, FUND_LEFT_OUT, HEAD_CODES, HEAD_WITH_PARTS, HEALTH_STATES, INDUSTRY_LISTS, KEEP_FIRST_STATES, LINES_STATUSES, MARKS, NO_DATE_WHY,
+  NO_PATTERN_WHY, PANEL_OPS, PANEL_VERSION, PART_NOT_APPLICABLE, PART_OPEN, PRICE_WITHHELD, REPORTS_BY, REQUEST_STATES, SCAN_STATES, SOURCE_PARTS, UPDATES_READ, UPDATE_NOT_FOUND, WAKE_BY_MOVE, WAKE_ON_DATE,
   WAKE_REASONS,
 } from './model.js';
 
@@ -62,6 +63,11 @@ describe('the panel\'s own codes', () => {
     expect(REPORTS_BY).toEqual(['nightly', 'research', 'both']);
     expect(NO_DATE_WHY).toEqual(['none', 'not_read', 'not_covered']);
     expect([CALENDAR_MONTHS, EXPECTED_AFTER_SESSIONS]).toEqual([3, 15]);
+  });
+  it('the sources\' and the company\'s are these (Part C); the evidence levels are their owner\'s', () => {
+    expect(SOURCE_PARTS).toEqual(['premise', 'company', 'link', 'fact', 'wrong_if', 'question', 'peers']);
+    expect(INDUSTRY_LISTS).toEqual(['game', 'research']);
+    expect([...EVIDENCE_LEVELS]).toEqual([...STORED_LEVELS]);
   });
   it('a panel reads as many of the plan\'s updates as their reader ever returns, and shows the same few', () => {
     expect(UPDATES_READ).toBe(UPDATES_READ_MAX);

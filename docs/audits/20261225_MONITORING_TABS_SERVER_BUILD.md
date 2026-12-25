@@ -10,6 +10,7 @@ This page says what was built and why each choice was made where the prompt left
 |---|---|---|
 | A. Report dates, stored each night | `api/_utils/companyReports/`, called by `api/cron/plan-wake.js` | After the wake run has answered, a second and separate read of the vendor's report calendar: each admitted player's followed plan's own stock and its related companies, 5 market days back to 63 ahead. One document a stock in `companyReportDates`, naming no player and no plan. |
 | B. The calendar | `api/_utils/planUpdates/calendar.js`, `holidays.js` | The panel's `calendar`: what happened on the plan and what is set to come, by day, in codes, days and names. |
+| C. The price line, the sources, the level, the company | `api/_utils/planUpdates/since.js`, `sources.js`, `panel.js` | `price.series`: the price since following, day by day. `sources`: what the plan's research counted, one a site. `level`: the stored evidence level. `companyInfo`: the stock's name, its industry, and which list that came from. |
 
 ## 2. Decisions
 
@@ -33,3 +34,10 @@ This page says what was built and why each choice was made where the prompt left
 - **The economy** is three kinds: the Fed's rate decision, the jobs report and consumer prices. Every Fed entry of the macro calendar is a rate decision, and a test holds that.
 - **Holidays.** The market calendar holds their names only in comments, so `holidays.js` keeps a table of codes. A test holds the table to the market calendar's closed weekdays, day for day, and each code to its holiday's own rule.
 - **Where it is built.** In the reader, each newer part in its own try: one that cannot be read or built is null and is logged once, and the rest of the panel stands.
+
+### Part C
+
+- **`price.series`** is in whole tenths of a percent (37 is +3.7 percent), one entry a market day from the day the line counts from to the day it runs to. A day with no bar stands with `null`. The fund is `null` in every entry when the line leaves it out. It is withheld with the two figures.
+- **`sources`** asks the level's own counter again, over the plan's research session and its record. A plan alone cannot give the list: it keeps no search's date and no finding's words. A site's link and day are of its newest counted page. `parts` is a list of codes: `premise`, `company`, `link`, `fact`, `wrong_if`, `question`, `peers`.
+- **Null is not "none".** `sources` is null when the research could not be read, and an empty list when nothing was counted. `level` is null when none is stored.
+- **`companyInfo.industry`** is the game's own list first, then the wider research list, in that list's own words. `list` says which (`game` or `research`), because the two lists name industries differently.

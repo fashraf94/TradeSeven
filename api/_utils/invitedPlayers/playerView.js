@@ -207,7 +207,7 @@ const PANEL = Object.freeze({
   earlier: { items: [{ night: P, words: P, result: P, line: UPDATE_LINE }], more: P },
   parts: { premise: { state: P, open: P, claim: P, line: P }, link: { state: P, open: P, sells: P, ifRight: P }, open: P },
   test: { line: P, check: P, answerBy: { day: P, words: P, passed: P } },
-  price: { state: P, why: P, from: P, fromWords: P, through: P, throughWords: P, stock: PERCENT, fund: PERCENT, fundLeftOut: P },
+  price: { state: P, why: P, from: P, fromWords: P, through: P, throughWords: P, stock: PERCENT, fund: PERCENT, fundLeftOut: P, series: [{ day: P, stock: P, fund: P }] },
   scan: { state: P, why: P, answer: P, answerWord: P, line: P, labels: [P], night: P, nightWords: P, play: P },
   actions: { first: P, keep: P, again: P, stop: P, mark: P, newIdea: P },
   // the plan's calendar (monitoring in tabs, the server half, Part B; planUpdates/calendar.js): codes, days and names
@@ -217,6 +217,11 @@ const PANEL = Object.freeze({
     days: [{ day: P, kind: P, code: P, symbol: P, name: P, relation: P, timing: P, expected: P, afterCheck: P }],
     noDate: [{ symbol: P, name: P, relation: P, why: P }],
   },
+  // Part C: the sources the plan's research counted, one a site, and the evidence level stored with them (sources.js);
+  // the stock's name and its industry. No finding's id and no count of searches is named.
+  sources: [{ site: P, url: P, day: P, parts: [P] }],
+  level: P,
+  companyInfo: { name: P, industry: P, list: P },
 });
 
 /** A number the picture draws, beside the text a player reads. */

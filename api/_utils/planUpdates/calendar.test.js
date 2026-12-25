@@ -6,8 +6,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { FORM_EARNINGS_LOOKAHEAD_SESSIONS } from '../../../src/constants/sharedResearch.js';
-import { followedPlan } from '../factSheet/__fixtures__/stored.js';
 import { getMacroEventsInWindow } from '../macroCalendar.js';
+import { planOfNight } from '../planChecks/__fixtures__/checkNight.js';
 import { EARNINGS_UNKNOWN_SYMBOLS, earningsUnknownReasonOf } from '../planWakes/earnings.js';
 import { sessionAheadOf } from '../planWakes/model.js';
 import { decideNight } from '../planWakes/rules.js';
@@ -25,7 +25,7 @@ const PEERS = [
 ];
 /** DE's followed plan with three related companies, its research finished on `madeOn` with these report dates. */
 function planOf({ createdAt = '2026-12-22T15:00:00.000Z', madeAt = '2026-12-22T14:00:00.000Z', peers = PEERS, within = [], read = 'ok', nextCheck = '2026-12-30', ...over } = {}) {
-  const plan = followedPlan({ createdAt });
+  const plan = { ...planOfNight(), createdAt };
   plan.research.updatedAt = madeAt;
   plan.research.fields.peers = { ...plan.research.fields.peers, items: structuredClone(peers) };
   plan.research.fields.nextCheck = { ...plan.research.fields.nextCheck, earningsWithin15: within, earningsRead: read, firstCheckSessions: 5 };

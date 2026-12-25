@@ -29,19 +29,22 @@
 //   the scan's read of the stock     the player's agents, the family's state and the stock's row (a followed plan only);
 //                                    handed the plan WITHOUT its research, so the plan's own stock is read and no other
 //   the companies' report dates      a document for the plan's stock and one for each related company it kept
+//   the plan's own research          its session and its research record, by the session's id, owner-checked by the
+//                                    research store's own read: the sources it counted, and the level stored with them
 //
 // A PART THAT CANNOT BE READ DOES NOT TAKE THE PANEL WITH IT. The prices, the scan's read and the answers are each read
 // on their own: one that throws is logged once and the panel says "not read this time" for that part. The newer parts
-// (the calendar) are read AND BUILT on their own: whatever goes wrong in one, it is null and said once in the log. The
+// (the calendar, the sources) are read AND BUILT on their own: whatever goes wrong in one, it is null and said once in the log. The
 // plan and the updates are the panel itself: a failure there is the route's error.
 
 import { calendarOf, companiesOf } from './calendar.js';
 import { ANSWERS, MARKS, UPDATES_READ } from './model.js';
 import { checkStateOf, endedDayOf, isAnswerable, lastCheckOf, panelOf, testOf } from './panel.js';
 import { baseDayOf, sinceOf } from './since.js';
+import { sourcesOf, storedLevelOf } from './sources.js';
 import {
   etDateOf, eventIdOf, eventRefOf, historyOf, latestNightOf, planCheckFlagOn, pictureIsOn, planWakeFlagOn, readScanOf, readBars,
-  readNightAnswers, readPlan, readPlayerUpdates, readReportDates, sectorFundFactOf, sessionsBack,
+  readInvestigation, readNightAnswers, readPlan, readPlayerUpdates, readReportDates, sectorFundFactOf, sessionsBack,
 } from './source.js';
 
 const FOLLOWING = 'following';
@@ -154,11 +157,12 @@ export async function readPanel(db, { uid, planId, nowMs }) {
   const following = plan.status === FOLLOWING;
   const todayEt = etDateOf(new Date(nowMs).toISOString());
   const switches = panelSwitches();
-  const [updates, price, scan, stored] = await Promise.all([
+  const [updates, price, scan, stored, research] = await Promise.all([
     readPlayerUpdates(db, { uid, planId: plan.planId, limit: UPDATES_READ }),
     following ? readSince(db, { plan, nowMs }) : null,
     following ? readScan(db, { uid, plan }) : null,
     partOf('the report dates', () => readReportDates(db, companiesOf(plan).map((c) => c.symbol))),
+    partOf('the plan\'s research', () => readInvestigation(db, { uid, sessionId: plan.source?.sessionId })),
   ]);
   const newest = updates.updates[0] ?? null;
   const answered = newest === null ? null : await readAnswered(db, { uid, plan, update: newest });
@@ -167,5 +171,6 @@ export async function readPanel(db, { uid, planId, nowMs }) {
     // the next check and the test's day by the panel's own rules: one day, said the same in both places
     nextDay: checkStateOf({ plan, todayEt, checksOn: switches.checksOn }).next?.day ?? null, testDay: testOf(plan.research, todayEt)?.answerBy?.day ?? null,
   }));
-  return panelOf({ plan, updates, answered, price, scan, todayEt, ...switches, calendar });
+  const sources = research === null ? null : await partOf('the sources', () => sourcesOf(research));
+  return panelOf({ plan, updates, answered, price, scan, todayEt, ...switches, calendar, sources, level: storedLevelOf(research?.session) });
 }

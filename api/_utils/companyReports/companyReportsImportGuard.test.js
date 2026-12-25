@@ -22,7 +22,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const LIB = 'api/_utils/companyReports/';
 const JOB = 'api/cron/plan-wake.js';
 const ROUTE = 'api/forge/shared-research.js';
-const slash = (p) => p.replaceAll('\\', '/');
 
 /** Who may load each file of the folder from outside it. */
 const IMPORTERS = Object.freeze({

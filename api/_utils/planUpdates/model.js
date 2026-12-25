@@ -121,6 +121,14 @@ export const RESEARCH_AHEAD_SESSIONS = 15;
 /** The stocks the vendor's calendar cannot be asked for: a COPY of the nightly job's list (planWakes/earnings.js), held equal by calendar.test.js. */
 export const NOT_COVERED_SYMBOLS = Object.freeze(['GEF-B', 'MKC-V', 'HEI-A']);
 
+// ── the sources behind the evidence level, and the stock's industry (Part C; sources.js, panel.js) ──
+/** The parts of the idea a source can be cited for, in the order the research cites them. */
+export const SOURCE_PARTS = Object.freeze(['premise', 'company', 'link', 'fact', 'wrong_if', 'question', 'peers']);
+/** The evidence levels as stored with the finished research: a COPY of directionPlans/evidence.js, held equal by model.test.js. */
+export const EVIDENCE_LEVELS = Object.freeze(['thin', 'supported', 'well']);
+/** Which stock list a company's industry comes from: the game's own, or the wider research list. */
+export const INDUSTRY_LISTS = Object.freeze(['game', 'research']);
+
 /**
  * The one new refusal of the panel's answers: the update asked about is not one of the player's own on this plan, or is
  * one this build cannot answer. A missing update and another player's answer alike. (Every other refusal is the plan

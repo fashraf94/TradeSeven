@@ -21,13 +21,15 @@
 //   earlier  the checks before it: day and stored line (answer 13)
 //   parts    the idea's two parts and each one's source state (the second question)
 //   test     the plan's own test and, for a dated one, whether its day has passed
-//   price    the price since following (part E; since.js)
+//   price    the price since following (part E; since.js), and the same line day by day, in tenths of a percent
 //   scan     the nightly scan's read on this stock for the player's archetype (the third question)
 //   actions  which answers are open, and which one code puts first (part B)
 //   calendar what happened on the plan and what is set to come, by day (monitoring in tabs, the server half; calendar.js)
+//   sources  the sources the plan's research counted, one a site, and `level`, the evidence level stored with them (sources.js)
+//   companyInfo  the stock's name, its industry, and which stock list that came from
 //
-// A PART MADE ELSEWHERE COMES IN WHOLE. The calendar is built by its own file and handed in finished; one that could not be
-// read or built is null here and takes nothing with it (reader.js).
+// A PART MADE ELSEWHERE COMES IN WHOLE. The calendar and the sources are built by their own files and handed in finished;
+// one that could not be read or built is null here and takes nothing with it (reader.js).
 //
 // WHAT A PLAYER NEVER GETS FROM HERE: an id of a check or of an item, a cost, a count of calls or searches, a reason code
 // of the check, the plan's research whole. `read`'s four are counts of what was read (planChecks/updates.js).
@@ -37,7 +39,9 @@ import {
   PART_OPEN, PRICE_WITHHELD, WAKE_BY_MOVE, WAKE_ON_DATE, WAKE_REASONS,
 } from './model.js';
 import { tenthsText } from './since.js';
-import { NO_FAMILY_WHY, ROW, SCAN_ANSWERS, SCAN_READ_STATES, checkLineOf, dayAheadOf, etDateOf, linkOf, percentWordsOf, premiseOf, scanViewOf, updateReadOf } from './source.js';
+import {
+  NO_FAMILY_WHY, ROW, SCAN_ANSWERS, SCAN_READ_STATES, STOCK_INDUSTRIES, checkLineOf, dayAheadOf, etDateOf, linkOf, listIndustryOf, percentWordsOf, premiseOf, scanViewOf, updateReadOf,
+} from './source.js';
 
 const FOLLOWING = 'following';
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -246,7 +250,21 @@ function priceViewOf(price, { symbol, todayEt }) {
     stock: { symbol, ...percentOf(price.stock.tenths) },
     fund: price.fund ? { symbol: price.fund.symbol, ...percentOf(price.fund.tenths) } : null,
     fundLeftOut: FUND_LEFT_OUT.includes(price.fundLeftOut) ? price.fundLeftOut : null,
+    series: price.series.map(({ day, stock, fund }) => ({ day, stock, fund })),
   };
+}
+
+// ── the company ─────────────────────────────────────────────────────────────
+
+/**
+ * The stock's name as the plan holds it, and its industry: the game's own list first, else the wider research list's, in
+ * the screener's own words. `list` says which. Null where neither gives one: never a guess from the sector.
+ */
+export function companyInfoOf(plan) {
+  const symbol = text(plan.choice?.symbol);
+  const game = symbol !== null && Object.hasOwn(STOCK_INDUSTRIES, symbol) ? text(STOCK_INDUSTRIES[symbol]) : null;
+  const wider = symbol !== null && game === null ? text(listIndustryOf(symbol)) : null;
+  return { name: text(plan.choice?.name), industry: game ?? wider, list: game !== null ? 'game' : wider !== null ? 'research' : null };
 }
 
 /**
@@ -327,8 +345,10 @@ export function actionsOf({ following, state, shown, newest, requestsOn }) {
  * @param {boolean} a.requestsOn whether a player may ask for a check (the wakes' switch)
  * @param {boolean} a.pictureOn  whether the plan page's picture is on
  * @param {object|null} [a.calendar]  calendar.js calendarOf's answer; null when it could not be made
+ * @param {object[]|null} [a.sources]  sources.js sourcesOf's answer; null when the plan's research could not be read
+ * @param {string|null} [a.level]      sources.js storedLevelOf's answer
  */
-export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn, calendar = null }) {
+export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn, calendar = null, sources = null, level = null }) {
   const following = plan.status === FOLLOWING;
   const symbol = text(plan.choice?.symbol);
   const state = checkStateOf({ plan, todayEt, checksOn });
@@ -357,5 +377,7 @@ export function panelOf({ plan, updates, answered = null, price, scan, todayEt, 
     scan: scanPartOf(scan, { symbol, todayEt, pictureOn }),
     actions: actionsOf({ following, state, shown, newest, requestsOn }),
     calendar,
+    sources, level,
+    companyInfo: companyInfoOf(plan),
   };
 }

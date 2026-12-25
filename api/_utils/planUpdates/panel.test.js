@@ -37,7 +37,8 @@ const updateOf = (over = {}) => ({
 const REPORT = { kind: 'report', id: 'item-id-report', symbol: 'DE', date: '2026-12-17', period: '2026-10-31', epsActual: 4.77, epsEstimate: 4.4, figures: 'earnings_per_share_only' };
 const MOVE = { kind: 'move', id: 'item-id-move', symbol: 'DE', day: '2026-12-16', move: -0.094, fundSymbol: 'XLI', fundMove: 0.003, marketSymbol: 'SPY', marketMove: -0.011 };
 const HEADLINE = { kind: 'headline', id: 'item-id-headline', title: 'Deere raises its outlook', url: 'https://www.reuters.com/markets/deere-1', source: 'eodhd_news', publication: 'reuters.com', publishedDate: '2026-12-17', quote: 'Orders rose again this quarter.' };
-const SHOWN = { state: 'shown', from: '2026-12-10', through: '2026-12-18', stock: { tenths: 37 }, fund: { symbol: 'XLI', tenths: 27 }, fundLeftOut: null };
+const LINE = [{ day: '2026-12-10', stock: 0, fund: 0 }, { day: '2026-12-11', stock: null, fund: -4 }, { day: '2026-12-18', stock: 37, fund: 27 }];
+const SHOWN = { state: 'shown', from: '2026-12-10', through: '2026-12-18', stock: { tenths: 37 }, fund: { symbol: 'XLI', tenths: 27 }, fundLeftOut: null, series: LINE };
 const READ_T1 = { symbol: 'DE', as: 'momentum_chaser', answer: 'found', word: 'Setup found', line: 'DE is in a pullback inside an uptrend.', labels: ['Look only', 'No finished cases yet'], night: '2026-12-21', levels: null, pattern: 'pullback', lastStep: null };
 const scanOf = (stock = READ_T1) => ({ ok: true, read: { state: 'read', archetype: 'momentum_chaser', family: 'tf1', stocks: [stock] } });
 
@@ -329,7 +330,7 @@ describe('the price since following, in words (part E), and the scan\'s read (th
   it('shown: the two days in words and each percent as a figure and as text', () => {
     expect(panel().price).toEqual({
       state: 'shown', from: '2026-12-10', fromWords: 'Dec 10', through: '2026-12-18', throughWords: 'Dec 18',
-      stock: { symbol: 'DE', percent: 3.7, text: '+3.7' }, fund: { symbol: 'XLI', percent: 2.7, text: '+2.7' }, fundLeftOut: null,
+      stock: { symbol: 'DE', percent: 3.7, text: '+3.7' }, fund: { symbol: 'XLI', percent: 2.7, text: '+2.7' }, fundLeftOut: null, series: LINE,
     });
     expect(panel({ price: { ...SHOWN, stock: { tenths: -94 }, fund: null, fundLeftOut: 'no_fund' } }).price).toMatchObject({ stock: { symbol: 'DE', percent: -9.4, text: '-9.4' }, fund: null, fundLeftOut: 'no_fund' });
     expect(panel({ price: { ...SHOWN, stock: { tenths: 0 }, fund: null, fundLeftOut: 'no_price' } }).price).toMatchObject({ stock: { percent: 0, text: '0.0' }, fundLeftOut: 'no_price' });
@@ -410,6 +411,16 @@ describe('the panel whole', () => {
     expect(panel({ plan: checkedPlan('quiet', { health: { state: 'fine' } }) }).health).toBeNull();
   });
 
+  it('the company: its name as the plan holds it, its industry, and which stock list that came from (Part C)', () => {
+    const of = (symbol, name = 'A name') => panel({ plan: checkedPlan('quiet', { choice: { symbol, name } }) }).companyInfo;
+    expect(panel().companyInfo).toEqual({ name: 'Deere & Company', industry: 'Machinery', list: 'game' });
+    // on the wider research list only: that list's own words
+    expect(of('AGCO', 'AGCO Corporation')).toEqual({ name: 'AGCO Corporation', industry: 'Farm & Heavy Construction Machinery', list: 'research' });
+    // on neither, no stock at all, and a name no list has a stock for: no guess
+    for (const none of ['ZZZZ', null, '', 'constructor', '__proto__']) expect(of(none), String(none)).toEqual({ name: 'A name', industry: null, list: null });
+    expect(of('DE', '')).toMatchObject({ name: null, industry: 'Machinery' });
+  });
+
   // Every field the panel sends is named in the invited players' allowlist, at every depth; and the allowlist names no
   // field of the panel that no panel sends (a name there is a promise the screens read).
   // the calendar by its own function: a report of the plan's stock and one of a company around it, and one with no date
@@ -419,6 +430,7 @@ describe('the panel whole', () => {
     updates: [updateOf()], lastCheck: null, testDay: null, nextDay: '2026-12-28', endedDay: null, todayEt: TODAY, jobsOn: true,
     stored: new Map([['DE', { night: '2026-12-21', through: '2027-03-23', reports: [{ date: '2027-02-18', timing: 'BeforeMarket' }] }], ['NUE', { night: '2026-12-21', through: '2027-03-23', reports: [{ date: '2027-01-26', timing: null }] }], ['CAT', null]]),
   });
+  const SOURCES = [{ site: 'news1.example.com', url: 'https://news1.example.com/story-1', day: '2026-12-01', parts: ['fact', 'wrong_if'] }];
   const FULL = [
     panel({
       plan: { ...checkedPlan('read_through'), research: { ...planOfNight().research, premise: { claim: 'c', state: 'not_shown', line: 'l' }, choice: { symbol: 'DE', by: 'agent' }, candidates: [{ symbol: 'DE', sells: 's', ifRight: 'i', linkFindingId: 'f' }], fields: { wrongIf: { text: 't', check: 'date', value: { date: '2027-01-15' } } } } },
@@ -429,15 +441,15 @@ describe('the panel whole', () => {
         ],
         more: false,
       },
-      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(), calendar: CALENDAR,
+      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(), calendar: CALENDAR, sources: SOURCES, level: 'well',
     }),
     panel({ plan: endedPlan('player'), price: null, scan: null }),
     panel({ price: { state: 'withheld', why: 'split_since' }, scan: { ok: true, read: { state: 'no_family', why: 'no_archetype' } } }),
   ];
   it('the parts made elsewhere stand in it as they were made, and one that could not be is null', () => {
     expect(CALENDAR.days.filter((d) => d.code === 'report')).toHaveLength(2);
-    expect(FULL[0].calendar).toBe(CALENDAR);
-    expect(panel().calendar).toBeNull();
+    expect(FULL[0]).toMatchObject({ calendar: CALENDAR, sources: SOURCES, level: 'well' });
+    expect(panel()).toMatchObject({ calendar: null, sources: null, level: null });
   });
   it('passes through the invited players\' view whole: every field it sends is named there', () => {
     for (const p of FULL) expect(playerAnswerOf({ panel: p })).toEqual({ panel: p });

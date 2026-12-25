@@ -20,6 +20,11 @@
 // THE PERCENT is worked out exactly, on the closes' own decimal digits, and rounded once to one decimal, half away from
 // zero: a float's last bit never moves a figure across a half (20 to 20.09 is 0.45 percent: "+0.5", never "+0.4"; 20 to
 // 12.01 is 39.95 percent down: "-40.0", never "-39.9").
+//
+// THE SAME LINE DAY BY DAY (`series`; monitoring in tabs, the server half, Part C): one entry a market day from the day it
+// counts from to the day it runs to, each day's close against the first one's by the same arithmetic. Its last entry is
+// the two figures. A day with no bar is there with no figure, never left out. It is withheld when they are, and the fund
+// is in no entry when it is left out of the line.
 
 import { nightCloseIsoOf, splitAnswerAt } from './source.js';
 
@@ -100,7 +105,8 @@ const closeOn = (history, day) => {
  * @param {string|null} a.fundSymbol  the stock's sector fund, or null when it has none
  * @param {object|null} a.fundHistory the fund's history
  * @param {Map|object|null} a.nights  the nights' split answers (dailyBars/factsRun.js readNightAnswers)
- * @returns {{ state: 'shown', from: string, through: string, stock: { tenths: number }, fund: { symbol: string, tenths: number }|null, fundLeftOut: string|null }
+ * @returns {{ state: 'shown', from: string, through: string, stock: { tenths: number }, fund: { symbol: string, tenths: number }|null, fundLeftOut: string|null,
+ *     series: Array<{ day: string, stock: number|null, fund: number|null }> }
  *   | { state: 'withheld', why: string }}  `why`: model.js PRICE_WITHHELD; `fundLeftOut`: model.js FUND_LEFT_OUT
  */
 export function sinceOf({ baseDay, span, history, fundSymbol = null, fundHistory = null, nights = null }) {
@@ -133,5 +139,6 @@ export function sinceOf({ baseDay, span, history, fundSymbol = null, fundHistory
     state: 'shown', from: baseDay, through, stock: { tenths: stock },
     fund: fund === null ? null : { symbol: fundSymbol, tenths: fund },
     fundLeftOut: fund !== null ? null : fundSymbol ? 'no_price' : 'no_fund',
+    series: [baseDay, ...counted].map((day) => ({ day, stock: tenthsOf(from, closeOn(history, day)), fund: fund === null ? null : tenthsOf(fundFrom, closeOn(fundHistory, day)) })),
   };
 }

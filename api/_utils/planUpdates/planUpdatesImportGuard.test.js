@@ -83,9 +83,11 @@ const DOOR = Object.freeze({
   pictureIsOn: 'planPicture/mode.js',
   // the plan's calendar: the companies' report dates as the nightly job keeps them, and the big days of the economy
   readReportDates: 'companyReports/reader.js', getMacroEventsInWindow: 'macroCalendar.js',
+  // the sources the plan's research counted (each finding's day comes from the searches it ran), and the stock's industry
+  resultDaysOf: 'sharedResearch/form.js', STOCK_INDUSTRIES: 'rankingConfig.js', listIndustryOf: 'researchUniverse.js',
   // the plan, its two parts and the board's words for a day
   isOwnedPlan: 'ideaPlans/store.js', planRefOf: 'ideaPlans/store.js', readPlan: 'ideaPlans/store.js',
-  linkOf: 'directionPlans/evidence.js', premiseOf: 'directionPlans/evidence.js', ROW: 'directionPlans/lines.js',
+  countedSourcesOf: 'directionPlans/evidence.js', linkOf: 'directionPlans/evidence.js', premiseOf: 'directionPlans/evidence.js', ROW: 'directionPlans/lines.js',
   // a check day that has passed is never sent: the board row's rule for a day to come, and a plan answered whole as its
   // page is sent it (the onboarding guide's groundwork, merged 24 Dec 2026)
   dayAheadOf: 'directionPlans/row.js', pagePlanOf: 'directionPlans/pageCheckDay.js',
@@ -94,14 +96,14 @@ const DOOR = Object.freeze({
   appendEventsIn: 'ideaEvents/store.js', eventGapPatchOf: 'ideaEvents/store.js', eventRefOf: 'ideaEvents/store.js',
   // the form's session and the record's id rule
   etDateOf: 'sharedResearch/session.js', isOwnedSession: 'sharedResearch/session.js', refuse: 'sharedResearch/session.js',
-  sessionRefOf: 'sharedResearch/store.js', isHostId: 'researchRecords/model.js',
+  readInvestigation: 'sharedResearch/store.js', sessionRefOf: 'sharedResearch/store.js', isHostId: 'researchRecords/model.js',
 });
 /** The door's names that take a database, or make a reference into one. */
-const TAKES_A_DATABASE = ['appendEventsIn', 'eventRefOf', 'planRefOf', 'playerUpdateRefOf', 'readBars', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'requestCheck', 'sessionRefOf'];
+const TAKES_A_DATABASE = ['appendEventsIn', 'eventRefOf', 'planRefOf', 'playerUpdateRefOf', 'readBars', 'readInvestigation', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'requestCheck', 'sessionRefOf'];
 
 describe('the folder as the guard reads it', () => {
   it('holds these files, and reads api/ and src/ (the guard itself is running)', () => {
-    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'calendar.js', 'holidays.js', 'lines.js', 'model.js', 'panel.js', 'reader.js', 'since.js', 'source.js', 'store.js']);
+    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'calendar.js', 'holidays.js', 'lines.js', 'model.js', 'panel.js', 'reader.js', 'since.js', 'source.js', 'sources.js', 'store.js']);
     expect(FILES.length).toBeGreaterThan(1500);
     for (const p of [ROUTE, 'src/App.jsx', 'api/_utils/ideaPlans/store.js']) expect(FILES.some((f) => f.path === p), p).toBe(true);
   });
@@ -116,10 +118,12 @@ describe('the folder as the guard reads it', () => {
       'lines.js': [],
       'model.js': [],
       'panel.js': ['model.js', 'since.js', 'source.js'],
-      'reader.js': ['calendar.js', 'model.js', 'panel.js', 'since.js', 'source.js'],
+      'reader.js': ['calendar.js', 'model.js', 'panel.js', 'since.js', 'source.js', 'sources.js'],
       'since.js': ['source.js'],
       // the one door: every other task's file the folder uses
       'source.js': [...new Set(Object.values(DOOR))].map((m) => `api/_utils/${m}`).sort(),
+      // the sources behind the evidence level: handed the session and the record the reader read
+      'sources.js': ['model.js', 'source.js'],
       // the plan store's stop is imported beside its call (the event record's census reads it there)
       'store.js': ['api/_utils/ideaPlans/store.js', 'lines.js', 'model.js', 'panel.js', 'source.js'],
     });
@@ -142,9 +146,10 @@ describe('the folder as the guard reads it', () => {
       'holidays.js': [],
       'lines.js': [],
       'model.js': [],
-      'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'checkLineOf', 'dayAheadOf', 'etDateOf', 'linkOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
-      'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
+      'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'STOCK_INDUSTRIES', 'checkLineOf', 'dayAheadOf', 'etDateOf', 'linkOf', 'listIndustryOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
+      'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readInvestigation', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
       'since.js': ['nightCloseIsoOf', 'splitAnswerAt'],
+      'sources.js': ['countedSourcesOf', 'resultDaysOf'],
       'store.js': ['CHECK_REQUEST_OFF', 'appendEventsIn', 'eventGapPatchOf', 'eventIdOf', 'eventRefOf', 'isHostId', 'isOwnedPlan', 'isOwnedSession', 'ownUpdateOf', 'planCheckFlagOn', 'planRefOf', 'planStoppedEventOf', 'planWakeFlagOn', 'playerUpdateRefOf', 'refuse', 'requestCheck', 'sessionRefOf', 'updateAnsweredEventOf', 'updateMarkedEventOf'],
     });
     // every name the door passes on is taken by some file, and none is taken that it does not pass on
@@ -169,7 +174,7 @@ describe('one writer: store.js, inside a transaction', () => {
   const writesIn = (text, path) => memberNamesOf(text, path).filter((m) => WRITES.has(m.name)).map((m) => m.name).sort();
   it('no other file of the folder writes; the store runs one transaction, with one update (the gap\'s count) and the record\'s own write', () => {
     expect(Object.fromEntries(product.map((f) => [short(f.path), writesIn(f.text, f.path)]))).toEqual({
-      'answer.js': [], 'calendar.js': [], 'holidays.js': [], 'lines.js': [], 'model.js': [], 'panel.js': [], 'reader.js': [], 'since.js': [], 'source.js': [],
+      'answer.js': [], 'calendar.js': [], 'holidays.js': [], 'lines.js': [], 'model.js': [], 'panel.js': [], 'reader.js': [], 'since.js': [], 'source.js': [], 'sources.js': [],
       'store.js': ['runTransaction', 'update', 'write'],
     });
     const store = code(own('store.js'));
