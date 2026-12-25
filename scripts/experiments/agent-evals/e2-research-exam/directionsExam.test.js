@@ -37,6 +37,7 @@ const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/
 const { RESEARCH_SESSION_UNIVERSE } = await import('../../../../api/_utils/sharedResearch/sessionUniverse.js');
 const { companiesNamedBy } = await import('../../../../api/_utils/sharedResearch/form.js');
 const { FORM_NONE_LINES, FORM_NO_LISTED_PAID } = await import('../../../../api/_utils/sharedResearch/formWords.js');
+const { FORM_AREA_WORDS_VERSION } = await import('../../../../src/constants/sharedResearch.js');
 const { seam } = await import('./seams.mjs');
 const RUN = await import('./run.mjs');
 const DEF = await import('./formDefinitions.mjs');
@@ -64,7 +65,13 @@ const fixtureCases = (rel) => readJson(path.join(HERE, rel)).cases;
 const B_CASES = fixtureCases(FIX_B);
 const D_CASES = fixtureCases(FIX_D);
 const rulesB = () => RUN.dryPackRulesOf('read-b', FIX_B, 'dry');
-const rulesD = () => RUN.dryPackRulesOf('directions-a', FIX_D, 'dry');
+// directions-a was declared for the area's words version 1 and ran on them (16 Dec 2026). The area's words are version 2
+// since 24 Dec 2026 (the plan thread's page of that day), so the sitting as declared refuses this code: a row below says
+// so. The rows here prove the harness end to end on a made-up pack, so their rules carry the code's own version of the
+// area's words. The declared rules (`declaredRulesD`, formDefinitions.mjs DIRECTIONS_A_RULES) stay as they were
+const declaredRulesD = () => RUN.dryPackRulesOf('directions-a', FIX_D, 'dry');
+const onThisCode = (rules) => ({ ...rules, areaWordsVersion: FORM_AREA_WORDS_VERSION });
+const rulesD = () => onThisCode(declaredRulesD());
 const readB = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'rb', runs: [1, 2], log: quiet, sitting: 'read-b', formRules: rulesB(), ...over });
 const directions = (over = {}) => ({ mode: 'dry', script: 'follow', outName: 'da', runs: [1, 2], log: quiet, sitting: 'directions-a', formRules: rulesD(), ...over });
 /** Every file a run wrote for others to read: the page, the facts, the readings, the modes, the ledger. */
@@ -105,7 +112,7 @@ describe('the two sittings and their sealed packs (the start note\'s sections 4.
     expect(() => DA.directionsCasesOf({ ...DEF.DIRECTIONS_A_RULES, casesDir: empty }, empty)).toThrow(/cases\.directions-1\.json is not in the harness folder/);
     const root = tmpRoot('nopack-run');
     await expect(RUN.runExam(deps, readB({ outRoot: root, formRules: { ...DEF.READ_B_RULES, packs: [{ ...DEF.READ_B_PACKS[0], casesDir: empty }] } }))).rejects.toThrow(/is not in the harness folder/);
-    await expect(RUN.runExam(deps, directions({ outRoot: root, formRules: { ...DEF.DIRECTIONS_A_RULES, casesDir: empty } }))).rejects.toThrow(/is not in the harness folder/);
+    await expect(RUN.runExam(deps, directions({ outRoot: root, formRules: onThisCode({ ...DEF.DIRECTIONS_A_RULES, casesDir: empty }) }))).rejects.toThrow(/is not in the harness folder/);
     expect(existsSync(path.join(root, 'sittings'))).toBe(false);
   });
 
@@ -163,14 +170,15 @@ describe('the two sittings and their sealed packs (the start note\'s sections 4.
     expect(() => RUN.dryPackRulesOf('directions-a', '__fixtures__/cases.directions-1.json', 'dry')).toThrow(/never takes a sealed pack's name/);
     expect(() => RUN.dryPackRulesOf('read-b', 'cases.directions-2.json', 'dry')).toThrow(/never takes a sealed pack's name/);
     expect(() => RUN.dryPackRulesOf('form-a3', FIX_D, 'dry')).toThrow(/for read-b or directions-a, not form-a3/);
-    const d = rulesD();
+    const d = declaredRulesD();
     const text = readFileSync(path.join(HERE, FIX_D), 'utf8');
     expect(d).toMatchObject({ ...DEF.DIRECTIONS_A_RULES, casesFile: 'directions-a.made-up.json', casesDir: path.join(HERE, '__fixtures__'), casesSha256: sha(text), casesBytes: Buffer.byteLength(text.replace(/\r\n/g, '\n'), 'utf8') });
     expect(rulesB().packs).toEqual([{ ...DEF.READ_B_PACKS[0], casesFile: 'read-b.made-up.json', casesDir: path.join(HERE, '__fixtures__'), casesSha256: sha(readFileSync(path.join(HERE, FIX_B), 'utf8')), casesBytes: Buffer.byteLength(readFileSync(path.join(HERE, FIX_B), 'utf8').replace(/\r\n/g, '\n'), 'utf8') }]);
   });
 
   it('directions-a refuses another area words version, higher caps, and a real run that does not name its own pack', () => {
-    const ok = { sitting: 'directions-a', script: 'follow', caps: DEF.DIRECTIONS_A_RULES.caps, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'on' }, mode: 'dry', casesFile: 'cases.json' };
+    // the code's version of the area's words is handed in as 1, the one the sitting was set for: the control for the rows below
+    const ok = { sitting: 'directions-a', script: 'follow', caps: DEF.DIRECTIONS_A_RULES.caps, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'on' }, mode: 'dry', casesFile: 'cases.json', areaWordsVersion: 1 };
     expect(() => RUN.checkDirectionsSitting(ok)).not.toThrow();
     expect(() => RUN.checkDirectionsSitting({ ...ok, mode: 'real', casesFile: 'cases.directions-1.json' })).not.toThrow();
     expect(() => RUN.checkDirectionsSitting({ ...ok, mode: 'real' })).toThrow(/runs cases\.directions-1\.json \(E2_CASES_FILE=cases\.directions-1\.json\); the setting names cases\.json; nothing sent/);
@@ -178,6 +186,21 @@ describe('the two sittings and their sealed packs (the start note\'s sections 4.
     expect(() => RUN.checkDirectionsSitting({ ...ok, readWordsVersion: 2 })).toThrow(/the read's words version/);
     expect(() => RUN.checkDirectionsSitting({ ...ok, caps: { ...ok.caps, usd: 5.01 } })).toThrow(/only be lowered/);
     expect(() => RUN.checkDirectionsSitting({ ...ok, flags: { ...ok.flags, SHARED_RESEARCH_FORM_MODE: 'off' } })).toThrow(/switch on/);
+  });
+
+  it('directions-a as it was declared refuses this code: it was set for the area\'s words version 1, and the words have been raised since', async () => {
+    // the sitting keeps the version it was written under (formDefinitions.mjs), and the code's own is higher now
+    expect(DEF.DIRECTIONS_A_RULES.areaWordsVersion).toBe(1);
+    expect(FORM_AREA_WORDS_VERSION).toBeGreaterThan(DEF.DIRECTIONS_A_RULES.areaWordsVersion);
+    const asDeclared = { sitting: 'directions-a', script: 'follow', caps: DEF.DIRECTIONS_A_RULES.caps, flags: { SHARED_RESEARCH_FORM_MODE: 'allowlist', SHARED_RESEARCH_UNIVERSE_MODE: 'on' }, casesFile: 'cases.directions-1.json' };
+    const refused = new RegExp(`the sitting directions-a was set for the area's words version 1; this code is version ${FORM_AREA_WORDS_VERSION}; nothing sent`);
+    for (const mode of ['real', 'dry']) expect(() => RUN.checkDirectionsSitting({ ...asDeclared, mode }), mode).toThrow(refused);
+    // through the run itself, on the declared rules with a made-up pack: refused before anything is written or sent
+    const root = tmpRoot('declared');
+    await expect(RUN.runExam(deps, directions({ outRoot: root, formRules: declaredRulesD() }))).rejects.toThrow(refused);
+    expect(existsSync(path.join(root, 'sittings'))).toBe(false);
+    // the control: the same run on the code's own version runs (the rows below)
+    expect(() => RUN.checkDirectionsSitting({ ...asDeclared, mode: 'dry', rules: rulesD() })).not.toThrow();
   });
 
   it('directions-a reads its own market snapshot, taken after the "go", never the shared one; refused when it is not there', () => {
@@ -503,7 +526,7 @@ describe('the review\'s fixes (task 1.5, session 2): what the pages never hold, 
     const lower = (s) => s.toLowerCase();
     body.cases = body.cases.map((c) => ({ ...c, ...(c.company ? { company: lower(c.company) } : {}), ...(c.sellers ? { sellers: c.sellers.map(lower) } : {}), ...(c.traps ? { traps: c.traps.map(lower) } : {}) }));
     writeFileSync(path.join(dir, 'made-up-lower.json'), `${JSON.stringify(body, null, 2)}\n`);
-    const rules = RUN.dryPackRulesOf('directions-a', path.join(dir, 'made-up-lower.json'), 'dry');
+    const rules = onThisCode(RUN.dryPackRulesOf('directions-a', path.join(dir, 'made-up-lower.json'), 'dry'));
     const pool = DA.directionsCasesOf(rules);
     expect(pool.find((c) => c.id === 'D3').company).toBe(D_CASES.find((c) => c.id === 'D3').company);
     expect(pool.symbolsRewritten).toBeGreaterThan(0);
@@ -692,5 +715,95 @@ describe('the made-up packs are the harness\'s own', () => {
     const fixtures = readdirSync(path.join(HERE, '__fixtures__'));
     expect(fixtures.filter((f) => /\.made-up\.json$/.test(f)).sort()).toEqual(['directions-a.made-up.json', 'read-b.made-up.json']);
     expect(fixtures.some((f) => /^cases\.directions-/.test(f))).toBe(false);
+  });
+});
+
+// The plan thread's page of 24 Dec 2026, the capital rule's section 6: the next sealed sitting has sentences graded on
+// the route alone, and each must cost its read and nothing more. A case asks for it with `stopAfter: 'read'`.
+describe('a case that asks to stop after its read (stopAfter: "read"), in a sitting that takes its forms through the whole form', () => {
+  // the made-up pack with three of its cases asking: a theme, the one-company case worded as an idea, an unplayable one
+  const ASKS = ['D2', 'D8', 'D9'];
+  const packOf = (tag, edit) => {
+    const dir = tmpRoot(tag);
+    const body = readJson(path.join(HERE, FIX_D));
+    body.cases = body.cases.map(edit);
+    writeFileSync(path.join(dir, 'made-up-asks.json'), `${JSON.stringify(body, null, 2)}\n`);
+    return onThisCode(RUN.dryPackRulesOf('directions-a', path.join(dir, 'made-up-asks.json'), 'dry'));
+  };
+  const asking = (value = 'read') => (c) => (ASKS.includes(c.id) ? { ...c, stopAfter: value } : c);
+  const READ_WORST = DEF.FORM_ACTION_WORST.form_read;
+
+  it('the one word, read exactly; no committed pack asks', () => {
+    expect([{ stopAfter: 'read' }, { stopAfter: 'Read' }, { stopAfter: 'read ' }, { stopAfter: true }, { stopAfter: null }, {}, null].map(DEF.stopsAfterReadOf)).toEqual([true, false, false, false, false, false, false]);
+    expect(DEF.stopAfterProblemsOf([{ id: 'A1' }, { id: 'A2', stopAfter: 'read' }, { id: 'A3', stopAfter: 'area' }, { id: 'A4', stopAfter: null }, { id: 'A5', stopAfter: true }]))
+      .toEqual(['A3: stopAfter is not "read"', 'A4: stopAfter is not "read"', 'A5: stopAfter is not "read"']);
+    expect([...B_CASES, ...D_CASES, ...CASES].filter((c) => c.stopAfter !== undefined)).toEqual([]);
+  });
+
+  it('dry: such a form sends its read and nothing more (one model call, no search, no step), is counted, and keeps the route its read stored', async () => {
+    const lines = [];
+    const out = await RUN.runExam(deps, directions({ outRoot: tmpRoot('asks-run'), formRules: packOf('asks', asking()), caseIds: ASKS, log: (l) => lines.push(l) }));
+    expect(out.records.map((r) => [r.caseId, r.run, r.stop])).toEqual(ASKS.flatMap((id) => [1, 2].map((k) => [id, k, 'read_only'])));
+    for (const r of out.records) {
+      expect([r.steps.length, r.read.status, r.read.sends.length, r.read.searches.length, r.final.status], `${r.caseId} run ${r.run}`).toEqual([0, 200, 1, 0, 200]);
+      const reqs = readJson(path.join(out.dir, 'requests', `${r.caseId}-r${r.run}.json`));
+      expect([reqs.search, reqs.model.map((x) => x.kind)], r.caseId).toEqual([[], ['read']]);
+      expect(isReadRequest(reqs.model[0].body), r.caseId).toBe(true);
+    }
+    // the route is the read's own, each as its case expects: graded on the route alone, the rest of the form never ran
+    const routeOf = (id) => out.records.filter((r) => r.caseId === id).map((r) => r.read.route.kind);
+    expect([routeOf('D2'), routeOf('D8'), routeOf('D9')]).toEqual([['direction', 'direction'], ['idea', 'idea'], ['none', 'none']]);
+    expect(out.readings.routes.filter((x) => ASKS.some((id) => x.id.startsWith(`${id}-`))).map((x) => [x.id, x.asExpected])).toEqual(['D2-r1', 'D2-r2', 'D8-r1', 'D8-r2', 'D9-r1', 'D9-r2'].map((id) => [id, true]));
+    // counted, never "not counted": no step, no candidate, no stock chosen
+    expect(out.facts.map((f) => [f.incomplete, f.stop, f.stepGoals.length, f.candidates.length, f.choice])).toEqual(Array(6).fill([null, 'read_only', 0, 0, null]));
+    // the whole spend: six model calls, no search, and under six reads at their worst
+    expect([out.ledger.calls, out.ledger.searches, out.ledger.notSent.length]).toEqual([6, 0, 0]);
+    expect(out.ledger.usd).toBeGreaterThan(0);
+    expect(out.ledger.usd).toBeLessThanOrEqual(6 * READ_WORST.usd);
+    expect(lines.filter((l) => /stop read_only/.test(l))).toHaveLength(6);
+  }, 60_000);
+
+  it('the control: the same three cases with no ask run their steps, and a case beside an asking one runs whole', async () => {
+    const plain = await RUN.runExam(deps, directions({ outRoot: tmpRoot('asks-none'), caseIds: ASKS }));
+    expect(plain.records.some((r) => r.stop === 'read_only')).toBe(false);
+    expect(plain.records.filter((r) => r.caseId === 'D2').map((r) => r.steps[0]?.goal)).toEqual(['form_area', 'form_area']);
+    expect(plain.records.filter((r) => r.caseId === 'D8').map((r) => r.steps[0]?.goal)).toEqual(['form_find', 'form_find']);
+    expect(plain.ledger.calls).toBeGreaterThan(6);
+    expect(plain.ledger.searches).toBeGreaterThan(0);
+    const mixed = await RUN.runExam(deps, directions({ outRoot: tmpRoot('asks-mixed'), formRules: packOf('mixed', asking()), caseIds: ['D1', 'D2'], runs: [1] }));
+    expect(mixed.records.map((r) => [r.caseId, r.stop === 'read_only', r.steps[0]?.goal ?? null])).toEqual([['D1', false, 'form_area'], ['D2', true, null]]);
+  }, 60_000);
+
+  it('the room such a form asks of the caps is its read\'s, not a step\'s: caps with room for a read and none for a step still send it', async () => {
+    // room for one read at its worst, and for no search at all: a step's worst case (a search among it) does not fit
+    const caps = { calls: READ_WORST.calls, usd: READ_WORST.usd, searches: 0 };
+    expect([DEF.FORM_ACTION_WORST.form_step.searches > caps.searches, DEF.FORM_ACTION_WORST.form_step.usd > caps.usd]).toEqual([true, true]);
+    const asked = await RUN.runExam(deps, directions({ outRoot: tmpRoot('room-ask'), formRules: packOf('room', asking()), caseIds: ['D9'], runs: [1], caps }));
+    expect([asked.records.map((r) => r.stop), asked.stopped, asked.ledger.calls]).toEqual([['read_only'], [], 1]);
+    // the control: the same case with no ask is stopped by the same caps before it starts
+    const plain = await RUN.runExam(deps, directions({ outRoot: tmpRoot('room-plain'), caseIds: ['D9'], runs: [1], caps }));
+    expect([plain.records, plain.stopped.map((s) => [s.id, s.why]), plain.ledger.calls]).toEqual([[], [['D9-r1', 'caps']], 0]);
+  }, 60_000);
+
+  it('a value the harness does not know is refused by id, before anything is written or sent: a misspelt ask would run the whole form', async () => {
+    for (const value of ['Read', 'area', true, null]) {
+      const root = tmpRoot('bad-ask');
+      await expect(RUN.runExam(deps, directions({ outRoot: root, formRules: packOf('bad', asking(value)), caseIds: ['D1'] })), String(value))
+        .rejects.toThrow('e2: a case asks to stop after something the harness does not know (D2: stopAfter is not "read"; D8: stopAfter is not "read"; D9: stopAfter is not "read"); nothing sent');
+      expect(existsSync(path.join(root, 'sittings')), String(value)).toBe(false);
+    }
+  });
+
+  it('the plan counts such a case at its read alone, worst case and expected; with no case asking it is as it was', () => {
+    const shape = Object.entries(DEF.PACK_SHAPES['directions-a'].types).map(([id, type]) => ({ id, type }));
+    const caps = DEF.DIRECTIONS_A_RULES.caps;
+    const before = DA.directionsPlanOf({ cases: shape, caps });
+    expect(before).toMatchObject({ forms: 22, afterRead: 0, callsTwoAttempts: 352, callsOneAttempt: 176, usdWorst: 10.63, searchesMax: 66, expected: { calls: 86, searches: 48, usd: 4.51 } });
+    // a theme, a one-company case and an unplayable one ask: six forms at their read alone
+    const after = DA.directionsPlanOf({ cases: shape.map(asking()), caps });
+    expect(after).toMatchObject({ forms: 22, afterRead: 6, callsTwoAttempts: 268, callsOneAttempt: 134, usdWorst: 7.77, searchesMax: 48, expected: { calls: 70, searches: 36, usd: 3.42 } });
+    // sixteen sentences graded on the route alone, twice each: 32 reads, 64 calls at two attempts, no search, 22 cents at the very worst
+    const sixteen = DA.directionsPlanOf({ cases: Array.from({ length: 16 }, (_, i) => ({ id: `R${i + 1}`, type: 'clear_seller', stopAfter: 'read' })), caps });
+    expect(sixteen).toMatchObject({ forms: 32, afterRead: 32, callsTwoAttempts: 64, callsOneAttempt: 32, usdWorst: 0.22, searchesMax: 0, expected: { calls: 32, searches: 0, usd: 0.22 } });
   });
 });

@@ -38,7 +38,7 @@
 
 import { investigationIdOf, incompleteOf, NOT_SETTLED } from './counts.mjs';
 import { HERE } from './definitions.mjs';
-import { DIRECTIONS_A_RULES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, packShapeProblemsOf, packSymbolsCanonOf } from './formDefinitions.mjs';
+import { DIRECTIONS_A_RULES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, packShapeProblemsOf, packSymbolsCanonOf, stopsAfterReadOf } from './formDefinitions.mjs';
 import { settleOf, linkHowOf } from './formCounts.mjs';
 import { checkedCasesOf } from './readA.mjs';
 import { CHAT_ONLY_HEADING, CHAT_ONLY_NOTE } from './readB.mjs';
@@ -79,22 +79,26 @@ const r2 = (v) => Math.round(v * 100) / 100;
  * The worst case and the expected case against the caps (the start note's section 3). Worst: every form at the driver's
  * limit (FORM_ATTEMPTS_MAX requests: the read and seven steps), every request at two attempts for the calls, and each at
  * one answered attempt's reservation for the dollars; three searches a form. Expected: a theme case and a one_company
- * case at their read and four steps, an unplayable case at its read alone, one attempt each.
+ * case at their read and four steps, an unplayable case at its read alone, one attempt each. A case that asks to stop
+ * after its read (formDefinitions.mjs stopsAfterReadOf) is its read alone in both: no step and no search, whatever its
+ * type (`afterRead`: how many forms that is).
  */
 export function directionsPlanOf({ cases, runs = 2, caps }) {
   const s = FORM_ACTION_WORST.form_step;
   const rd = FORM_ACTION_WORST.form_read;
   const forms = cases.length * runs;
+  const afterRead = cases.filter(stopsAfterReadOf).length * runs;
+  const whole = forms - afterRead;
   const steps = FORM_ATTEMPTS_MAX - 1;
-  const callsTwoAttempts = forms * (rd.calls + steps * s.calls);
-  const callsOneAttempt = forms * (1 + steps);
-  const usdWorst = r2(forms * (rd.usd + steps * s.usd));
-  const searchesMax = forms * FORM_SEARCHES_MAX;
-  const stepped = cases.filter((c) => c.type !== 'unplayable').length * runs;
+  const callsTwoAttempts = whole * (rd.calls + steps * s.calls) + afterRead * rd.calls;
+  const callsOneAttempt = whole * (1 + steps) + afterRead;
+  const usdWorst = r2(whole * (rd.usd + steps * s.usd) + afterRead * rd.usd);
+  const searchesMax = whole * FORM_SEARCHES_MAX;
+  const stepped = cases.filter((c) => c.type !== 'unplayable' && !stopsAfterReadOf(c)).length * runs;
   const readOnly = forms - stepped;
   const expected = { calls: stepped * 5 + readOnly, searches: stepped * FORM_SEARCHES_MAX, usd: r2(stepped * (rd.usd + 4 * s.usd) + readOnly * rd.usd) };
   return {
-    forms, callsTwoAttempts, callsOneAttempt, usdWorst, searchesMax,
+    forms, afterRead, callsTwoAttempts, callsOneAttempt, usdWorst, searchesMax,
     expected, expectedFits: expected.calls <= caps.calls && expected.usd <= caps.usd && expected.searches <= caps.searches,
     worstFits: { calls: callsTwoAttempts <= caps.calls, usd: usdWorst <= caps.usd, searches: searchesMax <= caps.searches },
   };
