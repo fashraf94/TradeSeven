@@ -315,6 +315,8 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
     expect(r.form).toMatchObject({ blocked: 'no_listed_company', next: 'choose', candidates: [] });
     expect(r.text).toBe(`${FORM_NO_AREA_SELLER} Only companies off the list sell into this area.`);
     expect(r.text).not.toContain(FORM_NO_LISTED_PAID);
+    // the line itself, word for word: the founder's words of 25 Dec 2026
+    expect(FORM_NO_AREA_SELLER).toBe('None of this area\'s companies was found on the list.');
   });
 
   it('review DWC-5: a seller is never a link: listed among the sellers with no link, or a link that resolves to nothing, it is no candidate; the link step after a direction refuses a fact naming two sellers', () => {

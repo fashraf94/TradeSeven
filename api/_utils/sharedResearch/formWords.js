@@ -115,8 +115,8 @@ export const FORM_NO_LISTED_PAID = "No company on the list is paid in this idea'
 // ── beta task 1.5: the fixed lines of a typed direction, and a figure with a unit ────────────────────────────────────
 
 /**
- * A direction's honest end (the plan's ruling on Q-B): pass 1 after an area step ends with no candidate and no company on
- * the list found selling into the area (blocked `no_listed_company`, as an idea's). Written by code first among the
+ * A direction's honest end (the plan's ruling on Q-B): pass 1 after an area step ends with no candidate and none of the
+ * area's companies found on the list (blocked `no_listed_company`, as an idea's). Written by code first among the
  * step's words, with the area step's words version (FORM_AREA_WORDS_VERSION). FORM_NO_LISTED_PAID does not change.
  * The founder's words of 25 Dec 2026, in place of the placeholder "No company on the list was found selling into this
  * area.": the area step looks for the area's own companies.
