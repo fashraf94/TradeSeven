@@ -13,7 +13,7 @@ Fri Dec 25, 2026. Branch `claude/monitoring-tabs-server`. The reviewers read com
 | What changed in behaviour | Three small things: section 3. A night on which the vendor's report calendar comes back empty no longer clears any company's dates one request at a time. No read begins once the nightly read's time is up. A plan's calendar no longer loses a company's past and far dates for the day or the weekend between its research and the next night's read. |
 | Does anything a player would read change? | No new words. The calendar holds more of what was stored. |
 | Guard lists | None loosened. The new folder's own guard got two rows more, and two of its rows are stricter. Two guard lines outside the ruled table are now both named in the build record. |
-| Tests | Fifteen rows added for the findings, and six more for four gaps that a second reader's own planted bugs showed. Three older rows are stricter. 184 bugs were planted on the finished code, 29 of them new: 184 caught. Section 4. |
+| Tests | Fifteen rows added for the findings, and six more for four gaps that a second reader's own planted bugs showed. Three older rows are stricter. 182 bugs were planted on the finished code, 27 of them new: 182 caught. Section 4. |
 | Full suite, Linux, Node 20 | Runs next. Section 9. |
 | Lint gate and build | Run next. Section 9. |
 | Fenced files | None edited. |
@@ -23,7 +23,7 @@ Fri Dec 25, 2026. Branch `claude/monitoring-tabs-server`. The reviewers read com
 
 - **Six reviewers, one a lens,** all on Sonnet 5.6, a different model from the builder. W: whose data. N: the nightly write and what it may not disturb. D: days and the calendar's edges. P: what a player may read, and "off means off". G: the guard lists, and whether the tests can fail. X: the numbers of the price line, the sources, the pattern and its replay. The first five are the prompt's. The last is mine, because the prompt asks that every number sent equals a stored one or the exact arithmetic on it.
 - **Each on its own copy** of commit `d686a2a91`, made by `git archive` without `scripts/experiments` (7,245 files). No two helpers shared a copy.
-- **What each was given:** the same brief, its own lens, the build prompt and the rulings word for word, the accepted Phase 0 report, the list of the 72 files that differ from main, and the difference itself. None was given my own view of the code.
+- **What each was given:** the same brief, its own lens, the build prompt and the rulings word for word, the build record, the list of the 72 files that differ from main, and the difference itself. Lens G also had the ruled table of guard lines from the Phase 0 report. Each lens was a list of faults to try for, so they knew my reasons for each choice and where I thought a fault could hide. None was told that one was there.
 - **Five second readers,** also on Sonnet 5.6, each on a fresh copy, each with one reviewer's findings word for word. Their task was to refute every finding with a case of their own, and to grade it CONFIRMED or REFUTED. Each started as soon as its reviewer had finished. Lens W filed nothing, so it had none.
 - **Read-only.** Every helper's transcript was read by script afterwards. Section 8 says what that found.
 
@@ -90,7 +90,7 @@ Lens X read the numbers of every part and tried them by small tests; this was al
 
 1. **An empty night is held back as a whole** (MTN-1). An answer that holds no report at all now waits until every request of the night has answered. When no answer held a report, and storing them would clear the dates of two or more companies, none is stored and each company keeps what it had. When another request had reports, each empty one is judged by itself, as the ruling says. `api/_utils/companyReports/run.js:100`
 2. **No read begins after the time is up** (MTN-2). `api/_utils/companyReports/run.js:60`
-3. **A research and an older stored document are read together** (MTD-2, MTD-3). The research has the word for the 15 market days it covers. The document has it for every day before and after them, and gives the time of day of a report both hold. `reports.by` is then `both`, with the older one's night. `api/_utils/planUpdates/calendar.js:100`
+3. **A research and an older stored document are read together** (MTD-2, MTD-3). The research has the word for the 15 market days it covers. The document has it for every day before and after them, and gives the time of day of a report both hold. `reports.by` is then `both`, with the older one's night. My first version of this fix let the document stand alone again once the 15 days were over, so a date the research had overruled came back the day after. The app's built-in advisor, asked at the end, saw that; it is fixed and has its own rows. `api/_utils/planUpdates/calendar.js:100`
 
 **In notes:** the calendar's header (MTD-1, MTD-3), the note on a step's reason (MTP-1), the headers of the nightly read, and the build record.
 
@@ -110,7 +110,7 @@ Lens X read the numbers of every part and tried them by small tests; this was al
 | The research and an older document together: which has the word on which day, until the next night (rewritten; the old row held the behaviour of MTD-2) | `api/_utils/planUpdates/calendar.test.js:212` |
 | A day both hold is one report, with its time of day | `api/_utils/planUpdates/calendar.test.js:221` |
 | What the calendar says its dates rest on, when both were used | `api/_utils/planUpdates/calendar.test.js:226` |
-| A company whose only date is a far one is not one with no date | `api/_utils/planUpdates/calendar.test.js:232` |
+| A company whose only date is a far one is not one with no date | `api/_utils/planUpdates/calendar.test.js:236` |
 | The sources' own failure leaves the rest of the panel standing | `api/_utils/planUpdates/reader.test.js:260` |
 | No file outside the folder names the store | `api/_utils/companyReports/companyReportsImportGuard.test.js:147` |
 | The same check finds a planted write, and not a comment | `api/_utils/companyReports/companyReportsImportGuard.test.js:151` |
@@ -120,14 +120,20 @@ One older row changed as well. "A vendor that never answers" used to fail a plan
 
 **Rows added for the four gaps the second reader of lens X showed:** `api/_utils/planUpdates/sources.test.js:58` (made stricter), `api/_utils/planPicture/held.test.js:50` (four rows), `api/_utils/planPicture/replay.test.js:200`, `api/_utils/planPicture/replay.test.js:158`.
 
-**Planted bugs.** All were planted one at a time in scratch copies of the finished code: 184 planted, 184 caught. 29 are new since the review: 25 aimed at what it changed or asked for, and the second reader's four. The build record's section 5 has the count by part. One bug from the first round no longer matched its line, because that line had been simplified. It was written again for the new line and caught.
+**Planted bugs.** All were planted one at a time in scratch copies of the finished code: 182 planted, 182 caught. 27 are new since the review: 23 aimed at what it changed or asked for, and the second reader's four. The build record's section 5 has the count by part. Two bugs from the first round no longer fitted their lines, because those lines had changed. Both were written again for the new code and caught.
 
 ## 5. Questions for the plan thread, and notes for the screens
 
-**Questions the review raised.** Each is left as built.
+**Two questions the review raised.** Each is left as built.
 
 1. **A date that was never seen to pass (MTN-3).** The prompt says that dates before the window stay as they are. After a gap in a stock's reads, a report that had been set for a day in that gap stays on it, although the company may have reported on another day. The smallest change would be to let such a day go when the new read lists the same fiscal period on another day. My lean: leave it. It takes a gap in the reads and a report that moved in that gap, and the day leaves the store by itself after about 130 days.
 2. **The peer map's failed read (MTD-1).** Section 6 says what is missing and where. It is one more yes-or-no on a finished research. My lean: worth doing with the next change to the research form, not by itself.
+
+**Three readings that go past a ruling's letter.** Each is built, and each is small to take out if the answer is no.
+
+1. **The empty night (MTN-1).** Ruling 2 judges one answer, and lets one through that would clear a single company's dates. On a night on which no answer held a report, that one is now held back too. My reason: a vendor's bad night is what the ruling is for, and how many requests we cut it into is chance. To take it out: `api/_utils/companyReports/run.js:100` and its two rows.
+2. **`afterCheck` on the report's own day.** Ruling 3 says "a day ahead". Today's own report counts as ahead here, because that night's job is the one that checks it. To take it out: one sign in `api/_utils/planUpdates/calendar.js:159`, and one row.
+3. **`pattern.replay`** is true wherever the replay has an answer, which is wider than the list in the Phase 0 report's answer 8(c). It is so on a night on which no step can be played. The build record says when, under Part E.
 
 **Notes for the screens.**
 
@@ -153,11 +159,12 @@ One older row changed as well. "A vendor that never answers" used to fail a plan
 
 1. **Writes outside a copy: two helpers.** Lens P kept two backup files one level above its copy. The second reader of lens D wrote one file under `/tmp` and one small folder in my scratch space. Each removed them.
 2. **Git, read only: three helpers.** The second readers of lenses D, G and X tried `git status` or `git log`. None stood in a repository, so each was refused. No helper wrote to git.
-3. **Saved output.** Helpers read the saved output of their own long commands from the app's own results folder. By script over every command and file call, no other path outside their copies was named, but for my brief and the findings files.
+3. **Reads outside a copy.** Checked by script over every command and file call, on the finished transcripts. Besides their copies, helpers named only my scratch folder, where the brief, the prompt and the findings lie, and the app's own folder, which holds the saved output of their long commands.
 4. **`scripts/experiments`:** no helper opened it, and the copies do not hold it. Helpers named it only to leave it out of a search.
 5. **Mine:** I ran `node -e` once, with nothing in it. The rulings say to run scripts by path.
-6. **No model call** beyond the eleven helpers and two questions of mine to the app's built-in advisor. The helpers were told not to use it, by name, and none did.
-7. No web search, no request to the live site or the vendor, no database read or write, no deploy.
+6. **Model calls in this whole session:** thirteen helpers and four questions of mine to the app's built-in advisor. Eleven helpers were this review's. Two were Phase 0's, and each read one public web page. I asked the advisor twice in Phase 0, once during the build and once at the end of this review. The review's helpers were told not to use it, by name, and none did.
+7. **The web:** nothing in the review or the build. Phase 0 made two searches and read two public pages, the vendor's description of its calendar and the labor bureau's release days. Its report names both.
+8. No request to the live site or for the vendor's data, no database read or write, no deploy.
 
 ## 9. Checks on the final code
 
