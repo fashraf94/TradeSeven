@@ -13,6 +13,7 @@ import { PRICE_TEST_STOPS, gapLineCodeOf, priceStopCauseOf } from '../planChecks
 import { codeLineOf } from '../planChecks/lines.js';
 import { updateReadBlockOf } from '../planChecks/updates.js';
 import { calendarOf } from './calendar.js';
+import { notesOf } from './notes.js';
 import { ANSWERS, CHECK_RESULTS, CHECK_STATES, EARLIER_MAX, HEAD_CODES, KEEP_FIRST_STATES, PANEL_VERSION, WAKE_REASONS } from './model.js';
 import { PRICE_TEST_LINE_OF, actionsOf, checkStateOf, headCodeOf, isAnswerable, panelOf, partsOf, testOf } from './panel.js';
 
@@ -435,6 +436,9 @@ describe('the panel whole', () => {
   });
   const SOURCES = [{ site: 'news1.example.com', url: 'https://news1.example.com/story-1', day: '2026-12-01', parts: ['fact', 'wrong_if'] }];
   const PATTERN = { now: { night: '2026-12-18', title: 'A title', held: 2, of: 6, step: { number: 3, heading: 'A heading', why: null, line: 'A line.' } }, replay: true };
+  // the notes by their own function too: a page with what the player did, and pages whose answers could not be read
+  const notesWith = (acts) => notesOf({ plan: checkedPlan('quiet'), updates: [updateOf()], lastCheck: undefined, endedDay: null, nextDay: '2026-12-28', acts, older: false, todayEt: TODAY });
+  const NOTES = notesWith([{ at: '2026-12-22T15:00:00.000Z', code: 'keep' }]);
   const FULL = [
     panel({
       plan: { ...checkedPlan('read_through'), research: { ...planOfNight().research, premise: { claim: 'c', state: 'not_shown', line: 'l' }, choice: { symbol: 'DE', by: 'agent' }, candidates: [{ symbol: 'DE', sells: 's', ifRight: 'i', linkFindingId: 'f' }], fields: { wrongIf: { text: 't', check: 'date', value: { date: '2027-01-15' } } } } },
@@ -445,15 +449,16 @@ describe('the panel whole', () => {
         ],
         more: false,
       },
-      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(), calendar: CALENDAR, sources: SOURCES, level: 'well', pattern: PATTERN,
+      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(), calendar: CALENDAR, sources: SOURCES, level: 'well', pattern: PATTERN, notes: NOTES,
     }),
-    panel({ plan: endedPlan('player'), price: null, scan: null }),
+    panel({ plan: endedPlan('player'), price: null, scan: null, notes: notesWith(null) }),
     panel({ price: { state: 'withheld', why: 'split_since' }, scan: { ok: true, read: { state: 'no_family', why: 'no_archetype' } } }),
   ];
   it('the parts made elsewhere stand in it as they were made, and one that could not be is null', () => {
     expect(CALENDAR.days.filter((d) => d.code === 'report')).toHaveLength(2);
-    expect(FULL[0]).toMatchObject({ calendar: CALENDAR, sources: SOURCES, level: 'well', pattern: PATTERN });
-    expect(panel()).toMatchObject({ calendar: null, sources: null, level: null, pattern: null });
+    expect(FULL[0]).toMatchObject({ calendar: CALENDAR, sources: SOURCES, level: 'well', pattern: PATTERN, notes: NOTES });
+    expect([NOTES.weeks.at(-1).did.at(-1), FULL[1].notes.weeks.at(-1).did]).toEqual([{ day: '2026-12-22', code: 'keep' }, null]);
+    expect(panel()).toMatchObject({ calendar: null, sources: null, level: null, pattern: null, notes: null });
   });
   it('passes through the invited players\' view whole: every field it sends is named there', () => {
     for (const p of FULL) expect(playerAnswerOf({ panel: p })).toEqual({ panel: p });

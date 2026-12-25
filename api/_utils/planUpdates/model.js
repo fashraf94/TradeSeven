@@ -129,6 +129,18 @@ export const EVIDENCE_LEVELS = Object.freeze(['thin', 'supported', 'well']);
 /** Which stock list a company's industry comes from: the game's own, or the wider research list. */
 export const INDUSTRY_LISTS = Object.freeze(['game', 'research']);
 
+// ── the agent's notes, one page a week (Part D; notes.js) ──
+/** The most weeks shown. */
+export const NOTE_WEEKS = 14;
+/** What a drawn day of a week holds, the first of these when it holds more: the calendar's own codes for the plan's days, or a day the market is closed. */
+export const NOTE_DAY_CODES = Object.freeze(['ended', 'followed', ...CHECK_RESULTS.map((r) => `check_${r}`), 'closed']);
+/** What a week's page is written by, the first of these that fits. */
+export const NOTE_CODES = Object.freeze(['ended', 'strained', 'touched', 'picked', 'gap', 'quiet', 'no_check']);
+/** What the player did: followed the plan, an answer to an update, or a mark on one. */
+export const NOTE_ACTS = Object.freeze(['followed', ...Object.values(ANSWERS), ...MARKS]);
+/** How many of the newest updates have the player's answers read (the plan thread's rulings of 25 Dec 2026, addition 2). */
+export const ANSWERS_READ = 12;
+
 /**
  * The one new refusal of the panel's answers: the update asked about is not one of the player's own on this plan, or is
  * one this build cannot answer. A missing update and another player's answer alike. (Every other refusal is the plan

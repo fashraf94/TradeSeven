@@ -11,6 +11,7 @@ This page says what was built and why each choice was made where the prompt left
 | A. Report dates, stored each night | `api/_utils/companyReports/`, called by `api/cron/plan-wake.js` | After the wake run has answered, a second and separate read of the vendor's report calendar: each admitted player's followed plan's own stock and its related companies, 5 market days back to 63 ahead. One document a stock in `companyReportDates`, naming no player and no plan. |
 | B. The calendar | `api/_utils/planUpdates/calendar.js`, `holidays.js` | The panel's `calendar`: what happened on the plan and what is set to come, by day, in codes, days and names. |
 | C. The price line, the sources, the level, the company | `api/_utils/planUpdates/since.js`, `sources.js`, `panel.js` | `price.series`: the price since following, day by day. `sources`: what the plan's research counted, one a site. `level`: the stored evidence level. `companyInfo`: the stock's name, its industry, and which list that came from. |
+| D. The agent's notes | `api/_utils/planUpdates/notes.js` | The panel's `notes`: one page a week, put together by code from the follow, the checks and what the player answered. Codes, days and numbers. |
 | E1. The pattern, now | `api/_utils/planUpdates/pattern.js`, `api/_utils/planPicture/held.js` | The panel's `pattern`: how many of the archetype's steps hold tonight, the first one that does not with its own approved line, and whether the replay has an answer. |
 | E2. The pattern's replay | `api/_utils/planPicture/replay.js`, `reader.js` `readPatternReplay`, `answer.js` | A second answer of the picture's route, `GET ?picture=<planId>&replay=1` → `{ patternReplay, code }`: the plan page's picture of the night the plan came in, the days since, and tonight's numbers and levels. |
 | Two fields on a stored plan | `api/_utils/ideaPlans/model.js` | `ended.day`: the day of the close that ended the plan (ruling 5). `archetype`: the player's archetype on a new plan (the rulings' first addition). |
@@ -44,6 +45,15 @@ This page says what was built and why each choice was made where the prompt left
 - **`sources`** asks the level's own counter again, over the plan's research session and its record. A plan alone cannot give the list: it keeps no search's date and no finding's words. A site's link and day are of its newest counted page. `parts` is a list of codes: `premise`, `company`, `link`, `fact`, `wrong_if`, `question`, `peers`.
 - **Null is not "none".** `sources` is null when the research could not be read, and an empty list when nothing was counted. `level` is null when none is stored.
 - **`companyInfo.industry`** is the game's own list first, then the wider research list, in that list's own words. `list` says which (`game` or `research`), because the two lists name industries differently.
+
+### Part D
+
+- **A week** runs from Monday to Sunday and its five market days are drawn. A check belongs to its night, so Friday's is Friday's although the job runs on Saturday. A follow or an answer has its own Eastern day, which can be a weekend's: it is then in that week's list and on no drawn day.
+- **The pages** begin with the week the plan was followed in and end with today's. A plan that has ended ends with the week it ended in, or the week of the check that saw it, whichever is later. The newest 14 are kept. A mark given after that last week is on no page.
+- **One code a week**, by what mattered most in it, in this order: `ended`, `strained`, `touched`, `picked`, `gap`, `quiet`, `no_check`. Its numbers say the rest: checks known, things they named, checks that could not read everything. A plan that stays strained is `strained` every week until a check says otherwise, also in a week with no check.
+- **What is not known is said.** A strained plan's quiet check stores no update, and neither does a check that had nothing it could say. Each check raises the plan's revision by one, and so does the player's own Stop, so the revision tells whether every check is known. `numbers.every` says it. `no_check` is sent only when it is certain; otherwise the code is null. If something else ever raises the revision, the answer turns to "not all known".
+- **What the player did** is read for the newest twelve updates at most, in one read by id: four entries for the newest, three for each of the eleven before it (a Stop ends the plan, which says so itself). `older` is the yes-or-no the rulings asked for. `did` is null when the answers could not be read, and an empty list when there are none.
+- **`next`** is the panel's own next check, on this week's page alone. The drawing shows one on a past week too; the prompt's letter does not.
 
 ### Part E
 

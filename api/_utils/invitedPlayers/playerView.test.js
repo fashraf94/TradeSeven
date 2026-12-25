@@ -172,7 +172,8 @@ describe('a field added later never reaches a player until it is named', () => {
         // monitoring in tabs, the server half (the plan thread's rulings of 25 Dec 2026, ruling 10)
         + 'calendar{from,to,reports{by,readOn,through},days[{day,kind,code,symbol,name,relation,timing,expected,afterCheck}],noDate[{symbol,name,relation,why}]},'
         + 'sources[{site,url,day,parts[]}],level,companyInfo{name,industry,list},'
-        + 'pattern{now{night,title,held,of,step{number,heading,why,line}},replay}}',
+        + 'pattern{now{night,title,held,of,step{number,heading,why,line}},replay},'
+        + 'notes{weeks[{week,days[],code,numbers{checks,found,gaps,every},did[{day,code}],next}],older}}',
       // what one of the player's answers to an update came to
       done: '{op,saved,replay,request,allowedFrom,allowedFromWords}',
     });

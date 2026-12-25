@@ -226,6 +226,7 @@ const PANEL = Object.freeze({
   companyInfo: { name: P, industry: P, list: P },
   // Part E: how far the archetype's pattern holds tonight, in the picture's own words, and whether its replay has an answer
   pattern: { now: { night: P, title: P, held: P, of: P, step: { number: P, heading: P, why: P, line: P } }, replay: P },
+  notes: { weeks: [{ week: P, days: [P], code: P, numbers: { checks: P, found: P, gaps: P, every: P }, did: [{ day: P, code: P }], next: P }], older: P },
 });
 
 /** A number the picture draws, beside the text a player reads. */

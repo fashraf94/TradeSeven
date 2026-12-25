@@ -23,7 +23,9 @@
 // WHAT IS READ for one panel, each a stored document:
 //   the plan                         one
 //   the player's updates             one query on the player's id (the check's reader; it puts them in order in memory)
-//   the player's answers             four entries of the event record, by their ids: the mark and the three answers
+//   the player's answers             entries of the event record, by their ids: the newest update's four (the mark and the
+//                                    three answers), and three for each of the eleven before it (their Stop ends the
+//                                    plan, which says so itself), in one read
 //   the price since following        the stock's and its sector fund's yearly bars from the day the count starts, and a
 //                                    night document and a splits file for each market day since (a followed plan only)
 //   the scan's read of the stock     the player's agents, the family's state and the stock's row (a followed plan only);
@@ -36,11 +38,12 @@
 //
 // A PART THAT CANNOT BE READ DOES NOT TAKE THE PANEL WITH IT. The prices, the scan's read and the answers are each read
 // on their own: one that throws is logged once and the panel says "not read this time" for that part. The newer parts
-// (the calendar, the sources, the pattern) are read AND BUILT on their own: whatever goes wrong in one, it is null and said once in the log. The
-// plan and the updates are the panel itself: a failure there is the route's error.
+// (the calendar, the sources, the pattern, the notes) are read AND BUILT on their own: whatever goes wrong in one, it is null and said once in
+// the log. The plan and the updates are the panel itself: a failure there is the route's error.
 
 import { calendarOf, companiesOf } from './calendar.js';
-import { ANSWERS, MARKS, UPDATES_READ } from './model.js';
+import { ANSWERS, ANSWERS_READ, MARKS, UPDATES_READ } from './model.js';
+import { notesOf } from './notes.js';
 import { checkStateOf, endedDayOf, isAnswerable, lastCheckOf, panelOf, testOf } from './panel.js';
 import { patternOf } from './pattern.js';
 import { sinceOf, startDayOf } from './since.js';
@@ -128,29 +131,42 @@ async function readScan(db, { uid, plan }) {
 const readAsFollowed = (db, { uid, plan, scan, pictureOn }) => (pictureOn && hasText(plan.archetype) && plan.archetype !== scan.read.archetype
   ? readScanOf(db, { uid, plan: ownStock(plan), asFollowed: true }) : scan);
 
+/** What is asked of one update: the player's mark on it, and each answer. A Stop is asked of the newest alone: it ended the plan, which says so itself. */
+const askedOf = (on, isNewest) => [
+  { on, kind: 'player_marked', answer: null },
+  ...Object.values(ANSWERS).filter((a) => isNewest || a !== ANSWERS.stop).map((answer) => ({ on, kind: 'update_answered', answer })),
+];
+
 /**
- * What the player already answered on one update: their mark, and which of the three answers they gave. Each is an
- * entry of the event record under an id made of the plan, the kind, the update and the update's own time (and, for an
- * answer, the answer): read by id, and counted only when the entry is this player's, of this plan and of this update.
- * Never throws: answers that cannot be read show as none (a second tap then finds the first and writes nothing).
+ * What the player already answered on these updates, the newest first. Each answer is an entry of the event record under
+ * an id made of the plan, the kind, the update and the update's own time (and, for an answer, the answer): read by id, all
+ * in one read, and counted only when the entry is this player's, of this plan and of this update.
+ *   newest  `{ mark, answers }` on the newest update, for its own part of the panel
+ *   acts    every mark, Keep and Check again found, each `{ at, code }`, for the notes (notes.js)
+ * Never throws: answers that cannot be read show as none on the newest (a second tap then finds the first and writes
+ * nothing), and as not known, null, in the notes.
  */
-async function readAnswered(db, { uid, plan, update }) {
+async function readAnswers(db, { uid, plan, updates }) {
   const none = { mark: null, answers: [] };
-  if (!isAnswerable(update)) return none;
   try {
-    const answers = Object.values(ANSWERS);
-    const idOf = (kind, variant = null) => eventIdOf({ sessionId: plan.planId, kind, stepId: update.updateId, attempt: update.at, variant });
-    const asked = [{ kind: 'player_marked', id: idOf('player_marked') }, ...answers.map((a) => ({ kind: 'update_answered', id: idOf('update_answered', a) }))];
-    const snaps = await db.getAll(...asked.map((a) => eventRefOf(db, a.id)));
-    const entries = asked.map((a, i) => {
+    const asked = updates.flatMap((update, i) => (isAnswerable(update) ? askedOf(update, i === 0) : []));
+    if (asked.length === 0) return { newest: none, acts: [] };
+    const idOf = ({ on, kind, answer }) => eventIdOf({ sessionId: plan.planId, kind, stepId: on.updateId, attempt: on.at, variant: answer });
+    const snaps = await db.getAll(...asked.map((a) => eventRefOf(db, idOf(a))));
+    const found = asked.flatMap((a, i) => {
       const e = snaps[i]?.exists ? snaps[i].data() : null;
-      return isObject(e) && e.userId === uid && e.sessionId === plan.planId && e.kind === a.kind && isObject(e.detail) && e.detail.updateId === update.updateId ? e : null;
+      const isTheirs = isObject(e) && e.userId === uid && e.sessionId === plan.planId && e.kind === a.kind && isObject(e.detail) && e.detail.updateId === a.on.updateId;
+      const said = !isTheirs ? null : a.answer === null ? (MARKS.includes(e.detail.mark) ? e.detail.mark : null) : e.detail.answer === a.answer ? a.answer : null;
+      return said === null ? [] : [{ ...a, at: e.at, said }];
     });
-    const mark = entries[0]?.detail.mark ?? null;
-    return { mark: MARKS.includes(mark) ? mark : null, answers: answers.filter((a, i) => entries[i + 1]?.detail.answer === a) };
+    const onNewest = found.filter((f) => f.on === updates[0]);
+    return {
+      newest: { mark: onNewest.find((f) => f.answer === null)?.said ?? null, answers: onNewest.filter((f) => f.answer !== null).map((f) => f.said) },
+      acts: found.filter((f) => f.answer !== ANSWERS.stop).map((f) => ({ at: f.at, code: f.said })),
+    };
   } catch (err) {
     console.warn('[plan-updates] the player\'s answers were not read for a panel:', err?.message || err);
-    return none;
+    return { newest: none, acts: null };
   }
 }
 
@@ -176,17 +192,18 @@ export async function readPanel(db, { uid, planId, nowMs }) {
     partOf('the report dates', () => readReportDates(db, companiesOf(plan).map((c) => c.symbol))),
     partOf('the plan\'s research', () => readInvestigation(db, { uid, sessionId: plan.source?.sessionId })),
   ]);
-  const newest = updates.updates[0] ?? null;
-  const answered = newest === null ? null : await readAnswered(db, { uid, plan, update: newest });
+  const answers = await readAnswers(db, { uid, plan, updates: updates.updates.slice(0, ANSWERS_READ) });
+  // the last check, the end and the next check by the panel's own rules: one day, said the same wherever it is said
+  const lastCheck = lastCheckOf(plan);
+  const own = { plan, updates: updates.updates, todayEt, endedDay: endedDayOf(plan), nextDay: checkStateOf({ plan, todayEt, checksOn: switches.checksOn }).next?.day ?? null };
   const calendar = stored === null ? null : await partOf('the calendar', () => calendarOf({
-    plan, updates: updates.updates, stored, todayEt, jobsOn: switches.requestsOn, endedDay: endedDayOf(plan), lastCheck: lastCheckOf(plan) ?? null,
-    // the next check and the test's day by the panel's own rules: one day, said the same in both places
-    nextDay: checkStateOf({ plan, todayEt, checksOn: switches.checksOn }).next?.day ?? null, testDay: testOf(plan.research, todayEt)?.answerBy?.day ?? null,
+    ...own, stored, jobsOn: switches.requestsOn, lastCheck: lastCheck ?? null, testDay: testOf(plan.research, todayEt)?.answerBy?.day ?? null,
   }));
+  const notes = await partOf('the notes', () => notesOf({ ...own, lastCheck, acts: answers.acts, older: updates.updates.length > ANSWERS_READ }));
   const sources = research === null ? null : await partOf('the sources', () => sourcesOf(research));
   // a read that failed said so already; a plan that has ended has none
   const pattern = scan?.ok === false ? null : await partOf('the pattern', async () => patternOf({
     scan, asFollowed: scan === null ? null : await readAsFollowed(db, { uid, plan, scan, pictureOn: switches.pictureOn }), pictureOn: switches.pictureOn,
   }));
-  return panelOf({ plan, updates, answered, price, scan, todayEt, ...switches, calendar, sources, level: storedLevelOf(research?.session), pattern });
+  return panelOf({ plan, updates, answered: answers.newest, price, scan, todayEt, ...switches, calendar, sources, level: storedLevelOf(research?.session), pattern, notes });
 }

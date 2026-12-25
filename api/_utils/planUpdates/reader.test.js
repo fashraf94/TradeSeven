@@ -14,6 +14,7 @@ import { MORNING, NIGHT, PLAN_ID, UID, checkDbOf, planOfNight, runAt, seedOf } f
 import { PLAYER, S, worldOf } from '../planPicture/__fixtures__/worlds.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { panelSwitches, readPanel, rowCheckOf } from './reader.js';
+import { askAgain, keepUpdate, markUpdate, stopFromPanel } from './store.js';
 
 // the three switches, each read when it is asked (never a value copied at load)
 const flags = vi.hoisted(() => ({ checks: false, wakes: false, picture: false, broken: null }));
@@ -22,6 +23,7 @@ vi.mock('../../../src/config/planWakeFlags.js', async (original) => ({ ...(await
 vi.mock('../planPicture/mode.js', async (original) => ({ ...(await original()), planPictureIsOn: () => flags.picture }));
 // a newer part whose own code fails: the part named in `flags.broken` throws while it is built
 vi.mock('./calendar.js', async (original) => { const real = await original(); return { ...real, calendarOf: (a) => { if (flags.broken === 'calendar') throw new Error('planted: the calendar broke'); return real.calendarOf(a); } }; });
+vi.mock('./notes.js', async (original) => { const real = await original(); return { ...real, notesOf: (a) => { if (flags.broken === 'notes') throw new Error('planted: the notes broke'); return real.notesOf(a); } }; });
 vi.mock('./pattern.js', async (original) => { const real = await original(); return { ...real, patternOf: (a) => { if (flags.broken === 'pattern') throw new Error('planted: the pattern broke'); return real.patternOf(a); } }; });
 
 // the stored report dates' own names, as companyReports/model.js holds them (that folder's guard lists who may load it)
@@ -83,6 +85,14 @@ describe('one plan\'s panel, from what the real job stored', () => {
       companyInfo: { name: 'Deere & Company', industry: 'Machinery', list: 'game' },
       // a player with no agent has no pattern (its own rows are below)
       pattern: { now: null, replay: false },
+      // the week it was followed in, on its Friday, and the week of the one check (their own rows are below)
+      notes: {
+        weeks: [
+          { week: '2026-12-07', days: [null, null, null, null, 'followed'], code: 'picked', numbers: { checks: 0, found: 0, gaps: 0, every: true }, did: [{ day: '2026-12-11', code: 'followed' }], next: null },
+          { week: '2026-12-14', days: [null, null, null, null, 'check_quiet'], code: 'quiet', numbers: { checks: 1, found: 0, gaps: 0, every: true }, did: [], next: null },
+        ],
+        older: false,
+      },
     });
     // the line day by day: every market day from the day it counts from, and its last entry is the two figures
     const { series } = (await ask(db)).price;
@@ -216,7 +226,17 @@ describe('a part that cannot be read does not take the panel with it', () => {
     expect(warn).toHaveBeenCalledTimes(1);
     const got = await ask(failing(db, ({ path }) => path?.startsWith('ideaEvents/')));
     expect(got).toMatchObject({ update: { mark: null, answers: [] }, price: { state: 'shown' } });
+    // the notes stand, and say of every week that what the player did is not known: null, not "nothing"
+    expect(got.notes.weeks.map((w) => [w.code, w.did])).toEqual([['picked', null], ['quiet', null]]);
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+  it('the notes: null when their own code fails; the rest is as it was, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    flags.broken = 'notes';
+    expect(await ask(db)).toEqual({ ...whole, notes: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the notes was not read/), 'planted: the notes broke']]);
   });
   it('the calendar: null when the report dates cannot be read, and when its own code fails; the rest is as it was, and the log says so once', async () => {
     const db = await checkedWorld();
@@ -370,6 +390,81 @@ describe('the plan\'s calendar (monitoring in tabs, the server half, Part B)', (
       ['2026-12-11', 'plan', 'followed', null, null, false, false], ['2026-12-18', 'plan', 'check_quiet', null, null, false, false], ['2026-12-19', 'plan', 'ended', null, null, false, false],
       ['2027-02-18', 'company', 'report', 'DE', null, true, false],
     ]);
+  });
+});
+
+describe('the agent\'s notes, one page a week (monitoring in tabs, the server half, Part D)', () => {
+  /** The plan as the job left it, checked on each of the `n` sessions up to Friday 29 Jan 2027 as well: `more-0` is the oldest of those. */
+  async function longWorld(n) {
+    const db = await checkedWorld();
+    const mine = updateOfWorld(db);
+    const nights = sessionsThrough('2027-01-29').slice(-n);
+    nights.forEach((night, i) => db.put(`ideaUpdates/more-${i}`, { ...mine, updateId: `more-${i}`, checkId: `check-more-${i}`, night, at: `${night}T23:00:00.000Z` }));
+    const plan = db.peek(`ideaPlans/${PLAN_ID}`);
+    db.put(`ideaPlans/${PLAN_ID}`, { ...plan, rev: plan.rev + n, lastCheck: { ...plan.lastCheck, night: nights.at(-1), checkId: `check-more-${n - 1}` } });
+    return db;
+  }
+  const LATER = { nowMs: Date.parse('2027-01-30T15:00:00.000Z') }; // that Saturday, 10 AM in New York
+  const say = (db, op, updateId, nowIso, more = {}) => op(db, { uid: UID, planId: PLAN_ID, updateId, nowIso, ...more });
+  const did = (panel) => panel.notes.weeks.flatMap((w) => w.did.map((d) => [w.week, d.day, d.code]));
+  /** What one panel asked of the event record: a list of ids for each read. */
+  const askedOfRecord = async (db, over) => { const n = db.log.getAlls.length; const panel = await ask(db, over); return { panel, reads: db.log.getAlls.slice(n).map((g) => g.paths.filter((p) => p.startsWith(`${EVENTS}/`))).filter((p) => p.length > 0) }; };
+
+  it('what the player answered, as the answers\' own code stored it: in the week it was given, for the newest twelve updates; the newest one\'s own part is as it was', async () => {
+    const db = await longWorld(13); // fourteen in all: more-12 is the newest, more-1 the twelfth, and more-0 the thirteenth
+    Object.assign(flags, { checks: true, wakes: true });
+    await say(db, markUpdate, 'more-0', '2027-01-12T15:00:00.000Z', { mark: 'useful' });
+    await say(db, markUpdate, 'more-1', '2027-01-13T15:00:00.000Z', { mark: 'not_useful' });
+    await say(db, askAgain, 'more-9', '2027-01-27T15:00:00.000Z', { requestId: 'press-1' });
+    await say(db, keepUpdate, 'more-9', '2027-01-27T16:00:00.000Z');
+    await say(db, keepUpdate, 'more-12', '2027-01-30T14:00:00.000Z');
+    const got = await ask(db, LATER);
+    expect(did(got)).toEqual([
+      ['2026-12-07', '2026-12-11', 'followed'], ['2027-01-11', '2027-01-13', 'not_useful'],
+      ['2027-01-25', '2027-01-27', 'check_again'], ['2027-01-25', '2027-01-27', 'keep'], ['2027-01-25', '2027-01-30', 'keep'],
+    ]);
+    expect(got.notes.older).toBe(true);
+    expect(got.update).toMatchObject({ updateId: 'more-12', mark: null, answers: ['keep'] });
+    // every check of it is known, so every number is all of them
+    expect(got.notes.weeks.map((w) => [w.week, w.code, w.numbers.checks, w.numbers.every])).toEqual([
+      ['2026-12-07', 'picked', 0, true], ['2026-12-14', 'quiet', 1, true], ['2026-12-21', 'no_check', 0, true], ['2026-12-28', 'no_check', 0, true], ['2027-01-04', 'no_check', 0, true],
+      ['2027-01-11', 'quiet', 4, true], ['2027-01-18', 'quiet', 4, true], ['2027-01-25', 'quiet', 5, true],
+    ]);
+  });
+  it('the answers are one read, by id: four for the newest update and three for each of the eleven before it, however many there are', async () => {
+    const none = await askedOfRecord(checkDbOf(seedOf({ plan: planOfNight(), more: researchDocs() })));
+    expect([none.reads, none.panel.notes.weeks.map((w) => w.code), none.panel.notes.older]).toEqual([[], ['picked', 'no_check'], false]);
+    for (const [n, documents, older] of [[1, 7, false], [11, 37, false], [12, 37, true], [30, 37, true]]) {
+      const { panel, reads } = await askedOfRecord(await longWorld(n), LATER);
+      expect([reads.length, reads[0].length, new Set(reads[0]).size, panel.notes.older], String(n)).toEqual([1, documents, documents, older]);
+    }
+  });
+  it('an answer kept under another player\'s id, for another plan or for another update is in no week, whichever update it is', async () => {
+    const db = await longWorld(2);
+    await say(db, keepUpdate, 'more-0', '2027-01-29T15:00:00.000Z');
+    const [path, entry] = Object.entries(db.everything()).find(([p, e]) => p.startsWith(`${EVENTS}/`) && e.kind === 'update_answered');
+    expect(did(await ask(db, LATER))).toHaveLength(2);
+    for (const forged of [{ userId: 'someone-else' }, { sessionId: 'plan-2' }, { kind: 'player_marked' }, { detail: { ...entry.detail, updateId: 'more-1' } }, { detail: { ...entry.detail, answer: 'check_again' } }]) {
+      db.put(path, { ...entry, ...forged });
+      expect(did(await ask(db, LATER)), JSON.stringify(forged)).toEqual([['2026-12-07', '2026-12-11', 'followed']]);
+    }
+  });
+  it('a Stop from the panel is one act, on the last page, though the record holds two entries of it', async () => {
+    const db = await checkedWorld();
+    const { updateId } = updateOfWorld(db);
+    await say(db, stopFromPanel, updateId, '2026-12-22T15:00:00.000Z', { rev: 2 });
+    expect(Object.values(db.all(EVENTS)).map((e) => e.kind).sort()).toEqual(expect.arrayContaining(['plan_stopped', 'update_answered']));
+    const got = await ask(db, LATER);
+    expect(did(got)).toEqual([['2026-12-07', '2026-12-11', 'followed'], ['2026-12-21', '2026-12-22', 'stop']]);
+    expect(got.notes.weeks.at(-1)).toMatchObject({ days: [null, 'ended', null, null, 'closed'], code: 'ended', next: null });
+    expect(got.update.answers).toEqual(['stop']);
+  });
+  it('the next check on this week\'s page is the panel\'s own, and is there only while checks run', async () => {
+    const db = await checkedWorld();
+    expect((await ask(db)).notes.weeks.map((w) => w.next)).toEqual([null, null]);
+    flags.checks = true;
+    const got = await ask(db);
+    expect([got.check.next.day, got.notes.weeks.map((w) => w.next)]).toEqual(['2026-12-28', [null, '2026-12-28']]);
   });
 });
 

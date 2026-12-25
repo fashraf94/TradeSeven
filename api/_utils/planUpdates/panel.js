@@ -28,8 +28,9 @@
 //   sources  the sources the plan's research counted, one a site, and `level`, the evidence level stored with them (sources.js)
 //   companyInfo  the stock's name, its industry, and which stock list that came from
 //   pattern  how many of the archetype's steps hold tonight, the first that does not, and whether the replay has an answer (pattern.js)
+//   notes    one page a week: its days, its code and numbers, and what the player did (notes.js)
 //
-// A PART MADE ELSEWHERE COMES IN WHOLE. The calendar, the sources and the pattern are built by their own files and handed in finished;
+// A PART MADE ELSEWHERE COMES IN WHOLE. The calendar, the sources, the pattern and the notes are built by their own files and handed in finished;
 // one that could not be read or built is null here and takes nothing with it (reader.js).
 //
 // WHAT A PLAYER NEVER GETS FROM HERE: an id of a check or of an item, a cost, a count of calls or searches, a reason code
@@ -352,8 +353,9 @@ export function actionsOf({ following, state, shown, newest, requestsOn }) {
  * @param {object[]|null} [a.sources]  sources.js sourcesOf's answer; null when the plan's research could not be read
  * @param {string|null} [a.level]      sources.js storedLevelOf's answer
  * @param {object|null} [a.pattern]    pattern.js patternOf's answer; null when the scan's read could not be read
+ * @param {object|null} [a.notes]      notes.js notesOf's answer; null when they could not be made
  */
-export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn, calendar = null, sources = null, level = null, pattern = null }) {
+export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn, calendar = null, sources = null, level = null, pattern = null, notes = null }) {
   const following = plan.status === FOLLOWING;
   const symbol = text(plan.choice?.symbol);
   const state = checkStateOf({ plan, todayEt, checksOn });
@@ -385,5 +387,6 @@ export function panelOf({ plan, updates, answered = null, price, scan, todayEt, 
     sources, level,
     companyInfo: companyInfoOf(plan),
     pattern,
+    notes,
   };
 }

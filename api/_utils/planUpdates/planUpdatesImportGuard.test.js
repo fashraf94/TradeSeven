@@ -105,7 +105,7 @@ const TAKES_A_DATABASE = ['appendEventsIn', 'eventRefOf', 'planRefOf', 'playerUp
 
 describe('the folder as the guard reads it', () => {
   it('holds these files, and reads api/ and src/ (the guard itself is running)', () => {
-    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'calendar.js', 'holidays.js', 'lines.js', 'model.js', 'panel.js', 'pattern.js', 'reader.js', 'since.js', 'source.js', 'sources.js', 'store.js']);
+    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'calendar.js', 'holidays.js', 'lines.js', 'model.js', 'notes.js', 'panel.js', 'pattern.js', 'reader.js', 'since.js', 'source.js', 'sources.js', 'store.js']);
     expect(FILES.length).toBeGreaterThan(1500);
     for (const p of [ROUTE, 'src/App.jsx', 'api/_utils/ideaPlans/store.js']) expect(FILES.some((f) => f.path === p), p).toBe(true);
   });
@@ -119,10 +119,12 @@ describe('the folder as the guard reads it', () => {
       'holidays.js': [],
       'lines.js': [],
       'model.js': [],
+      // the agent's notes, one page a week: handed the updates and the answers the reader read
+      'notes.js': ['holidays.js', 'model.js', 'source.js'],
       'panel.js': ['model.js', 'since.js', 'source.js'],
       // how far the pattern holds, and whether its replay has an answer: handed the scan's read the reader made
       'pattern.js': ['source.js'],
-      'reader.js': ['calendar.js', 'model.js', 'panel.js', 'pattern.js', 'since.js', 'source.js', 'sources.js'],
+      'reader.js': ['calendar.js', 'model.js', 'notes.js', 'panel.js', 'pattern.js', 'since.js', 'source.js', 'sources.js'],
       'since.js': ['source.js'],
       // the one door: every other task's file the folder uses
       'source.js': [...new Set(Object.values(DOOR))].map((m) => `api/_utils/${m}`).sort(),
@@ -150,6 +152,7 @@ describe('the folder as the guard reads it', () => {
       'holidays.js': [],
       'lines.js': [],
       'model.js': [],
+      'notes.js': ['etDateOf'],
       'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'STOCK_INDUSTRIES', 'checkLineOf', 'dayAheadOf', 'etDateOf', 'linkOf', 'listIndustryOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
       'pattern.js': ['stepsHeldOf'],
       'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readInvestigation', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
@@ -179,7 +182,7 @@ describe('one writer: store.js, inside a transaction', () => {
   const writesIn = (text, path) => memberNamesOf(text, path).filter((m) => WRITES.has(m.name)).map((m) => m.name).sort();
   it('no other file of the folder writes; the store runs one transaction, with one update (the gap\'s count) and the record\'s own write', () => {
     expect(Object.fromEntries(product.map((f) => [short(f.path), writesIn(f.text, f.path)]))).toEqual({
-      'answer.js': [], 'calendar.js': [], 'holidays.js': [], 'lines.js': [], 'model.js': [], 'panel.js': [], 'pattern.js': [], 'reader.js': [], 'since.js': [], 'source.js': [], 'sources.js': [],
+      'answer.js': [], 'calendar.js': [], 'holidays.js': [], 'lines.js': [], 'model.js': [], 'notes.js': [], 'panel.js': [], 'pattern.js': [], 'reader.js': [], 'since.js': [], 'source.js': [], 'sources.js': [],
       'store.js': ['runTransaction', 'update', 'write'],
     });
     const store = code(own('store.js'));
