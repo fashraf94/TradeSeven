@@ -26,7 +26,9 @@ import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 const { initializeApp, deleteApp } = await import('firebase-admin/app');
 const { getFirestore } = await import('firebase-admin/firestore');
 const F = await import('../../api/_utils/planChecks/__fixtures__/checkNight.js');
-const { readPlayerUpdates, readCheckOwed, readNightChecks } = await import('../../api/_utils/planChecks/reader.js');
+const { readCheckOwed, readNightChecks } = await import('../../api/_utils/planChecks/reader.js');
+// beta task 3.3: a player's update reads moved to a file of their own that loads no wakes (the same read, the same query)
+const { readPlayerUpdates } = await import('../../api/_utils/planChecks/updates.js');
 const { readRunningChecks, readAppliedCheck, claimCheck } = await import('../../api/_utils/planChecks/store.js');
 const { checkIdOf, updateIdOf, checkOpIdOf } = await import('../../api/_utils/planChecks/model.js');
 const { readOpenWakesOfPlan } = await import('../../api/_utils/planWakes/reader.js');

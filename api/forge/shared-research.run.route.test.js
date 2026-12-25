@@ -2348,7 +2348,8 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
   const TAB_KEYS = ['plansTab', 'pilot', 'runs', 'directionMax', 'offers', 'run', 'rows', 'counts', 'blocked'];
   const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'startedFrom', 'evidence', 'span', 'risk', 'test', 'answerBy', 'checkDay', 'archetype'];
   const CHOOSE_KEYS = ['kind', 'sessionId', ...SHARED_KEYS, 'leaves', 'isNew', 'ended'];
-  const FOLLOWED_KEYS = ['kind', 'planId', 'rev', ...SHARED_KEYS, 'leaves', 'isNew', 'health', 'lastLine', 'ended'];
+  // `check`: a followed row's "last check" state, which the route adds from the update panel's row rule (beta task 3.3)
+  const FOLLOWED_KEYS = ['kind', 'planId', 'rev', ...SHARED_KEYS, 'leaves', 'isNew', 'health', 'lastLine', 'ended', 'check'];
   const TODAY = '2026-12-17';
   const NIGHT = '2026-12-16'; // the session before the Eastern day of NOW
   const night = (symbol, rank, swing, session = NIGHT) => ({

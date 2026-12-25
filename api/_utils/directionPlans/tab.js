@@ -61,8 +61,11 @@ export const RUN_DAYS = 3;
 export const ROW_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'planRow']);
 /** What the tab asks of a session for a run: what run.js reads, never its exchanges. */
 export const RUN_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'startedFrom', 'lastStep', 'createdAt', 'updatedAt']);
-/** What the tab asks of a plan: its light fields, never the copy of its research. */
-export const PLAN_FIELDS = Object.freeze(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'createdAt', 'updatedAt']);
+/**
+ * What the tab asks of a plan: its light fields, never the copy of its research. `lastCheck` (beta task 3.3, the update
+ * panel): the night and the result of the plan's last check, which the row's "last check" state is read from.
+ */
+export const PLAN_FIELDS = Object.freeze(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'lastCheck', 'createdAt', 'updatedAt']);
 /** The store's code for "this query needs an index". */
 const FAILED_PRECONDITION = 9;
 
@@ -169,8 +172,10 @@ export async function readTabDay(db, { uid, nowMs }) {
 /**
  * The tab, for a player who may use it (and, invited, has accepted the notice): `runs`, `directionMax`, `offers`,
  * `run`, `rows`, `counts` and `blocked`. The route adds `plansTab`, `pilot` and the notice.
+ * `checkOf` (beta task 3.3, the update panel): the route hands the panel's own rule for a followed row's "last check"
+ * state, `(plan, { todayEt }) => state`, so this folder loads nothing of the panel's; without it a row has no `check`.
  */
-export async function readPlansTab(db, { uid, nowMs }) {
+export async function readPlansTab(db, { uid, nowMs, checkOf = null }) {
   const nowIso = new Date(nowMs).toISOString();
   const todayEt = etDateOf(nowIso);
   const days = daysBack(todayEt, TAB_DAYS);
@@ -205,7 +210,7 @@ export async function readPlansTab(db, { uid, nowMs }) {
     .filter((s) => isOwnedSession(s, uid) && isPlanRow(s.planRow) && !followedIds.has(s.sessionId) && nowMs < rowLeavesMsOf(s.planRow))
     .sort((a, b) => byNewest((s) => s.planRow.at)(a, b) || (a.sessionId < b.sessionId ? -1 : 1))
     .map((s) => chooseRowOf({ sessionId: s.sessionId, row: s.planRow, nowMs, todayEt }));
-  const followed = shown.map((plan) => followedRowOf({ plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt }));
+  const followed = shown.map((plan) => followedRowOf({ plan, row: stored.get(plan.planId) ?? null, nowMs, todayEt, checkOf }));
 
   // ── the run, and today's give-back ──
   // the runs of the days asked for and the open one, each once; newest first (two runs of one player never start at

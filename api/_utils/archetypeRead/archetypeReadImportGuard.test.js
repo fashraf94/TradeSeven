@@ -27,6 +27,13 @@ const PRACTICE = 'scripts/experiments/archetype-read-practice/';
 const slash = (p) => p.replaceAll('\\', '/');
 /** The files of the plan page's picture (pilot build S3) that name this folder, in code or in a comment. */
 const PICTURE = ['__fixtures__/worlds.js', 'model.js', 'picture.js', 'picture.test.js', 'planPictureImportGuard.test.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
+/**
+ * The files of the update panel (beta task 3.3) that name this folder: its one door (planUpdates/source.js), which passes
+ * on the reader, the player's view of a read and three lists of codes, and the panel's own import guard. The panel shows
+ * the read of the plan's own stock for the player's archetype (the plan thread's ruling of 24 Dec 2026, part A's third
+ * question), to a player the research form's switch admits. Reads only: no file of the panel writes what this folder reads.
+ */
+const PANEL = ['planUpdatesImportGuard.test.js', 'source.js'].map((n) => `api/_utils/planUpdates/${n}`);
 
 /** Every top folder that can hold code the app or a job runs: all of them but the installed packages, the documents and what a build writes. */
 const TOPS = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !['node_modules', 'docs', 'dist', 'coverage'].includes(d.name)).map((d) => d.name).sort();
@@ -249,22 +256,28 @@ describe('rule 2: it writes nothing', () => {
     expect(FILES.filter((f) => /^(?:api|src)\//.test(f.path) && !f.path.startsWith(LIB) && /archetype-?_?read(?![a-z])/i.test(f.text)).map((f) => f.path).sort()).toEqual([
       // Pilot build S3 (the plan page's picture): its reader, its one door for the pure files, their tests and its fixture. Nothing in the app imports it.
       ...PICTURE,
+      // Beta task 3.3 (the update panel): its one door, and its own guard, which says the door is the only file of its folder to name this one.
+      ...PANEL,
       'api/_utils/setupScan/setupScanImportGuard.test.js',
     ]);
   });
 });
 
-describe('dark: nothing the app runs imports the folder', () => {
+describe('what imports the folder: dark, but for the update panel\'s door', () => {
   /** The folder, or a file under it, however the path's case is written. */
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   /** Only a file that names the folder can import it by a written path; only those are parsed. */
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('archetyperead') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
 
-  it('outside the folder, only the plan page\'s picture, which is off, and the two practice runs\' scripts import it', () => {
+  it('outside the folder, only the plan page\'s picture (which is off), the update panel\'s door and the two practice runs\' scripts import it', () => {
     // Pilot build S3 (the plan page's picture): its reader calls readArchetypeRead; its one door takes the lines, the view and the value rules.
     const picture = ['__fixtures__/worlds.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
-    expect(importersIn(FILES)).toEqual([...picture, `${PRACTICE}linesFile.mjs`, `${PRACTICE}practice.mjs`, 'scripts/experiments/plan-picture-practice/practice.mjs']);
-    expect(importersIn(FILES).filter((p) => /^(?:api|src)\//.test(p))).toEqual(picture);
+    // Beta task 3.3 (the update panel): its one door imports the reader, the view and the codes. THIS ONE IS NOT DARK: the
+    // panel answers a player the research form's switch admits, and so reads this folder's stored rows for that player
+    // (the plan thread's ruling of 24 Dec 2026). It is the first file the app runs that imports the folder.
+    const panel = 'api/_utils/planUpdates/source.js';
+    expect(importersIn(FILES)).toEqual([...picture, panel, `${PRACTICE}linesFile.mjs`, `${PRACTICE}practice.mjs`, 'scripts/experiments/plan-picture-practice/practice.mjs']);
+    expect(importersIn(FILES).filter((p) => /^(?:api|src)\//.test(p))).toEqual([...picture, panel]);
   });
   it.each([
     ['a route importing the reader', 'api/plans/read.js', "import { readArchetypeRead } from '../_utils/archetypeRead/reader.js';"],

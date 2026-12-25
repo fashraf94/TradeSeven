@@ -78,6 +78,9 @@ const ALLOWED_OUTSIDE = new Set([
   // list's stocks and sectors) and its one reader (the nights' answers on splits, and the 12 funds' kept prices).
   'api/_utils/offeredDirections/source.js',
   'api/_utils/offeredDirections/reader.js',
+  // Beta task 3.3 (the update panel): its one door (the price since following: a symbol's stored bars, a history as the
+  // facts read it, the sessions back from a night, a night's split answer, the stock's sector fund and the nights' answers).
+  'api/_utils/planUpdates/source.js',
 ]);
 /** The hand-run scripts: they print to the process's stdout, the library never does. */
 const SCRIPTS = ['scripts/daily-bars-probe.mjs', 'scripts/daily-bars-backfill.mjs', 'scripts/daily-bars-count.mjs'];
