@@ -1124,6 +1124,53 @@ describe('the two volume limits are the stock\'s in this window, across families
     // A BOOK WHOSE POSITIONS CANNOT BE LISTED is unknown to every plan: each says that, and names no other
     const unlisted = fillWindowOf({ book: { equityCents: 10_000_000, freeCashCents: 6_000_000, marksSession: ENTRY, positions: null }, plans: [sixty(), forty()].map((m) => atWindow(m.input, { price: 100.4, openingShares: 5000 })) });
     expect(unlisted.answers.map((x) => codesOf(x).filter((code) => code.startsWith('book') || code.startsWith('plan')))).toEqual([['book_unknown'], ['book_unknown']]);
+    // nor positions that are no list; and a position that is no object is counted, with no why said, and nothing throws
+    const noList = fillWindowOf({ book: { equityCents: 10_000_000, freeCashCents: 6_000_000, marksSession: ENTRY, positions: {} }, plans: [sixty(), forty()].map((m) => atWindow(m.input, { price: 100.4, openingShares: 5000 })) });
+    expect(noList.answers.map((x) => codesOf(x).filter((code) => code.startsWith('book') || code.startsWith('plan')))).toEqual([['book_unknown'], ['book_unknown']]);
+    const withNull = windowOf({ made: [forty()], handIn: [sixty(), forty()], price: 100.4, opening: 5000, others: [null] }).window;
+    expect(withNull.answers.map((x) => x.money.reasons.filter((r) => r.code === 'book_position_unusable'))).toEqual([
+      [{ code: 'book_position_unusable', input: 'book.positions', ids: [FIRST], unnamed: 1 }],
+      [{ code: 'book_position_unusable', input: 'book.positions', ids: [], unnamed: 1 }],
+    ]);
+
+    // THE ANSWERS DO NOT DEPEND ON THE ORDER THE PLANS ARE HANDED IN (the second look at Part 4's fixes: the plans with
+    // no record were named in the order they were handed in). Four plans of one stock: the first true; the second's
+    // setup handed in with another signal and entry session than its id's, which the older protection names; the third
+    // family's plan and a copy of it under a name that is no setup's, neither with a record in the book
+    const copy = { ...third(), input: { ...third().input, setup: { ...third().input.setup, id: 'A_PLAN' } } };
+    const SECOND = `${SIGNAL}_FIXT_dv1`;
+    const THIRD = `${SIGNAL}_FIXT_ct1`;
+    const stale = (plan) => (plan.setup.id === SECOND ? { ...plan, setup: { ...plan.setup, signalSession: '2026-06-09', entrySession: SIGNAL } } : plan);
+    const four = [sixty(), forty(), third(), copy];
+    const handedIn = (order) => windowOf({ made: [sixty(), forty()], handIn: order.map((i) => four[i]), price: 100.4, opening: 5000, amend: stale }).window;
+    const orders = (rest) => (rest.length < 2 ? [rest] : rest.flatMap((i) => orders(rest.filter((j) => j !== i)).map((tail) => [i, ...tail])));
+    const asGiven = handedIn([0, 1, 2, 3]);
+    expect(asGiven.answers.find((x) => x.setup.id === FIRST).money).toEqual({
+      answer: 'follow_only',
+      reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids: [THIRD, SECOND, 'A_PLAN'], unnamed: 0, causes: { [GROUP_NOT_AS_RECORDED]: [SECOND], [PLAN_HAS_NO_RECORD]: [THIRD, 'A_PLAN'] } }],
+    });
+    expect(orders([0, 1, 2, 3])).toHaveLength(24);
+    for (const order of orders([0, 1, 2, 3])) expect(handedIn(order), order.join('')).toEqual(asGiven);
+    // beside a plan whose own check has named a record already, two plans with no record: in the order of their ids,
+    // handed in either way round
+    const twoMore = (handIn) => windowOf({ made: [forty(), offSession], handIn, price: 100.4, opening: 5000 }).window.answers.find((x) => x.setup.id === SECOND).money;
+    for (const handIn of [[sixty(), copy, forty()], [copy, sixty(), forty()], [forty(), copy, sixty()]]) {
+      expect(twoMore(handIn)).toEqual({
+        answer: 'follow_only',
+        reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids: [THIRD, FIRST, 'A_PLAN'], unnamed: 0, causes: { [RECORD_OFF_ITS_ENTRY_SESSION]: [THIRD], [PLAN_HAS_NO_RECORD]: [FIRST, 'A_PLAN'] } }],
+      });
+    }
+    // and beside a plan whose own check has found BOTH contradictions of a record (one of another stock than its id
+    // names, one on another entry session than its id gives): the plan with no record is a third why, and none is lost
+    const elseStock = { ...sixty(), record: { ...sixty().record, symbol: 'ELSE' } };
+    const three24 = windowOf({ made: [forty(), offSession, elseStock], handIn: [copy, forty()], price: 100.4, opening: 5000 }).window;
+    expect(three24.answers.find((x) => x.setup.id === SECOND).money).toEqual({
+      answer: 'follow_only',
+      reasons: [{
+        code: 'book_position_unusable', input: 'book.positions', ids: [THIRD, FIRST, 'A_PLAN'], unnamed: 0,
+        causes: { [RECORD_NAMES_ANOTHER_STOCK]: [FIRST], [RECORD_OFF_ITS_ENTRY_SESSION]: [THIRD], [PLAN_HAS_NO_RECORD]: ['A_PLAN'] },
+      }],
+    });
 
     // A PLAN HANDED IN UNDER THE STOCK'S SYMBOL WITH THE ID OF ANOTHER STOCK'S RECORD (the second readers of Part 4): the
     // book holds no record of it IN THIS STOCK. Its own check refuses it against the record its id finds; the stock's

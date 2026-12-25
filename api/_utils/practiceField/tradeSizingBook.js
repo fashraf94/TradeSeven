@@ -57,9 +57,9 @@
 // names its entry session and its window), never from the fills that went through. So the book handed in must be that
 // book: one in which a plan of this window is already an open position has lost that plan from its stock's group.
 //   A RECORD THAT PUTS ITS PLAN IN ANOTHER ENTRY SESSION THAN ITS SETUP DOES  is refused by its own check
-//                        (`plan_unusable`, naming `entrySession`). By one of the two it is a plan of this window and
-//                        by the other it is not, so the stock's other plans may have been shared out without it.
-//                        Which is right cannot be told here, so the stock's group cannot be named: none of the
+//                        (`plan_unusable`, naming `entrySession`). The record and the setup do not agree on the
+//                        session it fills in, so whether it is a plan of this window cannot be told, and the stock's
+//                        other plans may have been shared out without it. The stock's group cannot be named: none of the
 //                        stock's other plans is filled, and each that had a size names the record
 //                        (`book_position_unusable`, `GROUP_NOT_AS_RECORDED`).
 //                        A plan that fails keeps its part of the stock's volume, and here its part cannot be worked.
@@ -78,11 +78,18 @@
 //                        its id's night. The record it names may then be the true one: which of the two is wrong
 //                        cannot be told here, and the stock's other plans are not filled.)
 //   A PLAN HANDED IN THAT THE BOOK HOLDS NO RECORD OF  (Astra, 25 Dec 2026, question 24) says so itself
-//                        (`plan_not_chosen`), and goes on saying it. The book handed in is then not the book that
+//                        (`plan_not_chosen`), and goes on saying it. (The book holds no record of a plan IN A STOCK
+//                        where no position carries the plan's id in that stock. So a plan handed in as one stock's
+//                        under an id that only a position of ANOTHER stock carries has no record in the stock it is
+//                        handed in as. It is held the same way against that stock. Its own check answers it against
+//                        the position its id finds, in words of its own, and not with `plan_not_chosen`.) The book
+//                        handed in is then not the book that
 //                        stood before the window for that plan's stock: a plan said to fill this morning reserved
 //                        nothing in it, so the stock's other plans were shared out without it. None of them is
 //                        filled: each names the plan (`book_position_unusable`, `PLAN_HAS_NO_RECORD`), the ones
-//                        that had no size for a reason of their own as well, beside that reason. Whose such a
+//                        that had no size for a reason of their own as well, beside that reason. (Two things apart:
+//                        beside a position that cannot be read at all the plan is named and no why is said, as ever;
+//                        and a plan whose option is locked is left as it is.) Whose such a
 //                        plan is is told as a reading's stock is: by the setup handed in and by the stock its id
 //                        names. Other stocks go on. A RESERVATION WHOSE PLAN IS NOT HANDED IN KEEPS ITS PART, as
 //                        ever: the stock's other plan is shared out beside it.
@@ -112,9 +119,10 @@ export const READINGS_DIFFER = 'readings_differ';
 export const GROUP_NOT_AS_RECORDED = 'record_names_another_entry_session';
 
 /**
- * Why a stock's other plans are not filled: a plan handed in for this window has no record in the book (its own
- * answer says `plan_not_chosen`), so the plans the stock's volume is shared among cannot be named (Astra, 25 Dec
- * 2026, question 24).
+ * Why a stock's other plans are not filled: a plan handed in for this window as a plan of the stock has no record in
+ * the book in that stock, so the plans the stock's volume is shared among cannot be named (Astra, 25 Dec 2026,
+ * question 24). (Its own answer says `plan_not_chosen` where the book holds nothing under its id at all. Where only a
+ * position of another stock carries its id, its own check answers it against that position, in words of its own.)
  */
 export const PLAN_HAS_NO_RECORD = 'plan_handed_in_has_no_record';
 
@@ -312,14 +320,19 @@ export function fillWindowOf(asked) {
   // under its id.
   // THE BOOK HOLDS NO RECORD OF A PLAN IN A STOCK where no position of the book carries the plan's id in that stock
   // (the second readers of Part 4). A plan with no record at all is so in every stock it is said to be of. A plan
-  // handed in under one stock's symbol with the id of ANOTHER stock's record is so in the stock its symbol says:
-  // its own check refuses it against the record its id finds, and says nothing of a plan with no record, so it is
-  // asked of the book here. (A record of the plan's own stock that the book holds as an open position is a record:
-  // that is question 23's, which stays with task 7.1. A book whose positions cannot be listed is unknown to every
-  // plan, and each says so.)
+  // handed in under one stock's symbol with the id of ANOTHER stock's position is so in the stock its symbol says:
+  // its own check answers it against the position its id finds (refused, or its option locked), and says nothing of
+  // a plan with no record, so it is asked of the book here. Which of its two fields is the wrong one cannot be told.
+  // ANY POSITION OF THE STOCK UNDER THE PLAN'S ID COUNTS AS ITS RECORD HERE, whatever its state. Where that is the
+  // plan's own record written as an open position, it is question 23's, which stays with task 7.1. Where the plan's
+  // record is gone AND it is handed in under the id of another position of its own stock, it is taken for that
+  // position's plan: two things wrong at once, which nothing handed in tells from that position's own plan handed
+  // in with the wrong levels (the build record, section 21). A book whose positions cannot be listed is unknown to
+  // every plan, and each says so.
   const listed = isObject(book) && Array.isArray(book.positions) ? book.positions.filter(isObject) : null;
   const noRecordIn = new Map(plans.map((plan) => [plan.setup.id, listed === null ? [] : stocksOf(plan).filter((stock) => !listed.some((p) => p.id === plan.setup.id && p.symbol === stock))]));
-  const unrecordedBeside = (answer) => [...noRecordIn].filter(([id, stocks]) => id !== answer.setup.id && stocks.some((stock) => stocksById.get(answer.setup.id).includes(stock))).map(([id]) => id);
+  // (named in the order of their ids, whatever order the plans were handed in: the second look at Part 4's fixes)
+  const unrecordedBeside = (answer) => [...noRecordIn].filter(([id, stocks]) => id !== answer.setup.id && stocks.some((stock) => stocksById.get(answer.setup.id).includes(stock))).map(([id]) => id).sort();
   const besideOf = (list, answer) => list.filter((s) => s.setup.id !== answer.setup.id && ofOneStock(s, answer)).map((s) => s.setup.id);
   // why a plan's stock cannot be grouped, each with the plans named for it; `because` where there is one why, and
   // `causes` (the plans of each) where there are both. A plan named under the first why is not named again under the
@@ -347,7 +360,7 @@ export function fillWindowOf(asked) {
   // by the plans that had a size. An option that is locked is not a refusal of this rule's, and is left as it is.)
   const besideOwn = (answer) => {
     const held = answer.money.reasons.find((r) => r.code === 'book_position_unusable') ?? null;
-    const more = unrecordedBeside(answer).filter((id) => held === null || !held.ids.includes(id)).sort();
+    const more = unrecordedBeside(answer).filter((id) => held === null || !held.ids.includes(id));
     if (more.length === 0) return answer;
     const found = [[PLAN_HAS_NO_RECORD, more]];
     const whys = held === null ? found : held.because !== undefined ? [[held.because, [...held.ids]], ...found] : held.causes !== undefined ? [...Object.entries(held.causes), ...found] : null;
