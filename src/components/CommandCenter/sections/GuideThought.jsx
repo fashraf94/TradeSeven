@@ -52,12 +52,12 @@ ${CONTAINER} (min-width: 480px) { [data-hub-guide-place-list] { grid-template-co
 ${CONTAINER} (min-width: 780px) { [data-hub-guide-place-list] { grid-template-columns: repeat(5, minmax(0, 1fr)); } }`;
 
 /** Why a start did not go through: the server's own line, or that there was no answer. */
-const saidOf = (error) => error.message ?? (error.network ? PLANS.dropped : PLANS.failed);
+export const saidOf = (error) => error.message ?? (error.network ? PLANS.dropped : PLANS.failed);
 
 const used = (view) => (view.runs ? <span data-hub-plans-used="" style={{ fontFamily: MONO, fontSize: 12.5, color: C.ink2, whiteSpace: 'nowrap' }}>{PLANS.direction.used(view.runs.usedToday, view.runs.perDay)}</span> : null);
 
 /** A line under a box, heard when it arrives. Always in the page; with nothing to say it takes no room. */
-const Said = ({ children, ...rest }) => <p role="status" {...rest} style={children ? { flexBasis: '100%', margin: 0, fontSize: 13.5, lineHeight: 1.45, color: C.ink, overflowWrap: 'anywhere' } : { position: 'absolute', margin: 0 }}>{children}</p>;
+export const Said = ({ children, ...rest }) => <p role="status" {...rest} style={children ? { flexBasis: '100%', margin: 0, fontSize: 13.5, lineHeight: 1.45, color: C.ink, overflowWrap: 'anywhere' } : { position: 'absolute', margin: 0 }}>{children}</p>;
 
 /**
  * Where a thought can come from.
@@ -189,8 +189,6 @@ function Shape({ plans, from, words, failed, agent, onWrite, onSend, arrive, red
       setEmpty(true);
       return;
     }
-    // Typed last, as far as the tab's draft goes: a player who was at another place since comes back to this one.
-    write(words);
     onSend();
     await plans.start({ text: words, startedFrom: from });
   };

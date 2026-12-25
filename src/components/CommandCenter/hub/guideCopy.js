@@ -154,7 +154,8 @@ export const GUIDE_COPY = /* @__PURE__ */ Object.freeze({
     close: 'Close',
   }),
   followed: Object.freeze({
-    title: (stock) => `You follow ${stock}. Now your agents watch it for you.`, // N1
+    // N1. A name that ends in a full stop (First BanCorp.) has the sentence's own.
+    title: (stock) => `You follow ${stock}${stock.endsWith('.') ? '' : '.'} Now your agents watch it for you.`,
     bought: 'Nothing has been bought.', // N2
     nights: (archetype) => `${archetype} reads the chart every market night`, // N3
     checks: (agent) => `${agent.first} checks the idea every five market days`, // N4

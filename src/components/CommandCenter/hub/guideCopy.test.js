@@ -103,6 +103,7 @@ const LINES = [
   ['F7', G.points.skip, 'Skip'],
   ['F7', G.points.close, 'Close'],
   ['N1', G.followed.title('Quanta'), 'You follow Quanta. Now your agents watch it for you.'],
+  ['N1, a name that ends in a full stop', G.followed.title('First BanCorp.'), 'You follow First BanCorp. Now your agents watch it for you.'],
   ['N2', G.followed.bought, 'Nothing has been bought.'],
   ['N3', G.followed.nights(TF), 'Trend Follower reads the chart every market night'],
   ['N4', G.followed.checks(NOVA), 'Nova checks the idea every five market days'],

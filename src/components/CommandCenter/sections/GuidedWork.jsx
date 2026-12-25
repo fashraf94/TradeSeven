@@ -5,11 +5,12 @@
 //   - part 2: the strip, the last run when it ended with nothing, and the places; the thought screen in their place once one was pressed.
 //     When no direction can be given now it is today's box, which says why;
 //   - part 3: the strip and the run as it moves; and, once the player asked for it, the example of the pattern their archetype waits for, with
-//     the run made small over it (GuideExample.jsx). A run that ends meanwhile says so there, and the player leaves the example themselves;
+//     the run made small over it (GuideExample.jsx). A run that ends meanwhile says so there, and the player leaves the example themselves. A start
+//     that was refused because of that run (another browser's) is answered over it, in the server's own line;
 //   - part 4: the strip and how the run ended, over the board; and once, for a run that began with a thought, that thought beside the first plan
 //     (GuidePlanSheet.jsx);
-//   - part 5: the strip, over the plan just followed, until the guide is finished; and the run with it when the run still had something to show.
-//     What it says is said over the half it is about, and over that one alone.
+//   - part 5: the strip, over the plan just followed, until the guide is finished; and the run with it, unless it had shown all it had by the
+//     Follow. What the strip says is said over the half it is about, and over that one alone.
 // With the guide over, or no part for the player, it is today's tab, to the letter. A plan that was followed in another way than the one the guide
 // looks on at (the player went back before the answer came; another browser; a day before the guide) leaves its mark here, as the tab shows it.
 // THE FOCUS goes along: a screen that opens takes it, what was pressed takes it back, and one that goes by itself hands it to the panel. After
@@ -20,16 +21,16 @@ import React, { useCallback, useRef } from 'react';
 import { HubButton, useHubComposition } from '../HubParts';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { useGuide } from '../hub/guideContext';
-import { GUIDE_LINES, GUIDE_PARTS, broughtOf, canStartOf, guideAtOf, hasFollowed, hasPattern } from '../hub/guideModel';
+import { GUIDE_LINES, GUIDE_PARTS, broughtOf, canStartOf, draftOf, guideAtOf, hasFollowed, hasPattern, typedInto, typedOf } from '../hub/guideModel';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { BOARD_HALVES } from '../hub/planBoardModel';
 import { runIsOver } from '../hub/planRunModel';
 import { plansNoneYet } from '../hub/plansTabs';
-import DirectionBox from './DirectionBox';
+import DirectionBox, { closedLineOf } from './DirectionBox';
 import GuideExample, { GuideRunBar, useExample } from './GuideExample';
 import { GuideStrip } from './GuideParts';
 import GuidePlanSheet from './GuidePlanSheet';
-import GuideThought, { GuidePlaces, OWN_WORDS } from './GuideThought';
+import GuideThought, { GuidePlaces, OWN_WORDS, Said, saidOf } from './GuideThought';
 import { PlansLine } from './PlanParts';
 import RunPanel from './RunPanel';
 
@@ -51,8 +52,6 @@ function lineOf(line, { agent, archetype }) {
 /** The screen a press opened, and the strip's button that opens the example. */
 const SCREEN = 'screen';
 const EXAMPLE = 'example';
-/** A place nothing was typed about yet: the thought, and the direction for it. */
-const NOTHING_TYPED = /* @__PURE__ */ Object.freeze({ text: '', words: '' });
 /** A part that can go while the focus is in it (a run was started from it): the panel, which stays, takes it. Read as the part goes, while it is still there. */
 const handsOn = (el) => () => {
   if (el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
@@ -112,37 +111,45 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
     going.current = takes;
     change({ open });
   };
-  const typedOf = (place) => visit.thoughts[place] ?? NOTHING_TYPED;
-  /** What is typed about a place stays with that place. The direction typed last is the tab's own draft as well, with its thought as it is now: today's box has it once the guide is skipped. */
-  const type = (place, part) => {
-    const typed = { ...typedOf(place), ...part };
-    const thought = typed.text.trim();
-    if ('words' in part || plans.draft.current.from?.place === place) plans.draft.current = { text: typed.words, offer: null, from: thought === '' ? null : { place, thought } };
-    change((prev) => ({ thoughts: { ...prev.thoughts, [place]: typed } }));
+  // The last start, while it is out or did not go through; and why it did not. That is said over the thought it was made with, and over the places,
+  // where every way back leads.
+  const { busy, error } = plans.starting;
+  const sent = busy || error !== null ? visit.sent : null;
+  const failed = sent === null ? null : error;
+  /** What today's box has once the guide is gone goes along with what is typed here, and with what is sent. */
+  const hand = (part) => {
+    plans.draft.current = draftOf({ thoughts: visit.thoughts, sent, ...part });
+    change(part);
   };
-  // Why the last start did not go through. It is said over the thought that start was made with, and over the places, where every way back leads.
-  const failed = visit.sent === null ? null : plans.starting.error;
+  const type = (place, part) => hand({ thoughts: typedInto(visit.thoughts, place, part) });
+  // A start that the run drawn in part 3 was in the way of: what today's box says of it, which is its own line once the day's directions are used. The
+  // line stands in the page from the thought's screen on, with nothing in it: one that came with its words would not be heard.
+  const inTheWay = at.part === GUIDE_PARTS.WORK && error?.inFlight ? closedLineOf(view) ?? saidOf(error) : null;
+  const refusal = <Said key="refusal" data-hub-plans-start-error={inTheWay ? '' : undefined}>{inTheWay}</Said>;
   if (at.part === GUIDE_PARTS.THOUGHT && canStartOf(view) && visit.open !== null) {
     const { place, step } = visit.open;
-    const typed = typedOf(place);
+    const typed = typedOf(visit.thoughts, place);
     const from = { place, thought: typed.text.trim() };
     return (
-      <div key="thought" ref={handsOn} style={{ minWidth: 0 }}>
-        <GuideThought
-          plans={plans}
-          step={step}
-          from={from}
-          typed={typed}
-          failed={visit.sent?.place === place && visit.sent.thought === from.thought ? failed : null}
-          agent={agent}
-          onType={(part) => type(place, part)}
-          onNext={() => go({ place, step: 'shape' })}
-          onSend={() => change({ sent: from })}
-          onBack={() => (step === 'shape' && place !== OWN_WORDS ? go({ place, step: 'say' }) : go(null, place))}
-          arrive={arrive}
-          reducedMotion={reducedMotion}
-        />
-      </div>
+      <>
+        <div key="thought" ref={handsOn} style={{ minWidth: 0 }}>
+          <GuideThought
+            plans={plans}
+            step={step}
+            from={from}
+            typed={typed}
+            failed={sent?.place === place && sent.thought === from.thought ? failed : null}
+            agent={agent}
+            onType={(part) => type(place, part)}
+            onNext={() => go({ place, step: 'shape' })}
+            onSend={() => hand({ sent: from })}
+            onBack={() => (step === 'shape' && place !== OWN_WORDS ? go({ place, step: 'say' }) : go(null, place))}
+            arrive={arrive}
+            reducedMotion={reducedMotion}
+          />
+        </div>
+        {refusal}
+      </>
     );
   }
 
@@ -156,6 +163,8 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
   const tells = brought !== null && visit.saw === brought.runId && visit.told !== brought.runId && sheet.sheet === null;
   const skip = () => {
     player.close();
+    // One that was sent can have been taken since: the direction typed last is another then.
+    hand({});
     guide.mark('over');
   };
   const play = () => {
@@ -174,19 +183,20 @@ export default function GuidedWork({ plans, sheet, queue, lit, half, reducedMoti
           {ends ? <HubButton kind="primary" onPress={() => change({ after: null })} data-hub-guide-finish="">{GUIDE.end.finish}</HubButton> : null}
         </GuideStrip>
       </div>
+      {refusal}
       {watches ? (
         // The browser may not hold the example still by scrolling when the run over it grows: on the phone the run would come to lie on it.
         <div key="example" ref={onExample} data-hub-guide-screen="" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: phone ? 0 : 64, overflowAnchor: 'none' }}>
           <GuideRunBar plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} onSee={player.close} reducedMotion={reducedMotion} />
           <GuideExample picture={picture} player={player} archetype={guide.archetype} arrive={arrive} onClose={leave} />
         </div>
-      ) : ends && !visit.after.runs ? null : run}
+      ) : ends && view.run?.runId === visit.after.done ? null : run}
       {tells ? <GuidePlanSheet brought={brought} agent={agent} phone={phone} opener={strip.current} onClose={() => change({ told: brought.runId })} reducedMotion={reducedMotion} /> : null}
       {at.part !== GUIDE_PARTS.THOUGHT ? null : canStartOf(view) ? (
         <GuidePlaces
           view={view}
           agent={agent}
-          own={typedOf(OWN_WORDS).text}
+          own={typedOf(visit.thoughts, OWN_WORDS).text}
           failed={failed}
           phone={phone}
           arrive={arrive}

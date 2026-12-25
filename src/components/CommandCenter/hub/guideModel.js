@@ -80,6 +80,34 @@ export function guideAtOf({ view, endOf = null, over = false, after = null, held
   return { part: GUIDE_PARTS.THOUGHT, line: thoughtLineOf(view) };
 }
 
+// ── what the player typed ───────────────────────────────────────────────────
+
+/** A place nothing was typed about yet: the thought, and the direction for it. */
+const NOTHING_TYPED = /* @__PURE__ */ Object.freeze({ text: '', words: '' });
+export const typedOf = (thoughts, place) => thoughts[place] ?? NOTHING_TYPED;
+/** With what is typed about a place now. The places stand in the order their directions were typed in. */
+export function typedInto(thoughts, place, part) {
+  const others = Object.entries(thoughts).filter(([one]) => one !== place);
+  const typed = { ...typedOf(thoughts, place), ...part };
+  return 'words' in part ? { ...Object.fromEntries(others), [place]: typed } : { ...thoughts, [place]: typed };
+}
+/** The server has the direction that was sent: it is done with, its thought too, and so is its screen. What was typed about another place stays, and so does another thought typed there since. */
+export function takenOf({ thoughts, open, sent }) {
+  const done = sent !== null && typedOf(thoughts, sent.place).text.trim() === sent.thought ? sent.place : null;
+  const left = Object.entries(thoughts).filter(([place]) => place !== done);
+  return { thoughts: Object.fromEntries(left), open: open?.place === done ? null : open, sent: null };
+}
+/**
+ * What the tab's own box holds when the guide is gone (src/hooks/useHubPlans.js `draft`): the direction of the last start until that is settled, so
+ * what the server says of it, and "Try again", stand by their own words; else the one that was typed last. With its thought, as it reads now.
+ */
+export function draftOf({ thoughts, sent }) {
+  const place = sent?.place ?? Object.keys(thoughts).reverse().find((one) => thoughts[one].words.trim() !== '');
+  const { text, words } = typedOf(thoughts, place);
+  const thought = text.trim();
+  return { text: words, offer: null, from: words.trim() === '' || thought === '' ? null : { place, thought } };
+}
+
 // ── Meet ────────────────────────────────────────────────────────────────────
 
 export const MEET_STATES = /* @__PURE__ */ Object.freeze({ CHECKING: 'checking', LOCKED: 'locked', OPEN: 'open' });
@@ -161,17 +189,19 @@ export const pointName = ({ at, is }) => (is === 'none' ? is : at);
 
 /**
  * The walk over the pointers a page has a place for. Each is said once, and none is lost: a chart can come after the player went past its place,
- * and then its pointer is the next one, whatever its number.
+ * and then its pointer is the next one, whatever its number. What comes later never takes the card that stands from under the player.
  * @param {Array} list         pointsOf
- * @param {string|null} p.at   the one the player moved to on this page; null at the start
+ * @param {string|null} p.at   the one that stands on this page, or that the player went on to; null as the page opens
  * @param {string[]} p.seen    those that are behind them, by pointName
+ * @param {boolean} p.waits    the chart is on its way, and can bring a pointer. The Follow is not asked for before it, unless the player went on to that
  * @returns {{ now, next, place: number }}  the one that stands (theirs, or the next they have not seen), the one after it, and how many of them
  *                                          are behind the player; null for none
  */
-export function walkOf(list, { at, seen }) {
+export function walkOf(list, { at, seen, waits = false }) {
   const order = Object.values(POINTS);
   const left = list.filter((one) => !seen.includes(pointName(one)));
-  const now = left.find((one) => order.indexOf(one.at) >= order.indexOf(at)) ?? left[0] ?? null;
+  const first = left.find((one) => order.indexOf(one.at) >= order.indexOf(at)) ?? left[0] ?? null;
+  const now = waits && first?.at === POINTS.FOLLOW && at !== POINTS.FOLLOW ? null : first;
   const rest = left.filter((one) => one !== now);
   return { now, next: rest.find((one) => list.indexOf(one) > list.indexOf(now)) ?? rest[0] ?? null, place: list.length - left.length };
 }
@@ -180,11 +210,13 @@ export function walkOf(list, { at, seen }) {
 export const otherPlanOf = (rows, followedId) => rows.find((row) => isChoose(row) && row.sessionId !== followedId) ?? null;
 
 /**
- * What a company's whole name can end in that nobody says: its legal form, and the kind of its share. The server takes these off to look for a
- * company in a text (api/_utils/sharedResearch/companies.js coreNameOf, sessionUniverse.js SHARE_TAIL), and "Group", "Holding" and ".com" with
- * them. Those can be a part of the name people say (Match Group, On Holding, Trip.com), so here they stay.
+ * What a company's whole name can end in that nobody says: its legal form (here or in another country), and the kind of its share, in the ways the
+ * lists the names come from write them. The server takes these off to look for a company in a text (api/_utils/sharedResearch/companies.js
+ * coreNameOf, sessionUniverse.js SHARE_TAIL), and "Group", "Holding" and ".com" with them. Those can be a part of the name people say (Match Group,
+ * On Holding, Trip.com), so here they stay.
  */
-const TAIL = /(?:[\s,]+(?:inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|plc|llc|l\.?p\.?|n\.?v\.?|s\.?a\.?(?:b\.?\s+de\s+c\.?v\.?)?|a\/s|ag|se|(?:(?:class|series)\s+)?[a-c]|(?:common|ordinary|capital)\s+(?:stock|shares?)|(?:american\s+)?deposit[ao]ry\s+(?:shares?|receipts?)|new\s+york\s+registry\s+shares|ad[rs]|\(the\))|\s*&|\s+and|\s+-)$/i;
+const FORM = /[\s,]+(?:inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|p\.?l\.?c\.?|llc|l\.?p\.?|[nb]\.?v\.?|s\.?p\.?a\.?|s\.?a\.?(?:a|b\.?(?:\s+de\s+c\.?v\.?)?)?|s\/a|a\/?s|asa|oyj|ag|se|pbc|tbk|pt|national\s+association|\((?:the|cayman|persero)\))$/i;
+const SHARE = /(?:[\s,]+(?:(?:(?:class|series)\s+)?[a-c]|(?:common|ordinary|capital)\s+(?:stock|shares?)|(?:american\s+)?deposit[ao]ry\s+(?:shares?|receipts?)|new\s+york\s+registry\s+shares|ad[rs]|drc|snats|sponsored|rep\s+\d+|ord|pref|units?|bats|(?:inc\.?|corporation)\s+series\s+[a-c]\s.+)|\s*&|\s+and|\s+-)$/i;
 /** Southern Company: the one of them all of which another word would be left. */
 const SOUTHERN = /^southern\s+co(?:\.|mpany)?$/i;
 /** A plan's company, by its whole name, or by its symbol. */
@@ -193,6 +225,6 @@ export const companyOf = (row) => row.name ?? row.symbol;
 export function stockOf(row) {
   const whole = companyOf(row);
   let short = whole.trim().replace(/^the\s+/i, '');
-  while (TAIL.test(short) && !SOUTHERN.test(short)) short = short.replace(TAIL, '').trim();
+  while ((FORM.test(short) || SHARE.test(short)) && !SOUTHERN.test(short)) short = short.replace(FORM, '').replace(SHARE, '').trim();
   return short || whole;
 }

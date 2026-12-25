@@ -38,7 +38,7 @@ import { guideStorageKey } from './hub/useGuideMarks';
 import { pictures as PICTURES, refusals as REFUSALS } from './__fixtures__/planPageAnswers.json';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P } from './__fixtures__/plansFixtures';
 import { CUT, NEVER, NOW, SITES, UID, all, good, held, openHub, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
-import { DONE_NONE, DONE_ONE, DONE_THREE, FIRST, RUNNING, WORDS, afterFollow, line, planOf, skip, strip } from './__fixtures__/guideKit';
+import { DONE_NONE, DONE_ONE, DONE_THREE, FIRST, RUNNING, WORDS, afterFollow, line, link, planOf, skip, strip } from './__fixtures__/guideKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -492,6 +492,107 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
     expect([point(), marks()]).toEqual([null, { over: false, pointers: true }]);
   });
 
+  it('a chart still on its way keeps the walk open, although all there is on the page is behind the player: no mark before its pointer was said', async () => {
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await openPlan(site);
+    await next();
+    await next();
+    await late.land();
+    await next();
+    expect(point()).toBe('pattern');
+    await go('[data-hub-plan-back]');
+    const second = held(chart('D1'));
+    f.route.on.readChart = second;
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect([page() !== null, point(), marks()]).toEqual([true, null, null]);
+    await second.land();
+    expect([point(), q('[data-hub-guide-point-next]')]).toEqual(['pattern', null]);
+  });
+
+  it('a page that opens with its chart on the way does not ask for the Follow first: the chart\'s own pointer comes with it, and takes no card\'s place', async () => {
+    f.route.on.readChart = chart('D5');
+    await openPlan(site);
+    await walkTo('follow');
+    await go('[data-hub-plan-back]');
+    // Another plan: there is nothing left to say but what its chart brings, and the Follow after it.
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect([page() !== null, point(), marks()]).toEqual([true, null, null]);
+    await late.land();
+    expect([point(), pointSays()[0], dots()]).toEqual(['pattern', GUIDE.points.found('Diversifier'), ['on', 'on', 'on', 'off']]);
+    await go('[data-hub-plan-back]');
+    // The same page once more, at the pointer they had not gone on from.
+    const again = held(chart('D1'));
+    f.route.on.readChart = again;
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect(point()).toBeNull();
+    await again.land();
+    expect(point()).toBe('pattern');
+    await next();
+    expect([point(), q('[data-hub-guide-point-next]')]).toEqual(['follow', null]);
+  });
+
+  it('with nothing new in the chart, or no chart at all, the Follow is asked for as that is known; asked for once more, the chart takes no card away', async () => {
+    f.route.on.readChart = chart('D5');
+    await openPlan(site);
+    await walkTo('follow');
+    await go('[data-hub-plan-back]');
+    const none = held(chart('D5'));
+    f.route.on.readChart = none;
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect(point()).toBeNull();
+    await none.land();
+    expect([point(), q('[data-hub-guide-point-next]')]).toEqual(['follow', null]);
+    await go('[data-hub-plan-back]');
+    let drop;
+    f.route.on.readChart = () => new Promise((_, reject) => { drop = () => reject(new TypeError('Failed to fetch')); });
+    await go('[data-hub-plan-row="run-form-3"]');
+    expect(point()).toBeNull();
+    drop();
+    await settle();
+    expect(point()).toBe('follow');
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await go(link('Try again', page()));
+    expect(f.route.named('readChart')).toHaveLength(4);
+    expect([point(), textOf('[data-hub-guide-point-close]')]).toEqual(['follow', GUIDE.points.close]);
+    await late.land();
+    expect([point(), textOf('[data-hub-guide-point-close]')]).toEqual(['follow', GUIDE.points.skip]);
+    await next();
+    expect([point(), pointSays()[0]]).toEqual(['pattern', GUIDE.points.found('Diversifier')]);
+  });
+
+  it('with all of them behind the player, and the page left while its pattern plays, the next plan\'s chart is given its turn before the walk is over', async () => {
+    const late = held(chart('D1'));
+    f.route.on.readChart = late;
+    await openPlan(site);
+    await next();
+    await next();
+    await late.land();
+    await next();
+    await go('[data-hub-plan-play]');
+    await go('[data-hub-plan-back]');
+    expect([page(), marks()]).toEqual([null, null]);
+    const none = held(chart('D5'));
+    f.route.on.readChart = none;
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect([page() !== null, point(), marks()]).toEqual([true, null, null]);
+    await none.land();
+    expect([point(), pointSays()[0], q('[data-hub-guide-point-next]')]).toEqual(['pattern', GUIDE.points.none, null]);
+  });
+
+  it('an archetype with no pattern waits for no chart', async () => {
+    wears('degen');
+    await openPlan(site);
+    await walkTo('follow');
+    await go('[data-hub-plan-back]');
+    f.route.on.readChart = held(chart('D1'));
+    await go('[data-hub-plan-row="run-form-2"]');
+    expect(point()).toBe('follow');
+  });
+
   it('that a plan has no pattern is said there too when one was found on another, which the player went past: a new plan starts at the first they have not seen', async () => {
     await openPlan(site);
     await walkTo('follow');
@@ -539,6 +640,13 @@ describe.each(SITES)('part 4, the pointers on a plan\'s page, at the %s site', (
 
   it('with one plan to choose there is no other to go back for', async () => {
     await openPlan(site, { view: DONE_ONE });
+    await walkTo('follow');
+    expect(pointSays()[1]).toBe(GUIDE.points.followIs(false));
+  });
+
+  it('nor when the others left the board since: a plan of a run that stood still for a week', async () => {
+    const run = { ...DONE_THREE.run, state: 'stopped', ending: 'week' };
+    await openPlan(site, { view: { ...DONE_THREE, run, rows: DONE_THREE.rows.slice(0, 1), counts: { ...DONE_THREE.counts, toChoose: 1 } } });
     await walkTo('follow');
     expect(pointSays()[1]).toBe(GUIDE.points.followIs(false));
   });
@@ -800,6 +908,26 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     expect([followed() !== null, run()]).toEqual([true, null]);
     await go('[data-hub-guide-where]');
     expect([strip(), textOf('[data-hub-plans-run-result]')]).toEqual(['5', ended.message]);
+  });
+
+  it('a run begun elsewhere while "You follow" stands is at the end too, and stays there once it is over; the one that had nothing left to show is not', async () => {
+    await openPlan(site);
+    await follow();
+    const other = { ...RUNNING.run, runId: 'run-2', direction: 'copper wire', forms: RUNNING.run.forms.map((form, i) => ({ ...form, sessionId: `other-${i}` })) };
+    const over = { ...DONE_NONE.run, runId: 'run-2', direction: 'copper wire', forms: [] };
+    const end = held(good({ run: over }));
+    f.route.on.advance = end;
+    f.route.on.list = good({ ...afterFollow(DONE_THREE), run: other });
+    vi.setSystemTime(Date.now() + 3_600_000);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect([followed() !== null, run()]).toEqual([true, null]);
+    await go('[data-hub-guide-where]');
+    expect([strip(), run()?.textContent.includes('copper wire')]).toEqual(['5', true]);
+    f.route.on.list = good({ ...afterFollow(DONE_THREE), run: over });
+    await end.land();
+    await settle();
+    expect([strip(), textOf('[data-hub-plans-run-result]')]).toEqual(['5', over.message]);
   });
 
   it('"Show me where I see it" is the half it lives in, with the strip\'s last part and one way out; then today\'s tab', async () => {

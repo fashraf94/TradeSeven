@@ -5,7 +5,7 @@
 //   - THE ARCHETYPE THEY HAVE is chosen already when it is one of the two on offer, and Continue sends nothing. With another one they pick one
 //     of the two, and are told that their agent's traits are replaced;
 //   - A LOCKED ONE (a League week, or a game on the ranked agent) is said before any press, the cards rest, and Continue goes on with it. A
-//     lock only the server knew of is said the same way when it refuses;
+//     lock only the server knew of is said the same way when it refuses; and with that lock gone again the pick is theirs still, and not saved;
 //   - A PICK THAT COULD NOT BE SAVED keeps the player here, with Continue as the way to try again. That it is on its way, and that it failed, is
 //     the visit's to know (GuideScope.jsx): another of the hub's tabs can be open when the answer comes.
 // The pick is saved through the Loadout's own route, for the League loadout by its name: that one is the ranked agent, whose archetype the
@@ -100,8 +100,7 @@ function GuideMeet({ guide, scope, sheet, reducedMotion }) {
       const error = await changeLoadoutArchetype(scope.agent.id, pick, LOADOUT_KINDS.LEAGUE).then(() => null, (e) => e ?? new Error());
       // The answer is newer than the hub's own reads as they are now, and one of them can have come since the press.
       if (error !== null) {
-        const refused = lockRefusalOf(error, reads.current);
-        change(refused ? { saving: false, refused, pick: null } : { saving: false, failed: true });
+        change({ saving: false, failed: true, refused: lockRefusalOf(error, reads.current) });
         return;
       }
       change({ saving: false, saved: { to: pick, after: reads.current.agent }, pick: null });

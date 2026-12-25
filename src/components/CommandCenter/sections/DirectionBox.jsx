@@ -22,7 +22,7 @@ import { runIsOn } from '../hub/planRunModel';
 import { HubButton, HubLink, Label } from '../HubParts';
 
 /** Why the box is off, when that is a line of its own: the server's, else that today's directions are used. */
-function closedLineOf({ blocked, runs }) {
+export function closedLineOf({ blocked, runs }) {
   if (blocked) return blocked.message;
   return runs !== null && runs.usedToday >= runs.perDay ? PLANS.direction.bothUsed : null;
 }

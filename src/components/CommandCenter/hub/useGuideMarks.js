@@ -49,10 +49,14 @@ export default function useGuideMarks(uid) {
   latest.current = current;
 
   const mark = (name) => {
-    const [here, kept] = [latest.current.marks, load(uid)];
+    // Not so for an answer that comes after the account changed: its mark is kept for the account it is about, and the one here stays as it is.
+    const mine = latest.current.uid === uid;
+    const [here, kept] = [mine ? latest.current.marks : NO_MARKS, load(uid)];
     const marks = { over: here.over || kept.over || name === 'over', pointers: here.pointers || kept.pointers || name === 'pointers' };
-    latest.current = { uid, marks };
-    setState(latest.current);
+    if (mine) {
+      latest.current = { uid, marks };
+      setState(latest.current);
+    }
     if (uid) save(uid, marks);
   };
 

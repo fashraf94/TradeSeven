@@ -199,6 +199,34 @@ describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
     expect(note()).not.toBeNull();
   });
 
+  it('a lock the server names while another of the hub\'s tabs is open is said on the way back; when the record was read again since, that the pick was not saved', async () => {
+    const tabTo = (name) => tap(all('[role="tab"]').find((t) => t.textContent.startsWith(name)));
+    for (const again of [false, true]) {
+      const answer = held({ status: 409, body: { error: 'battle_active' } });
+      Object.assign(f, { change: answer, changes: [], reads: readsOf() });
+      await open(site, A.noticeDue);
+      await tap(pickOf('momentum_chaser'));
+      await tap(goMeet());
+      await tabTo('Overview');
+      if (again) {
+        // Read anew while Meet is not on the page: this record knows nothing of the game, and the one the answer is newer than is gone.
+        wears('diversifier');
+        await mounted.again();
+      }
+      await answer.land();
+      await tabTo('Plans');
+      expect([textOf('[data-hub-guide-meet-lock]'), textOf('[data-hub-guide-meet-line]')], String(again)).toEqual(again ? [null, GUIDE.meet.notSaved] : [GUIDE.meet.lockedGame('Diversifier'), '']);
+      expect(chosen()).toEqual([again ? 'momentum_chaser' : 'diversifier']);
+      if (again) {
+        await tap(goMeet());
+        expect([f.changes.length, textOf('[data-hub-guide-meet-lock]')]).toEqual([2, GUIDE.meet.lockedGame('Diversifier')]);
+      }
+      mounted.unmount();
+      forgetHubPlansForTests();
+    }
+    mounted = null;
+  });
+
   it('"Your pick was not saved" goes once the hub\'s record holds the pick: it was the answer that was lost', async () => {
     f.change = async () => ({ status: 500, body: { error: 'server_error' } });
     await open(site, A.noticeDue);
@@ -611,6 +639,15 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     expect([q('[data-hub-plans-start-error]'), direction().value]).toEqual([null, 'power']);
     await tap(link('Back'));
     await tap(link('Back'));
+    // The very same words about another place are another thought.
+    await toDirection('news', 'Everyone at my gym is on the shot');
+    expect([q('[data-hub-plans-start-error]'), direction().value]).toEqual([null, '']);
+    await tap(link('Back'));
+    await typeIn('[data-hub-guide-words]', WORDS);
+    await tap('[data-hub-guide-words-go]');
+    expect(q('[data-hub-plans-start-error]')).toBeNull();
+    await tap(link('Back'));
+    await tap(link('Back'));
     await toDirection('news', 'The grid is old');
     expect([q('[data-hub-plans-start-error]'), direction().value]).toEqual([null, '']);
     await typeIn('[data-hub-guide-direction-words]', 'new power lines');
@@ -737,6 +774,214 @@ describe.each(SITES)('part 2, a thought and its direction, at the %s site', (sit
     expect(q('[data-hub-plans-words]').value).toBe('power');
     await tap('[data-hub-plans-find]');
     expect(starts().map(({ text, startedFrom }) => [text, startedFrom])).toEqual([['power', undefined]]);
+  });
+
+  it('a start that failed is nobody\'s any more once a run was seen going, whoever began it: not said over the places after it', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    expect(q('[data-hub-plans-start-error]')).not.toBeNull();
+    const elsewhere = { ...RUNNING.run, startedFrom: { place: 'news', thought: 'Begun in another browser' } };
+    const end = held(good({ run: { ...DONE_NONE.run, startedFrom: elsewhere.startedFrom } }));
+    f.route.on.advance = end;
+    f.route.on.list = good({ ...RUNNING, run: elsewhere });
+    vi.setSystemTime(Date.now() + 3_600_000);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect(strip()).toBe('3');
+    f.route.on.list = good({ ...DONE_NONE, run: { ...DONE_NONE.run, startedFrom: elsewhere.startedFrom } });
+    await end.land();
+    await settle();
+    expect([strip(), q('[data-hub-guide-places]') !== null, q('[data-hub-plans-start-error]')]).toEqual(['2', true, null]);
+  });
+
+  it('a start refused because their agents are at work already, on another browser\'s direction: the server says so over that run, and their words are there when it has ended', async () => {
+    const theirs = { direction: 'copper wire', startedFrom: { place: 'news', thought: 'Begun in another browser' } };
+    const message = 'Your agents are still working on your last direction. You can start another when they finish.';
+    const over = { ...DONE_NONE, run: { ...DONE_NONE.run, ...theirs } };
+    const end = held(good({ run: over.run }));
+    f.route.on.advance = end;
+    f.route.on.start = refused(409, { error: 'run_in_flight', message, run: { ...RUNNING.run, ...theirs } });
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    f.route.on.list = good({ ...RUNNING, run: { ...RUNNING.run, ...theirs } });
+    // The line is heard: the element that says it stood in the page before it had anything to say.
+    const stood = all('[role="status"]');
+    await tap(find());
+    expect([strip(), all('[data-hub-plans-start-error]').map((el) => el.textContent)]).toEqual(['3', [message]]);
+    expect(stood).toContain(q('[data-hub-plans-start-error]'));
+    f.route.on.list = good(over);
+    await end.land();
+    await settle();
+    expect([strip(), q('[data-hub-guide-places]') !== null, q('[data-hub-plans-start-error]')]).toEqual(['2', true, null]);
+    await tap(place('x'));
+    expect(q('[data-hub-guide-words]').value).toBe(WORDS);
+    await tap('[data-hub-guide-words-go]');
+    expect([direction().value, q('[data-hub-plans-start-error]')]).toEqual(['power', null]);
+  });
+
+  it('a direction that was given is done with, with its thought; what was typed about another place is still there', async () => {
+    const answer = held(good({ run: { ...RUNNING.run, direction: 'power' } }));
+    const end = held(good({ run: { ...DONE_NONE.run, direction: 'power' } }));
+    Object.assign(f.route.on, { start: answer, advance: end });
+    await open(site, A.empty);
+    await toDirection('news', 'The grid is old');
+    await typeIn('[data-hub-guide-direction-words]', 'new power lines');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    f.route.on.list = good({ ...RUNNING, run: { ...RUNNING.run, direction: 'power' } });
+    await answer.land();
+    expect(strip()).toBe('3');
+    f.route.on.list = good({ ...DONE_NONE, run: { ...DONE_NONE.run, direction: 'power' } });
+    await end.land();
+    await settle();
+    expect([strip(), q('[data-hub-guide-places]') !== null]).toEqual(['2', true]);
+    await tap(place('x'));
+    expect(q('[data-hub-guide-words]').value).toBe('');
+    await tap(link('Back'));
+    await tap(place('news'));
+    expect(q('[data-hub-guide-words]').value).toBe('The grid is old');
+    await tap('[data-hub-guide-words-go]');
+    expect(direction().value).toBe('new power lines');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await tap(skip());
+    expect(q('[data-hub-plans-words]').value).toBe('new power lines');
+  });
+
+  it('its run can be seen before the start is answered: the direction is done with all the same', async () => {
+    const answer = held(good({ run: { ...RUNNING.run, direction: 'power' } }));
+    const end = held(good({ run: { ...DONE_NONE.run, direction: 'power' } }));
+    Object.assign(f.route.on, { start: answer, advance: end });
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    f.route.on.list = good({ ...RUNNING, run: { ...RUNNING.run, direction: 'power' } });
+    vi.setSystemTime(Date.now() + 3_600_000);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect(strip()).toBe('3');
+    await answer.land();
+    f.route.on.list = good({ ...DONE_NONE, run: { ...DONE_NONE.run, direction: 'power' } });
+    await end.land();
+    await settle();
+    expect([strip(), q('[data-hub-guide-places]') !== null]).toEqual(['2', true]);
+    await tap(place('x'));
+    expect(q('[data-hub-guide-words]').value).toBe('');
+  });
+
+  it('refused because of a run that took the last direction of the day: the line of today\'s box, not that another can be started', async () => {
+    const theirs = { ...RUNNING.run, direction: 'copper wire', startedFrom: null };
+    f.route.on.start = refused(409, { error: 'run_in_flight', message: 'You can start another when they finish.', run: theirs });
+    await open(site, A.oneUsed);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    f.route.on.list = good({ ...RUNNING, run: theirs, runs: { usedToday: 2, perDay: 2 } });
+    await tap(find());
+    expect([strip(), all('[data-hub-plans-start-error]').map((el) => el.textContent)]).toEqual(['3', ['You used both directions today. You can give another tomorrow.']]);
+  });
+
+  it('a start whose answer was lost, and whose run is over by the time the tab is read: the words it took are out of the box, and the places stand over how it ended', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    expect(q('[data-hub-plans-start-error]')).not.toBeNull();
+    f.route.on.list = good({ ...DONE_NONE, run: { ...DONE_NONE.run, direction: 'power' } });
+    vi.setSystemTime(Date.now() + 3_600_000);
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    expect([strip(), q('[data-hub-guide-places]') !== null, q('[data-hub-plans-start-error]')]).toEqual(['2', true, null]);
+    expect(textOf('[data-hub-plans-run-result]')).toBe(DONE_NONE.run.message);
+    await tap(place('x'));
+    expect(q('[data-hub-guide-words]').value).toBe('');
+  });
+
+  it('a thought that was emptied and typed again still goes with its direction, from today\'s box too: it is the same press', async () => {
+    const own = `[data-hub-guide-place="${OWN_WORDS}"]`;
+    for (const code of ['x', OWN_WORDS]) {
+      f.route.reset({ start: CUT });
+      const retype = async (field) => { await typeIn(field, ''); await typeIn(field, WORDS); };
+      await open(site, A.empty);
+      if (code === 'x') await toDirection();
+      else {
+        await typeIn(own, WORDS);
+        await tap('[data-hub-guide-own-go]');
+      }
+      await typeIn('[data-hub-guide-direction-words]', 'power');
+      await tap(find());
+      await tap(link('Back'));
+      if (code === 'x') {
+        await retype('[data-hub-guide-words]');
+        await tap(link('Back'));
+      } else await retype(own);
+      await tap(skip());
+      expect(q('[data-hub-plans-words]').value, code).toBe('power');
+      await tap(link('Try again', today()));
+      expect(starts()[1], code).toEqual(starts()[0]);
+      expect(starts()[0].startedFrom, code).toEqual({ place: code, thought: WORDS });
+      mounted.unmount();
+      forgetHubPlansForTests();
+      localStorage.clear();
+    }
+    mounted = null;
+  });
+
+  it('today\'s box, once the guide is skipped, has the words of the start that failed: its line and "Try again" are about these, not about others typed since', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await toDirection('news', 'The grid is old');
+    await typeIn('[data-hub-guide-direction-words]', 'new power lines');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    // Typed first, and the one that is sent.
+    await tap(place('x'));
+    await tap('[data-hub-guide-words-go]');
+    await tap(find());
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await tap(place('news'));
+    await tap('[data-hub-guide-words-go]');
+    await typeIn('[data-hub-guide-direction-words]', 'new power lines in Ohio');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await tap(skip());
+    expect([q('[data-hub-plans-words]').value, q('[data-hub-plans-start-error]') !== null]).toEqual(['power', true]);
+    await tap(link('Try again', today()));
+    expect([starts().length, starts()[0].startedFrom]).toEqual([2, FROM_X]);
+    expect(starts()[1]).toEqual(starts()[0]);
+  });
+
+  it('with no start behind them, today\'s box has the direction that was typed last, with its thought', async () => {
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await toDirection('news', 'The grid is old');
+    await typeIn('[data-hub-guide-direction-words]', 'new power lines');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    // A thought alone is no direction: it changes nothing of it.
+    await tap(place('reddit'));
+    await typeIn('[data-hub-guide-words]', 'My electric bill doubled');
+    await tap(link('Back'));
+    await tap(skip());
+    expect(q('[data-hub-plans-words]').value).toBe('new power lines');
+    await tap('[data-hub-plans-find]');
+    expect(starts()[0]).toMatchObject({ text: 'new power lines', startedFrom: { place: 'news', thought: 'The grid is old' } });
   });
 
   it('is kept while another of the hub\'s tabs is open', async () => {
