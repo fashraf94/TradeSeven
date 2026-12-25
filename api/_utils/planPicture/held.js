@@ -44,7 +44,8 @@ function nowOf({ read, doors }) {
   const next = steps.find((s) => s.holds !== true) ?? null;
   return {
     night, title: titleOf(pattern), held: steps.filter((s) => s.holds === true).length, of: steps.length,
-    // `why`: null for a step that does not hold; else why it is not judged (a breakout's last step sets no stop or target)
+    // `why`: the step's own, as the picture has it. Null for one that does not hold, except a last step whose numbers give no
+    // stop and target (`no_levels`); any other says why the step is not judged (a breakout's last step sets none)
     step: next === null ? null : { number: next.number, heading: next.heading, why: next.why, line: next.line },
   };
 }

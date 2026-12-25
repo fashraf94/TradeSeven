@@ -19,7 +19,8 @@
 //
 // AN ANSWER WITH NO REPORT AT ALL (the plan thread's ruling 2). The vendor answers a stock it does not know, a calendar
 // with nothing in it and a bad moment alike: with an empty list. An empty answer that would take the stored dates of
-// EMPTY_WIPES_AT or more stocks away is counted as a failed read; for one stock it is taken as the calendar's word.
+// EMPTY_WIPES_AT or more stocks away is counted as a failed read; for one stock it is taken as the calendar's word. The same is
+// asked of a whole night whose answers are all empty (run.js).
 //
 // Pure: no clock, no store, no network.
 

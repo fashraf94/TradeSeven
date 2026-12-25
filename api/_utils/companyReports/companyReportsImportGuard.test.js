@@ -5,7 +5,7 @@
 //   who reads it  the readers named below, through reader.js
 //   no way back   the research route, which every player's request goes through, reaches neither the run, the write nor the
 //                 vendor's calendar through this folder
-//   one writer    store.js, with one plain `set` of one stock's document
+//   one writer    store.js, with one plain `set` of one stock's document; and no file outside the folder names the collection
 //
 // It walks api/, src/ and scripts/ but not scripts/experiments/, where practice runs live.
 
@@ -125,11 +125,11 @@ describe('a player\'s request never reaches the run or the write', () => {
 describe('one writer', () => {
   const WRITES = new Set(['create', 'set', 'update', 'delete', 'add', 'runTransaction', 'batch', 'commit', 'recursiveDelete', 'bulkWriter']);
   const writesIn = (f) => memberNamesOf(f.text, f.path).filter((m) => WRITES.has(m.name)).map((m) => m.name).sort();
-  it('the store sets one document; the reader and the run set only their own Maps and Sets; the model nothing', () => {
+  it('the store sets one document; the reader sets only the Map it answers with; the run and the model write nothing', () => {
     expect(Object.fromEntries(product.map((f) => [f.path.slice(LIB.length), writesIn(f)]))).toEqual({
       'model.js': [],
       'reader.js': ['set'], // the Map it answers with
-      'run.js': [...writesIn(own('run.js'))].filter((n) => n === 'add'), // its own Sets and nothing of a database
+      'run.js': [],
       'store.js': ['set'],
     });
     expect(code(own('store.js')).match(/\bref\.set\(record\)/g)).toHaveLength(1);
@@ -137,7 +137,21 @@ describe('one writer', () => {
     // the run takes the write from the store and calls it at one place
     expect(code(own('run.js')).match(/\bwriteReportDates\(/g)).toHaveLength(1);
   });
-  it('planted: a write in the reader is found', () => {
+  it('planted: a write in the reader or the run is found', () => {
     expect(writesIn({ path: 'planted.js', text: "async function f(db) { await db.collection('companyReportDates').doc('A').update({}); }" })).toEqual(['update']);
+    const run = own('run.js');
+    expect(writesIn({ ...run, text: `${run.text}\nexport const f = (db) => db.collection('companyReportDates').add({ n: 1 });\n` })).toEqual(['add']);
+  });
+  // a write needs the collection's name: whoever has neither the name nor the folder's own files cannot make one
+  const namersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && !isTest(f.path) && f.text.includes('companyReportDates') && code(f).includes('companyReportDates')).map((f) => f.path);
+  it('no file of the app, its jobs or its scripts names the collection outside the folder', () => {
+    expect(code(own('model.js'))).toContain("'companyReportDates'");
+    expect(namersIn(FILES)).toEqual([]);
+  });
+  it('planted: another job\'s own write is found by the name, and a comment that says it is not', () => {
+    const job = FILES.find((f) => f.path === 'api/cron/plan-check.js');
+    const planted = (line) => namersIn([{ ...job, text: `${job.text}\n${line}\n` }]);
+    expect(planted("export const zz = (db) => db.collection('companyReportDates').doc('PWR').set({ reports: [] });")).toEqual([job.path]);
+    expect(planted('// the wake job keeps companyReportDates')).toEqual([]);
   });
 });

@@ -13,10 +13,11 @@
 //   4. one document for each stock the vendor answered for (store.js); model.js says what a new read replaces
 //
 // A STOCK WHOSE READ FAILED IS NOT WRITTEN: it keeps its dates, their night and their time. So is one whose batch came back
-// with no report at all while two or more of its stocks hold dates that answer would wipe (`empty_answer`).
+// with no report at all while two or more of its stocks hold dates that answer would wipe (`empty_answer`); and so is every
+// stock of a night on which no batch held one, when the night together would wipe two or more.
 //
 // IT NEVER HOLDS THE JOB. It has the time the wake's run left, up to REPORTS_BUDGET_MS from the handler's start: after that no
-// request or write begins and none is waited for, so the job answers inside its 300 seconds. What it did not reach, the
+// read, request or write begins and none is waited for, so the job answers inside its 300 seconds. What it did not reach, the
 // next run reads. It answers counts only: no player, no plan and no stock is named, in the answer or in the log.
 
 import { earningsBatchesOf, earningsBySymbolOf, earningsUnknownReasonOf } from '../planWakes/earnings.js';
@@ -56,6 +57,7 @@ async function readAndKeep({ db, now, night, apiKey, fetchImpl, admissionOf, log
   if (window.from === null || window.through === null) return { ok: false, night, code: 'calendar_missing' };
 
   const plans = await readFollowedPlans(db);
+  if (late()) return { ok: false, night, code: 'out_of_time', ...counts };
   const admitted = new Set([...new Set(plans.map((p) => p.userId))].filter((uid) => typeof uid === 'string' && admissionOf(uid)));
   const symbols = [...new Set(plans.filter((p) => admitted.has(p.userId)).flatMap(symbolsOf))].sort();
   const known = symbols.filter((s) => isReportSymbol(s) && earningsUnknownReasonOf(s) === null);
@@ -68,7 +70,7 @@ async function readAndKeep({ db, now, night, apiKey, fetchImpl, admissionOf, log
 
   const limited = (url, opts) => { counts.requests += 1; return fetchImpl(url, { ...opts, signal: AbortSignal.timeout(VENDOR_TIMEOUT_MS) }); };
   let said = false;
-  const keep = async (symbol, reports) => {
+  const keep = async ({ symbol, reports }) => {
     if (late()) { countUp(counts.failed, 'out_of_time'); return; }
     try {
       await writeReportDates(db, { symbol, record: recordAfterRead({ symbol, night, readAt: new Date(now()).toISOString(), window, reports, held: held.get(symbol) ?? null }) });
@@ -80,16 +82,26 @@ async function readAndKeep({ db, now, night, apiKey, fetchImpl, admissionOf, log
     }
   };
 
+  // A batch's answer with no report at all is held until every batch has answered: a vendor that has a bad night says nothing
+  // of anybody, and a last batch of one stock alone would never show it.
+  const silent = [];
+  let heard = false;
   await eachAtOnce(earningsBatchesOf(asked), VENDOR_AT_ONCE, async (batch) => {
     if (late()) { countUp(counts.failed, 'out_of_time', batch.length); return; }
     const answer = await readEarningsDates({ symbols: batch, from: window.from, to: window.through, apiKey, fetchImpl: limited, withReports: true });
     const { bySymbol } = earningsBySymbolOf({ symbols: batch, batches: [{ symbols: batch, answer }] });
-    const read = batch.filter((s) => bySymbol[s].state === 'read');
+    const read = batch.filter((s) => bySymbol[s].state === 'read').map((symbol) => ({ symbol, reports: bySymbol[symbol].reports }));
     for (const s of batch) if (bySymbol[s].state !== 'read') countUp(counts.failed, bySymbol[s].reason);
-    const empty = read.every((s) => reportsInWindow(bySymbol[s].reports, window).length === 0);
-    if (empty && read.filter((s) => losesDates(held.get(s), window)).length >= EMPTY_WIPES_AT) { countUp(counts.failed, 'empty_answer', read.length); return; }
-    await eachAtOnce(read, WRITE_AT_ONCE, (s) => keep(s, bySymbol[s].reports));
+    if (read.every((r) => reportsInWindow(r.reports, window).length === 0)) { silent.push(read); return; }
+    heard = true;
+    await eachAtOnce(read, WRITE_AT_ONCE, keep);
   });
+  const wipes = (read) => read.filter((r) => losesDates(held.get(r.symbol), window)).length >= EMPTY_WIPES_AT;
+  const silentNight = !heard && wipes(silent.flat());
+  for (const read of silent) {
+    if (silentNight || wipes(read)) countUp(counts.failed, 'empty_answer', read.length);
+    else await eachAtOnce(read, WRITE_AT_ONCE, keep);
+  }
   return { ok: true, night, ...counts };
 }
 

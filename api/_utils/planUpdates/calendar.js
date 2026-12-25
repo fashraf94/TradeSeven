@@ -9,12 +9,16 @@
 // holds (holidays.js): with no day left to show there is no calendar.
 //
 // THE REPORT DATES are never asked of the vendor here. A company's are in its stored document, which the nightly job keeps
-// (companyReports/). Until that job has read a company as late as the plan's own research did, they are the research's: the
-// dates it found for the 15 market days after it. `reports` says which of the two, of what day the oldest is, and the
-// last day every one of them reaches.
+// (companyReports/). Until that job has read a company as late as the plan's own research did, the research has the word for
+// the 15 market days after it, and an older document, where there is one, for every other day. `reports` says which of the
+// two were used, of what day the oldest is, and the last day every one of them reaches.
 //
 // A COMPANY NOBODY HAS READ IS NOT ONE WITH NO DATE. `noDate` holds the companies with no report on any day shown, each
 // with why: none is listed, its dates were not read (or the read no longer reaches today), or it cannot be asked for.
+// Two things the plan does not keep, so "none is listed" can say too much until the nightly job has read the company:
+//   the day of the research itself     its list begins the day after it
+//   a failed read of the map's peers   the research asks for a company only the peer map knows in a request of its own, and
+//                                      leaves no mark when that one fails (sharedResearch/form.js earningsWithMapOf)
 //
 // `expected`    a company's report later than the 15th market day after today. The vendor does not say whether a date is
 //               confirmed, so a far one is never sent as if it were.
@@ -85,14 +89,23 @@ function researchReadOf(plan) {
   // where the market calendar ends sooner, the form's list stops at its first check day (sharedResearch/formSchedule.js)
   const through = full.sessions === RESEARCH_AHEAD_SESSIONS ? full.date : Number.isSafeInteger(nc.firstCheckSessions) ? sessionAheadOf(readOn, nc.firstCheckSessions).date : null;
   if (through === null) return null;
-  return { by: 'research', readOn, through, dates: listOf(nc.earningsWithin15).filter((e) => isObject(e) && hasText(e.symbol) && isDay(e.date)) };
+  return { readOn, through, dates: listOf(nc.earningsWithin15).filter((e) => isObject(e) && hasText(e.symbol) && isDay(e.date)) };
 }
 
-/** The read a company's dates rest on: the newer of the stored document and the research, while that one still reaches today. Null when there is neither. */
+/**
+ * What is known of a company's dates, or null when nobody has read them. The stored document alone, once it is as new as the
+ * research or the research no longer reaches today. Before that the two together: the research for the days it covers, and
+ * an older document for the days on both sides of them, and for the time of day of a report both of them have.
+ */
 function readOf(symbol, { stored, research, todayEt }) {
   const doc = stored.get(symbol) ?? null;
-  if (doc !== null && (research === null || doc.night >= research.readOn || research.through < todayEt)) return { by: 'nightly', readOn: doc.night, through: doc.through, reports: doc.reports };
-  return research === null ? null : { ...research, reports: research.dates.filter((e) => e.symbol === symbol).map((e) => ({ date: e.date, timing: null })) };
+  if (doc !== null && (research === null || doc.night >= research.readOn || research.through < todayEt)) return { by: ['nightly'], readOn: doc.night, through: doc.through, reports: doc.reports };
+  if (research === null) return null;
+  const { readOn, through, dates } = research;
+  const found = dates.filter((e) => e.symbol === symbol).map((e) => e.date);
+  const kept = (doc === null ? [] : doc.reports).filter((r) => r.date <= readOn || r.date > through || found.includes(r.date));
+  const reports = [...kept, ...found.filter((date) => !kept.some((r) => r.date === date)).map((date) => ({ date, timing: null }))];
+  return doc === null ? { by: ['research'], readOn, through, reports } : { by: ['nightly', 'research'], readOn: doc.night, through: doc.through > through ? doc.through : through, reports };
 }
 
 // ── when a check is set to follow a report ──────────────────────────────────
@@ -199,7 +212,7 @@ export function calendarOf({ plan, updates, lastCheck, testDay, nextDay, endedDa
     return { company, read, rows };
   });
   const reads = companies.map((c) => c.read).filter((r) => r !== null);
-  const by = [...new Set(reads.map((r) => r.by))];
+  const by = [...new Set(reads.flatMap((r) => r.by))];
 
   const days = [
     ...planRowsOf({ followedDay, updates, lastCheck, testDay, nextDay, endedDay }),

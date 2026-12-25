@@ -24,6 +24,7 @@ vi.mock('../planPicture/mode.js', async (original) => ({ ...(await original()), 
 // a newer part whose own code fails: the part named in `flags.broken` throws while it is built
 vi.mock('./calendar.js', async (original) => { const real = await original(); return { ...real, calendarOf: (a) => { if (flags.broken === 'calendar') throw new Error('planted: the calendar broke'); return real.calendarOf(a); } }; });
 vi.mock('./notes.js', async (original) => { const real = await original(); return { ...real, notesOf: (a) => { if (flags.broken === 'notes') throw new Error('planted: the notes broke'); return real.notesOf(a); } }; });
+vi.mock('./sources.js', async (original) => { const real = await original(); return { ...real, sourcesOf: (a) => { if (flags.broken === 'sources') throw new Error('planted: the sources broke'); return real.sourcesOf(a); } }; });
 vi.mock('./pattern.js', async (original) => { const real = await original(); return { ...real, patternOf: (a) => { if (flags.broken === 'pattern') throw new Error('planted: the pattern broke'); return real.patternOf(a); } }; });
 
 // the stored report dates' own names, as companyReports/model.js holds them (that folder's guard lists who may load it)
@@ -255,6 +256,15 @@ describe('a part that cannot be read does not take the panel with it', () => {
     flags.broken = 'pattern';
     expect(await ask(db)).toEqual({ ...whole, pattern: null });
     expect(warn.mock.calls).toEqual([[expect.stringMatching(/the pattern was not read/), 'planted: the pattern broke']]);
+  });
+  it('the sources: null when their own code fails; the level and the rest are as they were, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    expect([whole.sources.length, whole.level]).toEqual([1, 'thin']);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    flags.broken = 'sources';
+    expect(await ask(db)).toEqual({ ...whole, sources: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the sources was not read/), 'planted: the sources broke']]);
   });
   it('the sources and the level: null when the plan\'s research cannot be read; the sources alone when only its record cannot', async () => {
     const db = await checkedWorld();

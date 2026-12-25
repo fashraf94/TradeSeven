@@ -153,6 +153,40 @@ describe('what becomes of what is stored', () => {
     expect(await run(db, vendorOf({}))).toMatchObject({ requests: 1, written: 0, failed: { empty_answer: 3 } });
     expect(db.all(COL)).toEqual(docs);
   });
+  describe('over more than one request', () => {
+    const many = Array.from({ length: 31 }, (_, i) => `S${String(i).padStart(2, '0')}`); // thirty in the first request, S30 alone in the second
+    const holding = (symbols, more = []) => makeWakeDb({ ...Object.fromEntries([plan('p-1', 'owner', 'S00', [...many, ...more])]), ...Object.fromEntries(symbols.map((s) => [`${COL}/${s}`, docOf(s, [report('2027-02-18')])])) });
+    it.each([
+      ['every one of thirty-one stocks holds dates: the last, alone in its request, keeps its own too', many],
+      ['two hold dates, one in each request: both keep them', ['S00', 'S30']],
+    ])('no report in any answer, and %s', async (_, symbols) => {
+      const db = holding(symbols);
+      const before = db.all(COL);
+      expect(await run(db, vendorOf({}))).toMatchObject({ requests: 2, written: 0, failed: { empty_answer: 31 } });
+      expect(db.all(COL)).toEqual(before);
+    });
+    it('no report in any answer, and one stock alone holds dates: it is taken as it is', async () => {
+      const db = holding(['S30']);
+      expect(await run(db, vendorOf({}))).toMatchObject({ requests: 2, written: 31, failed: {} });
+      expect(db.peek(`${COL}/S30`)).toMatchObject({ night: NIGHT, reports: [] });
+    });
+    it('another request has a report: each empty answer is judged by itself, and the ones that would wipe one stock each are taken as they are', async () => {
+      // three requests: S00 to S29, S30 to S59 and S60. The first alone holds a report
+      const db = holding(['S01', 'S30', 'S60'], Array.from({ length: 30 }, (_, i) => `S${31 + i}`));
+      expect(await run(db, vendorOf({ S00: [report('2027-01-28')] }))).toMatchObject({ requests: 3, written: 61, failed: {} });
+      expect(['S00', 'S30', 'S60'].map((s) => db.peek(`${COL}/${s}`).reports.length)).toEqual([1, 0, 0]);
+    });
+    it('another request has a report, and one empty answer would wipe two stocks: that one alone is held back', async () => {
+      const db = holding(['S30', 'S31'], ['S31']);
+      expect(await run(db, vendorOf({ S00: [report('2027-01-28')] }))).toMatchObject({ requests: 2, written: 30, failed: { empty_answer: 2 } });
+      expect([db.peek(`${COL}/S00`).night, db.peek(`${COL}/S30`), db.peek(`${COL}/S31`)]).toEqual([NIGHT, docOf('S30', [report('2027-02-18')]), docOf('S31', [report('2027-02-18')])]);
+    });
+    it('one request fails and the other is empty: the one stock it would wipe is taken as it is, and no empty answer is counted for the failed one', async () => {
+      const db = holding(['S00', 'S30']);
+      expect(await run(db, vendorOf({}, (symbols) => (symbols.includes('S00') ? { ok: false, status: 500 } : null)))).toMatchObject({ requests: 2, written: 1, failed: { http_500: 30 } });
+      expect([db.peek(`${COL}/S00`), db.peek(`${COL}/S30`).reports]).toEqual([docOf('S00', [report('2027-02-18')]), []]);
+    });
+  });
   it('reports past the window it asked for do not make an answer less empty', async () => {
     const docs = { DE: docOf('DE', [report('2027-02-18')]), CAT: docOf('CAT', [report('2027-01-28')]) };
     const db = two(docs);
@@ -224,11 +258,10 @@ describe('it never holds the job', () => {
     vi.useFakeTimers({ now: START });
     const [db, vendor] = worldOf(one(), new Promise(() => {}));
     let answer = null;
-    const running = run(db, vendor, { now: () => Date.now(), handlerStartMs: START - 100_000 }).then((a) => { answer = a; });
+    run(db, vendor, { now: () => Date.now(), handlerStartMs: START - 100_000 }).then((a) => { answer = a; });
     await vi.advanceTimersByTimeAsync(179_999);
     expect(answer).toBe(null);
-    await vi.advanceTimersByTimeAsync(1);
-    await running;
+    await vi.advanceTimersByTimeAsync(1); // never waited for: a run that hangs fails the line below, not the clock
     expect(answer).toMatchObject({ ok: false, night: NIGHT, code: 'out_of_time', written: 0 });
   });
   it('past its limit no request and no write begins, whatever comes back late', async () => {
@@ -243,6 +276,30 @@ describe('it never holds the job', () => {
     for (const done of waiting) done({ ok: true, status: 200, json: async () => ({ earnings: [rowOf('S000', report('2027-02-18'))] }) });
     await vi.advanceTimersByTimeAsync(1000);
     expect([fetchImpl.mock.calls.length, db.all(COL)]).toEqual([VENDOR_AT_ONCE, {}]);
+  });
+  it('past its limit no read begins either: plans that come back late are the last thing it reads', async () => {
+    vi.useFakeTimers({ now: START });
+    const db = one();
+    const { collection, getAll } = db;
+    let late;
+    db.collection = (c) => (c === 'ideaPlans' ? { where: () => ({ select: () => ({ get: () => new Promise((done) => { late = async () => done(await collection(c).where('status', '==', 'following').select('userId').get()); }) }) }) } : collection(c));
+    db.getAll = vi.fn(getAll);
+    const vendor = vendorOf({});
+    const running = run(db, vendor, { now: () => Date.now() });
+    await vi.advanceTimersByTimeAsync(REPORTS_BUDGET_MS);
+    expect(await running).toMatchObject({ ok: false, code: 'out_of_time', stocks: 0 });
+    await late();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect([db.getAll.mock.calls.length, vendor.asked, db.all(COL)]).toEqual([0, [], {}]);
+  });
+  it('its time is up by the clock and its timer has not rung yet: the same answer', async () => {
+    const db = one();
+    const { collection } = db;
+    let at = START;
+    db.collection = (c) => { if (c === 'ideaPlans') at = START + REPORTS_BUDGET_MS; return collection(c); };
+    const vendor = vendorOf({});
+    expect(await run(db, vendor, { now: () => at })).toEqual({ ok: false, night: NIGHT, code: 'out_of_time', stocks: 0, unknown: 0, already: 0, requests: 0, written: 0, failed: {} });
+    expect(vendor.asked).toEqual([]);
   });
   it('a read that ends in time leaves no clock running', async () => {
     vi.useFakeTimers({ now: START });
