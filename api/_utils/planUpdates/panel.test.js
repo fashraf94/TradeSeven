@@ -6,6 +6,7 @@
 // invited players' allowlist, and none is named that it never sends.
 
 import { describe, it, expect } from 'vitest';
+import { ahead as rowAhead } from '../directionPlans/row.js';
 import { PLAYER_ANSWER, playerAnswerOf } from '../invitedPlayers/playerView.js';
 import { planOfNight } from '../planChecks/__fixtures__/checkNight.js';
 import { PRICE_TEST_STOPS, gapLineCodeOf, priceStopCauseOf } from '../planChecks/free.js';
@@ -62,16 +63,36 @@ describe('the row\'s "last check" state (part C)', () => {
   it('a first check that could not read leaves the plan not checked in health, and the row says the check ran with a gap', () => {
     expect(state(checkedPlan('data_gap', { health: { state: 'not_checked', at: 'x', reason: null, strainedChecks: 0, calmChecks: 0 } })).code).toBe('gap');
   });
-  it('a next check day that has come or passed is "due", never a past day shown as ahead', () => {
+  it('a next check day that has come or passed is "due"; one that has passed is not sent at all, and today\'s still is', () => {
     const at = (date) => state(checkedPlan('quiet', { nextCheck: { date } })).next;
     expect(at('2026-12-23')).toEqual({ day: '2026-12-23', words: 'Dec 23', due: false });
     expect(at(TODAY)).toEqual({ day: TODAY, words: 'Dec 22', due: true });
-    expect(at('2026-12-21')).toEqual({ day: '2026-12-21', words: 'Dec 21', due: true });
-    expect(at('2026-11-02')).toEqual({ day: '2026-11-02', words: 'Nov 2', due: true });
+    // passed: the screen is told it is due and is sent no day to print (it compares no dates)
+    expect(at('2026-12-21')).toEqual({ day: null, words: null, due: true });
+    expect(at('2026-11-02')).toEqual({ day: null, words: null, due: true });
     // a day that is none names nothing
     for (const bad of [null, undefined, '', 'soon', '2026-13-40', 20261228]) expect(at(bad)).toBeNull();
-    // with no day of the read to compare to, nothing is said to be ahead
-    expect(checkStateOf({ plan: checkedPlan(), todayEt: null, checksOn: true }).next.due).toBe(true);
+    // with no day of the read to compare to, nothing is said to be ahead and no day is sent
+    expect(checkStateOf({ plan: checkedPlan(), todayEt: null, checksOn: true }).next).toEqual({ day: null, words: null, due: true });
+  });
+  it('the day sent is the board row\'s own rule for a day to come, over a grid of days around the read: never a day behind it', () => {
+    const days = (from, n) => Array.from({ length: n }, (_, i) => new Date(Date.parse(`${from}T12:00:00.000Z`) + i * 86_400_000).toISOString().slice(0, 10));
+    let sent = 0;
+    let withheld = 0;
+    const plan = checkedPlan('quiet'); // made once: the grid moves only its next check
+    for (const todayEt of days('2026-12-28', 9)) { // across the year's end
+      for (const date of days('2026-12-20', 24)) {
+        const next = checkStateOf({ plan: { ...plan, nextCheck: { ...plan.nextCheck, date } }, todayEt, checksOn: true }).next;
+        expect(next.day, `${date} read on ${todayEt}`).toBe(rowAhead(date, todayEt));
+        expect(next.day === null || next.day >= todayEt, `${date} read on ${todayEt}`).toBe(true);
+        expect(next.words === null, `${date} read on ${todayEt}`).toBe(next.day === null);
+        expect(next.due).toBe(date <= todayEt);
+        if (next.day === null) withheld += 1; else sent += 1;
+      }
+    }
+    // both arms were walked
+    expect(sent).toBeGreaterThan(50);
+    expect(withheld).toBeGreaterThan(50);
   });
   it('an ended plan reads ended and names no next check, though its stored day stands', () => {
     expect(state(endedPlan())).toEqual({ code: 'ended', day: '2026-12-18', words: 'Dec 18', next: null, on: true });

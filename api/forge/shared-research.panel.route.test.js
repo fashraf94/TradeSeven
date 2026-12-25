@@ -232,4 +232,28 @@ describe('POST { action: \'panel\' }: the player\'s answers', () => {
     for (const op of [undefined, 'delete', 'Keep', ['keep']]) expect(await act(OWNER, { op, planId: PLAN[OWNER], updateId }), String(op)).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
     expect(state.db.peek(`ideaPlans/${PLAN[OWNER]}`).status).toBe('following');
   });
+  // Main's rule since the onboarding guide's groundwork: wherever a plan is answered whole, a check day that has passed is
+  // left out (directionPlans/pageCheckDay.js). The panel's refused Stop is one more such answer.
+  it('a refused Stop never prints a passed check day: the plan it hands back holds the day while it is today or ahead and not after, on both paths; the stored plan keeps it', async () => {
+    accept(GUEST);
+    for (const uid of [OWNER, GUEST]) {
+      const path = `ideaPlans/${PLAN[uid]}`;
+      const stored = state.db.peek(path);
+      expect(stored.nextCheck.date, uid).toBe('2026-12-28');
+      const refused = () => act(uid, { op: 'stop', planId: PLAN[uid], updateId: updateOf(uid).updateId, rev: 1 });
+      vi.setSystemTime(Date.parse('2026-12-28T15:00:00.000Z'));
+      const onTheDay = await refused();
+      expect(onTheDay, uid).toMatchObject({ status: 409, body: { error: 'plan_stale', plan: { planId: PLAN[uid], rev: stored.rev, nextCheck: { date: '2026-12-28' } } } });
+      vi.setSystemTime(Date.parse('2026-12-29T15:00:00.000Z'));
+      const after = await refused();
+      expect(after, uid).toMatchObject({ status: 409, body: { error: 'plan_stale', plan: { planId: PLAN[uid], rev: stored.rev, nextCheck: { date: null } } } });
+      // only the day goes: the rest of the plan is the one sent the day before
+      expect({ ...after.body.plan, nextCheck: onTheDay.body.plan.nextCheck }).toEqual(onTheDay.body.plan);
+      // no day anywhere in the answer is behind the day of the request
+      const days = JSON.stringify(after.body.plan.nextCheck) + JSON.stringify(after.body.plan.research?.fields?.nextCheck ?? null);
+      expect(days).not.toContain('2026-12-28');
+      expect(state.db.peek(path)).toEqual(stored);
+      vi.setSystemTime(NOW);
+    }
+  });
 });

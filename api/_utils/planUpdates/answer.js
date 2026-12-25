@@ -24,7 +24,7 @@
 
 import { PANEL_OPS } from './model.js';
 import { readPanel } from './reader.js';
-import { ROW, etDateOf, refuse } from './source.js';
+import { ROW, etDateOf, pagePlanOf, refuse } from './source.js';
 import { askAgain, keepUpdate, markUpdate, stopFromPanel } from './store.js';
 
 // the Plans tab's rows take their "last check" state from the same rule as the panel (reader.js rowCheckOf); it passes
@@ -58,7 +58,11 @@ export async function panelActionOf(db, { uid, body, nowMs }) {
     const r = await askAgain(db, { uid, planId, requestId: body.requestId, updateId, nowIso });
     done = doneOf(op, { saved: r.state === 'sent', replay: r.replay, request: r.state, allowedFrom: r.allowedFrom, allowedFromWords: ROW.weekdayOf(r.allowedFrom, etDateOf(nowIso)) });
   } else {
-    const r = await stopFromPanel(db, { uid, planId, rev: body.rev, updateId, nowIso });
+    // A Stop refused for a revision that moved (`plan_stale`) comes with the plan as it is now, answered whole. It is
+    // sent as the plan's own page is sent it: a check day that has passed is left out, of the plan and of its copy of
+    // the research (directionPlans/pageCheckDay.js), on a copy. The stored plan keeps its day.
+    const r = await stopFromPanel(db, { uid, planId, rev: body.rev, updateId, nowIso })
+      .catch((err) => { throw err?.code === 'plan_stale' ? refuse(409, 'plan_stale', { ...err.extra, plan: pagePlanOf(err.extra?.plan, etDateOf(nowIso)) }) : err; });
     done = doneOf(op, { saved: true, replay: r.replay });
   }
   return { panel: await readPanel(db, { uid, planId, nowMs }), done };

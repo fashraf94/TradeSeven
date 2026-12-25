@@ -90,13 +90,21 @@ describe('one plan\'s panel, from what the real job stored', () => {
     Object.assign(flags, { checks: true, wakes: true, picture: true });
     expect(panelSwitches()).toEqual({ checksOn: true, requestsOn: true, pictureOn: true });
   });
-  it('a next check day that has passed reads "due"', async () => {
+  it('a next check day that has come reads "due"; once it has passed it is not sent, in the panel and on the tab\'s row', async () => {
     const db = await checkedWorld();
     flags.checks = true;
     expect((await ask(db, { nowMs: Date.parse('2026-12-28T15:00:00.000Z') })).check.next).toEqual({ day: '2026-12-28', words: 'Dec 28', due: true });
     expect((await ask(db, { nowMs: Date.parse('2026-12-27T15:00:00.000Z') })).check.next).toMatchObject({ due: false });
     // 11 PM in New York on the 27th is the 28th in UTC: the day compared is the Eastern one
-    expect((await ask(db, { nowMs: Date.parse('2026-12-28T04:00:00.000Z') })).check.next).toMatchObject({ due: false });
+    expect((await ask(db, { nowMs: Date.parse('2026-12-28T04:00:00.000Z') })).check.next).toMatchObject({ day: '2026-12-28', due: false });
+    // the day after: the server says "due" and sends no day (the stored plan keeps it: the nightly wake reads it)
+    expect((await ask(db, { nowMs: Date.parse('2026-12-29T15:00:00.000Z') })).check.next).toEqual({ day: null, words: null, due: true });
+    // 11 PM in New York on the 28th is the 29th in UTC: the 28th is still today, and still said
+    expect((await ask(db, { nowMs: Date.parse('2026-12-29T04:00:00.000Z') })).check.next).toEqual({ day: '2026-12-28', words: 'Dec 28', due: true });
+    const plan = db.peek(`ideaPlans/${PLAN_ID}`);
+    expect(plan.nextCheck.date).toBe('2026-12-28');
+    expect(rowCheckOf(plan, { todayEt: '2026-12-29' }).next).toEqual({ day: null, words: null, due: true });
+    expect(rowCheckOf(plan, { todayEt: '2026-12-28' }).next).toEqual({ day: '2026-12-28', words: 'Dec 28', due: true });
   });
   it('the row\'s state on the Plans tab is the same rule, from the plan alone', async () => {
     const db = await checkedWorld();

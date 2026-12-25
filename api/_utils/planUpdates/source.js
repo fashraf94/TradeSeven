@@ -43,6 +43,10 @@ export { planPictureIsOn as pictureIsOn } from '../planPicture/mode.js';
 export { isOwnedPlan, planRefOf, readPlan } from '../ideaPlans/store.js';
 export { linkOf, premiseOf } from '../directionPlans/evidence.js';
 export { ROW } from '../directionPlans/lines.js';
+// a check day that has passed is never sent (the onboarding guide's groundwork, 24 Dec 2026): the board row's own rule
+// for a day to come (today is still said), and a plan answered whole as its page is sent it, cut on a copy
+export { ahead as dayAheadOf } from '../directionPlans/row.js';
+export { pagePlanOf } from '../directionPlans/pageCheckDay.js';
 
 // ── the event record (task 2.2) ──────────────────────────────────────────────
 // an entry's id, the three builders the panel's answers use, and the record's one write inside a transaction

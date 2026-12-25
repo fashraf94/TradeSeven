@@ -84,6 +84,9 @@ const DOOR = Object.freeze({
   // the plan, its two parts and the board's words for a day
   isOwnedPlan: 'ideaPlans/store.js', planRefOf: 'ideaPlans/store.js', readPlan: 'ideaPlans/store.js',
   linkOf: 'directionPlans/evidence.js', premiseOf: 'directionPlans/evidence.js', ROW: 'directionPlans/lines.js',
+  // a check day that has passed is never sent: the board row's rule for a day to come, and a plan answered whole as its
+  // page is sent it (the onboarding guide's groundwork, merged 24 Dec 2026)
+  dayAheadOf: 'directionPlans/row.js', pagePlanOf: 'directionPlans/pageCheckDay.js',
   // the event record
   eventIdOf: 'ideaEvents/model.js', planStoppedEventOf: 'ideaEvents/model.js', updateAnsweredEventOf: 'ideaEvents/model.js', updateMarkedEventOf: 'ideaEvents/model.js',
   appendEventsIn: 'ideaEvents/store.js', eventGapPatchOf: 'ideaEvents/store.js', eventRefOf: 'ideaEvents/store.js',
@@ -129,10 +132,10 @@ describe('the folder as the guard reads it', () => {
   it('each file takes these names from the door: the pure files none that takes a database', () => {
     const taken = Object.fromEntries(product.filter((f) => short(f.path) !== 'source.js').map((f) => [short(f.path), takenFromDoor(f)]));
     expect(taken).toEqual({
-      'answer.js': ['ROW', 'etDateOf', 'refuse'],
+      'answer.js': ['ROW', 'etDateOf', 'pagePlanOf', 'refuse'],
       'lines.js': [],
       'model.js': [],
-      'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'checkLineOf', 'etDateOf', 'linkOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
+      'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'checkLineOf', 'dayAheadOf', 'etDateOf', 'linkOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
       'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
       'since.js': ['nightCloseIsoOf', 'splitAnswerAt'],
       'store.js': ['CHECK_REQUEST_OFF', 'appendEventsIn', 'eventGapPatchOf', 'eventIdOf', 'eventRefOf', 'isHostId', 'isOwnedPlan', 'isOwnedSession', 'ownUpdateOf', 'planCheckFlagOn', 'planRefOf', 'planStoppedEventOf', 'planWakeFlagOn', 'playerUpdateRefOf', 'refuse', 'requestCheck', 'sessionRefOf', 'updateAnsweredEventOf', 'updateMarkedEventOf'],

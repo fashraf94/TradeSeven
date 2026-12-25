@@ -33,7 +33,7 @@ import {
   PART_OPEN, PRICE_WITHHELD, WAKE_BY_MOVE, WAKE_ON_DATE, WAKE_REASONS,
 } from './model.js';
 import { tenthsText } from './since.js';
-import { NO_FAMILY_WHY, ROW, SCAN_ANSWERS, SCAN_READ_STATES, checkLineOf, etDateOf, linkOf, percentWordsOf, premiseOf, scanViewOf, updateReadOf } from './source.js';
+import { NO_FAMILY_WHY, ROW, SCAN_ANSWERS, SCAN_READ_STATES, checkLineOf, dayAheadOf, etDateOf, linkOf, percentWordsOf, premiseOf, scanViewOf, updateReadOf } from './source.js';
 
 const FOLLOWING = 'following';
 const hasText = (s) => typeof s === 'string' && s.trim().length > 0;
@@ -63,9 +63,10 @@ const STATE_OF_RESULT = Object.freeze({ quiet: 'quiet', read_through: 'read_thro
  *   code   model.js CHECK_STATES; null when the plan's stored check cannot be read (the row then draws nothing: never a guess)
  *   day    the night of the plan's last check, and `words` that day as the board writes a day ("Dec 30")
  *   next   the next check: `{ day, words, due }`, or null. `due`: its day is today or has passed (`todayEt`, the Eastern
- *          day of the read), so a screen says "due" and never shows a past day as if it were ahead. Null for an ended
- *          plan, for a plan with no next day, and WHILE CHECKS DO NOT RUN (`checksOn` false: answer 9, no day is
- *          promised that no job will keep)
+ *          day of the read). A DAY THAT HAS PASSED IS NOT SENT: `day` and `words` are then null and `due` alone says it,
+ *          by the board row's own rule for a day to come (directionPlans/row.js ahead: today is still said), so a
+ *          screen prints the day it is sent and compares no dates. Null for an ended plan, for a plan with no next
+ *          day, and WHILE CHECKS DO NOT RUN (`checksOn` false: answer 9, no day is promised that no job will keep)
  *   on     whether checks run
  */
 export function checkStateOf({ plan, todayEt, checksOn }) {
@@ -81,9 +82,11 @@ export function checkStateOf({ plan, todayEt, checksOn }) {
   else code = STATE_OF_RESULT[last.result] ?? null;
   const day = last ? last.night : null;
   const nextDay = following && checksOn === true && isDay(plan?.nextCheck?.date) ? plan.nextCheck.date : null;
+  // the day as it is said: itself while it is today or ahead, and not at all once it has passed
+  const said = dayAheadOf(nextDay, todayEt);
   return {
     code, day, words: ROW.dayOf(day, todayEt),
-    next: nextDay === null ? null : { day: nextDay, words: ROW.dayOf(nextDay, todayEt), due: !isDay(todayEt) || nextDay <= todayEt },
+    next: nextDay === null ? null : { day: said, words: ROW.dayOf(said, todayEt), due: !isDay(todayEt) || nextDay <= todayEt },
     on: checksOn === true,
   };
 }

@@ -91,6 +91,29 @@ describe('the action\'s four operations', () => {
     expect(got.done).toEqual({ op: 'again', ...NONE, request: 'too_soon', allowedFrom: '2026-12-28', allowedFromWords: 'Mon Dec 28' });
     expect(got.panel.update.answers).toEqual([]);
   });
+  it('the day another check may be asked for is sent only while it is ahead: on each day of ten, it is after the day of the request or it is not sent', async () => {
+    const seen = { ahead: 0, none: 0 };
+    const { db, act } = await world(); // one world: each day starts from the same request record, put back below
+    for (let d = 21; d <= 30; d += 1) {
+      const day = `2026-12-${d}`;
+      db.put(`ideaCheckRequests/${PLAN_ID}`, {
+        schema: 'fantasytrades.checkRequest/1', planId: PLAN_ID, userId: UID, open: null, updatedAt: '2026-12-19T13:00:00.000Z',
+        recent: [{ requestId: 'press-0', at: '2026-12-18T15:00:00.000Z', session: '2026-12-18', outcome: 'woken', wakeId: 'wake-0', night: '2026-12-18', ruleVersion: 'plan-wake/2' }],
+      });
+      const { done } = await act({ op: 'again', requestId: `press-${d}` }, { nowMs: Date.parse(`${day}T15:00:00.000Z`) });
+      if (done.request === 'too_soon') {
+        expect(done.allowedFrom > day, `${done.allowedFrom} said on ${day}`).toBe(true);
+        expect(done.allowedFromWords, day).toEqual(expect.any(String));
+        seen.ahead += 1;
+      } else {
+        expect([done.request, done.allowedFrom, done.allowedFromWords], day).toEqual(['sent', null, null]);
+        seen.none += 1;
+      }
+    }
+    // both were walked: days it was too soon, and days the request was taken
+    expect(seen.ahead).toBeGreaterThan(2);
+    expect(seen.none).toBeGreaterThan(2);
+  });
   it('again while requests are closed: "off", nothing kept, and the panel offers no button', async () => {
     const { db, act } = await world({ open: false });
     const before = db.everything();
@@ -123,6 +146,40 @@ describe('the action\'s four operations', () => {
     const { act } = await world();
     await expect(act({ op: 'stop', rev: 1 })).rejects.toMatchObject({ status: 409, code: 'plan_stale' });
     await expect(act({ op: 'stop' })).rejects.toMatchObject({ status: 400, code: 'invalid_request' });
+  });
+  // The refused Stop answers the plan whole. Main's rule for a plan answered whole (the onboarding guide's groundwork,
+  // directionPlans/pageCheckDay.js): a check day that has passed is left out, on a copy. Two days are in a plan: its own
+  // next check, and the one in its copy of the research.
+  it('a refused Stop hands back the plan with no check day that has passed: the plan\'s own and its research\'s, each by the day of the request; the stored plan keeps both', async () => {
+    const { db, act } = await world();
+    const path = `ideaPlans/${PLAN_ID}`;
+    const first = db.peek(path);
+    db.put(path, { ...first, research: { ...first.research, fields: { ...first.research?.fields, nextCheck: { date: '2026-12-24', looksAt: 'the next report' } } } });
+    const stored = db.peek(path);
+    expect([stored.rev, stored.nextCheck.date, stored.research.fields.nextCheck.date]).toEqual([2, '2026-12-28', '2026-12-24']);
+    const refusedOn = async (day) => {
+      const err = await act({ op: 'stop', rev: 1 }, { nowMs: Date.parse(`${day}T15:00:00.000Z`) }).then(() => null, (e) => e);
+      expect(err, day).toMatchObject({ status: 409, code: 'plan_stale' });
+      return err.extra.plan;
+    };
+    const daysOf = (plan) => [plan.nextCheck.date, plan.research.fields.nextCheck.date];
+    // both ahead, and each still said on its own day: the plan as stored
+    expect(await refusedOn('2026-12-21')).toEqual(stored);
+    expect(daysOf(await refusedOn('2026-12-24'))).toEqual(['2026-12-28', '2026-12-24']);
+    // the research's day has passed and the plan's has not: one is cut, the other stands
+    expect(daysOf(await refusedOn('2026-12-25'))).toEqual(['2026-12-28', null]);
+    expect(daysOf(await refusedOn('2026-12-28'))).toEqual(['2026-12-28', null]);
+    // both passed: neither is sent, and only the day goes (the rest of each stands)
+    const late = await refusedOn('2026-12-29');
+    expect(late).toEqual({ ...stored, nextCheck: { ...stored.nextCheck, date: null }, research: { ...stored.research, fields: { ...stored.research.fields, nextCheck: { date: null, looksAt: 'the next report' } } } });
+    // cut on a copy: the stored plan keeps its days (the nightly wake reads them), and nothing was stopped
+    expect(db.peek(path)).toEqual(stored);
+    expect(db.peek(path).status).toBe('following');
+  });
+  it('any other refusal of a Stop passes as it is: a plan that is not the player\'s, and an update that is not', async () => {
+    const { act } = await world();
+    await expect(act({ op: 'stop', rev: 2, planId: 'no-such-plan', updateId: null })).rejects.toMatchObject({ status: 404, code: 'plan_not_found' });
+    await expect(act({ op: 'stop', rev: 2, updateId: 'no-such-update' })).rejects.toMatchObject({ status: 404, code: 'update_not_found' });
   });
 });
 
