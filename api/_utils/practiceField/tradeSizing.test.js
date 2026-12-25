@@ -276,7 +276,7 @@ describe('beside open positions and plans already chosen', () => {
       id: `${SIGNAL}_FIXT_tf1`, symbol: 'FIXT', state: 'chosen', option: 'standard', shares: 74.726616, stop: 96.7459, target: 108.4, price: first.entry.price,
       plannedLossPerShare: first.perShare.usd, allowancePerShare: first.perShare.allowance, reservedCents: 751_006,
       // which window it fills in (Astra, 24 Dec 2026, question 2): the setup's own entry session, and the one window
-      entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.4-provisional',
+      entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.5-provisional',
     });
     expect(plan.version).toBe(TRADE_SIZING_VERSION);
     expect([plan.window, plan.entrySession]).toEqual([FILL_WINDOW, first.entry.session]);
@@ -1249,7 +1249,7 @@ describe('a record is believed only where the scan\'s own functions give it agai
 
   it('the stored stop must be the one its rule works out from the stored low and range: session 1\'s three edge fixtures were not', () => {
     // each changed the stored stop and kept the original low and range, so the scan's exact stop was still 96.7459
-    for (const stop of [92.05, 97.1, 95]) expect(withLevels({ close: 100, stop, target: 120 }), String(stop)).toEqual(unusable('stop'));
+    for (const stop of [92.05, 97.1, 95]) expect(withLevels({ close: 100, stop, high: 120, target: 120 }), String(stop)).toEqual(unusable('stop'));
     // to a hair: the last digits of a double are the same stop, one part in a hundred million is another
     for (const factor of [1 + 1e-12, 1 - 1e-12]) expect(withLevels({ stop: 96.7459 * factor }), String(factor)).toEqual([]);
     for (const factor of [1 + 1e-8, 1 - 1e-8, 1.001, 0.999]) expect(withLevels({ stop: 96.7459 * factor }), String(factor)).toEqual(unusable('stop'));
@@ -1276,22 +1276,27 @@ describe('a record is believed only where the scan\'s own functions give it agai
   });
 
   it('a check that says it passed is believed only when the scan\'s own check passes those levels at their close', () => {
-    // no target, or one that is not above the close: the scan passes neither
-    for (const target of [null, 50, 100.4]) expect(withLevels({ target }), String(target)).toEqual(unusable('target'));
+    // Every target below stands beside the 20-session high that gives it (question 18 of Astra's review holds a target
+    // to its high, in the rows after this one): the levels are their rule's own, and only the stored check is wrong.
+    const withTarget = (target, high = target) => withLevels({ target, high });
+    // no target, where the high is not above the close: the scan's check fails those levels, so one that says it passed is not believed
+    for (const high of [100.4, 50]) expect(withTarget(null, high), String(high)).toEqual(unusable('target'));
     // a target that is not a price and is not the scan's "none"
     for (const target of [undefined, NaN, '108.40', 0, -5, Infinity]) expect(withLevels({ target }), String(target)).toEqual(unusable('target'));
     // nor a target nearer than the stop (ruling 8): the example's stop is 3.6541 under its close
-    for (const target of [100.41, 101, 104.05, 104.054]) expect(withLevels({ target }), String(target)).toEqual(unusable('target'));
+    for (const target of [100.41, 101, 104.05, 104.054]) expect(withTarget(target), String(target)).toEqual(unusable('target'));
     // a target exactly as far as the stop on the close is believed: the scan's exact check passes the tie. The money
     // answer then judges it on the price paid, where it is nearer than the stop
-    for (const target of [104.0541, 104.0542]) expect(withLevels({ target }), String(target)).toMatchObject([{ code: 'target_nearer_than_stop', basis: 'price_paid', price: 100.5004 }]);
+    for (const target of [104.0541, 104.0542]) expect(withTarget(target), String(target)).toMatchObject([{ code: 'target_nearer_than_stop', basis: 'price_paid', price: 100.5004 }]);
+    // and a target that is not above the close is no target of the rule's at all, whatever high stands beside it
+    for (const target of [50, 100.4]) for (const high of [target, 108.4]) expect(withTarget(target, high), `${target} beside ${high}`).toEqual(unusable('target'));
     // a close at or under the stop its rule works out
     for (const close of [96.7459, 96, 90]) expect(withLevels({ close }), String(close)).toEqual(unusable('stop'));
     expect(withLevels({ close: 96, target: 95 })).toEqual(unusable('stop', 'target'));
-    // a failed check is the scan's own word: the levels beside it are not asked again
-    const failed = sizingInput();
-    failed.setup.levels.target = null;
-    failed.setup.closeCheck = { passed: false, failed: ['no_target'], tie: null };
+    // a failed check is the scan's own word: the levels beside it are not asked again. (The record is its rule's own:
+    // a 20-session high at the close gives no target, and the scan's check fails it for that.)
+    const failed = onLevels(sizingInput(), { target: 100.4 });
+    expect(failed.setup).toMatchObject({ levels: { high: 100.4, target: null }, closeCheck: { passed: false, failed: ['no_target'], tie: null } });
     expect(codesOf(sizeTradeOf(failed))).toEqual(['no_target']);
   });
 
@@ -1427,11 +1432,68 @@ describe('a record is believed only where the scan\'s own functions give it agai
       written.setup.levels.target = 108.4;
       expect(sizeTradeOf(written).money.reasons[0], String(average)).toEqual({ code: 'levels_unusable', input: 'setup.levels', fields: ['target'] });
     }
-    // THE OTHER TWO FAMILIES' TARGETS ARE NOT WORKED OUT AGAIN (not ruled; said in the build record): their 20-session
-    // high is not in the levels, and a stored target is held only to the scan's own check at the close
-    const pullback = sizingInput();
-    pullback.setup.levels.target = 125;
-    expect(sizeTradeOf(pullback).money.answer).toBe('sized');
+  });
+
+  // ASTRA'S REVIEW OF SESSION 2, QUESTION 18: "Check both remaining targets at choice and fill." For the Trend Follower
+  // and the Diversifier the target is the stored 20-session high when that is above the signal close, and none when it
+  // is not. "Contradictions give levels_unusable. A legitimate null retains no_target."
+  // Each family's worked setup, made by the scan's own rule for it on a 20-session high: 108.40 unless said.
+  const tf1Made = (high = 108.4) => onLevels(sizingInput(), { target: high });
+  const dv1Made = (high = 108.4) => { const x = sizingInput(); x.setup = setupOf(averageLevels({ close: 100.4, average: 99.8, atr: 3.0564, high }), { family: 'dv1' }); return x; };
+  it.each([
+    ['tf1, the Trend Follower', tf1Made, 'tf1', 74.726616],
+    ['dv1, the Diversifier', dv1Made, 'dv1', 74.707356],
+  ])('%s: the target must be the stored 20-session high when that is above the close, and none otherwise: a target of 125 dollars beside a high of 108.40 takes no money (v0.4 sized it)', (_name, made, family, shares) => {
+    // the scan's own record: the high 108.40 is above the close 100.40, so the target is the high
+    expect(made().setup).toMatchObject({ id: `${SIGNAL}_FIXT_${family}`, levels: { close: 100.4, high: 108.4, target: 108.4 }, closeCheck: { passed: true, failed: [] } });
+    expect(sizeTradeOf(made())).toMatchObject({ money: { answer: 'sized', reasons: [] }, target: { price: 108.4 }, size: { shares } });
+    // HER CASE: a target of $125 beside that high. It is further than the stop on the close and on the price paid, so
+    // every other check passes it: v0.4 sized it at the same size (the Trend Follower's: 74.726616 shares)
+    const far = made();
+    far.setup.levels.target = 125;
+    const a = sizeTradeOf(far);
+    expect([a.money.answer, a.size?.shares ?? null]).toEqual(['follow_only', null]); // v0.4: sized, at the size above
+    expect(a.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'levels_unusable', input: 'setup.levels', fields: ['target'] }] });
+    expect([a.size, a.limits]).toEqual([null, null]);
+    // nor a target a cent off the high, either side, nor a hair off it: the scan's rule gives the high itself
+    for (const target of [108.39, 108.41, 108.4 * (1 + 1e-12), 108]) {
+      const off = made();
+      off.setup.levels.target = target;
+      expect(sizeTradeOf(off).money.reasons, String(target)).toEqual(unusable('target'));
+    }
+    // the high changed under a stored target is caught from the other end
+    const moved = made();
+    moved.setup.levels.high = 110;
+    expect(sizeTradeOf(moved).money.reasons).toEqual(unusable('target'));
+    // a record that says "no target" beside a high above the close is not its rule's either: the rule gives that high as
+    // the target, so a target left out is a contradiction, not a setup with no target, whatever its stored check says
+    const untargeted = made();
+    untargeted.setup.levels.target = null;
+    expect(sizeTradeOf(untargeted).money.reasons).toEqual(unusable('target'));
+    const agreed = made();
+    agreed.setup.levels.target = null;
+    agreed.setup.closeCheck = { ...agreed.setup.closeCheck, passed: false, failed: ['no_target'] };
+    expect(sizeTradeOf(agreed).money.reasons.map((r) => [r.code, r.fields ?? null])).toEqual([['levels_unusable', ['target']], ['no_target', null]]);
+    // a high that is no price is named itself
+    for (const high of [undefined, null, NaN, '108.40', 0, -1]) {
+      const none = made();
+      none.setup.levels.high = high;
+      expect(sizeTradeOf(none).money.reasons, String(high)).toEqual(unusable('high'));
+    }
+    // A HIGH AT OR UNDER THE CLOSE HAS NO TARGET, and that is a valid record ("a legitimate null retains no_target"):
+    // the scan's own check fails it for `no_target`, and the answer is `no_target`, not unusable levels
+    for (const high of [100.4, 99.8]) {
+      const none = made(high);
+      expect(none.setup.levels, String(high)).toMatchObject({ high, target: null });
+      expect(none.setup.closeCheck).toMatchObject({ passed: false, failed: ['no_target'] });
+      expect(sizeTradeOf(none).money.reasons, String(high)).toEqual([{ code: 'no_target', input: 'setup.closeCheck', basis: 'signal_close' }]);
+      // a target written in beside such a high contradicts it, whatever the stored check says: no money, as unusable levels
+      const written = made(high);
+      written.setup.levels.target = 108.4;
+      expect(sizeTradeOf(written).money.reasons[0], String(high)).toEqual({ code: 'levels_unusable', input: 'setup.levels', fields: ['target'] });
+    }
+    // and a record the scan's own rule makes on another high is believed: its target is that high
+    expect(sizeTradeOf(made(120))).toMatchObject({ money: { answer: 'sized' }, target: { price: 120 } });
   });
 
   it('ct1: refused on the price paid: the target further than the stop on the close and nearer on the price paid; the stop inside the band on the close and too far on the price paid', () => {
@@ -1491,21 +1553,25 @@ describe('exact arithmetic: every rounding makes the size smaller', () => {
     // the one fill window, as a chosen plan's record names it
     expect(FILL_WINDOW).toBe('0900_central');
     // the rule's version moved on with Astra's three rulings (v0.2), with the plan thread's answer to question 8
-    // (v0.3), and with Astra's rulings of 24 Dec 2026 on session 2 (v0.4). It stays provisional
-    expect(TRADE_SIZING_VERSION).toBe('trade-sizing/v0.4-provisional');
+    // (v0.3), with Astra's rulings of 24 Dec 2026 on session 2 (v0.4), and with the four changes of her review of that
+    // session (v0.5). It stays provisional
+    expect(TRADE_SIZING_VERSION).toBe('trade-sizing/v0.5-provisional');
   });
 
-  it('only the three reviewed families take money, each on the setup version and the levels rule it was reviewed on: read from the scan\'s own constants, and held here letter for letter', () => {
+  it('only the three reviewed families take money, each on the setup version and the levels rule it was reviewed on: written out in the rule itself, and compared here with the scan\'s own of today', () => {
     // Astra's three pairs of family and levels rule, and beside each the scan's setup version her own check matched
-    // (the stricter reading, said in the build record). HELD AS WRITTEN: when the scan moves a family to another setup
-    // version or another levels rule, this row goes red, and that family takes no paper money until it is reviewed again.
+    // (the stricter reading, said in the build record). WRITTEN OUT IN THE RULE (her review of session 2, question 22:
+    // "Pin the three reviewed families, setup versions and levels rules in sizing itself. Retain a test comparing them
+    // with the scan."). When the scan moves a family to another setup version or another levels rule, the rule goes on
+    // refusing it (tradeSizing.reviewed.test.js), and THIS ROW GOES RED: the comparison below is with the scan's own
+    // list as it stands. It stays red until the new pair is reviewed and written in the rule.
     expect(SIZED_FAMILIES).toEqual([
       { family: 'tf1', setupVersion: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.1' },
       { family: 'dv1', setupVersion: 'dv-setup-v1', levelsRule: 'first-close-above-levels/v0.1' },
       { family: 'ct1', setupVersion: 'ct-setup-v1', levelsRule: 'failed-breakdown-levels/v0.1' },
     ]);
     expect(Object.isFrozen(SIZED_FAMILIES) && SIZED_FAMILIES.every(Object.isFrozen)).toBe(true);
-    // the names are the scan's own, not typed again in the rule: its families' ids, and what each says made its rows
+    // THE COMPARISON WITH THE SCAN: its families' ids, and what each says made its rows, are the three written in the rule
     expect(SIZED_FAMILIES.map((f) => f.family)).toEqual(SCAN_NAMES.ids);
     for (const reviewed of SIZED_FAMILIES) {
       const versions = scanOf(reviewed.family);
@@ -1514,10 +1580,15 @@ describe('exact arithmetic: every rounding makes the size smaller', () => {
     expect(SCAN_NAMES.levelsRules).toEqual(SIZED_FAMILIES.map((f) => f.levelsRule));
     // every family the scan has today is one of the three: a fourth is Follow it only until it is ruled in
     expect([...SCAN_NAMES.families].sort()).toEqual(SIZED_FAMILIES.map((f) => f.family).sort());
-    // and in the rule's own text no family's id, setup version or levels rule is written out: each is read
-    for (const word of ['tf1', 'dv1', 'ct1', 'tf-setup-v1', 'dv-setup-v1', 'ct-setup-v1', 'pullback-resume-levels', 'first-close-above-levels', 'failed-breakdown-levels']) {
-      expect(stripComments(readFileSync(path.join(HERE, 'tradeSizing.js'), 'utf8'), 'tradeSizing.js'), word).not.toContain(word);
-    }
+    // IN THE RULE'S OWN CODE each family's id, setup version and levels rule is written out once, in that list, and
+    // nowhere else: no second copy that could drift from the first
+    const ruleCode = stripComments(readFileSync(path.join(HERE, 'tradeSizing.js'), 'utf8'), 'tradeSizing.js');
+    for (const word of SIZED_FAMILIES.flatMap((f) => [f.family, f.setupVersion, f.levelsRule])) expect(ruleCode.split(`'${word}'`).length - 1, word).toBe(1);
+    for (const stem of ['tf1', 'dv1', 'ct1', 'tf-setup-', 'dv-setup-', 'ct-setup-', 'pullback-resume-levels', 'first-close-above-levels', 'failed-breakdown-levels']) expect(ruleCode.split(stem).length - 1, stem).toBe(1);
+    // and the list is made of nothing read from the scan: the rule imports neither the scan's list of families nor its
+    // constants (the row on the rule's imports, below, names every file it does import)
+    expect(importSpecifiersOf(ruleCode, 'tradeSizing.js').filter((s) => /setupScan\/(?:families|constants)/.test(s))).toEqual([]);
+    expect(ruleCode).toMatch(/^export const SIZED_FAMILIES = Object\.freeze\(\[\n(?: {2}Object\.freeze\(\{ family: '[a-z0-9]+', setupVersion: '[a-z0-9.-]+', levelsRule: '[a-z0-9./-]+' \}\),\n){3}\]\);$/m);
   });
 
   it('shares are rounded down once: 74.7266169 is 74.726616, never 74.726617', () => {
@@ -1579,7 +1650,7 @@ describe('the answer\'s shape', () => {
     answers.push(size({ book: sameStockBook() }), size({ report: { known: true, touches: NIGHT_BEFORE } }));
     for (const a of answers) {
       expect(Object.keys(a)).toEqual(KEYS);
-      expect(a).toMatchObject({ version: 'trade-sizing/v0.4-provisional', plannedLossVersion: 'planned-loss/v0.1-provisional', at: 'choice', plan: null });
+      expect(a).toMatchObject({ version: 'trade-sizing/v0.5-provisional', plannedLossVersion: 'planned-loss/v0.1-provisional', at: 'choice', plan: null });
       // where a stop, a target or the inputs are shown, they have the same fields in every answer
       if (a.stop !== null) expect(Object.keys(a.stop)).toEqual(['price', 'basis', 'distance', 'side', 'forBook', 'tie', 'scan']);
       if (a.target !== null) expect(Object.keys(a.target)).toEqual(['price', 'basis', 'check', 'reward', 'risk', 'tie', 'scan']);
@@ -1723,15 +1794,17 @@ describe('nothing the app runs reads it yet (tasks 6.4 and 7.1 will)', () => {
   const text = readFileSync(path.join(HERE, 'tradeSizing.js'), 'utf8');
   const code = (s) => stripComments(s, 'tradeSizing.js');
 
-  it('its three files are imported only by one another, by their six test files, by the one fixture the window\'s tests share and by the offline count\'s one door; no other file\'s code so much as names them', () => {
+  it('its three files are imported only by one another, by their seven test files, by the one fixture the window\'s tests share and by the offline count\'s one door; no other file\'s code so much as names them', () => {
     expect(files.length).toBeGreaterThan(4000);
     for (const top of ['api/', 'src/', 'scripts/', 'test/', 'research/', 'discovery/', 'tracer/']) expect(files.some((f) => f.path.startsWith(top)), top).toBe(true);
     expect(files.some((f) => !f.path.includes('/'))).toBe(true); // the scripts at the top
     for (const own of OWN) expect(files.some((f) => f.path === own), own).toBe(true);
     // the window has three test files: its rows on the rule's own fills, Astra's two grids of marks, and the combined
-    // check as a safeguard (fills the rule would not give, through a double of the fill's file)
+    // check as a safeguard (fills the rule would not give, through a double of the fill's file). The rule has three:
+    // this file, its four properties, and the reviewed pairs on a scan that has moved on (Astra's review of session 2,
+    // question 22: through a double of the scan's list of families)
     const TESTS = [
-      'api/_utils/practiceField/tradeSizing.properties.test.js', 'api/_utils/practiceField/tradeSizing.test.js', 'api/_utils/practiceField/tradeSizingBook.grid.test.js',
+      'api/_utils/practiceField/tradeSizing.properties.test.js', 'api/_utils/practiceField/tradeSizing.reviewed.test.js', 'api/_utils/practiceField/tradeSizing.test.js', 'api/_utils/practiceField/tradeSizingBook.grid.test.js',
       'api/_utils/practiceField/tradeSizingBook.safeguard.test.js', 'api/_utils/practiceField/tradeSizingBook.test.js', 'api/_utils/practiceField/tradeSizingFill.test.js',
     ];
     // the fixture those three share chooses its made-up plans with the rule itself: a test's helper, under __fixtures__
@@ -1795,14 +1868,16 @@ describe('nothing the app runs reads it yet (tasks 6.4 and 7.1 will)', () => {
     expect(n('/* tradeSizing.js sizes it */\nexport const a = 1; // see tradeSizing.js')).toHaveLength(0);
     expect(SCRIPT.test('x.mts') && SCRIPT.test('x.cjs') && SCRIPT.test('x.tsx') && !SCRIPT.test('x.json')).toBe(true);
   });
-  it('it imports these eleven files and no other, and its code names no clock, chance, process or network', () => {
-    // Three more with Astra's rulings of 24 Dec 2026. The market schedule, for its one pure question of a date (is it
-    // a trading session: question 4); it reads no clock for it. And two more of the scan's own files, for the names of
-    // the reviewed families (question 3): its constants and its list of families. The scan's import guard names this
-    // file already, for the scan's exact checks at a price (levels.js, with Astra's ruling 1 of session 1).
+  it('it imports these nine files and no other, and its code names no clock, chance, process or network', () => {
+    // One more with Astra's rulings of 24 Dec 2026: the market schedule, for its one pure question of a date (is it a
+    // trading session: question 4); it reads no clock for it. Two of the scan's own files were read for the names of
+    // the reviewed families (question 3), its constants and its list of families, until her review of session 2
+    // (question 22): the three pairs are written out in the rule now, and NEITHER FILE IS IMPORTED. Of the scan it
+    // reads one file, levels.js, for the scan's exact checks at a price (Astra's ruling 1 of session 1); the scan's
+    // import guard names this file for that.
     expect(importSpecifiersOf(text, 'tradeSizing.js')).toEqual([
       '../../../src/data/practiceFieldSlots.js', '../mandateRounding.js', '../marketSchedule.js', '../setupEvaluator/evidenceValues.js',
-      '../setupScan/constants.js', '../setupScan/families.js', '../setupScan/levels.js', './constants.js', './fills.js', './money.js', './plannedLoss.js',
+      '../setupScan/levels.js', './constants.js', './fills.js', './money.js', './plannedLoss.js',
     ]);
     // of the schedule file it takes that one function and nothing else: no "now", no clock
     expect(text).toMatch(/^import \{ getSessionForDate \} from '\.\.\/marketSchedule\.js';$/m);

@@ -265,7 +265,8 @@ export function sameStockBook() {
     marksSession: SIGNAL,
     positions: [
       position('HELD', { symbol: SYMBOL, shares: 100 }),
-      position('EARLIER_PLAN', { symbol: SYMBOL, state: 'chosen', shares: 75 }),
+      // a chosen plan's record is of the stock its id names (the scan's own id): the second family's setup of the night before
+      position(`${NIGHT_BEFORE}_${SYMBOL}_dv1`, { symbol: SYMBOL, state: 'chosen', shares: 75 }),
     ],
   };
 }

@@ -416,20 +416,31 @@ describe('fills at the size chosen, where two readings of one stock\'s daily dol
   const trading = (input, dollarVolume) => { input.prices = { ...input.prices, dollarVolume: { ...input.prices.dollarVolume, value: dollarVolume } }; return input; };
   beforeEach(() => { fills.as = 'chosen'; });
 
-  it('the stock\'s allowance for its fills together is the smaller reading', () => {
-    // Each fill's own check is on its own reading. Together they are held to the smaller: 30 shares (3,015.01) read on
-    // 5,000,000 a day and 40 (4,020.02) read on 8,000,000: 7,035.03 against 5,000
+  it('two readings never reach the check of the fills together: every plan of the stock is refused before any is sized, whatever the double would fill', () => {
+    // UNTIL v0.5 each fill's own check was on its own reading, and the fills together were held to the smallest
+    // reading AMONG THE FILLS. This row forced both plans' chosen quantities through and saw 7,035.03 against 5,000,
+    // and the build record cited it as the safeguard. It held only where both plans took a fill: where the plan with
+    // the smaller reading failed alone, the real rule kept the other on the larger reading (Astra's review of session
+    // 2, question 19; her case is in tradeSizingBook.test.js, on the real fill rule). NOW THE WINDOW REFUSES BOTH
+    // PLANS BEFORE EITHER IS SIZED, so the double has nothing to fill: 30 shares read on 5,000,000 a day and 40 read
+    // on 8,000,000
+    const unknown = { answer: 'follow_only', reasons: [{ code: 'daily_volume_unknown', input: 'prices.dollarVolume', because: 'readings_differ' }] };
     const made = [byHand(trading(inStock('FIXT'), 5_000_000), 30), byHand(trading(averageIn('FIXT'), 8_000_000), 40)];
     const { window } = windowOf({ made, price: 100.4 });
-    expect(rowOf(window.combined, 'daily_volume', 'FIXT')).toMatchObject({ kept: false, withinLimit: false, limitUsd: 5000, usedUsd: 7035.03, roomUsd: -2035.03 });
-    refusedTogether(window, ['daily_volume'], ['FIXT']);
+    expect(window.answers.map((a) => [a.money, a.size, a.limits])).toEqual([[unknown, null, null], [unknown, null, null]]);
+    expect(window.combined).toBeNull();
     // whichever plan has the smaller reading
     const turned = windowOf({ made: [byHand(trading(inStock('FIXT'), 8_000_000), 30), byHand(trading(averageIn('FIXT'), 5_000_000), 40)], price: 100.4 }).window;
-    expect(rowOf(turned.combined, 'daily_volume', 'FIXT')).toMatchObject({ kept: false, limitUsd: 5000, usedUsd: 7035.03 });
-    // with both read on the larger the same two fills are kept
+    expect(turned.answers.map((a) => a.money)).toEqual([unknown, unknown]);
+    expect(turned.combined).toBeNull();
+    // ONE READING FOR BOTH, the larger: the same two fills are kept
     const wide = windowOf({ made: [byHand(trading(inStock('FIXT'), 8_000_000), 30), byHand(trading(averageIn('FIXT'), 8_000_000), 40)], price: 100.4 }).window;
     expect(rowOf(wide.combined, 'daily_volume', 'FIXT')).toMatchObject({ kept: true, limitUsd: 8000, usedUsd: 7035.03, roomUsd: 964.97 });
     expect(wide.combined.kept).toBe(true);
+    // ONE READING FOR BOTH, the smaller: the two fills at the size chosen are 7,035.03 against 5,000, and neither is committed
+    const narrow = windowOf({ made: [byHand(trading(inStock('FIXT'), 5_000_000), 30), byHand(trading(averageIn('FIXT'), 5_000_000), 40)], price: 100.4 }).window;
+    expect(rowOf(narrow.combined, 'daily_volume', 'FIXT')).toMatchObject({ kept: false, withinLimit: false, limitUsd: 5000, usedUsd: 7035.03, roomUsd: -2035.03 });
+    refusedTogether(narrow, ['daily_volume'], ['FIXT']);
   });
 });
 

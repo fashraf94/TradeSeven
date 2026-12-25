@@ -37,9 +37,14 @@
 // fails, nothing is committed and the limit is named.
 //
 // THE TWO VOLUME LIMITS ARE THE STOCK'S IN THIS WINDOW (Astra, 24 Dec 2026, question 2), across families:
-//   ONE READING A STOCK  the plans of one stock share one opening half hour. Where the readings handed in for one
-//                        stock are not the same reading, none can be trusted for it: each of the stock's plans is
-//                        answered with the opening volume unknown (`readings_differ`).
+//   ONE READING A STOCK  the plans of one stock share one opening half hour and one day's volume. Where the readings
+//                        handed in for one stock are not the same reading, none can be trusted for it, and each of
+//                        the stock's plans is refused before any is sized (`readings_differ`): the opening volume
+//                        unknown for readings of the opening half hour, the daily volume unknown for readings of the
+//                        20-session dollar volume (Astra's review of session 2, question 19). Other stocks go on.
+//                        (Before that ruling each plan's own check used its own reading of the dollar volume, and
+//                        the fills together were held to the smallest reading AMONG THE FILLS THAT WENT THROUGH: a
+//                        plan refused on a smaller reading took that reading out of the check with it.)
 //   SHARED OUT           each plan's own check gives it its part of the 1% (by the shares it was chosen with, among
 //                        every plan the book held for the stock in this window) and holds its dollars to the 0.1%
 //                        less what the stock's other plans claim. A plan that fails, is cut, or is not handed in keeps
@@ -55,6 +60,9 @@
 //                        cannot be told here, so the stock's group cannot be named: none of the stock's other plans
 //                        is filled, and each names the record (`book_position_unusable`, `GROUP_NOT_AS_RECORDED`).
 //                        A plan that fails keeps its part of the stock's volume, and here its part cannot be worked.
+//   A RECORD WHOSE SYMBOL IS NOT THE STOCK ITS ID NAMES  is held by each plan's own check, before any plan is grouped
+//                        with its stock (tradeSizing.js, the book): no plan of either stock is filled beside it,
+//                        whether or not its own plan is handed in to this window.
 
 import { roundUsd } from '../mandateRounding.js';
 import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
@@ -71,7 +79,7 @@ export const WINDOW_UNREADABLE = Object.freeze(['plans_missing', 'plan_unnamed',
  */
 export const COMBINED_LIMITS = Object.freeze(['cash_kept_free', 'planned_risk', 'stop_distance', 'joint_stressed_loss', 'single_position', 'daily_volume', 'opening_volume']);
 
-/** Why a stock's opening volume is unknown to every one of its plans: the readings handed in for it are not one reading. */
+/** Why a stock's opening volume, or its daily dollar volume, is unknown to every one of its plans: the readings handed in for it are not one reading. */
 export const READINGS_DIFFER = 'readings_differ';
 
 /**
@@ -145,10 +153,11 @@ function combinedOf(book, answers) {
   const session = book.marksSession;
   const fillsIn = (symbol) => sized.filter((a) => a.setup.symbol === symbol);
   // The 0.1%: the dollars of the stock's fills, beside what its plans of this window that were NOT HANDED IN still
-  // claim, against one dollar in a thousand of its average daily dollar volume (the smallest reading among its fills,
-  // should two differ). A plan that was handed in and takes no fill is not in `used`, as in every row above: its claim
-  // is counted in the second check, where the room it leaves absorbs nothing. Judged both ways, like the limits above.
-  // Each side is written thousand-fold, so no division is made.
+  // claim, against one dollar in a thousand of its average daily dollar volume (one reading a stock: `fillWindowOf`
+  // saw to that before any plan was sized, so the fills here all carry the one reading every plan of the stock was
+  // handed). A plan that was handed in and takes no fill is not in `used`, as in every row above: its claim is counted
+  // in the second check, where the room it leaves absorbs nothing. Judged both ways, like the limits above. Each side
+  // is written thousand-fold, so no division is made.
   const dailyRow = (symbol) => {
     const inWindow = (use) => use.symbol === symbol && use.entrySession === session;
     const mine = plans.filter(inWindow);
@@ -230,9 +239,24 @@ export function fillWindowOf(asked) {
     const v = isObject(plan.fill) ? plan.fill.openingVolume : null;
     return JSON.stringify(isObject(v) ? [v.ok === true, partOf(v.value), partOf(v.session)] : null);
   };
+  // THE SAME FOR THE STOCK'S DAILY DOLLAR VOLUME (Astra's review of session 2, question 19): one trusted reading a
+  // stock in this window, across families. A reading is its answer, its value and the sessions it says it covers.
+  // Where the readings handed in for a stock are not one reading, every plan of that stock is asked with the daily
+  // volume unknown, before any is sized: no plan's fill is checked on a reading another plan of the stock contradicts.
+  const dailyOf = (plan) => {
+    const v = isObject(plan.prices) ? plan.prices.dollarVolume : null;
+    const w = isObject(v) && isObject(v.window) ? v.window : null;
+    return JSON.stringify(isObject(v) ? [v.ok === true, partOf(v.value), w === null ? null : [partOf(w.sessions), partOf(w.from), partOf(w.to)]] : null);
+  };
   const readings = new Map();
-  for (const plan of plans) readings.set(plan.setup.symbol, (readings.get(plan.setup.symbol) ?? new Set()).add(readingOf(plan)));
-  const asAsked = (plan) => (readings.get(plan.setup.symbol).size === 1 ? plan : { ...plan, fill: { ...(isObject(plan.fill) ? plan.fill : {}), openingVolume: { ok: false, reason: READINGS_DIFFER } } });
+  const dailies = new Map();
+  for (const plan of plans) {
+    readings.set(plan.setup.symbol, (readings.get(plan.setup.symbol) ?? new Set()).add(readingOf(plan)));
+    dailies.set(plan.setup.symbol, (dailies.get(plan.setup.symbol) ?? new Set()).add(dailyOf(plan)));
+  }
+  const withOpening = (plan) => (readings.get(plan.setup.symbol).size === 1 ? plan : { ...plan, fill: { ...(isObject(plan.fill) ? plan.fill : {}), openingVolume: { ok: false, reason: READINGS_DIFFER } } });
+  const withDaily = (plan) => (dailies.get(plan.setup.symbol).size === 1 ? plan : { ...plan, prices: { ...(isObject(plan.prices) ? plan.prices : {}), dollarVolume: { ok: false, reason: READINGS_DIFFER } } });
+  const asAsked = (plan) => withDaily(withOpening(plan));
 
   const each = plans.map((plan) => fillTradeOf({ ...asAsked(plan), book })).sort((a, b) => (a.setup.id < b.setup.id ? -1 : 1));
   // A PLAN HANDED IN HERE THAT ITS OWN RECORD PUTS IN ANOTHER ENTRY SESSION (the header): its own check has refused it,

@@ -95,8 +95,10 @@ export function madeUp(r, n) {
     // A chosen plan says which window it fills in. Every other one fills on the setup's own entry session (and, where
     // it is in the setup's own stock, shares that stock's volume limits with it); the rest fill the session after. No
     // number is drawn for it, so every case is the one it was before a plan had to say. It says its claim on cash too:
-    // its shares at its price, rounded up to the cent.
-    return made.state === 'chosen' ? { ...made, entrySession: i % 2 === 0 ? ENTRY : DAY_AFTER_ENTRY, window: WINDOW, reservedCents: claimOf(made) } : made;
+    // its shares at its price, rounded up to the cent. AND ITS ID IS THE SCAN'S OWN, NAMING ITS STOCK (`{session}_
+    // {symbol}_{family}`): the rule holds every chosen plan's record to the stock its id names. The last part tells
+    // the book's plans apart; no number is drawn for it either.
+    return made.state === 'chosen' ? { ...made, id: `${SIGNAL}_${made.symbol}_p${i}`, entrySession: i % 2 === 0 ? ENTRY : DAY_AFTER_ENTRY, window: WINDOW, reservedCents: claimOf(made) } : made;
   };
   const bookKind = r();
   // a book one risen position has brought to within a tenth of its joint stressed limit: the limit with least room left

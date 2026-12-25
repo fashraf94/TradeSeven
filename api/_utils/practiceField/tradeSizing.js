@@ -106,12 +106,19 @@
 // stock the 20% is for untold. A record that contradicts itself in one of those ways has no size.
 //
 // ONLY THE REVIEWED FAMILIES TAKE MONEY (Astra, 24 Dec 2026, question 3): `SIZED_FAMILIES`, three families, each with
-// the one setup version and the one levels rule it was reviewed on, the names read from the scan's own list. The
-// family the id names must be one of them; the scan's own record of what made the setup (`setup.scan`) must name that
-// setup version and that levels rule; and the levels themselves must be of that rule. Any other family, a family on
-// another family's levels, or a version this rule was not reviewed on: Follow it only (`family_not_supported`), until
-// it is added here. The same rule sizes all three, with no allowance of a family's own. For the third family the
-// target is checked too: it is the stored 20-session average when that is above the close, and none when it is not.
+// the one setup version and the one levels rule it was reviewed on. THE THREE ARE WRITTEN OUT IN THIS FILE (Astra's
+// review of session 2, question 22: "explicit support must be enforced by the rule"): when the scan moves a family to
+// another setup version or another levels rule, this rule goes on refusing it until the new pair is reviewed and
+// written here. The family the id names must be one of them; the scan's own record of what made the setup
+// (`setup.scan`) must name that setup version and that levels rule; and the levels themselves must be of that rule.
+// Any other family, a family on another family's levels, or a version this rule was not reviewed on: Follow it only
+// (`family_not_supported`). The same rule sizes all three, with no allowance of a family's own. Three more things the
+// scan records of what made a setup are KEPT, FOR THE RECORD, AND ARE NO CONDITION (question 17): the scan's own
+// version (`scan.version`), the research list's (`scan.listVersion`) and the not-trusted list's
+// (`scan.notTrustedVersion`). They stay in the scan's kept setup, which a plan's record names by its id.
+// EVERY FAMILY'S TARGET IS ITS RULE'S OWN (question 18; the third family's since question 3): the stored 20-session
+// high for the first two families, the stored 20-session average of closes for the third, when that is above the
+// signal close, and none when it is not. A stored target that is anything else is not the scan's: no size.
 //
 // EXACT ARITHMETIC (ruling 11; A12). L is taken from plannedLoss.js as written, floating point, unrounded. Every
 // number after it is read as the shortest decimal of its double and worked in whole numbers (evidenceValues.js);
@@ -130,7 +137,12 @@
 // EVERY CHOSEN PLAN SAYS WHICH WINDOW IT FILLS IN: its `entrySession` and its `window` (Astra, 24 Dec 2026, question
 // 2). The plans of one stock in one window share that stock's two volume limits, and which plans those are is read
 // from the book as it stood before the window, never from the fills that went through. A chosen plan that does not
-// say cannot be read. A BOOK IN WHICH ONE OF THE WINDOW'S PLANS IS ALREADY AN OPEN POSITION IS NOT THE BOOK BEFORE THE
+// say cannot be read. A CHOSEN PLAN'S RECORD IS OF THE STOCK ITS ID NAMES (Astra's review of session 2): the id is
+// the scan's own, `{session}_{symbol}_{family}`, and the record's `symbol` is what every limit of a stock groups it
+// by. A record whose symbol is not the one its id names was changed after the rule made it, and which of the two was
+// changed cannot be told: no plan of either stock is sized or filled beside it (`book_position_unusable`, because
+// `RECORD_NAMES_ANOTHER_STOCK`), whether or not that record's own plan is handed in. Other stocks go on.
+// A BOOK IN WHICH ONE OF THE WINDOW'S PLANS IS ALREADY AN OPEN POSITION IS NOT THE BOOK BEFORE THE
 // WINDOW: an open position is in no stock's group, so the plans still to fill would be shared out without it. A
 // caller fills a whole window from the one book (tradeSizingBook.js), or keeps that book until the window is done.
 // `price` is the current mark of an open position and the planned price paid of a chosen plan. `shares` is whole
@@ -156,8 +168,6 @@ import { PRACTICE_FIELD_SLOTS } from '../../../src/data/practiceFieldSlots.js';
 import { roundUsd } from '../mandateRounding.js';
 import { getSessionForDate } from '../marketSchedule.js';
 import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
-import { CT1_FAMILY, DV1_FAMILY, FAMILY } from '../setupScan/constants.js';
-import { FAMILIES } from '../setupScan/families.js';
 import { AVERAGE_LEVELS_RULE, BREAKDOWN_LEVELS_RULE, checkAt, ofAKnownRule, ofThisRule, stopBandOf } from '../setupScan/levels.js';
 import { MIN_LEG_USD } from './constants.js';
 import { costFractionOf, isCostTier } from './fills.js';
@@ -170,8 +180,11 @@ import { PLANNED_LOSS_VERSION, plannedLossOf, worstFallOf } from './plannedLoss.
  * v0.4 (24 Dec 2026, Astra's rulings on session 2): a fill is held to each of its own plan's reservations; the two
  * volume limits are the stock's in one window of the book; only the three reviewed families take money, the third
  * with its target checked; a known report date must be a trading session of the market calendar.
+ * v0.5 (24 Dec 2026, Astra's review of session 2): the three reviewed pairs are written out in this file; the first
+ * two families' targets are held to their rule as the third's is; a chosen plan's record must be of the stock its id
+ * names; and in a window the plans of one stock are handed one reading of its daily dollar volume (tradeSizingBook.js).
  */
-export const TRADE_SIZING_VERSION = 'trade-sizing/v0.4-provisional';
+export const TRADE_SIZING_VERSION = 'trade-sizing/v0.5-provisional';
 
 /** The two moments the rule is asked at. */
 export const MOMENTS = Object.freeze({ choice: 'choice', fill: 'fill' });
@@ -180,21 +193,19 @@ const CHOICE = Object.freeze({ at: MOMENTS.choice });
 /** The one fill window: 9:00 AM Central on the entry session (P1). Every chosen plan's record names it. */
 export const FILL_WINDOW = '0900_central';
 
-/** One reviewed family as the scan's own list registers it today: its setup version and its levels rule. */
-function reviewedOf(family) {
-  const versions = FAMILIES.find((f) => f.family === family).versions();
-  return Object.freeze({ family, setupVersion: versions.ruleSet.setupVersion, levelsRule: versions.levelsRule });
-}
 /**
- * THE FAMILIES THIS RULE SIZES (Astra, 24 Dec 2026, question 3): each with the setup version and the levels rule it
- * was reviewed on. The names are the scan's own, read from its list as it stands, and typed nowhere in this file. SO
- * THIS LIST MOVES WHEN THE SCAN MOVES: what holds it to the three pairs that were reviewed is the row of
- * tradeSizing.test.js that names them letter for letter, which goes red when the scan moves a family on, and stays
- * red until the new pair is reviewed and that row is changed. Nothing in this file refuses a version the scan has
- * moved to. (Reading the list brings the scan's own modules in with it, the nightly prices' reader among them. Of
- * those this file calls each family's `versions()`, which reads names, and nothing else.)
+ * THE FAMILIES THIS RULE SIZES (Astra, 24 Dec 2026, question 3), each with the setup version and the levels rule it
+ * was reviewed on: the Trend Follower's, the Diversifier's and the Contrarian's. WRITTEN OUT HERE, NOT READ FROM THE
+ * SCAN (Astra's review of session 2, question 22). So this list does not move when the scan moves: a family the scan
+ * has moved to another setup version or another levels rule is Follow it only, by this file's own check, until the
+ * new pair is reviewed and written here. tradeSizing.test.js holds that the three are the scan's own of today, and
+ * goes red when the scan moves one. (Nothing of the scan's list of families is read by this file any more.)
  */
-export const SIZED_FAMILIES = Object.freeze([FAMILY, DV1_FAMILY, CT1_FAMILY].map(reviewedOf));
+export const SIZED_FAMILIES = Object.freeze([
+  Object.freeze({ family: 'tf1', setupVersion: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.1' }),
+  Object.freeze({ family: 'dv1', setupVersion: 'dv-setup-v1', levelsRule: 'first-close-above-levels/v0.1' }),
+  Object.freeze({ family: 'ct1', setupVersion: 'ct-setup-v1', levelsRule: 'failed-breakdown-levels/v0.1' }),
+]);
 
 /** The three options: the share of marked equity a trade plans to lose, as an exact fraction. High is never offered. */
 export const RISK_OPTIONS = Object.freeze({
@@ -411,6 +422,22 @@ const blankAnswer = (at) => ({
   inputs: null,
 });
 
+/**
+ * Why a stock's plans are not sized or filled beside a chosen plan's record: the record's `symbol` is not the stock
+ * its own id names, so which stock's limits it belongs to cannot be told (Astra's review of session 2).
+ */
+export const RECORD_NAMES_ANOTHER_STOCK = 'record_names_another_stock';
+
+/**
+ * What a scan id names as its stock (`{session}_{symbol}_{family}`: three parts, none holding an underscore, the
+ * first a session and the last a family's name), or null for an id of another form, which names none. It is only
+ * ever compared with a record's own symbol, which is a symbol: a middle part that is none equals no record's.
+ */
+function stockOfId(id) {
+  const parts = id.split('_');
+  return parts.length === 3 && isSession(parts[0]) && parts[2].length > 0 ? parts[1] : null;
+}
+
 /** The family is the suffix of the scan's id: `{session}_{symbol}_{family}`. */
 function familyOf(setup) {
   if (!isWord(setup.id) || !isWord(setup.symbol) || !isSession(setup.signalSession)) return null;
@@ -446,6 +473,8 @@ function reviewedFamilyOf(setup, family, reasons) {
 
 /** What the levels' rule works its stop out from, beside the range: the names are the scan's own (levels.js). */
 const stopInputOf = (levels) => (ofThisRule(levels, AVERAGE_LEVELS_RULE) ? 'average' : 'low');
+/** What the levels' rule makes its target of: the third family's from its average of closes, the first two from their high. */
+const targetInputOf = (levels) => (ofThisRule(levels, BREAKDOWN_LEVELS_RULE) ? 'average' : 'high');
 
 /** Is `price` above the stop the scan works out from these levels? Its own exact comparison, asked at that price. */
 const aboveTheStop = (price, levels) => !checkAt(price, levels).failed.includes('at_or_below_stop');
@@ -453,7 +482,8 @@ const aboveTheStop = (price, levels) => !checkAt(price, levels).failed.includes(
 /**
  * The setup's levels, or null with why they cannot be used. They can be used when the scan's own functions can read
  * them and give the stored record again: each figure is a price, the rule is one the scan works a stop out by, the
- * stored stop is that stop to a hair, and a close check that says it passed passes when asked again.
+ * stored stop is that stop to a hair, the stored target is the one its rule makes, and a close check that says it
+ * passed passes when asked again.
  */
 function levelsOf(setup, reasons) {
   if (!isObject(setup.levels)) { reasons.add('no_levels', { input: 'setup.levels' }); return null; }
@@ -463,23 +493,24 @@ function levelsOf(setup, reasons) {
   if (levels.target !== null && !isPrice(levels.target)) fields.push('target');
   if (typeof levels.rule !== 'string' || !ofAKnownRule(levels)) fields.push('rule');
   else if (!isPrice(levels[stopInputOf(levels)])) fields.push(stopInputOf(levels));
-  // THE THIRD FAMILY'S TARGET IS ITS RULE'S OWN (Astra, 24 Dec 2026, question 3): the stored 20-session average of
-  // closes when that is above the close, and none when it is not, by the scan's own exact comparison. A target beside
-  // an average that does not give it is not the scan's. A null target the average does give stays a setup with no target.
-  if (fields.length === 0 && ofThisRule(levels, BREAKDOWN_LEVELS_RULE)) {
-    if (!isPrice(levels.average)) fields.push('average');
-    else if (levels.target !== (compareDecimal(D(levels.average), D(levels.close)) > 0 ? levels.average : null)) fields.push('target');
-  }
+  // What the rule makes its target of is there: the 20-session high for the first two families, the 20-session
+  // average of closes for the third.
+  const from = targetInputOf(levels);
+  if (fields.length === 0 && !isPrice(levels[from])) fields.push(from);
   if (fields.length === 0) {
     // The scan works the stop out again from the low (or the average) and the range, and every answer below is made
     // on that one. A stored stop that is another number would be sized on one stop and judged on another.
-    if (!(aboveTheStop(levels.stop * (1 + HAIR), levels) && !aboveTheStop(levels.stop * (1 - HAIR), levels))) fields.push('stop');
-    // A check that says it passed is believed only when the scan's own check passes these levels at their close.
-    else if (setup.closeCheck?.passed === true) {
-      const again = checkAt(levels.close, levels).failed;
-      if (again.includes('at_or_below_stop')) fields.push('stop');
-      if (again.some((code) => code !== 'at_or_below_stop')) fields.push('target');
-    }
+    const stopAsWorked = aboveTheStop(levels.stop * (1 + HAIR), levels) && !aboveTheStop(levels.stop * (1 - HAIR), levels);
+    // EVERY FAMILY'S TARGET IS ITS RULE'S OWN (Astra, 24 Dec 2026: the third family's on question 3, the first two
+    // families' on question 18 of her review). The target is the figure its rule makes it of when that is above the
+    // close, and none when it is not, by an exact comparison as the scan makes it. A target beside a figure that does
+    // not give it is not the scan's. A null target the figure does give stays a setup with no target.
+    const targetAsMade = levels.target === (compareDecimal(D(levels[from]), D(levels.close)) > 0 ? levels[from] : null);
+    // A check that says it passed is believed only when the scan's own check passes these levels at their close
+    // (asked where the stop is the one the scan works out: with another stop its answer is of other levels).
+    const again = stopAsWorked && setup.closeCheck?.passed === true ? checkAt(levels.close, levels).failed : [];
+    if (!stopAsWorked || again.includes('at_or_below_stop')) fields.push('stop');
+    if (!targetAsMade || again.some((code) => code !== 'at_or_below_stop')) fields.push('target');
   }
   if (fields.length > 0) { reasons.add('levels_unusable', { input: 'setup.levels', fields }); return null; }
   return levels;
@@ -757,6 +788,7 @@ function bookOf(book, marks, setup, at, reasons) {
   const used = { plannedRisk: ZERO, stopDistance: ZERO, jointStressedLoss: ZERO, sameStock: ZERO, sameWindow: ZERO };
   const seen = new Set();
   const unusable = new Set();
+  const strays = new Set();
   let unnamed = 0;
   let own = null;
   let ownWrong = null;
@@ -782,6 +814,14 @@ function bookOf(book, marks, setup, at, reasons) {
     const exact = read.exact;
     if (exact === null) { unusable.add(id); continue; }
     seen.add(id);
+    // A CHOSEN PLAN'S RECORD IS OF THE STOCK ITS ID NAMES, checked before any plan is grouped with its stock (Astra's
+    // review of session 2). Where the two differ the record left one stock's group and joined another's, and which of
+    // the two is right cannot be told: a setup in either stock has no size beside it. Every chosen plan of the book
+    // is checked, handed in to this window or not. A setup in a third stock is answered as ever.
+    if (exact.state === 'chosen') {
+      const named = stockOfId(id);
+      if (named !== exact.symbol && (named === setup.symbol || exact.symbol === setup.symbol)) strays.add(id);
+    }
     const use = takenBy(exact);
     used.plannedRisk = addDecimal(used.plannedRisk, use.plannedRisk);
     used.stopDistance = addDecimal(used.stopDistance, use.stopDistance);
@@ -794,12 +834,17 @@ function bookOf(book, marks, setup, at, reasons) {
       peersMicro += exact.micro;
     }
   }
-  if (unnamed > 0 || unusable.size > 0) reasons.add('book_position_unusable', { input: 'book.positions', ids: [...unusable].sort(), unnamed });
+  // The positions that cannot be used, each named once. `because` is said where every one named is a chosen plan's
+  // record of another stock than its id names; a book that also holds a position that cannot be read at all says none.
+  if (unnamed > 0 || unusable.size > 0 || strays.size > 0) {
+    const onlyStrays = unnamed === 0 && unusable.size === 0;
+    reasons.add('book_position_unusable', { input: 'book.positions', ids: [...unusable, ...strays].sort(), unnamed, ...(onlyStrays ? { because: RECORD_NAMES_ANOTHER_STOCK } : {}) });
+  }
   if (ownWrong !== null) reasons.add('plan_unusable', { input: 'book.positions', id: setup.id, fields: ownWrong });
   // The cash a fill works with is free cash plus the plan's own claim given back: together they are part of equity too.
   if (own !== null && !wrong.includes('equityCents') && !wrong.includes('freeCashCents') && BigInt(book.freeCashCents) + own.claimCents > BigInt(book.equityCents)) wrong.push('freeCashCents');
   if (wrong.length > 0) reasons.add('book_unknown', { input: 'book', because: 'fields', fields: wrong });
-  if (wrong.length > 0 || unnamed > 0 || unusable.size > 0 || ownWrong !== null) return null;
+  if (wrong.length > 0 || unnamed > 0 || unusable.size > 0 || strays.size > 0 || ownWrong !== null) return null;
   return { equityCents: book.equityCents, freeCashCents: book.freeCashCents, marksSession: isSession(book.marksSession) ? book.marksSession : null, positions: book.positions.length, used, own, peersMicro };
 }
 

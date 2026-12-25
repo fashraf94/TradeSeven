@@ -1,7 +1,7 @@
 // api/_utils/practiceField/tradeSizingBook.test.js
 //
 // Beta task 6.2, session 2: several plans in one fill window (tradeSizingBook.js, A11), as Astra ruled it on
-// 24 December 2026 (rule v0.4). One book as it stood before the window; every other chosen plan reserved in full; no
+// 24 December 2026 (rule v0.4) and in her review of that session (v0.5). One book as it stood before the window; every other chosen plan reserved in full; no
 // fill above its chosen size, NOR ABOVE WHAT ITS OWN PLAN RESERVED of cash, of exposure, of planned loss and of
 // stressed loss; room one plan does not use is not handed to another; the two volume limits are the stock's in this
 // window, across families; the answer does not depend on the order the plans are handed in; and the combined fills are
@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importSpecifiersOf, memberNamesOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
-import { sizeTradeOf, TRADE_SIZING_VERSION, RESERVATION_LIMITS } from './tradeSizing.js';
+import { sizeTradeOf, TRADE_SIZING_VERSION, RESERVATION_LIMITS, RECORD_NAMES_ANOTHER_STOCK } from './tradeSizing.js';
 import { fillTradeOf, filledPositionOf, FILL_WINDOW } from './tradeSizingFill.js';
 import { fillWindowOf, WINDOW_UNREADABLE, COMBINED_LIMITS, READINGS_DIFFER, GROUP_NOT_AS_RECORDED } from './tradeSizingBook.js';
 import { SIGNAL, ENTRY, WINDOW, sizingInput, onLevels, emptyBook, bookBeside, position, whole, against, microWithin } from './__fixtures__/tradeSizingCases.js';
@@ -739,6 +739,90 @@ describe('the two volume limits are the stock\'s in this window, across families
     expect(sharesOf(windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty()], handIn: [forty()], price: 100.4, opening: 5000 }).window)).toEqual([40]);
   });
 
+  // ASTRA'S REVIEW OF SESSION 2: "A changed reservation symbol can still redistribute opening volume ... Validate every
+  // chosen reservation's symbol against its setup ID before grouping, including omitted plans." The id is the scan's
+  // own, `{session}_{symbol}_{family}`: the stock it names is the stock the record must be filed under.
+  it('a reservation whose symbol is not the stock its id names: its own fill is refused and no plan of either stock is filled beside it, handed in or not (v0.4 gave the second plan 40 shares, not 20)', () => {
+    const FIRST = `${SIGNAL}_FIXT_tf1`;
+    const answersOf = (window) => window.answers.map((x) => [x.setup.symbol, x.setup.family, x.size?.shares ?? null, codesOf(x)]);
+    const beside = (...ids) => ({ answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: RECORD_NAMES_ANOTHER_STOCK }] });
+    // HER CASE: the plans of 60 and 40 shares of one stock, on an opening half hour of 5,000 shares, and a plan in
+    // another stock. THE CONTROL, nothing changed: 30 and 20, and the other stock's 30
+    const others = () => [forty(), byHand(inStock('OTHR'), 30)];
+    expect(answersOf(windowOf({ made: [sixty(), ...others()], price: 100.4, opening: 5000 }).window)).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []], ['OTHR', 'tf1', 30, []]]);
+    // ONLY THE FIRST RESERVATION'S SYMBOL IS CHANGED; its id is left as it was
+    const moved = (symbol = 'ELSE') => { const first = sixty(); return { ...first, record: { ...first.record, symbol } }; };
+    expect(moved().record).toMatchObject({ id: FIRST, symbol: 'ELSE', state: 'chosen', shares: 60 });
+    const { alone, window } = windowOf({ made: [moved(), ...others()], price: 100.4, opening: 5000 });
+    // WHAT THE WINDOW ANSWERS, PLAN BY PLAN:
+    //   the first (FIXT, tf1)   its own record is not its setup's: `plan_unusable`, naming `symbol`. No fill
+    //   the second (FIXT, dv1)  no fill: a chosen plan whose id names this stock is filed under another, so the plans the
+    //                           stock's opening half hour is shared among cannot be named. It names that record
+    //   the third (OTHR)        fills its 30 shares as ever, and alone is checked and committed
+    expect(answersOf(window)).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_unusable']], ['OTHR', 'tf1', 30, []]]);
+    expect(window.answers[1].money).toEqual({ answer: 'follow_only', reasons: [{ code: 'plan_unusable', input: 'book.positions', id: FIRST, fields: ['symbol'] }] });
+    expect(RECORD_NAMES_ANOTHER_STOCK).toBe('record_names_another_stock');
+    expect(window.answers[0].money).toEqual(beside(FIRST));
+    // refused before any limit was worked out: the second has no share of the opening half hour at all, not 40 and not 20
+    expect([window.answers[0].size, window.answers[0].limits]).toEqual([null, null]);
+    expect(filledPositionOf(window.answers[0])).toBeNull();
+    expect(window.combined.checked.map((f) => [f.symbol, f.shares])).toEqual([['OTHR', 30]]);
+    expect(window.combined.kept).toBe(true);
+    expect(rowOf(window.combined, 'opening_volume', 'FIXT')).toBeUndefined();
+    // IT IS EACH PLAN'S OWN CHECK, made before any plan is grouped with its stock: asked alone on that book, each answers the same
+    expect(window.answers.map((x) => x.money)).toEqual([alone[1].money, alone[0].money, alone[2].money]);
+
+    // THE PLAN NOT HANDED IN: the changed record stays in the book and its plan is left out of the window. The second
+    // is refused all the same (the entry session's protection cannot see a plan that is not handed in; this one can)
+    const leftOut = windowOf({ made: [moved(), ...others()], handIn: others(), price: 100.4, opening: 5000 }).window;
+    expect(answersOf(leftOut)).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['OTHR', 'tf1', 30, []]]);
+    expect(leftOut.answers[0].money).toEqual(beside(FIRST));
+
+    // THE STOCK THE RECORD NOW NAMES is refused too: which of the two the record belongs to cannot be told. Changed to
+    // the other plan's stock, every plan of both stocks is refused, and a plan in a third stock fills
+    const third = () => byHand(inStock('THRD'), 10);
+    const into = windowOf({ made: [moved('OTHR'), ...others(), third()], price: 100.4, opening: 5000 }).window;
+    expect(answersOf(into)).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_unusable']], ['OTHR', 'tf1', null, ['book_position_unusable']], ['THRD', 'tf1', 10, []]]);
+    expect([into.answers[0].money, into.answers[2].money]).toEqual([beside(FIRST), beside(FIRST)]);
+    expect(into.combined.checked.map((f) => f.symbol)).toEqual(['THRD']);
+
+    // AN ID THAT NAMES NO STOCK (not the scan's form) is no stock's: the plans of the stock the record is filed under
+    // are refused beside it, and its own setup has no plan in the book
+    for (const id of ['A_PLAN', `${SIGNAL}_FIXT`, `${SIGNAL}_FIXT_`, `${SIGNAL}_fixt_tf1`, `${SIGNAL}_FIXT_tf1_x`, `x${SIGNAL}_FIXT_tf1`, '2026-06-31_FIXT_tf1']) {
+      const renamed = { ...sixty(), record: { ...sixty().record, id } };
+      const w = windowOf({ made: [renamed, ...others()], handIn: others(), price: 100.4, opening: 5000 }).window;
+      expect(answersOf(w), id).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['OTHR', 'tf1', 30, []]]);
+      expect(w.answers[0].money, id).toEqual(beside(id));
+    }
+    // and an id that names another stock than the record is filed under, with the symbol left as it was: both stocks
+    const named = { ...sixty(), record: { ...sixty().record, id: `${SIGNAL}_OTHR_dv1` } };
+    expect(answersOf(windowOf({ made: [named, ...others(), third()], handIn: [...others(), third()], price: 100.4, opening: 5000 }).window))
+      .toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['OTHR', 'tf1', null, ['book_position_unusable']], ['THRD', 'tf1', 10, []]]);
+
+    // TWO SUCH RECORDS are both named, in order; one beside a position that cannot be read at all is named with it, and
+    // no one cause is given for the two
+    const second = { ...forty(), record: { ...forty().record, symbol: 'ELSE' } };
+    const ct = () => byHand(breakdownIn('FIXT'), 25);
+    const two = windowOf({ made: [moved(), second, ct()], handIn: [ct()], price: 100.4, opening: 5000 }).window;
+    expect(two.answers[0].money).toEqual(beside(`${SIGNAL}_FIXT_dv1`, FIRST));
+    const mixed = windowOf({ made: [moved(), ct()], others: [position('HELD', { shares: -1 })], handIn: [ct()], price: 100.4, opening: 5000 }).window;
+    expect(mixed.answers[0].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [FIRST, 'HELD'].sort(), unnamed: 0 }]);
+
+    // AT THE CHOICE TOO: a setup of the stock is not sized beside that record, where it would have been held to what
+    // the 60 shares leave of the stock's limits; a setup in a third stock is sized as ever
+    const bookAt = (record) => ({ equityCents: 10_000_000, freeCashCents: 6_000_000, marksSession: SIGNAL, positions: [record] });
+    const choose = (input, record) => sizeTradeOf({ ...input, book: bookAt(record) });
+    expect(choose(breakdownIn('FIXT'), sixty().record)).toMatchObject({ money: { answer: 'sized' } });
+    expect(choose(breakdownIn('FIXT'), moved().record).money).toEqual(beside(FIRST));
+    expect(choose(breakdownIn('ELSE'), moved().record).money).toEqual(beside(FIRST));
+    expect(choose(breakdownIn('THRD'), moved().record)).toMatchObject({ money: { answer: 'sized' }, size: { shares: 74.726616 } });
+
+    // AN OPEN POSITION IS NOT A RESERVATION: it has traded already and takes none of the window's volume, and its id is
+    // not held to the scan's form (the book's own positions are named as the book names them)
+    const held = position('HELD', { symbol: 'FIXT', shares: 10 });
+    expect(answersOf(windowOf({ made: [sixty(), forty()], others: [held], price: 100.4, opening: 5000 }).window)).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []]]);
+  });
+
   it('across the three families in one stock: the 1% is shared by the shares each plan was chosen with, rounded down, and what rounding leaves is used by nobody', () => {
     const three = [inStock('FIXT'), averageIn('FIXT'), breakdownIn('FIXT')];
     const { choices, book } = chosenOn(emptyBook(), three);
@@ -806,6 +890,90 @@ describe('the two volume limits are the stock\'s in this window, across families
     const big = windowOf({ made: [sixty(), forty()], price: 100.4, amend: (plan) => ({ ...plan, fill: { ...plan.fill, openingVolume: { ok: true, value: 5000n, session: ENTRY } } }) });
     for (const answer of big.window.answers) expect(answer.money).toEqual({ answer: 'follow_only', reasons: [{ code: 'opening_volume_unknown', input: 'fill.openingVolume', because: 'volume_missing' }] });
     expect(big.window.answers.map((x) => x.money)).toEqual([big.alone[1].money, big.alone[0].money]);
+  });
+
+  // ASTRA'S REVIEW OF SESSION 2, QUESTION 19: "Require one trusted daily dollar-volume reading per stock, entry session
+  // and window, across families. Disagreement gives daily_volume_unknown with readings_differ. Other stocks proceed
+  // normally." HER CASE, WITH THE REAL FILL RULE (the row of tradeSizingBook.safeguard.test.js that the build record
+  // cited for this forced the chosen quantities through a double of the fill).
+  it('one trusted reading of the stock\'s daily dollar volume: two plans chosen on $8 million a day and handed $8 million and $5 million at the fill are both refused before either is sized (v0.4 filled the first: $7,510.05 beside the other reading\'s $5,000)', () => {
+    const unknown = { answer: 'follow_only', reasons: [{ code: 'daily_volume_unknown', input: 'prices.dollarVolume', because: 'readings_differ' }] };
+    const answersOf = (window) => window.answers.map((x) => [x.setup.symbol, x.setup.family, x.size?.shares ?? null, x.size?.usd ?? null]);
+    // CHOSEN ON ONE READING, $8 million a day: the stock's allowance is 8,000. The pullback takes its budget, 74.726616
+    // shares (7,510.05), and the second family's is held to the 489.95 left. A third plan is in another stock
+    const three = (second = 8_000_000) => [trading(inStock('FIXT'), 8_000_000), trading(averageIn('FIXT'), second), inStock('OTHR')];
+    const { choices, book } = chosenOn(emptyBook(), three());
+    expect(choices.map((c) => [c.setup.symbol, c.setup.family, c.size.shares, c.size.usd, c.binding])).toEqual([['FIXT', 'tf1', 74.726616, 7510.05, 'budget'], ['FIXT', 'dv1', 4.875057, 489.95, 'daily_volume'], ['OTHR', 'tf1', 74.726616, 7510.05, 'budget']]);
+    const plansAt = (second) => three(second).map((x) => atWindow(x));
+    // THE CONTROL: the same morning on the one reading: each fills the size it chose, and the stock's 8,000 is kept
+    const same = fillWindowOf({ book, plans: plansAt(8_000_000) });
+    expect(answersOf(same)).toEqual([['FIXT', 'dv1', 4.875057, 489.95], ['FIXT', 'tf1', 74.726616, 7510.05], ['OTHR', 'tf1', 74.726616, 7510.05]]);
+    expect(rowOf(same.combined, 'daily_volume', 'FIXT')).toMatchObject({ kept: true, limitUsd: 8000, usedUsd: 8000 });
+
+    // $8 MILLION FOR THE FIRST AND $5 MILLION FOR THE SECOND. Each asked alone, on its own reading: the second has no
+    // room (the first plan's 7,510.05 is over its 5,000) and the first fills whole. That is what v0.4's window kept:
+    // the second failed alone and took its reading out of the check of the fills together with it
+    const plans = plansAt(5_000_000);
+    const alone = plans.map((plan) => fillTradeOf({ ...plan, book }));
+    expect(alone.map((x) => [x.setup.family, x.money.answer, x.size?.usd ?? null])).toEqual([['tf1', 'sized', 7510.05], ['dv1', 'follow_only', null], ['tf1', 'sized', 7510.05]]);
+    expect(alone[1].money).toEqual(noRoom('daily_volume'));
+    // THE WINDOW: neither reading is trusted for the stock, and neither of its plans is sized
+    const window = fillWindowOf({ book, plans });
+    expect(answersOf(window)).toEqual([['FIXT', 'dv1', null, null], ['FIXT', 'tf1', null, null], ['OTHR', 'tf1', 74.726616, 7510.05]]);
+    expect(window.answers[0].money).toEqual(unknown);
+    expect(window.answers[1].money).toEqual(unknown);
+    // refused before any limit was worked out, so nothing of the stock reaches the check of the fills together
+    expect(window.answers.slice(0, 2).map((x) => [x.size, x.limits])).toEqual([[null, null], [null, null]]);
+    expect(window.answers.slice(0, 2).map(filledPositionOf)).toEqual([null, null]);
+    // THE OTHER STOCK GOES ON AS USUAL: its fill alone is checked, and committed
+    expect(window.answers[2]).toEqual(alone[2]);
+    expect(window.combined.checked.map((f) => [f.symbol, f.shares])).toEqual([['OTHR', 74.726616]]);
+    expect(window.combined.kept).toBe(true);
+    expect(rowOf(window.combined, 'daily_volume', 'FIXT')).toBeUndefined();
+    // whichever order the plans are handed in, and whichever of the two has the smaller reading
+    for (const order of everyOrderOf(plans)) expect(fillWindowOf({ book, plans: order })).toEqual(window);
+    const turned = fillWindowOf({ book, plans: [atWindow(trading(inStock('FIXT'), 5_000_000)), atWindow(trading(averageIn('FIXT'), 8_000_000)), atWindow(inStock('OTHR'))] });
+    expect(turned.answers.map((x) => x.money)).toEqual([unknown, unknown, alone[2].money]);
+
+    // EVERY WAY TWO READINGS ARE NOT ONE READING. A reading is whether it is known, its value, and the sessions it
+    // says it covers (how many, from which, to which)
+    const READINGS = {
+      'two values': (v) => ({ ...v, value: v.value + 1 }),
+      'one not known beside one given': () => ({ ok: false, reason: 'thin_history' }),
+      'one said not known, with the same value beside it': (v) => ({ ...v, ok: false }),
+      'the same value as text': (v) => ({ ...v, value: String(v.value) }),
+      'another last session': (v) => ({ ...v, window: { ...v.window, to: '2026-06-09' } }),
+      'another first session': (v) => ({ ...v, window: { ...v.window, from: '2026-05-01' } }),
+      'another count of sessions': (v) => ({ ...v, window: { ...v.window, sessions: 19 } }),
+      'no sessions said': ({ window: _window, ...v }) => v,
+      'no reading at all': () => undefined,
+      // values that cannot be written out: the window answers, and does not throw
+      'a value of the big kind': (v) => ({ ...v, value: 8_000_000n }),
+      'a value that holds itself': (v) => { const loop = { ...v }; loop.value = loop; return loop; },
+    };
+    for (const [how, other] of Object.entries(READINGS)) {
+      const handed = plansAt(8_000_000).map((plan, i) => (i === 1 ? { ...plan, prices: { ...plan.prices, dollarVolume: other(plan.prices.dollarVolume) } } : plan));
+      const w = fillWindowOf({ book, plans: handed });
+      expect(w.answers.map((x) => x.money), how).toEqual([unknown, unknown, alone[2].money]);
+      expect(w.combined.checked.map((f) => f.symbol), how).toEqual(['OTHR']);
+    }
+    // one plan handed no prices at all beside one that is: the same
+    const bare = plansAt(8_000_000).map((plan, i) => (i === 1 ? { ...plan, prices: undefined } : plan));
+    expect(fillWindowOf({ book, plans: bare }).answers.slice(0, 2).map((x) => x.money.reasons.find((r) => r.code === 'daily_volume_unknown'))).toEqual([unknown.reasons[0], unknown.reasons[0]]);
+    // what is NOT part of the reading changes nothing: the twenty days it was worked from, written out again
+    const again = plansAt(8_000_000).map((plan, i) => (i === 1 ? { ...plan, prices: { ...plan.prices, dollarVolume: { ...plan.prices.dollarVolume, daily: [...plan.prices.dollarVolume.daily], restated: ['x'] } } } : plan));
+    expect(fillWindowOf({ book, plans: again })).toEqual(same);
+
+    // ONE READING FOR BOTH THAT IS ITSELF NO READING is one reading: each plan's own check says what is wrong with it
+    const both = (change) => fillWindowOf({ book, plans: plansAt(8_000_000).map((plan, i) => (i < 2 ? { ...plan, prices: { ...plan.prices, dollarVolume: change(plan.prices.dollarVolume) } } : plan)) });
+    const because = (window_) => window_.answers.slice(0, 2).map((x) => x.money.reasons.map((r) => [r.code, r.because ?? null]));
+    expect(because(both(() => ({ ok: false, reason: 'thin_history' })))).toEqual([[['daily_volume_unknown', 'thin_history']], [['daily_volume_unknown', 'thin_history']]]);
+    expect(because(both((v) => ({ ...v, window: { ...v.window, sessions: 19 } })))).toEqual([[['daily_volume_unknown', 'not_twenty_sessions']], [['daily_volume_unknown', 'not_twenty_sessions']]]);
+    expect(because(both((v) => ({ ...v, value: 8_000_000n })))).toEqual([[['daily_volume_unknown', 'fact_missing']], [['daily_volume_unknown', 'fact_missing']]]);
+    // TWO READINGS IN TWO STOCKS are each stock's own: nothing is compared across stocks
+    const apart = chosenOn(emptyBook(), [trading(inStock('FIXT'), 8_000_000), trading(averageIn('OTHR'), 5_000_000)]);
+    const across = fillWindowOf({ book: apart.book, plans: [atWindow(trading(inStock('FIXT'), 8_000_000)), atWindow(trading(averageIn('OTHR'), 5_000_000))] });
+    expect(across.answers.map((x) => [x.setup.symbol, x.money.answer])).toEqual([['FIXT', 'sized'], ['OTHR', 'sized']]);
   });
 });
 

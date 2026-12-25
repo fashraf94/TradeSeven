@@ -261,7 +261,7 @@ describe('2. removing a limit never reduces a size', () => {
   });
 
   it('a held position moved to another stock lifts the 20% for one stock alone; a plan of that stock in the same window lifts its daily volume with it', () => {
-    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, symbol: 'ELSE' }), (p, x) => (inTheWindow(p, x) ? ['single_position', 'daily_volume'] : ['single_position']));
+    const { raised, moved } = withOnePositionChanged((p) => ({ ...p, symbol: 'ELSE', id: p.state === 'chosen' ? p.id.replace(`_${p.symbol}_`, '_ELSE_') : p.id }), (p, x) => (inTheWindow(p, x) ? ['single_position', 'daily_volume'] : ['single_position']));
     // every position that was in the setup's own stock lifts it, but for one in a book still past its 20% without it;
     // a row that lifted nothing would prove nothing. On this seed: 204 of the 205, and the size with it for 8
     const inTheStock = inputs.reduce((n, x) => n + x.book.positions.filter((p) => p.symbol === x.setup.symbol).length, 0);
