@@ -4,7 +4,8 @@
 // (api/_utils/__testsupport__/mandateFakeFirestore.js: versions, retries, one commit or none) wrapped so that it refuses
 // what the real SDK refuses and the double lets through: a query operator it does not know (the double answers every
 // document), a read after a write in one transaction, `undefined` or an array inside an array in a document, and any
-// write outside a transaction (there is no method for one). It adds what the store uses and the double lacks: `not-in`,
+// write outside a transaction but one (a document's plain `set`, which the report dates' one write uses:
+// companyReports/store.js). It adds what the store uses and the double lacks: `not-in`,
 // `select`, `getAll` with a field mask, and a query or getAll inside a transaction. A range matches text against text
 // only, and `not-in` skips a document with no such field or a null one, as Firestore does.
 //
@@ -73,7 +74,8 @@ export function makeWakeDb(seed = {}, { nested = false } = {}) {
   const refOf = (path) => {
     const parts = path.split('/');
     if ((nested ? parts.length % 2 !== 0 : parts.length !== 2) || parts.some((p) => !p)) throw new Error(`fake db: not a document path: ${path}`);
-    return { path, id: parts.at(-1), get: async () => snapOf(path, base._get(path)), ...(nested ? { collection: (sub) => colOf(`${path}/${sub}`) } : {}) };
+    const set = async (data) => { assertStorable(data, path); base._store.set(path, { data: structuredClone(data), version: base._versionOf(path) + 1 }); };
+    return { path, id: parts.at(-1), get: async () => snapOf(path, base._get(path)), set, ...(nested ? { collection: (sub) => colOf(`${path}/${sub}`) } : {}) };
   };
   // a collection's own documents: never those of a collection beneath one of them
   const pathsIn = (col) => [...base._store.keys()].filter((p) => p.startsWith(`${col}/`) && (!nested || p.split('/').length === col.split('/').length + 1));
