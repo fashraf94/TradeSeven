@@ -84,6 +84,13 @@ export function continuousWindowOf({ symbol, history, facts, night, size }) {
 
 const priceOf = (value, extra = {}) => ({ value, text: priceText(value), ...extra });
 
+/** The last `count` days of a window as they are drawn, the oldest first, and the stored splits its bars are restated across. */
+export const candlesOf = (w, count = w.bars.length) => ({
+  restated: w.splits.length > 0,
+  splits: w.splits.map((s) => ({ date: s.date, ratio: s.ratio, text: splitText(s.ratio) })),
+  days: w.bars.slice(0, count).map((b) => ({ date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume })).reverse(),
+});
+
 /**
  * Everything drawn from the stock's own window.
  * @param {{ bars: object[], splits: object[] }} w  continuousWindowOf's, of WINDOW_SESSIONS
@@ -103,11 +110,7 @@ export function drawnOf(w) {
   return {
     tonight, yesterday,
     yesterdaysDate: w.bars[1].date,
-    candles: {
-      restated: w.splits.length > 0,
-      splits: w.splits.map((s) => ({ date: s.date, ratio: s.ratio, text: splitText(s.ratio) })),
-      days: w.bars.slice(0, CANDLE_DAYS).map((b) => ({ date: b.date, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume })).reverse(),
-    },
+    candles: candlesOf(w, CANDLE_DAYS),
     averages: days.map((d, i) => ({ date: w.bars[i].date, sma20: d.facts.SMA_fast, sma50: d.facts.SMA_slow })).reverse(),
     // the night's own three, as text: the last value of each drawn line
     latest: { close: priceOf(tonight.facts.C), sma20: priceOf(tonight.facts.SMA_fast), sma50: priceOf(tonight.facts.SMA_slow) },

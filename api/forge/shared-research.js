@@ -129,10 +129,10 @@ import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { planRowOf } from '../_utils/directionPlans/row.js';
 import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
-import { pageFormOf, pagePictureOf, pagePlanOf } from '../_utils/directionPlans/pageCheckDay.js';
+import { pageFormOf, pagePictureOf, pagePlanOf, pageReplayOf } from '../_utils/directionPlans/pageCheckDay.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
-import { panelAnswerOf, panelActionOf, rowCheckOf } from '../_utils/planUpdates/answer.js';
+import { panelAnswerOf, panelActionOf, rowCheckOf, startDayOf } from '../_utils/planUpdates/answer.js';
 
 export const config = { maxDuration: 30 };
 
@@ -1734,14 +1734,19 @@ async function readRunOp(req, res, { db, uid, invited, nowMs }) {
 /**
  * The plan page's picture (planPicture/answer.js, which reads nothing while it is off, or for a caller the form's switch does not admit).
  * A day it marks that has passed by now is left out (directionPlans/pageCheckDay.js).
+ *
+ * `&replay=1` asks for the replay of a followed plan's pattern in its place: `{ patternReplay, code }`, on the same terms
+ * (monitoring in tabs, the server half, Part E). Any other value of it is not read, and the picture is answered.
  */
 async function readPictureOp(req, res, { db, uid, invited, nowMs }) {
   if (invited) await assertNoticeAccepted(db, { uid });
-  const { picture, code } = await pictureAnswerOf(() => db, {
+  const todayEt = etDateOf(new Date(nowMs).toISOString());
+  const replay = req.query.replay === '1' ? { startDayOf, todayEt } : null;
+  const { picture, patternReplay, code } = await pictureAnswerOf(() => db, {
     uid, id: invited ? invitedIdOf(req.query.picture) : req.query.picture, admitted: invited || sharedResearchFormOnFor(uid),
-    readPlan: (planId) => readPlan(db, { uid, planId }), readForm: (sessionId) => readOwnedSession(db, { uid, sessionId }),
+    readPlan: (planId) => readPlan(db, { uid, planId }), readForm: (sessionId) => readOwnedSession(db, { uid, sessionId }), replay,
   });
-  return res.status(200).json({ picture: pagePictureOf(picture, etDateOf(new Date(nowMs).toISOString())), code });
+  return res.status(200).json(replay === null ? { picture: pagePictureOf(picture, todayEt), code } : { patternReplay: pageReplayOf(patternReplay, todayEt), code });
 }
 
 /**

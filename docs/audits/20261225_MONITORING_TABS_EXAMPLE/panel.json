@@ -1,0 +1,122 @@
+{
+  "panel": {
+    "version": "update-panel/2",
+    "planId": "plan-1",
+    "rev": 3,
+    "symbol": "DE",
+    "name": "Deere & Company",
+    "following": true,
+    "ended": null,
+    "check": {"code": "read_through", "day": "2026-12-29", "words": "Dec 29", "next": {"day": "2027-01-08", "words": "Jan 8", "due": false}, "on": true},
+    "health": null,
+    "head": {"code": "read_through"},
+    "update": {
+      "updateId": "u-2",
+      "night": "2026-12-29",
+      "words": "Dec 29",
+      "result": "read_through",
+      "current": true,
+      "early": false,
+      "line": {"text": "CAT cut its outlook for farm machines.", "by": "model"},
+      "items": [],
+      "figures": null,
+      "priceTest": null,
+      "was": null,
+      "planEnded": false,
+      "why": null,
+      "answerable": true,
+      "mark": "useful",
+      "answers": ["keep"]
+    },
+    "earlier": {"items": [{"night": "2026-12-23", "words": "Dec 23", "result": "quiet", "line": {"text": "Nothing new on DE since the last check.", "by": "code"}}], "more": false},
+    "parts": {"premise": null, "link": null, "open": 0},
+    "test": {"line": "DE closes below 92.37.", "check": "price", "answerBy": null},
+    "price": {
+      "state": "shown",
+      "from": "2026-12-21",
+      "fromWords": "Dec 21",
+      "through": "2027-01-05",
+      "throughWords": "Jan 5",
+      "stock": {"symbol": "DE", "percent": 2.8, "text": "+2.8"},
+      "fund": {"symbol": "XLI", "percent": 0.2, "text": "+0.2"},
+      "fundLeftOut": null,
+      "series": [
+        {"day": "2026-12-21", "stock": 0, "fund": 0},
+        {"day": "2026-12-22", "stock": 8, "fund": 2},
+        {"day": "2026-12-23", "stock": -13, "fund": 2},
+        {"day": "2026-12-24", "stock": -21, "fund": 2},
+        {"day": "2026-12-28", "stock": -8, "fund": 2},
+        {"day": "2026-12-29", "stock": 15, "fund": 2},
+        {"day": "2026-12-30", "stock": 7, "fund": 2},
+        {"day": "2026-12-31", "stock": 22, "fund": 2},
+        {"day": "2027-01-04", "stock": 13, "fund": 2},
+        {"day": "2027-01-05", "stock": 28, "fund": 2}
+      ]
+    },
+    "scan": {
+      "state": "read",
+      "answer": "waiting",
+      "answerWord": "Waiting",
+      "line": "Waiting. It closed at $103.20, at or above its 20-session high ($103.00), but on 1.0 times its usual volume. A breakout needs at least 1.5.",
+      "night": "2027-01-05",
+      "nightWords": "Jan 5",
+      "labels": ["Look only"],
+      "play": false
+    },
+    "actions": {"first": "keep", "keep": true, "again": true, "stop": true, "mark": true, "newIdea": false},
+    "calendar": {
+      "from": "2026-12-01",
+      "to": "2027-04-06",
+      "reports": {"by": "nightly", "readOn": "2027-01-05", "through": "2027-04-07"},
+      "days": [
+        {"day": "2026-12-04", "kind": "economy", "code": "jobs_report", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2026-12-09", "kind": "economy", "code": "fed_decision", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2026-12-10", "kind": "economy", "code": "consumer_prices", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2026-12-21", "kind": "plan", "code": "followed", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2026-12-23", "kind": "plan", "code": "check_quiet", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2026-12-25", "kind": "closed", "code": "christmas", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2026-12-29", "kind": "plan", "code": "check_read_through", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-01-01", "kind": "closed", "code": "new_year", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-01-07", "kind": "around", "code": "report", "symbol": "TSCO", "name": "Tractor Supply", "relation": "customer", "timing": null, "expected": false, "afterCheck": true},
+        {"day": "2027-01-08", "kind": "plan", "code": "next_check", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-01-08", "kind": "economy", "code": "jobs_report", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-01-13", "kind": "economy", "code": "consumer_prices", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-01-18", "kind": "closed", "code": "mlk_day", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-01-27", "kind": "economy", "code": "fed_decision", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-01-28", "kind": "around", "code": "report", "symbol": "CAT", "name": "Caterpillar", "relation": "competitor", "timing": "before", "expected": false, "afterCheck": true},
+        {"day": "2027-02-05", "kind": "economy", "code": "jobs_report", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-02-11", "kind": "economy", "code": "consumer_prices", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-02-15", "kind": "closed", "code": "presidents_day", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-02-18", "kind": "company", "code": "report", "symbol": "DE", "name": "Deere & Company", "relation": null, "timing": "before", "expected": true, "afterCheck": true},
+        {"day": "2027-03-05", "kind": "economy", "code": "jobs_report", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-03-10", "kind": "economy", "code": "consumer_prices", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-03-17", "kind": "economy", "code": "fed_decision", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-03-26", "kind": "closed", "code": "good_friday", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false},
+        {"day": "2027-04-02", "kind": "economy", "code": "jobs_report", "symbol": null, "name": null, "relation": null, "timing": null, "expected": false, "afterCheck": false}
+      ],
+      "noDate": [{"symbol": "CMI", "name": "Cummins", "relation": "supplier", "why": "none"}]
+    },
+    "sources": [{"site": "news1.example.com", "url": "https://news1.example.com/story-1", "day": "2026-12-01", "parts": ["fact", "wrong_if"]}],
+    "level": "thin",
+    "companyInfo": {"name": "Deere & Company", "industry": "Machinery", "list": "game"},
+    "pattern": {
+      "now": {"night": "2027-01-05", "title": "Trend Follower, Breakout", "held": 3, "of": 6, "step": {"number": 4, "heading": "On active volume", "why": null, "line": "Not yet. Volume was 1.0 times its usual. A breakout needs at least 1.5."}},
+      "replay": true
+    },
+    "notes": {
+      "weeks": [
+        {"week": "2026-12-21", "days": ["followed",null, "check_quiet",null, "closed"], "code": "picked", "numbers": {"checks": 1, "found": 0, "gaps": 0, "every": true}, "did": [{"day": "2026-12-21", "code": "followed"}], "next": null},
+        {
+          "week": "2026-12-28",
+          "days": [null, "check_read_through",null,null, "closed"],
+          "code": "touched",
+          "numbers": {"checks": 1, "found": 0, "gaps": 0, "every": true},
+          "did": [{"day": "2026-12-30", "code": "useful"},{"day": "2026-12-30", "code": "keep"}],
+          "next": null
+        },
+        {"week": "2027-01-04", "days": [null,null,null,null,null], "code": "no_check", "numbers": {"checks": 0, "found": 0, "gaps": 0, "every": true}, "did": [], "next": "2027-01-08"}
+      ],
+      "older": false
+    }
+  }
+}

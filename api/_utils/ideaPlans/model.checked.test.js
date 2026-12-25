@@ -5,7 +5,8 @@
 //   - every check raises the revision by one (the go of 23 Dec 2026, section 4 point 6)
 //   - the health is stored with the night's close, the last check is written, the next check carries the night it was
 //     set for and keeps the form's own line; a check that moved no date leaves the old one as it is
-//   - only code ends a plan, and a plan is broken exactly when code ends it
+//   - only code ends a plan, and a plan is broken exactly when code ends it; the day of the close that ended it is kept
+//     when the check hands over one, and nothing else of what it hands over (ruling 5 of 25 Dec 2026)
 //   - "what we know": one entry added, the oldest of the check's own entries dropped
 //   - a plan that is not being followed is returned as it is
 //   - a check leaves a plan not checked only when it was not checked before; it never puts one back
@@ -168,10 +169,17 @@ describe('checkedPlanOf: only code ends a plan', () => {
     expect(after.story.at(-1).text).toBe('Ended by its wrong-if on Monday, January 4, 2027.');
   });
 
-  it('what the check itself hands over (with the day, the close and the level beside) ends the plan the same way, and none of the extra is stored', () => {
+  it('what the check itself hands over (with the day, the close and the level beside) ends the plan the same way: the day of the close is kept, and none of the rest', () => {
     const whole = { ...ENDS, at: NOW, day: NIGHT, close: 431.2, level: 435.54, side: 'below' };
     const after = checkedPlanOf(followed(), args({ result: 'wrong_if', health: BROKEN, ends: whole }));
-    expect(after.ended).toEqual({ at: NOW, by: 'code', reason: 'wrong_if_price' });
+    expect(after.ended).toEqual({ at: NOW, by: 'code', reason: 'wrong_if_price', day: NIGHT });
+    // a close older than the night checked (nights a run missed) keeps its own day
+    expect(checkedPlanOf(followed(), args({ result: 'wrong_if', health: BROKEN, ends: { ...whole, day: '2026-12-15' } })).ended.day).toBe('2026-12-15');
+  });
+
+  it.each([[undefined], [null], [''], ['soon'], ['2026-02-30'], [20261217], [{ day: NIGHT }]])('a day of %j is no calendar day: the plan still ends, with no day', (day) => {
+    const after = checkedPlanOf(followed(), args({ result: 'wrong_if', health: BROKEN, ends: { ...ENDS, day } }));
+    expect([after.status, after.ended]).toEqual(['ended', { at: NOW, by: 'code', reason: 'wrong_if_price' }]);
   });
 
   it.each([['player'], ['model'], ['monitor'], ['Code'], [''], [null], [undefined]])('ended by %j throws: nothing but code ends a plan here', (by) => {

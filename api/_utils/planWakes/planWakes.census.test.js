@@ -49,7 +49,10 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     // beta task 3.2, session 2 (the plan thread's ruling 16 of 22 Dec 2026; the go of 23 Dec 2026): the check's job closes
     // the wakes it answers through the store's own close (planChecks/store.js), reads the woken plans and one plan's open
     // wakes through the reader (planChecks/run.js, planChecks/reader.js), and the night script reads the woken plans
-    ['store.js', ['api/_utils/factSheet/reader.js', 'api/_utils/planChecks/store.js', 'scripts/plan-wake-night.mjs']],
+    // monitoring in tabs, the server half, Part A (the plan thread's ruling 10 of 25 Dec 2026): the calendar's own read of the
+    // report dates (companyReports/run.js), which the job calls after its run, takes the followed plans through this store's
+    // read, its window's days from the model and its batches from earnings.js; nothing of it reaches a rule or a wake
+    ['store.js', ['api/_utils/companyReports/run.js', 'api/_utils/factSheet/reader.js', 'api/_utils/planChecks/store.js', 'scripts/plan-wake-night.mjs']],
     ['run.js', ['api/cron/plan-wake.js']],
     ['reader.js', ['api/_utils/factSheet/reader.js', 'api/_utils/planChecks/reader.js', 'api/_utils/planChecks/run.js', 'scripts/plan-check-night.mjs']],
     // Beta task 3.3 (the update panel; the plan thread's ruling of 24 Dec 2026, answers 6 and 7): the panel's one door
@@ -58,7 +61,7 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     ['requestStore.js', ['api/_utils/planUpdates/source.js']],
     ['gate.js', ['api/_utils/planUpdates/source.js', 'api/cron/plan-wake.js']],
     // (task 3.2, session 2: the night a run decides, `latestNightOf`, for the check's run, its night's counts and its script)
-    ['model.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/night.js', 'api/_utils/planChecks/run.js', 'api/_utils/planUpdates/source.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-check-night.mjs', 'scripts/plan-wake-night.mjs']],
+    ['model.js', ['api/_utils/companyReports/run.js', 'api/_utils/factSheet/source.js', 'api/_utils/planChecks/night.js', 'api/_utils/planChecks/run.js', 'api/_utils/planUpdates/source.js', 'api/_utils/playerRemoval/model.js', 'scripts/plan-check-night.mjs', 'scripts/plan-wake-night.mjs']],
     ['rules.js', ['api/_utils/factSheet/source.js']], ['requests.js', ['api/_utils/factSheet/source.js']], ['peers.js', []],
     // The price-move wake's pure decision (rule version plan-wake/2): the hand-run count of Phase 0 adds up its answers.
     // Beta task 3.2, session 2: the check reads a stored price fact as the wake reads it (`moveAnswerOf`, called, never
@@ -67,7 +70,7 @@ describe('who imports the wakes\' modules, outside their folder and the tests: e
     // Beta task 3.2 (the check on a followed plan, the plan thread's ruling 16 of 22 Dec 2026): the pure check asks which
     // symbols the earnings calendar does not know, and moves the next check through the wakes' own function.
     // Session 2: the job's own earnings read uses the wake job's window, batches and judgement (planChecks/readings.js).
-    ['earnings.js', ['api/_utils/factSheet/source.js', 'api/_utils/planChecks/free.js', 'api/_utils/planChecks/readings.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
+    ['earnings.js', ['api/_utils/companyReports/run.js', 'api/_utils/factSheet/source.js', 'api/_utils/planChecks/free.js', 'api/_utils/planChecks/readings.js']], ['intervals.js', ['api/_utils/planChecks/check.js']],
   ])('%s', (module, importers) => {
     expect(importersOf(module)).toEqual(importers);
   });

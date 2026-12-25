@@ -10,6 +10,9 @@
 // load, so it is written again here (the plan thread's ruling of 24 Dec 2026, answer 17) and since.test.js holds the two
 // equal over a grid of follow times, through the real job.
 //
+// THE SAME DAY IS THE NIGHT THE PLAN CAME IN for the pattern's replay (startDayOf; the plan thread's ruling 6 of 25 Dec 2026: one
+// starting close for the price line and the picture). It is worked out from the plan's own time alone, with no clock.
+//
 // THE DAY IT RUNS TO is the newest night after that day with a stored bar of the stock, no later than the latest night a
 // job has decided. The answer names both days: the update's own moves run over a different span (since the last check).
 //
@@ -20,9 +23,15 @@
 // THE PERCENT is worked out exactly, on the closes' own decimal digits, and rounded once to one decimal, half away from
 // zero: a float's last bit never moves a figure across a half (20 to 20.09 is 0.45 percent: "+0.5", never "+0.4"; 20 to
 // 12.01 is 39.95 percent down: "-40.0", never "-39.9").
+//
+// THE SAME LINE DAY BY DAY (`series`; monitoring in tabs, the server half, Part C): one entry a market day from the day it
+// counts from to the day it runs to, each day's close against the first one's by the same arithmetic. Its last entry is
+// the two figures. A day with no bar is there with no figure, never left out. It is withheld when they are, and the fund
+// is in no entry when it is left out of the line.
 
 import { nightCloseIsoOf, splitAnswerAt } from './source.js';
 
+const DAY_MS = 86_400_000;
 const isDay = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 const isPos = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
@@ -42,6 +51,21 @@ export function baseDayOf({ createdAt, sessions }) {
     if (Number.isFinite(close) && close <= made) return d;
   }
   return null;
+}
+
+/** How many days back startDayOf looks: more than the market has ever been closed in a row. */
+const LOOK_BACK_DAYS = 10;
+
+/**
+ * The day a plan's count starts from: baseDayOf's answer for the plan's own time, whatever night a job has decided since.
+ * The days asked are the plan's own and those just before it; one the market was closed on has no close and is passed over.
+ * Null for a plan with no time that can be read.
+ */
+export function startDayOf(plan) {
+  const made = Date.parse(plan?.createdAt);
+  if (!Number.isFinite(made)) return null;
+  const sessions = Array.from({ length: LOOK_BACK_DAYS }, (_, i) => new Date(made - i * DAY_MS).toISOString().slice(0, 10));
+  return baseDayOf({ createdAt: plan.createdAt, sessions });
 }
 
 /** A positive number's own decimal digits and how many of them follow the point; null for a number not written that way. */
@@ -100,7 +124,8 @@ const closeOn = (history, day) => {
  * @param {string|null} a.fundSymbol  the stock's sector fund, or null when it has none
  * @param {object|null} a.fundHistory the fund's history
  * @param {Map|object|null} a.nights  the nights' split answers (dailyBars/factsRun.js readNightAnswers)
- * @returns {{ state: 'shown', from: string, through: string, stock: { tenths: number }, fund: { symbol: string, tenths: number }|null, fundLeftOut: string|null }
+ * @returns {{ state: 'shown', from: string, through: string, stock: { tenths: number }, fund: { symbol: string, tenths: number }|null, fundLeftOut: string|null,
+ *     series: Array<{ day: string, stock: number|null, fund: number|null }> }
  *   | { state: 'withheld', why: string }}  `why`: model.js PRICE_WITHHELD; `fundLeftOut`: model.js FUND_LEFT_OUT
  */
 export function sinceOf({ baseDay, span, history, fundSymbol = null, fundHistory = null, nights = null }) {
@@ -133,5 +158,6 @@ export function sinceOf({ baseDay, span, history, fundSymbol = null, fundHistory
     state: 'shown', from: baseDay, through, stock: { tenths: stock },
     fund: fund === null ? null : { symbol: fundSymbol, tenths: fund },
     fundLeftOut: fund !== null ? null : fundSymbol ? 'no_price' : 'no_fund',
+    series: [baseDay, ...counted].map((day) => ({ day, stock: tenthsOf(from, closeOn(history, day)), fund: fund === null ? null : tenthsOf(fundFrom, closeOn(fundHistory, day)) })),
   };
 }

@@ -7,40 +7,58 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { nightDocOf, sessionsThrough } from '../factSheet/__fixtures__/stored.js';
+import { planRowOf } from '../directionPlans/row.js';
 import { IDEA_EVENTS_COLLECTION as EVENTS, eventIdOf } from '../ideaEvents/model.js';
+import { FORM_DONE_AT, formDocs } from '../ideaPlans/__fixtures__/planForms.js';
 import { MORNING, NIGHT, PLAN_ID, UID, checkDbOf, planOfNight, runAt, seedOf } from '../planChecks/__fixtures__/checkNight.js';
 import { PLAYER, S, worldOf } from '../planPicture/__fixtures__/worlds.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { panelSwitches, readPanel, rowCheckOf } from './reader.js';
+import { askAgain, keepUpdate, markUpdate, stopFromPanel } from './store.js';
 
 // the three switches, each read when it is asked (never a value copied at load)
-const flags = vi.hoisted(() => ({ checks: false, wakes: false, picture: false }));
+const flags = vi.hoisted(() => ({ checks: false, wakes: false, picture: false, broken: null }));
 vi.mock('../../../src/config/planCheckFlags.js', async (original) => ({ ...(await original()), get PLAN_CHECK_ENABLED() { return flags.checks; } }));
 vi.mock('../../../src/config/planWakeFlags.js', async (original) => ({ ...(await original()), get PLAN_WAKE_ENABLED() { return flags.wakes; } }));
 vi.mock('../planPicture/mode.js', async (original) => ({ ...(await original()), planPictureIsOn: () => flags.picture }));
+// a newer part whose own code fails: the part named in `flags.broken` throws while it is built
+vi.mock('./calendar.js', async (original) => { const real = await original(); return { ...real, calendarOf: (a) => { if (flags.broken === 'calendar') throw new Error('planted: the calendar broke'); return real.calendarOf(a); } }; });
+vi.mock('./notes.js', async (original) => { const real = await original(); return { ...real, notesOf: (a) => { if (flags.broken === 'notes') throw new Error('planted: the notes broke'); return real.notesOf(a); } }; });
+vi.mock('./sources.js', async (original) => { const real = await original(); return { ...real, sourcesOf: (a) => { if (flags.broken === 'sources') throw new Error('planted: the sources broke'); return real.sourcesOf(a); } }; });
+vi.mock('./pattern.js', async (original) => { const real = await original(); return { ...real, patternOf: (a) => { if (flags.broken === 'pattern') throw new Error('planted: the pattern broke'); return real.patternOf(a); } }; });
 
+// the stored report dates' own names, as companyReports/model.js holds them (that folder's guard lists who may load it)
+const REPORT_DATES = 'companyReportDates';
+const REPORT_DATES_SCHEMA_ID = 'fantasytrades.companyReportDates/1';
 const NOW = MORNING + 3_600_000; // an hour after the job's run: Saturday 19 Dec, 9 AM in New York
 const ask = (db, over = {}) => readPanel(db, { uid: UID, planId: PLAN_ID, nowMs: NOW, ...over });
 // every collection one panel's read asks a document of BY ITS ID
-const BY_ID = ['dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaPlans'];
+const BY_ID = [REPORT_DATES, 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaPlans', 'researchWork', 'sharedResearchSessions'];
 
+/** The plan's own research as its last step stored it: the session, with its board row, and the research record. */
+function researchDocs() {
+  const docs = formDocs({ sessionId: PLAN_ID, userId: UID });
+  const session = docs[`sharedResearchSessions/${PLAN_ID}`];
+  session.planRow = planRowOf({ form: session.form, findings: docs[`researchWork/sr_${PLAN_ID}`].findings, urls: new Map(), nowIso: FORM_DONE_AT });
+  return docs;
+}
 /** The check's fixture night after the real job ran it: the plan checked once, and its update stored. */
 async function checkedWorld({ plan = planOfNight(), more = {} } = {}) {
-  const db = checkDbOf(seedOf({ plan, more }));
+  const db = checkDbOf(seedOf({ plan, more: { ...researchDocs(), ...more } }));
   const out = await runAt(db);
   if (out.updatesWritten !== 1) throw new Error('reader.test.js: the job stored no update');
   return db;
 }
 const updateOfWorld = (db) => Object.values(db.all('ideaUpdates'))[0];
 
-beforeEach(() => { Object.assign(flags, { checks: false, wakes: false, picture: false }); vi.restoreAllMocks(); });
+beforeEach(() => { Object.assign(flags, { checks: false, wakes: false, picture: false, broken: null }); vi.restoreAllMocks(); });
 
 describe('one plan\'s panel, from what the real job stored', () => {
   it('the whole answer after a first quiet check, with every switch off', async () => {
     const db = await checkedWorld();
     const update = updateOfWorld(db);
     expect(await ask(db)).toEqual({
-      version: 'update-panel/1', planId: PLAN_ID, rev: 2, symbol: 'DE', name: 'Deere & Company', following: true, ended: null,
+      version: 'update-panel/2', planId: PLAN_ID, rev: 2, symbol: 'DE', name: 'Deere & Company', following: true, ended: null,
       // checks do not run: the row says what the plan holds, and names no next day
       check: { code: 'quiet', day: NIGHT, words: 'Dec 18', next: null, on: false },
       health: { state: 'holding', words: 'Holding' },
@@ -57,10 +75,31 @@ describe('one plan\'s panel, from what the real job stored', () => {
       price: {
         state: 'shown', from: '2026-12-10', fromWords: 'Dec 10', through: NIGHT, throughWords: 'Dec 18',
         stock: { symbol: 'DE', percent: 3.7, text: '+3.7' }, fund: { symbol: 'XLI', percent: 2.7, text: '+2.7' }, fundLeftOut: null,
+        series: expect.any(Array),
       },
       scan: { state: 'no_pattern', why: 'no_archetype' },
       actions: { first: 'keep', keep: true, again: false, stop: true, mark: true, newIdea: false },
+      // its own rows are below ("the plan's calendar")
+      calendar: expect.objectContaining({ from: '2026-12-01', to: '2027-03-19' }),
+      sources: [{ site: 'news1.example.com', url: 'https://news1.example.com/story-1', day: '2026-12-01', parts: ['fact', 'wrong_if'] }],
+      level: 'thin',
+      companyInfo: { name: 'Deere & Company', industry: 'Machinery', list: 'game' },
+      // a player with no agent has no pattern (its own rows are below)
+      pattern: { now: null, replay: false },
+      // the week it was followed in, on its Friday, and the week of the one check (their own rows are below)
+      notes: {
+        weeks: [
+          { week: '2026-12-07', days: [null, null, null, null, 'followed'], code: 'picked', numbers: { checks: 0, found: 0, gaps: 0, every: true }, did: [{ day: '2026-12-11', code: 'followed' }], next: null },
+          { week: '2026-12-14', days: [null, null, null, null, 'check_quiet'], code: 'quiet', numbers: { checks: 1, found: 0, gaps: 0, every: true }, did: [], next: null },
+        ],
+        older: false,
+      },
     });
+    // the line day by day: every market day from the day it counts from, and its last entry is the two figures
+    const { series } = (await ask(db)).price;
+    expect(series.map((d) => d.day)).toEqual(['2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']);
+    expect([series[0], series.at(-1)]).toEqual([{ day: '2026-12-10', stock: 0, fund: 0 }, { day: NIGHT, stock: 37, fund: 27 }]);
+    expect(series.every((d) => Number.isInteger(d.stock) && Number.isInteger(d.fund))).toBe(true);
     // the percents are the update's own moves, rounded once: one day counted from, one rule
     expect(update.moves).toMatchObject({ from: '2026-12-10', to: NIGHT, stock: { fromClose: 472.75, toClose: 490.02 }, fund: { symbol: 'XLI', fromClose: 161.54, toClose: 165.98 } });
   });
@@ -74,7 +113,7 @@ describe('one plan\'s panel, from what the real job stored', () => {
     expect(db.everything()).toEqual(before);
     expect(db.log.commits).toHaveLength(commits);
     const read = [...db.log.queries.slice(queries).map((q) => q.collection), ...db.log.getAlls.slice(gets).flatMap((g) => g.paths.map((p) => p.split('/')[0]))];
-    expect([...new Set(read)].sort()).toEqual(['agents', 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaUpdates']);
+    expect([...new Set(read)].sort()).toEqual(['agents', REPORT_DATES, 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaUpdates']);
     // the one query on updates is by the player's id alone: no composite index
     expect(db.log.queries.slice(queries).filter((q) => q.collection === 'ideaUpdates')).toEqual([{ collection: 'ideaUpdates', where: [['userId', '==', UID]], orderBy: null, limit: null, select: null }]);
   });
@@ -183,9 +222,66 @@ describe('a part that cannot be read does not take the panel with it', () => {
   it('the scan\'s read, and the player\'s answers', async () => {
     const db = await checkedWorld();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect((await ask(failing(db, ({ collection }) => collection === 'agents'))).scan).toEqual({ state: 'not_read' });
+    // the pattern rests on that same read: null with it, and the log says it once
+    expect(await ask(failing(db, ({ collection }) => collection === 'agents'))).toMatchObject({ scan: { state: 'not_read' }, pattern: null });
+    expect(warn).toHaveBeenCalledTimes(1);
     const got = await ask(failing(db, ({ path }) => path?.startsWith('ideaEvents/')));
     expect(got).toMatchObject({ update: { mark: null, answers: [] }, price: { state: 'shown' } });
+    // the notes stand, and say of every week that what the player did is not known: null, not "nothing"
+    expect(got.notes.weeks.map((w) => [w.code, w.did])).toEqual([['picked', null], ['quiet', null]]);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+  it('the notes: null when their own code fails; the rest is as it was, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    flags.broken = 'notes';
+    expect(await ask(db)).toEqual({ ...whole, notes: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the notes was not read/), 'planted: the notes broke']]);
+  });
+  it('the calendar: null when the report dates cannot be read, and when its own code fails; the rest is as it was, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await ask(failing(db, ({ path }) => path?.startsWith(`${REPORT_DATES}/`)))).toEqual({ ...whole, calendar: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the report dates was not read/), 'planted: the store is down']]);
+    flags.broken = 'calendar';
+    expect(await ask(db)).toEqual({ ...whole, calendar: null });
+    expect(warn.mock.calls.slice(1)).toEqual([[expect.stringMatching(/the calendar was not read/), 'planted: the calendar broke']]);
+  });
+  it('the pattern: null when its own code fails; the scan\'s word and line stand, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    flags.broken = 'pattern';
+    expect(await ask(db)).toEqual({ ...whole, pattern: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the pattern was not read/), 'planted: the pattern broke']]);
+  });
+  it('the sources: null when their own code fails; the level and the rest are as they were, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    expect([whole.sources.length, whole.level]).toEqual([1, 'thin']);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    flags.broken = 'sources';
+    expect(await ask(db)).toEqual({ ...whole, sources: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the sources was not read/), 'planted: the sources broke']]);
+  });
+  it('the sources and the level: null when the plan\'s research cannot be read; the sources alone when only its record cannot', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await ask(failing(db, ({ collection }) => collection === 'sharedResearchSessions'))).toEqual({ ...whole, sources: null, level: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the plan's research was not read/), 'planted: the store is down']]);
+    // a record that is not there, or another player's: no sources can be told, and the level stored on the session stands
+    const record = db.peek(`researchWork/sr_${PLAN_ID}`);
+    for (const bad of [{ ...record, userId: 'someone-else' }, { ...record, findings: null }]) {
+      db.put(`researchWork/sr_${PLAN_ID}`, bad);
+      expect(await ask(db)).toEqual({ ...whole, sources: null });
+    }
+    // the session of another player under this plan's id is refused by the research store's own read
+    db.put(`researchWork/sr_${PLAN_ID}`, record);
+    db.put(`sharedResearchSessions/${PLAN_ID}`, { ...db.peek(`sharedResearchSessions/${PLAN_ID}`), userId: 'someone-else' });
+    expect(await ask(db)).toEqual({ ...whole, sources: null, level: null });
     expect(warn).toHaveBeenCalledTimes(2);
   });
   it('the plan and the updates are the panel itself: their failure is the request\'s', async () => {
@@ -238,11 +334,147 @@ describe('the price since following, from the stored bars', () => {
     db.put(`ideaPlans/${PLAN_ID}`, { ...plan, status: 'ended', ended: { at: '2026-12-19T13:30:00.000Z', by: 'player', reason: 'player_stopped' } });
     const queries = db.log.queries.length;
     const gets = db.log.getAlls.length;
+    flags.picture = true;
     const got = await ask(db);
+    expect(got.pattern).toEqual({ now: null, replay: false });
     expect(got).toMatchObject({ following: false, price: null, scan: null, check: { code: 'ended', next: null }, head: { code: 'ended' }, actions: { first: null, keep: false, again: false, stop: false, mark: true, newIdea: true } });
     expect(got.ended).toEqual({ by: 'player', reason: 'player_stopped', day: '2026-12-19', words: 'Dec 19' });
     const read = [...db.log.queries.slice(queries).map((q) => q.collection), ...db.log.getAlls.slice(gets).flatMap((g) => g.paths.map((p) => p.split('/')[0]))];
-    expect([...new Set(read)].sort()).toEqual([EVENTS, 'ideaUpdates']);
+    expect([...new Set(read)].sort()).toEqual([REPORT_DATES, EVENTS, 'ideaUpdates']);
+  });
+});
+
+describe('the plan\'s calendar (monitoring in tabs, the server half, Part B)', () => {
+  const datesOf = (symbol, reports, { night = NIGHT, from = '2026-12-11', through = '2027-03-23' } = {}) => ({ [`${REPORT_DATES}/${symbol}`]: { schema: REPORT_DATES_SCHEMA_ID, symbol, night, readAt: '2026-12-19T12:00:00.000Z', from, through, reports } });
+  const withPeers = () => {
+    const plan = planOfNight();
+    plan.research.fields.peers = { ...plan.research.fields.peers, items: [{ symbol: 'NUE', name: 'Nucor', relation: 'supplier' }, { symbol: 'CAT', name: 'Caterpillar', relation: 'competitor' }] };
+    return plan;
+  };
+  const own = (c) => c.days.filter((d) => ['plan', 'company', 'around'].includes(d.kind)).map((d) => [d.day, d.kind, d.code, d.symbol, d.timing, d.expected, d.afterCheck]);
+  it('from stored documents: what the job stored of the check, and each company\'s report dates', async () => {
+    const more = { ...datesOf('DE', [{ date: '2027-02-18', timing: 'BeforeMarket', period: '2027-01-31' }]), ...datesOf('NUE', [{ date: '2026-12-22', timing: 'AfterMarket', period: '2026-11-30' }], { night: '2026-12-17', through: '2027-03-22' }) };
+    const db = await checkedWorld({ plan: withPeers(), more });
+    const got = (await ask(db)).calendar;
+    // the third company was read by nobody but the plan's own research, a week before
+    expect(got.reports).toEqual({ by: 'both', readOn: '2026-12-11', through: '2027-01-05' });
+    expect(own(got)).toEqual([
+      ['2026-12-11', 'plan', 'followed', null, null, false, false], ['2026-12-18', 'plan', 'check_quiet', null, null, false, false],
+      ['2026-12-22', 'around', 'report', 'NUE', 'after', false, false], ['2027-02-18', 'company', 'report', 'DE', 'before', true, false],
+    ]);
+    expect(got.noDate).toEqual([{ symbol: 'CAT', name: 'Caterpillar', relation: 'competitor', why: 'none' }]);
+    expect(got.days.filter((d) => d.kind === 'closed').map((d) => [d.day, d.code])).toEqual([['2026-12-25', 'christmas'], ['2027-01-01', 'new_year'], ['2027-01-18', 'mlk_day'], ['2027-02-15', 'presidents_day']]);
+  });
+  it('the next check and "a check follows" come with the switches: the check\'s for the day, both for the report', async () => {
+    const db = await checkedWorld({ more: datesOf('DE', [{ date: '2027-02-18', timing: null, period: null }]) });
+    const said = async (checks, wakes) => { Object.assign(flags, { checks, wakes }); const c = (await ask(db)).calendar; return [c.days.filter((d) => d.code === 'next_check').map((d) => d.day), c.days.filter((d) => d.code === 'report').map((d) => d.afterCheck)]; };
+    expect(await said(false, false)).toEqual([[], [false]]);
+    expect(await said(true, false)).toEqual([['2026-12-28'], [false]]);
+    expect(await said(false, true)).toEqual([[], [false]]);
+    expect(await said(true, true)).toEqual([['2026-12-28'], [true]]);
+  });
+  it('one document is asked for each of the plan\'s own companies, by its id, and no other', async () => {
+    const db = await checkedWorld({ plan: withPeers(), more: { ...datesOf('DE', []), ...datesOf('TSCO', []) } });
+    const gets = db.log.getAlls.length;
+    await ask(db);
+    expect(db.log.getAlls.slice(gets).filter((g) => g.paths.some((p) => p.startsWith(REPORT_DATES))).map((g) => g.paths)).toEqual([['DE', 'NUE', 'CAT'].map((s) => `${REPORT_DATES}/${s}`)]);
+    expect(db.log.queries.filter((q) => q.collection === REPORT_DATES)).toEqual([]);
+  });
+  it('every check of a long plan is on it, though the panel shows the newest few: one query, as before', async () => {
+    const db = await checkedWorld();
+    const mine = updateOfWorld(db);
+    const nights = sessionsThrough('2027-01-29').slice(-28);
+    nights.forEach((night, i) => db.put(`ideaUpdates/more-${i}`, { ...mine, updateId: `more-${i}`, checkId: `check-more-${i}`, night, at: `${night}T23:00:00.000Z` }));
+    const queries = db.log.queries.length;
+    const got = await ask(db, { nowMs: Date.parse('2027-01-30T15:00:00.000Z') });
+    expect(got.calendar.days.filter((d) => d.code === 'check_quiet').map((d) => d.day)).toEqual([...new Set([NIGHT, ...nights])].sort());
+    expect(got.earlier).toMatchObject({ more: true });
+    expect(got.earlier.items).toHaveLength(5);
+    expect(db.log.queries.slice(queries).filter((q) => q.collection === 'ideaUpdates')).toHaveLength(1);
+  });
+  it('an ended plan keeps its calendar, with the day it ended and no check to come', async () => {
+    const db = await checkedWorld({ more: datesOf('DE', [{ date: '2027-02-18', timing: null, period: null }]) });
+    Object.assign(flags, { checks: true, wakes: true });
+    db.put(`ideaPlans/${PLAN_ID}`, { ...db.peek(`ideaPlans/${PLAN_ID}`), status: 'ended', ended: { at: '2026-12-19T13:30:00.000Z', by: 'player', reason: 'player_stopped' } });
+    expect(own((await ask(db)).calendar)).toEqual([
+      ['2026-12-11', 'plan', 'followed', null, null, false, false], ['2026-12-18', 'plan', 'check_quiet', null, null, false, false], ['2026-12-19', 'plan', 'ended', null, null, false, false],
+      ['2027-02-18', 'company', 'report', 'DE', null, true, false],
+    ]);
+  });
+});
+
+describe('the agent\'s notes, one page a week (monitoring in tabs, the server half, Part D)', () => {
+  /** The plan as the job left it, checked on each of the `n` sessions up to Friday 29 Jan 2027 as well: `more-0` is the oldest of those. */
+  async function longWorld(n) {
+    const db = await checkedWorld();
+    const mine = updateOfWorld(db);
+    const nights = sessionsThrough('2027-01-29').slice(-n);
+    nights.forEach((night, i) => db.put(`ideaUpdates/more-${i}`, { ...mine, updateId: `more-${i}`, checkId: `check-more-${i}`, night, at: `${night}T23:00:00.000Z` }));
+    const plan = db.peek(`ideaPlans/${PLAN_ID}`);
+    db.put(`ideaPlans/${PLAN_ID}`, { ...plan, rev: plan.rev + n, lastCheck: { ...plan.lastCheck, night: nights.at(-1), checkId: `check-more-${n - 1}` } });
+    return db;
+  }
+  const LATER = { nowMs: Date.parse('2027-01-30T15:00:00.000Z') }; // that Saturday, 10 AM in New York
+  const say = (db, op, updateId, nowIso, more = {}) => op(db, { uid: UID, planId: PLAN_ID, updateId, nowIso, ...more });
+  const did = (panel) => panel.notes.weeks.flatMap((w) => w.did.map((d) => [w.week, d.day, d.code]));
+  /** What one panel asked of the event record: a list of ids for each read. */
+  const askedOfRecord = async (db, over) => { const n = db.log.getAlls.length; const panel = await ask(db, over); return { panel, reads: db.log.getAlls.slice(n).map((g) => g.paths.filter((p) => p.startsWith(`${EVENTS}/`))).filter((p) => p.length > 0) }; };
+
+  it('what the player answered, as the answers\' own code stored it: in the week it was given, for the newest twelve updates; the newest one\'s own part is as it was', async () => {
+    const db = await longWorld(13); // fourteen in all: more-12 is the newest, more-1 the twelfth, and more-0 the thirteenth
+    Object.assign(flags, { checks: true, wakes: true });
+    await say(db, markUpdate, 'more-0', '2027-01-12T15:00:00.000Z', { mark: 'useful' });
+    await say(db, markUpdate, 'more-1', '2027-01-13T15:00:00.000Z', { mark: 'not_useful' });
+    await say(db, askAgain, 'more-9', '2027-01-27T15:00:00.000Z', { requestId: 'press-1' });
+    await say(db, keepUpdate, 'more-9', '2027-01-27T16:00:00.000Z');
+    await say(db, keepUpdate, 'more-12', '2027-01-30T14:00:00.000Z');
+    const got = await ask(db, LATER);
+    expect(did(got)).toEqual([
+      ['2026-12-07', '2026-12-11', 'followed'], ['2027-01-11', '2027-01-13', 'not_useful'],
+      ['2027-01-25', '2027-01-27', 'check_again'], ['2027-01-25', '2027-01-27', 'keep'], ['2027-01-25', '2027-01-30', 'keep'],
+    ]);
+    expect(got.notes.older).toBe(true);
+    expect(got.update).toMatchObject({ updateId: 'more-12', mark: null, answers: ['keep'] });
+    // every check of it is known, so every number is all of them
+    expect(got.notes.weeks.map((w) => [w.week, w.code, w.numbers.checks, w.numbers.every])).toEqual([
+      ['2026-12-07', 'picked', 0, true], ['2026-12-14', 'quiet', 1, true], ['2026-12-21', 'no_check', 0, true], ['2026-12-28', 'no_check', 0, true], ['2027-01-04', 'no_check', 0, true],
+      ['2027-01-11', 'quiet', 4, true], ['2027-01-18', 'quiet', 4, true], ['2027-01-25', 'quiet', 5, true],
+    ]);
+  });
+  it('the answers are one read, by id: four for the newest update and three for each of the eleven before it, however many there are', async () => {
+    const none = await askedOfRecord(checkDbOf(seedOf({ plan: planOfNight(), more: researchDocs() })));
+    expect([none.reads, none.panel.notes.weeks.map((w) => w.code), none.panel.notes.older]).toEqual([[], ['picked', 'no_check'], false]);
+    for (const [n, documents, older] of [[1, 7, false], [11, 37, false], [12, 37, true], [30, 37, true]]) {
+      const { panel, reads } = await askedOfRecord(await longWorld(n), LATER);
+      expect([reads.length, reads[0].length, new Set(reads[0]).size, panel.notes.older], String(n)).toEqual([1, documents, documents, older]);
+    }
+  });
+  it('an answer kept under another player\'s id, for another plan or for another update is in no week, whichever update it is', async () => {
+    const db = await longWorld(2);
+    await say(db, keepUpdate, 'more-0', '2027-01-29T15:00:00.000Z');
+    const [path, entry] = Object.entries(db.everything()).find(([p, e]) => p.startsWith(`${EVENTS}/`) && e.kind === 'update_answered');
+    expect(did(await ask(db, LATER))).toHaveLength(2);
+    for (const forged of [{ userId: 'someone-else' }, { sessionId: 'plan-2' }, { kind: 'player_marked' }, { detail: { ...entry.detail, updateId: 'more-1' } }, { detail: { ...entry.detail, answer: 'check_again' } }]) {
+      db.put(path, { ...entry, ...forged });
+      expect(did(await ask(db, LATER)), JSON.stringify(forged)).toEqual([['2026-12-07', '2026-12-11', 'followed']]);
+    }
+  });
+  it('a Stop from the panel is one act, on the last page, though the record holds two entries of it', async () => {
+    const db = await checkedWorld();
+    const { updateId } = updateOfWorld(db);
+    await say(db, stopFromPanel, updateId, '2026-12-22T15:00:00.000Z', { rev: 2 });
+    expect(Object.values(db.all(EVENTS)).map((e) => e.kind).sort()).toEqual(expect.arrayContaining(['plan_stopped', 'update_answered']));
+    const got = await ask(db, LATER);
+    expect(did(got)).toEqual([['2026-12-07', '2026-12-11', 'followed'], ['2026-12-21', '2026-12-22', 'stop']]);
+    expect(got.notes.weeks.at(-1)).toMatchObject({ days: [null, 'ended', null, null, 'closed'], code: 'ended', next: null });
+    expect(got.update.answers).toEqual(['stop']);
+  });
+  it('the next check on this week\'s page is the panel\'s own, and is there only while checks run', async () => {
+    const db = await checkedWorld();
+    expect((await ask(db)).notes.weeks.map((w) => w.next)).toEqual([null, null]);
+    flags.checks = true;
+    const got = await ask(db);
+    expect([got.check.next.day, got.notes.weeks.map((w) => w.next)]).toEqual(['2026-12-28', [null, '2026-12-28']]);
   });
 });
 
@@ -277,6 +509,44 @@ describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype
     // not checked yet, and no update: nothing to keep or to mark; Stop is there
     expect(got).toMatchObject({ head: { code: 'not_checked' }, update: null, actions: { first: null, keep: false, again: false, stop: true, mark: false, newIdea: false } });
   });
+  it('the pattern (Part E): how many of its steps hold tonight and the first that does not, in the picture\'s own line, whether the picture is on or not; its replay only while it is on', async () => {
+    const off = await read('T4');
+    expect(off.pattern).toEqual({
+      now: { night: S, title: 'Trend Follower, Pullback and Resume', held: 2, of: 6, step: { number: 3, heading: 'It dipped to its 20-day average', why: null, line: expect.stringMatching(/^Not yet\. Its lowest low of the last three sessions is \$/) } },
+      replay: false,
+    });
+    expect((await read('T1')).pattern).toEqual({ now: { night: S, title: 'Trend Follower, Pullback and Resume', held: 6, of: 6, step: null }, replay: false });
+    flags.picture = true;
+    expect((await read('T4')).pattern).toEqual({ ...off.pattern, replay: true });
+    // no steps play tonight, or the stock was not judged: the night the plan came in can still be replayed
+    for (const name of ['T7', 'D6', 'splitInside']) expect((await read(name)).pattern, name).toEqual({ now: null, replay: true });
+    // no pattern for the archetype, no agent, and no row for the night: neither
+    const agent = (over) => ({ 'agents/agent-1': { ownerId: PLAYER, archetype: 'momentum_chaser', name: 'Ace', ...over } });
+    const night = { 'setupScanState/tf1': { family: 'tf1', floor: S, lastFinished: '2026-12-22', lastFinishedAt: 'x' } };
+    for (const more of [agent({ archetype: 'contrarian' }), agent({ ownerId: 'someone-else' }), night]) expect((await read('T1', more)).pattern).toEqual({ now: null, replay: false });
+  });
+  it('a player who has changed archetype since: `now` is by today\'s, as the scan\'s line beside it, and the replay by the one the plan was followed with; the second read is made only then, and only while the picture is on', async () => {
+    /** One read of world T1 (the Trend Follower's), by this agent, of a plan that keeps this archetype: its answer, and which scan states and agents it asked for. */
+    const by = async (today, kept) => {
+      const { world, db } = scanWorld('T1', { 'agents/agent-1': { ownerId: PLAYER, archetype: today, name: 'Ace' } });
+      const { archetype: _none, ...plan } = world.plan;
+      db.put(`ideaPlans/${plan.planId}`, kept === undefined ? plan : { ...plan, archetype: kept });
+      const states = [];
+      const watched = { ...db, collection: (name) => { const col = db.collection(name); return name === 'setupScanState' ? { ...col, doc: (id) => { states.push(id); return col.doc(id); } } : col; } };
+      const { pattern, scan } = await readPanel(watched, { uid: PLAYER, planId: world.plan.planId, nowMs: AT });
+      return { held: pattern.now?.held ?? null, replay: pattern.replay, scan: scan.state, states, agents: db.log.queries.filter((q) => q.collection === 'agents').length };
+    };
+    flags.picture = true;
+    // today's has no pattern, the plan's own has one: the replay stands. The other way round it does not
+    expect(await by('contrarian', 'momentum_chaser')).toEqual({ held: null, replay: true, scan: 'no_pattern', states: ['tf1'], agents: 1 });
+    expect(await by('momentum_chaser', 'contrarian')).toEqual({ held: 6, replay: false, scan: 'read', states: ['tf1'], agents: 1 });
+    // the plan's own family has no night yet
+    expect(await by('momentum_chaser', 'diversifier')).toEqual({ held: 6, replay: false, scan: 'read', states: ['tf1', 'dv1'], agents: 1 });
+    // nothing changed, or the plan keeps none: one read
+    for (const kept of ['momentum_chaser', null, undefined]) expect(await by('momentum_chaser', kept), String(kept)).toEqual({ held: 6, replay: true, scan: 'read', states: ['tf1'], agents: 1 });
+    flags.picture = false;
+    expect(await by('contrarian', 'momentum_chaser')).toEqual({ held: null, replay: false, scan: 'no_pattern', states: [], agents: 1 });
+  });
   it('only the plan\'s own stock is read: no scan row of a candidate or a peer of its research is opened', async () => {
     const world = worldOf('T1');
     const plan = { ...world.plan, research: { ...world.plan.research, candidates: [{ symbol: 'AAPL' }, { symbol: 'CSCO' }], fields: { ...world.plan.research?.fields, peers: { items: [{ symbol: 'MSFT' }] } } } };
@@ -294,6 +564,7 @@ describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype
     const rows = opened.filter((p) => p.startsWith('setupScanRows/'));
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter((p) => !p.includes('_AAPL_'))).toEqual([]);
-    expect(opened.filter((p) => /CSCO|MSFT/.test(p))).toEqual([]);
+    // of the others, the report dates of the company its research kept, for the calendar, and nothing else
+    expect(opened.filter((p) => /CSCO|MSFT/.test(p))).toEqual([`${REPORT_DATES}/MSFT`]);
   });
 });

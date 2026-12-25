@@ -102,7 +102,9 @@ const QUOTA = Object.freeze({ investigationsToday: P, perDay: P, framingsToday: 
 /** A plan (planOf, as stored) as an invited player reads it: no player id, no schema, no source ids. */
 const PLAN = Object.freeze({
   planId: P, rev: P, createdAt: P, updatedAt: P, status: P,
-  ended: { at: P, by: P, reason: P },
+  // `day`: the day of the close that ended a plan by its own price test (the plan thread's ruling 5 of 25 Dec 2026). The
+  // archetype a plan keeps is not named: it leaves the server in no answer (directionPlans/pageCheckDay.js pagePlanOf)
+  ended: { at: P, by: P, reason: P, day: P },
   choice: { symbol: P, name: P, by: P, fromContext: P, option: P, at: P },
   research: FORM,
   known: [{ kind: P, symbol: P, relation: P, text: P, quote: P, source: { from: P, url: P, publishedDate: P }, addedAt: P }],
@@ -207,9 +209,24 @@ const PANEL = Object.freeze({
   earlier: { items: [{ night: P, words: P, result: P, line: UPDATE_LINE }], more: P },
   parts: { premise: { state: P, open: P, claim: P, line: P }, link: { state: P, open: P, sells: P, ifRight: P }, open: P },
   test: { line: P, check: P, answerBy: { day: P, words: P, passed: P } },
-  price: { state: P, why: P, from: P, fromWords: P, through: P, throughWords: P, stock: PERCENT, fund: PERCENT, fundLeftOut: P },
+  price: { state: P, why: P, from: P, fromWords: P, through: P, throughWords: P, stock: PERCENT, fund: PERCENT, fundLeftOut: P, series: [{ day: P, stock: P, fund: P }] },
   scan: { state: P, why: P, answer: P, answerWord: P, line: P, labels: [P], night: P, nightWords: P, play: P },
   actions: { first: P, keep: P, again: P, stop: P, mark: P, newIdea: P },
+  // the plan's calendar (monitoring in tabs, the server half, Part B; planUpdates/calendar.js): codes, days and names
+  calendar: {
+    from: P, to: P,
+    reports: { by: P, readOn: P, through: P },
+    days: [{ day: P, kind: P, code: P, symbol: P, name: P, relation: P, timing: P, expected: P, afterCheck: P }],
+    noDate: [{ symbol: P, name: P, relation: P, why: P }],
+  },
+  // Part C: the sources the plan's research counted, one a site, and the evidence level stored with them (sources.js);
+  // the stock's name and its industry. No finding's id and no count of searches is named.
+  sources: [{ site: P, url: P, day: P, parts: [P] }],
+  level: P,
+  companyInfo: { name: P, industry: P, list: P },
+  // Part E: how far the archetype's pattern holds tonight, in the picture's own words, and whether its replay has an answer
+  pattern: { now: { night: P, title: P, held: P, of: P, step: { number: P, heading: P, why: P, line: P } }, replay: P },
+  notes: { weeks: [{ week: P, days: [P], code: P, numbers: { checks: P, found: P, gaps: P, every: P }, did: [{ day: P, code: P }], next: P }], older: P },
 });
 
 /** A number the picture draws, beside the text a player reads. */
@@ -244,6 +261,23 @@ const PICTURE = Object.freeze({
   labels: [P],
 });
 
+/** A number of the replay: as the picture draws one, and why there is none. A level of it: against tonight's close, and how far. */
+const DRAWN_OR_WHY = Object.freeze({ ...DRAWN, why: P });
+const HURDLE = Object.freeze({ code: P, value: P, text: P, away: P });
+/**
+ * The replay of a followed plan's pattern (monitoring in tabs, the server half, Part E; the picture's own replay.js): the
+ * plan page's picture of the night the plan came in, cut as any picture is; the days since; tonight's numbers and levels.
+ */
+const PATTERN_REPLAY = Object.freeze({
+  version: P,
+  then: { night: P, picture: PICTURE, why: P },
+  since: { from: P, through: P, restated: P, splits: [{ date: P, ratio: P, text: P }], days: [{ date: P, open: P, high: P, low: P, close: P, volume: P }], why: P },
+  now: { night: P, close: DRAWN_OR_WHY, sma20: DRAWN_OR_WHY, sma50: DRAWN_OR_WHY, sma50_5ago: DRAWN_OR_WHY, high20: DRAWN_OR_WHY, stop: DRAWN_OR_WHY, target: DRAWN_OR_WHY },
+  hurdles: [HURDLE], below: [HURDLE], passed: [HURDLE],
+  reportDay: P,
+  labels: [P],
+});
+
 /** Every top-level key an invited player's answer may carry. */
 export const PLAYER_ANSWER = Object.freeze({
   error: P,
@@ -274,8 +308,9 @@ export const PLAYER_ANSWER = Object.freeze({
   rows: [TAB_ROW],
   counts: { toChoose: P, following: P, max: P },
   blocked: { code: P, message: P },
-  // the plan page's picture, or null and why
+  // the plan page's picture, or null and why; and the replay of a followed plan's pattern, asked for in its place
   picture: PICTURE,
+  patternReplay: PATTERN_REPLAY,
   code: P,
   // the update panel (beta task 3.3), and what one of the player's answers came to (planUpdates/answer.js)
   panel: PANEL,

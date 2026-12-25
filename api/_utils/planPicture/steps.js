@@ -40,6 +40,8 @@ const TF = Object.freeze({
   low3: reading('tf1/low3_min'), high20: reading('tf1/high20_prior'), extension_limit: reading('tf1/extension_guard'),
 });
 const DV = Object.freeze({ close: reading('dv1/close'), sma50: reading('dv1/sma50'), close_prev: reading('dv1/close_prior'), sma50_prev: reading('dv1/sma50_prior'), high20: reading('dv1/high20_prior') });
+/** Where each number is on a family's row, by its name in the lines: the steps' own table, which the replay reads tonight's numbers by. */
+export const READINGS = Object.freeze({ [TF1_FAMILY]: TF, [DV1_FAMILY]: DV });
 const counted = (what) => Object.freeze({ kind: 'counted', what });
 const move = (name) => Object.freeze({ kind: 'move', name });
 
@@ -79,6 +81,9 @@ const STEPS = Object.freeze({
 /** The patterns whose steps are built. The Contrarian's words wait in lines.js: its family is not on main. */
 export const PATTERNS_BUILT = Object.freeze(Object.keys(STEPS));
 for (const name of PATTERNS_BUILT) if (STEPS[name].length !== WORDS[name].steps.length) throw new Error(`planPicture: ${name}'s steps are not the lines file's`);
+
+/** A pattern's own title, by the lines file. */
+export const titleOf = (pattern) => WORDS[pattern].title;
 
 /**
  * Which pattern plays and how far: the archetype read's own (rule 2). One reason of its "not judged" plays too (the

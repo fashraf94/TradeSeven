@@ -160,7 +160,7 @@ describe('the record, as built', () => {
     const made = tickerComplete();
     const { plan } = build(made);
     expect(Object.keys(plan)).toEqual([
-      'schema', 'planId', 'userId', 'rev', 'createdAt', 'updatedAt', 'source', 'status', 'ended', 'choice', 'research', 'known', 'nextCheck', 'health', 'story',
+      'schema', 'planId', 'userId', 'rev', 'createdAt', 'updatedAt', 'source', 'status', 'ended', 'choice', 'archetype', 'research', 'known', 'nextCheck', 'health', 'story',
       'wordsVersion', ...PLAN_RESERVED_FIELDS,
     ]);
     expect(plan).toMatchObject({
@@ -170,6 +170,12 @@ describe('the record, as built', () => {
     expect(plan.nextCheck).toEqual({ date: '2026-12-18', rule: 'first_check', what: 'Whether the next report shows orders still rising.', earningsSymbol: null });
     expect(plan.story).toEqual([{ at: SAVE, day: '2026-12-16', code: 'started', text: 'You started following Deere & Company (DE). Its next check is Friday, December 18.' }]);
     expect(plan.known).toEqual([{ kind: 'fact', symbol: 'DE', text: 'The company reported higher orders.', source: { from: 'form', url: url(1), publishedDate: '2026-12-01', findingId: fid(1) }, addedAt: SAVE }]);
+  });
+  it('the archetype is the one stamped on the form\'s session, by its code id; a session with none, or with one that is no text, gives null (the pattern\'s replay then reads today\'s)', () => {
+    const made = tickerComplete();
+    const archetypeOf = (attribution) => planOf({ session: { ...sessionOf(made.form, made), ...(attribution === undefined ? {} : { attribution }) }, record: recordOf(made.findings ?? []), userId: UID, nowIso: SAVE }).plan.archetype;
+    expect(archetypeOf({ agentId: 'agent-1', archetypeCodeId: 'momentum_chaser', baggerbombArchetypeCodeId: null, identityVersion: 3, at: NOW })).toBe('momentum_chaser');
+    expect([undefined, null, {}, { archetypeCodeId: null }, { archetypeCodeId: ' ' }, { archetypeCodeId: 7 }].map(archetypeOf)).toEqual(Array(6).fill(null));
   });
   it('a story line\'s day is the US Eastern day of its time: a save at 10:00 PM ET on 16 Dec is dated 16 Dec', () => {
     const { plan } = build(tickerComplete(), { nowIso: '2026-12-17T03:00:00.000Z' });

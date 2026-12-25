@@ -10,6 +10,8 @@
 //   3. one short code for how a run ended.
 //   5. a check day that has passed is not printed: not in the story at Follow, and not on the plan's page, by any of the
 //      five ways its plan is answered. (The sixth is the chart's own read, held in the chart's folder: answer.route.test.js.)
+// Beside them, one row of monitoring in tabs, the server half (Part C, 25 Dec 2026), because the runs here finish real forms:
+// the update panel's list of sources is as long as the count stored with the evidence level.
 // (Item 4, the box that asks the phone for no capital, is the screen's: CommandCenterHub.plansBox.jsdom.test.jsx.)
 //
 // The route's own handler, on the race double (raceFirestore.js) with its masked reads, as in
@@ -171,6 +173,21 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', (_who, uid) => {
+  // ── monitoring in tabs, Part C: the panel's sources ────────────────────────
+  it('a followed plan\'s panel lists as many sources as the level its last step stored, and says that level', async () => {
+    await drive(uid);
+    const one = (await tabOf(uid)).rows.find((x) => x.symbol === 'AVGO');
+    good(await post(uid, { action: 'plan', op: 'save', sessionId: one.sessionId }));
+    const { panel } = good(await get(uid, { panel: one.sessionId }));
+    const { evidence } = sessionDoc(one.sessionId).planRow;
+    expect([evidence.sources, evidence.level]).toEqual([3, 'supported']);
+    expect([panel.sources.length, panel.level]).toEqual([evidence.sources, evidence.level]);
+    expect(panel.sources.filter((s) => s.day !== null)).toHaveLength(evidence.dated);
+    // the first look's page names the company and its link, and a page of the plan's own steps is the same site as it
+    const page = (n) => ({ site: `news${n}.example.com`, url: `https://news${n}.example.com/story-${n}`, day: '2026-12-01' });
+    expect(panel.sources).toEqual([{ ...page(2), parts: ['company', 'link', 'peers'] }, { ...page(1), parts: ['fact', 'wrong_if'] }, { ...page(3), parts: ['peers'] }]);
+  });
+
   // ── item 1: where a direction started ──────────────────────────────────────
   describe('where a direction started', () => {
     it('is on the run in every answer, on each plan to choose, and on a plan once it is followed', async () => {
