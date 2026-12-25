@@ -471,6 +471,8 @@ describe('the notice (ruling R6; the go\'s item 1)', () => {
   });
   it.each([
     ['another version', { op: 'accept', version: NOTICE_VERSION + 1 }],
+    // a page loaded before the notice's words changed still sends the version it was shown (24 Dec 2026: 1, now 2)
+    ['the version before this one', { op: 'accept', version: NOTICE_VERSION - 1 }],
     ['the version as text', { op: 'accept', version: String(NOTICE_VERSION) }],
     ['no version', { op: 'accept' }],
     ['no op', {}],

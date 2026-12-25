@@ -29,8 +29,9 @@
 // returns to the app: the tab then draws the run where it is, without playing what was missed.
 //
 // A START (`start`) sends a new request id for each press. When no answer said whether the last press was taken (the connection cut, the
-// server failing part way), the same words sent again are that press again, with its id, so it cannot be paid for twice. One start at a
-// time for a sign-in, kept outside the component as the acceptance is.
+// server failing part way), the same words sent again are that press again, with its id, so it cannot be paid for twice. Where the thought
+// came from (`startedFrom`) is part of what a press says: with another thought, or another place, it is a new press. One start at a time for
+// a sign-in, kept outside the component as the acceptance is.
 //
 // ONE PLAN (`page`): opened by a tap on its row, read from the tap itself. Follow and Stop are the player's taps and nothing else's. Stop
 // reads the plan again just before, because a check raises its revision.
@@ -167,7 +168,7 @@ function startOf(uid, key) {
  *   accept: (version: number) => void,
  *   accepting: { busy: boolean, error: object|null },
  *   run: { working: boolean, waits: boolean, error: object|null, jump: number },
- *   start: (p: { text: string, offerId?: string|null }) => Promise<boolean>,
+ *   start: (p: { text: string, offerId?: string|null, startedFrom?: { place: string, thought: string }|null }) => Promise<boolean>,
  *   starting: { busy: boolean, error: object|null },
  *   draft: { current: { text: string, offer: object|null } }, cleared: number,   the words in the box, and how often they were taken out of it
  *   board: { current: object|null },   what the player last picked on the board
@@ -364,17 +365,19 @@ export default function useHubPlans({ noBook = null } = {}) {
     return out.ok;
   }, [key, load, mine, refused, clearDraft]);
 
-  const start = useCallback(async ({ text, offerId = null }) => {
+  const start = useCallback(async ({ text, offerId = null, startedFrom = null }) => {
     if (!key || STARTING.has(key) || loopRef.current?.inFlight()) return false;
     if (NOT_ADMITTED.has(uid)) {
       refused();
       return false;
     }
-    const what = JSON.stringify(offerId ? { offerId } : { text });
+    // By its two names and in one order: the text below says whether two presses are the same one.
+    const from = startedFrom ? { startedFrom: { place: startedFrom.place, thought: startedFrom.thought } } : {};
+    const what = JSON.stringify({ ...(offerId ? { offerId } : { text }), ...from });
     const last = UNANSWERED.get(key);
     const requestId = last?.what === what ? last.requestId : newRequestId();
     UNANSWERED.set(key, last?.what === what ? last : { what, requestId, text, before: LAST_GOOD.get(key)?.view.run?.runId ?? null });
-    const request = startPlansRun({ requestId, text, offerId }).then((out) => {
+    const request = startPlansRun({ requestId, text, offerId, ...from }).then((out) => {
       STARTING.delete(key);
       // Too many requests says nothing about the press before it: that one may have been taken.
       if (!out.network && !out.unsure && !out.waitMs) UNANSWERED.delete(key);

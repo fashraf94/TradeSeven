@@ -117,15 +117,19 @@ const PLAN_ROW = Object.freeze({ planId: P, symbol: P, name: P, status: P, healt
 /** One row of the open list (listOpen). */
 const OPEN_ROW = Object.freeze({ sessionId: P, question: P, state: P, lastTurnAt: P, findingsCount: P });
 
+/** Where a direction started (directionPlans/startedFrom.js): the place's code and the player's own words, on their run and on each of its plans. */
+const STARTED_FROM = Object.freeze({ place: P, thought: P });
+
 /**
  * A run (plans from a direction, session 1; directionPlans/run.js runViewOf): the screens' contract v1.1, section 2,
- * field by field. A field of the run that is not named here never reaches an invited player.
+ * field by field. A field of the run that is not named here never reaches an invited player. `ending` is a code from the
+ * run's own fixed list (RUN_ENDINGS), which the screen picks its words by.
  */
 const RUN = Object.freeze({
-  runId: P, direction: P, state: P, startedAt: P, endedAt: P, movedAt: P, finishesAlone: P,
+  runId: P, direction: P, startedFrom: STARTED_FROM, state: P, startedAt: P, endedAt: P, movedAt: P, finishesAlone: P,
   forms: [{ sessionId: P, symbol: P, name: P, state: P, parts: [{ key: P, state: P }], line: P }],
   leftOut: [{ symbol: P, name: P, line: P }],
-  finished: P, message: P,
+  finished: P, ending: P, message: P,
 });
 
 /**
@@ -141,12 +145,13 @@ const CHECK_STATE = Object.freeze({ code: P, day: P, words: P, next: { day: P, w
  * sends none (it was cut), and a name is added here with the build that sends it.
  */
 const TAB_ROW = Object.freeze({
-  kind: P, lead: P, sessionId: P, planId: P, rev: P, symbol: P, name: P, idea: P, direction: P,
+  kind: P, lead: P, sessionId: P, planId: P, rev: P, symbol: P, name: P, idea: P, direction: P, startedFrom: STARTED_FROM,
   evidence: { level: P, words: P, counts: P },
   span: { group: P, words: P },
   risk: { word: P, usualMove: P },
   test: { line: P, percent: P },
   answerBy: P,
+  checkDay: P,
   archetype: { name: P, words: P },
   leaves: P, isNew: P,
   health: { state: P, words: P },

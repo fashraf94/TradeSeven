@@ -606,6 +606,28 @@ describe('savePlan and stopPlan: their lines are the plan\'s own (called)', () =
   });
 });
 
+// The plan thread's go of 24 Dec 2026, Part 4, item 5. The event record writes the story's first line a second time, by
+// its own builder: a check day that had passed is left out here too, and never costs the entry (a builder that throws is
+// swallowed and counted as a gap).
+describe('plan_followed, when the plan\'s check day had passed', () => {
+  const followedAt = (nowIso) => { const { plan } = planOf({ ...planDocs(), userId: UID, nowIso }); return { plan, e: planFollowedEventOf({ userId: UID, plan, at: nowIso }) }; };
+  it('its line is still the plan\'s first story line: one sentence once the day has passed, two until then', () => {
+    const { plan: soon } = followedAt(FORM_DONE_AT);
+    const day = soon.nextCheck.date;
+    // noon of the check day in New York, and noon two days later
+    const [on, after] = [0, 2].map((days) => new Date(Date.parse(`${day}T17:00:00.000Z`) + days * 86_400_000).toISOString());
+    for (const [at, sentences] of [[FORM_DONE_AT, 2], [on, 2], [after, 1]]) {
+      const { plan, e } = followedAt(at);
+      expect([e.summary, e.summary.split('. ').length], at).toEqual([plan.story[0].text, sentences]);
+      expect(plan.nextCheck.date).toBe(day);
+    }
+  });
+  it('a plan with no check date at all is still refused', () => {
+    const { plan } = followedAt(FORM_DONE_AT);
+    for (const nextCheck of [undefined, null, { date: null }, { date: 'soon' }]) expect(() => planFollowedEventOf({ userId: UID, plan: { ...plan, nextCheck }, at: FORM_DONE_AT })).toThrow(/next check date/);
+  });
+});
+
 describe('a line with a label too long for SUMMARY_MAX takes the symbol', () => {
   it('the symbol in the label\'s place, only past the limit', () => {
     const long = { symbol: 'LONG', name: 'A Company Whose Name Runs On And On '.repeat(4).trim() };

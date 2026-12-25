@@ -12,19 +12,19 @@
 export const FIXTURE_CONTACT = 'notes@example.com';
 
 const NOTICE_WORDS = {
-  title: 'Before you start',
+  title: 'Your work here is yours',
   paragraphs: [
     'FantasyTrades is practice. No real money is used.',
-    'We keep what you type, the research your agent does for you, and the plans you follow, with the time of each. We keep them so you can come back to them later, on any device.',
-    'The small team that builds FantasyTrades can read them. We read them to make the agents better. In this pilot, nothing you write or find is shown to another player.',
-    "To do the research, your words are sent to the company that runs your agent's AI model (Anthropic) and to our search service (Exa).",
-    `To have what we keep deleted, write to ${FIXTURE_CONTACT}. We will delete it and tell you when it is done.`,
+    'What you make here is yours: the thoughts you type or drop in, the research your agent does for you, and the plans you follow. We save it so you can pick it up later, on any device. From a screenshot we save the words, not the picture.',
+    `Want a copy? Ask and we send you a file of it, to use wherever you like. Want it gone? Ask and we delete it, and tell you when it is done. Either way, write to ${FIXTURE_CONTACT}.`,
+    "To do the research, what you type or drop in goes to the company that runs your agent's AI model (Anthropic), and your words go to our search service (Exa).",
+    'To make the agents better, the small team that builds FantasyTrades may read the research done here. In this pilot, nothing you write or find is shown to another player.',
   ],
-  button: 'I understand',
+  button: 'Start',
 };
 
-export const NOTICE_NOT_READY = { version: 1, accepted: false, ready: false };
-export const NOTICE_DUE = { version: 1, accepted: false, ready: true, ...NOTICE_WORDS };
+export const NOTICE_NOT_READY = { version: 2, accepted: false, ready: false };
+export const NOTICE_DUE = { version: 2, accepted: false, ready: true, ...NOTICE_WORDS };
 export const NOTICE_ACCEPTED = { ...NOTICE_DUE, accepted: true };
 
 const answer = (over = {}) => ({

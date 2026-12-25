@@ -60,7 +60,7 @@ export const RUN_DAYS = 3;
 /** What the tab asks of a session for a row: never its exchanges. */
 export const ROW_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'planRow']);
 /** What the tab asks of a session for a run: what run.js reads, never its exchanges. */
-export const RUN_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'lastStep', 'createdAt', 'updatedAt']);
+export const RUN_FIELDS = Object.freeze(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'startedFrom', 'lastStep', 'createdAt', 'updatedAt']);
 /**
  * What the tab asks of a plan: its light fields, never the copy of its research. `lastCheck` (beta task 3.3, the update
  * panel): the night and the result of the plan's last check, which the row's "last check" state is read from.

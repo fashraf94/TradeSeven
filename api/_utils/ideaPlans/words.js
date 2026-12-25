@@ -15,7 +15,9 @@
 import { spokenDateOf } from '../huddle/spoken.js';
 
 /** The version of these lines, stored on every plan (`wordsVersion`), so a later change of wording is known. */
-export const PLAN_WORDS_VERSION = 1;
+// Version 2 (the plan thread's go of 24 Dec 2026, item 5: "A passed check day is never printed"): the story's first line
+// without its second sentence for a plan whose check day had already passed when following began. No word is new.
+export const PLAN_WORDS_VERSION = 2;
 
 /**
  * A plan's date in words: "2026-12-23" → "Wednesday, December 23", with ", 2027" added when its year is not the year of
@@ -28,8 +30,16 @@ export function planDateWordsOf(day, startDay) {
   return sameYear ? said : `${said}, ${day.slice(0, 4)}`;
 }
 
-/** The story's first line: "You started following {label}. Its next check is {date}." */
-export const startedLineOf = ({ label, nextCheckWords }) => `You started following ${label}. Its next check is ${nextCheckWords}.`;
+/**
+ * The next check's day as the story's first line says it, or null when there is none to say: `day` had already passed on
+ * `startDay`, the Eastern day following began. A plan can wait on the board for seven days, and its first check day counts
+ * from the day its research finished. A check day of the very day following began is said. The plan's story and its entry in
+ * the event record both ask here, so the two always read alike.
+ */
+export const startedCheckWordsOf = (day, startDay) => (typeof day === 'string' && typeof startDay === 'string' && day < startDay ? null : planDateWordsOf(day, startDay));
+
+/** The story's first line: "You started following {label}. Its next check is {date}." With no day to say, its first sentence alone. */
+export const startedLineOf = ({ label, nextCheckWords }) => `You started following ${label}.${nextCheckWords === null ? '' : ` Its next check is ${nextCheckWords}.`}`;
 
 /** The story's line at a stop: "You stopped following {label}. Its research stays here to read." */
 export const stoppedLineOf = ({ label }) => `You stopped following ${label}. Its research stays here to read.`;

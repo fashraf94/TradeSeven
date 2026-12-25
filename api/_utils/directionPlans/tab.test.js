@@ -125,7 +125,7 @@ describe('how long the tab sends a run that ended', () => {
 describe('what the tab asks the store for', () => {
   it('a row\'s own fields, a run\'s, a plan\'s light ones: never the searches, the findings or the plan\'s copy of its research', () => {
     expect(ROW_FIELDS).toEqual(['sessionId', 'userId', 'status', 'shape', 'planRow']);
-    expect(RUN_FIELDS).toEqual(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'lastStep', 'createdAt', 'updatedAt']);
+    expect(RUN_FIELDS).toEqual(['sessionId', 'userId', 'status', 'shape', 'entry', 'form', 'run', 'startedFrom', 'lastStep', 'createdAt', 'updatedAt']);
     // (`lastCheck`, beta task 3.3, the update panel: the night and the result of the plan's last check, four short fields)
     expect(PLAN_FIELDS).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'lastCheck', 'createdAt', 'updatedAt']);
     for (const list of [ROW_FIELDS, RUN_FIELDS, PLAN_FIELDS]) for (const heavy of ['exchanges', 'research', 'known', 'findings']) expect(list).not.toContain(heavy);

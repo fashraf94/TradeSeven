@@ -8,7 +8,9 @@
 //   1. applySecurityMiddleware → requireAuth (Firebase ID token)
 //   2. body shape validation
 //   3. content-hash dedup against signalDropCache/{contentHash} (6h TTL)
-//   4. URL types: 3s-abort fetch; on failure, mark urlFetchSucceeded=false
+//   4. URL types: 3s-limit fetch through the checked link reader
+//      (api/_utils/publicLinkReader.js); on failure or refusal, mark
+//      urlFetchSucceeded=false
 //   5. Haiku call: tool_choice forces submit_parsed_signal
 //   6. ticker validation, injection-attempt detection
 //   7. bailout / hard-checkpoint classification
@@ -31,6 +33,7 @@ import { hashText, hashUrl, hashImage } from '../_utils/contentHash.js';
 import { detectInjectionAttempts } from '../_utils/injectionGuard.js';
 import { sanitizeParsedOutput } from '../_utils/sanitizeParsedOutput.js';
 import { logSignalDrops } from '../_utils/shadowLogger.js';
+import { readPublicLink } from '../_utils/publicLinkReader.js';
 import { waitUntil } from '@vercel/functions';
 
 export const config = { maxDuration: 30 };
@@ -58,26 +61,32 @@ function isNonEmptyString(v, max) {
 }
 
 // Best-effort body fetch for type=url. Returns { ok, body, error,
-// readabilityOutcome }. The 3-second AbortController hard-cap protects
-// the 30s endpoint budget. After a successful fetch we run the HTML
-// through Mozilla Readability (lazy-imported so the cold-start cost is
-// paid only on URL paths) and hand Haiku the extracted textContent in
-// place of the raw HTML. On any Readability failure we fall back to the
-// raw HTML slice so Haiku still receives content. The 200KB cap applies
-// to both paths.
+// readabilityOutcome }. The 3-second hard-cap protects the 30s endpoint
+// budget. After a successful fetch we run the HTML through Mozilla
+// Readability (lazy-imported so the cold-start cost is paid only on URL
+// paths) and hand Haiku the extracted textContent in place of the raw
+// HTML. On any Readability failure we fall back to the raw HTML slice so
+// Haiku still receives content. The 200KB cap applies to both paths.
+//
+// The player chooses the address, so the request itself is made only by
+// readPublicLink (api/_utils/publicLinkReader.js): https and the default
+// port, no IP or internal host, every resolved address public, the request
+// sent to the checked address, at most three redirects each checked the
+// same way, the cap enforced while reading, text/html or text/plain only.
+// A refused link is the same outcome as a failed fetch. The log line below
+// names the reason code only: never the address, and never an error's
+// message, which can carry the host name.
 async function fetchUrlBody(url) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), URL_FETCH_TIMEOUT_MS);
   try {
-    const resp = await fetch(url, {
-      signal: controller.signal,
-      redirect: 'follow',
-      headers: { 'User-Agent': 'FantasyTrades-SignalDrop/1.0' },
+    const read = await readPublicLink(url, {
+      timeoutMs: URL_FETCH_TIMEOUT_MS,
+      capChars: URL_FETCH_BODY_CAP_BYTES,
     });
-    if (!resp.ok) {
-      return { ok: false, error: `HTTP ${resp.status}`, readabilityOutcome: 'not_applicable' };
+    if (!read.ok) {
+      console.warn('[parse-signal] link not read:', read.reason);
+      return { ok: false, error: read.reason, readabilityOutcome: 'not_applicable' };
     }
-    const rawHtml = (await resp.text()).slice(0, URL_FETCH_BODY_CAP_BYTES);
+    const rawHtml = read.text;
 
     let extractedBody = null;
     let readabilityOutcome;
@@ -98,10 +107,9 @@ async function fetchUrlBody(url) {
       readabilityOutcome = 'fallback_failed';
     }
     return { ok: true, body: extractedBody ?? rawHtml, readabilityOutcome };
-  } catch (err) {
-    return { ok: false, error: err?.message || 'fetch failed', readabilityOutcome: 'not_applicable' };
-  } finally {
-    clearTimeout(timeout);
+  } catch {
+    console.warn('[parse-signal] link not read:', 'reader_error');
+    return { ok: false, error: 'reader_error', readabilityOutcome: 'not_applicable' };
   }
 }
 

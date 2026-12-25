@@ -89,6 +89,8 @@ describe.each(SITES)('the direction box, %s', (site) => {
     expect([textOf('[data-hub-plans-used]'), q('[data-hub-plans-offers]')]).toEqual(['0 of 2 today', null]);
     expect(field().labels[0].textContent).toBe(PLANS.direction.title);
     expect(textOf('[data-hub-plans-empty]')).toBe(PLANS.noPlansYet);
+    // Nothing is filled in, no capital letter is put in by the phone (the go of 24 Dec 2026, Part 4, item 4), and its return key sends.
+    expect(['autocomplete', 'autocapitalize', 'enterkeyhint'].map((name) => field().getAttribute(name))).toEqual(['off', 'none', 'go']);
   });
 
   it('state 6, typing: the button comes on with words, and not for spaces; nothing is asked by typing', async () => {
