@@ -315,8 +315,8 @@ describe('days in order', () => {
 describe('a check is set to follow a report', () => {
   const marks = (over) => reportsIn(calendar(over)).map((d) => [d.symbol, d.afterCheck]);
   const NEAR = storedOf(docOf('DE', ['2026-12-10', TODAY, '2026-12-29']), docOf('NUE', ['2026-12-27', '2027-01-26']), docOf('CAT', ['2027-01-29']));
-  it('only for a day not yet passed, today\'s included: tonight\'s job reads it', () => {
-    expect(reportsIn(calendar({ stored: NEAR })).filter((d) => d.symbol !== 'CAT').map((d) => [d.day, d.afterCheck])).toEqual([['2026-12-10', false], ['2026-12-27', false], [TODAY, true], ['2026-12-29', true], ['2027-01-26', true]]);
+  it('only for a day ahead (ruling 3\'s words): not for one that has passed, and not for today\'s, although tonight\'s job reads it', () => {
+    expect(reportsIn(calendar({ stored: NEAR })).filter((d) => d.symbol !== 'CAT').map((d) => [d.day, d.afterCheck])).toEqual([['2026-12-10', false], ['2026-12-27', false], [TODAY, false], ['2026-12-29', true], ['2027-01-26', true]]);
   });
   it('never while either job is off, and only a plain yes counts', () => {
     for (const jobsOn of [false, undefined, null, 'true', 1]) expect(marks({ jobsOn }).filter(([, m]) => m)).toEqual([]);

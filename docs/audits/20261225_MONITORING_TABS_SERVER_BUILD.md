@@ -35,7 +35,7 @@ This page says what was built and why each choice was made where the prompt left
 - **Until the nightly job has read a company as late as the plan's own research did,** the research has the word for the 15 market days it covers. A company's stored document may be older than that research, because another player's plan had it read before. It then still gives every day before and after those 15, and the time of day of a report both have. That stays so when the 15 days are over, so a date the research overruled does not come back. `reports.by` is then `both`. A date that moved from past the 15 days to inside them stands twice until the next night's read.
 - **"None is listed" can say too much before that first read,** in two cases the plan keeps no mark of. The research's list begins the day after it, so a report due that same day is not known. And the research asks for a company only the peer map knows in a request of its own, whose failure is logged and not stored. After the nightly job's first read of the company neither is left.
 - **`expected`** is true for a report later than the 15th market day after today, and false when fewer than 15 market days are left on the calendar.
-- **`afterCheck`** (ruling 3) is a yes-or-no, true only for a day not yet passed (the ruling says "a day ahead"; that today's own report counts as ahead is my reading, because that night's job is the one that checks it), on a followed plan the job could judge tonight, while both jobs run, for the plan's own stock or a company its research found. The job's rule cannot be loaded by a player's route, so the calendar holds a copy of it. A test holds the copy equal to the job's own decision over about a thousand plans, made by changing one and then two things at a time. One rule of the job is outside it, because it rests on wakes that a player's route does not read: a report whose day moved after its check is checked once more and not a third time (R-4). A day that moves twice around checks that ran is then marked although no check follows.
+- **`afterCheck`** (ruling 3) is a yes-or-no, true only for a day ahead, so not for a report due today, although that night's job is the one that checks it (a question in the review record's section 5), on a followed plan the job could judge tonight, while both jobs run, for the plan's own stock or a company its research found. The job's rule cannot be loaded by a player's route, so the calendar holds a copy of it. A test holds the copy equal to the job's own decision over about a thousand plans, made by changing one and then two things at a time. One rule of the job is outside it, because it rests on wakes that a player's route does not read: a report whose day moved after its check is checked once more and not a third time (R-4). A day that moves twice around checks that ran is then marked although no check follows.
 - **The checks on it** are the newest fifty stored updates and the plan's own last check. A strained plan's quiet check stores no update, so an older one of those is not on the calendar, and nothing says that a day had no check.
 - **The economy** is three kinds: the Fed's rate decision, the jobs report and consumer prices. Every Fed entry of the macro calendar is a rate decision, and a test holds that.
 - **Holidays.** The market calendar holds their names only in comments, so `holidays.js` keeps a table of codes. A test holds the table to the market calendar's closed weekdays, day for day, and each code to its holiday's own rule.
@@ -65,7 +65,7 @@ This page says what was built and why each choice was made where the prompt left
   - It is cut from every answer that holds a plan whole (`pageCheckDay.js` `pagePlanOf`), so those answers are byte for byte what they were.
   - It is not in the player's copy, as the same stamp on the research session is not. It goes with the plan when the plan is removed.
 - **`pattern.now` is today's archetype, the replay the plan's own.** Ruling 8 asks for today's. The replay prefers the stored one. For a player who has changed archetype since, the two can differ, and the panel then reads one more scan row to know whether the replay has an answer (only while the picture is on).
-- **`pattern.replay` is true wherever the replay has an answer**, which is wider than the Phase 0 report's list: also on a night on which no step can be played, such as the night after a Diversifier's pattern was found. One function decides both (`planPicture/held.js` `replayCodeOf`), and a test at the route holds the yes-or-no to whether an answer comes back.
+- **`pattern.replay` is true wherever the replay has an answer**, in the prompt's words, which is wider than the Phase 0 report's list: also on a night on which no step can be played, such as the night after a Diversifier's pattern was found. One function decides both (`planPicture/held.js` `replayCodeOf`), and a test at the route holds the yes-or-no to whether an answer comes back.
 - **`pattern.now.step.why`** is the step's own code, as the picture has it. It is null for a step that does not hold, with one exception: a last step whose numbers give no stop and target says `no_levels`. Any other code says why the step is not judged; a breakout's last step, which sets no levels, is such a step.
 - **The night the plan came in (ruling 6)** is the price line's first day. The rule stays in `planUpdates/since.js` (`startDayOf`), and the route hands that function to the picture's answer. This adds a fourth name to the one line by which the route imports the panel's folder.
 - **Two guard lines are outside the ruled table:** that one, and `coverStocksOf` beside the ruled `coverOf` in the list of names the picture's one door passes on (`planPictureImportGuard.test.js`). It is the pure half of the cover: it names the stocks whose rows the cover needs.
@@ -114,16 +114,16 @@ Each bug was one small change to one file in a scratch copy of the branch, never
 | Part | Planted | Caught |
 |---|---|---|
 | A, the nightly read | 30 | 30 |
-| B, the calendar | 39 | 39 |
+| B, the calendar | 40 | 40 |
 | C, the price line, the sources, the level, the company | 18 | 18 |
 | D, the notes | 29 | 29 |
 | E1, the pattern now | 19 | 19 |
 | E2, the replay | 34 | 34 |
 | The guard lists and the player's allowlist | 13 | 13 |
-| **All of them** | **182** | **182** |
+| **All of them** | **183** | **183** |
 
 Three more were planted in the database rules on a copy, against the emulator: a signed-in read opened, a write opened, an admin claim opened. Each turned the denial test red.
 
 - **The first round** had 156. It caught 153. Two got through: a second check in the notes that did nothing, which was removed, and a report on the plan's own night read that same evening, which got a row. One was caught only because a test ran out of time, and that test now fails by its own check.
-- **The review** added 27 more: 23 for what it changed or asked for, and the four that its own planted bugs showed no row for. The one aimed at the removed check was dropped. All 182 were then planted on the finished code.
+- **Since the review** there are 28 more: 23 for what it changed or asked for, the four that its own planted bugs showed no row for, and one on a report due today. The one aimed at the removed check was dropped. All 183 were then planted on the finished code.
 - **The unchanged copy** passed every set of rows but one. The picture's guard names a practice run under `scripts/experiments`, which the copies do not hold. In the full tree it passes.

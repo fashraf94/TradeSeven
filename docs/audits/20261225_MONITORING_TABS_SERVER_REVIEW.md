@@ -10,10 +10,10 @@ Fri Dec 25, 2026. Branch `claude/monitoring-tabs-server`. The reviewers read com
 | How many findings? | 15 filed by the six reviewers, one of whom filed nothing. Every one went to a second reader who was told to refute it with a concrete case. |
 | Confirmed | 14, every one minor or a note. Eleven are settled in this pull request: three in the code, three in the tests, five in notes and in the build record. Three are left as they are, each for a reason: one follows the prompt's letter and is a question for the plan thread (MTN-3), one is main's own rule, which the prompt asks to reuse (MTX-N1), and one describes what the rulings ask for (MTP-2). |
 | Refuted | 1 (MTD-5). |
-| What changed in behaviour | Three small things: section 3. A night on which the vendor's report calendar comes back empty no longer clears any company's dates one request at a time. No read begins once the nightly read's time is up. A plan's calendar no longer loses a company's past and far dates for the day or the weekend between its research and the next night's read. |
+| What changed in behaviour | Three small things: section 3. A night on which the vendor's report calendar comes back empty no longer clears any company's dates one request at a time. No read begins once the nightly read's time is up. A plan's calendar no longer loses a company's past and far dates for the day or the weekend between its research and the next night's read. A fourth change is mine and not the review's: a report due today is no longer marked as followed by a check, because ruling 3 says "a day ahead". |
 | Does anything a player would read change? | No new words. The calendar holds more of what was stored. |
 | Guard lists | None loosened. The new folder's own guard got two rows more, and two of its rows are stricter. Two guard lines outside the ruled table are now both named in the build record. |
-| Tests | Fifteen rows added for the findings, and six more for four gaps that a second reader's own planted bugs showed. Three older rows are stricter. 182 bugs were planted on the finished code, 27 of them new: 182 caught. Section 4. |
+| Tests | Fifteen rows added for the findings, and six more for four gaps that a second reader's own planted bugs showed. Three older rows are stricter. 183 bugs were planted on the finished code, 28 of them new: 183 caught. Section 4. |
 | Full suite, Linux, Node 20 | Runs next. Section 9. |
 | Lint gate and build | Run next. Section 9. |
 | Fenced files | None edited. |
@@ -92,6 +92,8 @@ Lens X read the numbers of every part and tried them by small tests; this was al
 2. **No read begins after the time is up** (MTN-2). `api/_utils/companyReports/run.js:60`
 3. **A research and an older stored document are read together** (MTD-2, MTD-3). The research has the word for the 15 market days it covers. The document has it for every day before and after them, and gives the time of day of a report both hold. `reports.by` is then `both`, with the older one's night. My first version of this fix let the document stand alone again once the 15 days were over, so a date the research had overruled came back the day after. The app's built-in advisor, asked at the end, saw that; it is fixed and has its own rows. `api/_utils/planUpdates/calendar.js:100`
 
+**One more change, not from the review.** `afterCheck` was true for a report due today as well. Ruling 3 says "a day ahead", so it is now true from tomorrow on: `api/_utils/planUpdates/calendar.js:159`. The reviewers read it as it was. Whether today should count is question 3 in section 5.
+
 **In notes:** the calendar's header (MTD-1, MTD-3), the note on a step's reason (MTP-1), the headers of the nightly read, and the build record.
 
 **In the guards:** two rows of `companyReportsImportGuard.test.js` are stricter than before, and two are new. Nothing was loosened.
@@ -116,24 +118,24 @@ Lens X read the numbers of every part and tried them by small tests; this was al
 | The same check finds a planted write, and not a comment | `api/_utils/companyReports/companyReportsImportGuard.test.js:151` |
 | The nightly read writes nothing of a database (made stricter), with a planted write that is found | `api/_utils/companyReports/companyReportsImportGuard.test.js:140` |
 
-One older row changed as well. "A vendor that never answers" used to fail a planted hang by running out of time, and now fails it by its own check: `api/_utils/companyReports/run.test.js:264`.
+Two older rows changed as well. The one on `afterCheck` now holds that today's report is not marked: `api/_utils/planUpdates/calendar.test.js:318`. "A vendor that never answers" used to fail a planted hang by running out of time, and now fails it by its own check: `api/_utils/companyReports/run.test.js:264`.
 
 **Rows added for the four gaps the second reader of lens X showed:** `api/_utils/planUpdates/sources.test.js:58` (made stricter), `api/_utils/planPicture/held.test.js:50` (four rows), `api/_utils/planPicture/replay.test.js:200`, `api/_utils/planPicture/replay.test.js:158`.
 
-**Planted bugs.** All were planted one at a time in scratch copies of the finished code: 182 planted, 182 caught. 27 are new since the review: 23 aimed at what it changed or asked for, and the second reader's four. The build record's section 5 has the count by part. Two bugs from the first round no longer fitted their lines, because those lines had changed. Both were written again for the new code and caught.
+**Planted bugs.** All were planted one at a time in scratch copies of the finished code: 183 planted, 183 caught. 28 are new since the review: 23 aimed at what it changed or asked for, the second reader's four, and one on a report due today. The build record's section 5 has the count by part. Two bugs from the first round no longer fitted their lines, because those lines had changed. Both were written again for the new code and caught.
 
 ## 5. Questions for the plan thread, and notes for the screens
 
-**Two questions the review raised.** Each is left as built.
+**Three questions.** The review raised the first two. Each is left as built.
 
 1. **A date that was never seen to pass (MTN-3).** The prompt says that dates before the window stay as they are. After a gap in a stock's reads, a report that had been set for a day in that gap stays on it, although the company may have reported on another day. The smallest change would be to let such a day go when the new read lists the same fiscal period on another day. My lean: leave it. It takes a gap in the reads and a report that moved in that gap, and the day leaves the store by itself after about 130 days.
 2. **The peer map's failed read (MTD-1).** Section 6 says what is missing and where. It is one more yes-or-no on a finished research. My lean: worth doing with the next change to the research form, not by itself.
+3. **Today's own report (`afterCheck`).** Ruling 3 says "a day ahead", so a report due today is not marked. That night's job is the one that checks it, so the mark would be true on that day too, and without it the mark goes away on the very day it speaks of. My lean: count today. It is one sign in `api/_utils/planUpdates/calendar.js:159`, and one row.
 
-**Three readings that go past a ruling's letter.** Each is built, and each is small to take out if the answer is no.
+**Two readings of mine.** Each is built, and each is small to take out if the answer is no.
 
 1. **The empty night (MTN-1).** Ruling 2 judges one answer, and lets one through that would clear a single company's dates. On a night on which no answer held a report, that one is now held back too. My reason: a vendor's bad night is what the ruling is for, and how many requests we cut it into is chance. To take it out: `api/_utils/companyReports/run.js:100` and its two rows.
-2. **`afterCheck` on the report's own day.** Ruling 3 says "a day ahead". Today's own report counts as ahead here, because that night's job is the one that checks it. To take it out: one sign in `api/_utils/planUpdates/calendar.js:159`, and one row.
-3. **`pattern.replay`** is true wherever the replay has an answer, which is wider than the list in the Phase 0 report's answer 8(c). It is so on a night on which no step can be played. The build record says when, under Part E.
+2. **`pattern.replay`** is true wherever the replay has an answer. Those are the prompt's words. The Phase 0 report's answer 8(c), accepted since, had it true only when steps are played. So it is also true on a night on which no step can be played; the build record says when, under Part E.
 
 **Notes for the screens.**
 
