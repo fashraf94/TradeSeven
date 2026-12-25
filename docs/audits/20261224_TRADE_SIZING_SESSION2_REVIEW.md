@@ -3,7 +3,9 @@
 Dec 24, 2026. Branch `claude/trade-sizing-fill`. The code reviewed first is `f15a362722e0bc36ff21517664b2fd2ce9229d93`;
 the fixes are `25718404a14989925e5eacd2138e681d2b105800`; the second look's fixes and rows are `c882a9e0941037fa37d8151abb0d986a2f0b740c` and `07f49d76cb9a06286fd596aaa33c2473b1b5e8c9`; the final code of those reviews is `07f49d76cb9a06286fd596aaa33c2473b1b5e8c9`. **Parts 1 and 2 (Astra's rulings of
 24 December) came after, the same day, with planted bugs and a fresh review of their own: section 10. The final code
-now is `0da86753bf1a2c4afc7e43106fecd1723fcd3d12`.** The build
+of Part 2 is `0da86753bf1a2c4afc7e43106fecd1723fcd3d12`.** **Part 3 (Astra's review of session 2, her four changes
+before the merge) came after that, with planted bugs and a fresh review of its own: section 11. The final code now is
+`b071931c688cad2eada37bf87c0e07ba4820cc30`.** The build
 record beside this one (`docs/audits/20261224_TRADE_SIZING_SESSION2_BUILD.md`) says what was built. $0: no model call
 outside the reviewers themselves, no search, no vendor call, no read or write of the live database, no request to the
 live site.
@@ -26,6 +28,8 @@ otherwise. Claims about the code are cited line by line in the build record.
 | What nobody checked | Section 8 |
 | **Parts 1 and 2 (the rule at v0.3 and v0.4): the fresh review** | One fresh session on Sonnet 5.6: "ready after fixes. Nothing blocks." Every figure of Astra's table for the rule reproduced with scripts of its own. Nine findings: 4 fixed, 2 put as questions, 3 kept as built and stated. Its own 25 planted bugs: 23 caught, 2 got through, both closed with a row. **Section 10** |
 | **Parts 1 and 2: the builder's planted bugs** | Before the review: 84 on Part 2's lines, all caught after three rounds (the first caught 76 of 83). On the final code: 104, of which 103 were caught and the one that got through is closed with a test block. The reviewer's own, run again on the final code: 24 of 24 caught. **Section 10** |
+| **Part 3 (the rule at v0.5): the fresh review** | One fresh session on Sonnet 5.6, two looks. Changes A and C held under every probe. It got round changes B and D as first built, and in its second look round an older protection of Part 2. Eight findings by its own grades (6 confirmed, 2 ungraded): 5 fixed, 2 kept as built and stated, 1 a limit put to Astra as question 24. **The last fix was seen by no reviewer. Section 11** |
+| **Part 3: the builder's planted bugs** | On the final code: 177 planted, 176 caught, 1 got through, none crashed. The one changes no answer any more. **Section 11** |
 
 ## 2. Who reviewed, and how
 
@@ -479,3 +483,163 @@ Read from its own report and from its transcript, command by command (46 command
 - **A book with a real history.** Every book in the tests is made up.
 - **The three questions that would change code** (17, 22 and 23) are built one way and held by rows; nobody could check
   which way they will be ruled.
+
+## 11. Part 3 (Astra's review of session 2, the rule at v0.5): the planted bugs and the fresh review
+
+The plan thread's Part 3 page asks for: "Planted bugs for each change, undone by editing back. One fresh reviewer on
+Sonnet 5.6, given a **file list**." Both were done. The code the reviewer read first is
+`aff72fdecd491c5e3a728de67895da5a304135a2`; its findings were fixed in `a594ec6fb7b4fa9f5d1a9d0a37c872fdd48e9ae3`,
+which it then looked at again; the one finding of that second look was fixed in
+`b071931c688cad2eada37bf87c0e07ba4820cc30`; the final code is `b071931c688cad2eada37bf87c0e07ba4820cc30`.
+
+### The fresh review
+
+**Who and how.** One fresh session on Sonnet 5.6, with no earlier context, read-only on a snapshot of the commit
+outside the repository (LF line endings; of `scripts/experiments` only the count's own eight files and the two files
+its door names, each put there by name). It was given the two letters word for word (Astra's review and the plan
+thread's Part 3 page), a list of 18 files by name, the diff against the Part 2 head, and the three rule files as they
+were before. It was told: no git, no network, no install, no search over the snapshot as a whole, never to list,
+search, copy or compare `scripts/experiments`, and no file whose name holds `cases.`, `answer_key` or `KEY_SOURCES`.
+It could write probe tests of its own in the snapshot and had to delete them.
+
+**Its verdict, first look:** changes A and C held under every probe it ran. Change B could still be got round with
+Astra's own $8 million and $5 million case. Change D handled her case as written and had an edge.
+
+**Its findings, by its own grades.** Six findings: four it marked CONFIRMED by a probe it ran, two it gave no grade
+(wording, and comments).
+
+| | Its finding | Its grade | What was done |
+|---|---|---|---|
+| P3R-1 | **Change B got round.** Her case, with the second plan handed in under another symbol on its setup (its id and its record in the book unchanged). That plan failed alone and took its $5 million reading out of the stock's readings with it; the first plan filled its $7,510.05 again. The same grouping held the opening half hour's readings | CONFIRMED | **Fixed.** A reading is held against every stock its plan is said to be of: the setup's symbol and the stock the setup's id names. Rows for the day's reading and for the opening half hour's, each shown red on the code as first built (the first plan sized, $7,510.05; and 60 shares where the stock's other reading allowed 30) |
+| P3R-2 | **Change D, an edge.** A chosen record whose id is of another form AND whose symbol is changed: the id names no stock, so only the stock now written in the symbol was refused, and the stock the record had left got 40 shares again | CONFIRMED, edge case | **Fixed, the stricter way.** A chosen plan whose id is no setup's id cannot be read: no setup of any stock is sized or filled beside it. An id's stock must be a symbol. Rows at the choice and in the window, handed in and not, shown red on the code as first built |
+| P3R-3 | A record named for two reasons (its name used twice, and its symbol not its id's) was named twice in the reason | CONFIRMED, minor, no money moves | **Fixed:** named once. A row |
+| P3R-4 | Change B refuses more than the letter across entry sessions: a plan of another entry session, not in the book, handed in with another reading, refused the stock's two valid plans | CONFIRMED, low | **Kept as built, and stated** (build record, section 20, change B). One call of the window is one entry session; the refusal is on the safe side and needs a window put together wrongly |
+| P3R-5 | Two readings that both say "not known", for different reasons, count as one reading: each plan gives its own reason and not `readings_differ`. Fields outside the reading are not compared | No grade ("wording only"; no money moves) | **Kept as built, and stated** (the same place). The opening half hour's reading has been told this way since Part 2 |
+| P3R-6 | Two comments outside the changed lines were no longer true: the window file's header said the two volume limits are each plan's own; a fixture's comment said the rule reads its three families from the scan | No grade | **Both corrected** |
+
+It also named what no row held (its findings 1 to 4: rows added for 1 to 3), which assertions are controls and not
+guards (the "legitimate null" rows: they pass on the old code too, as controls should), and one thing that is no gap
+(the new test file moves only the setup version; a changed levels rule is held by rows that were there).
+
+**What it checked and found sound** (its own words, shortened). Change A: every wrong target it tried was refused for
+both families at the choice and at the fill (the next double either side of the high, the high moved by one double,
+a missing, text or NaN high, a null or missing target). It swept 30,000 records made by the scan's three levels
+functions: none was `levels_unusable`, and all 14,802 null targets gave `no_target`. Change C: every altered setup
+version, levels rule or missing scan record was refused for all three families; changing the scan's own version, the
+list's or the not-trusted list's alone still sizes. Change D: a changed symbol, handed in or not, refuses the stock it
+left, and a third stock fills. Change B: her case, and an odd value on any plan handed in, refuse the stock, and other
+stocks go on.
+
+**The second look, at the fixes.** The same reviewer, on a new snapshot of `a594ec6fb`, with the diff of the fixes,
+asked to break them: to run its own probes again, to get money past changes B and D another way, to find an honest
+input now refused, a new row that would pass with its fix taken out, and a comment the fixes made false.
+
+Its verdict: "findings 1, 2 and 3 are fixed as reported. I found one more hole of the same kind as finding 1, in the
+entry-session protection, which the fix did not touch." Two findings, both graded CONFIRMED.
+
+| | Its finding | Its grade | What was done |
+|---|---|---|---|
+| P3R-7 | **The protection for a record of another entry session (Part 2) told the stock's plans by the symbol of the setup handed in.** The 60 and 40 fixture; the first record's entry session changed, and the symbol of the setup handed in for it changed as well. The second plan was sized 40 shares ($4,020.02), where the control gives 20. It needs two changes and it predates Part 3 | CONFIRMED | **Fixed** in `b071931c6`: such a plan is held against the stock its id names too. A row, red before the fix (40 shares) |
+| P3R-8 | **Limits of D and B that remain, which the records cannot show:** a record whose id and symbol are both rewritten to the same other stock (the stock it left gives its other plan 40, not 20); a chosen record written as an open position (the same); a setup handed in whose id and symbol both say another stock (its reading is that stock's: the same as not handing the plan in) | CONFIRMED; "I don't think the record can reveal them" | **Not built; stated** (build record, section 20, change D), and the first put to Astra as question 24. The second has been in section 3 since Part 2. The third is held by rows as it is |
+
+What it ran again, and what each answers now: finding 1, the second plan's symbol set to `ELSE`, `fixt`, undefined,
+empty or `FIXT ` (a space after): the first plan now says `daily_volume_unknown` because `readings_differ`, the other
+stock fills its 74.726616 shares. Finding 2, all four ids with the symbol `ELSE`, handed in or not: the fixture's
+stock and the other stock both say `book_position_unusable`. Finding 3: the record is named once.
+
+What it tried and found sound. For change B: one handed-in symbol or id changed alone never let the stock's other
+plan fill, in either order of the plans, with the larger reading or the smaller, for the day's reading and for the
+opening half hour's; the same for a plan handed in twice under a second id, and for a window of three plans. For
+change D: changing only a record's symbol, or only its id, either refused the stock or left the second plan at its
+20 (odd family parts, another night, a share class, a third stock, a record twice). The builder's belief that the
+book record's symbol need not be a third link held in everything it tried. Honest inputs: 28 records made by the
+rule itself all passed the id check, share classes among them (`BRK-B`, `BF-A`, `B2-C3`) and four signal nights; a
+window of five plans in four stocks with one reading a stock filled all five. The new rows, by reading (it changed no
+code, so it planted nothing this time): each part of the fix has at least one row that would fail without it, and it
+named which assertions are controls. Comments: the one that finding P3R-7 made untrue, corrected with the fix.
+
+It ran five of the listed test files (165 of 165 rows passed) and the rule's own test file without its block that
+walks the tree (135 passed, 6 left out on purpose, so that nothing walked `scripts/experiments` this time).
+
+**No reviewer saw the fix of P3R-7.** It is three lines in the window. It was checked by its row, shown red on the
+code before it, and by four planted bugs of its own, all caught (below).
+
+**The same mistake looked for everywhere else, by the builder.** P3R-1 and P3R-7 were one mistake in two places: plans
+grouped by a symbol that can be changed without the id. Every other comparison, filter or grouping by a symbol in the
+three rule files was then read, one by one:
+
+| Where a symbol is used | Why a changed symbol moves nothing |
+|---|---|
+| The setup asked about, in every answer | Its id must begin with its own signal session and its own symbol, or the setup cannot be read and has no size. So the symbol of every sized answer is the stock its id names |
+| The plan's own record at its fill | Must equal the setup's symbol, or `plan_unusable` |
+| The book's chosen plans: the 20% of one stock, the stock's share of both volume limits | Change D holds each one's symbol to its id first. Beside one that differs, no setup of either stock has a size |
+| The rows of the check of the fills together (the 20% and both volume limits) | A stock has a row only where one of its fills has a size, and a fill has one only where no chosen record touching its stock differs from its id |
+| The two readings, and the plans of another entry session, in a window | Held against both stocks: the symbol handed in and the stock the id names (P3R-1, P3R-7) |
+| An open position, in the 20% of one stock | Its id is held to no form: a limit the build record states. It takes no part of either volume limit |
+
+**What the reviewer did beside the brief.** One of this build's own test rows walks the whole tree to list who
+imports the rule, and that row's expected list names one file under `scripts/experiments`. Running that row walked
+that folder inside the snapshot, where only the ten named files are. The reviewer said so itself; it listed, opened
+and printed nothing there. Its three probe files of the first look were deleted, and it changed no file. In the second
+look it left that block out, deleted its one probe file, and changed no file.
+
+### The planted bugs
+
+One at a time, on the working tree, under the lock that keeps other chats' full runs off the machine; each undone by
+writing the file's bytes back, and the three rule files checked to be as they were after every run. A control run
+first, with nothing planted. A planted bug is "killed" when at least one row goes red.
+
+| Run | On which code | Planted | Caught | Got through | Crashed or timed out |
+|---|---|---:|---:|---:|---:|
+| 1. Part 3's own 55, and seven of Part 2's whose lines had changed | `aff72fdec`, the four changes as first built | 62 | 60 | 2 | 0 |
+| 2. The fixes' own 15, and 12 of the first run's again | The fixes of the first look, before their commit | 27 | 24 | 3 | 0 |
+| 3. The three that got through run 2, each with a row now | `a594ec6fb` | 3 | 3 | 0 | 0 |
+| **4. The whole list, once, on the final code** | `b071931c6` | **177** | **176** | **1** | **0** |
+
+The final list of 177 is Part 2's 104 (ten of them moved to the line that now does the same work) and 73 of Part 3:
+12 for change A, 13 for change B, 10 for change C, 19 for change D, 15 for the fixes of the first look and 4 for the
+fix of the second. (Run 1 had 20 for change D. The twentieth, caught then, sat on how an id that names no stock was
+treated; the first look's fix replaced that, and the planted bugs of the fix stand in its place.)
+
+**The one that got through on the final code changes no answer.** It is one of Part 2's (Q2-25): in the check of the
+fills together, take the LARGEST of the stock's daily readings and not the smallest. Part 2's rows caught it, because
+two readings could reach that check then. Change B refuses a stock with two readings before any of its plans is sized,
+so every fill of a stock that reaches the check carries the same reading, and the largest and the smallest are one
+number. The line is left as it was, as a safeguard.
+
+**What got through on the way, and what was done.** Four, each closed with a row:
+
+- A wrong stop beside a wrong target, only the stop named (A-12). No row had both wrong at once.
+- The book still used in the answer beside a record of another stock (D-05). The plan was refused all the same; the
+  row now holds that the answer shows no book.
+- A plan under two names not itself told that its stock's readings differ, for the day's reading (F-11) and for the
+  opening half hour's (F-15). The plan was refused all the same, for its setup; the rows now hold the reason too.
+
+### The four new tests on the old code
+
+Run under the same lock: the rule's three files as `e74ab1c3b` has them put in place, the new tests run, and the new
+files put back byte for byte (their hashes after were their hashes before). Run twice: once when the four changes
+were built, and once more on the tests of `a594ec6fb`, after the first look's fixes. The second run: exit code 1; 4 test files failed; 19 rows
+failed, 232 passed. (The one row block added after it, for P3R-7, was shown red on the code just before its fix.) Each of Astra's four tests is among the red rows, on its first assertion, with her figure:
+
+| Test | The old code gave |
+|---|---|
+| A, the Trend Follower's row | `[ 'sized', 74.726616 ]` where `[ 'follow_only', null ]` is expected |
+| A, the Diversifier's row | `[ 'sized', 74.707356 ]` |
+| A, at the fill | `tf1: [ 'sized', 74.726616 ]` |
+| B | the first plan's `74.726616` shares and `7510.05` dollars where no size is expected |
+| C, four rows | `[ 'sized', 74.726616 ]` on `ct-setup-v0.2`, on `ct-setup-v2` and for the Trend Follower; `[ 'sized', 74.707356 ]` for the Diversifier |
+| D | `[ 'FIXT', 'dv1', 40, [] ]`: the second plan filled 40 shares |
+
+The other red rows hold the new version, the nine imports, the typed list, and the fixtures' ids of the scan's form.
+
+### Not checked by anybody in Part 3
+
+- **The fix of P3R-7** (three lines in the window), by any reviewer. Its row, its planted bugs and the full suite are
+  the check on it.
+- **Question 24's case,** beyond the reviewer's measurement of it: a record rewritten whole, id and symbol alike, to
+  another stock.
+- **A caller.** Nothing calls the rule, so nobody has seen what a real caller hands it: how task 7.1 stores a chosen
+  plan, or where it takes the two readings from.
+- **The planted bugs against the whole suite.** Each ran against this build's own test files, not every test of the
+  repository.
