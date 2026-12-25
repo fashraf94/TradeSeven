@@ -69,19 +69,24 @@ function startOf(word) {
  * A word with its capitals that carry no information lowered. Each run of letters is read by itself ("Weight-Loss" is
  * two): a run that begins with a capital and is otherwise small has that first letter lowered, a one-letter run too
  * ("A", "I"). A run wholly in capitals of two letters or more keeps its weight, and so does a run with a capital
- * after its first letter ("McDonald", "FedEx": that capital is not a first capital, and nothing more is loosened).
+ * after its first letter ("Trucks Like FedEx": that capital is not a first capital, and nothing more is loosened).
+ * `first`: the word is the first word of the text. The rule's case 1 lowers its first letter and no other, whatever
+ * the letters after it ("DoorDash rivals" is read as "doorDash rivals"; review, 24 Dec 2026); only a first run wholly
+ * in capitals, two letters or more, keeps its weight there.
  * `firstRunOnly`: the first word of a text in ordinary case has only its first letter lowered.
  */
-function wordLoweredOf(word, { firstRunOnly = false } = {}) {
+function wordLoweredOf(word, { first = false, firstRunOnly = false } = {}) {
   if (typedOnPurpose(word)) return word;
   let i = -1;
   return word.replace(/\p{L}+/gu, (run) => {
     i += 1;
     if (firstRunOnly && i > 0) return run;
-    const [first, ...rest] = [...run];
+    const [head, ...rest] = [...run];
     const tail = rest.join('');
-    if (!isCapital(first) || tail !== tail.toLowerCase()) return run;
-    return first.toLowerCase() + tail;
+    if (!isCapital(head)) return run;
+    // a capital after the run's first letter: the run keeps its weight, unless it begins the text and is not wholly in capitals
+    if (tail !== tail.toLowerCase() && (!(first && i === 0) || inCapitals(run))) return run;
+    return head.toLowerCase() + tail;
   });
 }
 
@@ -89,9 +94,11 @@ function wordLoweredOf(word, { firstRunOnly = false } = {}) {
  * The text with every capital that carries no information lowered (the exam thread's rule, 24 Dec 2026, made exact):
  *   - the whole text is in capitals: everything is lowered;
  *   - every word begins with a capital: each word is lowered by wordLoweredOf (a word wholly in capitals, two letters
- *     or more, keeps its weight: "Chips Like NVDA");
+ *     or more, keeps its weight: "Chips Like NVDA"; a word with a capital after its first letter keeps its weight
+ *     too, unless it is the first word of the text);
  *   - otherwise, text in ordinary case: only the first word, and only its first letter (a first word wholly in
  *     capitals, two letters or more, is a symbol typed on purpose and keeps its weight: "GO stores are expanding").
+ * The first word of the text is the first that holds a letter or a digit; its first letter is lowered in both cases.
  * Every other capital stays as typed: one inside text written in ordinary case keeps its full weight.
  * Pure; a text with no such capital comes back as it was.
  */
@@ -101,11 +108,11 @@ export function capitalsLoweredOf(text) {
   const tokens = s.split(/(\s+)/);
   const starts = tokens.map((t) => (/^\s*$/.test(t) ? 'space' : startOf(t)));
   const read = starts.filter((k) => k === 'capital' || k === 'small');
-  if (read.length > 0 && read.every((k) => k === 'capital')) return tokens.map((t, i) => (starts[i] === 'capital' ? wordLoweredOf(t) : t)).join('');
-  // ordinary case: the first word of the text (the first that holds a letter or a digit), when it begins with a capital
   const at = tokens.findIndex((t) => /[\p{L}\p{N}]/u.test(t));
+  if (read.length > 0 && read.every((k) => k === 'capital')) return tokens.map((t, i) => (starts[i] === 'capital' ? wordLoweredOf(t, { first: i === at }) : t)).join('');
+  // ordinary case: the first word of the text, when it begins with a capital
   if (at < 0 || starts[at] !== 'capital') return s;
-  return tokens.map((t, i) => (i === at ? wordLoweredOf(t, { firstRunOnly: true }) : t)).join('');
+  return tokens.map((t, i) => (i === at ? wordLoweredOf(t, { first: true, firstRunOnly: true }) : t)).join('');
 }
 
 /**
@@ -207,8 +214,12 @@ export function formRouteOf({ sentence, turn, universe = gameUniverse }) {
     // everyday or lower case, or the sentence would be an idea by now (review DWA-6; a tightening, rule 5). A company
     // the area words read by strict, everyday or lower case counts, as in the player's sentence, unless the sentence
     // already names it only by `whole`: then the model has only repeated the player's phrase ("quantum computing
-    // stocks", area "Quantum Computing"), and the direction stands (the plan's ruling on Q4, 14 Dec)
-    const repeated = (n) => named.some((p) => p.symbol === n.symbol && p.by === 'whole');
+    // stocks", area "Quantum Computing"), and the direction stands (the plan's ruling on Q4, 14 Dec). A capital that
+    // carries no information turns that `whole` reading into a strict one ("Quantum computing stocks"), so the sentence
+    // is read with those capitals lowered too: a first capital changes nothing here either (review, 24 Dec 2026)
+    const small = capitalsLoweredOf(text);
+    const namedSmall = small === text ? [] : companiesNamedBy(small, { universe });
+    const repeated = (n) => [...named, ...namedSmall].some((p) => p.symbol === n.symbol && p.by === 'whole');
     // the area words are read by the same rule on their capitals ("uranium", written back as "Uranium")
     const countsInArea = countsIn(area, universe);
     if (figureOf(area) || companiesNamedBy(area, { universe }).some((n) => countsInArea(n) && !repeated(n))) return idea('area_words');

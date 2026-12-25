@@ -50,6 +50,14 @@ describe('which capitals are lowered (capitalsLoweredOf)', () => {
     ['Paper-Cup Makers', 'paper-cup makers'],
     ['Paper-cup Makers', 'paper-cup makers'],
     ['X-Ray Film Makers', 'x-ray film makers'],
+    // the first word's first letter is lowered whatever the letters after it, and no other letter of it (case 1)
+    ['FedEx trucks and vans', 'fedEx trucks and vans'],
+    ['DoorDash rivals', 'doorDash rivals'],
+    ['McDonald\'s fries', 'mcDonald\'s fries'],
+    ['"DoorDash" rivals', '"doorDash" rivals'],
+    // ... where every word begins with a capital too
+    ['FedEx Trucks And Vans', 'fedEx trucks and vans'],
+    ['DoorDash', 'doorDash'],
     // the whole text in capitals: everything
     ['PAPER CUPS AND PLATES', 'paper cups and plates'],
     ['PAPER', 'paper'],
@@ -68,10 +76,15 @@ describe('which capitals are lowered (capitalsLoweredOf)', () => {
     ['Paper Cups from Crown', 'paper Cups from Crown'],
     // the first word of a second sentence is inside the text
     ['I like cups. Paper ones.', 'i like cups. Paper ones.'],
-    // a word with a capital after its first letter is not a first capital: nothing more is loosened
-    'FedEx trucks and vans',
+    // a word with a capital after its first letter, anywhere but first, is not a first capital: nothing more is loosened
+    'trucks like FedEx',
     ['Trucks Like FedEx', 'trucks like FedEx'],
+    ['Rivals Of DoorDash', 'rivals of DoorDash'],
+    ['Good rivals of DoorDash', 'good rivals of DoorDash'],
     'iPhone cases and covers',
+    // a first run of letters wholly in capitals, two letters or more, is typed on purpose, whatever follows its hyphen
+    'AI-powered tools',
+    ['AI-Powered Tools', 'AI-powered tools'],
     // a word that begins with a digit has no case to read at its start, and is left as typed
     '3M tape and glue',
     ['3M Tape And Glue', '3M tape and glue'],
@@ -112,6 +125,15 @@ describe('the words this file stands on are read as it says (the research list)'
     expect(companiesNamedBy('nvidia chips', { universe: gameUniverse }).map((n) => `${n.symbol}:${n.by}`)).toEqual(['NVDA:lower case']);
     expect(NAMES_A_COMPANY).toEqual(['strict', 'everyday', 'lower case']);
   });
+  it('a name read by its own capitals alone, a name read in any case, and a name of two ordinary words read "whole" in small letters', () => {
+    const by = (text, universe = RESEARCH) => companiesNamedBy(text, { universe }).map((n) => `${n.symbol}:${n.by}`);
+    expect([by('DoorDash rivals'), by('doorDash rivals'), by('doordash rivals')]).toEqual([['DASH:strict'], [], []]);
+    for (const [, universe] of LISTS) {
+      expect([by('FedEx trucks', universe), by('fedEx trucks', universe)]).toEqual([['FDX:strict'], ['FDX:lower case']]);
+      expect([by('waste management stocks', universe), by('Waste management stocks', universe), by('Waste Management Stocks', universe)]).toEqual([['WM:whole'], ['WM:strict'], ['WM:strict']]);
+    }
+    expect([by('global payments'), by('Global payments')]).toEqual([['GPN:whole'], ['GPN:strict']]);
+  });
 });
 
 describe('the route of a read the model calls a direction', () => {
@@ -138,6 +160,13 @@ describe('the route of a read the model calls a direction', () => {
     ['a game company\'s symbol in a text wholly in capitals: still an idea (the hand list reads it in small letters)', 'CHIPS LIKE NVDA', 'chips', 'idea (names_company)'],
     ['a symbol of the wider list alone in a text wholly in capitals: lowered with the rest, so a direction (the rule\'s own cost)', 'CUPS LIKE CCK', AREA, 'direction'],
     ['a listed name of two words whose second keeps its capital: still an idea', 'Iron Mountain storage boxes', 'storage boxes', 'idea (names_company)'],
+    // the first word's first letter is lowered whatever follows it (case 1): a name read by its own capitals alone is no longer named
+    ['a first word with a capital after its first letter, a name read by those capitals alone: a direction', 'DoorDash rivals', 'doordash rivals', 'direction'],
+    ['... where every word begins with a capital: the same', 'DoorDash Rivals', 'doordash rivals', 'direction'],
+    ['... but the same name inside the text keeps its capitals: still an idea', 'rivals of DoorDash', 'doordash rivals', 'idea (names_company)'],
+    ['... and inside a text where every word begins with a capital', 'Rivals Of DoorDash', 'doordash rivals', 'idea (names_company)'],
+    ['a first word like it that is read in any case: still an idea', 'FedEx trucks and vans', 'trucks and vans', 'idea (names_company)'],
+    ['... where every word begins with a capital: still an idea', 'FedEx Trucks And Vans', 'trucks and vans', 'idea (names_company)'],
   ])('%s', (_what, sentence, area, route) => {
     expect(short(routeOf(sentence, direction(area)))).toBe(route);
   });
@@ -154,6 +183,25 @@ describe('the route of a read the model calls a direction', () => {
     ['a model area with a figure: still an idea', 'paper cups and plates', 'Paper cups worth $10 billion', 'idea (area_words)'],
   ])('%s', (_what, sentence, area, route) => {
     expect(short(routeOf(sentence, direction(area)))).toBe(route);
+  });
+
+  // The ruling of 14 Dec: a name the player's words hold only as a whole phrase in small letters ("waste management
+  // stocks") may be written back by the model with its capitals, and the direction stands. A first capital, every word
+  // capital and all capitals turn that reading of the player's words into a strict one: the same model answer must
+  // still give the same route (review, 24 Dec 2026)
+  describe.each(LISTS)('a name the player\'s words hold only as a whole phrase, written back by the model with its capitals, on %s', (_name, universe) => {
+    const AREA = 'the Waste Management industry';
+    it.each([
+      ['small letters: a direction, as before', 'waste management stocks', AREA, 'direction'],
+      ['a first capital: the same', 'Waste management stocks', AREA, 'direction'],
+      ['every word capital: the same', 'Waste Management Stocks', AREA, 'direction'],
+      ['all capitals: the same', 'WASTE MANAGEMENT STOCKS', AREA, 'direction'],
+      ['the name with its capitals inside the player\'s text: still an idea', 'cheap Waste Management stocks', AREA, 'idea (names_company)'],
+      ['a model area that brings another company of its own: still an idea', 'Waste management stocks', 'Waste Management and FedEx', 'idea (area_words)'],
+      ['a model area that names a company the player\'s words do not hold: still an idea', 'Paper management stocks', AREA, 'idea (area_words)'],
+    ])('%s', (_what, sentence, area, route) => {
+      expect(short(routeOf(sentence, direction(area), universe))).toBe(route);
+    });
   });
 
   it('what is stored as named is every reading, capitals as typed, whatever the route', () => {
@@ -259,6 +307,18 @@ describe('the 74 short directions: a first capital and every word capital route 
       expect(routesOf(make, none)).toEqual(routesOf(SMALL, none));
     });
 
+    // the model's area may hold the player's words inside a longer phrase, with capitals of its own: the same answer
+    // must give the same route in every casing of the player's words (review, 24 Dec 2026)
+    it.each([
+      ['a first capital', firstCapital],
+      ['every word capital', titleCase],
+      ['all capitals', (d) => d.toUpperCase()],
+    ])('%s, the model\'s area a longer phrase with capitals inside it: each of the 74 takes the route it takes in small letters', (_what, typed) => {
+      for (const wide of [(d) => `the ${titleCase(d)} business`, (d) => `makers of ${titleCase(d)}`, (d) => `${titleCase(d)} and their makers`]) {
+        expect(routesOf((d) => ({ sentence: typed(d), area: wide(d) }), direction)).toEqual(routesOf((d) => ({ sentence: d, area: wide(d) }), direction));
+      }
+    });
+
     it('in small letters every one is a direction, so with a first capital or every word capital every one is', () => {
       expect(routesOf(SMALL, direction).filter((r) => r !== 'direction')).toEqual([]);
       expect(routesOf((d) => ({ sentence: titleCase(d), area: titleCase(d) }), direction).filter((r) => r !== 'direction')).toEqual([]);
@@ -279,5 +339,16 @@ describe('the 74 short directions: a first capital and every word capital route 
     expect(titled).toHaveLength(19);
     const capitals = DIRECTIONS.map((d) => routeOf(d.toUpperCase(), direction(d))).filter((r) => r.named.some((n) => n.by === 'strict'));
     expect(capitals).toHaveLength(25);
+  });
+
+  it('the longer area can tell the two apart: on the research list it stands for a name held as a whole phrase, and is an idea for a word that only begins a name', () => {
+    const wide = (d) => `the ${titleCase(d)} business`;
+    const small = Object.fromEntries(DIRECTIONS.map((d) => [d, short(routeOf(d, direction(wide(d))))]));
+    // "global payments" is held as a whole phrase in small letters: the model wrote the player's own phrase back
+    expect([small['global payments'], small['first solar power']]).toEqual(['direction', 'direction']);
+    // "uranium" names nothing in small letters: "Uranium" inside the model's phrase is a company of the model's own
+    expect([small.uranium, small['paper packaging']]).toEqual(['idea (area_words)', 'idea (area_words)']);
+    expect(short(routeOf('Global payments', direction(wide('global payments'))))).toBe('direction');
+    expect(short(routeOf('Uranium', direction(wide('uranium'))))).toBe('idea (area_words)');
   });
 });
