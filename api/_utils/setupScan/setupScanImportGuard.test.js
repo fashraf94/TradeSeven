@@ -68,7 +68,7 @@ describe('the setup scan\'s boundary', () => {
       'COLLECTIONS', 'LIST_VERSION', 'asAdapterRows', 'basisOf', 'historyOf', 'kindOf', 'sectorFundOf', 'sectorIdOf', 'sessionOf', 'sessionsBack', 'splitAnswerAt',
     ]);
   });
-  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2), the archetype\'s read (beta task 6.5), the plan page\'s picture (pilot build S3) and the offline setup lab\'s one door, however the path is written', () => {
+  it('nothing outside the folder uses it but the nightly job, the count line (session 3), the 2026 measurement\'s one door (session 2), the archetype\'s read (beta task 6.5), the plan page\'s picture (pilot build S3), the offline setup lab\'s one door, the sizing rule with its fixture (beta task 6.2) and the offline count\'s one door, however the path is written', () => {
     expect(outsideNaming('setupscan').filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort()).toEqual([
       // Beta task 6.5 (the archetype's read on a followed plan): its reader calls the read door, its one door for the pure
       // files takes the scan's constants, and its fixture makes rows with the scan's own functions. Nothing in the app imports it.
@@ -76,11 +76,19 @@ describe('the setup scan\'s boundary', () => {
       // Pilot build S3 (the plan page's picture): its reader calls the read door, its one door for the pure files takes the
       // scan's own functions for the drawn lines, and its fixture makes rows and cases with them. Nothing in the app imports it.
       'api/_utils/planPicture/__fixtures__/worlds.js', 'api/_utils/planPicture/reader.js', 'api/_utils/planPicture/source.js',
+      // Beta task 6.2 (sizing a paper trade; the plan thread's go of 23 Dec 2026, P3): the rule judges a setup at a price with
+      // the scan's own exact check and stop band (levels.js), and its fixture makes its setups with the scan's own levels.
+      // Pure files. Nothing the app runs imports them.
+      'api/_utils/practiceField/__fixtures__/tradeSizingCases.js', 'api/_utils/practiceField/tradeSizing.js',
       'api/cron/setup-scan.js', 'api/cron/setup-scan.test.js',
       // The offline setup lab (the plan thread's prompt of 22 Dec 2026): its one door. A hand-run workbench that reads the
       // measurement's saved file and takes the scan's gate, levels, schedule, case and row as they are. Nothing in the app imports it.
       'scripts/experiments/setup-lab/source.mjs',
       'scripts/experiments/setup-scan-2026/source.mjs',
+      // Beta task 6.2, session 2 (the offline count of sized setups): its one door. A hand-run count that reads the
+      // measurement's saved file and takes the scan's families, each one's plan of a night and its gate as they are, with no
+      // outcome asked for. Nothing in the app imports it.
+      'scripts/experiments/trade-sizing-count/source.mjs',
       'scripts/setup-scan-night.mjs', 'scripts/setup-scan-night.test.js', 'test/rules/setupScanStore.rules.mjs',
     ]);
   });
