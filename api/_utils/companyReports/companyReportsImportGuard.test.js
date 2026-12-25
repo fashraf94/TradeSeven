@@ -27,7 +27,7 @@ const slash = (p) => p.replaceAll('\\', '/');
 /** Who may load each file of the folder from outside it. */
 const IMPORTERS = Object.freeze({
   'model.js': [],
-  'reader.js': [],
+  'reader.js': ['api/_utils/planUpdates/source.js'],
   'run.js': [JOB],
   'store.js': [],
 });

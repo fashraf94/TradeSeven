@@ -210,6 +210,13 @@ const PANEL = Object.freeze({
   price: { state: P, why: P, from: P, fromWords: P, through: P, throughWords: P, stock: PERCENT, fund: PERCENT, fundLeftOut: P },
   scan: { state: P, why: P, answer: P, answerWord: P, line: P, labels: [P], night: P, nightWords: P, play: P },
   actions: { first: P, keep: P, again: P, stop: P, mark: P, newIdea: P },
+  // the plan's calendar (monitoring in tabs, the server half, Part B; planUpdates/calendar.js): codes, days and names
+  calendar: {
+    from: P, to: P,
+    reports: { by: P, readOn: P, through: P },
+    days: [{ day: P, kind: P, code: P, symbol: P, name: P, relation: P, timing: P, expected: P, afterCheck: P }],
+    noDate: [{ symbol: P, name: P, relation: P, why: P }],
+  },
 });
 
 /** A number the picture draws, beside the text a player reads. */

@@ -161,7 +161,9 @@ describe('a field added later never reaches a player until it is named', () => {
         + `earlier{items[{night,words,result,line${LINE}}],more},`
         + 'parts{premise{state,open,claim,line},link{state,open,sells,ifRight},open},test{line,check,answerBy{day,words,passed}},'
         + 'price{state,why,from,fromWords,through,throughWords,stock{symbol,percent,text},fund{symbol,percent,text},fundLeftOut},'
-        + 'scan{state,why,answer,answerWord,line,labels[],night,nightWords,play},actions{first,keep,again,stop,mark,newIdea}}',
+        + 'scan{state,why,answer,answerWord,line,labels[],night,nightWords,play},actions{first,keep,again,stop,mark,newIdea},'
+        // monitoring in tabs, the server half (the plan thread's rulings of 25 Dec 2026, ruling 10)
+        + 'calendar{from,to,reports{by,readOn,through},days[{day,kind,code,symbol,name,relation,timing,expected,afterCheck}],noDate[{symbol,name,relation,why}]}}',
       // what one of the player's answers to an update came to
       done: '{op,saved,replay,request,allowedFrom,allowedFromWords}',
     });

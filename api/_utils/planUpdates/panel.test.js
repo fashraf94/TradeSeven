@@ -12,6 +12,7 @@ import { planOfNight } from '../planChecks/__fixtures__/checkNight.js';
 import { PRICE_TEST_STOPS, gapLineCodeOf, priceStopCauseOf } from '../planChecks/free.js';
 import { codeLineOf } from '../planChecks/lines.js';
 import { updateReadBlockOf } from '../planChecks/updates.js';
+import { calendarOf } from './calendar.js';
 import { ANSWERS, CHECK_RESULTS, CHECK_STATES, EARLIER_MAX, HEAD_CODES, KEEP_FIRST_STATES, PANEL_VERSION, WAKE_REASONS } from './model.js';
 import { PRICE_TEST_LINE_OF, actionsOf, checkStateOf, headCodeOf, isAnswerable, panelOf, partsOf, testOf } from './panel.js';
 
@@ -411,6 +412,13 @@ describe('the panel whole', () => {
 
   // Every field the panel sends is named in the invited players' allowlist, at every depth; and the allowlist names no
   // field of the panel that no panel sends (a name there is a promise the screens read).
+  // the calendar by its own function: a report of the plan's stock and one of a company around it, and one with no date
+  const around = (symbol, relation) => ({ symbol, name: symbol, relation });
+  const CALENDAR = calendarOf({
+    plan: { ...planOfNight(), research: { ...planOfNight().research, fields: { ...planOfNight().research.fields, peers: { items: [around('NUE', 'supplier'), around('CAT', 'competitor')] } } } },
+    updates: [updateOf()], lastCheck: null, testDay: null, nextDay: '2026-12-28', endedDay: null, todayEt: TODAY, jobsOn: true,
+    stored: new Map([['DE', { night: '2026-12-21', through: '2027-03-23', reports: [{ date: '2027-02-18', timing: 'BeforeMarket' }] }], ['NUE', { night: '2026-12-21', through: '2027-03-23', reports: [{ date: '2027-01-26', timing: null }] }], ['CAT', null]]),
+  });
   const FULL = [
     panel({
       plan: { ...checkedPlan('read_through'), research: { ...planOfNight().research, premise: { claim: 'c', state: 'not_shown', line: 'l' }, choice: { symbol: 'DE', by: 'agent' }, candidates: [{ symbol: 'DE', sells: 's', ifRight: 'i', linkFindingId: 'f' }], fields: { wrongIf: { text: 't', check: 'date', value: { date: '2027-01-15' } } } } },
@@ -421,11 +429,16 @@ describe('the panel whole', () => {
         ],
         more: false,
       },
-      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(),
+      answered: { mark: 'useful', answers: ['keep'] }, scan: scanOf(), calendar: CALENDAR,
     }),
     panel({ plan: endedPlan('player'), price: null, scan: null }),
     panel({ price: { state: 'withheld', why: 'split_since' }, scan: { ok: true, read: { state: 'no_family', why: 'no_archetype' } } }),
   ];
+  it('the parts made elsewhere stand in it as they were made, and one that could not be is null', () => {
+    expect(CALENDAR.days.filter((d) => d.code === 'report')).toHaveLength(2);
+    expect(FULL[0].calendar).toBe(CALENDAR);
+    expect(panel().calendar).toBeNull();
+  });
   it('passes through the invited players\' view whole: every field it sends is named there', () => {
     for (const p of FULL) expect(playerAnswerOf({ panel: p })).toEqual({ panel: p });
     const done = { op: 'again', saved: false, replay: false, request: 'too_soon', allowedFrom: '2026-12-28', allowedFromWords: 'Mon Dec 28' };

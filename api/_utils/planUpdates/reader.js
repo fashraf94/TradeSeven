@@ -28,17 +28,20 @@
 //                                    night document and a splits file for each market day since (a followed plan only)
 //   the scan's read of the stock     the player's agents, the family's state and the stock's row (a followed plan only);
 //                                    handed the plan WITHOUT its research, so the plan's own stock is read and no other
+//   the companies' report dates      a document for the plan's stock and one for each related company it kept
 //
 // A PART THAT CANNOT BE READ DOES NOT TAKE THE PANEL WITH IT. The prices, the scan's read and the answers are each read
-// on their own: one that throws is logged once and the panel says "not read this time" for that part. The plan and the
-// updates are the panel itself: a failure there is the route's error.
+// on their own: one that throws is logged once and the panel says "not read this time" for that part. The newer parts
+// (the calendar) are read AND BUILT on their own: whatever goes wrong in one, it is null and said once in the log. The
+// plan and the updates are the panel itself: a failure there is the route's error.
 
-import { ANSWERS, EARLIER_MAX, MARKS } from './model.js';
-import { checkStateOf, isAnswerable, panelOf } from './panel.js';
+import { calendarOf, companiesOf } from './calendar.js';
+import { ANSWERS, MARKS, UPDATES_READ } from './model.js';
+import { checkStateOf, endedDayOf, isAnswerable, lastCheckOf, panelOf, testOf } from './panel.js';
 import { baseDayOf, sinceOf } from './since.js';
 import {
   etDateOf, eventIdOf, eventRefOf, historyOf, latestNightOf, planCheckFlagOn, pictureIsOn, planWakeFlagOn, readScanOf, readBars,
-  readNightAnswers, readPlan, readPlayerUpdates, sectorFundFactOf, sessionsBack,
+  readNightAnswers, readPlan, readPlayerUpdates, readReportDates, sectorFundFactOf, sessionsBack,
 } from './source.js';
 
 const FOLLOWING = 'following';
@@ -57,6 +60,16 @@ export const panelSwitches = () => {
  * already holds, so the row costs no read more. `todayEt`: the Eastern day of the tab's read.
  */
 export const rowCheckOf = (plan, { todayEt }) => checkStateOf({ plan, todayEt, checksOn: planCheckFlagOn() });
+
+/** One of the newer parts, read or built on its own: whatever goes wrong, the part is null and the log says so once. */
+async function partOf(what, make) {
+  try {
+    return await make();
+  } catch (err) {
+    console.warn(`[plan-updates] ${what} was not read for a panel:`, err?.message || err);
+    return null;
+  }
+}
 
 /** One symbol's stored bars and exact splits from `from` to `to`, as the facts read a history. */
 async function readHistory(db, symbol, { from, to }) {
@@ -140,12 +153,19 @@ export async function readPanel(db, { uid, planId, nowMs }) {
   const plan = await readPlan(db, { uid, planId });
   const following = plan.status === FOLLOWING;
   const todayEt = etDateOf(new Date(nowMs).toISOString());
-  const [updates, price, scan] = await Promise.all([
-    readPlayerUpdates(db, { uid, planId: plan.planId, limit: EARLIER_MAX + 2 }),
+  const switches = panelSwitches();
+  const [updates, price, scan, stored] = await Promise.all([
+    readPlayerUpdates(db, { uid, planId: plan.planId, limit: UPDATES_READ }),
     following ? readSince(db, { plan, nowMs }) : null,
     following ? readScan(db, { uid, plan }) : null,
+    partOf('the report dates', () => readReportDates(db, companiesOf(plan).map((c) => c.symbol))),
   ]);
   const newest = updates.updates[0] ?? null;
   const answered = newest === null ? null : await readAnswered(db, { uid, plan, update: newest });
-  return panelOf({ plan, updates, answered, price, scan, todayEt, ...panelSwitches() });
+  const calendar = stored === null ? null : await partOf('the calendar', () => calendarOf({
+    plan, updates: updates.updates, stored, todayEt, jobsOn: switches.requestsOn, endedDay: endedDayOf(plan), lastCheck: lastCheckOf(plan) ?? null,
+    // the next check and the test's day by the panel's own rules: one day, said the same in both places
+    nextDay: checkStateOf({ plan, todayEt, checksOn: switches.checksOn }).next?.day ?? null, testDay: testOf(plan.research, todayEt)?.answerBy?.day ?? null,
+  }));
+  return panelOf({ plan, updates, answered, price, scan, todayEt, ...switches, calendar });
 }

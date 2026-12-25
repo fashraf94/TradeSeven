@@ -19,10 +19,11 @@ export { codeLineOf as checkLineOf, percentWordsOf } from '../planChecks/lines.j
 
 // ── the wakes (task 3.1) ─────────────────────────────────────────────────────
 // whether a player may ask for another check; the request's one write (its own limits stand); and the calendar of record:
-// the latest night a job has decided, and a night's close as an exact time
+// the latest night a job has decided, a night's close as an exact time (null for a day the market is closed), and the
+// market day a number of them ahead
 export { planWakeFlagOn } from '../planWakes/gate.js';
 export { CHECK_REQUEST_OFF, requestCheck } from '../planWakes/requestStore.js';
-export { latestNightOf, nightCloseIsoOf } from '../planWakes/model.js';
+export { latestNightOf, nightCloseIsoOf, sessionAheadOf } from '../planWakes/model.js';
 
 // ── the nightly prices (task 5.1) ────────────────────────────────────────────
 // a symbol's stored bars and splits; a history as the facts read it; the sessions back from a night; a night's split
@@ -38,6 +39,11 @@ export { readArchetypeRead as readScanOf } from '../archetypeRead/reader.js';
 export { playerViewOf as scanViewOf } from '../archetypeRead/view.js';
 export { ANSWERS as SCAN_ANSWERS, NO_FAMILY_WHY, STATES as SCAN_READ_STATES } from '../archetypeRead/model.js';
 export { planPictureIsOn as pictureIsOn } from '../planPicture/mode.js';
+
+// ── the plan's calendar (monitoring in tabs, the server half, Part B) ────────
+// the companies' report dates as the nightly job keeps them, and the big days of the economy
+export { readReportDates } from '../companyReports/reader.js';
+export { getMacroEventsInWindow } from '../macroCalendar.js';
 
 // ── the plan (task 2.1), its two parts and the board's day words ─────────────
 export { isOwnedPlan, planRefOf, readPlan } from '../ideaPlans/store.js';

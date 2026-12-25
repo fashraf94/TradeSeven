@@ -24,6 +24,10 @@
 //   price    the price since following (part E; since.js)
 //   scan     the nightly scan's read on this stock for the player's archetype (the third question)
 //   actions  which answers are open, and which one code puts first (part B)
+//   calendar what happened on the plan and what is set to come, by day (monitoring in tabs, the server half; calendar.js)
+//
+// A PART MADE ELSEWHERE COMES IN WHOLE. The calendar is built by its own file and handed in finished; one that could not be
+// read or built is null here and takes nothing with it (reader.js).
 //
 // WHAT A PLAYER NEVER GETS FROM HERE: an id of a check or of an item, a cost, a count of calls or searches, a reason code
 // of the check, the plan's research whole. `read`'s four are counts of what was read (planChecks/updates.js).
@@ -49,12 +53,15 @@ const dayOfStamp = (v) => (typeof v === 'string' && isDay(v.slice(0, 10)) ? v.sl
 // ── the row's state (part C) ────────────────────────────────────────────────
 
 /** The plan's own last check: undefined when none has run; null when what is stored is not one this build can read. */
-function lastCheckOf(plan) {
+export function lastCheckOf(plan) {
   const c = plan?.lastCheck;
   if (c === null || c === undefined) return undefined;
   if (!isObject(c) || !isDay(c.night) || !CHECK_RESULTS.includes(c.result)) return null;
   return { night: c.night, result: c.result, checkId: hasText(c.checkId) ? c.checkId : null };
 }
+
+/** The day a plan ended, or null while it is followed. */
+export const endedDayOf = (plan) => (plan.status !== FOLLOWING && typeof plan.ended?.at === 'string' ? etDateOf(plan.ended.at) : null);
 
 const STATE_OF_RESULT = Object.freeze({ quiet: 'quiet', read_through: 'read_through', data_gap: 'gap', strained: 'strained' });
 
@@ -311,7 +318,7 @@ export function actionsOf({ following, state, shown, newest, requestsOn }) {
  * One plan's panel.
  * @param {object} a
  * @param {object} a.plan        the stored plan, the signed-in player's own (the reader checked)
- * @param {{ updates: object[], more: boolean }} a.updates  the plan's updates, the newest first, EARLIER_MAX + 2 at most
+ * @param {{ updates: object[], more: boolean }} a.updates  the plan's updates, the newest first
  * @param {{ mark: string|null, answers: string[] }} [a.answered]  what the player answered on the newest update
  * @param {object|null} a.price  since.js sinceOf's answer; `{ state: 'withheld', why: 'not_read' }`; null for an ended plan
  * @param {object|null} a.scan   the archetype's read (`{ ok, read }`); anything else reads as not read; null for an ended plan
@@ -319,8 +326,9 @@ export function actionsOf({ following, state, shown, newest, requestsOn }) {
  * @param {boolean} a.checksOn   whether checks run (the check's switch)
  * @param {boolean} a.requestsOn whether a player may ask for a check (the wakes' switch)
  * @param {boolean} a.pictureOn  whether the plan page's picture is on
+ * @param {object|null} [a.calendar]  calendar.js calendarOf's answer; null when it could not be made
  */
-export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn }) {
+export function panelOf({ plan, updates, answered = null, price, scan, todayEt, checksOn, requestsOn, pictureOn, calendar = null }) {
   const following = plan.status === FOLLOWING;
   const symbol = text(plan.choice?.symbol);
   const state = checkStateOf({ plan, todayEt, checksOn });
@@ -331,7 +339,7 @@ export function panelOf({ plan, updates, answered = null, price, scan, todayEt, 
   const shown = current ? newest : null;
   const parts = partsOf(plan.research);
   const health = HEALTH_STATES.includes(plan.health?.state) ? plan.health.state : null;
-  const endedDay = !following && typeof plan.ended?.at === 'string' ? etDateOf(plan.ended.at) : null;
+  const endedDay = endedDayOf(plan);
   const earlier = list.slice(1, 1 + EARLIER_MAX);
   return {
     version: PANEL_VERSION,
@@ -348,5 +356,6 @@ export function panelOf({ plan, updates, answered = null, price, scan, todayEt, 
     price: priceViewOf(price, { symbol, todayEt }),
     scan: scanPartOf(scan, { symbol, todayEt, pictureOn }),
     actions: actionsOf({ following, state, shown, newest, requestsOn }),
+    calendar,
   };
 }

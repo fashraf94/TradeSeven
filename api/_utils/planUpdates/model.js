@@ -9,7 +9,7 @@
 // model.test.js holds each equal to its source, name for name.
 
 /** The version of the panel's answer: a screen can tell which shape it was sent. */
-export const PANEL_VERSION = 'update-panel/1';
+export const PANEL_VERSION = 'update-panel/2';
 
 /** The check's five results (planChecks/model.js CHECK_RESULTS). */
 export const CHECK_RESULTS = Object.freeze(['quiet', 'read_through', 'strained', 'wrong_if', 'data_gap']);
@@ -90,6 +90,36 @@ export const NO_PATTERN_WHY = Object.freeze(['no_archetype', 'no_family']);
 
 /** What a request for another check came to (planWakes/requests.js, said as the panel's states). */
 export const REQUEST_STATES = Object.freeze(['sent', 'open', 'too_soon', 'off', 'ended']);
+
+/** How many of a plan's updates one panel reads from the updates' reader: the most it returns. The query reads all of them either way. */
+export const UPDATES_READ = 50;
+
+// ── the plan's calendar (monitoring in tabs, the server half, Part B; calendar.js) ──
+/** How many months the calendar reaches back, and ahead. */
+export const CALENDAR_MONTHS = 3;
+/**
+ * What a day of the calendar is, in the order one day's rows are sent:
+ *   plan      the plan's own: CALENDAR_PLAN_CODES
+ *   company   a report of the plan's own stock (`report`)
+ *   around    a report of a related company the plan kept (`report`)
+ *   economy   ECONOMY_CODES
+ *   closed    the market is closed all day: the holiday's code (holidays.js)
+ */
+export const CALENDAR_KINDS = Object.freeze(['plan', 'company', 'around', 'economy', 'closed']);
+/** The plan's own days: followed, a stored check's night by its result, the plan's test's own day, the next check, the end. */
+export const CALENDAR_PLAN_CODES = Object.freeze(['followed', ...CHECK_RESULTS.map((r) => `check_${r}`), 'test_day', 'next_check', 'ended']);
+/** The three kinds of economic news shown, by the macro calendar's own category: the Fed's rate decision, the jobs report, consumer prices. */
+export const ECONOMY_CODES = Object.freeze({ FOMC: 'fed_decision', NFP: 'jobs_report', CPI: 'consumer_prices' });
+/** Which read the report dates rest on: the nightly job's, the plan's own research's, or some of each. */
+export const REPORTS_BY = Object.freeze(['nightly', 'research', 'both']);
+/** Why a company has no report on any day shown: none is listed; its dates were not read, or the read no longer reaches today; the vendor's calendar cannot be asked for it. */
+export const NO_DATE_WHY = Object.freeze(['none', 'not_read', 'not_covered']);
+/** A report later than this many market days after today is sent as expected. */
+export const EXPECTED_AFTER_SESSIONS = 15;
+/** How far the plan's own research read the report calendar, in market days (src/constants/sharedResearch.js FORM_EARNINGS_LOOKAHEAD_SESSIONS). */
+export const RESEARCH_AHEAD_SESSIONS = 15;
+/** The stocks the vendor's calendar cannot be asked for: a COPY of the nightly job's list (planWakes/earnings.js), held equal by calendar.test.js. */
+export const NOT_COVERED_SYMBOLS = Object.freeze(['GEF-B', 'MKC-V', 'HEI-A']);
 
 /**
  * The one new refusal of the panel's answers: the update asked about is not one of the player's own on this plan, or is

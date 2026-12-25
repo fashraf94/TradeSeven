@@ -14,15 +14,20 @@ import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { panelSwitches, readPanel, rowCheckOf } from './reader.js';
 
 // the three switches, each read when it is asked (never a value copied at load)
-const flags = vi.hoisted(() => ({ checks: false, wakes: false, picture: false }));
+const flags = vi.hoisted(() => ({ checks: false, wakes: false, picture: false, broken: null }));
 vi.mock('../../../src/config/planCheckFlags.js', async (original) => ({ ...(await original()), get PLAN_CHECK_ENABLED() { return flags.checks; } }));
 vi.mock('../../../src/config/planWakeFlags.js', async (original) => ({ ...(await original()), get PLAN_WAKE_ENABLED() { return flags.wakes; } }));
 vi.mock('../planPicture/mode.js', async (original) => ({ ...(await original()), planPictureIsOn: () => flags.picture }));
+// a newer part whose own code fails: the part named in `flags.broken` throws while it is built
+vi.mock('./calendar.js', async (original) => { const real = await original(); return { ...real, calendarOf: (a) => { if (flags.broken === 'calendar') throw new Error('planted: the calendar broke'); return real.calendarOf(a); } }; });
 
+// the stored report dates' own names, as companyReports/model.js holds them (that folder's guard lists who may load it)
+const REPORT_DATES = 'companyReportDates';
+const REPORT_DATES_SCHEMA_ID = 'fantasytrades.companyReportDates/1';
 const NOW = MORNING + 3_600_000; // an hour after the job's run: Saturday 19 Dec, 9 AM in New York
 const ask = (db, over = {}) => readPanel(db, { uid: UID, planId: PLAN_ID, nowMs: NOW, ...over });
 // every collection one panel's read asks a document of BY ITS ID
-const BY_ID = ['dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaPlans'];
+const BY_ID = [REPORT_DATES, 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaPlans'];
 
 /** The check's fixture night after the real job ran it: the plan checked once, and its update stored. */
 async function checkedWorld({ plan = planOfNight(), more = {} } = {}) {
@@ -33,14 +38,14 @@ async function checkedWorld({ plan = planOfNight(), more = {} } = {}) {
 }
 const updateOfWorld = (db) => Object.values(db.all('ideaUpdates'))[0];
 
-beforeEach(() => { Object.assign(flags, { checks: false, wakes: false, picture: false }); vi.restoreAllMocks(); });
+beforeEach(() => { Object.assign(flags, { checks: false, wakes: false, picture: false, broken: null }); vi.restoreAllMocks(); });
 
 describe('one plan\'s panel, from what the real job stored', () => {
   it('the whole answer after a first quiet check, with every switch off', async () => {
     const db = await checkedWorld();
     const update = updateOfWorld(db);
     expect(await ask(db)).toEqual({
-      version: 'update-panel/1', planId: PLAN_ID, rev: 2, symbol: 'DE', name: 'Deere & Company', following: true, ended: null,
+      version: 'update-panel/2', planId: PLAN_ID, rev: 2, symbol: 'DE', name: 'Deere & Company', following: true, ended: null,
       // checks do not run: the row says what the plan holds, and names no next day
       check: { code: 'quiet', day: NIGHT, words: 'Dec 18', next: null, on: false },
       health: { state: 'holding', words: 'Holding' },
@@ -60,6 +65,8 @@ describe('one plan\'s panel, from what the real job stored', () => {
       },
       scan: { state: 'no_pattern', why: 'no_archetype' },
       actions: { first: 'keep', keep: true, again: false, stop: true, mark: true, newIdea: false },
+      // its own rows are below ("the plan's calendar")
+      calendar: expect.objectContaining({ from: '2026-12-01', to: '2027-03-19' }),
     });
     // the percents are the update's own moves, rounded once: one day counted from, one rule
     expect(update.moves).toMatchObject({ from: '2026-12-10', to: NIGHT, stock: { fromClose: 472.75, toClose: 490.02 }, fund: { symbol: 'XLI', fromClose: 161.54, toClose: 165.98 } });
@@ -74,7 +81,7 @@ describe('one plan\'s panel, from what the real job stored', () => {
     expect(db.everything()).toEqual(before);
     expect(db.log.commits).toHaveLength(commits);
     const read = [...db.log.queries.slice(queries).map((q) => q.collection), ...db.log.getAlls.slice(gets).flatMap((g) => g.paths.map((p) => p.split('/')[0]))];
-    expect([...new Set(read)].sort()).toEqual(['agents', 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaUpdates']);
+    expect([...new Set(read)].sort()).toEqual(['agents', REPORT_DATES, 'dailyBarNights', 'dailyBars', 'dailySplitFiles', EVENTS, 'ideaUpdates']);
     // the one query on updates is by the player's id alone: no composite index
     expect(db.log.queries.slice(queries).filter((q) => q.collection === 'ideaUpdates')).toEqual([{ collection: 'ideaUpdates', where: [['userId', '==', UID]], orderBy: null, limit: null, select: null }]);
   });
@@ -188,6 +195,16 @@ describe('a part that cannot be read does not take the panel with it', () => {
     expect(got).toMatchObject({ update: { mark: null, answers: [] }, price: { state: 'shown' } });
     expect(warn).toHaveBeenCalledTimes(2);
   });
+  it('the calendar: null when the report dates cannot be read, and when its own code fails; the rest is as it was, and the log says so once', async () => {
+    const db = await checkedWorld();
+    const whole = await ask(db);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await ask(failing(db, ({ path }) => path?.startsWith(`${REPORT_DATES}/`)))).toEqual({ ...whole, calendar: null });
+    expect(warn.mock.calls).toEqual([[expect.stringMatching(/the report dates was not read/), 'planted: the store is down']]);
+    flags.broken = 'calendar';
+    expect(await ask(db)).toEqual({ ...whole, calendar: null });
+    expect(warn.mock.calls.slice(1)).toEqual([[expect.stringMatching(/the calendar was not read/), 'planted: the calendar broke']]);
+  });
   it('the plan and the updates are the panel itself: their failure is the request\'s', async () => {
     const db = await checkedWorld();
     await expect(ask(failing(db, ({ collection }) => collection === 'ideaUpdates'))).rejects.toThrow(/planted/);
@@ -242,7 +259,66 @@ describe('the price since following, from the stored bars', () => {
     expect(got).toMatchObject({ following: false, price: null, scan: null, check: { code: 'ended', next: null }, head: { code: 'ended' }, actions: { first: null, keep: false, again: false, stop: false, mark: true, newIdea: true } });
     expect(got.ended).toEqual({ by: 'player', reason: 'player_stopped', day: '2026-12-19', words: 'Dec 19' });
     const read = [...db.log.queries.slice(queries).map((q) => q.collection), ...db.log.getAlls.slice(gets).flatMap((g) => g.paths.map((p) => p.split('/')[0]))];
-    expect([...new Set(read)].sort()).toEqual([EVENTS, 'ideaUpdates']);
+    expect([...new Set(read)].sort()).toEqual([REPORT_DATES, EVENTS, 'ideaUpdates']);
+  });
+});
+
+describe('the plan\'s calendar (monitoring in tabs, the server half, Part B)', () => {
+  const datesOf = (symbol, reports, { night = NIGHT, from = '2026-12-11', through = '2027-03-23' } = {}) => ({ [`${REPORT_DATES}/${symbol}`]: { schema: REPORT_DATES_SCHEMA_ID, symbol, night, readAt: '2026-12-19T12:00:00.000Z', from, through, reports } });
+  const withPeers = () => {
+    const plan = planOfNight();
+    plan.research.fields.peers = { ...plan.research.fields.peers, items: [{ symbol: 'NUE', name: 'Nucor', relation: 'supplier' }, { symbol: 'CAT', name: 'Caterpillar', relation: 'competitor' }] };
+    return plan;
+  };
+  const own = (c) => c.days.filter((d) => ['plan', 'company', 'around'].includes(d.kind)).map((d) => [d.day, d.kind, d.code, d.symbol, d.timing, d.expected, d.afterCheck]);
+  it('from stored documents: what the job stored of the check, and each company\'s report dates', async () => {
+    const more = { ...datesOf('DE', [{ date: '2027-02-18', timing: 'BeforeMarket', period: '2027-01-31' }]), ...datesOf('NUE', [{ date: '2026-12-22', timing: 'AfterMarket', period: '2026-11-30' }], { night: '2026-12-17', through: '2027-03-22' }) };
+    const db = await checkedWorld({ plan: withPeers(), more });
+    const got = (await ask(db)).calendar;
+    // the third company was read by nobody but the plan's own research, a week before
+    expect(got.reports).toEqual({ by: 'both', readOn: '2026-12-11', through: '2027-01-05' });
+    expect(own(got)).toEqual([
+      ['2026-12-11', 'plan', 'followed', null, null, false, false], ['2026-12-18', 'plan', 'check_quiet', null, null, false, false],
+      ['2026-12-22', 'around', 'report', 'NUE', 'after', false, false], ['2027-02-18', 'company', 'report', 'DE', 'before', true, false],
+    ]);
+    expect(got.noDate).toEqual([{ symbol: 'CAT', name: 'Caterpillar', relation: 'competitor', why: 'none' }]);
+    expect(got.days.filter((d) => d.kind === 'closed').map((d) => [d.day, d.code])).toEqual([['2026-12-25', 'christmas'], ['2027-01-01', 'new_year'], ['2027-01-18', 'mlk_day'], ['2027-02-15', 'presidents_day']]);
+  });
+  it('the next check and "a check follows" come with the switches: the check\'s for the day, both for the report', async () => {
+    const db = await checkedWorld({ more: datesOf('DE', [{ date: '2027-02-18', timing: null, period: null }]) });
+    const said = async (checks, wakes) => { Object.assign(flags, { checks, wakes }); const c = (await ask(db)).calendar; return [c.days.filter((d) => d.code === 'next_check').map((d) => d.day), c.days.filter((d) => d.code === 'report').map((d) => d.afterCheck)]; };
+    expect(await said(false, false)).toEqual([[], [false]]);
+    expect(await said(true, false)).toEqual([['2026-12-28'], [false]]);
+    expect(await said(false, true)).toEqual([[], [false]]);
+    expect(await said(true, true)).toEqual([['2026-12-28'], [true]]);
+  });
+  it('one document is asked for each of the plan\'s own companies, by its id, and no other', async () => {
+    const db = await checkedWorld({ plan: withPeers(), more: { ...datesOf('DE', []), ...datesOf('TSCO', []) } });
+    const gets = db.log.getAlls.length;
+    await ask(db);
+    expect(db.log.getAlls.slice(gets).filter((g) => g.paths.some((p) => p.startsWith(REPORT_DATES))).map((g) => g.paths)).toEqual([['DE', 'NUE', 'CAT'].map((s) => `${REPORT_DATES}/${s}`)]);
+    expect(db.log.queries.filter((q) => q.collection === REPORT_DATES)).toEqual([]);
+  });
+  it('every check of a long plan is on it, though the panel shows the newest few: one query, as before', async () => {
+    const db = await checkedWorld();
+    const mine = updateOfWorld(db);
+    const nights = sessionsThrough('2027-01-29').slice(-28);
+    nights.forEach((night, i) => db.put(`ideaUpdates/more-${i}`, { ...mine, updateId: `more-${i}`, checkId: `check-more-${i}`, night, at: `${night}T23:00:00.000Z` }));
+    const queries = db.log.queries.length;
+    const got = await ask(db, { nowMs: Date.parse('2027-01-30T15:00:00.000Z') });
+    expect(got.calendar.days.filter((d) => d.code === 'check_quiet').map((d) => d.day)).toEqual([...new Set([NIGHT, ...nights])].sort());
+    expect(got.earlier).toMatchObject({ more: true });
+    expect(got.earlier.items).toHaveLength(5);
+    expect(db.log.queries.slice(queries).filter((q) => q.collection === 'ideaUpdates')).toHaveLength(1);
+  });
+  it('an ended plan keeps its calendar, with the day it ended and no check to come', async () => {
+    const db = await checkedWorld({ more: datesOf('DE', [{ date: '2027-02-18', timing: null, period: null }]) });
+    Object.assign(flags, { checks: true, wakes: true });
+    db.put(`ideaPlans/${PLAN_ID}`, { ...db.peek(`ideaPlans/${PLAN_ID}`), status: 'ended', ended: { at: '2026-12-19T13:30:00.000Z', by: 'player', reason: 'player_stopped' } });
+    expect(own((await ask(db)).calendar)).toEqual([
+      ['2026-12-11', 'plan', 'followed', null, null, false, false], ['2026-12-18', 'plan', 'check_quiet', null, null, false, false], ['2026-12-19', 'plan', 'ended', null, null, false, false],
+      ['2027-02-18', 'company', 'report', 'DE', null, true, false],
+    ]);
   });
 });
 
@@ -294,6 +370,7 @@ describe('the scan\'s read of the plan\'s own stock, for the player\'s archetype
     const rows = opened.filter((p) => p.startsWith('setupScanRows/'));
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter((p) => !p.includes('_AAPL_'))).toEqual([]);
-    expect(opened.filter((p) => /CSCO|MSFT/.test(p))).toEqual([]);
+    // of the others, the report dates of the company its research kept, for the calendar, and nothing else
+    expect(opened.filter((p) => /CSCO|MSFT/.test(p))).toEqual([`${REPORT_DATES}/MSFT`]);
   });
 });

@@ -7,12 +7,13 @@
 import { describe, it, expect } from 'vitest';
 import { EVENT_DETAIL_SHAPES, EVENT_ID_VARIANT_FIELD, EVENT_KINDS } from '../ideaEvents/model.js';
 import { CHECK_RESULTS as CHECKS_RESULTS, PLAN_HEALTH_STATES } from '../planChecks/model.js';
+import { UPDATES_READ_MAX } from '../planChecks/updates.js';
 import { WAKE_REASONS as WAKES_REASONS } from '../planWakes/model.js';
 import { ROW } from '../directionPlans/lines.js';
 import { ANSWER_LINES, LINES_STATUS, MARK_LINES } from './lines.js';
 import {
-  ANSWERS, CHECK_RESULTS, CHECK_STATES, EARLIER_MAX, FUND_LEFT_OUT, HEAD_CODES, HEAD_WITH_PARTS, HEALTH_STATES, KEEP_FIRST_STATES, LINES_STATUSES, MARKS,
-  NO_PATTERN_WHY, PANEL_OPS, PANEL_VERSION, PART_NOT_APPLICABLE, PART_OPEN, PRICE_WITHHELD, REQUEST_STATES, SCAN_STATES, UPDATE_NOT_FOUND, WAKE_BY_MOVE, WAKE_ON_DATE,
+  ANSWERS, CALENDAR_KINDS, CALENDAR_MONTHS, CALENDAR_PLAN_CODES, CHECK_RESULTS, CHECK_STATES, EARLIER_MAX, ECONOMY_CODES, EXPECTED_AFTER_SESSIONS, FUND_LEFT_OUT, HEAD_CODES, HEAD_WITH_PARTS, HEALTH_STATES, KEEP_FIRST_STATES, LINES_STATUSES, MARKS, NO_DATE_WHY,
+  NO_PATTERN_WHY, PANEL_OPS, PANEL_VERSION, PART_NOT_APPLICABLE, PART_OPEN, PRICE_WITHHELD, REPORTS_BY, REQUEST_STATES, SCAN_STATES, UPDATES_READ, UPDATE_NOT_FOUND, WAKE_BY_MOVE, WAKE_ON_DATE,
   WAKE_REASONS,
 } from './model.js';
 
@@ -39,7 +40,7 @@ describe('the copies are their owners\' lists', () => {
 
 describe('the panel\'s own codes', () => {
   it('are these, in this order', () => {
-    expect(PANEL_VERSION).toBe('update-panel/1');
+    expect(PANEL_VERSION).toBe('update-panel/2');
     expect(CHECK_STATES).toEqual(['not_checked', 'quiet', 'read_through', 'strained', 'gap', 'ended']);
     expect(HEAD_CODES).toEqual(['not_checked', 'silent', 'ended', 'wrong_if', 'quiet', 'quiet_open', 'read_through', 'read_through_open', 'strained', 'strained_open', 'data_gap', 'data_gap_open', 'unreadable']);
     expect(PANEL_OPS).toEqual(['keep', 'again', 'mark', 'stop']);
@@ -53,6 +54,18 @@ describe('the panel\'s own codes', () => {
     expect(PART_NOT_APPLICABLE).toBe('not_applicable');
     expect(EARLIER_MAX).toBe(5);
     expect(UPDATE_NOT_FOUND).toBe('update_not_found');
+  });
+  it('the calendar\'s are these, in this order (monitoring in tabs, the server half, Part B)', () => {
+    expect(CALENDAR_KINDS).toEqual(['plan', 'company', 'around', 'economy', 'closed']);
+    expect(CALENDAR_PLAN_CODES).toEqual(['followed', 'check_quiet', 'check_read_through', 'check_strained', 'check_wrong_if', 'check_data_gap', 'test_day', 'next_check', 'ended']);
+    expect(ECONOMY_CODES).toEqual({ FOMC: 'fed_decision', NFP: 'jobs_report', CPI: 'consumer_prices' });
+    expect(REPORTS_BY).toEqual(['nightly', 'research', 'both']);
+    expect(NO_DATE_WHY).toEqual(['none', 'not_read', 'not_covered']);
+    expect([CALENDAR_MONTHS, EXPECTED_AFTER_SESSIONS]).toEqual([3, 15]);
+  });
+  it('a panel reads as many of the plan\'s updates as their reader ever returns, and shows the same few', () => {
+    expect(UPDATES_READ).toBe(UPDATES_READ_MAX);
+    expect(UPDATES_READ).toBeGreaterThan(EARLIER_MAX + 1);
   });
   it('every result that leaves a plan followed has a head with and without an open part; the one that ends it has its own', () => {
     expect([...HEAD_WITH_PARTS].sort()).toEqual(CHECK_RESULTS.filter((r) => r !== 'wrong_if').sort());

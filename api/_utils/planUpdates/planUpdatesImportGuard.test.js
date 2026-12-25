@@ -72,7 +72,7 @@ const DOOR = Object.freeze({
   // the wakes (task 3.1): their switch, the request's one write, the calendar of record
   planWakeFlagOn: 'planWakes/gate.js',
   CHECK_REQUEST_OFF: 'planWakes/requestStore.js', requestCheck: 'planWakes/requestStore.js',
-  latestNightOf: 'planWakes/model.js', nightCloseIsoOf: 'planWakes/model.js',
+  latestNightOf: 'planWakes/model.js', nightCloseIsoOf: 'planWakes/model.js', sessionAheadOf: 'planWakes/model.js',
   // the nightly prices (task 5.1)
   readBars: 'dailyBars/reader.js',
   historyOf: 'dailyBars/facts.js', sectorFundFactOf: 'dailyBars/facts.js', sessionsBack: 'dailyBars/facts.js', splitAnswerAt: 'dailyBars/facts.js',
@@ -81,6 +81,8 @@ const DOOR = Object.freeze({
   readScanOf: 'archetypeRead/reader.js', scanViewOf: 'archetypeRead/view.js',
   NO_FAMILY_WHY: 'archetypeRead/model.js', SCAN_ANSWERS: 'archetypeRead/model.js', SCAN_READ_STATES: 'archetypeRead/model.js',
   pictureIsOn: 'planPicture/mode.js',
+  // the plan's calendar: the companies' report dates as the nightly job keeps them, and the big days of the economy
+  readReportDates: 'companyReports/reader.js', getMacroEventsInWindow: 'macroCalendar.js',
   // the plan, its two parts and the board's words for a day
   isOwnedPlan: 'ideaPlans/store.js', planRefOf: 'ideaPlans/store.js', readPlan: 'ideaPlans/store.js',
   linkOf: 'directionPlans/evidence.js', premiseOf: 'directionPlans/evidence.js', ROW: 'directionPlans/lines.js',
@@ -95,11 +97,11 @@ const DOOR = Object.freeze({
   sessionRefOf: 'sharedResearch/store.js', isHostId: 'researchRecords/model.js',
 });
 /** The door's names that take a database, or make a reference into one. */
-const TAKES_A_DATABASE = ['appendEventsIn', 'eventRefOf', 'planRefOf', 'playerUpdateRefOf', 'readBars', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readScanOf', 'requestCheck', 'sessionRefOf'];
+const TAKES_A_DATABASE = ['appendEventsIn', 'eventRefOf', 'planRefOf', 'playerUpdateRefOf', 'readBars', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'requestCheck', 'sessionRefOf'];
 
 describe('the folder as the guard reads it', () => {
   it('holds these files, and reads api/ and src/ (the guard itself is running)', () => {
-    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'lines.js', 'model.js', 'panel.js', 'reader.js', 'since.js', 'source.js', 'store.js']);
+    expect(product.map((f) => short(f.path)).sort()).toEqual(['answer.js', 'calendar.js', 'holidays.js', 'lines.js', 'model.js', 'panel.js', 'reader.js', 'since.js', 'source.js', 'store.js']);
     expect(FILES.length).toBeGreaterThan(1500);
     for (const p of [ROUTE, 'src/App.jsx', 'api/_utils/ideaPlans/store.js']) expect(FILES.some((f) => f.path === p), p).toBe(true);
   });
@@ -108,10 +110,13 @@ describe('the folder as the guard reads it', () => {
     expect(Object.fromEntries(product.map((f) => [short(f.path), [...new Set(importsOf(f).map(short))].sort()]))).toEqual({
       // what the route calls: the read, the four answers, and the row's state passed on from the reader
       'answer.js': ['model.js', 'reader.js', 'source.js', 'store.js'],
+      // the plan's calendar and its table of holidays: the reader hands both what they read
+      'calendar.js': ['holidays.js', 'model.js', 'source.js'],
+      'holidays.js': [],
       'lines.js': [],
       'model.js': [],
       'panel.js': ['model.js', 'since.js', 'source.js'],
-      'reader.js': ['model.js', 'panel.js', 'since.js', 'source.js'],
+      'reader.js': ['calendar.js', 'model.js', 'panel.js', 'since.js', 'source.js'],
       'since.js': ['source.js'],
       // the one door: every other task's file the folder uses
       'source.js': [...new Set(Object.values(DOOR))].map((m) => `api/_utils/${m}`).sort(),
@@ -123,7 +128,7 @@ describe('the folder as the guard reads it', () => {
   it('the door passes on exactly these names, each from its own file, and adds no code of its own', () => {
     expect(Object.keys(source).sort()).toEqual(Object.keys(DOOR).sort());
     const lines = code(own('source.js')).split('\n').map((l) => l.trim()).filter(Boolean);
-    expect(lines.filter((l) => !/^export \{[^}]+\} from '\.\.\/[A-Za-z]+\/[A-Za-z]+\.js';$/.test(l))).toEqual([]);
+    expect(lines.filter((l) => !/^export \{[^}]+\} from '\.\.\/(?:[A-Za-z]+\/)?[A-Za-z]+\.js';$/.test(l))).toEqual([]);
     for (const [name, from] of Object.entries(DOOR)) {
       const line = lines.find((l) => l.endsWith(`from '../${from}';`) && new RegExp(`[{ ,]${name}[ ,}]`).test(l.replace(/\w+ as /g, '')));
       expect(line, `${name} from ${from}`).toBeDefined();
@@ -133,10 +138,12 @@ describe('the folder as the guard reads it', () => {
     const taken = Object.fromEntries(product.filter((f) => short(f.path) !== 'source.js').map((f) => [short(f.path), takenFromDoor(f)]));
     expect(taken).toEqual({
       'answer.js': ['ROW', 'etDateOf', 'pagePlanOf', 'refuse'],
+      'calendar.js': ['etDateOf', 'getMacroEventsInWindow', 'nightCloseIsoOf', 'sessionAheadOf'],
+      'holidays.js': [],
       'lines.js': [],
       'model.js': [],
       'panel.js': ['NO_FAMILY_WHY', 'ROW', 'SCAN_ANSWERS', 'SCAN_READ_STATES', 'checkLineOf', 'dayAheadOf', 'etDateOf', 'linkOf', 'percentWordsOf', 'premiseOf', 'scanViewOf', 'updateReadOf'],
-      'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
+      'reader.js': ['etDateOf', 'eventIdOf', 'eventRefOf', 'historyOf', 'latestNightOf', 'pictureIsOn', 'planCheckFlagOn', 'planWakeFlagOn', 'readBars', 'readNightAnswers', 'readPlan', 'readPlayerUpdates', 'readReportDates', 'readScanOf', 'sectorFundFactOf', 'sessionsBack'],
       'since.js': ['nightCloseIsoOf', 'splitAnswerAt'],
       'store.js': ['CHECK_REQUEST_OFF', 'appendEventsIn', 'eventGapPatchOf', 'eventIdOf', 'eventRefOf', 'isHostId', 'isOwnedPlan', 'isOwnedSession', 'ownUpdateOf', 'planCheckFlagOn', 'planRefOf', 'planStoppedEventOf', 'planWakeFlagOn', 'playerUpdateRefOf', 'refuse', 'requestCheck', 'sessionRefOf', 'updateAnsweredEventOf', 'updateMarkedEventOf'],
     });
@@ -162,7 +169,7 @@ describe('one writer: store.js, inside a transaction', () => {
   const writesIn = (text, path) => memberNamesOf(text, path).filter((m) => WRITES.has(m.name)).map((m) => m.name).sort();
   it('no other file of the folder writes; the store runs one transaction, with one update (the gap\'s count) and the record\'s own write', () => {
     expect(Object.fromEntries(product.map((f) => [short(f.path), writesIn(f.text, f.path)]))).toEqual({
-      'answer.js': [], 'lines.js': [], 'model.js': [], 'panel.js': [], 'reader.js': [], 'since.js': [], 'source.js': [],
+      'answer.js': [], 'calendar.js': [], 'holidays.js': [], 'lines.js': [], 'model.js': [], 'panel.js': [], 'reader.js': [], 'since.js': [], 'source.js': [],
       'store.js': ['runTransaction', 'update', 'write'],
     });
     const store = code(own('store.js'));
@@ -190,7 +197,7 @@ describe('no spend: the folder calls no model, no search and no vendor', () => {
     expect(reached.filter((p) => p.startsWith('(an import'))).toEqual([]);
     const ours = reached.filter(isCode);
     expect(ours.length).toBeGreaterThan(20);
-    for (const never of ['planChecks/run.js', 'planChecks/check.js', 'planChecks/paid.js', 'planChecks/store.js', 'planChecks/reader.js', 'planChecks/free.js', 'planChecks/readings.js', 'planWakes/store.js', 'planWakes/run.js', 'planWakes/reader.js', 'planWakes/rules.js']) {
+    for (const never of ['planChecks/run.js', 'planChecks/check.js', 'planChecks/paid.js', 'planChecks/store.js', 'planChecks/reader.js', 'planChecks/free.js', 'planChecks/readings.js', 'planWakes/store.js', 'planWakes/run.js', 'planWakes/reader.js', 'planWakes/rules.js', 'companyReports/run.js', 'companyReports/store.js']) {
       expect(ours, never).not.toContain(`api/_utils/${never}`);
     }
     // the walk is alive: it follows the door to the request's write and to the record's
