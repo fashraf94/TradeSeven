@@ -263,10 +263,19 @@ describe.each(LISTS)('the later word\'s capital, on %s', (_name, universe) => {
     ['... a possessive ending and a comma after it: an idea', 'Union Pacific\'s, and its rivals', 'railroads', 'idea (names_company)'],
     ['... a possessive ending and a full stop after it: an idea', 'Union Pacific\'s. Who competes', 'railroads', 'idea (names_company)'],
     ['... the name and its possessive ending inside quotation marks: an idea', '"Union Pacific\'s" rivals', 'railroads', 'idea (names_company)'],
+    ['... inside single quotation marks, where an apostrophe follows the ending: an idea', '\'Union Pacific\'s\' rivals', 'railroads', 'idea (names_company)'],
     ['... a possessive ending with an apostrophe of another kind (U+2018): an idea', 'Union Pacific\u2018s rivals', 'railroads', 'idea (names_company)'],
     ['... and with U+2019 and a comma: an idea', 'Union Pacific\u2019s, and others', 'railroads', 'idea (names_company)'],
     ['... a possessive ending on a later word with no capital: a direction', 'Union pacific\'s, and its rivals', 'railroads', 'direction'],
     ['... a comma after the name: an idea', 'Union Pacific, and its rivals', 'railroads', 'idea (names_company)'],
+    // the reader's second finding of 25 Dec 2026: a mark with no space after it glued the name's last word to the next
+    ['... a comma after the name with no space after it: an idea', 'Union Pacific,and its rivals', 'railroads', 'idea (names_company)'],
+    ['... three full stops and no space: an idea', 'Union Pacific...who competes', 'railroads', 'idea (names_company)'],
+    ['... a slash and no space: an idea', 'Union Pacific/railroads in the west', 'railroads', 'idea (names_company)'],
+    ['... a colon and no space: an idea', 'Union Pacific:rivals and peers', 'railroads', 'idea (names_company)'],
+    // how a text is cased is as the rule of 24 Dec reads it, by its words between spaces: here both begin with a capital
+    ['... the same with nothing after it: every word between spaces begins with a capital, so a direction, as the rule left it', 'Union Pacific/railroads', 'railroads', 'direction'],
+    ['... a glued mark, but the later word has no capital: a direction', 'Union pacific,and its rivals', 'railroads', 'direction'],
     ['... a further word after the name changes nothing: an idea', 'Union Pacific Corporation shares', 'railroads', 'idea (names_company)'],
     ['a name with a small word inside it: an idea', 'Bank of America rivals', 'banks', 'idea (names_company)'],
     ['... with the first capital alone: a direction', 'Bank of america rivals', 'banks', 'direction'],
@@ -281,6 +290,12 @@ describe.each(LISTS)('the later word\'s capital, on %s', (_name, universe) => {
     ['... with a capital on a word that is no word of its name: a direction', 'Dow Chemical rivals', 'chemicals', 'direction'],
     ['another name of one word, and a word of its listed name after it: an idea', 'Match Group rivals', 'dating apps', 'idea (names_company)'],
     ['... and a word with a capital that is not its name\'s: a direction', 'Match Day rivals', 'dating apps', 'direction'],
+    ['... and an "and" its listed name does not hold, before a word of its name: a direction', 'Match and Group chats', 'dating apps', 'direction'],
+    ['... and an "&" its listed name does not hold: a direction', 'Match & Group chats', 'dating apps', 'direction'],
+    ['a name of two words with an "and" typed between them that it does not hold: a direction', 'Kinder and Morgan rivals', 'pipelines', 'direction'],
+    ['... the same name typed as listed: an idea', 'Kinder Morgan rivals', 'pipelines', 'idea (names_company)'],
+    ['a capital after a hyphen, and a comma with no space after the name: an idea', 'Coca-Cola,and its rivals', 'soft drinks', 'idea (names_company)'],
+    ['a name in quotation marks with a mark typed alone between its words: a mark with no letter is no word', '"Union / Pacific" rivals', 'railroads', 'idea (names_company)'],
     ['a name whose later word has no capital to carry: a direction', 'Phillips 66 rivals', 'fuel refining', 'direction'],
   ])('%s', (_what, sentence, area, route) => {
     expect(short(routeOf(sentence, direction(area), universe))).toBe(route);
@@ -333,6 +348,8 @@ describe('the later word\'s capital, for a company of the wider list alone', () 
     expect(short(routeOf('Macy\'s Inc rivals', direction('department stores')))).toBe('idea (names_company)');
     expect(short(routeOf('Macys Inc rivals', direction('department stores')))).toBe('idea (names_company)');
     expect(short(routeOf('Macys inc rivals', direction('department stores')))).toBe('direction');
+    // an apostrophe ends no word, also where a comma with no space follows the name
+    expect(short(routeOf('Macy\'s Inc,and its rivals', direction('department stores')))).toBe('idea (names_company)');
     // one word of the name alone stays as the rule of 24 Dec left it
     expect(short(routeOf('Macys rivals', direction('department stores')))).toBe('direction');
   });
@@ -340,6 +357,23 @@ describe('the later word\'s capital, for a company of the wider list alone', () 
     expect(short(routeOf('Church & Dwight rivals', direction('household goods')))).toBe('idea (names_company)');
     expect(short(routeOf('Church and Dwight rivals', direction('household goods')))).toBe('idea (names_company)');
     expect(short(routeOf('Church and dwight rivals', direction('household goods')))).toBe('direction');
+  });
+  it('a name typed without its "&" is the same name, as the first clause read it: its later word\'s capital counts', () => {
+    expect(short(routeOf('Church Dwight rivals', direction('household goods')))).toBe('idea (names_company)');
+    expect(short(routeOf('Church dwight rivals', direction('household goods')))).toBe('direction');
+  });
+  // the second reading of 25 Dec 2026. A listed name's words end at white space and at a hyphen, as the ruling reads a
+  // name; a typed text is read that way and also as companiesNamedBy ends its words.
+  it('a listed word that holds a mark ("A/S") is one word: typed with the mark or without it, its capital counts', () => {
+    expect(short(routeOf('Cadeler A/S rivals', direction('ships that build wind farms')))).toBe('idea (names_company)');
+    expect(short(routeOf('Cadeler AS rivals', direction('ships that build wind farms')))).toBe('idea (names_company)');
+    expect(short(routeOf('Cadeler a/s rivals', direction('ships that build wind farms')))).toBe('direction');
+    expect(short(routeOf('LuxExperience BV rivals', direction('online shops')))).toBe('idea (names_company)');
+    expect(short(routeOf('LuxExperience bv rivals', direction('online shops')))).toBe('direction');
+  });
+  it('a capital after a mark that is no hyphen, inside one word of a listed name, is not a later word\'s: the ruling names the hyphen alone', () => {
+    expect(short(routeOf('Monday.Com rivals', direction('work software')))).toBe('direction');
+    expect(short(routeOf('Monday.com rivals', direction('work software')))).toBe('direction');
   });
 });
 

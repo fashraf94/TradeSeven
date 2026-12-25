@@ -147,12 +147,19 @@ const spellingsOf = (word) => {
   return [...new Set([key(word), key(word.replace(/['\u2018\u2019]s\b/gi, ''))])].filter((k) => k !== '');
 };
 /**
- * The words of a text or of a listed name, each as typed and with its spellings: split at white space and at a hyphen
- * ("Coca-Cola" is two words). A mark with no letter and no digit ("&") is no word, and neither is an "and" after the
- * first word: "Church and Dwight" is the name listed as "Church & Dwight".
+ * Where a word ends. A listed name's words end at white space and at a hyphen ("Coca-Cola" is two words): the ruling
+ * names the hyphen and no other mark, so "Monday.Com" is one word. A typed text is read that way, and also the way
+ * companiesNamedBy ends a word (form.js spelledOf), at white space and at every mark but "&" and an apostrophe: a
+ * mark typed with no space after it does not glue a name's word to the next ("Union Pacific,and its rivals").
  */
-const nameWordsOf = (s) => String(s ?? '').split(/[\s\p{Pd}]+/u).map((typed) => ({ typed, keys: spellingsOf(typed) }))
-  .filter((w) => w.keys.length > 0).filter((w, i) => i === 0 || !w.keys.includes('and'));
+const NAME_WORD_ENDS = /[\s\p{Pd}]+/u;
+const TYPED_WORD_ENDS = [NAME_WORD_ENDS, /[^\p{L}\p{N}&'\u2018\u2019]+/u];
+/**
+ * The words of a text or of a listed name, each as typed and with its spellings. A "&" that stands alone is the word
+ * "and": "Church and Dwight" is the name listed as "Church & Dwight". A mark with no letter and no digit is no word.
+ */
+const nameWordsOf = (s, ends) => String(s ?? '').split(ends)
+  .map((typed) => ({ typed, keys: typed === '&' ? ['and'] : spellingsOf(typed) })).filter((w) => w.keys.length > 0);
 const sameWord = (a, b) => a.keys.some((k) => b.keys.includes(k));
 const holdsCapital = (word) => [...lettersOf(word)].some(isCapital);
 
@@ -171,13 +178,17 @@ const holdsCapital = (word) => [...lettersOf(word)].some(isCapital);
 function namedFirstWithALaterCapital(text, name) {
   const { casing, tokens, starts, at } = casingOf(String(text ?? ''));
   if (casing !== 'ordinary' || at < 0 || starts[at] !== 'capital') return false;
-  // the token at `at` holds a letter or a digit, so the text has a first word
-  const typed = nameWordsOf(tokens.slice(at).join(''));
-  const listed = nameWordsOf(name);
-  return listed.some((word, from) => {
-    if (!sameWord(typed[0], word)) return false;
-    for (let j = 1; j < typed.length && from + j < listed.length && sameWord(typed[j], listed[from + j]); j += 1) if (holdsCapital(typed[j].typed)) return true;
-    return false;
+  // the name as listed, and without its "and" or "&": "Church Dwight" is typed for "Church & Dwight" too
+  const whole = nameWordsOf(name, NAME_WORD_ENDS);
+  const listings = [whole, whole.filter((w, i) => i === 0 || !w.keys.includes('and'))];
+  return TYPED_WORD_ENDS.some((ends) => {
+    // the token at `at` holds a letter or a digit, so the text has a first word however its words end
+    const typed = nameWordsOf(tokens.slice(at).join(''), ends);
+    return listings.some((listed) => listed.some((word, from) => {
+      if (!sameWord(typed[0], word)) return false;
+      for (let j = 1; j < typed.length && from + j < listed.length && sameWord(typed[j], listed[from + j]); j += 1) if (holdsCapital(typed[j].typed)) return true;
+      return false;
+    }));
   });
 }
 
