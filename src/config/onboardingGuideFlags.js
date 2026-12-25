@@ -12,4 +12,5 @@
 // With the switch on and the Plans tab off nobody sees anything: the guide is drawn only on that tab, and only for a player who is asked
 // for the notice.
 
+/** Pinned by: src/config/onboardingGuideFlags.test.js (off), src/config/flagPinGuard.test.js (off by design). */
 export const ONBOARDING_GUIDE_ENABLED = false;
