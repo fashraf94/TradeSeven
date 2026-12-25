@@ -80,7 +80,8 @@ function codeOf({ checks, followed, ended, over, strained, every }) {
  * @param {{ night: string, result: string }|null|undefined} a.lastCheck  the plan's own last check: undefined when none has
  *   run, null when what is stored cannot be read (panel.js lastCheckOf)
  * @param {string|null} a.endedDay  the day the plan ended; null while it is followed
- * @param {string|null} a.nextDay   the next check's day as the panel says it: null while checks are off and once it has passed
+ * @param {string|null} a.nextDay   the next check's day as the panel says it: null while checks are off, once it has passed and
+ *   for a plan that has ended
  * @param {Array<{ at: string, code: string }>|null} a.acts  the player's answers that were read, by code (model.js NOTE_ACTS); null when they could not be
  * @param {boolean} a.older      whether there are updates behind the ones whose answers were read
  * @param {string} a.todayEt     the Eastern day of the read
@@ -120,7 +121,7 @@ export function notesOf({ plan, updates, lastCheck, endedDay, nextDay, acts, old
       code: codeOf({ checks: had, followed: isIn(followedDay), ended: isIn(endedDay), over, strained: stoodAt(daysFrom(week, 6)) === 'strained', every }),
       numbers: { checks: had.length, found: had.reduce((n, c) => n + c.found, 0), gaps: had.filter((c) => c.result === 'data_gap').length, every },
       did: did === null ? null : did.filter((a) => isIn(a.day)).map(({ day, code }) => ({ day, code })),
-      next: !over && isIn(todayEt) ? nextDay : null,
+      next: isIn(todayEt) ? nextDay : null,
     });
   }
   return { weeks, older };

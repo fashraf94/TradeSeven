@@ -72,7 +72,27 @@ This page says what was built and why each choice was made where the prompt left
 - **The three lists (ruling 9).** `hurdles`: above the close, the nearest first. `below`: the stop and the averages at or under it. `passed`: a target or a 20-session high at or under it, and a stop above it. A level exactly at the close is under it, at `0.0%`. `away` is null for a distance two decimals cannot say.
 - **A Diversifier's cover that night** is rebuilt from the player's stored plans: those begun before this one and not ended by then, each by its stock's stored row of that night. A stock with no row leaves that step not known.
 
-## 3. What was changed in others' tests
+## 3. The documents one open panel reads
+
+Counted by one throwaway test, run the same on main and on this branch: a followed plan of a Trend Follower with five related companies, three months (63 market days) after the follow, with every switch on.
+
+| What is read | On main | On this branch |
+|---|---|---|
+| The plan | 1 | 1 |
+| Its updates (one query; ten checks) | 10 | 10 |
+| The prices of the stock and its fund | 2 | 2 |
+| The nights' split answers, two a market day | 128 | 128 |
+| The scan's read: the agent, the state, the row | 3 | 3 |
+| The player's answers, by id | 4 | 31 |
+| The report dates, one a company | none | 6 |
+| The plan's research: its session and its record | none | 2 |
+| **All of it** | **148** | **183** |
+
+With no check yet it is 135 and 143. From twelve updates on, this branch reads 41 documents more than main and never more than that: the answers stop at 37. Opening a panel writes nothing.
+
+The pattern's replay is asked for by a press of its own and reads 11 documents for a Trend Follower (12 when the days cross a new year), and 14 for a Diversifier with no other plan, with three more for each other plan followed at the time.
+
+## 4. What was changed in others' tests
 
 | File | What changed |
 |---|---|

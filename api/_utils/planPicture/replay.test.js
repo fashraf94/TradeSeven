@@ -271,7 +271,8 @@ describe('the report day', () => {
   const dayFor = async (days, todayEt = TODAY) => (await replayOf(laterWorld('T1', { later: DAYS, docs: days === null ? {} : reportDates('AAPL', days) }), { todayEt })).reportDay;
   it('the first stored one after tonight\'s night that has not passed by today', async () => {
     expect(await dayFor(['2026-10-29', '2027-01-28', '2027-04-29'])).toBe('2027-01-28');
-    expect(await dayFor(['2026-12-24', '2027-01-28'])).toBe('2027-01-28'); // on the night itself: it has been
+    // on the night itself: it has been, also for a player who looks that same evening
+    expect([await dayFor(['2026-12-24', '2027-01-28']), await dayFor(['2026-12-24', '2027-01-28'], '2026-12-24')]).toEqual(['2027-01-28', '2027-01-28']);
     expect(await dayFor(['2026-12-28', '2027-01-28'], '2026-12-28')).toBe('2026-12-28'); // today still counts
     expect(await dayFor(['2026-12-28', '2027-01-28'], '2026-12-29')).toBe('2027-01-28'); // passed, though no night has been read since
   });
