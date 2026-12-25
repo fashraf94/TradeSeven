@@ -92,7 +92,7 @@ beforeEach(async () => {
   f.form = 'allowlist';
   Object.assign(r, { identity: { resolved: true, uid: UID, authEpoch: 2 }, agent: agentReady(), window: windowOf(), market: { state: 'OPEN', isOpen: true } });
   await forgetBook();
-  Object.assign(net, { calls: [], book: NONE, plans: good(A.empty), post: good({ notice: { version: 1, accepted: true } }) });
+  Object.assign(net, { calls: [], book: NONE, plans: good(A.empty), post: good({ notice: { version: 2, accepted: true } }) });
   mounted = [];
   layout = installFakeLayout();
   removeNav = mountFakeBottomNav();
@@ -558,7 +558,7 @@ describe.each(SITES)('the notice, %s', (site) => {
     const button = q('[data-hub-plans-notice-accept]');
     act(() => { button.click(); button.click(); });
     await flush();
-    expect(posts().map((c) => c.body)).toEqual([{ action: 'notice', op: 'accept', version: 1 }]);
+    expect(posts().map((c) => c.body)).toEqual([{ action: 'notice', op: 'accept', version: 2 }]);
     expect([q('[role="dialog"]'), q('[data-hub-plans-notice-card]'), q('[data-hub-plans-empty]').textContent]).toEqual([null, null, PLANS.noPlansYet]);
     // The card that opened the sheet is gone: the focus is on the panel, not lost.
     expect(document.activeElement).toBe(panel());

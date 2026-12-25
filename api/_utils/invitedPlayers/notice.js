@@ -1,9 +1,17 @@
 // api/_utils/invitedPlayers/notice.js
 //
 // Beta task 2.4 (ruling R6 of 17 Dec 2026): THE NOTICE an invited player accepts once before their first form, its
-// words word for word as the founder approved them (version 1), and the record of its acceptance.
+// words word for word as the founder approved them, and the record of its acceptance.
 //
-//   the words       NOTICE_TITLE, noticeParagraphsOf(), NOTICE_BUTTON: version NOTICE_VERSION. The contact line is one
+// VERSION 2 (the founder's approval of 24 Dec 2026, 3:02 PM CT; the build prompt "the notice's new words" of the same
+// day): new title, new button and five new paragraphs. The contact now sits in paragraph 3, which also promises a copy
+// (scripts/export-player-data.mjs) beside the removal (scripts/remove-player-data.mjs). Nothing else changed: who is
+// asked, when, where the acceptance is stored, and what refuses without it. An acceptance stored under version 1 does
+// not stand for these words: noticeAcceptedBy reads it as not accepted, so that player is asked again, and accepting
+// overwrites the record with version 2 and its new time. (None can exist: the contact has never been set, and no
+// version is accepted while it is the placeholder.)
+//
+//   the words       NOTICE_TITLE, noticeParagraphsOf(), NOTICE_BUTTON: version NOTICE_VERSION. The contact is one
 //                   named constant, NOTICE_CONTACT, in its own module (noticeContact.js). While it is still the
 //                   placeholder the founder has not filled in, the notice MUST NOT be shown: noticeReady() is false, and
 //                   accepting it is refused (403 notice_needed, nothing read or written), so no invited player can
@@ -26,22 +34,25 @@ import { NOTICE_CONTACT, NOTICE_CONTACT_PLACEHOLDER } from './noticeContact.js';
 export { NOTICE_CONTACT, NOTICE_CONTACT_PLACEHOLDER };
 
 /** The notice's version. A new version (new words) asks every invited player again. */
-export const NOTICE_VERSION = 1;
+export const NOTICE_VERSION = 2;
 
 /** The record's collection: one document per player, written by the route alone (Admin SDK). */
 export const PLAYER_NOTICES_COLLECTION = 'playerNotices';
 
-export const NOTICE_TITLE = 'Before you start';
-export const NOTICE_BUTTON = 'I understand';
+export const NOTICE_TITLE = 'Your work here is yours';
+export const NOTICE_BUTTON = 'Start';
 
-/** The notice's paragraphs, version 1, word for word as approved (ruling R6), with the contact line given. */
+/**
+ * The notice's paragraphs, version 2, word for word as approved (24 Dec 2026), with the contact given. The contact is in
+ * the third paragraph and nowhere else.
+ */
 export function noticeParagraphsOf(contact = NOTICE_CONTACT) {
   return Object.freeze([
     'FantasyTrades is practice. No real money is used.',
-    'We keep what you type, the research your agent does for you, and the plans you follow, with the time of each. We keep them so you can come back to them later, on any device.',
-    'The small team that builds FantasyTrades can read them. We read them to make the agents better. In this pilot, nothing you write or find is shown to another player.',
-    "To do the research, your words are sent to the company that runs your agent's AI model (Anthropic) and to our search service (Exa).",
-    `To have what we keep deleted, write to ${contact}. We will delete it and tell you when it is done.`,
+    'What you make here is yours: the thoughts you type or drop in, the research your agent does for you, and the plans you follow. We save it so you can pick it up later, on any device. From a screenshot we save the words, not the picture.',
+    `Want a copy? Ask and we send you a file of it, to use wherever you like. Want it gone? Ask and we delete it, and tell you when it is done. Either way, write to ${contact}.`,
+    "To do the research, what you type or drop in goes to the company that runs your agent's AI model (Anthropic), and your words go to our search service (Exa).",
+    'To make the agents better, the small team that builds FantasyTrades may read the research done here. In this pilot, nothing you write or find is shown to another player.',
   ]);
 }
 

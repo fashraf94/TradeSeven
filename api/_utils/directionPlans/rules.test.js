@@ -460,8 +460,8 @@ describe('the run as the screens read it (the contract, section 2)', () => {
 
   it('every field by name, and nothing else; finishesAlone is false', () => {
     const v = view(withForms([chosen(f3, 0), complete(f3, 1), incomplete(f3, 2)]));
-    expect(Object.keys(v)).toEqual(['runId', 'direction', 'state', 'startedAt', 'endedAt', 'movedAt', 'finishesAlone', 'forms', 'leftOut', 'finished', 'message']);
-    expect(v).toMatchObject({ runId: RUN_ID, direction: 'I like AI stocks.', state: 'filling', startedAt: NOW, endedAt: null, movedAt: NOW, finishesAlone: false, finished: 1, leftOut: [] });
+    expect(Object.keys(v)).toEqual(['runId', 'direction', 'startedFrom', 'state', 'startedAt', 'endedAt', 'movedAt', 'finishesAlone', 'forms', 'leftOut', 'finished', 'ending', 'message']);
+    expect(v).toMatchObject({ runId: RUN_ID, direction: 'I like AI stocks.', startedFrom: null, state: 'filling', startedAt: NOW, endedAt: null, movedAt: NOW, finishesAlone: false, finished: 1, ending: null, leftOut: [] });
     expect(v.forms.map((f) => Object.keys(f))).toEqual(Array(3).fill(['sessionId', 'symbol', 'name', 'state', 'parts', 'line']));
     expect(v.forms.map((f) => [f.symbol, f.name, f.state])).toEqual([['NVDA', 'Nvidia', 'running'], ['AVGO', 'Broadcom', 'finished'], ['MSFT', 'Microsoft', 'not_finished']]);
     expect(v.forms[0].parts).toEqual(FORM_FIELDS.map((key) => ({ key, state: 'not_verified' })));
@@ -777,7 +777,7 @@ describe('the lines: one file, every line a player can read', () => {
 
   it('every line here is in this one file: no other module of the folder writes a sentence of its own for a player', () => {
     const here = fileURLToPath(new URL('.', import.meta.url));
-    for (const file of ['run.js', 'fanOut.js', 'store.js', 'advance.js', 'money.js', 'tab.js', 'row.js', 'evidence.js', 'source.js']) {
+    for (const file of ['run.js', 'fanOut.js', 'store.js', 'advance.js', 'money.js', 'tab.js', 'row.js', 'evidence.js', 'source.js', 'startedFrom.js', 'pageCheckDay.js']) {
       const code = readFileSync(`${here}${file}`, 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
       // a string literal of three or more words that ends as a sentence does
       const sentences = [...code.matchAll(/(['"`])((?:(?!\1)[^\\\n]|\\.)*)\1/g)].map((m) => m[2]).filter((s) => /^[A-Z][^.]*\s[^.]*\s[^.]*\.$/.test(s));

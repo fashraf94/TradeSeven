@@ -920,6 +920,15 @@ export const PLANS_HUB_COPY = Object.freeze({
     whatIsTrue: 'What has to be true',
     whatItSells: 'What it sells',
     sources: 'Sources',
+    /** Where the plan's direction started, by the server's code for the place, then the player's own words as they wrote them (approved, Dec 24, 2026). */
+    startedFrom: Object.freeze({
+      x: (words) => `Started from X: ${words}`,
+      news: (words) => `Started from the news: ${words}`,
+      youtube: (words) => `Started from YouTube: ${words}`,
+      reddit: (words) => `Started from Reddit: ${words}`,
+      tiktok: (words) => `Started from TikTok: ${words}`,
+      own_words: (words) => `Started with your own words: ${words}`,
+    }),
   }),
   /**
    * The plan page's chart and "Play the pattern" (the go of 23 Dec 2026, answer 7: built with the drafts, each pinned). The steps' headings

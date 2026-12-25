@@ -78,7 +78,7 @@ const { formStepKindOf, chooseIn } = await import('../_utils/sharedResearch/form
 const { FORM_FIELDS, FORM_INTENT, FORM_SHAPE, FORM_PER_DAY, FORM_STEP_CALLS_PER_DAY, PER_DAY } = await import('../../src/constants/sharedResearch.js');
 const { SR_SERVER_COPY } = await import('../_utils/sharedResearch/copy.js');
 const { isUuid, isHostId } = await import('../_utils/researchRecords/model.js');
-const { runFormIdOf, runStepIdOf, RUN_IDLE_MS, RUN_SCHEMA, RUN_STUCK_TRIES, RUN_JOB_TRIES, RUN_LOG_PREFIX } = await import('../_utils/directionPlans/run.js');
+const { runFormIdOf, runStepIdOf, RUN_ENDINGS, RUN_IDLE_MS, RUN_SCHEMA, RUN_STUCK_TRIES, RUN_JOB_TRIES, RUN_LOG_PREFIX } = await import('../_utils/directionPlans/run.js');
 const { ROW } = await import('../_utils/directionPlans/lines.js');
 const { labelOf } = await import('../_utils/sharedResearch/form.js');
 const { advanceRun } = await import('../_utils/directionPlans/advance.js');
@@ -199,13 +199,15 @@ async function drive(text, { requestId = 'req-run-1', max = 12 } = {}) {
   return { run, posts, seen };
 }
 
-const RUN_KEYS = ['runId', 'direction', 'state', 'startedAt', 'endedAt', 'movedAt', 'finishesAlone', 'forms', 'leftOut', 'finished', 'message'];
+const RUN_KEYS = ['runId', 'direction', 'startedFrom', 'state', 'startedAt', 'endedAt', 'movedAt', 'finishesAlone', 'forms', 'leftOut', 'finished', 'ending', 'message'];
 const FORM_KEYS = ['sessionId', 'symbol', 'name', 'state', 'parts', 'line'];
 /** A run answer holds the contract's fields, by name, and nothing else. */
 function expectContract(run) {
   expect(Object.keys(run)).toEqual(RUN_KEYS);
   expect(['reading', 'finding', 'filling', 'done', 'stopped']).toContain(run.state);
   expect(run.finishesAlone).toBe(false);
+  // how it ended: a code from the closed list once it is over, and none before (24 Dec 2026)
+  expect(['done', 'stopped'].includes(run.state) ? RUN_ENDINGS : [null]).toContain(run.ending);
   for (const f of run.forms) {
     expect(Object.keys(f)).toEqual(FORM_KEYS);
     expect(f.parts.map((p) => p.key)).toEqual(FORM_FIELDS);
@@ -2344,7 +2346,7 @@ describe('a run with a failed step in every form is still within the POSTs the r
 describe('the Plans tab\'s one read (GET ?list=plans)', () => {
   const tab = () => get({ list: 'plans' });
   const TAB_KEYS = ['plansTab', 'pilot', 'runs', 'directionMax', 'offers', 'run', 'rows', 'counts', 'blocked'];
-  const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'evidence', 'span', 'risk', 'test', 'answerBy', 'archetype'];
+  const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'startedFrom', 'evidence', 'span', 'risk', 'test', 'answerBy', 'checkDay', 'archetype'];
   const CHOOSE_KEYS = ['kind', 'sessionId', ...SHARED_KEYS, 'leaves', 'isNew', 'ended'];
   const FOLLOWED_KEYS = ['kind', 'planId', 'rev', ...SHARED_KEYS, 'leaves', 'isNew', 'health', 'lastLine', 'ended'];
   const TODAY = '2026-12-17';
@@ -2414,12 +2416,12 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     expect(msft).toEqual({
       kind: 'choose', sessionId: id.MSFT, lead: 'research', symbol: 'MSFT', name: form('MSFT').choice.name,
       idea: 'Microsoft sells chips that AI data center builders pay for.',
-      direction: DIRECTION,
+      direction: DIRECTION, startedFrom: null,
       evidence: { level: msft.evidence.level, words: ROW.evidence[msft.evidence.level], counts: ROW.countsLineOf(sessionDoc(id.MSFT).planRow.evidence) },
       span: { group: 'none', words: `No end date yet. The next check is ${ROW.dayOf(checkDay('MSFT'), TODAY)}.` },
       risk: { word: 'Not known yet', usualMove: null },
       test: { line: form('MSFT').fields.wrongIf.text, percent: 15 },
-      answerBy: `Next check ${ROW.weekdayOf(checkDay('MSFT'), TODAY)}`,
+      answerBy: `Next check ${ROW.weekdayOf(checkDay('MSFT'), TODAY)}`, checkDay: checkDay('MSFT'),
       archetype: null, leaves: 'Dec 24', isNew: true, ended: null,
     });
     expect(['thin', 'supported', 'well']).toContain(msft.evidence.level);
@@ -2439,9 +2441,9 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
     // a followed row carries the same evidence, span, risk, idea and direction as it had before it was followed
     for (const row of [nvda, avgo]) {
       const was = before.rows.find((x) => x.symbol === row.symbol);
-      // but for the next check on a plan that ended: it is checked no more, so its row names none
+      // but for the next check on a plan that ended: it is checked no more, so its row names none, in words or as a day
       const ended = row.symbol === 'AVGO';
-      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(ended && k === 'span' ? { group: 'none', words: 'No end date yet.' } : ended && k === 'answerBy' ? null : was[k]);
+      for (const k of SHARED_KEYS) expect(row[k], `${row.symbol} ${k}`).toEqual(ended && k === 'span' ? { group: 'none', words: 'No end date yet.' } : ended && (k === 'answerBy' || k === 'checkDay') ? null : was[k]);
     }
     expect(nvda.span.words).toBe(`No end date yet. The next check is ${ROW.dayOf(checkDay('NVDA'), TODAY)}.`);
     expect(nvda.answerBy).toBe(`Next check ${ROW.weekdayOf(checkDay('NVDA'), TODAY)}`);

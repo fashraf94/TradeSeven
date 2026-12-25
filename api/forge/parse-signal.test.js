@@ -12,12 +12,16 @@
 // validateTickers, hashText/hashUrl/hashImage, detectInjectionAttempts,
 // sanitizeParsedOutput) REAL — they're deterministic and tightening their
 // coverage is a free side-benefit. Mock only what's expensive or
-// non-deterministic (Anthropic SDK, Firestore, fetch, shadow logger).
+// non-deterministic (Anthropic SDK, Firestore, the link reader, shadow
+// logger).
 //
-// URL fetch timeout coverage is intentionally deferred per Phase 3.6 PR 3
-// audit Finding B — testing the real 3000ms AbortController would either
-// require waiting that long or refactoring URL_FETCH_TIMEOUT_MS for DI.
-// Coverage here targets fetch-throws and HTTP-non-OK only.
+// The route no longer requests a dropped link itself: readPublicLink
+// (api/_utils/publicLinkReader.js) does, and it is mocked here, so these
+// rows cover what the route does with each reader outcome. The reader's
+// checks, time limit and cap are proven in publicLinkReader.test.js, and
+// the route wired to the real reader in parse-signal.linkSafety.test.js.
+// The row "hands the reader the route's limits" pins the 3000 ms limit and
+// the 200,000 cap the route passes.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -45,7 +49,14 @@ const {
   haikuCallArgs,
   jsdomOverride,
   readabilityOverride,
+  linkRead,
+  linkReadCalls,
 } = vi.hoisted(() => ({
+  // linkRead.current stands in for readPublicLink: a test sets it to return
+  // { ok: true, text } or { ok: false, reason }. linkReadCalls records the
+  // arguments of every call.
+  linkRead: { current: null },
+  linkReadCalls: { current: [] },
   authReturnValue: { current: { uid: 'test-user' } },
   haikuResult: { current: null },
   shadowLogCalls: { current: [] },
@@ -111,6 +122,13 @@ vi.mock('@anthropic-ai/sdk', () => ({
 vi.mock('firebase-admin/firestore', () => ({
   Timestamp: {
     fromMillis: (ms) => ({ toMillis: () => ms, _ms: ms }),
+  },
+}));
+
+vi.mock('../_utils/publicLinkReader.js', () => ({
+  readPublicLink: async (...args) => {
+    linkReadCalls.current.push(args);
+    return linkRead.current(...args);
   },
 }));
 
@@ -254,6 +272,10 @@ beforeEach(() => {
   haikuCallArgs.current = [];
   jsdomOverride.throwOnConstruct = false;
   readabilityOverride.parseResult = 'real';
+  linkRead.current = async () => {
+    throw new Error('this test did not say what the link reader returns');
+  };
+  linkReadCalls.current = [];
   activeFirestore = makeFakeFirestore().db;
 });
 
@@ -424,10 +446,7 @@ describe('parse-signal — URL fetch failure paths', () => {
   it('handles fetch-throws by setting urlFetchSucceeded=false in shadow log', async () => {
     const fixture = makeFakeFirestore();
     activeFirestore = fixture.db;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockRejectedValue(new Error('network unreachable')),
-    );
+    linkRead.current = async () => ({ ok: false, reason: 'network' });
 
     const { req, res } = makeReqRes({
       type: 'url',
@@ -447,14 +466,7 @@ describe('parse-signal — URL fetch failure paths', () => {
   it('handles HTTP-non-OK response by setting urlFetchSucceeded=false', async () => {
     const fixture = makeFakeFirestore();
     activeFirestore = fixture.db;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: false,
-        status: 404,
-        text: async () => 'Not Found',
-      }),
-    );
+    linkRead.current = async () => ({ ok: false, reason: 'http_status' });
 
     const { req, res } = makeReqRes({
       type: 'url',
@@ -470,14 +482,7 @@ describe('parse-signal — URL fetch failure paths', () => {
   it('records urlFetchSucceeded=true when fetch returns OK', async () => {
     const fixture = makeFakeFirestore();
     activeFirestore = fixture.db;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        text: async () => 'page body content',
-      }),
-    );
+    linkRead.current = async () => ({ ok: true, text: 'page body content' });
 
     const { req, res } = makeReqRes({
       type: 'url',
@@ -488,6 +493,62 @@ describe('parse-signal — URL fetch failure paths', () => {
 
     expect(res.statusCode).toBe(200);
     expect(shadowLogCalls.current[0].urlFetchSucceeded).toBe(true);
+  });
+
+  it('hands the reader the route\'s limits: the address, 3000 ms and the 200,000 cap, and nothing else', async () => {
+    activeFirestore = makeFakeFirestore().db;
+    linkRead.current = async () => ({ ok: true, text: 'page body content' });
+
+    const { req, res } = makeReqRes({
+      type: 'url',
+      url: 'https://example.com/article',
+      dropId: 'drop-url-limits',
+    });
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(linkReadCalls.current).toEqual([
+      ['https://example.com/article', { timeoutMs: 3000, capChars: 200_000 }],
+    ]);
+  });
+
+  it('never calls the link reader for a text drop or an image drop', async () => {
+    activeFirestore = makeFakeFirestore().db;
+    const text = makeReqRes({ type: 'text', text: 'Apple is going hard on AI', dropId: 'drop-no-read-1' });
+    await handler(text.req, text.res);
+    const image = makeReqRes({
+      type: 'image',
+      imageBase64: Buffer.from('fake-png-bytes').toString('base64'),
+      dropId: 'drop-no-read-2',
+    });
+    await handler(image.req, image.res);
+
+    expect(text.res.statusCode).toBe(200);
+    expect(image.res.statusCode).toBe(200);
+    expect(linkReadCalls.current).toEqual([]);
+  });
+
+  it('treats a reader that throws as a failed fetch and logs a code, not the error', async () => {
+    activeFirestore = makeFakeFirestore().db;
+    linkRead.current = async () => {
+      throw new Error('getaddrinfo ENOTFOUND secret-host.example.com');
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { req, res } = makeReqRes({
+        type: 'url',
+        url: 'https://secret-host.example.com/page',
+        dropId: 'drop-url-reader-throws',
+      });
+      await handler(req, res);
+
+      expect(res.statusCode).toBe(200);
+      expect(shadowLogCalls.current[0].urlFetchSucceeded).toBe(false);
+      expect(shadowLogCalls.current[0].readabilityOutcome).toBe('not_applicable');
+      expect(warn.mock.calls).toEqual([['[parse-signal] link not read:', 'reader_error']]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 });
 
@@ -747,16 +808,10 @@ function getMainParseLog() {
   return shadowLogCalls.current.find((r) => !r.event);
 }
 
-// Helper: assemble a fetch stub returning a fixture's HTML body.
+// Helper: make the link reader return a fixture's HTML body. (The name is
+// from when the route called fetch itself.)
 function stubFetchWithFixture(fixtureName) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      text: async () => loadFixture(fixtureName),
-    }),
-  );
+  linkRead.current = async () => ({ ok: true, text: loadFixture(fixtureName) });
 }
 
 // Helper: pull the user-message content the handler passed to Haiku. The
@@ -863,10 +918,7 @@ describe('parse-signal — Readability extraction (Phase 4.5b)', () => {
 
   it('R-6: URL fetch returns HTTP 404 → readabilityOutcome=not_applicable', async () => {
     activeFirestore = makeFakeFirestore().db;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => 'Not Found' }),
-    );
+    linkRead.current = async () => ({ ok: false, reason: 'http_status' });
 
     const { req, res } = makeReqRes({
       type: 'url',
@@ -881,7 +933,7 @@ describe('parse-signal — Readability extraction (Phase 4.5b)', () => {
 
   it('R-7: URL fetch throws (network error) → readabilityOutcome=not_applicable', async () => {
     activeFirestore = makeFakeFirestore().db;
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network unreachable')));
+    linkRead.current = async () => ({ ok: false, reason: 'network' });
 
     const { req, res } = makeReqRes({
       type: 'url',

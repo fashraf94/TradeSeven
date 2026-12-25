@@ -46,6 +46,7 @@ import { etDateOf, isStaleRunning, RUNNING_STALE_MS } from '../sharedResearch/se
 import { formStepKindOf, isDirectionForm } from '../sharedResearch/form.js';
 import { FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } from '../sharedResearch/formWords.js';
 import { finishesAloneOn } from './jobGate.js';
+import { startedFromOf } from './startedFrom.js';
 import {
   RUN_STOPPED_MONTH, RUN_STOPPED_MONTH_NO_PLAN, RUN_STOPPED_WEEK, RUN_PAUSED_TODAY, RUN_PAUSED, RUN_NONE_FINISHED, RUN_NONE_FINISHED_GIVEN_BACK,
   RUN_NONE_LINES, RUN_NOTHING_FOUND, RUN_FIRST_LOOK_FAILED, RUN_LEFT_OUT, RUN_FAN_ONE, runFanAllLineOf, runFewerLineOf, runSomeFinishedLineOf,
@@ -70,6 +71,25 @@ export const RUN_FORM_STATES = Object.freeze(['running', 'finished', 'not_finish
 export const RUN_STOPS = Object.freeze(['month', 'week']);
 /** Why a run waits (never a stop): the day's steps or the app's ceiling, paid research paused, or a form the month could not take while the run's other forms hold their reservations. */
 export const RUN_WAITS = Object.freeze(['day', 'paused', 'month']);
+/**
+ * How a run that is over ended, by one short code (the groundwork of the onboarding guide, 24 Dec 2026): a closed list,
+ * built on the reasons lines.js has a line for. The code is for a screen to pick its own words by, and is no word a player
+ * reads. TWO OF THEM SAY THE RESEARCH LOOKED AND NOTHING HELD UP, `no_company` and `nothing_verified`: each is given only
+ * where the record shows it, never because no other reason was found, and never when a part of the research failed on the way,
+ * the first look's part of it too (lookedToItsEnd and endingOf, below).
+ */
+export const RUN_ENDINGS = Object.freeze([
+  'all_finished', // every plan it opened is finished
+  'some_finished', // some are
+  'nothing_verified', // none is: the research of each went through, and each ended with a part that could not be verified
+  'none_finished', // none is, and that is not so of each: a part of the research failed, or a plan was given up or closed
+  'no_company', // no plan was opened: the first look ended and found no company to make one for
+  'not_researchable', // no plan was opened: the words hold nothing that can be researched
+  'first_look_failed', // no plan was opened: the first look could not be finished, or a part of it failed (the read of the words, a search)
+  'closed', // no plan was opened: the player closed it before
+  'no_plan', // no plan was opened, and none of the reasons above is known
+  ...RUN_STOPS, // it was stopped: the month ran out, or nothing moved it for a week
+]);
 
 // ── the directions the tab offers ───────────────────────────────────────────
 
@@ -346,18 +366,62 @@ function formViewOf(s, at, run) {
   };
 }
 
-/** The line of a run that ended with no form. A `none` form shows its own fixed line (formRoute.js), never the model's. */
-function noFormLineOf(origin) {
+/** The player's words got no reading (formRoute.js `overrode`): their read failed, or its answer could not be used. Any words are then researched as an idea. */
+const NO_READING = ['read_failed', 'unrecognised'];
+
+/**
+ * Did the research look, to this form's end, with nothing failed on the way that could have cost it a company or a part? Its
+ * parts read the same when something did, so the form's own record is asked, and only a yes that it shows is one. A plan's form
+ * holds a copy of the first look's record, which is asked with its own:
+ *   - its steps did not end it (its own two notes), and the player's words got a reading;
+ *   - in the pass it ended in, a step searched, and no search failed: a step goes on without one, and the model answers with
+ *     nothing in front of it;
+ *   - no search was lost with a step that failed. Such a step is run again, but with a search only while one is left (form.js
+ *     formStepKindOf), so it is lost when no search of its pass went through after it;
+ *   - the last close was read, or a later step filled the wrong-if all the same; and the market calendar had a day.
+ * The earnings dates are not asked for: without them the check day is the first one all the same (formSchedule.js nextCheckOf).
+ */
+function lookedToItsEnd(form) {
+  if (noted(form, 'steps_failed') || noted(form, 'searches_spent') || NO_READING.includes(form?.route?.overrode)) return false;
+  const steps = form?.steps ?? [];
+  const searched = steps.filter((step) => step.searched === true);
+  if (!searched.some((step) => step.pass === form.pass) || searched.some((step) => step.searchFailed === true)) return false;
+  const lost = (step) => step.searched === true && !searched.some((later) => later.pass === step.pass && later.at >= step.at);
+  if ((form.failedSteps ?? []).some(lost)) return false;
+  const { wrongIf, nextCheck } = form.fields ?? {};
+  if (wrongIf?.state !== 'filled' && steps.some((step) => step.closeFailed === true)) return false;
+  return !(nextCheck?.what && !nextCheck.date);
+}
+
+/**
+ * How a run that ended with no form ended: its code (RUN_ENDINGS) and its line, picked together. The code is the stricter of
+ * the two: when a part of the first look failed it says so, where the line says only that no company was found. A
+ * `none` form shows its own fixed line (formRoute.js), never the model's.
+ */
+function noFormEndingOf(origin, at) {
   const form = origin.form;
   // words nothing can be researched for: the run's own line for the read's kind (rulings of 23 Dec, section 3), never the
   // form's stored line, which says "I" (formWords.js FORM_NONE_LINES), and never the model's
-  if (form?.blocked === 'not_researchable') return Object.hasOwn(RUN_NONE_LINES, form.route?.noneKind) ? RUN_NONE_LINES[form.route.noneKind] : RUN_NOTHING_FOUND;
-  if (form?.blocked === 'no_listed_company') return isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID;
-  if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return RUN_FIRST_LOOK_FAILED;
+  if (form?.blocked === 'not_researchable') return { code: 'not_researchable', line: Object.hasOwn(RUN_NONE_LINES, form.route?.noneKind) ? RUN_NONE_LINES[form.route.noneKind] : RUN_NOTHING_FOUND };
+  const noCompany = lookedToItsEnd(form) ? 'no_company' : 'first_look_failed';
+  if (form?.blocked === 'no_listed_company') return { code: noCompany, line: isDirectionForm(form) ? FORM_NO_AREA_SELLER : FORM_NO_LISTED_PAID };
+  if (noted(form, 'steps_failed') || noted(form, 'searches_spent')) return { code: 'first_look_failed', line: RUN_FIRST_LOOK_FAILED };
   // its first look was still running: the player closed it, or the run gave its step up
-  if (form?.state === 'running' && origin.status !== 'open') return RUN_CLOSED;
-  if (gaveUpOn(origin.run, origin)) return RUN_FIRST_LOOK_FAILED;
-  return RUN_NOTHING_FOUND;
+  if (form?.state === 'running' && origin.status !== 'open') return { code: 'closed', line: RUN_CLOSED };
+  if (gaveUpOn(origin.run, origin)) return { code: 'first_look_failed', line: RUN_FIRST_LOOK_FAILED };
+  // the first look came to its choice with nothing to choose from; any other way here has a line and no known reason
+  return { code: at.phase === 'choose' && candidatesOf(form).length === 0 ? noCompany : 'no_plan', line: RUN_NOTHING_FOUND };
+}
+
+/** How a run that is over ended (RUN_ENDINGS), or null while it goes on. Its branches are messageOf's own, in the same order. */
+function endingOf({ origin, at }) {
+  if (at.state === 'stopped') return at.stop.code === 'month' ? 'month' : 'week';
+  if (at.state !== 'done') return null;
+  if (at.forms.length === 0) return noFormEndingOf(origin, at).code;
+  if (at.finished > 0) return at.finished < at.forms.length ? 'some_finished' : 'all_finished';
+  // PLAN_PART_MISSING is also the line of a plan no other reason was found for, so the plan's own end is asked as well
+  const partMissing = (s) => s.form.state === 'incomplete' && notFinishedLineOf(s, at, origin.run) === PLAN_PART_MISSING && lookedToItsEnd(s.form);
+  return at.forms.every(partMissing) ? 'nothing_verified' : 'none_finished';
 }
 
 function messageOf({ origin, at, forms, nowMs, givenBack }) {
@@ -371,7 +435,7 @@ function messageOf({ origin, at, forms, nowMs, givenBack }) {
     return at.finished === 0 ? RUN_STOPPED_MONTH_NO_PLAN : RUN_STOPPED_MONTH;
   }
   if (at.state === 'done') {
-    if (forms.length === 0) return noFormLineOf(origin);
+    if (forms.length === 0) return noFormEndingOf(origin, at).line;
     if (at.finished === 0) return givenBack === true ? RUN_NONE_FINISHED_GIVEN_BACK : RUN_NONE_FINISHED;
     return at.finished < forms.length ? runSomeFinishedLineOf({ finished: at.finished, of: forms.length }) : null;
   }
@@ -392,7 +456,9 @@ const latestOf = (sessions) => sessions.map((s) => s?.updatedAt).filter((t) => t
 
 /**
  * The run as the screens read it: every field of the contract's section 2, by name, and nothing else. `finishesAlone`
- * is true only with the job's switch on (jobGate.js), and not for a run the job gave up (jobGaveUp). `note`: a line for this one answer (the start the give-back let in).
+ * is true only with the job's switch on (jobGate.js), and not for a run the job gave up (jobGaveUp). `startedFrom`: where the
+ * direction started, or null (startedFrom.js). `ending`: how it ended, by code, or null while it goes on (RUN_ENDINGS).
+ * `note`: a line for this one answer (the start the give-back let in).
  * `givenBack`: whether the day gave this run's count back (the caller works it out only for a run that ended with
  * forms and none finished; null reads as not).
  */
@@ -403,6 +469,7 @@ export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack
   return {
     runId: run.id,
     direction: typeof origin.entry?.observation === 'string' ? origin.entry.observation : '',
+    startedFrom: startedFromOf(origin.startedFrom),
     state: at.state,
     startedAt: run.startedAt,
     endedAt: at.over ? run.endedAt ?? at.stop?.at ?? latestOf([origin, ...siblings]) : null,
@@ -411,6 +478,7 @@ export function runViewOf({ origin, siblings = [], nowMs, note = null, givenBack
     forms,
     leftOut: (Array.isArray(run.leftOut) ? run.leftOut : []).map(({ symbol, name }) => ({ symbol, name: name ?? symbol, line: RUN_LEFT_OUT })),
     finished: at.finished,
+    ending: endingOf({ origin, at }),
     message: note ?? messageOf({ origin, at, forms, nowMs, givenBack }),
   };
 }

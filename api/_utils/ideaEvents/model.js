@@ -44,7 +44,7 @@ import { BASELINE, methodRefOf } from '../sharedResearch/method.js';
 import { PRICES_AS_OF } from '../sharedResearch/modelTurn.js';
 import { etDateOf, isOwnedSession } from '../sharedResearch/session.js';
 import { isHostId } from '../researchRecords/model.js';
-import { startedLineOf, stoppedLineOf, planDateWordsOf } from '../ideaPlans/words.js';
+import { startedLineOf, startedCheckWordsOf, stoppedLineOf, planDateWordsOf } from '../ideaPlans/words.js';
 import {
   FORM_FIELDS, FORM_WORDS_VERSION, FORM_READ_WORDS_VERSION, FORM_AREA_WORDS_VERSION,
 } from '../../../src/constants/sharedResearch.js';
@@ -506,12 +506,14 @@ function planBaseOf({ userId, plan, at }) {
 
 /**
  * savePlan, on the path that creates the plan: plan_followed, its line the plan's own first story line (called, with the
- * plan's own start day). Like every line with a label, it takes the symbol in the label's place past SUMMARY_MAX.
+ * plan's own start day, so a check day that had passed by then is left out here too). Like every line with a label, it
+ * takes the symbol in the label's place past SUMMARY_MAX.
  */
 export function planFollowedEventOf({ userId, plan, at }) {
   const base = planBaseOf({ userId, plan, at });
-  const nextCheckWords = planDateWordsOf(plan.nextCheck?.date, etDateOf(plan.createdAt));
-  if (!hasText(nextCheckWords)) throw new TypeError('a followed plan has its next check date');
+  const startDay = etDateOf(plan.createdAt);
+  if (!hasText(planDateWordsOf(plan.nextCheck?.date, startDay))) throw new TypeError('a followed plan has its next check date');
+  const nextCheckWords = startedCheckWordsOf(plan.nextCheck.date, startDay);
   const summary = summaryWithLabelOf(({ label }) => startedLineOf({ label, nextCheckWords }), plan.choice);
   return entryOf({ ...base, kind: 'plan_followed', rank: 0, by: 'player', detail: { planId: plan.planId }, summary });
 }

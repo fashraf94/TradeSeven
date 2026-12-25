@@ -53,6 +53,10 @@ const SPAN_GROUPS = ['short', 'medium', 'longer', 'none'];
 const LEADS = ['research', 'archetype'];
 const RUN_STATES = ['reading', 'finding', 'filling', 'done', 'stopped'];
 const RUN_OVER = ['done', 'stopped'];
+/** How a run that is over ended, by the server's short code (api/_utils/directionPlans/run.js RUN_ENDINGS). */
+const RUN_ENDINGS = ['all_finished', 'some_finished', 'nothing_verified', 'none_finished', 'no_company', 'not_researchable', 'first_look_failed', 'closed', 'no_plan', 'month', 'week'];
+/** Where a thought can come from (api/_utils/directionPlans/startedFrom.js); each has its own words in hub/hubCopy.js. */
+const STARTED_FROM_PLACES = ['x', 'news', 'youtube', 'reddit', 'tiktok', 'own_words'];
 const FORM_STATES = ['running', 'finished', 'not_finished'];
 const PART_KEYS = ['question', 'fact', 'wrongIf', 'peers', 'nextCheck'];
 const PART_STATES = ['filled', 'not_verified'];
@@ -75,6 +79,9 @@ const offerOf = (v) => (isObject(v) && text(v.id) && text(v.text) ? { id: v.id, 
 
 const namedOf = (v) => ({ symbol: text(v.symbol), name: text(v.name) });
 
+/** Where a direction started: a place the screen has words for, with the player's own; anything else is none. */
+const startedFromOf = (v) => (isObject(v) && oneOf(STARTED_FROM_PLACES, v.place) && text(v.thought) ? { place: v.place, thought: v.thought } : null);
+
 function formOf(v) {
   const state = isObject(v) ? oneOf(FORM_STATES, v.state) : null;
   if (state === null || !text(v.sessionId) || !text(v.symbol)) return null;
@@ -91,6 +98,7 @@ function runOf(v) {
   return {
     runId: v.runId,
     direction: text(v.direction),
+    startedFrom: startedFromOf(v.startedFrom),
     state,
     startedAt: text(v.startedAt),
     endedAt: text(v.endedAt),
@@ -100,6 +108,7 @@ function runOf(v) {
     forms: listOf(v.forms, formOf),
     leftOut: listOf(v.leftOut, (l) => (isObject(l) && (text(l.name) || text(l.symbol)) ? { ...namedOf(l), line: text(l.line) } : null)),
     finished: whole(v.finished),
+    ending: oneOf(RUN_ENDINGS, v.ending),
     message: text(v.message),
   };
 }
@@ -140,8 +149,11 @@ function rowOf(v) {
     risk: riskOf(v.risk),
     test: testOf(v.test),
     answerBy: text(v.answerBy),
+    // The next check's day itself. The server leaves out one that has passed, so nothing here compares it with today.
+    checkDay: dayOf(v.checkDay),
     archetype: archetypeOf(v.archetype),
     direction: text(v.direction),
+    startedFrom: startedFromOf(v.startedFrom),
     path: pathOf(v.path),
     leaves: text(v.leaves),
     isNew: v.isNew === true,
@@ -326,9 +338,12 @@ function runAnswerOf(out) {
   return { ok: true, run, ...(out.body.busy === true ? { busy: true } : {}), ...(out.body.replay === true ? { replay: true } : {}) };
 }
 
-/** Start a run from the player's own words, or from an offered direction's id in their place. */
-export async function startPlansRun({ requestId, text: words, offerId = null }) {
-  return runAnswerOf(await post({ action: 'run', op: 'start', requestId, ...(offerId ? { offerId } : { text: words }) }, { gateOnly: true }));
+/**
+ * Start a run from the player's own words, or from an offered direction's id in their place. `startedFrom`, when there is one, goes beside it:
+ * `{ place, thought }`, where the thought came from and the thought in the player's words. It is never the direction, nor sent in its place.
+ */
+export async function startPlansRun({ requestId, text: words, offerId = null, startedFrom = null }) {
+  return runAnswerOf(await post({ action: 'run', op: 'start', requestId, ...(offerId ? { offerId } : { text: words }), ...(startedFrom ? { startedFrom } : {}) }, { gateOnly: true }));
 }
 
 /** Move the run one step. The answer comes when the step has ended, or at once with `busy` when one is already running. */

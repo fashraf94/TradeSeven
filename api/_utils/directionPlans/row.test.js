@@ -337,11 +337,13 @@ describe('the row as the screen reads it (the contract, section 3)', () => {
       lead: 'research', symbol: 'ETN', name: 'Eaton',
       idea: 'Eaton sells switchgear to the firms that build data centers.',
       direction: 'Data centers are running short of power.',
+      startedFrom: null,
       evidence: { level: 'well', words: 'Well supported', counts: '5 sources, 2 from the last 30 days, 1 peer' },
       span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
       risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
       test: { line: 'The close falls 12 percent below the last close.', percent: 12 },
       answerBy: 'Next check Wed Dec 30',
+      checkDay: '2026-12-30',
       archetype: null,
     });
   });

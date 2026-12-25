@@ -282,6 +282,8 @@ export default function PlanPage({ page, row, chart = null, onRetryChart, clock,
           <h2 style={{ margin: 0, fontSize: 25, lineHeight: 1.25, letterSpacing: '-0.02em', color: C.ink, overflowWrap: 'anywhere' }}>{row.name} <Mono style={{ fontSize: 14, fontWeight: 600, letterSpacing: 0, color: C.ink2 }}>{row.symbol}</Mono></h2>
           {row.ended ? <p data-hub-plan-ended="" style={{ margin: '5px 0 0', fontSize: 14, fontWeight: 600, color: C.ink }}>{row.ended}</p> : null}
           {row.idea ? <p style={{ margin: '5px 0 0', fontSize: 15.5, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{row.idea}</p> : null}
+          {/* The player's own thought, only when they gave one. The direction under it is what the research was given, and never stands in for it. */}
+          {row.startedFrom ? <p data-hub-plan-started-from="" style={{ ...small, color: C.ink2, overflowWrap: 'anywhere' }}>{PLANS.page.startedFrom[row.startedFrom.place](row.startedFrom.thought)}</p> : null}
           {row.direction ? <p style={{ ...small, color: C.ink2, overflowWrap: 'anywhere' }}>{quoted(row.direction)}</p> : null}
           {lines.length > 0 ? <p style={{ ...small, display: 'flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 13.5, color: C.ink2 }}>{lines.map((line) => <span key={line}>{line}</span>)}</p> : null}
         </div>
