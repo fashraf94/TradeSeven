@@ -577,6 +577,20 @@ three rule files was then read, one by one:
 | The two readings, and the plans of another entry session, in a window | Held against both stocks: the symbol handed in and the stock the id names (P3R-1, P3R-7) |
 | An open position, in the 20% of one stock | Its id is held to no form: a limit the build record states. It takes no part of either volume limit |
 
+**That reading asked about symbols only, and that was too narrow.** (Written after these records were first pushed, at
+`213d46d05`.) The other field that puts a chosen plan in a stock's window is its entry session. An outside look at the
+finished work, by another model than the fresh reviewer, pointed to it. The builder then changed one field of the first
+plan's record at a time, on the final code, in the 60 and 40 fixture. After three of the changes the second plan is
+answered as if it were the stock's only one (40 shares, where the control gives 20):
+
+- the entry session, where the plan is left out of the window, or is handed in with a setup whose sessions cannot be
+  read;
+- the state written as open;
+- the record gone from the book.
+
+The table, and what the rule could do about the first, are in the build record, section 20, under question 25. Nothing
+was built for it: Astra's sentence names the symbol. It is not one of the fresh reviewer's findings, which stay eight.
+
 **What the reviewer did beside the brief.** One of this build's own test rows walks the whole tree to list who
 imports the rule, and that row's expected list names one file under `scripts/experiments`. Running that row walked
 that folder inside the snapshot, where only the ten named files are. The reviewer said so itself; it listed, opened
@@ -639,6 +653,8 @@ The other red rows hold the new version, the nine imports, the typed list, and t
   the check on it.
 - **Question 24's case,** beyond the reviewer's measurement of it: a record rewritten whole, id and symbol alike, to
   another stock.
+- **Question 25's case,** beyond the builder's own measurement of it: a chosen record whose entry session is changed,
+  and whose plan is left out of the window.
 - **A caller.** Nothing calls the rule, so nobody has seen what a real caller hands it: how task 7.1 stores a chosen
   plan, or where it takes the two readings from.
 - **The planted bugs against the whole suite.** Each ran against this build's own test files, not every test of the

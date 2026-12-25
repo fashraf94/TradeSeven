@@ -255,7 +255,7 @@ money answer's check failed, with `price`, `distance` and `bound`, so a caller c
 |---|---|---|
 | `usable: false`, `why: 'plans_missing'`, `'plan_unnamed'` or `'plan_twice'` | The list of plans cannot be read: none, one with no setup id, one setup twice | Nothing is answered. Fix the call |
 | `usable: true`, `combined: null` | No plan had a size | Commit nothing. Each answer has its reasons |
-| Any usable window: an answer with `book_position_unusable` and `because: 'record_names_another_entry_session'` | Another plan of the same stock, handed in to this window, is by its own record a plan of another entry session (carry 10) | That answer takes no fill. Its `ids` names the record at fault. The rest of the answer is kept, for the record |
+| Any usable window: an answer with `book_position_unusable` and `because: 'record_names_another_entry_session'` | Another plan of the same stock, handed in to this window, is by its own record a plan of another entry session (carry 10). **[Part 3] Seen only where the sessions of the setup handed in for that plan can be read** (section 20, question 25) | That answer takes no fill. Its `ids` names the record at fault. The rest of the answer is kept, for the record |
 | `usable: true`, `combined.kept: true` | The fills together keep every limit and take no room that was freed that morning. **With the rule's own fills this is every window that has a fill** (section 6) | Commit exactly the answers that are `sized`, each at its `size.microShares`; then the last check of cash on the ledger's whole cents (below) |
 | `usable: true`, `combined.kept: false` | A safeguard: an invariant failed. The rule's own fills do not reach it | **Commit nothing.** Every answer that had a size is now `follow_only` with `window_over_limit`: its `limits` names each limit once, and its `stocks` the stocks whose own limit it is. `combined.limits` shows each row; `combined.checked` shows the sizes that were checked together |
 
@@ -384,9 +384,11 @@ reasons. Whether a player's book tries again at a later slot is task
    (`plan_unusable`, naming `entrySession`). In `fillWindowOf` the stock's other plans are then not filled either:
    each says `book_position_unusable`, naming that record, because `record_names_another_entry_session`
    (`api/_utils/practiceField/tradeSizingBook.js:278`, `api/_utils/practiceField/tradeSizingBook.test.js:672`. VERIFIED). A single
-   `fillTradeOf` sees one plan's setup only and cannot tell; and where that plan is not handed in at all, the book
-   says it is a plan of another session and nothing contradicts it. Write `entrySession` from `plannedPositionOf` and
-   never change it.
+   `fillTradeOf` sees one plan's setup only and cannot tell; and where that plan is not handed in at all, or its setup
+   is handed in without sessions that can be read, the rule takes the book's word that it is a plan of another session,
+   and the stock's other plan is answered as if it were the stock's only one. **[Part 3] This carry said that "nothing contradicts"
+   the book there. That was wrong: the record's own id does,** because it carries the signal session. The rule does not
+   ask it (section 20, question 25). Write `entrySession` from `plannedPositionOf` and never change it.
 
 Seven things a caller must know, as before:
 
@@ -651,7 +653,7 @@ traded, the second filling 40 and not 20. Both are closed, the stricter way:
 | The record | Before the review | Now |
 |---|---|---|
 | Its shares say 1, and its claim is still the 60 shares' | Its own fill refused (`plan_unusable`, naming `reservedCents`). The second plan filled 40: the rule believed the 1 share | Every chosen plan's claim is held to its shares at its planned price paid. The record cannot be read, so **no plan of the book is filled or sized beside it** (`book_position_unusable`, naming the record), in that stock or another, at the choice or at the fill |
-| It names another entry session than its setup's (the next session, a Saturday, the signal night) | Its own fill refused (`plan_unusable`, naming `entrySession`). The second plan filled 40: by the book the first was no plan of this window | In `fillWindowOf`, **none of the stock's other plans is filled:** each says `book_position_unusable`, naming the record, because `record_names_another_entry_session`. Plans in other stocks fill as ever |
+| It names another entry session than its setup's (the next session, a Saturday, the signal night) | Its own fill refused (`plan_unusable`, naming `entrySession`). The second plan filled 40: by the book the first was no plan of this window | In `fillWindowOf`, **none of the stock's other plans is filled:** each says `book_position_unusable`, naming the record, because `record_names_another_entry_session`. Plans in other stocks fill as ever. **[Part 3] Not where that plan is left out of the window, or its setup is handed in without sessions that can be read: 40 still** (section 20, question 25) |
 
 `api/_utils/practiceField/tradeSizing.js:708`, `api/_utils/practiceField/tradeSizingBook.js:278`,
 `api/_utils/practiceField/tradeSizingBook.test.js:672`,
@@ -1006,7 +1008,7 @@ the stricter one and say so." Each is built one way and held by tests. The ones 
 |---|---|---|---|---|
 | 60 | A chosen plan of the book, not the one being filled, whose claim is not its shares at its planned price paid | The book cannot be read: no plan is sized or filled beside it, in any stock | Believe the shares its record says and work its claim out (as Part 2 first built it) | A changed share count changed the stock's share-out, and the claim is the one thing that shows the change. Ruling 10 of record: an input not trusted gives no size. Finding P2R-1 |
 | 61 | A plan handed in to a window whose record names another entry session than its setup's | The stock's other plans are not filled, and name the record | Fill them as the book names the group, without it (as first built); or count it in their share-out | Which of the record and the setup is right cannot be told in the window. Refusing is stricter than either guess. Finding P2R-1 |
-| 62 | The same record where the plan is not handed in, or where one plan is asked alone | Believed: by the book it is a plan of another session | None the rule can build: it sees no setup for that plan | Said in section 3, carry 10, and held by a row so that it is not forgotten |
+| 62 | The same record where the plan is not handed in, or where one plan is asked alone | Believed: by the book it is a plan of another session | **[Part 3] Hold the record to the session after the signal session its id carries. This cell said "None the rule can build: it sees no setup for that plan", and that was wrong** | Said in section 3, carry 10, and held by a row so that it is not forgotten. **[Part 3] Question 25, section 20** |
 | 63 | One plan of a stock handed in with no opening reading, beside plans that have one | None of the stock's plans is filled (`readings_differ`), even where the plan with no reading could not have filled for another reason | Compare only the readings of plans that could fill | Astra: "Missing, stale or irreconcilable opening data means `opening_volume_unknown` for the affected stock." Finding P2R-6 |
 | 64 | A plan's own record with no option, or one the rule does not know | `option_unknown`, as at the choice | `plan_unusable`, naming `option` | The option is read before the record's other fields, and the refusal names it either way. Finding P2R-8 |
 | 65 | A chosen record of an earlier shape, in another stock than the one asked | The whole book cannot be read | Leave it out of the sums | A position is never skipped. Section 3, carry 9. Finding P2R-7 |
@@ -1103,7 +1105,7 @@ small follow-up. It is not done here because the Part 2 page says not to.
 **Question 23, for the plan thread, with task 7.1: should a filled position say which window it was filled in?** The
 rule names a stock's group from the chosen plans of the book before the window. A book in which one of the window's
 plans is already written as filled has lost that plan from the group, and the fresh reviewer showed the stock's other
-plan then gets the whole opening allowance (40 shares, not 20). Built: the rule asks for the book before the window,
+plan is then answered as if it were the only one (40 shares, not 20). Built: the rule asks for the book before the window,
 and says so (section 3, carry 8). The other way: the record of a filled position carries its entry session, its
 window and the shares it was chosen with, and the rule counts it in its stock's group for that window. That is a
 change to what task 7.1 stores, so it is task 7.1's to ask for.
@@ -1236,7 +1238,8 @@ All on Part 2's final code, `0da86753b`, unless the row says otherwise. **[Part 
   change B).
 - **A stored plan changed consistently is believed** (section 3, what task 7.1 must store).
 - **A record that names another entry session, where its plan is not handed in to the window,** is believed: by the
-  book it is a plan of another session, and the rule sees no setup to hold it against (section 3, carry 10).
+  book it is a plan of another session. **[Part 3] This line went on "and the rule sees no setup to hold it against".
+  Its own id would show it, and the rule does not ask it** (section 3, carry 10; section 20, question 25).
 - **The rule needs the book as it stood before the window.** A book in which a plan of the window is already written
   as filled has lost that plan from its stock's group (section 3, carry 8; question 23).
 - **[Part 3] No longer a limit:** the three reviewed pairs are written out in the rule (section 20, change C). At Part
@@ -1510,8 +1513,9 @@ was edited. The pull request stays a draft on Hold. Nothing calls the rule.
 | C. Question 22: the three reviewed pairs typed in the sizing rule itself | **Built.** The three families, their setup versions and their levels rules are written out in the rule. A test compares them with the scan's own. Her unreviewed Contrarian version (v0.2) is Follow it only (the old code sized it at once: 74.726616 shares). The rule file's imports reach **46 modules, where they reached 76** | `api/_utils/practiceField/tradeSizing.js:205`, `api/_utils/practiceField/tradeSizing.reviewed.test.js:78`, `api/_utils/practiceField/tradeSizing.test.js:1577`. VERIFIED |
 | D. A changed reservation symbol must not move opening volume | **Built.** Every chosen plan's symbol is held to the stock its id names, before any plan is grouped, the plans not handed in included. In her 60 and 40 fixture the second plan is refused (the old code gave it 40 shares, not 20) | `api/_utils/practiceField/tradeSizing.js:828`, `api/_utils/practiceField/tradeSizingBook.test.js:764`. VERIFIED |
 | Question 17 stands as built | No change. The scan's own version, the research list's version and the not-trusted list's version are kept, and none is a condition. Where each is kept is said below | `api/_utils/practiceField/tradeSizing.test.js:1762`. VERIFIED |
+| What stays open of change D's kind | **The entry session.** A chosen record whose entry session is changed, and whose plan is left out of the window, still leaves the stock's other plan answered as if it were the stock's only one (40 shares, where the control gives 20). Not built: Astra's sentence names the symbol. **Question 25** | `api/_utils/practiceField/tradeSizingBook.test.js:758`. VERIFIED |
 | The rule's version | `trade-sizing/v0.5-provisional`. A5 stays provisional | `api/_utils/practiceField/tradeSizing.js:188`. VERIFIED |
-| Every figure of section 19, to the digit | **Unchanged: every one equals Astra's, and each is still a test that passes** | Run. VERIFIED |
+| Every figure of section 19, to the digit | **Unchanged: every one equals Astra's.** Each is still a test that passes, but for those a run measures and not a test: the Contrarian's count (run again once, equal in every cell), and the 6,564 and 5,578 windows refused with the reservations taken out of the rule (measured in Part 2 by a planted bug, Q1-09: section 6) | Run. VERIFIED |
 | Both grids of 25,600 windows | **0 refused on the book full on the 3%, 0 on the book full on the 8% stress** | `api/_utils/practiceField/tradeSizingBook.grid.test.js:66`, `api/_utils/practiceField/tradeSizingBook.grid.test.js:84`. Two rows of the suite, and a script outside the repository that measures five books of 25,600 windows: 0 refused on all five, every figure as on Part 2's code. VERIFIED |
 | The offline count, run once | **All three families' tables unchanged in every cell** against Part 2's run. Counts only; no outcome was read | Run once on the final code; 662 cells compared, none differing. Below, "The count". VERIFIED |
 | The four new tests, each red on the old code | Each was run on the rule's three files as `e74ab1c3b` has them, and failed showing her own figure | Below, "The four tests on the old code". VERIFIED |
@@ -1519,7 +1523,7 @@ was edited. The pull request stays a draft on Hold. Nothing calls the rule.
 | One fresh reviewer on Sonnet 5.6, with a file list | It got round B and D as first built, and in a second look round an older protection of Part 2. Eight findings by its own grades (6 confirmed, 2 ungraded): 5 fixed, 2 kept as built and stated, 1 a limit put to Astra as question 24. The last fix was seen by no reviewer | Review record, section 11. VERIFIED |
 | Tests | 355 rows in this build's eight test files, all pass (345 in seven at Part 2): the rule 141, its properties 27, the reviewed pairs 5, the fill 60, the window 45, its safeguard 28, the two grids 3, the count 46 | Run. VERIFIED |
 | The full suite, once, in WSL | **Green, exit code 0.** Test files: 2,054 passed, 16 skipped, of 2,070. Rows: 56,634 passed, 231 skipped, of 56,865; none failed. Run once, in WSL (Node 20, `TZ=UTC`, 8 workers, under the suite lock), at the final code, which has `origin/main` (`3efc710d3`) merged in | Run. VERIFIED |
-| The lint gate | Exit 0, no warning, the whole repository, on Linux, at the final code. The one commit after it adds the two records only | Run. VERIFIED |
+| The lint gate | Exit 0, no warning, the whole repository, on Linux, at the final code. The commits after it change the two records only | Run. VERIFIED |
 | What the app ships | **Byte-identical to `main`:** 129 built files at `origin/main` (`3efc710d3`) and 129 at the final code, each with the same name and the same bytes. Built on Linux, in one tree | Run. VERIFIED |
 | The two guard lists; the scan's folder; the calendar | No entry was added to either guard list. Nothing in the scan's folder changed. Neither `api/_utils/marketSchedule.js` nor `src/utils/marketCalendar.js` was touched | `git diff` against `origin/main` and against the Part 2 head. VERIFIED |
 
@@ -1673,7 +1677,7 @@ first reservation's symbol is changed; its id is left.
 | Plan | Before (`e74ab1c3b`) | Now |
 |---|---|---|
 | The first (60 shares chosen; its record's symbol changed) | Refused: `plan_unusable`, naming `symbol` | The same: refused, `plan_unusable`, naming `symbol` |
-| The second (40 shares chosen, same stock) | **Filled 40 shares**, the whole opening allowance of the stock | **No fill.** `book_position_unusable`, naming the first plan's record, because `record_names_another_stock`. No size and no limits: it is refused before any limit is worked out |
+| The second (40 shares chosen, same stock) | **Filled 40 shares**, all it was chosen with, as if it were the stock's only plan | **No fill.** `book_position_unusable`, naming the first plan's record, because `record_names_another_stock`. No size and no limits: it is refused before any limit is worked out |
 | The third (30 shares, another stock) | Filled 30 | Filled 30. It alone is checked and committed |
 
 The same with the first plan NOT handed in to the window: the second is refused the same way, and the third fills.
@@ -1687,7 +1691,8 @@ The same with the first plan NOT handed in to the window: the second is refused 
 | Their reason | `book_position_unusable`, because `record_names_another_entry_session` | `book_position_unusable`, because `record_names_another_stock` |
 | Where the check is made | In the window, after each plan is answered | In each plan's own check, before any limit |
 | Whose "the stock's other plans" are | The stock the setup handed in says, and the stock its id names (after the second look) | The stock the record says, and the stock its id names |
-| The plan's record not handed in | Not seen: the book says it is another session's plan | **Seen** |
+| Its plan left out of the window | **Not seen:** the rule takes the book's word that it is another session's plan. Its id would show it (question 25) | **Seen** |
+| Its plan handed in with a setup whose sessions cannot be read | **Not seen** (question 25) | **Seen** |
 | At the choice | Not made | **Made** |
 | What the refused plans keep of their answer | Their limits, for the record | Nothing: no limit was worked out |
 
@@ -1716,12 +1721,12 @@ the book names it.
 **What cannot be told, with what it costs.** The fresh reviewer measured both:
 
 - **A record whose id and symbol are both changed, alike, to another stock's.** By everything the book holds it is
-  that other stock's plan. The stock it left gives its other plan the whole allowance (40 shares, where the control
+  that other stock's plan. The stock it left answers its other plan as if it were the only one (40 shares, where the control
   gives 20). If its own plan is handed in to the window, that plan finds no record and answers `plan_not_chosen`:
   the window does see a plan of the stock with no record behind it. Refusing the stock's other plans on that would
   be a new rule, and none of Astra's sentences asks for it. **Question 24, below.**
 - **A chosen plan's record written as an open position.** It takes no part of the opening volume, so the stock's
-  other plan gets the whole allowance. Section 3 has said so since Part 2: the book handed in must be the book as it
+  other plan is answered as if it were the only one. Section 3 has said so since Part 2: the book handed in must be the book as it
   stood before the window.
 
 ### Question 17: where the three versions are kept
@@ -1888,11 +1893,55 @@ until the new pair is reviewed and typed in the rule's list. That is the step As
 | 22 | Type the three pairs in the rule | Change C |
 | 23 | Carried to task 7.1's prompt | Nothing to build here |
 
-**One new question, for Astra. Nothing waits on it.**
+**Two new questions, for Astra.** Whether question 25 holds the merge is hers to say.
 
 | | Question | What is built today |
 |---|---|---|
-| 24 | A plan handed in to a fill window that finds no chosen record in the book answers `plan_not_chosen`. Should the stock's OTHER plans be refused beside it, as they are beside a record that names another stock? It is the one sign the window has of a record rewritten whole (id and symbol alike) to another stock | They are not refused: the plan fails alone. Rewritten so, the record moves the stock's opening allowance to the other plan (40 shares, where the control gives 20). No record the rule itself writes is of that kind |
+| 24 | A plan handed in to a fill window that finds no chosen record in the book answers `plan_not_chosen`. Should the stock's OTHER plans be refused beside it, as they are beside a record that names another stock? It is the one sign the window has of a record rewritten whole (id and symbol alike) to another stock | They are not refused: the plan fails alone. Rewritten so, the other plan is answered as if it were the stock's only one (40 shares, where the control gives 20). No record the rule itself writes is of that kind |
+| 25 | Should a chosen plan's record be held to the ENTRY SESSION its id gives, as change D holds it to the stock its id names? It is the other field that puts a plan in a stock's window | It is not held. In the 60 and 40 fixture, with only the first record's entry session changed and its plan left out of the window, the second plan gets 40 shares, where the control gives 20. A test row holds that figure, so that it is not forgotten (`api/_utils/practiceField/tradeSizingBook.test.js:758`) |
+
+**Question 25, and two corrections that go with it.** They were found after these records were first pushed (at
+`213d46d05`), by an outside look at the finished work: another model, not the fresh reviewer. The builder then
+measured the case.
+
+- **Astra wrote that Part 2's protection "covers a changed entry session". It covers part of it:** only where the plan
+  is handed in to the window with a setup whose sessions can be read. Left out of the window, or handed in with a
+  setup that lacks its signal, entry or sale session, the stock's other plan is answered as if it were the only one.
+- **Part 2's page told her that the case "cannot be" closed in the rule, and this record said the same** (section 3,
+  carry 10; section 10, row 62). **That was wrong.** The record's own id carries its signal session, and the scan's
+  entry session is always the session after it (`api/_utils/setupScan/schedule.js:5`). The rule file reads the
+  exchange's calendar already.
+
+What it would take: beside change D's check (`api/_utils/practiceField/tradeSizing.js:828`), hold a chosen record's
+`entrySession` to the session after the signal session in its id. What it would cost: if the calendar is corrected
+between the choice and the fill (an exchange closing nobody expected), a genuine record no longer agrees with its id,
+and no plan of its stock is filled beside it. The scan names the same case (`api/_utils/setupScan/schedule.js:37`).
+**It is not built:** Astra's sentence names the symbol. She asked for the same kind of fix for the symbol before the
+merge, so whether this one holds the merge is hers to say.
+
+**The whole class, measured on the final code.** The 60 and 40 fixture; ONE field of the first plan's record changed;
+the shares the second plan gets. The control is 20: its part of the stock's 50, beside the first plan. 40 is all it was
+chosen with: what it fills as the stock's only plan.
+
+| The one change to the first plan's record | Its plan left out of the window | Its plan handed in |
+|---|---:|---:|
+| None (the control) | 20 | 20 |
+| `symbol`, to another stock | No fill (change D) | No fill |
+| **`entrySession`, to another session** | **40** | No fill |
+| **`entrySession`, and the setup handed in lacks its signal, entry or sale session** | | **40** |
+| `window`, to another window | No fill: the record cannot be read | No fill |
+| **`state`, to open** | **40** | **40** |
+| `state`, to any other word | No fill: cannot be read | No fill |
+| `id`, to another stock's setup | No fill (change D) | No fill |
+| `id`, to another family's or another night's setup in the same stock | 20 | 20 |
+| `id`, to no setup's id | No fill (change D) | No fill |
+| `shares`, `price` or `reservedCents` | No fill: its claim no longer agrees | No fill |
+| **The record gone from the book** | **40** | **40** |
+
+The state written as open is question 23's matter, which goes to task 7.1: the book handed in must be the book as it
+stood before the window. (The id would show that one too: no plan of this window's own signal night can be open before
+the window.) The record gone from the book is question 24's: its plan, handed in, answers `plan_not_chosen`. Left out
+as well, nothing in the window shows it.
 
 ### Checks run in Part 3
 
@@ -1903,13 +1952,15 @@ until the new pair is reviewed and typed in the rule's list. That is the step As
 | Planted bugs, the whole list once | `b071931c6` | 177 planted: 176 caught, 1 got through (it changes no answer), none crashed. The rule files back as they were |
 | The window table: five books of 25,600 windows | `b071931c6` | 0 refused on all five. Every figure as on Part 2's final code |
 | The two grids as test rows | `b071931c6` | 3 rows, all passed |
-| Every figure of section 19 | `b071931c6` | Every row passes. The test files' diff since `e74ab1c3b` changes and removes none of those expected figures |
+| Every figure of section 19 | `b071931c6` | Every row that is a test passes. The test files' diff since `e74ab1c3b` changes and removes none of those expected figures |
 | The offline count, once | `b071931c6` | Equal to Part 2's in every cell, the rule's version apart |
 | The rule file's imports | `e74ab1c3b`, `b071931c6` | 11 files directly and 76 modules in all, then 9 and 46 |
 | The full suite, once, on Linux | `b071931c6` | Exit 0. Test files: 2,054 passed, 16 skipped, of 2,070. Rows: 56,634 passed, 231 skipped, of 56,865 |
 | The lint gate, the whole repository, on Linux | `b071931c6` | Exit 0, no warning |
 | `vite build` against `origin/main` (`3efc710d3`), on Linux | `b071931c6` | 129 files each, the same names and the same bytes |
 | Every use of a symbol in the three rule files, read one by one | `b071931c6` | Each is held to the setup's id already, or is a limit stated in this record (review record, section 11). The builder's own reading |
+| One field of a chosen record changed at a time: what the stock's second plan gets | The code of `b071931c6` | The table under question 25. `entrySession`, `state` to open, and the record gone each give it 40; every other change gives 20 or no fill |
+| On the commit that first held these records, on Linux: the build against `origin/main`, then the touched tests, the guards and the censuses | `213d46d05` | 129 files each, the same names and bytes. 184 test files, 6,354 rows passed, 2 skipped, exit 0 |
 
 ### Every file Part 3 changed
 
@@ -1937,6 +1988,9 @@ anything in the scan's folder, the calendar and the schedule.
 - **The first build of changes B and D could each be got round, and the fresh reviewer found it.** Both fixes, and
   the fix of the older protection its second look found, are described above and in the review record, section 11.
   The last of the three fixes was seen by no reviewer.
+- **Found after these records were first pushed: question 25, and what this record had wrong about it.** The builder's
+  own reading of the rule files, after the last fix, asked about symbols only. That was too narrow. The rule's files
+  and the tests are as they were at `b071931c6`; only the two records changed after it.
 - **One reviewer, two looks.** The plan thread asked for one fresh reviewer. The same one session was asked to look
   again at the fixes of its own findings. No second reviewer was called.
 - **Stricter than the letters' plain reading,** each said where it is built above: change D refuses both stocks, is
