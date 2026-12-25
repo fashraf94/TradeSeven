@@ -34,7 +34,8 @@
 // rivals": an idea). A part of a name after a hyphen is a later word ("Coca-Cola rivals"). A name of one word typed
 // first stays as the rule left it ("Dow rivals": a direction), and so does a name whose later words carry no capital
 // ("Union pacific rivals", "Phillips 66 rivals"). A text where every word begins with a capital, and a text wholly in
-// capitals, are as the rule left them (namedFirstWithALaterCapital).
+// capitals, are as the rule left them. A name's words are compared as companiesNamedBy spells them: a possessive
+// ending, a mark after a word, a dropped apostrophe and "and" for "&" do not hide a name (namedFirstWithALaterCapital).
 //
 // The model's own reading is stored beside code's (`said`), as the premise keeps `stateSaid`, with the reason code
 // overrode it (`overrode`), and everything companiesNamedBy returned (`named`, with `by`) whatever the route. The model's
@@ -136,13 +137,23 @@ export function capitalsLoweredOf(text) {
 
 // ── the later word's capital (the exam thread's ruling, 25 Dec 2026) ───────────────────────────────────────────────
 
-/** A word of a name as it is compared: its letters and digits in small letters, a possessive ending left off ("Depot's"). */
-const nameKeyOf = (word) => word.replace(/['\u2019]s?$/iu, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 /**
- * The words of a text or of a listed name, each as typed and with its key: split at white space and at a hyphen
- * ("Coca-Cola" is two words). A mark with no letter and no digit ("&") is no word.
+ * The spellings of one word, as companiesNamedBy spells a text before it looks for a name (form.js spelledOf): its
+ * letters and digits in small letters with each apostrophe dropped ("Macy's" and "Macys" are one word), and with a
+ * possessive ending dropped too ("Pacific's," as "pacific"). The marks around a word are no part of it.
  */
-const nameWordsOf = (s) => String(s ?? '').split(/[\s\p{Pd}]+/u).map((typed) => ({ typed, key: nameKeyOf(typed) })).filter((w) => w.key !== '');
+const spellingsOf = (word) => {
+  const key = (w) => w.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+  return [...new Set([key(word), key(word.replace(/['\u2018\u2019]s\b/gi, ''))])].filter((k) => k !== '');
+};
+/**
+ * The words of a text or of a listed name, each as typed and with its spellings: split at white space and at a hyphen
+ * ("Coca-Cola" is two words). A mark with no letter and no digit ("&") is no word, and neither is an "and" after the
+ * first word: "Church and Dwight" is the name listed as "Church & Dwight".
+ */
+const nameWordsOf = (s) => String(s ?? '').split(/[\s\p{Pd}]+/u).map((typed) => ({ typed, keys: spellingsOf(typed) }))
+  .filter((w) => w.keys.length > 0).filter((w, i) => i === 0 || !w.keys.includes('and'));
+const sameWord = (a, b) => a.keys.some((k) => b.keys.includes(k));
 const holdsCapital = (word) => [...lettersOf(word)].some(isCapital);
 
 /**
@@ -150,20 +161,22 @@ const holdsCapital = (word) => [...lettersOf(word)].some(isCapital);
  * text's first word begins with a capital; from it on, the typed words are the name's own words in the name's order,
  * from any word of the name ("Home Depot" for "The Home Depot, Inc."); and one of those words after the first holds a
  * capital. A word after the name is not the name's ("Dow Chemical rivals": "Chemical" is no word of "Dow Inc."), and a
- * later word with no capital brings nothing back ("Union pacific rivals", "Phillips 66 rivals"). Never true of a text
- * where every word begins with a capital or one wholly in capitals: those are as the rule of 24 Dec left them.
+ * later word with no capital brings nothing back ("Union pacific rivals", "Phillips 66 rivals"). Words are compared as
+ * companiesNamedBy spells them (spellingsOf), so a possessive ending, a mark after the word and a dropped apostrophe
+ * do not hide a name's word ("Union Pacific's, and its rivals"; "Macys Inc rivals"). Never true of a text where every
+ * word begins with a capital or one wholly in capitals: those are as the rule of 24 Dec left them.
  * Read only for a company the strict test already names in the text as typed (countsIn), so this decides one thing:
  * whether the capital the text's first word lost was a name's own, typed on purpose.
  */
 function namedFirstWithALaterCapital(text, name) {
   const { casing, tokens, starts, at } = casingOf(String(text ?? ''));
   if (casing !== 'ordinary' || at < 0 || starts[at] !== 'capital') return false;
+  // the token at `at` holds a letter or a digit, so the text has a first word
   const typed = nameWordsOf(tokens.slice(at).join(''));
-  if (typed.length === 0) return false; // every word is a bare possessive ending ("'S 's"): no name is typed
-  const listed = nameWordsOf(name).map((w) => w.key);
-  return listed.some((key, from) => {
-    if (key !== typed[0].key) return false;
-    for (let j = 1; j < typed.length && listed[from + j] === typed[j].key; j += 1) if (holdsCapital(typed[j].typed)) return true;
+  const listed = nameWordsOf(name);
+  return listed.some((word, from) => {
+    if (!sameWord(typed[0], word)) return false;
+    for (let j = 1; j < typed.length && from + j < listed.length && sameWord(typed[j], listed[from + j]); j += 1) if (holdsCapital(typed[j].typed)) return true;
     return false;
   });
 }

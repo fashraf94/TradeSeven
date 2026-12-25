@@ -258,7 +258,16 @@ describe.each(LISTS)('the later word\'s capital, on %s', (_name, universe) => {
     ['... the later word wholly in capitals: an idea', 'Union PACIFIC rivals', 'railroads', 'idea (names_company)'],
     ['... a mark before the name: an idea', '"Union Pacific" rivals', 'railroads', 'idea (names_company)'],
     ['... the name with a possessive ending: an idea', 'Union Pacific\'s rivals', 'railroads', 'idea (names_company)'],
-    ['... more of its listed name typed: an idea', 'Union Pacific Corporation shares', 'railroads', 'idea (names_company)'],
+    // the reader's finding of 25 Dec 2026: a mark after the possessive ending, or an apostrophe of another kind, hid the
+    // name's word, so the clause missed it
+    ['... a possessive ending and a comma after it: an idea', 'Union Pacific\'s, and its rivals', 'railroads', 'idea (names_company)'],
+    ['... a possessive ending and a full stop after it: an idea', 'Union Pacific\'s. Who competes', 'railroads', 'idea (names_company)'],
+    ['... the name and its possessive ending inside quotation marks: an idea', '"Union Pacific\'s" rivals', 'railroads', 'idea (names_company)'],
+    ['... a possessive ending with an apostrophe of another kind (U+2018): an idea', 'Union Pacific\u2018s rivals', 'railroads', 'idea (names_company)'],
+    ['... and with U+2019 and a comma: an idea', 'Union Pacific\u2019s, and others', 'railroads', 'idea (names_company)'],
+    ['... a possessive ending on a later word with no capital: a direction', 'Union pacific\'s, and its rivals', 'railroads', 'direction'],
+    ['... a comma after the name: an idea', 'Union Pacific, and its rivals', 'railroads', 'idea (names_company)'],
+    ['... a further word after the name changes nothing: an idea', 'Union Pacific Corporation shares', 'railroads', 'idea (names_company)'],
     ['a name with a small word inside it: an idea', 'Bank of America rivals', 'banks', 'idea (names_company)'],
     ['... with the first capital alone: a direction', 'Bank of america rivals', 'banks', 'direction'],
     ['a capital after a hyphen inside a name is a later word\'s (the listed name begins "The"): an idea', 'Coca-Cola rivals', 'soft drinks', 'idea (names_company)'],
@@ -318,6 +327,19 @@ describe('the later word\'s capital, for a company of the wider list alone', () 
   it('a name typed from one of its middle words is read the same way', () => {
     expect(short(routeOf('York Mellon rivals', direction('banks')))).toBe('idea (names_company)');
     expect(short(routeOf('York mellon rivals', direction('banks')))).toBe('direction');
+  });
+  // the reader's finding of 25 Dec 2026: companiesNamedBy reads "Macys" as the name listed "Macy's", so the clause must
+  it('a name typed without its apostrophe is the same name: its later word\'s capital counts', () => {
+    expect(short(routeOf('Macy\'s Inc rivals', direction('department stores')))).toBe('idea (names_company)');
+    expect(short(routeOf('Macys Inc rivals', direction('department stores')))).toBe('idea (names_company)');
+    expect(short(routeOf('Macys inc rivals', direction('department stores')))).toBe('direction');
+    // one word of the name alone stays as the rule of 24 Dec left it
+    expect(short(routeOf('Macys rivals', direction('department stores')))).toBe('direction');
+  });
+  it('"and" typed for the "&" of a listed name is the same name: its later word\'s capital counts', () => {
+    expect(short(routeOf('Church & Dwight rivals', direction('household goods')))).toBe('idea (names_company)');
+    expect(short(routeOf('Church and Dwight rivals', direction('household goods')))).toBe('idea (names_company)');
+    expect(short(routeOf('Church and dwight rivals', direction('household goods')))).toBe('direction');
   });
 });
 
