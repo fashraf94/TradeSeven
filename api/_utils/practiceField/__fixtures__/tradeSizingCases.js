@@ -265,8 +265,11 @@ export function sameStockBook() {
     marksSession: SIGNAL,
     positions: [
       position('HELD', { symbol: SYMBOL, shares: 100 }),
-      // a chosen plan's record is of the stock its id names (the scan's own id): the second family's setup of the night before
-      position(`${NIGHT_BEFORE}_${SYMBOL}_dv1`, { symbol: SYMBOL, state: 'chosen', shares: 75 }),
+      // a chosen plan's record is of the stock its id names (the scan's own id) and on the entry session its id gives
+      // (question 25): another plan of the same night, which fills on the same entry session. Its last part tells it
+      // from the setups the tests size beside this book. (Until Part 4 the id named the night before, with this entry
+      // session: a record the rule now refuses.)
+      position(`${SIGNAL}_${SYMBOL}_p1`, { symbol: SYMBOL, state: 'chosen', shares: 75 }),
     ],
   };
 }

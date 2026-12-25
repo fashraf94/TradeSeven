@@ -94,7 +94,7 @@ describe('an unchanged price and cost give the same answers at the choice and at
     expect([choice.binding, choice.bindingAll]).toEqual(['budget', ['budget']]);
     expect([fill.binding, fill.bindingAll]).toEqual(['budget', ['budget', ...AT_THE_CHOSEN_SIZE]]);
     // what the fill read: the plan as chosen (its window, and the version of the rule that chose it), and the book as valued that morning
-    expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06, entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.5-provisional' });
+    expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06, entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.6-provisional' });
     expect(choice.plan).toBeNull();
     expect(fill.inputs.fill).toEqual({ window: '0900_central', session: ENTRY, price: 100.4, openingVolumeShares: 5_000_000 });
     expect(choice.inputs.fill).toBeNull();
@@ -712,6 +712,46 @@ describe('asked again at the fill, with what is known then', () => {
     expect(withChange((asked) => { asked.setup = 'a setup'; }).money.reasons).toEqual([{ code: 'setup_unreadable', input: 'setup', fields: ['setup'] }]);
   });
 
+  // ASTRA'S REVIEW OF PART 3 (25 Dec 2026), QUESTION 25, "validating its own fill": the setup handed in and the plan's
+  // own record are each held to the entry session the id gives, a trading day whose session before is the id's night.
+  it('question 25 at its own fill: a record and a setup moved together to a Saturday were filled whole on a book marked for that day (v0.5); now the setup is refused for its schedule and the record by name', () => {
+    const FRIDAY = '2026-06-12';
+    const SATURDAY = '2026-06-13';
+    const MONDAY = '2026-06-15';
+    const input = sizingInput({ signal: FRIDAY });
+    const plan = plannedPositionOf(sizeTradeOf(input));
+    expect(plan).toMatchObject({ id: `${FRIDAY}_FIXT_tf1`, shares: 74.726616, entrySession: MONDAY });
+    const fillOn = (session, { setup = input.setup, record = plan } = {}) => fillTradeOf({ ...planAtFill({ ...input, setup }, { window: WINDOW, session }), book: reserved(input.book, record, { marksSession: session }) });
+    // THE CONTROL: Friday night's plan fills on Monday the 15th, whole
+    expect(fillOn(MONDAY)).toMatchObject({ money: { answer: 'sized', reasons: [] }, size: { shares: 74.726616 }, plan: { entrySession: MONDAY } });
+    // THE RECORD ALONE MOVED: it is not the setup's, and not its id's
+    for (const date of [SATURDAY, '2026-06-14', '2026-06-16', FRIDAY, '2028-01-03']) {
+      expect(fillOn(MONDAY, { record: { ...plan, entrySession: date } }).money.reasons, date).toEqual([{ code: 'plan_unusable', input: 'book.positions', id: plan.id, fields: ['entrySession'] }]);
+    }
+    // THE RECORD AND THE SETUP MOVED TOGETHER, the book marked for that day and the fill handed in for it. The setup's
+    // schedule is refused (so the book has no session to be valued on), AND THE RECORD IS REFUSED BY NAME, held to its id
+    for (const [date, because] of [[SATURDAY, 'not_a_trading_session'], ['2026-06-14', 'not_a_trading_session'], ['2026-06-16', 'not_the_session_after_the_ids_night']]) {
+      const both = fillOn(date, { setup: { ...input.setup, entrySession: date }, record: { ...plan, entrySession: date } });
+      expect([both.size, both.plan], date).toEqual([null, null]);
+      expect(both.money.reasons, date).toEqual([
+        { code: 'schedule_unknown', input: 'setup.entrySession', because, entrySession: date, night: FRIDAY },
+        { code: 'book_marks_stale', input: 'book.marksSession', marksSession: date },
+        { code: 'plan_unusable', input: 'book.positions', id: plan.id, fields: ['entrySession'] },
+      ]);
+    }
+    // THE SETUP ALONE MOVED: its schedule is refused; the record, which is on its id's session, is not named
+    const setupOnly = fillOn(MONDAY, { setup: { ...input.setup, entrySession: SATURDAY } });
+    expect(codesOf(setupOnly)).toEqual(['schedule_unknown', 'book_marks_stale']);
+    expect(setupOnly.size).toBeNull();
+    // AN EARLY-CLOSE DAY FILLS: Wednesday the 25th of November's plan, on the day after Thanksgiving; and not on the holiday
+    const wednesday = sizingInput({ signal: '2026-11-25' });
+    const early = plannedPositionOf(sizeTradeOf(wednesday));
+    expect(early.entrySession).toBe('2026-11-27');
+    const onEarly = (session, record = early) => fillTradeOf({ ...planAtFill(wednesday, { window: WINDOW, session }), book: reserved(wednesday.book, record, { marksSession: session }) });
+    expect(onEarly('2026-11-27')).toMatchObject({ money: { answer: 'sized', reasons: [] }, size: { shares: early.shares } });
+    expect(onEarly('2026-11-27', { ...early, entrySession: '2026-11-26' }).money.reasons).toEqual([{ code: 'plan_unusable', input: 'book.positions', id: early.id, fields: ['entrySession'] }]);
+  });
+
   it('P1: one window, 9:00 AM Central on the entry session: any other window, session or price is refused, and named', () => {
     const unreadable = (...fields) => ({ answer: 'follow_only', reasons: [{ code: 'fill_unreadable', input: 'fill', fields }] });
     expect(FILL_WINDOW).toBe('0900_central');
@@ -769,7 +809,7 @@ describe('asked again at the fill, with what is known then', () => {
     ];
     expect(refusals.map((fill) => codesOf(fill))).toEqual([['stop_too_close'], ['target_nearer_than_stop'], ['no_room'], ['report_inside_hold'], ['cost_unknown'], ['plan_not_chosen']]);
     // a refused fill still shows the plan it read from the book, where the book holds it
-    for (const fill of refusals.slice(0, 5)) expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06, entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.5-provisional' });
+    for (const fill of refusals.slice(0, 5)) expect(fill.plan).toEqual({ option: 'standard', shares: 74.726616, microShares: 74_726_616, reservedUsd: 7510.06, entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.6-provisional' });
     expect(refusals[5].plan).toBeNull();
     for (const fill of refusals) {
       expect(fill.setup).toMatchObject({ found: true, id: `${SIGNAL}_${SYMBOL}_tf1` });
@@ -910,7 +950,7 @@ describe('the fill\'s arithmetic, step by step, on one worked example', () => {
       id: `${SIGNAL}_FIXT_tf1`, symbol: 'FIXT', state: 'open', option: 'standard', shares: 52, stop: 96.7459, target: 108.4, price: 101.8, pricePaid: 101.9018,
       plannedLossPerShare: fill.perShare.usd, allowancePerShare: fill.perShare.allowance,
       // the two versions, kept apart: the rule that chose, read from the plan's own record, and the rule that filled
-      choiceVersion: 'trade-sizing/v0.5-provisional', fillVersion: 'trade-sizing/v0.5-provisional',
+      choiceVersion: 'trade-sizing/v0.6-provisional', fillVersion: 'trade-sizing/v0.6-provisional',
     });
     expect([filledPositionOf(fill).choiceVersion, filledPositionOf(fill).fillVersion]).toEqual([plan.version, fill.version]);
   });

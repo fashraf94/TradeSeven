@@ -143,6 +143,16 @@
 // changed cannot be told: no plan of either stock is sized or filled beside it (`book_position_unusable`, because
 // `RECORD_NAMES_ANOTHER_STOCK`), whether or not that record's own plan is handed in. Other stocks go on. A chosen
 // plan whose id is no setup's id at all names no stock: it cannot be read, and no setup of any stock is sized beside it.
+// AN ENTRY SESSION IS THE ONE ITS ID GIVES (Astra, 25 Dec 2026, question 25). The id is the scan's own and names the
+// signal night; the scan enters on the session after it. So an entry session is asked of the maintained market
+// calendar (`getSessionForDate`), and BOTH must hold: the date is a trading day, and the session before it is the
+// id's night. (The session before it alone is not enough: a Saturday and the Monday after it both point back to the
+// Friday.) It is asked in three places: of the setup itself, at the choice and at the fill (`schedule_unknown`, with
+// why); of the plan's own record at its fill (`plan_unusable`, naming `entrySession`); and of EVERY OTHER CHOSEN
+// PLAN'S RECORD, before any plan is grouped with its stock, handed in to the window or not: a record that fails it
+// left its stock's window, or joined it, after the rule made it, so no plan of that stock is sized or filled beside
+// it (`book_position_unusable`, because `RECORD_OFF_ITS_ENTRY_SESSION`). Other stocks go on. A DATE THE CALENDAR
+// CANNOT ANSWER FOR (a year it does not hold) IS A CONTRADICTION, NEVER A PASS. An early-close day is a trading day.
 // A BOOK IN WHICH ONE OF THE WINDOW'S PLANS IS ALREADY AN OPEN POSITION IS NOT THE BOOK BEFORE THE
 // WINDOW: an open position is in no stock's group, so the plans still to fill would be shared out without it. A
 // caller fills a whole window from the one book (tradeSizingBook.js), or keeps that book until the window is done.
@@ -184,8 +194,11 @@ import { PLANNED_LOSS_VERSION, plannedLossOf, worstFallOf } from './plannedLoss.
  * v0.5 (24 Dec 2026, Astra's review of session 2): the three reviewed pairs are written out in this file; the first
  * two families' targets are held to their rule as the third's is; a chosen plan's record must be of the stock its id
  * names; and in a window the plans of one stock are handed one reading of its daily dollar volume (tradeSizingBook.js).
+ * v0.6 (25 Dec 2026, Astra's review of Part 3, questions 25 and 24): an entry session is held to the one its id gives,
+ * by the market calendar, for the setup, for its own record and for every other chosen plan's record; and in a window
+ * a plan handed in with no record in the book stops the other plans of its stock (tradeSizingBook.js).
  */
-export const TRADE_SIZING_VERSION = 'trade-sizing/v0.5-provisional';
+export const TRADE_SIZING_VERSION = 'trade-sizing/v0.6-provisional';
 
 /** The two moments the rule is asked at. */
 export const MOMENTS = Object.freeze({ choice: 'choice', fill: 'fill' });
@@ -439,6 +452,56 @@ export function stockOfId(id) {
   return parts.length === 3 && isSession(parts[0]) && isSymbol(parts[1]) && parts[2].length > 0 ? parts[1] : null;
 }
 
+/**
+ * Why a stock's plans are not sized or filled beside a chosen plan's record: the record's `entrySession` is not the
+ * session its own id gives (the session after the id's night, on the market calendar), so which window it fills in,
+ * and with it which plans share the stock's volume, cannot be told (Astra, 25 Dec 2026, question 25).
+ */
+export const RECORD_OFF_ITS_ENTRY_SESSION = 'record_entry_session_not_its_ids';
+
+/** Why an entry session is not the one its id gives, in the order they are asked. */
+export const ENTRY_OFF_ITS_ID = Object.freeze({
+  unreadable: 'not_a_date',
+  calendar: 'calendar_does_not_reach',
+  closed: 'not_a_trading_session',
+  another: 'not_the_session_after_the_ids_night',
+});
+
+/** The night a scan id names (its first part), or null for an id that is no setup's id. */
+export const nightOfId = (id) => (typeof id === 'string' && stockOfId(id) !== null ? id.split('_')[0] : null);
+
+/**
+ * THE CALENDAR'S ANSWER FOR A DATE, ASKED ONCE AND KEPT. The maintained calendar is fixed tables, so a date's answer
+ * never changes; and each asking makes its own date formatter (a fifth of a millisecond and more), which this rule
+ * would pay on every sizing and for every chosen plan of the stock. What is kept is the two things the comparison
+ * below reads, or null where the calendar has no answer, for a few thousand dates at most. No answer depends on it.
+ */
+const CALENDAR_DAYS = new Map();
+const CALENDAR_DAYS_KEPT = 4096;
+function calendarDayOf(date) {
+  if (!CALENDAR_DAYS.has(date)) {
+    if (CALENDAR_DAYS.size >= CALENDAR_DAYS_KEPT) CALENDAR_DAYS.clear();
+    const day = getSessionForDate(date);
+    CALENDAR_DAYS.set(date, isObject(day) ? Object.freeze({ isTradingDay: day.isTradingDay, previousEtDate: day.previousEtDate }) : null);
+  }
+  return CALENDAR_DAYS.get(date);
+}
+
+/**
+ * ASTRA, 25 DEC 2026, QUESTION 25: an entry session against the night its id names. Null when the date is a trading
+ * day of the maintained calendar AND the session before it is that night (her two conditions, both); else why not.
+ * The calendar answers null for a date it cannot read or a year it does not hold, and no previous session where the
+ * walk back leaves the years it holds: each is a contradiction, never a pass. (A date is asked to be a real one first:
+ * the calendar takes the 31st of June for the 1st of July. Every caller here has read the date already.)
+ */
+export function entryOffItsIdOf(entrySession, signalFromId) {
+  if (!isSession(entrySession)) return ENTRY_OFF_ITS_ID.unreadable;
+  const day = calendarDayOf(entrySession);
+  if (day?.isTradingDay === true && day.previousEtDate === signalFromId) return null;
+  if (!isObject(day) || (day.isTradingDay === true && !isSession(day.previousEtDate))) return ENTRY_OFF_ITS_ID.calendar;
+  return day.isTradingDay === true ? ENTRY_OFF_ITS_ID.another : ENTRY_OFF_ITS_ID.closed;
+}
+
 /** The family is the suffix of the scan's id: `{session}_{symbol}_{family}`. */
 function familyOf(setup) {
   if (!isWord(setup.id) || !isWord(setup.symbol) || !isSession(setup.signalSession)) return null;
@@ -591,12 +654,26 @@ function paidCheckOf(levels, paid, reasons) {
   };
 }
 
-/** The setup's three sessions, each after the one before (the scan sells on a session after the entry), or null. */
-function scheduleOf(setup, reasons) {
+/**
+ * The setup's three sessions, each after the one before (the scan sells on a session after the entry), or null.
+ * THE ENTRY SESSION IS THE ONE THE SETUP'S ID GIVES (Astra, 25 Dec 2026, question 25), at the choice and at the fill:
+ * a trading day whose session before is the id's night. `family` is what the id names when it agrees with its record
+ * (`familyOf`), or null. A setup whose id does not agree with its record has been said, as a setup that cannot be
+ * read (or has no signal session, which is said here): it takes no money, and the id's night is not asked of it.
+ */
+function scheduleOf(setup, family, reasons) {
   const { signalSession: signal, entrySession: entry, saleSessionIfDue: sale } = setup;
-  if (isSession(signal) && isSession(entry) && isSession(sale) && signal < entry && entry < sale) return { signal, entry, sale };
-  reasons.add('schedule_unknown', { input: 'setup.entrySession' });
-  return null;
+  if (!(isSession(signal) && isSession(entry) && isSession(sale) && signal < entry && entry < sale)) {
+    reasons.add('schedule_unknown', { input: 'setup.entrySession' });
+    return null;
+  }
+  const signalFromId = family === null ? null : nightOfId(setup.id);
+  const because = signalFromId === null ? null : entryOffItsIdOf(entry, signalFromId);
+  if (because !== null) {
+    reasons.add('schedule_unknown', { input: 'setup.entrySession', because, entrySession: entry, night: signalFromId });
+    return null;
+  }
+  return { signal, entry, sale };
 }
 
 /** Ruling 9: strained or broken takes no new money; not checked yet passes; a check that is owed is stated. */
@@ -727,7 +804,9 @@ const positionOf = (p) => readPosition(p).exact;
  * for the record `plannedPositionOf` made of this setup. One in another stock, one on another stop or target than
  * the setup's own (a plan is never filled on levels it was not chosen on), one whose claim is not its shares at its
  * planned price paid (`readPosition` holds that for every chosen plan), one for another entry session, or one that
- * does not say which rule chose it, is not it.
+ * does not say which rule chose it, is not it. ITS ENTRY SESSION IS HELD TO ITS OWN ID AS WELL (Astra, 25 Dec 2026,
+ * question 25: "validating its own fill"), whatever sessions the setup handed in for it carries: a record moved to
+ * another date is refused by name even where the setup's own sessions cannot be read.
  */
 function planFieldsOf(p, read, setup) {
   const wrong = new Set(read.wrong);
@@ -735,6 +814,8 @@ function planFieldsOf(p, read, setup) {
   if (setup.levels !== null && p.stop !== setup.levels.stop) wrong.add('stop');
   if (setup.levels !== null && p.target !== setup.levels.target) wrong.add('target');
   if (setup.entry !== null && p.entrySession !== setup.entry) wrong.add('entrySession');
+  const signalFromId = nightOfId(p.id);
+  if (signalFromId !== null && entryOffItsIdOf(p.entrySession, signalFromId) !== null) wrong.add('entrySession');
   if (!isWord(p.version)) wrong.add('version');
   return PLAN_FIELDS.filter((field) => wrong.has(field));
 }
@@ -790,6 +871,7 @@ function bookOf(book, marks, setup, at, reasons) {
   const seen = new Set();
   const unusable = new Set();
   const strays = new Set();
+  const offSession = new Set();
   let unnamed = 0;
   let own = null;
   let ownWrong = null;
@@ -822,10 +904,18 @@ function bookOf(book, marks, setup, at, reasons) {
     // AN ID THAT IS NO SETUP'S NAMES NO STOCK (the fresh review of Part 3): the record cannot be held to its id, and
     // which stock's plans it stood among cannot be told at all. It is a position that cannot be read, and no setup is
     // sized beside it, in whatever stock. (Every plan this rule chose carries its setup's id: `plannedPositionOf`.)
+    // A CHOSEN PLAN'S RECORD IS ON THE ENTRY SESSION ITS ID GIVES, checked here too, before any plan is grouped with
+    // its stock (Astra, 25 Dec 2026, question 25): a trading day whose session before is the id's night. A record on
+    // another date left its stock's window (its shares are in no sharing out, its dollars off no daily volume) or
+    // joined one it was not chosen for. No setup of its stock has a size beside it, handed in to this window or not.
     if (exact.state === 'chosen') {
       const named = stockOfId(id);
       if (named === null) unusable.add(id);
-      else if (named !== exact.symbol && (named === setup.symbol || exact.symbol === setup.symbol)) strays.add(id);
+      else {
+        const ofThisStock = named === setup.symbol || exact.symbol === setup.symbol;
+        if (named !== exact.symbol && ofThisStock) strays.add(id);
+        if (ofThisStock && entryOffItsIdOf(exact.entrySession, nightOfId(id)) !== null) offSession.add(id);
+      }
     }
     const use = takenBy(exact);
     used.plannedRisk = addDecimal(used.plannedRisk, use.plannedRisk);
@@ -840,16 +930,20 @@ function bookOf(book, marks, setup, at, reasons) {
     }
   }
   // The positions that cannot be used, each named once. `because` is said where every one named is a chosen plan's
-  // record of another stock than its id names; a book that also holds a position that cannot be read at all says none.
-  if (unnamed > 0 || unusable.size > 0 || strays.size > 0) {
-    const onlyStrays = unnamed === 0 && unusable.size === 0;
-    reasons.add('book_position_unusable', { input: 'book.positions', ids: [...new Set([...unusable, ...strays])].sort(), unnamed, ...(onlyStrays ? { because: RECORD_NAMES_ANOTHER_STOCK } : {}) });
+  // record that contradicts its own id in the one same way: of another stock than its id names, or on another entry
+  // session than its id gives. Where both ways are found, `causes` lists the records of each. A book that also holds
+  // a position that cannot be read at all says neither.
+  if (unnamed > 0 || unusable.size > 0 || strays.size > 0 || offSession.size > 0) {
+    const onlyContradictions = unnamed === 0 && unusable.size === 0;
+    const found = [[RECORD_NAMES_ANOTHER_STOCK, strays], [RECORD_OFF_ITS_ENTRY_SESSION, offSession]].filter(([, ids]) => ids.size > 0);
+    const why = !onlyContradictions ? {} : found.length === 1 ? { because: found[0][0] } : { causes: Object.fromEntries(found.map(([cause, ids]) => [cause, [...ids].sort()])) };
+    reasons.add('book_position_unusable', { input: 'book.positions', ids: [...new Set([...unusable, ...strays, ...offSession])].sort(), unnamed, ...why });
   }
   if (ownWrong !== null) reasons.add('plan_unusable', { input: 'book.positions', id: setup.id, fields: ownWrong });
   // The cash a fill works with is free cash plus the plan's own claim given back: together they are part of equity too.
   if (own !== null && !wrong.includes('equityCents') && !wrong.includes('freeCashCents') && BigInt(book.freeCashCents) + own.claimCents > BigInt(book.equityCents)) wrong.push('freeCashCents');
   if (wrong.length > 0) reasons.add('book_unknown', { input: 'book', because: 'fields', fields: wrong });
-  if (wrong.length > 0 || unnamed > 0 || unusable.size > 0 || strays.size > 0 || ownWrong !== null) return null;
+  if (wrong.length > 0 || unnamed > 0 || unusable.size > 0 || strays.size > 0 || offSession.size > 0 || ownWrong !== null) return null;
   return { equityCents: book.equityCents, freeCashCents: book.freeCashCents, marksSession: isSession(book.marksSession) ? book.marksSession : null, positions: book.positions.length, used, own, peersMicro };
 }
 
@@ -974,7 +1068,7 @@ export function sizeAt(asked, moment = CHOICE) {
   const levels = levelsOf(setup, reasons);
   const scanCheck = closeCheckOf(setup, reasons);
   const scanBand = scanBandOf(setup, levels, reasons);
-  const schedule = scheduleOf(setup, reasons);
+  const schedule = scheduleOf(setup, family, reasons);
   healthOf(health, reasons, stated);
   const reported = reportOf(report, schedule, reasons, stated);
   const fraction = costOf(cost, reasons);

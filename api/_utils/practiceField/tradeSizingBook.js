@@ -67,6 +67,19 @@
 //   A RECORD WHOSE SYMBOL IS NOT THE STOCK ITS ID NAMES  is held by each plan's own check, before any plan is grouped
 //                        with its stock (tradeSizing.js, the book): no plan of either stock is filled beside it,
 //                        whether or not its own plan is handed in to this window.
+//   A RECORD ON ANOTHER ENTRY SESSION THAN ITS ID GIVES  (Astra, 25 Dec 2026, question 25) is held the same way, by
+//                        each plan's own check: the session after the id's night, a trading day of the market
+//                        calendar. No plan of its stock is filled beside it, handed in or not. (So the stock's other
+//                        plans are refused before this file looks: the protection two paragraphs up now answers
+//                        only for a plan handed in under another stock's name, whose other plans it still holds.)
+//   A PLAN HANDED IN THAT THE BOOK HOLDS NO RECORD OF  (Astra, 25 Dec 2026, question 24) says so itself
+//                        (`plan_not_chosen`), and goes on saying it. The book handed in is then not the book that
+//                        stood before the window for that plan's stock: a plan said to fill this morning reserved
+//                        nothing in it, so the stock's other plans were shared out without it. None of them is
+//                        filled: each names the plan (`book_position_unusable`, `PLAN_HAS_NO_RECORD`). Whose such a
+//                        plan is is told as a reading's stock is: by the setup handed in and by the stock its id
+//                        names. Other stocks go on. A RESERVATION WHOSE PLAN IS NOT HANDED IN KEEPS ITS PART, as
+//                        ever: the stock's other plan is shared out beside it.
 
 import { roundUsd } from '../mandateRounding.js';
 import { addDecimal, compareDecimal, multiplyDecimal, subtractDecimal, toDecimal, toNumber } from '../setupEvaluator/evidenceValues.js';
@@ -91,6 +104,13 @@ export const READINGS_DIFFER = 'readings_differ';
  * of another entry session, so the plans the stock's volume is shared among cannot be named.
  */
 export const GROUP_NOT_AS_RECORDED = 'record_names_another_entry_session';
+
+/**
+ * Why a stock's other plans are not filled: a plan handed in for this window has no record in the book (its own
+ * answer says `plan_not_chosen`), so the plans the stock's volume is shared among cannot be named (Astra, 25 Dec
+ * 2026, question 24).
+ */
+export const PLAN_HAS_NO_RECORD = 'plan_handed_in_has_no_record';
 
 const ZERO = { m: 0n, e: 0 };
 const D = toDecimal;
@@ -280,9 +300,25 @@ export function fillWindowOf(asked) {
   // handed in and by the stock its id names. One handed in under another symbol is still its own stock's.
   const stocksById = new Map(plans.map((plan) => [plan.setup.id, stocksOf(plan)]));
   const ofOneStock = (a, b) => stocksById.get(a.setup.id).some((stock) => stocksById.get(b.setup.id).includes(stock));
-  const straysBeside = (answer) => strays.filter((s) => s.setup.id !== answer.setup.id && ofOneStock(s, answer)).map((s) => s.setup.id);
-  const ungrouped = (answer, ids) => ({ ...answer, size: null, money: { answer: MONEY_ANSWERS.followOnly, reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: GROUP_NOT_AS_RECORDED }] } });
-  const alone = each.map((answer) => (isSized(answer) && straysBeside(answer).length > 0 ? ungrouped(answer, straysBeside(answer)) : answer));
+  // A PLAN HANDED IN HERE THAT THE BOOK HOLDS NO RECORD OF (Astra, 25 Dec 2026, question 24; the header): its own
+  // check has said `plan_not_chosen`, and that answer stands. The other plans of every stock it is said to be of, by
+  // its setup's symbol or by its id, are not filled: each names it. A plan of another stock is answered as ever.
+  const unrecorded = each.filter((a) => a.money.reasons.some((r) => r.code === 'plan_not_chosen'));
+  const besideOf = (list, answer) => list.filter((s) => s.setup.id !== answer.setup.id && ofOneStock(s, answer)).map((s) => s.setup.id);
+  // why a plan's stock cannot be grouped, each with the plans named for it; `because` where there is one why, and
+  // `causes` (the plans of each) where there are both
+  const whyNot = (answer) => [[GROUP_NOT_AS_RECORDED, besideOf(strays, answer)], [PLAN_HAS_NO_RECORD, besideOf(unrecorded, answer)]].filter(([, ids]) => ids.length > 0);
+  const ungrouped = (answer, found) => ({
+    ...answer, size: null,
+    money: {
+      answer: MONEY_ANSWERS.followOnly,
+      reasons: [{
+        code: 'book_position_unusable', input: 'book.positions', ids: [...new Set(found.flatMap(([, ids]) => ids))].sort(), unnamed: 0,
+        ...(found.length === 1 ? { because: found[0][0] } : { causes: Object.fromEntries(found) }),
+      }],
+    },
+  });
+  const alone = each.map((answer) => (isSized(answer) && whyNot(answer).length > 0 ? ungrouped(answer, whyNot(answer)) : answer));
   const combined = combinedOf(book, alone);
   if (combined === null || combined.kept) return { ...out, usable: true, answers: alone, combined };
   // The combined fills break a limit: none is committed. Each that had a size keeps its limits, for the record, and

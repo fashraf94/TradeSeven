@@ -97,8 +97,15 @@ export function madeUp(r, n) {
     // number is drawn for it, so every case is the one it was before a plan had to say. It says its claim on cash too:
     // its shares at its price, rounded up to the cent. AND ITS ID IS THE SCAN'S OWN, NAMING ITS STOCK (`{session}_
     // {symbol}_{family}`): the rule holds every chosen plan's record to the stock its id names. The last part tells
-    // the book's plans apart; no number is drawn for it either.
-    return made.state === 'chosen' ? { ...made, id: `${SIGNAL}_${made.symbol}_p${i}`, entrySession: i % 2 === 0 ? ENTRY : DAY_AFTER_ENTRY, window: WINDOW, reservedCents: claimOf(made) } : made;
+    // the book's plans apart; no number is drawn for it either. AND ITS ID NAMES THE NIGHT BEFORE ITS ENTRY SESSION
+    // (Astra, 25 Dec 2026, question 25: the rule holds every chosen plan's entry session to the one its id gives): a
+    // plan that fills on the setup's own entry session is of the setup's own night, and one that fills the session
+    // after is of the night after, which is the setup's entry session. (Until Part 4 every one carried the setup's
+    // own night, whatever session it filled on.)
+    const fillsWithTheSetup = i % 2 === 0;
+    return made.state === 'chosen'
+      ? { ...made, id: `${fillsWithTheSetup ? SIGNAL : ENTRY}_${made.symbol}_p${i}`, entrySession: fillsWithTheSetup ? ENTRY : DAY_AFTER_ENTRY, window: WINDOW, reservedCents: claimOf(made) }
+      : made;
   };
   const bookKind = r();
   // a book one risen position has brought to within a tenth of its joint stressed limit: the limit with least room left

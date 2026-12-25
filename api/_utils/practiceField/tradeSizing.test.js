@@ -22,6 +22,7 @@ import {
   sizeTradeOf, plannedPositionOf, TRADE_SIZING_VERSION, RISK_OPTIONS, SIZING_SHARES, DAILY_VOLUME_ONE_IN, DAILY_VOLUME_SESSIONS, FALL_BASIS,
   LIMIT_ORDER, MEASURES, FILL_ONLY_LIMITS, MONEY_ANSWERS, LOCKED_REASON, FOLLOW_ONLY_REASONS, FILL_REASONS, STATED, PLAN_HEALTH, POSITION_STATES, EXACT_EQUITY_CENTS,
   OPENING_VOLUME_ONE_IN, APPLIES_AT, PRICE_BASES, MARK_BASES, REPORT_PLACES, MOMENTS, isSymbol, FILL_WINDOW, RESERVATION_LIMITS, SIZED_FAMILIES, positionUseOf,
+  ENTRY_OFF_ITS_ID, entryOffItsIdOf, nightOfId,
 } from './tradeSizing.js';
 import {
   SIGNAL, NIGHT_BEFORE, ENTRY, DUE, SALE, DAY_AFTER_SALE, SYMBOL, TIERS, FOLLOW_ONLY_CASES,
@@ -276,7 +277,7 @@ describe('beside open positions and plans already chosen', () => {
       id: `${SIGNAL}_FIXT_tf1`, symbol: 'FIXT', state: 'chosen', option: 'standard', shares: 74.726616, stop: 96.7459, target: 108.4, price: first.entry.price,
       plannedLossPerShare: first.perShare.usd, allowancePerShare: first.perShare.allowance, reservedCents: 751_006,
       // which window it fills in (Astra, 24 Dec 2026, question 2): the setup's own entry session, and the one window
-      entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.5-provisional',
+      entrySession: ENTRY, window: '0900_central', version: 'trade-sizing/v0.6-provisional',
     });
     expect(plan.version).toBe(TRADE_SIZING_VERSION);
     expect([plan.window, plan.entrySession]).toEqual([FILL_WINDOW, first.entry.session]);
@@ -777,6 +778,114 @@ describe('Follow it only: one fixture for every reason, each the smallest change
     expect(codesOf(size({ setup: { ...sizingInput().setup, entrySession: null }, report: { known: true, touches: DUE } }))).toEqual(['schedule_unknown']);
   });
 
+  // ASTRA'S REVIEW OF PART 3 (25 Dec 2026), QUESTION 25: "Use the already imported getSessionForDate and require both
+  // conditions. day?.isTradingDay === true && day.previousEtDate === signalFromId. Apply this when choosing a setup,
+  // validating its own fill and checking every chosen reservation before grouping, including omitted plans. A
+  // contradiction blocks the affected stock. Calendar uncertainty takes no money."
+  it('question 25 when a setup is chosen: its entry session is the one its id gives, a trading day whose session before is the night its id names', () => {
+    const moved = (entrySession, signal = SIGNAL) => { const input = sizingInput({ signal }); return sizeTradeOf({ ...input, setup: { ...input.setup, entrySession } }); };
+    const refusal = (because, entrySession, night = SIGNAL) => ({ answer: 'follow_only', reasons: [{ code: 'schedule_unknown', input: 'setup.entrySession', because, entrySession, night }] });
+    expect(ENTRY_OFF_ITS_ID).toEqual({ unreadable: 'not_a_date', calendar: 'calendar_does_not_reach', closed: 'not_a_trading_session', another: 'not_the_session_after_the_ids_night' });
+    // THE CONTROL: Wednesday night's setup enters on Thursday the 11th
+    expect(moved(ENTRY)).toEqual(size());
+    expect(size().money.answer).toBe('sized');
+    // Friday the 12th and Monday the 15th are trading days whose session before is not Wednesday; Saturday, Sunday and
+    // Juneteenth (Friday the 19th, a market holiday) are no trading days. Each is after the night and before the sale
+    for (const [entry, because] of [['2026-06-12', 'another'], ['2026-06-13', 'closed'], ['2026-06-14', 'closed'], ['2026-06-15', 'another'], ['2026-06-19', 'closed'], ['2026-06-22', 'another']]) {
+      const a = moved(entry);
+      expect(a.money, entry).toEqual(refusal(ENTRY_OFF_ITS_ID[because], entry));
+      expect([a.size, a.limits, a.entry.session], entry).toEqual([null, null, null]);
+    }
+    // HER CASE: Friday night's setup enters on Monday the 15th. Saturday the 13th has the same session before it, and
+    // is no trading day (the session before alone would pass it). Sunday too; and Tuesday is a session too late
+    const FRIDAY = '2026-06-12';
+    expect(moved('2026-06-15', FRIDAY).money.answer).toBe('sized');
+    expect(moved('2026-06-13', FRIDAY).money).toEqual(refusal('not_a_trading_session', '2026-06-13', FRIDAY));
+    expect(moved('2026-06-14', FRIDAY).money).toEqual(refusal('not_a_trading_session', '2026-06-14', FRIDAY));
+    expect(moved('2026-06-16', FRIDAY).money).toEqual(refusal('not_the_session_after_the_ids_night', '2026-06-16', FRIDAY));
+    // AN EARLY-CLOSE DAY IS A TRADING DAY, and the right one for the night before it: the day after Thanksgiving, and
+    // Christmas Eve. The night of Christmas Eve enters on Monday the 28th
+    for (const [signal, entry] of [['2026-11-25', '2026-11-27'], ['2026-12-23', '2026-12-24'], ['2026-12-24', '2026-12-28']]) {
+      const input = sizingInput({ signal });
+      expect(input.setup.entrySession, signal).toBe(entry);
+      expect(sizeTradeOf(input).money.answer, signal).toBe('sized');
+    }
+    // Thanksgiving itself is a market holiday; and the early close is the wrong day for Tuesday night's setup
+    expect(moved('2026-11-26', '2026-11-25').money).toEqual(refusal('not_a_trading_session', '2026-11-26', '2026-11-25'));
+    expect(sizingInput({ signal: '2026-11-24' }).setup.entrySession).toBe('2026-11-25');
+    expect(moved('2026-11-27', '2026-11-24').money).toEqual(refusal('not_the_session_after_the_ids_night', '2026-11-27', '2026-11-24'));
+    // CALENDAR UNCERTAINTY TAKES NO MONEY. An entry session in a year the calendar does not hold:
+    const beyond = size({ setup: { ...sizingInput().setup, entrySession: '2028-01-03', saleSessionIfDue: '2028-01-20' } });
+    expect(beyond.money).toEqual(refusal('calendar_does_not_reach', '2028-01-03'));
+    // and the first session it holds, whose session before is in a year it does not: the night cannot be confirmed
+    const first = size({ setup: { ...sizingInput().setup, id: '2025-12-31_FIXT_tf1', signalSession: '2025-12-31', entrySession: '2026-01-02', saleSessionIfDue: '2026-01-20' } });
+    expect(first.money.reasons.find((r) => r.code === 'schedule_unknown')).toEqual({ code: 'schedule_unknown', input: 'setup.entrySession', because: 'calendar_does_not_reach', entrySession: '2026-01-02', night: '2025-12-31' });
+    expect(first.size).toBeNull();
+    // it is said beside every other reason, in the fixed order, and once
+    expect(codesOf(size({ setup: { ...sizingInput().setup, entrySession: '2026-06-13' }, health: { state: 'broken' }, cost: null }))).toEqual(['schedule_unknown', 'plan_broken', 'cost_unknown']);
+    // A SETUP WHOSE ID DOES NOT AGREE WITH ITS RECORD has been said, as a setup that cannot be read: its id's night is
+    // not asked of the calendar as well
+    expect(codesOf(size({ setup: { ...sizingInput().setup, id: `${NIGHT_BEFORE}_FIXT_tf1` } }))).toEqual(['setup_unreadable']);
+  });
+
+  it('question 25, the comparison itself: over every night of 2026 and 2027 exactly one date passes, the next session, by a calendar written out here', () => {
+    // her two dates: Monday the 15th and Saturday the 13th of June both have Friday the 12th as the session before them
+    expect(entryOffItsIdOf('2026-06-15', '2026-06-12')).toBeNull();
+    expect(entryOffItsIdOf('2026-06-13', '2026-06-12')).toBe('not_a_trading_session');
+    const TABLE = [
+      ['2026-06-14', '2026-06-12', 'not_a_trading_session'], ['2026-06-16', '2026-06-12', 'not_the_session_after_the_ids_night'], ['2026-06-12', '2026-06-12', 'not_the_session_after_the_ids_night'],
+      ['2026-06-11', '2026-06-12', 'not_the_session_after_the_ids_night'], ['2026-11-27', '2026-11-25', null], ['2026-11-26', '2026-11-25', 'not_a_trading_session'],
+      ['2026-11-27', '2026-11-26', 'not_the_session_after_the_ids_night'], ['2026-11-27', '2026-11-24', 'not_the_session_after_the_ids_night'], ['2026-12-24', '2026-12-23', null],
+      ['2026-12-28', '2026-12-24', null], ['2026-12-25', '2026-12-24', 'not_a_trading_session'], ['2027-01-04', '2026-12-31', null],
+      ['2028-01-03', '2027-12-31', 'calendar_does_not_reach'], ['2025-12-31', '2025-12-30', 'calendar_does_not_reach'], ['2026-01-02', '2025-12-31', 'calendar_does_not_reach'],
+      // no date at all: the calendar takes the 31st of June for the 1st of July, a Wednesday, so it is asked to be a date first
+      ['2026-06-31', '2026-06-30', 'not_a_date'], ['2026-13-01', '2026-06-30', 'not_a_date'], ['15 Jun 2026', '2026-06-12', 'not_a_date'], [null, '2026-06-12', 'not_a_date'], [undefined, '2026-06-12', 'not_a_date'], [20260615, '2026-06-12', 'not_a_date'],
+      // and a night that is none: nothing is the session after it
+      ['2026-06-15', null, 'not_the_session_after_the_ids_night'], ['2026-06-15', undefined, 'not_the_session_after_the_ids_night'], ['2026-06-15', '2026-06-13', 'not_the_session_after_the_ids_night'],
+    ];
+    for (const [entry, night, why] of TABLE) expect(entryOffItsIdOf(entry, night), `${entry} after ${night}`).toBe(why);
+    // the night an id names is its first part, for an id of the scan's form and no other
+    expect(nightOfId(`${SIGNAL}_FIXT_tf1`)).toBe(SIGNAL);
+    expect(nightOfId('2026-06-12_BRK-B_dv1')).toBe('2026-06-12');
+    for (const id of ['A_PLAN', `${SIGNAL}_FIXT`, `${SIGNAL}_FIXT_`, `${SIGNAL}_fixt_tf1`, `${SIGNAL}_FIXT_tf1_x`, `x${SIGNAL}_FIXT_tf1`, '2026-06-31_FIXT_tf1', '', null, undefined, 7]) expect(nightOfId(id), String(id)).toBeNull();
+
+    // EVERY NIGHT. The market's days written out a second time, here: Monday to Friday, less the exchange's holidays
+    const HOLIDAYS = [
+      '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26', '2026-12-25',
+      '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24',
+    ];
+    const DAY = 86_400_000;
+    const dateOf = (ms) => new Date(ms).toISOString().slice(0, 10);
+    const days = [];
+    for (let ms = Date.UTC(2025, 11, 20); ms <= Date.UTC(2028, 0, 15); ms += DAY) days.push(dateOf(ms));
+    const trades = (date) => ['2026', '2027'].includes(date.slice(0, 4)) && ![0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay()) && !HOLIDAYS.includes(date);
+    const sessions = days.filter(trades);
+    expect([sessions.length, sessions[0], sessions.at(-1)]).toEqual([502, '2026-01-02', '2027-12-31']);
+    const counted = { nights: 0, others: 0, scanAgrees: 0 };
+    const levels = sizingInput().setup.levels;
+    for (const [i, night] of days.entries()) {
+      // every date from a fortnight before the night to three weeks after it
+      const passes = days.slice(Math.max(0, i - 14), i + 22).filter((date) => entryOffItsIdOf(date, night) === null);
+      const at = sessions.indexOf(night);
+      if (at >= 0 && at + 1 < sessions.length) {
+        // a night the market traded, with a session after it in the calendar: that session passes, and no other date
+        expect(passes, night).toEqual([sessions[at + 1]]);
+        counted.nights += 1;
+        // and it is the entry session the scan's own schedule gives that night, wherever the scan gives a whole schedule
+        const scans = setupOf(levels, { signal: night });
+        if (scans.entrySession !== null && scans.saleSessionIfDue !== null) {
+          expect(scans.entrySession, night).toBe(sessions[at + 1]);
+          counted.scanAgrees += 1;
+        }
+      } else {
+        // a weekend, a holiday, a date in a year the calendar does not hold, or its last session: no date passes
+        expect(passes, night).toEqual([]);
+        counted.others += 1;
+      }
+    }
+    expect(counted).toEqual({ nights: 501, others: days.length - 501, scanAgrees: 490 });
+  }, 60_000); // the scan's own schedule is worked out for 501 nights: seconds, on a busy machine
+
   it('the caller must say the 61 bars are trusted: saying nothing is not "trusted"', () => {
     const silent = sizingInput();
     delete silent.prices.fallWindowTrusted;
@@ -1030,13 +1139,15 @@ describe('stated, never blocking', () => {
       expect(a.money, beyond).toEqual(outOfReach(beyond));
       expect([a.size, a.stated, a.inputs.report], beyond).toEqual([null, [], null]);
     }
-    // A REAL SESSION IS PLACED BY THE SETUP'S OWN SCHEDULE, as ever. A record whose entry session is Monday the 15th
-    // for a signal on Wednesday the 10th: Thursday the 11th is a session before its entry (stated, and sized: v0.3
-    // refused it, as a date between the record's two sessions), and the weekend's two days are no sessions
+    // A REAL SESSION IS PLACED BY THE SETUP'S OWN SCHEDULE, as ever (the Friday setup above), AND THAT SCHEDULE IS THE
+    // ONE ITS ID GIVES (Astra, 25 Dec 2026, question 25). A record whose entry session is Monday the 15th for a signal
+    // on Wednesday the 10th is no record of the scan's: the session after the 10th is the 11th. No size, whatever its
+    // report says. (v0.3 to v0.5 placed a report by that record's own entry session, and sized it.) The report's date
+    // is still asked of the calendar, and said beside it
     const later = (touches) => size({ setup: { ...sizingInput().setup, entrySession: '2026-06-15' }, report: { known: true, touches } });
-    expect(codesOf(later('2026-06-15'))).toEqual(['report_inside_hold']);
-    expect(later('2026-06-11')).toMatchObject({ money: { answer: 'sized', reasons: [] }, stated: ['report_date_unknown'], inputs: { report: { touches: '2026-06-11', place: 'before_entry' } } });
-    for (const closed of ['2026-06-13', '2026-06-14']) expect(later(closed).money, closed).toEqual(noSession(closed));
+    const offItsId = { code: 'schedule_unknown', input: 'setup.entrySession', because: 'not_the_session_after_the_ids_night', entrySession: '2026-06-15', night: SIGNAL };
+    for (const touches of ['2026-06-15', '2026-06-11']) expect(later(touches).money, touches).toEqual({ answer: 'follow_only', reasons: [offItsId] });
+    for (const closed of ['2026-06-13', '2026-06-14']) expect(later(closed).money, closed).toEqual({ answer: 'follow_only', reasons: [offItsId, ...noSession(closed).reasons] });
     // it is said beside every other reason, in the fixed order, and never twice
     expect(codesOf(size({ report: { known: true, touches: '2026-06-13' }, health: { state: 'broken' }, cost: null }))).toEqual(['plan_broken', 'report_unreadable', 'cost_unknown']);
     // with no schedule the date is still asked of the calendar: a closed day is said beside the schedule, a session is not
@@ -1569,9 +1680,9 @@ describe('exact arithmetic: every rounding makes the size smaller', () => {
     // the one fill window, as a chosen plan's record names it
     expect(FILL_WINDOW).toBe('0900_central');
     // the rule's version moved on with Astra's three rulings (v0.2), with the plan thread's answer to question 8
-    // (v0.3), with Astra's rulings of 24 Dec 2026 on session 2 (v0.4), and with the four changes of her review of that
-    // session (v0.5). It stays provisional
-    expect(TRADE_SIZING_VERSION).toBe('trade-sizing/v0.5-provisional');
+    // (v0.3), with Astra's rulings of 24 Dec 2026 on session 2 (v0.4), with the four changes of her review of that
+    // session (v0.5), and with questions 25 and 24 of her review of Part 3 (v0.6). It stays provisional
+    expect(TRADE_SIZING_VERSION).toBe('trade-sizing/v0.6-provisional');
   });
 
   it('only the three reviewed families take money, each on the setup version and the levels rule it was reviewed on: written out in the rule itself, and compared here with the scan\'s own of today', () => {
@@ -1666,7 +1777,7 @@ describe('the answer\'s shape', () => {
     answers.push(size({ book: sameStockBook() }), size({ report: { known: true, touches: NIGHT_BEFORE } }));
     for (const a of answers) {
       expect(Object.keys(a)).toEqual(KEYS);
-      expect(a).toMatchObject({ version: 'trade-sizing/v0.5-provisional', plannedLossVersion: 'planned-loss/v0.1-provisional', at: 'choice', plan: null });
+      expect(a).toMatchObject({ version: 'trade-sizing/v0.6-provisional', plannedLossVersion: 'planned-loss/v0.1-provisional', at: 'choice', plan: null });
       // where a stop, a target or the inputs are shown, they have the same fields in every answer
       if (a.stop !== null) expect(Object.keys(a.stop)).toEqual(['price', 'basis', 'distance', 'side', 'forBook', 'tie', 'scan']);
       if (a.target !== null) expect(Object.keys(a.target)).toEqual(['price', 'basis', 'check', 'reward', 'risk', 'tie', 'scan']);

@@ -14,10 +14,10 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importSpecifiersOf, memberNamesOf, opaqueImportsOf, stripComments } from '../filmRoom/__fixtures__/jsSource.js';
-import { sizeTradeOf, TRADE_SIZING_VERSION, RESERVATION_LIMITS, RECORD_NAMES_ANOTHER_STOCK } from './tradeSizing.js';
+import { sizeTradeOf, plannedPositionOf, TRADE_SIZING_VERSION, RESERVATION_LIMITS, RECORD_NAMES_ANOTHER_STOCK, RECORD_OFF_ITS_ENTRY_SESSION } from './tradeSizing.js';
 import { fillTradeOf, filledPositionOf, FILL_WINDOW } from './tradeSizingFill.js';
-import { fillWindowOf, WINDOW_UNREADABLE, COMBINED_LIMITS, READINGS_DIFFER, GROUP_NOT_AS_RECORDED } from './tradeSizingBook.js';
-import { SIGNAL, ENTRY, WINDOW, sizingInput, onLevels, emptyBook, bookBeside, position, whole, against, microWithin } from './__fixtures__/tradeSizingCases.js';
+import { fillWindowOf, WINDOW_UNREADABLE, COMBINED_LIMITS, READINGS_DIFFER, GROUP_NOT_AS_RECORDED, PLAN_HAS_NO_RECORD } from './tradeSizingBook.js';
+import { SIGNAL, ENTRY, WINDOW, sizingInput, onLevels, emptyBook, bookBeside, position, setupOf, averageLevels, whole, against, microWithin } from './__fixtures__/tradeSizingCases.js';
 import { sequenceOf, shuffled, usesOf } from './__fixtures__/tradeSizingMadeUp.js';
 import {
   inStock, averageIn, breakdownIn, atWindow, everyOrderOf, frozen, dollarsOf, chosenOn, byHand, fillAsPosition, combinedByHand, madeUpWindows, tightWindows,
@@ -613,7 +613,9 @@ describe('the two volume limits are the stock\'s in this window, across families
     const claim = byHand(trading(averageIn('FIXT'), 5_000_000), 49.751045).record;
     const first = byHand(trading(inStock('FIXT'), 5_000_000), 49.751045);
     const beside = (other) => ({ equityCents: 10_000_000, freeCashCents: 6_000_000, marksSession: SIGNAL, positions: [other] });
-    const later = { ...claim, entrySession: '2026-06-12' };
+    // (a plan that fills the session after is of the night after: its id names this window's entry session as its
+    // night. Question 25: with the first night's id and the later session, the rule refuses the record.)
+    const later = { ...claim, id: `${ENTRY}_FIXT_dv1`, entrySession: '2026-06-12' };
     expect(sizeTradeOf({ ...first.input, book: beside(later) })).toMatchObject({ size: { shares: 49.751045 }, binding: 'daily_volume' });
     expect(sizeTradeOf({ ...first.input, book: beside(claim) }).money).toEqual(noRoom('daily_volume'));
     const atFill = (other) => fillTradeOf({ ...atWindow(first.input), book: { ...beside(other), marksSession: ENTRY, positions: [other, first.record] } });
@@ -684,19 +686,24 @@ describe('the two volume limits are the stock\'s in this window, across families
     expect(one.answers[1].money.reasons).toEqual([{ code: 'plan_unusable', input: 'book.positions', id: lying.record.id, fields: ['reservedCents'] }]);
     expect(one.combined).toBeNull();
 
-    // ITS RECORD NAMES ANOTHER ENTRY SESSION THAN ITS SETUP'S: the next session, a Saturday, the signal night. By the
-    // book it is no plan of this window, and by its setup it is one. Its own fill is refused; the stock's other plan
-    // was shared out without it (40 of its own 40), and is not filled; the other stock fills
+    // ITS RECORD IS ON ANOTHER ENTRY SESSION THAN ITS ID GIVES (Astra, 25 Dec 2026, question 25): the next session, a
+    // Saturday, the signal night. The id names the night of the 10th, and the session after it is the 11th. Its own
+    // fill is refused, naming `entrySession`. The stock's other plan is refused BY ITS OWN CHECK, before any plan is
+    // grouped with its stock, naming the record and why; the other stock fills. (Until v0.6 the second plan's own
+    // check gave it all 40, and only the window, seeing the first plan handed in, took them back.)
+    const offSession = (...ids) => ({ answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: RECORD_OFF_ITS_ENTRY_SESSION }] });
+    expect(RECORD_OFF_ITS_ENTRY_SESSION).toBe('record_entry_session_not_its_ids');
     for (const session of ['2026-06-12', '2026-06-13', SIGNAL]) {
       const stray = changed({ entrySession: session });
       const { alone, window } = stockOf(stray);
-      // each answered alone: the single fill sees one plan's setup, and gives the second all 40
-      expect(alone.map((x) => [x.setup.family, x.size?.shares ?? null]), session).toEqual([['tf1', null], ['dv1', 40], ['tf1', 30]]);
+      // each answered alone, and in the window: the same answers
+      expect(alone.map((x) => [x.setup.family, x.size?.shares ?? null]), session).toEqual([['tf1', null], ['dv1', null], ['tf1', 30]]);
       expect(window.answers.map((x) => [x.setup.symbol, x.setup.family, x.size?.shares ?? null]), session).toEqual([['FIXT', 'dv1', null], ['FIXT', 'tf1', null], ['OTHR', 'tf1', 30]]);
       expect(window.answers[1].money.reasons, session).toEqual([{ code: 'plan_unusable', input: 'book.positions', id: stray.record.id, fields: ['entrySession'] }]);
-      expect(window.answers[0].money, session).toEqual({ answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids: [stray.record.id], unnamed: 0, because: GROUP_NOT_AS_RECORDED }] });
-      // the rest of its answer is kept, for the record
-      expect({ ...window.answers[0], size: alone[1].size, money: alone[1].money }, session).toEqual(alone[1]);
+      expect(window.answers[0].money, session).toEqual(offSession(stray.record.id));
+      expect(window.answers.map((x) => x.money), session).toEqual([alone[1].money, alone[0].money, alone[2].money]);
+      // refused before any limit was worked out: no share of the opening half hour at all, not 40 and not 20
+      expect([window.answers[0].size, window.answers[0].limits], session).toEqual([null, null]);
       expect(filledPositionOf(window.answers[0])).toBeNull();
       // only the other stock's fill is checked, and committed
       expect(window.combined.checked.map((f) => [f.symbol, f.shares])).toEqual([['OTHR', 30]]);
@@ -718,21 +725,22 @@ describe('the two volume limits are the stock\'s in this window, across families
     elsewhere.record = { ...elsewhere.record, entrySession: '2026-06-12' };
     const apart = windowOf({ made: [sixty(), forty(), elsewhere], price: 100.4, opening: 5000 }).window;
     expect(apart.answers.map((x) => [x.setup.symbol, x.setup.family, x.size?.shares ?? null, codesOf(x)])).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []], ['OTHR', 'tf1', null, ['plan_unusable']]]);
-    // TWO STRAYS IN ONE STOCK: each is refused by its own check, and neither is named to the other
+    // TWO STRAYS IN ONE STOCK: each is refused by its own check, for its own record and for the other's, which it names
     const both = windowOf({ made: [changed({ entrySession: '2026-06-12' }), { ...forty(), record: { ...forty().record, entrySession: '2026-06-12' } }], price: 100.4, opening: 5000 }).window;
-    expect(both.answers.map(codesOf)).toEqual([['plan_unusable'], ['plan_unusable']]);
+    expect(both.answers.map(codesOf)).toEqual([['book_position_unusable', 'plan_unusable'], ['book_position_unusable', 'plan_unusable']]);
+    expect(both.answers.map((x) => x.money.reasons[0])).toEqual([offSession(both.answers[1].setup.id).reasons[0], offSession(both.answers[0].setup.id).reasons[0]]);
     // EVERY OTHER PLAN OF THE STOCK IS REFUSED, WHEREVER IT STANDS AMONG THE ANSWERS, not the first alone. The stray is the
     // plan whose answer comes first:
     const strayForty = () => { const second = forty(); return { ...second, record: { ...second.record, entrySession: '2026-06-12' } }; };
     const turned = windowOf({ made: [sixty(), strayForty()], price: 100.4, opening: 5000 }).window;
     expect(turned.answers.map((x) => [x.setup.family, x.size?.shares ?? null, codesOf(x)])).toEqual([['dv1', null, ['plan_unusable']], ['tf1', null, ['book_position_unusable']]]);
-    expect(turned.answers[1].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [turned.answers[0].setup.id], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
+    expect(turned.answers[1].money).toEqual(offSession(turned.answers[0].setup.id));
     // and a stock of three plans, of 60, 40 and 25 shares. The control: the 50 are shared 24, 16 and 10
     const third = () => byHand(breakdownIn('FIXT'), 25);
     expect(windowOf({ made: [sixty(), forty(), third()], price: 100.4, opening: 5000 }).window.answers.map((x) => [x.setup.family, x.size.shares])).toEqual([['ct1', 10], ['dv1', 16], ['tf1', 24]]);
     const three = windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty(), third()], price: 100.4, opening: 5000 }).window;
     expect(three.answers.map((x) => [x.setup.family, x.size?.shares ?? null, codesOf(x)])).toEqual([['ct1', null, ['book_position_unusable']], ['dv1', null, ['book_position_unusable']], ['tf1', null, ['plan_unusable']]]);
-    for (const other of three.answers.slice(0, 2)) expect(other.money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [three.answers[2].setup.id], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
+    for (const other of three.answers.slice(0, 2)) expect(other.money).toEqual(offSession(three.answers[2].setup.id));
     expect(three.combined).toBeNull();
     // THE STRAY HANDED IN UNDER ANOTHER NAME (the fresh review's second look at Part 3): its record puts it in another
     // entry session AND the setup handed in for it says another symbol. It is still its stock's stray, by the stock
@@ -741,21 +749,30 @@ describe('the two volume limits are the stock\'s in this window, across families
     const strayId = changed({}).record.id;
     for (const symbol of ['ELSE', 'fixt', 'FIXT ', '', undefined, null, 7]) {
       const w = unnamedStray(symbol);
-      expect([w.answers[0].setup.family, w.answers[0].size, w.answers[0].money], String(symbol)).toEqual(['dv1', null, { answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids: [strayId], unnamed: 0, because: GROUP_NOT_AS_RECORDED }] }]);
+      expect([w.answers[0].setup.family, w.answers[0].size, w.answers[0].money], String(symbol)).toEqual(['dv1', null, offSession(strayId)]);
       expect([w.answers[1].setup.id, w.answers[1].size, w.answers[1].money.reasons.filter((r) => r.code === 'plan_unusable').map((r) => r.fields)], String(symbol)).toEqual([strayId, null, [['symbol', 'entrySession']]]);
       expect(w.combined, String(symbol)).toBeNull();
     }
     // under the name of another stock of the window, neither stock's plan is filled beside it (which of its two names
-    // is the wrong one is not for the window to say): the stricter reading. A plan of a third stock fills as ever
+    // is the wrong one is not for the window to say): the stricter reading. A plan of a third stock fills as ever.
+    // The plan of the stock its id names is refused by its own check (question 25). THE PLAN OF THE STOCK IT WAS
+    // HANDED IN UNDER IS HELD BY THE WINDOW, as before: by the book the record is no plan of that stock's
     const under = unnamedStray('OTHR', [byHand(inStock('OTHR'), 30), byHand(inStock('THRD'), 10)]);
     expect(under.answers.map((x) => [x.setup.id.split('_').slice(1).join(' '), x.size?.shares ?? null, codesOf(x).filter((code) => code !== 'setup_unreadable')])).toEqual([['FIXT dv1', null, ['book_position_unusable']], ['FIXT tf1', null, ['plan_unusable']], ['OTHR tf1', null, ['book_position_unusable']], ['THRD tf1', 10, []]]);
-    for (const i of [0, 2]) expect(under.answers[i].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [strayId], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
+    expect(under.answers[0].money).toEqual(offSession(strayId));
+    expect(under.answers[2].money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: [strayId], unnamed: 0, because: GROUP_NOT_AS_RECORDED }]);
+    // (that plan's own check had sized it: the window took its 30 back, and kept the rest of its answer for the record)
+    expect(under.answers[2].limits).not.toBeNull();
     expect(under.combined.checked.map((f) => [f.symbol, f.shares])).toEqual([['THRD', 10]]);
     // (the control: the same two more plans beside a stray under its own name fill, 30 and 10)
     expect(sharesOf(windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty(), byHand(inStock('OTHR'), 30), byHand(inStock('THRD'), 10)], price: 100.4, opening: 5000 }).window)).toEqual([null, null, 30, 10]);
-    // WHAT THE WINDOW CANNOT SEE, and the build record says: the same record NOT HANDED IN is, by the book, a plan of
-    // another session, and the second is given its 40
-    expect(sharesOf(windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty()], handIn: [forty()], price: 100.4, opening: 5000 }).window)).toEqual([40]);
+    // THE SAME RECORD NOT HANDED IN (question 25. Until v0.6 the second was given its 40 here, and the build record
+    // said so): the changed record stays in the book and its plan is left out of the window. The second plan's own
+    // check holds every chosen record to its id, handed in or not: no fill, and the record is named
+    const leftOut = windowOf({ made: [changed({ entrySession: '2026-06-12' }), forty()], handIn: [forty()], price: 100.4, opening: 5000 }).window;
+    expect(sharesOf(leftOut)).toEqual([null]);
+    expect(leftOut.answers[0].money).toEqual(offSession(strayId));
+    expect(leftOut.combined).toBeNull();
   });
 
   // ASTRA'S REVIEW OF SESSION 2: "A changed reservation symbol can still redistribute opening volume ... Validate every
@@ -866,6 +883,230 @@ describe('the two volume limits are the stock\'s in this window, across families
     // not held to the scan's form (the book's own positions are named as the book names them)
     const held = position('HELD', { symbol: 'FIXT', shares: 10 });
     expect(answersOf(windowOf({ made: [sixty(), forty()], others: [held], price: 100.4, opening: 5000 }).window)).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []]]);
+  });
+
+  // ASTRA'S REVIEW OF PART 3 (25 Dec 2026), QUESTION 25: "Use the already imported getSessionForDate and require both
+  // conditions. day?.isTradingDay === true && day.previousEtDate === signalFromId. Apply this when choosing a setup,
+  // validating its own fill and checking every chosen reservation before grouping, including omitted plans. A
+  // contradiction blocks the affected stock. Calendar uncertainty takes no money."
+  const answersIn = (window) => window.answers.map((x) => [x.setup.symbol, x.setup.family, x.size?.shares ?? null, codesOf(x)]);
+  /** No plan of the stock is sized beside these records: each is on another entry session than its id gives. */
+  const offItsSession = (...ids) => ({ answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: RECORD_OFF_ITS_ENTRY_SESSION }] });
+  /**
+   * ANOTHER NIGHT'S TWO PLANS OF ONE STOCK, of 60 and 40 shares (the pullback's and the second family's), and the
+   * window of the session after that night: an opening half hour of 5,000 shares, so 50 to share out. The setups are
+   * the scan's own for that night (its id, its entry session); the records are what the choice makes of them.
+   */
+  const nightOf = (signal, entry) => {
+    const inputOf = (family) => {
+      const made = sizingInput({ signal });
+      if (family === 'dv1') made.setup = setupOf(averageLevels({ close: 100.4, average: 99.8, atr: 3.0564, high: 108.4 }), { symbol: 'FIXT', family: 'dv1', signal });
+      return made;
+    };
+    const planOf = (family, shares) => {
+      const input = inputOf(family);
+      const record = { ...plannedPositionOf(sizeTradeOf({ ...input, book: { ...emptyBook(), marksSession: signal } })), shares };
+      return { input, record: { ...record, reservedCents: Number(usesOf([record]).claimCents) } };
+    };
+    const sixtyOn = () => planOf('tf1', 60);
+    const fortyOn = () => planOf('dv1', 40);
+    const movedTo = (entrySession) => { const first = sixtyOn(); return { ...first, record: { ...first.record, entrySession } }; };
+    const windowOn = ({ made, handIn = made, session = entry }) => {
+      const book = { equityCents: 10_000_000, freeCashCents: 6_000_000, marksSession: session, positions: made.map((m) => m.record) };
+      return fillWindowOf({ book, plans: handIn.map((m) => atWindow(m.input, { price: 100.4, openingShares: 5000, session })) });
+    };
+    return { sixtyOn, fortyOn, movedTo, windowOn, first: sixtyOn().record.id };
+  };
+  /** The first reservation moved to each of these dates: the stock's other plan is not filled, the plan left out or handed in. */
+  const refusedOnEach = (night, dates) => {
+    for (const date of dates) {
+      // ITS PLAN LEFT OUT of the window: the record stays in the book, and the other plan's own check holds it to its id
+      const leftOut = night.windowOn({ made: [night.movedTo(date), night.fortyOn()], handIn: [night.fortyOn()] });
+      expect(answersIn(leftOut), date).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']]]);
+      expect(leftOut.answers[0].money, date).toEqual(offItsSession(night.first));
+      expect([leftOut.answers[0].limits, leftOut.combined], date).toEqual([null, null]);
+      // ITS PLAN HANDED IN: its own fill is refused naming the field, and the other plan is refused the same way
+      const handedIn = night.windowOn({ made: [night.movedTo(date), night.fortyOn()] });
+      expect(answersIn(handedIn), date).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_unusable']]]);
+      expect(handedIn.answers[0].money, date).toEqual(offItsSession(night.first));
+      expect(handedIn.answers[1].money.reasons, date).toEqual([{ code: 'plan_unusable', input: 'book.positions', id: night.first, fields: ['entrySession'] }]);
+    }
+  };
+
+  it('question 25, a weekend: a reservation moved from Monday the 15th to Saturday the 13th still gave the other plan 40 shares under a check of the session before alone; no plan of the stock is filled beside it', () => {
+    const FRIDAY = '2026-06-12';
+    const MONDAY = '2026-06-15';
+    const night = nightOf(FRIDAY, MONDAY);
+    expect(night.sixtyOn().input.setup).toMatchObject({ id: `${FRIDAY}_FIXT_tf1`, signalSession: FRIDAY, entrySession: MONDAY });
+    expect(night.sixtyOn().record).toMatchObject({ id: `${FRIDAY}_FIXT_tf1`, symbol: 'FIXT', state: 'chosen', shares: 60, entrySession: MONDAY });
+    // THE CONTROL: Monday's window, nothing changed. 30 and 20
+    expect(answersIn(night.windowOn({ made: [night.sixtyOn(), night.fortyOn()] }))).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []]]);
+    // A VALID RESERVATION WHOSE PLAN IS LEFT OUT KEEPS ITS PART: the other gets 20 (Astra, question 24)
+    expect(answersIn(night.windowOn({ made: [night.sixtyOn(), night.fortyOn()], handIn: [night.fortyOn()] }))).toEqual([['FIXT', 'dv1', 20, []]]);
+    // HER CASE: Saturday the 13th and Monday the 15th both have Friday the 12th as the session before them. A Saturday
+    // is no trading day: the first of her two conditions. And a Sunday; Tuesday the 16th (a trading day, the session
+    // before it Monday); the night itself; a day before the night; a date in a year the calendar does not hold
+    refusedOnEach(night, ['2026-06-13', '2026-06-14', '2026-06-16', FRIDAY, '2026-06-11', '2028-01-03']);
+    // a book whose marks are Saturday's, and a fill handed in for Saturday: still no fill beside the moved record
+    const saturday = night.windowOn({ made: [night.movedTo('2026-06-13'), night.fortyOn()], handIn: [night.fortyOn()], session: '2026-06-13' });
+    expect(saturday.answers[0].size).toBeNull();
+    expect(saturday.answers[0].money.reasons.find((r) => r.code === 'book_position_unusable')).toEqual(offItsSession(night.first).reasons[0]);
+  });
+
+  it('question 25, a market holiday and an early close: the day after Thanksgiving closes early, is a trading day, and fills as the right one; the holiday, and the early close as the wrong one, do not', () => {
+    const TUESDAY = '2026-11-24';
+    const WEDNESDAY = '2026-11-25';
+    const THANKSGIVING = '2026-11-26';
+    const EARLY_CLOSE = '2026-11-27';
+    // Wednesday night's plans enter on Friday the 27th: Thursday is the holiday. The scan's own schedule says so
+    const night = nightOf(WEDNESDAY, EARLY_CLOSE);
+    expect(night.sixtyOn().input.setup).toMatchObject({ id: `${WEDNESDAY}_FIXT_tf1`, signalSession: WEDNESDAY, entrySession: EARLY_CLOSE });
+    expect(night.sixtyOn().record.entrySession).toBe(EARLY_CLOSE);
+    // AN EARLY-CLOSE DAY IS A TRADING DAY, AND HERE THE RIGHT ONE: 30 and 20, and 20 with the first plan left out
+    expect(answersIn(night.windowOn({ made: [night.sixtyOn(), night.fortyOn()] }))).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []]]);
+    expect(answersIn(night.windowOn({ made: [night.sixtyOn(), night.fortyOn()], handIn: [night.fortyOn()] }))).toEqual([['FIXT', 'dv1', 20, []]]);
+    // moved to the holiday, to the weekend after, to Monday the 30th (a trading day, the session before it the 27th)
+    refusedOnEach(night, [THANKSGIVING, '2026-11-28', '2026-11-29', '2026-11-30']);
+    // THE EARLY CLOSE AS THE WRONG DAY: Tuesday night's plans enter on Wednesday the 25th. Moved to Friday the 27th, a
+    // trading day whose session before is Wednesday and not Tuesday: the second of her two conditions
+    const before = nightOf(TUESDAY, WEDNESDAY);
+    expect(answersIn(before.windowOn({ made: [before.sixtyOn(), before.fortyOn()] }))).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []]]);
+    refusedOnEach(before, [EARLY_CLOSE, THANKSGIVING]);
+    // Christmas Eve closes early too: the plans of the night of the 23rd fill on it, and the next night's on Monday the 28th
+    for (const [signal, entry] of [['2026-12-23', '2026-12-24'], ['2026-12-24', '2026-12-28']]) {
+      const eve = nightOf(signal, entry);
+      expect(answersIn(eve.windowOn({ made: [eve.sixtyOn(), eve.fortyOn()] })), signal).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []]]);
+    }
+    refusedOnEach(nightOf('2026-12-24', '2026-12-28'), ['2026-12-25', '2026-12-26', '2026-12-27', '2026-12-29']);
+  });
+
+  it('question 25 at the choice, her second figure: with the first reservation on another entry session the second plan was sized at $7,508.12 against the same $8,000 daily allowance, where $489.95 was left', () => {
+    const first = () => trading(inStock('FIXT'), 8_000_000);
+    const second = () => trading(averageIn('FIXT'), 8_000_000);
+    const { choices } = chosenOn(emptyBook(), [first(), second()]);
+    const reservation = plannedPositionOf(choices[0]);
+    expect(reservation).toMatchObject({ id: `${SIGNAL}_FIXT_tf1`, shares: 74.726616, entrySession: ENTRY, reservedCents: 751_006 });
+    const beside = (record) => ({ ...emptyBook(), freeCashCents: 10_000_000 - record.reservedCents, positions: [record] });
+    // THE CONTROL: the first plan's 7,510.05 is taken off the stock's 8,000, and the second is held to the 489.95 left
+    const control = sizeTradeOf({ ...second(), book: beside(reservation) });
+    expect([control.size.usd, control.binding, dailyOf(control)]).toEqual([489.95, 'daily_volume', { limitUsd: 8000, usedUsd: 7510.05, roomUsd: 489.95 }]);
+    // alone on an empty book the second plan is a 7,508.12 order: what v0.5 gave it beside the changed record
+    expect(sizeTradeOf(second()).size.usd).toBe(7508.12);
+    // THE FIRST RESERVATION'S ENTRY SESSION ALONE IS CHANGED: no size for a setup of that stock, and the record is named
+    for (const entrySession of ['2026-06-12', '2026-06-13', '2026-06-14', '2026-06-15', SIGNAL, '2026-06-19', '2028-01-03']) {
+      const a = sizeTradeOf({ ...second(), book: beside({ ...reservation, entrySession }) });
+      expect(a.money, entrySession).toEqual(offItsSession(reservation.id));
+      expect([a.size, a.limits], entrySession).toEqual([null, null]);
+    }
+    // A SETUP OF ANOTHER STOCK is sized beside the changed record as ever: the contradiction blocks the stock it is of
+    const elsewhere = () => trading(inStock('OTHR'), 8_000_000);
+    const unchanged = sizeTradeOf({ ...elsewhere(), book: beside(reservation) });
+    expect(unchanged.money.answer).toBe('sized');
+    expect(sizeTradeOf({ ...elsewhere(), book: beside({ ...reservation, entrySession: '2026-06-13' }) })).toEqual(unchanged);
+    // BOTH WAYS A RECORD CAN CONTRADICT ITS ID, in one book: one plan filed under another stock, one on another entry
+    // session. Each is named under its own why. With a position that cannot be read at all beside them, neither is said
+    const renamed = { ...plannedPositionOf(sizeTradeOf(trading(breakdownIn('FIXT'), 8_000_000))), symbol: 'ELSE' };
+    const moved = { ...reservation, entrySession: '2026-06-13' };
+    const bothIn = (more = []) => sizeTradeOf({ ...second(), book: { ...emptyBook(), freeCashCents: 5_000_000, positions: [moved, renamed, ...more] } });
+    expect(bothIn().money).toEqual({
+      answer: 'follow_only',
+      reasons: [{
+        code: 'book_position_unusable', input: 'book.positions', ids: [renamed.id, reservation.id].sort(), unnamed: 0,
+        causes: { [RECORD_NAMES_ANOTHER_STOCK]: [renamed.id], [RECORD_OFF_ITS_ENTRY_SESSION]: [reservation.id] },
+      }],
+    });
+    expect(bothIn([position('BROKEN', { stop: null })]).money.reasons).toEqual([{ code: 'book_position_unusable', input: 'book.positions', ids: ['BROKEN', renamed.id, reservation.id].sort(), unnamed: 0 }]);
+    // one record that contradicts its id both ways is named under both
+    const twice = { ...reservation, symbol: 'ELSE', entrySession: '2026-06-13' };
+    expect(sizeTradeOf({ ...second(), book: beside(twice) }).money.reasons).toEqual([{
+      code: 'book_position_unusable', input: 'book.positions', ids: [reservation.id], unnamed: 0,
+      causes: { [RECORD_NAMES_ANOTHER_STOCK]: [reservation.id], [RECORD_OFF_ITS_ENTRY_SESSION]: [reservation.id] },
+    }]);
+  });
+
+  // ASTRA'S REVIEW OF PART 3, QUESTION 24: "Keep plan_not_chosen for the submitted plan. Refuse the other plans of every
+  // stock identified by its setup symbol or ID, with the offending ID named. Unrelated stocks proceed." And: "A valid
+  // reservation whose plan is omitted must still retain its share. The other plan gets 20. A missing reservation whose
+  // plan is submitted gives the other plan no fill."
+  it('question 24: a plan handed in that the book holds no record of says so, and the other plans of its stock are not filled, each naming it (v0.5 gave the other plan all 40 shares)', () => {
+    const FIRST = `${SIGNAL}_FIXT_tf1`;
+    const noRecord = (...ids) => ({ answer: 'follow_only', reasons: [{ code: 'book_position_unusable', input: 'book.positions', ids, unnamed: 0, because: PLAN_HAS_NO_RECORD }] });
+    expect(PLAN_HAS_NO_RECORD).toBe('plan_handed_in_has_no_record');
+    const others = () => [forty(), byHand(inStock('OTHR'), 30)];
+    // A VALID RESERVATION WHOSE PLAN IS LEFT OUT KEEPS ITS PART: the other plan gets 20, and the other stock its 30
+    expect(answersIn(windowOf({ made: [sixty(), ...others()], handIn: others(), price: 100.4, opening: 5000 }).window)).toEqual([['FIXT', 'dv1', 20, []], ['OTHR', 'tf1', 30, []]]);
+    // A MISSING RESERVATION WHOSE PLAN IS HANDED IN: the book never held the first plan's record
+    const { alone, window } = windowOf({ made: others(), handIn: [sixty(), ...others()], price: 100.4, opening: 5000 });
+    // asked alone, the second plan's own check cannot know of a plan the book does not hold: it is given all 40
+    expect(alone.map((x) => [x.setup.symbol, x.setup.family, x.size?.shares ?? null])).toEqual([['FIXT', 'tf1', null], ['FIXT', 'dv1', 40], ['OTHR', 'tf1', 30]]);
+    // IN THE WINDOW: the plan with no record keeps its own answer; the stock's other plan is not filled and names it;
+    // the other stock fills, and alone is checked and committed
+    expect(answersIn(window)).toEqual([['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_not_chosen']], ['OTHR', 'tf1', 30, []]]);
+    expect(window.answers[1].money).toEqual({ answer: 'follow_only', reasons: [{ code: 'plan_not_chosen', input: 'book.positions', id: FIRST }] });
+    expect(window.answers[1]).toEqual(alone[0]);
+    expect(window.answers[0].money).toEqual(noRecord(FIRST));
+    // the rest of its answer is kept, for the record; it opens no position
+    expect({ ...window.answers[0], size: alone[1].size, money: alone[1].money }).toEqual(alone[1]);
+    expect(filledPositionOf(window.answers[0])).toBeNull();
+    expect(window.combined.checked.map((f) => [f.symbol, f.shares])).toEqual([['OTHR', 30]]);
+    expect(window.combined.kept).toBe(true);
+    expect(rowOf(window.combined, 'opening_volume', 'FIXT')).toBeUndefined();
+    // in every order the plans are handed in
+    for (const order of everyOrderOf([sixty(), ...others()])) expect(windowOf({ made: others(), handIn: order, price: 100.4, opening: 5000 }).window).toEqual(window);
+
+    // EVERY OTHER PLAN OF THE STOCK, wherever it stands among the answers: three plans of the stock, the third family's
+    // with no record (its answer comes first), then the pullback's with no record (its answer comes last)
+    const third = () => byHand(breakdownIn('FIXT'), 25);
+    expect(answersIn(windowOf({ made: [sixty(), forty()], handIn: [sixty(), forty(), third()], price: 100.4, opening: 5000 }).window)).toEqual([['FIXT', 'ct1', null, ['plan_not_chosen']], ['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['book_position_unusable']]]);
+    const last = windowOf({ made: [forty(), third()], handIn: [sixty(), forty(), third()], price: 100.4, opening: 5000 }).window;
+    expect(answersIn(last)).toEqual([['FIXT', 'ct1', null, ['book_position_unusable']], ['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_not_chosen']]]);
+    expect(last.answers.slice(0, 2).map((x) => x.money)).toEqual([noRecord(FIRST), noRecord(FIRST)]);
+    expect(last.combined).toBeNull();
+    // two plans with no record beside one with: it names both, in the order of their ids
+    const two = windowOf({ made: [forty()], handIn: [sixty(), forty(), third()], price: 100.4, opening: 5000 }).window;
+    expect(answersIn(two)).toEqual([['FIXT', 'ct1', null, ['plan_not_chosen']], ['FIXT', 'dv1', null, ['book_position_unusable']], ['FIXT', 'tf1', null, ['plan_not_chosen']]]);
+    expect(two.answers[1].money).toEqual(noRecord(`${SIGNAL}_FIXT_ct1`, FIRST));
+
+    // UNRELATED STOCKS PROCEED: a plan of another stock with no record leaves this stock's two plans their 30 and 20
+    const apart = windowOf({ made: [sixty(), forty()], handIn: [sixty(), forty(), byHand(inStock('OTHR'), 30)], price: 100.4, opening: 5000 }).window;
+    expect(answersIn(apart)).toEqual([['FIXT', 'dv1', 20, []], ['FIXT', 'tf1', 30, []], ['OTHR', 'tf1', null, ['plan_not_chosen']]]);
+
+    // THE STOCK IS IDENTIFIED BY THE SETUP'S SYMBOL OR BY ITS ID. The plan with no record handed in under another
+    // symbol, or none: it is still the plan of the stock its id names, and that stock's other plan is not filled
+    const under = (symbol, made = others(), more = []) => windowOf({ made, handIn: [sixty(), ...made, ...more], price: 100.4, opening: 5000, amend: (plan, i) => (i === 0 ? { ...plan, setup: { ...plan.setup, symbol } } : plan) }).window;
+    for (const symbol of ['ELSE', 'fixt', 'FIXT ', '', undefined, null, 7]) {
+      const w = under(symbol);
+      expect(w.answers.map((x) => [x.setup.id.split('_').slice(1).join(' '), x.size?.shares ?? null]), String(symbol)).toEqual([['FIXT dv1', null], ['FIXT tf1', null], ['OTHR tf1', 30]]);
+      expect(w.answers[0].money, String(symbol)).toEqual(noRecord(FIRST));
+      expect(codesOf(w.answers[1]), String(symbol)).toContain('plan_not_chosen');
+    }
+    // under the symbol of another stock of the window: the plans of BOTH stocks are refused, and a third stock's fills
+    const both = under('OTHR', [...others(), byHand(inStock('THRD'), 10)]);
+    expect(both.answers.map((x) => [x.setup.id.split('_').slice(1).join(' '), x.size?.shares ?? null])).toEqual([['FIXT dv1', null], ['FIXT tf1', null], ['OTHR tf1', null], ['THRD tf1', 10]]);
+    expect([both.answers[0].money, both.answers[2].money]).toEqual([noRecord(FIRST), noRecord(FIRST)]);
+    expect(both.combined.checked.map((f) => [f.symbol, f.shares])).toEqual([['THRD', 10]]);
+
+    // A RECORD THE BOOK HOLDS AS AN OPEN POSITION is not this question: the plan handed in says the book holds it
+    // already, and the other plan is answered as the book stands (question 23, which stays with task 7.1)
+    const opened = () => { const first = sixty(); return { ...first, record: { ...first.record, state: 'open' } }; };
+    const held = windowOf({ made: [opened(), forty()], price: 100.4, opening: 5000 }).window;
+    expect(answersIn(held)).toEqual([['FIXT', 'dv1', 40, []], ['FIXT', 'tf1', null, ['book_holds_this_setup']]]);
+
+    // BOTH OF THE WINDOW'S OWN PROTECTIONS AT ONCE: a plan of another stock is sized beside (a) a plan handed in under
+    // its stock's name whose record is on another entry session and (b) a plan of its stock with no record. Each is
+    // named under its own why
+    const stray = { ...sixty(), record: { ...sixty().record, entrySession: '2026-06-12' } };
+    const missing = byHand(averageIn('OTHR'), 40);
+    const sized = byHand(inStock('OTHR'), 30);
+    const mixed = windowOf({ made: [stray, sized], handIn: [stray, sized, missing], price: 100.4, opening: 5000, amend: (plan, i) => (i === 0 ? { ...plan, setup: { ...plan.setup, symbol: 'OTHR' } } : plan) }).window;
+    expect(mixed.answers.map((x) => [x.setup.id.split('_').slice(1).join(' '), x.size?.shares ?? null])).toEqual([['FIXT tf1', null], ['OTHR dv1', null], ['OTHR tf1', null]]);
+    expect(mixed.answers[2].money).toEqual({
+      answer: 'follow_only',
+      reasons: [{
+        code: 'book_position_unusable', input: 'book.positions', ids: [FIRST, `${SIGNAL}_OTHR_dv1`], unnamed: 0,
+        causes: { [GROUP_NOT_AS_RECORDED]: [FIRST], [PLAN_HAS_NO_RECORD]: [`${SIGNAL}_OTHR_dv1`] },
+      }],
+    });
   });
 
   it('across the three families in one stock: the 1% is shared by the shares each plan was chosen with, rounded down, and what rounding leaves is used by nobody', () => {
