@@ -50,7 +50,8 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
     ['source.js', ['../corporateActionsNotTrusted.js', '../dailyBars/facts.js', '../dailyBars/factsReader.js', '../dailyBars/factsRun.js', '../dailyBars/splits.js', '../planWakes/moves.js', '../setupEvaluator/evidenceValues.js']],
     ['free.js', ['../planWakes/earnings.js', '../sharedResearch/formSchedule.js', '../sharedResearch/session.js', './model.js', './source.js']],
     ['paid.js', ['../evidence/publicationNames.js', '../explore/matchRule.js', '../sharedResearch/form.js', './model.js']],
-    ['check.js', ['../evidence/publicationNames.js', '../planWakes/intervals.js', '../sharedResearch/session.js', './free.js', './lines.js', './model.js', './paid.js']],
+    // updates.js: the one maker of the `read` block an update carries (the round after the Gate B sitting, section 6)
+    ['check.js', ['../evidence/publicationNames.js', '../planWakes/intervals.js', '../sharedResearch/session.js', './free.js', './lines.js', './model.js', './paid.js', './updates.js']],
     ['replay.js', ['../evidence/eodhdNews.js', '../sharedResearch/companies.js', './check.js', './model.js']],
     // session 2: the switch, the money, the store, the readings, the run, the readers and the night's counts
     ['gate.js', ['../../../src/config/planCheckFlags.js']],
@@ -363,7 +364,7 @@ const READERS = {
   playerUpdateRefOf: PANEL('source.js', 'store.js'), // one update's document: the panel's answers read it, in their own transaction
   ownUpdateOf: PANEL('source.js', 'store.js'), // that document as the asking player's own, or nothing
   updateReadOf: PANEL('panel.js', 'source.js'), // the update's optional `read` block, as a player may be sent it
-  updateReadBlockOf: [], // the same block, made. The check's own build will be its first caller (no check writes it yet)
+  updateReadBlockOf: [`${LIB}/check.js`], // the same block, made: the check writes it on each update, and nothing else makes one
 };
 /** Which file each reader is in: every function a file exports is a row above. */
 const READER_FILES = {

@@ -120,8 +120,9 @@ import { PROMPT_VERSIONS, checkStepOne, checkStepTwo, planBlockOf, stepOneReques
 import {
   CALM_CHECKS_TO_HOLDING, CHECK_RESULT_ORDER, CHECK_SCHEMA_ID, ENDED_BY_CODE, ENDED_REASON_PRICE, GIVEN_UP_SHOWN_MAX, KNOWN_MONITOR_MAX,
   PLAN_CHECK_RULE_VERSION, PLAN_HEALTH_STATES, READING_FAILED_MAX, SEEN_MOVES_MAX, SEEN_NEWS_MAX, SEEN_REPORTS_MAX, STEP_ONE_MAX_ITEMS, STEP_TWO_MAX_ITEMS,
-  UNREAD_MAX, UPDATE_ITEMS_MAX, UPDATE_SCHEMA_ID, checkIdOf, hasText, isIsoDay, isObject, sha256, updateIdOf,
+  UNREAD_MAX, UPDATE_ITEMS_MAX, UPDATE_SCHEMA_ID, checkIdOf, hasText, isIsoDay, isObject, isPos, sha256, updateIdOf,
 } from './model.js';
+import { updateReadBlockOf } from './updates.js';
 
 /**
  * The ledger's refusals: the month's money is used up; too many reservations are open at once (the budget's too, but
@@ -203,6 +204,25 @@ const paidEntryOf = (step, answer, extra) => ({
 
 /** What became of the model's sentence, as the record says it: it passed, it was removed, or none was judged (the line is code's: paid.js). */
 const sentenceOf = (answer) => answer.lineIsCodes ?? (answer.line ? 'passed' : 'removed');
+
+/**
+ * What the check read, for the player's update (updates.js: counts of what was read, never of calls or money). Each
+ * from what the check already has in hand:
+ *   headlines        the headlines it was handed (none when the news was not read)
+ *   headlinesCut     the vendor's list was cut at its limit: there were more
+ *   priceNights      the nights whose stored close it was handed, a first check's starting night among them
+ *   reportCalendar   the report calendar was read for the plan's own stock. A read that failed for the stock, or a stock
+ *                    the vendor cannot be asked about, is not one
+ */
+function readBlockOf({ symbol, readings, news, sessions, night }) {
+  const nights = new Set([...sessions, readings?.start].filter((s) => isIsoDay(s?.date) && s.date <= night && isPos(s.close)).map((s) => s.date));
+  const calendar = readings?.earnings;
+  return updateReadBlockOf({
+    headlines: news.known.length, headlinesCut: news.state === 'read' && readings?.news?.cut === true,
+    priceNights: readings?.prices?.state === 'read' ? nights.size : 0,
+    reportCalendar: calendar?.state === 'read' && isObject(calendar.bySymbol) && Object.hasOwn(calendar.bySymbol, symbol) && calendar.bySymbol[symbol]?.state === 'read',
+  });
+}
 
 /**
  * A wake's move of record as a thing the check carries (see the header). Null for anything that is not one: a move with
@@ -803,6 +823,7 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
     figures: items.some((i) => i.kind === 'report') ? 'earnings_per_share_only' : null,
     priceTest,
     knownAdded: known.add !== null, planEnded: ends !== null, nextCheckDate: nextCheck?.ok ? nextCheck.date : null, wordsVersion: PLAN_CHECK_WORDS_VERSION,
+    read: readBlockOf({ symbol, readings, news, sessions, night }),
     ...(wokenMoves.length > 0 ? { wokenMoves } : {}),
   };
   record.updateNotSent = update !== null ? null : silent ? 'strained_quiet' : items.length > 0 ? 'no_line_with_items' : 'no_line';

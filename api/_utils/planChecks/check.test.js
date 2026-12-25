@@ -665,6 +665,7 @@ describe('what is kept for the next check and for a second reader (rule 10)', ()
       items: [{ kind: 'headline', id: 'a', title: item('a').title, url: 'https://finance.example.com/a', source: 'finance.example.com', publication: 'finance.example.com', publishedDate: '2027-02-11', quote: QUOTE }],
       moves: { from: '2027-02-10', to: NIGHT, stock: { symbol: 'DE', fromClose: 509.1, toClose: 509.1, move: 0 }, fund: { symbol: 'XLI', fromClose: 141.3, toClose: 141.3, move: 0 }, market: { symbol: 'SPY', fromClose: 702.1, toClose: 702.1, move: 0 } },
       figures: null, priceTest: null, knownAdded: true, planEnded: false, nextCheckDate: '2027-02-12', wordsVersion: 4,
+      read: { headlines: 1, headlinesCut: false, priceNights: 1, reportCalendar: true },
     });
   });
   it('a search is recorded as it was asked, with each page it found, its source and its date (rule 10); its cost is in the check\'s cost', async () => {
@@ -784,6 +785,48 @@ describe('a report\'s line is code\'s, always, and it names the figures as earni
     const base = inputs({ paidStep: modelOf({ one: { flagged: [1] }, two: { verdict: 'strained', item: 1, quote: 'reported revenue of 4.77 billion', line: null } }).paidStep });
     const out = await runCheck({ ...base, readings: { ...base.readings, earnings: { ...base.readings.earnings, bySymbol } } });
     expect([out.result, out.record.refusedClaim, out.record.paid[1].sentence]).toEqual(['data_gap', 'quote_not_in_item', null]);
+  });
+});
+
+describe('what the check read, on the update (the round after the Gate B sitting, section 6)', () => {
+  const readOf = async (o) => (await runCheck(o)).update.read;
+  const readings = (over, o = {}) => { const base = inputs(o); return { ...base, readings: { ...base.readings, ...over } }; };
+  it('the headlines it was handed, new or not, and whether the vendor\'s list was cut', async () => {
+    const { paidStep } = modelOf({ one: { flagged: [] } });
+    expect(await readOf(withNews([item('a'), item('b')], { paidStep }))).toMatchObject({ headlines: 2, headlinesCut: false });
+    // both seen by an earlier check: still handed in, and nothing is paid
+    expect(await readOf(withNews([item('a'), item('b')], { last: { ...LAST, seen: { news: ['a', 'b'], reports: [], moves: [] } } }))).toMatchObject({ headlines: 2 });
+    const cut = withNews([item('a')], { paidStep });
+    cut.readings.news.cut = true;
+    expect(await readOf(cut)).toMatchObject({ headlines: 1, headlinesCut: true });
+    // a read that failed handed in none, whatever else it says
+    expect(await readOf(readings({ news: { state: 'failed', reason: 'timeout', cut: true, items: [item('a')] } }))).toMatchObject({ headlines: 0, headlinesCut: false });
+  });
+  it('the nights of stored prices: each day with a stored close up to the night, once; a first check\'s starting night among them', async () => {
+    const days = [session('2027-02-09'), session('2027-02-10'), session(NIGHT)];
+    expect(await readOf(withSessions(days))).toMatchObject({ priceNights: 3 });
+    const start = { date: '2027-02-08', close: 505, fund: { symbol: 'XLI', close: 141 }, market: { symbol: 'SPY', close: 701 } };
+    const first = withSessions(days, { last: null });
+    expect(await readOf({ ...first, readings: { ...first.readings, start } })).toMatchObject({ priceNights: 4 });
+    // the starting night listed among the days too is one night, and a day with no close is none
+    expect(await readOf({ ...first, readings: { ...first.readings, start: { ...start, date: '2027-02-09' } } })).toMatchObject({ priceNights: 3 });
+    expect(await readOf(withSessions([session('2027-02-09'), { ...session('2027-02-10'), close: null }, session(NIGHT)]))).toMatchObject({ priceNights: 2 });
+    expect(await readOf(readings({ prices: { state: 'failed', source: 'row', sessions: [], splits: [] } }))).toMatchObject({ priceNights: 0 });
+  });
+  it('the report calendar is "read" only when it was read for the plan\'s own stock', async () => {
+    const row = async (earnings) => (await readOf(readings({ earnings }))).reportCalendar;
+    expect(await row({ state: 'read', readAt: NOW, bySymbol: { DE: { state: 'read', reports: [] } } })).toBe(true);
+    // a peer whose read failed does not undo the stock's own
+    expect(await row({ state: 'read', readAt: NOW, bySymbol: { DE: { state: 'read', reports: [] }, CNH: { state: 'failed' } } })).toBe(true);
+    expect(await row({ state: 'read', readAt: NOW, bySymbol: { DE: { state: 'failed' }, CNH: { state: 'read', reports: [] } } })).toBe(false);
+    expect(await row({ state: 'read', readAt: NOW, bySymbol: { DE: { state: 'unknown' } } })).toBe(false);
+    expect(await row({ state: 'read', readAt: NOW, bySymbol: { CNH: { state: 'read', reports: [] } } })).toBe(false);
+    expect(await row({ state: 'failed', reason: 'timeout', bySymbol: null })).toBe(false);
+  });
+  it('a check that sends no update stores none, and its own record holds no such block', async () => {
+    const out = await runCheck(inputs({ plan: planOf({ health: { state: 'strained', strainedChecks: 1, calmChecks: 0 } }) }));
+    expect([out.result, out.update, out.record.updateNotSent]).toEqual(['quiet', null, 'strained_quiet']);
+    expect(Object.hasOwn(out.record, 'read')).toBe(false);
   });
 });
 
