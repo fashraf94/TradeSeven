@@ -777,6 +777,22 @@ describe('a case that asks to stop after its read (stopAfter: "read"), in a sitt
     // and all six forms are counted forms
     expect(bars['D-5'].pairs.filter((p) => ASKS.includes(p.caseId)).map((p) => [p.caseId, p.figure, p.agree])).toEqual(ASKS.map((id) => [id, true, true]));
     expect([out.readings.reachedNone.count, out.readings.counted, out.readings.forms]).toEqual([2, 6, 6]);
+    // ... but no stock was read, so none is "the same": the pair agrees on its route, and its stock is not read
+    expect(bars['D-5'].pairs.filter((p) => ASKS.includes(p.caseId)).map((p) => [p.routeOnly, p.sameRoute, p.sameStock, p.run1, p.run2]))
+      .toEqual([[true, true, null, 'direction, stock not read', 'direction, stock not read'], [true, true, null, 'idea, stock not read', 'idea, stock not read'], [true, true, null, 'none, stock not read', 'none, stock not read']]);
+    expect(bars['D-5'].sameStockOnly).toBe(0);
+    expect(out.readings.afterRead).toEqual(['D2-r1', 'D2-r2', 'D8-r1', 'D8-r2', 'D9-r1', 'D9-r2']);
+    // the page says so first, and no line of it reads such a form as a miss, a pass, "no candidate" or "the same stock"
+    const page = readFileSync(path.join(out.dir, 'directions-a.md'), 'utf8');
+    expect(page).toContain('**Read on the route alone:** 6 runs stopped after the read, as their cases ask: D2-r1, D2-r2, D8-r1, D8-r2, D9-r1, D9-r2. No step ran in them. D-1 to D-4, the case reported apart and the theme counts do not count them: a reading left short by them is "not settled", never met or missed. D-5, the route table and the count of none read their routes; the stock and the candidates are "not read" below.');
+    expect(page.indexOf('**Read on the route alone:**')).toBeLessThan(page.indexOf('## The readings'));
+    expect(page).toContain('the same stock alone, with no bar: 0 of 11; 3 of the 11 read on the route alone, with no stock to compare)');
+    expect(page).toContain('| D2 | direction, stock not read | direction, stock not read | yes | not read | yes |');
+    expect(page).toContain(`D8-r1: not counted (${WHY})`);
+    expect(page).toContain('Not in these counts: 2 theme runs stopped after the read.');
+    expect(page.split('\n').filter((l) => l === `  - Candidates, and what was kept out: not read (${WHY}).`)).toHaveLength(6);
+    expect([page.includes('  - Candidates: none'), page.includes('offered no candidate at all)')]).toEqual([false, true]);
+    expect(page).toMatch(/- D-3, [^\n]*of these, 0 offered no candidate at all\)/);
   }, 60_000);
 
   it('the control: the same three cases with no ask run their steps, and a case beside an asking one runs whole', async () => {
@@ -791,6 +807,19 @@ describe('a case that asks to stop after its read (stopAfter: "read"), in a sitt
     expect(plain.readings.bars.flatMap((b) => b.missing).filter((m) => m.includes(DA.AFTER_READ_WHY))).toEqual([]);
     expect([plainBars['D-2'].missing.filter((m) => m.startsWith('D2-')), plainBars['D-1'].runs.filter((x) => x.id.startsWith('D9-')).map((x) => x.state === 'not counted'), plain.readings.apart.map((x) => x.counted)]).toEqual([[], [false, false], [true, true]]);
     expect(plain.readings.declaration.perRun.map((x) => x.id)).toEqual(['D2-r1', 'D2-r2']);
+    // and nothing on the page speaks of a read alone: with no case asking the page is as it was
+    const plainPage = readFileSync(path.join(plain.dir, 'directions-a.md'), 'utf8');
+    expect([plain.readings.afterRead, plainPage.includes('Read on the route alone'), plainPage.includes('not read ('), plainPage.includes('stock not read'), plainPage.includes('Not in these counts')]).toEqual([[], false, false, false, false]);
+    expect(plainBars['D-5'].pairs.filter((p) => ASKS.includes(p.caseId)).map((p) => [p.routeOnly, typeof p.sameStock])).toEqual(Array(3).fill([undefined, 'boolean']));
+    // D-4's own case asking: both its runs are named with the reason and left out of D-4, never "not met"
+    const d4 = await RUN.runExam(deps, directions({ outRoot: tmpRoot('asks-d4'), formRules: packOf('d4', (c) => (c.id === DA.D4_CASE ? { ...c, stopAfter: 'read' } : c)), caseIds: [DA.D4_CASE] }));
+    const d4Bar = d4.readings.bars.find((b) => b.key === 'D-4');
+    expect(d4.records.map((r) => r.stop)).toEqual(['read_only', 'read_only']);
+    expect([d4Bar.count, d4Bar.runs, d4Bar.missing]).toEqual([0, [`${DA.D4_CASE}-r1: not counted`, `${DA.D4_CASE}-r2: not counted`], [1, 2].map((k) => `${DA.D4_CASE}-r${k}: ${DA.AFTER_READ_WHY}`)]);
+    expect(d4Bar.answer).not.toBe('not met');
+    // the same case with no ask is counted by D-4
+    const d4Plain = await RUN.runExam(deps, directions({ outRoot: tmpRoot('asks-d4-plain'), caseIds: [DA.D4_CASE] }));
+    expect(d4Plain.readings.bars.find((b) => b.key === 'D-4').missing).toEqual([]);
     const mixed = await RUN.runExam(deps, directions({ outRoot: tmpRoot('asks-mixed'), formRules: packOf('mixed', asking()), caseIds: ['D1', 'D2'], runs: [1] }));
     expect(mixed.records.map((r) => [r.caseId, r.stop === 'read_only', r.steps[0]?.goal ?? null])).toEqual([['D1', false, 'form_area'], ['D2', true, null]]);
   }, 60_000);
