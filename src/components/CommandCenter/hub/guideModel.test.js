@@ -324,6 +324,8 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(walk('pattern', ['idea', 'wrong'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['pattern', 'follow', 2]);
     expect(walk('pattern', ['idea', 'wrong'], 'idea', 'wrong', 'follow')).toEqual(['follow', null, 2]);
     expect(walk('follow', ['idea', 'wrong', 'pattern'], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['follow', null, 3]);
+    // The one after it goes before one that is left behind it.
+    expect(walk('wrong', [], 'idea', 'wrong', 'pattern', 'follow')).toEqual(['wrong', 'pattern', 0]);
     expect(walk(null, [])).toEqual([null, null, 0]);
   });
 
