@@ -39,6 +39,7 @@ const { NOTICE_VERSION } = await import('../invitedPlayers/notice.js');
 const { RUN_RATE_LIMITED, RUN_SERVER_ERROR } = await import('../directionPlans/lines.js');
 const { playerAnswerOf } = await import('../invitedPlayers/playerView.js');
 const { pictureAnswerOf } = await import('./answer.js');
+const { WHY } = await import('./model.js');
 
 const [ID, PLAN, SESSION] = ['plan-1', 'ideaPlans/plan-1', 'sharedResearchSessions/plan-1'];
 const OFF = { picture: null, code: 'off' };
@@ -190,6 +191,33 @@ describe('an invited player', () => {
     holding({ ...plan({ status: 'ended' }), ...NOTICE });
     expect((await ask()).body).toEqual({ picture: null, code: 'plan_not_followed' });
     for (const id of ['', '__x__', 'a/b', 'x'.repeat(4000)]) expect([id, (await ask(id)).body]).toEqual([id, NOT_FOUND]);
+  });
+});
+
+// The plan thread's go of 24 Dec 2026 (the groundwork of the onboarding guide), item 5: "A passed check day is never printed." The picture
+// measures from its own night, which is stored the next morning or later; the page prints the report's day (directionPlans/pageCheckDay.js).
+describe('a day it marks that has passed by now', () => {
+  const DAY = '2026-12-22'; // the session after the picture's night
+  const waits = { state: 'filled', reason: null, date: DAY, rule: 'earnings', what: 'Whether orders are still rising.', earningsSymbol: 'AAPL', earningsWithin15: [{ symbol: 'AAPL', date: DAY }] };
+  const fields = { nextCheck: waits };
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const at = async (iso) => { vi.setSystemTime(Date.parse(iso)); return (await ask()).body.picture; };
+  it.each([
+    ['the founder, a followed plan', asOwner, () => ({ [PLAN]: planOn('AAPL', { fields }) })],
+    ['the founder, a plan to choose', asOwner, () => ({ [SESSION]: sessionOn('AAPL', { fields }) })],
+    ['an invited player, a followed plan', asInvited, () => ({ [PLAN]: planOn('AAPL', { fields }), ...NOTICE })],
+    ['an invited player, a plan to choose', asInvited, () => ({ [SESSION]: sessionOn('AAPL', { fields }), ...NOTICE })],
+  ])('%s: both marks until the end of that Eastern day, then neither, each with the picture\'s own reason for none', async (_who, as, docs) => {
+    as();
+    const log = holding(docs());
+    const before = await at('2026-12-23T04:59:00.000Z');
+    expect([before.night, before.plan.nextCheck, before.plan.nextReport]).toEqual([S, { date: DAY, why: null }, { date: DAY, symbol: 'AAPL', why: null }]);
+    const after = await at('2026-12-23T05:00:00.000Z');
+    expect([after.plan.nextCheck, after.plan.nextReport]).toEqual([{ date: null, why: WHY.notStored }, { date: null, symbol: null, why: WHY.noReportStored }]);
+    // nothing else of the picture is changed, and nothing is written
+    expect({ ...after, plan: { ...after.plan, nextCheck: before.plan.nextCheck, nextReport: before.plan.nextReport } }).toEqual(before);
+    expect(log.writes).toBe(0);
   });
 });
 

@@ -1035,8 +1035,8 @@ describe('Amendment J PH-106: no hub string says "in use", and every read of a d
 // them word for word, and may reword any, so a reword is a change to these rows and to nothing else. The counts are filled in, so no new number is written.
 describe('the Plans tab: its lines, exactly', () => {
   it('every line of the table, and none beside them', () => {
-    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, none, ...chart }, ...rest } = PLANS_HUB_COPY;
-    expect({ ...rest, pilot, direction, run, board, chart }).toEqual({
+    const { pilot: { following, ...pilot }, countSpoken, direction: { used, ...direction }, run: { ready, ...run }, board: { toChoose, following: followingHalf, wrongIf, leaves, ...board }, chart: { average, high, low, highAndLow, from, restated, found, label, step, reports, none, ...chart }, page: { startedFrom, ...page }, ...rest } = PLANS_HUB_COPY;
+    expect({ ...rest, pilot, direction, run, board, chart, page }).toEqual({
       tab: 'Plans',
       nothingBought: 'Nothing has been bought',
       noPlansYet: 'No plans yet. Give your agents a direction to start.',
@@ -1090,6 +1090,11 @@ describe('the Plans tab: its lines, exactly', () => {
         loading: 'Loading the chart.', failed: 'The chart could not be loaded.',
         stopAndTarget: 'Stop and target', averages: 'Averages', keyLevels: 'Key levels', keyLevelsAre: 'The plan\'s and the pattern\'s own numbers.',
       },
+    });
+    // Where a plan's direction started, by the server's code for the place (the go of 24 Dec 2026, Part 4: approved word for word).
+    expect(Object.fromEntries(Object.entries(startedFrom).map(([place, line]) => [place, line('The grid is full')]))).toEqual({
+      x: 'Started from X: The grid is full', news: 'Started from the news: The grid is full', youtube: 'Started from YouTube: The grid is full',
+      reddit: 'Started from Reddit: The grid is full', tiktok: 'Started from TikTok: The grid is full', own_words: 'Started with your own words: The grid is full',
     });
     expect([low(20), highAndLow(20)]).toEqual(['20-session low', '20-session high and low']);
     expect([average(20), average(50), high(20), from('Mon Dec 21'), restated('Wed Aug 12'), found('Mon Dec 14'), reports('NRTL', 'Thu Feb 18')]).toEqual([

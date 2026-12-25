@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  PLAN_WORDS_VERSION, planDateWordsOf, startedLineOf, stoppedLineOf, PLAN_NOT_FINISHED_LINE, PLAN_NO_CHOICE_LINE, planLimitLineOf, PLAN_STALE_LINE,
+  PLAN_WORDS_VERSION, planDateWordsOf, startedCheckWordsOf, startedLineOf, stoppedLineOf, PLAN_NOT_FINISHED_LINE, PLAN_NO_CHOICE_LINE, planLimitLineOf, PLAN_STALE_LINE,
   PLAN_NOT_FOUND_LINE,
 } from './words.js';
 import { PLAN_REFUSAL_LINES, PLAN_FOLLOW_MAX } from './model.js';
@@ -44,7 +44,27 @@ describe('the fixed lines, word for word (ruling R8)', () => {
     });
     expect(PLAN_REFUSAL_LINES.plan_limit).toBe(planLimitLineOf(PLAN_FOLLOW_MAX));
     expect([PLAN_NOT_FINISHED_LINE, PLAN_NO_CHOICE_LINE, PLAN_STALE_LINE, PLAN_NOT_FOUND_LINE].every((l) => Object.values(PLAN_REFUSAL_LINES).includes(l))).toBe(true);
-    expect(PLAN_WORDS_VERSION).toBe(1);
+    // 2 since 24 Dec 2026: the story's first line without its second sentence when the check day had passed at Follow
+    expect(PLAN_WORDS_VERSION).toBe(2);
+  });
+});
+
+// The plan thread's go of 24 Dec 2026, Part 4, item 5: "At Follow, when the plan's check day is before today's Eastern
+// day, the story's first line ends after its first sentence ("You started following {label}.")." No word is new.
+describe('the next check in the story\'s first line: only while its day has not passed', () => {
+  const line = (day, start) => startedLineOf({ label: DE, nextCheckWords: startedCheckWordsOf(day, start) });
+  it.each([
+    ['ahead', '2026-12-23', '2026-12-16', 'You started following Deere & Company (DE). Its next check is Wednesday, December 23.'],
+    ['the day it is followed', '2026-12-23', '2026-12-23', 'You started following Deere & Company (DE). Its next check is Wednesday, December 23.'],
+    ['the day before', '2026-12-22', '2026-12-23', 'You started following Deere & Company (DE).'],
+    ['the last day of the year before', '2026-12-31', '2027-01-02', 'You started following Deere & Company (DE).'],
+    ['next year', '2027-01-07', '2026-12-30', 'You started following Deere & Company (DE). Its next check is Thursday, January 7, 2027.'],
+  ])('%s: %s, followed %s', (_what, day, start, words) => {
+    expect(line(day, start)).toBe(words);
+  });
+  it('with no start day to compare with, the day is said; with no day, there is nothing to say', () => {
+    expect(startedCheckWordsOf('2026-12-23', null)).toBe(planDateWordsOf('2026-12-23', null));
+    for (const day of [null, undefined, '', 'soon', 20261223]) expect(startedCheckWordsOf(day, '2026-12-01'), String(day)).toBeNull();
   });
 });
 
@@ -67,6 +87,7 @@ describe('every line passes the word checks', () => {
   const lines = [
     startedLineOf({ label: DE, nextCheckWords: planDateWordsOf('2026-12-23', '2026-12-16') }),
     startedLineOf({ label: DE, nextCheckWords: planDateWordsOf('2027-01-07', '2026-12-30') }),
+    startedLineOf({ label: DE, nextCheckWords: null }),
     stoppedLineOf({ label: DE }),
     ...Object.values(PLAN_REFUSAL_LINES),
   ];

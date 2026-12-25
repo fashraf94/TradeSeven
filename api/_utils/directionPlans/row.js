@@ -18,6 +18,7 @@ import { evidenceOf, EVIDENCE_LEVELS } from './evidence.js';
 import { etDateOf } from '../sharedResearch/session.js';
 import { sessionAfter } from '../sharedResearch/formSchedule.js';
 import { FORM_EARNINGS_LOOKAHEAD_SESSIONS } from '../../../src/constants/sharedResearch.js';
+import { startedFromOf } from './startedFrom.js';
 import { ROW } from './lines.js';
 
 export const PLAN_ROW_SCHEMA = 'plan-row/v1';
@@ -133,13 +134,15 @@ const liquidityTierOf = (facts) => (facts?.liquidityTier?.ok === true && hasText
  * The row a finished form stores, or null when the form did not finish complete with a chosen stock. `findings`: its
  * research record's findings, this step's included; `urls`: the searches the form ran (form.js searchedUrlsOf); `night`:
  * what source.js read of the last stored night (`{ night, facts }`, or `{ night: null, reason }`); `nowIso`: when it finished.
+ * `startedFrom`: where the run's direction started, as its session keeps it (startedFrom.js); a row without one has no such field.
  */
-export function planRowOf({ form, findings, urls, night = null, nowIso }) {
+export function planRowOf({ form, findings, urls, night = null, nowIso, startedFrom = null }) {
   if (form?.state !== 'complete' || !hasText(form.choice?.symbol)) return null;
   const day = typeof nowIso === 'string' ? etDateOf(nowIso) : null;
   if (!isDay(day)) return null;
   const w = form.fields?.wrongIf ?? {};
   const span = spanOf(form, day);
+  const started = startedFromOf(startedFrom);
   return {
     schema: PLAN_ROW_SCHEMA,
     lead: ROW_LEAD,
@@ -150,6 +153,7 @@ export function planRowOf({ form, findings, urls, night = null, nowIso }) {
     idea: ideaOf(form),
     // the player's own words, only when they typed a sentence (a ticker has no direction to show)
     direction: form.input?.read === 'sentence' && hasText(form.input.text) ? form.input.text : null,
+    ...(started ? { startedFrom: started } : {}),
     evidence: evidenceOf({ form, findings, urls, finishedDay: day }),
     span,
     test: { line: hasText(w.text) ? w.text : null, check: hasText(w.check) ? w.check : null, percent: w.check === 'price' && Number.isFinite(w.value?.percent) ? w.value.percent : null },
@@ -177,7 +181,8 @@ function evidenceViewOf(e) {
 
 // A day is drawn as "next" only while it is today or ahead (`todayEt`, the Eastern day of the read): a next check or a
 // next report that has passed is not said. `check`: the next check's day, the plan's own once the row is followed.
-const ahead = (day, todayEt) => (isDay(day) && isDay(todayEt) && day >= todayEt ? day : null);
+// Exported for the plan's own page, which leaves a passed check day out by this same rule (pageCheckDay.js).
+export const ahead = (day, todayEt) => (isDay(day) && isDay(todayEt) && day >= todayEt ? day : null);
 
 function spanViewOf(row, todayEt, check) {
   const group = SPAN_GROUPS.includes(row.span?.group) ? row.span.group : 'none';
@@ -216,7 +221,8 @@ function answerByViewOf(answerBy, todayEt, check) {
 
 /**
  * The fields a row of either kind takes from its stored row, in the screen's words. `todayEt`: the Eastern day of the
- * read. `check`: the next check's day when the row's own is not the one to say (a followed plan's).
+ * read. `check`: the next check's day when the row's own is not the one to say (a followed plan's). `checkDay` is that
+ * day itself (YYYY-MM-DD), or null once it has passed: the screen says it in words of its own and compares no dates.
  */
 export function rowViewOf(row, { todayEt, check = row.nextCheck }) {
   return {
@@ -225,11 +231,13 @@ export function rowViewOf(row, { todayEt, check = row.nextCheck }) {
     name: hasText(row.name) ? row.name : null,
     idea: hasText(row.idea) ? row.idea : null,
     direction: hasText(row.direction) ? row.direction : null,
+    startedFrom: startedFromOf(row.startedFrom),
     evidence: evidenceViewOf(row.evidence),
     span: spanViewOf(row, todayEt, check),
     risk: riskViewOf(row.risk),
     test: hasText(row.test?.line) ? { line: row.test.line, percent: Number.isFinite(row.test.percent) ? row.test.percent : null } : null,
     answerBy: answerByViewOf(row.answerBy, todayEt, check),
+    checkDay: ahead(check, todayEt),
     archetype: null,
   };
 }
@@ -252,10 +260,11 @@ export const planLeavesMsOf = (plan) => (plan?.status === 'ended' && Number.isFi
 
 /**
  * A followed plan's row: the plan's own id, revision, health and newest story line, and from its form's stored row the
- * same evidence, span, risk, idea and direction it had before it was followed. `row` null (a plan followed before rows
- * were stored): those fields are null, and its risk reads "Not known yet". The next check it names is the plan's own
- * (`plan.nextCheck.date`), which moves as the plan is checked; the stored row's is the day the form set. An ended plan
- * is checked no more, so its row names no next check; its test's own date and the company's own report still stand.
+ * same evidence, span, risk, idea and direction it had before it was followed, and where that direction started. `row`
+ * null (a plan followed before rows were stored): those fields are null, and its risk reads "Not known yet". The next
+ * check it names is the plan's own (`plan.nextCheck.date`), which moves as the plan is checked; the stored row's is the
+ * day the form set. An ended plan is checked no more, so its row names no next check and has no check day; its test's own
+ * date and the company's own report still stand.
  */
 export function followedRowOf({ plan, row, nowMs, todayEt }) {
   const last = Array.isArray(plan.story) && plan.story.length > 0 ? plan.story.at(-1) : null;
@@ -265,7 +274,8 @@ export function followedRowOf({ plan, row, nowMs, todayEt }) {
   const check = plan.status === 'ended' ? null : isDay(plan.nextCheck?.date) ? plan.nextCheck.date : row?.nextCheck ?? null;
   const stored = row ? rowViewOf(row, { todayEt, check }) : {
     lead: ROW_LEAD, symbol: plan.choice?.symbol ?? null, name: hasText(plan.choice?.name) ? plan.choice.name : null,
-    idea: null, direction: null, evidence: null, span: null, risk: riskViewOf(null), test: null, answerBy: null, archetype: null,
+    idea: null, direction: null, startedFrom: null, evidence: null, span: null, risk: riskViewOf(null), test: null, answerBy: null,
+    checkDay: ahead(check, todayEt), archetype: null,
   };
   return {
     kind: 'followed', planId: plan.planId, rev: plan.rev, ...stored,

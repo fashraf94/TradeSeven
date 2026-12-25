@@ -216,7 +216,8 @@ async function runAll({ form = 'off', invited = undefined, players = PLAYERS } =
   const session = env.doc(`sharedResearchSessions/${a}`);
   const built = planOf({ session, record: env.doc(`researchWork/${session.researchWorkId}`), userId: FOUNDER, nowIso: NOW });
   expect(built.ok).toBe(true);
-  env.store.set(`ideaPlans/${a}`, built.plan);
+  // saved before 24 Dec 2026, as the golden holds it: with the words' first version (words.js is at its second since)
+  env.store.set(`ideaPlans/${a}`, { ...built.plan, wordsVersion: 1 });
   env.store.set(`ideaPlanIndex/${FOUNDER}`, { userId: FOUNDER, following: [a], updatedAt: NOW });
   const rowsAtSetup = { [`sharedResearchSessions/${a}`]: env.doc(`sharedResearchSessions/${a}`).planRow };
   state.form = form;

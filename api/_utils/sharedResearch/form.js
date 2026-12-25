@@ -1577,7 +1577,8 @@ export function matchOf(form, findingsById) {
 /**
  * The step's end. `close`: readLastClose's answer for a price wrong-if (or null); `earnings`: readEarningsDates's answer
  * (or null when this is not the last step); `step`: the step's entry (stepId, pass, kind, searched, costUsd, elapsedMs,
- * at). On the last step: the peer map's peers joined to the agent's (`mapPeers`: peerMap.js peerMapPeersOf's answer for
+ * at; and `searchFailed` and `closeFailed`, each on it only when that read failed).
+ * On the last step: the peer map's peers joined to the agent's (`mapPeers`: peerMap.js peerMapPeersOf's answer for
  * the chosen stock, which the route hands in; left out, the peers stay as the agent's work left them), the next check
  * date by code, every open field `not_verified` with its reason, the match check and the state (`complete` only when the
  * fields it needs are filled — all but the peers, FORM_COMPLETE_NEEDS_PEERS — and the match holds).

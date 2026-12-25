@@ -128,6 +128,8 @@ import { advanceRun } from '../_utils/directionPlans/advance.js';
 import { runFailureLineOf } from '../_utils/directionPlans/lines.js';
 import { readPlansTab, readTabDay } from '../_utils/directionPlans/tab.js';
 import { planRowOf } from '../_utils/directionPlans/row.js';
+import { startedFromOf } from '../_utils/directionPlans/startedFrom.js';
+import { pageFormOf, pagePictureOf, pagePlanOf } from '../_utils/directionPlans/pageCheckDay.js';
 import { readRiskNight } from '../_utils/directionPlans/source.js';
 import { pictureAnswerOf } from '../_utils/planPicture/answer.js';
 
@@ -278,7 +280,7 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   // other caller `plans` is an unknown list and the request goes on below exactly as before
   if (req.query?.list === 'plans' && (invited || sharedResearchFormOnFor(uid))) return readTabOp(res, { db, uid, invited, nowMs: t0 });
   // the plan page (session 2): one plan's or one finished form's picture, by its id, only when no list, run or session is asked for
-  if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined && req.query?.sessionId === undefined) return readPictureOp(req, res, { db, uid, invited });
+  if (typeof req.query?.picture === 'string' && req.query?.list === undefined && req.query?.runId === undefined && req.query?.sessionId === undefined) return readPictureOp(req, res, { db, uid, invited, nowMs: t0 });
   const day = await readQuota(db, { uid, nowIso });
   if (req.query?.list === 'open') {
     // beta task 2.4: a finished form is left out for a caller the form's switch admits (ruling R10); an invited player's
@@ -305,8 +307,13 @@ async function handleGet(req, res, { db, uid, frame = false, invited = false }) 
   const companies = await companiesFor(db, record, session);
   // beta task 1.2: a research form's session reads back its form (none exists while the form's switch has never been on)
   if (shapeIn(session) === FORM_SHAPE) {
+    const form = formViewOf(session.form ?? null);
     return res.status(200).json({
-      session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies, form: formViewOf(session.form ?? null), next: session.form?.next ?? null, quota: quotaViewOf(day),
+      session: sessionViewOf(session), record: projectionOf(record, { lines, nowIso }), companies,
+      // the page of a plan to choose reads this: a check day that has passed is left out (directionPlans/pageCheckDay.js), for a caller the
+      // form's switch admits; with the switch off the form is answered exactly as before
+      form: invited || sharedResearchFormOnFor(uid) ? pageFormOf(form, etDateOf(nowIso)) : form,
+      next: session.form?.next ?? null, quota: quotaViewOf(day),
     });
   }
   if (shapeOf(session) === 'builder') {
@@ -1451,8 +1458,11 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
   // the map's read failing leaves the date as with no map; it is logged, never stored (review RB-1)
   if (earningsMap && !earningsMap.ok) console.error('[shared-research] the peer map earnings read failed:', earningsMap.reason ?? 'unknown');
   const findingsById = new Map([...currentFindingsOf(record), ...checked.findings].map((f) => [f.findingId, f]));
+  // a read that failed is said on the step, and only then: the step goes on without it. Nothing else of its end tells a search
+  // that failed from one that found nothing, and a later step's wrong-if writes over the reason that the close was not read
+  // (a run's ending asks for both: directionPlans/run.js)
   const step = {
-    stepId, pass: form.pass, kind, searched: Boolean(r), calls: turn.attempts ?? 1,
+    stepId, pass: form.pass, kind, searched: Boolean(r), ...(r?.error ? { searchFailed: true } : {}), ...(close?.ok === false ? { closeFailed: true } : {}), calls: turn.attempts ?? 1,
     costUsd: Math.round(((turn.costUsd ?? 0) + retrievalTally.costDollars) * 1e6) / 1e6, elapsedMs: Date.now() - t0, at: persistIso,
   };
   const nextForm = withNotes(settleFormStep(checked.form, { close, earnings, todayEt, step, findingsById, nowIso: persistIso, mapPeers }), checked.notes);
@@ -1480,6 +1490,7 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
       // the row is worked out inside the save, from the form and the record it writes and the session it read
       row: rowNight ? (written, recordWritten, stored) => planRowOf({
         form: written, findings: recordWritten.findings, urls: searchedUrlsOf(stored, r && !r.error ? fit.items : []), night: rowNight, nowIso: persistIso,
+        startedFrom: stored.startedFrom,
       }) : null,
     }));
   } catch (err) {
@@ -1592,24 +1603,29 @@ async function readStep(res, { db, uid, sessionId, stepId, session, record, form
 // does, and no GET reads a plan. The player's id is the gate's verified uid; no body field is read as an id. Every read
 // and write is the plan store's (ideaPlans/store.js): no model call and no search. Save and stop each hand their writer
 // the plan's entry (beta task 2.2, session 2), at the time the plan holds.
+//
+// A plan is answered whole as its page reads it: a check day that has passed is left out (directionPlans/pageCheckDay.js).
+// That is so for each of the four ways a plan leaves here: a save, a read, a stop, and the refusal of a stop that comes
+// with the plan as it is now (`plan_stale`), which the page draws too. The stored plan keeps its day.
 
 async function handlePlan(body, res, { db, uid }) {
+  const nowIso = new Date().toISOString();
+  const pageOf = (plan) => pagePlanOf(plan, etDateOf(nowIso));
   if (body.op === 'save') {
     if (!isHostId(body.sessionId)) throw refuse(400, 'invalid_request');
-    const nowIso = new Date().toISOString();
     const saved = await savePlan(db, { uid, sessionId: body.sessionId, nowIso, events: (plan) => [planFollowedEventOf({ userId: uid, plan, at: nowIso })] });
-    return answer(res, 200, { plan: saved.plan, ...(saved.replay ? { replay: true } : {}) });
+    return answer(res, 200, { plan: pageOf(saved.plan), ...(saved.replay ? { replay: true } : {}) });
   }
   if (body.op === 'list') return answer(res, 200, await listPlans(db, { uid }));
   if (body.op === 'read') {
     if (!isHostId(body.planId)) throw refuse(400, 'invalid_request');
-    return answer(res, 200, { plan: await readPlan(db, { uid, planId: body.planId }) });
+    return answer(res, 200, { plan: pageOf(await readPlan(db, { uid, planId: body.planId })) });
   }
   if (body.op === 'stop') {
     if (!isHostId(body.planId) || !Number.isInteger(body.rev) || body.rev < 1) throw refuse(400, 'invalid_request');
-    const nowIso = new Date().toISOString();
-    const stopped = await stopPlan(db, { uid, planId: body.planId, rev: body.rev, nowIso, events: (plan) => [planStoppedEventOf({ userId: uid, plan, at: nowIso })] });
-    return answer(res, 200, { plan: stopped.plan, ...(stopped.replay ? { replay: true } : {}) });
+    const stopped = await stopPlan(db, { uid, planId: body.planId, rev: body.rev, nowIso, events: (plan) => [planStoppedEventOf({ userId: uid, plan, at: nowIso })] })
+      .catch((err) => { throw err?.code === 'plan_stale' ? refuse(409, 'plan_stale', { ...err.extra, plan: pageOf(err.extra?.plan) }) : err; });
+    return answer(res, 200, { plan: pageOf(stopped.plan), ...(stopped.replay ? { replay: true } : {}) });
   }
   throw refuse(400, 'invalid_request');
 }
@@ -1647,6 +1663,8 @@ const plansLineFor = (req, admitted) => (admitted && isPlansRequest(req) ? runFa
 /**
  * Start: one POST with the player's text, or an offer's id, and a requestId. The same requestId again answers the same
  * run and charges nothing more. An offer's id is unknown until the catalogue exists (run.js RUN_OFFERS, the one place).
+ * `startedFrom` may come beside either: where the thought came from and the thought (directionPlans/startedFrom.js). One
+ * that is not valid is dropped, and the run starts all the same.
  */
 async function startRun(body, res, { db, uid }) {
   const t0 = Date.now();
@@ -1655,7 +1673,7 @@ async function startRun(body, res, { db, uid }) {
   const text = offered ? runOfferOf(body.offerId) : body.text;
   if (offered && text === null) throw refuse(400, 'invalid_request', { reason: 'offer_unknown' });
   const sessionId = randomUUID();
-  const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0 });
+  const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0, startedFrom: startedFromOf(body.startedFrom) });
   const opened = await openForm({ ...body, text }, null, { db, uid }, { sessionId, nowIso, start: rules.start });
   // a requestId that an older form open made names no run
   if (!isRunOrigin(opened.session)) throw refuse(400, 'invalid_request');
@@ -1702,13 +1720,17 @@ async function readRunOp(req, res, { db, uid, invited, nowMs }) {
   return res.status(200).json({ run: await runAnswerOf(db, { uid, origin: read.origin, siblings: read.siblings, nowMs }) });
 }
 
-/** The plan page's picture (planPicture/answer.js, which reads nothing while it is off, or for a caller the form's switch does not admit). */
-async function readPictureOp(req, res, { db, uid, invited }) {
+/**
+ * The plan page's picture (planPicture/answer.js, which reads nothing while it is off, or for a caller the form's switch does not admit).
+ * A day it marks that has passed by now is left out (directionPlans/pageCheckDay.js).
+ */
+async function readPictureOp(req, res, { db, uid, invited, nowMs }) {
   if (invited) await assertNoticeAccepted(db, { uid });
-  return res.status(200).json(await pictureAnswerOf(() => db, {
+  const { picture, code } = await pictureAnswerOf(() => db, {
     uid, id: invited ? invitedIdOf(req.query.picture) : req.query.picture, admitted: invited || sharedResearchFormOnFor(uid),
     readPlan: (planId) => readPlan(db, { uid, planId }), readForm: (sessionId) => readOwnedSession(db, { uid, sessionId }),
-  }));
+  });
+  return res.status(200).json({ picture: pagePictureOf(picture, etDateOf(new Date(nowMs).toISOString())), code });
 }
 
 /**

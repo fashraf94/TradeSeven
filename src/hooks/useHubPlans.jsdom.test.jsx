@@ -850,7 +850,9 @@ describe('the run, as the hub follows it', () => {
     await land(0, ok(PLANS_ANSWERS.runTwo[1]));
     await answerTo('advance', PLANS_REQUESTS.cut);
     await tick(300_000);
-    expect([seen.run, seen.read.view.run, names(), r.reads.length]).toEqual([expect.objectContaining({ working: false, error: { network: true, message: null } }), PLANS_ANSWERS.runTwo[1].run, ['advance'], 1]);
+    // as the server sent it: the contract's run names neither where it started nor how it ended, and the reader says none of both
+    const asSent = { ...PLANS_ANSWERS.runTwo[1].run, startedFrom: null, ending: null };
+    expect([seen.run, seen.read.view.run, names(), r.reads.length]).toEqual([expect.objectContaining({ working: false, error: { network: true, message: null } }), asSent, ['advance'], 1]);
     act(() => { seen.refresh(); });
     await settle();
     expect([seen.run.error, names(), r.reads.length]).toEqual([null, ['advance', 'run'], 1]);
