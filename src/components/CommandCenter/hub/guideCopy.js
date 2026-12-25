@@ -24,7 +24,7 @@ export const GUIDE_COPY = /* @__PURE__ */ Object.freeze({
     archetypeDoes: 'It reads the price chart every market night and waits for its own pattern.',
     /** By the archetype's code: M6, M7. One that is offered has its line here. */
     one: Object.freeze({
-      trend_follower: 'Joins strength. It waits for a rising stock to dip and turn back up.',
+      momentum_chaser: 'Joins strength. It waits for a rising stock to dip and turn back up.',
       diversifier: 'Adds what is missing. It waits for a stock to climb back over its average, in a sector your plans do not cover.',
     }),
     go: 'Continue', // M9
@@ -108,7 +108,7 @@ export const GUIDE_COPY = /* @__PURE__ */ Object.freeze({
     title: (archetype) => `What your ${archetype} waits for`,
     /** W2: by the archetype's code; `days` is the average's own length. */
     lead: Object.freeze({
-      trend_follower: () => 'It looks for a rising stock that dips and turns back up. These prices are made up.',
+      momentum_chaser: () => 'It looks for a rising stock that dips and turns back up. These prices are made up.',
       diversifier: (days) => `It looks for a stock that climbs back over its ${days}-day average. These prices are made up.`,
     }),
     end: 'It stops where the pattern stops. What a price does next is never known.', // W3
