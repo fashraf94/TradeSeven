@@ -78,6 +78,10 @@ const ALLOWED_OUTSIDE = new Set([
   // list's stocks and sectors) and its one reader (the nights' answers on splits, and the 12 funds' kept prices).
   'api/_utils/offeredDirections/source.js',
   'api/_utils/offeredDirections/reader.js',
+  // Beta task 6.2, session 2 (the offline count of sized setups; the plan thread's go of 23 Dec 2026, P3): its one door
+  // (hand-run and offline: the two readers, which read the database they are handed, here the measurement's saved file and
+  // never the live store; and the facts' own functions for the 61-session window and the 20-session dollar volume).
+  'scripts/experiments/trade-sizing-count/source.mjs',
   // Beta task 3.3 (the update panel): its one door (the price since following: a symbol's stored bars, a history as the
   // facts read it, the sessions back from a night, a night's split answer, the stock's sector fund and the nights' answers).
   'api/_utils/planUpdates/source.js',
