@@ -50,7 +50,9 @@ const read = (rel) => readFileSync(path.join(REPO_ROOT, rel), 'utf8').replace(/\
 const DIR = 'src/components/CommandCenter';
 // Build A2: the per-game loadout surfaces' table, outside the directory so the League's lazy line can share it
 // (src/constants/loadoutCopy.js); every row below that reads COPY_TABLES reads it too.
-const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js'];
+// The onboarding guide's table (the go of Dec 24, 2026): a file of its own, so none of it ships while the guide's switch is off. The rows that
+// read COPY_TABLES read it; its lines are pinned to the letter by hub/guideCopy.test.js.
+const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`];
 
 function hubSourceFiles() {
   const out = [];

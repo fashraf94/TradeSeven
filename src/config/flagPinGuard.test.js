@@ -75,6 +75,8 @@ const FLAG_SOURCE_MODULES = [
   'src/config/planCheckFlags.js',
   // Plans from a direction, session 3: the switch of the job that finishes a run, a module of its own (its header says why).
   'src/config/directionPlansFlags.js',
+  // The onboarding guide (Dec 24, 2026): its switch, a module of its own (its header says why).
+  'src/config/onboardingGuideFlags.js',
 ];
 
 // ── Deliberately-dark flags (founder ruling 2026-08-10: keep the loud tripwire) ─
@@ -85,6 +87,8 @@ const FLAG_SOURCE_MODULES = [
 // When a dark flag is DELIBERATELY flipped: update its pin AND remove its entry
 // here, in the same commit (the integrity test below enforces the coupling).
 const DARK_BY_DESIGN = {
+  ONBOARDING_GUIDE_ENABLED:
+    'the onboarding guide over the Plans tab (the go of Dec 24, 2026) — the LAST switch of its runway: it flips in its own PR, on the founder\'s word, only after the notice\'s contact address, the Plans tab, the night checks with the update panel, and the chart are on (the module\'s header)',
   // STOCK_MEASURED_THRESHOLDS_ADMISSION_ENABLED intentionally ABSENT: it flipped
   // true for the v2 allowlist pilot (founder Ruling 6, 2026-10-15) — the server
   // control document is now the only on-switch. The deliberate flip drops it
