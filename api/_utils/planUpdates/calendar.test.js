@@ -212,11 +212,11 @@ describe('where the dates come from', () => {
     it('the research has the word for the days it covers, and the document for every day before and after them, until the next night', () => {
       const reports = ['2026-12-10', '2026-12-22', '2026-12-23', '2027-01-07', '2027-01-14', '2027-01-15', '2027-02-18'];
       expect(sessionAheadOf('2026-12-22', 15).date).toBe('2027-01-14');
-      expect(daysOf(old(reports))).toEqual(['2026-12-10', '2026-12-22', '2027-01-12', '2027-01-15', '2027-02-18']);
+      const together = ['2026-12-10', '2026-12-22', '2027-01-12', '2027-01-15', '2027-02-18'];
+      expect(daysOf(old(reports))).toEqual(together);
       expect(daysOf(old(reports, '2026-12-22'))).toEqual(reports);
-      // and once the research no longer reaches today, the document alone is the better of the two
-      expect(daysOf(old(reports), { todayEt: '2027-01-14', nextDay: null })).toEqual(['2026-12-10', '2026-12-22', '2027-01-12', '2027-01-15', '2027-02-18']);
-      expect(daysOf(old(reports), { todayEt: '2027-01-15', nextDay: null })).toEqual(reports);
+      // also once the days the research covers have passed: a date it overruled never comes back
+      for (const todayEt of ['2027-01-14', '2027-01-15', '2027-02-10']) expect(daysOf(old(reports), { todayEt, nextDay: null }), todayEt).toEqual(together);
     });
     it('a day both of them have is one report, with the time of day the document gives it', () => {
       const of = (...reports) => reportsIn(calendar({ plan, stored: old(reports) })).filter((d) => d.symbol === 'DE').map((d) => [d.day, d.timing]);
@@ -224,10 +224,14 @@ describe('where the dates come from', () => {
       expect(of({ date: '2027-01-11', timing: 'BeforeMarket' })).toEqual([['2027-01-12', null]]);
     });
     it('both are said to have been used: as of the older one\'s night, and as far as the further one reaches', () => {
-      const alone = (doc) => calendar({ plan: planOf({ ...RESEARCH, peers: [] }), stored: storedOf(doc) });
+      const alone = (doc, more = {}) => calendar({ plan: planOf({ ...RESEARCH, peers: [] }), stored: storedOf(doc), ...more });
       expect(alone(docOf('DE', [], { night: '2026-12-21', through: '2027-03-24' })).reports).toEqual({ by: 'both', readOn: '2026-12-21', through: '2027-03-24' });
       expect(alone(docOf('DE', [], { night: '2026-09-21', through: '2026-12-18' })).reports).toEqual({ by: 'both', readOn: '2026-09-21', through: '2027-01-14' });
       expect(alone(docOf('DE', [], { night: '2026-12-22', through: '2027-03-25' })).reports).toEqual({ by: 'nightly', readOn: '2026-12-22', through: '2027-03-25' });
+      // once neither reaches today, a company with nothing listed is one whose dates are not read any more
+      const listedNone = (todayEt) => alone(docOf('DE', [], { night: '2026-09-21', through: '2026-12-18' }), { plan: planOf({ within: [], peers: [] }), todayEt, nextDay: null });
+      expect(listedNone('2027-01-14').noDate.map((n) => n.why)).toEqual(['none']);
+      expect([listedNone('2027-01-15').reports, listedNone('2027-01-15').noDate.map((n) => n.why)]).toEqual([{ by: 'both', readOn: '2026-09-21', through: '2027-01-14' }, ['not_read']]);
     });
     it('a company whose only date lies past what the research covers is not one with no date', () => {
       const c = calendar({ plan: planOf({ within: [] }), stored: old(['2027-02-18']) });

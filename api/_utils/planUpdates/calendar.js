@@ -94,12 +94,12 @@ function researchReadOf(plan) {
 
 /**
  * What is known of a company's dates, or null when nobody has read them. The stored document alone, once it is as new as the
- * research or the research no longer reaches today. Before that the two together: the research for the days it covers, and
- * an older document for the days on both sides of them, and for the time of day of a report both of them have.
+ * research. Before that the two together: the research for the days it covers, also when they have passed, and an older
+ * document for the days on both sides of them, and for the time of day of a report both of them have.
  */
-function readOf(symbol, { stored, research, todayEt }) {
+function readOf(symbol, { stored, research }) {
   const doc = stored.get(symbol) ?? null;
-  if (doc !== null && (research === null || doc.night >= research.readOn || research.through < todayEt)) return { by: ['nightly'], readOn: doc.night, through: doc.through, reports: doc.reports };
+  if (doc !== null && (research === null || doc.night >= research.readOn)) return { by: ['nightly'], readOn: doc.night, through: doc.through, reports: doc.reports };
   if (research === null) return null;
   const { readOn, through, dates } = research;
   const found = dates.filter((e) => e.symbol === symbol).map((e) => e.date);
@@ -204,7 +204,7 @@ export function calendarOf({ plan, updates, lastCheck, testDay, nextDay, endedDa
   const far = sessionAheadOf(todayEt, EXPECTED_AFTER_SESSIONS);
   const checked = jobsOn === true ? checkedCompaniesOf(plan) : new Set();
   const companies = companiesOf(plan).map((company) => {
-    const read = isCovered(company.symbol) ? readOf(company.symbol, { stored, research, todayEt }) : null;
+    const read = isCovered(company.symbol) ? readOf(company.symbol, { stored, research }) : null;
     const rows = read === null ? [] : reportRowsOf(company, read.reports.filter((r) => isShown(r.date)), {
       // fewer market days than that are left on the calendar: none of them is far
       expectedAfter: far.sessions === EXPECTED_AFTER_SESSIONS ? far.date : null, isChecked: checked.has(company.symbol), todayEt,
