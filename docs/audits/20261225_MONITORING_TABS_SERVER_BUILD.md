@@ -2,7 +2,7 @@
 
 Started Fri Dec 25, 2026. Branch `claude/monitoring-tabs-server`, cut from main at `9421a7a99`. Ordered by the plan thread's build prompt of Dec 25 (1:39 AM CT, last changed 11:49 AM CT) and its ten rulings of 2:00 PM CT the same day ("Go: build Parts A to E as the prompt says, with these rulings"). Builder: Claude, Opus 5.6. The founder merges.
 
-This page says what was built and why each choice was made where the prompt left one open. The review has [its own page](20261225_MONITORING_TABS_SERVER_REVIEW.md).
+This page says what was built and why each choice was made where the prompt left one open. The review has [its own page](20261225_MONITORING_TABS_SERVER_REVIEW.md). What the screens are sent, with an example and every code that needs words, is on [a third](20261225_MONITORING_TABS_FOR_THE_SCREENS.md).
 
 ## 1. What each part is
 
