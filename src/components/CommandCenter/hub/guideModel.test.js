@@ -1,14 +1,14 @@
 // src/components/CommandCenter/hub/guideModel.test.js
 //
 // The guide's part model against the table of its Phase 0 report (section 2), row by row and in that order; Meet's locks; what a run's plans,
-// the pointers and the first Follow take from the tab. The pattern half is held to the server's own list of what the plan page can read.
+// the pointers and the first Follow take from the tab. That each offered archetype has a pattern the plan page's reader finds is held beside
+// that reader (guideExamples.test.js under api/): nothing out here may read the server's list of them.
 
 import { describe, expect, it, vi } from 'vitest';
 
 // The service that reads the tab's answer builds its client on the app's sign-in, which this file never asks for anything.
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: vi.fn() }));
 
-import { FAMILIES } from '../../../../api/_utils/archetypeRead/families.js';
 import { RESEARCH_DIRECTORY } from '../../../../api/_utils/researchDirectory.js';
 import { GAME_COMPANY_NAMES } from '../../../../api/_utils/sharedResearch/gameCompanyNames.js';
 import { plansViewOf } from '../../../services/directionPlansService';
@@ -195,11 +195,9 @@ describe('what was typed about each place, and what today\'s box has of it', () 
 });
 
 describe('the archetypes that are offered', () => {
-  it('are the two of the founder\'s card, and each has a pattern the plan page reads, a line and an example\'s line', () => {
+  it('are the two of the founder\'s card, and each has a line and an example\'s line', () => {
     expect(GUIDE_ARCHETYPES).toEqual(['momentum_chaser', 'diversifier']);
-    const read = Object.values(FAMILIES).map((family) => family.archetype);
     for (const code of GUIDE_ARCHETYPES) {
-      expect(read, code).toContain(code);
       expect(GUIDE_COPY.meet.one[code], code).toEqual(expect.any(String));
       expect(GUIDE_COPY.example.lead[code], code).toEqual(expect.any(Function));
     }

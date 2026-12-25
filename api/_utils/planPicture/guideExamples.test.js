@@ -61,10 +61,11 @@ function barsOf(path, days = []) {
   });
 }
 
-/** The reader's answer for one example's days, as the route gives it to an invited player who follows the plan. */
+/** The reader's answer for one example's days, as the route gives it to an invited player who follows the plan. The player's agent has this
+ *  archetype by name, so an answer with a pattern says the plan page has one for it. */
 async function answered(codeId) {
   const { family, symbol, before, fund } = STANDS_IN[codeId];
-  const db = makeScanDb({ ...docsOf({ family, symbol, bars: barsOf(before, exampleOf(codeId).candles.days), fund: barsOf(fund) }), 'ideaPlans/plan-1': planOn(symbol) });
+  const db = makeScanDb({ ...docsOf({ family, symbol, bars: barsOf(before, exampleOf(codeId).candles.days), fund: barsOf(fund) }, { archetype: codeId }), 'ideaPlans/plan-1': planOn(symbol) });
   const answer = await pictureAnswerOf(() => db, {
     uid: PLAYER, id: 'plan-1', admitted: true,
     readPlan: (planId) => readPlan(db, { uid: PLAYER, planId }),
