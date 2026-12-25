@@ -108,12 +108,18 @@ describe('the fact sheet\'s boundary', () => {
       'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
       'api/_utils/planChecks/__fixtures__/checkNight.js', 'api/_utils/planChecks/planChecks.guards.test.js', 'api/_utils/planChecks/readings.test.js',
       'api/_utils/planChecks/run.js', 'api/_utils/planChecks/run.test.js',
+      // beta task 3.3 (the update panel): two of its tests use the fact sheet's stored-night fixture (a plan followed at
+      // a given time; the nights' records). No file of the panel that the app runs names this folder.
+      'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/since.test.js',
       'api/_utils/planWakes/planWakes.census.test.js', 'api/_utils/researchUniverse.boundary.test.js',
       'api/_utils/setupScan/setupScanImportGuard.test.js', 'scripts/experiments/fact-sheet-practice/practice.mjs',
     ]);
     const importing = naming.filter((f) => importsOf(f).some((p) => p.toLowerCase().startsWith(LIB.toLowerCase()))).map((f) => f.path).sort();
     // of the shipped files, the check's job alone; the rest are its tests, their fixture and the practice run
     expect(importing.filter((p) => !/\.test\.|__fixtures__\//.test(p))).toEqual(['api/_utils/planChecks/run.js', 'scripts/experiments/fact-sheet-practice/practice.mjs']);
-    expect(importing.filter((p) => /\.test\.|__fixtures__\//.test(p))).toEqual(['api/_utils/planChecks/__fixtures__/checkNight.js', 'api/_utils/planChecks/readings.test.js', 'api/_utils/planChecks/run.test.js']);
+    expect(importing.filter((p) => /\.test\.|__fixtures__\//.test(p))).toEqual([
+      'api/_utils/planChecks/__fixtures__/checkNight.js', 'api/_utils/planChecks/readings.test.js', 'api/_utils/planChecks/run.test.js',
+      'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/since.test.js',
+    ]);
   });
 });

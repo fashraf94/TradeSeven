@@ -22,8 +22,10 @@
 // the plans could not stop that, because a plan another transaction creates is not among this one's reads.
 //
 // The event record (beta task 2.2, session 2): savePlan and stopPlan each take one optional argument, `events(plan)`, a
-// builder the route hands in on the plan action (the form's own switch). It is called inside the transaction with the
-// plan this call writes, on the path that writes it only (a replay writes no entry), and its entries are read before
+// builder the route hands in on the plan action or, for stopPlan, the update panel's Stop hands in on the `panel` action
+// (planUpdates/store.js stopFromPanel, beta task 3.3), both behind the form's own switch. It is called inside the
+// transaction with the plan this call writes, on the path that writes it only (a replay writes no entry), and its
+// entries are read before
 // the first write and created with the plan (ideaEvents/store.js appendEventsIn). A builder that throws leaves the plan
 // as it is and adds one to the form session's gap count: savePlan writes it on the session it already read; stopPlan
 // reads the session for it, only then and still before any write. Given none, a call makes no read and no write more.

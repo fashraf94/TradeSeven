@@ -47,8 +47,12 @@
 //                       story, and each step of a form is in the form, with its time: both go in.
 //   sessions       IN   the research form and its session as an invited player reads them: the route's own views
 //                       (session.js sessionViewOf, form.js formViewOf) cut to PLAYER_ANSWER.session and
-//                       PLAYER_ANSWER.form. Out: the player's id, the request and item keys, the exchange ids, the
-//                       research record's id, the model's own line on the route, costs and call counts.
+//                       PLAYER_ANSWER.form. And where its direction started, when the player said so: the place and
+//                       their own words, stored at the top of the session (directionPlans/startedFrom.js) and read by
+//                       that module's own reader, cut to PLAYER_ANSWER.run.startedFrom, the list the run and the
+//                       plan's page are sent by. Out: the player's id, the request and item keys, the exchange ids,
+//                       the research record's id, the model's own line on the route, costs and call counts, and the
+//                       plan's row for the board (its facts are the form's; its `startedFrom` is this same one).
 // The three ids the app's lists name stay in, as the lists have them: a form's `sessionId`, a plan's `planId` (the same
 // id: a plan is made from one form) and a step's `stepId`. They let a reader match a plan to its form.
 //
@@ -69,6 +73,7 @@ import { PLAYER_ANSWER, pick } from '../invitedPlayers/playerView.js';
 import { sessionViewOf } from '../sharedResearch/session.js';
 import { formViewOf } from '../sharedResearch/form.js';
 import { projectionOf } from '../sharedResearch/companies.js';
+import { startedFromOf } from '../directionPlans/startedFrom.js';
 
 // the removal's own list, id check, refusal codes and failure line, handed on: the command and the tests reach them
 // through here, so the removal's folder has one door for the copy (playerRemoval/importers.census.test.js names it)
@@ -109,6 +114,15 @@ const RECORD = Object.freeze(Object.fromEntries(Object.entries(PLAYER_ANSWER.rec
 
 const text = (v) => (typeof v === 'string' ? v : '');
 
+/** A form's session as it goes in the file. One whose direction began without a thought has no `startedFrom`, and no line says so. */
+function formOf(d) {
+  const from = isRecord(d) ? startedFromOf(d.startedFrom) : null;
+  return cut(
+    { session: sessionViewOf(d), form: formViewOf(isRecord(d) ? d.form ?? null : null), ...(from ? { startedFrom: from } : {}) },
+    { session: PLAYER_ANSWER.session, form: PLAYER_ANSWER.form, startedFrom: PLAYER_ANSWER.run.startedFrom },
+  );
+}
+
 /**
  * What the copy does with each of the removal's stores, in the removal's order. `part`: the file's part its documents
  * go to, or null for a store that stays out whole (read with the removal's field mask, counted, never copied).
@@ -148,7 +162,7 @@ export const COPY_STORES = Object.freeze([
   { key: 'events', part: null, why: 'the dated history: not shown to a player yet, holds our ids' },
   {
     key: 'sessions', part: 'forms', why: 'the research forms, as the player reads them',
-    shape: (d) => cut({ session: sessionViewOf(d), form: formViewOf(isRecord(d) ? d.form ?? null : null) }, { session: PLAYER_ANSWER.session, form: PLAYER_ANSWER.form }),
+    shape: formOf,
     whole: (b) => isRecord(b.form) && isRecord(b.session) && hasText(b.session.sessionId) && hasText(b.session.createdAt),
     order: (d) => [text(d?.createdAt)],
   },

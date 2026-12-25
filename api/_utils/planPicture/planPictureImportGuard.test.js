@@ -180,8 +180,14 @@ describe('rules 3 and 5: no rule is copied, and no price is restated here', () =
 describe('dark: one route imports the folder, and the folder is off', () => {
   const isTheFolder = (p) => p.toLowerCase() === LIB.toLowerCase().slice(0, -1) || p.toLowerCase().startsWith(LIB.toLowerCase());
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('planpicture') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
-  it('outside the folder, only the shared-research route and its own practice run import it, and the route its one function', () => {
-    expect(importersIn(FILES)).toEqual([ROUTE, `${PRACTICE}practice.mjs`]);
+  it('outside the folder, only the shared-research route, the update panel\'s door (the switch alone), that panel\'s reader test and the folder\'s own practice run import it, and the route its one function', () => {
+    // Beta task 3.3 (the update panel): its one door imports mode.js alone, the switch's reader, so the panel offers the
+    // way into "Play the pattern" only while the picture is on (the plan thread's ruling of 24 Dec 2026, answer 10). It
+    // loads no reader and no picture of this folder (the row below holds that). The panel reader's own test reads this
+    // folder's stored worlds as its fixture and turns the switch in a mock: a test, which nothing the app runs loads.
+    expect(importersIn(FILES)).toEqual(['api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
+    expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/reader.test.js')).filter(isTheFolder)).toEqual([`${LIB}__fixtures__/worlds.js`]);
+    expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/source.js')).filter(isTheFolder)).toEqual([`${LIB}mode.js`]);
     const route = code({ path: ROUTE, text: onDisk(ROUTE) });
     expect(route.match(/import[^;]*planPicture[^;]*;/g)).toEqual(["import { pictureAnswerOf } from '../_utils/planPicture/answer.js';"]);
     expect(route.match(/pictureAnswerOf\(/g)).toHaveLength(1);
@@ -203,7 +209,11 @@ describe('dark: one route imports the folder, and the folder is off', () => {
     expect(FILES.filter((f) => /^(?:api|src|public)\//.test(f.path) && !f.path.startsWith(LIB) && names(f.text)).map((f) => f.path).sort()).toEqual([
       // the archetype read's two files say who fills its steps; the three guards list this folder's files as users of theirs
       'api/_utils/archetypeRead/archetypeReadImportGuard.test.js', 'api/_utils/archetypeRead/families.js', 'api/_utils/archetypeRead/lines.js',
-      'api/_utils/dailyBars/dailyBarsImportGuard.test.js', 'api/_utils/setupScan/setupScanImportGuard.test.js',
+      'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
+      // beta task 3.3 (the update panel): its one door, which reads this folder's switch, its own guard, which says so,
+      // and its reader's test, whose fixture is this folder's stored worlds
+      'api/_utils/planUpdates/planUpdatesImportGuard.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js',
+      'api/_utils/setupScan/setupScanImportGuard.test.js',
       // the plan page, session 2: the one route that answers with it
       ROUTE,
     ]);

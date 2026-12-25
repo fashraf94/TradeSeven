@@ -214,6 +214,23 @@ describe('a caller\'s own line picker (plans from a direction)', () => {
     [{ method: 'GET', query: { picture: 'p', sessionId: 's' } }, false],
     [{ method: 'GET', query: { picture: ['p'] } }, false],
     [{ method: 'POST', query: { picture: 'p' }, body: {} }, false],
+    // the update panel (beta task 3.3): one plan's panel, when no list, run, session or picture is asked for
+    [{ method: 'GET', query: { panel: 'p' } }, true],
+    [{ method: 'GET', query: { panel: 'p', list: 'open' } }, false],
+    [{ method: 'GET', query: { panel: 'p', sessionId: 's' } }, false],
+    [{ method: 'GET', query: { panel: 'p', runId: ['r'] } }, false],
+    [{ method: 'GET', query: { panel: 'p', picture: ['q'] } }, false],
+    [{ method: 'GET', query: { panel: ['p'] } }, false],
+    [{ method: 'POST', query: { panel: 'p' }, body: {} }, false],
+    // beside the tab's list, a run or a picture, the other read answers, and it is one of these already
+    [{ method: 'GET', query: { panel: 'p', list: 'plans' } }, true],
+    [{ method: 'GET', query: { panel: 'p', runId: 'r' } }, true],
+    [{ method: 'GET', query: { panel: 'p', picture: 'q' } }, true],
+    // and the panel's own action
+    [{ method: 'POST', body: { action: 'panel', op: 'keep' } }, true],
+    [{ method: 'POST', body: { action: 'panel' } }, true],
+    [{ method: 'POST', body: { action: ['panel'] } }, false],
+    [{ method: 'POST', body: { action: 'Panel' } }, false],
     [{ method: 'GET', query: { list: 'open' } }, false],
     [{ method: 'GET', query: { list: ['plans'] } }, false],
     [{ method: 'GET', query: {} }, false],

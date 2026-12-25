@@ -342,7 +342,8 @@ describe('a malformed request, and a player off the allowlist', () => {
       // the plans are read once, by a query that names its fields: never `research`, never `known`
       const planReads = masked.costs.filter((c) => c.path.includes('ideaPlans'));
       expect(planReads.map((c) => c.kind)).toEqual(['query']);
-      expect(planReads[0].fields).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'createdAt', 'updatedAt']);
+      // `lastCheck`: the row's "last check" state (the update panel, beta task 3.3), four small fields of the plan's own
+      expect(planReads[0].fields).toEqual(['schema', 'planId', 'userId', 'rev', 'status', 'ended', 'choice', 'health', 'story', 'nextCheck', 'lastCheck', 'createdAt', 'updatedAt']);
       expect(Object.keys(env.doc(`ideaPlans/${sessionId}`))).toEqual(expect.arrayContaining(['research', 'known']));
     }
   });

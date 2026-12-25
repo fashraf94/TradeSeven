@@ -168,7 +168,7 @@ describe('it reads and writes nothing', () => {
     const specs = (file) => importSpecifiersOf(readFileSync(path.join(REPO, file), 'utf8'), file);
     expect(specs('api/_utils/playerExport/firestore.js')).toEqual(['../playerRemoval/model.js', './model.js']);
     expect(specs('api/_utils/playerExport/model.js')).toEqual([
-      '../playerRemoval/model.js', '../invitedPlayers/playerView.js', '../sharedResearch/session.js', '../sharedResearch/form.js', '../sharedResearch/companies.js',
+      '../playerRemoval/model.js', '../invitedPlayers/playerView.js', '../sharedResearch/session.js', '../sharedResearch/form.js', '../sharedResearch/companies.js', '../directionPlans/startedFrom.js',
     ]);
   });
 });
