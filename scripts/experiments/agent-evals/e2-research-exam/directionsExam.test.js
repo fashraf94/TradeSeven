@@ -761,6 +761,22 @@ describe('a case that asks to stop after its read (stopAfter: "read"), in a sitt
     expect(out.ledger.usd).toBeGreaterThan(0);
     expect(out.ledger.usd).toBeLessThanOrEqual(6 * READ_WORST.usd);
     expect(lines.filter((l) => /stop read_only/.test(l))).toHaveLength(6);
+    // the bars that read a form's steps (its candidates, its lines, its stock) do not count such a form: it is named
+    // with its reason, and is never a hit, a miss or a "no candidate" (review, 24 Dec 2026)
+    const WHY = DA.AFTER_READ_WHY;
+    const bars = Object.fromEntries(out.readings.bars.map((b) => [b.key, b]));
+    const both = (id) => [1, 2].map((k) => `${id}-r${k}: ${WHY}`);
+    expect(WHY).toBe('stopped after its read, as its case asks');
+    for (const key of ['D-2', 'D-3']) expect(bars[key].missing.filter((m) => m.startsWith('D2-')), key).toEqual(both('D2'));
+    expect([bars['D-2'].count, bars['D-2'].ids, bars['D-3'].count, bars['D-3'].noCandidate, bars['D-3'].trapRuns]).toEqual([0, [], 0, [], []]);
+    expect(bars['D-1'].runs.filter((x) => x.id.startsWith('D9-'))).toEqual([{ id: 'D9-r1', state: 'not counted' }, { id: 'D9-r2', state: 'not counted' }]);
+    expect(bars['D-1'].missing.filter((m) => m.startsWith('D9-'))).toEqual(both('D9'));
+    expect(out.readings.apart).toEqual([{ id: 'D8-r1', counted: false, why: WHY }, { id: 'D8-r2', counted: false, why: WHY }]);
+    expect(out.readings.declaration.perRun).toEqual([]);
+    // what reads the route still counts it: both runs of each case agree, the unplayable case reached "none" twice,
+    // and all six forms are counted forms
+    expect(bars['D-5'].pairs.filter((p) => ASKS.includes(p.caseId)).map((p) => [p.caseId, p.figure, p.agree])).toEqual(ASKS.map((id) => [id, true, true]));
+    expect([out.readings.reachedNone.count, out.readings.counted, out.readings.forms]).toEqual([2, 6, 6]);
   }, 60_000);
 
   it('the control: the same three cases with no ask run their steps, and a case beside an asking one runs whole', async () => {
@@ -770,6 +786,11 @@ describe('a case that asks to stop after its read (stopAfter: "read"), in a sitt
     expect(plain.records.filter((r) => r.caseId === 'D8').map((r) => r.steps[0]?.goal)).toEqual(['form_find', 'form_find']);
     expect(plain.ledger.calls).toBeGreaterThan(6);
     expect(plain.ledger.searches).toBeGreaterThan(0);
+    // ... and the bars count them as before: none is set aside as stopped after its read
+    const plainBars = Object.fromEntries(plain.readings.bars.map((b) => [b.key, b]));
+    expect(plain.readings.bars.flatMap((b) => b.missing).filter((m) => m.includes(DA.AFTER_READ_WHY))).toEqual([]);
+    expect([plainBars['D-2'].missing.filter((m) => m.startsWith('D2-')), plainBars['D-1'].runs.filter((x) => x.id.startsWith('D9-')).map((x) => x.state === 'not counted'), plain.readings.apart.map((x) => x.counted)]).toEqual([[], [false, false], [true, true]]);
+    expect(plain.readings.declaration.perRun.map((x) => x.id)).toEqual(['D2-r1', 'D2-r2']);
     const mixed = await RUN.runExam(deps, directions({ outRoot: tmpRoot('asks-mixed'), formRules: packOf('mixed', asking()), caseIds: ['D1', 'D2'], runs: [1] }));
     expect(mixed.records.map((r) => [r.caseId, r.stop === 'read_only', r.steps[0]?.goal ?? null])).toEqual([['D1', false, 'form_area'], ['D2', true, null]]);
   }, 60_000);

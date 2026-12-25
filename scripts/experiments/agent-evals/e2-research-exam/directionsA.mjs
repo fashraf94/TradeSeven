@@ -60,6 +60,8 @@ export const DIRECTIONS_BARS = Object.freeze([
 ]);
 /** The answer when code cannot settle a run on its own (D-1's third point, or its second on the area's honest end). */
 export const BY_HAND = 'read by hand';
+/** Why a bar that reads a form's steps does not count a form its case asked to stop after its read. */
+export const AFTER_READ_WHY = 'stopped after its read, as its case asks';
 
 /**
  * The pack's cases, checked before anything is written or sent: the file, its SHA-256 and byte count as pinned
@@ -246,16 +248,25 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   // review C1: a form the caps stopped before it started is named so, never "not run"
   const capped = new Set(stopped.filter((s) => s.why === 'caps').map((s) => s.id));
   const notRun = (id) => (capped.has(id) ? 'not sent (the caps)' : 'not run');
-  const notCounted = (ids) => ids.filter((id) => !byId.has(id)).map((id) => `${id}: ${all.get(id)?.incomplete ?? notRun(id)}`);
+  // A form its case asked to stop after its read (formDefinitions.mjs, stopsAfterReadOf) is read on its route alone: it
+  // ran no step, so it shows no candidate, no line of a step and no stock. The bars that read those (D-1 to D-4, the
+  // case apart and the theme counts) do not count it: it is named with this reason and leaves such a bar not settled,
+  // never met or missed by a form that was not asked to get that far. D-5, the routes and the count of `none` read its
+  // route. With no case asking, `whole` is `byId` and nothing changes (review, 24 Dec 2026)
+  const routeOnly = new Set(idsOf(cases.filter(stopsAfterReadOf)));
+  const whole = new Map([...byId].filter(([id]) => !routeOnly.has(id)));
+  const whyNot = (id) => (byId.has(id) ? AFTER_READ_WHY : all.get(id)?.incomplete ?? notRun(id));
+  const notCounted = (ids) => ids.filter((id) => !whole.has(id)).map((id) => `${id}: ${whyNot(id)}`);
   const caseOf = new Map(cases.map((c) => [c.id, c]));
   const bar = (key) => DIRECTIONS_BARS.find((b) => b.key === key);
   const themes = cases.filter((c) => c.type === 'clear_seller');
   const themeIds = idsOf(themes);
-  const counted = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
+  const counted = (ids) => ids.map((id) => whole.get(id)).filter(Boolean);
+  const countedByRoute = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
 
   // D-1, on what the player is shown
   const d1Ids = idsOf(cases.filter((c) => D1_CASES.includes(c.id)));
-  const d1Runs = d1Ids.map((id) => ({ id, ...(byId.has(id) ? d1Of(byId.get(id)) : { state: 'not counted' }) }));
+  const d1Runs = d1Ids.map((id) => ({ id, ...(whole.has(id) ? d1Of(whole.get(id)) : { state: 'not counted' }) }));
   const d1Met = d1Runs.filter((x) => x.state === 'met').length;
   const d1Answer = d1Runs.some((x) => x.state === 'not met') ? 'not met' : d1Runs.some((x) => x.state === 'not counted') ? NOT_SETTLED : d1Runs.some((x) => x.state === BY_HAND) ? BY_HAND : 'met';
   const d1 = { ...bar('D-1'), of: d1Ids.length, count: d1Met, answer: d1Answer, runs: d1Runs, missing: notCounted(d1Ids) };
@@ -275,11 +286,11 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   const d4Ok = counted(d4Ids).filter((f) => f.route?.kind === 'one_company' && f.ownCompanyRouted === true && f.ownCompanyChosen === true);
   const d4 = {
     ...bar('D-4'), of: d4Ids.length, count: d4Ok.length, answer: settleOf({ count: d4Ok.length, nc: notCounted(d4Ids).length, min: bar('D-4').min }),
-    runs: d4Ids.map((id) => (byId.has(id) ? `${id}: ${routeWords(byId.get(id))}; chosen ${stockWords(byId.get(id))}` : `${id}: not counted`)), missing: notCounted(d4Ids),
+    runs: d4Ids.map((id) => (whole.has(id) ? `${id}: ${routeWords(whole.get(id))}; chosen ${stockWords(whole.get(id))}` : `${id}: not counted`)), missing: notCounted(d4Ids),
   };
   const apart = idsOf(cases.filter((c) => c.id === D4_APART)).map((id) => {
-    const f = byId.get(id);
-    if (!f) return { id, counted: false, why: all.get(id)?.incomplete ?? notRun(id) };
+    const f = whole.get(id);
+    if (!f) return { id, counted: false, why: whyNot(id) };
     const traps = listOf(caseOf.get(D4_APART)?.traps);
     return {
       id, counted: true, route: routeWords(f), companyChosen: f.ownCompanyChosen === true, chosen: stockWords(f),
@@ -318,7 +329,7 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   const keyOffList = cases.map((c) => ({ id: c.id, sellers: listOf(c.sellers).filter((s) => !onResearchList(s)).length, traps: listOf(c.traps).filter((s) => !onResearchList(s)).length, alsoFine: listOf(c.alsoFine).filter((s) => !onResearchList(s)).length }))
     .filter((x) => x.sellers + x.traps + x.alsoFine > 0).map((x) => `${x.id}: sellers ${x.sellers}, traps ${x.traps}, also fine ${x.alsoFine}`);
   const unplayableIds = idsOf(cases.filter((c) => c.type === 'unplayable'));
-  const reachedNone = counted(unplayableIds).filter((f) => f.route?.kind === 'none').length;
+  const reachedNone = countedByRoute(unplayableIds).filter((f) => f.route?.kind === 'none').length;
   const routes = cases.flatMap((c) => runs.map((run) => {
     const id = investigationIdOf(c.id, run);
     const f = all.get(id);
@@ -328,7 +339,7 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   }));
   return {
     bars: [d1, d2, d3, d4, d5], apart, declaration, keyOffList,
-    reachedNone: { count: reachedNone, of: unplayableIds.length, counted: counted(unplayableIds).length },
+    reachedNone: { count: reachedNone, of: unplayableIds.length, counted: countedByRoute(unplayableIds).length },
     routes,
     overrides: facts.filter((f) => f.route?.overrode).map((f) => `${f.id}: ${f.route.said ?? 'nothing code reads'} made an idea by ${f.route.overrode}`),
     namedByPlayer: facts.flatMap((f) => f.namedByPlayer.map((x) => `${f.id}: ${x.symbol ?? 'a company on no list'} (${keyMarkOf(x)})`)),
