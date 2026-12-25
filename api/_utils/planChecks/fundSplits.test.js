@@ -175,6 +175,14 @@ describe('3. what the model is handed, and a one-day move', () => {
     expect(out.line.text).not.toMatch(/fund|50/);
     expect(out.record.gaps.map((g) => g.code)).toEqual(expect.arrayContaining(['fund_own_split', 'moves_not_stored']));
   });
+  it('a check woken for a move on a night whose stored fact is not unusual says the night\'s own move, and the fund\'s side of it is taken out too', async () => {
+    const woken = { wakes: [{ wakeId: 'wake-1', reason: 'unusual_move' }] };
+    const plain = await runCheck(inputs(woken));
+    expect(plain.line.text).toMatch(/sector fund moved -50\.0%/);
+    const out = await runCheck(inputs({ ...woken, fundSplits: XLI_SPLIT }));
+    expect(out.line.code).toMatch(/_market$/);
+    expect(out.line.text).not.toMatch(/fund|50/);
+  });
   it('the wake\'s own move of that night: its numbers are kept for the stock and the market, and a fund\'s figure on it is not shown', async () => {
     const move = { day: N, from: '2027-02-10', move: 0.0201, priorClose: 509.1, close: 519.33, fundSymbol: 'XLI', fundMove: -0.5, fundPriorClose: 141.3, fundClose: 70.65, marketSymbol: 'SPY', marketMove: 0.001, marketPriorClose: 702.1, marketClose: 702.8 };
     const run = (fundSplits) => runCheck(inputs({ fundSplits, wakes: [{ wakeId: 'wake-1', reason: 'unusual_move', move }], paidStep: async () => ({ ok: true, output: { flagged: [] }, model: 'row-model', costUsd: 0.01, elapsedMs: 5 }) }));

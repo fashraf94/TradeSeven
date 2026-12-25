@@ -340,8 +340,8 @@ export function endOfSentence(text) {
   return stray < 0 ? { tail: null, second } : found(last + 1);
 }
 
-/** A sentence with only its brackets and quote marks folded to the plain ones: every other character stays as written. */
-const marksFolded = (s) => s.replace(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}]/gu, (c) => underRule(c));
+/** A sentence with only its brackets, quote marks and dashes folded to the plain ones: every other character stays as written. */
+const marksFolded = (s) => s.replace(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Pd}]/gu, (c) => underRule(c));
 
 /** The kind of the first character nobody can see (section 4 of the round after the sitting: one word beside the reason). */
 function unseenKindOf(line) {

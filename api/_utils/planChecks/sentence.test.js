@@ -75,7 +75,7 @@ describe('2. a sentence ends at its end mark, with at most one closing quote mar
     // the four the exam's owner saw, and the same with a space
     [`${S}.}`, 'closers'], [`${S}.${Q}}`, 'closers'], [`${S}.]`, 'closers'], [`${S}.]}${BACKTICKS}`, 'backticks'], [`${S}. }`, 'closers'],
     // one closing mark that nothing opened
-    [`${S}.${Q}`, 'closers'], [`${S}.'`, 'closers'], [`${S}.)`, 'closers'], [`${S}.${cp(0x201d)}`, 'closers'], [`${S}.${cp(0xff5d)}`, 'closers'],
+    [`${S}.${Q}`, 'closers'], [`${S}.'`, 'closers'], [`${S}.)`, 'closers'], [`${S}.${cp(0x201d)}`, 'closers'], [`${S}.${cp(0xff5d)}`, 'closers'], [`${S}.${cp(0xff02)}`, 'closers'],
     // two closing marks, though both were opened: at most one
     [`${S} (and more ("some.")`, 'closers'], [`Dealers said "farms (some of them.)"`, 'closers'],
     // a brace is not a bracket: it is never the one allowed
@@ -153,6 +153,13 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     'J.P. Morgan said farms cancelled orders.', 'Dealers said orders fell in the U.S.', 'Dealers said orders fell vs. last year.',
   ])('%j passes every rule', (line) => {
     expect(wordOf(line)).toBe('kept');
+  });
+  it('a dash of any kind right after an abbreviation goes on with the sentence, and a dash with nothing after it is a tail', () => {
+    for (const dash of [0x2d, 0x2010, 0x2011, 0x2013, 0x2014].map(cp)) {
+      expect(wordOf(`Dealers said the U.S.${dash}based farms cancelled orders.`), dash).toBe('kept');
+      expect(wordOf(`Dealers said orders fell in the U.S.${dash}`), dash).toBe('stray_tail:other');
+      expect(wordOf(`${S}.${dash}`), dash).toBe('stray_tail:other');
+    }
   });
   it('a decimal still does not split a sentence', () => {
     for (const line of ['Prices rose 5.2% this spring.', 'Prices rose by 5.2 this spring.']) expect(endOfSentence(line)).toEqual({ tail: null, second: null });
