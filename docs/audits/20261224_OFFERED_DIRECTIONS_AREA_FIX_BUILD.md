@@ -1,7 +1,7 @@
 # Offered directions: the area step's fix, the harness's link step, and a capital that carries no information: build record
 
 - Date: December 24, 2026 (finished after midnight, Central time)
-- Branch: `claude/offered-directions-area-fix`, cut from `origin/main` at `3efc710d3b9a82ebd5f348d0e32c302953df7eba`. The letter names `3498fab63`; main had moved on by pull requests 1238 to 1241 when the branch was cut. Main had not moved again when this was written.
+- Branch: `claude/offered-directions-area-fix`, cut from `origin/main` at `3efc710d3b9a82ebd5f348d0e32c302953df7eba`. The letter names `3498fab63`; main had moved on by pull requests 1238, 1239 and 1241 when the branch was cut. Main had not moved again when this was written.
 - The code is final at `2b937e91887b5757ec23a658d5413b8cf0471d4f`. One commit after it, `d5ae337d3b5fab0231042bf3b2de2fc4558fa5e3`, adds test rows only. The planted bugs, the lint gate, the build comparison and the full suite ran on that one. This record comes after both and changes no code.
 - Letter followed: "Offered directions: both pages in one paste (the area-step fix, then the capital rule)", the plan thread, December 24, 2026, 8:05 PM CT. Part I is the area step and the harness. Part II is the capital rule. Where they differ, Part II wins.
 - **The second paid run has not been made.** It waits for the plan thread's word on this diff and for the founder's own typed "go".
@@ -167,7 +167,7 @@ The letter says two different things about such a name, so this is question 3 an
 - A read the model calls an idea stays an idea, and an event word or a figure still forces one.
 - The `one_company` branch reads names as typed.
 - `named` is stored with every reading, capitals as typed.
-- A game company that the hand list or the everyday names read ("nvidia chips") is an idea in every casing. The letter says this of every game company. It was not so on main either: in small letters, all 42 above are directions there today.
+- A game company that the hand list or the everyday names read ("nvidia chips") is an idea in every casing. The letter says this of every game company. It was not so on main either: in small letters, all 42 above are directions there today. That comes from earlier rulings, not from an oversight. Seven of them were ruled off the hand list, which the founder approved on December 13. The other 35 are read in small letters only as a whole phrase, and the route leaves such a text to the model on purpose ("waste management stocks").
 
 **Version.** The route's rule has no version constant of its own, so none was raised. The `wordsVersion` a route stores is the read's words, and those did not change.
 
@@ -364,9 +364,9 @@ The last commit, `d5ae337d3`, answers the refuter with test rows only. No reader
    - **A direction. This is what is built.** The test in code: "lower those capitals and read again. The company counts only if it is still named by strict, everyday or lower case." And: "exactly what a player typing the same words in small letters gets today". Proof 2 asks the same of "American water" on the game's list, where it is a game company's name.
    - **An idea.** "Game companies stay caught in any casing by the hand list and the everyday names." In proof 3: "a game company's name first: still an idea", and "a model area that adds a company in ordinary case: still an idea". And: "A capital inside text written in ordinary case keeps its full weight." What the letter gives up knowingly is only "a company found only on the wider list, named by one word".
 
-   My advice is to run on what is built, and to rule before the merge. Main's rule and this one already agree on all 72 stored reads, so any rule between the two gives them the same routes. If such names should be ideas, there are two repairs:
-   - **Add them to the hand list or the everyday names.** I would choose this one, because it also catches "union pacific rivals" in small letters. It fits 36 of the 42. The other six are ordinary words, such as "Match" and "News", and the hand list leaves those out on purpose.
-   - **Add a clause to the rule:** in ordinary text, a capital on a later word of the name keeps its weight. That brings back 32 of the 42, or 34 if a capital after a hyphen counts ("Coca-Cola"). It leaves "Dow", "Phillips 66" and the same six.
+   My advice is to run on what is built, and to rule before the merge. If such names should be ideas when they are typed with their capitals, each repair has a cost:
+   - **A clause in the rule.** In ordinary text, a capital on a later word of the name keeps its weight. That brings back 32 of the 42, or 34 if a capital after a hyphen counts ("Coca-Cola"). It leaves "Phillips 66" and the seven one-word names ("Dow", "Match", "News" and four more). Small letters stay as they are. This rule would lie between main's and the one built here, and those two already agree on all 72 stored reads, so no route of the first run would move.
+   - **More names on the hand list or among the everyday names.** This would catch small letters too, and so it would undo the earlier rulings (section 4). Some of the 35 are ordinary areas, such as "waste management" and "public storage", and they would become ideas however they are typed. Both lists are also read outside the route. The stored reads would have to be replayed.
 
 ### For the exam thread, before its next sitting
 
