@@ -170,7 +170,7 @@ describe('the Plans tab\'s read, through the view', () => {
   delete followed.sessionId;
   const tab = {
     plansTab: true, pilot: true,
-    notice: { version: 1, accepted: true, ready: true, title: 'Before you start', paragraphs: ['One.', 'Two.'], button: 'I understand' },
+    notice: { version: 2, accepted: true, ready: true, title: 'Your work here is yours', paragraphs: ['One.', 'Two.'], button: 'Start' },
     runs: { usedToday: 1, perDay: 2 }, directionMax: 500, offers: [{ id: 'o-1', text: 'An offered direction.', why: 'Why it is offered.' }],
     run: { runId: 'r-1', direction: 'Data centers are short of power.', state: 'done', startedAt: 'a', endedAt: 'b', movedAt: 'c', finishesAlone: false, forms: [], leftOut: [], finished: 0, message: null },
     rows: [choose, followed], counts: { toChoose: 1, following: 1, max: 5 }, blocked: { code: 'daily_limit', message: 'A line.' },

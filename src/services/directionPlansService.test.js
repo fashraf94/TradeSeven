@@ -403,7 +403,7 @@ describe('the answer, read field by field', () => {
   });
 
   it('a notice is ready only with every word the sheet needs', () => {
-    expect(plansViewOf({ notice: NOTICE_DUE }).notice).toEqual({ version: 1, accepted: false, ready: true, title: NOTICE_DUE.title, paragraphs: NOTICE_DUE.paragraphs, button: NOTICE_DUE.button });
+    expect(plansViewOf({ notice: NOTICE_DUE }).notice).toEqual({ version: 2, accepted: false, ready: true, title: NOTICE_DUE.title, paragraphs: NOTICE_DUE.paragraphs, button: NOTICE_DUE.button });
     for (const cut of [{ title: '' }, { paragraphs: [] }, { paragraphs: null }, { paragraphs: ['one', { text: 'two' }, 'three'] }, { paragraphs: ['one', '  '] }, { button: null }, { ready: 'true' }]) {
       expect(plansViewOf({ notice: { ...NOTICE_DUE, ...cut } }).notice.ready, JSON.stringify(cut)).toBe(false);
     }
