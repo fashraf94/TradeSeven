@@ -1,0 +1,69 @@
+// src/components/CommandCenter/sections/GuidePlanSheet.jsx
+//
+// The onboarding guide — "YOU BROUGHT A THOUGHT. THIS IS A PLAN." (C1 to C4 of the approved words): what the player brought on the left, and what
+// the first plan of the run holds in its place on the right. Shown once, for a run this visit saw going and that began with a thought of the
+// player's own (sections/GuidedWork.jsx); without a thought there is nothing to set beside the plan, and no sheet.
+//   - THE LEFT is the player's own words, as the server keeps them, and two plain facts about any post. The right is the plan's: its idea, its test and
+//     its check day, each the server's as it was sent. A row whose fact is not there is left out, never filled in.
+//   - THE DAY is the server's. With none (it has passed) the sentence goes without one.
+//   - The rows come in one after another; a tap brings them all, and with reduced motion they are there at once.
+// No effect, timer, listener or observer.
+
+import React from 'react';
+import { formatHubMarketDate } from '../hub/activityDates';
+import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
+import { stockOf } from '../hub/guideModel';
+import { C, HAIR, tint } from '../hub/hubStyle';
+import { HubButton } from '../HubParts';
+import HubSheet from '../HubSheet';
+import { Arrive, useArrival } from './GuideParts';
+import { OWN_WORDS, PlaceIcon } from './GuideThought';
+import { quoted } from './PlanParts';
+
+/** The two sides keep their shares at every width, so a row always reads across. */
+const SIDES = /* @__PURE__ */ Object.freeze({ display: 'grid', gridTemplateColumns: 'minmax(0, 40fr) minmax(0, 60fr)' });
+
+/** The rows there is something to say in: what the thought has, the small head over what the plan has, and that. */
+function rowsOf({ from, plan }, agent) {
+  const { sheet } = GUIDE;
+  return [
+    plan.idea ? { key: 'idea', left: quoted(from.thought), mine: true, head: sheet.reaches(stockOf(plan)), right: plan.idea } : null,
+    // The sentence has its own full stop, and a stored test can end in one.
+    plan.test?.line ? { key: 'wrong', left: sheet.neverSays, head: sheet.wrongFirst, right: sheet.wrongIf(plan.test.line.replace(/\.+$/, '')) } : null,
+    { key: 'watch', left: from.place === OWN_WORDS ? sheet.lookAgain : sheet.tomorrow, head: sheet.watches, right: sheet.checks(agent, plan.checkDay ? formatHubMarketDate(plan.checkDay) : null) },
+  ].filter(Boolean);
+}
+
+/**
+ * @param {object}   p.brought  broughtOf(view): the run, the thought it began with, its first plan on the board, and how many there are
+ * @param {Function} p.onClose  any way it is closed
+ * @param {object}   p.opener   what takes the focus after it: it opened by itself, so the panel does
+ */
+export default function GuidePlanSheet({ brought, agent, phone, opener, onClose, reducedMotion }) {
+  const { from, plan, count } = brought;
+  const rows = rowsOf(brought, agent);
+  const arrival = useArrival(rows.length, reducedMotion);
+  const pad = phone ? '11px 11px 12px' : '14px 16px 15px';
+  return (
+    <HubSheet title={GUIDE.sheet.title} phone={phone} width={720} onClose={onClose} opener={opener} reducedMotion={reducedMotion}>
+      <div data-hub-guide-plan-sheet={from.place} onClick={arrival.all}>
+        <div style={{ borderRadius: 16, border: `1px solid ${HAIR}`, overflow: 'hidden' }}>
+          <div style={{ ...SIDES, fontSize: phone ? 12.5 : 13.5, fontWeight: 600, lineHeight: 1.4 }}>
+            <span data-hub-guide-from="" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: pad, color: C.ink2 }}><PlaceIcon place={from.place} size={17} />{GUIDE.sheet.from[from.place]}</span>
+            <span style={{ padding: pad, color: C.teal, background: tint('teal', 0.09), overflowWrap: 'anywhere' }}>{GUIDE.sheet.plan(stockOf(plan))}</span>
+          </div>
+          {rows.map(({ key, left, mine, head, right }, i) => (
+            <Arrive key={key} at={i + 1} arrival={arrival} data-hub-guide-beside={key} style={{ ...SIDES, borderTop: `1px solid ${HAIR}` }}>
+              <p style={{ margin: 0, padding: pad, fontSize: phone ? 13.5 : 15, fontWeight: mine ? 600 : 400, lineHeight: 1.45, color: mine ? C.ink : C.ink2, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{left}</p>
+              <div style={{ padding: pad, background: tint('teal', 0.09), minWidth: 0 }}>
+                <h3 style={{ margin: '0 0 3px', fontSize: phone ? 11.5 : 12.5, fontWeight: 600, lineHeight: 1.4, color: C.teal, overflowWrap: 'anywhere' }}>{head}</h3>
+                <p style={{ margin: 0, fontSize: phone ? 14 : 16, fontWeight: 600, lineHeight: 1.42, letterSpacing: '-0.006em', color: C.ink, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{right}</p>
+              </div>
+            </Arrive>
+          ))}
+        </div>
+        <HubButton kind="primary" full onPress={onClose} data-hub-guide-plan-sheet-go="" style={{ marginTop: 16, minHeight: 50 }}>{GUIDE.sheet.go(count)}</HubButton>
+      </div>
+    </HubSheet>
+  );
+}

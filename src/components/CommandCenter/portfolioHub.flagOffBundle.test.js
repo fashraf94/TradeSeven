@@ -563,15 +563,18 @@ function readsGuideFirst(test) {
   while (node && node.type === 'LogicalExpression' && node.operator === '&&') node = node.left;
   return node?.type === 'Identifier' && node.name === 'ONBOARDING_GUIDE_ENABLED';
 }
-const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|useGuide|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
+const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|GuidedPage|endInView|Pointed|PatternLine|PlayerOpen|chartDay|useGuide|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
 const GUIDE_SITES = Object.freeze([
   // [file, the exports the tab takes from it, the guide's sites it holds]
   ['src/components/CommandCenter/HubPlansScope.jsx', ['default'], 1],
-  ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'PlansCount'], 4],
+  ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'PlansCount'], 6],
   ['src/components/CommandCenter/sections/DirectionBox.jsx', ['default'], 2],
+  ['src/components/CommandCenter/sections/PlanPage.jsx', ['default'], 3],
+  ['src/components/CommandCenter/sections/PlanPlayer.jsx', ['default', 'PlanTechnical'], 3],
+  ['src/components/CommandCenter/sections/PlanChart.jsx', ['default', 'AverageNames', 'BesideFund', 'LevelsChart'], 2],
   ['src/hooks/useHubPlans.js', ['default', 'PLANS_REFOCUS_QUIET_MS', 'forgetHubPlansForTests'], 1],
 ]);
-const GUIDE_MODULES = Object.freeze(['GuideScope.jsx', 'hub/guideContext.js', 'hub/guideCopy.js', 'hub/guideModel.js', 'hub/useGuideMarks.js', 'sections/GuidedWork.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuideThought.jsx']
+const GUIDE_MODULES = Object.freeze(['GuideScope.jsx', 'hub/guideContext.js', 'hub/guideCopy.js', 'hub/guideExamples.js', 'hub/guideModel.js', 'hub/useGuideMarks.js', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx']
   .map((name) => `src/components/CommandCenter/${name}`));
 
 describe('the guide\'s switch off: the onboarding guide folds away', () => {

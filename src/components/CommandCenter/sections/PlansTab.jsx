@@ -16,8 +16,8 @@
 // The ticks (hub/useRunTicks.js) are held here because two parts wait for them: the run, and the board, which holds a finished plan's row
 // back until its box's last tick is lit.
 // With the onboarding guide's switch on (src/config/onboardingGuideFlags.js) the guide's own parts stand where the note's card, the box and the
-// run do: GuideMeet.jsx and GuidedWork.jsx, which draw today's parts themselves for a player whose guide is over. Each place asks that one
-// literal, so with it off none of the guide ships and this tab is as it was.
+// run, and a plan's page do: GuideMeet.jsx, GuidedWork.jsx and GuidedPage.jsx, which draw today's parts themselves for a player whose guide is
+// over. Each place asks that one literal, so with it off none of the guide ships and this tab is as it was.
 // On the phone the Deploy strip steps aside on this tab (hub/plansTabs.js stripAsideCss): a style in the panel, so it goes with the tab.
 // No effect, timer, listener or observer.
 
@@ -36,7 +36,8 @@ import { Card, HubButton, HubLink } from '../HubParts';
 import NoticeSheet from '../NoticeSheet';
 import DirectionBox from './DirectionBox';
 import GuidedNotice from './GuideMeet';
-import GuidedWork from './GuidedWork';
+import GuidedPage from './GuidedPage';
+import GuidedWork, { endInView } from './GuidedWork';
 import { PilotPanel } from './PilotSections';
 import PlanBoard from './PlanBoard';
 import PlanPage from './PlanPage';
@@ -116,6 +117,7 @@ function PlansWork({ plans, sheet, reducedMotion }) {
     returning.current = null;
     el.focus({ preventScroll: true });
     el.scrollIntoView?.({ block: 'center' });
+    if (ONBOARDING_GUIDE_ENABLED) endInView(el);
   }, []);
   // The rows are given theirs before the board that holds them: asked for still, it was none of them.
   const arriveBoard = useCallback((el) => {
@@ -133,7 +135,9 @@ function PlansWork({ plans, sheet, reducedMotion }) {
       show({ ...shown, half: page.kind });
       plans.closePage();
     };
-    return <PlanPage arrive={arrivePage} page={page} row={row} chart={page.chart} onRetryChart={plans.retryChart} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
+    return ONBOARDING_GUIDE_ENABLED
+      ? <GuidedPage plans={plans} row={row} sheet={sheet} arrive={arrivePage} onBack={back} onOpen={(other) => { opening.current = true; plans.openPage(other); }} reducedMotion={reducedMotion} />
+      : <PlanPage arrive={arrivePage} page={page} row={row} chart={page.chart} onRetryChart={plans.retryChart} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
   }
   const held = rowsHeldBack(view.run, { queue, endOf, landed });
   return (

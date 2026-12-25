@@ -6,7 +6,7 @@
 // It asks nobody for anything: the tab's one read is HubPlansScope's.
 // No effect, timer or listener: another account's visit is dropped, and a run seen going is noted, while it renders.
 
-import React, { use, useMemo, useState } from 'react';
+import React, { use, useCallback, useMemo, useState } from 'react';
 import { useAuthIdentity } from '../../services/authIdentity';
 import { GuideContext } from './hub/guideContext';
 import { HubPlansContext } from './hub/hubBookRead';
@@ -21,11 +21,12 @@ import useGuideMarks from './hub/useGuideMarks';
  *   thought    the screen over them: { place, text, step: 'say' | 'shape' }, or null
  *   saw        the run this visit saw going
  *   told       the run whose "You brought a thought" sheet was closed
- *   play       the example's player is open
- *   point      the pointer that is shown, by its name; null for the first
- *   after      the plan followed first in this visit, until the guide is finished: { id, stock, day, end }
+ *   point      the pointer on a plan's page the player is at, by its name; null until one was passed
+ *   playing    a plan's pattern is open in its player: no pointer stands on the page meanwhile
+ *   watched    one was opened in this visit, so the pointer that asks for it has nothing left to say
+ *   after      this visit's first Follow, until the guide is finished: { end }, true once the player asked where the plan is
  */
-const FRESH = /* @__PURE__ */ Object.freeze({ pick: null, saved: null, refused: null, own: '', thought: null, saw: null, told: null, play: false, point: null, after: null });
+const FRESH = /* @__PURE__ */ Object.freeze({ pick: null, saved: null, refused: null, own: '', thought: null, saw: null, told: null, point: null, playing: false, watched: false, after: null });
 
 export default function GuideScope({ children }) {
   const plans = use(HubPlansContext);
@@ -40,12 +41,8 @@ export default function GuideScope({ children }) {
   if (runIsOn(run) && current.visit.saw !== run.runId) current = { uid, visit: { ...current.visit, saw: run.runId, thought: null, own: '' } };
   if (current !== state) setState(current);
   const { visit } = current;
-  const guide = useMemo(() => ({
-    marks,
-    mark,
-    visit,
-    // An answer that comes after the account changed changes nothing of the new one's.
-    change: (part) => setState((prev) => (prev.uid === uid ? { uid, visit: { ...prev.visit, ...part } } : prev)),
-  }), [marks, mark, visit, uid]);
+  // An answer that comes after the account changed changes nothing of the new one's.
+  const change = useCallback((part) => setState((prev) => (prev.uid === uid ? { uid, visit: { ...prev.visit, ...part } } : prev)), [uid]);
+  const guide = useMemo(() => ({ marks, mark, visit, change }), [marks, mark, visit, change]);
   return <GuideContext.Provider value={guide}>{children}</GuideContext.Provider>;
 }

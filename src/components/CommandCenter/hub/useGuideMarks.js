@@ -5,7 +5,8 @@
 //   over       the guide was skipped, or a first plan was followed. It never comes back in this browser;
 //   pointers   the four pointers on the first plan were closed. They never come back either.
 //   store      localStorage under `cc.guide.{uid}`, one small object, so the marks outlive the tab. Each account has its own; another
-//              account's stay where they are, and are never read for this one.
+//              account's stay where they are, and are never read for this one. A mark is only ever added: one that another tab of this
+//              browser kept meanwhile is not taken back by this one's.
 //   storage    every call is guarded. With it unavailable (private mode, a blocked or full store) a mark holds for the visit, from memory.
 // No word a player typed is ever kept here. No effect, timer or listener: the state is read again during render when the account changes.
 
@@ -48,7 +49,8 @@ export default function useGuideMarks(uid) {
   latest.current = current;
 
   const mark = (name) => {
-    const marks = { ...latest.current.marks, [name]: true };
+    const [here, kept] = [latest.current.marks, load(uid)];
+    const marks = { over: here.over || kept.over, pointers: here.pointers || kept.pointers, [name]: true };
     latest.current = { uid, marks };
     setState(latest.current);
     if (uid) save(uid, marks);

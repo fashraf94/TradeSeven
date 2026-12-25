@@ -14,6 +14,14 @@ import { PerGameLoadoutContext } from './perGameLoadoutContext';
 export const GuideContext = /* @__PURE__ */ createContext(null);
 
 /**
+ * What a plan's page is told of its pointers (sections/GuidedPage.jsx gives it, sections/GuidePoints.jsx draws them); null on any other screen.
+ *   card       the pointer that stands on the page now, with its words and its buttons; or null
+ *   watch      the ref of what is on the page only while the pattern's player is open
+ *   onExample  opens the archetype's example, for a plan with nothing to play; null when there is none
+ */
+export const GuidePointsContext = /* @__PURE__ */ createContext(null);
+
+/**
  * @returns {null|{ marks: object, mark: Function, visit: object, change: Function,
  *                  named: string|null, agent: { first: string, inside: string }, archetype: { codeId: string, name: string }|null }}
  */

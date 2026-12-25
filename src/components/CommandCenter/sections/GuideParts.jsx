@@ -41,13 +41,14 @@ function Part({ n, name, at }) {
 /**
  * @param {number} p.part        the part the player is at, from 1
  * @param {string|null} p.line   what to do now, or null
- * @param {function} p.onSkip    the guide is over
+ * @param {string|null} [p.keeps]  with no line: the one whose place is kept, unseen and unread, so what stands under the strip does not move
+ * @param {function} [p.onSkip]  the guide is over; none at its end, where the line's own button finishes it
  * @param {object} [p.children]  the line's own button
  */
-export function GuideStrip({ part, line, onSkip, children = null }) {
+export function GuideStrip({ part, line, keeps = null, onSkip = null, children = null }) {
   const { parts, step, skip } = GUIDE.strip;
   return (
-    <section aria-label={step(part, parts.length)} data-hub-guide-strip={part} style={{ minWidth: 0, borderRadius: 16, border: `1px solid ${tint('teal', 0.22)}`, background: `linear-gradient(100deg, ${tint('teal', 0.08)}, ${tint('gold', 0.05)}), ${C.surface}` }}>
+    <section tabIndex={-1} aria-label={step(part, parts.length)} data-hub-guide-strip={part} style={{ minWidth: 0, borderRadius: 16, border: `1px solid ${tint('teal', 0.22)}`, background: `linear-gradient(100deg, ${tint('teal', 0.08)}, ${tint('gold', 0.05)}), ${C.surface}` }}>
       <style>{STRIP_CSS}</style>
       <div style={{ padding: '9px 14px 12px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 32 }}>
@@ -55,11 +56,11 @@ export function GuideStrip({ part, line, onSkip, children = null }) {
             {parts.map((name, i) => <Part key={name} n={i + 1} name={name} at={part} />)}
           </ol>
           <span aria-hidden="true" data-hub-guide-step="" style={{ fontSize: 13, color: C.ink2, whiteSpace: 'nowrap' }}>{step(part, parts.length)}</span>
-          <HubLink onPress={onSkip} size={13} style={{ color: C.ink2, whiteSpace: 'nowrap', flexShrink: 0 }}>{skip}</HubLink>
+          {onSkip ? <HubLink onPress={onSkip} size={13} style={{ color: C.ink2, whiteSpace: 'nowrap', flexShrink: 0 }}>{skip}</HubLink> : null}
         </div>
         {/* Always in the page, so the next line is heard when it takes the place of the one before. */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px 18px' }}>
-          <p role="status" data-hub-guide-line="" style={{ margin: line ? '7px 0 0' : 0, flex: '1 1 260px', minWidth: 0, fontSize: 15.5, fontWeight: 600, lineHeight: 1.4, letterSpacing: '-0.008em', color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{line}</p>
+          <p role="status" data-hub-guide-line="" style={{ margin: line || keeps ? '7px 0 0' : 0, flex: '1 1 260px', minWidth: 0, fontSize: 15.5, fontWeight: 600, lineHeight: 1.4, letterSpacing: '-0.008em', color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{line ?? (keeps ? <span aria-hidden="true" data-hub-guide-line-kept="" style={{ visibility: 'hidden' }}>{keeps}</span> : null)}</p>
           {children}
         </div>
       </div>

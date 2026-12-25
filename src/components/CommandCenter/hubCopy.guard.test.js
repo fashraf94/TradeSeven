@@ -54,6 +54,15 @@ const DIR = 'src/components/CommandCenter';
 // read COPY_TABLES read it; its lines are pinned to the letter by hub/guideCopy.test.js.
 const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`];
 
+/**
+ * The guide's example (the go of Dec 24, 2026): the one block of sentences in the hub's folder that is no copy table. Between its two marks
+ * stands what the plan page's own pattern reader answered for sixty made-up days, held to that reader word for word by guideExamples.test.js,
+ * which stands beside the reader on the server's side. That block alone is out of the first scan; the file's other lines are in it.
+ */
+const EXAMPLE_FILE = `${DIR}/hub/guideExamples.js`;
+const EXAMPLE_ANSWERS = /\n {2}\/\/ <answers>\n([\s\S]*?)\n {2}\/\/ <\/answers>\n/;
+const withoutAnswers = (rel, code) => (rel === EXAMPLE_FILE ? code.replace(EXAMPLE_ANSWERS, '\n') : code);
+
 function hubSourceFiles() {
   const out = [];
   const walk = (abs) => {
@@ -193,8 +202,18 @@ describe('copy centralization — every user-visible string is in a copy table',
     const files = hubSourceFiles();
     expect(files.length, 'the walk found nothing, so this row would be vacuous').toBeGreaterThan(20);
     // Comments are not stripped first: the parser skips them, and a regex strip could cut code.
-    const hits = files.flatMap((rel) => literalCopyIn(read(rel)).map((h) => `${rel} — ${h}`));
+    const hits = files.flatMap((rel) => literalCopyIn(withoutAnswers(rel, read(rel))).map((h) => `${rel} — ${h}`));
     expect(hits).toEqual([]);
+  });
+
+  it('the example\'s answers are one block in one file; a line of copy beside them, or the same marks in another file, is found', () => {
+    const code = read(EXAMPLE_FILE);
+    expect(hubSourceFiles()).toContain(EXAMPLE_FILE);
+    expect(code.split('// <answers>').length + code.split('// </answers>').length, 'each mark stands once').toBe(4);
+    expect(literalCopyIn(code).length, 'the block holds the reader\'s sentences').toBeGreaterThan(10);
+    const beside = `${code}\nexport const NOTE = { heading: 'It broke out' };\n`;
+    expect(literalCopyIn(withoutAnswers(EXAMPLE_FILE, beside))).toEqual(['property heading: It broke out']);
+    expect(literalCopyIn(withoutAnswers(`${DIR}/hub/guideModel.js`, code)).length).toBeGreaterThan(10);
   });
 
   it('the scan is not vacuous: it flags each way copy can be written in place', () => {
@@ -424,6 +443,12 @@ describe('no claim the hub cannot back (spec §8.2, §11.3)', () => {
     // Slice S6: the founder's four honest lines deny learning; exactly those strings are exempt (HONEST_LINES; Q-S6-6).
     const hits = ALL_COPY.filter(outsideHonest).flatMap((s) => BANNED.filter((re) => re.test(s)).map((re) => `${re.source}: ${s}`));
     expect(hits).toEqual([]);
+  });
+
+  it('nor does the guide\'s example, whose sentences are the reader\'s own', () => {
+    const said = sourceStrings(`export const T = {${EXAMPLE_ANSWERS.exec(read(EXAMPLE_FILE))[1]}\n};`).filter((s) => / /.test(s));
+    expect(said.length).toBeGreaterThan(20);
+    expect(said.flatMap((s) => BANNED.filter((re) => re.test(s)).map((re) => `${re.source}: ${s}`))).toEqual([]);
   });
 
   it('the exemption matches whole strings only: an honest line with anything added or cut is outside it, and is a banned claim', () => {

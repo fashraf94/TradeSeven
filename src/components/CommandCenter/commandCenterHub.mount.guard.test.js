@@ -1991,7 +1991,7 @@ describe('S4 — the brief is read only through the connected readers; Later sto
     expect(marks).toMatch(/const NO_MARKS =\s+Object\.freeze\(\{ over: false, pointers: false \}\);/);
     // Everything that can call it hands it a mark's name, so no word a player types has a way in.
     const callers = hubDirFiles().flatMap((rel) => stripComments(read(rel)).match(/\bmark\([^)]*\)/g) ?? []).filter((call) => call !== 'mark(name)');
-    expect([...new Set(callers)].sort()).toEqual(["mark('over')"]);
+    expect([...new Set(callers)].sort()).toEqual(["mark('over')", "mark('pointers')"]);
     expect(importsOf('src/config/onboardingGuideFlags.js')).toEqual([]);
     expect(lazyImportsOfCode(stripComments(read('src/config/onboardingGuideFlags.js')))).toEqual([]);
   });

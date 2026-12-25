@@ -19,14 +19,17 @@
 
 import React, { useMemo, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
+import { ONBOARDING_GUIDE_ENABLED } from '../../../config/onboardingGuideFlags';
 import { cssVar } from '../../../theme/cssTokens';
 import { formatHubMarketDate } from '../hub/activityDates';
+import { POINTS } from '../hub/guideModel';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { chartOf, drawnFor, levelsInOrder, placeOf } from '../hub/planChartModel';
 import { playOf } from '../hub/planPlayModel';
 import usePlanPlay from '../hub/usePlanPlay';
 import { Card, HubButton, HubLink, Label, LoadingLine, Mono, useHubComposition } from '../HubParts';
+import { PatternLine, PlayerOpen, Pointed } from './GuidePoints';
 import PlanChart, { AverageNames, BesideFund, LevelsChart } from './PlanChart';
 import { Unseen } from './PlanParts';
 
@@ -105,7 +108,7 @@ function StepNumber({ step, reached, size = 26 }) {
 }
 
 /** The bar: the button, and the steps by their numbers. A step the play does not reach is a number and not a button. */
-function Bar({ picture, player, button }) {
+export function Bar({ picture, player, button }) {
   const [sign, words, hint] = buttonOf(player, picture);
   const { steps, through } = picture;
   const lit = player.frame?.lit ?? -1;
@@ -157,7 +160,7 @@ function StepWords({ step, picture, row, tag, strong, on, beside }) {
 }
 
 /** The steps, each with its own words. Read by a screen reader at rest; on screen beside the chart while the play is open. */
-function Steps({ picture, row, player }) {
+export function Steps({ picture, row, player }) {
   const lit = player.frame?.lit ?? -1;
   return (
     <ol data-hub-plan-steps="" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -219,7 +222,7 @@ function LitStep({ step, phone, seen }) {
  * most one of them is seen: the place is as tall as the tallest from the first moment to the last, at any width, so the chart stays still. A
  * tile that is not seen again (a stop alone) keeps its place too: without it the chart would go up as the play opens.
  */
-function OverTheChart({ picture, phone, open, lit, tiles }) {
+export function OverTheChart({ picture, phone, open, lit, tiles }) {
   const some = isSet(picture.levels?.target) || isSet(picture.levels?.stop);
   if (!open) return <div data-hub-plan-top="">{some ? <Tiles picture={picture} phone={phone} /> : null}</div>;
   const place = (key, seen, what) => <div key={key} aria-hidden={seen ? undefined : 'true'} data-hub-plan-unseen={seen ? undefined : ''} style={{ gridArea: '1 / 1', minWidth: 0, visibility: seen ? undefined : 'hidden' }}>{what}</div>;
@@ -251,8 +254,8 @@ function ChartCard({ picture, row, player, button, plays, phone }) {
       <OverTheChart picture={picture} phone={phone} open={player.open} lit={lit} tiles={tiles} />
       <PlanChart picture={picture} chart={chart} name={name} phone={phone} frame={frame} />
       {frame ? <AverageNames picture={picture} whole={frame.shown === picture.candles.days.length} /> : null}
-      {plays ? <Bar picture={picture} player={player} button={button} /> : null}
-      {picture.line ? <p data-hub-plan-line="" style={{ margin: 0, padding: '12px 14px', borderRadius: 12, border: `1px solid ${HAIR}`, background: C.raised, fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{picture.line}</p> : null}
+      {ONBOARDING_GUIDE_ENABLED ? plays ? <Pointed at={POINTS.PATTERN}><Bar picture={picture} player={player} button={button} /></Pointed> : null : plays ? <Bar picture={picture} player={player} button={button} /> : null}
+      {ONBOARDING_GUIDE_ENABLED ? picture.line ? <PatternLine plays={plays}><p data-hub-plan-line="" style={{ margin: 0, padding: '12px 14px', borderRadius: 12, border: `1px solid ${HAIR}`, background: C.raised, fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{picture.line}</p></PatternLine> : null : picture.line ? <p data-hub-plan-line="" style={{ margin: 0, padding: '12px 14px', borderRadius: 12, border: `1px solid ${HAIR}`, background: C.raised, fontSize: 14, lineHeight: 1.5, color: C.ink, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{picture.line}</p> : null}
       <Notes picture={picture} row={row} due={chart.due !== null} />
       <Labels labels={picture.labels} />
     </Card>
@@ -275,7 +278,7 @@ function Playing({ picture, row, clock, children }) {
       <div style={{ flex: '1 1 290px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12, position: 'relative' }}>
         {player.open ? (
           <Card data-hub-plan-panel="" pad={12} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            {steps}
+            {ONBOARDING_GUIDE_ENABLED ? <>{steps}<PlayerOpen /></> : steps}
             <div><HubButton onPress={() => { player.close(); button.current?.focus({ preventScroll: true }); }} data-hub-plan-close="">{PLANS.chart.close}</HubButton></div>
           </Card>
         ) : <>{children}{steps ? <div style={UNSEEN}>{steps}</div> : null}</>}

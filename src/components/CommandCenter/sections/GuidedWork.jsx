@@ -4,22 +4,28 @@
 // The part is worked out from the tab's own answer (hub/guideModel.js); everything the server says is still said by the tab's own parts:
 //   - part 2: the strip, the last run when it ended with nothing, and the places; the thought screen in their place once one was pressed.
 //     When no direction can be given now it is today's box, which says why;
-//   - part 3: the strip and the run as it moves;
-//   - part 4: the strip and how the run ended, over the board.
+//   - part 3: the strip and the run as it moves; and, once the player asked for it, the example of the pattern their archetype waits for, with
+//     the run made small over it (GuideExample.jsx). A run that ends meanwhile says so there, and the player leaves the example themselves;
+//   - part 4: the strip and how the run ended, over the board; and once, for a run that began with a thought, that thought beside the first plan
+//     (GuidePlanSheet.jsx);
+//   - part 5: the strip alone, over the plan just followed, until the guide is finished.
 // With the guide over, or no part for the player, it is today's tab, to the letter.
-// THE FOCUS goes along: a screen that opens takes it, what was pressed takes it back, and one that goes by itself hands it to the panel.
+// THE FOCUS goes along: a screen that opens takes it, what was pressed takes it back, and one that goes by itself hands it to the panel. After
+// the example, and after the sheet, it is the strip's, which says what to do now; and so the strip is on the screen again.
 // No effect, timer, listener or observer.
 
 import React, { useCallback, useRef } from 'react';
-import { useHubComposition } from '../HubParts';
+import { HubButton, useHubComposition } from '../HubParts';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { useGuide } from '../hub/guideContext';
-import { GUIDE_LINES, GUIDE_PARTS, canStartOf, guideAtOf, hasPattern } from '../hub/guideModel';
+import { GUIDE_LINES, GUIDE_PARTS, broughtOf, canStartOf, guideAtOf, hasPattern } from '../hub/guideModel';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { runIsOver } from '../hub/planRunModel';
 import { plansNoneYet } from '../hub/plansTabs';
 import DirectionBox from './DirectionBox';
+import GuideExample, { GuideRunBar, useExample } from './GuideExample';
 import { GuideStrip } from './GuideParts';
+import GuidePlanSheet from './GuidePlanSheet';
 import GuideThought, { GuidePlaces, OWN_WORDS } from './GuideThought';
 import { PlansLine } from './PlanParts';
 import RunPanel from './RunPanel';
@@ -34,28 +40,43 @@ function lineOf(line, { agent, archetype }) {
     case GUIDE_LINES.WAIT: return GUIDE.strip.wait;
     case GUIDE_LINES.READ_ONE: return GUIDE.strip.read(false, pattern);
     case GUIDE_LINES.READ_SEVERAL: return GUIDE.strip.read(true, pattern);
+    case GUIDE_LINES.END: return GUIDE.end.where;
     default: return null;
   }
 }
 
-/** The screen a press opened. */
+/** The screen a press opened, and the strip's button that opens the example. */
 const SCREEN = 'screen';
+const EXAMPLE = 'example';
 /** A part that can go while the focus is in it (a run was started from it): the panel, which stays, takes it. Read as the part goes, while it is still there. */
 const handsOn = (el) => () => {
   if (el.contains(document.activeElement)) el.closest('[role="tabpanel"]')?.focus({ preventScroll: true });
 };
 
+/** At the guide's end the row of the plan just followed takes the focus and comes to the middle (PlansTab.jsx). The strip over it, which says where the player is, is then brought on the screen with it. */
+export const endInView = (row) => row.closest('[data-hub-plans]')?.querySelector('[data-hub-guide-finish]')?.closest('[data-hub-guide-strip]').scrollIntoView?.({ block: 'nearest' });
+
 export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) {
   const guide = useGuide();
   const phone = useHubComposition() === 'phone';
   const { view } = plans.read;
+  // The example is open exactly while its player is.
+  const { picture, player } = useExample(guide?.archetype?.codeId ?? null, reducedMotion);
+  const strip = useRef(null);
+  const onStrip = useCallback((el) => {
+    strip.current = el.querySelector('[data-hub-guide-strip]');
+    return handsOn(el);
+  }, []);
+  const onExample = useCallback((el) => () => {
+    if (el.contains(document.activeElement)) strip.current?.focus();
+  }, []);
   // What takes the focus as it is drawn. Asked for by a press and dropped as it is given, so coming back to this tab moves nothing.
   const going = useRef(null);
   const arrive = useCallback((el) => {
-    if (!el || going.current === null || going.current !== (el.dataset.hubGuidePlace ?? SCREEN)) return;
+    if (!el || going.current === null || going.current !== (el.dataset.hubGuidePlace ?? el.dataset.hubGuideTakes ?? SCREEN)) return;
     going.current = null;
     el.focus({ preventScroll: true });
-    (el.closest('[data-hub-guide-screen]') ?? el).scrollIntoView?.({ block: 'nearest' });
+    (el.closest('[data-hub-guide-screen], [data-hub-guide-strip]') ?? el).scrollIntoView?.({ block: 'nearest' });
   }, []);
 
   const run = view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null;
@@ -63,7 +84,7 @@ export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) 
     view,
     over: guide.marks.over,
     after: guide.visit.after,
-    held: runIsOver(view.run) && queue.length > 0,
+    held: runIsOver(view.run) && (queue.length > 0 || player.open),
     moves: plans.run.working || plans.run.waits,
     archetype: guide.archetype?.codeId ?? null,
   });
@@ -102,12 +123,41 @@ export default function GuidedWork({ plans, sheet, queue, lit, reducedMotion }) 
       </div>
     );
   }
+
+  const waits = at.line === GUIDE_LINES.WAIT;
+  const watches = at.part === GUIDE_PARTS.WORK && player.open;
+  const ends = at.part === GUIDE_PARTS.FOLLOW;
+  // Once, for a run this visit saw going, as its last tick has lit; and never over another of the tab's sheets.
+  const brought = at.part === GUIDE_PARTS.READ ? broughtOf(view) : null;
+  const tells = brought !== null && visit.saw === brought.runId && visit.told !== brought.runId && sheet.sheet === null;
+  const skip = () => {
+    player.close();
+    guide.mark('over');
+  };
+  const play = () => {
+    going.current = SCREEN;
+    player.press();
+  };
+  const leave = () => {
+    if (waits) going.current = EXAMPLE;
+    player.close();
+  };
   return (
     <>
-      <div key="strip" ref={handsOn} style={{ minWidth: 0 }}>
-        <GuideStrip part={at.part} line={lineOf(at.line, guide)} onSkip={() => guide.mark('over')} />
+      <div key="strip" ref={onStrip} style={{ minWidth: 0 }}>
+        <GuideStrip part={at.part} line={lineOf(at.line, guide)} keeps={watches ? GUIDE.strip.wait : null} onSkip={ends ? null : skip}>
+          {waits && picture !== null && !player.open ? <HubButton ref={arrive} kind="accent" onPress={play} data-hub-guide-takes={EXAMPLE}>{GUIDE.example.play}</HubButton> : null}
+          {ends ? <HubButton kind="primary" onPress={() => change({ after: null })} data-hub-guide-finish="">{GUIDE.end.finish}</HubButton> : null}
+        </GuideStrip>
       </div>
-      {run}
+      {watches ? (
+        // The browser may not hold the example still by scrolling when the run over it grows: on the phone the run would come to lie on it.
+        <div key="example" ref={onExample} data-hub-guide-screen="" style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0, scrollMarginTop: phone ? 0 : 64, overflowAnchor: 'none' }}>
+          <GuideRunBar plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} onSee={player.close} reducedMotion={reducedMotion} />
+          <GuideExample picture={picture} player={player} archetype={guide.archetype} arrive={arrive} onClose={leave} />
+        </div>
+      ) : ends ? null : run}
+      {tells ? <GuidePlanSheet brought={brought} agent={agent} phone={phone} opener={strip.current} onClose={() => change({ told: brought.runId })} reducedMotion={reducedMotion} /> : null}
       {at.part !== GUIDE_PARTS.THOUGHT ? null : canStartOf(view) ? (
         <GuidePlaces
           view={view}

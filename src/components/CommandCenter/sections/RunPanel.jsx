@@ -23,7 +23,7 @@ import { RUN_MARKS, runBoxesOf, runIsOver, runReadyOf } from '../hub/planRunMode
 import { PlansLine, Unseen, after, planLayoutId, planLayoutOf, quoted } from './PlanParts';
 
 /** One part's mark. The one lighting now tells `onLit` when its movement has ended, so the next can begin. */
-function Mark({ mark, lighting, tick, onLit, reducedMotion }) {
+export function Mark({ mark, lighting, tick, onLit, reducedMotion }) {
   const done = mark === RUN_MARKS.DONE;
   const edge = done ? C.teal : mark === RUN_MARKS.FAILED ? C.neg : C.ink3;
   return (

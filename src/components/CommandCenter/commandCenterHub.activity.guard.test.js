@@ -340,8 +340,8 @@ const HUB_PLANS_RUN = ['clock.clearTimer', 'clock.setTimer'];
 const PLANS_FILES = ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx', 'sections/PlanParts.jsx', 'sections/DirectionBox.jsx', 'sections/RunPanel.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx'];
 const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'useRunTicks.js', 'planChartModel.js', 'planPlayModel.js'];
 /** The onboarding guide (the go of Dec 24, 2026): its scope, its screens and their parts, and its models. Its marks' one store is the mount guard's. */
-const GUIDE_FILES = ['GuideScope.jsx', 'sections/GuidedWork.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuideThought.jsx'];
-const GUIDE_MODELS = ['guideContext.js', 'guideCopy.js', 'guideModel.js', 'useGuideMarks.js'];
+const GUIDE_FILES = ['GuideScope.jsx', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx'];
+const GUIDE_MODELS = ['guideContext.js', 'guideCopy.js', 'guideExamples.js', 'guideModel.js', 'useGuideMarks.js'];
 /**
  * The plan page, session 1's NAMED ADDITION (the go of 23 Dec 2026, answer 6: "usePlanPlay.js with one frame request, one frame cancel and
  * the one effect that stops it on leaving"). The play's clock, and the only file of the page with any.

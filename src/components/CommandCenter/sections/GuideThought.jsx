@@ -52,8 +52,8 @@ const PLACES_CSS = `[data-hub-guide-places] { container-type: inline-size; }
 
 const used = (view) => (view.runs ? <span data-hub-plans-used="" style={{ fontFamily: MONO, fontSize: 12.5, color: C.ink2, whiteSpace: 'nowrap' }}>{PLANS.direction.used(view.runs.usedToday, view.runs.perDay)}</span> : null);
 
-/** A line under a box, heard when it arrives. */
-const Said = ({ children, ...rest }) => <p role="status" {...rest} style={{ margin: 0, fontSize: 13.5, lineHeight: 1.45, color: C.ink, overflowWrap: 'anywhere' }}>{children}</p>;
+/** A line under a box, heard when it arrives. Always in the page; with nothing to say it takes no room. */
+const Said = ({ children, ...rest }) => <p role="status" {...rest} style={children ? { flexBasis: '100%', margin: 0, fontSize: 13.5, lineHeight: 1.45, color: C.ink, overflowWrap: 'anywhere' } : { position: 'absolute', margin: 0 }}>{children}</p>;
 
 /**
  * Where a thought can come from.
@@ -234,8 +234,8 @@ function Shape({ plans, thought, agent, arrive, reducedMotion }) {
             />
             <HubButton kind="primary" full onPress={send} aria-disabled={busy ? true : undefined} aria-busy={busy} style={{ minHeight: 48, ...(busy ? { opacity: 0.6 } : null) }} data-hub-guide-find="">{GUIDE.direction.find}</HubButton>
             {/* Both are always in the page, so a screen reader hears the line when it arrives. */}
-            <Said data-hub-guide-direction-empty={empty ? '' : undefined}>{empty ? GUIDE.direction.empty : null}</Said>
-            <div role="status" data-hub-plans-start-error={line ? '' : undefined} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 13, lineHeight: 1.45, color: C.ink }}>
+            <div style={{ position: 'relative' }}><Said data-hub-guide-direction-empty={empty ? '' : undefined}>{empty ? GUIDE.direction.empty : null}</Said></div>
+            <div role="status" data-hub-plans-start-error={line ? '' : undefined} style={line ? { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px', fontSize: 13, lineHeight: 1.45, color: C.ink } : { position: 'absolute' }}>
               {line ? <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{line}</span> : null}
               {line && error.unanswered && !busy ? <HubLink onPress={retry}>{PLANS.retry}</HubLink> : null}
             </div>

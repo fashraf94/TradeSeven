@@ -145,6 +145,12 @@ export function pointsOf({ page, row, chart, archetype }) {
   ].filter(Boolean);
 }
 
+/** The pointer that stands on the page: the one the player is at, or the first after it that has a place. Null when none has. */
+export function pointNowOf(list, point) {
+  const order = Object.values(POINTS);
+  return list.find(({ at }) => order.indexOf(at) >= Math.max(0, order.indexOf(point))) ?? null;
+}
+
 /** A plan to choose from that is not the one just followed. Its row can still be on the list: the read after a Follow comes later. */
 export const otherPlanOf = (rows, followedId) => rows.find((row) => isChoose(row) && row.sessionId !== followedId) ?? null;
 /** A stock as the guide says it: its name, or its symbol. */

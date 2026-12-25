@@ -119,13 +119,13 @@ function GuideMeet({ guide, scope, sheet, reducedMotion }) {
       <GuideHead title={GUIDE.meet.title} lead={GUIDE.meet.lead} center size={wide ? 28 : 24} />
       {/* The hairline between the halves is the gap, so it lies between them side by side and one over the other. */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 1, borderRadius: 20, overflow: 'hidden', border: `1px solid ${HAIR}`, background: HAIR }}>
-        <Half tone="teal" share={0.82} from={290} figure={<GuideFigure size={figure} alive paused={sheet.sheet !== null} reducedMotion={reducedMotion} />} role={GUIDE.meet.agent} name={agent.first}>
+        <Half tone="teal" share={82} from={290} figure={<GuideFigure size={figure} alive paused={sheet.sheet !== null} reducedMotion={reducedMotion} />} role={GUIDE.meet.agent} name={agent.first}>
           <Does>{GUIDE.meet.agentDoes}</Does>
           {named ? <Does style={{ fontSize: 13, color: C.ink2 }}><span data-hub-guide-named="">{GUIDE.meet.named}</span></Does> : null}
         </Half>
         <Half
           tone="gold"
-          share={1.18}
+          share={118}
           from={330}
           roleId={role}
           role={GUIDE.meet.archetype}

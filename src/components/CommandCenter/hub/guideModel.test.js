@@ -12,7 +12,7 @@ import { FAMILIES } from '../../../../api/_utils/archetypeRead/families.js';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { GUIDE_COPY } from './guideCopy';
 import {
-  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, guideAtOf, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointsOf, stockOf,
+  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, guideAtOf, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointNowOf, pointsOf, stockOf,
 } from './guideModel';
 
 const NOTICE = { version: 2, title: 'T', paragraphs: ['P'], button: 'Start', ready: true, accepted: true };
@@ -231,6 +231,16 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(seen({ state: 'nothing_yet', through: 1 })).toMatchObject({ is: 'part' });
     expect(seen({ state: 'nothing_yet', pattern: null, line: 'Nothing yet.' })).toMatchObject({ is: 'none' });
     expect(seen({ state: 'not_judged', pattern: null, line: 'Not judged.' })).toBeUndefined();
+  });
+
+  it('the one that stands is the one the player is at, or the next with a place: a chart that comes late is not missed, nor gone back to', () => {
+    const now = (point, ...at) => pointNowOf(at.map((name) => ({ at: name })), point)?.at ?? null;
+    expect(now(null, 'idea', 'wrong', 'follow')).toBe('idea');
+    expect(now(null, 'wrong', 'follow')).toBe('wrong');
+    expect(now('pattern', 'idea', 'wrong', 'pattern', 'follow')).toBe('pattern');
+    expect(now('pattern', 'idea', 'wrong', 'follow')).toBe('follow');
+    expect(now('follow', 'idea', 'wrong', 'pattern', 'follow')).toBe('follow');
+    expect(now(null)).toBeNull();
   });
 
   it('the Evidence tab is named only when it has a source to show', () => {

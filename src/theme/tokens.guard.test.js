@@ -335,11 +335,17 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/GuideScope.jsx',
   'src/components/CommandCenter/hub/guideContext.js',
   'src/components/CommandCenter/hub/guideCopy.js',
+  'src/components/CommandCenter/hub/guideExamples.js',
   'src/components/CommandCenter/hub/guideModel.js',
   'src/components/CommandCenter/hub/useGuideMarks.js',
+  'src/components/CommandCenter/sections/GuidedPage.jsx',
   'src/components/CommandCenter/sections/GuidedWork.jsx',
+  'src/components/CommandCenter/sections/GuideExample.jsx',
+  'src/components/CommandCenter/sections/GuideFollowed.jsx',
   'src/components/CommandCenter/sections/GuideMeet.jsx',
   'src/components/CommandCenter/sections/GuideParts.jsx',
+  'src/components/CommandCenter/sections/GuidePlanSheet.jsx',
+  'src/components/CommandCenter/sections/GuidePoints.jsx',
   'src/components/CommandCenter/sections/GuideThought.jsx',
   // Agent form build S0 (the WebGL engine port, its wrapper and the lab): every colour through readToken /
   // cssVar from birth — zero core-palette literals, registered in the commit that introduces them (hazard 34).

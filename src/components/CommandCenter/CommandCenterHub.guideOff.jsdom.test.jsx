@@ -30,7 +30,9 @@ vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.ro
 import CommandCenterHub from './CommandCenterHub';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
-import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
+import { DONE_THREE, FIRST, afterFollow, planOf } from './__fixtures__/guideKit';
+import { pictures as PICTURES } from './__fixtures__/planPageAnswers.json';
+import { PLANS_ANSWERS as A, PLANS_PAGES as P } from './__fixtures__/plansFixtures';
 import { NOW, SITES, good, openHub, panel, plansRoute, q, readsOf, refused, tap, type } from './__fixtures__/plansHubKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
@@ -84,6 +86,22 @@ describe.each(SITES)('the switch off, at the %s site', (site) => {
     }
     mounted = null;
     expect(kept.length, 'the hub keeps other things, so the spy hears it').toBeGreaterThan(0);
+    expect(kept.filter((key) => String(key).startsWith('cc.guide'))).toEqual([]);
+  });
+
+  it('a plan\'s page, its pattern and its Follow are the tab\'s own: no pointer, nothing over the page after the Follow, no mark', async () => {
+    f.route.on.readSession = good(P.researched);
+    f.route.on.readChart = good({ picture: PICTURES.D1, code: null });
+    await open(site, DONE_THREE);
+    const page = () => q('[data-hub-plan-page]')?.dataset.hubPlanPage;
+    await tap(`[data-hub-plan-row="${FIRST}"]`);
+    expect([page(), q('[data-hub-plan-price-chart]') !== null]).toEqual(['choose', true]);
+    expect(panel().outerHTML).not.toContain('data-hub-guide');
+    f.route.on.follow = planOf(FIRST);
+    f.route.on.list = good(afterFollow(DONE_THREE));
+    await tap('[data-hub-plan-action="follow"]');
+    expect(page()).toBe('followed');
+    expect(panel().outerHTML).not.toContain('data-hub-guide');
     expect(kept.filter((key) => String(key).startsWith('cc.guide'))).toEqual([]);
   });
 
