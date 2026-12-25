@@ -30,7 +30,9 @@
 //
 // READ-A (beta task 1.5, measurement one; formDefinitions.mjs READ_A_RULES): the form's driver, stopped after each
 // sentence's read, on the six committed packs (readA.mjs), with this run's folder, ledger, caps, guard and locks. Every
-// branch keyed on `readOnly` is read-a's only. THE 504 RULE (the exam owner's Q-E): a sitting with `resendAny504` sends
+// branch keyed on `readOnly` is read-a's only. A CASE THAT ASKS TO STOP AFTER ITS READ (the plan thread's page of 24 Dec
+// 2026; formDefinitions.mjs stopsAfterReadOf): in a sitting that takes its forms through the whole form, a case row with
+// `stopAfter: 'read'` is driven as read-a drives every form, for that one form only (`afterRead` below). THE 504 RULE (the exam owner's Q-E): a sitting with `resendAny504` sends
 // a form again once when the route answered any of its requests 504 (formCounts.mjs route504Of).
 //
 // BETA TASK 1.5, SESSION 2 (the start note of 14 Dec 2026, section 4): `read-b`, read-a's harness with one more pack (the
@@ -53,7 +55,7 @@ import { factsOf, readingsOf, costOf, investigationIdOf } from './counts.mjs';
 import { blindPacketOf, blindAnswersOf, countsMarkdown, quotedOf, withFounderMarks } from './report.mjs';
 import { CASES_FILE, CASES_SHA256, CASES_RAW_SHA256, CASES_LF_BYTES } from './definitions.mjs';
 import { FORM_SITTINGS, FORM_SITTING_RULES, FORM_ACTION_WORST, FORM_SCRIPT, TICKER_CASES, shapeDiffOf, isFormSitting, isTickerCase, pinnedCasesSha256Of, formBarSetOf, FORM_CLOSED_SITTINGS, FORM_RESEARCH_BEFORE, READ_A_SITTING, READ_A_RULES } from './formDefinitions.mjs';
-import { READ_B_SITTING, READ_B_RULES, READ_ONLY_RULES, isReadOnlySitting, DIRECTIONS_A_SITTING, DIRECTIONS_A_RULES, isDirectionsSitting, ownSnapshotFileOf, FORM_RECORD, FORM_FIRST_TRY, SEALED_PACKS_SHA256 } from './formDefinitions.mjs';
+import { READ_B_SITTING, READ_B_RULES, READ_ONLY_RULES, isReadOnlySitting, DIRECTIONS_A_SITTING, DIRECTIONS_A_RULES, isDirectionsSitting, ownSnapshotFileOf, FORM_RECORD, FORM_FIRST_TRY, SEALED_PACKS_SHA256, stopsAfterReadOf, stopAfterProblemsOf } from './formDefinitions.mjs';
 import { readACasesOf, readAFactOf, readAReadingsOf, readAMarkdown, READ_A_RECORD, READ_A_FIRST_TRY } from './readA.mjs';
 import { readBCasesOf, readBFactOf, readBReadingsOf, readBMarkdown, readBChatLinesOf, READ_B_RECORD, READ_B_FIRST_TRY } from './readB.mjs';
 import { directionsCasesOf, directionsFactOf, directionsReadingsOf, directionsMarkdown, directionsChatLinesOf } from './directionsA.mjs';
@@ -176,6 +178,12 @@ async function runExamHeld(deps, opts) {
   if ((readB || directions) && mode === 'dry' && formRules.madeUp !== true) throw new Error(`e2: a dry run of ${sitting} takes a made-up pack (E2_DRY_PACK); its sealed pack is read by the real run only; nothing sent`);
   // review A3: a pack symbol written another way (lower case, a dot) is read in the lists' form; a count, never which
   if (pool.symbolsRewritten) log(`[e2] ${pool.symbolsRewritten} of the pack's symbols were written another way and are read in the lists' form (upper case, a dot made a hyphen)`);
+  // a case may ask to stop after its read, by the one word only (formDefinitions.mjs): anything else in the field is
+  // refused here, before the run's folder is made, by id only. A misspelt ask would run the whole form
+  if (form) {
+    const stopProblems = stopAfterProblemsOf(pool);
+    if (stopProblems.length) throw new Error(`e2: a case asks to stop after something the harness does not know (${stopProblems.join('; ')}); nothing sent`);
+  }
   const dir = path.join(root, outName);
   for (const d of ['records', 'requests']) mkdirSync(path.join(dir, d), { recursive: true });
   const cases = pool.filter((c) => !caseIds || caseIds.includes(c.id));
@@ -299,7 +307,9 @@ async function runExamHeld(deps, opts) {
       for (const c of cases) {
         const id = investigationIdOf(c.id, run);
         if (existsSync(recordFile(id))) { log(`[e2] ${id}: done before, skipped`); continue; }
-        const formWorst = readOnly ? FORM_ACTION_WORST.form_read : FORM_ACTION_WORST.form_step;
+        // a read-only sitting's form, or a case that asks to stop after its read: the read's room, and the read alone
+        const afterRead = readOnly || (form && stopsAfterReadOf(c));
+        const formWorst = afterRead ? FORM_ACTION_WORST.form_read : FORM_ACTION_WORST.form_step;
         if (ledger.room(form ? formWorst : { calls: 2, usd: ACTION_WORST.question.usd, searches: 0 })) {
           stopped.push({ id, why: 'caps', at: new Date().toISOString() });
           ledger.notSent({ what: 'investigation', id, why: 'caps', at: new Date().toISOString() });
@@ -317,7 +327,7 @@ async function runExamHeld(deps, opts) {
           writeFileSync(partialFile(id), json({ id, startedAt }));
           const { record, requests } = await (form ? runFormInvestigation : runInvestigation)({
             handler, resetUidRateLimits, readInvestigation, makeDb: () => makeSrFirestore(seedDocs()).db, mintId: idOf, canAct,
-          }, { caseRow: c, run, mode: script, runMode: mode, ...(researchSitting ? { list: formRules.list } : {}), ...(readOnly ? { readOnly: true } : {}), ...(formRules?.resendAny504 ? { stopOn504: true } : {}) });
+          }, { caseRow: c, run, mode: script, runMode: mode, ...(researchSitting ? { list: formRules.list } : {}), ...(afterRead ? { readOnly: true } : {}), ...(formRules?.resendAny504 ? { stopOn504: true } : {}) });
           // beta task 1.3: a form of a research-list sitting that did not open on the research list, or did not keep it at
           // every step, means the sitting is not on the list it is read against: the run halts there (its .partial.json
           // stays, no record), and the founder decides. A refused open opened nothing: not counted, as on any sitting

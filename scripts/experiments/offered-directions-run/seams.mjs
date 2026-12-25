@@ -43,8 +43,12 @@ export const SEARCH_HOST = 'api.exa.ai';
 /** The only two hosts a real run may reach. A dry run may reach none. */
 export const ALLOWED_HOSTS = Object.freeze([MODEL_HOST, SEARCH_HOST]);
 
-/** The run stop's cap, in dollars. A setting may lower it, never raise it. */
-export const CAP_USD = 8;
+/**
+ * The run stop's cap, in dollars, OVER EVERY REAL RUN TOGETHER. A setting may lower it, never raise it. $8 for the first
+ * run (the plan thread's ruling 8 of 23 Dec 2026); $10 since its page of 24 Dec 2026, section 4: the second run drives
+ * the link step too, and what the first run spent still counts against it.
+ */
+export const CAP_USD = 10;
 /**
  * Six cents: five times what the app's own ledger set aside for a search (0.012) when this was written. That number is
  * not read or pinned here (the ledger's modules are named only by the files its own census lists): an assumption, and
@@ -72,7 +76,7 @@ export const seam = {
   sends: [],
   searches: [],
   logs: [],
-  marketAsks: 0, // the form's price reads: none is expected before the area step ends
+  marketAsks: 0, // the form's price reads: none is expected before pass 1 ends (the area step, and the link step after it)
   halt: null, // why nothing more is sent
   blockNextModel: null,
   ticket: null, // the host one request may go to: handed out by a cap check that passed, taken by the guard

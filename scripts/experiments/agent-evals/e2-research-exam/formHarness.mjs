@@ -24,8 +24,9 @@
 // with the route block the read stored), never in `steps`: every count of model steps reads `steps` only, so none of
 // them sees it, and the steps keep their numbers. Its model requests are in the record's requests at `stepN: 0`. A read
 // that answers anything but 200 ends the form there (`read_<status>`). A failed read answers 200 (the form is an idea):
-// its unanswered call never cuts the form, as a step's would. `readOnly` (the read-a sitting): the form stops after its
-// read (`read_only`).
+// its unanswered call never cuts the form, as a step's would. `readOnly` (every form of the read-a and read-b sittings;
+// and, in a sitting that takes its forms through the whole form, the one form of a case that asks for it with
+// `stopAfter: 'read'`, run.mjs): the form stops after its read (`read_only`).
 
 import { finish, cutOf, resOf, markOf, since, sendsSummaryOf, searchesSummaryOf, logsSummaryOf, RECORD_SCHEMA } from './harness.mjs';
 import { seam, resetRecording } from './seams.mjs';

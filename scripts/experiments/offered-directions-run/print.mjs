@@ -9,17 +9,26 @@
 //                         reason code. It holds company names and the model's own lines, so it is written OUTSIDE the
 //                         repository and shown in the chat report only, never committed
 //   the counts page       counts and catalogue ids only: no company's name or symbol, no model sentence. The one page
-//                         a committed record may carry. For each text and run: the route, and how many of the game's
-//                         companies came back
+//                         a committed record may carry. For each text and run: the route, how many of the game's
+//                         companies came back, and what the link step did with the names that waited
 //
-// A FORM RAN WHOLE when its read gave a reading and, for a direction, its area step ran. A read that gave no reading (a
-// timeout, a refusal, a reply cut off) and an area step whose call failed are failed calls: such a form DID NOT RUN
-// WHOLE, is named with its reason, and is never counted as "not a direction" or as "fewer than two".
+// A FORM RAN WHOLE when its read gave a reading and, for a direction, its area step ran and, where names waited for a
+// link, its link step ran too. A read that gave no reading (a timeout, a refusal, a reply cut off), an area step whose
+// call failed and a link step whose call failed are failed calls: such a form DID NOT RUN WHOLE and is named with its
+// reason. A form whose read or area step failed is never counted as "not a direction" or as "fewer than two". A form
+// whose area step ran and whose LINK step then failed or was not sent keeps its area step's counts: it is named as
+// not whole AND, where its area step proposed fewer than two of the game's companies, as "fewer than two" (the bar
+// reads the area step, which ran).
 //
 // "BROUGHT BACK", as these pages count it: the companies the area step proposed (its candidates, and the ones it named
 // that wait for a link), each counted once, that are on the game's list. Names kept only as context (buyers, partners,
 // competitors) are shown in the owner's print and counted apart. All three counts are on the counts page for every
-// form, so the bar can be read another way without a second run.
+// form, so the bar can be read another way without a second run. THEY ARE READ FROM THE FORM AS ITS AREA STEP LEFT IT,
+// with or without a link step after it: the bar means what it meant in the first run.
+//
+// THE LINK STEP (the plan thread's page of 24 Dec 2026, section 4) is counted apart: how many ran, how many names waited
+// before it and after it, what each name that waited became (a candidate, still waiting, context with its reason code,
+// or left out when the form's context was full), and how many candidates each form kept after its last step.
 
 /** A form's companies, in the order the form holds them: candidates, then the ones waiting for a link, then context. */
 export function namesOf(stored) {
@@ -31,27 +40,56 @@ export function namesOf(stored) {
   ];
 }
 
-const RAN_WHOLE = new Set(['after_area_step', 'not_read_as_a_direction']);
+const RAN_WHOLE = new Set(['after_area_step', 'after_link_step', 'not_read_as_a_direction']);
+
+/** The form as its area step left it: the record's own snapshot when a link step was driven after it, else the form stored. */
+export const afterAreaOf = (record) => record?.afterArea ?? record?.stored ?? null;
 
 /** One form's facts: what ran, how it was read, and its counts. `gameHas(symbol)`: is it on the game's list? */
 export function factsOf(record, gameHas) {
-  const names = namesOf(record.stored);
+  // the form as its area step left it (what the bar has always read), and as its last step left it (the same form when
+  // no link step was driven)
+  const names = namesOf(afterAreaOf(record));
+  const last = namesOf(record.stored);
   const onGame = (rows) => new Set(rows.filter((r) => r.symbol && gameHas(r.symbol)).map((r) => r.symbol)).size;
   const route = record.read?.route ?? null;
   // the read ran when its call was sent, the route answered, and the model's reply was a reading
   const readRan = Boolean(record.read) && record.read.status === 200 && !record.read.notSent && Boolean(route) && !route.failed && route.overrode !== 'read_failed';
-  const areaRan = record.stop === 'after_area_step';
+  // the area step ran: the driver says so, and a record written before it said so ended there
+  const areaRan = record.area?.ran === true || record.stop === 'after_area_step';
   const proposed = names.filter((r) => r.where !== 'context');
+  const held = (rows, where) => rows.filter((r) => r.where === where);
+  // the link step was asked for when the route's own next step after the area step was `link`
+  const link = record.link ?? null;
+  const became = (what) => (Array.isArray(link?.became) ? link.became : []).filter((b) => b?.became === what).length;
   return {
     id: record.id, run: record.run, stop: record.stop, ranWhole: RAN_WHOLE.has(record.stop),
     readRan, readAs: readRan ? (route.kind ?? null) : null, direction: readRan ? route.kind === 'direction' : null,
     areaRan, areaFailed: String(record.stop).startsWith('area_step_failed'),
-    candidates: names.filter((r) => r.where === 'candidate').length, waiting: names.filter((r) => r.where === 'waiting_for_link').length, context: names.filter((r) => r.where === 'context').length,
-    gameProposed: areaRan ? onGame(proposed) : null, gameKept: areaRan ? onGame(names.filter((r) => r.where === 'candidate')) : null, gameAll: areaRan ? onGame(names) : null,
+    candidates: held(names, 'candidate').length, waiting: held(names, 'waiting_for_link').length, context: held(names, 'context').length,
+    gameProposed: areaRan ? onGame(proposed) : null, gameKept: areaRan ? onGame(held(names, 'candidate')) : null, gameAll: areaRan ? onGame(names) : null,
+    linkAsked: Boolean(link), linkRan: record.stop === 'after_link_step', linkFailed: String(record.stop).startsWith('link_step_failed'),
+    waitedBefore: areaRan ? held(names, 'waiting_for_link').length : null, waitedAfter: areaRan ? held(last, 'waiting_for_link').length : null,
+    becameCandidate: became('candidate'), becameContext: became('context'), stillWaiting: became('still_waiting'), leftOut: became('left_out'),
+    keptLast: areaRan ? held(last, 'candidate').length : null, gameKeptLast: areaRan ? onGame(held(last, 'candidate')) : null,
     list: record.open?.list ?? record.stored?.list ?? null, marketAsks: record.marketAsks ?? 0, chargedUsd: record.chargedUsd ?? 0,
     modelCalls: (record.sends ?? []).filter((s) => s.sent).length, searches: (record.searches ?? []).filter((s) => s.sent).length,
   };
 }
+
+/** What the link steps did, over the forms that asked for one: numbers only. Null when no form asked for one. */
+export function linkTallyOf(facts) {
+  const asked = facts.filter((f) => f.linkAsked);
+  if (asked.length === 0) return null;
+  const sum = (k) => asked.reduce((a, f) => a + (f[k] ?? 0), 0);
+  return {
+    asked: asked.length, ran: asked.filter((f) => f.linkRan).length, failed: asked.filter((f) => f.linkFailed).length,
+    waited: sum('waitedBefore'), candidates: sum('becameCandidate'), context: sum('becameContext'), stillWaiting: sum('stillWaiting'), leftOut: sum('leftOut'),
+  };
+}
+const s = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+/** "of 3 names that waited for a link: 1 became a candidate, 2 went to context, 0 still wait", from a tally or one form's facts. */
+const becameLine = (t) => `of ${s(t.waited, 'name', 'names')} that waited for a link: ${t.candidates} became ${t.candidates === 1 ? 'a candidate' : 'candidates'}, ${t.context} went to context, ${t.stillWaiting} still ${t.stillWaiting === 1 ? 'waits' : 'wait'}${t.leftOut ? `, ${t.leftOut} ${t.leftOut === 1 ? 'was' : 'were'} left out (the form's context was full)` : ''}`;
 
 /** A stop's or a route's name as a page may carry it: letters, digits and underscores (a code, never a sentence). */
 const code = (v) => String(v ?? 'not_started').replace(/[^A-Za-z0-9_]+/g, '_').slice(0, 80);
@@ -113,6 +151,9 @@ export function firstParagraphOf(facts, entries, { dry = false, runs = [1, 2], a
   const ofRead = flagged.unread.length ? ', among the records that could be read,' : '';
   parts.push(flagged.notDirection.length ? `Not read as a direction: ${list(flagged.notDirection)}.` : `Every text whose read ran${ofRead} was read as a direction.`);
   parts.push(flagged.fewerThanTwo.length ? `Brought back fewer than two of the game's companies: ${list(flagged.fewerThanTwo)}.` : `Every text whose area step ran${ofRead} brought back at least two of the game's companies.`);
+  // the link steps, in numbers, when any form's next step after the area step was a link step
+  const links = linkTallyOf(facts);
+  if (links) parts.push(`Link steps: ${links.ran} ran of the ${s(links.asked, 'form', 'forms')} with names waiting${links.failed ? ` (${links.failed} failed)` : ''}; ${becameLine(links)}.`);
   if (flagged.didNotRun.length) parts.push(`Did not run whole: ${list(flagged.didNotRun, (r) => r.runs.join('; run '))}.`);
   if (flagged.noRecord.length) parts.push(`Left no record (never started, or under way when the run stopped): ${list(flagged.noRecord)}.`);
   if (flagged.unread.length) parts.push(`Left a record the pages could not read, and may have been charged for: ${list(flagged.unread)}.`);
@@ -141,7 +182,7 @@ export function ownerPrintOf(records, entries, gameHas, meta) {
     `Run: ${meta.name}. Mode: ${meta.dry ? 'dry' : 'real'}. Started ${meta.startedAt}. Catalogue version ${meta.catalogueVersion}. The form's list for every form: ${[...new Set(facts.map((f) => f.list).filter(Boolean))].join(', ') || 'not opened'}.`,
     `Spend: this run ${usd(meta.ledger.spentMicros / 1e6)} (model ${usd(meta.ledger.modelMicros / 1e6)} over ${meta.ledger.calls} calls; search ${usd(meta.ledger.searchMicros / 1e6)} over ${meta.ledger.searches} searches); earlier real runs ${usd(before(meta.ledger) / 1e6)}; together ${usd((meta.ledger.spentMicros + before(meta.ledger)) / 1e6)} of a cap of ${usd(meta.ledger.capUsd)}.${meta.halt ? ` The run halted: ${meta.halt}.` : ''}`,
     '',
-    'For each form: the route the read gave, then each company in the order the form holds it. "on the game\'s list" is the game\'s 228. A reason code is the form\'s own: how a candidate\'s link was found, why a name waits for a link, or why a name is context only.',
+    'For each form: the route the read gave, then each company in the order the form held it AFTER ITS AREA STEP. "on the game\'s list" is the game\'s 228. A reason code is the form\'s own: how a candidate\'s link was found, why a name waits for a link, or why a name is context only. Where names waited and the link step was asked for, the last column says what each of them became after it: a candidate, still waiting, context with its reason code, or left out.',
     '',
   ];
   for (const e of entries) {
@@ -159,12 +200,25 @@ export function ownerPrintOf(records, entries, gameHas, meta) {
       const area = route?.area ? `; area words: "${cell(route.area)}"` : '';
       const line = route?.line ? `; the model's line on its read: "${cell(route.line)}"` : '';
       out.push(`- Route: ${head}${said}${area}${line}`);
-      if (f.areaRan) out.push(`- Area step: ran; form now ${cell(r.stored?.state)}, next ${cell(r.stored?.next)}. Companies on the game's list: ${f.gameProposed} proposed (${f.gameKept} kept as candidates), ${f.gameAll} counting context.`);
+      const atArea = afterAreaOf(r);
+      if (f.areaRan) out.push(`- Area step: ran; form now ${cell(atArea?.state)}, next ${cell(atArea?.next)}. Companies on the game's list: ${f.gameProposed} proposed (${f.gameKept} kept as candidates), ${f.gameAll} counting context.`);
       else if (f.areaFailed) out.push(`- Area step: its call failed (${cell(r.area?.failedWhy)}). Nothing is counted for it.`);
-      const names = namesOf(r.stored);
+      // the link step: what became of the names that waited, and what the form kept after its last step
+      const mine = { waited: f.waitedBefore ?? 0, candidates: f.becameCandidate, context: f.becameContext, stillWaiting: f.stillWaiting, leftOut: f.leftOut };
+      const atEnd = `Candidates kept after the last step: ${f.keptLast} (${f.gameKeptLast} on the game's list).`;
+      if (f.linkRan) out.push(`- Link step: ran; form now ${cell(r.stored?.state)}, next ${cell(r.stored?.next)}; ${becameLine(mine)}. ${atEnd}`);
+      else if (f.linkFailed) out.push(`- Link step: its call failed (${cell(r.link?.failedWhy)}); ${becameLine(mine)}. ${atEnd}`);
+      else if (f.linkAsked) out.push(`- Link step: asked for, and it did not run whole (${cell(r.stop)}); ${becameLine(mine)}. ${atEnd}`);
+      else if (f.areaRan) out.push(`- Link step: none. ${f.waitedBefore ? `${s(f.waitedBefore, 'name', 'names')} waited for a link and no link step was driven.` : 'Nothing waited for a link after the area step.'}`);
+      const names = namesOf(atArea);
+      // what a name that waited became, by its symbol (a name that waits always has one)
+      const became = (n) => (Array.isArray(r.link?.became) ? r.link.became : []).find((b) => (b?.symbol && n.symbol ? b.symbol === n.symbol : b?.name === n.name)) ?? null;
       if (names.length) {
-        out.push('', '| # | Company | Symbol | On the game\'s list | Held as | Role | Reason code |', '|---|---|---|---|---|---|---|');
-        names.forEach((n, i) => out.push(`| ${i + 1} | ${cell(n.name)} | ${cell(n.symbol)} | ${n.symbol && gameHas(n.symbol) ? 'yes' : 'no'} | ${n.where} | ${cell(n.role)} | ${cell(n.code)} |`));
+        out.push('', `| # | Company | Symbol | On the game's list | Held as | Role | Reason code |${f.linkAsked ? ' After the link step |' : ''}`, `|---|---|---|---|---|---|---|${f.linkAsked ? '---|' : ''}`);
+        names.forEach((n, i) => {
+          const b = f.linkAsked && n.where === 'waiting_for_link' ? became(n) : null;
+          out.push(`| ${i + 1} | ${cell(n.name)} | ${cell(n.symbol)} | ${n.symbol && gameHas(n.symbol) ? 'yes' : 'no'} | ${n.where} | ${cell(n.role)} | ${cell(n.code)} |${f.linkAsked ? ` ${b ? `${cell(b.became)} (${cell(b.code)})` : '—'} |` : ''}`);
+        });
       } else if (f.areaRan) out.push('- No company was named.');
       out.push('');
     }
@@ -179,6 +233,7 @@ export function countsPageOf(facts, entries, meta) {
   const runs = [...new Set([...(meta.runs ?? []), ...facts.map((f) => f.run)])].sort((a, b) => a - b);
   const flagged = flaggedOf(facts, entries, runs, meta.unread ?? []);
   const n = (pick) => facts.filter(pick).length;
+  const total = (k) => facts.reduce((a, f) => a + (f[k] ?? 0), 0);
   const ids = (rows) => (rows.length ? rows.map((r) => `\`${r.id}\` (run ${Array.isArray(r.runs) ? r.runs.join(', ') : r.runs})`).join(', ') : 'none');
   const catalogueSize = meta.catalogueSize ?? entries.length;
   const fewerRuns = runsNotAskedLine(meta.runs ?? runs, meta.allRuns ?? [1, 2]);
@@ -201,6 +256,16 @@ export function countsPageOf(facts, entries, meta) {
     `| Area steps whose call failed | ${n((f) => f.areaFailed)} |`,
     `| Area steps with two or more of the game's companies proposed | ${n((f) => f.areaRan && f.gameProposed >= 2)} |`,
     `| Area steps with fewer than two | ${n((f) => f.areaRan && f.gameProposed < 2)} |`,
+    `| Area steps that left nothing waiting for a link | ${n((f) => f.areaRan && f.waitedBefore === 0)} |`,
+    `| Link steps asked for (names waited after the area step) | ${n((f) => f.linkAsked)} |`,
+    `| Link steps that ran | ${n((f) => f.linkRan)} |`,
+    `| Link steps whose call failed | ${n((f) => f.linkFailed)} |`,
+    `| Link steps that did not run whole for another reason | ${n((f) => f.linkAsked && !f.linkRan && !f.linkFailed)} |`,
+    `| Names waiting for a link, before the link steps | ${total('waitedBefore')} |`,
+    `| Names waiting for a link, after the last step | ${total('waitedAfter')} |`,
+    `| Names that waited and became candidates | ${total('becameCandidate')} |`,
+    `| Names that waited and went to context | ${total('becameContext')} |`,
+    `| Names that waited and were left out (the form's context was full) | ${total('leftOut')} |`,
     `| Model calls sent | ${meta.ledger.calls} |`,
     `| Searches sent | ${meta.ledger.searches} |`,
     `| Calls not sent | ${meta.ledger.notSent.length} |`,
@@ -226,19 +291,28 @@ export function countsPageOf(facts, entries, meta) {
     `Texts with a form whose record the pages could not read, by catalogue id: ${ids(flagged.unread)}.`,
     ...(meta.under ? ['', `Under way when the run stopped, and it may have been charged for: \`${meta.under.id}\` (run ${meta.under.run}).`] : []),
     '',
+    '## Candidates kept after the last step',
+    '',
+    'Forms whose area step ran, by how many candidates the form kept after its last step (the link step where one ran, else the area step). A form keeps at most three.',
+    '',
+    '| Candidates kept | Forms, counting every company on the form\'s list | Forms, counting the game\'s companies only |',
+    '|---|---|---|',
+    ...[0, 1, 2, 3].map((k) => `| ${k} | ${n((f) => f.areaRan && f.keptLast === k)} | ${n((f) => f.areaRan && f.gameKeptLast === k)} |`),
+    '',
     '## Each text, each run',
     '',
-    'The route is what the form made of the read. The three counts are companies on the game\'s list: proposed (candidates and names waiting for a link, each once: the bar), kept as candidates, and proposed or context together. A dash: that step did not run.',
+    'The route is what the form made of the read. The three counts are companies on the game\'s list, AS THE AREA STEP LEFT THE FORM: proposed (candidates and names waiting for a link, each once: the bar), kept as candidates, and proposed or context together. Then the link step: how many names waited for a link (on any list), whether a link step ran (none: nothing waited), how many still wait after the last step, and how many of the game\'s companies the form kept as candidates at the end. A dash: that step did not run.',
     '',
-    '| Catalogue id | Run | Where the form ended | Route | Proposed | Kept | With context |',
-    '|---|---|---|---|---|---|---|',
+    '| Catalogue id | Run | Where the form ended | Route | Proposed | Kept | With context | Waiting | Link step | Still waiting | Kept at the end |',
+    '|---|---|---|---|---|---|---|---|---|---|---|',
   ];
+  const linkCell = (f) => (!f || !f.areaRan ? '—' : f.linkRan ? 'ran' : f.linkFailed ? 'failed' : f.linkAsked ? 'not_whole' : 'none');
   for (const e of entries) {
     for (const run of runs) {
       const f = facts.find((x) => x.id === e.id && x.run === run) ?? null;
       // a form whose record was written and could not be read back did start: the table says so
       const notRead = (meta.unread ?? []).some((u) => u.id === e.id && u.run === run);
-      out.push(`| \`${e.id}\` | ${run} | ${notRead ? 'record_not_read' : code(f?.stop)} | ${f?.readRan ? code(f.readAs) : '—'} | ${num(f?.gameProposed)} | ${num(f?.gameKept)} | ${num(f?.gameAll)} |`);
+      out.push(`| \`${e.id}\` | ${run} | ${notRead ? 'record_not_read' : code(f?.stop)} | ${f?.readRan ? code(f.readAs) : '—'} | ${num(f?.gameProposed)} | ${num(f?.gameKept)} | ${num(f?.gameAll)} | ${num(f?.waitedBefore)} | ${linkCell(f)} | ${num(f?.waitedAfter)} | ${num(f?.gameKeptLast)} |`);
     }
   }
   out.push('');

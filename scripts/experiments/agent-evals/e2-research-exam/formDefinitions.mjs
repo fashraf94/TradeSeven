@@ -203,6 +203,20 @@ export const READ_ONLY_RULES = Object.freeze({ [READ_A_SITTING]: READ_A_RULES, [
 export const isReadOnlySitting = (sitting) => Object.hasOwn(READ_ONLY_RULES, sitting ?? '');
 
 /**
+ * A CASE THAT ASKS TO STOP AFTER ITS READ (the plan thread's page of 24 Dec 2026, the capital rule's section 6): a case
+ * row with `"stopAfter": "read"`, in a sitting that takes its forms through the whole form. The sitting's harness
+ * (run.mjs) drives that one form as a read-only sitting drives every form (formHarness.mjs `readOnly`): the open, the
+ * read (one model call, no search) and nothing more. Its record stops `read_only` with the route the read stored, and
+ * the room it asks of the caps is the read's (FORM_ACTION_WORST.form_read), not a step's. Any other value of the field
+ * is refused before anything is written or sent: a misspelt one would run the whole form at a whole form's price.
+ */
+export const STOP_AFTER_READ = 'read';
+export const stopsAfterReadOf = (caseRow) => caseRow?.stopAfter === STOP_AFTER_READ;
+/** The cases whose `stopAfter` is anything but "read", by id only (never a sentence). */
+export const stopAfterProblemsOf = (cases) => (Array.isArray(cases) ? cases : [])
+  .filter((c) => c?.stopAfter !== undefined && c.stopAfter !== STOP_AFTER_READ).map((c) => `${String(c?.id ?? '?')}: stopAfter is not "${STOP_AFTER_READ}"`);
+
+/**
  * Beta task 1.5, session 2 (the build prompt's section 5 with its addendum, the start note's section 4.2, the exam
  * owner's directions-a declaration of 13 Dec): `directions-a`, eleven directions twice each, through the whole form, on
  * the research list. The sealed `cases.directions-1.json` comes in E2_CASES_FILE at the second run stop; its hash and

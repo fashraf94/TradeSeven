@@ -80,6 +80,7 @@ process.env.EXA_API_KEY = SEARCH_KEY;
 const { default: handler } = await import('../../../api/forge/shared-research.js');
 const { resetUidRateLimits } = await import('../../../api/_utils/sharedResearch/gate.js');
 const { SESSIONS_COLLECTION } = await import('../../../api/_utils/sharedResearch/session.js');
+const { formStepKindOf } = await import('../../../api/_utils/sharedResearch/form.js');
 const { MODEL_PRICES } = await import('../../../api/_utils/sharedResearch/modelTurn.js');
 const { makeSrFirestore } = await import('../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { gameUniverse } = await import('../../../api/_utils/sharedResearch/companies.js');
@@ -90,7 +91,7 @@ const { default: SeamedClient } = await import('@anthropic-ai/sdk');
 
 const deps = {
   handler, resetUidRateLimits, makeDb: () => makeSrFirestore(seedDocsOf(GAME_COMPANY_NAMES)).db, sessionsCollection: SESSIONS_COLLECTION, prices: MODEL_PRICES,
-  entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID,
+  entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID, nextStepKindOf: formStepKindOf,
 };
 let root; // this file's own temporary folder
 let n = 0;
@@ -149,6 +150,37 @@ describe('a real-mode run through the route\'s own handler, on a stubbed network
     const written = everyTextIn(out.dir);
     for (const key of [MODEL_KEY, SEARCH_KEY]) expect([written.includes(key), lines.join('\n').includes(key)]).toEqual([false, false]);
     expect(lines.length).toBeGreaterThan(1);
+  });
+
+  it('a form with a name waiting runs its link step too: five requests, one for each cap check, each to its own host, through the same tickets and ledger', async () => {
+    // the made-up model proposes one company of the game's list with no link at the area step, so the route's next step is the link step
+    const [symbol, name] = Object.entries(GAME_COMPANY_NAMES).sort(([a], [b]) => (a < b ? -1 : 1))[0];
+    const waitingModel = fakeModel({ textOf: () => seam.text, waiting: { symbol, name } });
+    net.answer = async (call) => (hostOf(call) === MODEL_HOST ? json(200, await waitingModel(call.body)) : json(200, { results: [], costDollars: { total: SEARCH_CHARGE_USD } }));
+    const mine = runsFolder();
+    const out = await realRun({ parent: mine, name: 'real-1' });
+    const [rec] = out.records;
+    expect([rec.id, rec.run, rec.stop]).toEqual(['card-payments', 1, 'after_link_step']);
+    // the read; the area step's search and call; the link step's search and call: in that order, with no redirect followed
+    expect(net.reached.map((c) => [hostOf(c), new URL(c.url).pathname, c.redirect])).toEqual([
+      [MODEL_HOST, '/v1/messages', 'error'], [SEARCH_HOST, '/search', 'error'], [MODEL_HOST, '/v1/messages', 'error'], [SEARCH_HOST, '/search', 'error'], [MODEL_HOST, '/v1/messages', 'error'],
+    ]);
+    expect(net.reached.map((c) => c.key)).toEqual([MODEL_KEY, SEARCH_KEY, MODEL_KEY, SEARCH_KEY, MODEL_KEY]);
+    // one request for each cap check that sent, and none refused: the link step took no ticket the cap did not hand out
+    expect(out.guard).toMatchObject({ allowed: 5, refused: [] });
+    expect(out.ledger).toMatchObject({ calls: 3, searches: 2, notSent: [], reservedMicros: 0 });
+    expect(out.halt).toBeNull();
+    // every call of the link step is on the one ledger: three model calls at their own token counts, two searches at their charge
+    const tokensIn = (body) => Math.ceil(Buffer.byteLength(JSON.stringify(body), 'utf8') / 4);
+    const charged = to(MODEL_HOST).map((c) => Math.round(tokensIn(c.body) * MODEL_PRICES[c.body.model].inputPerMTok + 60 * MODEL_PRICES[c.body.model].outputPerMTok));
+    expect(rec.sends.map((s) => Math.round(s.chargedUsd * 1e6))).toEqual(charged);
+    expect([out.ledger.modelMicros, out.ledger.searchMicros]).toEqual([charged[0] + charged[1] + charged[2], 8000]);
+    // each call's largest charge was worked out by the same rule: a search's six cents, a model call's from its own body
+    expect(rec.searches.map((s) => s.reportedUsd)).toEqual([SEARCH_CHARGE_USD, SEARCH_CHARGE_USD]);
+    expect(rec.sends.every((s) => s.largestUsd > s.chargedUsd)).toBe(true);
+    expect(rec.link).toMatchObject({ ran: true, waitedBefore: 1, sent: 1, searchesSent: 1 });
+    expect(rec.link.became.map((b) => [b.symbol, b.became])).toEqual([[symbol, 'context']]);
+    expect(JSON.parse(readFileSync(path.join(out.dir, LEDGER_FILE), 'utf8'))).toMatchObject({ mode: 'real', calls: 3, searches: 2, reservedMicros: 0 });
   });
 
   it('the model client never retries by itself: answered 529 it asks once for each cap check, where the SDK\'s own client, left to itself, asks again', async () => {

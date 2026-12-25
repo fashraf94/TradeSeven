@@ -3,7 +3,8 @@
 // Offered directions (pilot build S2), the run stop — THE HARNESS, DRY, THROUGH THE ROUTE'S OWN HANDLER. The same code
 // the real run uses (run.mjs, drive.mjs, seams.mjs, mocks.mjs), with a fake model and a fake search and the fetch guard
 // allowing no host at all. What these rows hold:
-//   · a text opens as the player's words, its read runs, and its first step is the area step, on a store in memory
+//   · a text opens as the player's words, its read runs, and its first step is the area step, on a store in memory;
+//     where a name waits for a link the one link step after it runs too, through the same cap, and the form ends there
 //   · no request leaves the process, and no key is in it
 //   · the cap is checked before every send: a call that does not fit is not sent, the run halts, and the pages name the
 //     texts that did not run; and the spend of the real runs before this one counts against it from the first call
@@ -55,6 +56,7 @@ vi.mock('./runtime.mjs', async (importOriginal) => {
 });
 
 const { runOffered, seedDocsOf, RUN_PLAYER } = await import('./run.mjs');
+// (formStepKindOf, the route's own next-step function, is loaded below with the route's modules)
 const { fakeModel } = await import('./fakes.mjs');
 const { KEY_NAMES, LEDGER_FILE, LOCK_FILE, earlierSpendOf, prepareEnv } = await import('./runtime.mjs');
 const { seam, searchThroughSeam, sendThroughSeam, SEARCH_LARGEST_USD } = await import('./seams.mjs');
@@ -64,18 +66,21 @@ prepareEnv(null);
 const { default: handler } = await import('../../../api/forge/shared-research.js');
 const { resetUidRateLimits } = await import('../../../api/_utils/sharedResearch/gate.js');
 const { SESSIONS_COLLECTION } = await import('../../../api/_utils/sharedResearch/session.js');
+const { formStepKindOf } = await import('../../../api/_utils/sharedResearch/form.js');
 const { MODEL_PRICES } = await import('../../../api/_utils/sharedResearch/modelTurn.js');
 const { makeSrFirestore } = await import('../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { gameUniverse } = await import('../../../api/_utils/sharedResearch/companies.js');
 const { GAME_COMPANY_NAMES } = await import('../../../api/_utils/sharedResearch/gameCompanyNames.js');
 const { CATALOGUE } = await import('../../../api/_utils/offeredDirections/lines.js');
 const { CATALOGUE_VERSION } = await import('../../../api/_utils/offeredDirections/catalogue.js');
+const { buildFormSystemPrompt, formFocusOf } = await import('../../../api/_utils/sharedResearch/formPrompt.js');
+const { FORM_AREA_SCHEMA } = await import('../../../api/_utils/sharedResearch/formSchema.js');
 
 const THREE = ['card-payments', 'nuclear-power', 'streaming-video'];
 const textOfId = (id) => CATALOGUE.find((e) => e.id === id).text;
 const deps = {
   handler, resetUidRateLimits, makeDb: () => makeSrFirestore(seedDocsOf(GAME_COMPANY_NAMES)).db, sessionsCollection: SESSIONS_COLLECTION, prices: MODEL_PRICES,
-  entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID,
+  entries: CATALOGUE.map((e) => ({ id: e.id, text: e.text })), catalogueVersion: CATALOGUE_VERSION, gameHas: (s) => gameUniverse.has(s), idOf: randomUUID, nextStepKindOf: formStepKindOf,
 };
 let root; // this file's own temporary folder
 let parent; // the runs' folder most rows share
@@ -139,6 +144,186 @@ describe('a dry run, through the route\'s own handler', () => {
     mkdirSync(path.join(mine, 'empty-there'), { recursive: true });
     await expect(runOffered(deps, { mode: 'dry', capUsd: 8, parent: mine, name: 'empty-there', textIds: THREE, log: () => {} })).rejects.toThrow('the run\'s folder exists already; a run never writes over another');
     expect(filesOf(mine)).toEqual(['empty-there']);
+  });
+});
+
+describe('the link step, dry, through the route\'s own handler', () => {
+  // a company of the game's list for the dry model to propose with no link: the first by symbol, as the entry picks it
+  const [SYM, NAME] = Object.entries(GAME_COMPANY_NAMES).sort(([a], [b]) => (a < b ? -1 : 1))[0];
+  const withCompany = { ...deps, dryCompany: { symbol: SYM, name: NAME } };
+  const isLink = (body) => Boolean(body?.output_config?.format?.schema?.properties?.links);
+  const isArea = (body) => Boolean(body?.output_config?.format?.schema?.properties?.sellers);
+  const ONE = { textIds: ['card-payments'], runs: [1] };
+
+  it('a form whose area step leaves a name waiting drives its link step too, and ends there: three model calls and two searches a form', async () => {
+    const out = await run({}, withCompany);
+    expect(out.records.map((r) => [r.id, r.run, r.stop])).toEqual([1, 2].flatMap((k) => THREE.map((id) => [id, k, 'after_link_step'])));
+    for (const r of out.records) {
+      expect(r.area).toMatchObject({ status: 200, kind: 'area', failed: false, ran: true, next: 'link', sent: 1, searchesSent: 1, notSent: null });
+      expect(r.link).toMatchObject({ status: 200, kind: 'link', failed: false, failedWhy: null, ran: true, sent: 1, searchesSent: 1, notSent: null, waitedBefore: 1 });
+      // the dry link answer gives no link: the name that waited is context, with the form's own reason code
+      expect(r.link.became).toEqual([{ symbol: SYM, name: NAME, role: 'Product owner', waitedFor: 'link_missing', became: 'context', code: 'unsupported:link_not_found' }]);
+      // the form as the area step left it, and as the link step left it: nothing waits, pass 1 is over, and no step follows
+      expect([r.afterArea.pending.map((p) => p.symbol), r.afterArea.next, r.afterArea.steps]).toEqual([[SYM], 'step', [{ kind: 'area', pass: 1 }]]);
+      expect([r.stored.pending, r.stored.next, r.stored.steps]).toEqual([[], 'choose', [{ kind: 'area', pass: 1 }, { kind: 'link', pass: 1 }]]);
+      expect(formStepKindOf({ ...r.stored, choice: null })).toBeNull();
+      // no choice, no fill, no plan, no price read
+      expect(r.stored.searches).toBe(2);
+      expect(r.marketAsks).toBe(0);
+      expect(r.sends.map((s) => s.sent)).toEqual([true, true, true]);
+      expect(r.searches.map((s) => s.sent)).toEqual([true, true]);
+    }
+    expect(out.ledger).toMatchObject({ calls: 18, searches: 12, notSent: [] });
+    expect(out.halt).toBeNull();
+  });
+
+  it('with the link step in it, a dry run still lets no request through', async () => {
+    const out = await run({}, withCompany);
+    expect(out.records.every((r) => r.stop === 'after_link_step')).toBe(true);
+    expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
+    for (const name of KEY_NAMES) expect(Object.hasOwn(process.env, name), name).toBe(false);
+  });
+
+  it('the pages say what the link steps did: the bar still reads the area step, and the counts are numbers only', async () => {
+    const out = await run({}, withCompany);
+    // one company of the game's list proposed at every area step: under the bar of two, as the area step left it
+    expect(out.facts.map((f) => [f.gameProposed, f.gameKept, f.waitedBefore, f.waitedAfter, f.becameContext, f.keptLast])).toEqual(Array(6).fill([1, 0, 1, 0, 1, 0]));
+    expect(out.first).toContain('Link steps: 6 ran of the 6 forms with names waiting; of 6 names that waited for a link: 0 became candidates, 6 went to context, 0 still wait.');
+    expect(out.counts).toContain('| Link steps that ran | 6 |');
+    expect(out.counts).toContain('| Names waiting for a link, before the link steps | 6 |');
+    expect(out.counts).toContain('| Names waiting for a link, after the last step | 0 |');
+    expect(out.counts).toContain('| Names that waited and went to context | 6 |');
+    expect(out.counts).toContain('| 0 | 6 | 6 |');
+    for (const id of THREE) for (const k of [1, 2]) expect(out.counts).toContain(`| \`${id}\` | ${k} | after_link_step | direction | 1 | 0 | 1 | 1 | ran | 0 | 0 |`);
+    // the counts page holds no company and no reason code; the owner's print holds both
+    expect([out.counts.includes(NAME), out.counts.includes('link_not_found')]).toEqual([false, false]);
+    const owner = readFileSync(path.join(out.dir, 'for-exam-owner.md'), 'utf8');
+    expect(owner).toContain(`| 1 | ${NAME} | ${SYM} | yes | waiting_for_link | Product owner | link_missing | context (unsupported:link_not_found) |`);
+    expect(owner).toContain('- Link step: ran; form now running, next choose; of 1 name that waited for a link: 0 became candidates, 1 went to context, 0 still wait. Candidates kept after the last step: 0 (0 on the game\'s list).');
+  });
+
+  it('a link the link step\'s own search shows makes the waiting name a candidate, through the route\'s own checks', async () => {
+    const fact = `${NAME} sells its products to the companies in this area.`;
+    const dryModel = async (body) => {
+      if (!isLink(body)) return dry()(body);
+      const output = { findings: [{ tempId: 't1', kind: 'relationship', fact, symbol: SYM, company: NAME, item: 0, date: null }], links: [{ name: NAME, symbol: SYM, sells: fact, ifRight: 'gains', link: 't1' }], plain: 'A scripted answer: one link.' };
+      return { id: 'dry', type: 'message', role: 'assistant', model: body.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(output) }], usage: { input_tokens: 100, output_tokens: 60 } };
+    };
+    // the link step's search brings one item (the route numbers a step's items from 0); the area step's brings none
+    let searched = 0;
+    const drySearch = async () => {
+      searched += 1;
+      return { results: searched === 2 ? [{ title: 'Story 1', url: 'https://news1.example.com/story-1', publishedDate: '2026-12-01T00:00:00.000Z', highlights: [fact], text: fact }] : [], costDollars: { total: 0 } };
+    };
+    // the area step's answer is the default dry one with the company proposed; the link step's is the scripted one
+    const area = fakeModel({ textOf: () => seam.text, waiting: { symbol: SYM, name: NAME } });
+    const out = await run({ ...ONE, dryModel: (body) => (isLink(body) ? dryModel(body) : area(body)), drySearch });
+    const [rec] = out.records;
+    expect([rec.stop, searched]).toEqual(['after_link_step', 2]);
+    expect(rec.link.became).toEqual([{ symbol: SYM, name: NAME, role: 'Product owner', waitedFor: 'link_missing', became: 'candidate', code: 'link_step' }]);
+    expect([rec.stored.candidates.map((c) => [c.symbol, c.linkFound]), rec.stored.pending, rec.stored.next]).toEqual([[[SYM, 'link_step']], [], 'choose']);
+    expect(out.facts[0]).toMatchObject({ waitedBefore: 1, waitedAfter: 0, becameCandidate: 1, becameContext: 0, keptLast: 1, gameKeptLast: 1, gameKept: 0 });
+    expect(out.counts).toContain('| `card-payments` | 1 | after_link_step | direction | 1 | 0 | 1 | 1 | ran | 0 | 1 |');
+    expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
+  });
+
+  /**
+   * The cap is checked before the link step's search and before its model call. Which of the two is the first call that
+   * does not fit is decided by the sizes of the form's calls, so each has a row of its own (review, 24 Dec 2026):
+   *   the search       a search's largest charge is above the link call's largest, so with the dry search (it charges
+   *                    nothing) any cap that lets the link's search through lets its model call through too: the default
+   *                    dry run opens the search's window alone
+   *   the model call   it is the first not to fit only when the link's search was sent and charged: a dry search whose
+   *                    second answer (the link step's) reports a charge
+   */
+  const windowsOf = ({ sends: [read, area, link], searches: [first, second] }) => {
+    // everything through the area step must fit; then the link's search; then, after its charge, the link's model call
+    const beforeArea = read.chargedUsd + first.chargedUsd;
+    const mustFit = Math.max(read.largestUsd, read.chargedUsd + SEARCH_LARGEST_USD, beforeArea + area.largestUsd);
+    const afterArea = beforeArea + area.chargedUsd;
+    const searchAt = afterArea + SEARCH_LARGEST_USD;
+    const modelAt = afterArea + second.chargedUsd + link.largestUsd;
+    return {
+      search: { open: mustFit < searchAt, capUsd: (mustFit + searchAt) / 2 },
+      model: { open: Math.max(mustFit, searchAt) < modelAt, capUsd: (Math.max(mustFit, searchAt) + modelAt) / 2 },
+    };
+  };
+  /** A dry search whose second answer of a run (the first form's link step) reports a charge; every other is free. */
+  const SECOND_SEARCH_USD = 0.05;
+  const secondCharged = () => { let n = 0; return async () => { n += 1; return { results: [], costDollars: { total: n === 2 ? SECOND_SEARCH_USD : 0 } }; }; };
+  /** What both rows share: the run halted on the cap inside the first form's link step, and the pages say so. */
+  const expectLinkRefused = (out, capUsd) => {
+    expect(out.halt).toBe('cap_usd');
+    expect(out.records.map((r) => r.stop)).toEqual(['link_not_sent_cap_usd', ...Array(5).fill('not_run_cap_usd')]);
+    const [rec] = out.records;
+    // the read and the area step ran; the link step's refused call was not sent, and nothing after it
+    expect(rec.area).toMatchObject({ ran: true, next: 'link' });
+    expect(rec.link).toMatchObject({ notSent: 'cap_usd', waitedBefore: 1 });
+    expect(rec.link.ran).toBeUndefined();
+    expect(out.ledger.spentMicros).toBeLessThanOrEqual(Math.round(capUsd * 1e6));
+    // the area step's counts stand, the form is not whole, and both pages name it
+    expect(out.facts[0]).toMatchObject({ ranWhole: false, areaRan: true, linkAsked: true, linkRan: false, linkFailed: false, gameProposed: 1, waitedBefore: 1 });
+    expect(out.first).toMatch(/Did not run whole: `card-payments` \(run 1 \(link_not_sent_cap_usd\); run 2 \(not_run_cap_usd\)\)/);
+    expect(out.counts).toContain('| `card-payments` | 1 | link_not_sent_cap_usd | direction | 1 | 0 | 1 | 1 | not_whole |');
+    expect(out.counts).toContain('| Link steps that did not run whole for another reason | 1 |');
+    expect(out.guard).toEqual({ allowed: 0, refused: [], hosts: {} });
+    return rec;
+  };
+
+  it('the cap is checked before the link step\'s search: the search does not fit and is not sent, no model call of the link step is sent after it, the run halts, and the pages say so', async () => {
+    const probe = await run(ONE, withCompany);
+    expect([probe.records[0].stop, probe.records[0].sends.length, probe.records[0].searches.length]).toEqual(['after_link_step', 3, 2]);
+    const w = windowsOf(probe.records[0]);
+    // the dry search charges nothing: only the search's window is open
+    expect([w.search.open, w.model.open]).toEqual([true, false]);
+    const out = await run({ capUsd: w.search.capUsd }, withCompany);
+    const rec = expectLinkRefused(out, w.search.capUsd);
+    expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [false, 'cap_usd']]);
+    // the route asks for the link step's model call all the same: the run is halted by then, and it is never sent
+    expect(rec.sends.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null], [false, 'halted']]);
+    expect(out.ledger.notSent.map((x) => [x.what, x.why])).toEqual([['search', 'cap_usd'], ['model', 'halted']]);
+    expect(out.ledger).toMatchObject({ calls: 2, searches: 1 });
+  });
+
+  it('the cap is checked before the link step\'s model call too: its search was sent and charged, its model call does not fit and is not sent, the run halts, and the pages say so', async () => {
+    const probe = await run({ ...ONE, drySearch: secondCharged() }, withCompany);
+    expect([probe.records[0].stop, probe.records[0].sends.length]).toEqual(['after_link_step', 3]);
+    expect(probe.records[0].searches.map((s) => s.chargedUsd)).toEqual([0, SECOND_SEARCH_USD]);
+    const w = windowsOf(probe.records[0]);
+    expect(w.model.open).toBe(true);
+    const out = await run({ capUsd: w.model.capUsd, drySearch: secondCharged() }, withCompany);
+    const rec = expectLinkRefused(out, w.model.capUsd);
+    // both searches were sent; the read and the area step's calls were sent, and the link step's was refused by the cap
+    expect(rec.searches.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null]]);
+    expect(rec.sends.map((s) => [s.sent, s.notSent])).toEqual([[true, null], [true, null], [false, 'cap_usd']]);
+    expect(out.ledger).toMatchObject({ calls: 2, searches: 2 });
+  });
+
+  it('a link step whose call failed is a failed call: named with its reason, never counted as a link step that ran, and the area step\'s counts stand', async () => {
+    const area = fakeModel({ textOf: () => seam.text, waiting: { symbol: SYM, name: NAME } });
+    const dryModel = async (body) => {
+      if (isLink(body)) throw Object.assign(new Error('the link step\'s call broke'), { status: 500 });
+      return area(body);
+    };
+    const out = await run({ ...ONE, dryModel });
+    const [rec] = out.records;
+    expect(rec.stop).toMatch(/^link_step_failed_/);
+    expect(rec.area).toMatchObject({ ran: true, next: 'link' });
+    expect(rec.link).toMatchObject({ failed: true, kind: 'link', waitedBefore: 1 });
+    expect(rec.link.ran).toBeUndefined();
+    // the link step's call was sent, and failed, as many times as the route tried it
+    const linkSends = rec.sends.slice(2);
+    expect(linkSends.length).toBeGreaterThan(0);
+    expect(linkSends.map((s) => [s.sent, s.error?.status])).toEqual(linkSends.map(() => [true, 500]));
+    expect(rec.sends.slice(0, 2).map((s) => Boolean(s.error))).toEqual([false, false]);
+    expect(isArea({})).toBe(false);
+    expect(out.facts[0]).toMatchObject({ ranWhole: false, areaRan: true, linkAsked: true, linkRan: false, linkFailed: true, gameProposed: 1 });
+    // what became of the name is read from the form as it stands: still waiting, or settled to context by the form
+    expect(['still_waiting', 'context']).toContain(rec.link.became[0].became);
+    expect(out.first).toMatch(/Link steps: 0 ran of the 1 form with names waiting \(1 failed\)/);
+    expect(out.first).toMatch(/Did not run whole: `card-payments` \(run 1 \(link_step_failed_/);
+    expect(out.counts).toContain('| Link steps whose call failed | 1 |');
+    expect(out.counts).toContain('| Link steps that ran | 0 |');
   });
 });
 
@@ -877,5 +1062,66 @@ describe('a run that stops on an error of its own', () => {
     // the control: with no folder appearing, the same run goes through
     const out = await runOffered(deps, { mode: 'dry', capUsd: 8, parent: mine, name: 'another-name', textIds: ['card-payments'], runs: [1], log: () => {} });
     expect(out.records.map((r) => r.stop)).toEqual(['after_area_step']);
+  });
+});
+
+describe('the area step\'s words name no catalogue text', () => {
+  // the plan's honest test (24 Dec 2026, section 3): the fix is a general rule. No catalogue id and no catalogue text
+  // is in the words the area step sends, whichever text the player typed. These rows live in this file because it is
+  // one of the few the offered-directions folder's guard lets read the catalogue
+  const words = (s) => String(s).toLowerCase().match(/[a-z][a-z'-]+/g) ?? [];
+  const descriptionsOf = (node, out = []) => {
+    if (Array.isArray(node)) node.forEach((x) => descriptionsOf(x, out));
+    else if (node && typeof node === 'object') Object.entries(node).forEach(([k, v]) => (k === 'description' && typeof v === 'string' ? out.push(v) : descriptionsOf(v, out)));
+    return out;
+  };
+  const formOf = (area) => ({ list: 'research', route: { state: 'read', kind: 'direction', area }, candidates: [], pending: [], context: [], steps: [], fields: {} });
+  /**
+   * The area step's own words: its lines (what the system prompt holds under "This step:"; the rules and the stock list
+   * above are every step's, and main's) and its answer's field descriptions. No player text is in them.
+   */
+  const stepLines = () => {
+    const system = buildFormSystemPrompt({ kind: 'area' });
+    const at = system.indexOf('\nThis step:\n');
+    return at < 0 ? '' : system.slice(at);
+  };
+  const fixedWords = () => `${stepLines()}\n${descriptionsOf(FORM_AREA_SCHEMA).join('\n')}`;
+  const SOURCES = ['formPrompt.js', 'formSchema.js', 'form.js', 'formRoute.js', 'formWords.js'];
+
+  it('the catalogue holds 36 texts, and the step\'s own words are read whole', () => {
+    expect(CATALOGUE).toHaveLength(36);
+    expect(stepLines().split('\n').filter(Boolean)).toHaveLength(7); // "This step:" and the six lines
+    expect(fixedWords()).toContain('The area\'s companies are the ones whose own business the area names.');
+    expect(fixedWords()).toContain('What it sells and who pays it, one sentence, at most 200 characters.');
+    expect(descriptionsOf(FORM_AREA_SCHEMA).length).toBeGreaterThan(15);
+  });
+  it('no catalogue id is in the form\'s code: not in its prompts, its schemas, its steps, its route or its fixed lines', () => {
+    for (const name of SOURCES) {
+      const text = readFileSync(new URL(`../../../api/_utils/sharedResearch/${name}`, import.meta.url), 'utf8').toLowerCase();
+      expect(CATALOGUE.filter((e) => text.includes(e.id.toLowerCase()) || text.includes(e.id.toLowerCase().replace(/-/g, ' '))).map((e) => `${name}: ${e.id}`)).toEqual([]);
+      expect(CATALOGUE.filter((e) => text.includes(String(e.text).toLowerCase())).map((e) => `${name}: ${e.id}`)).toEqual([]);
+    }
+    // every id is a slug of two words or more, so an id is never an ordinary word of the code
+    expect(CATALOGUE.filter((e) => !e.id.includes('-')).map((e) => e.id)).toEqual([]);
+  });
+  it('no catalogue id and no catalogue text is in them', () => {
+    const fixed = fixedWords().toLowerCase();
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase())).map((e) => e.id)).toEqual([]);
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.text).toLowerCase())).map((e) => e.id)).toEqual([]);
+    // an id as words ("card payments" for card-payments) is not in them either
+    expect(CATALOGUE.filter((e) => fixed.includes(String(e.id).toLowerCase().replace(/-/g, ' '))).map((e) => e.id)).toEqual([]);
+  });
+  it('no run of three words of any catalogue text is in them', () => {
+    const fixed = ` ${words(fixedWords()).join(' ')} `;
+    const runs = (text) => { const w = words(text); return w.length < 3 ? [] : w.slice(0, w.length - 2).map((_, i) => ` ${w.slice(i, i + 3).join(' ')} `); };
+    expect(CATALOGUE.flatMap((e) => runs(e.text).filter((r) => fixed.includes(r)).map((r) => `${e.id}:${r.trim()}`))).toEqual([]);
+    // the check can fail: a text's own words, put in, are found
+    expect(runs('the main listed companies in zzqx yarn').some((r) => ` ${words('find the main listed companies today').join(' ')} `.includes(r))).toBe(true);
+  });
+  it('the search text holds a text only as the player\'s own words, where the route puts them', () => {
+    for (const e of CATALOGUE) {
+      const focus = formFocusOf({ kind: 'area', observation: e.text, form: formOf('zzqx') });
+      expect(focus, e.id).toBe(`the main listed companies in zzqx, what they sell and who pays them: ${e.text}`);
+    }
   });
 });

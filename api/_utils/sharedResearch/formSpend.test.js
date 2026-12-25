@@ -46,7 +46,8 @@ describe('what a step sets aside (the go\'s item 1)', () => {
 
   it('each kind\'s ceilings: the request\'s bytes, its schema\'s bytes and the allowance; the output of its kind; two attempts; no cache, no server tool', () => {
     // the schema's bytes as the route sends it, pinned: a schema that grows moves its reservation, and this row
-    const SCHEMA_BYTES = { read: 894, area: 3_568, find: 4_684, link: 2_278, fill: 3_535, retry: 2_340 };
+    // (the area's schema grew by 400 bytes with its words version 2, 24 Dec 2026: longer descriptions, the same fields)
+    const SCHEMA_BYTES = { read: 894, area: 3_968, find: 4_684, link: 2_278, fill: 3_535, retry: 2_340 };
     for (const kind of FORM_SPEND_KINDS) {
       expect(formSchemaOf(kind), kind).toBe(kind === 'read' ? FORM_READ_SCHEMA : kind === 'area' ? FORM_AREA_SCHEMA : FORM_SCHEMAS[kind]);
       expect(utf8BytesOf(JSON.stringify(formSchemaOf(kind))), kind).toBe(SCHEMA_BYTES[kind]);
@@ -65,7 +66,7 @@ describe('what a step sets aside (the go\'s item 1)', () => {
       });
     }
     expect(Object.fromEntries(FORM_SPEND_KINDS.map((k) => [k, formReservationOf(k).model.maxInputTokens]))).toEqual({
-      read: 7_894, area: 46_568, find: 47_684, link: 45_278, fill: 46_535, retry: 45_340,
+      read: 7_894, area: 46_968, find: 47_684, link: 45_278, fill: 46_535, retry: 45_340,
     });
     expect([FORM_STEP_MAX_BYTES, FORM_READ_MAX_BYTES, OUTPUT_FORMAT_ALLOWANCE_TOKENS]).toEqual([40_000, 4_000, 3_000]);
     expect(() => formReservationOf('summary')).toThrow(TypeError);
