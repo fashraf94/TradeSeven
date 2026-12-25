@@ -548,3 +548,54 @@ describe('the form switch off: the Plans tab folds away (the Plans tab, session 
     expect((await bundle(panels, [], `${read(panels)}\nconst LINE = { color: C.ink2 };\n`, FORM_SWITCH)).trim()).not.toBe('');
   }, 60000);
 });
+
+// ── The onboarding guide (the go of Dec 24, 2026): its own switch's sites, all on the Plans tab, fold away too ────────────────────────
+//
+// ONBOARDING_GUIDE_ENABLED is read at every site as that one name. The same two checks again: each file with its sites is the same code as
+// the file with each site turned to its off arm, and each of the guide's modules, imported and unused, leaves nothing: not a word of its copy.
+const GUIDE_FLAGS = 'src/config/onboardingGuideFlags.js';
+const guideAt = (on) => (code) => replaceOnce(code, code.match(/^export const ONBOARDING_GUIDE_ENABLED = (?:true|false);$/m)?.[0] ?? '(no guide switch)', `export const ONBOARDING_GUIDE_ENABLED = ${on};`, 'onboardingGuideFlags.js');
+const GUIDE_SWITCH = { file: GUIDE_FLAGS, spec: /(^|\/)onboardingGuideFlags(\.js)?$/, off: guideAt(false) };
+const GUIDE_SWITCH_ON = { ...GUIDE_SWITCH, off: guideAt(true) };
+/** A test whose leftmost operand is the guide's switch. */
+function readsGuideFirst(test) {
+  let node = test;
+  while (node && node.type === 'LogicalExpression' && node.operator === '&&') node = node.left;
+  return node?.type === 'Identifier' && node.name === 'ONBOARDING_GUIDE_ENABLED';
+}
+const GUIDE_NAMES = /ONBOARDING_GUIDE_ENABLED|GuideScope|GuidedWork|GuidedNotice|useGuide|tookThought|fromOf|\bfrom:|\/(?:guide\w*|useGuideMarks|Guide\w+)(?:\.jsx?)?["']/;
+const GUIDE_SITES = Object.freeze([
+  // [file, the exports the tab takes from it, the guide's sites it holds]
+  ['src/components/CommandCenter/HubPlansScope.jsx', ['default'], 1],
+  ['src/components/CommandCenter/sections/PlansTab.jsx', ['default', 'PlansCount'], 4],
+  ['src/components/CommandCenter/sections/DirectionBox.jsx', ['default'], 2],
+  ['src/hooks/useHubPlans.js', ['default', 'PLANS_REFOCUS_QUIET_MS', 'forgetHubPlansForTests'], 1],
+]);
+const GUIDE_MODULES = Object.freeze(['GuideScope.jsx', 'hub/guideContext.js', 'hub/guideCopy.js', 'hub/guideModel.js', 'hub/useGuideMarks.js', 'sections/GuidedWork.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuideThought.jsx']
+  .map((name) => `src/components/CommandCenter/${name}`));
+
+describe('the guide\'s switch off: the onboarding guide folds away', () => {
+  it.each(GUIDE_SITES)('%s: the same code as the file without the switch (%j used; %i sites)', async (rel, used, sites) => {
+    const source = read(rel);
+    const without = withoutSwitch(source, readsGuideFirst);
+    expect(without.count, `${rel}: the guide's sites. If you added or removed one on purpose, update this count (GUIDE_SITES)`).toBe(sites);
+    expect(without.text.match(/\bONBOARDING_GUIDE_ENABLED\b/g), 'only the import still names it').toHaveLength(1);
+    const [now, today] = [await bundle(rel, used, source, GUIDE_SWITCH), await bundle(rel, used, without.text, GUIDE_SWITCH)];
+    expect(now).toBe(today);
+    expect(now).not.toMatch(GUIDE_NAMES);
+    // The control: with the switch on, the same file does reach the guide.
+    expect(await bundle(rel, used, source, GUIDE_SWITCH_ON)).toMatch(GUIDE_NAMES);
+  }, 60000);
+
+  it.each(GUIDE_MODULES)('%s, imported and unused: nothing', async (rel) => {
+    expect((await bundle(rel, [], read(rel), GUIDE_SWITCH)).trim()).toBe('');
+  }, 30000);
+
+  it('the check bites: a site that does not fold differs, and a top-level read of the copy table survives', async () => {
+    const tab = 'src/components/CommandCenter/sections/PlansTab.jsx';
+    const unfolded = replaceOnce(read(tab), '{ONBOARDING_GUIDE_ENABLED ? <GuidedWork ', '{ONBOARDING_GUIDE_ENABLED || held ? <GuidedWork ', 'PlansTab.jsx');
+    expect(await bundle(tab, ['default'], unfolded, GUIDE_SWITCH)).toMatch(GUIDE_NAMES);
+    const parts = 'src/components/CommandCenter/sections/GuideParts.jsx';
+    expect((await bundle(parts, [], `${read(parts)}\nconst PARTS = GUIDE.strip.parts;\n`, GUIDE_SWITCH)).trim()).not.toBe('');
+  }, 60000);
+});

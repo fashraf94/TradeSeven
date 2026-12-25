@@ -15,11 +15,15 @@
 //     last good answer stays under it.
 // The ticks (hub/useRunTicks.js) are held here because two parts wait for them: the run, and the board, which holds a finished plan's row
 // back until its box's last tick is lit.
+// With the onboarding guide's switch on (src/config/onboardingGuideFlags.js) the guide's own parts stand where the note's card, the box and the
+// run do: GuideMeet.jsx and GuidedWork.jsx, which draw today's parts themselves for a player whose guide is over. Each place asks that one
+// literal, so with it off none of the guide ships and this tab is as it was.
 // On the phone the Deploy strip steps aside on this tab (hub/plansTabs.js stripAsideCss): a style in the panel, so it goes with the tab.
 // No effect, timer, listener or observer.
 
 import React, { use, useCallback, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { ONBOARDING_GUIDE_ENABLED } from '../../../config/onboardingGuideFlags';
 import { motionToken } from '../../../theme/motion';
 import { HubPlansContext } from '../hub/hubBookRead';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
@@ -31,6 +35,8 @@ import useRunTicks from '../hub/useRunTicks';
 import { Card, HubButton, HubLink } from '../HubParts';
 import NoticeSheet from '../NoticeSheet';
 import DirectionBox from './DirectionBox';
+import GuidedNotice from './GuideMeet';
+import GuidedWork from './GuidedWork';
 import { PilotPanel } from './PilotSections';
 import PlanBoard from './PlanBoard';
 import PlanPage from './PlanPage';
@@ -132,8 +138,8 @@ function PlansWork({ plans, sheet, reducedMotion }) {
   const held = rowsHeldBack(view.run, { queue, endOf, landed });
   return (
     <>
-      <DirectionBox plans={plans} />
-      {view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null}
+      {ONBOARDING_GUIDE_ENABLED ? <GuidedWork plans={plans} sheet={sheet} queue={queue} lit={lit} reducedMotion={reducedMotion} /> : <DirectionBox plans={plans} />}
+      {ONBOARDING_GUIDE_ENABLED ? null : view.run ? <RunPanel plans={plans} queue={queue} lit={lit} paused={sheet.sheet !== null} reducedMotion={reducedMotion} /> : null}
       {plansAnyYet(view) ? (
         <PlanBoard
           rows={view.rows}
@@ -147,7 +153,7 @@ function PlansWork({ plans, sheet, reducedMotion }) {
           reducedMotion={reducedMotion}
         />
       ) : null}
-      {plansNoneYet(view) ? <PlansLine data-hub-plans-empty="">{PLANS.noPlansYet}</PlansLine> : null}
+      {ONBOARDING_GUIDE_ENABLED ? null : plansNoneYet(view) ? <PlansLine data-hub-plans-empty="">{PLANS.noPlansYet}</PlansLine> : null}
     </>
   );
 }
@@ -161,7 +167,7 @@ function PlansBody({ plans, sheet, reducedMotion }) {
     <div data-hub-plans="" data-hub-plans-notice-state={notice} style={{ display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 }}>
       <ReadError error={error} onRetry={plans.refresh} />
       {notice === NOTICE_STATES.NOT_READY ? <PlansLine data-hub-plans-not-ready="">{PLANS.notice.notReady}</PlansLine> : null}
-      {notice === NOTICE_STATES.DUE ? <NoticeCard onRead={sheet.open(PLANS_SHEETS.NOTICE)} /> : null}
+      {notice === NOTICE_STATES.DUE ? ONBOARDING_GUIDE_ENABLED ? <GuidedNotice card={<NoticeCard onRead={sheet.open(PLANS_SHEETS.NOTICE)} />} sheet={sheet} reducedMotion={reducedMotion} /> : <NoticeCard onRead={sheet.open(PLANS_SHEETS.NOTICE)} /> : null}
       {mine && !plansLoaded(view) && !error ? <PlansLine role="status" data-hub-plans-loading="">{PLANS.loading}</PlansLine> : null}
       {mine && plansLoaded(view) ? <PlansWork plans={plans} sheet={sheet} reducedMotion={reducedMotion} /> : null}
     </div>

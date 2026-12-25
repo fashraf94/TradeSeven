@@ -706,6 +706,9 @@ const PERMITTED_TERMINALS = Object.freeze({
   'src/components/PracticeField/ideaBookStyle.js': "the Idea book's style values and helpers, drawn by its parts in the hub: data and pure functions (spec PH-10)",
   'src/components/PracticeField/ideaBookCopy.js': "the Idea book's chrome words and its finished idea's key: data and pure functions (spec PH-10)",
   'src/config/exploreFlags.js': "EXPLORE_MODE through its call-time accessor — the Ideas tab's Explore door is drawn only at 'on' (Amendment D PH-51)",
+  // The onboarding guide (the go of Dec 24, 2026): its switch, a file of its own so the entry chunk stays as it is. Read as the literal
+  // ONBOARDING_GUIDE_ENABLED at each of its sites on the Plans tab, so with it off the guide folds away. It imports nothing: the row below reads inside it.
+  'src/config/onboardingGuideFlags.js': 'ONBOARDING_GUIDE_ENABLED — the onboarding guide, read as a literal so flag-off folds away (the go of Dec 24, 2026)',
 });
 /** framer-motion: motion.div and useReducedMotion (the house precedent for OS reduced motion); react-dom: createPortal for the sheet. */
 const PERMITTED_PACKAGES = Object.freeze(['framer-motion', 'react', 'react-dom']);
@@ -847,6 +850,9 @@ const ALLOWED_ACTIVITY = Object.freeze({
   // The plan page, session 1 (the go of 23 Dec 2026, answer 6): the play's one clock — its frame, asked for by a press or by the frame
   // before it, and the effect that stops it on leaving. Call by call in commandCenterHub.activity.guard.test.js.
   [HUB_FILE('hub/usePlanPlay.js')]: ['\\brequestAnimationFrame\\b', '\\buseEffect\\b'],
+  // The onboarding guide (the go of Dec 24, 2026; Phase 0 ruling 9): its two marks in the browser. The one pattern covers both storages, so a
+  // row below pins that the file names localStorage and never sessionStorage; it has no effect, timer or listener.
+  [HUB_FILE('hub/useGuideMarks.js')]: ['\\b(?:local|session)Storage\\b'],
 });
 
 function activityInCode(rel, code) {
@@ -1691,6 +1697,8 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
     '/PracticeField/ideaBookStyle': ['BOOK_TEXT', 'HAIR', 'IB', 'mono', 'signColor'],
     '/PracticeField/ideaBookCopy': ['IDEA_BOOK_COPY', 'finishedKeyOf', 'thesisCapOf'],
     '/config/exploreFlags': ['exploreMode'],
+    // The onboarding guide (the go of Dec 24, 2026): its switch, read as a literal at each of its sites.
+    '/config/onboardingGuideFlags': ['ONBOARDING_GUIDE_ENABLED'],
   });
 
   it('across every file of the directory, exactly these names and no others', () => {
@@ -1901,10 +1909,17 @@ describe('S5 — the exports the hub takes from the shipped services, hooks and 
       `${HUB_FILE('Armory.jsx')}: ../../services/loadoutService`,
       `${HUB_FILE('LoadoutBookSheet.jsx')}: ../../services/loadoutService`,
       `${HUB_FILE('hub/useLeagueLoadoutLock.js')}: ../../../services/leagueLockService`,
+      // The onboarding guide (the go of Dec 24, 2026): whose guide it is, and the archetype picked on Meet, saved by the armory's own writer.
+      `${HUB_FILE('GuideScope.jsx')}: ../../services/authIdentity`,
+      `${HUB_FILE('sections/GuideMeet.jsx')}: ../../../services/loadoutService`,
     ].sort());
     // Build A2: each loadout writer file's own names.
     expect(importedNames(stripComments(read(HUB_FILE('Armory.jsx'))), '/services/loadoutService')).toEqual(['changeLoadoutArchetype', 'isLeagueLock']);
     expect(importedNames(stripComments(read(HUB_FILE('LoadoutBookSheet.jsx'))), '/services/loadoutService')).toEqual(['equipLoadoutBook', 'unequipLoadoutBook']);
+    // The onboarding guide: one of them, and for the League loadout by its name (the ranked agent, the one the plan page reads).
+    const meet = stripComments(read(HUB_FILE('sections/GuideMeet.jsx')));
+    expect(importedNames(meet, '/services/loadoutService')).toEqual(['changeLoadoutArchetype']);
+    expect(meet.match(/\bchangeLoadoutArchetype\([^)]*\)/g)).toEqual(['changeLoadoutArchetype(scope.agent.id, pick, LOADOUT_KINDS.LEAGUE)']);
   });
 
   // S6 (review H-3): the server's own ticker filter is called, not copied, and from one place — the module that decides what the
@@ -1961,8 +1976,23 @@ describe('S4 — the brief is read only through the connected readers; Later sto
     expect(/\blocalStorage\b/.test(`${later}\nlocalStorage.setItem('k', 'v');`)).toBe(true);
   });
 
-  it('no hub file but Later\'s names a storage at all', () => {
+  it('no hub file but Later\'s and the guide\'s marks names a storage at all', () => {
     const users = hubDirFiles().filter((rel) => /\b(?:local|session)Storage\b/.test(stripComments(read(rel))));
-    expect(users).toEqual([HUB_FILE('hub/useHubLater.js')]);
+    expect(users.sort()).toEqual([HUB_FILE('hub/useGuideMarks.js'), HUB_FILE('hub/useHubLater.js')]);
+  });
+
+  // The onboarding guide (the go of Dec 24, 2026; Phase 0 ruling 9): two marks in the browser, for each account, and nothing else.
+  it('the guide\'s marks are localStorage alone: no sessionStorage, no cookie, no URL; the key is cc.guide.{uid}, and only the two marks are written', () => {
+    const marks = stripComments(read(HUB_FILE('hub/useGuideMarks.js')));
+    expect(marks).toMatch(/\blocalStorage\b/);
+    expect(marks).not.toMatch(/\bsessionStorage\b|\bdocument\.cookie\b|\bindexedDB\b/);
+    expect(marks).toContain('export const guideStorageKey = (uid) => `cc.guide.${uid}`;');
+    expect(marks.match(/\blocalStorage\.\w+\([^\n]*\)/g)).toEqual(['localStorage.getItem(guideStorageKey(uid)) ?? \'null\')', 'localStorage.setItem(guideStorageKey(uid), JSON.stringify(marks))']);
+    expect(marks).toMatch(/const NO_MARKS =\s+Object\.freeze\(\{ over: false, pointers: false \}\);/);
+    // Everything that can call it hands it a mark's name, so no word a player types has a way in.
+    const callers = hubDirFiles().flatMap((rel) => stripComments(read(rel)).match(/\bmark\([^)]*\)/g) ?? []).filter((call) => call !== 'mark(name)');
+    expect([...new Set(callers)].sort()).toEqual(["mark('over')"]);
+    expect(importsOf('src/config/onboardingGuideFlags.js')).toEqual([]);
+    expect(lazyImportsOfCode(stripComments(read('src/config/onboardingGuideFlags.js')))).toEqual([]);
   });
 });

@@ -8,11 +8,14 @@
 //   - hands the shell the book scope as before, with the decided `layout`, and beside it the plans scope (hub/hubBookRead.js
 //     HubPlansContext): `tab` (is the Plans tab theirs), `pilot` (the marker the empty parts read) and the read with its actions; and,
 //     since session 2, the run as it moves, a start, the words in the box, and the one plan whose page is open with its own actions.
+//   - with the onboarding guide's switch on, puts the guide's scope around the shell (GuideScope.jsx): what this visit knows of it.
 // `undecided` is handed on for the League door's loadout intent (BookLayout.jsx settleLoadoutEntry), which waits for the one change.
 // No effect, timer or listener of its own: the read's triggers are the hook's (commandCenterHub.mount.guard.test.js scans this file).
 
 import React, { useMemo } from 'react';
+import { ONBOARDING_GUIDE_ENABLED } from '../../config/onboardingGuideFlags';
 import useHubPlans from '../../hooks/useHubPlans';
+import GuideScope from './GuideScope';
 import { HubBookReadContext, HubPlansContext } from './hub/hubBookRead';
 import { hubStateOf, noBookOf } from './hub/hubState';
 
@@ -29,7 +32,7 @@ export default function HubPlansScope({ read, refresh, loadoutCarry, children })
   return (
     <HubBookReadContext.Provider value={book}>
       <HubPlansContext.Provider value={plans}>
-        <div data-hub-layout={layout} data-hub-state={state} style={{ display: 'contents' }}>{children}</div>
+        <div data-hub-layout={layout} data-hub-state={state} style={{ display: 'contents' }}>{ONBOARDING_GUIDE_ENABLED ? <GuideScope>{children}</GuideScope> : children}</div>
       </HubPlansContext.Provider>
     </HubBookReadContext.Provider>
   );

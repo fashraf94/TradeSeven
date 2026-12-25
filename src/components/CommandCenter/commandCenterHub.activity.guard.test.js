@@ -13,7 +13,7 @@
 // that gains one fails here, until the founder's rulings (R-S3-5, R-S3-6) and
 // the lists below say it may.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Parser } from 'acorn';
@@ -339,6 +339,9 @@ const HUB_PLANS_RUN = ['clock.clearTimer', 'clock.setTimer'];
 /** What the Plans tab draws: the scope, the panels and their parts, and its pure models. */
 const PLANS_FILES = ['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx', 'sections/PlanParts.jsx', 'sections/DirectionBox.jsx', 'sections/RunPanel.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx'];
 const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'useRunTicks.js', 'planChartModel.js', 'planPlayModel.js'];
+/** The onboarding guide (the go of Dec 24, 2026): its scope, its screens and their parts, and its models. Its marks' one store is the mount guard's. */
+const GUIDE_FILES = ['GuideScope.jsx', 'sections/GuidedWork.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuideThought.jsx'];
+const GUIDE_MODELS = ['guideContext.js', 'guideCopy.js', 'guideModel.js', 'useGuideMarks.js'];
 /**
  * The plan page, session 1's NAMED ADDITION (the go of 23 Dec 2026, answer 6: "usePlanPlay.js with one frame request, one frame cancel and
  * the one effect that stops it on leaving"). The play's clock, and the only file of the page with any.
@@ -360,6 +363,14 @@ describe('the Plans tab: its one read holds exactly the activity it was allowed,
   it('the scope, the panels and their parts, the band, the notice and the pure models hold no activity at all', () => {
     for (const name of PLANS_FILES) expect(activityOf(readShell(name), parseJsx), name).toEqual([]);
     for (const name of PLANS_MODELS) expect(activityOf(read(name)), name).toEqual([]);
+  });
+
+  it('the onboarding guide holds no activity at all: no effect, timer, frame, listener or observer in its scope, its screens or its models', () => {
+    for (const name of GUIDE_FILES) expect(activityOf(readShell(name), parseJsx), name).toEqual([]);
+    for (const name of GUIDE_MODELS) expect(activityOf(read(name)), name).toEqual([]);
+    // Every file of the guide is on one of the two lists.
+    const onDisk = readdirSync(HERE, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /(?:^|\/)(?:use)?[Gg]uide\w*\.jsx?$/.test(name) && !name.startsWith('__fixtures__/'));
+    expect(onDisk.sort()).toEqual([...GUIDE_FILES, ...GUIDE_MODELS.map((name) => `hub/${name}`)].sort());
   });
 
   it('usePlanPlay: one frame request, one frame cancel, and one effect; and that effect does nothing but stop', () => {

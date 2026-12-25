@@ -10,7 +10,7 @@
 // Reads only its arguments. No clock, no I/O.
 
 import { formatLockDay, formatLockDayIso, leagueLoadoutOf } from '../../../constants/perGameLoadout';
-import { archetypeLines } from './archetypeLines';
+import { pilotArchetypeOf } from './pilotBand';
 import { runIsOn, runIsOver } from './planRunModel';
 import { NOTICE_STATES, noticeStateOf, plansLoaded } from './plansTabs';
 
@@ -85,20 +85,29 @@ export function lockRefusalOf(error) {
 }
 
 /**
+ * The player's archetype, `{ codeId, name }`, or null: the ranked agent's own, which is the League loadout's and the one the plan page reads.
+ * `saved` ({ from, to }) is a change this visit made: it stands until the hub's record of the agent says so itself.
+ */
+export function archetypeNowOf(agent, saved = null) {
+  if (!agent) return null;
+  const { archetype } = leagueLoadoutOf(agent);
+  return pilotArchetypeOf({ archetype: saved?.from === archetype ? saved.to : archetype });
+}
+
+/**
  * What Meet knows of the archetype. The week is asked first, as the server does. A lock that could not be read, or that is not read at all
  * (League is hidden), holds nobody here: the cards are open, and the server decides.
  * @param {object} p.scope    the hub's loadout scope: the agent's record, the League lock and whether its read failed
- * @param {string|null} p.saved    the archetype this visit saved: the record may be read before it says so
+ * @param {object|null} p.has      the archetype the player has (archetypeNowOf)
  * @param {object|null} p.refused  a lock the server named when it refused a pick (lockRefusalOf)
  */
-export function meetOf({ scope, leagueHidden = false, saved = null, refused = null }) {
+export function meetOf({ scope, has, leagueHidden = false, refused = null }) {
   const { agent, lock, lockFailed } = scope;
-  const has = saved ?? leagueLoadoutOf(agent).archetype;
   const read = lock?.locked === true && !lockFailed ? { kind: 'week', day: formatLockDay(lock.endsAtMs) } : null;
   const game = typeof agent.activeBattleId === 'string' && agent.activeBattleId !== '' ? { kind: 'game', day: null } : null;
   const held = read ?? refused ?? game;
   const waits = held === null && lock === null && !lockFailed && !leagueHidden;
-  return { has, name: has ? archetypeLines(has).name : null, pattern: hasPattern(has), lock: held, state: held ? MEET_STATES.LOCKED : waits ? MEET_STATES.CHECKING : MEET_STATES.OPEN };
+  return { pattern: hasPattern(has?.codeId), lock: held, state: held ? MEET_STATES.LOCKED : waits ? MEET_STATES.CHECKING : MEET_STATES.OPEN };
 }
 
 // ── a run's plans, the pointers, the first Follow ───────────────────────────

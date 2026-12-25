@@ -330,6 +330,17 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/sections/PlanChart.jsx',
   'src/components/CommandCenter/sections/PlanPlayer.jsx',
   'src/components/CommandCenter/sections/PlanSideCards.jsx',
+  // The onboarding guide (the go of Dec 24, 2026): its new files, each at zero.
+  'src/components/CommandCenter/__fixtures__/guideKit.js',
+  'src/components/CommandCenter/GuideScope.jsx',
+  'src/components/CommandCenter/hub/guideContext.js',
+  'src/components/CommandCenter/hub/guideCopy.js',
+  'src/components/CommandCenter/hub/guideModel.js',
+  'src/components/CommandCenter/hub/useGuideMarks.js',
+  'src/components/CommandCenter/sections/GuidedWork.jsx',
+  'src/components/CommandCenter/sections/GuideMeet.jsx',
+  'src/components/CommandCenter/sections/GuideParts.jsx',
+  'src/components/CommandCenter/sections/GuideThought.jsx',
   // Agent form build S0 (the WebGL engine port, its wrapper and the lab): every colour through readToken /
   // cssVar from birth — zero core-palette literals, registered in the commit that introduces them (hazard 34).
   'src/components/AgentForm/engine/armor.js',

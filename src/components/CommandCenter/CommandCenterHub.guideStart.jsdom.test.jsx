@@ -1,0 +1,574 @@
+// @vitest-environment jsdom
+//
+// src/components/CommandCenter/CommandCenterHub.guideStart.jsdom.test.jsx
+//
+// The onboarding guide with its switch on, in the connected hub at both sites: MEET, THE STRIP, THE PLACES AND THE THOUGHT (the go of Dec 24,
+// 2026, session 1). What the words are is hub/guideCopy.test.js's, which part it is hub/guideModel.test.js's; here is what a player sees and
+// what a press sends.
+
+import React, { act } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null, lock: null, changes: [], change: null }));
+vi.mock('../../config/onboardingGuideFlags', () => ({ ONBOARDING_GUIDE_ENABLED: true }));
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
+vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
+vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'off', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), SHARED_RESEARCH_FORM_MODE: 'allowlist' }));
+vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => f.reduced }));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { displayName: 'Flash', username: 'flash' } }) }));
+vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));
+vi.mock('firebase/auth', () => ({ getAuth: () => ({ currentUser: { getIdToken: async () => 'token' } }) }));
+vi.mock('../../services/authIdentity', () => ({ useAuthIdentity: () => f.reads.identity }));
+vi.mock('../../hooks/useAgent', () => ({ default: () => f.reads.agent }));
+vi.mock('./hub/useHubCompletedBattles', () => ({ default: () => f.reads.window }));
+vi.mock('../../utils/marketSchedule', () => ({ getMarketState: () => f.reads.market }));
+vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async () => [] }));
+vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock, onFail) => { f.lock?.(onLock, onFail); return () => {}; } }));
+vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] }) }));
+vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+vi.mock('../../utils/fetchWithAuth', () => ({
+  fetchWithAuth: async (url, opts) => {
+    if (url !== '/api/agent/change-archetype') return f.route.answer(url, opts);
+    const body = JSON.parse(opts.body);
+    f.changes.push(body);
+    const a = await f.change(body);
+    return { ok: a.status === 200, status: a.status, json: async () => a.body };
+  },
+}));
+
+import CommandCenterHub from './CommandCenterHub';
+import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
+import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
+import { GUIDE_COPY as GUIDE } from './hub/guideCopy';
+import { guideStorageKey } from './hub/useGuideMarks';
+import { STARTED_FROM_PLACES, STARTED_FROM_MAX } from '../../../api/_utils/directionPlans/startedFrom.js';
+import { OWN_WORDS, THOUGHT_MAX } from './sections/GuideThought';
+import { PLANS_ANSWERS as A } from './__fixtures__/plansFixtures';
+import { CUT, NOW, SITES, UID, all, good, held, openHub, panel, plansRoute, q, readsOf, refused, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { DONE_NONE, FROM_X, RUNNING, WORDS, line, link, place, skip, strip, typeIn } from './__fixtures__/guideKit';
+import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+let layout;
+let mounted;
+let removeNav;
+let removeTokens;
+let errorSpy;
+const free = (onLock) => onLock({ locked: false, groupId: null, status: null, endsAtMs: null });
+beforeAll(() => { removeTokens = injectTokens(); f.route = plansRoute(); });
+afterAll(() => removeTokens());
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  sessionStorage.clear();
+  localStorage.clear();
+  forgetHubPlansForTests();
+  forgetRunLoopForTests();
+  Object.assign(f, { reduced: true, reads: readsOf(), lock: free, changes: [], change: async (body) => ({ status: 200, body: { ...body, idempotent: false } }) });
+  f.route.reset();
+  mounted = null;
+  layout = installFakeLayout();
+  removeNav = mountFakeBottomNav();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  const thrown = errorSpy.mock.calls.map((c) => String(c[0])).filter((m) => /TypeError|error occurred|Cannot read|same key|Cannot update a component/.test(m));
+  mounted?.unmount();
+  removeNav();
+  layout.restore();
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  expect(thrown).toEqual([]);
+});
+
+const open = async (site, view) => { if (view) f.route.on.list = good(view); mounted = await openHub(CommandCenterHub, site, layout); };
+
+const goMeet = () => q('[data-hub-guide-meet-go]');
+const pickOf = (code) => q(`[data-hub-guide-pick="${code}"]`);
+const chosen = () => all('[data-hub-guide-pick][aria-pressed="true"]').map((el) => el.dataset.hubGuidePick);
+const note = () => q('[data-hub-plans-notice]');
+const wears = (archetype, over = {}) => { f.reads.agent = { ...f.reads.agent, agent: { ...f.reads.agent.agent, archetype, ...over } }; };
+const today = () => q('[data-hub-plans-box]');
+const ENDS = Date.UTC(2026, 11, 30, 21);
+const inWeek = (onLock) => onLock({ locked: true, groupId: 'g1', status: 'registered', endsAtMs: ENDS });
+
+describe.each(SITES)('part 1, Meet, at the %s site', (site) => {
+  it('stands in the place of the card, and the archetype they have is chosen already: Continue opens the note and sends nothing', async () => {
+    await open(site, A.noticeDue);
+    expect(q('[data-hub-plans-notice-card]')).toBeNull();
+    expect(strip()).toBeNull();
+    expect(chosen()).toEqual(['diversifier']);
+    expect(textOf('[data-hub-guide-meet-line]')).toBe(GUIDE.meet.later);
+    expect(q('[data-hub-guide-traits]')).toBeNull();
+    await tap(goMeet());
+    expect(note()).not.toBeNull();
+    expect(f.changes).toEqual([]);
+    await tap('[data-hub-plans-notice-accept]');
+    expect(f.route.named('notice')).toHaveLength(1);
+  });
+
+  it('offers the two and no other. With another archetype nobody goes on without a pick, and the pick says what it replaces', async () => {
+    wears('degen');
+    await open(site, A.noticeDue);
+    expect(all('[data-hub-guide-pick]').map((el) => el.dataset.hubGuidePick)).toEqual(['momentum_chaser', 'diversifier']);
+    expect(chosen()).toEqual([]);
+    expect(textOf('[data-hub-guide-meet-name="gold"]')).toBe(GUIDE.meet.pick);
+    expect(textOf('[data-hub-guide-meet-line]')).toBe(GUIDE.meet.pickFirst);
+    expect(goMeet().disabled).toBe(true);
+    await tap(pickOf('momentum_chaser'));
+    expect(chosen()).toEqual(['momentum_chaser']);
+    expect(textOf('[data-hub-guide-traits]')).toBe('This also replaces your agent\'s traits with Trend Follower\'s starter set.');
+    expect(textOf('[data-hub-guide-meet-line]')).toBe(GUIDE.meet.later);
+    expect(f.changes).toEqual([]);
+    await tap(goMeet());
+    // The League loadout is the ranked agent, the one the plan page reads: named, never left to the route's own default.
+    expect(f.changes).toEqual([{ agentId: 'agent-a', archetype: 'momentum_chaser', loadout: 'league' }]);
+    expect(note()).not.toBeNull();
+  });
+
+  it('a pick that could not be saved keeps the player on Meet, and Continue sends it again', async () => {
+    f.change = async () => ({ status: 500, body: { error: 'server_error' } });
+    await open(site, A.noticeDue);
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    expect(textOf('[data-hub-guide-meet-line]')).toBe(GUIDE.meet.notSaved);
+    expect(note()).toBeNull();
+    expect(chosen()).toEqual(['momentum_chaser']);
+    f.change = async () => { throw new TypeError('Failed to fetch'); };
+    await tap(goMeet());
+    expect(textOf('[data-hub-guide-meet-line]')).toBe(GUIDE.meet.notSaved);
+    f.change = async (body) => ({ status: 200, body });
+    await tap(goMeet());
+    expect(f.changes).toHaveLength(3);
+    expect(note()).not.toBeNull();
+  });
+
+  it('the pick that was saved is the one they have, before the hub\'s own record says so: Continue does not send it twice', async () => {
+    await open(site, A.noticeDue);
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    await tap(all('[data-hub-sheet-overlay] button').find((b) => /close/i.test(b.getAttribute('aria-label') ?? b.textContent)));
+    expect(note()).toBeNull();
+    expect(chosen()).toEqual(['momentum_chaser']);
+    expect(q('[data-hub-guide-traits]')).toBeNull();
+    await tap(goMeet());
+    expect(f.changes).toHaveLength(1);
+    expect(note()).not.toBeNull();
+  });
+
+  it('a League week is said before any press, with its day; the cards rest, and Continue goes on without a request', async () => {
+    f.lock = inWeek;
+    await open(site, A.noticeDue);
+    expect(textOf('[data-hub-guide-meet-lock]')).toBe('Your archetype stays Diversifier until your League week is scored, after the close on Wed Dec 30. You can go on with Diversifier, and change it then.');
+    expect(all('[data-hub-guide-pick]').every((el) => el.disabled)).toBe(true);
+    expect(textOf('[data-hub-guide-meet-line]')).toBe('');
+    await tap(goMeet());
+    expect(f.changes).toEqual([]);
+    expect(note()).not.toBeNull();
+  });
+
+  it('locked on an archetype with no pattern: it says so, leaves out that it waits for a pattern, and does not hold them', async () => {
+    wears('degen');
+    f.lock = inWeek;
+    await open(site, A.noticeDue);
+    expect(textOf('[data-hub-guide-meet-lock]')).toContain('and Speculator has no pattern in this pilot. Your research agent can start.');
+    expect(panel().textContent).not.toContain(GUIDE.meet.archetypeDoes);
+    expect(chosen()).toEqual([]);
+    await tap(goMeet());
+    expect(note()).not.toBeNull();
+    expect(f.changes).toEqual([]);
+  });
+
+  it('a game on the ranked agent itself holds it too', async () => {
+    wears('diversifier', { activeBattleId: 'b1' });
+    await open(site, A.noticeDue);
+    expect(textOf('[data-hub-guide-meet-lock]')).toBe(GUIDE.meet.lockedGame('Diversifier'));
+    await tap(goMeet());
+    expect(note()).not.toBeNull();
+  });
+
+  it('a lock only the server knew of is said when it refuses, with its day; Continue then goes on, and asks nothing again', async () => {
+    f.lock = (onLock, onFail) => onFail(new Error('cut'));
+    f.change = async () => ({ status: 409, body: { error: 'league_locked', lock: { endsAt: '2026-12-30T21:00:00.000Z' } } });
+    await open(site, A.noticeDue);
+    expect(q('[data-hub-guide-meet-lock]')).toBeNull();
+    await tap(pickOf('momentum_chaser'));
+    await tap(goMeet());
+    expect(note()).toBeNull();
+    expect(textOf('[data-hub-guide-meet-lock]')).toBe(GUIDE.meet.lockedWeek('Diversifier', 'Wed Dec 30'));
+    expect(textOf('[data-hub-guide-meet-line]')).toBe('');
+    await tap(goMeet());
+    expect(f.changes).toHaveLength(1);
+    expect(note()).not.toBeNull();
+  });
+
+  it('while the week is not known the cards wait, in the Loadout\'s own words; one who keeps what they have is not held up', async () => {
+    f.lock = () => {};
+    await open(site, A.noticeDue);
+    expect(panel().textContent).toContain('Checking your League week');
+    expect(all('[data-hub-guide-pick]').every((el) => el.disabled)).toBe(true);
+    await tap(goMeet());
+    expect(note()).not.toBeNull();
+    mounted.unmount();
+    forgetHubPlansForTests();
+    wears('degen');
+    await open(site, A.noticeDue);
+    expect(goMeet().disabled).toBe(true);
+  });
+
+  it('without a name the agent is "Your agent", and nobody is told that they named it', async () => {
+    await open(site, A.noticeDue);
+    expect(textOf('[data-hub-guide-named]')).toBe(GUIDE.meet.named);
+    mounted.unmount();
+    forgetHubPlansForTests();
+    wears('diversifier', { name: null });
+    await open(site, A.noticeDue);
+    expect(textOf('[data-hub-guide-meet-name="teal"]')).toBe('Your agent');
+    expect(q('[data-hub-guide-named]')).toBeNull();
+  });
+
+  it('without a record of the agent nobody is held on Meet: the tab\'s own line while it loads, today\'s card when there is none', async () => {
+    f.reads.agent = { ...f.reads.agent, status: 'loading', agent: null };
+    await open(site, A.noticeDue);
+    expect(q('[data-hub-guide-meet]')).toBeNull();
+    expect(q('[data-hub-plans-loading]')).not.toBeNull();
+    for (const status of ['error', 'ready']) {
+      mounted.unmount();
+      forgetHubPlansForTests();
+      f.reads.agent = { ...f.reads.agent, status, agent: null };
+      await open(site, A.noticeDue);
+      expect(q('[data-hub-guide-meet]'), status).toBeNull();
+      expect(q('[data-hub-plans-notice-card]'), status).not.toBeNull();
+    }
+  });
+
+  it('a pick is kept while another of the hub\'s tabs is open, and one saved after they left opens no note over that tab', async () => {
+    const answer = held({ status: 200, body: {} });
+    f.change = answer;
+    await open(site, A.noticeDue);
+    await tap(pickOf('momentum_chaser'));
+    const tabs = () => all('[role="tab"]');
+    const plansTab = () => tabs().find((t) => t.textContent.startsWith('Plans'));
+    const other = () => tabs().find((t) => t.textContent.startsWith('Overview'));
+    await tap(other());
+    await tap(plansTab());
+    expect(chosen()).toEqual(['momentum_chaser']);
+    await tap(goMeet());
+    await tap(other());
+    await answer.land();
+    expect(note()).toBeNull();
+    await tap(plansTab());
+    expect(chosen()).toEqual(['momentum_chaser']);
+    expect(q('[data-hub-guide-traits]')).toBeNull();
+  });
+});
+
+describe.each(SITES)('the strip, at the %s site', (site) => {
+  it('marks part 2 of the five, and says what to do in the agent\'s name', async () => {
+    await open(site, A.empty);
+    expect(strip()).toBe('2');
+    expect(q('[data-hub-guide-strip]').getAttribute('aria-label')).toBe('Step 2 of 5');
+    expect(all('[data-hub-guide-part]').map((el) => el.dataset.hubGuidePart)).toEqual(['done', 'here', 'ahead', 'ahead', 'ahead']);
+    expect(all('[aria-current="step"]').map((el) => el.querySelector('[data-hub-guide-part-name]').textContent)).toEqual(['Start with a thought']);
+    expect(line()).toBe(GUIDE.strip.start({ first: 'Atlas' }));
+    // The two that today's tab would draw here are the guide's now.
+    expect(today()).toBeNull();
+    expect(q('[data-hub-plans-empty]')).toBeNull();
+  });
+
+  it('"Skip the guide" brings today\'s tab back at once and for good, and keeps the focus in the tab', async () => {
+    await open(site, A.empty);
+    // As a browser has it: what is pressed has the focus.
+    act(() => skip().focus());
+    await tap(skip());
+    expect(strip()).toBeNull();
+    expect(today()).not.toBeNull();
+    expect(q('[data-hub-plans-empty]')).not.toBeNull();
+    expect(document.activeElement).toBe(panel());
+    expect(JSON.parse(localStorage.getItem(guideStorageKey(UID)))).toEqual({ over: true, pointers: false });
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await open(site, A.empty);
+    expect(strip()).toBeNull();
+    expect(today()).not.toBeNull();
+    // It is over before the note too: today's card.
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await open(site, A.noticeDue);
+    expect(q('[data-hub-guide-meet]')).toBeNull();
+    expect(q('[data-hub-plans-notice-card]')).not.toBeNull();
+  });
+
+  it('the mark is the account\'s own: another player in the same browser still gets the guide', async () => {
+    localStorage.setItem(guideStorageKey('someone-else'), JSON.stringify({ over: true, pointers: true }));
+    await open(site, A.empty);
+    expect(strip()).toBe('2');
+    expect(localStorage.getItem(guideStorageKey(UID))).toBeNull();
+  });
+
+  it('with the browser\'s store blocked the guide still opens, and a skip holds for the visit', async () => {
+    const blocked = () => { throw new DOMException('blocked', 'SecurityError'); };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    await open(site, A.empty);
+    expect(strip()).toBe('2');
+    await tap(skip());
+    expect(strip()).toBeNull();
+    expect(today()).not.toBeNull();
+  });
+
+  it('keeps nothing in the browser before a skip: no part, no thought, no pick', async () => {
+    await open(site, A.empty);
+    await tap(place('x'));
+    await typeIn('[data-hub-guide-words]', WORDS);
+    await tap('[data-hub-guide-words-go]');
+    await typeIn('[data-hub-guide-direction-words]', 'power for data centers');
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('cc.guide'))).toEqual([]);
+    expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain(WORDS);
+  });
+
+  it('is not drawn for a plan followed before, a note that is not ready, a player with no note, or no answer', async () => {
+    for (const view of [A.boardFollowing, A.boardEnded, A.noticeNotReady, { ...A.empty, notice: null, pilot: false }]) {
+      await open(site, view);
+      expect(strip()).toBeNull();
+      expect(q('[data-hub-guide-meet]')).toBeNull();
+      mounted.unmount();
+      forgetHubPlansForTests();
+    }
+    f.route.on.list = () => new Promise(() => {});
+    await open(site);
+    expect(strip()).toBeNull();
+  });
+});
+
+describe.each(SITES)('part 2, a thought and its direction, at the %s site', (site) => {
+  const direction = () => q('[data-hub-guide-direction-words]');
+  const find = () => q('[data-hub-guide-find]');
+  const starts = () => f.route.named('start').map((c) => c.body);
+  /** From a place to the direction, with the words of FROM_X. */
+  const toDirection = async (code = 'x', words = WORDS) => {
+    await tap(place(code));
+    await typeIn('[data-hub-guide-words]', words);
+    await tap('[data-hub-guide-words-go]');
+  };
+
+  it('the five places are the server\'s own, and the box takes what the server keeps', () => {
+    expect([...Object.keys(GUIDE.places.names), OWN_WORDS]).toEqual([...STARTED_FROM_PLACES]);
+    expect(THOUGHT_MAX).toBe(STARTED_FROM_MAX);
+  });
+
+  it('each place asks its own question, with its own example in an empty box; an empty one goes nowhere', async () => {
+    await open(site, A.empty);
+    for (const code of Object.keys(GUIDE.places.names)) {
+      await tap(place(code));
+      expect(textOf('[data-hub-guide-head]'), code).toBe(GUIDE.thought.saw[code]);
+      expect(q('[data-hub-guide-words]').placeholder, code).toBe(GUIDE.thought.example[code]);
+      expect(document.activeElement, code).toBe(q('[data-hub-guide-words]'));
+      expect(q('[data-hub-guide-words-go]').disabled, code).toBe(true);
+      expect(strip(), code).toBeNull();
+      await tap(link('Back'));
+      expect(document.activeElement, code).toBe(place(code));
+    }
+  });
+
+  it('the thought is shown as they said it, beside what the agent asks; the direction\'s box is empty, with one fixed hint', async () => {
+    await open(site, A.empty);
+    await toDirection('news', '  The grid is <b>old</b>  ');
+    expect(textOf('[data-hub-guide-said]')).toBe('The grid is <b>old</b>');
+    expect(q('[data-hub-guide-said] b')).toBeNull();
+    expect(panel().textContent).toContain('What you saw in the news');
+    expect(panel().textContent).toContain('What Atlas asks');
+    expect(direction().value).toBe('');
+    expect(direction().placeholder).toBe('For example: electricity for data centers');
+    // A capital of the phone's own can turn an area into another kind of direction.
+    expect(direction().getAttribute('autocapitalize')).toBe('none');
+    expect(document.activeElement).toBe(q('[data-hub-guide-head]'));
+  });
+
+  it('an empty box starts nothing: neither the thought nor the hint is ever the direction', async () => {
+    await open(site, A.empty);
+    await toDirection();
+    await tap(find());
+    expect(textOf('[data-hub-guide-direction-empty]')).toBe(GUIDE.direction.empty);
+    await typeIn('[data-hub-guide-direction-words]', '   ');
+    await tap(find());
+    expect(starts()).toEqual([]);
+    await typeIn('[data-hub-guide-direction-words]', 'p');
+    expect(q('[data-hub-guide-direction-empty]')).toBeNull();
+  });
+
+  it('"Find plans" sends the direction with the place and the thought beside it; the run is there, and the thought\'s screen is not', async () => {
+    f.route.on.start = good({ run: RUNNING.run });
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power for data centers');
+    f.route.on.list = good(RUNNING);
+    await tap(find());
+    const [body] = starts();
+    expect(body).toMatchObject({ action: 'run', op: 'start', startedFrom: FROM_X });
+    expect(JSON.stringify(body)).toContain('power for data centers');
+    expect(JSON.stringify({ ...body, startedFrom: null })).not.toContain(WORDS);
+    expect(strip()).toBe('3');
+    expect(q('[data-hub-guide-thought]')).toBeNull();
+    expect(q('[data-hub-plans-run]')).not.toBeNull();
+    // Its screen went by itself, with the focus in it: the panel has it now.
+    expect(document.activeElement).toBe(panel());
+  });
+
+  it('every place is one the server takes', async () => {
+    for (const code of Object.keys(GUIDE.places.names)) {
+      f.route.reset({ start: refused(500, { error: 'server_error', message: 'No.' }) });
+      forgetHubPlansForTests();
+      await open(site, A.empty);
+      await toDirection(code);
+      await typeIn('[data-hub-guide-direction-words]', 'power');
+      await tap(find());
+      expect(starts()[0].startedFrom, code).toEqual({ place: code, thought: WORDS });
+      mounted.unmount();
+    }
+    mounted = null;
+  });
+
+  it('their own words go straight to the direction; an empty box says so, and "Back" finds the words still there', async () => {
+    await open(site, A.empty);
+    await tap('[data-hub-guide-own-go]');
+    expect(textOf('[data-hub-guide-own-empty]')).toBe(GUIDE.places.empty);
+    expect(q('[data-hub-guide-thought]')).toBeNull();
+    await typeIn('[data-hub-guide-place="own_words"]', 'my power bill keeps going up');
+    expect(q('[data-hub-guide-own-empty]')).toBeNull();
+    await tap('[data-hub-guide-own-go]');
+    expect(q('[data-hub-guide-thought]').dataset.hubGuideThought).toBe('shape');
+    expect(panel().textContent).toContain('What you said');
+    await tap(link('Back'));
+    expect(place(OWN_WORDS).value).toBe('my power bill keeps going up');
+    expect(document.activeElement).toBe(place(OWN_WORDS));
+    f.route.on.start = refused(500, { error: 'server_error', message: 'No.' });
+    await tap('[data-hub-guide-own-go]');
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    expect(starts()[0].startedFrom).toEqual({ place: 'own_words', thought: 'my power bill keeps going up' });
+  });
+
+  it('"Back" from the direction is the thought again, and what was typed for it stays; a thought from another place starts with an empty box', async () => {
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power for data centers');
+    await tap(link('Back'));
+    expect(q('[data-hub-guide-words]').value).toBe(WORDS);
+    await typeIn('[data-hub-guide-words]', `${WORDS}, still`);
+    await tap('[data-hub-guide-words-go]');
+    expect(direction().value).toBe('power for data centers');
+    await tap(link('Back'));
+    await tap(link('Back'));
+    await toDirection('news');
+    expect(direction().value).toBe('');
+  });
+
+  it('what a press costs is the server\'s count: one of two, or the last', async () => {
+    await open(site, A.empty);
+    await toDirection();
+    expect(textOf('[data-hub-guide-uses]')).toBe(GUIDE.direction.usesOneOfTwo);
+    mounted.unmount();
+    forgetHubPlansForTests();
+    await open(site, A.oneUsed);
+    await toDirection();
+    expect(textOf('[data-hub-guide-uses]')).toBe(GUIDE.direction.usesLast);
+    expect(textOf('[data-hub-plans-used]')).toBe('1 of 2 today');
+  });
+
+  it('"Try again" after a cut connection is the same press, whole; a changed thought is a new one', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    expect(textOf('[data-hub-plans-start-error]')).toContain('The connection dropped.');
+    await tap(link('Try again', q('[data-hub-guide-thought]')));
+    expect(starts()).toHaveLength(2);
+    expect(starts()[1]).toEqual(starts()[0]);
+    expect(starts()[0].startedFrom).toEqual(FROM_X);
+    await tap(link('Back'));
+    await typeIn('[data-hub-guide-words]', 'Another thought');
+    await tap('[data-hub-guide-words-go]');
+    await tap(find());
+    expect(starts()[2].startedFrom.thought).toBe('Another thought');
+    expect(starts()[2].requestId).not.toBe(starts()[0].requestId);
+  });
+
+  it('a start that failed goes along to today\'s box when the guide is skipped, with its thought; a picked offer has none', async () => {
+    f.route.on.start = CUT;
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    await tap(find());
+    await tap(link('Back'));
+    await tap(link('Back'));
+    f.route.on.list = good(A.offers);
+    await tap(skip());
+    expect(q('[data-hub-plans-words]').value).toBe('power');
+    await tap(link('Try again', today()));
+    expect(starts()[1]).toEqual(starts()[0]);
+  });
+
+  it('is kept while another of the hub\'s tabs is open', async () => {
+    await open(site, A.empty);
+    await toDirection();
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    const tabs = () => all('[role="tab"]');
+    await tap(tabs().find((t) => t.textContent.startsWith('Overview')));
+    await tap(tabs().find((t) => t.textContent.startsWith('Plans')));
+    expect(textOf('[data-hub-guide-said]')).toBe(WORDS);
+    expect(direction().value).toBe('power');
+    // Only a press moves the focus into a screen, never a return to it.
+    expect(document.activeElement).not.toBe(q('[data-hub-guide-head]'));
+  });
+
+  it('when no direction can be given it is today\'s box, which says why: no places, and no word to start', async () => {
+    const closed = { ...A.empty, blocked: { code: 'research_paused', message: 'Your agents cannot take a new direction right now.' } };
+    for (const [view, says] of [[A.bothUsed, 'You used both directions today. You can give another tomorrow.'], [closed, closed.blocked.message]]) {
+      await open(site, view);
+      expect(strip()).toBe('2');
+      expect(line()).toBe('');
+      expect(q('[data-hub-guide-places]')).toBeNull();
+      expect(textOf('[data-hub-plans-closed]')).toBe(says);
+      mounted.unmount();
+      forgetHubPlansForTests();
+    }
+    mounted = null;
+  });
+
+  it('a run that ended with nothing: its own line, then the comfort, and the places again', async () => {
+    await open(site, DONE_NONE);
+    expect(strip()).toBe('2');
+    expect(line()).toBe(GUIDE.strip.nothing);
+    expect(textOf('[data-hub-plans-run-result]')).toBe(DONE_NONE.run.message);
+    expect(q('[data-hub-guide-places]')).not.toBeNull();
+  });
+});
+
+describe('the thought\'s three parts come in one after another', () => {
+  const arrived = () => all('[data-hub-guide-arrives]').map((el) => el.dataset.hubGuideArrives);
+  it('the first is there, the others wait; a tap brings them all', async () => {
+    f.reduced = false;
+    await open('desktop', A.empty);
+    await tap(place('x'));
+    await typeIn('[data-hub-guide-words]', WORDS);
+    await tap('[data-hub-guide-words-go]');
+    expect(arrived()).toEqual(['here', 'waits', 'waits']);
+    // Its box can be used before it is drawn.
+    await typeIn('[data-hub-guide-direction-words]', 'power');
+    act(() => { q('[data-hub-guide-thought]').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+    await settle();
+    expect(arrived()).toEqual(['here', 'here', 'here']);
+  });
+
+  it('with reduced motion all are there at once', async () => {
+    await open('desktop', A.empty);
+    await tap(place('x'));
+    await typeIn('[data-hub-guide-words]', WORDS);
+    await tap('[data-hub-guide-words-go]');
+    expect(arrived()).toEqual(['here', 'here', 'here']);
+  });
+});

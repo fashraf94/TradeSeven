@@ -12,7 +12,7 @@ import { FAMILIES } from '../../../../api/_utils/archetypeRead/families.js';
 import { plansViewOf } from '../../../services/directionPlansService';
 import { GUIDE_COPY } from './guideCopy';
 import {
-  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, broughtOf, canStartOf, guideAtOf, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointsOf, stockOf,
+  GUIDE_ARCHETYPES, GUIDE_LINES as LINE, GUIDE_PARTS as PART, MEET_STATES, archetypeNowOf, broughtOf, canStartOf, guideAtOf, hasPattern, lockRefusalOf, meetOf, otherPlanOf, pointsOf, stockOf,
 } from './guideModel';
 
 const NOTICE = { version: 2, title: 'T', paragraphs: ['P'], button: 'Start', ready: true, accepted: true };
@@ -72,7 +72,7 @@ describe('the part, from the first row that fits', () => {
     const view = viewIs({ run: runIs('finding') });
     expect(at(view, { moves: true }).line).toBe(LINE.WAIT);
     expect(at(view, { moves: false })).toEqual({ part: PART.WORK, line: null });
-    expect(at(view, { moves: true, archetype: 'speculator' }).line).toBeNull();
+    expect(at(view, { moves: true, archetype: 'degen' }).line).toBeNull();
     expect(at(view, { moves: true, archetype: null }).line).toBeNull();
   });
 
@@ -136,49 +136,56 @@ describe('the archetypes that are offered', () => {
       expect(GUIDE_COPY.example.lead[code], code).toEqual(expect.any(Function));
     }
     expect(Object.keys(GUIDE_COPY.meet.one)).toEqual([...GUIDE_ARCHETYPES]);
-    for (const code of ['speculator', 'contrarian', 'analyst', null, undefined]) expect(hasPattern(code), String(code)).toBe(false);
+    for (const code of ['degen', 'contrarian', 'analyst', null, undefined]) expect(hasPattern(code), String(code)).toBe(false);
   });
 });
 
 describe('Meet: what holds an archetype', () => {
   const agent = { id: 'a1', archetype: TF, activeBattleId: null };
+  const has = { codeId: TF, name: 'Trend Follower' };
   const scope = (more = {}) => ({ agent, lock: { locked: false, endsAtMs: null }, lockFailed: false, ...more });
   const ENDS = Date.UTC(2026, 11, 30, 21);
 
-  it('open: the archetype they have, chosen by nobody\'s press', () => {
-    expect(meetOf({ scope: scope() })).toEqual({ has: TF, name: 'Trend Follower', pattern: true, lock: null, state: MEET_STATES.OPEN });
-    expect(meetOf({ scope: scope({ agent: { ...agent, archetype: 'speculator' } }) })).toMatchObject({ has: 'speculator', pattern: false, state: MEET_STATES.OPEN });
+  it('open: with a pattern the guide knows, or without one', () => {
+    expect(meetOf({ scope: scope(), has })).toEqual({ pattern: true, lock: null, state: MEET_STATES.OPEN });
+    expect(meetOf({ scope: scope(), has: { codeId: 'degen', name: 'Speculator' } })).toEqual({ pattern: false, lock: null, state: MEET_STATES.OPEN });
+    expect(meetOf({ scope: scope(), has: null }).pattern).toBe(false);
   });
 
   it('only "no answer yet" waits: a read that failed, or a League that is hidden, holds nobody', () => {
-    expect(meetOf({ scope: scope({ lock: null }) }).state).toBe(MEET_STATES.CHECKING);
-    expect(meetOf({ scope: scope({ lock: null, lockFailed: true }) }).state).toBe(MEET_STATES.OPEN);
-    expect(meetOf({ scope: scope({ lock: null }), leagueHidden: true }).state).toBe(MEET_STATES.OPEN);
+    expect(meetOf({ scope: scope({ lock: null }), has }).state).toBe(MEET_STATES.CHECKING);
+    expect(meetOf({ scope: scope({ lock: null, lockFailed: true }), has }).state).toBe(MEET_STATES.OPEN);
+    expect(meetOf({ scope: scope({ lock: null }), has, leagueHidden: true }).state).toBe(MEET_STATES.OPEN);
   });
 
   it('a League week, with its day; without one when the calendar cannot say', () => {
-    expect(meetOf({ scope: scope({ lock: { locked: true, endsAtMs: ENDS } }) })).toMatchObject({ lock: { kind: 'week', day: 'Wed Dec 30' }, state: MEET_STATES.LOCKED });
-    expect(meetOf({ scope: scope({ lock: { locked: true, endsAtMs: null } }) }).lock).toEqual({ kind: 'week', day: null });
+    expect(meetOf({ scope: scope({ lock: { locked: true, endsAtMs: ENDS } }), has })).toMatchObject({ lock: { kind: 'week', day: 'Wed Dec 30' }, state: MEET_STATES.LOCKED });
+    expect(meetOf({ scope: scope({ lock: { locked: true, endsAtMs: null } }), has }).lock).toEqual({ kind: 'week', day: null });
   });
 
   it('a game on the ranked agent; the week comes first when both hold, as on the server', () => {
     const playing = { ...agent, activeBattleId: 'b1' };
-    expect(meetOf({ scope: scope({ agent: playing }) })).toMatchObject({ lock: { kind: 'game', day: null }, state: MEET_STATES.LOCKED });
-    expect(meetOf({ scope: scope({ agent: playing, lock: null }) }).state).toBe(MEET_STATES.LOCKED);
-    expect(meetOf({ scope: scope({ agent: playing, lock: { locked: true, endsAtMs: ENDS } }) }).lock.kind).toBe('week');
+    expect(meetOf({ scope: scope({ agent: playing }), has })).toMatchObject({ lock: { kind: 'game', day: null }, state: MEET_STATES.LOCKED });
+    expect(meetOf({ scope: scope({ agent: playing, lock: null }), has }).state).toBe(MEET_STATES.LOCKED);
+    expect(meetOf({ scope: scope({ agent: playing, lock: { locked: true, endsAtMs: ENDS } }), has }).lock.kind).toBe('week');
   });
 
   it('a lock the server named when it refused a pick holds it too, with the day of its answer', () => {
     const week = lockRefusalOf({ status: 409, code: 'league_locked', payload: { lock: { endsAt: '2026-12-30T21:00:00.000Z' } } });
     expect(week).toEqual({ kind: 'week', day: 'Wed Dec 30' });
-    expect(meetOf({ scope: scope({ lock: null, lockFailed: true }), refused: week })).toMatchObject({ lock: week, state: MEET_STATES.LOCKED });
+    expect(meetOf({ scope: scope({ lock: null, lockFailed: true }), has, refused: week })).toMatchObject({ lock: week, state: MEET_STATES.LOCKED });
     expect(lockRefusalOf({ status: 409, code: 'league_locked', payload: {} })).toEqual({ kind: 'week', day: null });
     expect(lockRefusalOf({ status: 409, code: 'battle_active' })).toEqual({ kind: 'game', day: null });
     for (const other of [{ status: 409, code: 'epoch_closed' }, { status: 429, code: 'rate_limited' }, { status: 500, code: 'battle_active' }, new Error('cut'), null]) expect(lockRefusalOf(other)).toBeNull();
   });
 
-  it('a pick this visit saved is the archetype they have, before the record says so', () => {
-    expect(meetOf({ scope: scope({ agent: { ...agent, archetype: 'speculator' } }), saved: 'diversifier' })).toMatchObject({ has: 'diversifier', name: 'Diversifier', pattern: true });
+  it('a pick this visit saved is the archetype they have until the record says so; a change made elsewhere since is the newer one', () => {
+    const saved = { from: 'degen', to: 'diversifier' };
+    expect(archetypeNowOf({ ...agent, archetype: 'degen' }, saved)).toEqual({ codeId: 'diversifier', name: 'Diversifier' });
+    expect(archetypeNowOf({ ...agent, archetype: 'diversifier' }, saved)).toEqual({ codeId: 'diversifier', name: 'Diversifier' });
+    expect(archetypeNowOf({ ...agent, archetype: 'analyst' }, saved)).toMatchObject({ codeId: 'analyst' });
+    expect(archetypeNowOf(agent)).toEqual(has);
+    for (const none of [null, {}, { archetype: null }, { archetype: 'nothing_known' }]) expect(archetypeNowOf(none)).toBeNull();
   });
 });
 
@@ -209,7 +216,7 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(names({ row: { ...row, idea: null } })).toEqual(['wrong', 'pattern', 'follow']);
     expect(names({ page: { ...page, facts: { ...facts, saved: { wrongIf: null } } } })).toEqual(['idea', 'pattern', 'follow']);
     for (const chart of [null, { status: 'loading' }, { status: 'error' }, { status: 'refused', code: 'no_bar_tonight' }, picture({ candles: null })]) expect(names({ chart })).toEqual(['idea', 'wrong', 'follow']);
-    expect(names({ archetype: 'speculator' })).toEqual(['idea', 'wrong', 'follow']);
+    expect(names({ archetype: 'degen' })).toEqual(['idea', 'wrong', 'follow']);
   });
 
   it('none before the plan\'s facts are there, nor on a plan that is followed', () => {
