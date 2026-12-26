@@ -129,8 +129,9 @@ describe('the approved lines, word for word', () => {
     expect(new Set(LINE_CODES).size).toBe(33);
     expect(() => codeLineOf('quiet_maybe', {})).toThrow(TypeError);
     expect(() => codeLineOf('toString', {})).toThrow(TypeError);
-    // raised to 2 with the rulings on session 1, and to 3 when "date not stated" was approved (23 Dec 2026)
-    expect(PLAN_CHECK_WORDS_VERSION).toBe(3);
+    // raised to 2 with the rulings on session 1, to 3 when "date not stated" was approved (23 Dec 2026), and to 4 with
+    // the round after the Gate B sitting (25 Dec 2026): no line changed a word, but which sentences may stand did
+    expect(PLAN_CHECK_WORDS_VERSION).toBe(4);
   });
 
   it('"session" and "tonight" are not player words: no line holds either', () => {

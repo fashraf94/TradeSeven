@@ -210,7 +210,8 @@ export async function gatherReadings(db, { plan, night, nowIso, wakes, lastDoc, 
   return {
     counted, countedFrom, countedWakeId, last, span, madeSession,
     wakes: wakes.map(wakeForCheckOf),
-    readings: { prices: { state: prices.state, source: prices.source, sessions: prices.sessions, splits: prices.splits, ...(prices.reason ? { reason: prices.reason } : {}) }, start: prices.start ?? null, earnings, news },
+    // the funds' own splits are handed on only when there is one: a night without says nothing of it
+    readings: { prices: { state: prices.state, source: prices.source, sessions: prices.sessions, splits: prices.splits, ...(prices.fundSplits?.length > 0 ? { fundSplits: prices.fundSplits } : {}), ...(prices.reason ? { reason: prices.reason } : {}) }, start: prices.start ?? null, earnings, news },
     pricesRead: { state: prices.state, fund: prices.fund ?? null, factsRead: prices.factsRead ?? [], notKnown: prices.notKnown ?? [] },
   };
 }

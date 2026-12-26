@@ -142,5 +142,21 @@ export function checkOpIdOf({ checkId, step }) {
   return `check-${sha256(JSON.stringify([OP_ID_SCHEMA, checkId, step]))}`;
 }
 
-/** What a removed sentence leaves behind (ruling 10): why, how long, and a hash. Never the text. */
-export const removedOf = (code, text) => ({ code, length: String(text ?? '').length, hash: sha256(String(text ?? '')) });
+/**
+ * The one word that may stand beside why a sentence was removed (the round after the Gate B sitting, 25 Dec 2026,
+ * section 4): a CLOSED LIST, worked out at the moment of refusal, so the counts say what kind of fault it was. A reason
+ * that is not here has none.
+ *   invisible_character      the first such character: a line break, a tab, or any other
+ *   stray_tail               what followed the sentence's end: only braces, brackets and quote marks; any backtick; other
+ *   more_than_one_sentence   the word before the end mark: at most four letters and a capital first, or any other
+ */
+export const REMOVED_CATEGORIES = Object.freeze({
+  invisible_character: Object.freeze(['line_break', 'tab', 'other']),
+  stray_tail: Object.freeze(['closers', 'backticks', 'other']),
+  more_than_one_sentence: Object.freeze(['after_short_capital_word', 'other']),
+});
+/** What a removed sentence leaves behind (ruling 10): why, its category when the reason has one, how long, and a hash. Never the text. */
+export const removedOf = (code, text, category = null) => ({
+  code, ...(Object.hasOwn(REMOVED_CATEGORIES, code) && REMOVED_CATEGORIES[code].includes(category) ? { category } : {}),
+  length: String(text ?? '').length, hash: sha256(String(text ?? '')),
+});
