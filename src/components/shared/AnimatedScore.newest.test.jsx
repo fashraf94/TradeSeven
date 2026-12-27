@@ -138,6 +138,13 @@ describe('CONTROL: what was right stays right', () => {
     expect(text()).toBe('+45');
   });
 
+  it('JC4 a change of two tenths that leaves the digits alone still flashes', () => {
+    show(12.1); pass(3000); show(12.3); pass(16);
+    expect(colour()).not.toBe('rgb(255, 255, 255)');
+    pass(5000);
+    expect(text()).toBe('+12');
+  });
+
   it('JC3 the same number again starts nothing', () => {
     show(12); pass(3000); show(12); pass(16);
     expect(colour()).toBe('rgb(255, 255, 255)');
