@@ -167,7 +167,7 @@ An invited player's replay lacks four fields of `then.picture`: `family`, `versi
 **Days**
 
 - The answer does not say which day is today in New York. The screen needs its own.
-- **Changed Dec 27, 2026: a report due today has `afterCheck` true.** It was false. The job's next run does check it, so the plan thread ruled that today counts. It turns false at midnight in New York. The check comes some hours later, from 8 AM there in winter and 9 AM in summer, on the first morning that follows a market day.
+- **Changed Dec 27, 2026: a report due today has `afterCheck` true.** It was false. The job does check it, on the first morning after a market day that comes on or after the report's own day, so the plan thread ruled that today counts. It turns false at midnight in New York. That check comes later, at 8 AM there in winter and 9 AM in summer.
 - `afterCheck` is "is set to" and no more: a report that moves twice around checks that ran is still marked, and no third check follows.
 - A date that moved from past the research's 15 market days to inside them can stand twice until the next night's read.
 - The checks on the calendar are those of the newest fifty updates, and the last one. A strained plan's quiet check leaves no update, so nothing may say that a day had no check.
