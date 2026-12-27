@@ -446,6 +446,12 @@ describe('5. a capital word of the handed item\'s own, and the plan\'s own compa
     // planted: the check's own list lets a symbol by, as before
     expect(why('Dealers said GE cut orders.', { universe: { has: (s) => s === 'GE' } })).toBe('kept');
   });
+  it('(a) another stock\'s share class is refused however its letter is joined on, item or no item', () => {
+    // (a full stop with a letter stuck to it is a stray tail before the ticker rule is asked, as before)
+    for (const [w, code] of [['MOG-B', 'stray_ticker'], ['MOG/B', 'stray_ticker'], ['BF/A', 'stray_ticker'], ['BF-B', 'stray_ticker'], ['MOG', 'stray_ticker'], ['MOG.B', 'stray_tail']]) {
+      for (const itemText of [`${w} fell.`, 'orders fell']) expect(why(`Dealers said ${w} cut orders.`, { itemText }), w).toBe(code);
+    }
+  });
   it('(a) the word has to stand whole in the item: a part of a longer word, or the same letters in small, is not it', () => {
     for (const itemText of ['The FAAST programme met.', 'The faa met.', 'Faa met.', 'XFAA met.']) expect(why('Dealers said the FAA met.', { itemText }), itemText).toBe('stray_ticker');
     for (const itemText of ['The FAA\'s rule.', '(FAA)', 'FAA, NASA', 'the FAA.']) expect(why('Dealers said the FAA met.', { itemText }), itemText).toBe('kept');
@@ -501,6 +507,13 @@ describe('5. a capital word of the handed item\'s own, and the plan\'s own compa
     // the name alone is no phrase of advice, and passes; the words beside it are read together with it
     expect(why('Dealers said ACME Target cut its orders.', o)).toBe('kept');
     expect(why('Analysts cut the ACME Target price.', o)).toBe('forbidden');
+  });
+  it('(b) an abbreviation, or an end mark in the name itself, hides no forecast that the words of the name make', () => {
+    const o = { itemText: 'Dealers said orders fell.' };
+    for (const [planName, n] of [['Arm Holdings plc American Depositary Shares', 'Arm Holdings plc American Depositary Shares'], ['ACME Common Stock', 'ACME Common Stock'], ['Shares! Works Inc', 'Shares! Works'], ['ACME Shares p.q.r.', 'ACME Shares p.q.r.']]) {
+      expect(why(`Dealers said ${n} cut its orders.`, { ...o, planName }), n).toBe('kept');
+      for (const line of [`${n} will fall.`, `${n} in the U.S. will fall.`, `${n} vs. peers will fall.`, `${n} in Fresno, Calif., will fall.`]) expect(why(line, { ...o, planName }), line).toBe('forecast');
+    }
   });
   it('(b) the date rule reads the words of the name too: a name that makes a date with the words beside it is refused; a name that holds a date word is a name', () => {
     const next = { itemText: 'x', planName: 'NEXT plc' };

@@ -456,18 +456,23 @@ function unseenKindOf(line) {
 /** The word before the end mark: a capital and at most four letters (it may be an abbreviation that is not on the list), or any other. */
 const secondKindOf = (word) => (/^\p{Lu}/u.test(word) && (word.match(/\p{L}/gu) ?? []).length <= 4 ? 'after_short_capital_word' : 'other');
 
+/** The letters a share class is written with ("BRK-B"). */
+const SHARE_CLASSES = Object.freeze([...'ABCDEFGHIJKLMNOPQRSTUVWXYZ']);
 /** No symbol at all: handed this, the shared rule gives back every ticker-shaped word of a text. */
 const NO_SYMBOL = Object.freeze({ has: () => false });
 /**
  * The universe the ticker rule is handed: the check's own, and a word in capitals that stands in the handed item's own
  * text and is no symbol on the research directory ("the FAA", "BMW", "NASA": the ruling of 27 Dec 2026). A word that IS a
- * symbol there and not on the check's list is another stock's ticker, and is refused as before, item or no item.
+ * symbol there and not on the check's list is another stock's ticker, and is refused as before, item or no item. So is a
+ * word whose share classes alone are symbols: of "MOG/B" the ticker rule reads "MOG", and the list holds "MOG-A" and "MOG-B".
  */
 function withItemWords(universe, itemText) {
   const inItem = new Set(strayTickersOf(itemText, NO_SYMBOL));
+  const isSymbol = (s) => universe.has(s) || RESEARCH_SESSION_UNIVERSE.has(s);
+  const isAStocks = (s) => isSymbol(s) || SHARE_CLASSES.some((c) => isSymbol(`${s}-${c}`));
   return {
     has: (s) => universe.has(s),
-    allowsWord: (w) => universe.allowsWord?.(w) === true || (inItem.has(w) && !RESEARCH_SESSION_UNIVERSE.has(w.replace('.', '-'))),
+    allowsWord: (w) => universe.allowsWord?.(w) === true || (inItem.has(w) && !isAStocks(w.replace('.', '-'))),
   };
 }
 
@@ -482,8 +487,8 @@ const RIGHT_AFTER_A_NAME = /^(?:[\p{L}\p{M}\p{N}&%]|[.,-]\p{N}|[.-]\p{Lu})/u;
 /**
  * The sentence with the plan's own company name set aside (the ruling of 27 Dec 2026: the name always passes, whatever
  * marks it holds). The name as the plan writes it, and the same without its legal form, each become one plain word of the
- * same length that stands nowhere else in the sentence; `back` puts the name back, letter for letter. Null when the plan has
- * no name or the sentence does not hold it.
+ * same length that stands nowhere else in the sentence; `back` puts the name back, letter for letter, and `backUnstopped` without
+ * the end marks it holds, which end nothing. Null when the plan has no name or the sentence does not hold it.
  */
 function withNameAside(line, name) {
   if (!hasText(name) || UNSEEN_CHARACTER.test(name.trim())) return null;
@@ -506,7 +511,10 @@ function withNameAside(line, name) {
     text = out + text.slice(from);
     put.unshift([word, form]);
   }
-  return text === line ? null : { text, back: (t) => put.reduce((s, [word, form]) => s.split(word).join(form), t), names: put.map(([, form]) => form) };
+  const putBack = (t, written) => put.reduce((s, [word, form]) => s.split(word).join(written(form)), t);
+  return text === line ? null : {
+    text, names: put.map(([, form]) => form), back: (t) => putBack(t, (form) => form), backUnstopped: (t) => putBack(t, (form) => form.replace(/[.!?]/g, ' ')),
+  };
 }
 
 /**
@@ -527,7 +535,7 @@ export function lineCheckOf(line, p) {
   if (!hasText(line)) return { text: null, removed: [removedOf('no_line', '')] };
   const asWritten = trimmedAndJudged(line, p);
   const aside = asWritten.text === null ? withNameAside(line, p.planName) : null;
-  return aside === null ? asWritten : trimmedAndJudged(aside.text, { ...p, back: aside.back, names: aside.names });
+  return aside === null ? asWritten : trimmedAndJudged(aside.text, { ...p, aside });
 }
 function trimmedAndJudged(line, p) {
   const { text, dropped } = withoutAnswersEnd(line);
@@ -537,12 +545,13 @@ const AS_IT_IS = (text) => text;
 /** The form's own date rule, asked of a text and of nothing else in it. */
 const namesADate = (text) => keptLinesOf(text, { scan: { universe: { has: () => true } }, noDates: true }).removed.includes('names_a_date');
 /**
- * The rules themselves, on the sentence without the answer's own ending. `back`: puts the plan's name back where it was
+ * The rules themselves, on the sentence without the answer's own ending. `aside`: withNameAside's, when the plan's name was
  * set aside. What is kept, a removed sentence's length and hash, and the last reading of every word rule and of the date
  * rule are of the sentence with the name in it: neither is blind to the words beside the name. (A name that itself holds a
  * date word is a name, and passes.)
  */
-function judgedOf(line, { universe, itemText, itemDate = null, back = AS_IT_IS, names = [] }) {
+function judgedOf(line, { universe, itemText, itemDate = null, aside = null }) {
+  const back = aside === null ? AS_IT_IS : aside.back;
   // first of all, and before it is trimmed or folded: the length and the hash are those of the string that is read here
   if (UNSEEN_CHARACTER.test(line)) return { text: null, removed: [removedOf(INVISIBLE_CHARACTER, back(line), unseenKindOf(line))] };
   // then its end, on the sentence folded and on the sentence with only its marks folded (a small raised figure after the
@@ -564,8 +573,9 @@ function judgedOf(line, { universe, itemText, itemDate = null, back = AS_IT_IS, 
   // Some of the form's rules look from one word to another and stop at a full stop: a forecast with an abbreviation in
   // the middle ("shares in the U.S. could fall") passed them. So its word rules read the sentence once more, folded and
   // without the full stops that end nothing
-  const why = wordsFailOf(withoutInnerStops(read[0])) || (back === AS_IT_IS ? null : wordsFailOf(back(read[0])))
-    || (names.length > 0 && namesADate(back(read[0])) && !names.some(namesADate) ? 'names_a_date' : null);
+  const unstopped = withoutInnerStops(read[0]);
+  const why = wordsFailOf(unstopped) || (aside === null ? null : wordsFailOf(back(read[0])) || wordsFailOf(aside.backUnstopped(unstopped))
+    || (namesADate(back(read[0])) && !aside.names.some(namesADate) ? 'names_a_date' : null));
   if (why) return { text: null, removed: [removedOf(why, own)] };
   return { text: back(kept.text), removed: [] };
 }
