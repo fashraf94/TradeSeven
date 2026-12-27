@@ -61,6 +61,25 @@ export default function AnimatedScore({
   // passes and the shipped behaviour (overlap included) is untouched.
   const rampGen = useRef(0);
 
+  // Pilot audit, item J: the counter must END on the newest number it was given.
+  // Two things kept it from that:
+  //
+  //   The opening count-up runs 900 ms and a change's ramp 500. A number that
+  //   arrived in the first 0.4 s was reached, then overwritten when the older
+  //   count-up finished after it.
+  //
+  //   `prev` moves only when a ramp ENDS. A score that went back to where it was
+  //   while a ramp was still running compared equal to `prev` and was dropped.
+  //
+  // `newest` is the last number accepted, moved the moment it is accepted: the
+  // "ignore a tiny change" test and the flash's direction read it. `countingUp`
+  // stops the opening count-up once a newer number is accepted. A ramp still
+  // STARTS from `prev`, and two change ramps may still overlap (the later one
+  // writes last and ends last): AnimatedScore.instant.test.jsx records those
+  // frames one by one.
+  const countingUp = useRef(false);
+  const newest = useRef(0);
+
   // F1: the component's two async channels both outlived it.
   //
   //   The flash-clear timer: unmounting inside its 300 ms window left it armed
@@ -97,10 +116,12 @@ export default function AnimatedScore({
       // Initial mount: count up from 0
       mounted.current = true;
       prev.current = target;
+      newest.current = target;
+      countingUp.current = true;
       const duration = 900;
       const start = Date.now();
       const tick = () => {
-        if (gen !== rampGen.current) return;
+        if (gen !== rampGen.current || !countingUp.current) return;
         const elapsed = Date.now() - start;
         const p = Math.min(elapsed / duration, 1);
         const eased = 1 - Math.pow(1 - p, 4);
@@ -112,14 +133,16 @@ export default function AnimatedScore({
     }
 
     // Subsequent changes: animate between values with flash
-    const diff = target - (prev.current || 0);
+    const diff = target - newest.current;
     // C-1 (b): with `fractionDigits` the "ignore tiny change" test compares the
     // DISPLAYED digits — in floating point 0.03 − 0.02 = 0.00999…, which the raw
     // test would discard, leaving 0.02 on screen while 0.03 is selected.
     const unchanged = fractionDigits === undefined || fractionDigits === null
       ? Math.abs(diff) < 0.01
-      : roundForDisplay(target, fractionDigits) === roundForDisplay(prev.current || 0, fractionDigits);
+      : roundForDisplay(target, fractionDigits) === roundForDisplay(newest.current, fractionDigits);
     if (unchanged) return;
+    newest.current = target;
+    countingUp.current = false;
 
     setFlash(diff > 0 ? 'up' : 'down');
     const startVal = prev.current || 0;
@@ -155,6 +178,7 @@ export default function AnimatedScore({
     clearTimeout(flashTimer.current);
     setFlash(null);
     prev.current = target;
+    newest.current = target;
     mounted.current = true;
     setDisplay(target);
   }, [instant, value]);
