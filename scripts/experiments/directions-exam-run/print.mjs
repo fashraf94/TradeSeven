@@ -104,7 +104,7 @@ export function countsPageOf(facts, meta) {
     ));
     out.push('Failed calls, calls, searches and cost are both tries\' where a read was sent once more.', '');
     const failed = mine.filter((f) => f.readFailed);
-    if (failed.length > 0) out.push(`The read failed: ${failed.map(idOf).join(', ')}. Listed, not graded on its bar: the app got no route from it, and goes on as with an idea.`, '');
+    if (failed.length > 0) out.push(`The read failed: ${failed.map(idOf).join(', ')}. Listed, not graded on its bar: the app then takes the words as an idea.`, '');
   }
 
   const forms = facts.flatMap((f) => f.forms.map((x) => ({ f, x })));
@@ -194,7 +194,7 @@ function formLines(x) {
 function readLines({ route: r, fromWords, readFailed }) {
   if (fromWords) return [`- No read was made: the whole of the words is one listed company, and the app's code took it: ${co(fromWords)}, ${listWord(fromWords.list)}`];
   if (!r) return [readFailed ? `- THE READ FAILED (${readFailed}): it was sent, and no route was stored` : '- The read: none was made'];
-  const reading = r.readFailed ? `THE READ FAILED (${r.readFailed}): ${r.said ? `an answer came back that held the reading "${r.said}", and the app could not take a route from it` : 'no reading came back'}, and the app went on as with an idea` : `the model said ${r.said ?? 'nothing the app knows'}${r.overrode ? `; code read it as an idea: ${r.overrode}` : ''}`;
+  const reading = r.readFailed ? `THE READ FAILED (${r.readFailed}): ${r.said ? `an answer came back that held the reading "${r.said}", and the app could not take a route from it` : 'no reading came back'}; the app then takes the words as an idea` : `the model said ${r.said ?? 'nothing the app knows'}${r.overrode ? `; code read it as an idea: ${r.overrode}` : ''}`;
   return [
     `- Route: ${r.kind}${r.noneKind ? ` (${r.noneKind})` : ''}; ${reading}`,
     `- The model's own line on how it read the words: ${said(r.line)}`,

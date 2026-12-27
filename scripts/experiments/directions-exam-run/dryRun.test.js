@@ -241,7 +241,7 @@ describe('the exam owner\'s print', () => {
   it('lists a failed read as failed and names each sitting', () => {
     const print = file(OWNER_FILE);
     expect(print).toContain('- S2 run 1: aborted. Listed, not graded on its bar');
-    expect(print).toContain('THE READ FAILED (aborted): no reading came back, and the app went on as with an idea');
+    expect(print).toContain('THE READ FAILED (aborted): no reading came back; the app then takes the words as an idea');
     for (const f of out.facts) expect(print).toContain(`### ${f.id}, run ${f.run}`);
   });
   it('the row\'s three cases and the plain lines, on a form that holds them (the shape the plain wording\'s build is expected to store)', () => {
