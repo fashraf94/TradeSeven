@@ -2346,7 +2346,8 @@ describe('a run with a failed step in every form is still within the POSTs the r
 describe('the Plans tab\'s one read (GET ?list=plans)', () => {
   const tab = () => get({ list: 'plans' });
   const TAB_KEYS = ['plansTab', 'pilot', 'runs', 'directionMax', 'offers', 'run', 'rows', 'counts', 'blocked'];
-  const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'startedFrom', 'evidence', 'span', 'risk', 'test', 'answerBy', 'checkDay', 'archetype'];
+  // `cameFrom` and `sells`: the two facts the screen makes a plan's opening sentence from (plain plan ideas, Part A; shared-research.plainIdeas.route.test.js)
+  const SHARED_KEYS = ['lead', 'symbol', 'name', 'idea', 'direction', 'startedFrom', 'cameFrom', 'sells', 'evidence', 'span', 'risk', 'test', 'answerBy', 'checkDay', 'archetype'];
   const CHOOSE_KEYS = ['kind', 'sessionId', ...SHARED_KEYS, 'leaves', 'isNew', 'ended'];
   // `check`: a followed row's "last check" state, which the route adds from the update panel's row rule (beta task 3.3)
   const FOLLOWED_KEYS = ['kind', 'planId', 'rev', ...SHARED_KEYS, 'leaves', 'isNew', 'health', 'lastLine', 'ended', 'check'];
@@ -2418,6 +2419,8 @@ describe('the Plans tab\'s one read (GET ?list=plans)', () => {
       kind: 'choose', sessionId: id.MSFT, lead: 'research', symbol: 'MSFT', name: form('MSFT').choice.name,
       idea: 'Microsoft sells chips that AI data center builders pay for.',
       direction: DIRECTION, startedFrom: null,
+      // a typed sentence the model read as an area; the company's own "sells" line, which is this row's idea too
+      cameFrom: { kind: 'area', offerId: null }, sells: 'Microsoft sells chips that AI data center builders pay for.',
       evidence: { level: msft.evidence.level, words: ROW.evidence[msft.evidence.level], counts: ROW.countsLineOf(sessionDoc(id.MSFT).planRow.evidence) },
       span: { group: 'none', words: `No end date yet. The next check is ${ROW.dayOf(checkDay('MSFT'), TODAY)}.` },
       risk: { word: 'Not known yet', usualMove: null },

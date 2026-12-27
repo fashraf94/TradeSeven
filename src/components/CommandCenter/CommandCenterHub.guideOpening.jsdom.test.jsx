@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+//
+// src/components/CommandCenter/CommandCenterHub.guideOpening.jsdom.test.jsx
+//
+// PLAIN PLAN IDEAS, PART A, IN THE ONBOARDING GUIDE (the plan thread's go of 27 Dec 2026), with the guide's switch on, in the connected hub at
+// both sites. The guide says two things about a plan's idea, and each follows the plan's opening sentence:
+//   - THE POINTER on the plan's page (D3): "with an opening AND a sells line, the approved new line whole. With an opening and NO sells line,
+//     only that line's first sentence: "What has to happen, and who gains if it does." Today's guide line stays only for a plan with no opening
+//     (a company or ticker alone)."
+//   - THE SHEET "You brought a thought. This is a plan.": beside the player's own thought stands how the idea reaches the company: the half of
+//     the opening from "If" on. The thought is on the left already, so it is not quoted a second time.
+// What the words are is hub/guideCopy.test.js's and hub/planOpenings.test.js's; which line the pointer has is hub/guideModel.test.js's. Here is
+// what a player sees. The harness is CommandCenterHub.guidePlans.jsdom.test.jsx's. Every row and typed word is made up.
+
+import React, { act } from 'react';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null }));
+vi.mock('../../config/onboardingGuideFlags', () => ({ ONBOARDING_GUIDE_ENABLED: true }));
+vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
+vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
+vi.mock('../../config/sharedResearchFlags', () => ({ SHARED_RESEARCH_MODE: 'off', SHARED_RESEARCH_MODES: Object.freeze(['off', 'allowlist', 'on']), SHARED_RESEARCH_FORM_MODE: 'allowlist' }));
+vi.mock('framer-motion', async (importOriginal) => ({ ...(await importOriginal()), useReducedMotion: () => f.reduced }));
+vi.mock('../../contexts/UserContext', () => ({ useUser: () => ({ user: { displayName: 'Flash', username: 'flash' } }) }));
+vi.mock('../../firebase/config', () => ({ db: {}, auth: {}, default: {} }));
+vi.mock('firebase/auth', () => ({ getAuth: () => ({ currentUser: { getIdToken: async () => 'token' } }) }));
+vi.mock('../../services/authIdentity', () => ({ useAuthIdentity: () => f.reads.identity }));
+vi.mock('../../hooks/useAgent', () => ({ default: () => f.reads.agent }));
+vi.mock('./hub/useHubCompletedBattles', () => ({ default: () => f.reads.window }));
+vi.mock('../../utils/marketSchedule', () => ({ getMarketState: () => f.reads.market }));
+vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async () => [] }));
+vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
+vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] }) }));
+vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
+vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.route.answer(url, opts) }));
+
+import CommandCenterHub from './CommandCenterHub';
+import useIdeaBook from '../PracticeField/useIdeaBook';
+import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
+import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
+import { GUIDE_COPY as GUIDE, agentCalled } from './hub/guideCopy';
+import { pictures as PICTURES } from './__fixtures__/planPageAnswers.json';
+import { PLANS_PAGES as P } from './__fixtures__/plansFixtures';
+import { NEVER, NOW, SITES, all, good, openHub, plansRoute, q, settle, tap, textOf, readsOf } from './__fixtures__/plansHubKit';
+import { DONE_THREE, FIRST, RUNNING, WORDS, forgetBook, strip } from './__fixtures__/guideKit';
+import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+// The whole hub is mounted in every row.
+vi.setConfig({ testTimeout: 30_000 });
+
+const ATLAS = agentCalled('Atlas');
+const SELLS = 'It sells switchgear to the firms that build data centers.';
+const [NORTHLINE] = DONE_THREE.rows;
+
+let layout;
+let mounted;
+let removeNav;
+let removeTokens;
+let errorSpy;
+beforeAll(() => { removeTokens = injectTokens(); f.route = plansRoute(); });
+afterAll(() => removeTokens());
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  await forgetBook(f.route, useIdeaBook);
+  sessionStorage.clear();
+  localStorage.clear();
+  forgetHubPlansForTests();
+  forgetRunLoopForTests();
+  Object.assign(f, { reduced: true, reads: readsOf() });
+  f.route.reset({ readSession: good(P.researched), readChart: good({ picture: PICTURES.D1, code: null }) });
+  mounted = null;
+  Element.prototype.scrollIntoView = function scrollIntoView() {};
+  layout = installFakeLayout();
+  removeNav = mountFakeBottomNav();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async () => ({ ok: false, status: 404, json: async () => ({}) }));
+  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+  const thrown = errorSpy.mock.calls.map((c) => String(c[0])).filter((m) => /TypeError|error occurred|Cannot read|same key|Cannot update a component/.test(m));
+  mounted?.unmount();
+  removeNav();
+  layout.restore();
+  delete Element.prototype.scrollIntoView;
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  expect(thrown).toEqual([]);
+});
+
+const open = async (site, view) => { if (view) f.route.on.list = good(view); mounted = await openHub(CommandCenterHub, site, layout); };
+const go = async (target) => { const el = typeof target === 'string' ? q(target) : target; act(() => el.focus()); await tap(el); };
+/** The same answer, each row with what the server sends of where the plan came from. */
+const sending = (view, over) => ({ ...view, rows: view.rows.map((r) => ({ ...r, ...over })) });
+const THOUGHT = { direction: WORDS, cameFrom: { kind: 'thought', offerId: null }, sells: SELLS };
+const AREA = { direction: 'Power for data centers', cameFrom: { kind: 'area', offerId: null }, sells: SELLS };
+const OFFERED = { direction: 'Electric grid equipment', cameFrom: { kind: 'offered', offerId: 'electric-grid-equipment' }, sells: SELLS };
+const COMPANY = { direction: null, cameFrom: { kind: 'company', offerId: null }, sells: null };
+const SAID = {
+  thought: `You said "${WORDS}." If you are right, Northline Grid does more business.`,
+  thoughtThen: 'If you are right, Northline Grid does more business.',
+  areaThen: 'If demand goes up, Northline Grid does more business.',
+  offered: 'If more power lines get built and repaired, Northline Grid sells more.',
+};
+
+/** The hub opened on a run that goes; the answer that ends it, and the tab's next read, come when the test says. */
+async function looksOn(site) {
+  let land;
+  const wait = new Promise((resolve) => { land = resolve; });
+  f.route.on.advance = () => { f.route.on.advance = NEVER; return wait; };
+  await open(site, RUNNING);
+  return async (view) => {
+    const ended = { ...view, run: { ...view.run, movedAt: '2026-12-22T15:03:00.000Z' } };
+    f.route.on.list = good(ended);
+    land(good({ run: ended.run }));
+    await settle();
+    await settle();
+  };
+}
+const beside = (row) => { const el = q(`[data-hub-guide-beside="${row}"]`); return el && [el.querySelector(':scope > p').textContent, el.querySelector('h3').textContent, el.querySelector(':scope > div > p').textContent]; };
+const pointSays = () => [q('[data-hub-guide-point]')?.dataset.hubGuidePoint ?? null, textOf('[data-hub-guide-point] h3'), textOf('[data-hub-guide-point] p')];
+const pointed = () => textOf('[data-hub-guide-place-of="idea"][data-hub-guide-pointed]');
+/** A plan of a run that had ended before: the guide is at part 4, and nothing stands in the way of its page. */
+async function openPlan(site, view) {
+  await open(site, view);
+  expect(strip()).toBe('4');
+  await go(`[data-hub-plan-row="${FIRST}"]`);
+}
+
+describe.each(SITES)('"You brought a thought. This is a plan.", at the %s site', (site) => {
+  it.each([
+    ['a typed thought', THOUGHT, SAID.thoughtThen],
+    ['a typed area', AREA, SAID.areaThen],
+    ['an offered direction', OFFERED, SAID.offered],
+  ])('%s: beside the thought stands the half of the plan\'s opening from "If" on, and the thought is quoted once', async (_name, sent, then) => {
+    const ends = await looksOn(site);
+    await ends(sending(DONE_THREE, sent));
+    expect(beside('idea')).toEqual([`"${WORDS}"`, GUIDE.sheet.reaches(NORTHLINE.name), then]);
+    const sheet = q('[data-hub-guide-plan-sheet]').textContent;
+    expect(sheet.split(WORDS)).toHaveLength(2);
+    for (const words of ['You said', 'You asked about', SELLS]) expect(sheet, words).not.toContain(words);
+  });
+
+  it('a plan with an opening and no line of its own still has the row: the opening is what there is to say', async () => {
+    const ends = await looksOn(site);
+    await ends(sending(DONE_THREE, { ...THOUGHT, sells: null, idea: null }));
+    expect(beside('idea')).toEqual([`"${WORDS}"`, GUIDE.sheet.reaches(NORTHLINE.name), SAID.thoughtThen]);
+  });
+
+  it('a plan from a company alone, and a row that does not say where it came from: the plan\'s line, as before', async () => {
+    const ends = await looksOn(site);
+    await ends(sending(DONE_THREE, COMPANY));
+    expect(beside('idea')).toEqual([`"${WORDS}"`, GUIDE.sheet.reaches(NORTHLINE.name), NORTHLINE.idea]);
+    mounted.unmount();
+    forgetHubPlansForTests();
+    forgetRunLoopForTests();
+    const again = await looksOn(site);
+    await again(DONE_THREE);
+    expect(beside('idea')).toEqual([`"${WORDS}"`, GUIDE.sheet.reaches(NORTHLINE.name), NORTHLINE.idea]);
+  });
+});
+
+describe.each(SITES)('the first pointer on a plan\'s page, at the %s site', (site) => {
+  it('a plan that opens with its idea over the line on what the company sells: the approved new line, whole, and it points at both', async () => {
+    await openPlan(site, sending(DONE_THREE, THOUGHT));
+    expect(pointSays()).toEqual(['idea', GUIDE.points.idea, 'What has to happen, and who gains if it does. Under it is what Northline Grid sells.']);
+    expect([textOf('[data-hub-plan-page] [data-hub-plan-opening]'), textOf('[data-hub-plan-sells]')]).toEqual([SAID.thought, SELLS]);
+    // the place holds the sentence, then the line under it, then the pointer's own card
+    expect(pointed().startsWith(`${SAID.thought}${SELLS}${GUIDE.points.idea}`)).toBe(true);
+  });
+
+  it('an opening with no line on what the company sells: only the first sentence, and nothing is said to be under it', async () => {
+    await openPlan(site, sending(DONE_THREE, { ...OFFERED, sells: null }));
+    expect(pointSays()).toEqual(['idea', GUIDE.points.idea, 'What has to happen, and who gains if it does.']);
+    expect([textOf('[data-hub-plan-page] [data-hub-plan-opening]'), q('[data-hub-plan-sells]')]).toEqual([SAID.offered, null]);
+    expect(pointed().startsWith(`${SAID.offered}${GUIDE.points.idea}`)).toBe(true);
+  });
+
+  it('a plan from a company alone keeps today\'s line, over today\'s line of the plan', async () => {
+    await openPlan(site, sending(DONE_THREE, COMPANY));
+    expect(pointSays()).toEqual(['idea', GUIDE.points.idea, GUIDE.points.ideaIs('Northline Grid', ATLAS, true)]);
+    expect([q('[data-hub-plan-page] [data-hub-plan-opening]'), q('[data-hub-plan-sells]'), pointed().startsWith(`${NORTHLINE.idea}${GUIDE.points.idea}`)]).toEqual([null, null, true]);
+  });
+
+  it('the pointers after it are as they were: four in all, and the next is what could go wrong', async () => {
+    await openPlan(site, sending(DONE_THREE, THOUGHT));
+    expect(all('[data-hub-guide-point-dot]')).toHaveLength(4);
+    await go('[data-hub-guide-point-next]');
+    expect(pointSays()).toEqual(['wrong', GUIDE.points.wrong, GUIDE.points.wrongIs(ATLAS)]);
+  });
+});

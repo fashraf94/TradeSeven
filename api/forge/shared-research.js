@@ -1494,7 +1494,7 @@ async function stepForm(body, res, { db, uid, t0: began = null, inTurn = alone, 
       // the row is worked out inside the save, from the form and the record it writes and the session it read
       row: rowNight ? (written, recordWritten, stored) => planRowOf({
         form: written, findings: recordWritten.findings, urls: searchedUrlsOf(stored, r && !r.error ? fit.items : []), night: rowNight, nowIso: persistIso,
-        startedFrom: stored.startedFrom,
+        startedFrom: stored.startedFrom, offerId: stored.offerId,
       }) : null,
     }));
   } catch (err) {
@@ -1676,6 +1676,8 @@ const plansLineFor = (req, admitted) => {
  * run and charges nothing more. An offer's id is unknown until the catalogue exists (run.js RUN_OFFERS, the one place).
  * `startedFrom` may come beside either: where the thought came from and the thought (directionPlans/startedFrom.js). One
  * that is not valid is dropped, and the run starts all the same.
+ * An offer's id that the list holds is kept on the run's first session, beside `run` (store.js runStartOf): the plan's
+ * row then says which offered direction it came from. The research is given the offer's text, as before, and never the id.
  */
 async function startRun(body, res, { db, uid }) {
   const t0 = Date.now();
@@ -1684,7 +1686,8 @@ async function startRun(body, res, { db, uid }) {
   const text = offered ? runOfferOf(body.offerId) : body.text;
   if (offered && text === null) throw refuse(400, 'invalid_request', { reason: 'offer_unknown' });
   const sessionId = randomUUID();
-  const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0, startedFrom: startedFromOf(body.startedFrom) });
+  // past the refusal above, an offer's id is one the list holds
+  const rules = runStartOf(db, { uid, sessionId, nowIso, nowMs: t0, startedFrom: startedFromOf(body.startedFrom), offerId: offered ? body.offerId : null });
   const opened = await openForm({ ...body, text }, null, { db, uid }, { sessionId, nowIso, start: rules.start });
   // a requestId that an older form open made names no run
   if (!isRunOrigin(opened.session)) throw refuse(400, 'invalid_request');

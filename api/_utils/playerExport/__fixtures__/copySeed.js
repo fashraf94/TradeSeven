@@ -99,6 +99,9 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
     entry: { kind: 'observation', observation: `the opening words of ${id}` },
     // where the direction started (directionPlans/startedFrom.js), on the first form alone; its last field is none the app has
     ...(n === 1 ? { startedFrom: { place: 'x', thought: k(`started-from-${n}`), post: h(`started-from-post-${n}`) } } : {}),
+    // the offered direction the plan came from, kept beside `run` (directionPlans/store.js runStartOf), and the two facts the board's
+    // row keeps for the plan's opening sentence (row.js); on the first form alone. None of them goes in a copy.
+    ...(n === 1 ? { offerId: h(`offer-id-${n}`), planRow: { cameFrom: { kind: 'offered', offerId: h(`row-offer-id-${n}`) }, sells: h(`row-sells-${n}`) } } : {}),
     lastError: null,
     exchanges: [
       { exchangeId: h(`exchange-${n}-1`), who: 'player', kind: 'step', text: k(`player-said-${n}`), at: at('09:33'), stepId: `step_${tag}_${n}` },

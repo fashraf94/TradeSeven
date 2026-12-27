@@ -139,6 +139,11 @@ export const GUIDE_COPY = /* @__PURE__ */ Object.freeze({
   points: Object.freeze({
     idea: 'This is the idea', // F2
     ideaIs: (stock, agent, sources) => `One line on what ${stock} sells here, and who buys it. ${agent.first} wrote it${sources ? ', and the Evidence tab shows the sources' : ''}.`,
+    /**
+     * F2 for a plan that opens with its idea in plain words (approved Dec 27, 2026): the whole line when what the company sells stands under
+     * the opening, and its first sentence alone when nothing does. `ideaIs` stays for a plan from a company or a ticker alone.
+     */
+    opensIs: (stock, sells) => `What has to happen, and who gains if it does.${sells ? ` Under it is what ${stock} sells.` : ''}`,
     wrong: 'This matters most', // F3
     wrongIs: (agent) => `${agent.first} writes down what would prove the idea wrong before you follow it. If this happens, the idea is wrong.`,
     none: 'No pattern here, and that is normal', // F4

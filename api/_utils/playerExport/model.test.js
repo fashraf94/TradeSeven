@@ -139,7 +139,7 @@ describe('the file of one player\'s work', () => {
 
   // [the part in the file, the stored document, where in it the part's fields are stored, the fields that stay out]
   const STAYS_OUT = [
-    ['forms[0].session', 'sharedResearchSessions/s_a_1', '', ['userId', 'shape', 'requestId', 'itemKey', 'entry', 'researchWorkId', 'adoption', 'retrieval', 'provenance', 'form', 'exchanges[0].exchangeId', 'exchanges[1].lines', 'lastStep.requestKey', 'question.proposedAt']],
+    ['forms[0].session', 'sharedResearchSessions/s_a_1', '', ['userId', 'shape', 'requestId', 'itemKey', 'entry', 'researchWorkId', 'adoption', 'retrieval', 'provenance', 'form', 'exchanges[0].exchangeId', 'exchanges[1].lines', 'lastStep.requestKey', 'question.proposedAt', 'offerId', 'planRow', 'planRow.cameFrom.offerId', 'planRow.sells']],
     ['forms[0].form', 'sharedResearchSessions/s_a_1', 'form.', ['cost', 'route.line', 'route.said', 'premise.findingId', 'candidates[0].findingIds', 'fields.fact.findingId', 'fields.peers.items[0].findingId', 'fields.nextCheck.earningsSymbol', 'steps[0].costUsd', 'steps[0].model', 'steps[0].searches', 'notes[0].code']],
     ['research[0]', 'researchWork/rw_a_1', '', ['researchWorkId', 'userId', 'origin', 'sessionId', 'telemetry', 'summaryRevisions', 'superseded', 'lines', 'age', 'summary.rev', 'summary.basedOn', 'findings[0].findingId', 'findings[0].statusReason', 'findings[0].supersedes', 'findings[0].source.recordKind', 'findings[0].source.recordId']],
     ['plans[0]', 'ideaPlans/s_a_1', '', ['schema', 'userId', 'source', 'archetype', 'wordsVersion', 'lastCheck', 'reviewDate', 'marketFacts', 'marks', 'sizing', 'bookIdeaId', 'health.strainedChecks', 'health.calmChecks', 'nextCheck.earningsSymbol', 'nextCheck.setOn', 'known[0].source.findingId', 'research.cost', 'research.route.line']],
@@ -219,6 +219,19 @@ describe('the file of one player\'s work', () => {
       const { file, unshaped } = await copyFor(A, { ...seedA.docs, 'sharedResearchSessions/s_a_1': { ...stored, startedFrom: broken } });
       expect([Object.keys(file.parts.forms[0]), unshaped], JSON.stringify(broken)).toEqual([['session', 'form'], []]);
     }
+  });
+
+  // Plain plan ideas, Part A (the plan thread's ruling of 27 Dec 2026, D11): "The offered id stays out of a player's copy of their data."
+  it('the offered direction a plan came from: its id is in no part of the copy, and neither is the board\'s row that names it', async () => {
+    const stored = seedA.docs['sharedResearchSessions/s_a_1'];
+    expect([stored.offerId, stored.planRow]).toEqual(['held-a-offer-id-1', { cameFrom: { kind: 'offered', offerId: 'held-a-row-offer-id-1' }, sells: 'held-a-row-sells-1' }]);
+    const { file, unshaped } = await copyFor(A);
+    const text = JSON.stringify(file);
+    for (const word of ['offerId', 'cameFrom', 'planRow', 'held-a-offer-id-1', 'held-a-row-offer-id-1', 'held-a-row-sells-1']) expect(text.includes(word), word).toBe(false);
+    expect([Object.keys(file.parts.forms[0]), unshaped]).toEqual([['session', 'form', 'startedFrom'], []]);
+    // and with it gone from the stored session, the file is the same file: nothing of the copy is made from it
+    const { offerId: _id, planRow: _row, ...without } = stored;
+    expect((await copyFor(A, { ...seedA.docs, 'sharedResearchSessions/s_a_1': without })).file.parts).toEqual(file.parts);
   });
 
   it('a finding that a later finding replaced is not in the copy; the record\'s age (days from a read) is not either', async () => {

@@ -54,7 +54,11 @@
 //                       that module's own reader, cut to PLAYER_ANSWER.run.startedFrom, the list the run and the
 //                       plan's page are sent by. Out: the player's id, the request and item keys, the exchange ids,
 //                       the research record's id, the model's own line on the route, costs and call counts, and the
-//                       plan's row for the board (its facts are the form's; its `startedFrom` is this same one).
+//                       plan's row for the board (its facts are the form's; its `startedFrom` is this same one). And
+//                       the id of an offered direction the plan came from, kept at the top of the session for that row
+//                       alone (directionPlans/store.js runStartOf): the plan thread's ruling of 27 Dec 2026, "The
+//                       offered id stays out of a player's copy of their data." The direction's own words are the
+//                       form's typed text, and go in.
 // The three ids the app's lists name stay in, as the lists have them: a form's `sessionId`, a plan's `planId` (the same
 // id: a plan is made from one form) and a step's `stepId`. They let a reader match a plan to its form.
 //

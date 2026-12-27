@@ -12,7 +12,7 @@
 import { formatLockDay, formatLockDayIso, leagueLoadoutOf } from '../../../constants/perGameLoadout';
 import { pilotArchetypeOf } from './pilotBand';
 import { runIsOn, runIsOver } from './planRunModel';
-import { rowIdOf } from './planBoardModel';
+import { companyOf, openingOf, rowIdOf, stockOf } from './planBoardModel';
 import { NOTICE_STATES, noticeStateOf, plansLoaded } from './plansTabs';
 
 /**
@@ -174,12 +174,18 @@ function patternSeenIn(chart) {
   return picture.state === 'nothing_yet' && picture.line ? { is: 'none' } : null;
 }
 
-/** The pointers a plan's page has a place for, in their order. The chart can come after the first: they are told apart by name, never by number. */
+/**
+ * The pointers a plan's page has a place for, in their order. The chart can come after the first: they are told apart by name, never by number.
+ * The first stands at the plan's top line. `opens` says what that line is when the plan opens with its idea in plain words (planBoardModel.js
+ * openingOf): 'sells' when what the company sells stands under it, 'alone' when nothing does; null for today's line, which only a plan from a
+ * company or a ticker still has.
+ */
 export function pointsOf({ page, row, chart, archetype }) {
   if (page.kind !== 'choose' || page.status !== 'ready' || !page.facts) return [];
   const seen = hasPattern(archetype) ? patternSeenIn(chart) : null;
+  const opens = openingOf(row) === null ? null : row.sells ? 'sells' : 'alone';
   return [
-    row.idea ? { at: POINTS.IDEA, sources: page.facts.sources.length > 0 } : null,
+    opens !== null || row.idea ? { at: POINTS.IDEA, sources: page.facts.sources.length > 0, opens } : null,
     page.facts.saved.wrongIf ? { at: POINTS.WRONG } : null,
     seen ? { at: POINTS.PATTERN, ...seen } : null,
     { at: POINTS.FOLLOW },
@@ -212,21 +218,7 @@ export function walkOf(list, { at, seen, waits = false }) {
 export const otherPlanOf = (rows, followedId) => rows.find((row) => isChoose(row) && row.sessionId !== followedId) ?? null;
 
 /**
- * What a company's whole name can end in that nobody says: its legal form (here or in another country), and the kind of its share, in the ways the
- * lists the names come from write them. The server takes these off to look for a company in a text (api/_utils/sharedResearch/companies.js
- * coreNameOf, sessionUniverse.js SHARE_TAIL), and "Group", "Holding" and ".com" with them. Those can be a part of the name people say (Match Group,
- * On Holding, Trip.com), so here they stay.
+ * A plan's company by its whole name, and a stock as the guide says it in a sentence, by its short name: "Home Depot" for "The Home Depot, Inc.".
+ * The rule is the board's (hub/planBoardModel.js), where the sentence a plan opens with says a company the same way; the guide hands it on.
  */
-const FORM = /[\s,]+(?:inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|p\.?l\.?c\.?|llc|l\.?p\.?|[nb]\.?v\.?|s\.?p\.?a\.?|s\.?a\.?(?:a|b\.?(?:\s+de\s+c\.?v\.?)?)?|s\/a|a\/?s|asa|oyj|ag|se|pbc|tbk|pt|national\s+association|\((?:the|cayman|persero)\))$/i;
-const SHARE = /(?:[\s,]+(?:(?:(?:class|series)\s+)?[a-c]|(?:common|ordinary|capital)\s+(?:stock|shares?)|(?:american\s+)?deposit[ao]ry\s+(?:shares?|receipts?)|new\s+york\s+registry\s+shares|ad[rs]|drc|snats|sponsored|rep\s+\d+|ord|pref|units?|bats|(?:inc\.?|corporation)\s+series\s+[a-c]\s.+)|\s*&|\s+and|\s+-)$/i;
-/** The names whose legal form people say as well: what is left without it is no name of the company ("News", "People", "TMC the metals"). */
-const SAID_WHOLE = /^(?:southern\s+co(?:\.|mpany)?|(?:news|pool)\s+corp(?:\.|oration)?|people\s+inc(?:\.|orporated)?|tmc\s+the\s+metals\s+company)$/i;
-/** A plan's company, by its whole name, or by its symbol. */
-export const companyOf = (row) => row.name ?? row.symbol;
-/** A stock as the guide says it in a sentence, by its short name: "Home Depot" for "The Home Depot, Inc.". */
-export function stockOf(row) {
-  const whole = companyOf(row);
-  let short = whole.trim().replace(/^(?:the|joint\s+stock\s+company)\s+/i, '');
-  while ((FORM.test(short) || SHARE.test(short)) && !SAID_WHOLE.test(short)) short = short.replace(FORM, '').replace(SHARE, '').trim();
-  return short || whole;
-}
+export { companyOf, stockOf };

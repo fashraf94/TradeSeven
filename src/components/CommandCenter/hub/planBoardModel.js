@@ -8,6 +8,11 @@
 //   - Risk         a lane for each word as the server sent it: calm, average, jumpy, then any other in the order it comes; no risk:
 //                  "Not known yet".
 // Only a lane that holds a plan is drawn. Nothing here counts for a screen: the halves' numbers are the server's `counts`.
+//
+// And two rules the board shares with a plan's page, the guide and the monitoring screens (plain plan ideas, Part A; the go of 27 Dec 2026):
+//   - stockOf     a company's short name, as a sentence says it;
+//   - openingOf   THE SENTENCE A PLAN OPENS WITH: the row in; the whole sentence, its quoted half and the half from "If" on out. The words are
+//                 hubCopy.js's; nothing is stored, and nothing is sent anywhere.
 // Reads only its arguments. No clock, no I/O.
 
 import { PLANS_HUB_COPY as PLANS } from './hubCopy';
@@ -58,6 +63,95 @@ export function measuresOf(sort) {
 /** How many of the ring's three parts are lit: the level, never a number drawn. None without evidence. */
 export function ringLitOf(evidence) {
   return evidence ? LEVELS.length - LEVELS.indexOf(evidence.level) : 0;
+}
+
+// ── a company's short name ──────────────────────────────────────────────────
+
+/**
+ * What a company's whole name can end in that nobody says: its legal form (here or in another country), and the kind of its share, in the ways the
+ * lists the names come from write them. The server takes these off to look for a company in a text (api/_utils/sharedResearch/companies.js
+ * coreNameOf, sessionUniverse.js SHARE_TAIL), and "Group", "Holding" and ".com" with them. Those can be a part of the name people say (Match Group,
+ * On Holding, Trip.com), so here they stay.
+ */
+const FORM = /[\s,]+(?:inc\.?|incorporated|corp\.?|corporation|co\.?|company|ltd\.?|limited|p\.?l\.?c\.?|llc|l\.?p\.?|[nb]\.?v\.?|s\.?p\.?a\.?|s\.?a\.?(?:a|b\.?(?:\s+de\s+c\.?v\.?)?)?|s\/a|a\/?s|asa|oyj|ag|se|pbc|tbk|pt|national\s+association|\((?:the|cayman|persero)\))$/i;
+const SHARE = /(?:[\s,]+(?:(?:(?:class|series)\s+)?[a-c]|(?:common|ordinary|capital)\s+(?:stock|shares?)|(?:american\s+)?deposit[ao]ry\s+(?:shares?|receipts?)|new\s+york\s+registry\s+shares|ad[rs]|drc|snats|sponsored|rep\s+\d+|ord|pref|units?|bats|(?:inc\.?|corporation)\s+series\s+[a-c]\s.+)|\s*&|\s+and|\s+-)$/i;
+/** The names whose legal form people say as well: what is left without it is no name of the company ("News", "People", "TMC the metals"). */
+const SAID_WHOLE = /^(?:southern\s+co(?:\.|mpany)?|(?:news|pool)\s+corp(?:\.|oration)?|people\s+inc(?:\.|orporated)?|tmc\s+the\s+metals\s+company)$/i;
+/** A plan's company, by its whole name, or by its symbol. */
+export const companyOf = (row) => row.name ?? row.symbol;
+/**
+ * A stock as a sentence says it, by its short name: "Home Depot" for "The Home Depot, Inc.". ONE RULE for the guide (hub/guideModel.js hands it
+ * on) and for the sentence a plan opens with (openingOf, below). It stands here, with the board, because the board draws that sentence with the
+ * guide's switch off too.
+ */
+export function stockOf(row) {
+  const whole = companyOf(row);
+  let short = whole.trim().replace(/^(?:the|joint\s+stock\s+company)\s+/i, '');
+  while ((FORM.test(short) || SHARE.test(short)) && !SAID_WHOLE.test(short)) short = short.replace(FORM, '').replace(SHARE, '').trim();
+  return short || whole;
+}
+
+// ── the sentence a plan opens with ──────────────────────────────────────────
+
+/** On the board's row the player's own words are cut past this many characters; a plan's own page says them whole. */
+export const OPENING_WORDS_MOST = 140;
+/** An offered direction's id as the catalogue writes it: small letters in words joined by hyphens. */
+const OFFER_ID = /^[a-z]+(?:-[a-z]+)*$/;
+/** The words' key for an offered direction's opening: the catalogue's id in camel case (hubCopy.js `opening.offered`). */
+export const openingKeyOf = (offerId) => (typeof offerId === 'string' && OFFER_ID.test(offerId) ? offerId.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase()) : null);
+/** The opening of an offered direction, or null for an id that has none. */
+function offeredOpeningOf(offerId) {
+  const key = openingKeyOf(offerId);
+  return key !== null && Object.hasOwn(PLANS.opening.offered, key) ? PLANS.opening.offered[key] : null;
+}
+
+/** A mark that ends a player's own words: theirs is kept. */
+const ENDS = /[.?!…]$/;
+/** A mark left at the end that ends nothing (a comma, a colon, a dash): the full stop takes its place. */
+const HANGS = /[\s,;:-]+$/;
+/** What a cut leaves at its end: the mark of a cut takes its place. */
+const LOOSE_END = /[\s.,;:!?…-]+$/;
+
+/**
+ * The player's words as the sentence quotes them. Whole: with the mark that ends them, or a full stop when they have none. Past `most`
+ * characters: cut at the last whole word, and "…" is the mark that ends them, with no full stop after it. A row of spaces or a line break
+ * between two words is one space.
+ */
+function quotedWordsOf(typed, most) {
+  const words = typed.trim().replace(/\s+/g, ' ');
+  const letters = [...words];
+  if (most === null || letters.length <= most) return ENDS.test(words) ? words : `${words.replace(HANGS, '')}.`;
+  const kept = letters.slice(0, most).join('');
+  // The cut falls inside a word unless a space follows it: then that word goes too, when there is one before it.
+  const wholeWords = letters[most] === ' ' || !kept.includes(' ') ? kept : kept.slice(0, kept.lastIndexOf(' '));
+  return `${wholeWords.replace(LOOSE_END, '')}…`;
+}
+
+/**
+ * THE SENTENCE A PLAN OPENS WITH (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026), from the row's own facts: where the plan
+ * came from (`cameFrom`, the server's code), the player's words (`direction`) and the company. Every word of it is hubCopy.js's (`opening`).
+ *   - an offered direction: its own approved sentence, by the catalogue's id. It quotes nothing: the player typed nothing;
+ *   - words the player typed, a thought or an area: their words in quotes, then the half from "If" on;
+ *   - an offered direction whose id has no sentence: it reads as an area, in the direction's own words;
+ *   - only a company or a ticker, or a row that says nothing of where it came from: null. Nothing opens it, and the page is as it was.
+ * `most`: cut the player's words past that many characters (the board's row); null says them whole (a plan's own page).
+ * @returns {{ kind: 'offered'|'thought'|'area', whole: string, said: string|null, then: string } | null}  the whole sentence, its quoted half
+ *          (null when nothing is quoted), and the half from "If" on
+ */
+export function openingOf(row, { most = null } = {}) {
+  const from = row?.cameFrom;
+  if (!from) return null;
+  const company = stockOf(row);
+  const offered = from.kind === 'offered' ? offeredOpeningOf(from.offerId) : null;
+  if (offered !== null) {
+    const then = offered(company);
+    return { kind: 'offered', whole: then, said: null, then };
+  }
+  const kind = from.kind === 'thought' ? 'thought' : from.kind === 'area' || from.kind === 'offered' ? 'area' : null;
+  if (kind === null || !row.direction) return null;
+  const said = PLANS.opening[kind].said(quotedWordsOf(row.direction, most));
+  const then = PLANS.opening[kind].then(company);
+  return { kind, whole: [said, then].join(' '), said, then };
 }
 
 /** The small chart: the index as one line in a `width` by `height` box, or null with no path. No price is known here. */

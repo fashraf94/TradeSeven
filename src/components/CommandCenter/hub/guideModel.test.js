@@ -363,6 +363,27 @@ describe('what a run\'s plans, the pointers and the first Follow take', () => {
     expect(sources([])).toBe(false);
   });
 
+  // Plain plan ideas, Part A (the plan thread's go of 27 Dec 2026, D3): "The guide's pointer: with an opening AND a sells line, the approved new
+  // line whole. With an opening and NO sells line, only that line's first sentence ... Today's guide line stays only for a plan with no opening
+  // (a company or ticker alone)."
+  it('the first pointer says which of its three lines is true of the plan: an opening over the line on what the company sells, an opening alone, or neither', () => {
+    const first = (more) => pointsOf({ page, row: { ...row, ...more }, chart: null, archetype: TF })[0];
+    const thought = { direction: 'The grid is full', cameFrom: { kind: 'thought', offerId: null } };
+    expect(first({ ...thought, sells: 'It builds power lines.' })).toMatchObject({ at: 'idea', opens: 'sells' });
+    expect(first({ ...thought, sells: null })).toMatchObject({ at: 'idea', opens: 'alone' });
+    // an opening stands where no line of today's would: the pointer has its place all the same
+    expect(first({ ...thought, sells: null, idea: null })).toMatchObject({ at: 'idea', opens: 'alone' });
+    for (const cameFrom of [{ kind: 'area', offerId: null }, { kind: 'offered', offerId: 'nuclear-power' }, { kind: 'offered', offerId: 'an-id-with-no-sentence' }]) {
+      expect(first({ direction: 'Nuclear power', cameFrom, sells: 'It builds power lines.' }).opens, JSON.stringify(cameFrom)).toBe('sells');
+    }
+    // a company or a ticker alone, and a row that does not say where it came from: today's line, as before
+    expect(first({ direction: null, cameFrom: { kind: 'company', offerId: null }, sells: 'It builds power lines.' })).toMatchObject({ at: 'idea', opens: null });
+    expect(first({})).toMatchObject({ at: 'idea', opens: null });
+    expect(names({ row: { ...row, idea: null, cameFrom: { kind: 'company', offerId: null } } })).toEqual(['wrong', 'pattern', 'follow']);
+    // which line it is never moves the Evidence tab's half of today's line
+    expect(first({ ...thought, sells: 'It builds power lines.' }).sources).toBe(true);
+  });
+
   it('the other plan is never the one just followed, whose row can still be on the list', () => {
     expect(otherPlanOf([choose('s1'), choose('s2')], 's1').sessionId).toBe('s2');
     expect(otherPlanOf([choose('s1'), followed('s3')], 's1')).toBeNull();

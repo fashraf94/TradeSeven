@@ -273,6 +273,9 @@ describe('the stored row', () => {
       schema: 'plan-row/v1', lead: 'research', day: '2026-12-23', at: NOW, symbol: 'ETN', name: 'Eaton',
       idea: 'Eaton sells switchgear to the firms that build data centers.',
       direction: 'Data centers are running short of power.',
+      // plain plan ideas, Part A: where the plan came from, as a code, and the company's own "sells" line (row.cameFrom.test.js)
+      cameFrom: { kind: 'area', offerId: null },
+      sells: 'Eaton sells switchgear to the firms that build data centers.',
       evidence: { version: 'evidence-level/v0.1-provisional', level: 'well', reasons: [], sources: 5, dated: 3, within90: 3, within30: 2, peers: 1, premise: 'shown', link: 'supported' },
       span: { end: null, from: null, days: null, group: 'none' },
       test: { line: 'The close falls 12 percent below the last close.', check: 'price', percent: 12 },
@@ -338,6 +341,8 @@ describe('the row as the screen reads it (the contract, section 3)', () => {
       idea: 'Eaton sells switchgear to the firms that build data centers.',
       direction: 'Data centers are running short of power.',
       startedFrom: null,
+      cameFrom: { kind: 'area', offerId: null },
+      sells: 'Eaton sells switchgear to the firms that build data centers.',
       evidence: { level: 'well', words: 'Well supported', counts: '5 sources, 2 from the last 30 days, 1 peer' },
       span: { group: 'none', words: 'No end date yet. The next check is Dec 30.' },
       risk: { word: 'Jumpy', usualMove: 'Usually moves 1.8 percent in a day' },
