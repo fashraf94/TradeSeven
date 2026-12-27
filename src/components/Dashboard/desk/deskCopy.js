@@ -288,7 +288,7 @@ export const DESK_COPY = Object.freeze({
   managePreOpen: 'Waiting for the open',
 
   // ── POST_CLOSE (spec §7, P-6) ──────────────────────────────────────────────
-  // Promises no time: batch-review runs 20:25/21:25 weekdays, so a battle that
+  // Promises no time: batch-review runs 20:25/21:25/22:25 weekdays, so a battle that
   // completes after the last run waits for the next one. "Shortly" would be a
   // claim the cron cannot honor.
   debriefPending: 'Debrief on the way.',
