@@ -515,6 +515,12 @@ describe('5. a capital word of the handed item\'s own, and the plan\'s own compa
       for (const line of [`${n} will fall.`, `${n} in the U.S. will fall.`, `${n} vs. peers will fall.`, `${n} in Fresno, Calif., will fall.`]) expect(why(line, { ...o, planName }), line).toBe('forecast');
     }
   });
+  it('(b) advice right after a name that ends in an end mark of its own is refused: the second sentence is not seen as one, its words are read', () => {
+    for (const [planName, n] of [['First BanCorp.', 'First BanCorp.'], ['Yahoo! Inc', 'Yahoo!']]) {
+      expect(why(`Dealers cut orders at ${n} said dealers.`, { planName }), n).toBe('kept');
+      for (const advice of ['Sell Deere now.', 'Buy shares now.', 'Investors should sell.']) expect(why(`Dealers cut orders at ${n} ${advice}`, { planName }), `${n} ${advice}`).toBe('forbidden');
+    }
+  });
   it('(b) the date rule reads the words of the name too: a name that makes a date with the words beside it is refused; a name that holds a date word is a name', () => {
     const next = { itemText: 'x', planName: 'NEXT plc' };
     expect(why('Dealers said NEXT cut its orders.', next)).toBe('kept');
