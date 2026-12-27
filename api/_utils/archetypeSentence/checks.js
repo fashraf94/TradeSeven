@@ -1,0 +1,212 @@
+// api/_utils/archetypeSentence/checks.js
+//
+// Beta task 6.1, session 1 — THE CHECKS BEFORE A SENTENCE MAY BE SHOWN, pure: the packet the model was shown and what
+// came back, and nothing else. A refused sentence is never shown: code's own line then stands alone.
+//
+// In this order, and EVERY FAILED CHECK IS KEPT, not only the first:
+//    0  an answer arrived, in the answer's shape                         no_answer
+//    1  the answer word is the packet's                                  answer_differs
+//    2  the reason code is the packet's                                  reason_differs
+//    3  the not-known list is the packet's marked paths, no more, no less not_known_differs
+//    4  there is a sentence                                              no_sentence
+//       ── the answer's own ending is dropped here, before any rule below reads the sentence (tail_dropped: a note) ──
+//    5  no character nobody can see                                      invisible_character
+//       nothing after the sentence's end                                 stray_tail
+//    6  it is one sentence                                               more_than_one_sentence
+//    7  at most 30 words and 240 characters                              too_long
+//    8  none of rule 5's words                                           banned_word
+//    9  every number is in the packet, once formats are made equal       number_not_in_packet
+//   10  every date is one of the packet's                                date_not_in_packet
+// Each reason carries one category of its closed list (model.js REFUSED), so the counts say what kind of fault it was.
+//
+// WHAT CODE CANNOT CHECK, and the exam measures: a wrong direction word ("above" where the packet says under), a right
+// number tied to the wrong thing, and whether the sentence weighs what the archetype weighs.
+
+import {
+  ANSWER_KEYS, DROPPED, END_FIELD, END_VALUE, NOT_KNOWN_PATHS, REFUSED, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TAIL_DROPPED, hasText, isObject,
+  reasonsOf, refusedOf,
+} from './model.js';
+import { notKnownOf } from './packet.js';
+import { UNSEEN_CHARACTER, endOfSentence, folded, marksFolded, secondKindOf, unseenKindOf, withoutAnswersEnd } from './sentenceEnd.js';
+import { NUMBER_WORDS, RELATIVE_DAY_WORDS, bannedIn, wordsIn } from './words.js';
+
+/** Why no answer came, as the caller reports it; the last of them is also this file's word for an answer of the wrong shape. */
+export const NO_ANSWER = REFUSED.no_answer;
+
+/** What code expects back for a packet: its own answer and reason, and the paths it marked not known. */
+export const expectedOf = (packet) => Object.freeze({ answer: packet.read.answer, reason: packet.read.reason, notKnown: Object.freeze(notKnownOf(packet)) });
+
+const inShape = (output, family) => isObject(output)
+  && Object.keys(output).length === ANSWER_KEYS.length && ANSWER_KEYS.every((k) => Object.hasOwn(output, k))
+  && SENTENCE_ANSWERS.includes(output.answer) && reasonsOf(family).includes(output.reason)
+  && Array.isArray(output.notKnown) && output.notKnown.every((p) => Object.values(NOT_KNOWN_PATHS).includes(p))
+  && typeof output.sentence === 'string' && output[END_FIELD] === END_VALUE;
+
+// ── dates ───────────────────────────────────────────────────────────────────
+// The forms a date may be written in (accepted as the first look wrote them), for a packet date of 2026-12-18:
+//   Fri Dec 18 · Dec 18 · December 18 · Dec 18th · 18 December · 2026-12-18 · 12/18
+// A month's name starts with a capital, as a date's does: "may" the verb is no month. A weekday, where written, must
+// be that date's. A weekday alone, and a month alone, are not checked.
+
+const MONTH = '(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?!\\p{L})';
+const WEEKDAY = '(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|sday|nesday|rsday|urday|s|r|rs)?(?!\\p{L})\\.?,?\\s+)?';
+const YEAR = '(?:,?\\s+(\\d{4})(?![\\p{L}\\p{N}]))?';
+const DAY = '(\\d{1,2})(?:st|nd|rd|th)?(?![\\p{L}\\p{N}])';
+const MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
+const DATE_FORMS = Object.freeze([
+  // Fri Dec 18, Dec 18th, December 18, 2026
+  { pattern: new RegExp(`(?<![\\p{L}\\p{N}])${WEEKDAY}${MONTH}\\.?\\s+${DAY}${YEAR}`, 'gu'), read: (m) => ({ weekday: m[1] ?? null, month: MONTHS.indexOf(m[2].slice(0, 3)) + 1, day: Number(m[3]), year: m[4] ?? null }) },
+  // 18 December, Fri 18th of Dec
+  { pattern: new RegExp(`(?<![\\p{L}\\p{N}.,$])${WEEKDAY}${DAY}\\s+(?:of\\s+)?${MONTH}\\.?${YEAR}`, 'gu'), read: (m) => ({ weekday: m[1] ?? null, month: MONTHS.indexOf(m[3].slice(0, 3)) + 1, day: Number(m[2]), year: m[4] ?? null }) },
+  // 2026-12-18
+  { pattern: /(?<![\p{L}\p{N}-])(\d{4})-(\d{2})-(\d{2})(?![\p{L}\p{N}-])/gu, read: (m) => ({ weekday: null, month: Number(m[2]), day: Number(m[3]), year: m[1] }) },
+  // 12/18, 12/18/2026
+  { pattern: /(?<![\p{L}\p{N}/.$,-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\p{L}\p{N}/]|\.\d)/gu, read: (m) => ({ weekday: null, month: Number(m[1]), day: Number(m[2]), year: m[3] ?? null }) },
+]);
+
+/** Every date written in a text, each with where it stands: the earliest first, the longest where two start together, none inside another. */
+function datesIn(text) {
+  const all = DATE_FORMS.flatMap(({ pattern, read }) => [...text.matchAll(pattern)].map((m) => ({ index: m.index, length: m[0].length, ...read(m) })))
+    .filter((d) => d.month >= 1 && d.month <= 12 && d.day >= 1 && d.day <= 31)
+    .sort((a, b) => a.index - b.index || b.length - a.length);
+  const out = [];
+  for (const d of all) if (out.length === 0 || d.index >= out.at(-1).index + out.at(-1).length) out.push(d);
+  return out;
+}
+/** A text with the given stretches blanked, each place kept: what is left is read for its numbers. */
+function without(text, spans) {
+  const chars = text.split('');
+  for (const { index, length } of spans) for (let i = index; i < index + length; i += 1) chars[i] = ' ';
+  return chars.join('');
+}
+/** The packet's own dates: the night, the day the plan was followed and its next check where it has one. */
+const datesOf = (packet) => [packet.night, packet.plan.followed, packet.plan.nextCheck].filter((d) => isObject(d) && hasText(d.date) && hasText(d.text));
+/** Why a written date is not one of the packet's, or null when it is. */
+function dateFaultOf(written, dates) {
+  const same = dates.filter(({ date }) => Number(date.slice(5, 7)) === written.month && Number(date.slice(8, 10)) === written.day
+    && (written.year === null || (written.year.length === 4 ? date.slice(0, 4) === written.year : date.slice(2, 4) === written.year)));
+  if (same.length === 0) return 'other';
+  return written.weekday !== null && !same.some(({ text }) => text.slice(0, 3) === written.weekday) ? 'wrong_weekday' : null;
+}
+
+// ── numbers ─────────────────────────────────────────────────────────────────
+// FORMATS MADE EQUAL before comparing: a dollar sign, thousands commas, a leading plus or minus, a percent sign, zeros at
+// the end of the decimals ($41.2 equals $41.20) and an ordinal ending (18th) are dropped. A ROUNDING IS NOT A FORMAT:
+// "4.3%" for +4.25% would put a number on the page that the page does not show, so it is refused, and counted as that.
+
+const FIGURE = /\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
+/** A figure as it is compared: no commas, no zeros at the end of its decimals, no zeros before it. */
+function plainFigure(written) {
+  const [whole, decimals = ''] = written.replaceAll(',', '').split('.');
+  const kept = decimals.replace(/0+$/, '');
+  const head = whole.replace(/^0+(?=\d)/, '');
+  return kept === '' ? head : `${head}.${kept}`;
+}
+/** Is `x` the figure `of` with decimals taken off: cut, or rounded half up? Both are compared as whole numbers. */
+function isRounded(x, of) {
+  const [[xWhole, xDecimals = ''], [whole, decimals = '']] = [x.split('.'), of.split('.')];
+  if (xDecimals.length >= decimals.length) return false;
+  const scale = 10n ** BigInt(decimals.length - xDecimals.length);
+  const [mine, full] = [BigInt(xWhole + xDecimals), BigInt(whole + decimals)];
+  return mine === full / scale || mine === (full + scale / 2n) / scale;
+}
+const figuresIn = (text) => [...text.matchAll(FIGURE)].map((m) => ({ figure: plainFigure(m[0]), index: m.index }));
+
+/**
+ * The texts of a packet a sentence may take a number from: code's line (its dates aside), every reading's name and
+ * text, every gap, the levels, and the count of sessions to the next check. Not a code, and not a date.
+ */
+function numberTextsOf(packet) {
+  const line = packet.read.line;
+  // the levels' own texts: the stop, the target where it is known, and the sizes. A mark of "not known" holds a code, no number
+  const levels = isObject(packet.levels) && !Object.hasOwn(packet.levels, 'notKnown') ? Object.values(packet.levels).filter(hasText) : [];
+  const sessions = Number.isSafeInteger(packet.plan.nextCheck?.sessions) ? [String(packet.plan.nextCheck.sessions)] : [];
+  return {
+    words: [line, ...Object.values(packet.readings).map((r) => r.name)],
+    figures: [without(line, datesIn(line)), ...Object.values(packet.readings).flatMap((r) => [r.name, r.text]), ...Object.values(packet.closeAgainst).map((g) => g.percent), ...levels, ...sessions],
+  };
+}
+
+// ── the checks ──────────────────────────────────────────────────────────────
+
+/** The rules on the sentence itself, on what is left once the answer's own ending is off. Every fault, in the checks' order. */
+function sentenceFaultsOf(text, packet) {
+  const faults = [];
+  // 5: before it is folded or cut, so that nothing is stripped unseen
+  if (UNSEEN_CHARACTER.test(text)) faults.push(refusedOf('invisible_character', unseenKindOf(text)));
+  // its end, on the sentence folded and on the sentence with only its marks folded
+  const walks = [folded(text), marksFolded(text.trim())].map(endOfSentence);
+  if (walks.some((w) => w.tail !== null)) faults.push(refusedOf('stray_tail', 'other'));
+  // 6
+  const second = walks.find((w) => w.second !== null)?.second ?? null;
+  if (second !== null) faults.push(refusedOf('more_than_one_sentence', secondKindOf(second)));
+  // 7: on the sentence as it would be shown
+  const shown = text.trim();
+  const tooMany = shown.split(/\s+/u).filter(Boolean).length > SENTENCE_MAX_WORDS;
+  const tooWide = [...shown].length > SENTENCE_MAX_CHARS;
+  if (tooMany || tooWide) faults.push(refusedOf('too_long', tooMany && tooWide ? 'both' : tooMany ? 'words' : 'characters'));
+  // 8 to 10: on the sentence folded, so an unusual hyphen, quote mark or space hides nothing
+  const plain = folded(text);
+  const banned = bannedIn(plain);
+  if (banned !== null) faults.push(refusedOf('banned_word', banned.category));
+
+  const written = datesIn(plain);
+  const allowed = numberTextsOf(packet);
+  const figures = new Set(allowed.figures.flatMap((t) => figuresIn(t).map((f) => f.figure)));
+  const words = new Set(allowed.words.flatMap((t) => wordsIn(t, NUMBER_WORDS).map((w) => w.word)));
+  // 9: the first number that is not the packet's names the category
+  const rest = without(plain, written);
+  const strange = [
+    ...figuresIn(rest).filter((f) => !figures.has(f.figure)).map((f) => ({ index: f.index, category: [...figures].some((of) => isRounded(f.figure, of)) ? 'rounded' : 'other' })),
+    ...wordsIn(rest, NUMBER_WORDS).filter((w) => !words.has(w.word)).map((w) => ({ index: w.index, category: 'in_words' })),
+  ].sort((a, b) => a.index - b.index);
+  if (strange.length > 0) faults.push(refusedOf('number_not_in_packet', strange[0].category));
+  // 10: the first date that is not the packet's, or the first word for a day that only a clock can place
+  const dates = datesOf(packet);
+  const wrong = [
+    ...written.map((d) => ({ index: d.index, category: dateFaultOf(d, dates) })).filter((d) => d.category !== null),
+    ...wordsIn(plain, RELATIVE_DAY_WORDS).map((w) => ({ index: w.index, category: 'relative_word' })),
+  ].sort((a, b) => a.index - b.index);
+  if (wrong.length > 0) faults.push(refusedOf('date_not_in_packet', wrong[0].category));
+  return faults;
+}
+
+/**
+ * The checks on what came back for a packet.
+ * @param {object} a
+ * @param {object} a.packet  the packet the model was shown (packet.js packetOf)
+ * @param {{ output: object } | { noAnswer: string }} a.came  the model's answer as parsed; or why none came, one of NO_ANSWER
+ * @returns {{ ok: boolean, sentence: string|null, refused: { code: string, category: string }[], dropped: { code: string, category: string }|null }}
+ *   `sentence`  the sentence that may be shown: as the model wrote it, without the answer's own ending and with its outer
+ *               spaces cut. Null when anything was refused
+ *   `refused`   every failed check, in the checks' order
+ *   `dropped`   set when the answer's own ending stood after the sentence and was dropped, whether the sentence is then
+ *               shown or refused: a refusal is never hidden by it
+ */
+export function checkAnswer({ packet, came }) {
+  if (!isObject(packet) || !isObject(came)) throw new TypeError('archetypeSentence: the checks take the packet and what came back');
+  const result = (refused, sentence = null, dropped = null) => Object.freeze({ ok: refused.length === 0, sentence: refused.length === 0 ? sentence : null, refused: Object.freeze(refused), dropped });
+  // 0
+  if (!Object.hasOwn(came, 'output')) {
+    if (!NO_ANSWER.includes(came.noAnswer)) throw new TypeError('archetypeSentence: why no answer came is one of the list');
+    return result([refusedOf('no_answer', came.noAnswer)]);
+  }
+  const { output } = came;
+  if (!inShape(output, packet.family)) return result([refusedOf('no_answer', 'unparseable_output')]);
+
+  const refused = [];
+  const expected = expectedOf(packet);
+  // 1 and 2
+  if (output.answer !== expected.answer) refused.push(refusedOf('answer_differs', 'other'));
+  if (output.reason !== expected.reason) refused.push(refusedOf('reason_differs', 'other'));
+  // 3
+  const missed = expected.notKnown.some((p) => !output.notKnown.includes(p));
+  const added = output.notKnown.some((p) => !expected.notKnown.includes(p));
+  if (missed || added) refused.push(refusedOf('not_known_differs', missed && added ? 'both' : missed ? 'missed' : 'added'));
+  // 4: nothing at all, or no letter and no figure in it (the answer's ending alone is no sentence)
+  if (!/[\p{L}\p{N}]/u.test(output.sentence)) return result([...refused, refusedOf('no_sentence', 'other')]);
+
+  const { text, dropped } = withoutAnswersEnd(output.sentence);
+  const note = dropped === null ? null : Object.freeze({ code: TAIL_DROPPED, category: DROPPED.includes(dropped) ? dropped : DROPPED[0] });
+  return result([...refused, ...sentenceFaultsOf(text, packet)], text.trim(), note);
+}

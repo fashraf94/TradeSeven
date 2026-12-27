@@ -1,0 +1,84 @@
+// api/_utils/archetypeSentence/words.js
+//
+// Beta task 6.1, session 1 — THE WORD LISTS, written out in full in this one file (ruling 10). A sentence is matched
+// against exactly these forms: whole words, whatever their case. Nothing is worked out from a stem when a sentence is read.
+//
+// RULE 5'S WORDS, each with the regular endings that make a word (s, es, ed, ing) and its irregular forms, by category:
+//   action       the words of doing something with a stock
+//   likelihood   the words that say how often or how surely something follows. Seven of them were added on the exam's
+//                advice (27 Dec 2026): likely, probably, typically, historically, often, odds, chance
+//   holding      the words of what a player holds
+// "usual" is not on the list and passes: code's own lines say "its usual volume". "will" and "should" pass too.
+//
+// WRITTEN LIMITS: a form that is not written here is not caught ("unlikely", "probable", "trader", "seller"). And a good
+// sentence can be refused: "it traded above its average", "it entered an uptrend", "its position against the average".
+// The words the model is asked with say so, and the exam counts both.
+
+/** Rule 5's words, by category. A phrase of two words matches across any white space between them. */
+export const BANNED_WORDS = Object.freeze({
+  action: Object.freeze([
+    'buy', 'buys', 'buying', 'bought',
+    'sell', 'sells', 'selling', 'sold',
+    'enter', 'enters', 'entered', 'entering',
+    'trade', 'trades', 'traded', 'trading',
+  ]),
+  likelihood: Object.freeze([
+    'usually',
+    'tend to', 'tends to', 'tended to', 'tending to',
+    'high probability', 'high probabilities',
+    'likely', 'probably', 'typically', 'historically', 'often', 'odds',
+    'chance', 'chances', 'chanced', 'chancing',
+  ]),
+  holding: Object.freeze([
+    'position', 'positions', 'positioned', 'positioning',
+    'portfolio', 'portfolios',
+    'menu', 'menus',
+  ]),
+});
+
+/**
+ * NUMBERS WRITTEN AS WORDS. One of these in a sentence is a number, and it passes only when code's line or a reading's
+ * name in the same packet holds that very word ("the last three sessions", "five sessions ago"). "one" and "first" are
+ * not on the list: they are ordinary words here ("this one", "the first close back above").
+ */
+export const NUMBER_WORDS = Object.freeze([
+  'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
+  'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
+  'hundred', 'thousand', 'million',
+  'half', 'twice', 'double', 'triple', 'quarter', 'dozen',
+]);
+
+/** The words for a day that only a clock can place. The row is of a named night, and the model has no clock. */
+export const RELATIVE_DAY_WORDS = Object.freeze(['today', 'tomorrow', 'yesterday', 'tonight']);
+
+const LETTER_OR_FIGURE = '[\\p{L}\\p{N}]';
+const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** One form as a pattern: a whole word, any case, a phrase's words apart by any white space. */
+const patternOf = (form) => new RegExp(`(?<!${LETTER_OR_FIGURE})${form.split(' ').map(escaped).join('\\s+')}(?!${LETTER_OR_FIGURE})`, 'iu');
+
+const BANNED_PATTERNS = Object.freeze(Object.entries(BANNED_WORDS).flatMap(([category, forms]) => forms.map((form) => Object.freeze({ category, form, pattern: patternOf(form) }))));
+
+/**
+ * The first of rule 5's words in a text, with its category; null when it holds none. Where two start at the same place
+ * the longer one is named.
+ * @returns {{ form: string, category: string, index: number }|null}
+ */
+export function bannedIn(text) {
+  let first = null;
+  for (const { category, form, pattern } of BANNED_PATTERNS) {
+    const m = pattern.exec(text);
+    if (m !== null && (first === null || m.index < first.index || (m.index === first.index && form.length > first.form.length))) first = { form, category, index: m.index };
+  }
+  return first;
+}
+
+/** Every word of a list in a text, whole and whatever its case, with where it stands. */
+export function wordsIn(text, list) {
+  const out = [];
+  for (const m of text.matchAll(/\p{L}+/gu)) {
+    const word = m[0].toLowerCase();
+    if (list.includes(word)) out.push({ word, index: m.index });
+  }
+  return out;
+}

@@ -1,0 +1,242 @@
+// api/_utils/archetypeSentence/prompt.test.js
+//
+// Beta task 6.1, session 1 — what the model is asked with: the fixed system words, the two DRAFT "what it weighs" texts
+// and the four requirements they must meet, the answer's shape, and the version of all of it.
+
+import { describe, it, expect } from 'vitest';
+import { checkAnswer, expectedOf } from './checks.js';
+import { CODES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
+import { packetOf } from './packet.js';
+import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS_DRAFTS, promptVersionOf, schemaOf, systemOf, userOf } from './prompt.js';
+import { READ_LINES } from './source.js';
+import { RELATIVE_DAY_WORDS, bannedIn, wordsIn } from './words.js';
+import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
+
+const FAMILIES = [TF1_FAMILY, DV1_FAMILY];
+const draftOf = (family) => WHAT_IT_WEIGHS_DRAFTS.texts[family];
+/** Every packet of a family the fixtures can build, with and without a next check, covered and not. */
+const packetsOf = (family) => NAMES.filter((name) => familyOf(name) === family).flatMap((name) => [
+  packetOf(inputFor(name)).packet,
+  packetOf(inputFor(name, { plan: PLAN_NO_CHECK })).packet,
+  ...(family === DV1_FAMILY ? [packetOf(inputFor(name, { covered: true })).packet] : []),
+]);
+/** Every path a value stands at, objects and leaves alike: "readings", "readings.close", "readings.close.text". */
+function pathsIn(v, path = '') {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) return path === '' ? [] : [path];
+  return [...(path === '' ? [] : [path]), ...Object.entries(v).flatMap(([k, x]) => pathsIn(x, path === '' ? k : `${path}.${k}`))];
+}
+const backticked = (text) => [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+const wordsOf = (text) => (text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []);
+const runsOf = (text, n) => { const w = wordsOf(text); return Array.from({ length: Math.max(0, w.length - n + 1) }, (_, i) => w.slice(i, i + n).join(' ')); };
+
+describe('the system words', () => {
+  it('a family\'s whole words are the fixed lines, then its own text, one line each', () => {
+    for (const family of FAMILIES) {
+      expect(systemOf(family)).toBe([...SYSTEM_LINES, ...draftOf(family)].join('\n'));
+      for (const line of [...SYSTEM_LINES, ...draftOf(family)]) expect(/[\n\r\t]/.test(line), line).toBe(false);
+    }
+    expect([Object.isFrozen(SYSTEM_LINES), Object.isFrozen(WHAT_IT_WEIGHS_DRAFTS), Object.isFrozen(WHAT_IT_WEIGHS_DRAFTS.texts), Object.isFrozen(draftOf(TF1_FAMILY))]).toEqual([true, true, true, true]);
+  });
+  it('they explain every top field of a packet, and name no field a packet does not hold', () => {
+    for (const family of FAMILIES) {
+      const packets = packetsOf(family);
+      const tops = [...new Set(packets.flatMap((p) => Object.keys(p)))];
+      expect(tops.sort()).toEqual([...(family === DV1_FAMILY ? ['cover'] : []), 'closeAgainst', 'family', 'levels', 'night', 'packet', 'plan', 'read', 'readings'].sort());
+      for (const top of tops) expect(SYSTEM_LINES.some((line) => line.startsWith('- ') && line.split(':')[0].includes(`\`${top}\``)), top).toBe(true);
+      // every word in backticks is a field of the packet or of the answer, by its last name or its whole path
+      const held = new Set(packets.flatMap((p) => pathsIn(p)));
+      const lastNames = new Set([...held].map((path) => path.split('.').at(-1)));
+      const ofTheAnswer = ['answer', 'reason', 'notKnown', 'sentence', 'end'];
+      if (family === DV1_FAMILY) for (const word of SYSTEM_LINES.flatMap(backticked)) expect(held.has(word) || lastNames.has(word) || ofTheAnswer.includes(word), word).toBe(true);
+    }
+  });
+  it('they say the limits as the checks hold them, and name every word of rule 5 and every word for a day only a clock can place', () => {
+    const all = SYSTEM_LINES.join('\n');
+    expect(all).toContain(`at most ${SENTENCE_MAX_WORDS} words and ${SENTENCE_MAX_CHARS} characters`);
+    expect(all).toContain('at most 30 words and 240 characters');
+    const rule5 = SYSTEM_LINES.filter((line) => bannedIn(line) !== null);
+    expect(rule5).toHaveLength(1);
+    expect(rule5[0]).toBe('- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, probably, tends to, high probability, odds, chance.');
+    const days = SYSTEM_LINES.filter((line) => wordsIn(line, RELATIVE_DAY_WORDS).length > 0);
+    expect(days).toHaveLength(1);
+    expect(wordsIn(days[0], RELATIVE_DAY_WORDS).map((w) => w.word)).toEqual(['today', 'tomorrow', 'yesterday', 'tonight']);
+    expect(all).toContain('`end`: always "end_of_answer"');
+    expect(all).toContain('The paths are `levels`, `levels.target` and `plan.nextCheck`.');
+  });
+  it('they tell the model that code\'s line is shown and is not to be repeated (ruling 3), and to write "its sector"', () => {
+    const all = SYSTEM_LINES.join('\n');
+    expect(all).toContain('Do not repeat code\'s line and do not reword it.');
+    expect(all).toContain('write "it" and "its sector"');
+    expect(all).toContain('You give no advice and make no forecast.');
+  });
+  it('they name no family, no archetype and no line\'s code: the same words go to every family', () => {
+    for (const line of SYSTEM_LINES) expect(/trend follower|diversifier|contrarian|momentum|\b[TDN]\d\b|tf1|dv1/i.test(line), line).toBe(false);
+  });
+});
+
+describe('the two "what it weighs" texts: DRAFTS, and the four requirements of the exam', () => {
+  it('they are marked as drafts, not approved, and there is one for each examined family and no other', () => {
+    expect(WHAT_IT_WEIGHS_DRAFTS.approved).toBe(false);
+    expect(Object.keys(WHAT_IT_WEIGHS_DRAFTS.texts)).toEqual(['tf1', 'dv1']);
+    expect(Object.keys(WHAT_IT_WEIGHS_DRAFTS.texts)).toEqual([...EXAMINED_FAMILIES]);
+  });
+
+  describe.each(FAMILIES)('%s', (family) => {
+    const lines = draftOf(family);
+    const items = lines.filter((line) => /^\d+\. /.test(line));
+
+    it('1. an order of what it weighs: numbered from 1, and each item names packet fields', () => {
+      expect(lines[0]).toBe('WHAT YOU WEIGH, IN THIS ORDER');
+      expect(items.map((line) => Number(line.split('.')[0]))).toEqual(items.map((_, i) => i + 1));
+      expect(items.length).toBe(family === TF1_FAMILY ? 4 : 3);
+      for (const item of items) expect(backticked(item).length, item).toBeGreaterThanOrEqual(1);
+      // the order stands first, and what follows it is the two fixed blocks
+      expect(lines.slice(1, 1 + items.length)).toEqual(items);
+      expect(lines.slice(1 + items.length).filter((line) => /^[A-Z ]+$/.test(line))).toEqual(['WHAT THE SENTENCE IS FOR', 'YOUR VOICE']);
+    });
+    it('1. no name, no catchphrase, no phrase of code\'s own lines, none of rule 5\'s words', () => {
+      for (const line of lines) {
+        expect(/trend follower|diversifier|contrarian|momentum|chaser|archetype|\b[TDN]\d\b|tf1|dv1/i.test(line), line).toBe(false);
+        expect(bannedIn(line), line).toBeNull();
+      }
+      // no run of four words in a row is a run of one of code's lines for the family
+      const ofTheLines = new Set(Object.keys(CODES[family]).flatMap((code) => runsOf(READ_LINES[code], 4)));
+      expect(ofTheLines.size).toBeGreaterThan(50);
+      expect(lines.flatMap((line) => runsOf(line.replaceAll('`', ''), 4)).filter((run) => ofTheLines.has(run))).toEqual([]);
+      // the measure bites: a line of code's own, planted, is found
+      expect(runsOf(READ_LINES[Object.keys(CODES[family])[0]], 4).filter((run) => ofTheLines.has(run)).length).toBeGreaterThan(5);
+    });
+    it('2. it weighs only what packet /1 holds: every field it names is a path of the family\'s packets', () => {
+      const held = new Set(packetsOf(family).flatMap((p) => pathsIn(p)));
+      const named = lines.flatMap(backticked);
+      expect(named.length).toBeGreaterThanOrEqual(6);
+      expect(named.filter((path) => !held.has(path))).toEqual([]);
+      // and the control: a path of the sheet is not one
+      for (const path of ['plan.health', 'moves.sinceFollowed', 'plan.report.nextDate', 'readings.rs_rank']) expect(held.has(path), path).toBe(false);
+    });
+    it('3. it says what the sentence is for: the fact that most supports code\'s answer, and the one that most cuts against it', () => {
+      const at = lines.indexOf('WHAT THE SENTENCE IS FOR');
+      expect(lines[at + 1]).toBe('Say the fact that most supports code\'s answer and, where there is one, the fact that most cuts against it. Between two facts, the one higher in the order above weighs more.');
+    });
+    it('4. it fixes the voice: first person, as code\'s lines speak, about the named day, never "today"', () => {
+      const at = lines.indexOf('YOUR VOICE');
+      expect(lines[at + 1]).toBe('First person, as code\'s line speaks: "I", "my". About the night named in `night.text`, never "today".');
+      expect(lines).toHaveLength(at + 2);
+    });
+  });
+
+  it('the Trend Follower\'s: its own price action, how stretched it is, volume, then the stop\'s size against the target\'s; nothing of a sector, a market or a fund', () => {
+    const items = draftOf(TF1_FAMILY).filter((line) => /^\d+\. /.test(line));
+    expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual(['The stock\'s own price action', 'How stretched it is', 'Volume', 'The stop\'s size against the target\'s']);
+    expect(items.map(backticked)).toEqual([
+      ['readings.close', 'readings.sma20', 'readings.sma50', 'readings.sma50_5ago', 'readings.low3', 'readings.high20', 'closeAgainst.sma20', 'closeAgainst.sma50', 'closeAgainst.high20'],
+      ['readings.close', 'readings.extension_limit', 'closeAgainst.extension_limit'],
+      ['readings.volume_multiple', 'readings.volume_floor'],
+      ['levels.stopSize', 'levels.targetSize', 'levels.targetOverStop'],
+    ]);
+    for (const line of draftOf(TF1_FAMILY)) expect(/sector|market|fund|cover/i.test(line), line).toBe(false);
+  });
+  it('the Diversifier\'s: what the player\'s plans already cover, the stock against its sector fund over 20 sessions, then the stop against the target', () => {
+    const items = draftOf(DV1_FAMILY).filter((line) => /^\d+\. /.test(line));
+    expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual(['What the player\'s plans already cover', 'The stock beside its sector fund across 20 sessions', 'The stop\'s size against the target\'s']);
+    expect(items.map(backticked)).toEqual([
+      ['cover.sectorCovered'],
+      ['readings.stock_move_20', 'readings.sector_move_20'],
+      ['levels.stopSize', 'levels.targetSize', 'levels.targetOverStop'],
+    ]);
+    for (const line of draftOf(DV1_FAMILY)) expect(/market/i.test(line), line).toBe(false);
+  });
+});
+
+describe('the version: the prompt\'s name and the hash of the family\'s whole words', () => {
+  it('each family\'s version, written by hand: any change of a word is a new version, on purpose', () => {
+    expect(PROMPT_NAME).toBe('archetype-sentence/1');
+    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:db7792c05728');
+    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:005ace115cf8');
+  });
+  it('the two families\' versions differ, and each is the same every time', () => {
+    expect(promptVersionOf(TF1_FAMILY)).not.toBe(promptVersionOf(DV1_FAMILY));
+    for (const family of FAMILIES) {
+      expect(promptVersionOf(family)).toBe(promptVersionOf(family));
+      expect(promptVersionOf(family)).toMatch(/^archetype-sentence\/1:[0-9a-f]{12}$/);
+    }
+  });
+});
+
+describe('the answer\'s shape', () => {
+  it('the Trend Follower\'s, whole, written by hand: five fields, all required, no other, and the closed field last', () => {
+    expect(schemaOf(TF1_FAMILY)).toEqual({
+      type: 'object',
+      properties: {
+        answer: { type: 'string', enum: ['found', 'waiting', 'nothing_yet'], description: 'Exactly the packet\'s read.answer.' },
+        reason: {
+          type: 'string',
+          enum: ['pullback_resume', 'pullback_resume_no_target', 'breakout', 'no_dip_to_the_average', 'breakout_volume_short', 'extended', 'no_trend', 'downtrend', 'pullback_resume_no_levels'],
+          description: 'Exactly the packet\'s read.reason.',
+        },
+        notKnown: { type: 'array', items: { type: 'string', enum: ['levels', 'levels.target', 'plan.nextCheck'] }, description: 'The paths the packet marks not known. Empty when it marks none.' },
+        sentence: { type: 'string', description: 'One sentence, at most 30 words and 240 characters.' },
+        end: { type: 'string', enum: ['end_of_answer'], description: 'Always this one value.' },
+      },
+      required: ['answer', 'reason', 'notKnown', 'sentence', 'end'],
+      additionalProperties: false,
+    });
+  });
+  it('the Diversifier\'s differs in its reasons alone', () => {
+    const [tf, dv] = [schemaOf(TF1_FAMILY), schemaOf(DV1_FAMILY)];
+    expect(dv.properties.reason.enum).toEqual([
+      'first_close_above_average', 'first_close_above_average_no_target', 'sector_covered', 'below_average', 'below_average_lagging', 'already_above', 'lagging_sector',
+      'first_close_above_average_no_levels',
+    ]);
+    expect({ ...dv, properties: { ...dv.properties, reason: tf.properties.reason } }).toEqual(tf);
+  });
+  it('THE SENTENCE IS NOT THE LAST FIELD: a closed one-value field stands after it, in the fields and in the required list', () => {
+    for (const family of FAMILIES) {
+      const schema = schemaOf(family);
+      expect(Object.keys(schema.properties).at(-1)).toBe('end');
+      expect(Object.keys(schema.properties).at(-2)).toBe('sentence');
+      expect(schema.required.at(-1)).toBe('end');
+      expect(schema.properties.end.enum).toEqual(['end_of_answer']);
+      expect(schema.required).toEqual(Object.keys(schema.properties));
+      expect(Object.isFrozen(schema) && Object.isFrozen(schema.properties) && Object.isFrozen(schema.properties.reason.enum)).toBe(true);
+    }
+  });
+  it('the shape and the checks agree: what the shape allows for each field, the checks take; what it does not, they refuse as no answer', () => {
+    for (const family of FAMILIES) {
+      const schema = schemaOf(family);
+      for (const packet of packetsOf(family)) {
+        const want = expectedOf(packet);
+        // code's own expected answer fits the shape
+        expect(schema.properties.answer.enum).toContain(want.answer);
+        expect(schema.properties.reason.enum).toContain(want.reason);
+        for (const path of want.notKnown) expect(schema.properties.notKnown.items.enum).toContain(path);
+        const output = { answer: want.answer, reason: want.reason, notKnown: [...want.notKnown], sentence: 'The close alone does not settle it for me.', end: schema.properties.end.enum[0] };
+        expect(Object.keys(output)).toEqual(schema.required);
+        expect(checkAnswer({ packet, came: { output } }).ok).toBe(true);
+      }
+      // every value the shape allows is read by the checks as an answer (refused for differing, never for its shape)
+      const packet = packetsOf(family)[0];
+      for (const answer of schema.properties.answer.enum) for (const reason of schema.properties.reason.enum) {
+        const result = checkAnswer({ packet, came: { output: { answer, reason, notKnown: schema.properties.notKnown.items.enum, sentence: 'The close alone does not settle it for me.', end: 'end_of_answer' } } });
+        expect(result.refused.map((r) => r.code)).not.toContain('no_answer');
+      }
+    }
+  });
+});
+
+describe('what the model is shown, and a family with no text', () => {
+  it('the user message is the packet as JSON, and nothing else: it reads back as the packet', () => {
+    for (const family of FAMILIES) for (const packet of packetsOf(family)) {
+      expect(JSON.parse(userOf(packet))).toEqual(packet);
+      expect(userOf(packet)).toBe(JSON.stringify(packet));
+    }
+  });
+  it('the longest made-up packet is under 2,000 characters', () => {
+    const longest = Math.max(...FAMILIES.flatMap((family) => packetsOf(family).map((p) => userOf(p).length)));
+    expect(longest).toBeGreaterThan(1000);
+    expect(longest).toBeLessThan(2000);
+  });
+  it.each(['ct1', 'tf2', 'TF1', '', 'constructor', 'toString', '__proto__', 'hasOwnProperty', undefined, null, 7])('a family that is not examined gets no words, no shape and no version: %s', (family) => {
+    expect([systemOf(family), schemaOf(family), promptVersionOf(family)]).toEqual([null, null, null]);
+  });
+});
