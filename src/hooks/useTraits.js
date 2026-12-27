@@ -40,8 +40,8 @@ const TEMPLATE_MAP = new Map(
 export const BATTLE_LOCK_MSG =
   "Can't change traits while a battle is live — changes apply to your next deploy.";
 
-// Shown by the Forge when a change is refused because this agent's traits were never read. The dashboard's TraitsSheet
-// shows the same sentence for any code it does not name.
+// Handed to forge.showToast when a change is refused because this agent's traits were never read. The dashboard's
+// TraitsSheet says the same sentence itself, as for any code it does not name.
 const NOT_LOADED_MSG = "Couldn't update that trait. Please try again.";
 
 // Nothing equipped, or nothing read yet. One shared list, so it is the same object on every render.
@@ -201,10 +201,13 @@ export function useTraits(agentId, forge) {
 
   // ── No change before this agent's traits were read (pilot audit, item F) ──
   // Asked first by all three writers, before a rule document is made. The refusal
-  // starts another read, so the next try works once the page can be read again.
+  // starts another read, so the next try works once the page can be read again. The
+  // rules are read again with it: a trait put on from another device since they were
+  // read would look like one whose rules are gone, and be taken off.
   const refusedBeforeLoad = useCallback(() => {
     if (traitsLoaded) return false;
     setReadAttempt((n) => n + 1);
+    forge?.reloadData?.();
     forge?.showToast?.(NOT_LOADED_MSG);
     return true;
   }, [traitsLoaded, forge]);

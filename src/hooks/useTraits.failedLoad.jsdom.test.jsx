@@ -202,6 +202,29 @@ describe('nothing is saved before the agent’s own traits were read', () => {
     expect(world.rules.a1.filter((r) => r.isDeleted)).toEqual([]);
   });
 
+  it('F4c a trait was put on from another device between the failed read and the tap: it stays, for the rules are read again too', async () => {
+    world.failPages = 1;
+    await open('a1');
+    world.agents.a1.equippedTraits = [entry(T1), entry(T2), entry(T3)];
+    world.rules.a1 = [ruleOf(T1), ruleOf(T2), ruleOf(T3)];
+    expect(await doing(() => live.traits.unequipTrait(T1.id))).toEqual({ success: false, error: 'traits_not_loaded' });
+    expect(saves).toEqual([]);
+    expect(shown()).toEqual([T1.id, T2.id, T3.id]);
+  });
+
+  it('F11 the first agent’s page answers after the player moved on: the second’s traits stay on screen', async () => {
+    let release;
+    const wait = new Promise((r) => { release = r; });
+    const read = fs.getDoc.getMockImplementation();
+    fs.getDoc.mockImplementationOnce(async (ref) => { await wait; return read(ref); });
+    await open('a1');
+    await open('a2');
+    expect(shown()).toEqual([T3.id]);
+    await doing(async () => { release(); });
+    expect(shown()).toEqual([T3.id]);
+    expect(saves).toEqual([]);
+  });
+
   it('F5 the player moves to another agent whose own page fails to load: it keeps its traits, and the first agent’s are not shown for it', async () => {
     await open('a1');
     world.failPages = 1;
