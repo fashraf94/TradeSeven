@@ -1,12 +1,13 @@
 # Beta task 3.2, the check on a followed plan: the round after the Gate B sitting (build and review record)
 
-Date: 25 Dec 2026, US Central. Branch `claude/plan-check-sentence-fixes`, cut from `main` at `8fa0b7b33`. The brief: "The
+Date: 25 Dec 2026, brought up to date on 27 Dec 2026, US Central. Branch `claude/plan-check-sentence-fixes`, cut from `main`
+at `8fa0b7b33`; `main` at `9cd305694` was merged in on 27 Dec. The brief: "The
 check on a followed plan (task 3.2): the round after the Gate B sitting", 25 Dec 2026, 3:17 PM Central. The records before
 this one are the task's eight pages under `docs/audits/` (`20261223_PLAN_CHECK_*`, `20261224_PLAN_CHECK_*`).
 
-**No paid call was made.** The session stops at the run stop. Nothing is switched on, nothing was deployed, no request went
-to the live site or a preview, the live database was neither read nor written, and no secret was read. The exam's cases file
-and the print were not opened. Cost: $0.
+**The build made no paid call** and cost $0. The rerun of 27 Dec 2026 cost $0.2509 (section 9). Nothing is switched on, nothing
+was deployed, the build sent no request to the live site or a preview, it neither read nor wrote the live database, and it
+read no secret. The builder opened neither the exam's cases file nor a print.
 
 ## 1. The verdict first
 
@@ -17,15 +18,16 @@ and the print were not opened. Cost: $0.
 | 3. A report's line is code's | Done: `report_line_is_codes`, counted apart |
 | 4. A category for each refusal | Done, from closed lists. Not sent to a player |
 | 5. A fund's own split | Done, to the records' version, which differs from the brief's paragraph in two ways (section 3) |
-| 6. What the check read | Done. One test outside the two folders is red because of it, and waits for the founder's yes (section 6) |
-| 7. The cases file | **Not in this worktree**, so not committed. It was not looked for elsewhere |
+| 6. What the check read | Done. The one test outside the two folders that it turned red was put right on 27 Dec, on the plan thread's yes (section 6) |
+| 7. The cases file | **Not in this worktree**, so not committed. It was not looked for elsewhere. The plan thread ruled on 27 Dec that it stays uncommitted |
 | 8. Prompts and schemas | Unchanged: the four hashes are the same before and after (section 7). `PLAN_CHECK_WORDS_VERSION` is 4. `replay.js` is unchanged |
 | The dry run | 30 of 30 checks held, exit 0, on the final code |
 | Lint gate, whole tree | Exit 0, no warning |
 | Planted bugs on the final code | 75 planted, 75 caught, 0 survived, 0 crashed |
-| Full suite, once, on Linux (WSL, Node 20, `TZ=UTC`, 8 workers) | **Exit 1, on the one row of section 6.** Test Files: 1 failed, 2,073 passed and 16 skipped, of 2,090. Tests: 1 failed, 57,820 passed and 231 skipped |
+| Full suite, once, on Linux (WSL, Node 20, `TZ=UTC`, 8 workers) | **Exit 1, on the one row of section 6, since put right.** Test Files: 1 failed, 2,073 passed and 16 skipped, of 2,090. Tests: 1 failed, 57,820 passed and 231 skipped |
 | Rules suite on the emulator | Exit 0. Test Files: 66 passed, of 66 |
 | Review | Five fresh readers. They found that an abbreviation could hide a forecast, and that a tail made of words was kept: both fixed. No player's route sends a category or a removed sentence (section 5) |
+| The rerun | Finished on 27 Dec 2026: 3 of 3 passes, 122 calls, $0.2509 of the $5.00 cap (section 9) |
 
 ## 2. Where the tail came from
 
@@ -59,7 +61,11 @@ fund's side and never shows a move for it. It says the move is not known for tha
 - The stretch is the days after its first day, up to and including the night. The splits come from what was already read.
 - No line a player reads says "not known": no such line was ever approved. It is on the record and on the update's own data.
 
-## 4. Choices the builder made, for the plan thread to confirm or change
+The plan thread accepted this version as built on 27 Dec 2026.
+
+## 4. Choices the builder made
+
+The plan thread accepted all six on 27 Dec 2026, with the written limits below as they stand.
 
 1. **A report's line** is the founder's approved line for a report, not the two-date sentence handed to the model.
 2. **The report calendar** counts as read only when it was read for the plan's own stock.
@@ -104,7 +110,7 @@ search or copy over `scripts/experiments`.
 | S4A-4: a site's ending stuck to the full stop, and the full stop of another script | High, "contrived" | CONFIRMED | The other script's full stop is fixed. The site's ending is a written limit |
 | S4A-5: good sentences refused (inches, "Ph.D.", ".NET") | Medium | CONFIRMED | Left: code's line stands in, and each exception would be a way round the rule |
 | S4A-6: a comment said more than the code did | Low | CONFIRMED | True now, with the limits written beside it |
-| S4C-1: a comment in `planUpdates/panel.js` says no check writes the block yet | Low | CONFIRMED | Left: outside the two folders |
+| S4C-1: a comment in `planUpdates/panel.js` says no check writes the block yet | Low | CONFIRMED | Corrected on 27 Dec, on the plan thread's word |
 | S4C-2: a comment said a cut list means there were more | Low | CONFIRMED | Fixed: there may have been more |
 | S4D-1: a fund's side withheld on a one-day move outside the three moves' stretch left no split code on the record | Medium | CONFIRMED | Fixed |
 | S4D-2: the same when the last check held no close of the fund | Medium | CONFIRMED | Fixed |
@@ -120,26 +126,36 @@ search or copy over `scripts/experiments`.
 
 The last two commits of code (`3cf19aa84`, the fixes of S4E, and `e366bd824`, one reading in place of two) were not read by a
 fresh reader. The builder ran the scripts of the readers of the sentence rule again on them: of the 2,856 lines with an
-abbreviation, the same 102 are newly kept, and all are the written limit.
+abbreviation, the same 102 are newly kept, and all are the written limit. The plan thread accepted them on that on 27 Dec.
 
 **One blind spot is left, and it is older than this round.** The form's own rules do not see a forecast across a figure's point
 ("Shares, up 2.5% on 10 markets, will fall."). The rules live in `api/_utils/sharedResearch/`, which also serves the research
-form, where an abbreviation hides a forecast too. That folder is outside this round.
+form, where an abbreviation hides a forecast too. That folder is outside this round. The plan thread ruled on 27 Dec: not now,
+since the research exam rests on those rules, and a change needs the exam owner's replay first.
 
 S4A also saw that the model's **quote** is stored as the model typed it once it matches the item, so an invisible character
 inside it stays. That was so before this round and is not in the brief. Nothing was changed.
 
-## 6. The one red test outside the two folders
+## 6. The one test outside the two folders: closed
 
 `api/_utils/planUpdates/reader.test.js`, "the whole answer after a first quiet check, with every switch off", pins the
 panel's whole answer. The panel already sends the block when an update holds one, and now every new update does. The row
-needs one line more:
+needed one line more:
 
 ```
 read: { headlines: 0, headlinesCut: false, priceNights: 7, reportCalendar: true },
 ```
 
-The brief says to stay inside the two folders, so the row was left as it is and the founder is asked.
+The brief says to stay inside the two folders, so the row was left red on 25 Dec and the question was asked. The plan thread
+said yes on 27 Dec. The line, and the comment of finding S4C-1, went in as `0ccb47737`, and nothing else outside the two folders
+was changed. Then `main` was merged in without a conflict (`9a745685f`). On that head, on Linux:
+
+- 210 test files (the touched ones, those `main` had changed, and every test that walks the repository): 209 passed. One,
+  `src/config/backingBetaFlags.test.js`, ran into its limit of 5 seconds on a busy machine and passed alone, 13 of 13.
+- The five database-rules files that concern the check or that `main` added: 5 of 5 passed.
+- The dry run, 30 of 30. The lint gate on `api/_utils` and the sitting's folder, exit 0.
+
+The full suite was not run again, on the plan thread's word.
 
 ## 7. The hashes, before and after
 
@@ -169,9 +185,24 @@ node v20.20.2  TZ=UTC  head e366bd824706db111a1ae6af0be723182e7652cb  started 23
 finished 23:56:28Z
 ```
 
-It ran on the final code. This record was committed after it, and changes no code.
+It ran on the check's final code. No file under `api/_utils/planChecks/` or in the sitting's folder changed after it.
 
-## 9. The run stop
+## 9. The rerun: done
 
-The rerun is a diagnosis, not a blind exam. The plan thread reads the head and tells the exam's owner first. The two lines are
-in the pull request. The runner's cap is $5.00; the brief puts the rerun at about 26 cents.
+It is a diagnosis, not a blind exam. It ran on head `9a745685f` on 27 Dec 2026, from 3:08 to 3:11 PM Central, and finished: 3 of 3
+passes, every case on each, 122 calls, $0.2509 of the $5.00 cap. No call failed or was cut off. The runner's own page:
+`20261227_PLAN_CHECK_GATE_B_SITTING_COUNTS.md`.
+
+| The model's own sentence | Judged | Kept | Replaced by code | Replaced, by reason | Passed, not shown | On a report: code's |
+|---|---|---|---|---|---|---|
+| `claude-sonnet-5-5`, two passes | 25 | 3 | 18 | `stray_tail:closers` 12, `stray_tail:backticks` 2, `stray_tail:other` 1, `invisible_character:line_break` 3 | 4 | 4 |
+| `claude-haiku-5-5`, one pass | 13 | 6 | 2 | `stray_tail:closers` 1, `unsupported_number` 1 | 5 | 2 |
+
+- No sentence was refused as `more_than_one_sentence` or as `names_a_date`, the two reasons sections 2 and 3 of the brief are about.
+- On Sonnet, every one of the 18 refusals is a tail or a line break. No refusal there is for the sentence's words.
+- `stray_tail:other` is mixed: it also holds a good sentence with an abbreviation in it and no full stop at its end. The counts do
+  not say which kind the one is.
+
+These are counts. Nothing was graded, and the print was not opened. What follows from them is the plan thread's and the exam
+owner's: whether a tail may be cut off and the rest kept, and whether a cut-off call gets a second try. A blind read of these
+changes comes later, on a fresh sealed pack.
