@@ -8,8 +8,9 @@
 // from the server (GET /api/tournament/player-names, tournamentGroupService.js fetchDisplayNames), and anything else of
 // another player's needs a server answer of its own.
 //
-// How it looks: every string that starts with `users`, in any spelling (a path in back quotes, a list, a whole
-// collection group), comments left out. The `users` picture on a League screen is a prop (name= or icon=), not a path.
+// How it looks: every string that starts with `users`, in any spelling (a path in back quotes, with or without a slash
+// in front, a list, a whole collection group), comments left out by the repository's own reader of JavaScript. The
+// `users` picture on a League screen is a prop (name= or icon=), not a path.
 // LIMIT: a name put together from pieces ('us' + 'ers') is not seen; nothing in src/ does that.
 //
 // MUTATION CHECK: read users/{uid} in the League's name lookup again, or call getUserData with another id → red.
@@ -18,6 +19,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripComments } from '../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -32,7 +34,6 @@ const OWN_PROFILE_ONLY = Object.freeze({
   'test/FirebaseTest.jsx': ['(the whole list)'],
 });
 
-const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 const files = [];
 (function walk(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -41,24 +42,30 @@ const files = [];
     else if (/\.[cm]?[jt]sx?$/.test(e.name) && !/\.(test|spec)\.|\.ARCHIVED\./.test(e.name)) files.push(p);
   }
 })(SRC);
-const sources = files.map((f) => [path.relative(SRC, f).split(path.sep).join('/'), stripComments(readFileSync(f, 'utf8'))]);
+// Only a file that holds one of the words looked for is taken apart: a file without them has nothing to find.
+const WORTH_READING = /['"`]\/?users\b|getUserData|updateUserStats|FirebaseTest/;
+const sources = files.map((f) => [path.relative(SRC, f).split(path.sep).join('/'), readFileSync(f, 'utf8')])
+  .filter(([, src]) => WORTH_READING.test(src)).map(([rel, src]) => [rel, stripComments(src, rel)]);
 
-const MENTION = /(?<!\b(?:name|icon)=\{?)(['"`])users(?:\1|\/)/g;
+const MENTION = /(?<!\b(?:name|icon)=\{?)(['"`])\/?users(?:\1|\/)/g;
 const whose = (src, end) => /^\s*,\s*([\w.?]+)/.exec(src.slice(end))?.[1] ?? /^\$\{([^}]+)\}/.exec(src.slice(end))?.[1] ?? '(the whole list)';
 const mentions = (src) => [...src.matchAll(MENTION)].map((m) => whose(src, m.index + m[0].length));
 
-/** The arguments every call of `fn` outside its own definition gets, as `file: argument`. */
-const callsOf = (fn) => sources.flatMap(([rel, src]) => [...src.matchAll(new RegExp(`(?<!function )\\b${fn}\\(\\s*([^,)]*)`, 'g'))].map((m) => `${rel}: ${m[1].trim()}`));
+/** Every mention of `fn`, with its first argument where it is called, as `file: fn(argument`. */
+const usesOf = (fn, from = sources) => from.flatMap(([rel, src]) => [...src.matchAll(new RegExp(`\\b${fn}\\b(?:\\(\\s*[^,)]*)?`, 'g'))].map((m) => `${rel}: ${m[0]}`));
 
 describe('no screen reads another player\'s profile', () => {
   it('the guard sees what it looks for: each spelling is found, the picture is not', () => {
-    const seen = (code) => mentions(stripComments(code));
+    const seen = (code) => mentions(stripComments(code, 'a made-up file'));
     expect(seen("getDoc(doc(db, 'users', otherUid))")).toEqual(['otherUid']);
     expect(seen('getDoc(doc(db, `users/${otherUid}`))')).toEqual(['otherUid']);
+    expect(seen('getDoc(doc(db, `/users/${otherUid}`))')).toEqual(['otherUid']);
+    expect(seen("// the routes under api/*\ngetDoc(doc(db, 'users', otherUid)); /* the end */")).toEqual(['otherUid']);
     expect(seen('getDocs(collection(db, "users"))')).toEqual(['(the whole list)']);
     expect(seen("db.collection('users').doc(otherUid)")).toEqual(['(the whole list)']);
     expect(seen("const COLLECTION = 'users';")).toEqual(['(the whole list)']);
-    expect(seen('<LIcon name="users" size={13} /> <Row icon="users" /> // doc(db, \'users\', uid)\n/* \'users\' */')).toEqual([]);
+    expect(seen('const a = <><LIcon name="users" size={13} /><Row icon="users" /></>; // doc(db, \'users\', uid)\n/* \'users\' */')).toEqual([]);
+    expect(usesOf('getUserData', [['a.js', 'ids.map(getUserData)']])).toEqual(['a.js: getUserData']);
     expect(files.length).toBeGreaterThan(500);
   });
 
@@ -68,8 +75,18 @@ describe('no screen reads another player\'s profile', () => {
   });
 
   it('the two helpers that take an id are only ever given the player\'s own', () => {
-    expect(callsOf('getUserData')).toEqual(['firebase/authService.js: user.uid']);
-    expect(callsOf('updateUserStats')).toEqual(['contexts/UserContext.jsx: prev.uid']); // `prev`: the session's own player
+    expect(usesOf('getUserData')).toEqual([
+      'contexts/UserContext.jsx: getUserData',            // an import nothing there uses
+      'firebase/authService.js: getUserData(userId',      // the function itself
+      'firebase/authService.js: getUserData(user.uid',
+      'firebase/authService.js: getUserData',             // the file's list of what it offers
+    ]);
+    expect(usesOf('updateUserStats')).toEqual([
+      'contexts/UserContext.jsx: updateUserStats',        // the import
+      'contexts/UserContext.jsx: updateUserStats(prev.uid', // `prev`: the session's own player
+      'firebase/authService.js: updateUserStats(userId',  // the function itself
+      'firebase/authService.js: updateUserStats',         // the file's list of what it offers
+    ]);
   });
 
   it('the old test page that lists every profile is dead: nothing opens it', () => {

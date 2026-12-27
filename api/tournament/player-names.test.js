@@ -154,7 +154,9 @@ describe('who may ask, and how much', () => {
     state.uid = 'ben';
     expect((await ask('ada')).code).toBe(200);
     state.uid = 'ada';
-    vi.setSystemTime(Date.now() + PLAYER_NAMES_USER_RATE_LIMIT.windowMs);
+    vi.setSystemTime(Date.now() + PLAYER_NAMES_USER_RATE_LIMIT.windowMs - 1);
+    for (let i = 0; i < PLAYER_NAMES_USER_RATE_LIMIT.limit; i += 1) expect((await ask('ada')).code).toBe(429);
+    vi.setSystemTime(Date.now() + 1);                     // the refused ones do not count: the minute is over all the same
     expect((await ask('ada')).code).toBe(200);
   });
 
