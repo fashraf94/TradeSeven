@@ -103,6 +103,18 @@ describe('a saved session whose profile read fails', () => {
     expect(loginShown()).toBe(false);
   });
 
+  it.each(['deadline-exceeded', 'resource-exhausted', 'aborted', 'cancelled', 'internal', 'unknown'])(
+    'H2b %s passes as well: a minute later still the loading screen, and in as soon as it is over', async (code) => {
+      failNext(Infinity, code);
+      await mount();
+      await pass(60_000);
+      expect(now()).toEqual(LOADING);
+      fb.read = stored;
+      await pass(15_000);
+      expect(now()).toEqual(IN('ada'));
+      expect(loginShown()).toBe(false);
+    });
+
   it('H3 the player signs out during the wait: the login page at once, and no further try', async () => {
     failNext(Infinity);
     await mount();
@@ -197,19 +209,23 @@ describe('two accounts on one device', () => {
     expect(loginShown(from)).toBe(false);
   });
 
-  it('H8b and when his read is refused for good: the loading screen ends', async () => {
+  // Nobody is signed in then, as before this change. The app is past its opening screen, so it stays on the screen it
+  // was on, without a player: the login page is shown at opening and after a sign-out (App.jsx, `screen === 'home'`).
+  const NOBODY = LOGIN_PAGE;
+
+  it('H8b and when his read is refused for good: the loading screen ends, with nobody signed in', async () => {
     await mount();
     failNext(Infinity, 'permission-denied');
     await switchTo('ben');
     await pass(60_000);
-    expect(now()).toEqual(LOGIN_PAGE);
+    expect(now()).toEqual(NOBODY);
   });
 
-  it('H8c and when he has none: the login page, not Ada’s session under his account', async () => {
+  it('H8c and when he has no profile: nobody is signed in, not Ada under his account', async () => {
     fb.users.delete('ben');
     await mount();
     await switchTo('ben');
-    expect(now()).toEqual(LOGIN_PAGE);
+    expect(now()).toEqual(NOBODY);
   });
 });
 

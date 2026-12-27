@@ -36,17 +36,13 @@ describe('the Capitol Hill card', () => {
     }
   });
 
-  it('K3 the card as a whole names no trade and no amount', () => {
-    expect(box.textContent).not.toMatch(/purchased|sold|\$\s?\d/i);
+  it('K3 the card says its own four lines and nothing else: no name, no trade, no amount anywhere in it', () => {
+    expect(box.textContent).toBe('Capitol Hill Alpha' + 'Coming Soon' + 'Track committee-linked trades from U.S. Congress members' + 'Notify Me');
   });
 
   it('K4 there is still something behind the card', () => {
     const blocks = [...filler()[0].children];
     expect(blocks.length).toBeGreaterThan(10);
     for (const b of blocks) expect(parseFloat(b.style.width)).toBeGreaterThan(0);
-  });
-
-  it('CONTROL the card’s own words are there', () => {
-    expect(box.textContent).toContain('Capitol Hill Alpha');
   });
 });

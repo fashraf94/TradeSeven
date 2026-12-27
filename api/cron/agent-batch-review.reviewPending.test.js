@@ -2,7 +2,8 @@
 //
 // P-6 — debrief liveness (Pass 1 spec §3, PASS1_PHASE0_STOP_RULINGS_AND_GO §2).
 //
-// THE DEFECT. This cron fires at 20:25 and 21:25 UTC and, before this pass,
+// THE DEFECT. This cron fired at 20:25 and 21:25 UTC (22:25 as well since the
+// pilot audit, agent-batch-review.closeHold.test.js) and, before this pass,
 // only ever selected ACTIVE battles (findActiveAgentBattles). completeBattle
 // can land around 20:00 UTC, so a fullday battle that expired just before the
 // first run was already 'completed' when the query ran — and was never
