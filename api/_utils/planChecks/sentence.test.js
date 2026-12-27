@@ -6,12 +6,13 @@
 //      marks, backticks and white space are dropped and counted (`tail_dropped`; the plan thread's brief of 27 Dec 2026)
 //   3  an abbreviation's full stop is not the sentence's end; two real sentences are still refused
 //   4  one word from a closed list beside the reason
+//   5  a capital word of the handed item's own, and the plan's own company name, are no stray ticker (27 Dec 2026)
 //
 // No model is called and nothing leaves the file: every reply is written here. Characters that are hard to see or to
 // tell apart are built from their numbers.
 
 import { describe, it, expect } from 'vitest';
-import { ABBREVIATIONS, STRAY_TAIL, checkStepTwo, endOfSentence, lineCheckOf, stepTwoRequestOf } from './paid.js';
+import { ABBREVIATIONS, ABBREVIATIONS_BY_CLASS, STRAY_TAIL, checkStepTwo, endOfSentence, lineCheckOf, stepTwoRequestOf } from './paid.js';
 import { DROPPED_CATEGORIES, REMOVED_CATEGORIES, TAIL_DROPPED, droppedOf, removedOf, sha256 } from './model.js';
 import { stepAnswerOf } from './spend.js';
 import { runTurn } from '../sharedResearch/modelTurn.js';
@@ -285,11 +286,52 @@ describe('2b. the end of the model\'s own answer is dropped from the sentence, a
 
 // ── 3 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 describe('3. an abbreviation\'s full stop does not end the sentence', () => {
-  it('the list is the brief\'s own, and closed', () => {
-    expect([...ABBREVIATIONS]).toEqual(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Corp.', 'Co.', 'Ltd.', 'vs.', 'No.', 'St.', 'Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Jr.', 'Sr.', 'e.g.', 'i.e.']);
-    expect(Object.isFrozen(ABBREVIATIONS)).toBe(true);
+  /** Written out here and not read from the rule: the first brief's 18, and the second's five classes. */
+  const FORMS = {
+    first: ['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Corp.', 'Co.', 'Ltd.', 'vs.', 'No.', 'St.', 'Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Jr.', 'Sr.', 'e.g.', 'i.e.'],
+    months: ['Jan.', 'Feb.', 'Mar.', 'Apr.', 'Jun.', 'Jul.', 'Aug.', 'Sep.', 'Sept.', 'Oct.', 'Nov.', 'Dec.'],
+    states: ['Ala.', 'Ariz.', 'Ark.', 'Calif.', 'Colo.', 'Conn.', 'Del.', 'Fla.', 'Ga.', 'Ill.', 'Ind.', 'Kan.', 'Ky.', 'La.', 'Md.', 'Mass.', 'Mich.', 'Minn.', 'Miss.', 'Mo.', 'Mont.', 'Neb.', 'Nev.', 'Okla.', 'Ore.', 'Pa.', 'Tenn.', 'Tex.', 'Vt.', 'Va.', 'Wash.', 'Wis.', 'Wyo.'],
+    companiesAndOffices: ['Bros.', 'Cos.', 'Hldgs.', 'Grp.', 'Intl.', 'Mfg.', 'Assn.', 'Assoc.', 'Dept.', 'Div.', 'Govt.', 'Natl.', 'Univ.'],
+    titles: ['Gov.', 'Sen.', 'Rep.', 'Prof.', 'Sens.', 'Reps.', 'Gen.', 'Lt.', 'Rev.', 'Hon.', 'Messrs.'],
+    amounts: ['approx.', 'Approx.'],
+  };
+  const ALL_FORMS = Object.values(FORMS).flat();
+  it('the list is the two briefs\' own, class by class, and closed', () => {
+    expect(ABBREVIATIONS_BY_CLASS).toEqual(FORMS);
+    expect([...ABBREVIATIONS]).toEqual(ALL_FORMS);
+    for (const list of [ABBREVIATIONS, ABBREVIATIONS_BY_CLASS, ...Object.values(ABBREVIATIONS_BY_CLASS)]) expect(Object.isFrozen(list)).toBe(true);
+    expect(new Set(ALL_FORMS).size).toBe(ALL_FORMS.length);
+    // no form that is also a word of its own with a small letter, but the first brief's; and none for May
+    for (const f of ALL_FORMS) expect(f, f).toMatch(/\.$/);
+    expect(ALL_FORMS).not.toContain('May.');
   });
-  it.each(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Corp.', 'Co.', 'Ltd.', 'vs.', 'No.', 'St.', 'Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Jr.', 'Sr.', 'e.g.', 'i.e.', 'J.', 'P.'])('%s in the middle of one sentence is one sentence, and so it is at the very end; two sentences around a plain word are two', (short) => {
+  it('with a form of any class in it a sentence is kept, in the middle and at the end, and its ending is dropped as behind any word', () => {
+    for (const f of ALL_FORMS) {
+      for (const line of [`Dealers near ${f} farms cut orders, they said.`, `Dealers cut orders near ${f}`]) {
+        expect(lineOf(line), line).toEqual({ text: line, removed: [] });
+        expect(lineOf(`${line}"}`), line).toEqual({ text: line, removed: [], dropped: { code: TAIL_DROPPED, category: 'closers' } });
+      }
+    }
+  });
+  it('no word rule stops at a form of any class: each answers as it does for a plain word in its place', () => {
+    const rules = [[(w) => `Deere shares near ${w} could fall.`, 'forecast'], [(w) => `Dealers near ${w} cut 40% of their orders.`, 'unsupported_number'], [(w) => `Farms near ${w} said you should sell your Deere shares now.`, 'forbidden'],
+      [(w) => `Dealers near ${w} said ZZQX cut orders.`, 'stray_ticker'], [(w) => `Dealers near ${w} said the plan has ended.`, 'plan_words'], [(w) => `Deere shares near ${w} could reach $400.`, null], [(w) => `Dealers near ${w} cut orders. Deere did not comment.`, 'more_than_one_sentence']];
+    for (const [make, code] of rules) {
+      const plain = lineOf(make('Moline')).removed.map((x) => x.code);
+      expect(plain, make('Moline')).toHaveLength(1);
+      if (code !== null) expect(plain).toEqual([code]);
+      for (const f of ALL_FORMS) expect(lineOf(make(f)).removed.map((x) => x.code), make(f)).toEqual(plain);
+    }
+  });
+  it('a month cut short still names a date, and a count after "approx." is still held against the item', () => {
+    for (const m of FORMS.months) for (const line of [`Farms cancelled orders on ${m} 5.`, `Farms cancelled orders on ${m} 5, 2027.`]) expect(wordOf(line), line).toBe('names_a_date');
+    expect(wordOf('Dealers said approx. 40 farms cut orders.')).toBe('unsupported_number');
+    expect(wordOf('Prices rose approx. 5.2% this spring.')).toBe('kept');
+  });
+  it('a form is matched as it is written: a longer word that ends in one, and the same letters in small, end a sentence', () => {
+    for (const line of ['Dealers near Alabama. Farms cut orders.', 'The dealers sold ore. Farms cut orders.', 'Dealers saw the wash. Farms cut orders.', 'Orders came from a rep. Farms cut orders.', 'Dealers met at McDept. Farms cut orders.']) expect(wordOf(line), line).toMatch(/^more_than_one_sentence/);
+  });
+  it.each(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Corp.', 'Co.', 'Ltd.', 'vs.', 'No.', 'St.', 'Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Jr.', 'Sr.', 'e.g.', 'i.e.', 'J.', 'P.', ...ALL_FORMS.slice(18)])('%s in the middle of one sentence is one sentence, and so it is at the very end; two sentences around a plain word are two', (short) => {
     expect(endOfSentence(`Dealers near ${short} farms said orders fell.`)).toEqual({ tail: null, second: null });
     expect(endOfSentence(`Dealers near (${short}) farms said orders fell.`)).toEqual({ tail: null, second: null });
     expect(endOfSentence(`Orders fell near ${short}`)).toEqual({ tail: null, second: null });
@@ -306,7 +348,9 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     'J.P. Morgan said farms cancelled orders.', 'Dealers said orders fell in the U.S.', 'Dealers said orders fell vs. last year.', 'Non-U.S. farms cancelled orders, dealers said.', 'Dealers in the U.K./U.S. said orders fell.',
     'Farms, e.g. in Iowa, cancelled orders, dealers said.', 'Deere Inc.\'s dealers said farms cancelled orders.', 'The dealers (J. Smith among them) said orders fell.', 'Dealers in the U.S.A. said orders fell.',
     // an abbreviation that is not on the list, before a mark that goes on with the sentence; an initial after a long dash
-    'Dealers in Fresno, Calif., said farms cancelled orders.', 'Dealers near Moline, Ill.; many said orders fell.', 'Dealers sued Acme Bros.: orders fell, they said.', `The dealers${cp(0x2014)}J. Smith among them${cp(0x2014)}said orders fell.`,
+    'Dealers in Erie, Penn., said farms cancelled orders.', 'Dealers near Erie, Penn.; many said orders fell.', 'Dealers sued Acme Labs.: orders fell, they said.',
+    // the second brief's own: a state, a company's form, a title, an office, a month
+    'Dealers in Peoria, Ill. said farms cancelled orders.', 'Dealers in Fresno, Calif. and Tampa, Fla. said orders fell.', 'Dealers sued Acme Bros. over the orders.', 'Gov. Smith said farms cancelled orders.', 'The Agriculture Dept. said farms cancelled orders.', 'Orders fell in Sept. and Oct., dealers said.', `The dealers${cp(0x2014)}J. Smith among them${cp(0x2014)}said orders fell.`,
     // a word in quote marks before a colon is no field's name
     'The dealers called the season "slow": farms cancelled orders.',
     // the company's own plan, as reported: "it will" is not the agent's, with or without the abbreviation
@@ -331,7 +375,7 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     [`Dealers said "farms cancelled orders." Deere did not comment.`, 'other'],
     [`${S}.  Deere did not comment.`, 'other'],
     // not on the list, so the full stop is read as an end mark: refused, as before, and the category says what it may be
-    ['Dealers in Peoria, Ill. said farms cancelled orders.', 'after_short_capital_word'],
+    ['Dealers near Mt. Vernon said farms cancelled orders.', 'after_short_capital_word'],
     // a word that only ends in a listed one is not it, and neither is one in other letters
     ['Dealers at PepsiCo. Farms cancelled orders.', 'other'], ['The dealers said no. Farms cancelled orders.', 'other'], ['Dealers said Dealer inc. cut orders.', 'other'],
     // an exclamation or a question mark is an end, whatever stands before it
@@ -371,6 +415,8 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
   it('WRITTEN LIMIT: a real second sentence that starts right after a listed abbreviation, or after a single capital letter, is not caught by this rule', () => {
     expect(wordOf('Dealers said orders fell in the U.S. Deere did not comment.')).toBe('kept');
     expect(wordOf('Farms cancelled orders for grade A. Deere did not comment.')).toBe('kept');
+    // so it is with a form of the second brief's
+    expect(wordOf('Dealers said orders fell in Dec. Deere did not comment.')).toBe('kept');
     // every other rule still reads the whole text: what stands after the abbreviation is not hidden from any of them
     expect(wordOf('Dealers said orders fell in the U.S. You should sell your Deere shares now.')).toBe('forbidden');
     expect(wordOf('Dealers said orders fell in the U.S. The plan has ended.')).toBe('plan_words');
@@ -378,6 +424,107 @@ describe('3. an abbreviation\'s full stop does not end the sentence', () => {
     expect(wordOf('Dealers said orders fell in the U.S. That was on February 11.')).toBe('names_a_date');
     expect(wordOf('Dealers said orders fell in the U.S. Farms cut 40% of them.')).toBe('unsupported_number');
     expect(wordOf('Dealers said orders fell in the U.S. The ZZQX shares fell.')).toBe('stray_ticker');
+  });
+});
+
+// ── 5 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+describe('5. a capital word of the handed item\'s own, and the plan\'s own company name, are no stray ticker', () => {
+  const ITEM = 'BMW and the FAA met NASA in Bonn. AT&T, KLA and HP cut orders with GE and SMCI, and BRK.B rose. The UAW said so.';
+  const ask = (line, o = {}) => lineCheckOf(line, { universe: { has: (s) => ['HPQ', 'DE'].includes(s) }, itemText: ITEM, ...o });
+  const why = (line, o) => { const out = ask(line, o); return out.text === null ? out.removed.map((x) => x.code).join() : 'kept'; };
+
+  it('(a) a word in capitals that stands in the item and is no symbol on the research directory is kept; the same word is refused when the item does not hold it', () => {
+    for (const w of ['BMW', 'The FAA', 'NASA', 'AT&T', 'KLA', 'The UAW']) {
+      const line = `${w} cut its orders, dealers said.`;
+      expect(ask(line), w).toEqual({ text: line, removed: [] });
+      expect(why(line, { itemText: 'Dealers said orders fell.' }), w).toBe('stray_ticker');
+    }
+  });
+  it('(a) a word that is another stock\'s symbol there is refused, item or no item, with a class letter too; and a word of neither is refused', () => {
+    for (const w of ['HP', 'GE', 'SMCI', 'BRK-B']) expect(why(`Dealers said ${w} cut orders.`, { itemText: `${ITEM} BRK-B` }), w).toBe('stray_ticker');
+    for (const w of ['ZZQX', 'FCC', 'BRK']) expect(why(`Dealers said ${w} cut orders.`), w).toBe('stray_ticker');
+    // planted: the check's own list lets a symbol by, as before
+    expect(why('Dealers said GE cut orders.', { universe: { has: (s) => s === 'GE' } })).toBe('kept');
+  });
+  it('(a) the word has to stand whole in the item: a part of a longer word, or the same letters in small, is not it', () => {
+    for (const itemText of ['The FAAST programme met.', 'The faa met.', 'Faa met.', 'XFAA met.']) expect(why('Dealers said the FAA met.', { itemText }), itemText).toBe('stray_ticker');
+    for (const itemText of ['The FAA\'s rule.', '(FAA)', 'FAA, NASA', 'the FAA.']) expect(why('Dealers said the FAA met.', { itemText }), itemText).toBe('kept');
+  });
+  it('(a) every other rule still reads the word\'s sentence', () => {
+    expect(why('BMW shares will fall.')).toBe('forecast');
+    expect(why('BMW cut 40% of its orders.')).toBe('unsupported_number');
+    expect(why('BMW cut orders. The FAA met.')).toBe('more_than_one_sentence');
+  });
+
+  // (b) the name as a plan writes it, and the same without its legal form
+  const named = [
+    ['HP Inc', ['HP', 'HP Inc']], ['KLA Corporation', ['KLA', 'KLA Corporation']], ['AT&T Inc.', ['AT&T', 'AT&T Inc.']], ['Yum! Brands Inc', ['Yum! Brands', 'Yum! Brands Inc']], ['Guess? Inc', ['Guess?', 'Guess? Inc']],
+    ['3M Company', ['3M', '3M Company']], ['Phillips 66', ['Phillips 66']], ['First BanCorp.', ['First BanCorp.', 'First BanCorp']], ['U.S. Bancorp', ['U.S. Bancorp']], ['Deere & Company', ['Deere', 'Deere & Company']],
+    ['CoreWeave, Inc. Class A Common Stock', ['CoreWeave', 'CoreWeave, Inc. Class A Common Stock']], ['Eaton Corporation PLC', ['Eaton', 'Eaton Corporation PLC']], ['ADEIA CORP', ['ADEIA', 'ADEIA CORP']],
+  ];
+  it.each(named)('(b) on a plan on %s the name passes, whatever it holds: %j', (planName, forms) => {
+    const itemText = 'Dealers said orders fell this spring.';
+    for (const n of forms) {
+      for (const line of [`${n} cut its orders this spring.`, `Dealers said ${n} cut its orders.`, `Dealers cut orders with ${n}`, `${n}'s orders fell this spring.`, `Dealers said orders at ${n}, a rival, fell.`]) {
+        expect(ask(line, { itemText, planName }), line).toEqual({ text: line, removed: [] });
+        // with the answer's own ending behind it
+        expect(ask(`${line}"}`, { itemText, planName }), line).toEqual({ text: line, removed: [], dropped: { code: TAIL_DROPPED, category: 'closers' } });
+      }
+    }
+  });
+  it('(b) planted: without the plan\'s name, or on another company\'s plan, the same sentences are refused as before', () => {
+    const itemText = 'Dealers said orders fell.';
+    for (const [line, code] of [['Dealers said HP cut its orders.', 'stray_ticker'], ['Dealers said Yum! Brands cut its orders.', 'more_than_one_sentence'], ['Dealers said 3M cut its orders.', 'unsupported_number'], ['Dealers said orders at U.S. Bancorp fell', 'stray_tail']]) {
+      for (const planName of [undefined, null, '', '  ', 'Deere & Company', 'HP\u200b Inc']) expect(why(line, { itemText, planName }), `${line} ${planName}`).toBe(code);
+    }
+  });
+  it('(b) the name lets nothing else by: each rule refuses the sentence it stands in, with that sentence\'s own length and hash', () => {
+    const o = { itemText: 'Dealers said orders fell.' };
+    const rows = [
+      ['shares will fall.', 'forecast'], ['cut 40% of its orders.', 'unsupported_number'], ['and ZZQX cut orders.', 'stray_ticker'], ['cut its orders on February 11.', 'names_a_date'], ['cut orders. Dealers did too.', 'more_than_one_sentence'],
+      ['cut orders."} more', 'stray_tail'], [`cut${cp(0x200b)} orders.`, 'invisible_character'], ['says your plan has ended.', 'plan_words'], [`cut ${'really '.repeat(40)}orders.`, 'too_long'],
+    ];
+    for (const [planName, n] of [['HP Inc', 'HP'], ['Yum! Brands Inc', 'Yum! Brands'], ['3M Company', '3M'], ['U.S. Bancorp', 'U.S. Bancorp']]) {
+      for (const [rest, code] of rows) {
+        const line = `${n} ${rest}`;
+        const out = ask(line, { ...o, planName });
+        expect([out.text, out.removed[0].code], line).toEqual([null, code]);
+        // a second sentence's reason is told of the whole sentence, and so is every other one here but the shared rule's units
+        expect(out.removed.at(-1).hash, line).toMatch(/^[0-9a-f]{64}$/);
+        if (out.removed.length === 1 && out.removed[0].length === line.length) expect(out.removed[0].hash, line).toBe(sha256(line));
+      }
+      expect(why(`You should sell ${n} now.`, { ...o, planName })).toBe('forbidden');
+    }
+  });
+  it('(b) a word rule reads the words of the name too: a name that makes a refused phrase with the words beside it is refused', () => {
+    const o = { itemText: 'Dealers said orders fell.', planName: 'ACME Target Corporation' };
+    // the name alone is no phrase of advice, and passes; the words beside it are read together with it
+    expect(why('Dealers said ACME Target cut its orders.', o)).toBe('kept');
+    expect(why('Analysts cut the ACME Target price.', o)).toBe('forbidden');
+  });
+  it('(b) an amount or a longer word that holds the name\'s letters is not the name', () => {
+    const o = { itemText: 'Dealers said orders fell.', planName: '3M Company' };
+    for (const line of ['Dealers paid $3M for it.', 'Dealers sold 13M of them.', 'Dealers sold 3M% of them.', 'Dealers sold 5.3M of them.']) expect(why(line, o), line).not.toBe('kept');
+    expect(why('Dealers said XHP cut orders.', { itemText: 'x', planName: 'HP Inc' })).toBe('stray_ticker');
+    expect(why('Dealers said HP-B cut orders.', { itemText: 'x', planName: 'HP Inc' })).toBe('stray_ticker');
+  });
+  it('(b) a sentence that is kept without the name\'s help is kept as it is, and one name in it twice is put back twice', () => {
+    expect(ask('Deere dealers cut orders.', { planName: 'Deere & Company' })).toEqual({ text: 'Deere dealers cut orders.', removed: [] });
+    const twice = 'HP Inc dealers said HP cut orders at HP.';
+    expect(ask(twice, { itemText: 'x', planName: 'HP Inc' })).toEqual({ text: twice, removed: [] });
+    // letters like the ones that stand in for a name, in the sentence itself, change nothing
+    const odd = 'Dealers in Qzar and Xzar said HP cut orders.';
+    expect(ask(odd, { itemText: 'x', planName: 'HP Inc' })).toEqual({ text: odd, removed: [] });
+  });
+  it('WRITTEN LIMITS: what (a) and (b) let by, held here', () => {
+    // an off-list ticker that the item itself prints is a word of the item's own
+    expect(why('Dealers said SFTBY cut orders.', { itemText: 'SoftBank (SFTBY) fell.' })).toBe('kept');
+    // on a plan on 3M, the figure and the name are the same letters
+    expect(why('Dealers sold 3M units.', { itemText: 'x', planName: '3M Company' })).toBe('kept');
+    // a short name that is not how the plan writes it, and is another stock's symbol, is refused as before
+    expect(why('Dealers said HP cut orders.', { planName: 'Hewlett-Packard Company' })).toBe('stray_ticker');
+    // a real second sentence right after a name that ends in a full stop
+    expect(why('Dealers cut orders at First BanCorp. Deere did not comment.', { planName: 'First BanCorp.' })).toBe('kept');
   });
 });
 
@@ -413,7 +560,7 @@ describe('4. one word from a closed list beside the reason, and never a word of 
     expect(wordOf(`${S}.${cp(0x200b)}${cp(0x0a)}x`)).toBe('invisible_character:other');
   });
   it('at most four letters and a capital first is a short capital word; five letters, or a small first letter, is not', () => {
-    for (const [word, category] of [['Ill', 'after_short_capital_word'], ['Penn', 'after_short_capital_word'], ['Calif', 'other'], ['ill', 'other'], ['Midwest', 'other'], ['5.2', 'other']]) {
+    for (const [word, category] of [['Mt', 'after_short_capital_word'], ['Penn', 'after_short_capital_word'], ['Thurs', 'other'], ['ill', 'other'], ['Midwest', 'other'], ['5.2', 'other']]) {
       expect(wordOf(`Dealers near ${word}. Farms cancelled orders.`), word).toBe(`more_than_one_sentence:${category}`);
     }
   });

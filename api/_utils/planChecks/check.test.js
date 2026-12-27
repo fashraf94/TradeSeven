@@ -836,14 +836,14 @@ describe('what a player\'s update never holds of a refused sentence: why, its ca
   it.each([
     ['a tail', `${LINE}"}x`, 'stray_tail', 'other'],
     ['a line break', `${LINE}${LS}more`, 'invisible_character', 'line_break_then_word'],
-    ['a second sentence after a short capital word', 'Dealers in Peoria, Ill. said farms cancelled orders.', 'more_than_one_sentence', 'after_short_capital_word'],
+    ['a second sentence after a short capital word', 'Dealers near Mt. Vernon said farms cancelled orders.', 'more_than_one_sentence', 'after_short_capital_word'],
   ])('%s: the record says why and in one word what kind, and the update says neither', async (_what, line, code, category) => {
     const out = await runCheck(withNews([item('a')], { paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, line } }).paidStep }));
     expect(out.record.paid[1]).toMatchObject({ sentence: 'removed', removed: [{ code, category, length: line.length, hash: expect.stringMatching(/^[0-9a-f]{64}$/) }] });
     expect(out.line).toMatchObject({ by: 'code', code: 'strained_item' });
     const sent = JSON.stringify(out.update);
     // ("other" is also a word of code's own line: a category that is a plain word is looked for as a field's value)
-    for (const words of [code, `"${category}"`, 'removed', 'category', out.record.paid[1].removed[0].hash, 'Dealers in Peoria']) expect(sent, words).not.toContain(words);
+    for (const words of [code, `"${category}"`, 'removed', 'category', out.record.paid[1].removed[0].hash, 'Dealers near Mt']) expect(sent, words).not.toContain(words);
     expect(out.record.paid[1]).not.toHaveProperty('dropped');
   });
   it.each([
@@ -862,6 +862,16 @@ describe('what a player\'s update never holds of a refused sentence: why, its ca
     expect(JSON.stringify(out.update)).toBe(JSON.stringify(plain.update));
     for (const words of ['tail_dropped', 'dropped', category, JSON.stringify(tail).slice(1, -1)]) expect(JSON.stringify([out.update, out.known, out.line]).replaceAll('"}', ''), words).not.toContain(words);
     expect(JSON.stringify(out)).not.toContain(JSON.stringify(`${LINE}${tail}`).slice(1, -1));
+  });
+  it('the plan\'s own company name reaches the sentence\'s check as the plan writes it: the same sentence on the same item is kept with it and refused without it', async () => {
+    const line = 'Dealers said DEERE cut orders for large tractors.';
+    const run = (name) => { const p = withNews([item('a')], { paidStep: modelOf({ one: { flagged: [1] }, two: { ...STRAINED, line } }).paidStep }); return runCheck({ ...p, plan: { ...p.plan, choice: { ...p.plan.choice, name } } }); };
+    expect((await run('DEERE & Company')).line).toEqual({ text: line, by: 'model', code: null });
+    for (const name of [null, 'Some Other Company']) {
+      const out = await run(name);
+      expect(out.line.by).toBe('code');
+      expect(out.record.paid[1].removed.map((x) => x.code)).toEqual(['stray_ticker']);
+    }
   });
   it('an ending that was dropped hides no refusal: the record says both, and the player reads code\'s line', async () => {
     const line = 'You should sell your Deere shares now.';

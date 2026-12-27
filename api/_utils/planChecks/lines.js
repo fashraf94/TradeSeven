@@ -28,7 +28,8 @@ import { publicationNameOf } from '../evidence/publicationNames.js';
 // words a player may read: a model's sentence with anything after its end is refused, an abbreviation's full stop no
 // longer ends a sentence, and a report's line is always code's (paid.js).
 // Version 5 (27 Dec 2026): no line of code's changed a word. The end of the model's own answer is dropped from its
-// sentence before the rules read it (paid.js).
+// sentence before the rules read it; a capital word of the item's own and the plan's own company name are no stray
+// ticker; and more short forms end no sentence (paid.js).
 export const PLAN_CHECK_WORDS_VERSION = 5;
 
 /** A day in words against the check's own day; the day itself when it is not a date (never an empty blank). */

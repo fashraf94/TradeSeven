@@ -825,7 +825,7 @@ describe('6. the record of a case and a pass', () => {
     expect(page).not.toContain(ZWSP);
   }, LONG);
   it('each reason is counted by its category, on the counts page, in the printed lines and in the lines for the chat; and an abbreviation no longer costs a sentence', async () => {
-    const change = { 'r04-n1': (l) => `${l}"}x`, 'r19-n1': (l) => `${l}${String.fromCodePoint(0x0A)}No more.`, 'r20-n2': (l) => `${l}${String.fromCodePoint(0x0A)}"} more`, 'r31-n2': (l) => l.replace(/\.$/, ' near Peoria, Ill. and more.'), 'r12-n1': (l) => l.replace(/\.$/, ' in the U.S. this year.') };
+    const change = { 'r04-n1': (l) => `${l}"}x`, 'r19-n1': (l) => `${l}${String.fromCodePoint(0x0A)}No more.`, 'r20-n2': (l) => `${l}${String.fromCodePoint(0x0A)}"} more`, 'r31-n2': (l) => l.replace(/\.$/, ' near Mt. Vernon and more.'), 'r12-n1': (l) => l.replace(/\.$/, ' in the U.S. this year.') };
     const answers = new Map(pack.answers);
     for (const [id, f] of Object.entries(change)) { const a = pack.answers.get(id); answers.set(id, { ...a, two: { ...a.two, line: f(a.two.line) } }); expect(answers.get(id).two.line, id).not.toBe(a.two.line); }
     const { result } = await sit({ answers });
