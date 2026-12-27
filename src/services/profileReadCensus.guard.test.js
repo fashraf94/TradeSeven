@@ -9,9 +9,11 @@
 // another player's needs a server answer of its own.
 //
 // How it looks: every string that starts with `users`, in any spelling (a path in back quotes, with or without a slash
-// in front, a list, a whole collection group), comments left out by the repository's own reader of JavaScript. The
-// `users` picture on a League screen is a prop (name= or icon=), not a path.
-// LIMIT: a name put together from pieces ('us' + 'ers') is not seen; nothing in src/ does that.
+// in front, a list, a whole collection group), and every `/users/` further on in a path, comments left out by the
+// repository's own reader of JavaScript. The `users` picture on a League screen is a prop (name= or icon=), not a path.
+// LIMITS: not seen are a name put together from pieces ('us' + 'ers'), one kept in a constant outside src/, and a path
+// that comes from the database or a server. Nothing in src/ does that today, and the rule refuses such a read anyway:
+// the screen would get nothing.
 //
 // MUTATION CHECK: read users/{uid} in the League's name lookup again, or call getUserData with another id → red.
 
@@ -47,7 +49,7 @@ const WORTH_READING = /['"`]\/?users\b|getUserData|updateUserStats|FirebaseTest/
 const sources = files.map((f) => [path.relative(SRC, f).split(path.sep).join('/'), readFileSync(f, 'utf8')])
   .filter(([, src]) => WORTH_READING.test(src)).map(([rel, src]) => [rel, stripComments(src, rel)]);
 
-const MENTION = /(?<!\b(?:name|icon)=\{?)(['"`])\/?users(?:\1|\/)/g;
+const MENTION = /(?<!\b(?:name|icon)=\{?)(['"`])\/?users(?:\1|\/)|\/users\//g;
 const whose = (src, end) => /^\s*,\s*([\w.?]+)/.exec(src.slice(end))?.[1] ?? /^\$\{([^}]+)\}/.exec(src.slice(end))?.[1] ?? '(the whole list)';
 const mentions = (src) => [...src.matchAll(MENTION)].map((m) => whose(src, m.index + m[0].length));
 
@@ -60,6 +62,7 @@ describe('no screen reads another player\'s profile', () => {
     expect(seen("getDoc(doc(db, 'users', otherUid))")).toEqual(['otherUid']);
     expect(seen('getDoc(doc(db, `users/${otherUid}`))')).toEqual(['otherUid']);
     expect(seen('getDoc(doc(db, `/users/${otherUid}`))')).toEqual(['otherUid']);
+    expect(seen('getDoc(doc(db, `${root}/users/${otherUid}`))')).toEqual(['otherUid']);
     expect(seen("// the routes under api/*\ngetDoc(doc(db, 'users', otherUid)); /* the end */")).toEqual(['otherUid']);
     expect(seen('getDocs(collection(db, "users"))')).toEqual(['(the whole list)']);
     expect(seen("db.collection('users').doc(otherUid)")).toEqual(['(the whole list)']);

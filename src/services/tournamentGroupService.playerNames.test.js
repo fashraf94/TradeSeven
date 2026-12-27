@@ -91,10 +91,10 @@ describe('when the server cannot answer', () => {
   });
 
   it.each([
-    ['no connection', 2, () => { throw new TypeError('Failed to fetch'); }],
-    ['a server error', 2, () => ({ ok: false, status: 500, json: async () => ({ error: 'x' }) })],
-    ['a page instead of an answer', 2, () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('<!doctype'); } })],
-    ['a request that never comes back', 2, () => new Promise(() => {})],
+    ['no connection', 3, () => { throw new TypeError('Failed to fetch'); }],
+    ['a server error', 3, () => ({ ok: false, status: 500, json: async () => ({ error: 'x' }) })],
+    ['a page instead of an answer', 3, () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('<!doctype'); } })],
+    ['a request that never comes back', 3, () => new Promise(() => {})],
     ['too many requests (a second one now would be refused)', 1, () => ({ ok: false, status: 429, json: async () => ({ error: 'rate_limited' }) })],
     ['an answer without names', 1, () => ({ ok: true, status: 200, json: async () => ({}) })],
   ])('N6 %s: "Player", never the id, after %i request(s) and no more', async (_what, asks, answer) => {
@@ -108,6 +108,30 @@ describe('when the server cannot answer', () => {
   it('N6b a server error once: the second try has the names', async () => {
     let tries = 0;
     server.answer = (ids) => { tries += 1; return tries === 1 ? { ok: false, status: 500, json: async () => ({ names: {} }) } : everyName(ids); };
+    expect(await names(['ada'])).toEqual({ ada: 'Name of ada' });
+  });
+
+  it('N6c the connection is away for the first five seconds: every screen that was waiting gets its names', async () => {
+    const start = Date.now();
+    server.answer = (ids) => { if (Date.now() - start < 5_000) throw new TypeError('Failed to fetch'); return everyName(ids); };
+    const first = fetchDisplayNames(['ada', 'ben']);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const second = fetchDisplayNames(['ada', 'ben', 'cleo']);
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [ada, ben, cleo] = ['Name of ada', 'Name of ben', 'Name of cleo'];
+    expect(await Promise.race([first, 'still waiting'])).toEqual({ ada, ben });
+    expect(await Promise.race([second, 'still waiting'])).toEqual({ ada, ben, cleo });
+  });
+
+  it('N6d a request that hangs holds a screen up for three quarters of a minute at most', async () => {
+    server.answer = () => new Promise(() => {});
+    const asked = fetchDisplayNames(['ada']);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(await Promise.race([asked, 'still waiting'])).toEqual({ ada: 'Player' });
+  });
+
+  it('N6e a server that needs fifteen seconds: its late answer counts', async () => {
+    server.answer = (ids) => new Promise((r) => { setTimeout(() => r(everyName(ids)), 15_000); });
     expect(await names(['ada'])).toEqual({ ada: 'Name of ada' });
   });
 

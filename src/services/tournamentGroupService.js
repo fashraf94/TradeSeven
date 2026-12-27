@@ -374,8 +374,8 @@ export function subscribeBaseLayerGroups(baseLayerWeek, callback, { max = 12, in
 }
 
 export const PLAYER_NAMES_URL = '/api/tournament/player-names';
-const PLAYER_NAMES_RETRY_MS = 1500;
-const PLAYER_NAMES_WAIT_MS = 12_000; // the route itself has ten seconds
+const PLAYER_NAMES_PAUSES_MS = [1500, 6000]; // before the second and the third try: a phone that has just woken up
+const PLAYER_NAMES_WAIT_MS = 12_000; // for each try; the route itself has ten seconds
 
 // The names already answered, kept while the page is open: a player cannot change theirs. So a new group in the field
 // asks for its own seats only, and a later request that fails takes no name off the screen. "Player" is never kept.
@@ -387,11 +387,12 @@ const beingAsked = new Map();
 export function forgetPlayerNames() { knownNames.clear(); beingAsked.clear(); }
 
 /**
- * One request for up to PLAYER_NAMES_MAX_IDS names, sent once more when it gets no answer. {} when that fails too. A
- * request that hangs counts as no answer: every screen that needs one of its names is waiting for it.
+ * Asks for up to PLAYER_NAMES_MAX_IDS names in one request and puts the answer into knownNames. Three tries, then it is
+ * given up without an error. A request that hangs counts as no answer, because every screen that needs one of its names
+ * is waiting for it; an answer that comes after all is kept.
  */
 async function askPlayerNames(ids) {
-  for (let tries = 1; ; tries += 1) {
+  for (const pause of [...PLAYER_NAMES_PAUSES_MS, null]) {
     let limited = false;
     let timer;
     const tooLong = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('no answer in time')), PLAYER_NAMES_WAIT_MS); });
@@ -399,16 +400,21 @@ async function askPlayerNames(ids) {
       const res = await fetchWithAuth(`${PLAYER_NAMES_URL}?ids=${ids.map(encodeURIComponent).join(',')}`);
       limited = res.status === 429; // counted by the minute: another try now would be refused too
       if (!res.ok) throw new Error(`the server answered ${res.status}`);
-      return (await res.json())?.names ?? {};
+      const names = (await res.json())?.names ?? {};
+      for (const uid of ids) {
+        const name = playerNameOrNeutral(names[uid], uid);
+        if (name !== NEUTRAL_PLAYER_NAME) knownNames.set(uid, name);
+      }
     };
     try {
-      return await Promise.race([answer(), tooLong]);
+      await Promise.race([answer(), tooLong]);
+      return;
     } catch (error) {
-      if (tries > 1 || limited) {
+      if (pause === null || limited) {
         console.warn(`[TournamentGroupService] ${ids.length} names not read — showing "${NEUTRAL_PLAYER_NAME}":`, error?.message);
-        return {};
+        return;
       }
-      await new Promise((resolve) => setTimeout(resolve, PLAYER_NAMES_RETRY_MS));
+      await new Promise((resolve) => setTimeout(resolve, pause));
     } finally {
       clearTimeout(timer);
     }
@@ -432,13 +438,7 @@ export async function fetchDisplayNames(odUserIds) {
   const unknown = humans.filter(uid => !knownNames.has(uid) && !beingAsked.has(uid));
   for (let i = 0; i < unknown.length; i += PLAYER_NAMES_MAX_IDS) {
     const ids = unknown.slice(i, i + PLAYER_NAMES_MAX_IDS);
-    const request = askPlayerNames(ids).then((answered) => {
-      for (const uid of ids) {
-        beingAsked.delete(uid);
-        const name = playerNameOrNeutral(answered[uid], uid);
-        if (name !== NEUTRAL_PLAYER_NAME) knownNames.set(uid, name);
-      }
-    });
+    const request = askPlayerNames(ids).finally(() => { for (const uid of ids) beingAsked.delete(uid); });
     for (const uid of ids) beingAsked.set(uid, request);
   }
   await Promise.all(humans.map(uid => beingAsked.get(uid)));
