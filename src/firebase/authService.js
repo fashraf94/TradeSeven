@@ -237,6 +237,9 @@ export async function resetPassword(email) {
   }
 }
 
+// getUserData's own code for "the database answered: there is no such profile"
+const PROFILE_MISSING = 'profile/missing';
+
 /**
  * Get current user data from Firestore
  *
@@ -248,7 +251,7 @@ export async function getUserData(userId) {
     const userDoc = await getDoc(doc(db, 'users', userId));
 
     if (!userDoc.exists()) {
-      throw new Error('User not found');
+      throw Object.assign(new Error('User not found'), { code: PROFILE_MISSING });
     }
 
     return userDoc.data();
@@ -287,27 +290,68 @@ export async function updateUserStats(userId, stats) {
   }
 }
 
+// Pilot audit, item H: how a failed profile read is tried again. The pauses grow, and the last one repeats.
+const PROFILE_RETRY_MS = [500, 1000, 2000, 4000, 8000, 15000];
+// These failures pass on their own (the database was not reached, or could not answer just then): tried until it answers.
+const PASSING_FAILURES = new Set(['unavailable', 'deadline-exceeded', 'resource-exhausted', 'aborted', 'cancelled', 'internal', 'unknown']);
+// Any other failure, a read the database REFUSES above all, is tried again this many times and then given up. Without
+// an end, a mistake in the published rules would hold every player on the loading screen with no way out.
+const REFUSED_RETRIES = 3;
+
 /**
- * Listen to auth state changes
+ * Listen to who is signed in. The callback gets one of:
  *
- * @param {Function} callback - Callback function (user, userData) => void
+ *   null                                    nobody is signed in
+ *   { user, userData, retried }             signed in, with the profile; `retried` when it took more than one try
+ *   { user, userData: null, waiting: true } signed in, the profile could not be read yet; more tries follow
+ *   { user, userData: null }                signed in, and there is no profile to show: the account has none, or the
+ *                                           database refuses the read
+ *
+ * Every error used to be reported as "nobody is signed in", so one failed read put a signed-in player on the login
+ * page (pilot audit, item H). An answer that arrives after a sign-out or a change of account is dropped.
+ *
+ * @param {Function} callback
  * @returns {Function} - Unsubscribe function
  */
 export function onAuthChange(callback) {
-  return onAuthStateChanged(auth, async (user) => {
-    if (user) {
-      try {
-        // Fetch user data from Firestore
-        const userData = await getUserData(user.uid);
-        callback({ user, userData });
-      } catch (error) {
-        console.error('❌ Error in onAuthChange:', error);
-        callback(null);
-      }
-    } else {
-      callback(null);
+  // Goes up with every answer from Firebase, and when the listener stops: what was asked before then is out of date.
+  let turn = 0;
+  let nextTry = null;
+
+  const readProfile = async (user, asked, tries) => {
+    let userData = null;
+    let failure = null;
+    try {
+      userData = await getUserData(user.uid);
+    } catch (error) {
+      failure = error;
     }
+    if (asked !== turn) return;
+
+    if (!failure) {
+      callback({ user, userData, retried: tries > 0 });
+      return;
+    }
+    const refused = !PASSING_FAILURES.has(failure.code) && tries >= REFUSED_RETRIES;
+    if (failure.code === PROFILE_MISSING || refused) {
+      callback({ user, userData: null });
+      return;
+    }
+    if (tries === 0) callback({ user, userData: null, waiting: true });
+    nextTry = setTimeout(() => readProfile(user, asked, tries + 1), PROFILE_RETRY_MS[Math.min(tries, PROFILE_RETRY_MS.length - 1)]);
+  };
+
+  const stop = onAuthStateChanged(auth, (user) => {
+    turn += 1;
+    clearTimeout(nextTry);
+    if (user) readProfile(user, turn, 0);
+    else callback(null);
   });
+  return () => {
+    turn += 1;
+    clearTimeout(nextTry);
+    stop();
+  };
 }
 
 /**

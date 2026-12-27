@@ -5,6 +5,8 @@
 //
 // The app's first screen is still called 'home'. It used to be the main screen; it is the login page now. Closing a
 // watchlist went to 'home' (item I), so a signed-in player who opened a list from the Forge ended on the login page.
+// And one failed read of the player's profile at opening was taken for a sign-out (item H; the listener's own rows are
+// in src/contexts/UserContext.failedRead.jsdom.test.jsx).
 //
 // The REAL App with a signed-in player. The Forge, the watchlist editor, the dashboard, the sidebar, Battle History and
 // the login page are stand-ins that keep the callbacks App hands them, so each row presses what the player presses.
@@ -82,12 +84,17 @@ const SCREENS = ['forge', 'watchlist', 'dashboard', 'battle history', 'login pag
 
 let box;
 let root;
+let failUserReads;
+let sawLoginPage;
 const flush = async (n = 6) => { for (let i = 0; i < n; i += 1) await act(async () => { await new Promise((r) => setTimeout(r, 0)); }); };
 const shown = () => SCREENS.filter((s) => box.textContent.includes(`[${s}]`)).join('+') || 'something else';
 const forgeArea = () => /\[opened on (\w+)\]/.exec(box.textContent)?.[1];
 const until = async (name, ms = 20_000) => {
   const t0 = Date.now();
-  while (shown() !== name && Date.now() - t0 < ms) await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  while (shown() !== name && Date.now() - t0 < ms) {
+    sawLoginPage ||= shown() === 'login page';
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  }
   return shown();
 };
 const press = async (fn) => { await act(async () => { fn(); }); await flush(); };
@@ -97,10 +104,15 @@ const openApp = async () => {
 
 beforeEach(() => {
   resetAuthIdentityForTests();
+  failUserReads = 0;
+  sawLoginPage = false;
   fb.observers = [];
   fb.auth.currentUser = { uid: 'uid-A', getIdToken: async () => 'tok' };
   firestore.doc.mockImplementation((_db, col, id) => ({ col, id }));
-  firestore.getDoc.mockImplementation(async (ref) => (ref ? { exists: () => true, data: () => USER_DOC } : { exists: () => false, data: () => null }));
+  firestore.getDoc.mockImplementation(async (ref) => {
+    if (ref?.col === 'users' && failUserReads > 0) { failUserReads -= 1; throw Object.assign(new Error('offline'), { code: 'unavailable' }); }
+    return ref ? { exists: () => true, data: () => USER_DOC } : { exists: () => false, data: () => null };
+  });
   firestore.getDocs.mockImplementation(async () => ({ docs: [], empty: true, size: 0, forEach: () => {} }));
   for (const m of ['error', 'log', 'warn']) vi.spyOn(console, m).mockImplementation(() => {});
   vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no network'); }));
@@ -109,6 +121,18 @@ beforeEach(() => {
   root = createRoot(box);
 });
 afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+describe('a saved session whose profile read fails (item H)', () => {
+  it('H once, at opening: the loading screen, then the dashboard, and the login page at no moment', async () => {
+    failUserReads = 1;
+    await openApp();
+    await flush(10);
+    expect(shown()).toBe('something else');
+    expect(box.textContent).toContain('Loading...');
+    expect(await until('dashboard')).toBe('dashboard');
+    expect(sawLoginPage).toBe(false);
+  });
+});
 
 describe('closing a watchlist goes back to where the player was (item I)', () => {
   it('I1 from the Forge’s Lists area: the Forge again, on its Lists area, and the dashboard under it', async () => {

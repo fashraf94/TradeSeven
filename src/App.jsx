@@ -10374,10 +10374,10 @@ export default function PortfolioDuel() {
   // chip, so it is the natural place — hitting a temporal-dead-zone
   // ReferenceError instead of a value. Above the call costs nothing.
   //
-  // `user` is null until auth resolves (contexts/UserContext.jsx:60), and it
-  // can also go null mid-session while `screen` is still 'dashboard' (a failed
-  // getUserData read is delivered as a sign-out: firebase/authService.js:265,
-  // contexts/UserContext.jsx:75). This scope runs on every render, so the
+  // `user` is null until auth resolves (contexts/UserContext.jsx), and it
+  // can also go null mid-session while `screen` is still 'dashboard' (another
+  // tab signs out, or signs in to an account whose profile cannot be read:
+  // onAuthChange, firebase/authService.js). This scope runs on every render, so the
   // reads are guarded where getScreenContent's dashboard branch dereferenced
   // `user` unguarded.
   //
@@ -10844,8 +10844,8 @@ export default function PortfolioDuel() {
       {/* ========== XP PROGRESS MODAL (extracted from dashboard) ========== */}
       {/* Gated on `user` as well as the flag: the modal reads user.rank,
           user.level and user.xp unguarded below, and `user` can go null while
-          the modal is OPEN (a failed getUserData read is delivered as a
-          sign-out — firebase/authService.js:265, contexts/UserContext.jsx:75),
+          the modal is OPEN (another tab signs out, or signs in to an account
+          whose profile cannot be read — onAuthChange, firebase/authService.js),
           which threw a TypeError and unmounted the tree. Nothing else changes:
           the only control that opens this modal is the Rank chip, which itself
           renders only when `user` is set, so every render that painted before
