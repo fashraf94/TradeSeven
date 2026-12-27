@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { importSpecifiersOf, opaqueImportsOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 import { DEFAULT_OUT_PARENT } from '../offered-directions-run/runtime.mjs';
-import { RUNS_PARENT, SITTING_DIR } from './market.mjs';
+import { DRY_RUNS_PARENT, RUNS_PARENT, SITTING_DIR } from './market.mjs';
 import { HELD_SWITCHES, plainLinesFlags, switchesNotHeld, wordingFlagsGiven } from './mocks.mjs';
 import { KNOWN, wordOf } from './print.mjs';
 import { askedOf, capLineOf, capOf, divertConsole, examFolderOf } from './run.mjs';
@@ -75,7 +75,7 @@ describe('the entry', () => {
     expect(entry).toContain('openPack({ file: asked.packFile ?? MADE_UP_FILE, mode: asked.mode, repoRoot: REPO_ROOT })');
     expect(entry).toContain('openSnapshot({ day: today })');
     expect(entry).not.toMatch(/\bexpect:|runsParent|nowMs|fetchImpl/);
-    expect(entry).toContain('const parent = real ? RUNS_PARENT : (env.D3_OUT_PARENT || RUNS_PARENT);');
+    expect(entry).toContain('const parent = real ? RUNS_PARENT : (env.D3_OUT_PARENT || DRY_RUNS_PARENT);');
   });
   it('asks in this order: the cap printed, the go, the clock, the folder, the pack, the snapshot, the keys, the app, the two hosts, the run', () => {
     const steps = ['console.log(capLineOf(', 'askedOf(env)', 'mayStartAt(Date.now())', 'examFolderOf(', 'openPack(', 'openSnapshot(', 'delete env[MARKET_KEY_NAME]', 'prepareEnv(', 'loadApp()', 'mustReach(ALLOWED_HOSTS)', 'runExam(app'];
@@ -113,6 +113,10 @@ describe('what a run is asked for', () => {
     for (const bad of ['8.01', '100', 'Infinity', '1e9']) expect(() => capOf(bad), bad).toThrow(/never raised|must be a dollar figure/);
     for (const bad of ['0', '-1', 'x', 'NaN']) expect(() => capOf(bad), bad).toThrow('must be a dollar figure above 0');
     expect(capLineOf(8, 'real')).toContain('THE CAP: $8.00, over every real run of this exam together');
+  });
+  it('a dry run\'s folder is made apart from the real runs\': one stopped half made stands in no real run\'s way', () => {
+    expect(code(own('directionsExam.run.mjs'))).toContain('real ? RUNS_PARENT : (env.D3_OUT_PARENT || DRY_RUNS_PARENT)');
+    expect([DRY_RUNS_PARENT === RUNS_PARENT, DRY_RUNS_PARENT.startsWith(`${RUNS_PARENT}/`), RUNS_PARENT.startsWith(`${DRY_RUNS_PARENT}/`)]).toEqual([false, false, false]);
   });
   it('the runs\' folder is this exam\'s own: not the offered directions\', and neither is inside the other', () => {
     expect(RUNS_PARENT).toBe(`${SITTING_DIR}/runs`);
@@ -184,6 +188,7 @@ describe('the plain wording, in one file', () => {
     expect(cardCaseOf('Sales stay under 1,200 million by 4 March 2027', 'sales are under 1200 million on 4 March')).toBe('leaves_one_out');
     expect(cardCaseOf('Orders fall by March', 'orders fall')).toBe('leaves_one_out');
     expect(cardCaseOf('Orders fall', 'orders fall')).toBe('keeps_every_number_and_day');
+    expect(cardCaseOf('Orders may fall', 'orders fall')).toBe('keeps_every_number_and_day'); // a verb is no month
     expect([cardCaseOf('Orders fall', null), cardCaseOf('Orders fall', ' ')]).toEqual(['no_plain_line', 'no_plain_line']);
   });
   it('its call is known by what it must answer, and the made-up model answers it', () => {

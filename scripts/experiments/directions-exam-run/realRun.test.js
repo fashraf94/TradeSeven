@@ -186,6 +186,16 @@ describe('once, over every real run of this exam', () => {
     await real(mine, { pack: packOf(S3) });
     expect([onDisk.mode, onDisk.sat, onDisk.reservedMicros > 0]).toEqual(['real', [{ id: 'S3', run: 1 }], true]);
   });
+  it('a sitting the cap cut short after its calls began is sat: a later run does not sit it again', async () => {
+    const mine = runsFolder();
+    net.answer = vendorsOf();
+    const first = await real(mine, { capUsd: 0.08 });
+    expect([first.halt, first.facts.map((f) => f.stop), first.guard.allowed > 0]).toEqual(['cap_usd', ['cut_short'], true]);
+    expect(JSON.parse(readFileSync(path.join(first.dir, LEDGER_FILE), 'utf8')).sat).toEqual([{ id: 'W1', run: 1 }]);
+    net.reached.length = 0;
+    await expect(real(mine, { name: 'sitting-2' })).rejects.toThrow('every sitting of the pack was sat by an earlier real run');
+    expect(net.reached).toEqual([]);
+  }, 60_000);
   it('the cap counts the earlier runs, what a stopped one had set aside too', async () => {
     const mine = runsFolder();
     mkdirSync(path.join(mine, 'stopped'));

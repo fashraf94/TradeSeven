@@ -13,7 +13,8 @@
 //
 // ONCE. Each case is sat as many times as its `runs` says. A real run writes each sitting on its ledger as it starts it,
 // and reads the earlier real runs' ledgers: a sitting one of them started is not started again, however it ended. (One
-// the cap or a halt stopped before its first call was sent is taken off again: it was not sat.)
+// the cap or a halt stopped before its first call was sent is taken off again: it was not sat.) Since no sitting is made
+// again, the pages are written after every sitting: a run that is killed leaves them for what it had sat.
 // WHAT THAT AND THE CAP REST ON: nobody deleting, moving or editing a run's folder.
 //
 // WHAT THE SCREEN SHOWS. This harness's own lines only, ids and counts. What the app prints while it runs goes to the
@@ -184,8 +185,25 @@ export async function runExam(deps, opts) {
     const startedAt = new Date(nowMs()).toISOString();
     const tools = { ...deps.tools, wording: deps.wording };
     const facts = [];
-    const unread = [];
     let crashed = null;
+    const isIn = (list, id, run) => list.some((x) => x.id === id && x.run === run);
+    const metaOf = (underWay) => ({
+      name, dry, underWay, startedAt, finishedAt: underWay ? null : new Date(nowMs()).toISOString(), planned: planned.length, satBefore: planned.length - todo.length, sat: sat.length,
+      // not sat: never started. Started, and not among the facts: an error of the harness's own came after its calls
+      notSat: todo.filter(({ kase, run }) => !isIn(sat, kase.id, run)).map(({ kase, run }) => ({ id: kase.id, run })), unread: sat.filter((s) => !isIn(facts, s.id, s.run)),
+      halt: seam.halt, crashed: crashed ? clean(String(crashed?.message ?? crashed)).slice(0, 200) : null, capUsd, earlierUsd: earlier.spentMicros / 1e6,
+      pack: { name: pack.name, sha256: pack.sha256, bytes: pack.bytes }, market: { day, sha256: market.sha256 ?? null, closeDate: market.snapshot.closeDate },
+      versions: { ...deps.versions, plain: facts.flatMap((f) => f.forms).find((x) => x.wording.known && x.wording.wordsVersion !== null)?.wording.wordsVersion ?? null },
+      wording: deps.wording.state, wordingLine: deps.wording.line, totals: totalsOf(seam.ledger.state.lines), guard: guard.tally,
+      ledger: { spentMicros: seam.ledger.state.spentMicros, reservedMicros: seam.ledger.state.reservedMicros, notSent: seam.ledger.state.notSent.length },
+    });
+    // each page is made and written on its own: one that cannot be keeps no other back
+    const writePages = (meta, failed) => {
+      const page = (file, make) => { try { const text = make(); put(file, text); return text; } catch (err) { failed(err); return null; } };
+      page('summary.json', () => json(meta));
+      page(OWNER_FILE, () => ownerPrintOf(facts, meta)); // the pack's sentences are NOT taken out of this one
+      return page(COUNTS_FILE, () => clean(countsPageOf(facts, meta)));
+    };
     try {
       for (const { kase, run } of todo) {
         if (!dry && nyDayOf(nowMs()) !== day) haltOn('day_changed');
@@ -204,11 +222,11 @@ export async function runExam(deps, opts) {
         try {
           const f = factsOf(record, tools);
           facts.push(f);
-          say(`[directions exam] ${sat.length}/${todo.length} ${kase.id} run ${run}: ${f.route?.kind ?? 'no read'}${f.route?.readFailed ? ' (the read failed)' : ''}; kept ${f.kept.length}; forms ${f.forms.length}; stopped: ${f.stop}; tries ${f.firstTry ? 2 : 1}; spent by this run $${seam.ledger.spentUsd().toFixed(4)}`);
+          say(`[directions exam] ${sat.length}/${todo.length} ${kase.id} run ${run}: ${f.fromWords ? 'one company, from the words' : f.route?.kind ?? 'no read'}${f.readFailed ? ' (the read failed)' : ''}; kept ${f.kept.length}; forms ${f.forms.length}; stopped: ${f.stop}; tries ${f.firstTry ? 2 : 1}; spent by this run $${seam.ledger.spentUsd().toFixed(4)}`);
         } catch (err) {
           crashed ??= err;
-          unread.push({ id: kase.id, run });
         }
+        writePages(metaOf(true), () => {}); // a page that cannot be written now is written at the end, and counts there
       }
     } catch (err) {
       crashed = err; // an error of the harness's own: the pages are still written for what was sat, and it is thrown on
@@ -217,21 +235,8 @@ export async function runExam(deps, opts) {
       undivert();
       undivert = () => {};
     }
-    const meta = {
-      name, dry, startedAt, finishedAt: new Date(nowMs()).toISOString(), planned: planned.length, satBefore: planned.length - todo.length,
-      notSat: todo.filter(({ kase, run }) => !facts.some((f) => f.id === kase.id && f.run === run)).map(({ kase, run }) => ({ id: kase.id, run })), unread,
-      halt: seam.halt, crashed: crashed ? clean(String(crashed?.message ?? crashed)).slice(0, 200) : null, capUsd, earlierUsd: earlier.spentMicros / 1e6,
-      pack: { name: pack.name, sha256: pack.sha256, bytes: pack.bytes }, market: { day, sha256: market.sha256 ?? null, closeDate: market.snapshot.closeDate },
-      versions: { ...deps.versions, plain: facts.flatMap((f) => f.forms).find((x) => x.wording.known && x.wording.wordsVersion !== null)?.wording.wordsVersion ?? null },
-      wording: deps.wording.state, wordingLine: deps.wording.line, totals: totalsOf(seam.ledger.state.lines), guard: guard.tally,
-      ledger: { spentMicros: seam.ledger.state.spentMicros, reservedMicros: seam.ledger.state.reservedMicros, notSent: seam.ledger.state.notSent.length },
-    };
-    // each page is made and written on its own: one that cannot be keeps no other back
-    let counts = null;
-    const page = (file, make) => { try { put(file, make()); } catch (err) { crashed ??= err; } };
-    page(COUNTS_FILE, () => { counts = clean(countsPageOf(facts, meta)); return counts; });
-    page(OWNER_FILE, () => ownerPrintOf(facts, meta)); // the pack's sentences are NOT taken out of this one
-    page('summary.json', () => json(meta));
+    const meta = metaOf(false);
+    const counts = writePages(meta, (err) => { crashed ??= err; });
     if (crashed) throw crashed;
     return { dir, facts, counts, meta, ledger: seam.ledger.state, halt: seam.halt, guard: guard.tally };
   } catch (err) {

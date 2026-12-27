@@ -224,11 +224,12 @@ export async function sendThroughSeam(body, options, inner) {
     const usage = usageOf(response);
     const real = realModelUsdOf(body, usage);
     const charged = real ?? largest; // an answer with no readable counts is charged its largest
-    seam.ledger.settle(taken.handle, charged, { ended: 'answered' });
+    // on the record first: a ledger that cannot be saved must not lose what was paid for
     rec.response = { stopReason: response?.stop_reason ?? null, usage, realUsd: real, chargedUsd: charged, text: textOf(response) };
     // the bound the cap rests on was wrong: nothing more is sent
     if (real !== null && real > largest) { rec.response.overLargest = true; haltOn('model_over_largest'); }
     seam.modelErrorsInARow = 0;
+    seam.ledger.settle(taken.handle, charged, { ended: 'answered' });
     return response;
   } catch (err) {
     if (rec.response) throw err; // the ledger could not be saved after the answer: halted already
@@ -278,13 +279,13 @@ export async function searchThroughSeam(body, opts, real) {
     const out = await call.done;
     const reported = reportedSearchUsdOf(out);
     const charged = reported ?? SEARCH_LARGEST_USD; // nothing reported: charged its largest
-    seam.ledger.settle(taken.handle, charged, { ended: 'answered' });
     const results = Array.isArray(out?.results) ? out.results : [];
     rec.results = results.map((r) => ({ title: r?.title ?? null, url: r?.url ?? null, publishedDate: r?.publishedDate ?? null }));
     rec.reportedUsd = reported;
     rec.chargedUsd = charged;
     if (reported !== null && reported > SEARCH_LARGEST_USD) { rec.overLargest = true; haltOn('search_over_largest'); }
     seam.searchErrorsInARow = 0;
+    seam.ledger.settle(taken.handle, charged, { ended: 'answered' });
     return out;
   } catch (err) {
     if (rec.results) throw err; // the ledger could not be saved after the answer: halted already

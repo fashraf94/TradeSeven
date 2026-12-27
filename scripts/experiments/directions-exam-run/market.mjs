@@ -14,8 +14,8 @@
 // day; and it refuses to start after 10:00 PM Central, so that it does not run into the next New York day.
 //
 // WHAT THE RUN ANSWERS. A company is in the snapshot when its close is. One that is not: "not in the snapshot", for its
-// close and for its report dates (counted, and printed for each company chosen). A read for days outside the snapshot's own: refused as such, never
-// answered as "no date". A company it holds with no report date ahead: no date, as the vendor would answer.
+// close and for its report dates (counted, and printed for each company chosen). A read for days outside the snapshot's
+// own: refused as such, never answered as "no date". A company it holds with no report date ahead: no date, as the vendor would answer.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -28,6 +28,8 @@ import { envFileOf, loadKeys } from '../offered-directions-run/runtime.mjs';
 /** The sitting's folder, outside the repository: the snapshot is a plain file here, and the runs' folders are under `runs`. */
 export const SITTING_DIR = 'C:/Users/fashr/pd-measurements/directions-3';
 export const RUNS_PARENT = `${SITTING_DIR}/runs`;
+/** Dry runs are kept apart: a dry run stopped half made must not stand in a real run's way. */
+export const DRY_RUNS_PARENT = `${SITTING_DIR}/dry-runs`;
 export const MARKET_KEY_NAME = 'EODHD_API_KEY';
 export const MARKET_SCHEMA = 'directions-exam-market-1';
 export const MARKET_WINDOW_DAYS = 31; // the route's own window for report dates (shared-research.js; a dry run's rows hold it)

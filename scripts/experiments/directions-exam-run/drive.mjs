@@ -19,6 +19,9 @@
 //                   one company  at the read: the company the read named IS the company the form keeps (it is stored as the
 //                                form's choice there), and no later step of that route stores a candidate
 //                   none         at the read: no form
+// WORDS THAT ARE ONE COMPANY'S NAME OR SYMBOL AND NOTHING ELSE ("Deere & Company") get no read from the app: its code takes
+// the company, and the form opens with that choice stored. So a read case has no read to make and a first look has its
+// company already: both stop there, before any call.
 //   whole_run     when nothing more can move the run.
 //   filled_form   when the form is over; where no candidate was kept, there: a context company is never picked.
 //
@@ -41,6 +44,9 @@ const BUSY_MAX = 3;
 export const CUT_OFF = Object.freeze(['aborted', 'no_call']);
 export const readWasCutOff = (route) => route?.state === 'read' && CUT_OFF.includes(route.failed);
 
+/** Did the app's code take the whole of the words as one listed company? Then no read was made, and none will be. */
+export const takenFromTheWords = (form) => form?.input?.read === 'ticker';
+
 const copy = (v) => (v === undefined || v === null ? null : JSON.parse(JSON.stringify(v)));
 
 /**
@@ -49,6 +55,7 @@ const copy = (v) => (v === undefined || v === null ? null : JSON.parse(JSON.stri
  */
 export function stopOf(part, { origin, at, moves }) {
   const form = origin?.form;
+  if (moves === 0 && takenFromTheWords(form) && (part === 'read' || part === 'first_look')) return 'company_taken_from_the_words';
   if (part === 'read') return moves >= 1 ? 'after_the_read' : null;
   if (part === 'whole_run') return at.over ? 'the_run_is_over' : null;
   if (part !== 'first_look') throw new Error('directions exam: this part is not driven as a run');
@@ -67,7 +74,8 @@ const lookOf = ({ session, record }) => ({
 /**
  * The companies in play after the first look's first step, and as they stand while no company is chosen yet: kept before
  * any form is filled over them. The last one is the first look's end. A read that names its one company chooses it there
- * and then: what the record held at that read is the whole of that first look.
+ * and then (and so does code, where the words are one company's name): what the record held then is the whole of that
+ * first look.
  */
 function keepLookOf(tried, { session, record }) {
   if (session.form.choice && tried.firstLook) return;
@@ -96,6 +104,7 @@ async function ask(deps, tried, body) {
   return { status: res.statusCode, body: res.body ?? {}, threw: line.error === 'threw' };
 }
 
+const callsOf = (kase) => kase.sends.length + kase.searches.length;
 const notSentIn = (kase) => [...kase.sends, ...kase.searches].some((s) => s.notSent);
 
 /** The session's own list must be the wider one: the switch is held for the process, and this is what the app stored. */
@@ -113,6 +122,7 @@ async function tryAsRun(deps, kase, tried, { sentence, mayResend }) {
   const uid = seam.uid;
   let moves = 0;
   let busy = 0;
+  let called = 0;
   tried.runId = runId;
   for (;;) {
     const read = await deps.readRun(kase.db, { uid, runId });
@@ -121,14 +131,16 @@ async function tryAsRun(deps, kase, tried, { sentence, mayResend }) {
     const at = deps.runStandingOf({ origin, siblings, nowMs: Date.now() });
     if (moves === 1) tried.route = copy(origin.form.route);
     tried.sessionIds = [origin.sessionId, ...siblings.map((s) => s.sessionId)];
-    if (moves > 0) await keepLook(deps, kase, tried, origin.sessionId);
+    if (moves > 0 || origin.form.choice) await keepLook(deps, kase, tried, origin.sessionId);
     if (mayResend && moves === 1 && !seam.halt && readWasCutOff(origin.form.route)) return 'read_cut_off';
     if (notSentIn(kase)) return 'cut_short';
     const stop = stopOf(kase.part, { origin, at, moves });
     if (stop) return stop;
     if (seam.halt) return 'cut_short';
     if (moves >= MOVES_MAX || busy >= BUSY_MAX) return 'did_not_end';
-    if (origin.run.wait && moves > 1) { tried.waits = origin.run.wait.code; return 'did_not_end'; }
+    // a run waits for good only when its last move made no call: a form the month could not take waits while the others go on
+    if (origin.run.wait && moves > 0 && callsOf(kase) === called) { tried.waits = origin.run.wait.code; return 'did_not_end'; }
+    called = callsOf(kase);
     kase.phase = at.phase === 'read' || at.phase === 'first' ? 'first_look' : 'form';
     const moved = await ask(deps, tried, { action: 'run', op: 'advance', runId });
     moves += 1;
@@ -152,7 +164,7 @@ async function tryAsForm(deps, kase, tried, { sentence, mayResend }) {
     const { form } = session;
     if (moves === 0 && !checkList(deps, session, tried)) return 'not_on_the_wider_list';
     if (moves === 1) tried.route = copy(form.route);
-    if (moves > 0) keepLookOf(tried, { session, record });
+    if (moves > 0 || form.choice) keepLookOf(tried, { session, record });
     if (mayResend && moves === 1 && !seam.halt && readWasCutOff(form.route)) return 'read_cut_off';
     if (notSentIn(kase)) return 'cut_short';
     if (form.state !== 'running' || form.next === 'done') return form.route?.kind === 'none' ? 'nothing_to_research' : 'the_form_is_over';

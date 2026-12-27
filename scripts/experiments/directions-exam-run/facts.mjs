@@ -9,6 +9,7 @@
 // its OWN new facts, and a form's calls and cost are the ones made for that form alone (seams.mjs marks each call with
 // the form it was made for and the part of the work it was made in).
 
+import { takenFromTheWords } from './drive.mjs';
 import { plainLinesOf } from './wording.mjs';
 
 const usdOf = (micros) => micros / 1_000_000;
@@ -67,6 +68,8 @@ export function proposedOf(tried, tools) {
   return out;
 }
 
+/** A company's name taken out of a first look's answer is the first look's; one taken out of the related companies is that form's. */
+const ofTheForm = (r) => r.kind === 'name' && r.field === 'peers';
 const eventsOf = (form, kind) => (form?.events ?? []).filter((e) => e.kind === kind);
 /** What the app's checks took out of a form's answers, in order, with the step each came from. */
 const removedOf = (form) => eventsOf(form, 'step_ran').flatMap((e) => (e.removed ?? []).map((r) => ({ step: e.detail?.kind ?? null, ...r })));
@@ -123,8 +126,9 @@ export function filledFormOf(tried, form, n, tools) {
     question: { state: q.state ?? null, text: q.text ?? null, reason: q.reason ?? null },
     refusedQuestions: removed.filter((r) => r.kind === 'question').map((r) => ({ step: r.step, code: r.code, text: r.text })),
     refusedLines: removed.filter((r) => r.kind === 'sentence').map((r) => ({ step: r.step, field: r.field, code: r.code, text: r.text })),
+    removedNames: removed.filter(ofTheForm).map((r) => ({ step: r.step, name: r.name, symbol: r.symbol, code: r.code })),
     wording: plainLinesOf(session, tools.wording),
-    nextCheck: { state: nc.state ?? null, date: nc.date ?? null, what: nc.what ?? null, rule: nc.rule ?? null, symbol: nc.earningsSymbol ?? null, dateFrom: nc.rule === 'earnings' ? 'a report date' : nc.date ? 'worked_out' : null, datesRead: nc.earningsRead ?? null, reason: nc.reason ?? null },
+    nextCheck: { state: nc.state ?? null, date: nc.date ?? null, what: nc.what ?? null, rule: nc.rule ?? null, symbol: nc.earningsSymbol ?? null, dateFrom: nc.rule === 'earnings' ? 'a report date' : nc.date ? 'worked_out' : null, datesRead: nc.earningsRead ?? null, datesMissing: [...new Set(reads.filter((m) => m.what === 'report_dates').flatMap((m) => m.missing))], reason: nc.reason ?? null },
     peers: (f.fields.peers?.items ?? []).map((p) => ({ symbol: p.symbol ?? null, name: p.name ?? null, relation: p.relation ?? null })),
     evidence, notInSnapshot: reads.some((m) => m.missing.includes(own.symbol)), marketReads: reads.map((m) => ({ what: m.what, answer: m.answer, missing: m.missing })),
     // this form's own calls: the first look's are the case's
@@ -145,14 +149,18 @@ function triedFactsOf(tried, part, tools) {
   const first = tried.forms[0]?.session?.form ?? null;
   const filled = part === 'whole_run' || part === 'filled_form' ? tried.forms.filter((x) => x.session.form.choice) : [];
   const route = routeOf(tried.route, tools);
-  const kept = first?.route?.kind === 'one_company'
+  // the whole of the words was one listed company: the app's code took it, and no read was made
+  const fromWords = takenFromTheWords(first) && first.choice ? { symbol: first.choice.symbol, name: first.choice.name ?? tools.nameOf(first.choice.symbol), list: tools.listOf(first.choice.symbol) } : null;
+  // a read that was sent and left no route on the form (its save was lost) failed too
+  const readFailed = route?.readFailed ?? (!route && tried.sends.some((s) => s.kind === 'read' && s.sent) ? 'not_stored' : null);
+  const kept = fromWords || first?.route?.kind === 'one_company'
     ? [{ symbol: first.choice?.symbol ?? null, name: first.choice?.name ?? null }].filter((c) => c.symbol)
     : (tried.firstLook?.candidates ?? []).map((c) => ({ symbol: c.symbol, name: c.name, role: c.role ?? null, sells: c.sells ?? null, linkFindingId: c.linkFindingId ?? null }));
   const firstUrls = tried.forms[0] ? tools.searchedUrlsOf(tried.forms[0].session, []) : new Map();
   const looked = (c) => c.phase === 'first_look';
   return {
-    attempt: tried.attempt, stop: tried.stop, waits: tried.waits, asTyped: tried.asTyped, onTheWiderList: tried.onTheWiderList, moves: tried.requests.length - 1, elapsedMs: tried.elapsedMs, route,
-    proposed: proposedOf(tried, tools), removedNames: tried.forms[0] ? removedOf(tried.forms[0]).filter((r) => r.kind === 'name').map((r) => ({ name: r.name, symbol: r.symbol, code: r.code })) : [],
+    attempt: tried.attempt, stop: tried.stop, waits: tried.waits, asTyped: tried.asTyped, onTheWiderList: tried.onTheWiderList, moves: tried.requests.length - 1, elapsedMs: tried.elapsedMs, route, fromWords, readFailed,
+    proposed: proposedOf(tried, tools), removedNames: tried.forms[0] ? removedOf(tried.forms[0]).filter((r) => r.kind === 'name' && !ofTheForm(r)).map((r) => ({ name: r.name, symbol: r.symbol, code: r.code })) : [],
     waited: tried.afterFirstStep?.pending.length ?? 0, kept: kept.map((c) => ({ ...c, list: tools.listOf(c.symbol) })),
     firstLookSteps: tried.firstLook?.steps ?? [], firstLookFailedSteps: (tried.forms[0]?.session.form.failedSteps ?? []).filter((s) => ['find', 'area', 'link'].includes(s.kind)).map((s) => ({ kind: s.kind, failed: s.failed })),
     areaWordsVersion: first?.areaWordsVersion ?? null, blocked: first?.blocked ?? null,
@@ -168,14 +176,15 @@ function triedFactsOf(tried, part, tools) {
 
 /**
  * The facts of one sitting's record (drive.mjs sitCase). The counted try's, with the first try beside it when the read's
- * cut-off gave the case one more; the case's cost is both tries'.
+ * cut-off gave the case one more; the case's calls, searches and cost are both tries' (`callsBoth` and so on).
  * @param {object} tools  the app's own functions: listOf, nameOf, companiesNamedIn, namesStockOf, searchedUrlsOf,
  *   publishedDayOf, evidenceOf, dayOf; and `wording` (wording.mjs wordingStateOf's answer)
  */
 export function factsOf(record, tools) {
   const counted = triedFactsOf(record.counted, record.part, tools);
   const firstTry = record.firstTry ? triedFactsOf(record.firstTry, record.part, tools) : null;
-  return { id: record.id, part: record.part, run: record.run, ...counted, firstTry, usdBoth: counted.usd + (firstTry?.usd ?? 0) };
+  const both = (k) => counted[k] + (firstTry?.[k] ?? 0);
+  return { id: record.id, part: record.part, run: record.run, ...counted, firstTry, callsBoth: both('calls'), searchesBoth: both('searches'), usdBoth: both('usd') };
 }
 
 /**

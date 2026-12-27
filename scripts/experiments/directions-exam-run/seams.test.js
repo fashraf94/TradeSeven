@@ -132,6 +132,22 @@ describe('the cap', () => {
     expect([reached, seam.halt]).toEqual([0, 'ledger_not_saved']);
   });
 
+  it('a ledger that cannot be saved AFTER an answer keeps what was paid for on the record, at its real charge, and halts the run', async () => {
+    for (const what of ['model', 'search']) {
+      resetRun();
+      let saves = 0;
+      seam.ledger = makeLedger(CAP_USD, () => { saves += 1; if (saves === 2) throw new Error('the disk is full'); });
+      seam.transport = async () => answer();
+      seam.searchTransport = async () => ({ results: [], costDollars: { total: 0.005 } });
+      const kase = kaseOf();
+      await expect(inCase(kase, () => (what === 'model' ? sendThroughSeam(body(), {}, null) : searchThroughSeam({ query: 'q' }, {}, null))), what).rejects.toThrow('the disk is full');
+      const [rec] = what === 'model' ? kase.sends : kase.searches;
+      expect([rec.error, seam.halt, seam.ledger.openCalls(), seam.ledger.state.reservedMicros], what).toEqual([undefined, 'ledger_not_saved', 0, 0]);
+      const charged = what === 'model' ? rec.response.chargedUsd : rec.chargedUsd;
+      expect(Math.round(charged * 1e6), what).toBe(seam.ledger.state.spentMicros);
+      expect(charged, what).toBeLessThan(rec.largestUsd);
+    }
+  });
   it('charges: the answer\'s own counts; its largest where they cannot be read, or where no answer came; nothing where the API refused it with a status', async () => {
     const largest = Math.round(largestModelUsdOf(body()) * 1e6);
     const p = MODEL_PRICES[MODEL];

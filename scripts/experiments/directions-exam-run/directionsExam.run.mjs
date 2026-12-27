@@ -16,7 +16,7 @@
 //   D3_FOUNDER_SAID_GO   yes: a real run refuses to start without it. Set only after the founder's own typed "go"
 //   D3_PACK              a real run: the whole path of the sealed pack, outside every repository. No default (pack.mjs)
 //   D3_OUT               the run's folder, by name. It must not exist: no run writes over another
-//   D3_OUT_PARENT        a DRY run's: where its folder is made. A real run's is always under this exam's one runs'
+//   D3_OUT_PARENT        a DRY run's: where its folder is made (else directions-3/dry-runs, beside the runs). A real run's is always under this exam's one runs'
 //                        folder, C:/Users/fashr/pd-measurements/directions-3/runs, so the cap counts every real run
 //   D3_CAP_USD           a LOWER cap than $8. A higher one is refused
 //
@@ -49,7 +49,7 @@ vi.mock('../../../api/_utils/sharedResearch/formMarket.js', async () => (await i
 
 const { askedOf, capOf, capLineOf, examFolderOf, runExam } = await import('./run.mjs');
 const { MADE_UP_FILE, openPack } = await import('./pack.mjs');
-const { MARKET_KEY_NAME, RUNS_PARENT, mayStartAt, nyDayOf, openSnapshot } = await import('./market.mjs');
+const { DRY_RUNS_PARENT, MARKET_KEY_NAME, RUNS_PARENT, mayStartAt, nyDayOf, openSnapshot } = await import('./market.mjs');
 const { envFileOf, prepareEnv } = await import('../offered-directions-run/runtime.mjs');
 const { madeUpModel, madeUpSearch, madeUpSnapshot } = await import('./fakes.mjs');
 const { REPO_ROOT, loadApp } = await import('./app.mjs');
@@ -62,7 +62,7 @@ it('the directions-3 exam', async () => {
   const asked = askedOf(env);
   const real = asked.mode === 'real';
   if (real && !mayStartAt(Date.now())) throw new Error('directions exam: a real run does not start after 10:00 PM Central; nothing was sent');
-  const parent = real ? RUNS_PARENT : (env.D3_OUT_PARENT || RUNS_PARENT);
+  const parent = real ? RUNS_PARENT : (env.D3_OUT_PARENT || DRY_RUNS_PARENT);
   examFolderOf({ name: env.D3_OUT, parent });
   const pack = openPack({ file: asked.packFile ?? MADE_UP_FILE, mode: asked.mode, repoRoot: REPO_ROOT });
   console.log(`[directions exam] the pack: ${real ? 'the sealed one, by its name, size and hash' : 'the made-up one'}; ${pack.cases.length} cases; SHA-256 ${pack.sha256}`);

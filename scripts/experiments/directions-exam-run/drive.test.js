@@ -70,6 +70,11 @@ describe('where a part stops', () => {
     expect(first({ route: read({ kind: 'direction' }), blocked: 'no_listed_company' }, 'ended')).toBe('ended_with_no_company');
     expect(first({ route: read() }, 'first', true)).toBe('the_run_is_over');
   });
+  it('words that are one company\'s name: a read case and a first look stop before any call, since the app makes no read of them; a whole run goes on', () => {
+    const taken = { origin: { form: form({ input: { read: 'ticker' }, route: undefined, choice: { symbol: 'A' } }) }, at: at('forms'), moves: 0 };
+    expect(['read', 'first_look', 'whole_run'].map((part) => stopOf(part, taken))).toEqual(['company_taken_from_the_words', 'company_taken_from_the_words', null]);
+    expect(stopOf('read', { ...taken, origin: { form: form({ input: { read: 'sentence' } }) }, at: at('read') })).toBeNull();
+  });
   it('a whole run: when nothing more can move it, and not one move sooner', () => {
     for (const phase of ['read', 'first', 'choose', 'forms', 'ended']) {
       expect(stopOf('whole_run', { origin: { form: form() }, at: at(phase, false), moves: 3 }), phase).toBeNull();
@@ -146,6 +151,18 @@ describe('a case ends', () => {
     const app = scripted({ states: [[{ form: form(), standing: at('read') }, { form: form({ route: read() }), standing: at('forms') }]] });
     const out = await sitCase(app, { kase: kase('whole_run', 'W1'), run: 1 });
     expect([out.counted.stop, out.counted.requests.length]).toEqual(['did_not_end', MOVES_MAX + 1]);
+  });
+  it('a run that waits goes on while its moves still make calls (a form the month could not take waits while the others move), and ends at the first that makes none', async () => {
+    const waits = { form: form({ route: read() }), standing: at('forms'), run: { wait: { code: 'month' } } };
+    const states = [[{ form: form(), standing: at('read') }, waits, waits, { ...waits, run: {}, standing: at('forms', true) }]];
+    const goesOn = await sitCase(scripted({ states }), { kase: kase('whole_run', 'W1'), run: 1 });
+    expect([goesOn.counted.stop, goesOn.counted.waits, goesOn.counted.sends.length]).toEqual(['the_run_is_over', null, 3]);
+    const still = scripted({ states: [[{ form: form(), standing: at('read') }, waits, waits]] });
+    const handler = still.handler;
+    let moves = 0;
+    still.handler = async (req, res) => { if (req.body.op === 'advance') { moves += 1; if (moves > 1) return res.status(200).json({ run: {} }); } return handler(req, res); };
+    const ends = await sitCase(still, { kase: kase('whole_run', 'W1'), run: 1 });
+    expect([ends.counted.stop, ends.counted.waits, moves]).toEqual(['did_not_end', 'month', 2]);
   });
   it('a session that is not on the wider list halts the run before anything is sent', async () => {
     for (const part of ['read', 'filled_form']) {

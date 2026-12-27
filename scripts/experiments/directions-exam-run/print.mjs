@@ -18,9 +18,9 @@ export const KNOWN = Object.freeze(new Set([
   'read_failed', 'unrecognised', 'event_word', 'figure', 'company_count', 'company_mismatch', 'names_company', 'area_words',
   // why no reading came back
   'aborted', 'no_call', 'read_threw', 'route_threw', 'model_refusal', 'output_cut_off', 'unparseable_output', 'model_error_network',
-  ...[400, 401, 403, 404, 408, 413, 429, 499, 500, 502, 503, 504, 529].flatMap((n) => [`model_error_${n}`, `status_${n}`]),
+  'not_stored', ...Array.from({ length: 200 }, (_, i) => 400 + i).flatMap((n) => [`model_error_${n}`, `status_${n}`, `model_${n}`, `search_${n}`]),
   // where a case stopped (drive.mjs)
-  'after_the_read', 'candidates_stored', 'no_company_kept', 'company_kept_at_the_read', 'nothing_to_research', 'ended_with_no_company', 'the_run_is_over', 'the_form_is_over',
+  'after_the_read', 'company_taken_from_the_words', 'candidates_stored', 'no_company_kept', 'company_kept_at_the_read', 'nothing_to_research', 'ended_with_no_company', 'the_run_is_over', 'the_form_is_over',
   'read_cut_off', 'cut_short', 'did_not_end', 'not_opened', 'not_on_the_wider_list',
   // how a run ended
   'all_finished', 'some_finished', 'nothing_verified', 'none_finished', 'no_company', 'not_researchable', 'first_look_failed', 'closed', 'no_plan', 'month', 'week', 'day', 'paused',
@@ -30,16 +30,16 @@ export const KNOWN = Object.freeze(new Set([
   'complete', 'incomplete', 'running', 'no_listed_company', 'no_listed_paid', 'filled', 'not_verified', 'open', 'empty', ...FIELD_WORDS,
   'read', 'find', 'area', 'link', 'fill', 'retry', 'search', 'wording', 'steps_failed', 'searches_spent',
   // a failed call or step
-  'no_answer', 'answer_cut_short', 'answer_unreadable', 'refused_by_the_model', 'deadline', 'persist_failed', 'invalid_unparseable',
+  'no_answer', 'answer_cut_short', 'answer_unreadable', 'refused_by_the_model', 'deadline', 'persist_failed', 'prompt_too_large', 'invalid_unparseable', 'invalid_unvalidated',
   // why a question or a sentence was refused
   'length', 'not_one_sentence', 'not_a_question', 'forbidden', 'builder_wording', 'names_a_price', 'forecast', 'stray_ticker', 'unsupported_number', 'player_words', 'names_a_date', 'points_back', 'too_long',
   // the evidence, the test's kind, the next check
   'thin', 'supported', 'well', 'price', 'date', 'news', 'earnings', 'first_check',
   // the plain wording (wording.mjs)
-  'code', 'model', 'keeps_every_number_and_day', 'leaves_one_out', 'no_plain_line', 'not_on_this_build', 'not_recognised', 'no_block',
+  'code', 'model', 'keeps_every_number_and_day', 'leaves_one_out', 'no_plain_line', 'not_on_this_build', 'not_recognised', 'held_on', 'not_held', 'no_block',
   // why nothing more was sent
   'cap_usd', 'no_price', 'halted', 'no_case', 'guard_refused', 'guard_no_cap_check', 'ledger_not_saved', 'model_over_largest', 'search_over_largest', 'search_no_key', 'model_errors_in_a_row', 'search_errors_in_a_row',
-  'day_changed', ...[400, 401, 403, 404, 413, 422].flatMap((n) => [`model_${n}`, `search_${n}`]),
+  'day_changed',
   // the parts
   'first_look', 'whole_run', 'filled_form', 'no_part', 'all',
 ]));
@@ -74,34 +74,37 @@ export function countsPageOf(facts, meta) {
     '# The directions-3 exam: the counts', '',
     meta.dry ? 'A DRY RUN on a made-up pack: made-up answers, no request, no money. Nothing here says anything about the app\'s reading.' : 'A real run.',
     'Case ids, counts and code words only. No sentence, no company and no line a model wrote is on this page.', '',
+    ...(meta.underWay ? ['THE RUN HAD NOT ENDED when this page was written. It is written again after every sitting.', ''] : []),
     ...table(['', ''], [
-      ['Sittings planned', countOf(meta.planned)], ['Sat', countOf(facts.length)], ['Sat before, by an earlier real run', countOf(meta.satBefore)], ['Not sat', countOf(meta.notSat.length)],
+      ['Sittings planned', countOf(meta.planned)], ['Sat', countOf(meta.sat)], ['Sat before, by an earlier real run', countOf(meta.satBefore)], ['Not sat', countOf(meta.notSat.length)],
       ['Stopped early', meta.halt ? wordOf(meta.halt) : 'no'], ['An error of the harness\'s own', meta.crashed ? 'yes' : 'no'],
       ['The pack\'s SHA-256', /^[0-9a-f]{64}$/.test(String(meta.pack.sha256)) ? meta.pack.sha256 : '?'],
       ['The market snapshot', meta.market ? `SHA-256 ${/^[0-9a-f]{64}$/.test(String(meta.market.sha256)) ? meta.market.sha256 : '?'}, of ${/^\d{4}-\d\d-\d\d$/.test(String(meta.market.day)) ? meta.market.day : '?'}` : 'none'],
-      ['Words versions', `the read ${countOf(meta.versions.read)}, the area step ${countOf(meta.versions.area)}, the form ${countOf(meta.versions.form)}; the plain wording ${meta.versions.plain === null ? wordOf(meta.wording) : countOf(meta.versions.plain)}`],
+      ['Words versions', `the read ${countOf(meta.versions.read)}, the area step ${countOf(meta.versions.area)}, the form ${countOf(meta.versions.form)}; the plain wording ${meta.versions.plain !== null ? countOf(meta.versions.plain) : meta.wording === 'held_on' ? 'none stored by any form' : wordOf(meta.wording)}`],
       ['The plain wording\'s switch', meta.wording === 'held_on' ? 'held on for this process' : wordOf(meta.wording)],
       ['Cap', `$${Number(meta.capUsd).toFixed(2)}`], ['Spent by earlier real runs', usd(meta.earlierUsd)], ['Spent by this run', usd(meta.totals.all?.usd ?? 0)],
     ]),
   ];
   if (meta.notSat.length > 0) out.push(`Not sat: ${meta.notSat.map(idOf).join(', ')}.`, '');
+  if (meta.unread.length > 0) out.push(`Sat, and not in the tables below: ${meta.unread.map(idOf).join(', ')}. An error of the harness's own; what it spent is in the totals, and it is never sat again.`, '');
   const again = facts.filter((f) => f.firstTry);
-  out.push(`Reads cut off at their deadline and sent once more: ${again.length}${again.length ? ` (${again.map(idOf).join(', ')})` : ''}. Their first tries are not counted; their cost is.`, '');
+  out.push(`Reads cut off at their deadline and sent once more: ${again.length}${again.length ? ` (${again.map((f) => `${idOf(f)}, ${wordOf(f.firstTry.readFailed)}`).join('; ')})` : ''}. Their first tries are not counted; their calls and their cost are.`, '');
 
   for (const [part, title] of Object.entries(partWords)) {
     const mine = facts.filter((f) => f.part === part);
     out.push(`## ${title}`, '');
     if (mine.length === 0) { out.push('None sat.', ''); continue; }
     out.push(...table(
-      ['Sitting', 'Tries', 'Route', 'The model said', 'Code read it as an idea because', 'Named in the words', 'Came back', 'Waited for a link', 'Became (candidate / context / still waiting / left out)', 'Kept', 'Stopped', 'Failed tries', 'Calls', 'Searches', 'Cost, both tries'],
+      ['Sitting', 'Tries', 'Route', 'The model said', 'Code read it as an idea because', 'Named in the words', 'Came back', 'Waited for a link', 'Became (candidate / context / still waiting / left out)', 'Kept', 'Stopped', 'First look\'s failed steps', 'Failed calls', 'Calls', 'Searches', 'Cost'],
       mine.map((f) => [
-        idOf(f), f.firstTry ? '2' : '1', f.route ? wordOf(f.route.kind) : 'no read', f.route?.readFailed ? `the read failed (${wordOf(f.route.readFailed)})` : wordOf(f.route?.said), wordOf(f.route?.overrode), countOf(f.route?.named.length ?? 0),
+        idOf(f), f.firstTry ? '2' : '1', f.fromWords ? 'one company, taken from the words by code' : f.route ? wordOf(f.route.kind) : 'no read', f.readFailed ? `the read failed (${wordOf(f.readFailed)})` : f.fromWords ? 'not asked' : wordOf(f.route?.said), wordOf(f.route?.overrode), countOf(f.route?.named.length ?? 0),
         countOf(f.proposed.length), countOf(f.waited), ['candidate', 'context', 'still_waiting', 'left_out'].map((k) => countOf(f.proposed.filter((p) => p.at === 'waiting_for_a_link' && p.became === k).length)).join(' / '),
-        countOf(f.kept.length), wordOf(f.stop), tallyOf(f.failedTries.map((t) => t.why)), countOf(f.calls), countOf(f.searches), usd(f.usdBoth),
+        countOf(f.kept.length), wordOf(f.stop), f.firstLookFailedSteps.map((s) => `${wordOf(s.kind)}: ${wordOf(s.failed)}`).join(', ') || '-', tallyOf([...(f.firstTry?.failedTries ?? []), ...f.failedTries].map((t) => t.why)), countOf(f.callsBoth), countOf(f.searchesBoth), usd(f.usdBoth),
       ]),
     ));
-    const failed = mine.filter((f) => f.route?.readFailed);
-    if (failed.length > 0) out.push(`The read failed: ${failed.map(idOf).join(', ')}. Listed, not graded on its bar: no reading came back, and the app went on as with an idea.`, '');
+    out.push('Failed calls, calls, searches and cost are both tries\' where a read was sent once more.', '');
+    const failed = mine.filter((f) => f.readFailed);
+    if (failed.length > 0) out.push(`The read failed: ${failed.map(idOf).join(', ')}. Listed, not graded on its bar: the app got no route from it, and goes on as with an idea.`, '');
   }
 
   const forms = facts.flatMap((f) => f.forms.map((x) => ({ f, x })));
@@ -149,6 +152,14 @@ const plainLine = (label, w, which) => {
   return `- ${label}, by ${p.by ?? 'nobody'}: as written ${said(p.written)}; tail trimmed: ${p.trimmed ?? 'no'}; refused: ${p.refused ?? 'no'}; shown ${said(p.shown)}`;
 };
 
+/** Where the next check's day came from, and which report dates were not known: "no report before it" is said only when they all were. */
+const nextFrom = (nc) => {
+  const unknown = [...(nc.datesRead === 'failed' ? ['the report dates could not be read'] : []), ...(nc.datesMissing.length ? [`not in the market snapshot, so the report dates are not known: ${nc.datesMissing.join(', ')}`] : [])];
+  const from = nc.dateFrom === 'worked_out' ? `worked out: the first check${unknown.length ? '' : ', no report before it'}` : nc.symbol ? `the report date of ${nc.symbol}` : null;
+  const all = [from, ...unknown].filter(Boolean);
+  return all.length ? ` (${all.join('; ')})` : '';
+};
+
 function formLines(x) {
   const w = x.wrongIf;
   const v = w.value ?? {};
@@ -171,17 +182,19 @@ function formLines(x) {
     plainLine('The plain question', x.wording, 'question'),
     ...x.refusedQuestions.map((r) => `- A question refused at the ${r.step} step (${r.code}): ${said(r.text)}`),
     ...x.refusedLines.map((r) => `- A sentence refused at the ${r.step} step, ${r.field} (${r.code}): ${said(r.text)}`),
-    `- The next check: ${x.nextCheck.date ?? 'no date'}${x.nextCheck.dateFrom === 'worked_out' ? ' (worked out: the first check, no report before it)' : x.nextCheck.symbol ? ` (the report date of ${x.nextCheck.symbol})` : ''}; what: ${said(x.nextCheck.what)}${x.nextCheck.reason ? `; ${x.nextCheck.reason}` : ''}${x.nextCheck.datesRead === 'failed' ? '; the report dates could not be read' : ''}`,
+    `- The next check: ${x.nextCheck.date ?? 'no date'}${nextFrom(x.nextCheck)}; what: ${said(x.nextCheck.what)}${x.nextCheck.reason ? `; ${x.nextCheck.reason}` : ''}`,
     `- Related companies: ${x.peers.map((p) => `${co(p)}, ${p.relation ?? '?'}`).join('; ') || 'none'}`,
+    ...x.removedNames.map((r) => `- A related company's name taken out at the ${r.step} step (${r.code ?? '-'}): ${co(r)}`),
     ...(x.notInSnapshot ? [`- ${co(own)} is not in the market snapshot`] : []), '',
     `First-look facts it still holds: ${x.holds.join(', ') || 'none'}`, '',
     'Its own new facts:', '', ...(x.own.length ? x.own.flatMap((f) => factLines(f, own)) : ['- none']), '',
   ];
 }
 
-function readLines(r) {
-  if (!r) return ['- The read: none was stored'];
-  const reading = r.readFailed ? `THE READ FAILED (${r.readFailed}): no reading came back, and the app went on as with an idea` : `the model said ${r.said ?? 'nothing the app knows'}${r.overrode ? `; code read it as an idea: ${r.overrode}` : ''}`;
+function readLines({ route: r, fromWords, readFailed }) {
+  if (fromWords) return [`- No read was made: the whole of the words is one listed company, and the app's code took it: ${co(fromWords)}, ${listWord(fromWords.list)}`];
+  if (!r) return [readFailed ? `- THE READ FAILED (${readFailed}): it was sent, and no route was stored` : '- The read: none was made'];
+  const reading = r.readFailed ? `THE READ FAILED (${r.readFailed}): ${r.said ? `an answer came back that held the reading "${r.said}", and the app could not take a route from it` : 'no reading came back'}, and the app went on as with an idea` : `the model said ${r.said ?? 'nothing the app knows'}${r.overrode ? `; code read it as an idea: ${r.overrode}` : ''}`;
   return [
     `- Route: ${r.kind}${r.noneKind ? ` (${r.noneKind})` : ''}; ${reading}`,
     `- The model's own line on how it read the words: ${said(r.line)}`,
@@ -190,12 +203,20 @@ function readLines(r) {
   ];
 }
 
+/** Every request the app refused and every call that failed, in one try. */
+const failuresOf = (t) => [
+  ...t.refusedRequests.map((r) => `- A request answered ${r.status ?? 'nothing'}: ${r.op}, ${r.error ?? '?'}${r.reason ? ` (${r.reason})` : ''}`),
+  ...t.failedTries.map((x) => `- A failed try: ${x.what}, ${x.why}${x.name ? ` (${x.name})` : ''}`),
+];
+
 function sittingLines(f) {
   const out = [`### ${f.id}, run ${f.run}${f.firstTry ? ' (its second try: the first was cut off)' : ''}`, ''];
-  if (f.firstTry) out.push(`- FIRST TRY, NOT COUNTED: the read ran out of time (${f.firstTry.route?.readFailed ?? '?'}) and no reading came back; cost ${usd(f.firstTry.usd)}`);
-  out.push(...readLines(f.route), `- Stopped: ${f.stop}${f.waits ? ` (waits: ${f.waits})` : ''}${f.asTyped === false ? '; THE APP DID NOT STORE THE WORDS AS THE CASE HAS THEM' : ''}`);
-  for (const r of f.refusedRequests) out.push(`- A request answered ${r.status ?? 'nothing'}: ${r.op}, ${r.error ?? '?'}${r.reason ? ` (${r.reason})` : ''}`);
-  for (const t of f.failedTries) out.push(`- A failed try: ${t.what}, ${t.why}${t.name ? ` (${t.name})` : ''}`);
+  if (f.firstTry) {
+    out.push(`- FIRST TRY, NOT COUNTED: the read ran out of time and was sent once more. Calls ${f.firstTry.calls}, searches ${f.firstTry.searches}, cost ${usd(f.firstTry.usd)}`);
+    out.push(...[...readLines(f.firstTry), ...failuresOf(f.firstTry)].map((l) => `  ${l}`), '- THE TRY THAT COUNTS:');
+  }
+  out.push(...readLines(f), `- Stopped: ${f.stop}${f.waits ? ` (waits: ${f.waits})` : ''}${f.asTyped === false ? '; THE APP DID NOT STORE THE WORDS AS THE CASE HAS THEM' : ''}`);
+  out.push(...failuresOf(f));
   for (const s of f.firstLookFailedSteps) out.push(`- A failed step of the first look: ${s.kind} (${s.failed})`);
   if (f.part !== 'read') {
     out.push(`- First look's steps: ${f.firstLookSteps.join(', ') || 'none'}${f.blocked ? `; blocked: ${f.blocked}` : ''}`, '', 'Companies it put forward or kept as context:', '');
@@ -208,7 +229,7 @@ function sittingLines(f) {
   if (f.part === 'whole_run') out.push(`Forms opened: ${f.forms.map((x) => `${co(x)}: ${said(x.playerLine)}`).join('; ') || 'none'}. Left out: ${f.leftOut.map((l) => `${co(l)}: ${said(l.line)}`).join('; ') || 'none'}. The run's line: ${said(f.runLine)} (${f.ending ?? 'no ending'})`, '');
   if (f.part === 'filled_form' && f.route?.kind === 'direction' && f.forms.length > 0) out.push('The read gave a direction: the first company kept was filled.', '');
   out.push(...f.forms.flatMap(formLines));
-  out.push(`Case total, both tries: ${usd(f.usdBoth)}`, '');
+  out.push(`Case total, both tries: calls ${f.callsBoth}, searches ${f.searchesBoth}, cost ${usd(f.usdBoth)}`, '');
   return out;
 }
 
@@ -219,14 +240,15 @@ export function ownerPrintOf(facts, meta) {
     '# The directions-3 exam: the print for the exam\'s owner', '',
     'FOR THE EXAM\'S OWNER ONLY. Outside the repository, never committed, never read back by a chat. It holds companies and the model\'s own lines as they were written, also where a line repeats a case\'s words.', '',
     meta.dry ? 'A DRY RUN on a made-up pack: every answer is made up.' : 'A real run.', '',
-    `- Sat: ${facts.length} of ${meta.planned} sittings${meta.satBefore ? `; ${meta.satBefore} were sat by an earlier real run` : ''}${meta.notSat.length ? `; NOT SAT: ${meta.notSat.map((n) => `${n.id} run ${n.run}`).join(', ')}` : ''}`,
+    ...(meta.underWay ? ['THE RUN HAD NOT ENDED when this page was written. It is written again after every sitting.', ''] : []),
+    `- Sat: ${meta.sat} of ${meta.planned} sittings${meta.satBefore ? `; ${meta.satBefore} were sat by an earlier real run, whose own print holds them` : ''}${meta.unread.length ? `; SAT AND NOT PRINTED (an error of the harness's own): ${meta.unread.map((n) => `${n.id} run ${n.run}`).join(', ')}` : ''}${meta.notSat.length ? `; NOT SAT: ${meta.notSat.map((n) => `${n.id} run ${n.run}`).join(', ')}` : ''}`,
     `- Stopped early: ${meta.halt ?? 'no'}`,
     `- The market snapshot: ${meta.market ? `${meta.market.day}, SHA-256 ${meta.market.sha256}; chosen companies not in it: ${chosen.filter((x) => x.notInSnapshot).length} of ${chosen.length}` : 'none'}`,
-    `- Words versions: the read ${meta.versions.read}, the area step ${meta.versions.area}, the form ${meta.versions.form}, the plain wording ${meta.versions.plain ?? 'not on this build'}`,
+    `- Words versions: the read ${meta.versions.read}, the area step ${meta.versions.area}, the form ${meta.versions.form}, the plain wording ${meta.versions.plain ?? (meta.wording === 'held_on' ? 'none stored by any form' : meta.wording === 'not_on_this_build' ? 'not on this build' : 'not known to this harness')}`,
     `- ${meta.wordingLine}`, '',
   ];
-  const failed = facts.filter((f) => f.route?.readFailed);
-  out.push('## Reads that failed', '', ...(failed.length ? failed.map((f) => `- ${f.id} run ${f.run}: ${f.route.readFailed}. Listed, not graded on its bar`) : ['- none']), '');
+  const failed = facts.filter((f) => f.readFailed);
+  out.push('## Reads that failed', '', ...(failed.length ? failed.map((f) => `- ${f.id} run ${f.run}: ${f.readFailed}. Listed, not graded on its bar`) : ['- none']), '');
   for (const [part, title] of Object.entries(partWords)) {
     const mine = facts.filter((f) => f.part === part).sort((a, b) => Number(a.id.slice(1)) - Number(b.id.slice(1)) || a.run - b.run);
     out.push(`## ${title}`, '', ...(mine.length ? mine.flatMap(sittingLines) : ['None sat.', '']));

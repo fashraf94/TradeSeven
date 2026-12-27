@@ -24,12 +24,15 @@ const idea = { reading: 'idea' };
  *   found    the companies its first step puts forward; `noLink`: named with no link, so they wait for the link step
  *   linked   of those that waited, the ones the link step finds a link for
  *   fills    by company, what each of its fills in turn is: 'ok', 'price', 'figure' or 'news' (whole, with that kind of
- *            test), 'bad_question', 'advice' (a line the app's checks take out), 'unreadable' (the step fails)
+ *            test), 'bad_question', 'advice' (a line the app's checks take out), 'bad_peer' (a related company whose name
+ *            they take out; after another with a "+"), 'unreadable' (the step fails)
  *   noSearch by company: its first search of each form fails
  */
 export const SCRIPTS = Object.freeze({
   'I like companies that make farm machines. How can we play them?': { read: direction('farm machines'), found: ['DE', 'CAT', 'AGCO'] },
   'Farmers are buying more tractors this year.': { read: idea, found: ['DE'], noLink: ['DE'], linked: ['DE'] },
+  // words that are one company's name and nothing else: the app makes no read of them
+  'Deere & Company': {}, 'Caterpillar shares': {}, Caterpillar: { fills: { CAT: ['news'] } }, 'Deere stock': { fills: { DE: ['bad_peer'] } },
   'What about Deere?': { read: { reading: 'one_company', company: { name: 'Deere', symbol: null } } },
   'Tell me something good.': { read: { reading: 'none', noneKind: 'too_loose' } },
   'Something good happened just now.': { read: { reading: 'none', noneKind: 'too_loose' }, found: [] },
@@ -39,7 +42,7 @@ export const SCRIPTS = Object.freeze({
   'I like companies that make paint.': { read: direction('paint'), cut: 'always' },
   'Is the whole market going up?': { read: { reading: 'none', noneKind: 'market_view' } },
   'I like companies that make heavy machines. What should we look at?': {
-    read: direction('heavy machines'), found: ['DE', 'CAT', 'AGCO'], fills: { DE: ['bad_question', 'price'], CAT: ['unreadable', 'figure'], AGCO: ['price', 'news'] }, noSearch: ['CAT'],
+    read: direction('heavy machines'), found: ['DE', 'CAT', 'AGCO'], fills: { DE: ['bad_question', 'price'], CAT: ['unreadable', 'figure+bad_peer'], AGCO: ['price', 'news'] }, noSearch: ['CAT'],
   },
   'Builders are renting more diggers this year.': { read: idea, found: ['CAT'], fills: { CAT: ['advice'] } },
   'I like companies that sell hay.': { read: direction('hay'), cut: 'always', found: ['DE'] },
@@ -81,7 +84,8 @@ function firstStepOf(script, kind) {
     : { ...parts, flow: { payers: [], bought: 'made-up machines', paid: found.map(named) }, premise: { claim: 'none', state: 'not_applicable', ref: null, line: 'This is a general trend.' } };
 }
 
-function fillOf(s, what, withFindings) {
+function fillOf(s, asked, withFindings) {
+  const [what, more = what] = asked.split('+');
   const [a, b] = Object.keys(C).filter((x) => x !== s);
   const name = C[s];
   const tests = {
@@ -100,6 +104,7 @@ function fillOf(s, what, withFindings) {
     peers: [
       { ...named(a), relation: 'competitor', why: `${C[a]} competes with ${name} for the same buyers.`, ref: 't2' },
       { ...named(b), relation: 'supplier', why: `${C[b]} supplies parts that go into what ${name} sells.`, ref: 't3' },
+      ...(more === 'bad_peer' ? [{ name: 'You Should Buy Machines', symbol: null, relation: 'supplier', why: `It supplies parts to ${name}.`, ref: 't3' }] : []),
     ],
     whatToCheck: `Whether ${name}'s made-up orders keep growing.`,
     plain: what === 'advice' ? `You should buy ${name} now. ${name} reported made-up sales.` : `${name} reported made-up sales.`,

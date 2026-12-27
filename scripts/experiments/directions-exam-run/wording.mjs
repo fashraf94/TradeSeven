@@ -49,11 +49,11 @@ const partOf = (p) => (p && typeof p === 'object' ? {
   by: p.by === 'code' ? 'code' : p.by === 'model' ? 'model' : null, written: text(p.written), trimmed: code(p.trimmed), refused: code(p.refused), shown: text(p.shown),
 } : { by: null, written: null, trimmed: null, refused: null, shown: null });
 
-const MONTHS = 'january|february|march|april|may|june|july|august|september|october|november|december';
+const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December'; // with its capital: "sales may fall" names no month
 /** The numbers and days a text holds, each written one way: 1,200 and 1200 are one; a month's name counts as said. */
 const heldBy = (t) => new Set([
   ...(String(t ?? '').match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => String(Number(n.replace(/,/g, '')))),
-  ...(String(t ?? '').toLowerCase().match(new RegExp(`\\b(?:${MONTHS})\\b`, 'g')) ?? []),
+  ...(String(t ?? '').match(new RegExp(`\\b(?:${MONTHS})\\b`, 'g')) ?? []),
 ]);
 /**
  * The Plans tab row's three cases (the go, section 2). The screen decides which holds, so this answer is always marked
