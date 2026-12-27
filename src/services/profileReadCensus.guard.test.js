@@ -9,7 +9,7 @@
 // another player's needs a server answer of its own.
 //
 // How it looks: every string that starts with `users`, in any spelling (a path in back quotes, with or without a slash
-// in front, a list, a whole collection group), and every `/users/` further on in a path, comments left out by the
+// in front, a list, a whole collection group), and every `/users` further on in a path, comments left out by the
 // repository's own reader of JavaScript. The `users` picture on a League screen is a prop (name= or icon=), not a path.
 // LIMITS: not seen are a name put together from pieces ('us' + 'ers'), one kept in a constant outside src/, and a path
 // that comes from the database or a server. Nothing in src/ does that today, and the rule refuses such a read anyway:
@@ -44,12 +44,14 @@ const files = [];
     else if (/\.[cm]?[jt]sx?$/.test(e.name) && !/\.(test|spec)\.|\.ARCHIVED\./.test(e.name)) files.push(p);
   }
 })(SRC);
-// Only a file that holds one of the words looked for is taken apart: a file without them has nothing to find.
-const WORTH_READING = /['"`]\/?users\b|getUserData|updateUserStats|FirebaseTest/;
-const sources = files.map((f) => [path.relative(SRC, f).split(path.sep).join('/'), readFileSync(f, 'utf8')])
-  .filter(([, src]) => WORTH_READING.test(src)).map(([rel, src]) => [rel, stripComments(src, rel)]);
+// Only a file that holds one of the words looked for is taken apart: a file without them has nothing to find. The made-up
+// lines of the first row go through here too.
+const WORTH_READING = /['"`/]users\b|getUserData|updateUserStats|FirebaseTest/;
+const withoutComments = (src, rel) => (WORTH_READING.test(src) ? stripComments(src, rel) : '');
+const sources = files.map((f) => path.relative(SRC, f).split(path.sep).join('/'))
+  .map((rel) => [rel, withoutComments(readFileSync(path.join(SRC, rel), 'utf8'), rel)]).filter(([, src]) => src);
 
-const MENTION = /(?<!\b(?:name|icon)=\{?)(['"`])\/?users(?:\1|\/)|\/users\//g;
+const MENTION = /(?<!\b(?:name|icon)=\{?)(['"`])\/?users(?:\1|\/)|\/users(?:\/|(?=['"`]))/g;
 const whose = (src, end) => /^\s*,\s*([\w.?]+)/.exec(src.slice(end))?.[1] ?? /^\$\{([^}]+)\}/.exec(src.slice(end))?.[1] ?? '(the whole list)';
 const mentions = (src) => [...src.matchAll(MENTION)].map((m) => whose(src, m.index + m[0].length));
 
@@ -58,11 +60,12 @@ const usesOf = (fn, from = sources) => from.flatMap(([rel, src]) => [...src.matc
 
 describe('no screen reads another player\'s profile', () => {
   it('the guard sees what it looks for: each spelling is found, the picture is not', () => {
-    const seen = (code) => mentions(stripComments(code, 'a made-up file'));
+    const seen = (code) => mentions(withoutComments(code, 'a made-up file'));
     expect(seen("getDoc(doc(db, 'users', otherUid))")).toEqual(['otherUid']);
     expect(seen('getDoc(doc(db, `users/${otherUid}`))')).toEqual(['otherUid']);
     expect(seen('getDoc(doc(db, `/users/${otherUid}`))')).toEqual(['otherUid']);
     expect(seen('getDoc(doc(db, `${root}/users/${otherUid}`))')).toEqual(['otherUid']);
+    expect(seen('getDocs(collection(db, `${root}/users`))')).toEqual(['(the whole list)']);
     expect(seen("// the routes under api/*\ngetDoc(doc(db, 'users', otherUid)); /* the end */")).toEqual(['otherUid']);
     expect(seen('getDocs(collection(db, "users"))')).toEqual(['(the whole list)']);
     expect(seen("db.collection('users').doc(otherUid)")).toEqual(['(the whole list)']);
