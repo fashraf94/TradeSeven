@@ -78,14 +78,18 @@ const KIND_LINES = Object.freeze({
     'No search ran this step: cite only findings already on the record, by their id, and write no new finding.',
   ],
   // beta task 1.5: a direction's first step, in place of find (its own words version, FORM_AREA_WORDS_VERSION); the four
-  // kinds above are main's, unchanged
+  // kinds above are main's, unchanged.
+  // Words version 2 (the plan's ruling, 24 Dec 2026, after the offered directions' first run): the step asks for the
+  // AREA'S COMPANIES, the ones whose own business the area names, and no longer for who sells into the area. Where the
+  // area is a kind of business, "sells into" meant "supplies": the step proposed the businesses' suppliers and filed the
+  // businesses themselves as buyers. The answer's shape and its field names (`sellers` among them) are unchanged.
   area: [
-    "This step looks in the area the player named. The player stated no idea to test, so there is no money flow and no premise: find who sells into this area. Work in this order:",
+    "This step looks in the area the player named. The player stated no idea to test, so there is no money flow and no premise: find the area's companies. The area's companies are the ones whose own business the area names. When the area names a product or a service, they are the companies that make or provide it. When the area names a kind of business, they are the companies that run that business, and their customers are whoever pays them. A company that sells goods, equipment, software or services to the area's businesses is not one of the area's companies: it goes to context, with one line on why. The one exception is an area whose own words name supplying (equipment or parts for something): there the suppliers are the area's companies. Work in this order:",
     `1. findings: at most ${FORM_STEP_FINDINGS_MAX}, each one fact a search item states in at most ${FORM_FINDING_FACT_CHARS} characters, citing its item number. A fact no item states is not written.`,
-    '2. sellers: every company the search shows selling into the area, by name, with its symbol only from the list.',
-    "3. candidates: at most 3 companies on the list that sell into the area, each with role Product owner or Supplier, a sells line (what it sells into the area and who buys it) and one link: a finding about that one company, from this step or on the record. Name the listed sellers into the area even when no item in this step names them: give such a candidate link null, and the next step searches for each missing link. A company the player names is never a candidate here. ifRight: gains when growth in the area brings that company more sales; loses when it is losing customers, share or sales in it. Only a company that gains is a candidate.",
-    `4. context: the other companies named or found (a buyer, a partner, a competitor, a company off the list), at most ${FORM_MODEL_CONTEXT_MAX}, each with one line on why.`,
-    '5. plain: one or two plain sentences on what the search shows. When no company on the list sells into the area, say so plainly.',
+    "2. sellers: every one of the area's companies the search shows, by name, with its symbol only from the list. A company that runs the business the area names belongs here: never file it as a buyer of the area.",
+    "3. candidates: at most 3 of the area's companies on the list, each with role Product owner or Supplier, a sells line (what it sells and who pays it) and one link: a finding about that one company, from this step or on the record. Name the area's listed companies even when no item in this step names them: give such a candidate link null, and the next step searches for each missing link. A company the player names is never a candidate here. ifRight: gains when growth in the area brings that company more sales; loses when it is losing customers, share or sales in it. Only a company that gains is a candidate.",
+    `4. context: the other companies named or found (a company that sells to the area's businesses, unless the area's own words name supplying; a customer; a partner; a company off the list), at most ${FORM_MODEL_CONTEXT_MAX}, each with one line on why. A company in the business the area names is one of the area's companies: never write it here as a buyer of the area.`,
+    "5. plain: one or two plain sentences on what the search shows. When none of the area's companies is on the list, say so plainly.",
   ],
 });
 /** The retry asks the fill's own parts (it is the fill without a search), its wrong-if as a price check when still open. */
@@ -159,15 +163,16 @@ export function renderFormUser({
 }
 
 /**
- * The search text of a form step (retrieval.js queryOf joins focus and names): pass 1 searches for who gets paid; the
- * link step for the pending candidates' links, with their names in the query; the fill for the chosen stock's open
- * parts. The retry never searches.
+ * The search text of a form step (retrieval.js queryOf joins focus and names): pass 1 searches for who gets paid (an
+ * area step, for the companies in the area); the link step for the pending candidates' links, with their names in the
+ * query; the fill for the chosen stock's open parts. The retry never searches.
  */
 export function formFocusOf({ kind, observation, form, pending = [], open = [] }) {
   const said = String(observation ?? '').replace(/\s+/g, ' ').trim();
   if (kind === 'find') return `who gets paid if this is right, which companies sell it: ${said}`;
-  // beta task 1.5: the area step searches for who sells into the area
-  if (kind === 'area') return `which companies sell into ${String(form?.route?.area ?? '').replace(/\s+/g, ' ').trim()}, and who buys from them: ${said}`;
+  // beta task 1.5: the area step searches for the companies in the area (words version 2: no longer for who sells into
+  // it, which asked a search engine for the suppliers of an area that names a kind of business)
+  if (kind === 'area') return `the main listed companies in ${String(form?.route?.area ?? '').replace(/\s+/g, ' ').trim()}, what they sell and who pays them: ${said}`;
   if (kind === 'link') return `${pending.map((p) => p.name).filter(Boolean).join(', ')}: what they sell for this, and who buys it: ${said}`;
   const name = form?.choice?.name || form?.choice?.symbol || '';
   const wants = open.includes('peers') && !open.includes('fact') ? 'suppliers, customers and competitors' : 'latest results, guidance and news';

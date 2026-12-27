@@ -300,9 +300,14 @@ export const FORM_NONE_KINDS = Object.freeze(['market_view', 'too_loose', 'not_r
 export const FORM_ROUTE_OVERRIDES = Object.freeze([
   'read_failed', 'unrecognised', 'event_word', 'figure', 'names_company', 'company_count', 'company_mismatch', 'area_words',
 ]);
-/** The read step's prompt words, and the area step's: each its own version, apart from FORM_WORDS_VERSION. */
+/**
+ * The read step's prompt words, and the area step's: each its own version, apart from FORM_WORDS_VERSION.
+ * The area step's words are version 2 since 24 Dec 2026 (the plan's ruling: it asks for the area's companies, the ones
+ * whose own business the area names, no longer for who sells into the area). A stored form and a recorded fixture keep
+ * the version they were written under.
+ */
 export const FORM_READ_WORDS_VERSION = 1;
-export const FORM_AREA_WORDS_VERSION = 1;
+export const FORM_AREA_WORDS_VERSION = 2;
 /** The read step's own limits (the plan's ruling on Q2): its own request, one call with no search. */
 export const FORM_READ_MODEL_MS = 10_000;
 export const FORM_READ_OUTPUT_TOKENS = 300;

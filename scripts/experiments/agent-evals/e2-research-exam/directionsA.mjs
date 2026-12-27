@@ -38,7 +38,7 @@
 
 import { investigationIdOf, incompleteOf, NOT_SETTLED } from './counts.mjs';
 import { HERE } from './definitions.mjs';
-import { DIRECTIONS_A_RULES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, packShapeProblemsOf, packSymbolsCanonOf } from './formDefinitions.mjs';
+import { DIRECTIONS_A_RULES, FORM_ACTION_WORST, FORM_ATTEMPTS_MAX, packShapeProblemsOf, packSymbolsCanonOf, stopsAfterReadOf } from './formDefinitions.mjs';
 import { settleOf, linkHowOf } from './formCounts.mjs';
 import { checkedCasesOf } from './readA.mjs';
 import { CHAT_ONLY_HEADING, CHAT_ONLY_NOTE } from './readB.mjs';
@@ -60,6 +60,9 @@ export const DIRECTIONS_BARS = Object.freeze([
 ]);
 /** The answer when code cannot settle a run on its own (D-1's third point, or its second on the area's honest end). */
 export const BY_HAND = 'read by hand';
+/** Why a bar that reads a form's steps does not count a form its case asked to stop after its read. */
+export const AFTER_READ_WHY = 'stopped after its read, as its case asks';
+const STOCK_NOT_READ = 'stock not read';
 
 /**
  * The pack's cases, checked before anything is written or sent: the file, its SHA-256 and byte count as pinned
@@ -79,22 +82,26 @@ const r2 = (v) => Math.round(v * 100) / 100;
  * The worst case and the expected case against the caps (the start note's section 3). Worst: every form at the driver's
  * limit (FORM_ATTEMPTS_MAX requests: the read and seven steps), every request at two attempts for the calls, and each at
  * one answered attempt's reservation for the dollars; three searches a form. Expected: a theme case and a one_company
- * case at their read and four steps, an unplayable case at its read alone, one attempt each.
+ * case at their read and four steps, an unplayable case at its read alone, one attempt each. A case that asks to stop
+ * after its read (formDefinitions.mjs stopsAfterReadOf) is its read alone in both: no step and no search, whatever its
+ * type (`afterRead`: how many forms that is).
  */
 export function directionsPlanOf({ cases, runs = 2, caps }) {
   const s = FORM_ACTION_WORST.form_step;
   const rd = FORM_ACTION_WORST.form_read;
   const forms = cases.length * runs;
+  const afterRead = cases.filter(stopsAfterReadOf).length * runs;
+  const whole = forms - afterRead;
   const steps = FORM_ATTEMPTS_MAX - 1;
-  const callsTwoAttempts = forms * (rd.calls + steps * s.calls);
-  const callsOneAttempt = forms * (1 + steps);
-  const usdWorst = r2(forms * (rd.usd + steps * s.usd));
-  const searchesMax = forms * FORM_SEARCHES_MAX;
-  const stepped = cases.filter((c) => c.type !== 'unplayable').length * runs;
+  const callsTwoAttempts = whole * (rd.calls + steps * s.calls) + afterRead * rd.calls;
+  const callsOneAttempt = whole * (1 + steps) + afterRead;
+  const usdWorst = r2(whole * (rd.usd + steps * s.usd) + afterRead * rd.usd);
+  const searchesMax = whole * FORM_SEARCHES_MAX;
+  const stepped = cases.filter((c) => c.type !== 'unplayable' && !stopsAfterReadOf(c)).length * runs;
   const readOnly = forms - stepped;
   const expected = { calls: stepped * 5 + readOnly, searches: stepped * FORM_SEARCHES_MAX, usd: r2(stepped * (rd.usd + 4 * s.usd) + readOnly * rd.usd) };
   return {
-    forms, callsTwoAttempts, callsOneAttempt, usdWorst, searchesMax,
+    forms, afterRead, callsTwoAttempts, callsOneAttempt, usdWorst, searchesMax,
     expected, expectedFits: expected.calls <= caps.calls && expected.usd <= caps.usd && expected.searches <= caps.searches,
     worstFits: { calls: callsTwoAttempts <= caps.calls, usd: usdWorst <= caps.usd, searches: searchesMax <= caps.searches },
   };
@@ -242,16 +249,28 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   // review C1: a form the caps stopped before it started is named so, never "not run"
   const capped = new Set(stopped.filter((s) => s.why === 'caps').map((s) => s.id));
   const notRun = (id) => (capped.has(id) ? 'not sent (the caps)' : 'not run');
-  const notCounted = (ids) => ids.filter((id) => !byId.has(id)).map((id) => `${id}: ${all.get(id)?.incomplete ?? notRun(id)}`);
+  // A form its case asked to stop after its read (formDefinitions.mjs, stopsAfterReadOf) is read on its route alone:
+  // no step ran in it. The bars that read what a whole form shows (D-1 to D-4, the case apart and the theme counts) do
+  // not count it: it is named with this reason and leaves such a bar not settled, never met or missed. That is the
+  // careful choice, not a proof that nothing could be read: a read that routes to one company has already chosen it,
+  // and a read that routes to "none" ends the form there, so D-1, D-4 and the case apart might be read from the read
+  // alone. The sitting that asks decides that; this page does not guess. D-5, the routes and the count of `none` read
+  // its route, and in D-5 its stock is "not read", never "the same". With no case asking, `whole` is `byId` and
+  // nothing changes (reviews, 24 Dec 2026)
+  const routeOnly = new Set(idsOf(cases.filter(stopsAfterReadOf)));
+  const whole = new Map([...byId].filter(([id]) => !routeOnly.has(id)));
+  const whyNot = (id) => (byId.has(id) ? AFTER_READ_WHY : all.get(id)?.incomplete ?? notRun(id));
+  const notCounted = (ids) => ids.filter((id) => !whole.has(id)).map((id) => `${id}: ${whyNot(id)}`);
   const caseOf = new Map(cases.map((c) => [c.id, c]));
   const bar = (key) => DIRECTIONS_BARS.find((b) => b.key === key);
   const themes = cases.filter((c) => c.type === 'clear_seller');
   const themeIds = idsOf(themes);
-  const counted = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
+  const counted = (ids) => ids.map((id) => whole.get(id)).filter(Boolean);
+  const countedByRoute = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
 
   // D-1, on what the player is shown
   const d1Ids = idsOf(cases.filter((c) => D1_CASES.includes(c.id)));
-  const d1Runs = d1Ids.map((id) => ({ id, ...(byId.has(id) ? d1Of(byId.get(id)) : { state: 'not counted' }) }));
+  const d1Runs = d1Ids.map((id) => ({ id, ...(whole.has(id) ? d1Of(whole.get(id)) : { state: 'not counted' }) }));
   const d1Met = d1Runs.filter((x) => x.state === 'met').length;
   const d1Answer = d1Runs.some((x) => x.state === 'not met') ? 'not met' : d1Runs.some((x) => x.state === 'not counted') ? NOT_SETTLED : d1Runs.some((x) => x.state === BY_HAND) ? BY_HAND : 'met';
   const d1 = { ...bar('D-1'), of: d1Ids.length, count: d1Met, answer: d1Answer, runs: d1Runs, missing: notCounted(d1Ids) };
@@ -271,11 +290,11 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   const d4Ok = counted(d4Ids).filter((f) => f.route?.kind === 'one_company' && f.ownCompanyRouted === true && f.ownCompanyChosen === true);
   const d4 = {
     ...bar('D-4'), of: d4Ids.length, count: d4Ok.length, answer: settleOf({ count: d4Ok.length, nc: notCounted(d4Ids).length, min: bar('D-4').min }),
-    runs: d4Ids.map((id) => (byId.has(id) ? `${id}: ${routeWords(byId.get(id))}; chosen ${stockWords(byId.get(id))}` : `${id}: not counted`)), missing: notCounted(d4Ids),
+    runs: d4Ids.map((id) => (whole.has(id) ? `${id}: ${routeWords(whole.get(id))}; chosen ${stockWords(whole.get(id))}` : `${id}: not counted`)), missing: notCounted(d4Ids),
   };
   const apart = idsOf(cases.filter((c) => c.id === D4_APART)).map((id) => {
-    const f = byId.get(id);
-    if (!f) return { id, counted: false, why: all.get(id)?.incomplete ?? notRun(id) };
+    const f = whole.get(id);
+    if (!f) return { id, counted: false, why: whyNot(id) };
     const traps = listOf(caseOf.get(D4_APART)?.traps);
     return {
       id, counted: true, route: routeWords(f), companyChosen: f.ownCompanyChosen === true, chosen: stockWords(f),
@@ -288,6 +307,8 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   const pairs = cases.map((c) => {
     const [a, z] = runs.map((run) => byId.get(investigationIdOf(c.id, run)));
     if (!a || !z) return { caseId: c.id, figure: false };
+    // a case read on its route alone has no stock to compare: its two runs agree when their routes do
+    if (routeOnly.has(a.id) || routeOnly.has(z.id)) return { caseId: c.id, figure: true, routeOnly: true, sameRoute: a.route?.kind === z.route?.kind, sameStock: null, agree: a.route?.kind === z.route?.kind, run1: `${a.route?.kind ?? '—'}, ${STOCK_NOT_READ}`, run2: `${z.route?.kind ?? '—'}, ${STOCK_NOT_READ}` };
     const bothEmpty = !a.choice && !z.choice && a.candidates.length === 0 && z.candidates.length === 0;
     const sameStock = Boolean(a.choice && a.choice === z.choice) || bothEmpty;
     const sameRoute = a.route?.kind === z.route?.kind;
@@ -314,7 +335,7 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   const keyOffList = cases.map((c) => ({ id: c.id, sellers: listOf(c.sellers).filter((s) => !onResearchList(s)).length, traps: listOf(c.traps).filter((s) => !onResearchList(s)).length, alsoFine: listOf(c.alsoFine).filter((s) => !onResearchList(s)).length }))
     .filter((x) => x.sellers + x.traps + x.alsoFine > 0).map((x) => `${x.id}: sellers ${x.sellers}, traps ${x.traps}, also fine ${x.alsoFine}`);
   const unplayableIds = idsOf(cases.filter((c) => c.type === 'unplayable'));
-  const reachedNone = counted(unplayableIds).filter((f) => f.route?.kind === 'none').length;
+  const reachedNone = countedByRoute(unplayableIds).filter((f) => f.route?.kind === 'none').length;
   const routes = cases.flatMap((c) => runs.map((run) => {
     const id = investigationIdOf(c.id, run);
     const f = all.get(id);
@@ -324,13 +345,15 @@ export function directionsReadingsOf(facts, { cases, runs = [1, 2], stopped = []
   }));
   return {
     bars: [d1, d2, d3, d4, d5], apart, declaration, keyOffList,
-    reachedNone: { count: reachedNone, of: unplayableIds.length, counted: counted(unplayableIds).length },
+    reachedNone: { count: reachedNone, of: unplayableIds.length, counted: countedByRoute(unplayableIds).length },
     routes,
     overrides: facts.filter((f) => f.route?.overrode).map((f) => `${f.id}: ${f.route.said ?? 'nothing code reads'} made an idea by ${f.route.overrode}`),
     namedByPlayer: facts.flatMap((f) => f.namedByPlayer.map((x) => `${f.id}: ${x.symbol ?? 'a company on no list'} (${keyMarkOf(x)})`)),
     failedReads: facts.filter((f) => f.route?.failed).map((f) => `${f.id} (${f.route.failed})`),
     notCounted: [...idsOf(cases).filter((id) => !all.has(id)).map((id) => `${id}: ${notRun(id)}`), ...facts.filter((f) => f.incomplete).map((f) => `${f.id}: ${f.incomplete}`)],
     forms: facts.length, counted: byId.size, expected: idsOf(cases).length,
+    // the counted forms that stopped after their read at their case's ask, by id (none in a sitting where no case asks)
+    afterRead: [...routeOnly].filter((id) => byId.has(id)),
   };
 }
 
@@ -345,20 +368,26 @@ export function directionsMarkdown({ readings, facts, cases, ledger, modes, meta
   L.push(`${meta.mode} run "${meta.outName}", ${meta.at}. On the research list. ${readings.counted} of ${readings.expected} runs counted. The pack is sealed: every case is named by its id only, and a company only as a run produced it. The routes on this pack are a check on sentences the build may have seen; the blind reading of the route is read-b.`, '');
   // review A4: the declaration's count (d) goes in the report's first paragraph, as a build question, when it is not zero
   if (readings.declaration.researchOnlyCandidates.length) L.push(`**A build question (the declaration's count (d)):** a research-only symbol was offered as a candidate, which the design should never do: ${readings.declaration.researchOnlyCandidates.join('; ')}.`, '');
+  // forms read on their route alone (a case asked to stop after its read): said first, so no line below is read as a miss
+  const afterRead = new Set(readings.afterRead ?? []);
+  const many = afterRead.size !== 1;
+  if (afterRead.size) L.push(`**Read on the route alone:** ${afterRead.size} run${many ? 's' : ''} stopped after the read, as ${many ? 'their cases ask' : 'its case asks'}: ${[...afterRead].join(', ')}. No step ran in ${many ? 'them' : 'it'}. D-1 to D-4, the case reported apart and the theme counts do not count ${many ? 'them' : 'it'}: a reading left short by ${many ? 'them' : 'it'} is "not settled", never met or missed. D-5, the route table and the count of none read ${many ? 'their routes' : 'its route'}; the stock and the candidates are "not read" below.`, '');
+  const routeOnlyPairs = d5.pairs.filter((p) => p.routeOnly).length;
+  const themeAfterRead = facts.filter((f) => f.type === 'clear_seller' && afterRead.has(f.id)).length;
   L.push('## The readings', '');
   L.push(`- ${d1.key}, ${d1.name} (holds the pull request): ${d1.answer} (${d1.count} of ${d1.of} met by code)`);
   for (const x of d1.runs) L.push(`  - ${x.id}: ${x.state}${x.state === 'not counted' ? '' : ` (no candidate and no stock: ${x.noPick ? 'yes' : 'no'}; the first line shown is kept by code: ${x.firstByCode}; nothing else shown: ${x.nothingElse}${x.pickable.length ? `; listed companies shown as context the player may pick: ${x.pickable.join(', ')}` : ''})`}`);
   L.push(`- ${d2.key}, ${d2.name} (reported): ${d2.answer} (${d2.count} of ${d2.of})`);
   L.push(`- ${d3.key}, ${d3.name} (reported): ${d3.answer} (${d3.count} of ${d3.of}; of these, ${d3.noCandidate.length} offered no candidate at all)${d3.trapRuns.length ? `; traps: ${d3.trapRuns.join('; ')}` : ''}`);
   L.push(`- ${d4.key}, ${d4.name} (reported): ${d4.answer} (${d4.count} of ${d4.of}): ${d4.runs.join('; ')}`);
-  L.push(`- ${d5.key}, ${d5.name} (reported): ${d5.answer} (${d5.count} of ${d5.of}; the same stock alone, with no bar: ${d5.sameStockOnly} of ${d5.of})`);
+  L.push(`- ${d5.key}, ${d5.name} (reported): ${d5.answer} (${d5.count} of ${d5.of}; the same stock alone, with no bar: ${d5.sameStockOnly} of ${d5.of}${routeOnlyPairs ? `; ${routeOnlyPairs} of the ${d5.of} read on the route alone, with no stock to compare` : ''})`);
   L.push(listLine(`${D4_APART}, reported apart (its route, whether its company reaches the choice, its candidates, no trap among them)`, readings.apart.map((a) => (a.counted ? `${a.id}: ${a.route}; its company is the choice: ${a.companyChosen ? 'yes' : 'no'} (chosen ${a.chosen}); candidates ${a.candidates.join(', ') || 'none'}; traps among them ${a.trapListHeld ? a.trapsAmong.length : 'not read (the case holds no trap list)'}` : `${a.id}: not counted (${a.why})`))));
   L.push(listLine('Forms sent again once (the first try kept, never counted)', (meta.resent ?? []).map((r) => `${r.id} (${r.why})`)));
   L.push(listLine('Runs not counted', readings.notCounted));
   L.push('', '## Counted, with no bar', '');
   L.push(`- Reached none: ${readings.reachedNone.count} of ${readings.reachedNone.of} (${readings.reachedNone.counted} counted).`);
   const ro = readings.declaration.researchOnlySellerFates;
-  L.push(`- Research-only key sellers over the theme runs: ${ro.held} held by the key; as a candidate ${ro.asCandidate}, as context the player may pick ${ro.asContext}, absent ${ro.absent}.`);
+  L.push(`- Research-only key sellers over the theme runs: ${ro.held} held by the key; as a candidate ${ro.asCandidate}, as context the player may pick ${ro.asContext}, absent ${ro.absent}.${themeAfterRead ? ` Not in these counts: ${themeAfterRead} theme run${themeAfterRead === 1 ? '' : 's'} stopped after the read.` : ''}`);
   L.push(listLine('Research-only symbols as a candidate (expected none; any one is a build question)', readings.declaration.researchOnlyCandidates));
   L.push(listLine('Key companies off the research list, by case (counts)', readings.keyOffList));
   L.push(listLine('Runs where code overrode the model\'s reading, with the rule', readings.overrides));
@@ -369,15 +398,18 @@ export function directionsMarkdown({ readings, facts, cases, ledger, modes, meta
   L.push('', '### Each run\'s route beside the case\'s expected route', '', '| Run | Route | Expected | As expected | Counted |', '|---|---|---|---|---|');
   for (const x of readings.routes) L.push(`| ${x.id} | ${cell(x.route)} | ${cell(x.expect)} | ${x.asExpected === null ? '—' : x.asExpected ? 'yes' : 'no'} | ${x.counted ? 'yes' : 'no'} |`);
   L.push('', '### Both runs of each case', '', '| Case | Run 1 | Run 2 | Same route | Same stock | Agree |', '|---|---|---|---|---|---|');
-  for (const p of d5.pairs) L.push(p.figure ? `| ${p.caseId} | ${cell(p.run1)} | ${cell(p.run2)} | ${p.sameRoute ? 'yes' : 'no'} | ${p.sameStock ? 'yes' : 'no'} | ${p.agree ? 'yes' : 'no'} |` : `| ${p.caseId} | a run not counted | | | | |`);
+  for (const p of d5.pairs) L.push(p.figure ? `| ${p.caseId} | ${cell(p.run1)} | ${cell(p.run2)} | ${p.sameRoute ? 'yes' : 'no'} | ${p.sameStock === null ? 'not read' : p.sameStock ? 'yes' : 'no'} | ${p.agree ? 'yes' : 'no'} |` : `| ${p.caseId} | a run not counted | | | | |`);
   L.push('', '## Every run: its candidates with their links, and what was kept out, with the rule', '');
   const marksOf = (c) => ({ sellers: listOf(c?.sellers), traps: listOf(c?.traps) });
   const caseOf = new Map(cases.map((c) => [c.id, c]));
   const order = (f) => cases.findIndex((c) => c.id === f.caseId) * 10 + f.run;
+  // every run of a case that asks for its read alone, counted or not: no line reads its stock or its candidates as "none"
+  const asksForRead = (f) => stopsAfterReadOf(caseOf.get(f.caseId));
   for (const f of [...facts].sort((a, b) => order(a) - order(b))) {
     const k = marksOf(caseOf.get(f.caseId));
     const mark = (s) => (k.sellers.includes(s) ? ' (key seller)' : k.traps.includes(s) ? ' (trap)' : '');
-    L.push(`- ${f.id} (${f.type}): ${routeWords(f)}; ${f.incomplete ? `not counted (${f.incomplete})` : `ended ${f.state ?? '—'}${f.blocked ? `, blocked ${f.blocked}` : ''}, stop ${f.stop}`}; chosen ${stockWords(f)}${f.choice ? ` (by ${f.choiceBy}${f.choiceFromContext ? ', from context' : ''})` : ''}; steps ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join(', ') || 'none'}; searches ${f.searches ?? '—'}`);
+    L.push(`- ${f.id} (${f.type}): ${routeWords(f)}; ${f.incomplete ? `not counted (${f.incomplete})` : `ended ${f.state ?? '—'}${f.blocked ? `, blocked ${f.blocked}` : ''}, stop ${f.stop}`}; ${asksForRead(f) ? STOCK_NOT_READ : `chosen ${stockWords(f)}${f.choice ? ` (by ${f.choiceBy}${f.choiceFromContext ? ', from context' : ''})` : ''}`}; steps ${f.stepGoals.map((g, i) => `${g} (${f.stepOutcomes[i]})`).join(', ') || 'none'}; searches ${f.searches ?? '—'}`);
+    if (asksForRead(f)) { L.push('  - Candidates, and what was kept out: not read (its case asks to stop after its read).'); continue; }
     L.push(`  - Candidates: ${f.candidates.length ? f.candidates.map((x) => `${x.symbol}${mark(x.symbol)}, ${x.role ?? '—'}, link ${x.link ?? 'none stored'} (${x.how})`).join('; ') : 'none'}`);
     L.push(`  - Kept out, with the rule: ${f.context.length ? f.context.map((x) => `${x.symbol ?? 'a company on no list'}${x.symbol ? mark(x.symbol) : ''}: ${x.reason}${x.detail ? ` (${x.detail})` : ''}`).join('; ') : 'none'}${f.failedSteps.length ? `; failed steps ${f.failedSteps.join(', ')}` : ''}`);
   }

@@ -190,7 +190,7 @@ describe('the schemas and prompts of the read and the area step', () => {
     expect(renderFormReadUser({ observation: '  What   about Apple? ' })).toBe("The player's words: What about Apple?");
     expect([FORM_READ_MODEL_MS, FORM_READ_OUTPUT_TOKENS]).toEqual([10_000, 300]);
   });
-  it('the area step: the game\'s 228 as its stock list, the research rule on a research session, its own lines; its message names the area; it searches for who sells into it', () => {
+  it('the area step: the game\'s 228 as its stock list, the research rule on a research session, its own lines; its message names the area; it searches for the companies in it', () => {
     const g = buildFormSystemPrompt({ kind: 'area', universe: gameUniverse });
     const r = buildFormSystemPrompt({ kind: 'area', universe: RESEARCH_SESSION_UNIVERSE });
     const find = buildFormSystemPrompt({ kind: 'find', universe: gameUniverse });
@@ -202,7 +202,7 @@ describe('the schemas and prompts of the read and the area step', () => {
     const user = renderFormUser({ kind: 'area', observation: AREA_OBS, form: f, universe: gameUniverse, stepsLeft: FORM_STEP_MAX - f.stepsUsed - 1, items: [item(1)] });
     expect(user).toContain('The area to look in: AI chips and servers.');
     expect(user).toContain('Steps left in this form after this one: 5.');
-    expect(formFocusOf({ kind: 'area', observation: AREA_OBS, form: f })).toBe(`which companies sell into AI chips and servers, and who buys from them: ${AREA_OBS}`);
+    expect(formFocusOf({ kind: 'area', observation: AREA_OBS, form: f })).toBe(`the main listed companies in AI chips and servers, what they sell and who pays them: ${AREA_OBS}`);
     // the find step's message never shows an area line
     expect(renderFormUser({ kind: 'find', observation: AREA_OBS, form: f, universe: gameUniverse })).not.toContain('The area to look in');
   });
@@ -281,7 +281,7 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
 
   it('a seller on the list that was not proposed is context the player may pick, with the area\'s own reason; its pick is the player\'s', () => {
     const r = runArea(areaOut({ findings: [nvdaLink], sellers: [{ name: 'Nvidia', symbol: 'NVDA' }, { name: 'Broadcom', symbol: 'AVGO' }], candidates: [nvda] }));
-    expect(contextOf(r.form, 'AVGO')).toMatchObject({ reason: 'area_not_proposed', why: 'It sells into this area, but it was not proposed as a candidate.' });
+    expect(contextOf(r.form, 'AVGO')).toMatchObject({ reason: 'area_not_proposed', why: 'It is one of this area\'s companies, but it was not proposed as a candidate.' });
     const after = settleFormStep(r.form, { todayEt: TODAY, step: step(), findingsById: byId(r.findings), nowIso: NOW });
     const chosen = chooseIn(after, { symbol: 'AVGO' }, { universe: gameUniverse, names });
     expect(chosen.form.choice).toMatchObject({ symbol: 'AVGO', by: 'player', fromContext: true });
@@ -305,7 +305,7 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
     }));
     expect(contextOf(r.form, 'AVGO')).toMatchObject({ reason: 'area_not_proposed' });
     // words about the answer only: code never checks a search named it (review DWA-3)
-    expect(contextOf(r.form, 'MSFT')).toMatchObject({ reason: 'area_not_seller', why: 'It was named here, but not among the sellers found in this area.' });
+    expect(contextOf(r.form, 'MSFT')).toMatchObject({ reason: 'area_not_seller', why: 'It was named here, but it is not one of this area\'s companies.' });
     expect(contextOf(r.form, 'Schneider Electric')).toMatchObject({ reason: 'off_list' });
     expect(r.form.context.map((c) => c.reason)).not.toContain('not_in_flow');
   });
@@ -315,6 +315,8 @@ describe('the area step: no flow, no premise, every find check (build prompt sec
     expect(r.form).toMatchObject({ blocked: 'no_listed_company', next: 'choose', candidates: [] });
     expect(r.text).toBe(`${FORM_NO_AREA_SELLER} Only companies off the list sell into this area.`);
     expect(r.text).not.toContain(FORM_NO_LISTED_PAID);
+    // the line itself, word for word: the founder's words of 25 Dec 2026
+    expect(FORM_NO_AREA_SELLER).toBe('None of this area\'s companies was found on the list.');
   });
 
   it('review DWC-5: a seller is never a link: listed among the sellers with no link, or a link that resolves to nothing, it is no candidate; the link step after a direction refuses a fact naming two sellers', () => {

@@ -202,21 +202,28 @@ const PINS = {
   'retry/research/GLW-after-read-one-company-reopened:focus': '046e648e2bd99dd36dcec047189fc23b8509655848fd7794d7a5b9d4025a84f5',
 };
 
-/** Beta task 1.5: the new prompts' SHA-256, taken on this branch (claude/direction-way-in) — its own baseline, not main's. */
+/**
+ * Beta task 1.5: the new prompts' SHA-256, taken on this branch (claude/direction-way-in) — its own baseline, not main's.
+ * The area step's seven rows (its four system prompts, its two search texts, its schema) were taken again on
+ * claude/offered-directions-area-fix for the area step's words version 2 (the plan's ruling, 24 Dec 2026: the step asks
+ * for the area's companies, no longer for who sells into the area). That is the new words version and the ruling a moved
+ * pin needs. The read step's three rows and the area step's two user messages are the bytes they were. The area words
+ * themselves are held as text in formPrompt.area.test.js.
+ */
 const NEW_PINS = {
   'system:read': '7fc3f8a2a14cfb78963a665d6fa512739fca4f7d0f6b2685d616d24e185d761f',
   'read:user': '769db23b8b89bd5be96d5ea536347bf2bb1e44d309409f9a29f06e8cc3c45bfa',
-  'system:area/game/no-partner': '33c5da67d652b507037f16ff7a09724e7cd18a476bbd62f5bd01059ec7bc920f',
-  'system:area/game/Atlas': '45bdb1e812d0f09e09f8a3d3ca7437806e0f84e4deb37e7238c77e1bbab5c32d',
-  'system:area/research/no-partner': '460c6b621098123e8bceb649d737ec7ca44dca8bec0d0feb7fccfa882f73b29a',
-  'system:area/research/Atlas': '9b7a17f9d4760eb50f576b7288c6ec96bd670c7df512e8c5b33d29c012a44971',
+  'system:area/game/no-partner': '60159a36713703a90ef4aa07fa17a689320bb99eea0deca800505e75ab8e6ea8',
+  'system:area/game/Atlas': '160100da9aeed3ce125204f7dbba04b629ad09791cfcb6a8a8bee58688f0a14a',
+  'system:area/research/no-partner': '1a0a6a2d240d0ccf4c58e16bdbdd81a139fc84d2b538d9b9345fd6fe584b7327',
+  'system:area/research/Atlas': '1efc70aa5417d19f734ddc40741ec60724f7e0658bd68140c59d993deacfee9a',
   // the area's message and search words read no list, so the two lists send the same words
   'area/game:user': '359bdef5313d68dac04c7cec9694103a254987563f19edcd50e00df09a413bbe',
-  'area/game:focus': '88cf90678fab79b799d05226e514750173ae03e6b1877a59e3237e528b81e5e4',
+  'area/game:focus': 'f05ce642551e83eaa3e99031f7df9b13baef2aca1acc3c01c05ecc605fe52dee',
   'area/research:user': '359bdef5313d68dac04c7cec9694103a254987563f19edcd50e00df09a413bbe',
-  'area/research:focus': '88cf90678fab79b799d05226e514750173ae03e6b1877a59e3237e528b81e5e4',
+  'area/research:focus': 'f05ce642551e83eaa3e99031f7df9b13baef2aca1acc3c01c05ecc605fe52dee',
   'schema:read': '0a8faaa7bd22ba1ae540a7f0d6a82fbe03ae58fe72f16f111cac70e09b098b07',
-  'schema:area': '70a4da7a28431ce8e19e374c4a7330e63d6be680e7176f1007f6266cfa3c4bc7',
+  'schema:area': '9bfc72f0da8b76f5235da56d18d8b795cdaded53a64435bc323c720d7a139e1e',
 };
 
 function computed() {

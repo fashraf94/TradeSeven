@@ -775,8 +775,9 @@ const CONTEXT_REASONS = Object.freeze({
   loses: 'It does not gain if your idea is right.',
   // beta task 1.5, the area step: a seller its answer found on the session's list (the plan's ruling on Q-C), and any
   // other name it kept as context, which its sellers list does not name (words about the answer only: review DWA-3)
-  area_not_proposed: 'It sells into this area, but it was not proposed as a candidate.',
-  area_not_seller: 'It was named here, but not among the sellers found in this area.',
+  // the founder's words of 25 Dec 2026: the area step looks for the area's own companies, so "sells into" read wrong
+  area_not_proposed: 'It is one of this area\'s companies, but it was not proposed as a candidate.',
+  area_not_seller: 'It was named here, but it is not one of this area\'s companies.',
 });
 /**
  * Beta task 1.5, the plan's ruling on Q3 (14 Dec): on a direction, a company the player's words name still goes to

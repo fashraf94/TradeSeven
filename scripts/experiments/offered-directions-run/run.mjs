@@ -1,8 +1,9 @@
 // scripts/experiments/offered-directions-run/run.mjs
 //
-// Offered directions (pilot build S2), the run stop — THE RUN: each catalogue text as the player's words, twice, the read
-// and the area step, through the route's own handler. Run 1 goes through every text before run 2 starts, so a run cut
-// short by its cap has read every text once before any text twice.
+// Offered directions (pilot build S2), the run stop — THE RUN: each catalogue text as the player's words, twice, the read,
+// the area step and (where names wait for a link) the one link step after it, through the route's own handler. Run 1
+// goes through every text before run 2 starts, so a run cut short by its cap has read every text once before any text
+// twice.
 //
 // WHAT IT TOUCHES. A fresh in-memory store for each form; two hosts in a real run (the model's and the search's), none in
 // a dry run; the run's folder OUTSIDE the repository. Nothing is written to a live database and no request goes to the
@@ -101,14 +102,18 @@ function scrubbedErrorOf(err) {
  *   catalogueVersion
  *   gameHas                       (symbol) => is it on the game's list
  *   idOf                          () => a fresh id
+ *   nextStepKindOf                the route's own next-step function (form.js formStepKindOf): the driver asks it after
+ *                                 the area step, and drives the link step only when it says `link`
+ *   dryCompany                    { name, symbol }, a company on the form's list, or nothing. A dry run's own model
+ *                                 proposes it with no link at every area step, so every dry form drives its link step
  * @param {object} opts
  *   mode 'dry' | 'real'; capUsd; parent (the runs' folder, outside the repository) and name (the run's folder in it; it
  *   must not exist); runs; textIds (a subset, by id, each once); founderSaidGo (a real run needs it true: askedOf sets
- *   it); log; dryModel (a dry run's model, for the harness's own rows)
+ *   it); log; dryModel and drySearch (a dry run's model and search, for the harness's own rows)
  */
 export async function runOffered(deps, opts) {
-  const { handler, resetUidRateLimits, makeDb, sessionsCollection, prices, entries, catalogueVersion, gameHas, idOf } = deps;
-  const { mode, capUsd, parent, name, runs = RUNS, textIds = null, founderSaidGo = false, log = console.log, dryModel = null } = opts;
+  const { handler, resetUidRateLimits, makeDb, sessionsCollection, prices, entries, catalogueVersion, gameHas, idOf, nextStepKindOf, dryCompany = null } = deps;
+  const { mode, capUsd, parent, name, runs = RUNS, textIds = null, founderSaidGo = false, log = console.log, dryModel = null, drySearch = null } = opts;
   // the run's own checks, whoever calls it: the mode, the go, the cap, the folder
   if (mode !== 'dry' && mode !== 'real') throw new Error('offered run: the mode must be dry or real');
   const dry = mode === 'dry';
@@ -150,8 +155,8 @@ export async function runOffered(deps, opts) {
     const save = (state) => put(LEDGER_FILE, json({ mode, name, ...state, spentUsd: state.spentMicros / 1e6 }));
     seam.ledger = makeLedger(capUsd, save, { spentBeforeMicros: earlier.spentMicros });
     save(seam.ledger.state); // the ledger is in the run's folder from the first moment
-    seam.transport = dry ? (dryModel ?? fakeModel({ textOf: () => seam.text })) : 'real';
-    seam.searchTransport = dry ? fakeSearch() : 'real';
+    seam.transport = dry ? (dryModel ?? fakeModel({ textOf: () => seam.text, waiting: dryCompany })) : 'real';
+    seam.searchTransport = dry ? (drySearch ?? fakeSearch()) : 'real';
     const realBefore = earlier.runs.filter((r) => r.mode === 'real');
     say(`[offered run] real runs before this one: ${realBefore.length}, which spent $${(earlier.spentMicros / 1e6).toFixed(4)} of the cap; left for this run: $${Math.max(0, capUsd - earlier.spentMicros / 1e6).toFixed(4)}`);
 
@@ -165,13 +170,13 @@ export async function runOffered(deps, opts) {
       for (const run of runs) {
         for (const entry of chosen) {
           under = { id: entry.id, run };
-          const record = await runForm({ handler, resetUidRateLimits, makeDb, mintId: idOf, sessionsCollection }, { entry, run });
+          const record = await runForm({ handler, resetUidRateLimits, makeDb, mintId: idOf, sessionsCollection, nextStepKindOf }, { entry, run });
           records.push(record);
           under = null;
           put(path.join('records', `${entry.id}.run${run}.json`), json(record));
           const f = factsOf(record, gameHas);
           // counts only on the console: no company and no model sentence
-          say(`[offered run] ${records.length}/${planned} ${entry.id} run ${run}: ${record.stop}; read ${f.readAs ?? 'no reading'}; proposed on the game's list ${f.gameProposed ?? 'n/a'}; spent by this run $${seam.ledger.spentUsd().toFixed(4)}`);
+          say(`[offered run] ${records.length}/${planned} ${entry.id} run ${run}: ${record.stop}; read ${f.readAs ?? 'no reading'}; proposed on the game's list ${f.gameProposed ?? 'n/a'}; waiting for a link ${f.waitedBefore ?? 'n/a'}, after the last step ${f.waitedAfter ?? 'n/a'}; kept at the end ${f.keptLast ?? 'n/a'}; spent by this run $${seam.ledger.spentUsd().toFixed(4)}`);
         }
       }
     } catch (err) {
