@@ -18,6 +18,7 @@
 //   newsOf         the headlines the reader kept that no finished reading has seen, the newest first.
 //   movesOf        the unusual moves since the last check, and the three moves side by side (addition 2): the stock's,
 //                  its sector fund's and the market's over the same closes. No difference is computed, no cause said.
+//                  Across a fund's own split that fund's side is withheld, never restated: not known for that stretch.
 //   paidTurnOf     whether a strained plan's check may pay: its first three, then every second one (21 Dec).
 //   gapsRuledOf    which gaps make the result `data_gap`, which bring the next check forward, and for how long
 //                  (ruling 8: three checks in a row at most, then the plan's own schedule).
@@ -93,6 +94,10 @@ export const GAPS = Object.freeze({
   // an unusual move whose sector fund's or the market's move is not stored: the "moved" line states the parts that
   // are stored, the gap is recorded, and it is never the result (ruling 2 on session 1)
   moves_not_stored: Object.freeze({ result: false, forward: false, line: null }),
+  // the sector fund or the market fund had a split of its own inside the stretch the three moves are measured over (or
+  // whether it had one was never recorded): that side is not known for the stretch. Named, and never the result
+  fund_own_split: Object.freeze({ result: false, forward: false, line: null }),
+  fund_split_unknown: Object.freeze({ result: false, forward: false, line: null }),
   // one market day with no stored price, with tested days after it: named, the other days are still tested, and the
   // day itself is tested by a later check if its price comes in
   price_missing_day: Object.freeze({ result: false, forward: false, line: null }),
@@ -351,19 +356,53 @@ const pairOf = (symbol, fromClose, toClose) => (isPos(fromClose) && isPos(toClos
   ? { symbol, fromClose, toClose, move: toClose / fromClose - 1 }
   : { symbol, fromClose: isPos(fromClose) ? fromClose : null, toClose: isPos(toClose) ? toClose : null, move: null, reason: 'no_price' });
 
+/** Why a fund's side of a move is withheld for the fund's own split: it had one, or nobody recorded whether it did. */
+export const FUND_SPLIT_REASONS = Object.freeze(['fund_own_split', 'fund_split_unknown']);
+/**
+ * The reason a fund's side is withheld over a stretch, or null (the plan thread's answer 1 of 23 Dec 2026, on session 2:
+ * "Across a fund's own split the check never restates the fund's side and never shows a move for it"). ANY split of the
+ * fund's own withholds it, one with an exact ratio too: only a stock's own closes are ever restated here. A day whose
+ * split answer was never recorded withholds it too, as it does for the stock. `fundSplits`: `[{ symbol, date, kind }]`,
+ * each answer that is not "none" (source.js); the stretch is the days after `from`, up to and including `to`.
+ */
+function fundWithheldOf({ symbol, fundSplits, from, to }) {
+  const inside = (Array.isArray(fundSplits) ? fundSplits : []).filter((s) => s?.symbol === symbol && isIsoDay(s.date) && s.date > from && s.date <= to);
+  if (inside.length === 0) return null;
+  return inside.some((s) => s.kind === 'exact' || s.kind === 'indicated') ? 'fund_own_split' : 'fund_split_unknown';
+}
+
+/**
+ * A one-day move with the sides of a fund that split that very day taken out. The wake's own reading withholds them
+ * already (planWakes/moves.js: `split_restated`, `split_in_window`, `splits_unknown`); this holds the ruling whatever a
+ * stored move says. The stock's move stands.
+ */
+export function withoutSplitFund(m, fundSplits) {
+  const withheld = new Set(splitSidesOf(m, fundSplits).map((s) => s.symbol));
+  return { ...m, fundMove: withheld.has(m.fundSymbol) ? null : m.fundMove, marketMove: withheld.has(m.marketSymbol) ? null : m.marketMove };
+}
+/** The sides of a one-day move that are withheld for the fund's own split, each with why: `[{ symbol, reason, day }]`. */
+export function splitSidesOf(m, fundSplits) {
+  return [m.fundSymbol, m.marketSymbol].filter(hasText)
+    .map((symbol) => ({ symbol, reason: fundWithheldOf({ symbol, fundSplits, from: dayBefore(m.day), to: m.day }), day: m.day }))
+    .filter((s) => s.reason !== null);
+}
+
 /**
  * The three moves side by side (addition 2): the stock's, its sector fund's and the market's, each from its close on
  * the day the span starts (`base`: the last check's recorded closes, or the plan's start) to its close on the night.
  * The stock's earlier close is restated by the stored exact splits between the two days; with a split that has no
- * exact ratio its move is not said. Nothing is compared and no cause is written.
+ * exact ratio its move is not said. A fund's side is withheld across the fund's own split, whatever its ratio
+ * (fundWithheldOf), and its two closes are not put side by side. Nothing is compared and no cause is written.
  * @returns {{ from: string|null, to: string, stock: object, fund: object, market: object }}
  */
-export function threeMovesOf({ symbol, base, sessions, splits, night }) {
+export function threeMovesOf({ symbol, base, sessions, splits, fundSplits = [], night }) {
   // "over the same closes": a fund or a market symbol that changed between the two days has no move to state
   const sideOf = (now, then) => {
     const symbolNow = hasText(now?.symbol) ? now.symbol : then?.symbol ?? null;
     if (hasText(now?.symbol) && hasText(then?.symbol) && now.symbol !== then.symbol) return { symbol: symbolNow, fromSymbol: then.symbol, fromClose: null, toClose: isPos(now.close) ? now.close : null, move: null, reason: 'symbol_changed' };
-    return pairOf(symbolNow, then?.close, now?.close);
+    const pair = pairOf(symbolNow, then?.close, now?.close);
+    const reason = pair.move === null || from === null ? null : fundWithheldOf({ symbol: symbolNow, fundSplits, from, to: night });
+    return reason === null ? pair : { symbol: symbolNow, fromClose: null, toClose: pair.toClose, move: null, reason };
   };
   const tonight = (Array.isArray(sessions) ? sessions : []).find((s) => s?.date === night) ?? null;
   const from = isIsoDay(base?.date) ? base.date : null;

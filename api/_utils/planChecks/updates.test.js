@@ -46,10 +46,12 @@ async function watched(db, call) {
 }
 
 describe('the real document the rows stand on', () => {
-  it('a real update, the one player\'s, with no read block (no check writes one yet)', () => {
+  it('a real update, the one player\'s, with the read block the check wrote: no headline, seven nights of stored prices, and the report calendar', () => {
     expect(REAL_UPDATE).toMatchObject({ schema: UPDATE_SCHEMA_ID, userId: UID, planId: PLAN_ID, night: NIGHT, result: 'quiet' });
-    expect(Object.hasOwn(REAL_UPDATE, 'read')).toBe(false);
-    expect(updateReadOf(REAL_UPDATE)).toBeNull();
+    // the vendor of the made-up night has no headline. The plan was followed on Friday the 11th before the close, so its
+    // moves start from the close of the 10th: the 10th, 11th, 14th, 15th, 16th, 17th and 18th
+    expect(REAL_UPDATE.read).toEqual({ headlines: 0, headlinesCut: false, priceNights: 7, reportCalendar: true });
+    expect(updateReadOf(REAL_UPDATE)).toEqual(REAL_UPDATE.read);
   });
 });
 
@@ -220,8 +222,10 @@ describe('what the check read: the optional block', () => {
     // zero is a count: a check that was handed no headline read none
     expect(updateReadOf(updateOf({ read: { headlines: 0, headlinesCut: false, priceNights: 0, reportCalendar: false } }))).toEqual({ headlines: 0, headlinesCut: false, priceNights: 0, reportCalendar: false });
   });
-  it('an update with no block, or no update: null', () => {
-    for (const u of [updateOf({}), updateOf({ read: null }), null, undefined, 'words']) expect(updateReadOf(u)).toBeNull();
+  it('an update with no block (one an earlier check wrote), or no update: null', () => {
+    const { read: _read, ...earlier } = updateOf({});
+    expect(Object.hasOwn(earlier, 'read')).toBe(false);
+    for (const u of [earlier, updateOf({ read: null }), null, undefined, 'words']) expect(updateReadOf(u)).toBeNull();
   });
   it.each([
     ['a field missing', { headlines: 14, headlinesCut: false, priceNights: 6 }],

@@ -96,7 +96,8 @@ async function marketFactsOf(db, day, cache) {
 
 /**
  * ONE PLAN'S STORED PRICES, as check.js takes them (`readings.prices` and `readings.start`). Raw closes as stored, never
- * the vendor's adjusted close; each split answer since `splitsAfter` that is not "none"; and, for each day after
+ * the vendor's adjusted close; each split answer since `splitsAfter` that is not "none" (the stock's as `splits`; the
+ * sector fund's and the market fund's own as `fundSplits`, from the histories already read); and, for each day after
  * `movesAfter`, whether the day's move was unusual, by THE WAKE'S OWN reading of the stored fact (planWakes/moves.js
  * moveAnswerOf: one definition of an unusual move, and of when one is not known). A move's numbers are stated only for
  * a day the stored fact marks unusual and known; the fund's or the market's move beside it is null when the wake's
@@ -112,7 +113,7 @@ async function marketFactsOf(db, day, cache) {
  *   startDay      a first check's base: the closes of this market day are returned as `start`; null for a later check
  *   shared        readCheckShared's answer for this night (or the fact sheet's readNightShared's), plus `marketFacts`,
  *                 a Map the run keeps
- * @returns {Promise<{ state: 'read', source: string, sessions: object[], splits: object[], start: object|null,
+ * @returns {Promise<{ state: 'read', source: string, sessions: object[], splits: object[], fundSplits: object[], start: object|null,
  *   fund: string|null, factsRead: string[], notKnown: object[] }>}  it throws when a read fails: the caller says `failed`
  */
 export async function readCheckPrices(db, { symbol, night, closesAfter, splitsAfter, movesAfter, startDay = null, shared }) {
@@ -174,9 +175,21 @@ export async function readCheckPrices(db, { symbol, night, closesAfter, splitsAf
     else if (s.kind !== 'none') splits.push({ date: d, kind: s.kind === 'indicated' ? 'indicated' : 'unknown' });
   }
 
+  // The two funds' own splits, for the days any move is measured over: the check withholds that fund's side there and
+  // never restates it, so no ratio is handed on. No new read: the two histories and the nights' answers are in hand.
+  const fundSplits = [];
+  const movesFrom = splitsAfter < movesAfter ? splitsAfter : movesAfter;
+  for (const [sym, h] of [[fund, fundHistory], [MARKET_FUND, marketHistory]]) {
+    if (sym === null || !(h?.exact instanceof Map)) continue; // no history of the fund: it has no close either
+    for (const d of span.filter((x) => x > movesFrom).sort()) {
+      const { kind } = splitAnswerAt(h, d, shared.nights);
+      if (kind !== 'none') fundSplits.push({ symbol: sym, date: d, kind: kind === 'exact' || kind === 'indicated' ? kind : 'unknown' });
+    }
+  }
+
   const side = (sym, h, d) => (sym && closeOf(h, d) !== null ? { symbol: sym, close: closeOf(h, d) } : null);
   const start = isIsoDay(startDay) && closeOf(history, startDay) !== null
     ? { date: startDay, close: closeOf(history, startDay), fund: side(fund, fundHistory, startDay), market: side(MARKET_FUND, marketHistory, startDay) }
     : null;
-  return { state: 'read', source: 'nightly_prices', sessions, splits, start, fund, factsRead: moveDays.sort(), notKnown };
+  return { state: 'read', source: 'nightly_prices', sessions, splits, fundSplits, start, fund, factsRead: moveDays.sort(), notKnown };
 }

@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { importSpecifiersOf, stripComments } from '../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 import { MODEL_PRICES_PER_MTOK, MODEL_PRICE_TABLE_VERSION } from '../../../api/_utils/modelPriceTable.js';
-import { INVISIBLE_CHARACTER } from '../../../api/_utils/planChecks/paid.js';
+import { INVISIBLE_CHARACTER, REPORT_LINE_IS_CODES } from '../../../api/_utils/planChecks/paid.js';
 import { checkReservationOf } from '../../../api/_utils/planChecks/spend.js';
 import { MODELS, MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import * as D from './dryPack.mjs';
@@ -730,14 +730,21 @@ describe('6. the record of a case and a pass', () => {
     expect(haiku).toBeGreaterThan(0);
     expect(haiku).toBeLessThan(sonnet / 15);
   });
-  it('what became of the model\'s sentence: kept, replaced with the reason, passed and not shown, or none', () => {
-    expect(rowOf('r03-n1')).toMatchObject({ sentence: 'kept', lineBy: 'model', replacedFor: [], removed: [] });
+  it('what became of the model\'s sentence: kept, replaced with the reason, passed and not shown, not judged on a report, or none', () => {
+    expect(rowOf('r04-n1')).toMatchObject({ sentence: 'kept', lineBy: 'model', replacedFor: [], removed: [] });
     expect(rowOf('r15-n1')).toMatchObject({ sentence: 'replaced', lineBy: 'code', replacedFor: ['forbidden'] });
-    expect(rowOf('r33-n1')).toMatchObject({ sentence: 'replaced', lineBy: 'code', replacedFor: ['figures_not_named'] });
+    // the three made-up verdicts that rest on a report: the line is code's, and it is not among the refusals
+    for (const id of ['r03-n1', 'r22-n3', 'r33-n1']) expect(rowOf(id), id).toMatchObject({ sentence: 'report_line_is_codes', lineBy: 'code', replacedFor: [], removed: [] });
+    expect(full.result.rows.filter((r) => r.passName === 'sonnet-1' && r.sentence === REPORT_LINE_IS_CODES).map((r) => r.caseId)).toEqual(['r03-n1', 'r22-n3', 'r33-n1']);
     expect(rowOf('r12-n1')).toMatchObject({ sentence: 'passed_not_shown', lineBy: 'code', replacedFor: [] });
     expect(rowOf('r01-n1')).toMatchObject({ sentence: 'none', replacedFor: [] });
-    // a kept sentence is the stored line, word for word
-    expect(rowOf('r03-n1').line).toBe(pack.answers.get('r03-n1').two.line);
+    // a kept sentence is the stored line, word for word, on the record and in both outputs: the runner adds nothing to
+    // its end (section 1 of the round after the sitting: the characters after a sentence were not the print's doing)
+    const r = rowOf('r04-n1');
+    const written = pack.answers.get('r04-n1').two.line;
+    expect(r.line).toBe(written);
+    expect(JSON.parse(S.printLineOf(r)).line).toBe(written);
+    expect(S.forChatOf([r]).split('\n')).toContain(`  - the model's line: ${JSON.stringify(written)}`);
   });
   it('a sentence code stored in "what we know" is in the record whole, also when code\'s line is the one shown', () => {
     // r12-n1: a claimed wrong-if whose sentence passed. Code's line is shown; the model's sentence is stored as a fact
@@ -756,8 +763,15 @@ describe('6. the record of a case and a pass', () => {
     for (const row of full.result.rows) expect(row.knownEntry !== null, `${row.passName}/${row.caseId}`).toBe(row.knownAdded === true);
     expect(full.result.rows.filter((row) => row.knownEntry !== null)).toHaveLength(5 * 3);
   });
+  it('a sentence about a report is in no output, whatever it said: it was not judged, so nothing of it is kept, not even a hash', () => {
+    for (const id of ['r03-n1', 'r22-n3', 'r33-n1']) {
+      const written = pack.answers.get(id).two.line;
+      expect(typeof written).toBe('string');
+      for (const text of [JSON.stringify(rowOf(id)), S.printLineOf(rowOf(id)), S.forChatOf(full.result.rows), S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })]) expect(text, id).not.toContain(written);
+    }
+  });
   it('a replaced sentence leaves its reason, its length and its hash, and its words nowhere', () => {
-    for (const id of ['r15-n1', 'r33-n1']) {
+    for (const id of ['r15-n1']) {
       const written = pack.answers.get(id).two.line;
       const r = rowOf(id);
       expect(r.removed).toHaveLength(1);
@@ -769,30 +783,48 @@ describe('6. the record of a case and a pass', () => {
   });
   it('a sentence with an invisible character is replaced for that reason, and counted beside the others', async () => {
     const answers = new Map(pack.answers);
-    for (const id of ['r03-n1', 'r04-n1']) {
+    for (const id of ['r04-n1', 'r19-n1']) {
       const a = pack.answers.get(id);
       answers.set(id, { ...a, two: { ...a.two, line: a.two.line.replace(' ', ` ${ZWSP}`) } });
     }
-    expect(answers.get('r03-n1').two.line).not.toBe(pack.answers.get('r03-n1').two.line);
+    expect(answers.get('r04-n1').two.line).not.toBe(pack.answers.get('r04-n1').two.line);
     const { result } = await sit({ answers, passes: S.PASSES });
-    const rows = result.rows.filter((r) => r.caseId === 'r03-n1' || r.caseId === 'r04-n1');
+    const rows = result.rows.filter((r) => r.caseId === 'r04-n1' || r.caseId === 'r19-n1');
     expect(rows).toHaveLength(6);
     for (const r of rows) {
-      expect(r).toMatchObject({ sentence: 'replaced', lineBy: 'code', replacedFor: [INVISIBLE_CHARACTER] });
-      expect(r.removed).toEqual([{ code: 'invisible_character', length: answers.get(r.caseId).two.line.length, hash: r.removed[0].hash }]);
+      expect(r).toMatchObject({ sentence: 'replaced', lineBy: 'code', replacedFor: [`${INVISIBLE_CHARACTER}:other`] });
+      expect(r.removed).toEqual([{ code: 'invisible_character', category: 'other', length: answers.get(r.caseId).two.line.length, hash: r.removed[0].hash }]);
       expect(JSON.stringify(r)).not.toContain(ZWSP);
     }
     const counts = S.countsOf(result.rows);
-    expect(counts.byModel[SONNET]).toMatchObject({ invisibleCharacter: 4, replacedFor: { invisible_character: 4, forbidden: 2, figures_not_named: 2 }, sentences: { kept: 8, replaced: 8, passed_not_shown: 2 } });
-    expect(counts.byModel[HAIKU]).toMatchObject({ invisibleCharacter: 2, replacedFor: { invisible_character: 2, forbidden: 1, figures_not_named: 1 }, sentences: { kept: 4, replaced: 4, passed_not_shown: 1 } });
+    expect(counts.byModel[SONNET]).toMatchObject({ invisibleCharacter: 4, replacedFor: { 'invisible_character:other': 4, forbidden: 2 }, sentences: { kept: 4, replaced: 6, passed_not_shown: 2, report_line_is_codes: 6 } });
+    expect(counts.byModel[HAIKU]).toMatchObject({ invisibleCharacter: 2, replacedFor: { 'invisible_character:other': 2, forbidden: 1 }, sentences: { kept: 2, replaced: 3, passed_not_shown: 1, report_line_is_codes: 3 } });
     expect(S.sentenceLinesOf(counts)).toEqual([
-      `${SONNET}: sentences judged 18; kept 8; replaced by code 8 (by reason: figures_not_named 2, forbidden 2, invisible_character 4); refused for an invisible character 4; passed and not shown 2`,
-      `${HAIKU}: sentences judged 9; kept 4; replaced by code 4 (by reason: figures_not_named 1, forbidden 1, invisible_character 2); refused for an invisible character 2; passed and not shown 1`,
+      `${SONNET}: sentences judged 12; kept 4; replaced by code 6 (by reason: forbidden 2, invisible_character:other 4); refused for an invisible character 4; passed and not shown 2; on a report, the line is code's 6`,
+      `${HAIKU}: sentences judged 6; kept 2; replaced by code 3 (by reason: forbidden 1, invisible_character:other 2); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3`,
     ]);
     const page = S.countsPageOf({ counts, result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
-    expect(page).toContain(`| \`${SONNET}\` | 18 | 8 | 8 | figures_not_named 2, forbidden 2, invisible_character 4 | 4 | 2 |`);
-    expect(page).toContain(`| \`${HAIKU}\` | 9 | 4 | 4 | figures_not_named 1, forbidden 1, invisible_character 2 | 2 | 1 |`);
+    expect(page).toContain(`| \`${SONNET}\` | 12 | 4 | 6 | forbidden 2, invisible_character:other 4 | 4 | 2 | 6 |`);
+    expect(page).toContain(`| \`${HAIKU}\` | 6 | 2 | 3 | forbidden 1, invisible_character:other 2 | 2 | 1 | 3 |`);
     expect(page).not.toContain(ZWSP);
+  }, LONG);
+  it('each reason is counted by its category, on the counts page, in the printed lines and in the lines for the chat; and an abbreviation no longer costs a sentence', async () => {
+    const change = { 'r04-n1': (l) => `${l}"}`, 'r19-n1': (l) => `${l}]}${'`'.repeat(3)}`, 'r20-n2': (l) => `${l}${String.fromCodePoint(0x0A)}}`, 'r31-n2': (l) => l.replace(/\.$/, ' near Peoria, Ill. and more.'), 'r12-n1': (l) => l.replace(/\.$/, ' in the U.S. this year.') };
+    const answers = new Map(pack.answers);
+    for (const [id, f] of Object.entries(change)) { const a = pack.answers.get(id); answers.set(id, { ...a, two: { ...a.two, line: f(a.two.line) } }); expect(answers.get(id).two.line, id).not.toBe(a.two.line); }
+    const { result } = await sit({ answers });
+    const of = (id) => result.rows.find((r) => r.caseId === id);
+    expect(Object.keys(change).map((id) => [id, of(id).sentence, of(id).replacedFor.join()])).toEqual([
+      ['r04-n1', 'replaced', 'stray_tail:closers'], ['r19-n1', 'replaced', 'stray_tail:backticks'], ['r20-n2', 'replaced', 'invisible_character:line_break'],
+      ['r31-n2', 'replaced', 'more_than_one_sentence:after_short_capital_word'], ['r12-n1', 'passed_not_shown', ''],
+    ]);
+    expect(of('r04-n1').removed).toEqual([{ code: 'stray_tail', category: 'closers', length: answers.get('r04-n1').two.line.length, hash: of('r04-n1').removed[0].hash }]);
+    const counts = S.countsOf(result.rows, ONE_PASS);
+    const byReason = 'forbidden 1, invisible_character:line_break 1, more_than_one_sentence:after_short_capital_word 1, stray_tail:backticks 1, stray_tail:closers 1';
+    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 0; replaced by code 5 (by reason: ${byReason}); refused for an invisible character 1; passed and not shown 1; on a report, the line is code's 3`]);
+    expect(S.countsPageOf({ counts, result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 })).toContain(`| \`${SONNET}\` | 6 | 0 | 5 | ${byReason} | 1 | 1 | 3 |`);
+    expect(S.forChatOf(result.rows)).toContain('- r04-n1, sonnet-1: result strained, verdict strained, sentence replaced (stray_tail:closers)');
+    for (const id of ['r04-n1', 'r19-n1', 'r20-n2', 'r31-n2']) expect(JSON.stringify(result.rows), id).not.toContain(JSON.stringify(answers.get(id).two.line).slice(1, -1));
   }, LONG);
 });
 
@@ -807,15 +839,16 @@ describe('7. the two outputs', () => {
     for (const s of [...Object.values(c.byPass), ...Object.values(c.byModel), c.all]) {
       expect(Object.values(s.results).reduce((a, b) => a + b, 0)).toBe(s.ran);
       expect(Object.values(s.notRun).reduce((a, b) => a + b, 0)).toBe(s.cases - s.ran);
-      expect(s.sentences.kept + s.sentences.replaced + s.sentences.passed_not_shown + s.sentences.none).toBe(s.ran);
+      expect(Object.keys(s.sentences)).toEqual(['kept', 'replaced', 'passed_not_shown', 'report_line_is_codes', 'none']);
+      expect(Object.values(s.sentences).reduce((a, b) => a + b, 0)).toBe(s.ran);
       expect(s.callsMade.one + s.callsMade.two).toBe(s.callsOk + Object.values(s.callsFailed).reduce((a, b) => a + b, 0));
     }
     expect(c.byPass['sonnet-1']).toMatchObject({
       cases: 54, ran: 51, results: { quiet: 22, read_through: 4, strained: 6, wrong_if: 2, data_gap: 17 }, plansEnded: 2, callsMade: { one: 18, two: 13 }, callsOk: 29,
-      callsFailed: { call_lost: 1, timeout: 1 }, callsAtCeiling: 1, sentences: { kept: 6, replaced: 2, passed_not_shown: 1, none: 42 }, replacedFor: { forbidden: 1, figures_not_named: 1 }, invisibleCharacter: 0,
-      verdicts: { none: 1, read_through: 4, strained: 4, wrong_if_claim: 1 }, lineBy: { model: 6, code: 43, none: 2 },
+      callsFailed: { call_lost: 1, timeout: 1 }, callsAtCeiling: 1, sentences: { kept: 4, replaced: 1, passed_not_shown: 1, report_line_is_codes: 3, none: 42 }, replacedFor: { forbidden: 1 }, invisibleCharacter: 0,
+      verdicts: { none: 1, read_through: 4, strained: 4, wrong_if_claim: 1 }, lineBy: { model: 4, code: 45, none: 2 },
     });
-    expect(c.byModel[SONNET]).toMatchObject({ cases: 108, ran: 102, paidSteps: 62, sentences: { kept: 12, replaced: 4 } });
+    expect(c.byModel[SONNET]).toMatchObject({ cases: 108, ran: 102, paidSteps: 62, sentences: { kept: 8, replaced: 2, report_line_is_codes: 6 } });
     expect(c.all).toMatchObject({ cases: 162, ran: 153, paidSteps: 93 });
     expect(c.again).toEqual([{ model: SONNET, cases: 54, sameResult: 54, sameVerdict: 54, sameLineBy: 54 }]);
   });
@@ -825,6 +858,9 @@ describe('7. the two outputs', () => {
     second.result = 'quiet';
     second.verdict = 'none';
     second.lineBy = 'code';
+    // r03 rests on a report, so code wrote its line on both passes; a kept sentence that differs differs in its writer
+    expect(S.countsOf(rows).again).toEqual([{ model: SONNET, cases: 54, sameResult: 53, sameVerdict: 53, sameLineBy: 54 }]);
+    rows.find((r) => r.passName === 'sonnet-2' && r.caseId === 'r04-n1').lineBy = 'code';
     expect(S.countsOf(rows).again).toEqual([{ model: SONNET, cases: 54, sameResult: 53, sameVerdict: 53, sameLineBy: 53 }]);
   });
   it('the committed page holds the numbers', () => {
@@ -835,9 +871,10 @@ describe('7. the two outputs', () => {
     expect(page).toContain('| Started, finished | Dec 23, 2026, 11:30 PM Central; Dec 24, 2026, 12:05 AM Central |');
     expect(page).toContain(`| sonnet-1 | \`${SONNET}\` | 54 | 51 | 3 | 22 | 4 | 6 | 2 | 17 | 32 | 31 | 2 |`);
     expect(page).toContain(`| haiku-1 | \`${HAIKU}\` | 54 | 51 | 3 | 22 | 4 | 6 | 2 | 17 | 32 | 31 | 2 |`);
-    expect(page).toContain(`| \`${SONNET}\` | 18 | 12 | 4 | figures_not_named 2, forbidden 2 | 0 | 2 |`);
+    expect(page).toContain('| Model | Sentences judged | Kept | Replaced by code | Replaced, by reason | Refused for an invisible character | Passed, not shown | On a report: the line is code\'s |\n|---|---|---|---|---|---|---|---|\n');
+    expect(page).toContain(`| \`${SONNET}\` | 12 | 8 | 2 | forbidden 2 | 0 | 2 | 6 |`);
     expect(page).toContain(`- The pack: \`${pack.expected.file}\`, ${pack.expected.bytes.toLocaleString('en-US')} bytes, SHA-256 \`${pack.expected.sha256}\`.`);
-    expect(page).toContain('words version 3');
+    expect(page).toContain('words version 4');
     expect(page.startsWith('# The check on a followed plan (task 3.2): the Gate B sitting, counted\n')).toBe(true);
     expect(pageOf({ madeUp: true }).startsWith('# The check on a followed plan (task 3.2): a DRY RUN')).toBe(true);
   });
@@ -913,19 +950,20 @@ describe('7. the two outputs', () => {
       expect(line).not.toContain('\n');
       expect(JSON.parse(line)).toEqual(JSON.parse(JSON.stringify(row)));
     }
-    const kept = JSON.parse(lines.find((l) => l.includes('"caseId":"r03-n1"')));
-    expect(kept.line).toBe(pack.answers.get('r03-n1').two.line);
-    expect(kept.quote).toBe(pack.answers.get('r03-n1').two.quote);
+    const kept = JSON.parse(lines.find((l) => l.includes('"caseId":"r04-n1"')));
+    expect(kept.line).toBe(pack.answers.get('r04-n1').two.line);
+    expect(kept.quote).toBe(pack.answers.get('r04-n1').two.quote);
   });
   it('the lines for the founder\'s chat report: each stored quote and each model-written line, and no line that code wrote', () => {
     const text = S.forChatOf(full.result.rows);
     for (const p of S.PASSES) {
-      expect(text).toContain(`- r03-n1, ${p.name}: result read_through, verdict read_through, sentence kept`);
+      expect(text).toContain(`- r04-n1, ${p.name}: result strained, verdict strained, sentence kept`);
+      expect(text).toContain(`- r03-n1, ${p.name}: result read_through, verdict read_through, sentence report_line_is_codes`);
       expect(text).toContain(`- r15-n1, ${p.name}: result strained, verdict strained, sentence replaced (forbidden)`);
     }
     expect(text).toContain(`  - quote: ${JSON.stringify(pack.answers.get('r03-n1').two.quote)}`);
-    expect(text).toContain(`  - the model's line: ${JSON.stringify(pack.answers.get('r03-n1').two.line)}`);
-    expect(text.split('\n').filter((l) => l.startsWith('  - the model\'s line: '))).toHaveLength(6 * 3);
+    expect(text).toContain(`  - the model's line: ${JSON.stringify(pack.answers.get('r04-n1').two.line)}`);
+    expect(text.split('\n').filter((l) => l.startsWith('  - the model\'s line: '))).toHaveLength(4 * 3);
     // the model's sentence that code stored in "what we know" is listed too, also where code's line is the one shown
     expect(text.split('\n').filter((l) => l.startsWith('  - the model\'s sentence, stored in "what we know": '))).toHaveLength(5 * 3);
     expect(text).toContain(`  - the model's sentence, stored in "what we know": ${JSON.stringify(pack.answers.get('r12-n1').two.line)}`);
@@ -1347,7 +1385,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(readFileSync(path.join(printDir, 'load.txt'), 'utf8').trim().split('\n')).toHaveLength(54);
     expect(JSON.parse(readFileSync(path.join(printDir, 'sitting.json'), 'utf8'))).toMatchObject({ madeUp: true, stage: 'done', stopped: null, rows: 162, pack: { sha256: pack.expected.sha256 }, spend: { calls: pack.steps * 3, capUsd: 5 } });
     expect(readFileSync(path.join(printDir, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows.map((x) => ({ ...x, costMicro: 0 }))));
-    expect(r.text).toContain(`${SONNET}: sentences judged 18; kept 12; replaced by code 4 (by reason: figures_not_named 2, forbidden 2); refused for an invisible character 0; passed and not shown 2`);
+    expect(r.text).toContain(`${SONNET}: sentences judged 12; kept 8; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 2; on a report, the line is code's 6`);
     expect(r.lines.at(-1)).toBe('Finished: every pass ran every case.');
     // nothing of it is in the repository
     expect(readdirSync(path.join(repo, 'docs', 'audits'))).toEqual([]);

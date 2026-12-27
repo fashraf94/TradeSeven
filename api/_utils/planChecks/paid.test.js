@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  INVISIBLE_CHARACTER, PROMPT_VERSIONS, STEP_ONE_SCHEMA, STEP_ONE_SYSTEM, STEP_TWO_SCHEMA, STEP_TWO_SYSTEM, STEP_TWO_VERDICTS, checkStepOne, checkStepTwo, lineCheckOf,
+  INVISIBLE_CHARACTER, PROMPT_VERSIONS, REPORT_LINE_IS_CODES, STEP_ONE_SCHEMA, STEP_ONE_SYSTEM, STEP_TWO_SCHEMA, STEP_TWO_SYSTEM, STEP_TWO_VERDICTS, checkStepOne, checkStepTwo, lineCheckOf,
   moveSentenceOf, planBlockOf, reportSentenceOf, stepOneRequestOf, stepTwoRequestOf, textOfThing,
 } from './paid.js';
 import { STEP_ONE_MAX_BYTES, STEP_TWO_MAX_BYTES, sha256 } from './model.js';
@@ -151,7 +151,22 @@ describe('step two: the text in, one tied claim out', () => {
     expect(check({ ...good, verdict: 'read_through' })).toMatchObject({ ok: true, verdict: 'read_through' });
     // a quote from the title, and one from a report's sentence
     expect(check({ ...good, quote: 'dealers report cancelled spring tractor orders', line: null })).toMatchObject({ ok: true, n: 1 });
-    expect(check({ verdict: 'read_through', item: 2, quote: 'DE reported earnings per share of 4.77', line: 'Deere reported earnings per share of 4.77.' })).toMatchObject({ ok: true, n: 2, line: 'Deere reported earnings per share of 4.77.' });
+    expect(check({ verdict: 'read_through', item: 2, quote: 'DE reported earnings per share of 4.77', line: null })).toMatchObject({ ok: true, n: 2, quote: 'DE reported earnings per share of 4.77' });
+  });
+  it('on a report the line is code\'s, always: whatever sentence the model wrote is neither judged nor kept, and the verdict, the item and the quote stand', () => {
+    const quote = 'DE reported earnings per share of 4.77';
+    const answer = { ok: true, verdict: 'strained', n: 2, thing: report, quote, line: null, removed: [], lineIsCodes: 'report_line_is_codes' };
+    // one that would have passed, one with two dates in it, one of advice, one with a tail, and none
+    for (const line of ['Deere reported earnings per share of 4.77.', 'Deere reported earnings per share for the period ending 2027-01-31 on 2027-02-11.', 'You should sell your Deere shares now.', 'Deere reported earnings per share of 4.77.}', null, undefined, '', 7]) {
+      expect(check({ verdict: 'strained', item: 2, quote, line }), String(line)).toEqual(answer);
+    }
+    expect(REPORT_LINE_IS_CODES).toBe('report_line_is_codes');
+    // the verdict, the item and the quote are judged as on any other item
+    expect(check({ verdict: 'strained', item: 2, quote: 'DE reported revenue of 4.77 billion', line: null })).toEqual({ ok: false, code: 'quote_not_in_item' });
+    expect(check({ verdict: 'wrong_if_claim', item: 2, quote, line: null }, { wrongIfKind: 'price' })).toEqual({ ok: false, code: 'wrong_if_not_the_models' });
+    // and a move's or a headline's sentence is still the model's
+    expect(Object.hasOwn(check(good), 'lineIsCodes')).toBe(false);
+    expect(check({ verdict: 'strained', item: 3, quote: moveSentenceOf(move, 'DE').slice(0, 40), line: good.line })).toMatchObject({ ok: true, n: 3, line: good.line });
   });
   it('"none" is nothing found, whatever else the answer carries', () => {
     expect(check({ verdict: 'none', item: null, quote: null, line: null })).toEqual({ ok: true, verdict: 'none' });
@@ -260,7 +275,7 @@ describe('a page the one search found is read with the passages the search retur
   });
 });
 
-describe('the task\'s own three rules read the sentence as it will be stored: an unusual hyphen or space hides nothing', () => {
+describe('the task\'s own rule on the plan\'s words reads the sentence as it will be stored: an unusual hyphen or space hides nothing', () => {
   const itemText = `Deere (DE) dealers report cancelled spring tractor orders\n${BODY}`;
   const lineOf = (line, o = {}) => lineCheckOf(line, { universe, itemText, itemDate: '2027-02-11', ...o });
   const ch = (code) => String.fromCharCode(code);
@@ -280,17 +295,6 @@ describe('the task\'s own three rules read the sentence as it will be stored: an
     const out = lineOf(line);
     expect(out.text).toBe(null);
     expect(out.removed).toEqual([{ code: 'plan_words', length: line.length, hash: sha256(line) }]);
-  });
-
-  it('a reported figure named with an unusual space is still named: "earnings per share" is read on the stored sentence', () => {
-    const text = 'Deere (DE) reported earnings per share of 4.77 for the quarter, against an estimate of 5.2.';
-    const plain = lineOf('Deere reported earnings per share of 4.77.', { itemText: text, figures: true });
-    expect(plain).toEqual({ text: 'Deere reported earnings per share of 4.77.', removed: [] });
-    const odd = lineOf(`Deere reported earnings per${NB_SPACE}share of 4.77.`, { itemText: text, figures: true });
-    expect(odd.removed).toEqual([]);
-    expect(odd.text.replace(/\s/g, ' ')).toBe('Deere reported earnings per share of 4.77.');
-    // planted: with the figure not named at all, the sentence is removed
-    expect(lineOf('Deere reported 4.77 for the quarter.', { itemText: text, figures: true }).removed.map((r) => r.code)).toEqual(['figures_not_named']);
   });
 
   it('a footnote mark right after "you": the sentence as the model wrote it is read too, and it is removed', () => {
@@ -321,7 +325,7 @@ describe('a sentence that holds a character nobody can see is refused, never str
   const cp = (code) => String.fromCodePoint(code);
   const PLAIN = 'Deere dealers said farms cancelled orders for large tractors.';
   const inside = (c) => `Deere dealers said farms cancel${c}led orders for large tractors.`;
-  const refused = (line) => ({ text: null, removed: [{ code: 'invisible_character', length: line.length, hash: sha256(line) }] });
+  const refused = (line, category = 'other') => ({ text: null, removed: [{ code: 'invisible_character', category, length: line.length, hash: sha256(line) }] });
   const ZERO_WIDTH_SPACE = cp(0x200b);
 
   it('the reason has a name of its own, and the plain sentence these rows are built on passes', () => {
@@ -359,13 +363,13 @@ describe('a sentence that holds a character nobody can see is refused, never str
       ['the Mongolian vowel separator', 0x180e], ['a tag letter, outside the first 65,536 characters', 0xe0041],
     ]],
     ['the control class', [
-      ['a tab', 0x09], ['a line feed', 0x0a], ['a carriage return', 0x0d], ['the null character', 0x00], ['the bell', 0x07], ['escape', 0x1b],
-      ['delete', 0x7f], ['the next-line control', 0x85], ['the last control', 0x9f],
+      ['a tab', 0x09, 'tab'], ['a line feed', 0x0a, 'line_break'], ['a carriage return', 0x0d, 'line_break'], ['the null character', 0x00], ['the bell', 0x07], ['escape', 0x1b],
+      ['delete', 0x7f], ['the next-line control', 0x85, 'line_break'], ['the last control', 0x9f],
     ]],
   ])('%s', (_class, kinds) => {
-    it.each(kinds)('%s: refused inside a word, before the sentence and after it', (_kind, code) => {
+    it.each(kinds)('%s: refused inside a word, before the sentence and after it', (_kind, code, category = 'other') => {
       const c = cp(code);
-      for (const line of [inside(c), `${c}${PLAIN}`, `${PLAIN}${c}`, `${PLAIN} ${c}`]) expect(lineOf(line), JSON.stringify(line)).toEqual(refused(line));
+      for (const line of [inside(c), `${c}${PLAIN}`, `${PLAIN}${c}`, `${PLAIN} ${c}`]) expect(lineOf(line), JSON.stringify(line)).toEqual(refused(line, category));
     });
   });
 
