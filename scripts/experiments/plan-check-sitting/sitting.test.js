@@ -39,6 +39,7 @@ const ZWSP = String.fromCodePoint(0x200B);
 const SONNET = 'claude-sonnet-5-5';
 const HAIKU = 'claude-haiku-5-5';
 const ONE_PASS = [S.PASSES[0]];
+const PACK = S.PACKS['cases.check-1.json'];
 
 /** The made-up pack, and one whole sitting on it (three passes), run once. */
 let pack;
@@ -72,9 +73,17 @@ const rowOf = (id, passName = 'sonnet-1') => full.result.rows.find((r) => r.case
 
 // ── 1 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 describe('1. what is pinned', () => {
-  it('the pack, by name, hash, size and counts: the go\'s own', () => {
-    expect(S.PACK).toEqual({ file: 'cases.check-1.json', sha256: '209179936041e8bda19ddf40a73f302981b4c67f0978b64d6bb3fc23f1eee3e2', bytes: 178027, cases: 40, reachAModel: 25 });
-    expect(Object.isFrozen(S.PACK)).toBe(true);
+  it('the packs, by the name of their file, with hash, size and counts: the exam owner\'s own numbers', () => {
+    expect(S.PACKS).toEqual({
+      'cases.check-1.json': { file: 'cases.check-1.json', sha256: '209179936041e8bda19ddf40a73f302981b4c67f0978b64d6bb3fc23f1eee3e2', bytes: 178027, cases: 40, reachAModel: 25 },
+      'cases.check-words-1.json': { file: 'cases.check-words-1.json', sha256: '8c65c09786ae52360b347a15cd7de6d9e4d843770d0d33a1698cfd15ce13d226', bytes: 73213, cases: 20, reachAModel: 20 },
+    });
+    for (const o of [S.PACKS, ...Object.values(S.PACKS)]) expect(Object.isFrozen(o)).toBe(true);
+    for (const [name, p] of Object.entries(S.PACKS)) expect([p.file, S.packNamedOf(name)]).toEqual([name, p]);
+  });
+  it('a name that is no entry is no pack, and there is no pack to fall back on', () => {
+    for (const bad of ['cases.check-2.json', 'CASES.CHECK-1.JSON', 'cases.check-1.json ', 'cases.check-1', '', 'toString', '__proto__', 'constructor', null, undefined, 1]) expect(S.packNamedOf(bad), String(bad)).toBe(null);
+    expect(() => S.packOf(pack.bytes)).toThrow(TypeError);
   });
   it('three passes in order: two on the form\'s model, one on the cheaper one, each the model adapter\'s own', () => {
     expect(S.PASSES).toEqual([
@@ -148,13 +157,15 @@ describe('2. a file that is not the pack is refused', () => {
     }
   });
   it('a pin with the right size and a wrong hash refuses the right file too', () => {
-    expect(S.packOf(pack.bytes, { ...pack.expected, sha256: S.PACK.sha256 }).refused).toBe('sha256');
+    expect(S.packOf(pack.bytes, { ...pack.expected, sha256: PACK.sha256 }).refused).toBe('sha256');
   });
-  it('the made-up pack is not the real one: the real pin refuses it', () => {
-    expect(S.packOf(pack.bytes).refused).toBe('bytes');
-    const padded = Buffer.concat([pack.bytes, Buffer.alloc(S.PACK.bytes - pack.bytes.length, 0x20)]);
-    expect(padded.length).toBe(S.PACK.bytes);
-    expect(S.packOf(padded).refused).toBe('sha256');
+  it('the made-up pack is neither of the real ones: each real pin refuses it, on its size and then on its hash', () => {
+    for (const p of Object.values(S.PACKS)) {
+      expect(S.packOf(pack.bytes, p).refused, p.file).toBe('bytes');
+      const sized = Buffer.concat([pack.bytes, Buffer.alloc(p.bytes, 0x20)]).subarray(0, p.bytes);
+      expect(sized.length).toBe(p.bytes);
+      expect(S.packOf(sized, p).refused, p.file).toBe('sha256');
+    }
   });
   it('the hash is checked before the file is read as JSON, and a file with another count of cases is refused', () => {
     const junk = Buffer.from('not json at all');
@@ -535,8 +546,11 @@ describe('5. the cap', () => {
     expect([spend.micro, spend.calls]).toEqual([400_000, 1]);
   });
   it('for the real pack: 150 calls at most; by the size limits alone more than the cap, so the cap is the most it can cost', () => {
-    const limits = S.limitsOf({ reach: S.PACK.reachAModel });
+    const limits = S.limitsOf({ reach: PACK.reachAModel });
     expect(limits.callsAtMost).toBe(150);
+    // the second pack: 20 cases x 3 passes x 2 steps, under the same cap
+    const second = S.limitsOf({ reach: S.PACKS['cases.check-words-1.json'].reachAModel });
+    expect([second.callsAtMost, second.mostUsd]).toEqual([120, 5]);
     expect(limits.byLimitsUsd).toBeGreaterThan(5);
     expect(limits.byLimitsUsd).toBeLessThan(11);
     expect(limits.mostUsd).toBe(5);
@@ -767,10 +781,11 @@ describe('6. the record of a case and a pass', () => {
     for (const id of ['r03-n1', 'r22-n3', 'r33-n1']) {
       const written = pack.answers.get(id).two.line;
       expect(typeof written).toBe('string');
-      for (const text of [JSON.stringify(rowOf(id)), S.printLineOf(rowOf(id)), S.forChatOf(full.result.rows), S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })]) expect(text, id).not.toContain(written);
+      expect(full.result.written.map((w) => w.caseId)).not.toContain(id);
+      for (const text of [JSON.stringify(rowOf(id)), S.printLineOf(rowOf(id)), S.forChatOf(full.result.rows, full.result.written), S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })]) expect(text, id).not.toContain(written);
     }
   });
-  it('a replaced sentence leaves its reason, its length and its hash, and its words nowhere', () => {
+  it('a replaced sentence leaves its reason, its length and its hash, and its words in the chat-only file alone', () => {
     for (const id of ['r15-n1']) {
       const written = pack.answers.get(id).two.line;
       const r = rowOf(id);
@@ -778,7 +793,8 @@ describe('6. the record of a case and a pass', () => {
       expect(Object.keys(r.removed[0]).sort()).toEqual(['code', 'hash', 'length']);
       expect(r.removed[0].length).toBe(written.length);
       expect(r.removed[0].hash).toMatch(/^[0-9a-f]{12,64}$/);
-      for (const text of [JSON.stringify(r), S.printLineOf(r), S.forChatOf(full.result.rows), S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })]) expect(text).not.toContain(written);
+      expect(S.forChatOf(full.result.rows, full.result.written)).toContain(`  - as the model wrote it (forbidden): ${JSON.stringify(written)}`);
+      for (const text of [JSON.stringify(r), S.printLineOf(r), JSON.stringify(full.counts), S.sentenceLinesOf(full.counts).join(), full.lines.join(), S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })]) expect(text).not.toContain(written);
     }
   });
   it('a sentence with an invisible character is replaced for that reason, and counted beside the others', async () => {
@@ -800,8 +816,8 @@ describe('6. the record of a case and a pass', () => {
     expect(counts.byModel[SONNET]).toMatchObject({ invisibleCharacter: 4, replacedFor: { 'invisible_character:other': 4, forbidden: 2 }, sentences: { kept: 4, replaced: 6, passed_not_shown: 2, report_line_is_codes: 6 } });
     expect(counts.byModel[HAIKU]).toMatchObject({ invisibleCharacter: 2, replacedFor: { 'invisible_character:other': 2, forbidden: 1 }, sentences: { kept: 2, replaced: 3, passed_not_shown: 1, report_line_is_codes: 3 } });
     expect(S.sentenceLinesOf(counts)).toEqual([
-      `${SONNET}: sentences judged 12; kept 4; replaced by code 6 (by reason: forbidden 2, invisible_character:other 4); refused for an invisible character 4; passed and not shown 2; on a report, the line is code's 6`,
-      `${HAIKU}: sentences judged 6; kept 2; replaced by code 3 (by reason: forbidden 1, invisible_character:other 2); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3`,
+      `${SONNET}: sentences judged 12; kept 4; replaced by code 6 (by reason: forbidden 2, invisible_character:other 4); refused for an invisible character 4; passed and not shown 2; on a report, the line is code's 6; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`,
+      `${HAIKU}: sentences judged 6; kept 2; replaced by code 3 (by reason: forbidden 1, invisible_character:other 2); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`,
     ]);
     const page = S.countsPageOf({ counts, result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
     expect(page).toContain(`| \`${SONNET}\` | 12 | 4 | 6 | forbidden 2, invisible_character:other 4 | 4 | 2 | 6 |`);
@@ -809,22 +825,87 @@ describe('6. the record of a case and a pass', () => {
     expect(page).not.toContain(ZWSP);
   }, LONG);
   it('each reason is counted by its category, on the counts page, in the printed lines and in the lines for the chat; and an abbreviation no longer costs a sentence', async () => {
-    const change = { 'r04-n1': (l) => `${l}"}`, 'r19-n1': (l) => `${l}]}${'`'.repeat(3)}`, 'r20-n2': (l) => `${l}${String.fromCodePoint(0x0A)}}`, 'r31-n2': (l) => l.replace(/\.$/, ' near Peoria, Ill. and more.'), 'r12-n1': (l) => l.replace(/\.$/, ' in the U.S. this year.') };
+    const change = { 'r04-n1': (l) => `${l}"}x`, 'r19-n1': (l) => `${l}${String.fromCodePoint(0x0A)}No more.`, 'r20-n2': (l) => `${l}${String.fromCodePoint(0x0A)}"} more`, 'r31-n2': (l) => l.replace(/\.$/, ' near Peoria, Ill. and more.'), 'r12-n1': (l) => l.replace(/\.$/, ' in the U.S. this year.') };
     const answers = new Map(pack.answers);
     for (const [id, f] of Object.entries(change)) { const a = pack.answers.get(id); answers.set(id, { ...a, two: { ...a.two, line: f(a.two.line) } }); expect(answers.get(id).two.line, id).not.toBe(a.two.line); }
     const { result } = await sit({ answers });
     const of = (id) => result.rows.find((r) => r.caseId === id);
     expect(Object.keys(change).map((id) => [id, of(id).sentence, of(id).replacedFor.join()])).toEqual([
-      ['r04-n1', 'replaced', 'stray_tail:closers'], ['r19-n1', 'replaced', 'stray_tail:backticks'], ['r20-n2', 'replaced', 'invisible_character:line_break'],
+      ['r04-n1', 'replaced', 'stray_tail:other'], ['r19-n1', 'replaced', 'invisible_character:line_break_then_word'], ['r20-n2', 'replaced', 'invisible_character:line_break_then_other'],
       ['r31-n2', 'replaced', 'more_than_one_sentence:after_short_capital_word'], ['r12-n1', 'passed_not_shown', ''],
     ]);
-    expect(of('r04-n1').removed).toEqual([{ code: 'stray_tail', category: 'closers', length: answers.get('r04-n1').two.line.length, hash: of('r04-n1').removed[0].hash }]);
+    expect(of('r04-n1').removed).toEqual([{ code: 'stray_tail', category: 'other', length: answers.get('r04-n1').two.line.length, hash: of('r04-n1').removed[0].hash }]);
     const counts = S.countsOf(result.rows, ONE_PASS);
-    const byReason = 'forbidden 1, invisible_character:line_break 1, more_than_one_sentence:after_short_capital_word 1, stray_tail:backticks 1, stray_tail:closers 1';
-    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 0; replaced by code 5 (by reason: ${byReason}); refused for an invisible character 1; passed and not shown 1; on a report, the line is code's 3`]);
-    expect(S.countsPageOf({ counts, result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 })).toContain(`| \`${SONNET}\` | 6 | 0 | 5 | ${byReason} | 1 | 1 | 3 |`);
-    expect(S.forChatOf(result.rows)).toContain('- r04-n1, sonnet-1: result strained, verdict strained, sentence replaced (stray_tail:closers)');
+    const byReason = 'forbidden 1, invisible_character:line_break_then_other 1, invisible_character:line_break_then_word 1, more_than_one_sentence:after_short_capital_word 1, stray_tail:other 1';
+    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 0; replaced by code 5 (by reason: ${byReason}); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`]);
+    expect(S.countsPageOf({ counts, result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 })).toContain(`| \`${SONNET}\` | 6 | 0 | 5 | ${byReason} | 2 | 1 | 3 |`);
+    expect(S.forChatOf(result.rows)).toContain('- r04-n1, sonnet-1: result strained, verdict strained, sentence replaced (stray_tail:other)');
     for (const id of ['r04-n1', 'r19-n1', 'r20-n2', 'r31-n2']) expect(JSON.stringify(result.rows), id).not.toContain(JSON.stringify(answers.get(id).two.line).slice(1, -1));
+  }, LONG);
+
+  // The answer's own ending (27 Dec 2026): three kinds, a sentence refused with its ending already dropped, and one that
+  // passed and is not shown. r15-n1 stays the refused sentence with no ending
+  const LF = String.fromCodePoint(0x0A);
+  const ENDINGS = { 'r04-n1': '"}', 'r19-n1': `]}${'`'.repeat(3)}`, 'r20-n2': `${LF}}`, 'r12-n1': '"}', 'r31-n2': '"}' };
+  const ADVICE = 'You should sell your Deere shares now.';
+  const withEndings = () => {
+    const answers = new Map(pack.answers);
+    for (const [id, ending] of Object.entries(ENDINGS)) { const a = pack.answers.get(id); answers.set(id, { ...a, two: { ...a.two, line: `${id === 'r31-n2' ? ADVICE : a.two.line}${ending}` } }); }
+    return answers;
+  };
+  it('a sentence whose answer ended inside it: the record holds the sentence without the ending and the kind that was dropped, beside what became of it', async () => {
+    const answers = withEndings();
+    const { result } = await sit({ answers });
+    const of = (id) => result.rows.find((r) => r.caseId === id);
+    expect([...Object.keys(ENDINGS), 'r15-n1', 'r03-n1', 'r01-n1'].map((id) => [id, of(id).sentence, of(id).dropped, of(id).replacedFor.join()])).toEqual([
+      ['r04-n1', 'kept', 'closers', ''], ['r19-n1', 'kept', 'backticks', ''], ['r20-n2', 'kept', 'line_break_then_closers', ''], ['r12-n1', 'passed_not_shown', 'closers', ''], ['r31-n2', 'replaced', 'closers', 'forbidden'],
+      ['r15-n1', 'replaced', null, 'forbidden'], ['r03-n1', 'report_line_is_codes', null, ''], ['r01-n1', 'none', null, ''],
+    ]);
+    for (const id of ['r04-n1', 'r19-n1', 'r20-n2']) expect([of(id).line, of(id).knownEntry.text], id).toEqual([pack.answers.get(id).two.line, pack.answers.get(id).two.line]);
+    expect(of('r12-n1').knownEntry.text).toBe(pack.answers.get('r12-n1').two.line);
+    expect(of('r31-n2').removed).toEqual([{ code: 'forbidden', length: ADVICE.length, hash: of('r31-n2').removed[0].hash }]);
+    // no row and no line of the print holds a sentence as the model wrote it, nor its ending
+    for (const id of Object.keys(ENDINGS)) for (const text of [JSON.stringify(result.rows), result.rows.map(S.printLineOf).join('\n')]) expect(text, id).not.toContain(JSON.stringify(answers.get(id).two.line).slice(1, -1));
+  }, LONG);
+  it('they are counted apart: kept with nothing dropped, kept with an ending dropped by its kind, and refused with an ending dropped by its reason', async () => {
+    const { result } = await sit({ answers: withEndings() });
+    const counts = S.countsOf(result.rows, ONE_PASS);
+    expect(counts.byModel[SONNET]).toMatchObject({
+      sentences: { kept: 3, replaced: 2, passed_not_shown: 1, report_line_is_codes: 3 }, replacedFor: { forbidden: 2 },
+      dropped: { kept: { closers: 1, backticks: 1, line_break_then_closers: 1 }, replaced: { forbidden: 1 }, passed_not_shown: { closers: 1 } },
+    });
+    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 3; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 1; on a report, the line is code's 3; of the kept, 3 had the answer's own ending dropped (backticks 1, closers 1, line_break_then_closers 1); ending dropped and then refused: forbidden 1; passed and not shown with an ending dropped: closers 1`]);
+    const page = S.countsPageOf({ counts, result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 });
+    expect(page).toContain(`| \`${SONNET}\` | 6 | 3 | 2 | forbidden 2 | 0 | 1 | 3 |`);
+    expect(page).toContain('| Model | Kept, nothing dropped | Kept, an ending dropped | By kind | Ending dropped, then refused, by reason | Passed, not shown, an ending dropped, by kind |');
+    expect(page).toContain(`| \`${SONNET}\` | 0 | 3 | backticks 1, closers 1, line_break_then_closers 1 | forbidden 1 | closers 1 |`);
+    // the made-up pack as it is has no ending: every kept sentence is one that needed nothing
+    expect(full.counts.byModel[SONNET].dropped).toEqual({ kept: {}, passed_not_shown: {}, replaced: {} });
+    expect(S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })).toContain(`| \`${SONNET}\` | 8 | 0 | none | none | none |`);
+  }, LONG);
+  it('the chat-only file shows each refused or trimmed sentence as the model wrote it, with the case, the pass and the reason; a character nobody can see stands there as its code', async () => {
+    const answers = withEndings();
+    const odd = `Dealers${ZWSP} said${String.fromCodePoint(0xa0)}orders fell.${String.fromCodePoint(0xe0041)}`;
+    answers.set('r19-n1', { ...pack.answers.get('r19-n1'), two: { ...pack.answers.get('r19-n1').two, line: odd } });
+    const { result } = await sit({ answers, passes: S.PASSES });
+    const lines = S.forChatOf(result.rows, result.written).split('\n');
+    const under = (id, pass) => { const at = lines.findIndex((l) => l.startsWith(`- ${id}, ${pass}: `)); return lines.slice(at + 1, lines.findIndex((l, k) => k > at && !l.startsWith('  - '))).filter((l) => l.startsWith('  - as the model wrote it')); };
+    for (const p of S.PASSES) {
+      expect(under('r04-n1', p.name)).toEqual([`  - as the model wrote it (tail_dropped:closers): ${JSON.stringify(answers.get('r04-n1').two.line)}`]);
+      expect(under('r20-n2', p.name)).toEqual([`  - as the model wrote it (tail_dropped:line_break_then_closers): ${JSON.stringify(pack.answers.get('r20-n2').two.line).slice(0, -1)}\\n}"`]);
+      expect(under('r12-n1', p.name)).toEqual([`  - as the model wrote it (tail_dropped:closers): ${JSON.stringify(answers.get('r12-n1').two.line)}`]);
+      expect(under('r31-n2', p.name)).toEqual([`  - as the model wrote it (tail_dropped:closers, forbidden): ${JSON.stringify(answers.get('r31-n2').two.line)}`]);
+      expect(under('r15-n1', p.name)).toEqual([`  - as the model wrote it (forbidden): ${JSON.stringify(pack.answers.get('r15-n1').two.line)}`]);
+      expect(under('r19-n1', p.name)).toEqual(['  - as the model wrote it (invisible_character:other): "Dealers\\u200b said\\u00a0orders fell.\\udb40\\udc41"']);
+      // a sentence that was not judged is not shown, here as everywhere
+      expect(under('r03-n1', p.name)).toEqual([]);
+    }
+    // read back as JSON, each is the model's own text, letter for letter; and there is one for each refused or trimmed sentence, no more
+    const shown = lines.filter((l) => l.startsWith('  - as the model wrote it'));
+    expect(shown).toHaveLength(6 * 3);
+    expect(JSON.parse(shown.find((l) => l.includes('invisible_character')).split('): ')[1])).toBe(odd);
+    expect(result.written).toHaveLength(6 * 3);
+    for (const w of result.written) expect([Object.keys(w).sort(), w.line]).toEqual([['caseId', 'line', 'passName'], answers.get(w.caseId).two.line]);
   }, LONG);
 });
 
@@ -874,7 +955,7 @@ describe('7. the two outputs', () => {
     expect(page).toContain('| Model | Sentences judged | Kept | Replaced by code | Replaced, by reason | Refused for an invisible character | Passed, not shown | On a report: the line is code\'s |\n|---|---|---|---|---|---|---|---|\n');
     expect(page).toContain(`| \`${SONNET}\` | 12 | 8 | 2 | forbidden 2 | 0 | 2 | 6 |`);
     expect(page).toContain(`- The pack: \`${pack.expected.file}\`, ${pack.expected.bytes.toLocaleString('en-US')} bytes, SHA-256 \`${pack.expected.sha256}\`.`);
-    expect(page).toContain('words version 4');
+    expect(page).toContain('words version 5');
     expect(page.startsWith('# The check on a followed plan (task 3.2): the Gate B sitting, counted\n')).toBe(true);
     expect(pageOf({ madeUp: true }).startsWith('# The check on a followed plan (task 3.2): a DRY RUN')).toBe(true);
   });
@@ -973,7 +1054,7 @@ describe('7. the two outputs', () => {
     expect(S.forChatOf([])).toContain('No case and pass has a quote or a model-written line.');
   });
   it('the run stop\'s facts: the models, the cases and calls, the prices and their source, the most it can cost, the variable\'s name', () => {
-    const lines = S.factsLinesOf({ keyName: F.KEY_NAME });
+    const lines = S.factsLinesOf({ expected: PACK, keyName: F.KEY_NAME });
     const text = lines.join('\n');
     expect(text).toContain('cases.check-1.json, 178,027 bytes, SHA-256 209179936041e8bda19ddf40a73f302981b4c67f0978b64d6bb3fc23f1eee3e2');
     expect(text).toContain('40 (25 ask for a paid step; the other 15 are decided by code alone)');
@@ -984,6 +1065,10 @@ describe('7. the two outputs', () => {
     expect(text).toContain('the cap           $5.00 for the whole sitting');
     expect(text).toContain('the most it costs $5.00');
     expect(text).toContain('variables read    CLAUDE_API_KEY (its name only');
+    const second = S.factsLinesOf({ expected: S.PACKS['cases.check-words-1.json'], keyName: F.KEY_NAME }).join('\n');
+    expect(second).toContain('cases.check-words-1.json, 73,213 bytes, SHA-256 8c65c09786ae52360b347a15cd7de6d9e4d843770d0d33a1698cfd15ce13d226');
+    expect(second).toContain('20 (20 ask for a paid step; the other 0 are decided by code alone)');
+    expect(second).toContain('calls at most     120 (20 cases x 3 passes x 2 steps');
   });
 });
 
@@ -1090,6 +1175,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
   let repo;
   let outside;
   let packPath;
+  let namedPath;
   let n = 0;
   beforeAll(() => {
     tmp = mkdtempSync(path.join(os.tmpdir(), 'pd-sitting-test-'));
@@ -1100,6 +1186,9 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     mkdirSync(outside, { recursive: true });
     packPath = path.join(outside, 'dry-pack.json');
     writeFileSync(packPath, pack.bytes);
+    // the made-up pack again, under the name of a real one: what a run that is not a dry run needs to get past the name
+    namedPath = path.join(outside, 'cases.check-1.json');
+    writeFileSync(namedPath, pack.bytes);
   });
   afterAll(() => { rmSync(tmp, { recursive: true, force: true }); });
 
@@ -1119,9 +1208,16 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(EXIT).toEqual({ ok: 0, refused: 2, stopped: 3 });
     expect(COMMAND).toBe('node scripts/experiments/plan-check-sitting/run.mjs <cases file> --print <folder outside the repository> --founder-said-go');
   });
-  it('--facts prints the run stop\'s facts for the real pack, and reads nothing', async () => {
+  it('--facts prints the run stop\'s facts for the pack its command line names, or for every pack, and reads nothing', async () => {
+    const one = await main(['cases.check-words-1.json', '--facts'], { checkout: path.join(tmp, 'no-such-checkout') });
+    expect(one.code).toBe(EXIT.ok);
+    expect(one.text).toContain('cases.check-words-1.json, 73,213 bytes');
+    expect(one.text).toContain('calls at most     120');
+    expect(one.text).not.toContain('cases.check-1.json');
+    refusedWith(await main(['cases.check-9.json', '--facts']), 'the cases file\'s name is not one of the packs this runner knows: cases.check-1.json, cases.check-words-1.json');
     const r = await main(['--facts'], { checkout: path.join(tmp, 'no-such-checkout') });
     expect(r.code).toBe(EXIT.ok);
+    expect(r.text).toContain('20 (20 ask for a paid step');
     expect(r.text).toContain('40 (25 ask for a paid step');
     expect(r.text).toContain('calls at most     150');
     expect(r.text).toContain('the most it costs $5.00');
@@ -1132,6 +1228,14 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     refusedWith(await main([]), 'the cases file\'s path is needed');
     refusedWith(await main([packPath]), '--print <folder> is needed');
     refusedWith(await main([packPath, '--print', fresh('p'), '--cap', '50']), 'an option this run does not know: --cap');
+    // a file whose name is no entry of the table, with or without the go: refused by its name, which is not repeated
+    for (const go of [[], ['--founder-said-go']]) {
+      const dir = fresh('p');
+      const r = await main([packPath, '--print', dir, ...go]);
+      refusedWith(r, 'the cases file\'s name is not one of the packs this runner knows: cases.check-1.json, cases.check-words-1.json');
+      expect(r.text).not.toContain('dry-pack');
+      expect(existsSync(dir)).toBe(false);
+    }
     refusedWith(await main([path.join(outside, 'no-such-file.json'), '--print', fresh('p')]), 'the cases file is not there');
   });
   it('a cases file inside the repository is refused, and so is a print folder inside it', async () => {
@@ -1165,7 +1269,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     const page = path.join(repo, 'docs', 'audits', '20261224_PLAN_CHECK_GATE_B_SITTING_COUNTS.md');
     writeFileSync(page, 'an earlier sitting\n');
     try {
-      refusedWith(await main([packPath, '--print', fresh('p')]), 'a counts page is already there (20261224_PLAN_CHECK_GATE_B_SITTING_COUNTS.md)');
+      refusedWith(await main([namedPath, '--print', fresh('p')]), 'a counts page is already there (20261224_PLAN_CHECK_GATE_B_SITTING_COUNTS.md)');
       expect(readFileSync(page, 'utf8')).toBe('an earlier sitting\n');
     } finally { rmSync(page); }
     const d = dryOf();
@@ -1181,8 +1285,12 @@ describe('9. the runner, from its arguments to its two outputs', () => {
   it('the paid entry refuses the made-up pack on its size, with or without the go, before the keys file is read, and leaves nothing behind', async () => {
     for (const go of [[], ['--founder-said-go']]) {
       const printDir = fresh('p');
-      const r = await main([packPath, '--print', printDir, '--keys', path.join(outside, 'no-such-keys'), ...go], { env: { ANTHROPIC_BASE_URL: 'made-up-host', PATH: 'p' } });
+      const r = await main([namedPath, '--print', printDir, '--keys', path.join(outside, 'no-such-keys'), ...go], { env: { ANTHROPIC_BASE_URL: 'made-up-host', PATH: 'p' } });
       refusedWith(r, `this is not the pack: it is ${pack.bytes.length} bytes, and the pack is 178027`);
+      // the same bytes under the other pack's name are held to the other pack's numbers
+      const other = path.join(outside, 'cases.check-words-1.json');
+      writeFileSync(other, pack.bytes);
+      refusedWith(await main([other, '--print', fresh('p'), '--keys', path.join(outside, 'no-such-keys'), ...go]), `this is not the pack: it is ${pack.bytes.length} bytes, and the pack is 73213`);
       expect(r.text).not.toContain('load ');
       // with the go the print's folder was made and written to once, before anything else: it is taken away again
       expect(existsSync(printDir)).toBe(false);
@@ -1384,11 +1492,29 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(rows.map((x) => x.caseId).slice(0, 54)).toEqual(pack.cases.map((c) => c.caseId));
     expect(readFileSync(path.join(printDir, 'load.txt'), 'utf8').trim().split('\n')).toHaveLength(54);
     expect(JSON.parse(readFileSync(path.join(printDir, 'sitting.json'), 'utf8'))).toMatchObject({ madeUp: true, stage: 'done', stopped: null, rows: 162, pack: { sha256: pack.expected.sha256 }, spend: { calls: pack.steps * 3, capUsd: 5 } });
-    expect(readFileSync(path.join(printDir, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows.map((x) => ({ ...x, costMicro: 0 }))));
-    expect(r.text).toContain(`${SONNET}: sentences judged 12; kept 8; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 2; on a report, the line is code's 6`);
+    expect(readFileSync(path.join(printDir, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows.map((x) => ({ ...x, costMicro: 0 })), full.result.written));
+    expect(r.text).toContain(`${SONNET}: sentences judged 12; kept 8; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 2; on a report, the line is code's 6; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`);
     expect(r.lines.at(-1)).toBe('Finished: every pass ran every case.');
     // nothing of it is in the repository
     expect(readdirSync(path.join(repo, 'docs', 'audits'))).toEqual([]);
+  }, LONG);
+  it('a sentence as the model wrote it is in the chat-only file, and in no other file and no printed line', async () => {
+    const answers = new Map(pack.answers);
+    const a = pack.answers.get('r04-n1');
+    answers.set('r04-n1', { ...a, two: { ...a.two, line: `${a.two.line}"}` } });
+    const t = D.dryTurnOf(answers);
+    const printDir = fresh('p');
+    const d = dryOf({ turn: t.turn });
+    const r = await main([packPath, '--print', printDir, '--founder-said-go'], d);
+    expect(r.code).toBe(EXIT.ok);
+    // the refused one whole, and the trimmed one with its ending
+    const refused = JSON.stringify(pack.answers.get('r15-n1').two.line).slice(1, -1);
+    const trimmed = JSON.stringify(answers.get('r04-n1').two.line).slice(1, -1);
+    const files = readdirSync(printDir);
+    expect(files).toHaveLength(7);
+    for (const raw of [refused, trimmed]) expect(files.filter((f) => readFileSync(path.join(printDir, f), 'utf8').includes(raw))).toEqual(['for-chat.md']);
+    // looked for unescaped too, on the page and in what the run printed
+    for (const text of [r.text, readFileSync(d.dry.countsPath, 'utf8'), ...files.filter((f) => f !== 'for-chat.md').map((f) => readFileSync(path.join(printDir, f), 'utf8'))]) for (const raw of [pack.answers.get('r15-n1').two.line, answers.get('r04-n1').two.line, trimmed]) expect(text).not.toContain(raw);
   }, LONG);
   it('a dry run that stops on the cap exits 3, says where, and still writes what it has', async () => {
     const d = dryOf({ capUsd: 0.15 });
@@ -1655,7 +1781,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
       expect(readdirSync(rescue).sort()).toEqual([...names].sort());
       const rows = readFileSync(path.join(rescue, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
       expect(rows).toHaveLength(162);
-      expect(readFileSync(path.join(rescue, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows));
+      expect(readFileSync(path.join(rescue, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows, full.result.written));
       expect(JSON.parse(readFileSync(path.join(rescue, 'sitting.json'), 'utf8'))).toMatchObject({ stage: 'done', rows: 162 });
       // the counts page is somewhere else, and was written
       expect(existsSync(d.dry.countsPath)).toBe(true);

@@ -539,6 +539,8 @@ export async function runCheck({ plan, wakes, night, nightCloseIso = null, nowIs
         quote: checked?.ok && checked.verdict !== 'none' ? checked.quote : null,
         sentence: checked?.ok && checked.verdict !== 'none' ? sentenceOf(checked) : null,
         removed: checked?.ok && checked.verdict !== 'none' ? checked.removed : [],
+        // the answer's own ending stood after the sentence and was dropped, whether the sentence then passed or not
+        ...(checked?.dropped ? { dropped: checked.dropped } : {}),
         refusedClaim: checked !== null && !checked.ok ? checked.code : null,
       }));
       if (checked === null) {

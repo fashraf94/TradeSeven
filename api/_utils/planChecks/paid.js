@@ -35,8 +35,13 @@
 // model can write, inside the field, the characters that would close its answer: a brace, a quote mark and a brace, a
 // bracket, three backticks. Our reading adds none of them: the vendor's text is parsed whole, and a character after the
 // answer makes the whole answer unreadable. So the check holds the end: a sentence ends at its end mark, with at most
-// one closing quote mark or bracket that was opened inside it. Anything after that is a TAIL, and a sentence with a tail
-// is REFUSED, never cleaned (`stray_tail`, tested right after `invisible_character`).
+// one closing quote mark or bracket that was opened inside it. Anything after that is a TAIL.
+//
+// THE ANSWER'S OWN ENDING IS DROPPED, AND ONLY THAT (the plan thread's ruling of 27 Dec 2026, on the exam owner's advice).
+// A tail made only of plain closing marks, backticks and white space is the end of the model's answer, not a word of its
+// sentence: it is dropped BEFORE any rule reads the sentence, and the kind of what was dropped is recorded
+// (`tail_dropped`). A tail with anything else in it is REFUSED (`stray_tail`, tested right after `invisible_character`).
+// Every rule then judges the sentence without its ending, so what is stored and shown is what was judged.
 //
 // A REPORT'S LINE IS CODE'S, always (the same round, section 3): figures are code's to state. When the item a verdict
 // rests on is a report, the model's sentence is not judged and not kept (`report_line_is_codes`).
@@ -49,7 +54,7 @@ import { quoteIn, underRule } from '../explore/matchRule.js';
 import { publicationNameOf } from '../evidence/publicationNames.js';
 import {
   LINE_MAX_CHARS, QUOTE_MAX_CHARS, QUOTE_MIN_CHARS, STEP_ONE_MAX_BYTES, STEP_ONE_OUTPUT_TOKENS, STEP_TWO_MAX_BYTES, STEP_TWO_MAX_ITEMS,
-  STEP_TWO_OUTPUT_TOKENS, hasText, isObject, removedOf, sha256,
+  STEP_TWO_OUTPUT_TOKENS, droppedOf, hasText, isObject, removedOf, sha256,
 } from './model.js';
 
 const utf8BytesOf = (s) => Buffer.byteLength(String(s), 'utf8');
@@ -228,17 +233,23 @@ export const ABBREVIATIONS = Object.freeze(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Cor
 const SITE_ENDINGS = /^(?:com|org|net|ai|io|co|gov|edu|tv)(?![\p{L}\p{N}])/u;
 /**
  * A character nobody can see: Unicode's general categories Cf (format) and Cc (control), and no other. Tested on the
- * sentence exactly as the model wrote it, before it is trimmed or folded: trimming would drop a byte-order mark or a
- * line break at either end, and the rule is to refuse, never to strip.
+ * sentence as the model wrote it, before it is folded or its spaces are trimmed: that would drop a byte-order mark at
+ * either end, and the rule is to refuse, never to strip. The one thing taken off before it is the answer's own ending
+ * (withoutAnswersEnd), which may hold a tab or a line break and no other such character.
  */
 const UNSEEN_CHARACTER = /[\p{Cf}\p{Cc}]/u;
 /** Why a sentence that holds one is not kept. Counted with the other reasons a sentence is replaced by code's line. */
 export const INVISIBLE_CHARACTER = 'invisible_character';
-/** Why a sentence with anything after its end is not kept. */
+/** Why a sentence with anything but the answer's own ending after its end is not kept. */
 export const STRAY_TAIL = 'stray_tail';
 /** Why no sentence of the model's is judged on a report: the line is code's (not a refusal: it is counted apart). */
 export const REPORT_LINE_IS_CODES = 'report_line_is_codes';
 
+/**
+ * What the answer's own ending is made of, and nothing else: the plain closing marks, a backtick, and four kinds of white
+ * space (a space, a tab, a line feed, a carriage return). A curly quote mark is not one, nor is a no-break space.
+ */
+const ENDING_CHAR = /^[)\]}"'` \t\n\r]$/;
 const END_MARK = /[.!?\u2026\u3002]/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 const IN_WORD = /[\p{L}\p{M}\p{N}&'-]/u;
@@ -290,7 +301,10 @@ function withoutInnerStops(text) {
   const inner = new Set(walkOf(text).inner);
   return [...text].map((c, i) => (inner.has(i) ? '_' : c)).join('');
 }
-/** The walk itself. `inner`: where the full stops of abbreviations and of sites' names stand (not the points of figures). */
+/**
+ * The walk itself. `inner`: where the full stops of abbreviations and of sites' names stand (not the points of figures).
+ * With a tail, `at` is where it starts and `open` the brackets and quote marks still open there.
+ */
 function walkOf(text) {
   const chars = [...text];
   const n = chars.length;
@@ -302,7 +316,7 @@ function walkOf(text) {
   const wordsFrom = (i) => chars.slice(i).some((c) => WORD_CHAR.test(c));
   const pastSpaces = (i) => { let k = i; while (k < n && /\s/.test(chars[k])) k += 1; return k; };
   const wordBefore = (i) => { let k = i; while (k > 0 && IN_WORD.test(chars[k - 1])) k -= 1; return chars.slice(k, i).join(''); };
-  const found = (from) => ({ tail: chars.slice(from).join('').trim(), second, inner });
+  const found = (from) => ({ tail: chars.slice(from).join('').trim(), second, inner, at: from, open });
   /** Close the newest open `mark`, and everything opened inside it. False when nothing opened it. */
   const close = (mark) => { const at = open.lastIndexOf(mark); if (at < 0) return false; open.length = at; return true; };
   /** Close with the character at `i`. False when it is no closing mark, or nothing inside the sentence opened it. */
@@ -390,16 +404,40 @@ function walkOf(text) {
 /** A sentence with only its brackets, quote marks and dashes folded to the plain ones: every other character stays as written. */
 const marksFolded = (s) => s.replace(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Pd}]/gu, (c) => underRule(c));
 
-/** The kind of the first character nobody can see (section 4 of the round after the sitting: one word beside the reason). */
-function unseenKindOf(line) {
-  const c = line.match(UNSEEN_CHARACTER)[0];
-  if (c === '\t') return 'tab';
-  return [0x0a, 0x0b, 0x0c, 0x0d, 0x85].includes(c.codePointAt(0)) ? 'line_break' : 'other';
+/**
+ * The sentence without the end of the model's own answer (the ruling of 27 Dec 2026). What follows the sentence's end is
+ * dropped only when every character of it is an ENDING_CHAR; else the text stays exactly as written, for the rules below
+ * to refuse. Plain spaces alone are no ending: they are trimmed as they always were.
+ * Never dropped, though it is made of nothing else: a mark that closes something the sentence opened; a quote mark right
+ * after a figure (65", inches) or after a word (the farmers') where no end mark stands between them, since it may be the
+ * word's own; and an ending with no word in front of it, which is no sentence.
+ * @returns {{ text: string, dropped: null|'closers'|'backticks'|'line_break_then_closers' }}
+ */
+function withoutAnswersEnd(line) {
+  const asWritten = { text: line, dropped: null };
+  const chars = [...line];
+  const folded = marksFolded(line);
+  if ([...folded].length !== chars.length) return asWritten; // the walk's places are the text's own, or nothing is dropped
+  const walk = walkOf(folded);
+  // a tail starts right behind the last character a reader sees: white space before its first mark is part of it
+  let at = walk.tail === null ? chars.length : walk.at;
+  while (at > 0 && (/\s/.test(chars[at - 1]) || UNSEEN_CHARACTER.test(chars[at - 1]))) at -= 1;
+  const ending = chars.slice(at);
+  if (!ending.every((c) => ENDING_CHAR.test(c)) || ending.every((c) => c === ' ')) return asWritten;
+  if (!chars.slice(0, at).some((c) => WORD_CHAR.test(c))) return asWritten;
+  if (walk.tail !== null && ending.some((c) => walk.open.includes(OPENER_OF[c] ?? c))) return asWritten;
+  if ((ending[0] === '"' && /\d/.test(chars[at - 1])) || (ending[0] === '\'' && WORD_CHAR.test(chars[at - 1]))) return asWritten;
+  const text = ending.join('');
+  return { text: chars.slice(0, at).join(''), dropped: /^[ \t]*[\n\r]/.test(text) ? 'line_break_then_closers' : text.includes('`') ? 'backticks' : 'closers' };
 }
-/** What a tail is made of: any backtick; only braces, brackets and quote marks; or anything else. */
-function tailKindOf(tail) {
-  if (tail.includes('`')) return 'backticks';
-  return /^[\s()[\]{}"']+$/.test(tail) ? 'closers' : 'other';
+
+/** The kind of the first character nobody can see: a tab, a line break by what comes after it (white space passed over), or any other. */
+function unseenKindOf(line) {
+  const m = line.match(UNSEEN_CHARACTER);
+  if (m[0] === '\t') return 'tab';
+  if (!/[\n\v\f\r\u0085]/.test(m[0])) return 'other';
+  const [after = ''] = line.slice(m.index).replace(/^[\s\u0085]+/u, '');
+  return WORD_CHAR.test(after) ? 'line_break_then_word' : 'line_break_then_other';
 }
 /** The word before the end mark: a capital and at most four letters (it may be an abbreviation that is not on the list), or any other. */
 const secondKindOf = (word) => (/^\p{Lu}/u.test(word) && (word.match(/\p{L}/gu) ?? []).length <= 4 ? 'after_short_capital_word' : 'other');
@@ -409,23 +447,30 @@ const secondKindOf = (word) => (/^\p{Lu}/u.test(word) && (word.match(/\p{L}/gu) 
  * no character nobody can see, has nothing after its end, is one sentence, speaks of the item and not of the plan, and
  * every unit of it passes the form's rules; else `{ text: null, removed }` with why (and, for three of the reasons, one
  * word from a closed list: model.js REMOVED_CATEGORIES), the length and a hash, never its words.
+ * The answer's own ending is dropped before any of that, and `dropped` says so (model.js droppedOf), whether the sentence
+ * is then kept or refused: a refusal is never hidden by it. A removed sentence's length and hash are those of the
+ * sentence that was judged, without that ending.
  */
-export function lineCheckOf(line, { universe, itemText, itemDate = null }) {
+export function lineCheckOf(line, p) {
   if (!hasText(line)) return { text: null, removed: [removedOf('no_line', '')] };
-  // first of all, and on the sentence as it was written: the length and the hash are those of the model's own string
+  const { text, dropped } = withoutAnswersEnd(line);
+  return { ...judgedOf(text, p), ...(dropped === null ? {} : { dropped: droppedOf(dropped) }) };
+}
+/** The rules themselves, on the sentence without the answer's own ending. */
+function judgedOf(line, { universe, itemText, itemDate = null }) {
+  // first of all, and before it is trimmed or folded: the length and the hash are those of the string that is read here
   if (UNSEEN_CHARACTER.test(line)) return { text: null, removed: [removedOf(INVISIBLE_CHARACTER, line, unseenKindOf(line))] };
   // then its end, on the sentence folded and on the sentence with only its marks folded (a small raised figure after the
   // full stop reads as a plain digit once folded)
   const read = [underRule(line).trim(), marksFolded(line.trim())];
   const walks = read.map(endOfSentence);
-  const tailed = walks.find((w) => w.tail !== null);
-  if (tailed) return { text: null, removed: [removedOf(STRAY_TAIL, line, tailKindOf(tailed.tail))] };
+  if (walks.some((w) => w.tail !== null)) return { text: null, removed: [removedOf(STRAY_TAIL, line, 'other')] };
   const held = [{ fact: itemText, ...(itemDate ? { at: `${itemDate}T12:00:00.000Z` } : {}) }];
   const kept = keptLinesOf(line, { scan: { universe }, held, max: LINE_MAX_CHARS, noDates: true });
   if (!(kept.removed.length === 0 && hasText(kept.text))) return { text: null, removed: kept.removedText.map((r) => removedOf(r.code, r.text)) };
   // the form's rules passed; now this task's own two, on the sentence AS IT WILL BE STORED, folded (dashes of every
   // kind to a hyphen, every kind of space to one space): an unusual hyphen or a doubled space hides nothing. The
-  // length and the hash kept for a removed sentence stay those of the sentence as the model wrote it.
+  // length and the hash kept for a removed sentence stay those of the sentence as it was judged, before it is folded.
   const own = line.trim();
   const folded = underRule(kept.text);
   if (PLAN_WORDS.test(folded) || PLAN_WORDS.test(own)) return { text: null, removed: [removedOf('plan_words', own)] };
@@ -444,9 +489,10 @@ export function lineCheckOf(line, { universe, itemText, itemDate = null }) {
  * @param {object} output  the model's answer
  * @param {{ handed: object[], wrongIfKind: string|null, universe: { has: Function } }} p
  * @returns {{ ok: true, verdict: 'none' }
- *   | { ok: true, verdict: string, n: number, thing: object, quote: string, line: string|null, removed: object[], lineIsCodes?: string }
+ *   | { ok: true, verdict: string, n: number, thing: object, quote: string, line: string|null, removed: object[], lineIsCodes?: string, dropped?: object }
  *   | { ok: false, code: 'unreadable'|'item_not_handed'|'quote_not_in_item'|'quote_too_long'|'quote_too_short'|'wrong_if_not_the_models' }}
  *   `lineIsCodes`: only on a report. The model's sentence was not judged, and nothing of it is kept
+ *   `dropped`: only when the answer's own ending stood after the sentence and was dropped: `{ code, category }`
  */
 export function checkStepTwo(output, { handed, wrongIfKind, universe }) {
   if (!isObject(output) || !STEP_TWO_VERDICTS.includes(output.verdict)) return { ok: false, code: 'unreadable' };
@@ -461,5 +507,5 @@ export function checkStepTwo(output, { handed, wrongIfKind, universe }) {
   if (!quoteIn(underRule(h.text), quote)) return { ok: false, code: 'quote_not_in_item' };
   if (h.thing.kind === 'report') return { ok: true, verdict: output.verdict, n: h.n, thing: h.thing, quote, line: null, removed: [], lineIsCodes: REPORT_LINE_IS_CODES };
   const line = lineCheckOf(output.line, { universe, itemText: h.text, itemDate: h.thing.publishedDate ?? h.thing.day ?? null });
-  return { ok: true, verdict: output.verdict, n: h.n, thing: h.thing, quote, line: line.text, removed: line.removed };
+  return { ok: true, verdict: output.verdict, n: h.n, thing: h.thing, quote, line: line.text, removed: line.removed, ...(line.dropped ? { dropped: line.dropped } : {}) };
 }

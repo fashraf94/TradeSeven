@@ -35,9 +35,9 @@ const checks = [];
 const check = (what, holds, detail = '') => { checks.push({ what, holds: holds === true }); say(`  ${holds === true ? 'held  ' : 'FAILED'}  ${what}${detail ? `  (${detail})` : ''}`); };
 const part = (title) => { say(''); say(`== ${title}`); };
 /** One run of the runner's own main, with its printed lines kept. */
-async function run(argv, dry) {
+async function run(argv, dry, now = undefined) {
   const lines = [];
-  const code = await sittingMain({ argv, env: process.env, say: (line) => { lines.push(line); say(`    | ${line}`); }, dry });
+  const code = await sittingMain({ argv, env: process.env, say: (line) => { lines.push(line); say(`    | ${line}`); }, dry, ...(now ? { now } : {}) });
   return { code, lines };
 }
 
@@ -106,9 +106,22 @@ part('B. The cap: a small cap of $0.15 in place of $5');
 // ── C. a wrong file ────────────────────────────────────────────────────────────────────────────────────────────────
 part('C. A wrong file');
 {
-  const real = await run([packPath, '--print', path.join(out, 'C1-print')], null);
-  check('the made-up pack is refused by the REAL pack\'s pin, on its size', real.code === EXIT.refused && real.lines.some((l) => l.startsWith('REFUSED: this is not the pack: it is ')), `exit ${real.code}`);
-  check('nothing was written for it', !existsSync(path.join(out, 'C1-print')));
+  const unknown = await run([packPath, '--print', path.join(out, 'C0-print')], null);
+  check('a file whose name is no pack of the table is refused by its name', unknown.code === EXIT.refused && unknown.lines.some((l) => l.startsWith('REFUSED: the cases file\'s name is not one of the packs')), `exit ${unknown.code}`);
+  // the made-up bytes under each real pack's name, in this dry run's own folder: each is held to that pack's own numbers
+  const named = path.join(out, 'C-made-up-bytes');
+  mkdirSync(named);
+  const real = Object.values(S.PACKS);
+  // on a day no sitting was on: a counts page of the day that is already in the repository is refused before the file is read
+  const aDay = () => Date.parse('2001-01-02T18:00:00Z');
+  let onSize = 0;
+  for (const p of real) {
+    writeFileSync(path.join(named, p.file), pack.bytes);
+    const r = await run([path.join(named, p.file), '--print', path.join(out, 'C1-print')], null, aDay);
+    if (r.code === EXIT.refused && r.lines.some((l) => l.startsWith('REFUSED: this is not the pack: it is ') && l.endsWith(`the pack is ${p.bytes}`))) onSize += 1;
+  }
+  check('the made-up pack under each REAL pack\'s name is refused by that pack\'s pin, on its size', real.length > 1 && onSize === real.length, `${onSize} of ${real.length}`);
+  check('nothing was written for any of them', !existsSync(path.join(out, 'C0-print')) && !existsSync(path.join(out, 'C1-print')));
 
   const flipped = Buffer.from(pack.bytes);
   flipped[flipped.length - 20] = flipped[flipped.length - 20] === 0x61 ? 0x62 : 0x61;
@@ -139,6 +152,28 @@ part('D. A case that does not load');
   check('the run is refused (exit code 2)', r.code === EXIT.refused, `exit ${r.code}`);
   check('every case still gets its load line, and the broken one names its field', loadLines.length === broken.length && loadLines.filter((l) => l.endsWith('REFUSED: night')).length === 1 && loadLines.filter((l) => l.endsWith('  ok')).length === broken.length - 1);
   check('no turn was made and nothing was written', made.length === 0 && !existsSync(path.join(out, 'D-print')) && !existsSync(path.join(out, 'D-counts.md')));
+}
+
+// ── E. an answer that ends inside its own sentence ─────────────────────────────────────────────────────────────────
+part('E. An answer that ends inside its own sentence');
+{
+  const answers = new Map(pack.answers);
+  const endings = { 'r04-n1': '"}', 'r19-n1': `]}${'`'.repeat(3)}`, 'r20-n2': `${String.fromCharCode(10)}}`, 'r15-n1': '"}' };
+  for (const [id, ending] of Object.entries(endings)) { const a = pack.answers.get(id); answers.set(id, { ...a, two: { ...a.two, line: `${a.two.line}${ending}` } }); }
+  const { turn, made } = D.dryTurnOf(answers);
+  const printDir = path.join(out, 'E-print');
+  const countsPath = path.join(out, 'E-counts.md');
+  const r = await run([packPath, '--print', printDir, '--founder-said-go'], { expected: pack.expected, turn, foundOf: D.dryFoundOf(answers), countsPath });
+  const rows = readFileSync(path.join(printDir, 'print.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const of = (id) => rows.filter((row) => row.caseId === id);
+  const kept = Object.keys(endings).filter((id) => id !== 'r15-n1');
+  check('the run finished, on the same number of turns', r.code === EXIT.ok && made.length === pack.steps * S.PASSES.length, `exit ${r.code}`);
+  check('three sentences are kept without the ending, letter for letter, and the row says which kind was dropped', kept.every((id) => of(id).length === S.PASSES.length && of(id).every((row) => row.sentence === 'kept' && row.line === pack.answers.get(id).two.line)) && kept.map((id) => of(id)[0].dropped).join() === 'closers,backticks,line_break_then_closers', kept.map((id) => of(id)[0].dropped).join(', '));
+  check('a refused sentence with an ending is still refused for its own reason, and both are told', of('r15-n1').every((row) => row.sentence === 'replaced' && row.dropped === 'closers' && row.replacedFor.join() === 'forbidden'));
+  const page = readFileSync(countsPath, 'utf8');
+  check('the counts page counts them apart', page.includes('| 2 | 6 | backticks 2, closers 2, line_break_then_closers 2 | forbidden 2 | none |') && page.includes('| 1 | 3 | backticks 1, closers 1, line_break_then_closers 1 | forbidden 1 | none |'));
+  const holds = (f, id) => readFileSync(path.join(printDir, f), 'utf8').includes(JSON.stringify(answers.get(id).two.line).slice(1, -1));
+  check('the sentence as the model wrote it is in for-chat.md and in no other file', Object.keys(endings).every((id) => readdirSync(printDir).filter((f) => holds(f, id)).join() === 'for-chat.md'));
 }
 
 say('');

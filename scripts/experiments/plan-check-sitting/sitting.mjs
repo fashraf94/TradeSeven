@@ -4,7 +4,7 @@
 // run.mjs is the paid sitting's entry and dry-run.mjs the free one; both walk the one path here.
 //
 // What it does with the exam owner's pack, in this order:
-//   1  refuses the file unless its byte count and its SHA-256 are the two pinned below (PACK); reads `cases` and no
+//   1  refuses the file unless its byte count and its SHA-256 are the two pinned for it below (PACKS); reads `cases` and no
 //      other top-level field (the file's `note` is never read);
 //   2  loads every case BEFORE any paid call: the fields the check cannot run without, the type of every field that
 //      states something, and one free run of the check itself with a step that calls nothing. One line a case: its
@@ -27,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { MODEL_PRICES_PER_MTOK } from '../../../api/_utils/modelPriceTable.js';
 import { MODELS } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import { attemptsOf } from '../../../api/_utils/sharedResearch/formSpend.js';
-import { CHECK_RESULTS, CHECK_STEPS, PLAN_CHECK_RULE_VERSION, PLAN_HEALTH_STATES, WAKE_REASONS, hasText, isIsoDay, isObject } from '../../../api/_utils/planChecks/model.js';
+import { CHECK_RESULTS, CHECK_STEPS, PLAN_CHECK_RULE_VERSION, PLAN_HEALTH_STATES, TAIL_DROPPED, WAKE_REASONS, hasText, isIsoDay, isObject } from '../../../api/_utils/planChecks/model.js';
 import { INVISIBLE_CHARACTER, PROMPT_VERSIONS, REPORT_LINE_IS_CODES, STEP_TWO_VERDICTS } from '../../../api/_utils/planChecks/paid.js';
 import { PLAN_CHECK_WORDS_VERSION } from '../../../api/_utils/planChecks/lines.js';
 import { cannedPaidStepOf, inputsOfCase, lineOfCase, runCase } from '../../../api/_utils/planChecks/replay.js';
@@ -36,17 +36,21 @@ import { checkRequestOverOf, checkReservationOf, stepAnswerOf, tooLargeAnswerOf 
 // ── what is pinned ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The exam owner's pack, by name, hash and size (the go of 23 Dec 2026, section 3). It is not in the repository and
- * is never copied into it. `reachAModel` is the owner's own count of the cases that ask for a paid step; the other
- * `cases - reachAModel` are decided by code alone.
+ * The exam owner's sealed packs, by the name of their file: how each is known, before anything in it is read. The
+ * runner reads a pack from where it lies outside the repository; it is never copied into it. `reachAModel` is the
+ * owner's own count of the cases that ask for a paid step; the other `cases - reachAModel` are decided by code alone.
+ * A run is of ONE pack: the one its command line names, by its file's name (packNamedOf). A new pack is one entry here.
  */
-export const PACK = Object.freeze({
-  file: 'cases.check-1.json',
-  sha256: '209179936041e8bda19ddf40a73f302981b4c67f0978b64d6bb3fc23f1eee3e2',
-  bytes: 178_027,
-  cases: 40,
-  reachAModel: 25,
+export const PACKS = Object.freeze({
+  'cases.check-1.json': Object.freeze({
+    file: 'cases.check-1.json', sha256: '209179936041e8bda19ddf40a73f302981b4c67f0978b64d6bb3fc23f1eee3e2', bytes: 178_027, cases: 40, reachAModel: 25,
+  }),
+  'cases.check-words-1.json': Object.freeze({
+    file: 'cases.check-words-1.json', sha256: '8c65c09786ae52360b347a15cd7de6d9e4d843770d0d33a1698cfd15ce13d226', bytes: 73_213, cases: 20, reachAModel: 20,
+  }),
 });
+/** The pack a file's name stands for, or null when it is no name in the table. */
+export const packNamedOf = (name) => (typeof name === 'string' && Object.hasOwn(PACKS, name) ? PACKS[name] : null);
 
 /** The three passes, in order. `kind` is the model adapter's own word for the model (modelTurn.js MODELS). */
 export const PASSES = Object.freeze([
@@ -93,7 +97,7 @@ const bump = (o, k, by = 1) => { o[k] = (o[k] ?? 0) + by; };
  * @param {Uint8Array} bytes  the file, whole
  * @returns {{ ok: true, cases: object[] } | { ok: false, refused: 'bytes'|'sha256'|'json'|'cases', found: object }}
  */
-export function packOf(bytes, expected = PACK) {
+export function packOf(bytes, expected) {
   if (!(bytes instanceof Uint8Array)) return { ok: false, refused: 'bytes', found: { bytes: null } };
   if (bytes.length !== expected.bytes) return { ok: false, refused: 'bytes', found: { bytes: bytes.length } };
   const hash = sha256Of(bytes);
@@ -455,8 +459,10 @@ export const isCallFailure = (reason) => typeof reason === 'string' && (/^model_
  *   spend      spendOf's answer, shared by the whole sitting
  *   refusal    budgetRefusalOf's answer for the case
  *   calls      a list this step adds to: one entry a call asked for
+ *   heard      where the second step's sentence is put as the model wrote it (`heard.line`), for the exam owner's
+ *              for-chat.md and nothing else: it goes into no call, no row and no count
  */
-export function sittingStepOf({ c, pass, turn, spend, refusal, calls, prices = SITTING_PRICES, foundOf = null, now = Date.now, timeoutMs = SITTING_STEP_TIMEOUT_MS }) {
+export function sittingStepOf({ c, pass, turn, spend, refusal, calls, heard = {}, prices = SITTING_PRICES, foundOf = null, now = Date.now, timeoutMs = SITTING_STEP_TIMEOUT_MS }) {
   return async ({ step, search, build }) => {
     if (refusal !== null) return refusal;
     // never a search, and never a made-up "nothing found" (loadOf refuses such a case before anything is spent)
@@ -492,7 +498,9 @@ export function sittingStepOf({ c, pass, turn, spend, refusal, calls, prices = S
     });
     if (t?.model !== pass.model) throw new SittingStop('the turn answered for another model');
     if (t.ok !== true && isCallFailure(reason)) throw new SittingStop(`call_failed:${reason}`);
-    return { ...stepAnswerOf({ turn: t, found: handed, searched: false }), model: pass.model, costUsd: cost.micro / MICRO, costUnknown: !cost.known };
+    const answer = stepAnswerOf({ turn: t, found: handed, searched: false });
+    if (step === 'two' && answer.ok === true && typeof answer.output?.line === 'string') heard.line = answer.output.line;
+    return { ...answer, model: pass.model, costUsd: cost.micro / MICRO, costUnknown: !cost.known };
   };
 }
 
@@ -509,7 +517,9 @@ export function sittingStepOf({ c, pass, turn, spend, refusal, calls, prices = S
  *   report_line_is_codes  the verdict rests on a report, whose line is always code's: the model's sentence was not
  *                     judged, so it is neither kept nor refused
  *   none              there was no sentence to judge (no second step, a verdict of none, or a refused claim)
- * A removed sentence's words are nowhere: the check never returned them. Nor are the words of one that was not judged.
+ * A removed sentence's words are not here: the check never returned them. Nor are the words of one that was not judged.
+ * `dropped` is the kind of the answer's own ending that was dropped from the sentence before it was judged (paid.js), or
+ * null: beside "kept" the sentence was kept without that ending, and beside "replaced" it was refused all the same.
  *
  * `knownEntry` is the entry the check would add to the plan's "what we know", whole and exactly as code stored it, or
  * null. Its `text` is the model's own sentence, also when code's line is the one shown: without it that stored
@@ -525,6 +535,7 @@ export function rowOf({ c, out, pass, calls }) {
   const costMicro = calls.reduce((s, x) => s + x.costMicro, 0);
   return {
     ...line, passName: pass.name, sentence, replacedFor: [...new Set(removed.map((r) => (r.category ? `${r.code}:${r.category}` : r.code)))], removed,
+    dropped: ['kept', 'replaced', 'passed_not_shown'].includes(sentence) && isObject(two.dropped) ? two.dropped.category : null,
     knownEntry: out.ran === true && isObject(out.known?.add) ? structuredClone(out.known.add) : null,
     calls: calls.map(callViewOf),
     costUsd: costMicro / MICRO, costMicro, costKnown: calls.every((x) => x.costKnown),
@@ -549,12 +560,13 @@ const callViewOf = (x) => ({ step: x.step, made: x.made, ok: x.ok, reason: x.rea
  *              paid }`: where the run stop's facts are printed and the key is read. If it throws, nothing was spent
  *   onRow      called with each finished row, so a print can be written as the sitting goes. If it throws, the
  *              sitting stops there (`print_not_written`): the row stays counted, because its calls were paid for
- * @returns {Promise<object>} `{ ok, stage, refused?, load?, rows, spend, stopped, limits? }`. `stage`: 'passes', 'pack', 'load',
+ * @returns {Promise<object>} `{ ok, stage, refused?, load?, rows, written?, spend, stopped, limits? }`. `written`: the refused and
+ *   trimmed sentences as the model wrote them, `{ passName, caseId, line }`, for forChatOf alone; no row holds one. `stage`: 'passes', 'pack', 'load',
  *   'reach' (refused before anything was spent), 'ready' (loaded, not paid), 'stopped' (a pass stopped part way) or 'done'.
  *   `stopped`: `{ pass, n, caseId, why, counted, callsOnIt, calls, costUsd }`: the case it stopped on has no row unless
  *   `counted` is true; `calls` and `costUsd` are the calls already made on it, which no row holds
  */
-export async function runSitting({ bytes, turn, paid = false, expected = PACK, passes = PASSES, capUsd = CAP_USD, prices = SITTING_PRICES, foundOf = null, log = () => {}, onReady = null, onRow = null, now = Date.now }) {
+export async function runSitting({ bytes, turn, paid = false, expected, passes = PASSES, capUsd = CAP_USD, prices = SITTING_PRICES, foundOf = null, log = () => {}, onReady = null, onRow = null, now = Date.now }) {
   const tell = (line) => { try { log(line); } catch { /* a line that could not be printed stops nothing */ } };
   const spend = spendOf(capUsd);
   const base = { rows: [], spend: { usd: 0, calls: 0, capUsd }, stopped: null };
@@ -572,15 +584,17 @@ export async function runSitting({ bytes, turn, paid = false, expected = PACK, p
   if (paid !== true) return { ...base, ok: true, stage: 'ready', load, limits };
 
   const rows = [];
+  const written = [];
   let stopped = null;
   passes: for (const pass of passes) {
     for (const [k, c] of pack.cases.entries()) {
       const calls = [];
+      const heard = {};
       const at = { pass: pass.name, n: k + 1, caseId: c.caseId };
       let row = null;
       try {
         const refusal = await budgetRefusalOf(c);
-        const out = await runCase(c, sittingStepOf({ c, pass, turn, spend, refusal, calls, prices, foundOf, now }));
+        const out = await runCase(c, sittingStepOf({ c, pass, turn, spend, refusal, calls, heard, prices, foundOf, now }));
         row = rowOf({ c, out, pass, calls });
       } catch (err) {
         // a pass that fails part way stops the sitting: the case it stopped on has no row, and nothing is started
@@ -590,6 +604,7 @@ export async function runSitting({ bytes, turn, paid = false, expected = PACK, p
         break passes;
       }
       rows.push(row);
+      if (row.sentence === 'replaced' || row.dropped !== null) written.push({ passName: row.passName, caseId: row.caseId, line: heard.line ?? null });
       tell(`${pass.name}  ${String(k + 1).padStart(2, '0')}/${pack.cases.length}  ${c.caseId}  ${row.ran ? row.result : `not run (${row.why})`}  paid steps ${row.paidSteps}  $${row.costUsd.toFixed(4)}  so far $${(spend.micro / MICRO).toFixed(4)}`);
       if (onRow) {
         try { onRow(row); } catch {
@@ -600,7 +615,7 @@ export async function runSitting({ bytes, turn, paid = false, expected = PACK, p
       }
     }
   }
-  return { ok: stopped === null, stage: stopped === null ? 'done' : 'stopped', load, limits, rows, spend: { usd: spend.micro / MICRO, calls: spend.calls, capUsd }, stopped };
+  return { ok: stopped === null, stage: stopped === null ? 'done' : 'stopped', load, limits, rows, written, spend: { usd: spend.micro / MICRO, calls: spend.calls, capUsd }, stopped };
 }
 
 // ── the counts: numbers, and words code itself wrote ───────────────────────────────────────────────────────────────
@@ -623,6 +638,9 @@ const emptyCounts = () => ({
   tokensIn: 0, tokensOut: 0, costMicro: 0, elapsedMs: 0,
   plansEnded: 0, health: {}, verdicts: {}, claimsRefused: {},
   sentences: { kept: 0, replaced: 0, passed_not_shown: 0, [REPORT_LINE_IS_CODES]: 0, none: 0 }, replacedFor: {}, invisibleCharacter: 0,
+  // the sentences whose answer's own ending was dropped, by what became of them: kept or passed, by the kind of ending;
+  // refused all the same, by the reason
+  dropped: { kept: {}, passed_not_shown: {}, replaced: {} },
   lineBy: { model: 0, code: 0, none: 0 }, updatesSent: 0, knownAdded: 0,
 });
 
@@ -654,6 +672,7 @@ function addRow(s, r) {
   // a sentence removed for two reasons is counted under each
   for (const code of r.replacedFor) bump(s.replacedFor, codeOf(code));
   if (r.replacedFor.some((code) => code.split(':')[0] === INVISIBLE_CHARACTER)) s.invisibleCharacter += 1;
+  if (!gone(r.dropped)) for (const k of r.sentence === 'replaced' ? r.replacedFor : [r.dropped]) bump(s.dropped[r.sentence], codeOf(k));
   s.lineBy[r.lineBy === 'model' ? 'model' : r.lineBy === 'code' ? 'code' : 'none'] += 1;
   if (r.updateSent === true) s.updatesSent += 1;
   if (r.knownAdded === true) s.knownAdded += 1;
@@ -688,6 +707,7 @@ export function countsOf(rows, passes = PASSES) {
 // ── the two outputs ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const usd = (micro) => `$${(micro / MICRO).toFixed(4)}`;
+const totalOf = (o) => Object.values(o).reduce((s, n) => s + n, 0);
 const parts = (o) => (Object.keys(o).length === 0 ? 'none' : Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, n]) => `${k} ${n}`).join(', '));
 const centralOf = (ms) => `${new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(ms))} Central`;
 
@@ -696,7 +716,7 @@ const centralOf = (ms) => `${new Intl.DateTimeFormat('en-US', { timeZone: 'Ameri
  * no case content, no quote and no model-written word can be on it (sitting.test.js plants every text and looks).
  * @param {object} p  `{ counts, result, expected, passes, prices, startedMs, finishedMs, madeUp }`
  */
-export function countsPageOf({ counts, result, expected = PACK, passes = PASSES, prices = SITTING_PRICES, startedMs, finishedMs, madeUp = false }) {
+export function countsPageOf({ counts, result, expected, passes = PASSES, prices = SITTING_PRICES, startedMs, finishedMs, madeUp = false }) {
   const done = passes.filter((p) => counts.byPass[p.name].cases === expected.cases).length;
   const s = result.stopped;
   const out = [];
@@ -744,6 +764,14 @@ export function countsPageOf({ counts, result, expected = PACK, passes = PASSES,
     out.push(`| \`${model}\` | ${judged} | ${c.sentences.kept} | ${c.sentences.replaced} | ${parts(c.replacedFor)} | ${c.invisibleCharacter} | ${c.sentences.passed_not_shown} | ${c.sentences[REPORT_LINE_IS_CODES]} |`);
   }
   out.push('');
+  out.push('## The answer\'s own ending, by model');
+  out.push('');
+  out.push('A model can write the end of its own answer inside the sentence: closing marks, backticks, a line break before them. Code drops that ending, and only that, and then judges the sentence by every rule. Every sentence here is in the table above too. "Then refused" is a sentence that failed a rule with its ending already dropped: it is among the replaced.');
+  out.push('');
+  out.push('| Model | Kept, nothing dropped | Kept, an ending dropped | By kind | Ending dropped, then refused, by reason | Passed, not shown, an ending dropped, by kind |');
+  out.push('|---|---|---|---|---|---|');
+  for (const [model, c] of Object.entries(counts.byModel)) out.push(`| \`${model}\` | ${c.sentences.kept - totalOf(c.dropped.kept)} | ${totalOf(c.dropped.kept)} | ${parts(c.dropped.kept)} | ${parts(c.dropped.replaced)} | ${parts(c.dropped.passed_not_shown)} |`);
+  out.push('');
   out.push('## More, by pass');
   out.push('');
   for (const p of passes) {
@@ -771,7 +799,7 @@ export function countsPageOf({ counts, result, expected = PACK, passes = PASSES,
 export function sentenceLinesOf(counts) {
   return Object.entries(counts.byModel).map(([model, c]) => {
     const judged = c.sentences.kept + c.sentences.replaced + c.sentences.passed_not_shown;
-    return `${model}: sentences judged ${judged}; kept ${c.sentences.kept}; replaced by code ${c.sentences.replaced} (by reason: ${parts(c.replacedFor)}); refused for an invisible character ${c.invisibleCharacter}; passed and not shown ${c.sentences.passed_not_shown}; on a report, the line is code's ${c.sentences[REPORT_LINE_IS_CODES]}`;
+    return `${model}: sentences judged ${judged}; kept ${c.sentences.kept}; replaced by code ${c.sentences.replaced} (by reason: ${parts(c.replacedFor)}); refused for an invisible character ${c.invisibleCharacter}; passed and not shown ${c.sentences.passed_not_shown}; on a report, the line is code's ${c.sentences[REPORT_LINE_IS_CODES]}; of the kept, ${totalOf(c.dropped.kept)} had the answer's own ending dropped (${parts(c.dropped.kept)}); ending dropped and then refused: ${parts(c.dropped.replaced)}; passed and not shown with an ending dropped: ${parts(c.dropped.passed_not_shown)}`;
   });
 }
 
@@ -779,7 +807,7 @@ export function sentenceLinesOf(counts) {
  * The run stop's facts, as printed lines: the models, the cases and the calls, the prices and where the cheaper
  * model's came from, the most the sitting can cost and the cap, and the one variable read (its name, never a value).
  */
-export function factsLinesOf({ expected = PACK, passes = PASSES, prices = SITTING_PRICES, capUsd = CAP_USD, reach = expected.reachAModel, keyName }) {
+export function factsLinesOf({ expected, passes = PASSES, prices = SITTING_PRICES, capUsd = CAP_USD, reach = expected.reachAModel, keyName }) {
   const limits = limitsOf({ reach, passes, prices, capUsd });
   const models = [...new Set(passes.map((p) => p.model))];
   const priceWords = (m) => `${m}: $${prices[m].inputPerMTok} read and $${prices[m].outputPerMTok} written, for a million tokens${hasText(prices[m].source) ? ` (the runner's own row; from ${prices[m].source}, read ${prices[m].readOn}; no row is added to the ledger's table)` : ' (the ledger\'s own row)'}`;
@@ -809,23 +837,33 @@ function stopWordsOf(why) {
 /** One row as one line of the exam owner's print (not committed; the folder is outside the repository). */
 export const printLineOf = (row) => JSON.stringify(Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'costMicro')));
 
+/** A text in JSON's own form, with every character nobody can see, and every space but the plain one, written as its code. */
+const seenOf = (text) => JSON.stringify(text).replace(/[\p{Cf}\p{Cc}\p{Z}]/gu, (c) => (c === ' ' ? c : [...Array(c.length).keys()].map((k) => `\\u${c.charCodeAt(k).toString(16).padStart(4, '0')}`).join('')));
+
 /**
  * The quotes and the model-written lines, exactly as code stored them, for the founder's chat report and nowhere
  * else (not committed). One entry for each case and pass that has any: the stored quote, the model's sentence when
  * it is the line shown, and the model's sentence stored in "what we know" (which is there also when code's line is
  * the one shown).
+ * Beside them, for each sentence that was refused or whose ending was dropped, the sentence AS THE MODEL WROTE IT, with
+ * the reason (27 Dec 2026: the exam owner reads whether a refusal was right and whether only an ending was dropped).
+ * That text is in this file and in no other output: no row, no count and no record holds it.
  */
-export function forChatOf(rows) {
-  const out = ['# The Gate B sitting: the quotes and the model-written lines, exactly as code stored them', '', 'For the exam owner and the founder\'s chat report only. Not committed.', ''];
+export function forChatOf(rows, written = []) {
+  const out = ['# The Gate B sitting: the quotes and the model-written lines, exactly as code stored them', '', 'For the exam owner and the founder\'s chat report only. Not committed.', '', '"As the model wrote it" stands beside each sentence that was refused, or whose ending was dropped. A character that cannot be seen is written as its code (a line break is \\n).', ''];
+  const start = out.length;
+  const raw = new Map(written.map((w) => [`${w.passName} ${w.caseId}`, w.line]));
   for (const r of rows) {
     const modelLine = r.lineBy === 'model' && hasText(r.line) ? r.line : null;
     const known = hasText(r.knownEntry?.text) ? r.knownEntry.text : null;
-    if (!hasText(r.quote) && modelLine === null && known === null) continue;
+    const key = `${r.passName} ${r.caseId}`;
+    if (!hasText(r.quote) && modelLine === null && known === null && !raw.has(key)) continue;
     out.push(`- ${r.caseId}, ${r.passName}: result ${r.result}, verdict ${r.verdict ?? 'none'}, sentence ${r.sentence}${r.replacedFor.length > 0 ? ` (${r.replacedFor.join(', ')})` : ''}`);
     if (hasText(r.quote)) out.push(`  - quote: ${JSON.stringify(r.quote)}`);
     if (modelLine !== null) out.push(`  - the model's line: ${JSON.stringify(modelLine)}`);
     if (known !== null) out.push(`  - the model's sentence, stored in "what we know": ${JSON.stringify(known)}`);
+    if (raw.has(key)) out.push(`  - as the model wrote it (${[...(r.dropped === null ? [] : [`${TAIL_DROPPED}:${r.dropped}`]), ...r.replacedFor].join(', ')}): ${seenOf(raw.get(key))}`);
   }
-  if (out.length === 4) out.push('No case and pass has a quote or a model-written line.');
+  if (out.length === start) out.push('No case and pass has a quote or a model-written line.');
   return `${out.join('\n')}\n`;
 }

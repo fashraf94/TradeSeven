@@ -29,6 +29,9 @@ describe('the prompts', () => {
     expect(PROMPT_VERSIONS).toEqual({ one: `plan-check-one/1:${sha256(STEP_ONE_SYSTEM).slice(0, 12)}`, two: `plan-check-two/1:${sha256(STEP_TWO_SYSTEM).slice(0, 12)}` });
     // the words as session 1 wrote them. A change of either prompt is a change the Gate B sitting must be run on again.
     expect(PROMPT_VERSIONS).toEqual({ one: 'plan-check-one/1:a8f037a22f5f', two: 'plan-check-two/1:a706c5bb9708' });
+    // and the two answers' shapes, whole: the round of 27 Dec 2026 changes what code does with a sentence, and neither
+    // what the model is asked nor where in its answer the sentence stands
+    expect([STEP_ONE_SCHEMA, STEP_TWO_SCHEMA].map((s) => sha256(JSON.stringify(s)).slice(0, 12))).toEqual(['8e52cdf7e6a7', 'f53d0f040866']);
   });
   it('neither asks the model about a price level or a date: both say code checks those (rule 7)', () => {
     for (const system of [STEP_ONE_SYSTEM, STEP_TWO_SYSTEM]) {
@@ -363,13 +366,18 @@ describe('a sentence that holds a character nobody can see is refused, never str
       ['the Mongolian vowel separator', 0x180e], ['a tag letter, outside the first 65,536 characters', 0xe0041],
     ]],
     ['the control class', [
-      ['a tab', 0x09, 'tab'], ['a line feed', 0x0a, 'line_break'], ['a carriage return', 0x0d, 'line_break'], ['the null character', 0x00], ['the bell', 0x07], ['escape', 0x1b],
-      ['delete', 0x7f], ['the next-line control', 0x85, 'line_break'], ['the last control', 0x9f],
+      ['a tab', 0x09, 'tab'], ['a line feed', 0x0a, 'line_break_then_word'], ['a carriage return', 0x0d, 'line_break_then_word'], ['the null character', 0x00], ['the bell', 0x07], ['escape', 0x1b],
+      ['delete', 0x7f], ['the next-line control', 0x85, 'line_break_then_word'], ['the last control', 0x9f],
     ]],
   ])('%s', (_class, kinds) => {
     it.each(kinds)('%s: refused inside a word, before the sentence and after it', (_kind, code, category = 'other') => {
       const c = cp(code);
-      for (const line of [inside(c), `${c}${PLAIN}`, `${PLAIN}${c}`, `${PLAIN} ${c}`]) expect(lineOf(line), JSON.stringify(line)).toEqual(refused(line, category));
+      for (const line of [inside(c), `${c}${PLAIN}`, `${PLAIN}${c}x`]) expect(lineOf(line), JSON.stringify(line)).toEqual(refused(line, category));
+      // with nothing behind it, three of them are the end of the model's own answer and are dropped (sentence.test.js, 2b)
+      for (const line of [`${PLAIN}${c}`, `${PLAIN} ${c}`]) {
+        if ([0x09, 0x0a, 0x0d].includes(code)) expect(lineOf(line), JSON.stringify(line)).toMatchObject({ text: PLAIN, removed: [], dropped: { code: 'tail_dropped' } });
+        else expect(lineOf(line), JSON.stringify(line)).toEqual(refused(line, category === 'line_break_then_word' ? 'line_break_then_other' : category));
+      }
     });
   });
 
