@@ -97,7 +97,8 @@ One was missed the first time: a waiting row that was read as "Nothing yet". A t
 | Lint gate, Linux, Node 20 | Exit code 0 |
 | Production build, Linux, Node 20 | Exit code 0 |
 | The 119 test files that read the whole repository | All pass: 7737 tests |
-| Full suite, Linux, Node 20, eight workers, once | Pending: it runs on the commit that adds this page |
+| Full suite, Linux, Node 20, eight workers, once, on `1fabf8972` | **Exit code 1, for one row that ran out of time.** Test Files: 1 failed, 2084 passed, 16 skipped (2101). Tests: 1 failed, 58859 passed, 231 skipped (59091). |
+| That one row | `src/config/backingBetaFlags.test.js`, "EVERY importer of the backing modules is enumerated". It reads every source file and has a 5-second limit. The run took 14 minutes, about three times as long as usual. Alone on the same tree it takes 2 seconds and passed three times out of three. This branch touches neither that file nor what it guards. |
 | Trial merge with `origin/main` (`a18336d37`) | Clean. Main had not moved. |
 | Trial merge with each of the ten open pull requests | Seven clean. #760, #427 and #422 conflict, and they conflict with main alone too. None of the ten touches a file this branch changes. |
 | Words: the code against the copy of record and the lines page | No difference |
