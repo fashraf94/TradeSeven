@@ -841,8 +841,9 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
 
   console.log(`[EODHD] Fetching ${timeframe} OHLCV for ${upperSymbol}...`);
 
-  // After the close a day's chart is asked for again (item B). When that fails, or answers no bars: the one the app had.
-  // In the session there is none to give: what is past showing is gone then.
+  // After the close a day's chart is asked for again (item B). When that fails, or brings no bars of the size asked for
+  // (without any, the server sends day-by-day ones): the one the app had. In the session there is none to give: what is
+  // past showing is gone then.
   const lastChart = () => cacheService.getLastStored(cacheDataType, cacheKey);
 
   try {
@@ -869,7 +870,7 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
         console.warn(`[EODHD] ${result.fallbackMessage} for ${upperSymbol}`);
       }
 
-      const last = result.data.length === 0 ? lastChart() : null;
+      const last = result.data.length === 0 || result.timeframe !== timeframe ? lastChart() : null;
       if (last?.length > 0) return last;
 
       // Cache: intraday (5 min TTL) vs daily/weekly (24h TTL)

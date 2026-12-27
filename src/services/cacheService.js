@@ -90,7 +90,7 @@ class CacheService {
     // In-memory cache for fast access
     this.memoryCache = new Map();
 
-    // Each stock's last real price, however old (getLastStored)
+    // Each stock's last real price on this page, with its time (_getLastPrice)
     this.lastPrices = new Map();
 
     // Storage key prefix for localStorage
@@ -139,10 +139,7 @@ class CacheService {
           const cacheKey = storageKey.replace(this.storagePrefix, '');
           const dataType = cached.dataType || cacheKey.split(':')[0];
 
-          if (dataType === LAST_PRICE) {
-            this.lastPrices.set(cached.identifier, cached.value);
-            continue;
-          }
+          if (dataType === LAST_PRICE) continue; // read when it is needed (_getLastPrice)
 
           if (this._isExpired(cached, dataType)) {
             localStorage.removeItem(storageKey);
@@ -286,7 +283,8 @@ class CacheService {
    * @returns {any|null}
    */
   getLastStored(dataType, identifier) {
-    if (dataType === 'prices' && this.lastPrices.has(identifier)) return this.lastPrices.get(identifier);
+    const price = dataType === 'prices' ? this._getLastPrice(identifier) : null;
+    if (price) return price;
     const key = this._generateKey(dataType, identifier);
     const entry = this.memoryCache.get(key) ?? this._getFromStorageFull(key);
     return entry && !this._isExpired(entry, dataType) ? entry.value : null;
@@ -446,12 +444,24 @@ class CacheService {
    */
   _rememberPrice(identifier, value, cachedAt) {
     if (!(value?.price > 0) || value.isFallback) return;
-    this.lastPrices.set(identifier, value);
+    this.lastPrices.set(identifier, { value, cachedAt });
     try {
-      localStorage.setItem(`${this.storagePrefix}${LAST_PRICE}:${identifier}`, JSON.stringify({ value, dataType: LAST_PRICE, identifier, cachedAt }));
+      localStorage.setItem(`${this.storagePrefix}${LAST_PRICE}:${identifier}`, JSON.stringify({ value, dataType: LAST_PRICE, cachedAt }));
     } catch {
       // No room, or no storage: this page still has it
     }
+  }
+
+  /** A stock's last real price: this page's own, or a newer one written down by another tab or on an earlier visit. */
+  _getLastPrice(identifier) {
+    const own = this.lastPrices.get(identifier) ?? null;
+    let written = null;
+    try {
+      written = JSON.parse(localStorage.getItem(`${this.storagePrefix}${LAST_PRICE}:${identifier}`));
+    } catch {
+      // Not readable, or no storage
+    }
+    return (written?.cachedAt > (own?.cachedAt ?? 0) ? written : own)?.value ?? null;
   }
 
   /**

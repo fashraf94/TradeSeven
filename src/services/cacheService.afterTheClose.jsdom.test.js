@@ -119,6 +119,8 @@ describe('CONTROL: what was right stays right', () => {
     at('2026-12-28T21:30:00Z'); cache.set('crypto', 'BTC', { price: 5 });
     at('2026-12-28T21:31:59Z'); expect(cache.get('crypto', 'BTC')).toEqual({ price: 5 });
     at('2026-12-28T21:32:01Z'); expect(cache.get('crypto', 'BTC')).toBe(null);
+    expect(cache.getLastStored('prices', 'BTC')).toBe(null);
+    expect(Object.keys(localStorage)).toEqual([]);
   });
   it('BC3 what the close does not settle lives as long as before: day-by-day history, company figures, news', () => {
     at('2026-12-28T16:00:00Z');
@@ -179,6 +181,17 @@ describe('what is left for when asking again fails: a stock’s last real price,
     at('2026-12-29T20:50:00Z'); cache.set('prices', 'AAPL', quote(112));
     at('2026-12-30T03:00:00Z'); await openAgain(); expect(price()).toBe(null); expect(last()).toBe(112);
   });
+  it('BK5b another tab’s newer price counts, also for a stock this tab never had; an older one does not', async () => {
+    at('2026-12-28T16:00:00Z'); cache.set('prices', 'AAPL', quote(101));
+    const thisTab = cache;
+    at('2026-12-28T20:50:00Z'); await openAgain(); cache.set('prices', 'AAPL', quote(112)); cache.set('prices', 'MSFT', quote(33));
+    at('2026-12-28T21:05:00Z');
+    expect(thisTab.getLastStored('prices', 'AAPL').price).toBe(112);
+    expect(thisTab.getLastStored('prices', 'MSFT').price).toBe(33);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    thisTab.set('prices', 'AAPL', quote(115));
+    expect(thisTab.getLastStored('prices', 'AAPL').price).toBe(115);
+  });
   it('BK6 but it is never SHOWN from there: opened again in the session, one minute later, the app asks', async () => {
     at('2026-12-28T16:00:00Z'); cache.set('prices', 'AAPL', quote(101));
     at('2026-12-28T16:01:00Z'); await openAgain(); expect(price()).toBe(null);
@@ -203,6 +216,7 @@ describe('and for the rest, what the app showed at this hour before the change',
     for (const read of ['2026-12-28T21:05:00Z', '2026-12-28T21:10:00Z', '2026-12-28T23:00:00Z']) {
       at(read); await openAgain(); expect(chart(), read).toBe(null); expect(lastChart(), read).toEqual([1, 2]);
     }
+    cache.memoryCache.clear(); expect(lastChart(), 'crowded out of the page’s memory').toEqual([1, 2]);
     at('2026-12-29T21:05:00Z'); expect(lastChart()).toBe(null);
   });
 });

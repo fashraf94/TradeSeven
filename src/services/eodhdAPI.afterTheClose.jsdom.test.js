@@ -177,6 +177,16 @@ describe('the day’s chart', () => {
     at('2026-12-29T16:00:00Z'); expect(await chart()).toEqual([]);
   });
 
+  it('BA9d the server has no 30-minute bars and sends day-by-day ones: after the close the day’s chart stays; in the session, or without one, they are the answer, as before', async () => {
+    const dayByDay = async () => ({ ok: true, status: 200, json: async () => ({ success: true, timeframe: '1d', requestedTimeframe: '30m', fallbackMessage: 'Hourly data not available, showing daily', data: [{ close: 70 }, { close: 60 }] }) });
+    net.mockImplementation(bars(1, 2));
+    at('2026-12-28T16:00:00Z'); await chart();
+    net.mockImplementation(dayByDay);
+    at('2026-12-28T21:05:00Z'); expect(await chart()).toEqual([1, 2]);
+    expect(await chart('5m')).toEqual([70, 60]);
+    at('2026-12-29T16:00:00Z'); expect(await chart()).toEqual([70, 60]);
+  });
+
   it('BA10 no chart, as before: a request that fails in the session, one never stored, and a day-by-day chart', async () => {
     net.mockImplementation(bars(1, 2));
     at('2026-12-28T16:00:00Z'); await chart(); await chart('1d');
