@@ -88,6 +88,20 @@ describe('asking again fails after the close: the last real price', () => {
       at(time); await openAgain(); expect((await ask('AAPL')).AAPL.price, time).toBe(105);
     }
   });
+
+  it.each([
+    ['a Saturday', '2027-01-09T18:00:00Z'],
+    ['a holiday (Martin Luther King Day)', '2027-01-18T18:00:00Z'],
+    ['the evening of a day with no trading, opened again', '2027-01-19T01:00:00Z', true],
+    ['the ten minutes before the bell', '2027-01-19T14:25:00Z'],
+    ['the hours before the bell', '2027-01-19T12:00:00Z'],
+  ])('BA11 the same on %s: the last real price', async (_what, time, again) => {
+    net.mockImplementation(quotes({ AAPL: { price: 108, timestamp: seconds('2027-01-08T20:44:00Z') } }));
+    at('2027-01-08T20:59:00Z'); await ask('AAPL');                                    // a Friday, a minute before the close
+    net.mockImplementation(down);
+    at(time); if (again) await openAgain();
+    expect((await ask('AAPL')).AAPL.price).toBe(108);
+  });
 });
 
 describe('the made-up numbers: as before this change', () => {
@@ -110,10 +124,23 @@ describe('the made-up numbers: as before this change', () => {
     net.mockImplementation(quotes({ ZZZQ: { price: 'NA' } }));
     at('2026-12-28T21:05:00Z'); expect((await ask('ZZZQ')).ZZZQ).toMatchObject({ price: 0 });
   });
+
+  it.each([
+    ['no connection', down],
+    ['the stock left out of the answer', quotes({})],
+  ])('BA12 and when the next request fails (%s), still nothing: no made-up number where there was none before', async (_what, answer) => {
+    for (const asked of ['2026-12-28T20:59:00Z', '2026-12-28T21:05:00Z']) {
+      net.mockImplementation(quotes({ ZZZQ: { price: 'NA' } }));
+      at(asked); await ask('ZZZQ');
+      net.mockImplementation(answer);
+      at('2026-12-28T21:08:00Z'); expect((await ask('ZZZQ')).ZZZQ, asked).toMatchObject({ price: 0 });
+      expect((await ask('ZZZQ')).ZZZQ, asked).not.toHaveProperty('isFallback');
+    }
+  });
 });
 
 describe('the day’s chart', () => {
-  const bars = (...closes) => async () => ({ ok: true, status: 200, json: async () => ({ success: true, timeframe: '30m', data: closes.map((close) => ({ close })) }) });
+  const bars = (...closes) => async (url) => ({ ok: true, status: 200, json: async () => ({ success: true, timeframe: new URL(url, 'https://app.test').searchParams.get('timeframe'), data: closes.map((close) => ({ close })) }) });
   const chart = async (timeframe = '30m') => (await api.fetchHistoricalOHLCV('AAPL', timeframe, { days: 10 }))?.map((b) => b.close) ?? null;
 
   it('BA9 10:00 AM’s chart is asked for again after the close; when that fails, it is the one shown', async () => {
@@ -126,12 +153,37 @@ describe('the day’s chart', () => {
     expect(askedFor()).toHaveLength(3);
   });
 
+  it('BA9b the same on a Saturday, and with the app opened again twice while the server is down', async () => {
+    net.mockImplementation(bars(1, 2));
+    at('2027-01-08T16:00:00Z'); await chart();
+    net.mockImplementation(down);
+    for (const time of ['2027-01-08T21:05:00Z', '2027-01-08T21:10:00Z', '2027-01-09T18:00:00Z']) {
+      at(time); await openAgain(); expect(await chart(), time).toEqual([1, 2]);
+    }
+  });
+
+  it('BA9c an answer with no bars in it takes no chart off the screen after the close; in the session it is the answer, as before', async () => {
+    net.mockImplementation(bars(1, 2));
+    at('2026-12-28T16:00:00Z'); await chart();
+    net.mockImplementation(bars());
+    at('2026-12-28T21:05:00Z'); expect(await chart()).toEqual([1, 2]);
+    net.mockImplementation(down);
+    expect(await chart()).toEqual([1, 2]);
+    net.mockImplementation(bars());
+    expect(await chart('5m')).toEqual([]);                                            // never had one: the answer itself,
+    net.mockClear();
+    at('2026-12-28T21:09:00Z'); expect(await chart('5m')).toEqual([]);
+    expect(net).not.toHaveBeenCalled();                                               // kept its five minutes, as before
+    at('2026-12-29T16:00:00Z'); expect(await chart()).toEqual([]);
+  });
+
   it('BA10 no chart, as before: a request that fails in the session, one never stored, and a day-by-day chart', async () => {
     net.mockImplementation(bars(1, 2));
     at('2026-12-28T16:00:00Z'); await chart(); await chart('1d');
     net.mockImplementation(down);
     at('2026-12-28T16:06:00Z'); expect(await chart()).toBe(null);
     at('2026-12-28T21:05:00Z'); expect(await chart('5m')).toBe(null);
-    at('2026-12-31T21:05:00Z'); expect(await chart('1d')).toBe(null);
+    expect(await chart('1d'), 'kept for its 24 hours, as before').toEqual([1, 2]);
+    at('2026-12-30T03:00:00Z'); expect(await chart('1d'), 'and then asked for again').toBe(null);
   });
 });

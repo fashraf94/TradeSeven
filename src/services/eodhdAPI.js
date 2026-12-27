@@ -131,10 +131,11 @@ const cryptoFallbackOrigin = () => ({ version: 1, price: 'configured-fallback', 
 // ============================================
 
 /**
- * What a stock shows when the market is closed and asking for its closing price failed: the last real price the app had
- * (pilot audit, item B). null in the session, and when there never was one: then the caller does what it always did.
+ * What a stock shows when the market is closed and asking for its closing price failed (pilot audit, item B): the last
+ * real price the app had, or the price of nothing it went on showing before. null in the session, and when nothing was
+ * ever stored: then the caller does what it always did.
  */
-const lastRealPrice = (symbol) => (isMarketOpen() ? null : cacheService.getLastStored('prices', symbol));
+const lastStoredPrice = (symbol) => (isMarketOpen() ? null : cacheService.getLastStored('prices', symbol));
 
 /**
  * Get multiple stock prices via proxy
@@ -192,9 +193,9 @@ export async function getMultipleStockPrices(symbols) {
           timestamp: priceData.timestamp || null,
         }, priceData);
 
-        // After the close, a price of nothing (the provider's "NA") is no answer
-        const last = normalized.price > 0 ? null : lastRealPrice(symbol);
-        if (last) {
+        // After the close, a price of nothing (the provider's "NA") is no answer where the app had a real one
+        const last = normalized.price > 0 ? null : lastStoredPrice(symbol);
+        if (last?.price > 0) {
           result[symbol] = last;
           return;
         }
@@ -208,7 +209,7 @@ export async function getMultipleStockPrices(symbols) {
 
       // After the close, a symbol the answer left out keeps its last real price
       for (const symbol of symbolsToFetch) {
-        const last = result[symbol] ? null : lastRealPrice(symbol);
+        const last = result[symbol] ? null : lastStoredPrice(symbol);
         if (last) result[symbol] = last;
       }
 
@@ -237,7 +238,7 @@ export async function getMultipleStockPrices(symbols) {
 
     // Return fallbacks for symbols we couldn't fetch; after the close, the last real price comes first
     for (const symbol of symbolsToFetch) {
-      const last = lastRealPrice(symbol);
+      const last = lastStoredPrice(symbol);
       if (last) {
         result[symbol] = last;
         continue;
@@ -840,6 +841,10 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
 
   console.log(`[EODHD] Fetching ${timeframe} OHLCV for ${upperSymbol}...`);
 
+  // After the close a day's chart is asked for again (item B). When that fails, or answers no bars: the one the app had.
+  // In the session there is none to give: what is past showing is gone then.
+  const lastChart = () => cacheService.getLastStored(cacheDataType, cacheKey);
+
   try {
     const isCryptoSymbol = type === 'crypto' || POPULAR_CRYPTO_SYMBOLS.includes(upperSymbol) || CRYPTO_SYMBOLS.has(upperSymbol);
     let url = `${API_BASE}/stocks/historical?symbol=${upperSymbol}&timeframe=${timeframe}`;
@@ -864,6 +869,9 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
         console.warn(`[EODHD] ${result.fallbackMessage} for ${upperSymbol}`);
       }
 
+      const last = result.data.length === 0 ? lastChart() : null;
+      if (last?.length > 0) return last;
+
       // Cache: intraday (5 min TTL) vs daily/weekly (24h TTL)
       const actualCacheKey = `ohlcv_${upperSymbol}_${result.timeframe}${days ? `_${days}d` : ''}`;
       cacheService.set(cacheDataType, actualCacheKey, result.data);
@@ -886,8 +894,7 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
 
   } catch (error) {
     console.warn(`[EODHD] Historical OHLCV fetch failed for ${upperSymbol}:`, error.message);
-    // After the close a day's chart is asked for again (item B): when that fails, the last one the app had
-    return isIntraday && !isMarketOpen() ? cacheService.getLastStored(cacheDataType, cacheKey) : null;
+    return lastChart();
   }
 }
 

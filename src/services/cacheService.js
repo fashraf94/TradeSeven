@@ -12,8 +12,8 @@
  * caches are frozen until the next market open — prices don't change off-hours.
  * Only the CLOSING price is frozen: one stored before the last close is asked
  * for again (utils/marketSchedule.js isStillGood, the one rule for all readers
- * here). It is kept aside all the same, for when asking again fails
- * (getLastStored).
+ * here). It stays stored as long as before, and a stock's last real price
+ * longer than that, for when asking again fails (getLastStored).
  * Crypto caches are unaffected (crypto trades 24/7).
  * During the pre-market window (9:20-9:30 AM ET), frozen stock caches are
  * invalidated so fresh prices are fetched before the opening bell.
@@ -21,7 +21,7 @@
  * Uses a hybrid localStorage + memory cache approach for persistence and speed.
  */
 
-import { getMarketState, isPreMarketWindow, isStillGood } from '../utils/marketSchedule';
+import { getEffectiveTTL, getMarketState, isPreMarketWindow, isStillGood } from '../utils/marketSchedule';
 
 // ============================================
 // CACHE TIER CONFIGURATION
@@ -78,6 +78,9 @@ export const DATA_TYPE_TIERS = {
   'ai': CACHE_TIERS.NONE
 };
 
+// A stock's last real price is written down a second time under this name, for getLastStored only (pilot audit, item B)
+const LAST_PRICE = 'lastPrice';
+
 // ============================================
 // CACHE SERVICE CLASS
 // ============================================
@@ -87,8 +90,8 @@ class CacheService {
     // In-memory cache for fast access
     this.memoryCache = new Map();
 
-    // The last real price of each stock and the last chart of each day, also when past showing (getLastStored)
-    this.lastStored = new Map();
+    // Each stock's last real price, however old (getLastStored)
+    this.lastPrices = new Map();
 
     // Storage key prefix for localStorage
     this.storagePrefix = 'mc_cache_';
@@ -135,10 +138,15 @@ class CacheService {
 
           const cacheKey = storageKey.replace(this.storagePrefix, '');
           const dataType = cached.dataType || cacheKey.split(':')[0];
-          this._keepAside(cacheKey, dataType, cached.value);
 
-          if (!this._isGood(cached, dataType)) {
-            this._forget(cacheKey, dataType);
+          if (dataType === LAST_PRICE) {
+            this.lastPrices.set(cached.identifier, cached.value);
+            continue;
+          }
+
+          if (this._isExpired(cached, dataType)) {
+            localStorage.removeItem(storageKey);
+            this.stats.evictions++;
             continue;
           }
 
@@ -182,7 +190,9 @@ class CacheService {
       if (isPreMarketWindow() &&
           (dataType === 'prices' || dataType === 'quotes') &&
           cached.marketState && cached.marketState !== 'OPEN') {
-        this._forget(key, dataType);
+        this.memoryCache.delete(key);
+        this._removeFromStorage(key);
+        this.stats.evictions++;
         this.stats.misses++;
         return null;
       }
@@ -190,28 +200,32 @@ class CacheService {
       if (this._isGood(cached, dataType)) {
         this.stats.hits++;
         return cached.value;
-      } else {
-        this._forget(key, dataType);
+      } else if (this._isExpired(cached, dataType)) {
+        // Expired, remove from both caches
+        this.memoryCache.delete(key);
+        this._removeFromStorage(key);
+        this.stats.evictions++;
       }
     }
 
-    // Check localStorage (slower but persistent); an entry past showing does not come back from there
+    // Check localStorage (slower but persistent)
     const storageEntry = this._getFromStorageFull(key);
     if (storageEntry !== null) {
       // Pre-market invalidation for localStorage entries
       if (isPreMarketWindow() &&
           (dataType === 'prices' || dataType === 'quotes') &&
           storageEntry.marketState && storageEntry.marketState !== 'OPEN') {
-        this._forget(key, dataType);
+        this._removeFromStorage(key);
         this.stats.misses++;
         return null;
       }
 
-      // Promote to memory cache with original metadata
-      this.memoryCache.set(key, storageEntry);
-      this._keepAside(key, dataType, storageEntry.value);
-      this.stats.hits++;
-      return storageEntry.value;
+      if (this._isGood(storageEntry, dataType)) {
+        // Promote to memory cache with original metadata
+        this.memoryCache.set(key, storageEntry);
+        this.stats.hits++;
+        return storageEntry.value;
+      }
     }
 
     this.stats.misses++;
@@ -249,7 +263,7 @@ class CacheService {
     // Store in memory cache
     this._enforceMemoryLimit();
     this.memoryCache.set(key, cacheEntry);
-    this._keepAside(key, dataType, value);
+    if (dataType === 'prices') this._rememberPrice(identifier, value, now);
 
     // Persist to localStorage for data that should survive page refresh.
     // Also persist LIGHT-tier stock data when market is closed (frozen caches
@@ -265,13 +279,17 @@ class CacheService {
   }
 
   /**
-   * The last real price of a stock, or the last chart of a day, however old. For one case: the market is closed, what
-   * is stored is past showing, and asking again failed (pilot audit, item B; eodhdAPI.js). delete() and clearType()
-   * leave it: they make the next reader ask again, and that may fail too.
-   * @returns {any|null} null when there never was one
+   * What to show when the market is closed and asking again failed (pilot audit, item B; eodhdAPI.js): a stock's last
+   * real price, however old; or else what is stored and was shown at this hour before that change (a day's chart, a
+   * price of nothing). delete() and clearType() leave the last real price: they make the next reader ask again, and
+   * that may fail too.
+   * @returns {any|null}
    */
   getLastStored(dataType, identifier) {
-    return this.lastStored.get(this._generateKey(dataType, identifier)) ?? null;
+    if (dataType === 'prices' && this.lastPrices.has(identifier)) return this.lastPrices.get(identifier);
+    const key = this._generateKey(dataType, identifier);
+    const entry = this.memoryCache.get(key) ?? this._getFromStorageFull(key);
+    return entry && !this._isExpired(entry, dataType) ? entry.value : null;
   }
 
   /**
@@ -316,7 +334,7 @@ class CacheService {
    */
   clearAll() {
     this.memoryCache.clear();
-    this.lastStored.clear();
+    this.lastPrices.clear();
 
     if (typeof window !== 'undefined' && window.localStorage) {
       const keys = Object.keys(localStorage).filter(k => k.startsWith(this.storagePrefix));
@@ -414,27 +432,31 @@ class CacheService {
     return isStillGood(dataType, { cachedAt: entry.cachedAt || 0, quoteMs: Number(entry.value?.timestamp) * 1000 });
   }
 
-  /** Keep a real price, or a chart with bars in it, aside for getLastStored. A price of nothing replaces no real one. */
-  _keepAside(key, dataType, value) {
-    const real = dataType === 'prices'
-      ? value?.price > 0 && !value.isFallback
-      : dataType === 'intraday' && value?.length > 0;
-    if (real) this.lastStored.set(key, value);
+  /**
+   * May this entry be removed? Not while it may be shown, and not before its time limit is up: with the market closed,
+   * an entry past showing is still there for getLastStored.
+   */
+  _isExpired(entry, dataType) {
+    return !this._isGood(entry, dataType) && Date.now() - (entry.cachedAt || 0) >= getEffectiveTTL(dataType);
   }
 
   /**
-   * Let go of an entry that is past showing. A stock's price stays in localStorage until the next one replaces it: it
-   * may be the last real one there is after the page is opened again.
+   * Remember a stock's price for getLastStored; a price of nothing or a made-up one replaces no real one. It is written
+   * down in the session too: once the app is opened again, it may be the last one there is.
    */
-  _forget(key, dataType) {
-    this.memoryCache.delete(key);
-    if (dataType !== 'prices') this._removeFromStorage(key);
-    this.stats.evictions++;
+  _rememberPrice(identifier, value, cachedAt) {
+    if (!(value?.price > 0) || value.isFallback) return;
+    this.lastPrices.set(identifier, value);
+    try {
+      localStorage.setItem(`${this.storagePrefix}${LAST_PRICE}:${identifier}`, JSON.stringify({ value, dataType: LAST_PRICE, identifier, cachedAt }));
+    } catch {
+      // No room, or no storage: this page still has it
+    }
   }
 
   /**
    * Get full cache entry from localStorage (including metadata).
-   * null for one that is past showing.
+   * Uses dynamic TTL for expiration check.
    */
   _getFromStorageFull(key) {
     if (typeof window === 'undefined' || !window.localStorage) {
@@ -448,8 +470,8 @@ class CacheService {
       const cached = JSON.parse(raw);
       const dataType = cached.dataType || key.split(':')[0];
 
-      if (!this._isGood(cached, dataType)) {
-        this._forget(key, dataType);
+      if (this._isExpired(cached, dataType)) {
+        localStorage.removeItem(this.storagePrefix + key);
         return null;
       }
 

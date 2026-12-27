@@ -104,6 +104,7 @@ describe('stored after the close: kept only once it is surely the closing price'
     at('2026-12-28T22:00:00Z'); cache.set('prices', 'AAPL', quote(102, '2026-12-28T21:00:00Z'));
     at('2026-12-29T14:19:00Z'); expect(price()).toBe(102);
     at('2026-12-29T14:25:00Z'); expect(price(), 'the ten minutes before the bell ask again').toBe(null);
+    at('2026-12-29T14:26:00Z'); expect(price(), 'and so does the next reader').toBe(null);
     at('2026-12-29T14:31:00Z'); expect(price()).toBe(null);
   });
 });
@@ -133,7 +134,7 @@ describe('CONTROL: what was right stays right', () => {
   });
 });
 
-describe('the last real price is kept aside, for when asking again fails', () => {
+describe('what is left for when asking again fails: a stock’s last real price, however old', () => {
   const last = () => cache.getLastStored('prices', 'AAPL')?.price ?? null;
 
   it('BK1 past showing, it is still there: in the session, after the close, and for the evening before’s after opening the app again', async () => {
@@ -145,27 +146,26 @@ describe('the last real price is kept aside, for when asking again fails', () =>
     at('2026-12-29T21:05:00Z'); await openAgain(); expect(price()).toBe(null);      // …and once more after its close
     expect(last()).toBe(102);
   });
-  it('BK2 a price of nothing does not take the place of a real one, and none is made up', () => {
+  it('BK2 a price of nothing, or a made-up one, does not take the place of a real one', () => {
     expect(last()).toBe(null);
-    cache.set('prices', 'AAPL', quote(0)); expect(last()).toBe(null);
     cache.set('prices', 'AAPL', quote(101)); cache.set('prices', 'AAPL', quote(0)); expect(last()).toBe(101);
     cache.set('prices', 'AAPL', { price: 430, isFallback: true }); expect(last()).toBe(101);
   });
-  it('BK3 one price per stock stays in the browser’s storage, and nothing else past showing', () => {
+  it('BK3 one price per stock is written down beside what is shown, and stays when that is thrown out for its age', () => {
     at('2026-12-28T22:00:00Z');
     cache.set('prices', 'AAPL', quote(102)); cache.set('intraday', 'ohlcv_AAPL_30m', [1]);
+    expect(Object.keys(localStorage).sort()).toEqual(['mc_cache_intraday:ohlcv_AAPL_30m', 'mc_cache_lastPrice:AAPL', 'mc_cache_prices:AAPL']);
     at('2026-12-29T22:00:00Z'); expect(price()).toBe(null); expect(chart()).toBe(null);
-    expect(Object.keys(localStorage)).toEqual(['mc_cache_prices:AAPL']);
-    cache.set('prices', 'AAPL', quote(103));
-    expect(Object.keys(localStorage)).toEqual(['mc_cache_prices:AAPL']);
-    expect(JSON.parse(localStorage['mc_cache_prices:AAPL']).value.price).toBe(103);
+    expect(Object.keys(localStorage)).toEqual(['mc_cache_lastPrice:AAPL']);
+    cache.set('prices', 'AAPL', quote(103)); cache.set('prices', 'AAPL', quote(0));
+    expect(JSON.parse(localStorage['mc_cache_lastPrice:AAPL']).value.price).toBe(103);
   });
-  it('BK3b opening the app throws out what is past showing, except each stock’s last price', async () => {
+  it('BK3b opening the app throws out what is too old, except each stock’s last price', async () => {
     at('2026-12-28T22:00:00Z');
     cache.set('prices', 'AAPL', quote(102)); cache.set('intraday', 'ohlcv_AAPL_30m', [1]); cache.set('historical', 'ohlcv_AAPL_1d', [1]);
-    expect(Object.keys(localStorage)).toHaveLength(3);
+    expect(Object.keys(localStorage)).toHaveLength(4);
     at('2026-12-30T16:00:00Z'); await openAgain();
-    expect(Object.keys(localStorage)).toEqual(['mc_cache_prices:AAPL']);
+    expect(Object.keys(localStorage)).toEqual(['mc_cache_lastPrice:AAPL']);
   });
   it('BK4 "ask again" for one stock or for all of them leaves it, for that may fail as well; clearing everything does not', () => {
     cache.set('prices', 'AAPL', quote(101));
@@ -173,5 +173,36 @@ describe('the last real price is kept aside, for when asking again fails', () =>
     cache.set('prices', 'AAPL', quote(102));
     cache.clearType('prices'); expect(price()).toBe(null); expect(last()).toBe(102);
     cache.clearAll(); expect(last()).toBe(null);
+  });
+  it('BK5 a price from the session is written down as well: opened again after the close, it is the last one, not the evening before’s', async () => {
+    at('2026-12-28T22:00:00Z'); cache.set('prices', 'AAPL', quote(102, '2026-12-28T21:00:00Z'));
+    at('2026-12-29T20:50:00Z'); cache.set('prices', 'AAPL', quote(112));
+    at('2026-12-30T03:00:00Z'); await openAgain(); expect(price()).toBe(null); expect(last()).toBe(112);
+  });
+  it('BK6 but it is never SHOWN from there: opened again in the session, one minute later, the app asks', async () => {
+    at('2026-12-28T16:00:00Z'); cache.set('prices', 'AAPL', quote(101));
+    at('2026-12-28T16:01:00Z'); await openAgain(); expect(price()).toBe(null);
+  });
+  it('BK7 no room in the browser’s storage: nothing breaks, and this page still has it', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    at('2026-12-28T16:00:00Z'); cache.set('prices', 'AAPL', quote(101)); expect(price()).toBe(101);
+    at('2026-12-28T21:05:00Z'); expect(last()).toBe(101);
+  });
+});
+
+describe('and for the rest, what the app showed at this hour before the change', () => {
+  it('BK8 a price of nothing, where there never was a real one: until it would have been asked for again', () => {
+    at('2026-12-28T21:05:00Z'); cache.set('prices', 'ZZZQ', quote(0));
+    at('2026-12-28T21:08:00Z'); expect(cache.get('prices', 'ZZZQ')).toBe(null); expect(cache.getLastStored('prices', 'ZZZQ')).toEqual(quote(0));
+    at('2026-12-29T21:08:00Z'); expect(cache.getLastStored('prices', 'ZZZQ')).toBe(null);
+  });
+  it('BK9 a day’s chart: still there however often the app is opened that evening, and gone once it is too old', async () => {
+    const lastChart = () => cache.getLastStored('intraday', 'ohlcv_AAPL_30m');
+    at('2026-12-28T16:00:00Z'); cache.set('intraday', 'ohlcv_AAPL_30m', [1, 2]);
+    for (const read of ['2026-12-28T21:05:00Z', '2026-12-28T21:10:00Z', '2026-12-28T23:00:00Z']) {
+      at(read); await openAgain(); expect(chart(), read).toBe(null); expect(lastChart(), read).toEqual([1, 2]);
+    }
+    at('2026-12-29T21:05:00Z'); expect(lastChart()).toBe(null);
   });
 });
