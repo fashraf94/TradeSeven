@@ -8,9 +8,9 @@
 // that takes a database, no store, no run. The scan's read door and the reads of a player's agent and plans are
 // reader.js's alone.
 
-// the setup scan (task 5.2): a row's three answers, the two families' names, the scan's own version, and its words for
+// the setup scan (task 5.2): a row's three answers, the three families' names, the scan's own version, and its words for
 // why a setup has no levels or no target
-export { ANSWERS as ROW_ANSWERS, FAMILY as TF1_FAMILY, DV1_FAMILY, LEVELS_WHY, NO_TARGET_WHY, SCAN_VERSION } from '../setupScan/constants.js';
+export { ANSWERS as ROW_ANSWERS, CT1_FAMILY, FAMILY as TF1_FAMILY, DV1_FAMILY, LEVELS_WHY, NO_AVERAGE_TARGET_WHY, NO_TARGET_WHY, SCAN_VERSION } from '../setupScan/constants.js';
 
 // the Trend Follower's rule set: its identity, and the volume multiple a breakout needs (never restated here)
 export { TF_SETUP_V1_THRESHOLDS, describeRuleSet } from '../setupEvaluator/thresholds.js';

@@ -1,10 +1,10 @@
 // scripts/experiments/archetype-read-practice/linesFile.test.js
 //
 // Beta task 6.5 — THE LINES, LETTER FOR LETTER (rule 5). The founder's lines file was attached to the build prompt on
-// 22 Dec 2026; docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md is the copy of record, at version 3
-// since the approval of 23 Dec 2026, late evening (its sections 14 and 15 say what changed). This holds
-// api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows the comparison finds a changed
-// letter, a missing row and an added one. When the founder approves a new line, the file and the constants change
+// 22 Dec 2026; docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md is the copy of record. Its version 3 was
+// approved on 23 Dec 2026, late evening (its sections 14 and 15 say what changed); version 4's words are drafts, all of them in
+// its section 16 (27 Dec 2026). This holds api/_utils/archetypeRead/lines.js to it in both directions on every run, and shows
+// the comparison finds a changed letter, a missing row and an added one. When a line changes, the file and the constants change
 // together, and this row is what says they did.
 //
 // A text outside a table is held to its own place in the file (the review's finding A-4): the rows at the end hand the
@@ -39,20 +39,54 @@ function withLine(starts, change, section = null) {
 /** A sentence of the plan thread's, under section 12, ruling 1. It changes no line's words. */
 const ADDED = '\n   Changed by the plan thread on Dec 23, 2026: the step is judged on a finished form as on a followed plan, because the archetype\'s read makes the join with the player\'s other followed plans for both.';
 
+/** Section 10 as version 3 had it, from the end of its first paragraph on: the words this build replaced. */
+const V3_SECTION_10 = [
+  '',
+  '',
+  '| # | Heading | Holds | Does not hold yet | From |',
+  '|---|---|---|---|---|',
+  '| 1 | It dipped under its floor | Today\'s low was {low}, under its 20-session floor ({floor}). | Not today. Its low was {low}, at or above its 20-session floor ({floor}). | `undercut` |',
+  '| 2 | It closed back above | It closed at {close}, above the floor ({floor}). | Not today. It closed at {close}, at or under the floor ({floor}). | `reclaim` |',
+  '| 3 | On active volume | Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}. | Not today. Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}. | `volume_floor` |',
+  '| 4 | That sets the stop and the target | Stop {stop}: just under today\'s low. Target {target}: the 20-session average. | Not set. | levels |',
+  '',
+  'Step 4 with no target: "Stop {stop}: just under today\'s low. No target: it already closed at or above its 20-session average ({average_20})."',
+  'This pattern has no waiting state. A night that stops at step 2 or 3 plays that far and then shows line B2 or B3 of the Contrarian\'s lines.',
+].join('\n');
+
 describe('the lines in code against the founder\'s lines file', () => {
-  it('the file kept in docs is version 3, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, and nothing else', () => {
+  it('the file kept in docs is version 4, byte for byte: the lines the founder approved on 23 Dec 2026, the plan thread\'s dated sentence, how the tiles\' two numbers are written, version 4\'s drafts, and nothing else', () => {
     expect(TEXT.split(ADDED)).toHaveLength(2);
     expect(TEXT.split(ADDED)[0].split('\n').at(-1)).toMatch(/^1\. Card 5 keeps the step .*\*\*"Not known until you follow this plan\."\*\*$/);
-    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([21251, '7be0e37b106389da35ab882e8f9bf149704ff15498231d63f669096b9e48839e']);
+    expect([Buffer.byteLength(TEXT, 'utf8'), createHash('sha256').update(TEXT, 'utf8').digest('hex')]).toEqual([24748, '14b46c6ccf66237965badc9a1437b35ffb04087cc4895cc3f82e72864f7e24fe']);
   });
-  it('says the same, letter for letter, in both directions: 20 read lines and 21 steps of the file, 46 texts in their own places, 139 texts of the code', () => {
+  it('says the same, letter for letter, in both directions: 26 read lines and 21 steps of the file, 54 texts in their own places, 145 texts of the code', () => {
     const { wrong, compared } = compareWith(TEXT);
-    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 20, steps: 21, texts: 139, places: 46 } });
+    expect({ wrong, compared }).toEqual({ wrong: [], compared: { codes: 26, steps: 21, texts: 145, places: 54 } });
   });
-  it('reads each line\'s answer off the file: sections 2 and 3 give it in a column, section 4 in its heading', () => {
+  it('version 3\'s part is what it was, but for the three places version 4 moved: section 10\'s table and its line with no target went to section 16, its last sentence is the plan thread\'s of 27 Dec 2026, and section 15 points there', () => {
+    expect(TEXT).toContain('This pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.\n');
+    const [before, drafts, ...more] = TEXT.split('\n## 16. Version 4: DRAFTS, not approved (27 Dec 2026)\n');
+    expect(more).toEqual([]);
+    expect(drafts).toContain('**Flash has not approved the words of this section.**');
+    const was = before.replace(' The four steps and the line with no target are in section 16: they are drafts.\n\nThis pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.', V3_SECTION_10)
+      .replace(' (Version 4 gives them this form: section 16.)', '');
+    expect([Buffer.byteLength(was, 'utf8'), createHash('sha256').update(was, 'utf8').digest('hex')]).toEqual([21251, '7be0e37b106389da35ab882e8f9bf149704ff15498231d63f669096b9e48839e']);
+  });
+  it('no draft stands outside section 16, so a changed word is one edit in the file', () => {
+    const [before] = TEXT.split('\n## 16. ');
+    const { DRAFTS } = CONSTANTS;
+    const texts = [DRAFTS.label, ...Object.values(DRAFTS.titles), ...Object.values(DRAFTS.lines), DRAFTS.noTarget, ...DRAFTS.steps.slice(0, 3).flatMap((s) => [s.holds, s.not]), DRAFTS.steps[3].holds];
+    expect(texts).toHaveLength(17);
+    expect(texts.filter((text) => before.includes(text))).toEqual([]);
+    // once each; the third step's words when it holds are also the end of its words when it does not
+    expect(texts.filter((text) => TEXT.split(text).length - 1 !== texts.filter((other) => other.includes(text)).length)).toEqual([]);
+  });
+  it('reads each line\'s answer off the file: sections 2, 3 and 16 give it in a column, section 4 in its heading', () => {
     expect(compareWith(TEXT).answers).toEqual({
       T1: 'Found', T2: 'Found', T3: 'Found', T4: 'Waiting', T5: 'Waiting', T6: 'Waiting', T7: 'Nothing yet', T8: 'Nothing yet', T9: 'Found',
       D1: 'Found', D2: 'Found', D3: 'Nothing yet', D4: 'Waiting', D5: 'Nothing yet', D6: 'Nothing yet', D7: 'Nothing yet', D8: 'Found',
+      R1: 'Found', R2: 'Found', R9: 'Found', B1: 'Nothing yet', B2: 'Nothing yet', B3: 'Nothing yet',
       N1: 'Not judged', N2: 'Not judged', N3: 'Not judged',
     });
   });
@@ -99,7 +133,27 @@ describe('the comparison finds what differs', () => {
   });
   it('a label or an answer\'s word the file no longer says', () => {
     expect(compareWith(TEXT.replaceAll('Look only', 'Look, only')).wrong).toEqual(expect.arrayContaining(['the label lookOnly is not in the file: "Look only"']));
-    expect(compareWith(TEXT.replaceAll('No finished cases yet', 'No finished cases')).wrong).toEqual(expect.arrayContaining(['the label noFinishedCases is not in the file: "No finished cases yet"']));
+    const { label } = CONSTANTS.DRAFTS;
+    expect(compareWith(TEXT.replaceAll(label, `${label}.`)).wrong).toEqual(expect.arrayContaining([`the label results is not in the file: ${JSON.stringify(label)}`]));
+    // section 1 still names the label section 16 takes the place of: were either changed alone, the two would part
+    expect(compareWith(TEXT.replace('**No finished cases yet**', '**No finished cases**')).wrong).toEqual(['section 16\'s label takes the place of "No finished cases yet", and section 1\'s second is "No finished cases"']);
+  });
+  it('one letter of a draft, in the file\'s section 16 or in the code\'s block, and a draft the other does not have', () => {
+    const { DRAFTS } = CONSTANTS;
+    const block = (change) => compareWith(TEXT, { ...CONSTANTS, DRAFTS: { ...DRAFTS, ...change } }).wrong;
+    expect(block({})).toEqual([]);
+    expect(block({ label: 'No results yet' })[0]).toMatch(/^section 16's label: the code holds "No results yet", the file /);
+    expect(block({ titles: { ...DRAFTS.titles, failed_breakdown_reclaim: 'Contrarian, Dip and Recover' } })[0]).toMatch(/^section 16's titles: /);
+    expect(block({ lines: { ...DRAFTS.lines, B1: DRAFTS.lines.B1.replace('never dipped', 'did not dip') } })[0]).toMatch(/^section 16's lines: /);
+    expect(block({ steps: DRAFTS.steps.slice(0, 3) })[0]).toMatch(/^section 16's steps: /);
+    expect(block({ noTarget: DRAFTS.steps[3].holds })[0]).toMatch(/^section 16's noTarget: /);
+    expect(block({ more: 'A text the file does not have.' })[0]).toMatch(/^section 16's more: the code holds "A text the file does not have\.", the file null$/);
+    // in the file: the constants a player reads and the block both say so
+    const title = compareWith(TEXT.replace(DRAFTS.titles.first_close_above_average, 'Diversifier, Above Its Average')).wrong;
+    expect(title).toEqual(expect.arrayContaining([expect.stringMatching(/^section 16's titles: /), expect.stringMatching(/^first_close_above_average's title: /)]));
+    expect(compareWith(withLine('| B2 |', (l) => l.replace('still broken', 'broken'), 16)).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^B2: the code holds /), expect.stringMatching(/^section 16's lines: /)]));
+    expect(compareWith(withLine('| 3 |', (l) => l.replace('Not on {day}.', 'Not today.'), 16)).wrong).toEqual(expect.arrayContaining([expect.stringMatching(/^failed_breakdown_reclaim step 3 not: the code holds /), expect.stringMatching(/^section 16's steps: /)]));
+    expect(compareWith(TEXT.replace('as in section 5: {low}, {floor}, {average_20}.', 'as in section 5: {low}, {floor}.')).wrong).toEqual(['{average_20} is in a read\'s line and section 5 gives it no format']);
   });
 });
 
@@ -114,7 +168,7 @@ describe('each text outside a table is held to its own place in the file', () =>
   // each copy holds only texts the file does say somewhere: before A-4's fix the comparison passed every one of them
   it.each([
     ['one answer\'s word standing for another', { ...CONSTANTS, ANSWER_WORDS: { ...CONSTANTS.ANSWER_WORDS, waiting: 'Nothing yet' } }, /^the answers' words, in section 1's order: /],
-    ['the two labels changing places', { ...CONSTANTS, LABELS: { lookOnly: CONSTANTS.LABELS.noFinishedCases, noFinishedCases: CONSTANTS.LABELS.lookOnly } }, /^the labels, in section 1's order: /],
+    ['the two labels changing places', { ...CONSTANTS, LABELS: { lookOnly: CONSTANTS.LABELS.results, results: CONSTANTS.LABELS.lookOnly } }, /^the labels, section 1's first and section 16's: /],
     ['a pattern\'s title standing for another\'s', pattern('breakout', { title: P.patterns.pullback_resume.title }), /^breakout's title: /],
     ['a line with no target dropped', pattern('first_close_above_average', { noTarget: null }), /^first_close_above_average's line with no target: the code holds null, /],
     ['a line with no target given to the pattern that has none', pattern('breakout', { noTarget: P.patterns.pullback_resume.noTarget }), /^breakout's line with no target: /],

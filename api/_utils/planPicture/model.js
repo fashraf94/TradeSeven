@@ -52,6 +52,7 @@ export const REFUSALS = Object.freeze({
   formNotFinished: 'form_not_finished',
   formFollowed: 'form_already_followed', // a plan was made from it: that plan is what may be asked about
   notFound: 'not_found', // answer.js's: no plan and no form of this player's by that id, whoever else's it is
+  noReplay: 'no_replay_for_this_family', // held.js's, of a replay alone: the pattern has steps and a picture, and no replay is built for it
 });
 
 /** Why one part, one step or one number is not there, while the picture is. */

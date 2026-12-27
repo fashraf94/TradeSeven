@@ -16,10 +16,71 @@
 // VERSION 3 (approved by the founder the same evening; section 15): a line says the day it speaks of, "Mon Dec 21", and no
 // longer "today", "yesterday" or "tonight"; the two steps that waited for words have them; the second pattern is a sentence
 // of its own on the plan's page; and the four lines of the stop's and the target's tiles (TILE_LINES). Only day words change
-// in the read's lines. The Contrarian's steps keep theirs: its family is not on main, and its lines are not in the ruling.
+// in the read's lines.
+// VERSION 4 (27 Dec 2026; section 16): the Contrarian's lines and steps, in the same dated form, and two titles and one label
+// in new words. THEY ARE DRAFTS: the founder has not approved them. All of them are in DRAFTS below and nowhere else here.
 
 /** The lines' version. A wording change raises it; no rule version moves with it. */
-export const LINES_VERSION = 'archetype-read-lines/3';
+export const LINES_VERSION = 'archetype-read-lines/4';
+
+// ── VERSION 4: DRAFTS, NOT APPROVED ─────────────────────────────────────────
+
+/**
+ * WORDS THE FOUNDER HAS NOT APPROVED YET, together in this one place (the build prompt of 27 Dec 2026, rule 2). The rest of
+ * this file takes each from here and writes none again, so a changed word is one edit here and one in section 16 of the copy
+ * of record, and no other line a player reads. Three tests' pins move with it: lines.test.js spells the block, linesFile.test.js
+ * holds the copy's bytes, and the plan page's example answers are written again (planPicture/planPageAnswers.test.js says how).
+ * They come from "Lines for Flash: the Contrarian's pattern on a plan" (27 Dec 2026), letter for letter; the label is the
+ * archetype thread's.
+ */
+export const DRAFTS = Object.freeze({
+  /** The second label of the Diversifier's and the Contrarian's reads. Before it: "No finished cases yet". */
+  label: 'No results shown yet',
+  /** Two patterns' titles, which carried our own card numbers. */
+  titles: Object.freeze({
+    first_close_above_average: 'Diversifier, Back Above Its Average',
+    failed_breakdown_reclaim: 'Contrarian, Dip and Reclaim',
+  }),
+  /** The Contrarian's read: R its found lines, B its lines for nothing yet. */
+  lines: Object.freeze({
+    R1: 'Setup on {day}. It dipped under its 20-session floor ({floor}) to {low} and closed back above at {close}, on {volume_multiple} times its usual volume. The stop would sit at {stop} and the target at {target}.',
+    R2: 'Setup on {day}. It dipped under its 20-session floor ({floor}) and closed back above at {close}, on {volume_multiple} times its usual volume. It already closed at or above its 20-day average ({average_20}), so there is no target.',
+    // the setup is found and the row holds no levels at all
+    R9: 'Setup on {day}. It dipped under its 20-session floor ({floor}) and closed back above at {close}, on {volume_multiple} times its usual volume. The numbers of {day} give no stop and target.',
+    B1: 'Nothing yet. It closed at {close} on {day} and never dipped under its {floor} floor. I am looking for a dip under that floor that closes back above it on active volume.',
+    B2: 'Nothing yet. It broke under its {floor} floor and closed at or under it at {close}. I do not act on a floor that is still broken.',
+    B3: 'Nothing yet. It dipped under {floor} and closed back above, but on {volume_multiple} times its usual volume. My rule needs at least {volume_floor}.',
+  }),
+  /** The Contrarian's four steps of "Play the pattern". */
+  steps: Object.freeze([
+    Object.freeze({
+      heading: 'It dipped under its floor',
+      holds: 'On {day} its low was {low}, under its 20-session floor ({floor}).',
+      not: 'Not on {day}. Its low was {low}, at or above its 20-session floor ({floor}).',
+      from: '`undercut`',
+    }),
+    Object.freeze({
+      heading: 'It closed back above',
+      holds: 'It closed at {close}, above the floor ({floor}).',
+      not: 'Not on {day}. It closed at {close}, at or under the floor ({floor}).',
+      from: '`reclaim`',
+    }),
+    Object.freeze({
+      heading: 'On active volume',
+      holds: 'Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.',
+      not: 'Not on {day}. Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.',
+      from: '`volume_floor`',
+    }),
+    Object.freeze({
+      heading: 'That sets the stop and the target',
+      holds: 'Stop {stop}: just under that day\'s low. Target {target}: the 20-day average.',
+      not: 'Not set.',
+      from: 'levels',
+    }),
+  ]),
+  /** Its last step with no target. */
+  noTarget: 'Stop {stop}: just under that day\'s low. No target: it already closed at or above its 20-day average ({average_20}).',
+});
 
 // ── Part 1: the read ────────────────────────────────────────────────────────
 
@@ -31,13 +92,16 @@ export const ANSWER_WORDS = Object.freeze({
   not_judged: 'Not judged',
 });
 
-/** The labels (section 1): every read carries the first; the Diversifier's and the Contrarian's setups the second too. */
+/** The labels (section 1): every read carries the first; the Diversifier's and the Contrarian's the second too (section 16, a draft). */
 export const LABELS = Object.freeze({
   lookOnly: 'Look only',
-  noFinishedCases: 'No finished cases yet',
+  results: DRAFTS.label,
 });
 
-/** The read's lines by code: T the Trend Follower's (section 2), D the Diversifier's (section 3), N not judged (section 4). */
+/**
+ * The read's lines by code: T the Trend Follower's (section 2), D the Diversifier's (section 3), R and B the Contrarian's
+ * (section 16, drafts), N not judged (section 4).
+ */
 export const READ_LINES = Object.freeze({
   T1: 'Setup on {day}. It is in an uptrend, dipped to its 20-day average ({sma20}) in the last three sessions and closed back above at {close}. The stop would sit at {stop} and the target at {target}.',
   T2: 'Setup on {day}. It is in an uptrend and dipped to its 20-day average ({sma20}) in the last three sessions. It already closed at or above its 20-session high ({high20}), so there is no target.',
@@ -59,6 +123,8 @@ export const READ_LINES = Object.freeze({
   D7: 'Nothing yet. It closed back above its 50-day average ({sma50}) on {day}, but it has lagged its sector fund over the last 20 sessions.',
   // the setup is found, the sector is not covered, and the row holds no levels
   D8: 'Setup on {day}. It closed at {close}, back above its 50-day average ({sma50}) for the first time, and it has beaten its sector fund over the last 20 sessions. It would add {sector}, which your plans do not cover. The numbers of {day} give no stop and target.',
+
+  ...DRAFTS.lines,
 
   N1: 'Not judged. It has too little price history for this read.',
   N2: 'Not judged. A stock split falls inside the price window, so the numbers of {day} cannot be trusted.',
@@ -83,7 +149,7 @@ export const NOT_JUDGED_WHY = Object.freeze({
   another_plans_sector: 'the sector of another plan you follow',
 });
 
-/** What is here and not in the lines file: words the founder has not read yet. Empty since version 2; a new text goes here first. */
+/** What is here and not in the lines file, by code or name. Empty since version 2: version 4's drafts are in the file, in its section 16. */
 export const NOT_APPROVED_YET = Object.freeze({ lines: Object.freeze([]), why: Object.freeze([]) });
 
 /** How a placeholder's value is written (section 5, and section 11 for Part 2's). */
@@ -105,7 +171,7 @@ export const PLACEHOLDER_FORMATS = Object.freeze({
   sector: 'name',
   why: 'reason',
   day: 'day', // the night the line speaks of
-  // Part 2 (section 11), and the Contrarian's three of section 10
+  // Part 2 (section 11), and the Contrarian's three of section 16
   sma50_5ago: 'price', low3: 'price', low3_day: 'day', close_prev: 'price', sma50_prev: 'price',
   stock_move_20: 'percent', sector_move_20: 'percent',
   low: 'price', floor: 'price', average_20: 'price',
@@ -160,7 +226,7 @@ export const PLAY_THE_PATTERN = Object.freeze({
     splitInWindow: 'Not available: a stock split falls inside the price window.',
     // section 14: a stock with no read yet
     noReadYet: 'No read yet for this stock.',
-    // section 15: the last step of a found setup whose row holds no levels (T9, D8); a sector step whose join could not read
+    // section 15: the last step of a found setup whose row holds no levels (T9, D8, R9); a sector step whose join could not read
     // another plan's sector; and a last step whose row was made by a levels rule these words were not written for
     notSetNoLevels: 'Not set. The numbers of {day} give no stop and target.',
     coverNotKnown: 'Not known for {day}. The sector of another plan you follow could not be read.',
@@ -226,9 +292,9 @@ export const PLAY_THE_PATTERN = Object.freeze({
       ]),
       noTarget: null,
     }),
-    // section 9
+    // section 9; its title is a draft of section 16
     first_close_above_average: Object.freeze({
-      title: 'Diversifier, card 5: first close back above the 50-day average',
+      title: DRAFTS.titles.first_close_above_average,
       steps: Object.freeze([
         Object.freeze({
           heading: 'It was under its 50-day average',
@@ -263,36 +329,7 @@ export const PLAY_THE_PATTERN = Object.freeze({
       ]),
       noTarget: 'Stop {stop}: the average less one usual day\'s range. No target: it already closed at or above its 20-session high ({high20}).',
     }),
-    // section 10: the Contrarian's, card 17. Its family is not on main yet.
-    failed_breakdown_reclaim: Object.freeze({
-      title: 'Contrarian, card 17: failed breakdown reclaim',
-      steps: Object.freeze([
-        Object.freeze({
-          heading: 'It dipped under its floor',
-          holds: 'Today\'s low was {low}, under its 20-session floor ({floor}).',
-          not: 'Not today. Its low was {low}, at or above its 20-session floor ({floor}).',
-          from: '`undercut`',
-        }),
-        Object.freeze({
-          heading: 'It closed back above',
-          holds: 'It closed at {close}, above the floor ({floor}).',
-          not: 'Not today. It closed at {close}, at or under the floor ({floor}).',
-          from: '`reclaim`',
-        }),
-        Object.freeze({
-          heading: 'On active volume',
-          holds: 'Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.',
-          not: 'Not today. Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.',
-          from: '`volume_floor`',
-        }),
-        Object.freeze({
-          heading: 'That sets the stop and the target',
-          holds: 'Stop {stop}: just under today\'s low. Target {target}: the 20-session average.',
-          not: 'Not set.',
-          from: 'levels',
-        }),
-      ]),
-      noTarget: 'Stop {stop}: just under today\'s low. No target: it already closed at or above its 20-session average ({average_20}).',
-    }),
+    // section 10: the Contrarian's. Every word of it is a draft of section 16
+    failed_breakdown_reclaim: Object.freeze({ title: DRAFTS.titles.failed_breakdown_reclaim, steps: DRAFTS.steps, noTarget: DRAFTS.noTarget }),
   }),
 });

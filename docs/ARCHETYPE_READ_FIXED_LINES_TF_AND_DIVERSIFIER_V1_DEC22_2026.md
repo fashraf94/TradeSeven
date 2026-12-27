@@ -138,17 +138,9 @@ Waiting D4 plays as far as step 3.
 
 ## 10. Contrarian, card 17: failed breakdown reclaim
 
-Code's order and the shown order are the same. All of it happens in one session.
+Code's order and the shown order are the same. All of it happens in one session. The four steps and the line with no target are in section 16: they are drafts.
 
-| # | Heading | Holds | Does not hold yet | From |
-|---|---|---|---|---|
-| 1 | It dipped under its floor | Today's low was {low}, under its 20-session floor ({floor}). | Not today. Its low was {low}, at or above its 20-session floor ({floor}). | `undercut` |
-| 2 | It closed back above | It closed at {close}, above the floor ({floor}). | Not today. It closed at {close}, at or under the floor ({floor}). | `reclaim` |
-| 3 | On active volume | Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}. | Not today. Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}. | `volume_floor` |
-| 4 | That sets the stop and the target | Stop {stop}: just under today's low. Target {target}: the 20-session average. | Not set. | levels |
-
-Step 4 with no target: "Stop {stop}: just under today's low. No target: it already closed at or above its 20-session average ({average_20})."
-This pattern has no waiting state. A night that stops at step 2 or 3 plays that far and then shows line B2 or B3 of the Contrarian's lines.
+This pattern has no waiting state. A night that stops at step 2 or 3 plays that far. The plan page shows the steps; line B2 or B3 is read in the Monitoring panel.
 
 ## 11. New placeholders and notes for the build
 
@@ -193,7 +185,7 @@ This copy is the copy of record. A wording change edits it and `api/_utils/arche
 The lines' version is `archetype-read-lines/3`. No rule version moves with it. The tables above hold the new words.
 
 - **Dates in place of "today", "yesterday" and "tonight".** {day} is the night the line speaks of and {prev_day} the session before it, both written the way the page writes a day. Only day words change. Changed: T1, T2, T3, T9, D1, D2, D3, D7, D8, N2, N3 (sections 2 to 4), and steps 1 and 3 of the Diversifier's pattern (section 9). The day in step 3 of Pullback and Resume is written the same way.
-- The Contrarian's steps (section 10) keep their day words. They are not in this version: that family is not on `main`.
+- The Contrarian's steps (section 10) keep their day words. They are not in this version: that family is not on `main`. (Version 4 gives them this form: section 16.)
 - The second pattern of a night is a sentence of its own beside the steps (section 8). The read's line keeps the joined form (section 2).
 - Three shared lines for a step that is not set or not known:
   - The last step for T9 and D8: **"Not set. The numbers of {day} give no stop and target."**
@@ -204,3 +196,43 @@ The lines' version is `archetype-read-lines/3`. No rule version moves with it. T
   - Under the Stop tile: **"{percent}% below the close"**
   - Beside the tiles: **"The target is {number} times as far as the stop."**
   - Beside the tiles, when the stored ratio is under 1: **"The target is closer than the stop."**
+
+## 16. Version 4: DRAFTS, not approved (27 Dec 2026)
+
+**Flash has not approved the words of this section.** Flash chose to decide after seeing them on the build's local page. Until then the build's pull request stays on Hold. They are together here, and in one block named `DRAFTS` in `api/_utils/archetypeRead/lines.js`, so a changed word is one edit in each. The lines' version is `archetype-read-lines/4`. No rule version moves with it.
+
+The words are the plan thread's page of 27 Dec 2026, "Lines for Flash: the Contrarian's pattern on a plan", with the archetype thread's review. The label is the archetype thread's.
+
+**Two titles and a label**
+
+- The title of section 9's pattern, in place of its heading: **"Diversifier, Back Above Its Average"**
+- The title of section 10's pattern, in place of its heading: **"Contrarian, Dip and Reclaim"**
+- The label beside the Diversifier's and the Contrarian's reads and patterns, in place of "No finished cases yet": **"No results shown yet"**
+
+**The Contrarian's read (family `ct1`).** It has no waiting line: all of the pattern happens in one session.
+
+| Code | State in the row | Answer | Line |
+|---|---|---|---|
+| R1 | setup, target present | Found | Setup on {day}. It dipped under its 20-session floor ({floor}) to {low} and closed back above at {close}, on {volume_multiple} times its usual volume. The stop would sit at {stop} and the target at {target}. |
+| R2 | setup, no target (`average_not_above_close`) | Found | Setup on {day}. It dipped under its 20-session floor ({floor}) and closed back above at {close}, on {volume_multiple} times its usual volume. It already closed at or above its 20-day average ({average_20}), so there is no target. |
+| R9 | setup, no stop and no target on the row | Found | Setup on {day}. It dipped under its 20-session floor ({floor}) and closed back above at {close}, on {volume_multiple} times its usual volume. The numbers of {day} give no stop and target. |
+| B1 | nothing_yet / no_undercut | Nothing yet | Nothing yet. It closed at {close} on {day} and never dipped under its {floor} floor. I am looking for a dip under that floor that closes back above it on active volume. |
+| B2 | nothing_yet / no_reclaim | Nothing yet | Nothing yet. It broke under its {floor} floor and closed at or under it at {close}. I do not act on a floor that is still broken. |
+| B3 | nothing_yet / quiet_volume | Nothing yet | Nothing yet. It dipped under {floor} and closed back above, but on {volume_multiple} times its usual volume. My rule needs at least {volume_floor}. |
+
+A night that could not be judged takes section 4's lines. A volume that cannot be used (`unusable_volume`) is N3 with the second reason of section 5's list.
+
+**The Contrarian's steps (section 10's pattern)**
+
+| # | Heading | Holds | Does not hold yet | From |
+|---|---|---|---|---|
+| 1 | It dipped under its floor | On {day} its low was {low}, under its 20-session floor ({floor}). | Not on {day}. Its low was {low}, at or above its 20-session floor ({floor}). | `undercut` |
+| 2 | It closed back above | It closed at {close}, above the floor ({floor}). | Not on {day}. It closed at {close}, at or under the floor ({floor}). | `reclaim` |
+| 3 | On active volume | Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}. | Not on {day}. Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}. | `volume_floor` |
+| 4 | That sets the stop and the target | Stop {stop}: just under that day's low. Target {target}: the 20-day average. | Not set. | levels |
+
+Step 4 with no target: "Stop {stop}: just under that day's low. No target: it already closed at or above its 20-day average ({average_20})."
+
+The last step for R9 is section 15's line for T9 and D8. R1, R2 and R9 play all four steps, B2 plays as far as step 2, B3 as far as step 3, and B1 plays nothing.
+
+**Placeholders.** Prices with a dollar sign and two decimals, as in section 5: {low}, {floor}, {average_20}. Readings: {close} = `ct1/close`, {low} = `ct1/low`, {floor} = `ct1/low20_prior`, {average_20} = `ct1/sma20`. {volume_multiple} is `ct1/volume` over `ct1/volume_avg20_prior`, cut and never rounded up. {volume_floor} is the rule's own multiple (1.2 here), not `ct1/volume_floor`, which is in shares.
