@@ -423,7 +423,7 @@ const marksFolded = (s) => s.replace(/[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Pd}]/gu, (c) =
  * dropped only when every character of it is an ENDING_CHAR; else the text stays exactly as written, for the rules below
  * to refuse. Plain spaces alone are no ending: they are trimmed as they always were.
  * Never dropped, though it is made of nothing else: a mark that closes something the sentence opened; a quote mark right
- * after a figure (65", inches) or after a word (the farmers') where no end mark stands between them, since it may be the
+ * after a figure of any kind (65", inches) or after a word (the farmers') where no end mark stands between them, since it may be the
  * word's own; and an ending with no word in front of it, which is no sentence.
  * @returns {{ text: string, dropped: null|'closers'|'backticks'|'line_break_then_closers' }}
  */
@@ -440,7 +440,7 @@ function withoutAnswersEnd(line) {
   if (!ending.every((c) => ENDING_CHAR.test(c)) || ending.every((c) => c === ' ')) return asWritten;
   if (!chars.slice(0, at).some((c) => WORD_CHAR.test(c))) return asWritten;
   if (walk.tail !== null && ending.some((c) => walk.open.includes(OPENER_OF[c] ?? c))) return asWritten;
-  if ((ending[0] === '"' && /\d/.test(chars[at - 1])) || (ending[0] === '\'' && WORD_CHAR.test(chars[at - 1]))) return asWritten;
+  if ((ending[0] === '"' && /\p{N}/u.test(chars[at - 1])) || (ending[0] === '\'' && WORD_CHAR.test(chars[at - 1]))) return asWritten;
   const text = ending.join('');
   return { text: chars.slice(0, at).join(''), dropped: /^[ \t]*[\n\r]/.test(text) ? 'line_break_then_closers' : text.includes('`') ? 'backticks' : 'closers' };
 }
@@ -506,7 +506,7 @@ function withNameAside(line, name) {
     text = out + text.slice(from);
     put.unshift([word, form]);
   }
-  return text === line ? null : { text, back: (t) => put.reduce((s, [word, form]) => s.split(word).join(form), t) };
+  return text === line ? null : { text, back: (t) => put.reduce((s, [word, form]) => s.split(word).join(form), t), names: put.map(([, form]) => form) };
 }
 
 /**
@@ -527,19 +527,22 @@ export function lineCheckOf(line, p) {
   if (!hasText(line)) return { text: null, removed: [removedOf('no_line', '')] };
   const asWritten = trimmedAndJudged(line, p);
   const aside = asWritten.text === null ? withNameAside(line, p.planName) : null;
-  return aside === null ? asWritten : trimmedAndJudged(aside.text, { ...p, back: aside.back });
+  return aside === null ? asWritten : trimmedAndJudged(aside.text, { ...p, back: aside.back, names: aside.names });
 }
 function trimmedAndJudged(line, p) {
   const { text, dropped } = withoutAnswersEnd(line);
   return { ...judgedOf(text, p), ...(dropped === null ? {} : { dropped: droppedOf(dropped) }) };
 }
 const AS_IT_IS = (text) => text;
+/** The form's own date rule, asked of a text and of nothing else in it. */
+const namesADate = (text) => keptLinesOf(text, { scan: { universe: { has: () => true } }, noDates: true }).removed.includes('names_a_date');
 /**
  * The rules themselves, on the sentence without the answer's own ending. `back`: puts the plan's name back where it was
- * set aside. What is kept, a removed sentence's length and hash, and the last reading of every word rule are of the
- * sentence with the name in it: a word rule is never blind to the words beside the name.
+ * set aside. What is kept, a removed sentence's length and hash, and the last reading of every word rule and of the date
+ * rule are of the sentence with the name in it: neither is blind to the words beside the name. (A name that itself holds a
+ * date word is a name, and passes.)
  */
-function judgedOf(line, { universe, itemText, itemDate = null, back = AS_IT_IS }) {
+function judgedOf(line, { universe, itemText, itemDate = null, back = AS_IT_IS, names = [] }) {
   // first of all, and before it is trimmed or folded: the length and the hash are those of the string that is read here
   if (UNSEEN_CHARACTER.test(line)) return { text: null, removed: [removedOf(INVISIBLE_CHARACTER, back(line), unseenKindOf(line))] };
   // then its end, on the sentence folded and on the sentence with only its marks folded (a small raised figure after the
@@ -561,7 +564,8 @@ function judgedOf(line, { universe, itemText, itemDate = null, back = AS_IT_IS }
   // Some of the form's rules look from one word to another and stop at a full stop: a forecast with an abbreviation in
   // the middle ("shares in the U.S. could fall") passed them. So its word rules read the sentence once more, folded and
   // without the full stops that end nothing
-  const why = wordsFailOf(withoutInnerStops(read[0])) || (back === AS_IT_IS ? null : wordsFailOf(back(read[0])));
+  const why = wordsFailOf(withoutInnerStops(read[0])) || (back === AS_IT_IS ? null : wordsFailOf(back(read[0])))
+    || (names.length > 0 && namesADate(back(read[0])) && !names.some(namesADate) ? 'names_a_date' : null);
   if (why) return { text: null, removed: [removedOf(why, own)] };
   return { text: back(kept.text), removed: [] };
 }

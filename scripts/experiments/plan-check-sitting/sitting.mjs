@@ -639,8 +639,8 @@ const emptyCounts = () => ({
   plansEnded: 0, health: {}, verdicts: {}, claimsRefused: {},
   sentences: { kept: 0, replaced: 0, passed_not_shown: 0, [REPORT_LINE_IS_CODES]: 0, none: 0 }, replacedFor: {}, invisibleCharacter: 0,
   // the sentences whose answer's own ending was dropped, by what became of them: kept or passed, by the kind of ending;
-  // refused all the same, by the reason
-  dropped: { kept: {}, passed_not_shown: {}, replaced: {} },
+  // refused all the same, by the reason, and how many sentences those are (one refused for two reasons is under each)
+  dropped: { kept: {}, passed_not_shown: {}, replaced: {} }, droppedThenReplaced: 0,
   lineBy: { model: 0, code: 0, none: 0 }, updatesSent: 0, knownAdded: 0,
 });
 
@@ -673,6 +673,7 @@ function addRow(s, r) {
   for (const code of r.replacedFor) bump(s.replacedFor, codeOf(code));
   if (r.replacedFor.some((code) => code.split(':')[0] === INVISIBLE_CHARACTER)) s.invisibleCharacter += 1;
   if (!gone(r.dropped)) for (const k of r.sentence === 'replaced' ? r.replacedFor : [r.dropped]) bump(s.dropped[r.sentence], codeOf(k));
+  if (!gone(r.dropped) && r.sentence === 'replaced') s.droppedThenReplaced += 1;
   s.lineBy[r.lineBy === 'model' ? 'model' : r.lineBy === 'code' ? 'code' : 'none'] += 1;
   if (r.updateSent === true) s.updatesSent += 1;
   if (r.knownAdded === true) s.knownAdded += 1;
@@ -766,11 +767,11 @@ export function countsPageOf({ counts, result, expected, passes = PASSES, prices
   out.push('');
   out.push('## The answer\'s own ending, by model');
   out.push('');
-  out.push('A model can write the end of its own answer inside the sentence: closing marks, backticks, a line break before them. Code drops that ending, and only that, and then judges the sentence by every rule. Every sentence here is in the table above too. "Then refused" is a sentence that failed a rule with its ending already dropped: it is among the replaced.');
+  out.push('A model can write the end of its own answer inside the sentence: closing marks, backticks, a line break before them. Code drops that ending, and only that, and then judges the sentence by every rule. Every sentence here is in the table above too. "Then refused" is a sentence that failed a rule with its ending already dropped: it is among the replaced, and one refused for two reasons counts under each.');
   out.push('');
-  out.push('| Model | Kept, nothing dropped | Kept, an ending dropped | By kind | Ending dropped, then refused, by reason | Passed, not shown, an ending dropped, by kind |');
-  out.push('|---|---|---|---|---|---|');
-  for (const [model, c] of Object.entries(counts.byModel)) out.push(`| \`${model}\` | ${c.sentences.kept - totalOf(c.dropped.kept)} | ${totalOf(c.dropped.kept)} | ${parts(c.dropped.kept)} | ${parts(c.dropped.replaced)} | ${parts(c.dropped.passed_not_shown)} |`);
+  out.push('| Model | Kept, nothing dropped | Kept, an ending dropped | By kind | Ending dropped, then refused | By reason | Passed, not shown, an ending dropped, by kind |');
+  out.push('|---|---|---|---|---|---|---|');
+  for (const [model, c] of Object.entries(counts.byModel)) out.push(`| \`${model}\` | ${c.sentences.kept - totalOf(c.dropped.kept)} | ${totalOf(c.dropped.kept)} | ${parts(c.dropped.kept)} | ${c.droppedThenReplaced} | ${parts(c.dropped.replaced)} | ${parts(c.dropped.passed_not_shown)} |`);
   out.push('');
   out.push('## More, by pass');
   out.push('');
@@ -799,7 +800,7 @@ export function countsPageOf({ counts, result, expected, passes = PASSES, prices
 export function sentenceLinesOf(counts) {
   return Object.entries(counts.byModel).map(([model, c]) => {
     const judged = c.sentences.kept + c.sentences.replaced + c.sentences.passed_not_shown;
-    return `${model}: sentences judged ${judged}; kept ${c.sentences.kept}; replaced by code ${c.sentences.replaced} (by reason: ${parts(c.replacedFor)}); refused for an invisible character ${c.invisibleCharacter}; passed and not shown ${c.sentences.passed_not_shown}; on a report, the line is code's ${c.sentences[REPORT_LINE_IS_CODES]}; of the kept, ${totalOf(c.dropped.kept)} had the answer's own ending dropped (${parts(c.dropped.kept)}); ending dropped and then refused: ${parts(c.dropped.replaced)}; passed and not shown with an ending dropped: ${parts(c.dropped.passed_not_shown)}`;
+    return `${model}: sentences judged ${judged}; kept ${c.sentences.kept}; replaced by code ${c.sentences.replaced} (by reason: ${parts(c.replacedFor)}); refused for an invisible character ${c.invisibleCharacter}; passed and not shown ${c.sentences.passed_not_shown}; on a report, the line is code's ${c.sentences[REPORT_LINE_IS_CODES]}; of the kept, ${totalOf(c.dropped.kept)} had the answer's own ending dropped (${parts(c.dropped.kept)}); ending dropped and then refused: ${c.droppedThenReplaced} (${parts(c.dropped.replaced)}); passed and not shown with an ending dropped: ${parts(c.dropped.passed_not_shown)}`;
   });
 }
 

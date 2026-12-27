@@ -816,8 +816,8 @@ describe('6. the record of a case and a pass', () => {
     expect(counts.byModel[SONNET]).toMatchObject({ invisibleCharacter: 4, replacedFor: { 'invisible_character:other': 4, forbidden: 2 }, sentences: { kept: 4, replaced: 6, passed_not_shown: 2, report_line_is_codes: 6 } });
     expect(counts.byModel[HAIKU]).toMatchObject({ invisibleCharacter: 2, replacedFor: { 'invisible_character:other': 2, forbidden: 1 }, sentences: { kept: 2, replaced: 3, passed_not_shown: 1, report_line_is_codes: 3 } });
     expect(S.sentenceLinesOf(counts)).toEqual([
-      `${SONNET}: sentences judged 12; kept 4; replaced by code 6 (by reason: forbidden 2, invisible_character:other 4); refused for an invisible character 4; passed and not shown 2; on a report, the line is code's 6; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`,
-      `${HAIKU}: sentences judged 6; kept 2; replaced by code 3 (by reason: forbidden 1, invisible_character:other 2); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`,
+      `${SONNET}: sentences judged 12; kept 4; replaced by code 6 (by reason: forbidden 2, invisible_character:other 4); refused for an invisible character 4; passed and not shown 2; on a report, the line is code's 6; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: 0 (none); passed and not shown with an ending dropped: none`,
+      `${HAIKU}: sentences judged 6; kept 2; replaced by code 3 (by reason: forbidden 1, invisible_character:other 2); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: 0 (none); passed and not shown with an ending dropped: none`,
     ]);
     const page = S.countsPageOf({ counts, result, expected: pack.expected, startedMs: 0, finishedMs: 0 });
     expect(page).toContain(`| \`${SONNET}\` | 12 | 4 | 6 | forbidden 2, invisible_character:other 4 | 4 | 2 | 6 |`);
@@ -837,7 +837,7 @@ describe('6. the record of a case and a pass', () => {
     expect(of('r04-n1').removed).toEqual([{ code: 'stray_tail', category: 'other', length: answers.get('r04-n1').two.line.length, hash: of('r04-n1').removed[0].hash }]);
     const counts = S.countsOf(result.rows, ONE_PASS);
     const byReason = 'forbidden 1, invisible_character:line_break_then_other 1, invisible_character:line_break_then_word 1, more_than_one_sentence:after_short_capital_word 1, stray_tail:other 1';
-    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 0; replaced by code 5 (by reason: ${byReason}); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`]);
+    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 0; replaced by code 5 (by reason: ${byReason}); refused for an invisible character 2; passed and not shown 1; on a report, the line is code's 3; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: 0 (none); passed and not shown with an ending dropped: none`]);
     expect(S.countsPageOf({ counts, result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 })).toContain(`| \`${SONNET}\` | 6 | 0 | 5 | ${byReason} | 2 | 1 | 3 |`);
     expect(S.forChatOf(result.rows)).toContain('- r04-n1, sonnet-1: result strained, verdict strained, sentence replaced (stray_tail:other)');
     for (const id of ['r04-n1', 'r19-n1', 'r20-n2', 'r31-n2']) expect(JSON.stringify(result.rows), id).not.toContain(JSON.stringify(answers.get(id).two.line).slice(1, -1));
@@ -872,16 +872,19 @@ describe('6. the record of a case and a pass', () => {
     const counts = S.countsOf(result.rows, ONE_PASS);
     expect(counts.byModel[SONNET]).toMatchObject({
       sentences: { kept: 3, replaced: 2, passed_not_shown: 1, report_line_is_codes: 3 }, replacedFor: { forbidden: 2 },
-      dropped: { kept: { closers: 1, backticks: 1, line_break_then_closers: 1 }, replaced: { forbidden: 1 }, passed_not_shown: { closers: 1 } },
+      dropped: { kept: { closers: 1, backticks: 1, line_break_then_closers: 1 }, replaced: { forbidden: 1 }, passed_not_shown: { closers: 1 } }, droppedThenReplaced: 1,
     });
-    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 3; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 1; on a report, the line is code's 3; of the kept, 3 had the answer's own ending dropped (backticks 1, closers 1, line_break_then_closers 1); ending dropped and then refused: forbidden 1; passed and not shown with an ending dropped: closers 1`]);
+    // one sentence refused for two reasons is one sentence, under each of them
+    const two = S.countsOf(result.rows.map((x) => (x.dropped !== null && x.sentence === 'replaced' ? { ...x, replacedFor: ['forbidden', 'forecast'] } : x)), ONE_PASS).byModel[SONNET];
+    expect([two.droppedThenReplaced, two.dropped.replaced, two.sentences.replaced]).toEqual([1, { forbidden: 1, forecast: 1 }, 2]);
+    expect(S.sentenceLinesOf(counts)).toEqual([`${SONNET}: sentences judged 6; kept 3; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 1; on a report, the line is code's 3; of the kept, 3 had the answer's own ending dropped (backticks 1, closers 1, line_break_then_closers 1); ending dropped and then refused: 1 (forbidden 1); passed and not shown with an ending dropped: closers 1`]);
     const page = S.countsPageOf({ counts, result, expected: pack.expected, passes: ONE_PASS, startedMs: 0, finishedMs: 0 });
     expect(page).toContain(`| \`${SONNET}\` | 6 | 3 | 2 | forbidden 2 | 0 | 1 | 3 |`);
-    expect(page).toContain('| Model | Kept, nothing dropped | Kept, an ending dropped | By kind | Ending dropped, then refused, by reason | Passed, not shown, an ending dropped, by kind |');
-    expect(page).toContain(`| \`${SONNET}\` | 0 | 3 | backticks 1, closers 1, line_break_then_closers 1 | forbidden 1 | closers 1 |`);
+    expect(page).toContain('| Model | Kept, nothing dropped | Kept, an ending dropped | By kind | Ending dropped, then refused | By reason | Passed, not shown, an ending dropped, by kind |');
+    expect(page).toContain(`| \`${SONNET}\` | 0 | 3 | backticks 1, closers 1, line_break_then_closers 1 | 1 | forbidden 1 | closers 1 |`);
     // the made-up pack as it is has no ending: every kept sentence is one that needed nothing
     expect(full.counts.byModel[SONNET].dropped).toEqual({ kept: {}, passed_not_shown: {}, replaced: {} });
-    expect(S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })).toContain(`| \`${SONNET}\` | 8 | 0 | none | none | none |`);
+    expect(S.countsPageOf({ counts: full.counts, result: full.result, expected: pack.expected, startedMs: 0, finishedMs: 0 })).toContain(`| \`${SONNET}\` | 8 | 0 | none | 0 | none | none |`);
   }, LONG);
   it('the chat-only file shows each refused or trimmed sentence as the model wrote it, with the case, the pass and the reason; a character nobody can see stands there as its code', async () => {
     const answers = withEndings();
@@ -1493,7 +1496,7 @@ describe('9. the runner, from its arguments to its two outputs', () => {
     expect(readFileSync(path.join(printDir, 'load.txt'), 'utf8').trim().split('\n')).toHaveLength(54);
     expect(JSON.parse(readFileSync(path.join(printDir, 'sitting.json'), 'utf8'))).toMatchObject({ madeUp: true, stage: 'done', stopped: null, rows: 162, pack: { sha256: pack.expected.sha256 }, spend: { calls: pack.steps * 3, capUsd: 5 } });
     expect(readFileSync(path.join(printDir, 'for-chat.md'), 'utf8')).toBe(S.forChatOf(rows.map((x) => ({ ...x, costMicro: 0 })), full.result.written));
-    expect(r.text).toContain(`${SONNET}: sentences judged 12; kept 8; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 2; on a report, the line is code's 6; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: none; passed and not shown with an ending dropped: none`);
+    expect(r.text).toContain(`${SONNET}: sentences judged 12; kept 8; replaced by code 2 (by reason: forbidden 2); refused for an invisible character 0; passed and not shown 2; on a report, the line is code's 6; of the kept, 0 had the answer's own ending dropped (none); ending dropped and then refused: 0 (none); passed and not shown with an ending dropped: none`);
     expect(r.lines.at(-1)).toBe('Finished: every pass ran every case.');
     // nothing of it is in the repository
     expect(readdirSync(path.join(repo, 'docs', 'audits'))).toEqual([]);

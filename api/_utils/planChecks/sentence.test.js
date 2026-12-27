@@ -96,7 +96,7 @@ describe('2. a sentence ends at its end mark, with at most one closing quote mar
     // no full stop before the tail
     [`${S},`, 'other'], [`${S}:`, 'other'], [`${S} (`, 'other'],
     // no end mark, and a quote mark that may be the word's or the figure's own: inches, and the mark of a plural's owner
-    ['Dealers cut the deck to 65"', 'other'], ['Dealers cut the deck to 65"}', 'other'], [`${S}'}`, 'other'], ['Orders fell in the \'90s\'}', 'other'],
+    ['Dealers cut the deck to 65"', 'other'], ['Dealers cut the deck to 6\u00bd"', 'other'], ['Dealers cut the deck to 6\u00bd"}', 'other'], ['Dealers cut the deck to \uff16\uff15"', 'other'], ['Dealers cut the deck to 65"}', 'other'], [`${S}'}`, 'other'], ['Orders fell in the \'90s\'}', 'other'],
     // an ending with no word before it
     ['"}', 'other'], ['...}', 'other'],
     // an abbreviation's full stop is not a way round it
@@ -501,6 +501,13 @@ describe('5. a capital word of the handed item\'s own, and the plan\'s own compa
     // the name alone is no phrase of advice, and passes; the words beside it are read together with it
     expect(why('Dealers said ACME Target cut its orders.', o)).toBe('kept');
     expect(why('Analysts cut the ACME Target price.', o)).toBe('forbidden');
+  });
+  it('(b) the date rule reads the words of the name too: a name that makes a date with the words beside it is refused; a name that holds a date word is a name', () => {
+    const next = { itemText: 'x', planName: 'NEXT plc' };
+    expect(why('Dealers said NEXT cut its orders.', next)).toBe('kept');
+    expect(why('Dealers said NEXT week orders will be read.', next)).toBe('names_a_date');
+    expect(why('Dealers of NEXT said orders fell on February 11.', next)).toBe('names_a_date');
+    expect(why('Dealers said USA TODAY cut its orders.', { itemText: 'x', planName: 'USA TODAY Co., Inc.' })).toBe('kept');
   });
   it('(b) an amount or a longer word that holds the name\'s letters is not the name', () => {
     const o = { itemText: 'Dealers said orders fell.', planName: '3M Company' };

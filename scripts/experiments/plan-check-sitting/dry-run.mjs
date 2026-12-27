@@ -171,7 +171,7 @@ part('E. An answer that ends inside its own sentence');
   check('three sentences are kept without the ending, letter for letter, and the row says which kind was dropped', kept.every((id) => of(id).length === S.PASSES.length && of(id).every((row) => row.sentence === 'kept' && row.line === pack.answers.get(id).two.line)) && kept.map((id) => of(id)[0].dropped).join() === 'closers,backticks,line_break_then_closers', kept.map((id) => of(id)[0].dropped).join(', '));
   check('a refused sentence with an ending is still refused for its own reason, and both are told', of('r15-n1').every((row) => row.sentence === 'replaced' && row.dropped === 'closers' && row.replacedFor.join() === 'forbidden'));
   const page = readFileSync(countsPath, 'utf8');
-  check('the counts page counts them apart', page.includes('| 2 | 6 | backticks 2, closers 2, line_break_then_closers 2 | forbidden 2 | none |') && page.includes('| 1 | 3 | backticks 1, closers 1, line_break_then_closers 1 | forbidden 1 | none |'));
+  check('the counts page counts them apart', page.includes('| 2 | 6 | backticks 2, closers 2, line_break_then_closers 2 | 2 | forbidden 2 | none |') && page.includes('| 1 | 3 | backticks 1, closers 1, line_break_then_closers 1 | 1 | forbidden 1 | none |'));
   const holds = (f, id) => readFileSync(path.join(printDir, f), 'utf8').includes(JSON.stringify(answers.get(id).two.line).slice(1, -1));
   check('the sentence as the model wrote it is in for-chat.md and in no other file', Object.keys(endings).every((id) => readdirSync(printDir).filter((f) => holds(f, id)).join() === 'for-chat.md'));
 }
