@@ -167,7 +167,7 @@ An invited player's replay lacks four fields of `then.picture`: `family`, `versi
 **Days**
 
 - The answer does not say which day is today in New York. The screen needs its own.
-- **Changed Dec 27, 2026: a report due today has `afterCheck` true.** It was false. The job that runs the next morning does check it, so the plan thread ruled that today counts. It turns false at midnight in New York, a few hours before that job runs (6:45 or 7:45 AM).
+- **Changed Dec 27, 2026: a report due today has `afterCheck` true.** It was false. The job's next run does check it, so the plan thread ruled that today counts. It turns false at midnight in New York. The check comes some hours later, from 8 AM there in winter and 9 AM in summer, on the first morning that follows a market day.
 - `afterCheck` is "is set to" and no more: a report that moves twice around checks that ran is still marked, and no third check follows.
 - A date that moved from past the research's 15 market days to inside them can stand twice until the next night's read.
 - The checks on the calendar are those of the newest fifty updates, and the last one. A strained plan's quiet check leaves no update, so nothing may say that a day had no check.
@@ -189,7 +189,7 @@ An invited player's replay lacks four fields of `then.picture`: `family`, `versi
 
 - `pattern.now` is by today's archetype. The replay is by the archetype the plan was followed with, where the plan keeps it. A player who has changed can see two different patterns.
 - `replay` can be true on a night on which `now` is null.
-- **A plan followed as a Contrarian has `now` and no replay** (added Dec 27, 2026). `replay` is false every night, and the replay's own answer is `no_replay_for_this_family`.
+- **A plan followed as a Contrarian has no replay** (added Dec 27, 2026). `replay` is false every night, and the replay's own answer is `no_replay_for_this_family`. A Contrarian of today has `now` like the others, on a night whose steps play.
 - After a split inside the scan's window the scan withholds all of tonight's numbers. The replay then has the days since, and little else.
 - `then.picture.case` is always null.
 - `companyInfo.industry` comes from two lists that name industries differently. `list` says which.

@@ -8,8 +8,8 @@
 //
 //   PART 1   the read's lines, by code (READ_LINES), with the answers' words, the labels and the placeholders' formats.
 //            families.js picks a code from a stored row; read.js fills the placeholders from the row's own numbers.
-//   PART 2   the step lines of "Play the pattern" (PLAY_THE_PATTERN), sections 7 to 12 and 14 of the lines file. The plan
-//            page's read (api/_utils/planPicture/) builds the steps and is the only user of these texts. A test holds that.
+//   PART 2   the step lines of "Play the pattern" (PLAY_THE_PATTERN), sections 7 to 12 and 14 to 16 of the lines file. The
+//            plan page's read (api/_utils/planPicture/) builds the steps and is the only user of these texts. A test holds that.
 //
 // VERSION 2 (approved by the founder as written, 23 Dec 2026): T9, D8 and the words N3's {why} takes are in the lines file;
 // D4 and D5 say "at or under", which is the rule; two lines for the plan's page are added. NOT_APPROVED_YET is empty.
