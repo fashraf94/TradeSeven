@@ -35,6 +35,11 @@ describe('stored before the close: not shown after it (Monday, December 28, 2026
     at('2026-12-28T16:00:00Z'); cache.set('prices', 'AAPL', quote(101));
     at('2026-12-29T02:00:00Z'); expect(price()).toBe(null);
   });
+  it('B2b a price stored one minute before the close: shown until the close, and not at it', () => {
+    at('2026-12-28T20:59:00Z'); cache.set('prices', 'AAPL', quote(101));
+    at('2026-12-28T20:59:59Z'); expect(price()).toBe(101);
+    at('2026-12-28T21:00:00Z'); expect(price()).toBe(null);
+  });
   it('B3 the day’s chart the same, also through opening the app again', async () => {
     at('2026-12-28T16:00:00Z'); cache.set('intraday', 'ohlcv_AAPL_30m', [1, 2, 3]);
     at('2026-12-29T02:00:00Z'); expect(chart()).toBe(null);
@@ -154,6 +159,13 @@ describe('the last real price is kept aside, for when asking again fails', () =>
     cache.set('prices', 'AAPL', quote(103));
     expect(Object.keys(localStorage)).toEqual(['mc_cache_prices:AAPL']);
     expect(JSON.parse(localStorage['mc_cache_prices:AAPL']).value.price).toBe(103);
+  });
+  it('BK3b opening the app throws out what is past showing, except each stock’s last price', async () => {
+    at('2026-12-28T22:00:00Z');
+    cache.set('prices', 'AAPL', quote(102)); cache.set('intraday', 'ohlcv_AAPL_30m', [1]); cache.set('historical', 'ohlcv_AAPL_1d', [1]);
+    expect(Object.keys(localStorage)).toHaveLength(3);
+    at('2026-12-30T16:00:00Z'); await openAgain();
+    expect(Object.keys(localStorage)).toEqual(['mc_cache_prices:AAPL']);
   });
   it('BK4 "ask again" for one stock or for all of them leaves it, for that may fail as well; clearing everything does not', () => {
     cache.set('prices', 'AAPL', quote(101));

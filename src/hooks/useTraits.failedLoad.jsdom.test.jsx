@@ -140,6 +140,44 @@ describe('a rules list that was not read judges nothing', () => {
   });
 });
 
+describe('a rules list from an earlier visit, or an earlier load, judges nothing', () => {
+  it('F8 back at an agent that got a trait on another device, and its rules fail to load this time: the new trait stays', async () => {
+    await open('a1');
+    world.failRules.add('a2').add('a1');
+    await open('a2');
+    world.agents.a1.equippedTraits = [entry(T1), entry(T2), entry(T3)];
+    await open('a1');
+    expect(live.forge.rules.map((r) => r.traitId)).toEqual([T1.id, T2.id]);         // the list of the first visit
+    expect(saves).toEqual([]);
+    expect(shown()).toEqual([T1.id, T2.id, T3.id]);
+  });
+
+  it('F9 the load at opening answers last, after an equip: the new trait is not taken off', async () => {
+    let release;
+    world.hold = new Promise((r) => { release = r; });
+    await open('a1');
+    expect(await doing(() => live.traits.equipTrait(T3.id))).toMatchObject({ success: true });
+    await doing(async () => { release(); });
+    expect(live.forge.rules.some((r) => r.traitId === T3.id)).toBe(false);           // the list from before the equip
+    expect(saves).toEqual([{ id: 'a1', traits: [T1.id, T2.id, T3.id] }]);
+    expect(shown()).toEqual([T1.id, T2.id, T3.id]);
+  });
+
+  it('F10 the player moves to another agent while a change is being made: it is saved for the first, and the second keeps its own', async () => {
+    await open('a1');
+    let release;
+    const wait = new Promise((r) => { release = r; });
+    const read = fs.getDoc.getMockImplementation();
+    fs.getDoc.mockImplementationOnce(async (ref) => { await wait; return read(ref); }); // the "is a battle live?" check
+    let change;
+    await act(async () => { change = live.traits.equipTrait(T3.id); });
+    await open('a2');
+    await doing(async () => { release(); await change; });
+    expect(saves).toEqual([{ id: 'a1', traits: [T1.id, T2.id, T3.id] }]);
+    expect(shown()).toEqual([T3.id]);
+  });
+});
+
 describe('nothing is saved before the agent’s own traits were read', () => {
   it('F4 the agent’s page fails once: an equip is refused before anything is made, and the next try keeps all three', async () => {
     world.failPages = 1;

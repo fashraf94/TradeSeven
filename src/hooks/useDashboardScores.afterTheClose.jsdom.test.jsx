@@ -29,6 +29,7 @@ const BATTLES = [{
     id: 'b1', _v: 4, creator: { odUserId: 'me', portfolio: { star: [{ symbol: 'AAPL', direction: 'long', baseATR: 2 }, { symbol: 'BTC', direction: 'long', baseATR: 2 }] } },
     opponent: { odUserId: 'you', portfolio: { star: [{ symbol: 'MSFT', direction: 'long', baseATR: 2 }] } },
     state: { status: 'active', startingPrices: { AAPL: 100, BTC: 100, MSFT: 100 } },
+    timing: { actualStart: '2026-12-24T15:00:00Z' },                   // a later day: the previous close counts too
   },
 }];
 
@@ -39,7 +40,7 @@ const mine = () => scores.get('b1')?.myScore ?? null;
 const pass = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 /** The price every stock has from now on, and the time on its quote. */
 const market = (price, time) => {
-  net.stocks = vi.fn(async (symbols) => { for (const s of symbols) cacheService.set('prices', s, { price, previousClose: 100, timestamp: Date.parse(time) / 1000 }); return {}; });
+  net.stocks = vi.fn(async (symbols) => { for (const s of symbols) cacheService.set('prices', s, { price, previousClose: 97, timestamp: Date.parse(time) / 1000 }); return {}; });
 };
 const outage = () => { net.stocks = vi.fn(async () => ({})); };
 

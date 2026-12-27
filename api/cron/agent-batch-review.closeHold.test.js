@@ -172,6 +172,12 @@ describe('the close the job waits for is the calendar’s', () => {
     }
   });
 
+  it('the day is New York’s: a run by hand at 8:30 PM there, when the date in London is already tomorrow’s, waits for nothing', () => {
+    for (const iso of ['2026-12-29T01:30:00Z', '2026-07-16T00:30:00Z']) {
+      expect([iso, isBeforeTodaysClose(Date.parse(iso))]).toEqual([iso, false]);
+    }
+  });
+
   it('on every trading day of every maintained year, at least two of the runs come after the close', () => {
     const { crons } = JSON.parse(readFileSync(new URL('../../vercel.json', import.meta.url), 'utf8'));
     const [{ schedule }] = crons.filter((c) => c.path === '/api/cron/agent-batch-review');

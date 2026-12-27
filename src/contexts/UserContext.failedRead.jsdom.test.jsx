@@ -204,6 +204,13 @@ describe('two accounts on one device', () => {
     await pass(60_000);
     expect(now()).toEqual(LOGIN_PAGE);
   });
+
+  it('H8c and when he has none: the login page, not Ada’s session under his account', async () => {
+    fb.users.delete('ben');
+    await mount();
+    await switchTo('ben');
+    expect(now()).toEqual(LOGIN_PAGE);
+  });
 });
 
 describe('the login page itself', () => {
@@ -244,6 +251,24 @@ describe('the login page itself', () => {
     await pass(PAUSES[0]);
     expect(readsOf('ada')).toBe(3);                // the listener, the sign-in, the listener again
     expect(ctx.user.username).toBe('Ada, renamed');
+  });
+});
+
+describe('a player who is already in', () => {
+  it('H12 the sign-in let the player in, then the listener’s own read fails: they stay in, with no loading screen', async () => {
+    fb.auth.currentUser = null;
+    const h = held();
+    let first = true;
+    fb.read = (uid) => { if (first) { first = false; return h.p; } return stored(uid); };
+    await mount();
+    await act(async () => { await ctx.login('ada@example.com', 'secret1'); });
+    expect(now()).toEqual(IN('ada'));
+    const from = seen.length;
+    await act(async () => { h.land(Promise.reject(failing('unavailable'))); });
+    await pass(PAUSES[0]);
+    expect(readsOf('ada')).toBe(3);
+    expect(seen.slice(from).filter((s) => s.loading || s.user !== 'ada')).toEqual([]);
+    expect(now()).toEqual(IN('ada'));
   });
 });
 
