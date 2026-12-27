@@ -167,7 +167,7 @@ An invited player's replay lacks four fields of `then.picture`: `family`, `versi
 **Days**
 
 - The answer does not say which day is today in New York. The screen needs its own.
-- A report due today has `afterCheck` false, because the ruling says "a day ahead". That night's job does check it. The question is open in [the review record](20261225_MONITORING_TABS_SERVER_REVIEW.md), section 5.
+- **Changed Dec 27, 2026: a report due today has `afterCheck` true.** It was false. The job that runs the next morning does check it, so the plan thread ruled that today counts. It turns false at midnight in New York, a few hours before that job runs (6:45 or 7:45 AM).
 - `afterCheck` is "is set to" and no more: a report that moves twice around checks that ran is still marked, and no third check follows.
 - A date that moved from past the research's 15 market days to inside them can stand twice until the next night's read.
 - The checks on the calendar are those of the newest fifty updates, and the last one. A strained plan's quiet check leaves no update, so nothing may say that a day had no check.

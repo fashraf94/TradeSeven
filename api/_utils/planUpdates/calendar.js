@@ -22,10 +22,11 @@
 //
 // `expected`    a company's report later than the 15th market day after today. The vendor does not say whether a date is
 //               confirmed, so a far one is never sent as if it were.
-// `afterCheck`  a check is set to follow this report (the plan thread's ruling 3 of 25 Dec 2026): a day ahead, not today, on a
-//               followed plan, while both jobs run, for the plan's own stock or a company its research found. A company known
-//               only from the peer map is never marked: a player's route may not read which links are still live. Whose
-//               player the nightly job reads for is the route's own gate, so whoever is answered here is one of them.
+// `afterCheck`  a check is set to follow this report (the plan thread's rulings of 25 and 27 Dec 2026): today's or one a day
+//               ahead (the run that checks a report comes the morning after its day), on a followed plan, while both jobs
+//               run, for the plan's own stock or a company its research found. A company known only from the peer map is
+//               never marked: a player's route may not read which links are still live. Whose player the nightly job reads
+//               for is the route's own gate, so whoever is answered here is one of them.
 
 import { CLOSED_DAYS, YEARS_HELD } from './holidays.js';
 import { CALENDAR_KINDS, CALENDAR_MONTHS, CALENDAR_PLAN_CODES, CHECK_RESULTS, ECONOMY_CODES, EXPECTED_AFTER_SESSIONS, NOT_COVERED_SYMBOLS, RESEARCH_AHEAD_SESSIONS } from './model.js';
@@ -156,7 +157,7 @@ function reportRowsOf(company, reports, { expectedAfter, isChecked, todayEt }) {
     const times = reports.filter((r) => r.date === day).map((r) => TIMINGS.get(r.timing) ?? null);
     return rowOf({
       ...company, day, code: 'report', timing: times.every((t) => t === times[0]) ? times[0] : null,
-      expected: expectedAfter !== null && day > expectedAfter, afterCheck: isChecked && day > todayEt,
+      expected: expectedAfter !== null && day > expectedAfter, afterCheck: isChecked && day >= todayEt,
     });
   });
 }
