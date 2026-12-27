@@ -29,15 +29,21 @@ const isCrypto = (symbol) =>
 
 // ─── Cache readers (synchronous, never trigger API calls) ──────────────────
 
+// With the market closed, the last price there was stands in until the closing price is stored (the refresh below
+// asks for it): without it every score would drop to zero for that moment.
+function getStoredStock(symbol) {
+  return cacheService.get('prices', symbol) ?? (isMarketOpen() ? null : cacheService.getLastStored('prices', symbol));
+}
+
 function getCachedPrice(symbol) {
-  const stock = cacheService.get('prices', symbol);
+  const stock = getStoredStock(symbol);
   if (stock?.price) return stock.price;
   const crypto = cacheService.get('crypto', symbol);
   return crypto?.price ?? null;
 }
 
 function getCachedPreviousClose(symbol) {
-  const stock = cacheService.get('prices', symbol);
+  const stock = getStoredStock(symbol);
   if (stock?.previousClose) return stock.previousClose;
   const crypto = cacheService.get('crypto', symbol);
   return crypto?.previousClose ?? null;
@@ -331,13 +337,14 @@ export function useDashboardScores(activeBattles, userId) {
 
     const refreshPrices = async () => {
       if (document.hidden) return;
-      if (!isMarketOpen()) return;
 
       const symbols = collectAllSymbols();
       if (symbols.length === 0) return;
 
-      const stockSymbols = symbols.filter((s) => !isCrypto(s));
-      const cryptoSymbols = symbols.filter((s) => isCrypto(s));
+      // With the market closed: only the stocks whose closing price is not stored yet
+      const open = isMarketOpen();
+      const stockSymbols = symbols.filter((s) => !isCrypto(s) && (open || cacheService.get('prices', s) === null));
+      const cryptoSymbols = open ? symbols.filter((s) => isCrypto(s)) : [];
 
       try {
         // Batch into a single call per asset type (Feb 14 N+1 guardrail).

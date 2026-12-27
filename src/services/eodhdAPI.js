@@ -48,6 +48,7 @@ import {
 
 // Import the multi-tier cache service
 import cacheService from './cacheService.js';
+import { isMarketOpen } from '../utils/marketSchedule.js';
 
 // Import API monitor for tracking
 import { apiMonitor } from './apiMonitor.js';
@@ -130,6 +131,12 @@ const cryptoFallbackOrigin = () => ({ version: 1, price: 'configured-fallback', 
 // ============================================
 
 /**
+ * What a stock shows when the market is closed and asking for its closing price failed: the last real price the app had
+ * (pilot audit, item B). null in the session, and when there never was one: then the caller does what it always did.
+ */
+const lastRealPrice = (symbol) => (isMarketOpen() ? null : cacheService.getLastStored('prices', symbol));
+
+/**
  * Get multiple stock prices via proxy
  * @param {string[]} symbols - Array of stock symbols
  * @returns {Promise<Object>} - { AAPL: {price, change}, MSFT: {price, change}, ... }
@@ -185,12 +192,25 @@ export async function getMultipleStockPrices(symbols) {
           timestamp: priceData.timestamp || null,
         }, priceData);
 
+        // After the close, a price of nothing (the provider's "NA") is no answer
+        const last = normalized.price > 0 ? null : lastRealPrice(symbol);
+        if (last) {
+          result[symbol] = last;
+          return;
+        }
+
         // Cache with LIGHT tier (2-minute TTL)
         cacheService.set('prices', symbol, normalized);
         result[symbol] = normalized;
       });
 
       console.log(`[EODHD] Got ${data.count} stock prices via proxy`);
+
+      // After the close, a symbol the answer left out keeps its last real price
+      for (const symbol of symbolsToFetch) {
+        const last = result[symbol] ? null : lastRealPrice(symbol);
+        if (last) result[symbol] = last;
+      }
 
       // Fill in any missing symbols with fallbacks
       for (const symbol of symbolsToFetch) {
@@ -215,8 +235,13 @@ export async function getMultipleStockPrices(symbols) {
   } catch (error) {
     console.warn('[EODHD] Stock proxy fetch failed:', error.message);
 
-    // Return fallbacks for symbols we couldn't fetch
+    // Return fallbacks for symbols we couldn't fetch; after the close, the last real price comes first
     for (const symbol of symbolsToFetch) {
+      const last = lastRealPrice(symbol);
+      if (last) {
+        result[symbol] = last;
+        continue;
+      }
       const fallbackPrice = FALLBACK_STOCK_PRICES[symbol] || 100;
       result[symbol] = {
         price: fallbackPrice,
@@ -861,7 +886,8 @@ export async function fetchHistoricalOHLCV(symbol, timeframe = '1d', { days, fro
 
   } catch (error) {
     console.warn(`[EODHD] Historical OHLCV fetch failed for ${upperSymbol}:`, error.message);
-    return null;
+    // After the close a day's chart is asked for again (item B): when that fails, the last one the app had
+    return isIntraday && !isMarketOpen() ? cacheService.getLastStored(cacheDataType, cacheKey) : null;
   }
 }
 
