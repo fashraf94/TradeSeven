@@ -27,9 +27,10 @@ import { readPanel } from './reader.js';
 import { ROW, etDateOf, pagePlanOf, refuse } from './source.js';
 import { askAgain, keepUpdate, markUpdate, stopFromPanel } from './store.js';
 
-// the Plans tab's rows take their "last check" state from the same rule as the panel (reader.js rowCheckOf); it passes
-// through here so the route loads one file of this folder
-export { rowCheckOf } from './reader.js';
+// the Plans tab's rows take their "last check" state from the same rule as the panel (reader.js rowCheckOf), and the pattern's
+// replay takes the night a plan came in from the price line's own rule (startDayOf); both pass through here so the route
+// loads one file of this folder
+export { rowCheckOf, startDayOf } from './reader.js';
 
 const doneOf = (op, over) => ({ op, saved: false, replay: false, request: null, allowedFrom: null, allowedFromWords: null, ...over });
 

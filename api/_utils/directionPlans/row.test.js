@@ -534,6 +534,15 @@ describe('a followed plan\'s row', () => {
     expect(planLeavesMsOf(plan())).toBeNull();
     expect(followed(plan({ status: 'ended', ended: { at: '2026-12-22T16:00:00.000Z', by: 'code' } })).ended).toBe('It ended on Dec 22');
   });
+  it('a plan its own price test ended: the day of the close that ended it, not the next morning\'s the check ran on; a day that is none is not said', () => {
+    const by = (over) => followed(plan({ status: 'ended', ended: { at: '2026-12-22T12:30:00.000Z', by: 'code', reason: 'wrong_if_price', ...over } }));
+    expect(by({ day: '2026-12-21' }).ended).toBe('It ended on Dec 21');
+    // the row leaves seven days after it was ended, as before
+    expect([by({ day: '2026-12-21' }).leaves, by({}).leaves]).toEqual(['Dec 29', 'Dec 29']);
+    for (const day of [undefined, null, '', 'Monday', 20261221]) expect(by({ day }).ended, String(day)).toBe('It ended on Dec 22');
+    // a plan still followed has no such day, whatever it holds
+    expect(followed(plan({ status: 'following', ended: { day: '2026-12-21' } })).ended).toBeNull();
+  });
   it('an ended plan is checked no more: its row names no next check, and keeps its test\'s date and its own report', () => {
     const over = { status: 'ended', ended: { at: '2026-12-22T16:00:00.000Z', by: 'player', reason: null }, nextCheck: { date: '2026-12-30' } };
     expect(followed(plan(over))).toMatchObject({ answerBy: null, span: { group: 'none', words: 'No end date yet.' } });

@@ -163,15 +163,17 @@ describe('the action\'s four operations', () => {
       return err.extra.plan;
     };
     const daysOf = (plan) => [plan.nextCheck.date, plan.research.fields.nextCheck.date];
-    // both ahead, and each still said on its own day: the plan as stored
-    expect(await refusedOn('2026-12-21')).toEqual(stored);
+    // both ahead, and each still said on its own day: the plan as stored, less the archetype it keeps for the server alone
+    const { archetype: _archetype, ...sent } = stored;
+    expect(Object.hasOwn(stored, 'archetype')).toBe(true);
+    expect(await refusedOn('2026-12-21')).toEqual(sent);
     expect(daysOf(await refusedOn('2026-12-24'))).toEqual(['2026-12-28', '2026-12-24']);
     // the research's day has passed and the plan's has not: one is cut, the other stands
     expect(daysOf(await refusedOn('2026-12-25'))).toEqual(['2026-12-28', null]);
     expect(daysOf(await refusedOn('2026-12-28'))).toEqual(['2026-12-28', null]);
     // both passed: neither is sent, and only the day goes (the rest of each stands)
     const late = await refusedOn('2026-12-29');
-    expect(late).toEqual({ ...stored, nextCheck: { ...stored.nextCheck, date: null }, research: { ...stored.research, fields: { ...stored.research.fields, nextCheck: { date: null, looksAt: 'the next report' } } } });
+    expect(late).toEqual({ ...sent, nextCheck: { ...stored.nextCheck, date: null }, research: { ...stored.research, fields: { ...stored.research.fields, nextCheck: { date: null, looksAt: 'the next report' } } } });
     // cut on a copy: the stored plan keeps its days (the nightly wake reads them), and nothing was stopped
     expect(db.peek(path)).toEqual(stored);
     expect(db.peek(path).status).toBe('following');

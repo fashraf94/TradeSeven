@@ -2,20 +2,27 @@
 //
 // Beta task 3.1 — the nightly job's file: the one guard, the switch, the wiring (what it hands the run), its schedule, and
 // that no failure carries the vendor key. The run is run.test.js's; the switch off on the real graph is the dark test's.
-// The last block runs the real run through the handler, on the store's double, with the real peer map and gate.
+// The last two blocks run the real run through the handler, on the store's double, with the real peer map and gate; the last
+// one is the calendar's own read of the report dates (monitoring in tabs, Part A), which follows the wake run and may not
+// disturb it. That read's own rows are companyReports/run.test.js's.
 
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CRON_TEST_SECRET, cronHeaders } from '../_utils/__fixtures__/cronAuth.js';
 import { getSessionForDate } from '../../src/utils/marketCalendar.js';
 
-const state = vi.hoisted(() => ({ on: true, moves: false, handles: 0, db: { made: 'up' }, runs: [], answer: null, throws: null, real: false }));
+const state = vi.hoisted(() => ({ on: true, moves: false, handles: 0, db: { made: 'up' }, runs: [], answer: null, throws: null, real: false, calendars: [], calendar: null }));
 vi.mock('../../src/config/planWakeFlags.js', () => ({ get PLAN_WAKE_ENABLED() { return state.on; }, get PLAN_WAKE_MOVES_ENABLED() { return state.moves; } }));
 vi.mock('../../src/config/sharedResearchFlags.js', async (importOriginal) => ({ ...(await importOriginal()), SHARED_RESEARCH_MODE: 'allowlist', SHARED_RESEARCH_FORM_MODE: 'allowlist' }));
 vi.mock('../_utils/firebaseAdmin.js', () => ({ getFirebaseAdmin: () => { state.handles += 1; return state.db; } }));
 vi.mock('../_utils/planWakes/run.js', async (importOriginal) => {
   const real = await importOriginal();
   return { ...real, runPlanWake: async (p) => { state.runs.push(p); if (state.real) return real.runPlanWake(p); if (state.throws) throw state.throws; return state.answer; } };
+});
+// the calendar's own read: the real one beside the real run, unless a row says what becomes of it
+vi.mock('../_utils/companyReports/run.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, runReportDates: async (p) => { state.calendars.push(p); if (state.calendar) return state.calendar(p); return state.real ? real.runReportDates(p) : { ok: true, night: p.night }; } };
 });
 
 const { default: handler, config } = await import('./plan-wake.js');
@@ -35,7 +42,7 @@ async function call(headers = cronHeaders()) {
   return r;
 }
 beforeEach(() => {
-  Object.assign(state, { on: true, moves: false, handles: 0, db: { made: 'up' }, runs: [], answer: { ok: true, night: '2026-12-15', state: 'complete' }, throws: null, real: false });
+  Object.assign(state, { on: true, moves: false, handles: 0, db: { made: 'up' }, runs: [], answer: { ok: true, night: '2026-12-15', state: 'complete' }, throws: null, real: false, calendars: [], calendar: null });
   vi.stubEnv('CRON_SECRET', CRON_TEST_SECRET);
   vi.stubEnv('EODHD_API_KEY', KEY);
   printed = ['log', 'error', 'warn', 'info'].map((m) => vi.spyOn(console, m).mockImplementation(() => {}));
@@ -143,10 +150,11 @@ describe('the whole job through its handler: the real run, gate and peer map on 
     const r = await call();
     expect([r.statusCode, r.body.state, r.body.plans.woken, r.body.plans.notWoken.not_admitted]).toEqual([200, 'complete', 1, 1]);
     expect(Object.values(state.db.all('ideaWakes')).map((w) => [w.planId, w.facts.admission])).toEqual([['p-1', 'invited']]);
-    expect(asked).toHaveBeenCalledTimes(1);
+    // the wake run's request, then the calendar's own
+    expect(asked).toHaveBeenCalledTimes(2);
     expect(new URL(asked.mock.calls[0][0]).searchParams.get('symbols')).toBe('DE.US');
     expect((await call()).body).toEqual({ ok: true, night: '2026-12-15', already: 'complete' });
-    expect(asked).toHaveBeenCalledTimes(1);
+    expect(asked).toHaveBeenCalledTimes(2);
     expect(JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body, state.db.everything()])).not.toContain(KEY);
     // the answer and the log name no player and no plan
     expect(JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body])).not.toMatch(/InvitedPlayer|SomeoneElse|p-1|p-2/);
@@ -172,8 +180,110 @@ describe('the whole job through its handler: the real run, gate and peer map on 
     expect(r.body.moves).toMatchObject({ read: true, plans: { of: 1, woken: 1, up: 1 }, stocks: { asked: 1, stored: 1, notStored: 0 }, market: { known: true } });
     expect(state.db.log.getAlls.filter((g) => g.paths.some((p) => p.startsWith('dailyRiskFacts/'))).map((g) => g.paths)).toEqual([['dailyRiskFacts/2026-12-15_DE', 'dailyRiskFacts/2026-12-15_SPY']]);
     expect(Object.values(state.db.all('ideaWakes')).map((w) => [w.planId, w.reason]).sort()).toEqual([['p-1', 'check_date'], ['p-1', 'unusual_move']]);
-    // the vendor is asked what it was asked before, and nothing for the move
-    expect(asked).toHaveBeenCalledTimes(1);
+    // the vendor is asked what it was asked before (the wake run's request, then the calendar's own), and nothing for the move
+    expect(asked).toHaveBeenCalledTimes(2);
     expect(JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body])).not.toMatch(/InvitedPlayer|SomeoneElse|p-1|p-2/);
+  });
+});
+
+describe('the calendar\'s own read of the report dates, after the wake run (monitoring in tabs, Part A)', () => {
+  const PLAYER = 'InvitedPlayerAaaaaaaaaaaaaa1';
+  const NIGHT = '2026-12-15';
+  const plan = (planId, userId, symbol, peers = []) => ({
+    planId, userId, rev: 1, createdAt: '2026-11-13T15:00:00.000Z', status: 'following', choice: { symbol, option: 'follow' }, nextCheck: { date: '2026-12-16', rule: 'first_check' },
+    health: { state: 'not_checked' }, known: [], research: { fields: { peers: { items: peers.map((s) => ({ symbol: s, relation: 'supplier' })), dropped: [] } } },
+  });
+  const world = () => ({ 'ideaPlans/p-1': plan('p-1', PLAYER, 'DE', ['CAT']) });
+  const row = (symbol, date) => ({ code: `${symbol}.US`, report_date: date, date: '2026-10-31', before_after_market: 'BeforeMarket' });
+  const lastDayOf = (url) => new URL(url).searchParams.get('to');
+  const WAKE_TO = '2027-01-07';
+  const CALENDAR_TO = '2027-03-18';
+  const both = () => ({ ok: true, status: 200, json: async () => ({ earnings: [row('DE', '2026-12-16'), row('DE', '2027-02-18')] }) });
+  /** The job on this world. `vendor` answers the calendar's own request; the wake's always answers DE's report of 16 Dec. */
+  async function job({ calendar = null, vendor = both, db = makeWakeDb(world()) } = {}) {
+    const asked = vi.fn(async (url) => (lastDayOf(url) === WAKE_TO ? { ok: true, status: 200, json: async () => ({ earnings: [row('DE', '2026-12-16')] }) } : vendor(url)));
+    vi.stubGlobal('fetch', asked);
+    Object.assign(state, { real: true, calendar, db });
+    const r = await call();
+    return { r, db, asked, windows: asked.mock.calls.map(([url]) => [new URL(url).searchParams.get('from'), lastDayOf(url)]) };
+  }
+  const wakes = (db) => [db.all('ideaWakes'), db.all('ideaWakeNights'), db.all('ideaPlans')];
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-16T11:45:00.000Z'), toFake: ['Date'] });
+    vi.stubEnv('INVITED_PLAYER_UIDS', PLAYER);
+  });
+
+  it('it is handed the night the wake run answered, the job\'s start, the key, the same way out and the same admission check, once', async () => {
+    state.answer = { ok: true, night: '2026-12-14', already: 'complete' };
+    await call();
+    expect(state.calendars).toHaveLength(1);
+    const [p] = state.calendars;
+    expect(p).toMatchObject({ db: state.db, handlerStartMs: Date.parse('2026-12-16T11:45:00.000Z'), night: '2026-12-14', apiKey: KEY });
+    expect([p.fetchImpl, p.admissionOf]).toEqual([state.runs[0].fetchImpl, researchFormAdmissionOf]);
+    expect(p.now()).toBe(Date.parse('2026-12-16T11:45:00.000Z'));
+    expect('peerMapOn' in p || 'movesOn' in p).toBe(false);
+  });
+  it('it does not run on a night the wake run refused, after a wake run that failed, or with the switch off', async () => {
+    state.answer = { ok: false, code: 'calendar_missing' };
+    await call();
+    state.throws = new Error('x');
+    await call();
+    Object.assign(state, { throws: null, answer: { ok: true, night: NIGHT }, on: false });
+    await call();
+    expect(state.calendars).toEqual([]);
+  });
+  it('the wake run asks first, over its own window as before; then the calendar\'s request, from the same first day to 63 market days ahead, and one document a stock', async () => {
+    const { r, db, asked, windows } = await job();
+    expect(r.statusCode).toBe(200);
+    expect(windows).toEqual([['2026-12-08', WAKE_TO], ['2026-12-08', CALENDAR_TO]]);
+    expect(new URL(asked.mock.calls[1][0]).searchParams.get('symbols')).toBe('CAT.US,DE.US');
+    const at = { night: NIGHT, readAt: '2026-12-16T11:45:00.000Z', from: '2026-12-08', through: CALENDAR_TO };
+    const report = (date) => ({ date, timing: 'BeforeMarket', period: '2026-10-31' });
+    expect(db.all('companyReportDates')).toEqual({
+      CAT: { schema: 'fantasytrades.companyReportDates/1', symbol: 'CAT', ...at, reports: [] },
+      DE: { schema: 'fantasytrades.companyReportDates/1', symbol: 'DE', ...at, reports: [report('2026-12-16'), report('2027-02-18')] },
+    });
+    expect(JSON.stringify([printed.flatMap((s) => s.mock.calls), r.body])).not.toMatch(/InvitedPlayer|p-1/);
+  });
+  it('whatever becomes of it, the job\'s answer, its status, the wakes and the night are what they are without it', async () => {
+    const base = await job({ calendar: async () => ({ ok: true, night: NIGHT }) });
+    // the world gives the wake run something to write, so "the same" says something
+    expect(Object.keys(base.db.all('ideaWakes')).length).toBeGreaterThan(0);
+    const noSet = () => {
+      const db = makeWakeDb(world());
+      const { collection } = db;
+      db.collection = (c) => (c === 'companyReportDates' ? { doc: (id) => ({ ...collection(c).doc(id), set: async () => { throw Object.assign(new Error(`planted ${KEY}`), { code: 13 }); } }) } : collection(c));
+      return db;
+    };
+    const ways = {
+      'it keeps its dates': () => ({}),
+      'the vendor refuses it': () => ({ vendor: () => ({ ok: false, status: 500 }) }),
+      'the vendor cannot be reached': () => ({ vendor: () => { throw new TypeError(`no way to https://x?api_token=${KEY}`); } }),
+      'the vendor\'s answer cannot be read': () => ({ vendor: () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('not JSON'); } }) }),
+      'nothing can be written': () => ({ db: noSet() }),
+      'it throws': () => ({ calendar: async () => { throw Object.assign(new Error(`planted ${KEY}`), { code: 14 }); } }),
+      'it throws nothing at all': () => ({ calendar: () => Promise.reject(null) }),
+      'it runs out of time': () => ({ calendar: async (p) => ({ ok: false, night: p.night, code: 'out_of_time' }) }),
+    };
+    for (const [way, options] of Object.entries(ways)) {
+      const { r, db } = await job(options());
+      expect([way, r.statusCode, r.body, ...wakes(db)]).toEqual([way, base.r.statusCode, base.r.body, ...wakes(base.db)]);
+      expect(state.calendars.at(-1).night, way).toBe(NIGHT);
+    }
+    expect(state.calendars).toHaveLength(Object.keys(ways).length + 1);
+    const said = JSON.stringify(printed.flatMap((s) => s.mock.calls));
+    expect(said).not.toContain(KEY);
+    expect(said).toContain('[companyReports] run failed');
+    expect(said).toContain('[companyReports] the read was not finished');
+  });
+  it('the second run of the morning, on a complete night, asks only for what the first could not read', async () => {
+    const first = await job({ vendor: () => ({ ok: false, status: 503 }) });
+    expect(first.db.all('companyReportDates')).toEqual({});
+    vi.setSystemTime(Date.parse('2026-12-16T12:45:00.000Z'));
+    const second = await job({ db: first.db });
+    expect(second.r.body).toEqual({ ok: true, night: NIGHT, already: 'complete' });
+    expect(second.windows).toEqual([['2026-12-08', CALENDAR_TO]]);
+    expect(Object.keys(first.db.all('companyReportDates'))).toEqual(['CAT', 'DE']);
+    expect((await job({ db: first.db })).asked).not.toHaveBeenCalled();
   });
 });

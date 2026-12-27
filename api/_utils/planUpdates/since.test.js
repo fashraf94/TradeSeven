@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { followedPlan } from '../factSheet/__fixtures__/stored.js';
 import { NIGHT, checkDbOf, runAt, seedOf } from '../planChecks/__fixtures__/checkNight.js';
 import { FUND_LEFT_OUT, PRICE_WITHHELD } from './model.js';
-import { baseDayOf, sinceOf, tenthsOf, tenthsText } from './since.js';
+import { baseDayOf, sinceOf, startDayOf, tenthsOf, tenthsText } from './since.js';
 import { historyOf, nightCloseIsoOf, sessionsBack } from './source.js';
 
 describe('the percent: exact on the closes\' own digits, rounded once, half away from zero', () => {
@@ -102,6 +102,40 @@ describe('the day it counts from: the last market day whose close the follow had
   });
 });
 
+// The pattern's replay takes "the night the plan came in" from here (monitoring in tabs, the server half, Part E): the
+// price line's own first day, worked out from the plan alone.
+describe('the same day from the plan alone, with no list of market days handed in', () => {
+  it('equal to the rule above at each close of half a year, one millisecond either side of it, and between closes', { timeout: 30_000 }, () => {
+    const sessions = sessionsBack(NIGHT, Infinity);
+    const seen = new Set();
+    for (const d of sessions.slice(0, 120)) {
+      const close = Date.parse(nightCloseIsoOf(d));
+      for (const at of [close - 1, close, close + 1, close + 9 * 3_600_000, close + 40 * 3_600_000]) {
+        const createdAt = new Date(at).toISOString();
+        if (createdAt.slice(0, 10) > NIGHT) continue; // the list handed in ends there
+        const day = startDayOf({ createdAt });
+        expect(day, createdAt).toBe(baseDayOf({ createdAt, sessions }));
+        seen.add(day);
+      }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(120);
+  });
+  it.each([
+    ['this evening, before any job has decided the night', '2026-12-24T22:00:00.000Z', '2026-12-24'],
+    ['on Christmas Day', '2026-12-25T18:00:00.000Z', '2026-12-24'],
+    ['on a half day, after its early close', '2026-12-24T18:00:00.000Z', '2026-12-24'],
+    ['on a half day, before it', '2026-12-24T17:59:59.999Z', '2026-12-23'],
+    ['on the first Monday of a year, before the close', '2027-01-04T20:00:00.000Z', '2026-12-31'],
+    ['after the last close the market calendar holds', '2027-12-31T21:00:00.000Z', '2027-12-31'],
+    ['a few days after its end', '2028-01-05T15:00:00.000Z', '2027-12-31'],
+  ])('a plan followed %s', (_what, createdAt, day) => {
+    expect(startDayOf({ createdAt })).toBe(day);
+  });
+  it('none for a plan whose time cannot be read, and for one followed long after the calendar\'s end', () => {
+    for (const plan of [null, undefined, {}, { createdAt: null }, { createdAt: 'last week' }, { createdAt: '2028-03-01T15:00:00.000Z' }]) expect(startDayOf(plan)).toBeNull();
+  });
+});
+
 describe('the line: shown, or withheld and why', () => {
   const BASE = '2026-12-10';
   const SPAN = ['2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16'];
@@ -115,16 +149,16 @@ describe('the line: shown, or withheld and why', () => {
   const ask = (over = {}) => sinceOf({ baseDay: BASE, span: SPAN, history: closesOf('DE', STOCK), fundSymbol: 'XLI', fundHistory: closesOf('XLI', FUND), nights: nightsOf(), ...over });
 
   it('shown: both percents, from the base day through the newest night with the stock\'s bar', () => {
-    expect(ask()).toEqual({ state: 'shown', from: BASE, through: '2026-12-16', stock: { tenths: 5 }, fund: { symbol: 'XLI', tenths: 18 }, fundLeftOut: null });
+    expect(ask()).toEqual({ state: 'shown', from: BASE, through: '2026-12-16', stock: { tenths: 5 }, fund: { symbol: 'XLI', tenths: 18 }, fundLeftOut: null, series: expect.any(Array) });
   });
   it('the newest night the stock has a bar on is where it runs to, though later nights are decided', () => {
     const { '2026-12-16': _last, ...shorter } = STOCK;
-    expect(ask({ history: closesOf('DE', shorter) })).toEqual({ state: 'shown', from: BASE, through: '2026-12-15', stock: { tenths: 30 }, fund: { symbol: 'XLI', tenths: 12 }, fundLeftOut: null });
+    expect(ask({ history: closesOf('DE', shorter) })).toEqual({ state: 'shown', from: BASE, through: '2026-12-15', stock: { tenths: 30 }, fund: { symbol: 'XLI', tenths: 12 }, fundLeftOut: null, series: expect.any(Array) });
     // and a split on a night after that one is not across the line
     expect(ask({ history: closesOf('DE', shorter), nights: nightsOf({ '2026-12-16': { splits: { held: true, splits: [], rejected: ['DE'] } } }) }).state).toBe('shown');
   });
   it('the fund is left out, and the stock\'s percent stands alone, when it has no fund or the fund has no bar on either day', () => {
-    expect(ask({ fundSymbol: null, fundHistory: null })).toEqual({ state: 'shown', from: BASE, through: '2026-12-16', stock: { tenths: 5 }, fund: null, fundLeftOut: 'no_fund' });
+    expect(ask({ fundSymbol: null, fundHistory: null })).toEqual({ state: 'shown', from: BASE, through: '2026-12-16', stock: { tenths: 5 }, fund: null, fundLeftOut: 'no_fund', series: expect.any(Array) });
     const { [BASE]: _first, ...noBase } = FUND;
     expect(ask({ fundHistory: closesOf('XLI', noBase) })).toMatchObject({ state: 'shown', fund: null, fundLeftOut: 'no_price' });
     const { '2026-12-16': _last, ...noLast } = FUND;
@@ -175,6 +209,38 @@ describe('the line: shown, or withheld and why', () => {
     expect(on(['XLI'])).toEqual({ state: 'withheld', why: 'split_not_known' });
     // a fund that is left out has no say here either: its night with no answer does not withhold the stock's own percent
     expect(on(['XLI'], { fundSymbol: null, fundHistory: null })).toMatchObject({ state: 'shown', fund: null });
+  });
+  // Monitoring in tabs, the server half, Part C.
+  describe('the same line day by day', () => {
+    const lineOf = (over) => ask(over).series.map((d) => [d.day, d.stock, d.fund]);
+    it('one entry a market day from the day it counts from, in tenths, each against the first close', () => {
+      // 20.4 is 2 percent up, 20.2 is 1, 20.6 is 3, and 20.09 the half that floats land under
+      expect(lineOf()).toEqual([[BASE, 0, 0], ['2026-12-11', 20, 5], ['2026-12-14', 10, 10], ['2026-12-15', 30, 12], ['2026-12-16', 5, 18]]);
+    });
+    it('its last entry is the two figures, whatever the line runs over', () => {
+      const { '2026-12-16': _last, ...shorter } = STOCK;
+      const { '2026-12-14': _middle, ...holed } = STOCK;
+      const { [BASE]: _first, ...noBase } = FUND;
+      const worlds = [{}, { history: closesOf('DE', shorter) }, { history: closesOf('DE', holed) }, { fundHistory: closesOf('XLI', noBase) }, { fundSymbol: null, fundHistory: null }, { span: SPAN.slice(0, 1) }];
+      for (const over of worlds) {
+        const line = ask(over);
+        expect(line.series.at(-1), JSON.stringify(Object.keys(over))).toEqual({ day: line.through, stock: line.stock.tenths, fund: line.fund?.tenths ?? null });
+        expect(line.series[0]).toEqual({ day: line.from, stock: 0, fund: line.fund === null ? null : 0 });
+      }
+    });
+    it('a day with no bar is there with no figure: the stock\'s, the fund\'s, each alone', () => {
+      const { '2026-12-14': _s, ...stock } = STOCK;
+      const { '2026-12-11': _f, ...fund } = FUND;
+      expect(lineOf({ history: closesOf('DE', stock), fundHistory: closesOf('XLI', fund) })).toEqual([[BASE, 0, 0], ['2026-12-11', 20, null], ['2026-12-14', null, 10], ['2026-12-15', 30, 12], ['2026-12-16', 5, 18]]);
+    });
+    it('a fund left out of the line is in no entry, though it has bars on most of its days', () => {
+      const { [BASE]: _first, ...noBase } = FUND;
+      const { '2026-12-16': _last, ...noLast } = FUND;
+      for (const left of [noBase, noLast]) expect(lineOf({ fundHistory: closesOf('XLI', left) }).map(([, , f]) => f)).toEqual([null, null, null, null, null]);
+    });
+    it('withheld with them: no line, no entries', () => {
+      expect(ask({ history: closesOf('DE', STOCK, [{ date: '2026-12-14', ratio: 2 }]) })).toEqual({ state: 'withheld', why: 'split_since' });
+    });
   });
   it('a split on the base day itself is not across the line: that day\'s close is already after it', () => {
     expect(ask({ history: closesOf('DE', STOCK, [{ date: BASE, ratio: 2 }]) }).state).toBe('shown');

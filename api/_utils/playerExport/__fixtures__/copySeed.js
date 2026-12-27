@@ -143,6 +143,7 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
     source: { sessionId: sid, researchWorkId: h('plan-source-record') },
     status: 'following', ended: null,
     choice: { symbol: 'MUCH', name: 'Made Up Chips', by: 'player', fromContext: false, option: 'follow', at: at('10:00') },
+    archetype: h('plan-archetype'),
     research: formOf('plan', { chosen: true }),
     known: [{ kind: 'fact', symbol: 'MUCH', relation: null, text: k('known'), quote: k('known-quote'), source: { from: 'research', url: 'https://example.test/known', publishedDate: day, findingId: h('known-finding') }, addedAt: at('10:00') }],
     nextCheck: { date: '2026-12-29', rule: 'next_report', what: k('plan-next-check'), earningsSymbol: 'MUCH', setOn: day },

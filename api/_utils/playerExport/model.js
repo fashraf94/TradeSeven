@@ -35,7 +35,9 @@
 //                       price test's state, the words' version, the schema.
 //   plans          IN   the plan as an invited player reads it: playerView.js PLAYER_ANSWER.plan, the app's own list.
 //                       Out: everything that list leaves out (the player's id, the schema, the source ids, the words'
-//                       version, the last check's id, the counts of strained and calm checks, the reserved fields).
+//                       version, the last check's id, the counts of strained and calm checks, the reserved fields, and
+//                       the archetype the plan was followed with, our stamp for the pattern's replay). A plan its own
+//                       price test ended carries the day of the close that ended it, as the list names it.
 //   planIndex      OUT  the count of plans followed: a counter of ours; each plan says its own status.
 //   records        IN   the research record as an invited player reads it: the route's own projection
 //                       (sharedResearch/companies.js projectionOf) cut to PLAYER_ANSWER.record, less `age` (days since

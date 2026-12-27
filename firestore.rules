@@ -1558,6 +1558,19 @@ service cloud.firestore {
       allow read, write: if false;  // Admin SDK only
     }
 
+    // Monitoring in tabs, the server half (build prompt of Dec 25, 2026, Part A;
+    // build record docs/audits/20261225_MONITORING_TABS_SERVER_BUILD.md):
+    // companyReportDates/{symbol} one stock's earnings report dates, as the
+    // vendor's calendar gave them on one night. No player and no plan is named.
+    // Written only by the nightly wake job through the Admin SDK.
+    // SERVER-ONLY: nobody reads or writes it from a client, an admin claim
+    // included. This block equals the default deny below, so deploying it
+    // changes nothing live. Proven by
+    // test/rules/companyReportDatesDenials.rules.mjs (npm run test:rules).
+    match /companyReportDates/{symbol} {
+      allow read, write: if false;  // Admin SDK only
+    }
+
     // Pilot build S2, offered directions (build prompt of Dec 22, 2026; build
     // record docs/audits/20261223_OFFERED_DIRECTIONS_BUILD.md):
     // offeredDirectionNights/{night} is one market night's three offered

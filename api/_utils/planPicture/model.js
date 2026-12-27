@@ -5,6 +5,8 @@
 
 /** The picture's own rules and shape. A change of either is a new version. */
 export const PICTURE_VERSION = 'plan-picture/1';
+/** The pattern's replay's (replay.js). */
+export const REPLAY_VERSION = 'pattern-replay/1';
 
 /** The days drawn, and the fund's. */
 export const CANDLE_DAYS = 60;
@@ -76,6 +78,20 @@ export const WHY = Object.freeze({
   ruleNotSet: 'rule_not_set_yet',
   // the bands
   noBand: 'no_band_found',
+});
+
+/**
+ * Why the replay has no picture of the night the plan came in, no days since it, or no number of tonight: its own reasons. Where a
+ * night's own picture or window cannot be drawn, that one's reason (NO_PICTURE) is passed on as it is.
+ */
+export const REPLAY_WHY = Object.freeze({
+  startNotKnown: 'start_not_known', // the plan has no time of its own that can be read
+  nightNotFinished: 'night_not_finished', // followed after the scan's latest finished night: that night is still to come
+  rowNotKept: 'row_not_kept', // no row of the stock is stored for the night
+  rowOfOtherRules: 'row_of_other_rules', // one is, and other rules made it
+  splitSince: 'split_since', // the stock split between that night and tonight's
+  splitNotKnown: 'split_not_known', // whether it did cannot be said of every day in between
+  tooLongAgo: 'too_long_ago', // that night is older than the stored split check looks back
 });
 
 /** Where a step's number came from: "said to be so" when it is counted here (the lines file, section 12, ruling 3). */

@@ -125,7 +125,11 @@ describe('save, list, read and stop, from a form the route completed', () => {
     expect(Object.keys(saved.body)).toEqual(['plan']);
     expect(saved.body.plan).toMatchObject({ schema: 'fantasytrades.plan/1', planId: sessionId, userId: UID, rev: 1, status: 'following', choice: { symbol: 'DE', option: 'follow' } });
     expect(saved.body.plan.research).toEqual(form);
-    expect(saved.body.plan).toEqual(env.doc(`ideaPlans/${sessionId}`));
+    // the stored plan, less the one field it keeps for the server alone: the archetype stamped on the form's session, the
+    // player's own agent's (directionPlans/pageCheckDay.js pagePlanOf)
+    const { archetype, ...sent } = env.doc(`ideaPlans/${sessionId}`);
+    expect(archetype).toBe(AGENT.archetype);
+    expect(saved.body.plan).toEqual(sent);
     expect(env.doc(`ideaPlanIndex/${UID}`)).toMatchObject({ userId: UID, following: [sessionId] });
     const again = await plan('save', { sessionId });
     expect(again).toEqual({ status: 200, body: { plan: saved.body.plan, replay: true } });

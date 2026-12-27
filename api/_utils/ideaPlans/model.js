@@ -12,9 +12,16 @@
 //                 Every finding id in the research resolves on that research record. The player's opening words ARE
 //                 kept: the research below is formViewOf(form), whose `input.text` holds them (beta task 2.4, F1).
 //                 The player's own step words stay on the session and are not copied.
-//   status        'following', or 'ended' after a stop; `ended` is null, or { at, by, reason } once it ends
+//   status        'following', or 'ended' after a stop; `ended` is null, or { at, by, reason } once it ends. A plan its price
+//                 test ended also has `ended.day`: THE DAY OF THE CLOSE THAT ENDED IT, which is not the day of `at` (the
+//                 check runs the next morning). Absent where the check handed over no day, and on every other plan: a
+//                 reader then takes the Eastern day of `at`
 //   the choice    { symbol, name, by, fromContext, option: 'follow', at }: the form's chosen stock, and the player's option
 //                 (`follow` is the only option in this task)
+//   archetype     the code id of the archetype the research was opened with, as the server stamped it on the form's own session
+//                 from the player's agent; null where the session has none, absent on a plan made before 25 Dec 2026. The
+//                 pattern's replay reads it (a player may have changed theirs since). It is not sent with the plan
+//                 (directionPlans/pageCheckDay.js pagePlanOf)
 //   the research  formViewOf(form), copied once and never changed (rule 7): later research goes into `known` and `story`
 //   known         what we know about this stock: sourced, dated entries (seededKnownOf)
 //   nextCheck     { date, rule, what, earningsSymbol }, copied up from the form so plans that are due can be found
@@ -162,6 +169,7 @@ export function planOf({ session, record, userId, nowIso }) {
     status: 'following',
     ended: null,
     choice: { symbol: choice.symbol, name: hasText(choice.name) ? choice.name : null, by: choice.by ?? null, fromContext: choice.fromContext === true, option: 'follow', at: nowIso },
+    archetype: hasText(session.attribution?.archetypeCodeId) ? session.attribution.archetypeCodeId : null,
     research: structuredClone(formViewOf(form)),
     known: seededKnownOf({ form, session, record, nowIso }),
     nextCheck: { date: nc.date, rule: nc.rule ?? null, what: nc.what ?? null, earningsSymbol: nc.earningsSymbol ?? null },
@@ -216,6 +224,8 @@ const countOf = (n) => (Number.isSafeInteger(n) && n > 0 ? n : 0);
  *   ends        null, or the check's own `{ by: 'code', reason, storyLine }`: THE ONE WAY CODE ENDS A PLAN (ruling 14).
  *               The plan's status becomes 'ended', `ended` is `{ at, by: 'code', reason }`, and the story gains the line
  *               "Ended by its wrong-if on {date}." It throws for any other maker: nothing but code ends a plan here.
+ *               `day`, the day of the close that ended it, is kept with it when it is a calendar day (the plan thread's
+ *               ruling 5 of 25 Dec 2026); the close, the level and the side stay on the check's own record.
  */
 export function checkedPlanOf(plan, { nowIso, night, nightCloseIso, checkId, result, health, nextCheck = null, known = null, ends = null }) {
   if (plan?.status !== 'following') return plan;
@@ -249,7 +259,7 @@ export function checkedPlanOf(plan, { nowIso, night, nightCloseIso, checkId, res
   }
   if (ends !== null) {
     after.status = 'ended';
-    after.ended = { at: nowIso, by: 'code', reason: ends.reason };
+    after.ended = { at: nowIso, by: 'code', reason: ends.reason, ...(isCalendarDay(ends.day) ? { day: ends.day } : {}) };
     after.story = storyWith(plan.story, { at: nowIso, day, code: 'ended_by_code', text: ends.storyLine });
   }
   return after;

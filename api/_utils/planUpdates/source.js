@@ -19,10 +19,11 @@ export { codeLineOf as checkLineOf, percentWordsOf } from '../planChecks/lines.j
 
 // ── the wakes (task 3.1) ─────────────────────────────────────────────────────
 // whether a player may ask for another check; the request's one write (its own limits stand); and the calendar of record:
-// the latest night a job has decided, and a night's close as an exact time
+// the latest night a job has decided, a night's close as an exact time (null for a day the market is closed), and the
+// market day a number of them ahead
 export { planWakeFlagOn } from '../planWakes/gate.js';
 export { CHECK_REQUEST_OFF, requestCheck } from '../planWakes/requestStore.js';
-export { latestNightOf, nightCloseIsoOf } from '../planWakes/model.js';
+export { latestNightOf, nightCloseIsoOf, sessionAheadOf } from '../planWakes/model.js';
 
 // ── the nightly prices (task 5.1) ────────────────────────────────────────────
 // a symbol's stored bars and splits; a history as the facts read it; the sessions back from a night; a night's split
@@ -38,10 +39,25 @@ export { readArchetypeRead as readScanOf } from '../archetypeRead/reader.js';
 export { playerViewOf as scanViewOf } from '../archetypeRead/view.js';
 export { ANSWERS as SCAN_ANSWERS, NO_FAMILY_WHY, STATES as SCAN_READ_STATES } from '../archetypeRead/model.js';
 export { planPictureIsOn as pictureIsOn } from '../planPicture/mode.js';
+// how many of the pattern's steps hold on the night of that read, and whether its replay has an answer (Part E of monitoring
+// in tabs): pure, and it draws nothing
+export { stepsHeldOf } from '../planPicture/held.js';
+
+// ── the plan's calendar (monitoring in tabs, the server half, Part B) ────────
+// the companies' report dates as the nightly job keeps them, and the big days of the economy
+export { readReportDates } from '../companyReports/reader.js';
+export { getMacroEventsInWindow } from '../macroCalendar.js';
+
+// ── the sources, the level and the company (monitoring in tabs, the server half, Part C) ──
+// each finding's day comes from the searches the plan's research ran; a stock's industry from the game's own list, or from
+// the wider research list, in the screener's own words
+export { searchedUrlsOf as resultDaysOf } from '../sharedResearch/form.js';
+export { STOCK_INDUSTRIES } from '../rankingConfig.js';
+export { researchIndustryOf as listIndustryOf } from '../researchUniverse.js';
 
 // ── the plan (task 2.1), its two parts and the board's day words ─────────────
 export { isOwnedPlan, planRefOf, readPlan } from '../ideaPlans/store.js';
-export { linkOf, premiseOf } from '../directionPlans/evidence.js';
+export { countedSourcesOf, linkOf, premiseOf } from '../directionPlans/evidence.js';
 export { ROW } from '../directionPlans/lines.js';
 // a check day that has passed is never sent (the onboarding guide's groundwork, 24 Dec 2026): the board row's own rule
 // for a day to come (today is still said), and a plan answered whole as its page is sent it, cut on a copy
@@ -55,5 +71,5 @@ export { appendEventsIn, eventGapPatchOf, eventRefOf } from '../ideaEvents/store
 
 // ── the research route's own: a refusal, the Eastern day, a host id, a form session ──
 export { etDateOf, isOwnedSession, refuse } from '../sharedResearch/session.js';
-export { sessionRefOf } from '../sharedResearch/store.js';
+export { readInvestigation, sessionRefOf } from '../sharedResearch/store.js';
 export { isHostId } from '../researchRecords/model.js';

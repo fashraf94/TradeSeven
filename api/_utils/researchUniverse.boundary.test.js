@@ -75,6 +75,10 @@ const ALLOWED = new Set([
   // Beta task 5.3 (the fact sheet): its one door reads a listed company's name; its import guard names that door's modules.
   'api/_utils/factSheet/source.js',
   'api/_utils/factSheet/factSheetImportGuard.test.js',
+  // Monitoring in tabs, the server half (ruling 10 of 25 Dec 2026): the update panel's one door reads a listed company's
+  // industry; its import guard names that door's modules.
+  'api/_utils/planUpdates/source.js',
+  'api/_utils/planUpdates/planUpdatesImportGuard.test.js',
   'scripts/build-research-directory.mjs',
   'scripts/build-research-directory.test.js',
   'scripts/research-directory-corrections.mjs',

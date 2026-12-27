@@ -105,6 +105,15 @@ describe('a field added later never reaches a player until it is named', () => {
     const ITEM = '{kind,symbol,date,words,period,epsActual,epsEstimate,day,move,moveText,fundSymbol,fundMove,fundMoveText,marketSymbol,marketMove,marketMoveText,title,url,publication,publishedDate,quote}';
     const MOVE = '{kind,symbol,day,words,move,moveText,fundSymbol,fundMove,fundMoveText,marketSymbol,marketMove,marketMoveText}';
     const LINE = '{text,by}';
+    const PICTURE = '{state,reason,night,answerWord,pattern,title,through,sameDayBreakout,line,candles{restated,splits[{date,ratio,text}],days[{date,open,high,low,close,volume}]},'
+      + 'averages[{date,sma20,sma50}],latest{close{value,text},sma20{value,text},sma50{value,text}},'
+      + 'levels{high20{value,text,day},low20{value,text,day},extensionLimit{value,text,why},stop{value,text,why},target{value,text,why}},tiles{stop,target,ratio},'
+      + 'counts{closesUnderSma50{count,of},low3{value,text,day,why}},'
+      + 'fund{symbol,closes[{date,close}],base{date,close},restated,moves{from,to,stock{value,text},fund{value,text},why},why},'
+      + 'steps[{number,check,heading,holds,why,day,line}],'
+      + 'plan{wrongIf{level,text,direction,setOn,why},wrongIfDate{date,why},nextCheck{date,why},nextReport{date,symbol,why}},'
+      + 'bands{support[{low,high,lowText,highText}],resistance[{low,high,lowText,highText}],why},case{foundOn,filled,daysRun},labels[]}';
+    const LEVEL = '{code,value,text,away}';
     expect(Object.fromEntries(Object.entries(PLAYER_ANSWER).map(([k, v]) => [k, shapeText(v)]))).toEqual({
       error: '',
       message: '',
@@ -118,7 +127,7 @@ describe('a field added later never reaches a player until it is named', () => {
       quota: '{investigationsToday,perDay,framingsToday,framingsPerDay,stepsToday,stepsPerDay}',
       changed: '{findings}',
       replay: '',
-      plan: `{planId,rev,createdAt,updatedAt,status,ended{at,by,reason},choice{symbol,name,by,fromContext,option,at},research${FORM},`
+      plan: `{planId,rev,createdAt,updatedAt,status,ended{at,by,reason,day},choice{symbol,name,by,fromContext,option,at},research${FORM},`
         + 'known[{kind,symbol,relation,text,quote,source{from,url,publishedDate},addedAt}],nextCheck{date,rule,what},health{state,at,reason},story[{at,day,code,text}]}',
       plans: '[{planId,symbol,name,status,health{state,at,reason},nextCheckDate,lastLine{day,text}}]',
       following: '',
@@ -143,14 +152,12 @@ describe('a field added later never reaches a player until it is named', () => {
       blocked: '{code,message}',
       // the plan page, session 2 (3.2): what the picture's parts draw and say. Its versions, our name of the rule family, a
       // step's numbers and the empty slot of the usual range are not named
-      picture: '{state,reason,night,answerWord,pattern,title,through,sameDayBreakout,line,candles{restated,splits[{date,ratio,text}],days[{date,open,high,low,close,volume}]},'
-        + 'averages[{date,sma20,sma50}],latest{close{value,text},sma20{value,text},sma50{value,text}},'
-        + 'levels{high20{value,text,day},low20{value,text,day},extensionLimit{value,text,why},stop{value,text,why},target{value,text,why}},tiles{stop,target,ratio},'
-        + 'counts{closesUnderSma50{count,of},low3{value,text,day,why}},'
-        + 'fund{symbol,closes[{date,close}],base{date,close},restated,moves{from,to,stock{value,text},fund{value,text},why},why},'
-        + 'steps[{number,check,heading,holds,why,day,line}],'
-        + 'plan{wrongIf{level,text,direction,setOn,why},wrongIfDate{date,why},nextCheck{date,why},nextReport{date,symbol,why}},'
-        + 'bands{support[{low,high,lowText,highText}],resistance[{low,high,lowText,highText}],why},case{foundOn,filled,daysRun},labels[]}',
+      picture: PICTURE,
+      // monitoring in tabs, the server half, Part E (ruling 10 of 25 Dec 2026): the replay of a followed plan's pattern. Its picture
+      // is the plan page's, cut the same way
+      patternReplay: `{version,then{night,picture${PICTURE},why},since{from,through,restated,splits[{date,ratio,text}],days[{date,open,high,low,close,volume}],why},`
+        + `now{night,${['close', 'sma20', 'sma50', 'sma50_5ago', 'high20', 'stop', 'target'].map((n) => `${n}{value,text,why}`).join(',')}},`
+        + `hurdles[${LEVEL}],below[${LEVEL}],passed[${LEVEL}],reportDay,labels[]}`,
       code: '',
       // beta task 3.3, the update panel, field by field. `updateId` is the one id it names (the player's answer sends it
       // back; a hash that says nothing of its check). `read` holds counts of what a check READ, never of calls or searches
@@ -160,8 +167,13 @@ describe('a field added later never reaches a player until it is named', () => {
         + 'read{headlines,headlinesCut,priceNights,reportCalendar},answerable,mark,answers[]},'
         + `earlier{items[{night,words,result,line${LINE}}],more},`
         + 'parts{premise{state,open,claim,line},link{state,open,sells,ifRight},open},test{line,check,answerBy{day,words,passed}},'
-        + 'price{state,why,from,fromWords,through,throughWords,stock{symbol,percent,text},fund{symbol,percent,text},fundLeftOut},'
-        + 'scan{state,why,answer,answerWord,line,labels[],night,nightWords,play},actions{first,keep,again,stop,mark,newIdea}}',
+        + 'price{state,why,from,fromWords,through,throughWords,stock{symbol,percent,text},fund{symbol,percent,text},fundLeftOut,series[{day,stock,fund}]},'
+        + 'scan{state,why,answer,answerWord,line,labels[],night,nightWords,play},actions{first,keep,again,stop,mark,newIdea},'
+        // monitoring in tabs, the server half (the plan thread's rulings of 25 Dec 2026, ruling 10)
+        + 'calendar{from,to,reports{by,readOn,through},days[{day,kind,code,symbol,name,relation,timing,expected,afterCheck}],noDate[{symbol,name,relation,why}]},'
+        + 'sources[{site,url,day,parts[]}],level,companyInfo{name,industry,list},'
+        + 'pattern{now{night,title,held,of,step{number,heading,why,line}},replay},'
+        + 'notes{weeks[{week,days[],code,numbers{checks,found,gaps,every},did[{day,code}],next}],older}}',
       // what one of the player's answers to an update came to
       done: '{op,saved,replay,request,allowedFrom,allowedFromWords}',
     });
@@ -248,6 +260,20 @@ describe('the plan page\'s picture, through the view', () => {
   it('no name is there for a field the picture never sends: together the examples hold every one', () => {
     const sent = new Set(Object.values(EXAMPLES.pictures).flatMap(keysAt));
     expect([...new Set(shapeAt(PLAYER_ANSWER.picture))].filter((k) => !sent.has(k))).toEqual([]);
+  });
+  // The replay of a plan's pattern holds that picture and its own parts (the real read's answers are cut at the route:
+  // the picture's own route test).
+  it('the pattern\'s replay: every named field passes, and one that is not named does not, wherever in it it is put', () => {
+    const [n, l] = [{ value: 98.3, text: '$98.30', why: null }, { code: 'high20', value: 108.4, text: '$108.40', away: '10.3%' }];
+    const patternReplay = {
+      version: 'pattern-replay/1', then: { night: '2026-12-21', picture: EXAMPLES.pictures.T1, why: null },
+      since: { from: '2026-12-21', through: '2026-12-24', restated: true, splits: [{ date: '2026-12-23', ratio: 2, text: '2' }], days: [{ date: '2026-12-21', open: 1, high: 2, low: 1, close: 2, volume: 3 }], why: null },
+      now: { night: '2026-12-24', close: n, sma20: n, sma50: n, sma50_5ago: n, high20: n, stop: n, target: n }, hurdles: [l], below: [l], passed: [l], reportDay: '2027-01-28', labels: ['Look only'],
+    };
+    expect(playerAnswerOf({ patternReplay, code: null })).toEqual({ patternReplay, code: null });
+    expect(playerAnswerOf(planted({ patternReplay, code: null }))).toEqual({ patternReplay, code: null });
+    expect([...new Set(shapeAt(PLAYER_ANSWER.patternReplay))].filter((k) => !k.startsWith('then.picture.') && !new Set(keysAt(patternReplay)).has(k))).toEqual([]);
+    expect(playerAnswerOf({ patternReplay: null, code: 'not_found' })).toEqual({ patternReplay: null, code: 'not_found' });
   });
 });
 
