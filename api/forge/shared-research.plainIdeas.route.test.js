@@ -286,6 +286,60 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       expect([...env.store.keys()].filter((p) => id(env.doc(p))).sort()).toEqual(pathsUnder('sharedResearchSessions/').sort());
     });
 
+    // Rule 4 of the build: "Stored fields are untouched. The stored test (its kind, text, figure, level or day) and the stored question
+    // stay as the fill step wrote them. ... The plan check must read exactly what it reads today; a test holds that." Part A stores three
+    // facts: these two rows hold where they stand, and that everything else stored is what the same words typed would have stored.
+    it('rule 4: the new facts stand in three places of the research session and nowhere else; the form and the followed plan hold none of them', async () => {
+      await drive(uid, { offerId: OFFER });
+      const [one] = (await tabOf(uid)).rows;
+      good(await post(uid, { action: 'plan', op: 'save', sessionId: one.sessionId }));
+      /** Every place a key stands in a stored document, as "a.b.c" (a list's rows by "[]"). */
+      const placesOf = (value, key, at = '') => {
+        if (value === null || typeof value !== 'object') return [];
+        if (Array.isArray(value)) return value.flatMap((x) => placesOf(x, key, `${at.replace(/\.$/, '')}[].`));
+        return Object.entries(value).flatMap(([k, v]) => [...(k === key ? [`${at}${k}`] : []), ...placesOf(v, key, `${at}${k}.`)]);
+      };
+      const everywhere = (key) => [...new Set([...env.store.keys()].flatMap((p) => placesOf(env.doc(p), key).map((place) => `${p.split('/')[0]}: ${place}`)))].sort();
+      expect(everywhere('offerId')).toEqual(['sharedResearchSessions: offerId', 'sharedResearchSessions: planRow.cameFrom.offerId']);
+      expect(everywhere('cameFrom')).toEqual(['sharedResearchSessions: planRow.cameFrom']);
+      // The row's own "sells" is the one new place. The other two were there before this build and are not touched by it: the line an
+      // earlier step of the form wrote for each candidate, and the followed plan's own copy of those candidates.
+      expect(everywhere('sells')).toEqual(['ideaPlans: research.candidates[].sells', 'sharedResearchSessions: form.candidates[].sells', 'sharedResearchSessions: planRow.sells']);
+      // what the plan check reads is the followed plan's own document: it is there, and it holds neither where the plan came from nor the id
+      expect(pathsUnder('ideaPlans/')).toEqual([`ideaPlans/${one.sessionId}`]);
+      expect(['offerId', 'cameFrom', 'planRow'].flatMap((key) => placesOf(env.doc(`ideaPlans/${one.sessionId}`), key))).toEqual([]);
+    });
+
+    it('rule 4: the stored test, the stored question, the row and the followed plan are what the same words typed would have stored; only where the plan came from differs', async () => {
+      /** A run to its end with one plan followed: each company's stored form fields and row, and the followed plan, ids and all. */
+      const storedBy = async (more) => {
+        freshEnv();
+        await drive(uid, more);
+        const one = (await tabOf(uid)).rows.find((x) => x.symbol === 'AVGO');
+        good(await post(uid, { action: 'plan', op: 'save', sessionId: one.sessionId }));
+        const ids = sessions().flatMap((s) => [s.sessionId, s.run?.runId, s.researchWorkId]).filter((id) => typeof id === 'string' && id.length > 5);
+        /** The same value as text, with every id this run made (its sessions', its records', its findings') written as "<id>", so two runs can be compared. */
+        const plain = (value) => [...new Set(ids)].reduce((text, id) => text.split(id).join('<id>'), JSON.stringify(value)).replace(/\b(?:[a-z]+_)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, '<id>');
+        const by = Object.fromEntries(sessions().map((s) => [s.planRow.symbol, s]));
+        return {
+          fields: Object.fromEntries(Object.entries(by).map(([symbol, s]) => [symbol, plain({ question: s.form.fields.question, wrongIf: s.form.fields.wrongIf, nextCheck: s.form.fields.nextCheck })])),
+          rows: Object.fromEntries(Object.entries(by).map(([symbol, { planRow: { cameFrom: _from, ...row } }]) => [symbol, plain(row)])),
+          cameFrom: Object.values(by).map((s) => s.planRow.cameFrom),
+          plan: plain(env.doc(`ideaPlans/${one.sessionId}`)),
+        };
+      };
+      const offered = await storedBy({ offerId: OFFER });
+      const typed = await storedBy({ text: OFFER_TEXT });
+      expect(Object.keys(offered.fields).sort()).toEqual(['AVGO', 'MSFT', 'NVDA']);
+      expect(offered.fields).toEqual(typed.fields);
+      // what was compared was there: the stored question, the stored test with its kind, its text and its figure, and the day of the next check
+      for (const words of [questionOf('AVGO'), '"check":"price"', "Broadcom's shares fall more than 15% from today's close", '"percent":15', '"date":"20']) expect(offered.fields.AVGO, words).toContain(words);
+      expect(offered.rows).toEqual(typed.rows);
+      expect(offered.plan).toEqual(typed.plan);
+      expect(offered.plan.length).toBeGreaterThan(200);
+      expect([offered.cameFrom, typed.cameFrom]).toEqual([Array(3).fill({ kind: 'offered', offerId: OFFER }), Array(3).fill({ kind: 'area', offerId: null })]);
+    });
+
     it('no sentence of an opening is stored or sent: the server keeps a code, an id and the company\'s line', async () => {
       await drive(uid, { offerId: OFFER });
       const everything = JSON.stringify([[...env.store.keys()].map((p) => env.doc(p)), await tabOf(uid), state.turns, state.logs, state.lines]);

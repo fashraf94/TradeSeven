@@ -96,12 +96,17 @@ const THOUGHT = { direction: WORDS, cameFrom: { kind: 'thought', offerId: null }
 const AREA = { direction: 'Power for data centers', cameFrom: { kind: 'area', offerId: null }, sells: SELLS };
 const OFFERED = { direction: 'Electric grid equipment', cameFrom: { kind: 'offered', offerId: 'electric-grid-equipment' }, sells: SELLS };
 const COMPANY = { direction: null, cameFrom: { kind: 'company', offerId: null }, sells: null };
+/** An older plan with typed words: the server reads it as an area, and sends no line on what the company sells (none was kept). */
+const OLDER = { ...AREA, sells: null };
 const SAID = {
   thought: `You said "${WORDS}." If you are right, Northline Grid does more business.`,
   thoughtThen: 'If you are right, Northline Grid does more business.',
+  area: 'You asked about "Power for data centers." If demand goes up, Northline Grid does more business.',
   areaThen: 'If demand goes up, Northline Grid does more business.',
   offered: 'If more power lines get built and repaired, Northline Grid sells more.',
 };
+/** The pointer's line, as approved: whole over a "sells" line, and its first sentence alone with none (D3). */
+const POINTS_AT = { both: 'What has to happen, and who gains if it does. Under it is what Northline Grid sells.', one: 'What has to happen, and who gains if it does.' };
 
 /** The hub opened on a run that goes; the answer that ends it, and the tab's next read, come when the test says. */
 async function looksOn(site) {
@@ -132,6 +137,7 @@ describe.each(SITES)('"You brought a thought. This is a plan.", at the %s site',
     ['a typed thought', THOUGHT, SAID.thoughtThen],
     ['a typed area', AREA, SAID.areaThen],
     ['an offered direction', OFFERED, SAID.offered],
+    ['an older plan with typed words', OLDER, SAID.areaThen],
   ])('%s: beside the thought stands the half of the plan\'s opening from "If" on, and the thought is quoted once', async (_name, sent, then) => {
     const ends = await looksOn(site);
     await ends(sending(DONE_THREE, sent));
@@ -176,10 +182,43 @@ describe.each(SITES)('the first pointer on a plan\'s page, at the %s site', (sit
     expect(pointed().startsWith(`${SAID.offered}${GUIDE.points.idea}`)).toBe(true);
   });
 
-  it('a plan from a company alone keeps today\'s line, over today\'s line of the plan', async () => {
-    await openPlan(site, sending(DONE_THREE, COMPANY));
+  // The review's table of places by kinds: the pointer drawn for every kind of plan the guide can meet, not for a thought alone.
+  it.each([
+    ['a typed area', AREA, SAID.area, SELLS, POINTS_AT.both],
+    ['an offered direction', OFFERED, SAID.offered, SELLS, POINTS_AT.both],
+    ['an older plan with typed words: no line on what its company sells was kept', OLDER, SAID.area, null, POINTS_AT.one],
+    ['a typed thought whose company has no such line', { ...THOUGHT, sells: null }, SAID.thought, null, POINTS_AT.one],
+  ])('%s', async (_name, sent, opening, under, line) => {
+    await openPlan(site, sending(DONE_THREE, sent));
+    expect(pointSays()).toEqual(['idea', GUIDE.points.idea, line]);
+    expect([textOf('[data-hub-plan-page] [data-hub-plan-opening]'), textOf('[data-hub-plan-sells]')]).toEqual([opening, under]);
+    expect(pointed().startsWith(`${opening}${under ?? ''}${GUIDE.points.idea}`)).toBe(true);
+  });
+
+  it.each([
+    ['', COMPANY],
+    [', and so does one whose row keeps the line on what its company sells: that line is no under-line, for no sentence stands over it', { ...COMPANY, sells: SELLS }],
+  ])('a plan from a company alone keeps today\'s line, over today\'s line of the plan%s', async (_name, sent) => {
+    await openPlan(site, sending(DONE_THREE, sent));
     expect(pointSays()).toEqual(['idea', GUIDE.points.idea, GUIDE.points.ideaIs('Northline Grid', ATLAS, true)]);
     expect([q('[data-hub-plan-page] [data-hub-plan-opening]'), q('[data-hub-plan-sells]'), pointed().startsWith(`${NORTHLINE.idea}${GUIDE.points.idea}`)]).toEqual([null, null, true]);
+  });
+
+  // Rule 5 of the build, at the screen: the sentence is drawn, and never sent back. Every request the hub makes while a player reads a plan
+  // that opens with one, and while the guide's sheet shows it, is read: none holds a word of the sentence.
+  it('nothing the hub sends holds a word of the sentence', async () => {
+    const ends = await looksOn(site);
+    await ends(sending(DONE_THREE, THOUGHT));
+    expect(beside('idea')[2]).toBe(SAID.thoughtThen);
+    mounted.unmount();
+    forgetHubPlansForTests();
+    forgetRunLoopForTests();
+    await openPlan(site, sending(DONE_THREE, OFFERED));
+    expect(textOf('[data-hub-plan-page] [data-hub-plan-opening]')).toBe(SAID.offered);
+    await go('[data-hub-guide-point-next]');
+    expect(f.route.calls.length).toBeGreaterThan(3);
+    const sent = JSON.stringify([f.route.calls.map((c) => [c.url, c.body]), globalThis.fetch.mock.calls]);
+    for (const words of ['You said', 'You asked about', 'If you are right', 'If demand goes up', 'does more business', 'sells more', 'If more power lines']) expect(sent, words).not.toContain(words);
   });
 
   it('the pointers after it are as they were: four in all, and the next is what could go wrong', async () => {
