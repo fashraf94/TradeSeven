@@ -49,6 +49,7 @@ describe('one plan\'s panel, from what the real job stored', () => {
         updateId: update.updateId, night: NIGHT, words: 'Dec 18', result: 'quiet', current: true, early: false,
         line: { text: 'Nothing new on DE since you followed it.', by: 'code' }, items: [], figures: null, priceTest: null,
         was: { state: 'not_checked', words: 'Not checked yet' }, planEnded: false, why: null, answerable: true, mark: null, answers: [],
+        read: { headlines: 0, headlinesCut: false, priceNights: 7, reportCalendar: true },
       },
       earlier: { items: [], more: false },
       parts: { premise: null, link: null, open: 0 },

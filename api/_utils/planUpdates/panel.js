@@ -189,7 +189,7 @@ function updateViewOf(update, { current, answered, todayEt }) {
     was: before !== null && after !== null && before !== after ? { state: before, words: ROW.health[before] } : null,
     planEnded: update.planEnded === true,
     why: moves.length > 0 ? moves : null,
-    // what the check read: only when the update holds the block (no check writes it yet, so part D is not drawn)
+    // what the check read: only when the update holds the block (one stored before the check wrote it has none: no part D)
     ...(read === null ? {} : { read }),
     answerable: isAnswerable(update),
     mark: MARKS.includes(answered?.mark) ? answered.mark : null,
