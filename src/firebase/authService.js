@@ -11,10 +11,89 @@ import {
   GoogleAuthProvider,
   signInWithPopup
 } from 'firebase/auth';
-import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, updateDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './config';
 // Practice Field build B7 (ruling B7-2): the idea book's view kept on the device is removed at sign-out itself.
 import { clearStoredIdeaBook } from '../components/PracticeField/ideaBookStore';
+
+/**
+ * A new profile, users/{uid}, as a sign-up writes it. One place, so that a profile made later for an account that has
+ * none (makeMissingProfile below) carries the same fields.
+ */
+function newProfile(user, username) {
+  return {
+    _v: 1,
+
+    auth: {
+      uid: user.uid,
+      email: user.email,
+      createdAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString()
+    },
+
+    profile: {
+      username: username,
+      displayName: username,
+      avatarUrl: null,
+      bio: null
+    },
+
+    stats: {
+      xp: 0,
+      level: 1,
+      rank: 'Beginner',
+      wins: 0,
+      losses: 0,
+      totalBattles: 0,
+      winStreak: 0,
+      longestWinStreak: 0,
+      totalXPEarned: 0
+    },
+
+    settings: {
+      notifications: {
+        battleStart: true,
+        battleEnd: true,
+        challengeAvailable: true
+      },
+      privacy: {
+        showStats: true,
+        allowChallenges: true
+      }
+    },
+
+    achievements: [],
+
+    metadata: {
+      referralCode: null,
+      premiumTier: null,
+      flags: {}
+    },
+
+    archived: false,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Pilot audit, item G: the profile of an account that has none. A sign-up makes the account first and the profile
+ * last; when it broke in between, the player could neither sign in (an update of a missing document fails) nor sign up
+ * again (the e-mail is taken).
+ *
+ * One transaction: it reads the profile from the server, and one that turns out to be there is returned and never
+ * written over. The name chosen at sign-up is kept on the account; an account that has none is "Player", never the
+ * first half of the e-mail.
+ */
+async function makeMissingProfile(user) {
+  const userRef = doc(db, 'users', user.uid);
+  return runTransaction(db, async (tx) => {
+    const found = await tx.get(userRef);
+    if (found.exists()) return found.data();
+    const userData = newProfile(user, user.displayName?.trim() || 'Player');
+    tx.set(userRef, userData);
+    return userData;
+  });
+}
 
 /**
  * Sign up a new user
@@ -51,58 +130,7 @@ export async function signUp(email, password, username) {
     await updateProfile(user, { displayName: username });
 
     // Create Firestore user document
-    const userData = {
-      _v: 1,
-
-      auth: {
-        uid: user.uid,
-        email: user.email,
-        createdAt: new Date().toISOString(),
-        lastLoginAt: new Date().toISOString()
-      },
-
-      profile: {
-        username: username,
-        displayName: username,
-        avatarUrl: null,
-        bio: null
-      },
-
-      stats: {
-        xp: 0,
-        level: 1,
-        rank: 'Beginner',
-        wins: 0,
-        losses: 0,
-        totalBattles: 0,
-        winStreak: 0,
-        longestWinStreak: 0,
-        totalXPEarned: 0
-      },
-
-      settings: {
-        notifications: {
-          battleStart: true,
-          battleEnd: true,
-          challengeAvailable: true
-        },
-        privacy: {
-          showStats: true,
-          allowChallenges: true
-        }
-      },
-
-      achievements: [],
-
-      metadata: {
-        referralCode: null,
-        premiumTier: null,
-        flags: {}
-      },
-
-      archived: false,
-      updatedAt: new Date().toISOString()
-    };
+    const userData = newProfile(user, username);
 
     // Save to Firestore
     await setDoc(doc(db, 'users', user.uid), userData);
@@ -137,21 +165,26 @@ export async function signIn(email, password) {
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
     const user = userCredential.user;
 
-    // Update last login time
+    // Read the profile first: only a database that answers "there is none" has one made (item G). A read that fails
+    // makes nothing.
     const userRef = doc(db, 'users', user.uid);
-    await updateDoc(userRef, {
-      'auth.lastLoginAt': new Date().toISOString(),
-      updatedAt: new Date().toISOString()
-    });
-
-    // Fetch user data from Firestore
     const userDoc = await getDoc(userRef);
 
     if (!userDoc.exists()) {
-      throw new Error('User data not found. Please contact support.');
+      const userData = await makeMissingProfile(user);
+      console.log('✅ User signed in, missing profile made:', userData.profile.username);
+      return { user, userData };
     }
 
-    const userData = userDoc.data();
+    // Update last login time
+    const now = new Date().toISOString();
+    await updateDoc(userRef, {
+      'auth.lastLoginAt': now,
+      updatedAt: now
+    });
+
+    const stored = userDoc.data();
+    const userData = { ...stored, auth: { ...stored.auth, lastLoginAt: now }, updatedAt: now };
 
     console.log('✅ User signed in successfully:', userData.profile.username);
 
