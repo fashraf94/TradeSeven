@@ -80,6 +80,11 @@ export function useForge(agentId) {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [expandedCardId, setExpandedCardId] = useState(null);
   const [rules, setRules] = useState([]);
+  // Pilot audit, item F: whose rules `rules` holds, and only once the LATEST load brought them back without an error;
+  // null otherwise. useTraits takes a trait off when none of its rules is left, so it has to know that the list was
+  // read. A load that failed, one still running, and an older one that answers last all leave null.
+  const [rulesAgentId, setRulesAgentId] = useState(null);
+  const loadTurn = useRef(0);
   const [bundles, setBundles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
@@ -135,6 +140,8 @@ export function useForge(agentId) {
   // Load user's rules and bundles from Firestore
   const loadData = useCallback(async () => {
     if (!agentId) return;
+    const turn = (loadTurn.current += 1);
+    setRulesAgentId(null);
     setLoading(true);
     try {
       const agentRules = await getRules(agentId);
@@ -145,6 +152,7 @@ export function useForge(agentId) {
         .map(d => ({ id: d.id, ...d.data() }))
         .filter(b => b.status !== 'archived' && !b.hiddenFromBundleList);
       setRules(agentRules);
+      setRulesAgentId(turn === loadTurn.current ? agentId : null);
       setBundles(agentBundles);
     } catch (err) {
       console.error('[useForge] Failed to load forge data:', err);
@@ -163,6 +171,8 @@ export function useForge(agentId) {
     if (!agentId) return;
     let cancelled = false;
     const doLoad = async () => {
+      const turn = (loadTurn.current += 1);
+      setRulesAgentId(null);
       setLoading(true);
       try {
         const agentRules = await getRules(agentId);
@@ -174,6 +184,7 @@ export function useForge(agentId) {
           .filter(b => b.status !== 'archived' && !b.hiddenFromBundleList);
         if (!cancelled) {
           setRules(agentRules);
+          setRulesAgentId(turn === loadTurn.current ? agentId : null);
           setBundles(agentBundles);
         }
       } catch (err) {
@@ -686,6 +697,7 @@ export function useForge(agentId) {
 
     // Data
     rules,
+    rulesAgentId,
     bundles,
     offerableTemplates,
     filteredTemplates,
