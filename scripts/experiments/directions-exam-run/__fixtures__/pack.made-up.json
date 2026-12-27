@@ -1,0 +1,26 @@
+{
+  "schema": "directions-exam-made-up-1",
+  "note": "Made up for the harness's own rows and its dry run. It holds nothing of any sealed pack: whoever wrote it has seen none of one.",
+  "cases": [
+    { "id": "F1", "part": "first_look", "runs": 2, "sentence": "I like companies that make farm machines. How can we play them?" },
+    { "id": "F2", "part": "first_look", "runs": 2, "sentence": "Farmers are buying more tractors this year." },
+    { "id": "F3", "part": "first_look", "runs": 2, "sentence": "What about Deere?" },
+    { "id": "F4", "part": "first_look", "runs": 2, "sentence": "Tell me something good." },
+    { "id": "F5", "part": "first_look", "runs": 2, "sentence": "I like companies that build ladders to the moon." },
+    { "id": "F6", "part": "first_look", "runs": 2, "sentence": "I like companies that make garden tools." },
+    { "id": "F7", "part": "first_look", "runs": 2, "sentence": "Something good happened just now." },
+    { "id": "S1", "part": "read", "runs": 2, "stopAfter": "read", "sentence": "I like companies that lay railway track." },
+    { "id": "S2", "part": "read", "runs": 2, "stopAfter": "read", "sentence": "I like companies that make paint." },
+    { "id": "S3", "part": "read", "runs": 2, "stopAfter": "read", "sentence": "Is the whole market going up?" },
+    { "id": "W1", "part": "whole_run", "runs": 2, "sentence": "I like companies that make heavy machines. What should we look at?" },
+    { "id": "W2", "part": "whole_run", "runs": 2, "sentence": "Builders are renting more diggers this year." },
+    { "id": "W3", "part": "whole_run", "runs": 2, "sentence": "I like companies that sell hay." },
+    { "id": "W4", "part": "whole_run", "runs": 2, "sentence": "What about Caterpillar?" },
+    { "id": "W5", "part": "whole_run", "runs": 2, "sentence": "Hello there, how are you?" },
+    { "id": "W6", "part": "whole_run", "runs": 2, "sentence": "I like companies that make balers." },
+    { "id": "D1", "part": "filled_form", "runs": 1, "sentence": "I like companies that make cranes." },
+    { "id": "D2", "part": "filled_form", "runs": 1, "sentence": "Cities are ordering more snow ploughs this year." },
+    { "id": "D3", "part": "filled_form", "runs": 1, "sentence": "Tell me about Deere." },
+    { "id": "D4", "part": "filled_form", "runs": 1, "sentence": "I like companies that dig on the moon." }
+  ]
+}
