@@ -28,7 +28,7 @@ export const KNOWN = Object.freeze(new Set([
   'candidate', 'context', 'still_waiting', 'left_out', 'find_step', 'area_step', 'link_step',
   // a form's end
   'complete', 'incomplete', 'running', 'no_listed_company', 'no_listed_paid', 'filled', 'not_verified', 'open', 'empty', ...FIELD_WORDS,
-  'read', 'find', 'area', 'link', 'fill', 'retry', 'search', 'steps_failed', 'searches_spent',
+  'read', 'find', 'area', 'link', 'fill', 'retry', 'search', 'wording', 'steps_failed', 'searches_spent',
   // a failed call or step
   'no_answer', 'answer_cut_short', 'answer_unreadable', 'refused_by_the_model', 'deadline', 'persist_failed', 'invalid_unparseable',
   // why a question or a sentence was refused
@@ -206,7 +206,7 @@ function sittingLines(f) {
     out.push(`First look: calls ${f.firstLookSpend.calls}, searches ${f.firstLookSpend.searches}, cost ${usd(f.firstLookSpend.usd)}`, '');
   } else out.push('');
   if (f.part === 'whole_run') out.push(`Forms opened: ${f.forms.map((x) => `${co(x)}: ${said(x.playerLine)}`).join('; ') || 'none'}. Left out: ${f.leftOut.map((l) => `${co(l)}: ${said(l.line)}`).join('; ') || 'none'}. The run's line: ${said(f.runLine)} (${f.ending ?? 'no ending'})`, '');
-  if (f.part === 'filled_form' && f.route?.kind === 'direction') out.push('The read gave a direction: the first company kept was filled.', '');
+  if (f.part === 'filled_form' && f.route?.kind === 'direction' && f.forms.length > 0) out.push('The read gave a direction: the first company kept was filled.', '');
   out.push(...f.forms.flatMap(formLines));
   out.push(`Case total, both tries: ${usd(f.usdBoth)}`, '');
   return out;

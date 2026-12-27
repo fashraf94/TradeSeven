@@ -103,6 +103,10 @@ describe('every sitting of the made-up pack', () => {
     const f = factOf('D1');
     expect([f.kept.map((k) => k.symbol), f.forms[0].symbol, f.forms[0].chosenBy]).toEqual([['CAT', 'DE'], 'CAT', 'agent']);
     expect(factOf('D4').forms).toEqual([]);
+    // and the print says a company was filled only where one was
+    const print = ownerPrintOf(out.facts, out.meta);
+    const of = (id) => print.slice(print.indexOf(`### ${id}, run 1`)).split('\n### ')[0];
+    expect([of('D1'), of('D4')].map((t) => t.includes('the first company kept was filled'))).toEqual([true, false]);
   });
   it('a read cut off twice goes on as the app goes on, and is marked as failed, never as the model saying idea', () => {
     for (const id of ['S2', 'W3']) {
@@ -141,6 +145,9 @@ describe('the facts of a run of three forms', () => {
       expect([f.firstLookSpend.calls + forms[0], f.firstLookSpend.searches + forms[1], Math.round(f.firstLookSpend.usd * 1e6) + forms[2]], `${f.id} run ${f.run}`).toEqual([f.calls, f.searches, Math.round(f.usd * 1e6)]);
     }
     expect(factOf('W1').forms.every((x) => x.holds.length > 0 && x.own.length > 0)).toBe(true);
+    // a read that names its one company: the player's words, on the record at the read, are not one of the form's new facts
+    const [one] = factOf('W4').forms;
+    expect([factOf('W4').firstLookFacts.map((x) => x.kind), one.holds.length, one.own.some((x) => x.kind === 'observation')]).toEqual([['observation'], 1, false]);
   });
   it('the totals by part are the ledger\'s, both tries in them, and every call is tied to a form', () => {
     const t = out.meta.totals;

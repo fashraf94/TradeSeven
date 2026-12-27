@@ -51,6 +51,7 @@ const { nyDayOf } = await import('./market.mjs');
 const { madeUpModel, madeUpSearch, madeUpSnapshot } = await import('./fakes.mjs');
 const { LEDGER_FILE, LOCK_FILE, prepareEnv } = await import('../offered-directions-run/runtime.mjs');
 const { MODEL_HOST, SEARCH_HOST, seam } = await import('./seams.mjs');
+const { wordingStateOf } = await import('./wording.mjs');
 
 // no inherited key and no database setting in this process; then the two keys, made up for this file
 prepareEnv(null);
@@ -97,7 +98,9 @@ const everyTextIn = (dir) => readdirSync(dir, { recursive: true }).map((p) => pa
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW, shouldAdvanceTime: true });
   root = mkdtempSync(path.join(os.tmpdir(), 'directions-exam-real-rows-'));
-  app = await loadApp();
+  const loaded = await loadApp();
+  // a real run starts only with the plain wording's switch held: that build is not on main yet, so the rows say it is
+  app = { ...loaded, wording: { state: 'held_on', mayRunForReal: true, line: 'the plain wording: held on (a row\'s own words)' } };
 }, 120_000);
 afterAll(() => { vi.useRealTimers(); rmSync(root, { recursive: true, force: true }); delete process.env.CLAUDE_API_KEY; delete process.env.EXA_API_KEY; });
 beforeEach(() => { net.reached.length = 0; net.answer = null; net.open = 0; net.most = 0; });
@@ -189,7 +192,9 @@ describe('once, over every real run of this exam', () => {
     writeFileSync(path.join(mine, 'stopped', LEDGER_FILE), JSON.stringify({ mode: 'real', spentMicros: 7_900_000, reservedMicros: 99_999, sat: [] }));
     net.answer = vendorsOf();
     const out = await real(mine, { pack: packOf(S3) });
-    expect([out.halt, net.reached.length, out.ledger.spentBeforeMicros, out.facts[0].stop]).toEqual(['cap_usd', 0, 7_999_999, 'cut_short']);
+    expect([out.halt, net.reached.length, out.ledger.spentBeforeMicros]).toEqual(['cap_usd', 0, 7_999_999]);
+    // nothing was sent for it, so it was not sat: a later run may start it
+    expect([out.facts, out.meta.notSat, JSON.parse(readFileSync(path.join(out.dir, LEDGER_FILE), 'utf8')).sat]).toEqual([[], [{ id: 'S3', run: 1 }], []]);
   });
   it('an earlier real run whose ledger does not say what it sat, or a folder with no ledger, stops the run before anything is sent', async () => {
     const mine = runsFolder();
@@ -230,8 +235,9 @@ describe('a real run does not start', () => {
     await refused({ market: null }, 'no market snapshot');
     await refused({ capUsd: 8.01 }, 'never raised above $8');
     await refused({ parent: root }, 'made under this exam\'s one runs\' folder');
-    const other = { ...app, wording: { state: 'not_recognised', mayRunForReal: false, line: 'the plain wording: not known' } };
-    await expect(runExam(other, { mode: 'real', founderSaidGo: true, capUsd: 8, pack: packOf(S3), market: market(), runsParent: runsFolder(), name: 'x', log: () => {} })).rejects.toThrow('the plain wording: not known; nothing was sent');
+    for (const wording of [{ fileExists: false }, { fileExists: true, flags: { X: 'on' } }].map(wordingStateOf)) {
+      await expect(runExam({ ...app, wording }, { mode: 'real', founderSaidGo: true, capUsd: 8, pack: packOf(S3), market: market(), runsParent: runsFolder(), name: 'x', log: () => {} })).rejects.toThrow(`${wording.line}; nothing was sent`);
+    }
     expect(net.reached).toEqual([]);
   });
   it('and it stops between two sittings when the New York day changes: the rest are not sat, and are named', async () => {

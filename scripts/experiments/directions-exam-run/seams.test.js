@@ -13,7 +13,7 @@ import { OUTPUT_FORMAT_ALLOWANCE_TOKENS } from '../../../api/_utils/sharedResear
 import { MODEL_PRICES } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import * as offered from '../offered-directions-run/seams.mjs';
 import {
-  ALLOWED_HOSTS, CAP_USD, FORMAT_ALLOWANCE_TOKENS, HALT_AFTER_MODEL_ERRORS, HALT_AFTER_SEARCH_ERRORS, MODEL_HOST, SEARCH_HOST, SEARCH_LARGEST_USD,
+  ALLOWED_HOSTS, CAP_USD, FORMAT_ALLOWANCE_TOKENS, HALT_AFTER, MODEL_HOST, SEARCH_HOST, SEARCH_LARGEST_USD,
   contextNow, inCase, inForm, installFetchGuard, kindOfBody, largestModelUsdOf, makeLedger, newCase, realModelUsdOf, resetRun, seam, searchThroughSeam, sendThroughSeam,
 } from './seams.mjs';
 
@@ -172,10 +172,11 @@ describe('no call of another form is blocked', () => {
     expect(kase.sends.map((s) => s.notSent ?? null)).toEqual([null, 'halted']);
     expect(kase.searches.map((s) => s.notSent)).toEqual(['halted']);
   });
-  it('one bad moment of three forms does not halt a run (six model errors, three search errors); two in a row do; an answer between starts the count again', async () => {
-    expect([HALT_AFTER_MODEL_ERRORS, HALT_AFTER_SEARCH_ERRORS]).toEqual([12, 6]);
+  it('while forms move side by side, one bad moment does not halt a run (six model errors, three search errors); two in a row do; an answer between starts the count again', async () => {
+    expect(HALT_AFTER).toEqual({ oneForm: { model: 4, search: 3 }, sideBySide: { model: 12, search: 6 } });
+    const sideBySide = () => Object.assign(kaseOf(), { phase: 'form' });
     const busy = async () => { throw Object.assign(new Error('Overloaded'), { status: 529 }); };
-    await inCase(kaseOf(), async () => {
+    await inCase(sideBySide(), async () => {
       const ask = async (n) => { for (let i = 0; i < n; i += 1) await sendThroughSeam(body(), {}, null).catch(() => {}); };
       seam.transport = busy;
       await ask(11);
@@ -190,7 +191,19 @@ describe('no call of another form is blocked', () => {
     });
     resetRun();
     seam.searchTransport = async () => { throw new Error('Exa API error 503: busy'); };
-    await inCase(kaseOf(), async () => { for (let i = 0; i < 6; i += 1) { expect(seam.halt).toBeNull(); await searchThroughSeam({ query: 'q' }, {}, null).catch(() => {}); } });
+    await inCase(sideBySide(), async () => { for (let i = 0; i < 6; i += 1) { expect(seam.halt).toBeNull(); await searchThroughSeam({ query: 'q' }, {}, null).catch(() => {}); } });
+    expect(seam.halt).toBe('search_errors_in_a_row');
+  });
+  it('where one form moves at a time, an outage halts the run sooner: four model errors, three search errors, over as many cases', async () => {
+    for (const part of ['read', 'first_look', 'filled_form']) {
+      resetRun();
+      seam.transport = async () => { throw Object.assign(new Error('Overloaded'), { status: 529 }); };
+      for (let i = 0; i < 4; i += 1) { expect(seam.halt, part).toBeNull(); await inCase(newCase({ id: `S${i + 1}`, part, run: 1 }), () => sendThroughSeam(body(), {}, null)).catch(() => {}); }
+      expect(seam.halt, part).toBe('model_errors_in_a_row');
+    }
+    resetRun();
+    seam.searchTransport = async () => { throw new Error('Exa API error 503: busy'); };
+    for (let i = 0; i < 3; i += 1) { expect(seam.halt).toBeNull(); await inCase(kaseOf(), () => searchThroughSeam({ query: 'q' }, {}, null)).catch(() => {}); }
     expect(seam.halt).toBe('search_errors_in_a_row');
   });
   it('a vendor that charges more than its largest halts the run', async () => {
@@ -235,6 +248,7 @@ describe('whose call it is', () => {
   it('a request\'s kind is read from what its answer must hold', () => {
     const of = (...keys) => kindOfBody({ output_config: { format: { schema: { properties: Object.fromEntries(keys.map((k) => [k, {}])) } } } });
     expect([of('reading'), of('sellers', 'candidates'), of('flow', 'candidates'), of('links'), of('question', 'wrongIf', 'findings'), of('question', 'wrongIf'), of('test', 'question'), of()]).toEqual(['read', 'area', 'find', 'link', 'fill', 'retry', 'other', 'other']);
+    expect(kindOfBody({ max_tokens: 200, output_config: { format: { schema: { properties: { test: {}, question: {} } } } } })).toBe('wording');
   });
 });
 

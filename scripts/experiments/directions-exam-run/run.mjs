@@ -12,7 +12,8 @@
 // other's spend.
 //
 // ONCE. Each case is sat as many times as its `runs` says. A real run writes each sitting on its ledger as it starts it,
-// and reads the earlier real runs' ledgers: a sitting one of them started is not started again, however it ended.
+// and reads the earlier real runs' ledgers: a sitting one of them started is not started again, however it ended. (One
+// the cap or a halt stopped before its first call was sent is taken off again: it was not sat.)
 // WHAT THAT AND THE CAP REST ON: nobody deleting, moving or editing a run's folder.
 //
 // WHAT THE SCREEN SHOWS. This harness's own lines only, ids and counts. What the app prints while it runs goes to the
@@ -193,6 +194,12 @@ export async function runExam(deps, opts) {
         sat.push({ id: kase.id, run });
         save(seam.ledger.state);
         const record = await sitCase(deps.drive, { kase, run });
+        // the run stopped before this sitting's first call was sent: it was not sat, and the ledger says so
+        if (seam.halt && ![record.counted, record.firstTry].some((t) => t && [...t.sends, ...t.searches].some((s) => s.sent))) {
+          sat.pop();
+          save(seam.ledger.state);
+          break;
+        }
         put(path.join('records', `${kase.id}.run${run}.json`), json(record));
         try {
           const f = factsOf(record, tools);

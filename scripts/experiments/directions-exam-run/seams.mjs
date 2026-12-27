@@ -36,20 +36,24 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { scrubKeys } from '../offered-directions-run/runtime.mjs';
 import {
-  ALLOWED_HOSTS, FORMAT_ALLOWANCE_TOKENS, MODEL_HOST, NOT_SENT_STATUS, SEARCH_HOST, SEARCH_LARGEST_USD, reportedSearchUsdOf, sha256, usageOf,
+  ALLOWED_HOSTS, FORMAT_ALLOWANCE_TOKENS, HALT_AFTER_MODEL_ERRORS, HALT_AFTER_SEARCH_ERRORS, MODEL_HOST, NOT_SENT_STATUS, SEARCH_HOST, SEARCH_LARGEST_USD, reportedSearchUsdOf, sha256, usageOf,
 } from '../offered-directions-run/seams.mjs';
+import { isWordingCall } from './wording.mjs';
 
 export { ALLOWED_HOSTS, FORMAT_ALLOWANCE_TOKENS, MODEL_HOST, NOT_SENT_STATUS, SEARCH_HOST, SEARCH_LARGEST_USD, sha256 };
 
 /** This exam's cap, in dollars, over every real run of it together. A setting may lower it, never raise it. */
 export const CAP_USD = 8;
 /**
- * Errors in a row, over the whole run, that halt it: the vendor answers nothing but errors. The offered harness's four
- * and three were for one form at a time. Here one advance can hold three forms, and the app tries a dropped model call
- * once more: one bad moment is six model errors and three search errors. Two such moments in a row are needed.
+ * Errors in a row, over the whole run, that halt it: the vendor answers nothing but errors. Where one form moves at a
+ * time, the offered harness's own numbers (four model errors, three search errors): a sitting is sat once, so an outage
+ * must not use up many. While a run's forms move side by side one bad moment is six model errors (the app tries a
+ * dropped call once more) and three search errors, so there two such moments in a row are needed.
  */
-export const HALT_AFTER_MODEL_ERRORS = 12;
-export const HALT_AFTER_SEARCH_ERRORS = 6;
+export const HALT_AFTER = Object.freeze({
+  oneForm: Object.freeze({ model: HALT_AFTER_MODEL_ERRORS, search: HALT_AFTER_SEARCH_ERRORS }), sideBySide: Object.freeze({ model: 12, search: 6 }),
+});
+const haltAfterOf = (by) => (by.part === 'whole_run' && by.phase === 'form' ? HALT_AFTER.sideBySide : HALT_AFTER.oneForm);
 
 const micros = (usd) => Math.round(usd * 1_000_000);
 const microsUp = (usd) => Math.ceil(usd * 1_000_000 - 1e-6);
@@ -179,7 +183,7 @@ export function kindOfBody(body) {
   if (props.links) return 'link';
   if (props.flow) return 'find';
   if (props.question && props.wrongIf) return props.findings ? 'fill' : 'retry';
-  return 'other'; // the plain wording's call, or one this harness does not know (wording.mjs reads which)
+  return isWordingCall(body) ? 'wording' : 'other'; // 'other': a call this harness does not know
 }
 
 const textOf = (response) => (Array.isArray(response?.content) ? response.content : []).filter((b) => b?.type === 'text').map((b) => b.text).join('');
@@ -237,7 +241,7 @@ export async function sendThroughSeam(body, options, inner) {
     const s = rec.error.status;
     if (s !== null && s >= 400 && s < 500 && s !== 429) haltOn(`model_${s}`); // the API refuses the run itself
     seam.modelErrorsInARow += 1;
-    if (seam.modelErrorsInARow >= HALT_AFTER_MODEL_ERRORS) haltOn('model_errors_in_a_row');
+    if (seam.modelErrorsInARow >= haltAfterOf(by).model) haltOn('model_errors_in_a_row');
     if (seam.halt) rec.error.halted = seam.halt;
     seam.ledger.settle(taken.handle, charged, { ended: s === null ? 'no_answer' : `status_${s}` });
     throw err;
@@ -298,7 +302,7 @@ export async function searchThroughSeam(body, opts, real) {
     if (noKey) haltOn('search_no_key');
     else if (m && Number(m[1]) >= 400 && Number(m[1]) < 500 && Number(m[1]) !== 429) haltOn(`search_${m[1]}`);
     seam.searchErrorsInARow += 1;
-    if (seam.searchErrorsInARow >= HALT_AFTER_SEARCH_ERRORS) haltOn('search_errors_in_a_row');
+    if (seam.searchErrorsInARow >= haltAfterOf(by).search) haltOn('search_errors_in_a_row');
     if (seam.halt) rec.error.halted = seam.halt;
     seam.ledger.settle(taken.handle, charged, { ended: m ? `status_${m[1]}` : 'no_answer' });
     // nothing else is blocked: the app's own step goes on after a failed search, and so do the run's other forms

@@ -9,7 +9,7 @@
 //
 //   THE SITTING, only after the founder's own typed "go", on the same day as the market snapshot
 //   (marketSnapshot.run.mjs) and not after 10:00 PM Central:
-//     $env:NODE_USE_SYSTEM_CA = '1'; $env:D3_MODE = 'real'; $env:D3_FOUNDER_SAID_GO = 'yes'; $env:D3_PACK = 'PASTE_THE_PATH_HERE'; $env:D3_OUT = 'sitting-1'; node C:/Users/fashr/portfolio-duel/node_modules/vitest/vitest.mjs run --config scripts/experiments/directions-exam-run/vitest.directions-exam.config.mjs
+//     $env:NODE_USE_SYSTEM_CA = '1'; $env:D3_MODE = 'real'; $env:D3_FOUNDER_SAID_GO = 'yes'; $env:D3_PACK = 'PASTE_THE_PATH_HERE'; $env:D3_OUT = 'sitting-1'; node C:/Users/fashr/portfolio-duel/node_modules/vitest/vitest.mjs run --config scripts/experiments/directions-exam-run/vitest.directions-exam.config.mjs; $env:D3_FOUNDER_SAID_GO = $null
 //
 // SETTINGS
 //   D3_MODE              dry (the default) or real

@@ -5,11 +5,12 @@
 // 27 Dec 2026, section 2). It is not on main yet. Everything this harness knows of it is here, and nowhere else.
 //
 // THREE STATES, NEVER TWO:
-//   not on this build    main has no such file. The pages say so, and never "nothing was written"
+//   not on this build    main has no such file. The pages say so, and never "nothing was written". A REAL RUN REFUSES TO
+//                        START: the sitting waits for the plain wording's call (the go, section 5), and a case is sat once
 //   held on              the switch's file is there, its name is known here, and this process holds it on
-//   not recognised       the switch's file is there and this file does not know its names yet. A REAL RUN REFUSES TO
-//                        START: it would otherwise sit the exam with the wording off, or print "not on this build" of a
-//                        build that has it
+//   not recognised       the switch's file is there and this file does not know its names yet. A real run refuses to
+//                        start: it would otherwise sit the exam with the wording off, or print "not on this build" of
+//                        a build that has it
 //
 // WHEN THAT BUILD HAS MERGED: read the switch's real name into NAMES, set the stored fields' real names in `partOf` and
 // `plainLinesOf`, take the three cases from the app's own code in place of `cardCaseOf`, and run the harness's rows.
@@ -31,7 +32,7 @@ export const holdWordingOn = (real, names = NAMES) => (names && Object.hasOwn(re
  * @returns {{ state: 'not_on_this_build'|'held_on'|'not_held'|'not_recognised', mayRunForReal: boolean, line: string }}
  */
 export function wordingStateOf({ fileExists, flags = null, names = NAMES }) {
-  if (!fileExists) return { state: 'not_on_this_build', mayRunForReal: true, line: `the plain wording: ${NOT_ON_THIS_BUILD}` };
+  if (!fileExists) return { state: 'not_on_this_build', mayRunForReal: false, line: `the plain wording: ${NOT_ON_THIS_BUILD}` };
   if (!names || !flags || !Object.hasOwn(flags, names.mode)) {
     return { state: 'not_recognised', mayRunForReal: false, line: `the plain wording: its switch is on this build and the harness does not know its name (wording.mjs)` };
   }

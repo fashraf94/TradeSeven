@@ -47,7 +47,7 @@ describe('the harness is its own', () => {
     expect([...new Set(taken)].sort()).toEqual(['directionsExam.run.mjs: runtime.mjs', 'drive.mjs: drive.mjs', 'drive.mjs: runtime.mjs', 'market.mjs: runtime.mjs', 'pack.mjs: runtime.mjs', 'run.mjs: runtime.mjs', 'seams.mjs: runtime.mjs', 'seams.mjs: seams.mjs']);
     // its shared ticket, its ledger and its two sends are not among them
     expect(own('seams.mjs').text.match(/import \{([^}]*)\} from '\.\.\/offered-directions-run\/seams\.mjs'/)[1].split(',').map((s) => s.trim()).filter(Boolean).sort())
-      .toEqual(['ALLOWED_HOSTS', 'FORMAT_ALLOWANCE_TOKENS', 'MODEL_HOST', 'NOT_SENT_STATUS', 'SEARCH_HOST', 'SEARCH_LARGEST_USD', 'reportedSearchUsdOf', 'sha256', 'usageOf']);
+      .toEqual(['ALLOWED_HOSTS', 'FORMAT_ALLOWANCE_TOKENS', 'HALT_AFTER_MODEL_ERRORS', 'HALT_AFTER_SEARCH_ERRORS', 'MODEL_HOST', 'NOT_SENT_STATUS', 'SEARCH_HOST', 'SEARCH_LARGEST_USD', 'reportedSearchUsdOf', 'sha256', 'usageOf']);
   });
   it('the paid run\'s own files name no address, and the market vendor\'s is in one file, which asks nothing but on its command', () => {
     expect(PRODUCT.flatMap((f) => [...code(f).matchAll(/https?:\/\/[^\s'"`)$]+/g)].map((m) => `${f.name}: ${m[0]}`)).filter((l) => !l.includes('https://made-up-'))).toEqual(['market.mjs: https://eodhd.com/api']);
@@ -149,8 +149,8 @@ describe('the counts page\'s words', () => {
 
 describe('the plain wording, in one file', () => {
   const names = { mode: 'PLAIN_MODE', on: 'on' };
-  it('three states, never one for another: no file; a switch it knows, held or not; a file it does not know, which no real run starts with', () => {
-    expect(wordingStateOf({ fileExists: false })).toMatchObject({ state: 'not_on_this_build', mayRunForReal: true, line: 'the plain wording: not on this build' });
+  it('three states, never one for another: no file; a switch it knows, held or not; a file it does not know. A real run starts only with the switch held', () => {
+    expect(wordingStateOf({ fileExists: false })).toMatchObject({ state: 'not_on_this_build', mayRunForReal: false, line: 'the plain wording: not on this build' });
     expect(wordingStateOf({ fileExists: true, flags: { PLAIN_MODE: 'on' }, names: null })).toMatchObject({ state: 'not_recognised', mayRunForReal: false });
     expect(wordingStateOf({ fileExists: true, flags: { ANOTHER: 'on' }, names })).toMatchObject({ state: 'not_recognised', mayRunForReal: false });
     expect(wordingStateOf({ fileExists: true, flags: null, names })).toMatchObject({ state: 'not_recognised', mayRunForReal: false });

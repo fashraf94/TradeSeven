@@ -66,10 +66,11 @@ const lookOf = ({ session, record }) => ({
 
 /**
  * The companies in play after the first look's first step, and as they stand while no company is chosen yet: kept before
- * any form is filled over them. The last one is the first look's end.
+ * any form is filled over them. The last one is the first look's end. A read that names its one company chooses it there
+ * and then: what the record held at that read is the whole of that first look.
  */
 function keepLookOf(tried, { session, record }) {
-  if (session.form.choice) return;
+  if (session.form.choice && tried.firstLook) return;
   const look = lookOf({ session, record });
   if (look.steps.length > 0) tried.afterFirstStep ??= look;
   tried.firstLook = look;
