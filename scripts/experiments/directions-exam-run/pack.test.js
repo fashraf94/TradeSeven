@@ -129,10 +129,11 @@ describe('the shape', () => {
     expect(message).not.toContain(SECRET.slice(0, 12));
   });
   it('a file that is no JSON is refused in this harness\'s own words: the reader\'s would quote it', () => {
-    const p = pinned(`{ ${SECRET}`);
-    const message = said(() => openPack({ file: p.file, mode: 'real', repoRoot: REPO_ROOT, expect: p.expect }));
-    expect(message).toContain('it cannot be read as JSON');
-    expect(message).not.toContain(SECRET.slice(0, 12));
+    expect(said(() => JSON.parse('the words'))).toContain('the words'); // the control: the reader quotes what it could not read
+    for (const text of [`{ ${SECRET}`, SECRET, 'the words']) {
+      const p = pinned(text);
+      expect(said(() => openPack({ file: p.file, mode: 'real', repoRoot: REPO_ROOT, expect: p.expect }))).toBe('directions exam: the pack was refused: it cannot be read as JSON; nothing was sent');
+    }
   });
 });
 
