@@ -27,7 +27,7 @@ export { ANSWERS, COVER_NOT_KNOWN_REASON, ROW_NOT_UNDERSTOOD, STATES } from '../
 export { DV_CHECKS, NIGHT, PATTERNS, SECTOR, VOLUME_FLOOR, level, reading, volumeMultiple } from '../archetypeRead/families.js';
 export { LABELS, LINES_VERSION, PLAY_THE_PATTERN, TILE_LINES } from '../archetypeRead/lines.js';
 export { dayText, priceText, tenthsText, unitsOf } from '../archetypeRead/format.js';
-export { filled, valueOf } from '../archetypeRead/read.js';
+export { coverOf, coverStocksOf, filled, planReadOf, valueOf } from '../archetypeRead/read.js';
 export { playerViewOf } from '../archetypeRead/view.js';
 
 // the older level detector of the research window (question 2 of the build prompt). It imports nothing and reads no page,

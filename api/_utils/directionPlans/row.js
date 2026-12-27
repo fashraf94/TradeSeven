@@ -259,6 +259,12 @@ export function chooseRowOf({ sessionId, row, nowMs, todayEt }) {
 export const planLeavesMsOf = (plan) => (plan?.status === 'ended' && Number.isFinite(Date.parse(plan.ended?.at)) ? Date.parse(plan.ended.at) + ROW_KEEP_MS : null);
 
 /**
+ * The day an ended plan ended: the day of the close that ended it where the plan keeps one (its own price test's), else the
+ * Eastern day it was ended on. Null while it is followed. The panel says the same day (planUpdates/panel.js endedDayOf).
+ */
+const endedDayOf = (plan) => (plan.status !== 'ended' ? null : isDay(plan.ended?.day) ? plan.ended.day : typeof plan.ended?.at === 'string' ? etDateOf(plan.ended.at) : null);
+
+/**
  * A followed plan's row: the plan's own id, revision, health and newest story line, and from its form's stored row the
  * same evidence, span, risk, idea and direction it had before it was followed, and where that direction started. `row`
  * null (a plan followed before rows were stored): those fields are null, and its risk reads "Not known yet". The next
@@ -272,7 +278,7 @@ export function followedRowOf({ plan, row, nowMs, todayEt, checkOf = null }) {
   const last = Array.isArray(plan.story) && plan.story.length > 0 ? plan.story.at(-1) : null;
   const state = hasText(plan.health?.state) && Object.hasOwn(ROW.health, plan.health.state) ? plan.health.state : null;
   const leavesMs = planLeavesMsOf(plan);
-  const endedDay = plan.status === 'ended' && typeof plan.ended?.at === 'string' ? ROW.dayOf(etDateOf(plan.ended.at), todayEt) : null;
+  const endedDay = ROW.dayOf(endedDayOf(plan), todayEt);
   const check = plan.status === 'ended' ? null : isDay(plan.nextCheck?.date) ? plan.nextCheck.date : row?.nextCheck ?? null;
   const stored = row ? rowViewOf(row, { todayEt, check }) : {
     lead: ROW_LEAD, symbol: plan.choice?.symbol ?? null, name: hasText(plan.choice?.name) ? plan.choice.name : null,

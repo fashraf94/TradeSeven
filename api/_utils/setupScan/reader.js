@@ -15,6 +15,9 @@
 //   readRow           { state: 'computed', night, row }, or { state: 'not_computed_yet', night, row: null }. `night` is null
 //                     when no night is finished; when it is named, that night is finished and holds no row for the stock,
 //                     which was not on the list that night
+//   readRowOfNight    the same for one named night, `night` the one asked for: `computed` with that night's row; else
+//                     `not_computed_yet`, for a night no row is held of and for one that is not finished (monitoring in
+//                     tabs, the server half: the night a plan came in, and another family's row of the same night)
 //   readCases         { night, open, notFollowed, finished }, each oldest first. `open` holds the cases waiting for their
 //                     fill check too (case.js stateOf tells the two apart); `finished` those with an ending
 
@@ -45,6 +48,13 @@ export async function readRow(db, family, symbol) {
   const latest = await readLatestNight(db, family);
   const row = latest && dataOf(await db.collection('setupScanRows').doc(rowIdOf(latest.night, symbol, family)).get());
   return { state: row ? 'computed' : 'not_computed_yet', night: latest?.night ?? null, row: row ?? null };
+}
+
+/** A stock's row on one named night, never one after the latest finished night. */
+export async function readRowOfNight(db, family, symbol, night) {
+  const latest = await readLatestNight(db, family);
+  const row = latest !== null && night <= latest.night ? dataOf(await db.collection('setupScanRows').doc(rowIdOf(night, symbol, family)).get()) : null;
+  return { state: row ? 'computed' : 'not_computed_yet', night, row };
 }
 
 /** A case as it stood on a finished night, without what a later night has added to it. */

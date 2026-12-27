@@ -15,12 +15,15 @@
 //
 // NOT YOURS IS NOT THERE. A missing id, another player's plan and another player's form are answered alike. Only that is
 // turned into an answer: a reader's own refusal of any other kind, and a database failure, are thrown on for the route to say.
+//
+// THE PATTERN'S REPLAY (monitoring in tabs, the server half, Part E): `&replay=1` asks the same read for a followed plan's replay in
+// place of its picture, on the same terms. The answer is then `{ patternReplay, code }` and names no picture. It is of a plan
+// alone: no form is looked for. The night the plan came in is the price line's first day, whose rule is the update panel's
+// (planUpdates/since.js startDayOf), so the route hands that function in with the day it is.
 
 import { planPictureIsOn } from './mode.js';
 import { REFUSALS } from './model.js';
-import { readPlanPicture } from './reader.js';
-
-const refused = (code) => ({ picture: null, code });
+import { readPatternReplay, readPlanPicture } from './reader.js';
 
 /** What a reader answers, or null when it says the document is not there for this player: the route's 404, and no other refusal. */
 async function heldOrNull(read, id) {
@@ -43,14 +46,19 @@ const NOT_THEIRS = Object.freeze([REFUSALS.planNotThePlayers, REFUSALS.formNotTh
  * @param {boolean} a.admitted   is the Plans tab on for this caller? False is answered as off
  * @param {(id: string) => Promise<object>} a.readPlan  the caller's own stored plan; throws a 404 when it is not theirs or not there
  * @param {(id: string) => Promise<object>} a.readForm  the caller's own stored form session, the same way
- * @returns {Promise<{ picture: object|null, code: string|null }>}
+ * @param {{ startDayOf: (plan: object) => string|null, todayEt: string }|null} [a.replay]  ask for the replay of the plan's pattern: the
+ *   night a plan came in, by the price line's rule, and the Eastern day of the read
+ * @returns {Promise<{ picture: object|null, code: string|null } | { patternReplay: object|null, code: string|null }>}
  */
-export async function pictureAnswerOf(getDb, { uid, id, admitted, readPlan, readForm }) {
-  if (admitted !== true || !planPictureIsOn()) return refused(REFUSALS.off);
+export async function pictureAnswerOf(getDb, { uid, id, admitted, readPlan, readForm, replay = null }) {
+  const said = (value, code) => (replay === null ? { picture: value, code } : { patternReplay: value, code });
+  if (admitted !== true || !planPictureIsOn()) return said(null, REFUSALS.off);
   const plan = await heldOrNull(readPlan, id);
-  const session = plan === null ? await heldOrNull(readForm, id) : null;
-  if (plan === null && session === null) return refused(REFUSALS.notFound);
-  const answer = await readPlanPicture(getDb, { uid, plan, session });
-  if (answer.ok) return { picture: answer.picture, code: null };
-  return refused(NOT_THEIRS.includes(answer.code) ? REFUSALS.notFound : answer.code);
+  const session = plan === null && replay === null ? await heldOrNull(readForm, id) : null;
+  if (plan === null && session === null) return said(null, REFUSALS.notFound);
+  const answer = replay === null
+    ? await readPlanPicture(getDb, { uid, plan, session })
+    : await readPatternReplay(getDb, { uid, plan, startDay: replay.startDayOf(plan), todayEt: replay.todayEt });
+  if (answer.ok) return said(replay === null ? answer.picture : answer.patternReplay, null);
+  return said(null, NOT_THEIRS.includes(answer.code) ? REFUSALS.notFound : answer.code);
 }
