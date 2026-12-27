@@ -11,6 +11,7 @@
 
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { isMarketHoliday } from '../../src/utils/marketCalendar.js';
 import { isCronSecretValid } from '../_utils/cronSecretAuth.js';
 
 const LOG_PREFIX = '[DailyLevelsCron]';
@@ -48,13 +49,6 @@ function getEasternTime() {
   return new Date(etString);
 }
 
-// 2026 US Stock Market Holidays
-// Duplicated from src/constants/battleTimingV4.js since serverless functions can't import from src/.
-const US_MARKET_HOLIDAYS_2026 = [
-  '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03',
-  '2026-05-25', '2026-07-03', '2026-09-07',
-  '2026-11-26', '2026-12-25',
-];
 
 function formatDateStr(d) {
   const yyyy = d.getFullYear();
@@ -67,7 +61,7 @@ function isTradingDay() {
   const et = getEasternTime();
   const day = et.getDay();
   if (day < 1 || day > 5) return false;
-  return !US_MARKET_HOLIDAYS_2026.includes(formatDateStr(et));
+  return !isMarketHoliday(formatDateStr(et));
 }
 
 /**
@@ -83,7 +77,7 @@ function getNextTradingDay(fromDate) {
   for (let i = 0; i < 10; i++) {
     const day = d.getDay();
     const dateStr = formatDateStr(d);
-    if (day >= 1 && day <= 5 && !US_MARKET_HOLIDAYS_2026.includes(dateStr)) {
+    if (day >= 1 && day <= 5 && !isMarketHoliday(dateStr)) {
       return dateStr;
     }
     d.setDate(d.getDate() + 1);
