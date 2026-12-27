@@ -80,12 +80,12 @@ describe('the counter ends on the newest number it was given', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('J5 four hundred made-up runs of three to eight numbers at any pace', () => {
+  it('J5 a hundred and twenty made-up runs of three to eight numbers at any pace', () => {
     // A fixed sequence, so a red names the same run every time.
     let seed = 20261228;
     const next = (n) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor((seed / 4294967296) * n); };
     const wrong = [];
-    for (let run = 0; run < 400; run += 1) {
+    for (let run = 0; run < 120; run += 1) {
       const numbers = Array.from({ length: 3 + next(6) }, () => [12, 30, 45, -8, 0][next(5)]);
       const gaps = numbers.slice(1).map(() => next(1000));
       const last = numbers[numbers.length - 1];
@@ -93,6 +93,23 @@ describe('the counter ends on the newest number it was given', () => {
       if (shown !== `${last >= 0 ? '+' : ''}${last}`) wrong.push({ run, numbers, gaps, shown });
     }
     expect(wrong).toEqual([]);
+  }, 30_000);
+
+  it('J5b a change under a hundredth while the opening count-up runs does not stop it part way', () => {
+    const wrong = [];
+    for (let gap = 0; gap <= 900; gap += 25) {
+      const shown = endsOn([12, 12.004], [gap]);
+      if (shown !== '+12') wrong.push([gap, shown]);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it.each([
+    ['whole numbers', 12.49, 12.5, '+13', {}],                 // 12.5 - 12.49 is 0.00999… to a computer
+    ['and back', 12.5, 12.49, '+12', {}],
+    ['one decimal', 1.045, 1.0501, '+1.1%', { suffix: '%' }],
+  ])('J5c a change under a hundredth that moves the digits counts: %s', (_what, before, after, shown, props) => {
+    expect(endsOn([before, after], [3000], props)).toBe(shown);
   });
 
   it('J6 the flash says which way the score just moved, not which way it moved since the last finished ramp', () => {

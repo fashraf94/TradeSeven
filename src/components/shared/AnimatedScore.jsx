@@ -72,7 +72,9 @@ export default function AnimatedScore({
   //   while a ramp was still running compared equal to `prev` and was dropped.
   //
   // `newest` is the last number accepted, moved the moment it is accepted: the
-  // "ignore a tiny change" test and the flash's direction read it. `countingUp`
+  // "ignore a tiny change" test and the flash's direction read it. A tiny change
+  // is ignored only while the digits stay the same: 12.49 to 12.50 is +12 to +13,
+  // and 12.50 - 12.49 is 0.00999… in floating point. `countingUp`
   // stops the opening count-up once a newer number is accepted. A ramp still
   // STARTS from `prev`, and two change ramps may still overlap (the later one
   // writes last and ends last): AnimatedScore.instant.test.jsx records those
@@ -138,7 +140,7 @@ export default function AnimatedScore({
     // DISPLAYED digits — in floating point 0.03 − 0.02 = 0.00999…, which the raw
     // test would discard, leaving 0.02 on screen while 0.03 is selected.
     const unchanged = fractionDigits === undefined || fractionDigits === null
-      ? Math.abs(diff) < 0.01
+      ? Math.abs(diff) < 0.01 && formatScoreDisplay(target, { suffix }) === formatScoreDisplay(newest.current, { suffix })
       : roundForDisplay(target, fractionDigits) === roundForDisplay(newest.current, fractionDigits);
     if (unchanged) return;
     newest.current = target;
@@ -164,7 +166,7 @@ export default function AnimatedScore({
       }
     };
     rafId.current = requestAnimationFrame(tick);
-  }, [value, instant, fractionDigits]);
+  }, [value, instant, fractionDigits, suffix]);
 
   // V-1 item 2 — the instant switch's effect, in the SAME commit as the render
   // that showed the target. It depends on `instant` as well as `value`: a switch
