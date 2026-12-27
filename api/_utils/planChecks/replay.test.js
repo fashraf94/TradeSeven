@@ -101,18 +101,25 @@ describe('what holds on every replayed check', () => {
     }
   });
 
-  it('words a check removed are nowhere in what it returns: not in the record, the update, the line or a known entry', () => {
+  it('words a check removed, or did not judge, are nowhere in what it returns: not in the record, the update, the line or a known entry', () => {
     const withAbsent = all().filter((r) => Array.isArray(r.n.absent));
-    // why each was removed, written by hand: advice words; a report's figures not named as earnings per share
-    const removedAs = { 15: 'forbidden', 33: 'figures_not_named' };
+    // what became of each, written by hand: advice words, removed; a sentence about a report, not judged (its line is code's)
+    const became = {
+      15: { sentence: 'removed', removed: [{ code: 'forbidden', length: expect.any(Number), hash: expect.stringMatching(/^[0-9a-f]{64}$/) }] },
+      33: { sentence: 'report_line_is_codes', removed: [] },
+    };
     expect(withAbsent.map((r) => r.def.id)).toEqual(['15', '33']);
     for (const r of withAbsent) {
       const text = JSON.stringify(r.out);
       for (const words of r.n.absent) expect(text.includes(words), words).toBe(false);
-      // what is kept of it: why, how long, and a hash
-      const removed = r.out.record.paid.find((p) => p.step === 'two').removed;
-      expect(removed, r.def.id).toEqual([{ code: removedAs[r.def.id], length: expect.any(Number), hash: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+      // what is kept of one that was removed: why, how long, and a hash
+      const { sentence, removed } = r.out.record.paid.find((p) => p.step === 'two');
+      expect({ sentence, removed }, r.def.id).toEqual(became[r.def.id]);
     }
+    // and on every case whose verdict rests on a report, the sentence is that one state and the line is code's
+    const onReport = ran().filter((r) => r.out.record.paid.some((p) => p.step === 'two' && String(p.itemId ?? '').includes('|')));
+    expect(onReport.map((r) => r.def.id)).toEqual(['03', '22', '33']);
+    for (const r of onReport) expect([r.out.record.paid[1].sentence, r.out.line.by, r.out.line.code.endsWith('_report')], r.def.id).toEqual(['report_line_is_codes', 'code', true]);
     // and a refused claim's quote and sentence are kept nowhere either
     for (const id of ['13', '14']) {
       const [{ out }] = rowsByCase.get(id);

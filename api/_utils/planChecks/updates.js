@@ -14,7 +14,7 @@
 //   playerUpdateRefOf   one update's document, by its id: for a caller that reads it inside its own transaction.
 //   ownUpdateOf         a stored document as the asking player's own update, or null.
 //   updateReadOf        the update's optional `read` block, as a player may be sent it, or null.
-//   updateReadBlockOf   the same block, made: for the check's own build, which writes it (none does yet).
+//   updateReadBlockOf   the same block, made: for the check's own build, which writes it (check.js).
 //
 // ONLY THAT PLAYER. Each is asked with the signed-in player's id, which the caller takes from the request and never from
 // a body field. An update is the player's only when its own `userId` says so, read from the document. Another player's
@@ -28,10 +28,10 @@
 //   read { headlines, headlinesCut, priceNights, reportCalendar }
 // headlines: how many headlines the check was handed; headlinesCut: the vendor's answer was cut at its limit, so there
 // were more; priceNights: how many nights of stored prices the check read; reportCalendar: the report calendar was read.
-// THESE ARE COUNTS OF WHAT WAS READ, never of calls, searches or money. No check writes the block yet: the check's own
-// build does, through updateReadBlockOf, so there is one definition of it. Until then no update holds one, updateReadOf
-// answers null, and the panel's part D is not drawn. A block that is not exactly these four, each of its kind, is read as
-// no block: a player is never sent half of one.
+// THESE ARE COUNTS OF WHAT WAS READ, never of calls, searches or money. The check writes the block on every update it
+// makes (since 25 Dec 2026), through updateReadBlockOf, so there is one definition of it. An update of an earlier check
+// holds none: updateReadOf answers null, and the panel's part D is not drawn. A block that is not exactly these four,
+// each of its kind, is read as no block: a player is never sent half of one.
 
 import { IDEA_UPDATES_COLLECTION, UPDATE_SCHEMA_ID, hasText, isIsoDay, isObject } from './model.js';
 

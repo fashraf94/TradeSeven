@@ -28,7 +28,7 @@ import { MODEL_PRICES_PER_MTOK } from '../../../api/_utils/modelPriceTable.js';
 import { MODELS } from '../../../api/_utils/sharedResearch/modelTurn.js';
 import { attemptsOf } from '../../../api/_utils/sharedResearch/formSpend.js';
 import { CHECK_RESULTS, CHECK_STEPS, PLAN_CHECK_RULE_VERSION, PLAN_HEALTH_STATES, WAKE_REASONS, hasText, isIsoDay, isObject } from '../../../api/_utils/planChecks/model.js';
-import { INVISIBLE_CHARACTER, PROMPT_VERSIONS, STEP_TWO_VERDICTS } from '../../../api/_utils/planChecks/paid.js';
+import { INVISIBLE_CHARACTER, PROMPT_VERSIONS, REPORT_LINE_IS_CODES, STEP_TWO_VERDICTS } from '../../../api/_utils/planChecks/paid.js';
 import { PLAN_CHECK_WORDS_VERSION } from '../../../api/_utils/planChecks/lines.js';
 import { cannedPaidStepOf, inputsOfCase, lineOfCase, runCase } from '../../../api/_utils/planChecks/replay.js';
 import { checkRequestOverOf, checkReservationOf, stepAnswerOf, tooLargeAnswerOf } from '../../../api/_utils/planChecks/spend.js';
@@ -503,25 +503,28 @@ export function sittingStepOf({ c, pass, turn, spend, refusal, calls, prices = S
  * the paid steps, the health before and after, whether code ended the plan, the quote and the line as code stored
  * them, the cost), and beside it what became of the model's own sentence:
  *   kept              it passed every rule and is the line a player would read
- *   replaced          it failed a rule, code's line stands in: `replacedFor` says why, `removed` its length and hash
+ *   replaced          it failed a rule, code's line stands in: `replacedFor` says why (the reason, and after a colon its
+ *                     category when it has one), `removed` the reason, the category, the length and the hash
  *   passed_not_shown  it passed, and code's line is shown by rule (a claimed wrong-if, or another result came first)
+ *   report_line_is_codes  the verdict rests on a report, whose line is always code's: the model's sentence was not
+ *                     judged, so it is neither kept nor refused
  *   none              there was no sentence to judge (no second step, a verdict of none, or a refused claim)
- * A removed sentence's words are nowhere: the check never returned them.
+ * A removed sentence's words are nowhere: the check never returned them. Nor are the words of one that was not judged.
  *
  * `knownEntry` is the entry the check would add to the plan's "what we know", whole and exactly as code stored it, or
  * null. Its `text` is the model's own sentence, also when code's line is the one shown: without it that stored
  * sentence would be in no output. The check stores such an entry only for a thing with a link and a day (a headline or
- * a found page). A passed sentence about a report or a price move, where code's line is the one shown, is stored
- * nowhere by the check, so it is in no output either.
+ * a found page). A passed sentence about a price move, where code's line is the one shown, is stored nowhere by the
+ * check, so it is in no output either.
  */
 export function rowOf({ c, out, pass, calls }) {
   const line = lineOfCase(c, out, { pass: pass.pass, model: pass.model });
   const two = out.ran === true ? out.record.paid.find((p) => p.step === 'two') ?? null : null;
-  const sentence = !two || gone(two.sentence) ? 'none' : two.sentence === 'removed' ? 'replaced' : out.line?.by === 'model' ? 'kept' : 'passed_not_shown';
-  const removed = sentence === 'replaced' ? two.removed.map((r) => ({ code: r.code, length: r.length, hash: r.hash })) : [];
+  const sentence = !two || gone(two.sentence) ? 'none' : two.sentence === REPORT_LINE_IS_CODES ? REPORT_LINE_IS_CODES : two.sentence === 'removed' ? 'replaced' : out.line?.by === 'model' ? 'kept' : 'passed_not_shown';
+  const removed = sentence === 'replaced' ? two.removed.map((r) => ({ code: r.code, ...(hasText(r.category) ? { category: r.category } : {}), length: r.length, hash: r.hash })) : [];
   const costMicro = calls.reduce((s, x) => s + x.costMicro, 0);
   return {
-    ...line, passName: pass.name, sentence, replacedFor: [...new Set(removed.map((r) => r.code))], removed,
+    ...line, passName: pass.name, sentence, replacedFor: [...new Set(removed.map((r) => (r.category ? `${r.code}:${r.category}` : r.code)))], removed,
     knownEntry: out.ran === true && isObject(out.known?.add) ? structuredClone(out.known.add) : null,
     calls: calls.map(callViewOf),
     costUsd: costMicro / MICRO, costMicro, costKnown: calls.every((x) => x.costKnown),
@@ -619,7 +622,7 @@ const emptyCounts = () => ({
   paidNothing: 0, paidSteps: 0, callsMade: { one: 0, two: 0 }, callsOk: 0, callsFailed: {}, callsNotSent: {}, secondTries: 0, callsAtCeiling: 0,
   tokensIn: 0, tokensOut: 0, costMicro: 0, elapsedMs: 0,
   plansEnded: 0, health: {}, verdicts: {}, claimsRefused: {},
-  sentences: { kept: 0, replaced: 0, passed_not_shown: 0, none: 0 }, replacedFor: {}, invisibleCharacter: 0,
+  sentences: { kept: 0, replaced: 0, passed_not_shown: 0, [REPORT_LINE_IS_CODES]: 0, none: 0 }, replacedFor: {}, invisibleCharacter: 0,
   lineBy: { model: 0, code: 0, none: 0 }, updatesSent: 0, knownAdded: 0,
 });
 
@@ -650,7 +653,7 @@ function addRow(s, r) {
   s.sentences[r.sentence] += 1;
   // a sentence removed for two reasons is counted under each
   for (const code of r.replacedFor) bump(s.replacedFor, codeOf(code));
-  if (r.replacedFor.includes(INVISIBLE_CHARACTER)) s.invisibleCharacter += 1;
+  if (r.replacedFor.some((code) => code.split(':')[0] === INVISIBLE_CHARACTER)) s.invisibleCharacter += 1;
   s.lineBy[r.lineBy === 'model' ? 'model' : r.lineBy === 'code' ? 'code' : 'none'] += 1;
   if (r.updateSent === true) s.updatesSent += 1;
   if (r.knownAdded === true) s.knownAdded += 1;
@@ -732,13 +735,13 @@ export function countsPageOf({ counts, result, expected = PACK, passes = PASSES,
   out.push('');
   out.push('## The model\'s own sentence, by model');
   out.push('');
-  out.push('A sentence is "kept" when it passed every rule and is the line a player would read; "replaced" when it failed a rule and code\'s line stands in; "passed, not shown" when it passed and code\'s line is shown by rule. A sentence replaced for two reasons is counted under each. The reason `no_line` is a verdict that came with no sentence at all: code\'s line stands in for a sentence the model did not write.');
+  out.push('A sentence is "kept" when it passed every rule and is the line a player would read; "replaced" when it failed a rule and code\'s line stands in; "passed, not shown" when it passed and code\'s line is shown by rule. A sentence replaced for two reasons is counted under each. After a colon is the reason\'s category, one word from a closed list, for the three reasons that have one. The reason `no_line` is a verdict that came with no sentence at all: code\'s line stands in for a sentence the model did not write. "On a report" is a verdict that rests on a report: its line is always code\'s, so the model\'s sentence was not judged and is not among the judged, the kept or the replaced.');
   out.push('');
-  out.push('| Model | Sentences judged | Kept | Replaced by code | Replaced, by reason | Refused for an invisible character | Passed, not shown |');
-  out.push('|---|---|---|---|---|---|---|');
+  out.push('| Model | Sentences judged | Kept | Replaced by code | Replaced, by reason | Refused for an invisible character | Passed, not shown | On a report: the line is code\'s |');
+  out.push('|---|---|---|---|---|---|---|---|');
   for (const [model, c] of Object.entries(counts.byModel)) {
     const judged = c.sentences.kept + c.sentences.replaced + c.sentences.passed_not_shown;
-    out.push(`| \`${model}\` | ${judged} | ${c.sentences.kept} | ${c.sentences.replaced} | ${parts(c.replacedFor)} | ${c.invisibleCharacter} | ${c.sentences.passed_not_shown} |`);
+    out.push(`| \`${model}\` | ${judged} | ${c.sentences.kept} | ${c.sentences.replaced} | ${parts(c.replacedFor)} | ${c.invisibleCharacter} | ${c.sentences.passed_not_shown} | ${c.sentences[REPORT_LINE_IS_CODES]} |`);
   }
   out.push('');
   out.push('## More, by pass');
@@ -764,11 +767,11 @@ export function countsPageOf({ counts, result, expected = PACK, passes = PASSES,
   return `${out.join('\n')}\n`;
 }
 
-/** For each model: how many of its sentences code replaced, by reason, and how many for an invisible character. */
+/** For each model: how many of its sentences code replaced, by reason and category, how many for an invisible character, and on how many reports the line was code's. */
 export function sentenceLinesOf(counts) {
   return Object.entries(counts.byModel).map(([model, c]) => {
     const judged = c.sentences.kept + c.sentences.replaced + c.sentences.passed_not_shown;
-    return `${model}: sentences judged ${judged}; kept ${c.sentences.kept}; replaced by code ${c.sentences.replaced} (by reason: ${parts(c.replacedFor)}); refused for an invisible character ${c.invisibleCharacter}; passed and not shown ${c.sentences.passed_not_shown}`;
+    return `${model}: sentences judged ${judged}; kept ${c.sentences.kept}; replaced by code ${c.sentences.replaced} (by reason: ${parts(c.replacedFor)}); refused for an invisible character ${c.invisibleCharacter}; passed and not shown ${c.sentences.passed_not_shown}; on a report, the line is code's ${c.sentences[REPORT_LINE_IS_CODES]}`;
   });
 }
 
