@@ -24,10 +24,13 @@ const TODAY = '2026-12-23';
 const SELLS = 'It sells pumps to city water works.';
 const QUESTION = 'Will cities keep replacing old pumps?';
 
+// `route: NO_ROUTE` builds a form with no route block at all. (A default value also stands in for an explicit `undefined`, so
+// "no route" cannot be asked for that way: review PT-1.)
+const NO_ROUTE = null;
 const formOf = ({ read = 'sentence', text = 'Cities are replacing old pumps.', route = 'direction', sells = SELLS, ...over } = {}) => ({
   state: 'complete',
   input: { read, text },
-  ...(route === undefined ? {} : { route: { state: 'read', kind: route } }),
+  ...(route === NO_ROUTE ? {} : { route: { state: 'read', kind: route } }),
   choice: { symbol: 'TDWR', name: 'Tidewater Pumps', by: 'agent', fromContext: false },
   candidates: [{ symbol: 'OTHR', name: 'Another Maker', sells: 'It sells something else.' }, { symbol: 'TDWR', name: 'Tidewater Pumps', ...(sells === null ? {} : { sells }) }],
   fields: { question: { state: 'filled', text: QUESTION }, wrongIf: { state: 'filled', text: 'A made-up test.', check: 'news' }, nextCheck: { state: 'filled', date: '2026-12-30', earningsWithin15: [] } },
@@ -47,9 +50,9 @@ describe('where a plan came from, on the stored row', () => {
     ['a sentence routed as an idea', { read: 'sentence', route: 'idea' }, 'thought'],
     ['a sentence routed as an area', { read: 'sentence', route: 'direction' }, 'area'],
     ['a sentence routed to one company', { read: 'sentence', route: 'one_company' }, 'company'],
-    ['a sentence with no route (a form that was never read)', { read: 'sentence', route: undefined }, 'area'],
+    ['a sentence with no route (a form that was never read)', { read: 'sentence', route: NO_ROUTE }, 'area'],
     ['a sentence with a route this build does not know', { read: 'sentence', route: 'something_new' }, 'area'],
-    ['a ticker', { read: 'ticker', text: 'TDWR', route: undefined }, 'company'],
+    ['a ticker', { read: 'ticker', text: 'TDWR', route: NO_ROUTE }, 'company'],
     ['a ticker, whatever its route says', { read: 'ticker', text: 'TDWR', route: 'idea' }, 'company'],
     ['a sentence with no words', { read: 'sentence', text: '', route: 'idea' }, 'company'],
   ])('%s: %j is "%s"; with an offer\'s id it is "offered" and keeps the id', (_name, form, kind) => {
@@ -57,6 +60,39 @@ describe('where a plan came from, on the stored row', () => {
     expect(stored(form).cameFrom).toEqual({ kind, offerId: null });
     expect(cameFromOf(formOf(form), 'made-up-area')).toEqual({ kind: 'offered', offerId: 'made-up-area' });
     expect(stored(form, { offerId: 'made-up-area' }).cameFrom).toEqual({ kind: 'offered', offerId: 'made-up-area' });
+  });
+
+  it('the builder above does what its rows say: "no route" is a form with no route block, and a route with no kind reads the same', () => {
+    expect(Object.hasOwn(formOf({ route: NO_ROUTE }), 'route')).toBe(false);
+    expect(formOf({ route: 'idea' }).route).toEqual({ state: 'read', kind: 'idea' });
+    for (const route of [undefined, null, {}, { state: 'awaiting' }, { kind: null }]) {
+      expect(cameFromOf({ ...formOf({ route: NO_ROUTE }), route }), JSON.stringify(route)).toEqual({ kind: 'area', offerId: null });
+    }
+  });
+
+  // Review PS-4. The sentence a plan opens with says its company gains. Only a candidate is a company the research found to gain
+  // (form.js: "only a company that gains if the idea is right is a candidate"), and a run follows its candidates. A company the
+  // player picked themselves from outside them, through the form's own step, is "only a company": nothing opens that plan.
+  it.each([
+    ['a company the player picked from the context names', { choice: { symbol: 'ELSE', name: 'Elsewhere Corp', by: 'player', fromContext: true } }, true],
+    ['a company on no list of the form', { choice: { symbol: 'NONE', name: 'No Such Maker', by: 'player', fromContext: false } }, true],
+    ['a form with no candidates', { candidates: [] }, true],
+    ['a form whose candidates are missing', { candidates: undefined }, true],
+    // a form with no company has no row at all (planRowOf): the code is asked of the form alone
+    ['a form with no choice', { choice: null }, false],
+    ['a choice with no symbol', { choice: { name: 'Tidewater Pumps', by: 'agent' } }, false],
+  ])('a plan whose company the research did not put forward (%s) is a company, whatever the words were and whatever offer began its run', (_name, over, hasRow) => {
+    for (const route of ['idea', 'direction', NO_ROUTE]) {
+      expect(cameFromOf(formOf({ route, ...over })), String(route)).toEqual({ kind: 'company', offerId: null });
+      expect(cameFromOf(formOf({ route, ...over }), 'made-up-area'), String(route)).toEqual({ kind: 'company', offerId: null });
+    }
+    const row = stored({ route: 'idea', ...over }, { offerId: 'made-up-area' });
+    expect(row === null ? null : row.cameFrom).toEqual(hasRow ? { kind: 'company', offerId: null } : null);
+  });
+  it('a candidate is put forward whatever else it holds: without its "sells" line, and whoever chose it', () => {
+    expect(cameFromOf(formOf({ route: 'idea', sells: null }))).toEqual({ kind: 'thought', offerId: null });
+    expect(cameFromOf(formOf({ route: 'idea', choice: { symbol: 'TDWR', name: 'Tidewater Pumps', by: 'player', fromContext: false } }))).toEqual({ kind: 'thought', offerId: null });
+    expect(cameFromOf(formOf({ route: 'direction', choice: { symbol: 'OTHR', name: 'Another Maker', by: 'agent', fromContext: false } }), 'made-up-area')).toEqual({ kind: 'offered', offerId: 'made-up-area' });
   });
 
   it('an id that is no short plain string is no id: the row says what the words were', () => {
@@ -116,6 +152,16 @@ describe('the two facts as the screen reads them', () => {
       expect(view(older({ direction })).cameFrom, direction).toEqual({ kind: 'area', offerId: null });
     }
     for (const direction of [null, undefined, '']) expect(view(older({ direction })).cameFrom, String(direction)).toEqual({ kind: 'company', offerId: null });
+  });
+  // Reviews PS-1 and PW-6. The ruling on item 6 is built to its letter ("else typed text gives the typed-area line ... Skip the extra
+  // field"): an older row cannot say how its words were read, so words that named ONE COMPANY, or that were a thought, read as an
+  // area too. A row stored by this build for the same words says "company" or "thought". The build's record puts this to the plan thread.
+  it('to the letter of item 6: an older row whose words named one company, or were a thought, reads as an area', () => {
+    for (const direction of ['Tidewater will sell fewer pumps.', 'Cities are running out of water.']) {
+      expect(view(older({ direction })).cameFrom, direction).toEqual({ kind: 'area', offerId: null });
+    }
+    expect(stored({ text: 'Tidewater will sell fewer pumps.', route: 'one_company' }).cameFrom.kind).toBe('company');
+    expect(stored({ text: 'Cities are running out of water.', route: 'idea' }).cameFrom.kind).toBe('thought');
   });
   it('an older row has no "sells" line: its `idea` may be the form\'s question, so nothing is said to be that line', () => {
     expect(view(older())).toMatchObject({ sells: null, idea: SELLS });

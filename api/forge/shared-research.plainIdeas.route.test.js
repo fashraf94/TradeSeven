@@ -146,6 +146,8 @@ async function send(uid, method, payload) {
   state.user = { uid };
   const r = { statusCode: null, body: null, setHeader: () => r, status: (c) => { r.statusCode = c; return r; }, json: (b) => { r.body = b; return r; } };
   await handler(method === 'POST' ? { method, headers: {}, query: {}, body: payload } : { method, headers: {}, query: payload, body: undefined }, r);
+  // every answer the route gave, with what asked for it: the rows that ask "which answer names the offer's id" read this (review PR-4)
+  state.sent.push({ asked: method === 'POST' ? `${payload?.action} ${payload?.op}` : Object.keys(payload ?? {}).sort().join('+'), tab: method === 'GET' && payload?.list === 'plans', status: r.statusCode, body: r.body });
   return { status: r.statusCode, body: r.body };
 }
 const good = (r) => { expect(r.status, JSON.stringify(r.body)).toBe(200); return r.body; };
@@ -174,7 +176,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW_MS);
   vi.stubEnv('INVITED_PLAYER_UIDS', INVITED);
-  Object.assign(state, { form: 'allowlist', turns: [], retrievals: [], close: () => CLOSE, logs: [], lines: [], earnings: {}, answer: answers() });
+  Object.assign(state, { form: 'allowlist', turns: [], retrievals: [], close: () => CLOSE, logs: [], lines: [], sent: [], earnings: {}, answer: answers() });
   for (const m of CONSOLE) vi.spyOn(console, m).mockImplementation((...args) => { state.lines.push(args.map((a) => (typeof a === 'string' ? a : a instanceof Error ? `${a.stack} ${JSON.stringify(a)}` : JSON.stringify(a))).join(' ')); });
   freshEnv();
 });
@@ -231,6 +233,57 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       expect(state.turns.some(holds(OFFER_TEXT))).toBe(true);
       expect([state.turns.length > 3, state.retrievals.length > 1, state.logs.length > 3, state.lines.length > 0, pathsUnder('ideaEvents/').length > 5, pathsUnder('researchWork/').length, pathsUnder('ideaPlans/').length]).toEqual([true, true, true, true, true, 3, 1]);
       expect(seen.at(-1).forms.map((f) => f.state).sort()).toEqual(['finished', 'finished', 'not_finished']);
+    });
+
+    // Review PR-4. The row above reads the answers of the run's start and its steps. This one reads EVERY answer the route gives about
+    // those plans: the run read back, each form, the picture's panel, a plan saved, read and stopped, the same press again, a refusal.
+    it('of every answer the route gives, only the tab\'s names the offer\'s id: in its list of offers, and on a row as where the plan came from', async () => {
+      const seen = await drive(uid, { offerId: OFFER });
+      const { runId } = seen[0];
+      const board = (await tabOf(uid)).rows;
+      const [one, two] = board;
+      const saved = good(await post(uid, { action: 'plan', op: 'save', sessionId: one.sessionId })).plan;
+      await get(uid, { runId });
+      for (const x of board) await get(uid, { sessionId: x.sessionId });
+      await get(uid, { panel: one.sessionId });
+      await get(uid, { list: 'open' });
+      await get(uid, { list: 'open', runId });
+      await post(uid, { action: 'plan', op: 'read', planId: one.sessionId });
+      await post(uid, { action: 'plan', op: 'list' });
+      await tabOf(uid);
+      await post(uid, { action: 'plan', op: 'stop', planId: one.sessionId, rev: saved.rev + 7 });
+      await post(uid, { action: 'plan', op: 'stop', planId: one.sessionId, rev: saved.rev });
+      await post(uid, { action: 'plan', op: 'save', sessionId: two.sessionId });
+      await tabOf(uid);
+      // the same press again (a replay of the start), a press with another offer, and presses the route refuses
+      await start(uid, { offerId: OFFER });
+      await start(uid, { requestId: 'req-2', offerId: OFFER });
+      await post(uid, { action: 'run', op: 'advance', runId });
+      await post(uid, { action: 'run', op: 'zzz', runId });
+      await post(uid, { action: 'plan', op: 'nope', planId: one.sessionId });
+
+      const id = (value) => JSON.stringify(value ?? null).includes('quetzal');
+      // what was asked was answered: each kind of answer is here, the good ones and the refusals
+      const asked = state.sent.map((a) => a.asked);
+      for (const kind of ['run start', 'run advance', 'runId', 'sessionId', 'panel', 'list', 'list+runId', 'plan save', 'plan read', 'plan list', 'plan stop', 'run zzz', 'plan nope']) expect(asked, kind).toContain(kind);
+      expect(state.sent.filter((a) => a.status === 200).length).toBeGreaterThan(15);
+      expect(state.sent.filter((a) => a.status !== 200).length).toBeGreaterThan(2);
+      // only the tab's answers name the id
+      expect(state.sent.filter((a) => id(a.body)).map((a) => a.asked)).toEqual(state.sent.filter((a) => a.tab).map((a) => a.asked));
+      expect(state.sent.filter((a) => a.tab)).toHaveLength(3);
+      // and there in two places only: the tab's own list of the offers a player may pick (it sent their ids before this build: the pick
+      // is sent back by id), and `cameFrom.offerId` on a row. With those two taken out, the answer names it nowhere
+      for (const { body } of state.sent.filter((a) => a.tab)) {
+        expect(body.offers.map((o) => o.id)).toEqual([OFFER, 'another-area']);
+        expect(body.rows.map((x) => x.cameFrom)).toEqual(body.rows.map(() => ({ kind: 'offered', offerId: OFFER })));
+        expect(id({ ...body, offers: [], rows: body.rows.map((x) => ({ ...x, cameFrom: { kind: x.cameFrom.kind } })) })).toBe(false);
+        // each of the two is seen by that reading when it is left in
+        expect(id({ ...body, rows: [] })).toBe(true);
+        expect(id({ ...body, offers: [] })).toBe(true);
+      }
+      // still in no prompt, search, log line or document but the research session, after all of it
+      expect([state.turns.filter(id), state.retrievals.filter(id), state.logs.filter(id), state.lines.filter(id)]).toEqual([[], [], [], []]);
+      expect([...env.store.keys()].filter((p) => id(env.doc(p))).sort()).toEqual(pathsUnder('sharedResearchSessions/').sort());
     });
 
     it('no sentence of an opening is stored or sent: the server keeps a code, an id and the company\'s line', async () => {

@@ -65,8 +65,19 @@ const KINDS = {
     sent: { direction: 'Northline will win the grid', cameFrom: { kind: 'company', offerId: null }, sells: null, idea: QUESTION },
     kind: null, opening: null, line: QUESTION, quoted: '"Northline will win the grid"',
   },
+  // Review PT-3. A company alone whose row DOES keep the line on what the company sells (every row stored by this build does): still nothing
+  // changes. That line is the row's line, once, as before: it is no under-line, for there is no sentence over it.
+  'a ticker alone, whose row keeps what the company sells': {
+    sent: { direction: null, cameFrom: { kind: 'company', offerId: null }, sells: SELLS, idea: SELLS }, kind: null, opening: null, line: SELLS, quoted: null,
+  },
+  'one company named in a sentence, whose row keeps what the company sells': {
+    sent: { direction: 'Northline will win the grid', cameFrom: { kind: 'company', offerId: null }, sells: SELLS, idea: SELLS },
+    kind: null, opening: null, line: SELLS, quoted: '"Northline will win the grid"',
+  },
   'a row that does not say where it came from': { sent: { direction: AREA }, kind: null, opening: null, line: SELLS, quoted: `"${AREA}"` },
 };
+/** What makes a row a followed plan's, as the tab's rows have it. */
+const FOLLOWED = { kind: 'followed', planId: 'p-1', rev: 1 };
 
 let view;
 let errors;
@@ -110,6 +121,24 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
       for (const words of [SELLS, QUESTION]) expect(one('[data-hub-plan-row]').textContent, words).not.toContain(words);
     } else {
       // nothing changes: the row's line, and the player's words in their quotes under it when they typed a sentence
+      expect([idea.textContent, Object.hasOwn(idea.dataset, 'hubPlanOpening')]).toEqual([line, false]);
+      expect(one('[data-hub-plan-direction]')?.textContent ?? null).toBe(quoted);
+      expect(one('[data-hub-plan-row]').textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
+    }
+  });
+
+  // Review PT-2. A plan the player follows is a row of the board's other half, drawn by the same row: it opens the same way.
+  it.each(Object.entries(KINDS))('a followed plan, %s: the same', (_name, { sent, kind, opening, line, quoted }) => {
+    const row = rowOf({ ...sent, ...FOLLOWED });
+    expect(row.kind).toBe('followed');
+    showBoard(layout, row);
+    const idea = one('[data-hub-plan-idea]');
+    expect(one('[data-hub-plan-row]')).not.toBeNull();
+    if (opening) {
+      expect([idea.textContent, idea.dataset.hubPlanOpening]).toEqual([opening, kind]);
+      expect(one('[data-hub-plan-direction]')).toBeNull();
+      for (const words of [SELLS, QUESTION]) expect(one('[data-hub-plan-row]').textContent, words).not.toContain(words);
+    } else {
       expect([idea.textContent, Object.hasOwn(idea.dataset, 'hubPlanOpening')]).toEqual([line, false]);
       expect(one('[data-hub-plan-direction]')?.textContent ?? null).toBe(quoted);
       expect(one('[data-hub-plan-row]').textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
@@ -193,9 +222,19 @@ describe.each(['phone', 'desktop'])('the top of a plan\'s own page, %s', (layout
     expect(one('[data-hub-plan-sells]').compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('a followed plan opens the same way', () => {
-    showPage(layout, rowOf({ ...KINDS['an offered direction'].sent, kind: 'followed', planId: 'p-1', rev: 1 }));
-    expect([one('[data-hub-plan-opening]').textContent, one('[data-hub-plan-sells]').textContent]).toEqual([KINDS['an offered direction'].opening, SELLS]);
+  it.each(Object.entries(KINDS))('a followed plan, %s: the same', (_name, { sent, kind, opening, under, line, quoted }) => {
+    showPage(layout, rowOf({ ...sent, ...FOLLOWED }));
+    const lines = [...header().querySelectorAll('p')].map((p) => p.textContent);
+    if (opening) {
+      const top = one('[data-hub-plan-opening]');
+      expect([top.textContent, top.dataset.hubPlanOpening]).toEqual([opening, kind]);
+      expect(one('[data-hub-plan-sells]')?.textContent ?? null).toBe(under);
+      expect(lines.filter((words) => words.startsWith('"'))).toEqual([]);
+    } else {
+      expect([one('[data-hub-plan-opening]'), one('[data-hub-plan-sells]')]).toEqual([null, null]);
+      expect(lines.filter((words) => [SELLS, QUESTION].includes(words))).toEqual([line]);
+      expect(lines.filter((words) => words.startsWith('"'))).toEqual(quoted ? [quoted] : []);
+    }
   });
 
   it('the player\'s words are only ever text in it', () => {

@@ -124,14 +124,21 @@ export function ideaOf(form) {
  *   offered   an offered direction started the run: `offerId` is the id the route kept (only one its list of offers holds)
  *   thought   the player typed words and the read step routed them as an idea
  *   area      the player typed words and the read step routed them as an area (a sentence form with no route reads so too)
- *   company   only a company or a ticker: typed as a ticker, or words the read step routed to one company
+ *   company   only a company or a ticker: typed as a ticker, or words the read step routed to one company. And a plan whose
+ *             company the research did not put forward, whatever its run began with (review PS-4): the sentence says the
+ *             company gains, and only a candidate is a company the research found to gain (form.js: "only a company that
+ *             gains if the idea is right is a candidate"). A run follows its candidates, so this is a pick the player made
+ *             themselves, through the form's own step.
  */
 export const CAME_FROM_KINDS = Object.freeze(['offered', 'thought', 'area', 'company']);
 const NOT_OFFERED = (kind) => ({ kind, offerId: null });
 /** An offer's id as a row keeps it: a short plain string. Anything else is no id. */
 const offerIdOf = (v) => (hasText(v) && v.length <= 80 ? v : null);
+/** Is the plan's company one of the form's candidates? */
+const putForward = (form) => hasText(form?.choice?.symbol) && (Array.isArray(form.candidates) ? form.candidates : []).some((c) => c?.symbol === form.choice.symbol);
 
 export function cameFromOf(form, offerId = null) {
+  if (!putForward(form)) return NOT_OFFERED('company');
   const id = offerIdOf(offerId);
   if (id !== null) return { kind: 'offered', offerId: id };
   if (form?.input?.read !== 'sentence' || !hasText(form.input.text)) return NOT_OFFERED('company');

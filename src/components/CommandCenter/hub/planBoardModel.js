@@ -105,26 +105,35 @@ function offeredOpeningOf(offerId) {
   return key !== null && Object.hasOwn(PLANS.opening.offered, key) ? PLANS.opening.offered[key] : null;
 }
 
-/** A mark that ends a player's own words: theirs is kept. */
-const ENDS = /[.?!…]$/;
-/** A mark left at the end that ends nothing (a comma, a colon, a dash): the full stop takes its place. */
-const HANGS = /[\s,;:-]+$/;
+/**
+ * A mark that ends a player's own words: theirs is kept. A full stop, a question mark or an exclamation mark in any script (Unicode's
+ * sentence terminals), or "…"; and after it, what may still close the words: a quote mark or a bracket ('He said "stop."').
+ */
+const ENDS = /[\p{Sentence_Terminal}…][\p{Quotation_Mark})\]]*$/u;
+/** A mark left at the end that ends nothing (a comma, a colon, a dash of any length): it goes, and the full stop takes its place. */
+const HANGS = /[\s,;:\p{Dash}]+$/u;
 /** What a cut leaves at its end: the mark of a cut takes its place. */
-const LOOSE_END = /[\s.,;:!?…-]+$/;
+const LOOSE_END = /[\s,;:\p{Dash}\p{Sentence_Terminal}…]+$/u;
+
+/** The player's words on one line: a row of spaces or a line break between two words is one space, and none stands at either end. */
+const oneLineOf = (typed) => (typeof typed === 'string' ? typed.trim().replace(/\s+/g, ' ') : '');
 
 /**
- * The player's words as the sentence quotes them. Whole: with the mark that ends them, or a full stop when they have none. Past `most`
- * characters: cut at the last whole word, and "…" is the mark that ends them, with no full stop after it. A row of spaces or a line break
- * between two words is one space.
+ * The player's words (on one line) as the sentence quotes them. Whole: with the mark that ends them, or a full stop when they have none; a
+ * comma or a dash left hanging after them goes first, so the words never end in two marks ("The grid is full. -" is quoted as "The grid is
+ * full."). Past `most` characters: cut at the last whole word, and "…" is the mark that ends them, with no full stop after it. Words that
+ * are nothing but such marks are left as typed.
  */
-function quotedWordsOf(typed, most) {
-  const words = typed.trim().replace(/\s+/g, ' ');
+function quotedWordsOf(words, most) {
   const letters = [...words];
-  if (most === null || letters.length <= most) return ENDS.test(words) ? words : `${words.replace(HANGS, '')}.`;
+  if (most === null || letters.length <= most) {
+    const ended = words.replace(HANGS, '') || words;
+    return ENDS.test(ended) ? ended : `${ended}.`;
+  }
   const kept = letters.slice(0, most).join('');
   // The cut falls inside a word unless a space follows it: then that word goes too, when there is one before it.
   const wholeWords = letters[most] === ' ' || !kept.includes(' ') ? kept : kept.slice(0, kept.lastIndexOf(' '));
-  return `${wholeWords.replace(LOOSE_END, '')}…`;
+  return `${wholeWords.replace(LOOSE_END, '') || wholeWords}…`;
 }
 
 /**
@@ -148,8 +157,9 @@ export function openingOf(row, { most = null } = {}) {
     return { kind: 'offered', whole: then, said: null, then };
   }
   const kind = from.kind === 'thought' ? 'thought' : from.kind === 'area' || from.kind === 'offered' ? 'area' : null;
-  if (kind === null || !row.direction) return null;
-  const said = PLANS.opening[kind].said(quotedWordsOf(row.direction, most));
+  const words = oneLineOf(row.direction);
+  if (kind === null || words === '') return null;
+  const said = PLANS.opening[kind].said(quotedWordsOf(words, most));
   const then = PLANS.opening[kind].then(company);
   return { kind, whole: [said, then].join(' '), said, then };
 }
