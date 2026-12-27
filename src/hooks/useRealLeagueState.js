@@ -119,8 +119,8 @@ export default function useRealLeagueState(enabled) {
   // human display names (CPUs are synthesized in the adapter). Keyed on the
   // STABLE sorted id-set string, not the doc objects — the subscriptions hand
   // back fresh object identities on every snapshot tick (banking/flip bumps
-  // updatedAt), but the membership rarely changes, so this re-reads users/{uid}
-  // only when the set of ids actually changes (not every tick).
+  // updatedAt), but the membership rarely changes, so this asks for names only
+  // when the set of ids actually changes (not every tick).
   const idsKey = useMemo(
     () => collectUserIds(myGroup, bracket, fieldGroups).sort().join(','),
     [myGroup, bracket, fieldGroups],

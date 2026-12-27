@@ -33,8 +33,9 @@ import {
   selectMyTrainingPod,
   selectBaseLayerField,
   BASE_LAYER_FIELD_OVERFETCH,
-  profileDisplayName,
+  playerNameOrNeutral,
   NEUTRAL_PLAYER_NAME,
+  PLAYER_NAMES_MAX_IDS,
 } from '../constants/leagueTournament';
 
 /** One-shot group read. Returns { id, ...data } or null. */
@@ -372,31 +373,57 @@ export function subscribeBaseLayerGroups(baseLayerWeek, callback, { max = 12, in
   });
 }
 
+export const PLAYER_NAMES_URL = '/api/tournament/player-names';
+const PLAYER_NAMES_RETRY_MS = 1500;
+
+// The names already answered, kept while the page is open: a player cannot change theirs. So a new group in the field
+// asks for its own seats only, and a later request that fails takes no name off the screen. "Player" is never kept.
+const knownNames = new Map();
+/** Tests only. */
+export function forgetPlayerNames() { knownNames.clear(); }
+
+/** One request for up to PLAYER_NAMES_MAX_IDS names, sent once more when it gets no answer. {} when that fails too. */
+async function askPlayerNames(ids) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      const res = await fetchWithAuth(`${PLAYER_NAMES_URL}?ids=${ids.map(encodeURIComponent).join(',')}`);
+      if (!res.ok) throw new Error(`the server answered ${res.status}`);
+      return (await res.json())?.names ?? {};
+    } catch (error) {
+      if (tries > 1) {
+        console.warn(`[TournamentGroupService] ${ids.length} names not read — showing "${NEUTRAL_PLAYER_NAME}":`, error?.message);
+        return {};
+      }
+      await new Promise((resolve) => setTimeout(resolve, PLAYER_NAMES_RETRY_MS));
+    }
+  }
+}
+
 /**
  * Resolve human display names for the redesign surfaces (League Next-Arc Phase 1,
- * founder ruling A): the CLIENT twin of the leaderboard writer's resolveDisplayNames,
- * through the SAME name chain (leagueTournament.js profileDisplayName) — the
- * NESTED `users/{uid}.profile.displayName`, then `.profile.username`, the shape
- * src/firebase/authService.js writes; the top-level fields are a legacy fallback
- * only. A missing, nameless or unreadable profile reads as NEUTRAL_PLAYER_NAME —
- * NEVER the raw id — and a read failure never blocks a render. CPU seats are
- * EXCLUDED here: their names are synthesized deterministically from the archetype
- * in leagueAdapter.cpuSeatName (no doc read). One-shot batched read (not a
+ * founder ruling A). The SERVER reads the profiles and answers names only
+ * (api/tournament/player-names.js, through the League's one name chain,
+ * leagueTournament.js profileDisplayName): a profile holds its player's e-mail,
+ * and firestore.rules lets a browser read no profile but its own player's
+ * (pilot audit, item A). A name the server does not answer reads as
+ * NEUTRAL_PLAYER_NAME — NEVER the raw id — and a failure never blocks a render.
+ * CPU seats are EXCLUDED here: their names are synthesized deterministically
+ * from the archetype in leagueAdapter.cpuSeatName. One-shot, in batches (not a
  * subscription) — names are stable. Returns a { [uid]: name } map.
  */
 export async function fetchDisplayNames(odUserIds) {
-  const names = {};
   const humans = [...new Set(odUserIds || [])].filter(id => typeof id === 'string' && id && !isCpuUserId(id));
-  await Promise.all(humans.map(async (uid) => {
-    try {
-      const snap = await getDoc(doc(db, 'users', uid));
-      names[uid] = (snap.exists() ? profileDisplayName(snap.data(), uid) : null) ?? NEUTRAL_PLAYER_NAME;
-    } catch (error) {
-      console.warn(`[TournamentGroupService] users/${uid} read failed — showing "${NEUTRAL_PLAYER_NAME}":`, error?.message);
-      names[uid] = NEUTRAL_PLAYER_NAME;
+  const unknown = humans.filter(uid => !knownNames.has(uid));
+  const batches = [];
+  for (let i = 0; i < unknown.length; i += PLAYER_NAMES_MAX_IDS) batches.push(unknown.slice(i, i + PLAYER_NAMES_MAX_IDS));
+  await Promise.all(batches.map(async (ids) => {
+    const answered = await askPlayerNames(ids);
+    for (const uid of ids) {
+      const name = playerNameOrNeutral(answered[uid], uid);
+      if (name !== NEUTRAL_PLAYER_NAME) knownNames.set(uid, name);
     }
   }));
-  return names;
+  return Object.fromEntries(humans.map(uid => [uid, knownNames.get(uid) ?? NEUTRAL_PLAYER_NAME]));
 }
 
 /**
