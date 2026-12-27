@@ -471,7 +471,9 @@ describe('a row this folder does not understand says nothing: not judged, with n
     ['nothing yet, with no check failed', altered(ROWS.B1, { failedChecks: [] })],
     ['nothing yet, for a check this mapping does not know', altered(ROWS.B1, { failedChecks: failed('a_check_added_later') })],
     ['the failed checks not a list', altered(ROWS.B2, { failedChecks: null })],
-    ['an answer the scan does not give', altered(ROWS.R1, { answer: 'waiting' })],
+    ['a setup the row calls waiting', altered(ROWS.R1, { answer: 'waiting' })],
+    ['a waiting night, which this pattern has none of, whatever its checks say', altered(ROWS.B2, { answer: 'waiting' })],
+    ['an answer the scan does not give', altered(ROWS.B3, { answer: 'maybe' })],
   ])('ct1: %s', (_what, row) => {
     nothingSaid(read(row));
   });
