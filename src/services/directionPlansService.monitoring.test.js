@@ -5,8 +5,6 @@
 // (__fixtures__/monitoringAnswers.json, made and held by api/_utils/planUpdates/monitoringAnswers.test.js). The network is fetchWithAuth's
 // stand-in; nothing here leaves the machine.
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const net = vi.hoisted(() => ({ calls: [], next: null }));
@@ -16,7 +14,6 @@ vi.mock('../utils/fetchWithAuth', () => ({
 
 import { answerPlanPanel, plansViewOf, readPatternReplay, readPlanPanel } from './directionPlansService';
 import { answers as ANSWERS, refusals as REFUSALS, worlds as WORLDS } from '../components/CommandCenter/__fixtures__/monitoringAnswers.json';
-import { CHECK_STATES, PANEL_OPS, REQUEST_STATES } from '../../api/_utils/planUpdates/model.js';
 
 const ROUTE = '/api/forge/shared-research';
 const FAILED = { ok: false, message: null, code: null, unsure: true };
@@ -25,12 +22,6 @@ const last = () => { const c = net.calls.at(-1); return [c.url, c.method, c.body
 const panelFrom = async (body, status = 200) => { net.next = answer(status, body); return readPlanPanel({ planId: 'plan-1' }); };
 const replayFrom = async (body, status = 200) => { net.next = answer(status, body); return readPatternReplay({ planId: 'plan-1' }); };
 beforeEach(() => { net.calls = []; });
-
-it('the closed lists are the server\'s own, no more and no less', () => {
-  const source = readFileSync(fileURLToPath(new URL('./directionPlansService.js', import.meta.url)), 'utf8');
-  const listOf = (name) => JSON.parse(source.match(new RegExp(`^const ${name} = (\\[[^\\]]*\\]);`, 'm'))[1].replaceAll("'", '"'));
-  expect([listOf('CHECK_CODES'), listOf('PANEL_OPS'), listOf('REQUEST_STATES')]).toEqual([[...CHECK_STATES], [...PANEL_OPS], [...REQUEST_STATES]]);
-});
 
 describe('a followed row\'s last check', () => {
   const rowFrom = (row) => plansViewOf({ rows: [row] }).rows[0];

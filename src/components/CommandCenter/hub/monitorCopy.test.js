@@ -6,7 +6,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { ROW } from '../../../../api/_utils/directionPlans/lines.js';
-import { LINES_STATUS } from '../../../../api/_utils/planUpdates/lines.js';
 import { GUIDE_COPY, agentCalled } from './guideCopy';
 import { PLANS_HUB_COPY } from './hubCopy';
 import { MONITOR_COPY, MONITOR_DRAFTS as D, agentOf } from './monitorCopy';
@@ -228,10 +227,9 @@ describe('the drafts are one block, and stay drafts', () => {
     expect(said).toBe(draft);
   });
 
-  it('there are twenty-three, fifteen and eight, and the server still says its own lines are drafts', () => {
+  it('there are twenty-three, fifteen and eight', () => {
     expect(Object.keys(D)).toHaveLength(23);
     expect(DRAFTS).toHaveLength(23);
-    expect(LINES_STATUS).toBe('draft');
   });
 
   it('no draft stands among the approved lines as well', () => {

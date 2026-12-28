@@ -199,9 +199,9 @@ describe('dark: one route imports the folder, and the folder is off', () => {
     // 2026). It loads no reader and no picture of this folder (the row below holds that). The panel reader's own test reads this
     // folder's stored worlds as its fixture and turns the switch in a mock: a test, which nothing the app runs loads.
     // Monitoring in tabs, the screens (the written go of 27 Dec 2026, ruling 8): the test that makes their examples with the
-    // server's own functions does the same, and asks for a replay as the route asks.
+    // server's own functions does the same, asks for a replay as the route asks, and holds the screen's rounding to this folder's.
     expect(importersIn(FILES)).toEqual(['api/_utils/planUpdates/monitoringAnswers.test.js', 'api/_utils/planUpdates/reader.test.js', 'api/_utils/planUpdates/source.js', ROUTE, `${PRACTICE}practice.mjs`]);
-    expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/monitoringAnswers.test.js')).filter(isTheFolder).sort()).toEqual([`${LIB}__fixtures__/worlds.js`, `${LIB}answer.js`]);
+    expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/monitoringAnswers.test.js')).filter(isTheFolder).sort()).toEqual([`${LIB}__fixtures__/worlds.js`, `${LIB}answer.js`, `${LIB}format.js`]);
     expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/reader.test.js')).filter(isTheFolder)).toEqual([`${LIB}__fixtures__/worlds.js`]);
     expect(importsOf(FILES.find((f) => f.path === 'api/_utils/planUpdates/source.js')).filter(isTheFolder)).toEqual([`${LIB}mode.js`, `${LIB}held.js`]);
     expect(reachedFrom([`${LIB}held.js`]).filter(isTheFolder).sort()).toEqual(['format.js', 'held.js', 'model.js', 'source.js', 'steps.js'].map((n) => `${LIB}${n}`));

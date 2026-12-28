@@ -1,7 +1,7 @@
 // src/components/CommandCenter/hub/replayModel.js
 //
 // Monitoring in tabs, the replay — WHAT ITS THREE VIEWS SAY, AND WHAT PLAYS WHEN, from the replay as the server sent it
-// (api/_utils/planPicture/replay.js). The first night's picture, the days since, tonight's numbers and the levels against tonight's close are the
+// (the plan page's picture folder, replay.js). The first night's picture, the days since, tonight's numbers and the levels against tonight's close are the
 // server's, with their distances and their text. What this file works out itself is only what the go allows (ruling 7 of the prompt's 5.3, and
 // ruling 5 of Dec 27, 2026):
 //   - which day a target was first reached or a stop first broken, and the best close since the follow, from the closes that were sent, by the
@@ -37,7 +37,7 @@ export const firstDayOf = (closes, fits) => closes.find((day) => fits(day.close)
 export const bestCloseOf = (closes) => closes.reduce((best, day) => (best === null || day.close > best.close ? day : best), null);
 
 /**
- * How far a level is from a close, as a percent of the close, by the server's own rule (api/_utils/planPicture/format.js sizeText): one decimal,
+ * How far a level is from a close, as a percent of the close, by the server's own rule (its sizeText; the examples' own test holds the two together): one decimal,
  * rounded half up; two when one would read 0.0; null at the close itself, and for a distance two decimals cannot say.
  */
 export function awayOf(level, close) {

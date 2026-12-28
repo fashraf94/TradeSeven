@@ -11,7 +11,6 @@ import { describe, expect, it, vi } from 'vitest';
 const net = vi.hoisted(() => ({ next: null }));
 vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => net.next }));
 
-import { sizeText } from '../../../../api/_utils/planPicture/format.js';
 import * as service from '../../../services/directionPlansService';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
 import { followedDayOf } from './monitorModel';
@@ -37,16 +36,8 @@ describe('two dates, and how far', () => {
     expect([firstDayOf(DAYS, (close) => close >= 12), firstDayOf(DAYS, (close) => close < 10), firstDayOf(DAYS, (close) => close > 12), firstDayOf([], () => true)]).toEqual(['d2', 'd3', null, null]);
     expect([bestCloseOf(DAYS), bestCloseOf([])]).toEqual([{ date: 'd2', close: 12 }, null]);
   });
-  it('a distance is written as the server writes one, for every price: one decimal, two when one would read 0.0, none at the close itself', () => {
-    let two = 0;
-    for (let close = 3.07; close < 900; close = Math.round(close * 1.193 * 100) / 100) {
-      for (const shift of [0, 0.01, 0.02, 0.05, 0.11, 0.5, 1.234, 3.65, 17.13, close / 3]) for (const level of [close + shift, close - shift]) {
-        const own = sizeText(Math.abs(level - close), close);
-        expect(awayOf(level, close), `${level} from ${close}`).toBe(own === null ? null : `${own}%`);
-        if (/^0\.0\d/.test(own ?? '')) two += 1;
-      }
-    }
-    expect(two).toBeGreaterThan(20);
+  it('a distance: one decimal, rounded half up; two when one would read 0.0; none at the close itself (the server\'s own rule, held to it for every price in api/_utils/planUpdates/monitoringAnswers.test.js)', () => {
+    expect([awayOf(103.65, 100), awayOf(96.35, 100), awayOf(100.05, 100), awayOf(100.04, 100), awayOf(100, 100), awayOf(100.001, 100)]).toEqual(['3.7%', '3.7%', '0.1%', '0.04%', null, null]);
   });
   it.each(REPLAYED)('%s: the server\'s own distances are what the same rule gives', (name) => {
     const { now, hurdles, below, passed } = W[name].replay;
@@ -100,7 +91,7 @@ describe('what the replay holds', () => {
   });
   it('every label is handed on as it was sent', () => {
     for (const name of REPLAYED) expect(modelOf(name).labels, name).toEqual(W[name].replay.labels);
-    expect(modelOf('diversifier').labels).toEqual(['Look only', 'No finished cases yet']);
+    expect(modelOf('diversifier').labels).toEqual(['Look only', 'No results shown yet']);
   });
   it('the days are joined once: the follow\'s night, which both stretches hold, stands one time', () => {
     const model = modelOf('quiet');

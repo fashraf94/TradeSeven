@@ -41,13 +41,17 @@ import { readPlan } from '../ideaPlans/store.js';
 import { playerAnswerOf } from '../invitedPlayers/playerView.js';
 import { checkDbOf, runAt } from '../planChecks/__fixtures__/checkNight.js';
 import { LINES } from '../planChecks/lines.js';
+import { awayOf } from '../../../src/components/CommandCenter/hub/replayModel.js';
 import { pictureAnswerOf } from '../planPicture/answer.js';
+import { sizeText } from '../planPicture/format.js';
 import {
   EVENING_OF_S, PLAYER, S, SPLITS, dateWrongIf, docsOf, indicatedFor, keptBars, laterWorld, nightsTo, priceWrongIf, reportDates, sessionsAfter,
 } from '../planPicture/__fixtures__/worlds.js';
 import { makeWakeDb } from '../planWakes/__fixtures__/wakeDb.js';
 import { readOwnedSession } from '../sharedResearch/store.js';
 import { panelActionOf, panelAnswerOf, rowCheckOf, startDayOf } from './answer.js';
+import { LINES_STATUS } from './lines.js';
+import { CHECK_STATES, PANEL_OPS, REQUEST_STATES } from './model.js';
 import { etDateOf } from './source.js';
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'src', 'components', 'CommandCenter', '__fixtures__', 'monitoringAnswers.json');
@@ -242,12 +246,12 @@ function worldOf({ prices = {}, research = {}, now, on = ON, reports = true, pla
   };
   return { db: makeWakeDb(Object.fromEntries(Object.entries(all).filter(([, doc]) => doc !== undefined)), { nested: true }), nowMs: Date.parse(now), on };
 }
-/** A Diversifier's plan on Cisco, followed on the evening of 21 Dec: the picture folder's own world some sessions later. */
-function diversifierOf({ later, now, docs = {}, plan = {}, world = 'D1' }) {
+/** A Diversifier's plan on Cisco, or a Contrarian's, followed on the evening of 21 Dec: the picture folder's own world some sessions later. */
+function diversifierOf({ later, now, docs = {}, plan = {}, world = 'D1', archetype = 'diversifier' }) {
   const w = laterWorld(world, { later });
   const held = researchOf({ idea: { ...IDEAS.direction, candidates: [candidate({ sells: 'Data centers buy its switches.' })], input: typed('If companies keep building data centers, the ones that sell network gear sell more.') }, symbol: 'CSCO', name: 'Cisco Systems Inc', done: '2026-12-21T20:10:00.000Z', wrongIf: { text: 'Its orders fall in the next report.' } });
   const made = planOf({ session: held[SESSION], record: held[RECORD], userId: PLAYER, nowIso: EVENING_OF_S }).plan;
-  const all = { ...w.docs, ...held, ...reportDates('CSCO', ['2027-02-10'], S), [PLAN]: { ...made, archetype: 'diversifier', ...plan }, ...docs };
+  const all = { ...w.docs, ...held, ...reportDates('CSCO', ['2027-02-10'], S), [PLAN]: { ...made, archetype, ...plan }, ...docs };
   return { db: makeWakeDb(Object.fromEntries(Object.entries(all).filter(([, doc]) => doc !== undefined)), { nested: true }), nowMs: Date.parse(now), on: ON };
 }
 
@@ -367,9 +371,12 @@ const WORLDS = {
   // the newer parts and the prices cannot be read this time; the plan and its updates can
   not_read: () => { const w = afterFirst(); return { ...w, db: failing(w.db, (path) => /^(?:dailyBars|companyReportDates|researchWork|agents)\//.test(path)) }; },
   // ── the pattern ──
-  no_family: () => afterFirst({}, { archetype: 'contrarian' }),
+  no_family: () => afterFirst({}, { archetype: 'degen' }),
   no_archetype: () => afterFirst({}, { docs: { 'agents/agent-1': undefined }, plan: (p) => ({ ...checkedBy([updateOf({ ...FIRST })])(p), archetype: null }) }),
   scan_not_read: () => afterFirst({}, { docs: { [rowDoc('2026-12-30')]: undefined } }),
+  // the Contrarian's own pattern, on Cisco: found on the night the plan came in, and two sessions later. No replay is built for it
+  contrarian_found: () => diversifierOf({ world: 'R1', archetype: 'contrarian', later: [], now: '2026-12-22T15:00:00.000Z' }),
+  contrarian: () => diversifierOf({ world: 'R1', archetype: 'contrarian', later: [[50.3, 50.6], [50.6, 50.9]], now: '2026-12-24T15:00:00.000Z' }),
   // ── the replay's cases ──
   replay_reached: () => with30([439.4, 446.1, 451.7, 456.2, 458.9]),
   replay_reached_and_back: () => with30([441.4, 449.1, 456.2, 449.3, 443.6]),
@@ -425,7 +432,8 @@ const REFUSED = {
   off: () => replayOf({ ...afterFirst(), on: { ...ON, picture: false } }),
   not_found: () => replayOf({ ...afterFirst({}, { docs: { [PLAN]: undefined } }) }),
   plan_not_followed: async () => replayOf(await WORLDS.ended_player()),
-  archetype_has_no_family: () => replayOf(afterFirst({}, { archetype: 'contrarian' })),
+  archetype_has_no_family: () => replayOf(afterFirst({}, { archetype: 'degen' })),
+  no_replay_for_this_family: () => replayOf(WORLDS.contrarian()),
   not_computed_yet: () => replayOf(afterFirst({}, { docs: { [rowDoc('2026-12-30')]: undefined } })),
 };
 
@@ -455,6 +463,28 @@ describe('the monitoring screens\' examples', () => {
   it.each(Object.keys(REFUSED))('a replay refused, %s: the same, under its own code', (code) => {
     expect(made.refusals[code]).toEqual({ patternReplay: null, code });
     expect(kept.refusals[code]).toEqual(made.refusals[code]);
+  });
+});
+
+describe('what the client holds of its own is the server\'s', () => {
+  it('its closed lists are these, no more and no less', () => {
+    const service = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'src', 'services', 'directionPlansService.js'), 'utf8');
+    const listOf = (name) => JSON.parse(service.match(new RegExp(`^const ${name} = (\\[[^\\]]*\\]);`, 'm'))[1].replaceAll('\'', '"'));
+    expect([listOf('CHECK_CODES'), listOf('PANEL_OPS'), listOf('REQUEST_STATES')]).toEqual([[...CHECK_STATES], [...PANEL_OPS], [...REQUEST_STATES]]);
+  });
+  it('the server\'s own lines are drafts, like the screens\' new ones, until the founder has approved them', () => {
+    expect(LINES_STATUS).toBe('draft');
+  });
+  it('how far a level is from a close is by its rule, for every price: one decimal, two when one would read 0.0, none at the close itself', () => {
+    let two = 0;
+    for (let close = 3.07; close < 900; close = Math.round(close * 1.193 * 100) / 100) {
+      for (const shift of [0, 0.01, 0.02, 0.05, 0.11, 0.5, 1.234, 3.65, 17.13, close / 3]) for (const level of [close + shift, close - shift]) {
+        const own = sizeText(Math.abs(level - close), close);
+        expect(awayOf(level, close), `${level} from ${close}`).toBe(own === null ? null : `${own}%`);
+        if (/^0\.0\d/.test(own ?? '')) two += 1;
+      }
+    }
+    expect(two).toBeGreaterThan(20);
   });
 });
 

@@ -220,7 +220,7 @@ describe('the words around the agent', () => {
     const { before_off: found, replay_reached: breakout, diversifier: second } = W;
     expect(of(found)).toEqual(['Trend Follower, Pullback and Resume', found.panel.scan.labels]);
     expect(of(breakout)).toEqual([breakout.panel.pattern.now.step.line, breakout.panel.scan.labels]);
-    expect(of(second)[1]).toEqual(['Look only', 'No finished cases yet']);
+    expect(of(second)[1]).toEqual(['Look only', 'No results shown yet']);
     // nothing to name: the scan's own line stands whole, whatever its length
     expect(of(changed('quiet', { pattern: { ...W.quiet.panel.pattern, now: null } }))[0]).toBe(W.quiet.panel.scan.line);
     expect(of(changed('quiet', { pattern: null }))[0]).toBe(W.quiet.panel.scan.line);
