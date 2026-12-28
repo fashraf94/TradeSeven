@@ -54,7 +54,7 @@ export function openSlideOf({ row, panel }) {
   const stock = stockOf(row);
   const parts = partsOf(panel, stock);
   if (parts === null) return { lines: [say(M.answers.notKnown)], gap: null };
-  return { lines: openLinesOf(parts, { row, quote: ideaOf(row).quote, stock }), gap: gapOf(parts, picturesOf({ row, panel, parts })) };
+  return { lines: openLinesOf(parts, { row, quote: ideaOf(row).quote, stock }), gap: gapOf(parts, picturesOf({ row, panel, parts, stock })) };
 }
 
 // ── what the research stands on ─────────────────────────────────────────────

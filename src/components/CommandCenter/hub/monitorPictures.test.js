@@ -21,7 +21,7 @@ const [PREMISE, LINK] = [{ id: 'premise' }, { id: 'link' }];
 const ids = (pictures) => pictures.map((one) => one.id);
 /** A made-up plan: what its row says, and what its company does. */
 const plan = ({ parts = [PREMISE, LINK], symbol = 'NRTL', industry = 'Construction & Engineering', ...row }) => picturesOf({
-  row: { symbol, name: 'Northline Grid Inc', direction: null, idea: null, cameFrom: null, ...row }, panel: { symbol, companyInfo: { name: 'Northline Grid Inc', industry, list: 'game' } }, parts,
+  row: { direction: null, idea: null, cameFrom: null, ...row }, panel: { symbol, companyInfo: { name: 'Northline Grid Inc', industry, list: 'game' } }, parts, stock: 'Northline Grid',
 });
 
 describe('the company\'s picture', () => {
@@ -59,7 +59,7 @@ describe('the words that call a picture', () => {
 });
 
 describe('a plan\'s pictures', () => {
-  it('what its words call, in the order they come, two at the most, and the company last by its short name', () => {
+  it('what its words call, in the order they come, two at the most, and the company last by its name', () => {
     expect(plan({ direction: 'Data centers need power plants, copper and water.' })).toEqual([
       { id: 'data-centers-and-cell-towers', label: 'Data centers' }, { id: 'data-center-electricity', label: 'Power plants' }, { id: 'building-crews', label: 'Northline Grid' },
     ]);
@@ -98,7 +98,8 @@ describe('a plan\'s pictures', () => {
     ['contrarian', ['data-centers-and-cell-towers', 'mobile-and-home-internet']],
   ])('%s, as the server sends it', (name, expected) => {
     const { row, panel } = W[name];
-    const pictures = picturesOf({ row, panel, parts: partsOf(panel, stockOf(row)) });
-    expect([ids(pictures), pictures.at(-1).label]).toEqual([expected, stockOf(row)]);
+    const stock = stockOf(row);
+    const pictures = picturesOf({ row, panel, parts: partsOf(panel, stock), stock });
+    expect([ids(pictures), pictures.at(-1).label]).toEqual([expected, stock]);
   });
 });

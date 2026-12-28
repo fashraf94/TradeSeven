@@ -168,7 +168,7 @@ export function ideaSlideOf({ row, panel }) {
   const parts = (read ?? []).map((part) => ({ ...part, badge: part.open ? M.idea.open : M.idea.hasSource, line: partLineOf(part, quote) }));
   return {
     heading: heading ?? M.slides.idea, above, level: panel.level, levelWord: M.idea.levels[panel.level] ?? null,
-    pictures: picturesOf({ row, panel, parts: read }), parts, first: parts.find((part) => part.open)?.id ?? (sells ? 'company' : parts[0]?.id ?? null), sells: sells && say(sells),
+    pictures: picturesOf({ row, panel, parts: read, stock }), parts, first: parts.find((part) => part.open)?.id ?? (sells ? 'company' : parts[0]?.id ?? null), sells: sells && say(sells),
     alone: hasNoPart(read) && !sells && panel.test ? say(panel.test.line, M.wrong.test) : null,
     door: M.idea.openPlan(stock),
   };
