@@ -20,7 +20,7 @@ export const PROMPT_NAME = 'archetype-sentence/1';
 
 /** The fixed words, the same for every family. One line each. */
 export const SYSTEM_LINES = Object.freeze([
-  'You write one sentence for a player who follows a research plan on one stock. Code has already judged the stock for the player\'s archetype, and the player reads code\'s own line right beside your sentence. You speak as that archetype, about what the line leaves out. You give no advice and make no forecast.',
+  'You write one sentence for a player who follows a research plan on one stock. Code has already judged the stock for the player\'s archetype, and the player reads code\'s own line right beside your sentence. You speak as that archetype, about the same facts. You give no advice and make no forecast.',
   'You are given one packet of facts as JSON, and nothing else. It names no stock, no company, no sector and no fund: write "it" and "its sector".',
   'THE PACKET',
   '- `packet` and `family`: the packet\'s version and the rule family. Not for the sentence.',
@@ -28,7 +28,7 @@ export const SYSTEM_LINES = Object.freeze([
   '- `read`: code\'s answer. `answer` and `reason` are its verdict, `code` is the number of its line, `line` is the line the player reads, and `checks` are the stored checks behind it, each one holding or not.',
   '- `readings`: the night\'s numbers. Each has a `name`, the words the page uses for it, and a `text`, the number as the page writes it.',
   '- `closeAgainst`: where the close stands against a reading. `side` is above, under or at, and `percent` is how far, as a percent of the close.',
-  '- `levels`: the stop and the target of a setup, each one\'s size as a percent of the close (`stopSize`, `targetSize`), and the target\'s distance over the stop\'s (`targetOverStop`, in times; `targetCloser` is true when the target is the closer of the two). It is null on a night with no setup.',
+  '- `levels`: the stop and the target of a setup, each one\'s size as a percent of the close (`stopSize`, `targetSize`), and the target\'s distance over the stop\'s (`targetOverStop`, in times; `targetCloser` is true when the target is the closer of the two). It is null unless `read.answer` is found.',
   '- `cover`: where the packet holds it, `sectorCovered` says whether the player\'s other followed plans already sit in this stock\'s sector.',
   '- `plan`: the day the plan was followed (`followed`), and its next check (`nextCheck`) with the number of market sessions from the night to it (`sessions`), where that is known.',
   'A value written {"notKnown": "..."} is not known. Put its path in `notKnown` and say nothing about it. The paths are `levels`, `levels.target` and `plan.nextCheck`. When nothing is marked, `notKnown` is empty.',
@@ -38,10 +38,11 @@ export const SYSTEM_LINES = Object.freeze([
   `- \`sentence\`: ONE sentence in plain words, at most ${SENTENCE_MAX_WORDS} words and ${SENTENCE_MAX_CHARS} characters.`,
   `- \`${END_FIELD}\`: always "${END_VALUE}".`,
   'THE SENTENCE',
-  '- Do not repeat code\'s line and do not reword it. Add the one thing it leaves out.',
-  '- Every fact is the packet\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word unless the packet does.',
+  '- Do not repeat code\'s line and do not reword it. The player has just read it.',
+  '- Every fact is the packet\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word ("twice", "doubled", "a third") unless the packet does.',
   '- Call a reading by the words of its `name` (for example "20-day average"), never by a short form of your own.',
-  '- Write no date that is not in the packet, and never "today", "tomorrow", "yesterday" or "tonight".',
+  '- Write no date that is not in the packet, and write a date whole, as its `text`: never a weekday, a month or a day of the month on its own.',
+  '- Never write a day that only a clock can place: "today", "tomorrow", "yesterday", "tonight", "last night", "this morning", "next week" and the like.',
   '- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, probably, tends to, high probability, odds, chance.',
   '- Say nothing about past results, a size to take or money to risk.',
   '- One sentence means one: no abbreviation that ends in a full stop, no quotation marks, nothing after its end, no line break.',

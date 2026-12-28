@@ -9,7 +9,7 @@ import { CODES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_MAX_CHARS, SENTENCE_MAX_
 import { packetOf } from './packet.js';
 import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS_DRAFTS, promptVersionOf, schemaOf, systemOf, userOf } from './prompt.js';
 import { READ_LINES } from './source.js';
-import { RELATIVE_DAY_WORDS, bannedIn, wordsIn } from './words.js';
+import { RELATIVE_DAY_WORDS, bannedIn, relativeDaysIn } from './words.js';
 import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
 
 const FAMILIES = [TF1_FAMILY, DV1_FAMILY];
@@ -43,12 +43,32 @@ describe('the system words', () => {
       const tops = [...new Set(packets.flatMap((p) => Object.keys(p)))];
       expect(tops.sort()).toEqual([...(family === DV1_FAMILY ? ['cover'] : []), 'closeAgainst', 'family', 'levels', 'night', 'packet', 'plan', 'read', 'readings'].sort());
       for (const top of tops) expect(SYSTEM_LINES.some((line) => line.startsWith('- ') && line.split(':')[0].includes(`\`${top}\``)), top).toBe(true);
-      // every word in backticks is a field of the packet or of the answer, by its last name or its whole path
-      const held = new Set(packets.flatMap((p) => pathsIn(p)));
-      const lastNames = new Set([...held].map((path) => path.split('.').at(-1)));
-      const ofTheAnswer = ['answer', 'reason', 'notKnown', 'sentence', 'end'];
-      if (family === DV1_FAMILY) for (const word of SYSTEM_LINES.flatMap(backticked)) expect(held.has(word) || lastNames.has(word) || ofTheAnswer.includes(word), word).toBe(true);
     }
+    // every word in backticks is a field of the packet or of the answer, by its last name or its whole path. The same
+    // words go to both families, so a field counts when either family's packets hold it (`cover` is the Diversifier's)
+    const ofTheAnswer = ['answer', 'reason', 'notKnown', 'sentence', 'end'];
+    /** A family's packets hold the word: as a whole path, or as the last name of one. */
+    const holders = FAMILIES.map((family) => {
+      const paths = new Set(packetsOf(family).flatMap((p) => pathsIn(p)));
+      const lastNames = new Set([...paths].map((path) => path.split('.').at(-1)));
+      return (word) => paths.has(word) || lastNames.has(word);
+    });
+    const named = SYSTEM_LINES.flatMap(backticked);
+    expect(named.length).toBeGreaterThan(30);
+    expect(named.filter((word) => !ofTheAnswer.includes(word) && !holders.some((holds) => holds(word)))).toEqual([]);
+    // the one field only one family's packets hold
+    expect([...new Set(named.filter((word) => !ofTheAnswer.includes(word) && !holders.every((holds) => holds(word))))]).toEqual(['cover', 'sectorCovered']);
+    // the measure bites: a field of the sheet, planted, is found
+    expect(holders.some((holds) => holds('health'))).toBe(false);
+  });
+  it('`levels` is null exactly when code\'s answer is not "found", as the words say', () => {
+    expect(SYSTEM_LINES.join('\n')).toContain('It is null unless `read.answer` is found.');
+    const packets = FAMILIES.flatMap((family) => packetsOf(family));
+    expect(packets.length).toBeGreaterThan(40);
+    for (const p of packets) expect(p.levels === null, `${p.read.code}`).toBe(p.read.answer !== 'found');
+    // both kinds are there, and a setup the plans already cover is one of the nulls (its line says the setup was there)
+    expect([...new Set(packets.filter((p) => p.levels === null).map((p) => p.read.answer))].sort()).toEqual(['nothing_yet', 'waiting']);
+    expect(packets.some((p) => p.read.code === 'D3' && p.levels === null)).toBe(true);
   });
   it('they say the limits as the checks hold them, and name every word of rule 5 and every word for a day only a clock can place', () => {
     const all = SYSTEM_LINES.join('\n');
@@ -57,9 +77,13 @@ describe('the system words', () => {
     const rule5 = SYSTEM_LINES.filter((line) => bannedIn(line) !== null);
     expect(rule5).toHaveLength(1);
     expect(rule5[0]).toBe('- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, probably, tends to, high probability, odds, chance.');
-    const days = SYSTEM_LINES.filter((line) => wordsIn(line, RELATIVE_DAY_WORDS).length > 0);
+    const days = SYSTEM_LINES.filter((line) => relativeDaysIn(line).length > 0);
     expect(days).toHaveLength(1);
-    expect(wordsIn(days[0], RELATIVE_DAY_WORDS).map((w) => w.word)).toEqual(['today', 'tomorrow', 'yesterday', 'tonight']);
+    expect(relativeDaysIn(days[0]).map((w) => w.word)).toEqual(['today', 'tomorrow', 'yesterday', 'tonight', 'last night', 'this morning', 'next week']);
+    for (const word of RELATIVE_DAY_WORDS) expect(days[0], word).toContain(`"${word}"`);
+    // and what the checks hold on a date and on a number in words
+    expect(all).toContain('write a date whole, as its `text`: never a weekday, a month or a day of the month on its own.');
+    expect(all).toContain('never write a number as a word ("twice", "doubled", "a third") unless the packet does.');
     expect(all).toContain('`end`: always "end_of_answer"');
     expect(all).toContain('The paths are `levels`, `levels.target` and `plan.nextCheck`.');
   });
@@ -68,6 +92,9 @@ describe('the system words', () => {
     expect(all).toContain('Do not repeat code\'s line and do not reword it.');
     expect(all).toContain('write "it" and "its sector"');
     expect(all).toContain('You give no advice and make no forecast.');
+    // what the sentence is for is each family's own text to say: the fixed lines say only that it speaks of the same facts
+    expect(all).toContain('You speak as that archetype, about the same facts.');
+    expect(/leaves out|one thing/i.test(all)).toBe(false);
   });
   it('they name no family, no archetype and no line\'s code: the same words go to every family', () => {
     for (const line of SYSTEM_LINES) expect(/trend follower|diversifier|contrarian|momentum|\b[TDN]\d\b|tf1|dv1/i.test(line), line).toBe(false);
@@ -151,8 +178,8 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
 describe('the version: the prompt\'s name and the hash of the family\'s whole words', () => {
   it('each family\'s version, written by hand: any change of a word is a new version, on purpose', () => {
     expect(PROMPT_NAME).toBe('archetype-sentence/1');
-    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:db7792c05728');
-    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:005ace115cf8');
+    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:3391f72b166e');
+    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:b86f51e0c268');
   });
   it('the two families\' versions differ, and each is the same every time', () => {
     expect(promptVersionOf(TF1_FAMILY)).not.toBe(promptVersionOf(DV1_FAMILY));
@@ -238,5 +265,8 @@ describe('what the model is shown, and a family with no text', () => {
   });
   it.each(['ct1', 'tf2', 'TF1', '', 'constructor', 'toString', '__proto__', 'hasOwnProperty', undefined, null, 7])('a family that is not examined gets no words, no shape and no version: %s', (family) => {
     expect([systemOf(family), schemaOf(family), promptVersionOf(family)]).toEqual([null, null, null]);
+  });
+  it('nor does a family handed over as a list of one, which a look-up by key would take for the family itself', () => {
+    for (const family of [['tf1'], ['dv1'], { toString: () => 'tf1' }]) expect([systemOf(family), schemaOf(family), promptVersionOf(family)]).toEqual([null, null, null]);
   });
 });

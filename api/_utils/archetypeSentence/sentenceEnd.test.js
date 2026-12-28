@@ -24,13 +24,21 @@ describe('the lists', () => {
     expect(ABBREVIATIONS).toEqual(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Corp.', 'Co.', 'Ltd.', 'vs.', 'No.', 'St.', 'Mr.', 'Ms.', 'Mrs.', 'Dr.', 'Jr.', 'Sr.', 'e.g.', 'i.e.']);
     expect(Object.isFrozen(ABBREVIATIONS)).toBe(true);
   });
-  it('a character nobody can see: a format or a control character, and no other', () => {
-    for (const c of ['\n', '\r', '\t', ZERO_WIDTH_SPACE, SOFT_HYPHEN, ch(0xfeff), ch(0x200d), ch(0x202e), ch(0x00), ch(0x85)]) expect(UNSEEN_CHARACTER.test(c), `U+${c.codePointAt(0).toString(16)}`).toBe(true);
-    for (const c of [' ', NO_BREAK_SPACE, 'a', '.', CURLY_CLOSE, EM_DASH, ch(0x2003)]) expect(UNSEEN_CHARACTER.test(c), `U+${c.codePointAt(0).toString(16)}`).toBe(false);
+  it('a character nobody can see: one that draws nothing of its own, and no other', () => {
+    const unseen = [
+      '\n', '\r', '\t', ZERO_WIDTH_SPACE, SOFT_HYPHEN, ch(0xfeff), ch(0x200d), ch(0x202e), ch(0x00), ch(0x85), // a control or a format character
+      ch(0x2028), ch(0x2029), // the line and the paragraph separator
+      ch(0xfe0f), ch(0x34f), ch(0x301), ch(0x20e3), // a mark that only changes the letter before it
+      ch(0xe000), ch(0x378), // a private-use place, and one no character stands at
+    ];
+    for (const c of unseen) expect(UNSEEN_CHARACTER.test(c), `U+${c.codePointAt(0).toString(16)}`).toBe(true);
+    // seen: a space of any width, a letter with its accent in one, a sign, a sign that takes two places in memory
+    for (const c of [' ', NO_BREAK_SPACE, 'a', '.', CURLY_CLOSE, EM_DASH, ch(0x2003), ch(0xe9), ch(0x2120), ch(0xff0e), ch(0x1f4c8)]) expect(UNSEEN_CHARACTER.test(c), `U+${c.codePointAt(0).toString(16)}`).toBe(false);
+    expect(UNSEEN_CHARACTER.source).toBe('[\\p{C}\\p{Zl}\\p{Zp}\\p{M}]');
   });
   it('the kind of the first unseen character', () => {
-    expect(['a\nb', 'a\rb', `a${ch(0x85)}b`, `a${ch(0x0b)}b`, 'a\tb', `a${ZERO_WIDTH_SPACE}b`, `a${SOFT_HYPHEN}b`, `a${ZERO_WIDTH_SPACE}\nb`].map(unseenKindOf))
-      .toEqual(['line_break', 'line_break', 'line_break', 'line_break', 'tab', 'other', 'other', 'other']);
+    expect(['a\nb', 'a\rb', `a${ch(0x85)}b`, `a${ch(0x0b)}b`, `a${ch(0x2028)}b`, `a${ch(0x2029)}b`, 'a\tb', `a${ZERO_WIDTH_SPACE}b`, `a${SOFT_HYPHEN}b`, `a${ch(0xfe0f)}b`, `a${ZERO_WIDTH_SPACE}\nb`].map(unseenKindOf))
+      .toEqual(['line_break', 'line_break', 'line_break', 'line_break', 'line_break', 'line_break', 'tab', 'other', 'other', 'other', 'other']);
   });
   it('the word before a first sentence\'s end: a capital and at most four letters may be an abbreviation that is not on the list', () => {
     expect(['Dec', 'Avg', 'Sept', 'Est', 'A', 'above', 'Above', 'dec', '', '21', 'Jan1'].map(secondKindOf))
@@ -96,6 +104,13 @@ describe('where a sentence ends', () => {
     ['It closed above. "end": "x"', '"end": "x"', 'above'],
     ['See https://example.test now.', 'test now.', null],
     ['"}', '"}', null],
+    // an end mark right before a semicolon or a comma that goes on: it ends nothing only after a capital or a single letter
+    ['It held its average.;the stop is near.', ';the stop is near.', null],
+    ['It held its average.,then the stop is near.', ',then the stop is near.', null],
+    ['It held Above.;the stop is near.', null, null],
+    ['It held A.;the stop is near.', null, null],
+    // of two marks opened inside, only one may close after the full stop
+    ['It held ("back above.")', ')', null],
   ])('%j: tail %j, second %j', (text, tail, second) => {
     expect(endOfSentence(text)).toEqual({ tail, second });
   });
@@ -153,6 +168,11 @@ describe('the answer\'s own ending: dropped when it is made only of plain closin
     ['an ending with no word in front of it', '"}'],
     ['an ending with spaces around it and no word', ' "} '],
     ['a line break inside the sentence', 'It closed\nabove.'],
+    ['a brace that opens', 'It closed above.{'],
+    ['a quote mark, then a brace that opens', 'It closed above."{'],
+    ['the second of two marks the sentence opened: dropping it would leave a bracket open', 'It held ("back above.")'],
+    ['a brace right behind a character nobody sees, with no end mark', `It closed above${ZERO_WIDTH_SPACE}}`],
+    ['a brace behind a mark that only changes the letter before it', `It closed above${ch(0x301)}}`],
     ['an empty text', ''],
   ])('never dropped: %s', (_what, line) => {
     expect(withoutAnswersEnd(line)).toEqual({ text: line, dropped: null });

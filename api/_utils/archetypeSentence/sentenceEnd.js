@@ -47,11 +47,16 @@ export const ABBREVIATIONS = Object.freeze(['U.S.', 'U.K.', 'E.U.', 'Inc.', 'Cor
 /** The endings of a site's name, the one place where a small letter may follow a full stop with no space. */
 const SITE_ENDINGS = /^(?:com|org|net|ai|io|co|gov|edu|tv)(?![\p{L}\p{N}])/u;
 /**
- * A character nobody can see: Unicode's general categories Cf (format) and Cc (control), and no other. Tested on the
- * sentence as the model wrote it, before it is folded or its spaces are cut: the rule is to refuse, never to strip. The
- * one thing taken off before it is the answer's own ending, which may hold a tab or a line break and no other such character.
+ * A character nobody can see: one that draws nothing of its own. Unicode's general categories C (control, format,
+ * unassigned, private use, a lone half of a pair), Zl and Zp (the line and paragraph separators) and M (a mark that only
+ * changes the letter before it: a variation selector, a joiner, an accent written apart). Tested on the sentence as the
+ * model wrote it, before it is folded or its spaces are cut: the rule is to refuse, never to strip. The one thing taken
+ * off before it is the answer's own ending, which may hold a tab or a line break and no other such character.
+ *
+ * WIDER THAN THE PLAN CHECK'S, on purpose (the reader's review, 27 Dec 2026): that one tests Cf and Cc alone, so a line
+ * separator inside a sentence passes it, and a mark set inside a word hides the word from a list of words.
  */
-export const UNSEEN_CHARACTER = /[\p{Cf}\p{Cc}]/u;
+export const UNSEEN_CHARACTER = /[\p{C}\p{Zl}\p{Zp}\p{M}]/u;
 /**
  * What the answer's own ending is made of, and nothing else: the plain closing marks, a backtick, and four kinds of white
  * space (a space, a tab, a line feed, a carriage return). A curly quote mark is not one, nor is a no-break space.
@@ -225,7 +230,7 @@ export function withoutAnswersEnd(line) {
 export function unseenKindOf(line) {
   const c = line.match(UNSEEN_CHARACTER)[0];
   if (c === '\t') return 'tab';
-  return [0x0a, 0x0b, 0x0c, 0x0d, 0x85].includes(c.codePointAt(0)) ? 'line_break' : 'other';
+  return [0x0a, 0x0b, 0x0c, 0x0d, 0x85, 0x2028, 0x2029].includes(c.codePointAt(0)) ? 'line_break' : 'other';
 }
 /**
  * The word before the end mark of a first sentence: a capital and at most four letters (it may be an abbreviation that

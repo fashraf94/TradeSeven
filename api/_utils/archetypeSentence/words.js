@@ -14,7 +14,10 @@
 // sentence can be refused: "it traded above its average", "it entered an uptrend", "its position against the average".
 // The words the model is asked with say so, and the exam counts both.
 
-/** Rule 5's words, by category. A phrase of two words matches across any white space between them. */
+/**
+ * Rule 5's words, by category. A phrase of two words matches across white space or hyphens between them: "high
+ * probability", "high-probability". The text is folded before it is read, so any dash is a plain hyphen by then.
+ */
 export const BANNED_WORDS = Object.freeze({
   action: Object.freeze([
     'buy', 'buys', 'buying', 'bought',
@@ -38,24 +41,50 @@ export const BANNED_WORDS = Object.freeze({
 
 /**
  * NUMBERS WRITTEN AS WORDS. One of these in a sentence is a number, and it passes only when code's line or a reading's
- * name in the same packet holds that very word ("the last three sessions", "five sessions ago"). "one" and "first" are
- * not on the list: they are ordinary words here ("this one", "the first close back above").
+ * name in the same packet holds that very word ("the last three sessions", "five sessions ago").
+ *
+ * THE FIRST LOOK'S LIST (accepted 27 Dec 2026): two to twenty, the tens, hundred, thousand, million, half, twice, double,
+ * triple, quarter, dozen. ADDED AFTER THE READER'S REVIEW, because "volume doubled" and "a third closer" each state a
+ * number the packet does not hold (rule 4): the same words with their regular endings; the next of each row (zero,
+ * billion, trillion, thrice, quadruple); and the words for which in a row and for a part of a whole, from third up.
+ *
+ * NOT ON THE LIST, as ordinary words here: "one", "once", "first", "second", "single", "both", "couple", "pair" ("this
+ * one", "the first close back above", "on second thought"). And nothing ending in "fold".
  */
 export const NUMBER_WORDS = Object.freeze([
-  'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
+  // how many
+  'zero', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty',
   'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
-  'hundred', 'thousand', 'million',
-  'half', 'twice', 'double', 'triple', 'quarter', 'dozen',
+  'hundred', 'hundreds', 'thousand', 'thousands', 'million', 'millions', 'billion', 'billions', 'trillion', 'trillions',
+  'dozen', 'dozens',
+  // which in a row, and a part of a whole
+  'third', 'thirds', 'fourth', 'fourths', 'fifth', 'fifths', 'sixth', 'sixths', 'seventh', 'sevenths', 'eighth', 'eighths',
+  'ninth', 'ninths', 'tenth', 'tenths',
+  'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth',
+  'thirtieth', 'fortieth', 'fiftieth', 'sixtieth', 'seventieth', 'eightieth', 'ninetieth',
+  'hundredth', 'hundredths', 'thousandth', 'thousandths', 'millionth', 'millionths',
+  'half', 'halves', 'halve', 'halved', 'halving', 'quarter', 'quarters', 'quartered', 'quartering',
+  // how many times
+  'twice', 'thrice',
+  'double', 'doubles', 'doubled', 'doubling', 'triple', 'triples', 'tripled', 'tripling', 'quadruple', 'quadruples', 'quadrupled', 'quadrupling',
 ]);
 
 /** The words for a day that only a clock can place. The row is of a named night, and the model has no clock. */
 export const RELATIVE_DAY_WORDS = Object.freeze(['today', 'tomorrow', 'yesterday', 'tonight']);
+/**
+ * The same in two words (added after the reader's review): a part of the day, and this, last or next week, month or
+ * year. Matched as rule 5's phrases are. WRITTEN LIMIT: "now", "currently", "lately" and "recently" are not on it.
+ */
+export const RELATIVE_DAY_PHRASES = Object.freeze([
+  'last night', 'this morning', 'this afternoon', 'this evening',
+  'this week', 'last week', 'next week', 'this month', 'last month', 'next month', 'this year', 'last year', 'next year',
+]);
 
 const LETTER_OR_FIGURE = '[\\p{L}\\p{N}]';
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** One form as a pattern: a whole word, any case, a phrase's words apart by any white space. */
-const patternOf = (form) => new RegExp(`(?<!${LETTER_OR_FIGURE})${form.split(' ').map(escaped).join('\\s+')}(?!${LETTER_OR_FIGURE})`, 'iu');
+/** One form as a pattern: a whole word, any case, a phrase's words apart by white space or hyphens. */
+const patternOf = (form) => new RegExp(`(?<!${LETTER_OR_FIGURE})${form.split(' ').map(escaped).join('[\\s-]+')}(?!${LETTER_OR_FIGURE})`, 'iu');
 
 const BANNED_PATTERNS = Object.freeze(Object.entries(BANNED_WORDS).flatMap(([category, forms]) => forms.map((form) => Object.freeze({ category, form, pattern: patternOf(form) }))));
 
@@ -81,4 +110,11 @@ export function wordsIn(text, list) {
     if (list.includes(word)) out.push({ word, index: m.index });
   }
   return out;
+}
+
+const RELATIVE_PATTERNS = Object.freeze(RELATIVE_DAY_PHRASES.map((form) => Object.freeze({ form, pattern: patternOf(form) })));
+/** Every word, and the first of every phrase, for a day that only a clock can place: the earliest first. */
+export function relativeDaysIn(text) {
+  const phrases = RELATIVE_PATTERNS.map(({ form, pattern }) => ({ word: form, index: pattern.exec(text)?.index ?? -1 })).filter((p) => p.index >= 0);
+  return [...wordsIn(text, RELATIVE_DAY_WORDS), ...phrases].sort((a, b) => a.index - b.index);
 }

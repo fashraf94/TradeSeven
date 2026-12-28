@@ -28,7 +28,7 @@ import {
 } from './model.js';
 import { notKnownOf } from './packet.js';
 import { UNSEEN_CHARACTER, endOfSentence, folded, marksFolded, secondKindOf, unseenKindOf, withoutAnswersEnd } from './sentenceEnd.js';
-import { NUMBER_WORDS, RELATIVE_DAY_WORDS, bannedIn, wordsIn } from './words.js';
+import { NUMBER_WORDS, bannedIn, relativeDaysIn, wordsIn } from './words.js';
 
 /** Why no answer came, as the caller reports it; the last of them is also this file's word for an answer of the wrong shape. */
 export const NO_ANSWER = REFUSED.no_answer;
@@ -45,11 +45,17 @@ const inShape = (output, family) => isObject(output)
 // ── dates ───────────────────────────────────────────────────────────────────
 // The forms a date may be written in (accepted as the first look wrote them), for a packet date of 2026-12-18:
 //   Fri Dec 18 · Dec 18 · December 18 · Dec 18th · 18 December · 2026-12-18 · 12/18
-// A month's name starts with a capital, as a date's does: "may" the verb is no month. A weekday, where written, must
-// be that date's. A weekday alone, and a month alone, are not checked.
+// In those forms a month's name starts with a capital, as a date's does. A weekday, where written, must be that date's
+// ("Tuesday the 5th of January" too). A weekday alone is not checked (the first look, accepted).
+//
+// OUTSIDE THOSE FORMS (after the reader's review, 27 Dec 2026) a date cannot be placed, and is refused:
+//   a month's name anywhere else in the sentence, in any case: "Dec-20", "DEC 20", "20-Dec", "all December". In small
+//   letters "may", "march" and "mar" are ordinary words, and pass
+//   a figure with an ordinal ending: "the 20th", "Friday the 20th", "its 3rd close"
+// WRITTEN LIMIT: a date written in figures alone in a form not listed above ("21.12.", "12-21") is read as numbers.
 
 const MONTH = '(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)(?!\\p{L})';
-const WEEKDAY = '(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|sday|nesday|rsday|urday|s|r|rs)?(?!\\p{L})\\.?,?\\s+)?';
+const WEEKDAY = '(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat)(?:day|sday|nesday|rsday|urday|s|r|rs)?(?!\\p{L})\\.?,?\\s+(?:the\\s+)?)?';
 const YEAR = '(?:,?\\s+(\\d{4})(?![\\p{L}\\p{N}]))?';
 const DAY = '(\\d{1,2})(?:st|nd|rd|th)?(?![\\p{L}\\p{N}])';
 const MONTHS = Object.freeze(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']);
@@ -64,14 +70,24 @@ const DATE_FORMS = Object.freeze([
   { pattern: /(?<![\p{L}\p{N}/.$,-])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?(?![\p{L}\p{N}/]|\.\d)/gu, read: (m) => ({ weekday: null, month: Number(m[1]), day: Number(m[2]), year: m[3] ?? null }) },
 ]);
 
-/** Every date written in a text, each with where it stands: the earliest first, the longest where two start together, none inside another. */
+/** Every date written in a text in one of the forms, each with where it stands: the earliest first, none inside another. No two forms start at the same place. */
 function datesIn(text) {
   const all = DATE_FORMS.flatMap(({ pattern, read }) => [...text.matchAll(pattern)].map((m) => ({ index: m.index, length: m[0].length, ...read(m) })))
     .filter((d) => d.month >= 1 && d.month <= 12 && d.day >= 1 && d.day <= 31)
-    .sort((a, b) => a.index - b.index || b.length - a.length);
+    .sort((a, b) => a.index - b.index);
   const out = [];
   for (const d of all) if (out.length === 0 || d.index >= out.at(-1).index + out.at(-1).length) out.push(d);
   return out;
+}
+/** A month's name wherever it stands, in any case. In small letters these three are ordinary words. */
+const MONTH_NAME = new RegExp(`(?<!\\p{L})${MONTH}`, 'giu');
+const ORDINARY_IN_SMALL_LETTERS = Object.freeze(['may', 'march', 'mar']);
+/** A figure with an ordinal ending: a day of the month with no month, or a count the packet never writes that way. */
+const ORDINAL_FIGURE = /(?<![\p{L}\p{N}.,])\d+(?:st|nd|rd|th)(?![\p{L}\p{N}])/giu;
+/** What is left of a date once the forms are taken out of a text: each stretch is a date no rule can place. */
+function unplacedIn(rest) {
+  const months = [...rest.matchAll(MONTH_NAME)].filter((m) => !ORDINARY_IN_SMALL_LETTERS.includes(m[0]));
+  return [...months, ...rest.matchAll(ORDINAL_FIGURE)].map((m) => ({ index: m.index, length: m[0].length }));
 }
 /** A text with the given stretches blanked, each place kept: what is left is read for its numbers. */
 function without(text, spans) {
@@ -91,15 +107,19 @@ function dateFaultOf(written, dates) {
 
 // ── numbers ─────────────────────────────────────────────────────────────────
 // FORMATS MADE EQUAL before comparing: a dollar sign, thousands commas, a leading plus or minus, a percent sign, zeros at
-// the end of the decimals ($41.2 equals $41.20) and an ordinal ending (18th) are dropped. A ROUNDING IS NOT A FORMAT:
-// "4.3%" for +4.25% would put a number on the page that the page does not show, so it is refused, and counted as that.
+// the end of the decimals ($41.2 equals $41.20) and zeros in front (09 equals 9, .9 equals 0.9) are dropped. A ROUNDING
+// IS NOT A FORMAT: "4.3%" for +4.25% would put a number on the page that the page does not show, so it is refused, and
+// counted as that. A FIGURE IS ONE OF THE TEN PLAIN ONES: a figure of another script, a fraction sign or a raised figure
+// is a number code cannot read, and is refused whatever it says.
 
-const FIGURE = /\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
-/** A figure as it is compared: no commas, no zeros at the end of its decimals, no zeros before it. */
+const FIGURE = /\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|(?<![\d.])\.\d+/g;
+/** A numeral that is not one of the ten plain figures. */
+const OTHER_NUMERAL = /[^\P{N}0-9]/u;
+/** A figure as it is compared: no commas, no zeros at the end of its decimals, no zeros before it, and a zero before a bare point. */
 function plainFigure(written) {
   const [whole, decimals = ''] = written.replaceAll(',', '').split('.');
   const kept = decimals.replace(/0+$/, '');
-  const head = whole.replace(/^0+(?=\d)/, '');
+  const head = whole.replace(/^0+(?=\d)/, '') || '0';
   return kept === '' ? head : `${head}.${kept}`;
 }
 /** Is `x` the figure `of` with decimals taken off: cut, or rounded half up? Both are compared as whole numbers. */
@@ -154,18 +174,24 @@ function sentenceFaultsOf(text, packet) {
   const allowed = numberTextsOf(packet);
   const figures = new Set(allowed.figures.flatMap((t) => figuresIn(t).map((f) => f.figure)));
   const words = new Set(allowed.words.flatMap((t) => wordsIn(t, NUMBER_WORDS).map((w) => w.word)));
-  // 9: the first number that is not the packet's names the category
+  // what is left once the dates in an accepted form are out: a month's name or a figure with an ordinal ending there is
+  // a date no rule can place (check 10), and that figure is no number of check 9's
   const rest = without(plain, written);
+  const unplaced = unplacedIn(rest);
+  const numbersText = without(rest, unplaced.filter((u) => /^\d/.test(rest.slice(u.index))));
+  // 9: the first number that is not the packet's names the category; a numeral that is no plain figure comes first of all
   const strange = [
-    ...figuresIn(rest).filter((f) => !figures.has(f.figure)).map((f) => ({ index: f.index, category: [...figures].some((of) => isRounded(f.figure, of)) ? 'rounded' : 'other' })),
-    ...wordsIn(rest, NUMBER_WORDS).filter((w) => !words.has(w.word)).map((w) => ({ index: w.index, category: 'in_words' })),
+    ...(OTHER_NUMERAL.test(text) ? [{ index: -1, category: 'other' }] : []),
+    ...figuresIn(numbersText).filter((f) => !figures.has(f.figure)).map((f) => ({ index: f.index, category: [...figures].some((of) => isRounded(f.figure, of)) ? 'rounded' : 'other' })),
+    ...wordsIn(numbersText, NUMBER_WORDS).filter((w) => !words.has(w.word)).map((w) => ({ index: w.index, category: 'in_words' })),
   ].sort((a, b) => a.index - b.index);
   if (strange.length > 0) faults.push(refusedOf('number_not_in_packet', strange[0].category));
-  // 10: the first date that is not the packet's, or the first word for a day that only a clock can place
+  // 10: the first date that is not the packet's, or cannot be placed, or the first word for a day that only a clock can place
   const dates = datesOf(packet);
   const wrong = [
     ...written.map((d) => ({ index: d.index, category: dateFaultOf(d, dates) })).filter((d) => d.category !== null),
-    ...wordsIn(plain, RELATIVE_DAY_WORDS).map((w) => ({ index: w.index, category: 'relative_word' })),
+    ...unplaced.map((u) => ({ index: u.index, category: 'other' })),
+    ...relativeDaysIn(plain).map((w) => ({ index: w.index, category: 'relative_word' })),
   ].sort((a, b) => a.index - b.index);
   if (wrong.length > 0) faults.push(refusedOf('date_not_in_packet', wrong[0].category));
   return faults;

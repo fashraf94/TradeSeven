@@ -84,3 +84,31 @@ describe('the examined families: a closed list of its own', () => {
     expect(readOf).not.toHaveBeenCalled();
   });
 });
+
+// The read of today never answers these ways (so the fixtures cannot reach these branches). The doubled read hands back
+// the real read's answer with one thing changed: what the builder would meet the day the read's own rules change.
+describe('CODE DECIDES: a read that answers outside this folder\'s lists builds no packet, so nothing is said about it', () => {
+  it.each([
+    ['a reason this folder does not list for the line', 'T1', () => ({ reason: 'breakout' })],
+    ['an answer this folder does not list for the line', 'T1', () => ({ answer: 'waiting' })],
+    ['a line\'s code this folder does not list', 'T1', () => ({ code: 'T99' })],
+    ['no line', 'T1', () => ({ line: '' })],
+    ['levels that are not known for a reason this folder does not list', 'T3', () => ({ notKnown: [{ what: 'levels', why: 'a_new_reason' }] })],
+    ['a target that is not known for a reason this folder does not list', 'T2', () => ({ notKnown: [{ what: 'target', why: 'a_new_reason' }] })],
+    ['a target that is not known for no reason at all', 'T2', () => ({ notKnown: [] })],
+    ['a line that is not its own words filled with its own facts', 'D1', (said) => ({ line: `${said.line} And more.` })],
+    ['one check more than the family\'s list', 'T1', (said) => ({ checks: [...said.checks, { id: 'one_more', holds: true }] })],
+    ['a check that neither holds nor fails', 'T1', (said) => ({ checks: said.checks.map((c, i) => (i === 0 ? { ...c, holds: null } : c)) })],
+  ])('%s', (_what, name, patch) => {
+    readOf.mockImplementationOnce((a) => { const said = real.readOf(a); return { ...said, ...patch(said) }; });
+    expect(packetOf(inputFor(name))).toEqual({ ok: false, refused: 'read_not_listed' });
+    expect(readOf).toHaveBeenCalledTimes(1);
+    // the control: the read's own answer, unchanged, builds the packet
+    expect(packetOf(inputFor(name)).ok).toBe(true);
+    expect(readOf).toHaveBeenCalledTimes(2);
+  });
+  it('and an answer that takes no sentence is refused as that', () => {
+    readOf.mockImplementationOnce((a) => ({ ...real.readOf(a), answer: 'not_judged' }));
+    expect(packetOf(inputFor('T1'))).toEqual({ ok: false, refused: 'answer_takes_no_sentence' });
+  });
+});

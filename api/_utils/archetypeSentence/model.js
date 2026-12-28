@@ -3,7 +3,7 @@
 // Beta task 6.1, session 1 — THE ARCHETYPE'S OWN SENTENCE ON A FOLLOWED PLAN: its versions and its closed lists.
 //
 // Code has already judged the stock for the player's archetype (the archetype's read, task 6.5) and shows its own fixed
-// line. This task adds ONE sentence by a model, beside that line, about the one thing the line leaves out. Session 1 is
+// line. This task adds ONE sentence by a model, beside that line, in the archetype's character, about the same facts. Session 1 is
 // the pure core: the packet of facts the model is shown, the words it is asked with, the shape of its answer, and the
 // checks that decide whether its sentence may be shown. No store, no network, no switch, and nothing calls it.
 //

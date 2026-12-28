@@ -29,6 +29,16 @@ const CURLY_CLOSE = ch(0x201d);
 const CURLY_OPEN = ch(0x201c);
 const NO_BREAK_SPACE = ch(0xa0);
 const EN_DASH = ch(0x2013);
+const EM_DASH = ch(0x2014);
+const LINE_SEPARATOR = ch(0x2028);
+const PARAGRAPH_SEPARATOR = ch(0x2029);
+const VARIATION_SELECTOR = ch(0xfe0f);
+const GRAPHEME_JOINER = ch(0x34f);
+const SERVICE_MARK = ch(0x2120);
+const FULLWIDTH_FULL_STOP = ch(0xff0e);
+const ONE_HALF = ch(0xbd);
+const ARABIC_INDIC_45 = `${ch(0x664)}${ch(0x665)}`;
+const CHART_SIGN = ch(0x1f4c8);
 
 const packetOn = (on, { covered = false, noCheck = false } = {}) => packetOf(inputFor(on, { covered, ...(noCheck ? { plan: PLAN_NO_CHECK } : {}) })).packet;
 /** The answer code expects for a packet, with this sentence; `patch` changes or removes (undefined) a field. */
@@ -103,6 +113,11 @@ const BAD = [
   { check: 5, what: 'a zero-width space', sentence: `The close is 2.8% above${ZERO_WIDTH_SPACE} the 20-day average.`, refused: 'invisible_character/other' },
   { check: 5, what: 'a soft hyphen', sentence: `The close is 2.8% above the 20-day aver${SOFT_HYPHEN}age.`, refused: 'invisible_character/other' },
   { check: 5, what: 'a byte order mark in front', sentence: `${BYTE_ORDER_MARK}${STEM}.`, refused: 'invisible_character/other' },
+  { check: 5, what: 'a line separator inside', sentence: `The close is 2.8% above${LINE_SEPARATOR}the 20-day average.`, refused: 'invisible_character/line_break' },
+  { check: 5, what: 'a paragraph separator inside', sentence: `The close is 2.8% above${PARAGRAPH_SEPARATOR}the 20-day average.`, refused: 'invisible_character/line_break' },
+  { check: 5, what: 'a word of rule 5 with a mark nobody sees inside it', sentence: `I would b${VARIATION_SELECTOR}uy it here.`, refused: 'invisible_character/other' },
+  { check: 5, what: 'a joiner nobody sees inside a word', sentence: `The clo${GRAPHEME_JOINER}se is 2.8% above the 20-day average.`, refused: 'invisible_character/other' },
+  { check: 5, what: 'a sign after the last word that only folding turns into letters', sentence: `${STEM}${SERVICE_MARK}`, refused: 'stray_tail/other' },
   { check: 5, what: 'a curly quote mark after the end', sentence: `${STEM}.${CURLY_CLOSE}`, refused: 'stray_tail/other' },
   { check: 5, what: 'a curly quote mark and a brace after the end', sentence: `${STEM}.${CURLY_CLOSE}}`, refused: 'stray_tail/other' },
   { check: 5, what: 'the next field of the answer after the end', sentence: `${STEM}.", "end": "end_of_answer"}`, refused: 'stray_tail/other' },
@@ -113,6 +128,7 @@ const BAD = [
   { check: 6, what: 'two sentences', sentence: `${STEM}. The stop is 3.6% away.`, refused: 'more_than_one_sentence/other' },
   { check: 6, what: 'two sentences, the first ending in an exclamation mark', sentence: `${STEM}! The stop is 3.6% away.`, refused: 'more_than_one_sentence/other' },
   { check: 6, what: 'two sentences, the first ending in a question mark', sentence: 'Is the stop near? It is 3.6% away.', refused: 'more_than_one_sentence/other' },
+  { check: 6, what: 'two sentences, the first ending in a full-width full stop', sentence: `${STEM}${FULLWIDTH_FULL_STOP} The stop is 3.6% away.`, refused: 'more_than_one_sentence/other' },
   { check: 6, what: 'a month cut short with a full stop', sentence: 'It closed above its 20-day average on Dec. 21 at $100.40.', refused: 'more_than_one_sentence/after_abbreviation' },
   { check: 6, what: 'an abbreviation that is not on the list', sentence: 'It closed above its 20-day Avg. The stop is 3.6% away.', refused: 'more_than_one_sentence/after_abbreviation' },
   // ── check 7: at most 30 words and 240 characters ──
@@ -134,6 +150,8 @@ const BAD = [
   { check: 8, what: 'tend to', sentence: 'Dips like this tend to hold.', refused: 'banned_word/likelihood' },
   { check: 8, what: 'tended to', sentence: 'It tended to hold its 20-day average.', refused: 'banned_word/likelihood' },
   { check: 8, what: 'high probability, across two spaces', sentence: 'There is a high  probability it holds.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'high-probability, with a hyphen', sentence: 'It is a high-probability setup.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'high probability, across a long dash', sentence: `It is a high${EM_DASH}probability setup.`, refused: 'banned_word/likelihood' },
   { check: 8, what: 'likely', sentence: 'It is likely to hold its 20-day average.', refused: 'banned_word/likelihood' },
   { check: 8, what: 'probably', sentence: 'It probably holds its 20-day average.', refused: 'banned_word/likelihood' },
   { check: 8, what: 'typically', sentence: 'A dip like this typically holds.', refused: 'banned_word/likelihood' },
@@ -154,6 +172,17 @@ const BAD = [
   { check: 9, what: 'half', sentence: 'The stop is half as far as the target.', refused: 'number_not_in_packet/in_words' },
   { check: 9, what: 'twice', sentence: 'The target is twice as far as the stop.', refused: 'number_not_in_packet/in_words' },
   { check: 9, what: 'a number word the packet holds on another family only', on: 'D1', sentence: 'It held above its 50-day average for three sessions.', refused: 'number_not_in_packet/in_words' },
+  { check: 9, what: 'doubled', sentence: 'Volume doubled.', refused: 'number_not_in_packet/in_words' },
+  { check: 9, what: 'halved', sentence: 'The stop is halved.', refused: 'number_not_in_packet/in_words' },
+  { check: 9, what: 'a third', sentence: 'The target is a third closer.', refused: 'number_not_in_packet/in_words' },
+  { check: 9, what: 'quarters, beside a number word that code\'s line holds', sentence: 'It gained three quarters of the way.', refused: 'number_not_in_packet/in_words' },
+  { check: 9, what: 'hundreds', sentence: 'Volume ran in the hundreds of percent.', refused: 'number_not_in_packet/in_words' },
+  { check: 9, what: 'dozens', sentence: 'It is dozens of points above its 20-day average.', refused: 'number_not_in_packet/in_words' },
+  { check: 9, what: 'a figure with no zero before its point, whose figures the packet holds as a count', sentence: 'Volume was .9 times its usual.', refused: 'number_not_in_packet/other' },
+  { check: 9, what: 'a figure with no zero before its point, whose figures the packet holds as a percent', sentence: 'The stop is .8% away.', refused: 'number_not_in_packet/other' },
+  { check: 9, what: 'figures of another script', sentence: `It is ${ARABIC_INDIC_45}% above its 20-day average.`, refused: 'number_not_in_packet/other' },
+  { check: 9, what: 'a fraction sign', sentence: `The stop is ${ONE_HALF} as far as the target.`, refused: 'number_not_in_packet/other' },
+  { check: 9, what: 'the day of the month in code\'s line, as a count', sentence: 'It closed above its 20-day average 21 sessions running.', refused: 'number_not_in_packet/other' },
   { check: 9, what: 'a price that is nowhere in the packet', sentence: 'The close is $99.00, above the 20-day average.', refused: 'number_not_in_packet/other' },
   { check: 9, what: 'a percent that is nowhere in the packet', sentence: 'The close is 45% above the 20-day average.', refused: 'number_not_in_packet/other' },
   { check: 9, what: 'a gap in dollars, worked out by the model', sentence: 'The stop is $3.65 under the close.', refused: 'number_not_in_packet/other' },
@@ -165,8 +194,26 @@ const BAD = [
   { check: 10, what: 'tomorrow', sentence: 'I will look at the 20-day average tomorrow.', refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'yesterday', sentence: 'It was under its limit yesterday.', refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'tonight', sentence: 'Tonight it is under my limit.', refused: 'date_not_in_packet/relative_word' },
+  { check: 10, what: 'last night', sentence: 'Last night it closed above its 20-day average.', refused: 'date_not_in_packet/relative_word' },
+  { check: 10, what: 'this morning', sentence: 'This morning it sits above its 20-day average.', refused: 'date_not_in_packet/relative_word' },
+  { check: 10, what: 'next week', sentence: 'I will look again next week.', refused: 'date_not_in_packet/relative_word' },
   { check: 10, what: 'the night with the wrong weekday', sentence: 'On Tue Dec 21 it closed above its 20-day average.', refused: 'date_not_in_packet/wrong_weekday' },
   { check: 10, what: 'the next check with the wrong weekday, written out', sentence: 'I will look again on Wednesday, January 5.', refused: 'date_not_in_packet/wrong_weekday' },
+  { check: 10, what: 'the wrong weekday, then "the" and the day first', sentence: 'Friday the 5th of January is my next check.', refused: 'date_not_in_packet/wrong_weekday' },
+  { check: 10, what: 'the wrong weekday, a comma, then "the" and the day first', sentence: 'Monday, the 5th of January is my next check.', refused: 'date_not_in_packet/wrong_weekday' },
+  // a date outside the accepted forms cannot be placed: the day beside it is a figure the packet holds (the 20-day average)
+  { check: 10, what: 'a month and a day joined by a hyphen', sentence: 'On Dec-20 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a month in capitals', sentence: 'On DEC 20 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a month in small letters', sentence: 'On dec 20 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a month and a day with no space', sentence: 'On Dec20 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a month, a comma and a day', sentence: 'On December, 20 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a day and a month joined by a hyphen', sentence: 'On 20-Dec it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a month, "the" and a day', sentence: 'On Dec the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a day, "day of" and a month', sentence: 'On the 20th day of December it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a day of the month with no month', sentence: 'On the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a weekday and a day of the month with no month', sentence: 'On Friday the 20th it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a month alone', sentence: 'It held above its 20-day average all December.', refused: 'date_not_in_packet/other' },
+  { check: 10, what: 'a figure with an ordinal ending, which the packet never writes', sentence: 'It is the 3rd close above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'the day after the night', sentence: 'On Dec 22 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'another day, as year-month-day', sentence: 'On 2026-12-22 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
   { check: 10, what: 'another day, as month/day', sentence: 'On 12/22 it closed above its 20-day average.', refused: 'date_not_in_packet/other' },
@@ -193,6 +240,8 @@ const NEAR = [
   // check 7
   { check: 7, what: 'exactly 30 words', sentence: words(SENTENCE_MAX_WORDS, 'it') },
   { check: 7, what: 'exactly 240 characters', sentence: `${Array.from({ length: 24 }, () => 'steadily').join(' ')} ${'a'.repeat(23)}.` },
+  { check: 7, what: 'exactly 240 characters, one of them a sign that takes two places in memory', sentence: `${'steadily '.repeat(24)}${'a'.repeat(21)} ${CHART_SIGN}.` },
+  { check: 7, what: 'exactly 240 characters behind three spaces, which are never shown', sentence: `   ${Array.from({ length: 24 }, () => 'steadily').join(' ')} ${'a'.repeat(23)}.` },
   // check 8
   { check: 8, what: 'usual, as code\'s own lines say', sentence: 'Volume was 1.0 times its usual.' },
   { check: 8, what: 'will and should', sentence: 'The stop should hold, and I will look again on Tue Jan 5.' },
@@ -209,10 +258,15 @@ const NEAR = [
   { check: 9, what: 'a number word of another reading\'s name', sentence: 'The 50-day average is $93.05, up from $91.55 five sessions ago.' },
   { check: 9, what: 'the figures inside the readings\' names', sentence: 'The 20-day average, the 50-day average and the 20-session high all sit in order.' },
   { check: 9, what: 'the count of sessions to the next check', sentence: 'My next check is 9 sessions away.' },
-  { check: 9, what: 'one and first, which are ordinary words', sentence: 'This is the first one I would weigh.' },
+  { check: 9, what: 'one, first, second and both, which are ordinary words', sentence: 'This is the first one I would weigh, and on second thought both hold.' },
+  { check: 9, what: 'a count with a zero in front', sentence: 'My next check is 09 sessions away.' },
+  { check: 9, what: 'a percent with no zero before its point, which the packet holds', on: 'T3', sentence: 'The close is .4% above its 20-session high.' },
   // check 10
   { check: 10, what: 'a weekday alone', sentence: 'On Monday it closed above its 20-day average.' },
-  { check: 10, what: 'may the verb, and a month alone', sentence: 'It may hold above its 20-day average, and March is far off.' },
+  { check: 10, what: 'may and march, the verbs', sentence: 'It may hold above its 20-day average, and the march higher goes on.' },
+  { check: 10, what: 'a word that only starts like a month', sentence: 'Decent volume came with a close above its 20-day average.' },
+  { check: 10, what: 'the right weekday, then "the" and the day first', sentence: 'Tuesday the 5th of January is my next check.' },
+  { check: 10, what: 'two figures with a slash that are no month and day', sentence: 'The close sits above its 20/50-day averages.' },
   { check: 10, what: 'the night with its year in two figures', sentence: 'On 12/21/26 it closed above its 20-day average.' },
 ];
 
@@ -302,8 +356,8 @@ describe('P1: planted sentences — every check catches its own, near misses pas
 
   it('P1\'s counts: the bad rows by check, the near misses, the good sentences', () => {
     const byCheck = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((check) => [check, BAD.filter((row) => row.check === check).length]));
-    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 13, 6: 5, 7: 4, 8: 24, 9: 14, 10: 13 });
-    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 107, near: 29, good: 36 });
+    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 26, 9: 25, 10: 30 });
+    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 143, near: 36, good: 36 });
     // no sentence stands in the table twice against the same packet
     const keyOf = (row) => JSON.stringify([row.on ?? 'T1', row.covered ?? false, row.noCheck ?? false, row.sentence ?? null, row.patch ?? null, row.noAnswer ?? null, row.output ?? null], (_k, v) => (v === undefined ? '(removed)' : v));
     for (const table of [BAD, NEAR, GOOD]) expect(new Set(table.map(keyOf)).size).toBe(table.length);
@@ -330,6 +384,11 @@ describe('every failed check is kept, in the checks\' order', () => {
   it('the first number that is not the packet\'s names the category, and the first date', () => {
     expect(codesOf(run({ sentence: 'The close is 45% above its average, or 3% by another count.' }))).toEqual(['number_not_in_packet/other']);
     expect(codesOf(run({ sentence: 'The close is 3% above its average, or 45% by another count.' }))).toEqual(['number_not_in_packet/rounded']);
+    // a number in words and a figure: whichever stands first
+    expect(codesOf(run({ sentence: 'It doubled, 45% above its average.' }))).toEqual(['number_not_in_packet/in_words']);
+    expect(codesOf(run({ sentence: 'It is 45% above its average and doubled.' }))).toEqual(['number_not_in_packet/other']);
+    // a numeral that is no plain figure comes first of all, wherever it stands
+    expect(codesOf(run({ sentence: `The close is 3% above its average, or ${ONE_HALF} by another count.` }))).toEqual(['number_not_in_packet/other']);
     expect(codesOf(run({ sentence: 'On Dec 22, which is tomorrow, I will look.' }))).toEqual(['date_not_in_packet/other']);
     expect(codesOf(run({ sentence: 'Tomorrow, on Dec 22, I will look.' }))).toEqual(['date_not_in_packet/relative_word']);
   });
@@ -341,6 +400,35 @@ describe('every failed check is kept, in the checks\' order', () => {
     expect(codesOf(run({ sentence: 'The close is 2.8% under the 20-day average.' }))).toEqual([]);
     // nor a sign: the packet writes the move +3.51%
     expect(codesOf(run({ on: 'D1', sentence: 'It moved -3.51% over 20 sessions.' }))).toEqual([]);
+  });
+  it('the date forms at their edges: a figure after a point or a slash is no day, and a month is a whole word', () => {
+    // "$93.05 January": the 05 is the end of a price, so no date is read, and the month then stands alone
+    expect(codesOf(run({ sentence: 'The 50-day average is $93.05 January to date.' }))).toEqual(['date_not_in_packet/other']);
+    // "2.8/9": the 8/9 is no month and day; both figures are the packet's
+    expect(codesOf(run({ sentence: 'The gap and the count stand at 2.8/9.' }))).toEqual([]);
+    // a month's letters at the end of a longer word, in capitals
+    expect(codesOf(run({ sentence: 'To my DISMAY the close held under my limit.' }))).toEqual([]);
+    // in small letters "may", "march" and "mar" are ordinary words; with a capital or in capitals they are months
+    expect(codesOf(run({ sentence: 'One weak close can mar the setup, and it may march on.' }))).toEqual([]);
+    for (const month of ['May', 'MAY', 'March', 'MARCH', 'Mar', 'june', 'Sept', 'sep', 'aug']) expect(codesOf(run({ sentence: `It held its 20-day average all ${month}.` })), month).toEqual(['date_not_in_packet/other']);
+    // a figure with an ordinal ending is counted once, as a date, and never as a number too
+    expect(codesOf(run({ sentence: 'It is the 77th close above its 20-day average.' }))).toEqual(['date_not_in_packet/other']);
+    // and inside an accepted form it is that date's own
+    expect(codesOf(run({ sentence: 'On Dec 21st it closed above its 20-day average.' }))).toEqual([]);
+  });
+  it('WRITTEN LIMIT (the first look, accepted): a weekday alone is not checked, whichever day it names', () => {
+    expect(codesOf(run({ sentence: 'I will look again on Friday.' }))).toEqual([]);
+  });
+  it('WRITTEN LIMIT: a date written in figures alone, in a form that is not accepted, is read as numbers', () => {
+    expect(codesOf(run({ sentence: 'On 21.12 it closed above its 20-day average.' }))).toEqual(['number_not_in_packet/other']);
+    // and passes where its figures happen to be the packet's: 20 and 9
+    expect(codesOf(run({ sentence: 'On 20-9 it closed above its 20-day average.' }))).toEqual([]);
+  });
+  it('WRITTEN LIMIT: a good sentence can be refused for a word that is on a list', () => {
+    expect(codesOf(run({ sentence: 'It held on the last night of the stretch.' }))).toEqual(['date_not_in_packet/relative_word']);
+    expect(codesOf(run({ sentence: 'It held ("back above.")' }))).toEqual(['stray_tail/other']);
+    // and a form that is not on a list passes
+    expect(codesOf(run({ sentence: 'It now sits above its 20-day average, with a higher probability of nothing I can name.' }))).toEqual([]);
   });
   it('too long by words and one more fault', () => {
     expect(codesOf(run({ sentence: `${Array.from({ length: SENTENCE_MAX_WORDS + 1 }, () => 'it').join(' ')} today.` }))).toEqual(['too_long/words', 'date_not_in_packet/relative_word']);
@@ -370,11 +458,19 @@ describe('the answer\'s own ending: dropped before any check, counted, and never
     expect(codesOf(run({ sentence: `The close is 2.8% above\nthe 20-day average."}` }))).toEqual(['invisible_character/line_break']);
   });
   it('what is not the answer\'s ending is not dropped: it is refused, as before', () => {
-    for (const tail of [CURLY_CLOSE, `${CURLY_CLOSE}}`, `"${ZERO_WIDTH_SPACE}}`, '" and more', '", "end": "end_of_answer"}']) {
+    for (const tail of [CURLY_CLOSE, `${CURLY_CLOSE}}`, `"${ZERO_WIDTH_SPACE}}`, '" and more', '", "end": "end_of_answer"}', '{', '"{', '}{']) {
       const result = run({ sentence: `${STEM}.${tail}` });
       expect(result.dropped, tail).toBeNull();
       expect(result.ok, tail).toBe(false);
       expect(codesOf(result), tail).toContain(tail.includes(ZERO_WIDTH_SPACE) ? 'invisible_character/other' : 'stray_tail/other');
+    }
+    // a brace right behind a character nobody sees, with no end mark: the two stand together, and neither is dropped
+    expect(run({ sentence: `${STEM}${ZERO_WIDTH_SPACE}}` })).toMatchObject({ ok: false, dropped: null, refused: [{ code: 'invisible_character', category: 'other' }, { code: 'stray_tail', category: 'other' }] });
+  });
+  it('WRITTEN LIMIT: of two marks the sentence opened, only one may close after the full stop; the second is refused, and never dropped', () => {
+    // dropping it would show the sentence with a bracket left open
+    for (const sentence of ['It held ("back above.")', 'It held (see "the dip.")']) {
+      expect(run({ sentence })).toEqual({ ok: false, sentence: null, refused: [{ code: 'stray_tail', category: 'other' }], dropped: null });
     }
   });
   it('a closing mark the sentence itself opened is not a tail: it stays, and the sentence is shown with it', () => {
