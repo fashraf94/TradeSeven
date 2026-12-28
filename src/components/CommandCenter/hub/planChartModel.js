@@ -128,7 +128,8 @@ export function chartOf(picture, { phone = false, playing = false, technical = f
     wrong: wrong === null ? null : y(wrong),
     due: due === null ? null : WIDE - 2,
     span: from >= 0 && to >= 0 ? { from: x(from), to: x(to), y: floor } : null,
-    peak: peak >= 0 && target !== null ? { x: x(peak), y: y(picture.levels.high20.value) } : null,
+    // The way to the target starts at the 20-session high only when the target is that high: a Contrarian's is its 20-day average.
+    peak: peak >= 0 && target !== null && target === level('high20') ? { x: x(peak), y: y(target) } : null,
     ...(technical ? { high20: reach('high20'), low20: reach('low20') } : null),
   };
 }

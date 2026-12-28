@@ -9,9 +9,10 @@
  * All times are in ET (Eastern Time) since NYSE/NASDAQ operate on ET.
  * IMPORTANT: Never rely on the browser's local timezone — always convert to ET.
  *
- * TODO: Update NYSE_EARLY_CLOSE and holidays for 2027 by December 2026
+ * It holds no dates: holidays and early closes come from the calendar of record (marketCalendar.js).
  */
 
+import { isEarlyCloseDate } from './marketCalendar.js';
 import { isMarketHoliday, formatDateString, getNextTradingDay } from './marketHolidays';
 
 // Normal TTLs by data type (mirroring CACHE_TIERS in cacheService.js — defined here
@@ -52,11 +53,6 @@ const MARKET_CLOSE_MIN = 0;
 const EARLY_CLOSE_HOUR = 13;
 const EARLY_CLOSE_MIN = 0;
 
-const NYSE_EARLY_CLOSE_2026 = [
-  '2026-11-27', // Day after Thanksgiving
-  '2026-12-24', // Christmas Eve
-];
-
 // Pre-market warm-up window (minutes before market open)
 const PRE_MARKET_WINDOW_MINUTES = 10; // 9:20-9:30 AM ET
 
@@ -88,7 +84,7 @@ function getETDate() {
  */
 export function isEarlyCloseDay(dateStr) {
   const ds = dateStr || formatDateString(getETDate());
-  return NYSE_EARLY_CLOSE_2026.includes(ds);
+  return isEarlyCloseDate(ds);
 }
 
 /**

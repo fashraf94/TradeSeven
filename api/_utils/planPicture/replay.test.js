@@ -16,7 +16,7 @@ vi.setConfig({ testTimeout: 30_000 });
 import {
   EVENING_OF_S, MADE_OF, PLAYER, S, SPLITS, dateWrongIf, indicatedFor, laterWorld, makeScanDb, otherPlan, otherRow, planOn, priceWrongIf, reportDates, sessionsAfter, worldOf,
 } from './__fixtures__/worlds.js';
-import { REPLAY_WHY } from './model.js';
+import { REFUSALS, REPLAY_WHY } from './model.js';
 import { readPatternReplay, readPlanPicture } from './reader.js';
 
 const TODAY = '2026-12-26';
@@ -26,6 +26,8 @@ const pageOf = async (w) => (await readPlanPicture(() => w.db, { uid: PLAYER, pl
 /** Three sessions after S, to 24 Dec 2026: up, then two days down. */
 const DAYS = [[100, 101.2], [101, 99.1], [99, 98.3]];
 const flat = (n, at = 100) => Array.from({ length: n }, () => [at, at]);
+/** The worlds a replay is built for: every one but a Contrarian's (held.js; its own rows are below). */
+const REPLAYED = Object.keys(MADE_OF).filter((name) => MADE_OF[name].family !== 'ct1');
 const rowOf = (w, night = w.night, family = w.made.family) => w.docs[`setupScanRows/${night}_${w.made.symbol}_${family}`];
 /** The same world with one stored row changed. */
 const withRow = (w, id, change) => { const row = structuredClone(w.docs[`setupScanRows/${id}`]); change(row); const docs = { ...w.docs, [`setupScanRows/${id}`]: row }; return { ...w, docs, db: makeScanDb(docs) }; };
@@ -34,7 +36,7 @@ const without = (w, path) => { const { [path]: gone, ...docs } = w.docs; expect(
 describe('the night the plan came in', () => {
   it('its picture is the one the plan\'s own page drew that night, whole, in every world that has one', async () => {
     const seen = { drawn: [], none: [] };
-    for (const name of Object.keys(MADE_OF)) {
+    for (const name of REPLAYED) {
       const page = await pageOf(worldOf(name));
       const { then } = await replayOf(laterWorld(name, { later: DAYS }));
       expect(then.night, name).toBe(S);
@@ -346,7 +348,10 @@ describe('whose pattern it is', () => {
 
 describe('no replay at all, by the code the panel\'s flag rests on', () => {
   it.each([
-    ['an archetype with no pattern of its own', 'archetype_has_no_family', () => laterWorld('T1', { later: DAYS, archetype: 'contrarian' })],
+    ['an archetype with no pattern of its own', 'archetype_has_no_family', () => laterWorld('T1', { later: DAYS, archetype: 'degen' })],
+    ['a Contrarian\'s: no replay is built for that family', REFUSALS.noReplay, () => laterWorld('R1', { later: [[50.3, 50.6]] })],
+    ['a Contrarian\'s with no row tonight: still that, and not "not computed yet"', REFUSALS.noReplay, () => { const w = laterWorld('R1', { later: [[50.3, 50.6]] }); return without(w, `setupScanRows/${w.night}_CSCO_ct1`); }],
+    ['a plan followed as a Contrarian, by a player who is a Trend Follower today', REFUSALS.noReplay, () => laterWorld('T1', { later: DAYS, plan: { archetype: 'contrarian' } })],
     ['no row of the stock tonight', 'not_computed_yet', () => { const w = laterWorld('T1', { later: DAYS }); return without(w, `setupScanRows/${w.night}_AAPL_tf1`); }],
     ['a row tonight this build does not understand', 'row_not_understood', () => { const w = laterWorld('T1', { later: DAYS }); return withRow(w, `${w.night}_AAPL_tf1`, (row) => { row.answer = 'maybe'; }); }],
   ])('%s: nothing more is read', async (_what, code, world) => {
@@ -417,6 +422,11 @@ describe('what one replay reads', () => {
       expect(none.db.log.order).toEqual(['read agents/agent-1', 'read setupScanState/tf1', 'read setupScanRows/2026-12-24_AAPL_tf1', 'read companyReportDates/AAPL']);
     }
   });
+  it('a plan followed as a Trend Follower is replayed as one, though the player is a Contrarian today', async () => {
+    const w = laterWorld('T1', { later: DAYS, archetype: 'contrarian', plan: { archetype: 'momentum_chaser' } });
+    const { then } = await replayOf(w);
+    expect([then.picture.title, w.db.log.queries]).toEqual(['Trend Follower, Pullback and Resume', []]);
+  });
   it('no call leaves the process and nothing asked with is changed, in every world', async () => {
     const refused = vi.fn(() => { throw new Error('a call out'); });
     vi.stubGlobal('fetch', refused);
@@ -424,7 +434,8 @@ describe('what one replay reads', () => {
       for (const name of Object.keys(MADE_OF)) {
         const w = laterWorld(name, { later: DAYS });
         const before = JSON.stringify(w.plan);
-        expect((await ask(w)).ok, name).toBe(true);
+        const { ok, code } = await ask(w);
+        expect([name, ok, code ?? null]).toEqual(REPLAYED.includes(name) ? [name, true, null] : [name, false, REFUSALS.noReplay]);
         expect([w.db.log.writes, JSON.stringify(w.plan)], name).toEqual([0, before]);
       }
     } finally { vi.unstubAllGlobals(); }

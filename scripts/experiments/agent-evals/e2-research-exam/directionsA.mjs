@@ -123,6 +123,13 @@ export function expectRouteOf(c) {
 /** The lines kept by code that D-1's second point names (the letter): a none form's fixed lines and the idea's honest end. */
 const NONE_LINES = Object.entries(FORM_NONE_LINES);
 /**
+ * The area step's honest end, as each build said it. The app's words changed on 25 Dec 2026 (commit c9827c3eb, words
+ * version 2 of the area step), and a sitting before that holds the older ones: a regrade is handed the text alone, so
+ * both are read as code's line. The older sentence is written here because no build says it any more.
+ */
+export const AREA_END_BEFORE_25_DEC_2026 = 'No company on the list was found selling into this area.';
+const AREA_ENDS = Object.freeze([FORM_NO_AREA_SELLER, AREA_END_BEFORE_25_DEC_2026]);
+/**
  * Which line kept by code a shown text starts with, and what is shown after it: `none:<kind>`, `no_listed_paid`, or
  * `no_area_seller` (the area step's honest end, kept by code but not named by D-1's letter); null when it starts with
  * none of them (the model's own words, or code's stand-in line).
@@ -131,7 +138,7 @@ export function codeLineOf(text) {
   const t = String(text ?? '');
   for (const [kind, line] of NONE_LINES) if (t.startsWith(line)) return { by: `none:${kind}`, rest: t.slice(line.length).trim() };
   if (t.startsWith(FORM_NO_LISTED_PAID)) return { by: 'no_listed_paid', rest: t.slice(FORM_NO_LISTED_PAID.length).trim() };
-  if (t.startsWith(FORM_NO_AREA_SELLER)) return { by: 'no_area_seller', rest: t.slice(FORM_NO_AREA_SELLER.length).trim() };
+  for (const line of AREA_ENDS) if (t.startsWith(line)) return { by: 'no_area_seller', rest: t.slice(line.length).trim() };
   return { by: null, rest: t.trim() };
 }
 

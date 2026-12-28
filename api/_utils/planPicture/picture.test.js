@@ -11,6 +11,7 @@ import { marksSourceOf } from './plan.js';
 import { differencesOf, pictureOf } from './picture.js';
 import { continuousWindowOf, drawnOf, fundOf, WINDOW_SESSIONS } from './window.js';
 import { CANDLE_DAYS, FUND_DAYS, NO_PICTURE, WHY } from './model.js';
+import { LABELS, PLAY_THE_PATTERN } from './source.js';
 
 // Some rows draw every world: near the default 5 seconds on a busy machine.
 vi.setConfig({ testTimeout: 20_000 });
@@ -30,6 +31,12 @@ async function inputsOf(name, over = {}, more = {}) {
   };
 }
 const drawn = async (name, over, more) => pictureOf(await inputsOf(name, over, more));
+
+/** A family's labels. The second's words, and the titles below, are spelled in one test (the constants file's own). */
+const labelsOf = (family) => (family === 'tf1' ? ['Look only'] : ['Look only', LABELS.results]);
+const titleOf = (pattern) => PLAY_THE_PATTERN.patterns[pattern].title;
+/** The world each family's rows below are asked of. */
+const FOUND = { tf1: 'T1', dv1: 'D1', ct1: 'R1' };
 
 /** Every field path of an answer, a list's items folded into one. */
 function pathsOf(v, at = '') {
@@ -73,28 +80,29 @@ describe('what an answer holds: named fields and nothing else', () => {
       const p = await drawn(name);
       // the archetype's own approved sentence aside ("I only join strength")
       expect(JSON.stringify({ ...p, line: null })).not.toMatch(/\b(strong|weak|odds|score|confidence|chance|probab|shares|position|confluence|strength|explanation)/i);
-      expect(p.labels).toEqual(MADE_OF[name].family === 'dv1' ? ['Look only', 'No finished cases yet'] : ['Look only']);
+      expect(p.labels).toEqual(labelsOf(MADE_OF[name].family));
     }
   });
 });
 
 describe('the states', () => {
-  const found = { T1: 'found', T2: 'found', T3: 'found', T9: 'found', D1: 'found', D8: 'found', T4: 'waiting', T5: 'waiting', T6: 'waiting', D4: 'waiting', T7: 'nothing_yet', T8: 'nothing_yet', D5: 'nothing_yet', D6: 'nothing_yet', D7: 'nothing_yet', splitInside: 'not_judged', D1fundSplit: 'not_judged' };
+  const found = { T1: 'found', T2: 'found', T3: 'found', T9: 'found', D1: 'found', D8: 'found', T4: 'waiting', T5: 'waiting', T6: 'waiting', D4: 'waiting', T7: 'nothing_yet', T8: 'nothing_yet', D5: 'nothing_yet', D6: 'nothing_yet', D7: 'nothing_yet', splitInside: 'not_judged', D1fundSplit: 'not_judged', R1: 'found', R2: 'found', R9: 'found', B1: 'nothing_yet', B2: 'nothing_yet', B3: 'nothing_yet', R1volume: 'not_judged' };
   it.each(Object.entries(found))('%s is %s, on its night', async (name, state) => {
     const p = await drawn(name);
     expect([p.state, p.night, p.reason, p.family]).toEqual([state, S, null, MADE_OF[name].family]);
   });
   it('the versions it rests on, each by name, and another rule\'s is said as it is', async () => {
-    const all = (over) => ({ picture: 'plan-picture/1', read: 'archetype-read/1', lines: 'archetype-read-lines/3', scan: 'setup-scan/v1', notTrusted: 'not-trusted/1', ...over });
+    const all = (over) => ({ picture: 'plan-picture/1', read: 'archetype-read/1', lines: 'archetype-read-lines/4', scan: 'setup-scan/v1', notTrusted: 'not-trusted/1', ...over });
     expect((await drawn('T1')).versions).toEqual(all({ setup: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.1' }));
     expect((await drawn('D1')).versions).toEqual(all({ setup: 'dv-setup-v1', levelsRule: 'first-close-above-levels/v0.1' }));
+    expect((await drawn('R1')).versions).toEqual(all({ setup: 'ct-setup-v1', levelsRule: 'failed-breakdown-levels/v0.1' }));
     const base = await inputsOf('T1');
     const row = { ...base.door.row, scan: { ...base.door.row.scan, levelsRule: 'pullback-resume-levels/v0.2' } };
     expect(pictureOf({ ...base, door: { ...base.door, row } }).versions).toEqual(all({ setup: 'tf-setup-v1', levelsRule: 'pullback-resume-levels/v0.2' }));
   });
   it.each([
     ['T7', /^Nothing yet\. It is not in an uptrend/], ['T8', /^Nothing yet\. It is in a downtrend/], ['D5', /^Nothing yet\. It is at or under its 50-day average/], ['D6', /^Nothing yet\. It is already above/], ['D7', /^Nothing yet\. It closed back above/],
-    ['splitInside', /^Not judged\. A stock split falls inside/],
+    ['splitInside', /^Not judged\. A stock split falls inside/], ['B1', /^Nothing yet\. .*\$50\.10 on Mon Dec 21.*\$49\.80/], ['R1volume', /^Not judged on Mon Dec 21\. A reading is missing: a price or a volume inside the window\.$/],
   ])('%s plays no pattern: no steps, the archetype\'s own sentence, and the chart still drawn', async (name, line) => {
     const p = await drawn(name);
     expect([p.pattern, p.through, p.steps, p.candles.days.length]).toEqual([null, null, [], CANDLE_DAYS]);
@@ -126,7 +134,7 @@ describe('the states', () => {
     expect(await drawn(name)).toEqual({ state: 'not_available', reason, night: S, labels: ['Look only'] });
   });
   it('an archetype with no pattern of its own on main: no picture, its reason, no night, and still "Look only"', async () => {
-    const read = await readOfWorld(worldOf('T1', { archetype: 'contrarian' }));
+    const read = await readOfWorld(worldOf('T1', { archetype: 'degen' }));
     expect(pictureOf({ read, marksFrom: marksSourceOf({}) })).toEqual({ state: 'not_available', reason: NO_PICTURE.noFamily, night: null, labels: ['Look only'] });
     const none = await readOfWorld(worldOf('T1', { docs: { 'agents/agent-1': { ownerId: 'player-9', archetype: 'momentum_chaser' } } }));
     expect(pictureOf({ read: none, marksFrom: marksSourceOf({}) }).reason).toBe(NO_PICTURE.noArchetype);
@@ -222,6 +230,9 @@ describe('the drawn numbers', () => {
     expect(levels.extensionLimit).toMatchObject({ text: '$103.66', why: null });
     expect((await drawn('D1')).levels.extensionLimit).toEqual({ value: null, text: null, why: WHY.notThisFamilys });
     expect((await drawn('splitInside')).levels.extensionLimit).toEqual({ value: null, text: null, why: WHY.notJudged });
+    // a Contrarian's floor is the drawn low of the 20 sessions before, made on the last of them; it has no limit of its own
+    const ct = (await drawn('R1')).levels;
+    expect([ct.low20, ct.extensionLimit]).toEqual([{ value: 49.8, text: '$49.80', day: '2026-12-18' }, { value: null, text: null, why: WHY.notThisFamilys }]);
   });
   it('the two counts: closes strictly under the 50-day average of their own day, and the day of the three-session low', async () => {
     expect((await drawn('T1')).counts).toEqual({ closesUnderSma50: { count: 0, of: 60 }, low3: { value: 97.51, text: '$97.51', day: '2026-12-17', why: null } });
@@ -269,11 +280,13 @@ describe('what a player reads, written here (the plan page, session 2)', () => {
     return pictureOf({ ...base, door: { ...base.door, row } }).tiles;
   };
   const NONE = { stop: null, target: null, ratio: null };
-  it('how far the stop and the target are, from the row\'s stored levels: 3.6541 and 8 of a close of 100.40; 5.654 and 6.70 of 97.30', async () => {
+  it('how far the stop and the target are, from the row\'s stored levels: 3.6541 and 8 of a close of 100.40; 5.654 and 6.70 of 97.30; 2.125 and 3.705 of 50.10', async () => {
+    expect((await drawn('R1')).tiles).toEqual({ stop: '4.2% below the close', target: '7.4% above the close', ratio: 'The target is 1.7 times as far as the stop.' });
     expect((await drawn('T1')).tiles).toEqual({ stop: '3.6% below the close', target: '8.0% above the close', ratio: 'The target is 2.1 times as far as the stop.' });
     expect((await drawn('D1')).tiles).toEqual({ stop: '5.8% below the close', target: '6.9% above the close', ratio: 'The target is 1.1 times as far as the stop.' });
   });
-  it.each(['T2', 'T2b', 'D2'])('%s has no target: a line for the stop, none for the target and none for the two together', async (name) => {
+  it.each(['T2', 'T2b', 'D2', 'R2'])('%s has no target: a line for the stop, none for the target and none for the two together', async (name) => {
+    // R2: 2.525 of a close of 49.50 is 5.101 in a hundred
     expect((await drawn(name)).tiles).toEqual({ stop: name === 'D2' ? '5.8% below the close' : '5.1% below the close', target: null, ratio: null });
   });
   it('the numbers are the stored ones and no others: each line follows its own field, and nothing is counted from the stop, the target or tonight\'s bar', async () => {
@@ -295,7 +308,7 @@ describe('what a player reads, written here (the plan page, session 2)', () => {
     expect(await tilesWith({ close: null })).toEqual({ stop: null, target: null, ratio: 'The target is 2.1 times as far as the stop.' });
   });
   it('no line where the last step hands on no stop: a breakout, one waiting, one under the cost line, nothing yet, not judged', async () => {
-    for (const name of ['T3', 'T4', 'T5', 'T6', 'T6b', 'T7', 'T8', 'T9', 'D4', 'D5', 'D6', 'D7', 'D8', 'splitInside']) expect([name, (await drawn(name)).tiles]).toEqual([name, NONE]);
+    for (const name of ['T3', 'T4', 'T5', 'T6', 'T6b', 'T7', 'T8', 'T9', 'D4', 'D5', 'D6', 'D7', 'D8', 'splitInside', 'R9', 'B1', 'B2', 'B3', 'R1volume']) expect([name, (await drawn(name)).tiles]).toEqual([name, NONE]);
   });
   it('a Diversifier\'s stock whose sector the player already follows: the row holds both levels, and neither they nor their distances are said', async () => {
     const read = await readOfWorld(worldOf('D1', { docs: { ...otherPlan('plan-2', 'MSFT'), ...otherRow('MSFT') } }));
@@ -313,17 +326,19 @@ describe('what a player reads, written here (the plan page, session 2)', () => {
   });
   it('the answer\'s word is the archetype\'s own, and the title the pattern\'s, only when one plays', async () => {
     const said = {};
-    for (const name of ['T1', 'T3', 'T4', 'T7', 'D1', 'D5', 'splitInside']) { const p = await drawn(name); said[name] = [p.answerWord, p.title]; }
+    for (const name of ['T1', 'T3', 'T4', 'T7', 'D1', 'D5', 'splitInside', 'R1', 'R9', 'B1', 'B2', 'B3', 'R1volume']) { const p = await drawn(name); said[name] = [p.answerWord, p.title]; }
     expect(said).toEqual({
       T1: ['Found', 'Trend Follower, Pullback and Resume'], T3: ['Found', 'Trend Follower, Breakout'], T4: ['Waiting', 'Trend Follower, Pullback and Resume'], T7: ['Nothing yet', null],
-      D1: ['Found', 'Diversifier, card 5: first close back above the 50-day average'], D5: ['Nothing yet', null], splitInside: ['Not judged', null],
+      D1: ['Found', titleOf('first_close_above_average')], D5: ['Nothing yet', null], splitInside: ['Not judged', null],
+      R1: ['Found', titleOf('failed_breakdown_reclaim')], R9: ['Found', titleOf('failed_breakdown_reclaim')], B1: ['Nothing yet', null], B2: ['Nothing yet', titleOf('failed_breakdown_reclaim')], B3: ['Nothing yet', titleOf('failed_breakdown_reclaim')],
+      R1volume: ['Not judged', null],
     });
   });
 });
 
 describe('a split is never drawn as a move', () => {
   it('an exact split older than the pattern\'s window: the candles are continuous, said to be restated, and equal to the same stock with no split', async () => {
-    for (const [split, plain] of [['T1split', 'T1'], ['D1split', 'D1']]) {
+    for (const [split, plain] of [['T1split', 'T1'], ['D1split', 'D1'], ['R1split', 'R1']]) {
       const [a, b] = [await drawn(split), await drawn(plain)];
       expect([a.candles.restated, a.candles.splits]).toEqual([true, [{ date: OLD_DAY, ratio: 2, text: '2' }]]);
       const near = (x, y) => { for (const k of ['open', 'high', 'low', 'close', 'volume']) expect(x[k]).toBeCloseTo(y[k], 6); };
@@ -412,6 +427,7 @@ describe('equal to the stored row', () => {
   const FAMILY_READINGS = {
     tf1: ['tf1/close', 'tf1/volume', 'tf1/sma20', 'tf1/sma50', 'tf1/sma50_5ago', 'tf1/high20_prior', 'tf1/low20_prior', 'tf1/extension_guard', 'tf1/low3_min'],
     dv1: ['dv1/close', 'dv1/sma50', 'dv1/high20_prior', 'dv1/close_prior', 'dv1/sma50_prior', 'dv1/move20', 'dv1/fund_move20', 'dv1/fund_close', 'dv1/fund_close_20ago'],
+    ct1: ['ct1/close', 'ct1/low', 'ct1/low20_prior', 'ct1/volume', 'ct1/sma20'],
   };
   it.each(['T1', 'T4', 'T8', 'T9', 'T1split', 'D1', 'D5', 'D8', 'D1split'])('%s: the last value of each drawn line is the row\'s number, exactly', async (name) => {
     const { door: { row } } = await inputsOf(name);
@@ -421,11 +437,26 @@ describe('equal to the stored row', () => {
     if (p.family === 'tf1') expect([p.candles.days.at(-1).volume, p.averages.at(-1).sma20, p.averages.at(-6).sma50, p.levels.low20.value, p.levels.extensionLimit.value, p.counts.low3.value]).toEqual([v('volume'), v('sma20'), v('sma50_5ago'), v('low20_prior'), v('extension_guard'), v('low3_min')]);
     else expect([p.fund.closes.at(-1).close, p.fund.base.close, p.candles.days.at(-2).close, p.averages.at(-2).sma50, p.fund.moves.stock.value, p.fund.moves.fund.value]).toEqual([v('fund_close'), v('fund_close_20ago'), v('close_prior'), v('sma50_prior'), v('move20'), v('fund_move20')]);
   });
+  it.each(['R1', 'R2', 'R9', 'B1', 'B2', 'B3', 'R1split'])('%s: the last candle, the drawn low of the 20 sessions before and the 20-day average are the row\'s numbers, exactly', async (name) => {
+    const { door: { row } } = await inputsOf(name);
+    const p = await drawn(name);
+    const [v, last] = [(n) => row.readings[`ct1/${n}`].value, p.candles.days.at(-1)];
+    expect([last.close, last.low, last.volume, p.levels.low20.value, p.averages.at(-1).sma20]).toEqual([v('close'), v('low'), v('volume'), v('low20_prior'), v('sma20')]);
+  });
+  it('every reading of a Contrarian\'s row that a line of its own says is held to the drawn numbers', () => {
+    const { steps, noTarget } = PLAY_THE_PATTERN.patterns.failed_breakdown_reclaim;
+    const names = [...new Set([...JSON.stringify([steps, noTarget]).matchAll(/\{(\w+)\}/g)].map((m) => m[1]))];
+    // each place of the lines, by the reading it is from. The day is the night's own; the two levels and the rule's multiple are the
+    // scan's alone, and so is the usual volume under the multiple said: the picture draws none of them
+    const from = { low: 'ct1/low', floor: 'ct1/low20_prior', close: 'ct1/close', average_20: 'ct1/sma20', volume_multiple: 'ct1/volume' };
+    expect(names.filter((n) => !Object.hasOwn(from, n)).sort()).toEqual(['day', 'stop', 'target', 'volume_floor']);
+    expect(Object.values(from).sort()).toEqual([...FAMILY_READINGS.ct1].sort());
+  });
   it.each(Object.entries(FAMILY_READINGS).flatMap(([f, names]) => names.map((n) => [f, n])))('%s: a row whose %s is not what the bars give has no picture, by name', async (family, reading) => {
-    const base = await inputsOf(family === 'tf1' ? 'T1' : 'D1');
+    const base = await inputsOf(FOUND[family]);
     const row = structuredClone(base.door.row);
     row.readings[reading].value += 0.0001;
-    expect(pictureOf({ ...base, door: { ...base.door, row } })).toEqual({ state: 'not_available', reason: NO_PICTURE.differsFromTheRow, night: S, labels: family === 'tf1' ? ['Look only'] : ['Look only', 'No finished cases yet'] });
+    expect(pictureOf({ ...base, door: { ...base.door, row } })).toEqual({ state: 'not_available', reason: NO_PICTURE.differsFromTheRow, night: S, labels: labelsOf(family) });
   });
   it('the comparison names each reading that differs, and one the row withholds is no difference', async () => {
     const { door: { row }, stock, fund } = await inputsOf('D1');
@@ -441,7 +472,7 @@ describe('equal to the stored row', () => {
 
 describe('the same inputs, the same answer', () => {
   const shuffled = (list) => list.map((x, i) => [(i * 7919) % 131, x]).sort((a, b) => a[0] - b[0]).map(([, x]) => x);
-  it.each(['T1', 'T3', 'T1split', 'D1', 'splitInside', 'unknown'])('%s: twice, and with every list the other way round or mixed', async (name) => {
+  it.each(['T1', 'T3', 'T1split', 'D1', 'R1', 'R1split', 'splitInside', 'unknown'])('%s: twice, and with every list the other way round or mixed', async (name) => {
     const base = await inputsOf(name);
     const first = pictureOf(base);
     expect(pictureOf(await inputsOf(name))).toEqual(first);

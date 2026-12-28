@@ -10,6 +10,7 @@ import { describe, it, expect } from 'vitest';
 import { listPlans } from '../ideaPlans/store.js';
 import { readRankedAgent } from '../sharedResearch/store.js';
 import { ROWS, S, altered, makeScanDb } from './__fixtures__/rows.js';
+import { LABELS } from './lines.js';
 import { readArchetypeOf, readArchetypeRead, readFollowedPlans } from './reader.js';
 import { playerViewOf } from './view.js';
 
@@ -30,9 +31,10 @@ const PLAN = Object.freeze({
   choice: { symbol: 'CSCO', name: 'Cisco' }, story: [],
   research: { candidates: [{ symbol: 'CSCO' }, { symbol: 'MSFT' }], fields: { peers: { items: [{ symbol: 'ORCL' }] } } },
 });
-/** A database with both families' night finished, a row for each of the plan's stocks, and what else is handed in. */
+/** A database with the three families' night finished, a row of each for each of the plan's stocks, and what else is handed in. */
 const dbOf = (...docs) => makeScanDb(Object.fromEntries([
-  stateDoc('tf1'), stateDoc('dv1'),
+  stateDoc('tf1'), stateDoc('dv1'), stateDoc('ct1'),
+  rowDoc(ROWS.R1), rowDoc(ROWS.B2), rowDoc(ROWS.B1),
   rowDoc(as(ROWS.T1, 'CSCO')), rowDoc(as(ROWS.T4, 'MSFT')), rowDoc(as(ROWS.gap, 'ORCL')),
   rowDoc(ROWS.D1), rowDoc(as(ROWS.D4, 'MSFT')), rowDoc(as(ROWS.D2, 'ORCL')),
   ['ideaPlans/plan-1', PLAN],
@@ -55,10 +57,19 @@ describe('the archetype\'s read for a plan, from the database', () => {
   it('a Diversifier with one plan: the join reads their plans, nothing is covered, and D3 does not show', async () => {
     const db = dbOf(agentDoc('agent-1', 'player-1', 'diversifier'));
     const { read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
-    expect([read.family, read.labels, read.cover]).toEqual(['dv1', ['Look only', 'No finished cases yet'], { funds: [], plans: 0, unknown: [] }]);
+    expect([read.family, read.labels, read.cover]).toEqual(['dv1', ['Look only', LABELS.results], { funds: [], plans: 0, unknown: [] }]);
     expect(codes(read)).toEqual([['stock', 'CSCO', 'found', 'D1'], ['candidate', 'MSFT', 'waiting', 'D4'], ['peer', 'ORCL', 'found', 'D2']]);
     expect(db.log.queries).toEqual([{ collection: 'agents', where: [['ownerId', '==', 'player-1']] }, { collection: 'ideaPlans', where: [['userId', '==', 'player-1']] }]);
     expect(db.log.order.filter((o) => o.includes('_tf1') || o.endsWith('State/tf1'))).toEqual([]);
+    expect(db.log.writes).toBe(0);
+  });
+  it('a Contrarian: their agent, then each stock\'s row of their own family, and no plan is read: there is no join', async () => {
+    const db = dbOf(agentDoc('agent-1', 'player-1', 'contrarian'), planDoc('plan-2', 'player-1', 'AAPL'), AAPL_ROW);
+    const { ok, read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
+    expect([ok, read.state, read.family, read.archetype, read.labels, read.cover]).toEqual([true, 'read', 'ct1', 'contrarian', ['Look only', LABELS.results], null]);
+    expect(codes(read)).toEqual([['stock', 'CSCO', 'found', 'R1'], ['candidate', 'MSFT', 'nothing_yet', 'B2'], ['peer', 'ORCL', 'nothing_yet', 'B1']]);
+    expect(db.log.queries).toEqual([{ collection: 'agents', where: [['ownerId', '==', 'player-1']] }]);
+    expect([...new Set(db.log.order)].sort()).toEqual(['read agents/agent-1', 'read setupScanRows/2026-12-21_CSCO_ct1', 'read setupScanRows/2026-12-21_MSFT_ct1', 'read setupScanRows/2026-12-21_ORCL_ct1', 'read setupScanState/ct1']);
     expect(db.log.writes).toBe(0);
   });
   it('an ended plan, the player\'s only one: the plain family lines, and a join that counted no other plan (the battery\'s D08)', async () => {
@@ -155,21 +166,23 @@ describe('the archetype\'s read for a plan, from the database', () => {
       const today = (await readArchetypeRead(dbOf(agent), { uid: 'player-1', plan, asFollowed })).read;
       expect([today.family, today.archetype], JSON.stringify([plan.archetype, asFollowed])).toEqual(['tf1', 'momentum_chaser']);
     }
-    const none = await readArchetypeRead(dbOf(agent), { uid: 'player-1', plan: { ...PLAN, archetype: 'contrarian' }, asFollowed: true });
+    const ct = await readArchetypeRead(dbOf(agent), { uid: 'player-1', plan: { ...PLAN, archetype: 'contrarian' }, asFollowed: true });
+    expect([ct.read.family, codes(ct.read)[0]]).toEqual(['ct1', ['stock', 'CSCO', 'found', 'R1']]);
+    const none = await readArchetypeRead(dbOf(agent), { uid: 'player-1', plan: { ...PLAN, archetype: 'degen' }, asFollowed: true });
     expect([none.read.state, none.read.why, [...none.doors]]).toEqual(['no_family', 'archetype_has_no_family', []]);
   });
   it('the rows go with the read: what the scan\'s door answered for each of the plan\'s stocks, and none of another plan\'s; the player\'s view holds none of it', async () => {
-    for (const [archetype, family, other] of [['momentum_chaser', 'tf1', []], ['diversifier', 'dv1', [planDoc('plan-2', 'player-1', 'AAPL'), AAPL_ROW]]]) {
+    for (const [archetype, family, other] of [['momentum_chaser', 'tf1', []], ['diversifier', 'dv1', [planDoc('plan-2', 'player-1', 'AAPL'), AAPL_ROW]], ['contrarian', 'ct1', []]]) {
       const db = dbOf(agentDoc('agent-1', 'player-1', archetype), ...other);
       const { read, doors } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
       expect([...doors.keys()]).toEqual(['CSCO', 'MSFT', 'ORCL']);
       for (const s of read.stocks) expect(doors.get(s.symbol)).toEqual({ state: 'computed', night: S, row: db.peek(`setupScanRows/${S}_${s.symbol}_${family}`) });
       expect(read.stocks.map((s) => s.rowId)).toEqual([...doors.values()].map((d) => d.row.id));
-      expect(JSON.stringify(playerViewOf(read))).not.toMatch(/doors|readings|_tf1|_dv1/);
+      expect(JSON.stringify(playerViewOf(read))).not.toMatch(/doors|readings|_tf1|_dv1|_ct1/);
     }
   });
   it.each([
-    ['contrarian', 'archetype_has_no_family'], ['analyst', 'archetype_has_no_family'], ['degen', 'archetype_has_no_family'], ['guardian', 'archetype_has_no_family'], ['', 'no_archetype'],
+    ['analyst', 'archetype_has_no_family'], ['degen', 'archetype_has_no_family'], ['guardian', 'archetype_has_no_family'], ['', 'no_archetype'],
   ])('an archetype with no family on main (%j): `no_family`, and no row and no plan is read', async (archetype, why) => {
     const db = dbOf(agentDoc('agent-1', 'player-1', archetype));
     const { ok, read } = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });
@@ -209,7 +222,7 @@ describe('the archetype\'s read for a plan, from the database', () => {
     await expect(readArchetypeRead(db, { plan: PLAN })).rejects.toThrow(/signed-in player's id/);
   });
   it('writes nothing, whoever asks, and the same request reads the same answer twice', async () => {
-    for (const archetype of ['momentum_chaser', 'diversifier', 'contrarian']) {
+    for (const archetype of ['momentum_chaser', 'diversifier', 'contrarian', 'degen']) {
       const db = dbOf(agentDoc('agent-1', 'player-1', archetype), planDoc('plan-2', 'player-1', 'AAPL'), AAPL_ROW);
       const before = JSON.stringify([db.all('setupScanRows'), db.all('setupScanState'), db.all('ideaPlans'), db.all('agents')]);
       const one = await readArchetypeRead(db, { uid: 'player-1', plan: PLAN });

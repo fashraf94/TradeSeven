@@ -48,6 +48,25 @@ describe('(a) it returns positions, sizes and colours, and never text', () => {
   });
 });
 
+describe('the way to the target', () => {
+  it('starts at the 20-session high where the target is that high, and is not there where it is another number (a Contrarian\'s)', () => {
+    const found = DRAWN.filter(([, { levels }]) => levels?.target?.value != null);
+    const seen = {};
+    for (const [name, picture] of found) {
+      const { days } = picture.candles;
+      const { target, high20 } = picture.levels;
+      const isTheHigh = picture.pattern !== 'failed_breakdown_reclaim';
+      expect([target.value === high20.value, placeOf(days, high20.day) >= 0], name).toEqual([isTheHigh, true]);
+      for (const look of LOOKS) {
+        const chart = chartOf(picture, look);
+        expect(chart.peak, name).toEqual(isTheHigh ? { x: chart.candles[placeOf(days, high20.day)].x, y: chart.target } : null);
+      }
+      seen[picture.pattern] = (seen[picture.pattern] ?? 0) + 1;
+    }
+    expect(Object.keys(seen).sort()).toEqual(['failed_breakdown_reclaim', 'first_close_above_average', 'pullback_resume']);
+  });
+});
+
 describe('(b) it never decides a fact', () => {
   const picture = ANSWERS.naturalPullback;
   const { days } = picture.candles;

@@ -1,6 +1,6 @@
 // api/_utils/planPicture/steps.js
 //
-// Pilot build S3 — "PLAY THE PATTERN", the steps, pure (the lines file, sections 7 to 12, 14 and 15). Each step is one of the
+// Pilot build S3 — "PLAY THE PATTERN", the steps, pure (the lines file, sections 7 to 12 and 14 to 16). Each step is one of the
 // scan's own stored checks, read off the archetype read's answer and never made again (rule 2), with its numbers read off
 // the stored row by the archetype read's own value rules, and its line filled from the one constants file (rule 4).
 //
@@ -21,12 +21,14 @@
 import { FROM, WHY } from './model.js';
 import { percentText } from './format.js';
 import {
-  ANSWERS, COVER_NOT_KNOWN_REASON, DV1_FAMILY, DV_CHECKS, LEVELS_WHY, NIGHT, NO_TARGET_WHY, PATTERNS, PLAY_THE_PATTERN, SECTOR, TF1_FAMILY, VOLUME_FLOOR,
-  compareDecimal, dayText, filled, level, reading, toDecimal, valueOf, volumeMultiple,
+  ANSWERS, COVER_NOT_KNOWN_REASON, CT1_FAMILY, CT_CHECKS, CT_VOLUME_FLOOR, DV1_FAMILY, DV_CHECKS, LEVELS_WHY, NIGHT, PATTERNS, PLAY_THE_PATTERN, SECTOR, TF1_FAMILY, VOLUME_FLOOR,
+  compareDecimal, ctVolumeMultiple, dayText, filled, level, reading, toDecimal, valueOf, volumeMultiple,
 } from './source.js';
 
 /** The levels rule each family's step words were written for. A new rule needs new words before it is written here. */
-export const LEVELS_WORDS_WRITTEN_FOR = Object.freeze({ [TF1_FAMILY]: 'pullback-resume-levels/v0.1', [DV1_FAMILY]: 'first-close-above-levels/v0.1' });
+export const LEVELS_WORDS_WRITTEN_FOR = Object.freeze({
+  [TF1_FAMILY]: 'pullback-resume-levels/v0.1', [DV1_FAMILY]: 'first-close-above-levels/v0.1', [CT1_FAMILY]: 'failed-breakdown-levels/v0.1',
+});
 
 const { shared, patterns: WORDS } = PLAY_THE_PATTERN;
 
@@ -40,8 +42,9 @@ const TF = Object.freeze({
   low3: reading('tf1/low3_min'), high20: reading('tf1/high20_prior'), extension_limit: reading('tf1/extension_guard'),
 });
 const DV = Object.freeze({ close: reading('dv1/close'), sma50: reading('dv1/sma50'), close_prev: reading('dv1/close_prior'), sma50_prev: reading('dv1/sma50_prior'), high20: reading('dv1/high20_prior') });
+const CT = Object.freeze({ close: reading('ct1/close'), low: reading('ct1/low'), floor: reading('ct1/low20_prior'), average_20: reading('ct1/sma20') });
 /** Where each number is on a family's row, by its name in the lines: the steps' own table, which the replay reads tonight's numbers by. */
-export const READINGS = Object.freeze({ [TF1_FAMILY]: TF, [DV1_FAMILY]: DV });
+export const READINGS = Object.freeze({ [TF1_FAMILY]: TF, [DV1_FAMILY]: DV, [CT1_FAMILY]: CT });
 const counted = (what) => Object.freeze({ kind: 'counted', what });
 const move = (name) => Object.freeze({ kind: 'move', name });
 
@@ -76,9 +79,16 @@ const STEPS = Object.freeze({
     Object.freeze({ check: COVER, uses: { sector: SECTOR } }),
     Object.freeze({ check: LEVELS, uses: { ...STOP_AND_TARGET, high20: DV.high20 } }),
   ]),
+  // all four are the night's own: the dip, the close back, its volume and the levels are one session's
+  [PATTERNS.failedBreakdown]: Object.freeze([
+    Object.freeze({ check: CT_CHECKS.under, uses: { day: NIGHT, low: CT.low, floor: CT.floor } }),
+    Object.freeze({ check: CT_CHECKS.back, uses: { day: NIGHT, close: CT.close, floor: CT.floor } }),
+    Object.freeze({ check: CT_CHECKS.volume, uses: (holds) => ({ day: NIGHT, volume_multiple: ctVolumeMultiple(holds), volume_floor: CT_VOLUME_FLOOR }) }),
+    Object.freeze({ check: LEVELS, uses: { ...STOP_AND_TARGET, average_20: CT.average_20 } }),
+  ]),
 });
 
-/** The patterns whose steps are built. The Contrarian's words wait in lines.js: its family is not on main. */
+/** The patterns whose steps are built: every one the lines file has. */
 export const PATTERNS_BUILT = Object.freeze(Object.keys(STEPS));
 for (const name of PATTERNS_BUILT) if (STEPS[name].length !== WORDS[name].steps.length) throw new Error(`planPicture: ${name}'s steps are not the lines file's`);
 
@@ -154,7 +164,9 @@ function levelsStep({ pattern, row, said, family, before }) {
   if (!before) return not(WHY.stepBefore, shared.notSet);
   if (pattern === PATTERNS.breakout) return not(LEVELS_WHY.breakout, WORDS[pattern].steps.at(-1).holds);
   if (said.levels === null) return not(LEVELS_WHY.none, shared.notSetNoLevels, false);
-  return { holds: true, why: null, stop: said.levels.stop, target: said.levels.target, noTarget: said.levels.target === null ? NO_TARGET_WHY : null };
+  // why there is no target is the read's own answer: the high before for two of the families, the 20-day average for the third
+  const noTarget = said.levels.target === null ? said.notKnown.find((n) => n.what === 'target')?.why ?? null : null;
+  return { holds: true, why: null, stop: said.levels.stop, target: said.levels.target, noTarget };
 }
 
 /** What a step that is not set or not known may name: the night it speaks of, and no number of the row's. */

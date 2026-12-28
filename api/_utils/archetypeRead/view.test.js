@@ -5,6 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { NO_ROW, ROWS, S, altered, doorOf } from './__fixtures__/rows.js';
+import { LABELS } from './lines.js';
 import { planReadOf } from './read.js';
 import { playerViewOf } from './view.js';
 
@@ -13,6 +14,8 @@ const as = (row, symbol) => altered(row, { symbol, id: `${row.session}_${symbol}
 const PLAN = { planId: 'plan-1', userId: 'player-1', choice: { symbol: 'AAPL' }, research: { candidates: [{ symbol: 'AAPL' }, { symbol: 'MSFT' }, { symbol: 'NVDA' }], fields: { peers: { items: [{ symbol: 'ORCL' }] } } } };
 const tfRead = () => planReadOf({ archetype: 'momentum_chaser', plan: PLAN, doors: new Map([['AAPL', doorOf(ROWS.T1)], ['MSFT', doorOf(as(ROWS.T5, 'MSFT'))], ['NVDA', NO_ROW], ['ORCL', doorOf(as(ROWS.gap, 'ORCL'))]]) });
 const dvRead = () => planReadOf({ archetype: 'diversifier', plan: PLAN, cover: { funds: [] }, doors: new Map([['AAPL', doorOf(as(ROWS.D2, 'AAPL'))], ['MSFT', doorOf(as(ROWS.D4, 'MSFT'))], ['NVDA', doorOf(as(ROWS.D8, 'NVDA'))], ['ORCL', doorOf(as(ROWS.D6, 'ORCL'))]]) });
+
+const ctRead = () => planReadOf({ archetype: 'contrarian', plan: PLAN, doors: new Map([['AAPL', doorOf(as(ROWS.R1, 'AAPL'))], ['MSFT', doorOf(as(ROWS.R2, 'MSFT'))], ['NVDA', doorOf(as(ROWS.B2, 'NVDA'))], ['ORCL', doorOf(ROWS.B1)]]) });
 
 /** Every key of a value, at any depth. */
 const keysOf = (v) => (Array.isArray(v) ? v.flatMap(keysOf) : v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => [k, ...keysOf(x)]) : []);
@@ -40,19 +43,31 @@ describe('the read as a player may be sent it', () => {
   });
   it('the Diversifier\'s carries both labels, and a setup with no target sends a stop and no target', () => {
     const view = playerViewOf(dvRead());
-    expect(view.labels).toEqual(['Look only', 'No finished cases yet']);
+    const both = ['Look only', LABELS.results];
+    expect(view.labels).toEqual(both);
     expect(view.stocks.map((s) => [s.symbol, s.answer, s.levels, s.pattern, s.lastStep, s.labels])).toEqual([
-      ['AAPL', 'found', { stop: 91.646, target: null }, 'first_close_above_average', 5, ['Look only', 'No finished cases yet']],
-      ['MSFT', 'waiting', null, 'first_close_above_average', 3, ['Look only', 'No finished cases yet']],
-      ['NVDA', 'found', null, 'first_close_above_average', 5, ['Look only', 'No finished cases yet']],
-      ['ORCL', 'nothing_yet', null, null, null, ['Look only', 'No finished cases yet']],
+      ['AAPL', 'found', { stop: 91.646, target: null }, 'first_close_above_average', 5, both],
+      ['MSFT', 'waiting', null, 'first_close_above_average', 3, both],
+      ['NVDA', 'found', null, 'first_close_above_average', 5, both],
+      ['ORCL', 'nothing_yet', null, null, null, both],
+    ]);
+  });
+  it('the Contrarian\'s does too: its line, its stop and target or its stop alone, and how far its pattern plays', () => {
+    const view = playerViewOf(ctRead());
+    const both = ['Look only', LABELS.results];
+    expect(view.labels).toEqual(both);
+    expect(view.stocks.map((s) => [s.symbol, s.answer, s.word, s.levels, s.pattern, s.lastStep, s.labels])).toEqual([
+      ['AAPL', 'found', 'Found', { stop: 47.975, target: 53.805 }, 'failed_breakdown_reclaim', 4, both],
+      ['MSFT', 'found', 'Found', { stop: 46.975, target: null }, 'failed_breakdown_reclaim', 4, both],
+      ['NVDA', 'nothing_yet', 'Nothing yet', null, 'failed_breakdown_reclaim', 2, both],
+      ['ORCL', 'nothing_yet', 'Nothing yet', null, null, null, both],
     ]);
   });
   it('holds these keys and no other: no reason code, line code, fact, row id, family or rule version', () => {
     const allowed = ['version', 'state', 'labels', 'stocks', 'symbol', 'as', 'answer', 'word', 'line', 'night', 'levels', 'stop', 'target', 'pattern', 'lastStep'];
-    for (const view of [playerViewOf(tfRead()), playerViewOf(dvRead())]) {
+    for (const view of [playerViewOf(tfRead()), playerViewOf(dvRead()), playerViewOf(ctRead())]) {
       expect([...new Set(keysOf(view))].sort()).toEqual([...allowed].sort());
-      expect(JSON.stringify(view)).not.toMatch(/reason|"code"|facts|rowId|versions|"family"|readings|tf1|dv1|notKnown|planId|"archetype"|momentum_chaser|setup-scan|"rule"|levels\/v/);
+      expect(JSON.stringify(view)).not.toMatch(/reason|"code"|facts|rowId|versions|"family"|readings|tf1|dv1|ct1|notKnown|planId|"archetype"|momentum_chaser|setup-scan|"rule"|levels\/v/);
     }
   });
   it('what a later field adds to the answer is not sent', () => {
@@ -61,7 +76,7 @@ describe('the read as a player may be sent it', () => {
     expect(playerViewOf(grown)).toEqual(playerViewOf(read));
   });
   it('a player whose archetype has no family is sent that and nothing else: no line, no stock, no reason', () => {
-    for (const archetype of ['contrarian', 'analyst', null]) {
+    for (const archetype of ['degen', 'analyst', null]) {
       const view = playerViewOf(planReadOf({ archetype, plan: PLAN }));
       expect(view).toEqual({ version: 'archetype-read/1', state: 'no_family', labels: [], stocks: [] });
     }

@@ -147,7 +147,7 @@ An invited player's replay lacks four fields of `then.picture`: `family`, `versi
 | | `nothing_plays`, `a_step_before_does_not_hold` | The pattern was not whole that night, so the plan came in without them |
 | | `no_levels`, `no_levels_rule_for_breakout`, `levels_rule_not_known`; for a target alone `prior_high_not_above_close` | The rule of its last step set none |
 | Any other `now.<number>.why` | `missing_bar`, `missing_fact`, `not_trusted`, `basis_discontinuity`, `split_unverified`, `not_stored`; for a Diversifier's two borrowed averages also `row_not_kept`, `row_of_other_rules`, `differs_from_the_row` | A price is missing; a stored fact is missing; the stock is on the not-trusted list; a split inside the window; a split nobody could check; not in the stored row; the second row is missing, is of other rules, or disagrees. One sentence can serve them all. |
-| The answer's own `code` | `off`, `not_found`, `plan_not_followed`, `plan_unreadable`, `no_archetype`, `archetype_has_no_family`, `not_computed_yet`, `row_not_understood` | There is no replay. A player meets these only if something changed after the panel was read. One sentence can serve them all. |
+| The answer's own `code` | `off`, `not_found`, `plan_not_followed`, `plan_unreadable`, `no_archetype`, `archetype_has_no_family`, `no_replay_for_this_family`, `not_computed_yet`, `row_not_understood` | There is no replay. A player meets these only if something changed after the panel was read. One sentence can serve them all. |
 
 `pattern.now` needs no new words. Its title, its heading and its line are the picture's approved ones, sent as text.
 
@@ -167,7 +167,7 @@ An invited player's replay lacks four fields of `then.picture`: `family`, `versi
 **Days**
 
 - The answer does not say which day is today in New York. The screen needs its own.
-- A report due today has `afterCheck` false, because the ruling says "a day ahead". That night's job does check it. The question is open in [the review record](20261225_MONITORING_TABS_SERVER_REVIEW.md), section 5.
+- **Changed Dec 27, 2026: a report due today has `afterCheck` true.** It was false. The job does check it, on the first morning after a market day that comes on or after the report's own day, so the plan thread ruled that today counts. It turns false at midnight in New York. That check comes later, at 8 AM there in winter and 9 AM in summer.
 - `afterCheck` is "is set to" and no more: a report that moves twice around checks that ran is still marked, and no third check follows.
 - A date that moved from past the research's 15 market days to inside them can stand twice until the next night's read.
 - The checks on the calendar are those of the newest fifty updates, and the last one. A strained plan's quiet check leaves no update, so nothing may say that a day had no check.
@@ -189,6 +189,7 @@ An invited player's replay lacks four fields of `then.picture`: `family`, `versi
 
 - `pattern.now` is by today's archetype. The replay is by the archetype the plan was followed with, where the plan keeps it. A player who has changed can see two different patterns.
 - `replay` can be true on a night on which `now` is null.
+- **A plan followed as a Contrarian has no replay** (added Dec 27, 2026). `replay` is false every night, and the replay's own answer is `no_replay_for_this_family`. A Contrarian of today has `now` like the others, on a night whose steps play.
 - After a split inside the scan's window the scan withholds all of tonight's numbers. The replay then has the days since, and little else.
 - `then.picture.case` is always null.
 - `companyInfo.industry` comes from two lists that name industries differently. `list` says which.

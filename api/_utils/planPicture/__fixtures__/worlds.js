@@ -10,19 +10,21 @@
 //
 // THIS FILE IS THE FOLDER'S ONE TEST DOOR to the scan, the nightly prices and the archetype's rows. S is Monday 21 Dec 2026.
 
-import { S, dv1Row, makeScanDb, sectorFundOf, tf1Row } from '../../archetypeRead/__fixtures__/rows.js';
+import { S, cheapDipBars, ct1Row, dipBars, dv1Row, makeScanDb, put, riseBars, sectorFundOf, tf1Row } from '../../archetypeRead/__fixtures__/rows.js';
+import { FAMILIES } from '../../archetypeRead/families.js';
 import { readArchetypeRead } from '../../archetypeRead/reader.js';
 import { unusualMoveOf } from '../../dailyBars/facts.js';
 import { formDocs, formOf } from '../../ideaPlans/__fixtures__/planForms.js';
 import { planOf } from '../../ideaPlans/model.js';
 import { caseOf, withEnding, withFillCheck } from '../../setupScan/case.js';
+import { CT1 } from '../../setupScan/ct1.js';
 import { DV1 } from '../../setupScan/dv1.js';
 import { fundBars, turnBars } from '../../setupScan/__fixtures__/dv1World.js';
 import { rowOf } from '../../setupScan/row.js';
 import { COMPUTED_AT, barsAfter, breakoutBars, historyFrom, indicatedFor, keptBars, nightsTo, pullbackBars, sessionsAfter } from '../../setupScan/__fixtures__/scanBars.js';
 import { yearlyDocs } from '../../setupScan/__fixtures__/scanWorld.js';
 
-export { S, historyFrom, indicatedFor, keptBars, makeScanDb, nightsTo, pullbackBars, sectorFundOf, sessionsAfter, turnBars, fundBars, tf1Row, unusualMoveOf };
+export { FAMILIES, S, historyFrom, indicatedFor, keptBars, makeScanDb, nightsTo, pullbackBars, put, sectorFundOf, sessionsAfter, turnBars, fundBars, tf1Row, unusualMoveOf };
 
 /** The sessions a fixture stock has, unless a world says fewer. */
 export const HELD_SESSIONS = 130;
@@ -40,6 +42,14 @@ const XLK_PLAIN = keptBars(S, { ...N, closeAt: (i) => 50 + 0.1 * i, range: 0.4 }
 
 const tf = (bars, more = {}) => ({ family: 'tf1', symbol: 'AAPL', bars, fund: XLK_PLAIN, ...more });
 const dv = (symbol, bars, fund = AHEAD, more = {}) => ({ family: 'dv1', symbol, bars, fund, ...more });
+
+const ct = (symbol, bars, more = {}) => ({ family: 'ct1', symbol, bars, fund: XLK_PLAIN, ...more });
+const dip = (today = {}) => dipBars(S, { ...N, today });
+
+/** What differs by family: the archetype whose pattern it is, the scan's rules, and the world a found case of it is made from. */
+const FAMILY = Object.freeze({
+  tf1: { archetype: 'momentum_chaser', rules: {}, found: 'T1' }, dv1: { archetype: 'diversifier', rules: { rules: DV1 }, found: 'D1' }, ct1: { archetype: 'contrarian', rules: { rules: CT1 }, found: 'R1' },
+});
 
 /** 5.1's stored split, two for one. */
 export const SPLITS = Object.freeze({ twoForOne: (date) => ({ date, ratio: 2, split: '2.000000/1.000000' }) });
@@ -77,10 +87,20 @@ export const MADE_OF = Object.freeze({
   D6: dv('MSFT', keptBars(S, N)),
   D7: dv('GS', turn(), BEHIND),
   D8: dv('CSCO', cheap((i) => (i === 0 ? 2.6 : 2 + 0.02 * i), 3)),
+  // the Contrarian's
+  R1: ct('CSCO', dip()),
+  R2: ct('IBM', riseBars(S, N)),
+  R9: ct('CSCO', cheapDipBars(HELD_SESSIONS)),
+  B1: ct('ORCL', dip({ low: 49.9 })),
+  B2: ct('MSFT', dip({ close: 49.7 })),
+  B3: ct('BAC', dip({ volume: 1_100_000 })),
+  // no volume a rule can use on the night: not judged, and the candles are still drawn
+  R1volume: ct('GS', dip({ volume: 0 })),
 
   // an exact split older than the pattern's window: a found setup, and candles restated across it
   T1split: tf(keptBefore(pullbackBars(S, N), OLD_SPLIT), { splits: [OLD_SPLIT] }),
   D1split: dv('CSCO', keptBefore(turn(), OLD_SPLIT), AHEAD, { splits: [OLD_SPLIT] }),
+  R1split: ct('CSCO', keptBefore(dip(), OLD_SPLIT), { splits: [OLD_SPLIT] }),
   // an exact split inside the pattern's window: the scan does not judge the stock, and the candles are still drawn
   splitInside: tf(keptBefore(pullbackBars(S, N), SPLITS.twoForOne('2026-12-08')), { splits: [SPLITS.twoForOne('2026-12-08')] }),
   // and one of two sessions ago, so the lowest of the last three lows would be counted across it
@@ -113,9 +133,10 @@ export function docsOf(made, more = null) {
   if (!KEPT.has(made)) KEPT.set(made, built(made, {}));
   return KEPT.get(made);
 }
-function built({ family, symbol, bars, splits = [], fund, fundSplits = [], night = S, nights = nightsTo(night) }, { archetype = family === 'tf1' ? 'momentum_chaser' : 'diversifier', row = null }) {
+function built({ family, symbol, bars, splits = [], fund, fundSplits = [], night = S, nights = nightsTo(night) }, { archetype = FAMILY[family].archetype, row = null }) {
   const fundSymbol = sectorFundOf(symbol);
-  const made = row ?? (night !== S ? rowOf({ session: night, symbol, history: historyFrom(symbol, bars, splits), nights, computedAt: COMPUTED_AT, reconstruction: true }) : family === 'tf1' ? tf1Row(symbol, bars, { splits, nights }) : dv1Row(symbol, bars, fund, { splits, fundSplits, nights }));
+  const onNight = { tf1: () => tf1Row(symbol, bars, { splits, nights }), dv1: () => dv1Row(symbol, bars, fund, { splits, fundSplits, nights }), ct1: () => ct1Row(symbol, bars, { splits, nights }) };
+  const made = row ?? (night !== S ? rowOf({ session: night, symbol, history: historyFrom(symbol, bars, splits), nights, computedAt: COMPUTED_AT, reconstruction: true }) : onNight[family]());
   const factsOf = (s, history) => [`dailyRiskFacts/${night}_${s}`, { session: night, symbol: s, facts: { unusualMove: unusualMoveOf(history, night, nights) } }];
   return {
     ...yearlyDocs(symbol, bars, splits, night), ...yearlyDocs(fundSymbol, fund, fundSplits, night),
@@ -184,7 +205,7 @@ export function caseDoc(name, { stage = 'waiting', symbol = MADE_OF[name].symbol
 }
 /** The same case as if it had been found on an earlier night: its dates moved, nothing else. */
 export function caseFoundOn(signalSession, stage, { family = 'tf1', symbol = 'AAPL' } = {}) {
-  const kase = caseDoc(family === 'tf1' ? 'T1' : 'D1', { stage, symbol });
+  const kase = caseDoc(FAMILY[family].found, { stage, symbol });
   const [entry] = sessionsAfter(signalSession, 1);
   const id = `${signalSession}_${symbol}_${family}`;
   return { [`setupScanCases/${id}`]: { ...kase, id, signalSession, group: signalSession, entrySession: entry, fillCheck: kase.fillCheck && { ...kase.fillCheck, session: entry } } };
@@ -222,16 +243,16 @@ export function laterWorld(name, { later, splits = [], answers = {}, docs = {}, 
   const nights = nightsTo(night, answers);
   const history = historyFrom(symbol, bars, all);
   const rowBy = (rules) => rowOf({ session: night, symbol, history, fundHistory: historyFrom(fundSymbol, fund, made.fundSplits ?? []), nights, computedAt: COMPUTED_AT, reconstruction: true, ...rules });
-  const rows = night === S ? [] : [rowBy(family === 'dv1' ? { rules: DV1 } : {}), ...(family === 'dv1' ? [rowBy({})] : [])];
+  const rows = night === S ? [] : [rowBy(FAMILY[family].rules), ...(family === 'tf1' ? [] : [rowBy({})])];
   // the momentum scan runs for every stock, whichever family the plan's archetype reads
-  const besideOnS = family === 'dv1' ? [rowOf({ session: S, symbol, history: historyFrom(symbol, made.bars, made.splits ?? []), nights: nightsTo(S), computedAt: COMPUTED_AT, reconstruction: true })] : [];
+  const besideOnS = family !== 'tf1' ? [rowOf({ session: S, symbol, history: historyFrom(symbol, made.bars, made.splits ?? []), nights: nightsTo(S), computedAt: COMPUTED_AT, reconstruction: true })] : [];
   const stateOf = (f) => ({ [`setupScanState/${f}`]: { family: f, floor: S, lastFinished: night, lastFinishedAt: `${night}T23:59:00.000Z` } });
   const held = {
     ...docsOf(made, more),
     ...yearlyDocs(symbol, bars, all, night), ...yearlyDocs(fundSymbol, fund, made.fundSplits ?? [], night),
     ...(night === S ? {} : { [`dailyRiskFacts/${night}_${symbol}`]: { session: night, symbol, facts: { unusualMove: unusualMoveOf(history, night, nights) } } }),
     ...Object.fromEntries([...nights].filter(([, doc]) => doc !== null).map(([n, doc]) => [`dailyBarNights/${n}`, doc])), // the nights' split answers, which the update panel's price line reads
-    ...stateOf('tf1'), ...(family === 'dv1' ? stateOf('dv1') : {}),
+    ...stateOf('tf1'), ...stateOf(family),
     ...Object.fromEntries([...rows, ...besideOnS].map((row) => [`setupScanRows/${row.id}`, row])),
     ...docs,
   };
