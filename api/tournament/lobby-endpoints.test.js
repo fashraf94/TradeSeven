@@ -450,8 +450,9 @@ describe('NAMES — no lobby door stores half the player\'s e-mail nor an addres
     expect(res.statusCode).toBe(200);
     const lobbies = [...store].filter(([path, doc]) => path.startsWith('tournamentLobby/') && Array.isArray(doc.members));
     expect(lobbies).toHaveLength(1);
-    expect(JSON.stringify([...store])).not.toContain('ada.half');
-    return lobbies[0][1].members.find((m) => m.odUserId === 'u1').displayName;
+    // The pod a lobby formed holds no copy of the name; anything of the e-mail anywhere else is part of the answer.
+    const elsewhere = [...store].filter(([path, doc]) => path !== lobbies[0][0] && /ada\.half/i.test(JSON.stringify(doc))).map(([path]) => path);
+    return [lobbies[0][1].members.find((m) => m.odUserId === 'u1').displayName, ...elsewhere].join(' + ');
   };
   const DOORS = { quickplay: quickplayHandler, training: trainingHandler, create: createHandler, join: joinHandler, matchmake: matchmakeHandler };
 
