@@ -520,6 +520,14 @@ describe('finishing a stopped sitting', () => {
       expect((await finish()).lines.at(-2)).toBe(`REFUSED: the print's end state says ${made.judgeCalls} judge calls were made, and its judge ledger (judge.jsonl) is not there. Nothing is asked while what was already asked is not known`);
       writeFileSync(judgeFile, keptJudge);
     }
+    // A LEDGER CUT SHORT is the same loss: the file is there, and holds fewer calls than the end state says were made
+    const lines = kept.toString('utf8').split('\n').filter((l) => l !== '');
+    const lastAsked = lines.map((l) => JSON.parse(l)).findLast((row) => row.k === 'asked').key;
+    writeFileSync(callsFile(s), `${lines.filter((l) => JSON.parse(l).key !== lastAsked).join('\n')}\n`);
+    expect((await finish()).lines.at(-2)).toBe(`REFUSED: the print's end state says ${made.sentenceCalls} sentence calls were made, and its sentence ledger (calls.jsonl) holds ${made.sentenceCalls - 1}. Nothing is asked while what was already asked is not known`);
+    writeFileSync(callsFile(s), '');
+    expect((await finish()).lines.at(-2)).toBe(`REFUSED: the print's end state says ${made.sentenceCalls} sentence calls were made, and its sentence ledger (calls.jsonl) holds 0. Nothing is asked while what was already asked is not known`);
+    writeFileSync(callsFile(s), kept);
     // an end state nobody can read refuses too
     const endFile = path.join(s.print, 'end.json');
     const keptEnd = readFileSync(endFile);
@@ -598,8 +606,21 @@ describe('finishing a stopped sitting', () => {
     expect(await tried({ judgeRows: [{ ...started.judgeRows[0], maxOutputTokens: started.judgeRows[0].maxOutputTokens + 100 }] })).toEqual([EXIT.refused, judgeDiffers]);
     expect(await tried({ judgeRows: [] })).toEqual([EXIT.refused, judgeDiffers]);
     expect(fin.t.made.length + fin.j.made.length).toBe(0);
-    expect(await tried({})).toEqual([EXIT.ok, 'the print (never committed): ' + s.print].map((v, k) => (k === 0 ? v : expect.any(String))));
+    // the first file as it was written: the finishing runs
+    expect((await tried({}))[0]).toBe(EXIT.ok);
     expect(fin.t.made.length).toBeGreaterThan(0);
+  });
+  it('A FINISHING WHOSE JUDGE IS DOWN stops where its fourth judge call would start: three failed calls in a row halt a sitting, in whichever part', async () => {
+    // a whole sitting that the machine stopped before its end state, with its judge ledger gone: every shown sentence
+    // is stored, and each is still to be judged
+    const s = sittingOf();
+    expect((await paid(s)).code).toBe(EXIT.ok);
+    rmSync(path.join(s.print, 'end.json')); rmSync(path.join(s.print, LEDGER_FILES.judge));
+    const fin = { t: dryTurnOf(), j: dryAskOf(() => ({ status: 500 })) };
+    const r = await run(['finish', s.file, '--print', s.print, '--founder-said-go', `finish-${s.go}`], { ...s.dry, turn: fin.t.turn, ask: fin.j.ask, countsPath: path.join(s.dir, 'counts-finish.md') }, { now: fin.t.clock.now });
+    // no sentence is asked again; the judge is asked three times, fails three times, and the fourth call is not started
+    expect([r.code, fin.t.made.length, fin.j.made.length]).toEqual([EXIT.stopped, 0, HALT_AFTER]);
+    expect(JSON.parse(readFileSync(path.join(s.print, 'end.part2.json'), 'utf8'))).toMatchObject({ state: 'stopped', code: 'judge_failures', part: 2, judgeCalls: HALT_AFTER });
   });
 });
 

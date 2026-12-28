@@ -526,9 +526,12 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
     }
   };
   const stored = { calls: finishing ? storedOf(ledgerPath.calls, 'the print\'s sentence ledger') : null, judge: finishing ? storedOf(ledgerPath.judge, 'the print\'s judge ledger') : null };
+  const ledgerText = { calls: stored.calls ?? '', judge: stored.judge ?? '' };
+  const before = { calls: readLedgerOf(ledgerText.calls), judge: readLedgerOf(ledgerText.judge) };
   if (finishing) {
-    // a ledger that is not there, in a print whose own end state says calls were made, is a ledger somebody took away:
-    // read as empty, every one of those calls would be asked a second time
+    // A ledger that holds fewer calls than the print's own end state says were made is a ledger somebody took away or
+    // cut short: read as it lies, every missing call would be asked a second time. (Each part's end state counts the
+    // whole ledger, so the largest count is the one to hold it to.)
     const ends = readdirSync(printDir).filter((name) => /^end(\.part\d+)?\.json$/.test(name));
     const madeBefore = { calls: 0, judge: 0 };
     for (const name of ends) {
@@ -537,12 +540,12 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
       madeBefore.calls = Math.max(madeBefore.calls, Number.isSafeInteger(was?.sentenceCalls) ? was.sentenceCalls : 0);
       madeBefore.judge = Math.max(madeBefore.judge, Number.isSafeInteger(was?.judgeCalls) ? was.judgeCalls : 0);
     }
-    if (stored.calls === null && madeBefore.calls > 0) refuse(`the print's end state says ${madeBefore.calls} sentence calls were made, and its sentence ledger (${LEDGER_FILES.calls}) is not there. Nothing is asked while what was already asked is not known`);
-    if (stored.judge === null && madeBefore.judge > 0) refuse(`the print's end state says ${madeBefore.judge} judge calls were made, and its judge ledger (${LEDGER_FILES.judge}) is not there. Nothing is asked while what was already asked is not known`);
+    for (const [which, what] of [['calls', 'sentence'], ['judge', 'judge']]) {
+      if (before[which].callsMade >= madeBefore[which]) continue;
+      refuse(`the print's end state says ${madeBefore[which]} ${what} calls were made, and its ${what} ledger (${LEDGER_FILES[which]}) ${stored[which] === null ? 'is not there' : `holds ${before[which].callsMade}`}. Nothing is asked while what was already asked is not known`);
+    }
     if (stored.calls === null) say(`  the print holds no sentence ledger (${LEDGER_FILES.calls}): it is read as a sitting that asked nothing`);
   }
-  const ledgerText = { calls: stored.calls ?? '', judge: stored.judge ?? '' };
-  const before = { calls: readLedgerOf(ledgerText.calls), judge: readLedgerOf(ledgerText.judge) };
 
   // ── the most the run can cost, before the first call ───────────────────────────────────────────────────────────────
   const longest = 'x'.repeat(4 * SENTENCE_MAX_CHARS);
