@@ -137,9 +137,9 @@ vi.mock('./services/eodhdAPI', () => ({
 }));
 vi.mock('./services/wsCacheBridge', () => ({ startWsCacheBridge: vi.fn(() => () => {}) }));
 
-// Mutable so a row can drop the user mid-session the way a failed
-// getUserData read does (firebase/authService.js:265 delivers it as a
-// sign-out). Reset in beforeEach.
+// Mutable so a row can drop the user mid-session the way a sign-out in
+// another tab does (firebase/authService.js, onAuthChange). Reset in
+// beforeEach.
 const session = vi.hoisted(() => ({ user: null }));
 
 vi.mock('./contexts/UserContext', () => ({
@@ -289,7 +289,7 @@ describe('A1 — the app-level XP progress modal', () => {
     await act(async () => { chip.click(); });
     expect(container.textContent).toContain('2000 / 10000 XP');
 
-    // A failed getUserData read, delivered as a sign-out, with the modal up.
+    // A sign-out in another tab, with the modal up.
     session.user = null;
     await act(async () => { root.render(<Mounted />); });
 

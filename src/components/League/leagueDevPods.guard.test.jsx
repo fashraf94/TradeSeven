@@ -50,8 +50,8 @@ import { createRoot } from 'react-dom/client';
 
 const ctx = vi.hoisted(() => ({
   groups: {},                        // tournamentGroups/{id} → the doc the field query reads
-  users: {},                         // users/{uid} → the doc the name reader reads
-  reads: [],                         // every users/{uid} the name reader asked for
+  users: {},                         // users/{uid} → the doc the names route reads, on the server
+  asks: [],                          // every id the name reader asked that route for
   queries: [],                       // every client subscription opened on tournamentGroups
   viewer: null,                      // the signed-in uid (auth + UserContext)
   myGroup: null,                     // the viewer's seat (subscribeMyGroup)
@@ -94,13 +94,14 @@ vi.mock('firebase/firestore', async (importOriginal) => ({
     return () => {};
   },
   doc: (_db, ...segments) => ({ path: segments.join('/') }),
-  getDoc: async ({ path }) => {
-    const [collection, uid] = path.split('/');
-    if (collection !== 'users') throw new Error(`guard: unexpected client read ${path}`);
-    ctx.reads.push(uid);
-    const data = ctx.users[uid];
-    return { exists: () => data !== undefined, data: () => structuredClone(data) };
-  },
+  getDoc: async ({ path }) => { throw new Error(`guard: unexpected client read ${path}`); },
+}));
+vi.mock('../../../api/_utils/security.js', () => ({ applySecurityMiddleware: () => false }));
+vi.mock('../../../api/_utils/authMiddleware.js', () => ({ requireAuth: async () => ({ uid: ctx.viewer }) }));
+vi.mock('../../../api/_utils/firebaseAdmin.js', () => ({
+  getFirebaseAdmin: () => ({
+    collection: () => ({ doc: (uid) => ({ get: async () => ({ exists: ctx.users[uid] !== undefined, data: () => structuredClone(ctx.users[uid]) }) }) }),
+  }),
 }));
 vi.mock('../../firebase/config', () => ({
   auth: { get currentUser() { return ctx.viewer ? { uid: ctx.viewer } : null; } },
@@ -115,7 +116,8 @@ vi.mock('../../config/featureFlags', async (importOriginal) => {
   return { ...orig, get BACKING_BETA_ENABLED() { return ctx.flags.backing; } };
 });
 // The REAL field read (subscribeBaseLayerGroups → selectBaseLayerField) and the
-// REAL name reader (fetchDisplayNames); only the member-scoped reads are stood in.
+// REAL name reader (fetchDisplayNames, and the names route it asks); only the
+// member-scoped reads are stood in.
 vi.mock('../../services/tournamentGroupService', async (importOriginal) => ({
   ...(await importOriginal()),
   subscribeMyGroup: (_uid, cb) => { cb(ctx.myGroup); return () => {}; },
@@ -156,12 +158,24 @@ vi.mock('../../services/liveDraftActions', () => ({
   mapSlotActionError: () => 'error',
 }));
 vi.mock('./LoadoutChooserSheet', () => ({ default: () => null }));
-vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: vi.fn(async () => ({ ok: true, json: async () => ({}) })) }));
+vi.mock('../../utils/fetchWithAuth', () => ({
+  fetchWithAuth: vi.fn(async (url) => {
+    const { pathname, searchParams } = new URL(url, 'https://app.test');
+    if (pathname !== '/api/tournament/player-names') return { ok: true, json: async () => ({}) };
+    ctx.asks.push(...searchParams.get('ids').split(','));
+    const { default: handler } = await import('../../../api/tournament/player-names.js');
+    const res = { setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    await handler({ method: 'GET', headers: {}, query: Object.fromEntries(searchParams) }, res);
+    return { ok: res.code === 200, status: res.code, json: async () => structuredClone(res.body) };
+  }),
+}));
 
 const { GROUP_STATUS, currentBaseLayerWeek, isCpuUserId, selectBaseLayerField } = await import('../../constants/leagueTournament');
 const { buildSmokeGroup, buildSyntheticWeek, smokeIds } = await import('../../../scripts/backingSmokeLib.js');
 const { baseGroupName } = await import('./leagueAdapter');
 const { default: useLeagueState } = await import('../../hooks/useLeagueState');
+const { forgetPlayerNames } = await import('../../services/tournamentGroupService');
+const { resetPlayerNamesRateLimit } = await import('../../../api/tournament/player-names.js');
 const { default: BackingLitProvider } = await import('./backing/BackingLitProvider');
 const { default: LeagueLobbyDesktop } = await import('./LeagueLobbyDesktop');
 const { default: LeagueHome } = await import('./LeagueHome');
@@ -248,7 +262,9 @@ function seedWorld(smokeState) {
   ctx.viewer = VIEWER;
   ctx.myGroup = { id: FIELD_A, ...structuredClone(REAL_PODS[FIELD_A]) };
   ctx.queries = [];
-  ctx.reads = [];
+  ctx.asks = [];
+  forgetPlayerNames();
+  resetPlayerNamesRateLimit();
   ctx.litAsks = 0;
 }
 
@@ -297,7 +313,7 @@ async function mount(element) {
   const root = createRoot(container);
   await act(async () => { root.render(element); });
   // Let the lit ask, the re-subscription and the name read land and re-render.
-  for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); });
+  for (let i = 0; i < 20; i += 1) await act(async () => { await Promise.resolve(); });
   mounted.push({ root, container });
   return container;
 }
@@ -415,11 +431,11 @@ describe.each(['forming', 'complete'])('the smoke pod %s — a real player\'s Le
     expect(st.baseGames.map((p) => p.id).sort()).toEqual([...REAL_IDS].sort());
     expect(Object.keys(st.field).filter((id) => [FOUNDER, ...SMOKE.seatUids, 'cpu-98', 'cpu-99', 'dev-user-1'].includes(id))).toEqual([]);
     // The field was read for THIS week; the names read follows the field, so
-    // no test seat's users/ doc was even asked for.
+    // no test seat's name was even asked for.
     expect(fieldQueries().length).toBeGreaterThan(0);
     expect(fieldQueries().every((q) => q.clauses.some((cl) => cl.where?.[2] === WEEK))).toBe(true);
-    expect(ctx.reads).toContain(ADA);
-    for (const uid of [FOUNDER, 'dev-user-1', ...SMOKE.seatUids]) expect(ctx.reads, uid).not.toContain(uid);
+    expect(ctx.asks).toContain(ADA);
+    for (const uid of [FOUNDER, 'dev-user-1', ...SMOKE.seatUids]) expect(ctx.asks, uid).not.toContain(uid);
   });
 
   it('LIT (the allowlisted founder on a preview): once the server\'s answer lands, the test pods are there — cards, rail rows, counts', async () => {

@@ -105,6 +105,8 @@ describe('the fact sheet\'s boundary', () => {
   it('nothing outside the folder names it but the guards\' lists, its own practice run and the check on a followed plan, and only the practice run and the check\'s job import it', () => {
     const naming = FILES.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('factsheet') && stripComments(f.text, f.path).toLowerCase().includes('factsheet'));
     expect(naming.map((f) => f.path).sort()).toEqual([
+      // beta task 6.1 (the archetype's own sentence): two of its tests name this folder, to prove no fact-sheet value reaches its packet
+      'api/_utils/archetypeSentence/archetypeSentenceImportGuard.test.js', 'api/_utils/archetypeSentence/packet.test.js',
       'api/_utils/dailyBars/dailyBarsImportGuard.test.js',
       'api/_utils/planChecks/__fixtures__/checkNight.js', 'api/_utils/planChecks/planChecks.guards.test.js', 'api/_utils/planChecks/readings.test.js',
       'api/_utils/planChecks/run.js', 'api/_utils/planChecks/run.test.js',

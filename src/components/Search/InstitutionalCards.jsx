@@ -519,6 +519,14 @@ export const SectorRotation = ({ sectorFlows, sectorDrivers, sectorAnalysis, isM
 // ══════════════════════════════════════
 // ── Component 4: CapitolHillTeaser ──
 // ══════════════════════════════════════
+
+// The blurred filler behind the card, as plain blocks: widths in px, one line of five trades' worth of words. It
+// held made-up trades under real politicians' and companies' names until the pilot audit (item K). Never put a name,
+// a ticker or an amount here: a blur is not a disclaimer, and the page's text can be read without it.
+const CAPITOL_HILL_FILLER = [
+  54, 60, 48, 26, 48, 30, 54, 22, 72, 60, 54, 60, 22, 66, 30, 54, 48, 26, 48, 60, 72, 26,
+];
+
 export const CapitolHillTeaser = () => {
   const [notified, setNotified] = useState(false);
 
@@ -533,17 +541,17 @@ export const CapitolHillTeaser = () => {
       position: 'relative',
       overflow: 'hidden',
     }}>
-      {/* Blurred background text */}
-      <div style={{
+      {/* Blurred background: plain blocks, nothing to read */}
+      <div aria-hidden="true" style={{
         position: 'absolute',
         top: '10px', left: '10px', right: '10px',
-        fontSize: '10px', fontFamily: MONO,
-        color: 'rgba(255,255,255,0.06)',
+        display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px 6px',
         filter: 'blur(3px)',
-        lineHeight: 1.8,
         pointerEvents: 'none',
       }}>
-        N. Pelosi purchased $1M-$5M NVDA &middot; M. Mullin sold $50K-$100K RTX &middot; T. Tuberville purchased $15K-$50K defense ETF &middot; D. Feinstein sold $500K-$1M MSFT &middot; T. Carper purchased $100K-$250K AAPL
+        {CAPITOL_HILL_FILLER.map((width, i) => (
+          <span key={i} style={{ width: `${width}px`, height: '10px', background: 'rgba(255,255,255,0.06)' }} />
+        ))}
       </div>
 
       {/* Content */}
