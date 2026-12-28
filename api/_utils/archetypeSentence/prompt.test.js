@@ -85,13 +85,13 @@ describe('the system words', () => {
     expect(all).toContain('at most 30 words and 240 characters');
     const rule5 = SYSTEM_LINES.filter((line) => bannedIn(line) !== null);
     expect(rule5).toHaveLength(1);
-    expect(rule5[0]).toBe('- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, unlikely, probably, probable, probability, tends to, high probability, odds, chance.');
-    // every word of rule 5 is named there by one of its forms, the three of session 2 among them
+    expect(rule5[0]).toBe('- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, unlikely, likelihood, probably, probable, improbable, probability, tends to, high probability, odds, chance.');
+    // every word of rule 5 is named there by one of its forms, the three of session 2 and the two of the runner's go among them
     for (const [category, forms] of Object.entries(BANNED_WORDS)) {
       const named = forms.filter((form) => new RegExp(`(?:: |, )${form}(?:,|\\.$)`).test(rule5[0]));
-      expect(named.length, category).toBeGreaterThanOrEqual(category === 'likelihood' ? 12 : 3);
+      expect(named.length, category).toBeGreaterThanOrEqual(category === 'likelihood' ? 15 : 3);
     }
-    for (const word of ['unlikely', 'probable', 'probability']) expect(rule5[0], word).toMatch(new RegExp(`, ${word},`));
+    for (const word of ['unlikely', 'probable', 'probability', 'likelihood', 'improbable']) expect(rule5[0], word).toMatch(new RegExp(`, ${word},`));
     const days = SYSTEM_LINES.filter((line) => relativeDaysIn(line).length > 0);
     expect(days).toHaveLength(1);
     expect(relativeDaysIn(days[0]).map((w) => w.word)).toEqual(['today', 'tomorrow', 'yesterday', 'tonight', 'now', 'currently', 'last night', 'this morning', 'next week']);
@@ -245,9 +245,10 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
 describe('the version: the prompt\'s name and the hash of the family\'s whole words', () => {
   it('each family\'s version, written by hand: any change of a word is a new version, on purpose', () => {
     expect(PROMPT_NAME).toBe('archetype-sentence/1');
-    // session 1's were 3391f72b166e and b86f51e0c268. Session 2 changed the two texts and three fixed lines (A1, A2, A4)
-    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:dab06ab439de');
-    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:39319cae8acb');
+    // session 1's were 3391f72b166e and b86f51e0c268. Session 2 changed the two texts and three fixed lines (A1, A2, A4):
+    // dab06ab439de and 39319cae8acb. The go for the exam's runner (27 Dec 2026) added two words to the line of rule 5
+    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:14d5d2be8f3c');
+    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:02cc8d130bc7');
   });
   it('the two families\' versions differ, and each is the same every time', () => {
     expect(promptVersionOf(TF1_FAMILY)).not.toBe(promptVersionOf(DV1_FAMILY));

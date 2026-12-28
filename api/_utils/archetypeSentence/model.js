@@ -23,8 +23,10 @@ export const PACKET_VERSION = 'archetype-sentence-packet/1';
  *   /2 (session 2, the plan thread's page of 27 Dec 2026): code's own names are refused, under a reason of their own
  *      (`code_name`); a weekday on its own is refused (`date_not_in_packet/weekday_alone`); three likelihood words more
  *      (unlikely, probable, probability) and two words more that only a clock can place (now, currently).
+ *   /3 (the go for the exam's runner, the plan thread, 27 Dec 2026): two likelihood words more (likelihood, improbable).
+ *      A list change, and no rule's.
  */
-export const CHECKS_VERSION = 'archetype-sentence-checks/2';
+export const CHECKS_VERSION = 'archetype-sentence-checks/3';
 
 /**
  * THE EXAMINED FAMILIES, a closed list of its own (the plan thread, 27 Dec 2026): NOT "every family the read registers".

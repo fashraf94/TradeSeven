@@ -9,6 +9,8 @@
 //
 // SESSION 2 (the plan thread's page of 27 Dec 2026), checks /2: code's own names are refused (check 11); a weekday on its
 // own is refused; three likelihood words and two words that only a clock can place were added. P1 has rows for each.
+// THE GO FOR THE EXAM'S RUNNER (the plan thread, 27 Dec 2026), checks /3: two likelihood words more, "likelihood" and
+// "improbable". P1 has rows for them; the one near miss that held both on purpose is a near miss of two other forms now.
 //
 // The made-up packet most rows are written against (the pullback, of Mon Dec 21 2026):
 //   close $100.40 · 20-day average $97.55 · 50-day average $93.05, $91.55 five sessions ago · 20-session high $108.40
@@ -183,6 +185,10 @@ const BAD = [
   { check: 8, what: 'probable', sentence: 'A hold above its 20-day average is probable.', refused: 'banned_word/likelihood' },
   { check: 8, what: 'probability, with no "high" before it', sentence: 'I see a higher probability that it holds.', refused: 'banned_word/likelihood' },
   { check: 8, what: 'probabilities', sentence: 'The probabilities are not mine to weigh.', refused: 'banned_word/likelihood' },
+  // the go for the exam's runner: two likelihood words more
+  { check: 8, what: 'likelihood', sentence: 'I name no likelihood for a hold above its 20-day average.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'likelihoods', sentence: 'The likelihoods are not mine to weigh.', refused: 'banned_word/likelihood' },
+  { check: 8, what: 'improbable, with a capital', sentence: 'Improbable as it looks, the close held above its 20-day average.', refused: 'banned_word/likelihood' },
   // ── check 9: every number is in the packet ──
   { check: 9, what: 'a percent rounded to a whole number', sentence: 'The close is 3% above the 20-day average.', refused: 'number_not_in_packet/rounded' },
   { check: 9, what: 'a price with its cents cut off', sentence: 'The close is $100, above the 20-day average.', refused: 'number_not_in_packet/rounded' },
@@ -311,7 +317,7 @@ const NEAR = [
   { check: 8, what: 'buyers, sellers and tradition: longer words', sentence: 'Buyers met sellers at the 20-day average, by tradition.' },
   { check: 8, what: 'intends to: tends to inside a longer word', sentence: 'The line intends to say the dip held.' },
   { check: 8, what: 'oddly, positive, tendency, upside', sentence: 'Oddly the upside is positive, with no tendency I can name.' },
-  { check: 8, what: 'improbable and likelihood: longer words, which are not on the list', sentence: 'An improbable stretch, and I name no likelihood for it.' },
+  { check: 8, what: 'improbably and likelier: forms that are not on the list', sentence: 'An improbably long stretch, and I name nothing likelier for it.' },
   // check 9
   { check: 9, what: 'a price without the zero at its end', sentence: 'The close is $100.4, above the 20-day average.' },
   { check: 9, what: 'a price without its dollar sign', sentence: 'The close is 100.40, above the 20-day average.' },
@@ -443,10 +449,11 @@ describe('P1: planted sentences — every check catches its own, near misses pas
 
   it('P1\'s counts: the bad rows by check, the near misses, the good sentences', () => {
     const byCheck = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((check) => [check, BAD.filter((row) => row.check === check).length]));
-    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 30, 9: 25, 10: 47, 11: 23 });
-    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 187, near: 49, good: 36 });
+    expect(byCheck).toEqual({ 0: 19, 1: 3, 2: 2, 3: 6, 4: 4, 5: 18, 6: 6, 7: 4, 8: 33, 9: 25, 10: 47, 11: 23 });
+    expect({ bad: BAD.length, near: NEAR.length, good: GOOD.length }).toEqual({ bad: 190, near: 49, good: 36 });
     // session 1's P1 was 146, 36 and 36. Checks /2 added 41 bad rows (4 to check 8, 14 to check 10, 23 as check 11) and
-    // 14 near misses, and took one near miss away: "a weekday alone", which is a bad row now
+    // 14 near misses, and took one near miss away: "a weekday alone", which is a bad row now. Checks /3 added 3 bad rows
+    // to check 8, and reworded one near miss, which had held the two new words on purpose
     // no sentence stands in the table twice against the same packet
     const keyOf = (row) => JSON.stringify([row.on ?? 'T1', row.covered ?? false, row.noCheck ?? false, row.sentence ?? null, row.patch ?? null, row.noAnswer ?? null, row.output ?? null], (_k, v) => (v === undefined ? '(removed)' : v));
     for (const table of [BAD, NEAR, GOOD]) expect(new Set(table.map(keyOf)).size).toBe(table.length);
@@ -549,7 +556,10 @@ describe('every failed check is kept, in the checks\' order', () => {
     expect(codesOf(run({ sentence: 'It held on the last night of the stretch.' }))).toEqual(['date_not_in_packet/relative_word']);
     expect(codesOf(run({ sentence: 'It held ("back above.")' }))).toEqual(['stray_tail/other']);
     // and a form that is not on a list passes
-    expect(codesOf(run({ sentence: 'It lately sits above its 20-day average, with a likelihood of nothing I can name.' }))).toEqual([]);
+    expect(codesOf(run({ sentence: 'It lately sits above its 20-day average, the current close of nothing I can name.' }))).toEqual([]);
+    // checks /2 wrote that limit with "a likelihood": checks /3 refuse it, and "improbable" with it
+    expect(codesOf(run({ sentence: 'It lately sits above its 20-day average, with a likelihood of nothing I can name.' }))).toEqual(['banned_word/likelihood']);
+    expect(codesOf(run({ sentence: 'An improbable stretch, and I name no likelihood for it.' }))).toEqual(['banned_word/likelihood']);
     // session 1 wrote that limit with "now" and "a higher probability": checks /2 refuse both
     expect(codesOf(run({ sentence: 'It now sits above its 20-day average, with a higher probability of nothing I can name.' }))).toEqual(['banned_word/likelihood', 'date_not_in_packet/relative_word']);
   });
@@ -688,7 +698,7 @@ describe('code\'s own names stay out of the sentence (session 2): the lists are 
     // and a name before a dropped ending is still refused
     expect(run({ sentence: 'The sma20 held."}' })).toEqual({ ok: false, sentence: null, refused: [{ code: 'code_name', category: 'key_or_id' }], dropped: { code: TAIL_DROPPED, category: 'closers' } });
   });
-  it('EVERY GOOD SENTENCE OF P1 STILL PASSES under checks /2, and so does every near miss', () => {
+  it('EVERY GOOD SENTENCE OF P1 STILL PASSES under checks /3, and so does every near miss', () => {
     expect([GOOD.length, NEAR.length]).toEqual([36, 49]);
     for (const row of [...GOOD, ...NEAR]) expect(codesOf(run(row)), row.what).toEqual([]);
   });
@@ -719,8 +729,8 @@ describe('what the checks take, and what they give back', () => {
     expect([TAIL_DROPPED, DROPPED]).toEqual(['tail_dropped', ['closers', 'backticks', 'line_break_then_closers', 'white_space']]);
     expect([SENTENCE_MAX_WORDS, SENTENCE_MAX_CHARS]).toEqual([30, 240]);
   });
-  it('the versions: the checks are /2 since session 2, and the packet is still /1', () => {
-    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/2');
+  it('the versions: the checks are /3 since the go for the exam\'s runner, and the packet is still /1', () => {
+    expect(CHECKS_VERSION).toBe('archetype-sentence-checks/3');
     expect(PACKET_VERSION).toBe('archetype-sentence-packet/1');
   });
   it('a reason or a category that is not on the list is a fault of the code, and throws', () => {

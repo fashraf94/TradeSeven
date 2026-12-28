@@ -44,7 +44,7 @@ export const SYSTEM_LINES = Object.freeze([
   '- Never write a key, an id or a line\'s code from the packet (`sma20`, `regime_stack`, `T1`): they are code\'s names, not words.',
   '- Write no date that is not in the packet, and write a date whole, as its `text`: never a weekday, a month or a day of the month on its own.',
   '- Never write a day that only a clock can place: "today", "tomorrow", "yesterday", "tonight", "now", "currently", "last night", "this morning", "next week" and the like.',
-  '- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, unlikely, probably, probable, probability, tends to, high probability, odds, chance.',
+  '- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, unlikely, likelihood, probably, probable, improbable, probability, tends to, high probability, odds, chance.',
   '- Say nothing about past results, a size to take or money to risk.',
   '- One sentence means one: no abbreviation that ends in a full stop, no quotation marks, nothing after its end, no line break.',
 ]);

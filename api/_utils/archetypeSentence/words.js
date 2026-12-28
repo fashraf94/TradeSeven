@@ -7,11 +7,12 @@
 //   action       the words of doing something with a stock
 //   likelihood   the words that say how often or how surely something follows. Seven of them were added on the exam's
 //                advice (27 Dec 2026): likely, probably, typically, historically, often, odds, chance. Three more in
-//                session 2 (the plan thread, 27 Dec 2026): unlikely, probable, probability
+//                session 2 (the plan thread, 27 Dec 2026): unlikely, probable, probability. Two more with the go for the
+//                exam's runner (the plan thread, 27 Dec 2026): likelihood, improbable
 //   holding      the words of what a player holds
 // "usual" is not on the list and passes: code's own lines say "its usual volume". "will" and "should" pass too.
 //
-// WRITTEN LIMITS: a form that is not written here is not caught ("likelihood", "improbable", "trader", "seller"). And a
+// WRITTEN LIMITS: a form that is not written here is not caught ("improbably", "improbability", "trader", "seller"). And a
 // good sentence can be refused: "it traded above its average", "it entered an uptrend", "its position against the
 // average". The words the model is asked with say so, and the exam counts both.
 
@@ -35,6 +36,8 @@ export const BANNED_WORDS = Object.freeze({
     'unlikely',
     'probable', 'probables',
     'probability', 'probabilities',
+    'likelihood', 'likelihoods',
+    'improbable',
   ]),
   holding: Object.freeze([
     'position', 'positions', 'positioned', 'positioning',

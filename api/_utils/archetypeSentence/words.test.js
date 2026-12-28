@@ -34,6 +34,9 @@ const BY_HAND = [
   ['unlikely', 'likelihood', ['unlikely']],
   ['probable', 'likelihood', ['probable', 'probables']],
   ['probability', 'likelihood', ['probability', 'probabilities']],
+  // the go for the exam's runner (the plan thread, 27 Dec 2026): two more, as "probability" and "unlikely" were added
+  ['likelihood', 'likelihood', ['likelihood', 'likelihoods']],
+  ['improbable', 'likelihood', ['improbable']],
   ['position', 'holding', ['position', 'positions', 'positioned', 'positioning']],
   ['portfolio', 'holding', ['portfolio', 'portfolios']],
   ['menu', 'holding', ['menu', 'menus']],
@@ -41,20 +44,23 @@ const BY_HAND = [
 const FORMS = BY_HAND.flatMap(([word, category, forms]) => forms.map((form) => ({ word, category, form })));
 
 describe('rule 5\'s words, in full', () => {
-  it('the list is exactly the forms written here by hand: 20 words, 46 forms, three categories', () => {
-    expect(BY_HAND).toHaveLength(20);
-    expect(FORMS).toHaveLength(46);
+  it('the list is exactly the forms written here by hand: 22 words, 49 forms, three categories', () => {
+    expect(BY_HAND).toHaveLength(22);
+    expect(FORMS).toHaveLength(49);
     for (const category of ['action', 'likelihood', 'holding']) {
       expect([...BANNED_WORDS[category]].sort(), category).toEqual(FORMS.filter((f) => f.category === category).map((f) => f.form).sort());
     }
     expect(Object.keys(BANNED_WORDS)).toEqual(['action', 'likelihood', 'holding']);
-    expect(Object.values(BANNED_WORDS).flat()).toHaveLength(46);
-    expect(new Set(Object.values(BANNED_WORDS).flat()).size).toBe(46);
-    expect(Object.fromEntries(Object.entries(BANNED_WORDS).map(([category, forms]) => [category, forms.length]))).toEqual({ action: 16, likelihood: 22, holding: 8 });
+    expect(Object.values(BANNED_WORDS).flat()).toHaveLength(49);
+    expect(new Set(Object.values(BANNED_WORDS).flat()).size).toBe(49);
+    expect(Object.fromEntries(Object.entries(BANNED_WORDS).map(([category, forms]) => [category, forms.length]))).toEqual({ action: 16, likelihood: 25, holding: 8 });
   });
-  it('the seven words the exam added are on it, and the three of session 2', () => {
+  it('the seven words the exam added are on it, the three of session 2, and the two of the runner\'s go', () => {
     for (const word of ['likely', 'probably', 'typically', 'historically', 'often', 'odds', 'chance']) expect(BANNED_WORDS.likelihood, word).toContain(word);
     for (const word of ['unlikely', 'probable', 'probability']) expect(BANNED_WORDS.likelihood, word).toContain(word);
+    for (const word of ['likelihood', 'likelihoods', 'improbable']) expect(BANNED_WORDS.likelihood, word).toContain(word);
+    // and no other category holds one of them
+    for (const word of ['likelihood', 'likelihoods', 'improbable']) expect([...BANNED_WORDS.action, ...BANNED_WORDS.holding], word).not.toContain(word);
   });
   /** The second word of a phrase that is a form of its own: with the phrase's first word spoiled, it is still caught. */
   const INSIDE = { 'high probability': 'probability', 'high probabilities': 'probabilities' };
@@ -86,7 +92,9 @@ describe('rule 5\'s words, in full', () => {
   it.each([
     'usual', 'will', 'should', 'would', 'could', 'may', 'might',
     // written limits: forms that are not on the list
-    'likelihood', 'improbable', 'improbability', 'probabilistic', 'unlikelier', 'typical', 'history', 'chancy', 'trader', 'traders', 'seller', 'buyer', 'buyers', 'entry', 'entries',
+    'improbably', 'improbability', 'improbables', 'probabilistic', 'unlikelier', 'likelier', 'typical', 'history', 'chancy', 'trader', 'traders', 'seller', 'buyer', 'buyers', 'entry', 'entries',
+    // and two that stay off the list by the plan thread's word (27 Dec 2026)
+    'current', 'lately',
     // longer words that only hold one
     'intends to', 'tendency', 'tends toward', 'oddly', 'odd', 'tradition', 'positive', 'reposition', 'menus9', 'sellout', 'soften', 'buyback',
     // the words code's own lines use
@@ -129,6 +137,20 @@ describe('code\'s own words hold none of rule 5\'s words, so a sentence may alwa
     for (const word of ['unlikely', 'probable', 'probables', 'probability', 'probabilities', 'now', 'Now', 'currently']) expect(FIVE.test(`It is ${word} above.`), word).toBe(true);
     for (const word of ['unlikely', 'probable', 'probability']) expect(bannedIn(`It is ${word} above.`), word).toMatchObject({ form: word, category: 'likelihood' });
     for (const word of ['now', 'currently']) expect(relativeDaysIn(`It is ${word} above.`), word).toEqual([{ word, index: 6 }]);
+  });
+  it('THE TWO WORDS OF THE RUNNER\'S GO: no Trend Follower or Diversifier line holds one, in any form, and no reading\'s name', () => {
+    // likelihood (with its ending) · improbable
+    const TWO = /(?<![\p{L}\p{N}])(?:likelihoods?|improbable)(?![\p{L}\p{N}])/iu;
+    const codes = [...Object.keys(CODES[TF1_FAMILY]), ...Object.keys(CODES[DV1_FAMILY])];
+    expect(codes).toHaveLength(17);
+    for (const code of codes) expect(TWO.test(READ_LINES[code]), code).toBe(false);
+    for (const family of [TF1_FAMILY, DV1_FAMILY]) for (const [key, spec] of Object.entries(READINGS[family])) expect(TWO.test(spec.name), `${family} ${key}`).toBe(false);
+    // the pattern bites, and the list catches each form
+    for (const word of ['likelihood', 'Likelihood', 'likelihoods', 'improbable', 'IMPROBABLE']) expect(TWO.test(`It is ${word} above.`), word).toBe(true);
+    for (const word of ['likelihood', 'likelihoods', 'improbable']) expect(bannedIn(`It is ${word} above.`), word).toEqual({ form: word, category: 'likelihood', index: 6 });
+    // "improbable" is caught as itself, never as the "probable" inside it: that one needs no letter before it
+    expect(bannedIn('It is improbable.')).toEqual({ form: 'improbable', category: 'likelihood', index: 6 });
+    expect(bannedIn('An improbable, probable thing.')).toMatchObject({ form: 'improbable', index: 3 });
   });
 });
 
