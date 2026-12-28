@@ -15,9 +15,9 @@
 // goes on, one thing after another, and never stops because more is written. THE PLACES WHERE IT STOPS ON PURPOSE are
 // listed below (WHAT IS NOT READ): each is a place where what follows is as often the thing measured as a measure, so
 // reading on there would refuse good lines. What stands in such a place is no part of the number for either rule. A
-// test walks the table, each place against each kind of next thing the code tells apart, with a point between the two
-// and without (numbers.test.js, THE CLASS). It asks only WHETHER the next thing is read: the rows beside it pin what
-// it is read as.
+// test walks the table, each place against a list of next things, one or more for each way the code reads a next word,
+// with a point between the two and without (numbers.test.js, THE CLASS). THE LIST IS WRITTEN BY HAND: nothing proves
+// that it holds every way. It asks only WHETHER the next thing is read: the rows beside it pin what it is read as.
 //
 // What counts, and how it is read:
 //   a day              a date written year-month-day (2027-06-30), or a month's name WITH the day of the month beside it
@@ -56,8 +56,9 @@
 //                              figure with nothing against it ("0.5 of a percent" is 0.5%, "0.5 of a euro" is
 //                              euros). Not after "of the", and no short word and no three capitals there;
 //                            A CONTRACTION SAYS NOTHING, wherever it stands ("at $50 doesn't sell", "50 cents
-//                              can't"): a word that ends in n't, 're, 'll, 've, 'd or 'm is an ordinary word. Any
-//                              other word with an apostrophe inside it is kept as it is written ("50 d'or");
+//                              can't"): an ordinary word, in small letters with one capital first at most, that ends
+//                              in n't, 're, 'll, 've or 'd, and "I'm". Any other word with an apostrophe inside it is
+//                              kept as it is written ("50 d'or", and "450 CHF'm", which is millions of a money);
 //                            AFTER A UNIT the reading goes on by one table (backOf): after a size or a unit kept as
 //                              it is written, its money in words ("5 mio euros", "3 bn+ euros"), a coin ("1.2 billion
 //                              cents") and a word that is not all letters ("5 mio kg/day"); after a coin, one word of
@@ -84,9 +85,11 @@
 //                              the word, as it is written ("50 Canadian dollars", "50 Hong Kong dollars"), and so
 //                              its cents, its pence and its pounds ("50 Canadian cents", "50 British pounds"), and
 //                              also after "in" or "of" ("1.2 billion in euros"). A SHORT WORD THAT SAYS SOMETHING,
-//                              WRITTEN WITH ONE CAPITAL, says nothing of whose the money is: it is the short word
-//                              ("5 Mio Euro" is 5 mio, in euros). All in capitals it may say whose ("50 HK
-//                              dollars"). IN THE PLACE OF THE MONEY, a word
+//                              WRITTEN WITH ONE CAPITAL, says nothing of whose the money is WHERE NO UNIT IS READ
+//                              YET: it is the figure's short word ("5 Mio Euro" is 5 mio, in euros). All in capitals
+//                              it may say whose ("50 HK dollars"). ONCE A UNIT IS READ no short word is kept, so
+//                              there it says whose the money is, as any word with a capital does ("5 billion Abu
+//                              Dhabi dirhams" is no 5 billion dollars). IN THE PLACE OF THE MONEY, a word
 //                              that is not all letters is kept as it is written, with whose it is before it ("1.2
 //                              billion euros/year" is no bare 1.2 billion, "50 US cents/pound" no bare 50); after
 //                              "in" or "of" only when it begins with money ("1.2
@@ -103,7 +106,10 @@
 //                              not know which three capitals are money, so "EPS 5" is read the same way: the same
 //                              only as "EPS 5". THREE CAPITALS THE CODE DOES NOT KNOW ARE NOT READ after a coin
 //                              ("50 cents EPS"), nor as a second money once a unit is read ("1.2 billion euros FCF"
-//                              is 1.2 billion euros): there they are as often the thing measured;
+//                              is 1.2 billion euros), whether the first money stands after the figure or before it
+//                              ("$1.2 billion ARR" is 1.2 billion dollars): there they are as often the thing
+//                              measured. RIGHT AFTER A FIGURE WITH NO UNIT they are read, its money before it or
+//                              not ("$2.50 EPS": they may be its size, as in "EUR 1.2 MIO"; a stated limit);
 //                            money written before a figure and other money after it ("$50 euros") is both, as written.
 //                          Cents and pence are units of their own, also of money named before them ("50 euro cents",
 //                          "50 US cents").
@@ -111,7 +117,10 @@
 //                      would mean a loss by it.
 //                      Two figures that share one unit ("10 to 12%"): the first is read with the second's unit when that
 //                      is sure. WHAT JOINS THEM must say a range: a dash, "to", "up to" or "through", or "and" after
-//                      "between"; a word that says "about" may stand before either figure ("5 to about 6%"). Then
+//                      "between"; a word or phrase of a closed list that says "about", "more than" or "at least"
+//                      may stand before either figure ("5 to about 6%", "5 to more than 6%"), and THE SECOND
+//                      FIGURE'S OWN FRONT may stand before it: its sign, its money sign joined to it or apart, or a
+//                      money code it reads ("between EUR 1.2 and EUR 1.5 billion", both in billions). Then
 //                      it is sure for a percent, percentage points or basis points; and for any other unit the code
 //                      knows WHEN THE SMALLER NUMBER STANDS FIRST ("$1.2 to $1.5 billion", "5 to 6 million"): a range
 //                      that rises is written in one unit. Not for a coin after a figure with money of its own ("$1
@@ -126,8 +135,11 @@
 //                      Money that is no dollar and is written once for two such figures, of one unit or of two sizes,
 //                      is the money of both ("1.2 billion to 1.5 billion euros", "800 million to 1.2 billion euros",
 //                      "1.2 mio and 1.5 mio euros", "€1.2 to 1.5 billion"); where what joins them says no range,
-//                      the first MAY have it. What joins two figures is read from the end of ALL that was read
-//                      against the first.
+//                      the first MAY have it. So it is with money written BEFORE the first of two sizes: the code
+//                      cannot tell a second amount from a count, so after "or" or "and" the second MAY have that
+//                      money and is held as unsure, a count too ("€2 billion or 40 million users": a stated
+//                      choice, it costs today's words). What joins two figures is read from the end of ALL that
+//                      was read against the first.
 //                      A FIRST FIGURE THAT COULD BE A YEAR (1900 to 2099, written with no comma) shares nothing and
 //                      takes no money, BUT IN A RANGE THAT IS WRITTEN OUT AS ONE: by a dash, by "between ... and", or by
 //                      "from ... to". There it MAY be an amount: what it takes it is held as unsure ("from 2000 to
@@ -143,6 +155,8 @@
 //                      read as "$50"; "HK$50" is read whole); "pounds" with neither "sterling" after it nor whose
 //                      they are before it; a sign that compares, standing apart ("< 5"); a rate in words ("a year");
 //                      a word that opens a bracket or a quote mark;
+//                      A JOINING PHRASE THAT IS NOT ON THE CLOSED LIST ("5 to a little over 6%", "5 to maybe 6%"):
+//                      the two figures are read apart, and the first keeps only what is written against itself;
 //                      A SHORT WORD, OR A UNIT THE CODE KNOWS THAT IS NO COIN, AFTER A UNIT ("5 million kg" and "2
 //                      million times" are read as 5 million and 2 million: after a unit a short word is as often
 //                      the thing counted, "5 million EV sales", as a measure);
@@ -173,10 +187,11 @@
 //                      the go's letter. The row's rule reads it as it reads a figure, with what is written against it:
 //                      a stored "two percent" is not kept by a bare "two", nor "minus two" by "two", nor "two euros"
 //                      by "two" ("half a percent", "half of one percent", "half a percent/year", "half a kg": past
-//                      "a", "an" or "one" the reading is the one after a figure. Past "the" too, BUT A SHORT WORD
-//                      ALONE IS NOT READ THERE: it is as often the thing counted, so "half the oil" and "double the
-//                      AI spending" are a bare half and a bare double, while "half the percent/year" and "half the
-//                      mio euros" are read),
+//                      "a", "an" or "one" the reading is the one after a figure. Past "the" too, BUT WHAT BEGINS
+//                      WITH A SHORT WORD IS NOT READ THERE, alone or with more written against it that is no
+//                      letter: it is as often the thing counted, so "half the oil", "half the oil & gas" and
+//                      "double the AI spending" are a bare half and a bare double, while "half the percent/year"
+//                      and "half the mio euros" are read),
 //                      nor "two thirds", "two-thirds" or "three-quarters" by "two" or "three": a part of a whole
 //                      after it (PART_WORDS), and any other word joined to it by a hyphen ("two-year"), make it
 //                      another number; and past an article after the part, what it is a part of is read the same
@@ -191,8 +206,12 @@
 // THE STORED TEST'S OWN FIGURE FIELD often says a number of the stored text AGAIN, in another reading ("19%" in the
 // text and "19" in the field; a number the text leaves unsure, written plainly in the field). That is ONE number (the
 // go: "Keeps each one" compares values, not spelling). The refusal allows either reading. The row's rule asks for it
-// once, as the TEXT writes it. A number of the field that the text does not hold, by its value and what is joined to
-// its front, is asked for as before (storedHoldingsOf).
+// once, as the TEXT writes it. SAID AGAIN means the field's reading holds nothing the text's does not: the same value,
+// the same thing joined to its front, the text's unit or none, the text's money or none. A field that gives the
+// number another unit or other money ("1.2 billion" in the text, a euro amount in the field) holds something the text
+// does not: the row asks for it too, as it does for a number the text does not hold at all, and so keeps today's line
+// (storedHoldingsOf). A STATED LIMIT: a number in words of the text that the field writes in digits ("two" and "2"),
+// and a number the field gives another sign ("5%" and "-5%"), are two numbers for the row.
 // Pure: reads its arguments.
 
 /** The go's closed list of numbers written out: two to twelve, the tens, the large ones, and five more. */
@@ -396,27 +415,41 @@ const SMALL_NEXT = /^\s+\p{Ll}/u;
 const ARTICLE_AFTER = /^\s+(?:of\s+)?(an?|one|the)(?=\s)/iu;
 /** "of a", "of an" or "of one" between a figure and its unit: "0.5 of a percent". */
 const OF_ONE_AFTER = /^\s+of\s+(?:an?|one)(?=\s)/iu;
-/** A unit that is one short word kept as it is written, and nothing else. */
-const SHORT_WORD_ALONE = /^[\p{Ll}\p{M}]{1,3}$/u;
+/**
+ * A unit kept as it is written that BEGINS WITH A SHORT WORD in small letters: the word alone ("oil"), or with more
+ * written against it that is no letter ("oil &", "r&d", "kg/day").
+ */
+const SHORT_WORD_FIRST = /^[\p{Ll}\p{M}]{1,3}(?![\p{L}\p{M}])/u;
 /** A word written all in capitals. */
 const ALL_CAPITALS = /^\p{Lu}+$/u;
 /**
- * A word that ends the way a contraction does ("doesn't", "can't", "they're", "we'll"): an ordinary word, which says
- * nothing about the figure before it (the go: "An apostrophe is fine"). Any other word with an apostrophe inside it
- * is a word that is not all letters, as before.
+ * A word that ends the way a contraction does ("doesn't", "can't", "they're", "we'll", "I'm"): an ordinary word,
+ * which says nothing about the figure before it (the go: "An apostrophe is fine"). ONLY AN ORDINARY WORD: small
+ * letters, with one capital first at most, and the ending 'm only after "I". Any other word with an apostrophe inside
+ * it is a word that is not all letters, kept as it is written ("450 CHF'm", "450 eur'm": millions of a money).
  */
-const CONTRACTION = new RegExp(`^\\p{L}+(?:n['${sign(0x2019)}]t|['${sign(0x2019)}](?:re|ll|ve|d|m))$`, 'iu');
-/** The words that say "about" before a figure: they may stand before either figure of a range. */
-const ABOUT = '(?:about|around|roughly|nearly|almost|approximately|some|over|under|above|below)';
+const CONTRACTION = new RegExp(`^(?:(?:\\p{Lu}?\\p{Ll}+|I)(?:n['${sign(0x2019)}]t|['${sign(0x2019)}](?:re|ll|ve|d))|[Ii]['${sign(0x2019)}]m)$`, 'u');
+/**
+ * The words that say "about", "more than" or "at least" before a figure: they may stand before either figure of a
+ * range ("from 800 million to more than 1.2 billion euros", "between just over 2000 and 2500 euros"). A CLOSED LIST: a
+ * phrase that is not on it joins nothing, and the first figure is then read alone (a stated limit).
+ */
+const ABOUT = '(?:(?:(?:just|well|slightly|only)\\s+)?(?:about|around|roughly|nearly|almost|approximately|some|over|under|above|below)'
+  + '|(?:more|less|fewer|greater|higher|lower)\\s+than|(?:no|not)\\s+(?:more|less|fewer)\\s+than'
+  + '|as\\s+(?:much|many|little|few|high|low)\\s+as|at\\s+(?:least|most)|up\\s+to|close\\s+to)';
 /** What is joined to a figure's end: up to a space, a dash or a digit. */
 const JOINED = new RegExp(`^[^\\s\\d${DASH}]*`, 'u');
 const APART = new RegExp(`^[\\s${DASH}]+`, 'u');
 const NEXT_WORD = new RegExp(`^[^\\s${DASH}]+`, 'u');
 /**
  * What stands between two figures that share one unit: a range's dash or a joining word ("to", "up to", "and", "or",
- * "through"), then a word that says "about" ("to about 6 billion"), then the second one's own sign or money sign.
+ * "through"), then words that say "about" ("to about 6 billion", "to more than 6 billion"), then the SECOND ONE'S OWN
+ * FRONT (its third group): its sign and its money sign, joined to it or apart ("and € 1.5 billion"), or three letters
+ * and a space, which count only when the second figure read them as its money code ("and EUR 1.5 billion": joinOf).
  */
-const SHARES_BETWEEN = new RegExp(`^\\s*(?:([${DASH}])|((?:up\\s+)?to|and|or|through))(?:\\s+${ABOUT})?\\s*(?:[${DASH}+]|\\p{L}{0,3}\\p{Sc}){0,2}$`, 'iu');
+const SHARES_BETWEEN = new RegExp(`^\\s*(?:([${DASH}])|((?:up\\s+)?to|and|or|through))(?:\\s+${ABOUT})?\\s*([${DASH}+]?\\p{L}{3}\\s+|(?:(?:[${DASH}+]|\\p{L}{0,3}\\p{Sc})\\s*){0,2})$`, 'iu');
+/** Three letters and a space at the end of what stands between two figures: a money code before the second one, if it read one. */
+const CODE_BEFORE_SECOND = /\p{L}{3}\s+$/u;
 /**
  * A figure's own front, at the end of the text before it: its sign and its money sign, joined to it or apart, or a
  * money code of three capitals and the space after it. What stands before THAT is what the figure follows.
@@ -616,11 +649,13 @@ function partAfter(text) {
  * A WORD THAT IS NOT ALL LETTERS, in the place of the money ("euros/year", "cents/pound"): the code does not know it,
  * so it is kept as it is written, with whose it is before it. After "in" or "of" it is kept, with that word, only
  * when it begins with money (beginsWithMoney); anything else there is not the figure's.
+ * `afterUnit`: a unit is read already. There a short word with one capital says whose the money is ("5 billion Abu
+ * Dhabi dirhams"); where none is read it is left to be the figure's own short word ("5 Mio Euro").
  * @returns {null | { money: string|null, unit: string, written: boolean, closed: boolean, pointed: boolean, reach: number }}
  *   unit: the coin's name, or (written: true) all that was read, as written; else ''. closed, pointed: as wordAfter
  *   gives them for its last word
  */
-function moneyPhraseAt(text) {
+function moneyPhraseAt(text, afterUnit = false) {
   const whose = [];
   let at = 0;
   let part = partAfter(text);
@@ -632,9 +667,13 @@ function moneyPhraseAt(text) {
   }
   // a pound's own word after whose it is ends the words that say whose ("British Pounds" is no "british pounds" of
   // something else). A SHORT WORD THAT SAYS SOMETHING, written with one capital ("1.5 Mio Euro", "5 Mrd Euro"), is that
-  // short word and says nothing of whose the money is; all in capitals it may ("50 HK dollars")
+  // short word and says nothing of whose the money is, WHERE NO UNIT IS READ YET: there the reading keeps it as the
+  // figure's short word and reads the money after it. All in capitals it may say whose ("50 HK dollars"). ONCE A UNIT
+  // IS READ no short word is kept, so there it says whose the money is, as any word with a capital does ("5 billion
+  // Abu Dhabi dirhams", "1.2 billion Sri Lankan rupees"): the money is not lost
+  const shortWordOfTheFigure = (p) => !afterUnit && shortWordSays(p) && !ALL_CAPITALS.test(p.text);
   const saysWhose = (p) => p.kind === 'us'
-    || (p.kind === 'word' && p.capital && !(shortWordSays(p) && !ALL_CAPITALS.test(p.text)) && !(whose.length > 0 && POUND_WORDS.has(p.lower)));
+    || (p.kind === 'word' && p.capital && !shortWordOfTheFigure(p) && !(whose.length > 0 && POUND_WORDS.has(p.lower)));
   while (part !== null && whose.length < 3 && !part.closed && saysWhose(part)) {
     whose.push(part);
     at += part.reach;
@@ -671,8 +710,9 @@ function moneyPhraseAt(text) {
  *                                as both, as written ("1.2 EUR MIO": three capitals are read as a money code);
  *                                and, with NOTHING AT ALL read yet, "of a", "of an" or "of one" and then a unit or
  *                                money the code knows ("0.5 of a percent", "0.5 of a euro");
- *   a size, or a unit kept as    its money in words; a coin ("1.2 billion cents"); a word that is not all letters, as
- *   written                      written ("5 mio kg/day");
+ *   a size, or a unit kept as    its money in words (three capitals the code does not know are not read there when the
+ *   written                      figure's money stands BEFORE it, `moneyAhead`: "$1.2 billion ARR"); a coin ("1.2
+ *                                billion cents"); a word that is not all letters, as written ("5 mio kg/day");
  *   money, a unit read before    a coin of it ("1.2 billion euro cents"); a second money the code knows ("50 billion
  *                                yen euros"; three capitals it does not know are not read there: "1.2 billion euros
  *                                FCF"); a word that is not all letters, as written ("1.2 billion euros /year", "1.2
@@ -697,7 +737,7 @@ function moneyPhraseAt(text) {
  *   no words of their own); read: how many it took in all, with what it keeps as written (where the words that may
  *   join it to the next figure begin)
  */
-function backOf(behind) {
+function backOf(behind, moneyAhead = false) {
   const joined = JOINED.exec(behind)[0];
   const after = behind.slice(joined.length);
   // another figure follows in the same word with no dash between ("1/2", "3:1", "3x5"): what stands between is this one's, as written
@@ -750,10 +790,11 @@ function backOf(behind) {
     const here = behind.slice(at + mark.length);
     const hasUnit = units.length > 0;
     let got = null; // what this step reads: { unit, money, word, known, place, reach, closed, pointed }
-    const phrase = last !== 'share' && last !== 'coin' && (money === null || last === 'money') ? moneyPhraseAt(here) : null;
+    const phrase = last !== 'share' && last !== 'coin' && (money === null || last === 'money') ? moneyPhraseAt(here, hasUnit) : null;
     // THREE CAPITALS THE CODE DOES NOT KNOW are a SECOND money only where no unit is read yet ("1.2 EUR MIO"): after a
-    // unit and its money they are as often what is measured ("1.2 billion euros FCF"), and so they are after a coin
-    const secondCode = phrase !== null && phrase.code === true && money !== null && hasUnit;
+    // unit and its money they are as often what is measured ("1.2 billion euros FCF"), and so they are after a coin.
+    // ITS MONEY may be written before the figure as well as after it ("$1.2 billion ARR" as "1.2 billion dollars ARR")
+    const secondCode = phrase !== null && phrase.code === true && (money !== null || moneyAhead) && hasUnit;
     if (phrase !== null && !secondCode) {
       got = phrase.written
         ? { ...phrase, money: null, word: null, known: false, place: 'written' }
@@ -821,7 +862,7 @@ function figuresIn(s) {
     const start = m.index;
     const end = start + m[0].length;
     const front = frontOf(s.slice(0, start));
-    const back = backOf(s.slice(end));
+    const back = backOf(s.slice(end), front.money !== null);
     for (const word of back.words) if (NUMBER_WORDS.includes(word)) sizeWords.push(word);
     if (back.taken > 0) rest = rest.slice(0, end) + ' '.repeat(back.taken) + rest.slice(end + back.taken);
     found.push({
@@ -834,10 +875,13 @@ function figuresIn(s) {
   // euros"). sure: it joins them as one range. range: the range is WRITTEN OUT as one, by a dash, by "between ... and"
   // or by "from ... to": only there is a first figure that could be a year an amount ("between 2000 and 2500 euros";
   // "15% in 2026 to 12%" is a year and a percent). between: it is "between ... and". The words BETWEEN and FROM are
-  // looked for before the first figure's own front, its money code too ("between CHF 2000 and 2500 mio")
+  // looked for before the first figure's own front, its money code too ("between CHF 2000 and 2500 mio"). THE SECOND
+  // FIGURE'S OWN FRONT may stand before it: its sign, its money sign, or a money code it read ("between EUR 1.2 and EUR
+  // 1.5 billion"); three letters there that it did not read as its money are a word, and join nothing
   const joinOf = (a, b) => {
     const between = SHARES_BETWEEN.exec(s.slice(a.end + a.read, b.start));
     if (!between) return null;
+    if (CODE_BEFORE_SECOND.test(between[3]) && b.moneyAhead === null) return null;
     const joiner = (between[2] ?? '').toLowerCase().replace(/^up\s+/u, '');
     const ahead = s.slice(0, a.start).replace(OWN_FRONT, '');
     const dash = between[1] !== undefined;
@@ -945,13 +989,14 @@ function figuresIn(s) {
 function marksIn(s, pattern, words) {
   // PAST AN ARTICLE, what is written is read AS IT IS AFTER A FIGURE: a unit the code knows, money, a word that is
   // not all letters ("half a percent/year") or a short word that says something ("half a kg"), as written. AFTER
-  // "THE" A SHORT WORD ALONE IS NOT READ: there it is as often the thing counted ("half the oil", "double the AI
-  // spending") as a measure. null: no article, or nothing read past it
+  // "THE" WHAT BEGINS WITH A SHORT WORD IS NOT READ, alone or with more written against it: there it is as often the
+  // thing counted ("half the oil", "half the oil & gas", "double the R&D spend") as a measure. null: no article, or
+  // nothing read past it
   const pastArticle = (text) => {
     const article = ARTICLE_AFTER.exec(text);
     if (article === null) return null;
     const past = backOf(text.slice(article[0].length));
-    if (past.money === null && (past.unit === '' || (article[1].toLowerCase() === 'the' && SHORT_WORD_ALONE.test(past.unit)))) return null;
+    if (past.money === null && (past.unit === '' || (article[1].toLowerCase() === 'the' && SHORT_WORD_FIRST.test(past.unit)))) return null;
     return past;
   };
   return [...s.matchAll(pattern)].map((m) => {
@@ -1084,10 +1129,14 @@ export function storedHoldingsOf({ texts = [], day = null, percent = null } = {}
   // A NUMBER OF THE TEXT SAID AGAIN by what repeats it, read another way (the text holds "19%" and the field "19"; the
   // text "between 2000 and 2500 euros" and the field "2000 euros"): that is ONE number. The refusal allows it in
   // either reading. THE ROW ASKS FOR IT ONCE, AS THE TEXT WRITES IT (the go: "Keeps each one" compares values; else
-  // the text, said word for word, would not keep its own numbers). What repeats the text adds to what the row asks
-  // for only a number the text does not hold at all
-  const sameNumber = (a, b) => a.value === b.value && a.before === b.before;
-  const sameWord = (a, b) => a.token === b.token && a.negative === b.negative && a.before === b.before;
+  // the text, said word for word, would not keep its own numbers). SAID AGAIN means the field's reading holds NOTHING
+  // THE TEXT'S DOES NOT: no unit and no money of its own (it is the text's, or it is bare). A field that gives the
+  // number another unit or another money ("1.2 billion" in the text, a euro amount in the field; "5%" and "$5
+  // billion") holds something the text does not, and the row asks for it as before. What repeats the text adds to what
+  // the row asks for only that, and a number the text does not hold at all
+  const noFuller = (ofText, item) => (item.unit === '' || item.unit === ofText.unit) && (item.money === '' || item.money === ofText.money);
+  const sameNumber = (ofText, item) => ofText.value === item.value && ofText.before === item.before && noFuller(ofText, item);
+  const sameWord = (ofText, item) => ofText.token === item.token && ofText.negative === item.negative && ofText.before === item.before && noFuller(ofText, item);
   for (const h of others) {
     addRepeats(figures, figuresAgain, first.figures, h.figures, sameFigure, sameNumber);
     addRepeats(wordFigures, [], first.wordFigures, h.wordFigures, sameMark, sameWord);

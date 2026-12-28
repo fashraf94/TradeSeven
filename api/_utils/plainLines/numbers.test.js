@@ -404,6 +404,12 @@ describe('NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD', () => {
     ['a word that says "about" before the second', 'from 5 to about 6% full', [figure(5, '|%'), figure(6, '|%')]],
     ['"up to"', 'from 5 up to 6% full', [figure(5, '|%'), figure(6, '|%')]],
     ['"to over", with a size', 'from 5 to over 6 billion', [figure(5, '|BN'), figure(6, '|BN')]],
+    // MA-1: a phrase of the closed list that says "more than" or "at least" before the second figure joins them all the same
+    ['"to more than"', 'from 5 to more than 6% full', [figure(5, '|%'), figure(6, '|%')]],
+    ['"to at least", with a size', 'from 5 to at least 6 billion', [figure(5, '|BN'), figure(6, '|BN')]],
+    ['"to as much as"', 'from 5 to as much as 6% full', [figure(5, '|%'), figure(6, '|%')]],
+    ['"to just over"', 'from 5 to just over 6% full', [figure(5, '|%'), figure(6, '|%')]],
+    ['"and up to", after between', 'between 5 and up to 6% full', [figure(5, '|%'), figure(6, '|%')]],
   ])('two figures surely share one unit: %s', (_name, line, held) => {
     expect(numbersIn(line).figures).toEqual(held);
   });
@@ -419,8 +425,14 @@ describe('NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD', () => {
     ['times, with to, the larger one first', 'the kettle boils 5 to 3x faster', [maybe(5, 'X'), figure(3, '|X')]],
     ['cents, after a figure with a dollar sign of its own', 'the kettle cost $1 to 50 cents', [maybe(1, 'CENT'), figure(50, '|CENT')]],
     ['a size, the same number twice', 'from 5 to 5 million coins', [maybe(5, 'M'), figure(5, '|M')]],
-    ['a size, with a minus on the first', 'from -5 to 3 million coins', [maybe(-5, 'M'), figure(3, '|M')]],
+    // MC-1: a minus on either one, whichever digits are the smaller
+    ['a size, with a minus on the first, the larger digits first', 'from -5 to 3 million coins', [maybe(-5, 'M'), figure(3, '|M')]],
+    ['a size, with a minus on the first, the smaller digits first', 'from -3 to 5 million coins', [maybe(-3, 'M'), figure(5, '|M')]],
+    ['a size, with a minus on the second', 'from 3 to -5 million coins', [maybe(3, 'M'), figure(-5, '|M')]],
     ['another word after the joining word joins nothing', 'from 5 to maybe 6% full', [figure(5), figure(6, '|%')]],
+    ['a phrase that is not on the closed list joins nothing (a stated limit)', 'from 5 to a little over 6% full', [figure(5), figure(6, '|%')]],
+    ['three letters before the second that it does not read as its money join nothing', 'from 5 to the 6 million coins', [figure(5), figure(6, '|M')]],
+    ['three capitals there that say nothing neither', 'from 5 to THE 6 million coins', [figure(5), figure(6, '|M')]],
     ['a doubt is handed back down the row', 'the kettle is 8 to 10 or 12% full', [maybe(8, '%'), maybe(10, '%'), figure(12, '|%')]],
   ])('two figures MAY share one unit, and the first is held as that (LJ-5): %s', (_name, line, held) => {
     expect(numbersIn(line).figures).toEqual(held);
@@ -1080,6 +1092,7 @@ describe('WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review)', () 
     ['"between ... and" with a unit kept as written after the two', 'between 2000 and 2500 mio sheds.', [maybe(2000, 'mio'), figure(2500, '|mio')]],
     ['"between ... and" with money after the two, the second the larger and no year: two amounts (LY-4)', 'between 2000 and 2500 euros', [money(2000, EURO), money(2500, EURO)]],
     ['"between ... and", the second could be a year too: the first MAY have the money', 'between 2000 and 2050 euros', [figure(2000, '', false, { maybe: true, money: EURO }), money(2050, EURO)]],
+    ['"between ... and", the larger one first: the first MAY have the money (MC-2)', 'between 2000 and 500 euros', [figure(2000, '', false, { maybe: true, money: EURO }), money(500, EURO)]],
     ['"from ... to"', 'from 2000 to 2500 euros', [figure(2000, '', false, { maybe: true, money: EURO }), money(2500, EURO)]],
     ['a dash', '2000-2500 euros', [figure(2000, '', false, { maybe: true, money: EURO }), money(2500, EURO)]],
     ['a percent after the two, after "between": two amounts (LY-4)', 'between 2000 and 2500%', [figure(2000, '|%'), figure(2500, '|%')]],
@@ -1135,9 +1148,12 @@ describe('WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review)', () 
   });
 
   // A TABLE OF THE CLASS. Each place a figure's reading can stand in (what was read last, and whether a unit and money
-  // are read), crossed with each kind of next thing the code tells apart. A cell is READ when the figures of the text
-  // differ with the next thing written; it is NOT READ when they are the same. Which cells are read is stated here
-  // once more, apart from the code, so a place where the reading stops short, or goes further, turns a row red.
+  // are read), crossed with a list of next things: one or more for each way the code reads a next word (the branches
+  // of wordAfter, partAfter and moneyPhraseAt, and backOf's own). THE LIST IS WRITTEN BY HAND: it holds the ways its
+  // writer and nine reviews found, and nothing proves it complete (MC-3). A cell is READ when THE FIGURE of the text
+  // differs with the next thing written; it is NOT READ when it is the same (the figure alone: a next thing may hold a
+  // figure of its own, "/FY27"). Which cells are read is stated here once more, apart from the code, so a place where
+  // the reading stops short, or goes further, turns a row red.
   // THE TABLE ASKS ONLY WHETHER the next thing is read: what it is read AS is pinned by the rows above. It cannot see
   // the dollar ("50 US dollars" holds what "50" holds): the rows above pin that too (LY-9).
   // The states use the yen and the followers the euro and the franc: a second money never repeats the first.
@@ -1181,13 +1197,19 @@ describe('WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review)', () 
     // three capitals the code does not know: read as a money code
     ['CHF', 'code'], ['CAD', 'code'],
     ['Swiss francs', 'phrase'], ['in euros', 'phrase'], ['of EUR', 'phrase'], ['Canadian dollars', 'phrase'],
+    // whose it is and then its coin or the pound, and after "in" a word that is not all letters and begins with money (MC-3)
+    ['US cents', 'phrase'], ['Canadian cents', 'phrase'], ['British pounds', 'phrase'], ['in euros/year', 'phrase'],
     ['kg', 'short'], ['mio', 'short'], ['oz', 'short'], ['t', 'short'], ['MW', 'short'], ['Mio', 'short'],
     ['kg/day', 'written'], ['p.a.', 'written'], ['/year', 'written'], ['euros/year', 'written'], ['EUR/t', 'written'], ['bn/year', 'written'], ['per cent/year', 'written'], ['d\'or', 'written'],
+    // another figure stands in the next word, and what is before it there holds a letter or a money sign: this one's, as written (MC-3)
+    ['/FY27', 'written'], [`${EURO}/100 kg`, 'written'],
     // a single letter joined by a hyphen ("10-K"): written with no space before it
     ['-K', 'single'],
     // "of a" and a unit the code knows ("0.5 of a percent")
     ['of a percent', 'ofone'], ['of one percentage point', 'ofone'],
     ['sheds', 'none'], ['in kg', 'none'], ['a year', 'none'], ['US sheds', 'none'], ['doesn\'t sell', 'none'], ['can\'t', 'none'], ['of the percent', 'none'], ['of a kind', 'none'],
+    // after "in" a word that is not all letters and begins with no money; another figure in the next word with letters alone, or with signs alone, before it (MC-3)
+    ['in A/B tests', 'none'], ['FY27 sheds', 'none'], ['/100 kg', 'none'], ['I\'m told', 'none'],
   ];
   // the states with nothing written against the figure after it
   const BARE = new Set(['50', `${YEN}50`]);
@@ -1215,7 +1237,7 @@ describe('WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review)', () 
     const wrong = [];
     for (const [next, kind] of NEXT) {
       const got = numbersIn(withNext(state, next)).figures;
-      const read = JSON.stringify(got) !== JSON.stringify(without);
+      const read = JSON.stringify(got[0]) !== JSON.stringify(without[0]);
       if (read !== isRead(state, place, unitRead, moneyRead, kind)) wrong.push(`"${next}" (${kind}) is ${read ? 'read' : 'not read'}`);
     }
     expect(wrong).toEqual([]);
@@ -1234,9 +1256,8 @@ describe('WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review)', () 
     const without = numbersIn(`below ${state}. only`).figures;
     const wrong = [];
     for (const [next, kind] of NEXT) {
-      if (kind === 'single') continue;
       const got = numbersIn(`below ${state}. ${next} only`).figures;
-      const read = JSON.stringify(got) !== JSON.stringify(without);
+      const read = JSON.stringify(got[0]) !== JSON.stringify(without[0]);
       if (read !== isReadPastAPoint(state, place, unitRead, moneyRead, next, kind)) wrong.push(`"${next}" (${kind}) is ${read ? 'read' : 'not read'}`);
     }
     expect(wrong).toEqual([]);
@@ -1478,11 +1499,124 @@ describe('LINES WRONGLY PASSED AND GOOD LINES WRONGLY REFUSED, both closed (the 
     ['a reading neither holds is refused', PERCENT_AND_BARE, 'the kettle grows under 19 pp', 'digit', false],
     ['a number the field holds and the text does not is asked for too, as before', ['fewer sheds than before', '1,121 sheds'], 'the kettle sells fewer lanterns', null, false],
     ['the same, written', ['fewer sheds than before', '1,121 sheds'], 'the kettle sells fewer than 1,121 lanterns', null, true],
-    ['a numeral of the text that the field says again with a unit: asked for as the text writes it', HALF_AND_PERCENT, `the kettle is ${HALF_SIGN} full`, null, true],
+    // MB-2: said again WITH A UNIT OF ITS OWN, the field holds something the text does not: the row asks for it too
+    ['a numeral of the text that the field says again with a unit of its own: the row asks for both (MB-2)', HALF_AND_PERCENT, `the kettle is ${HALF_SIGN} full`, null, false],
+    ['a numeral of the text that the field says again bare: asked for as the text writes it', [`the lantern is ${HALF_SIGN} percent spent`, HALF_SIGN], `the kettle is ${HALF_SIGN} percent full`, null, true],
+    ['the same, written bare: the refusal allows it, the row asks for the text\'s percent', [`the lantern is ${HALF_SIGN} percent spent`, HALF_SIGN], `the kettle is ${HALF_SIGN} full`, null, false],
     ['the field\'s reading of that numeral is allowed, and the row asks for the text\'s', HALF_AND_PERCENT, `the kettle is ${HALF_SIGN} percent full`, null, false],
-    ['a word of the text that the field says again with a unit: asked for as the text writes it', ['fewer than two sheds', 'two percent'], 'the kettle sells fewer than two lanterns', null, true],
+    ['a word of the text that the field says again with a unit of its own: the row asks for both (MB-2)', ['fewer than two sheds', 'two percent'], 'the kettle sells fewer than two lanterns', null, false],
+    ['a word of the text that the field says again bare: asked for as the text writes it', ['grows by two percent', 'two'], 'the kettle grows by two percent', null, true],
+    // MB-2: the field gives the text's number other money, or another unit
+    ['the field gives the text\'s number other money: the row asks for both, and keeps today\'s line (MB-2)', ['sales stay below 1.2 billion', `${EURO}1.2 billion`], 'the kettle brings in under $1.2bn', null, false],
+    ['the same, written as the field has it', ['sales stay below 1.2 billion', `${EURO}1.2 billion`], `the kettle brings in under ${EURO}1.2bn`, null, false],
+    ['the field gives the text\'s number another unit (MB-2)', ['grows below 5%', '$5 billion'], 'the kettle grows under 5%', null, false],
+    ['the field gives a percent basis points (MB-2)', ['growth under 19%', '19 bps'], 'the kettle grows under 19%', null, false],
+    // MC-4: what is joined to its front is part of the number
+    ['a "3" in the field is no "Q3" of the text said again: the row asks for both (MC-4)', ['fewer sheds in Q3', '3'], 'the kettle sells fewer lanterns in Q3', null, false],
+    // MB-6, two stated limits: the row keeps today's line
+    ['a stated limit: the field writes the text\'s number in words as a digit, and the row asks for both (MB-6)', ['sells fewer than two sheds', '2 sheds'], 'the kettle sells fewer than two lanterns', null, false],
+    ['a stated limit: the field gives the text\'s number a minus, and the row asks for both (MB-6)', ['falls more than 5%', '-5%'], 'the kettle falls more than 5%', null, false],
   ])('the refusal and the row, with the test\'s own figure field: %s', (_name, texts, line, named, keeps) => {
     const held = storedHoldingsOf({ texts });
+    expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
+    expect(keepsEach(line, held)).toBe(keeps);
+  });
+});
+
+describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth review)', () => {
+  it.each([
+    // MB-1: once a unit is read, a short word with one capital before money says whose the money is
+    ['a short word with one capital after a size says whose the money is', 'above 5 billion Abu Dhabi dirhams', [money(5, 'abu dhabi dirham', '|BN')]],
+    ['the same, three letters and one more word', 'above 1.2 billion Sri Lankan rupees', [money(1.2, 'sri lankan rupee', '|BN')]],
+    ['the same, after "in"', 'above 1.2 billion in Abu Dhabi dirhams', [money(1.2, 'abu dhabi dirham', '|BN')]],
+    ['the same, after a unit kept as written', 'above 5 mio Abu Dhabi dirhams', [money(5, 'abu dhabi dirham', '|mio')]],
+    ['where no unit is read yet it is the figure\'s short word, as before (LX-2)', 'below 5 Mio Euro', [money(5, EURO, '|mio')]],
+    ['and so it is before whose-words: the same only as one written the same way (a stated limit)', 'above 50 Sri Lankan rupees', [money(50, 'lankan rupee', '|sri')]],
+    // MB-3: three capitals after a unit, the money written BEFORE the figure
+    ['three capitals after a size are not read when the money stands before the figure', 'below $1.2 billion ARR', [figure(1.2, '|BN')]],
+    ['the same, a euro sign', `under ${EURO}50 million FCF`, [money(50, EURO, '|M')]],
+    ['the same, a money code before it', 'under EUR 50 million FCF', [money(50, EURO, '|M')]],
+    ['the same, written after it, as before (LY-6)', 'below 1.2 billion dollars ARR', [figure(1.2, '|BN')]],
+    ['with no unit read they are read, its money before it or not: they may be its size', `${EURO}1.2 MIO`, [money(1.2, `${EURO}|mio`)]],
+    ['a stated limit: three capitals right after a bare figure with its money are a money code as written', 'under $2.50 EPS', [money(2.5, '|eps')]],
+    // MB-4: only an ordinary word is a contraction
+    ['capitals, an apostrophe and "m" are no contraction: kept as written', 'below 450 CHF\'m', [figure(450, '|chf\'m')]],
+    ['small letters, an apostrophe and "m" neither', 'below 450 eur\'m', [figure(450, '|eur\'m')]],
+    ['capitals and "\'d" neither', 'below 450 EUR\'d', [figure(450, '|eur\'d')]],
+    ['"I\'m" is one', 'at $50 I\'m told it sells', [figure(50)]],
+    ['"doesn\'t" is one, as before (LY-1)', 'at $50 doesn\'t sell', [figure(50)]],
+    ['with one capital first', 'at $50 Doesn\'t sell', [figure(50)]],
+    ['with a curly apostrophe', `at $50 doesn${ch(0x2019)}t sell`, [figure(50)]],
+    // MA-2: the second figure's own front may stand between the two
+    ['a money code before each of two figures, after "between"', 'between EUR 1.2 and EUR 1.5 billion', [money(1.2, EURO, '|BN'), money(1.5, EURO, '|BN')]],
+    ['a money sign apart before each', `${EURO} 1.2 to ${EURO} 1.5 billion`, [money(1.2, EURO, '|BN'), money(1.5, EURO, '|BN')]],
+    ['the dollar\'s code before each', 'USD 1.2 to USD 1.5 billion', [figure(1.2, '|BN'), figure(1.5, '|BN')]],
+    ['a code the code does not know before each', 'CHF 1.2 to CHF 1.5 billion', [money(1.2, 'chf', '|BN'), money(1.5, 'chf', '|BN')]],
+    ['a known code in small letters before the first, after "between" (MC-5)', 'between eur 2000 and 2500 mio', [figure(2000, '|mio', false, { maybe: true, money: EURO }), money(2500, EURO, '|mio')]],
+    // MA-3, a stated choice: money before the first of two sizes MAY be the second's, a count too
+    ['money before the first of two sizes, with "or": the second MAY have it', `below ${EURO}2 billion or 40 million users`, [money(2, EURO, '|BN'), figure(40, '|M', false, { maybe: true, money: EURO })]],
+    ['the same in a range that is written out: the second has it', `from ${EURO}2 billion to over 40 million users`, [money(2, EURO, '|BN'), money(40, EURO, '|M')]],
+  ])('a figure: %s', (_name, line, expected) => {
+    expect(numbersIn(line).figures).toEqual(expected);
+  });
+
+  // MC-5, MA-1: EVERY word and phrase of the closed list, in each of its three places
+  const ABOUT_PHRASES = [
+    'about', 'around', 'roughly', 'nearly', 'almost', 'approximately', 'some', 'over', 'under', 'above', 'below',
+    'just over', 'well under', 'slightly above', 'only about',
+    'more than', 'less than', 'fewer than', 'greater than', 'higher than', 'lower than', 'no more than', 'not less than', 'no fewer than',
+    'as much as', 'as many as', 'as little as', 'as few as', 'as high as', 'as low as', 'at least', 'at most', 'up to', 'close to',
+  ];
+  it.each(ABOUT_PHRASES)('"%s" may stand before the second figure of a range, after "between" and after the word that opens a range', (phrase) => {
+    // before the second figure: the two are joined, and the first takes the second's unit
+    expect(numbersIn(`grows 5 to ${phrase} 6 million coins`).figures).toEqual([figure(5, '|M'), figure(6, '|M')]);
+    // after "between": a first figure that could be a year is an amount
+    expect(numbersIn(`between ${phrase} 2000 and 2500 euros`).figures).toEqual([money(2000, EURO), money(2500, EURO)]);
+    // after the word that opens a range written out: a first figure that could be a year MAY share the unit
+    expect(numbersIn(`from ${phrase} 2000 to 2500 mio`).figures).toEqual([maybe(2000, 'mio'), figure(2500, '|mio')]);
+  });
+
+  it.each([
+    // MB-5: after "the", what begins with a short word is not read
+    ['after "the", a short word with more written against it is not read', 'more than half the oil & gas', [mark('half')]],
+    ['the same, joined', 'double the R&D spend', [mark('double')]],
+    ['a short word alone, as before (LX-7)', 'more than half the oil', [mark('half')]],
+    ['a unit the code knows after "the" is read, as before', 'half the percent', [mark('half', { unit: '%' })]],
+    ['a longer word that is not all letters after "the" is read, as written', 'half the sales/year', [mark('half', { unit: 'sales/year' })]],
+    ['a short word and money after "the" are read, as before', 'half the mio euros', [mark('half', { unit: 'mio', money: EURO })]],
+    ['after "a" a short word with more against it is read, as before (LU-1)', 'half a kg/day', [mark('half', { unit: 'kg/day' })]],
+  ])('a number in words: %s', (_name, line, expected) => {
+    expect(numbersIn(line).wordFigures).toEqual(expected);
+  });
+
+  // the two rules, on the readers' own inputs: [the stored text, the plain clause, what the refusal names, does the row keep it]
+  const TO_MORE_THAN = 'grows from 800 million to more than 1.2 billion euros.';
+  const CODE_BEFORE_EACH = 'sells between EUR 1.2 and EUR 1.5 billion.';
+  const OR_A_COUNT = `sales fall below ${EURO}2 billion or 40 million users.`;
+  const ABU_DHABI = 'sells above 5 billion Abu Dhabi dirhams.';
+  it.each([
+    ['MA-1: stored "from 800 million to more than 1.2 billion euros", the first written as dollars', TO_MORE_THAN, 'the kettle sells fewer than $800 million lanterns', 'digit', false],
+    ['MA-1: the first written as euros', TO_MORE_THAN, `the kettle sells fewer than ${EURO}800 million lanterns`, null, false],
+    ['MA-1: written the same way', TO_MORE_THAN, 'the kettle grows from 800 million to more than 1.2 billion euros', null, true],
+    ['MA-1: stored "from 5 to more than 6%", written "5"', 'grows from 5 to more than 6%.', 'the kettle grows by 5', 'digit', false],
+    ['MA-1: written "5%"', 'grows from 5 to more than 6%.', 'the kettle grows by 5%', null, false],
+    ['MA-1: stored "between just over 2000 and 2500 euros", written as dollars', 'sells between just over 2000 and 2500 euros.', 'the kettle costs below $2000', 'digit', false],
+    ['MA-1: written as euros', 'sells between just over 2000 and 2500 euros.', `the kettle costs below ${EURO}2000`, null, false],
+    ['MA-2: stored "between EUR 1.2 and EUR 1.5 billion", the first written without the size', CODE_BEFORE_EACH, `the kettle brings in less than ${EURO}1.2`, 'digit', false],
+    ['MA-2: the first written with the size', CODE_BEFORE_EACH, `the kettle brings in less than ${EURO}1.2 billion`, null, false],
+    ['MA-2: both written, the sign on each', CODE_BEFORE_EACH, `the kettle brings in between ${EURO}1.2 and ${EURO}1.5 billion`, null, true],
+    ['MA-2: stored "USD 1.2 to USD 1.5 billion", written "$1.2"', 'sells USD 1.2 to USD 1.5 billion.', 'the kettle brings in less than $1.2', 'digit', false],
+    ['MA-3, a stated choice: stored euros "or 40 million users", the count written alone is refused', OR_A_COUNT, 'the kettle keeps fewer than 40 million lanterns', 'digit', false],
+    ['MA-3: written the same uncertain way', OR_A_COUNT, `the kettle falls below ${EURO}2 billion or 40 million lanterns`, null, true],
+    ['MB-1: stored "5 billion Abu Dhabi dirhams", written as dollars', ABU_DHABI, 'the kettle brings in more than $5 billion', 'digit', false],
+    ['MB-1: written the same way', ABU_DHABI, 'the kettle brings in more than 5 billion Abu Dhabi dirhams', null, true],
+    ['MB-3: stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', null, true],
+    ['MB-3, a stated limit: stored "$2.50 EPS", written "$2.50 a share"', 'earns under $2.50 EPS.', 'the kettle earns less than $2.50 a share', 'digit', false],
+    ['MB-4: stored "450 CHF\'m", written "$450"', 'sells below 450 CHF\'m.', 'the kettle brings in less than $450', 'digit', false],
+    ['MB-5: stored "half the oil & gas", written "half the oil and gas"', 'pumps more than half the oil & gas.', 'the kettle pumps more than half the oil and gas', null, true],
+    ['MB-5: stored "double the R&D spend", written "double its R&D spend"', 'spends more than double the R&D spend.', 'the kettle spends more than double its R&D budget', null, true],
+  ])('the refusal and the row: %s', (_name, storedText, line, named, keeps) => {
+    const held = stored(storedText);
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
     expect(keepsEach(line, held)).toBe(keeps);
   });
@@ -1630,6 +1764,15 @@ describe('what a stored test holds', () => {
     expect(unsureAndSure.figuresAgain).toEqual([money(2000, EURO)]);
     expect(storedHoldingsOf({ texts: ['between 2000 and 2050 euros', '2000'] }).figuresAgain).toEqual([figure(2000, '', true)]);
     expect(storedHoldingsOf({ texts: ['$1.2 or $1.5 billion', '$1.2 billion'] }).figuresAgain).toEqual([figure(1.2, '|BN')]);
+    // SAID AGAIN means the field's reading holds nothing the text's does not (MB-2): with other money, or with another
+    // unit, it is a number the text does not hold, and the row asks for it too
+    expect(storedHoldingsOf({ texts: ['sales stay below 1.2 billion', `${EURO}1.2 billion`] })).toEqual({ ...NONE, figures: [figure(1.2, '|BN'), money(1.2, EURO, '|BN')], words: ['billion'] });
+    expect(storedHoldingsOf({ texts: ['growth below 5%', '$5 billion'] })).toEqual({ ...NONE, figures: [figure(5, '|%'), figure(5, '|BN')], words: ['billion'] });
+    expect(storedHoldingsOf({ texts: ['growth under 19%', '19 bps'] })).toEqual({ ...NONE, figures: [figure(19, '|%'), figure(19, '|BP')] });
+    // the text's money and no unit of its own: said again
+    expect(storedHoldingsOf({ texts: [`sales below ${EURO}1.2 billion`, `${EURO}1.2`] })).toEqual({ ...NONE, figures: [money(1.2, EURO, '|BN')], figuresAgain: [money(1.2, EURO)], words: ['billion'] });
+    // what is joined to its front is part of the number (MC-4): a "3" is no "Q3" said again
+    expect(storedHoldingsOf({ texts: ['fewer sheds in Q3', '3'] })).toEqual({ ...NONE, figures: [figure(3, 'q|'), figure(3)] });
     // a number the text does not hold at all is another figure, as before: the row asks for it too
     expect(storedHoldingsOf({ texts: ['growth under 19%', '19 and 21'] })).toEqual({ ...NONE, figures: [figure(19, '|%'), figure(21)], figuresAgain: [figure(19)] });
     // a figure the text holds in both readings is held in both, and the field adds nothing
@@ -1643,11 +1786,18 @@ describe('what a stored test holds', () => {
     expect(storedHoldingsOf({ texts: [`${HALF_SIGN} of ${HALF_SIGN}`, HALF_SIGN] }).glyphFigures).toEqual([mark(HALF_SIGN), mark(HALF_SIGN)]);
     // and each with what is written against it: the field adds one only when the text holds none written the same way
     expect(storedHoldingsOf({ texts: ['fewer than two sheds in two months', 'two sheds'] }).wordFigures).toEqual([mark('two'), mark('two')]);
-    // a word or a numeral of the text that the field says again in another reading is that one, said again
-    expect(storedHoldingsOf({ texts: ['fewer than two sheds', 'two percent'] }).wordFigures).toEqual([mark('two')]);
-    const halves = storedHoldingsOf({ texts: [`${HALF_SIGN} of ${HALF_SIGN}`, `${HALF_SIGN} percent`] });
-    expect(halves.glyphFigures).toEqual([mark(HALF_SIGN), mark(HALF_SIGN)]);
-    expect(halves.glyphsAgain).toEqual([mark(HALF_SIGN, { unit: '%' })]);
+    // a word or a numeral of the text that the field says again BARE is that one, said again
+    expect(storedHoldingsOf({ texts: ['grows by two percent', 'two'] }).wordFigures).toEqual([mark('two', { unit: '%' })]);
+    const halves = storedHoldingsOf({ texts: [`${HALF_SIGN} percent of ${HALF_SIGN} percent`, HALF_SIGN] });
+    expect(halves.glyphFigures).toEqual([mark(HALF_SIGN, { unit: '%' }), mark(HALF_SIGN, { unit: '%' })]);
+    expect(halves.glyphsAgain).toEqual([mark(HALF_SIGN)]);
+    // said again WITH A UNIT OF ITS OWN it holds something the text does not: the row asks for it too (MB-2)
+    expect(storedHoldingsOf({ texts: ['fewer than two sheds', 'two percent'] }).wordFigures).toEqual([mark('two'), mark('two', { unit: '%' })]);
+    const fuller = storedHoldingsOf({ texts: [`${HALF_SIGN} of ${HALF_SIGN}`, `${HALF_SIGN} percent`] });
+    expect(fuller.glyphFigures).toEqual([mark(HALF_SIGN), mark(HALF_SIGN), mark(HALF_SIGN, { unit: '%' })]);
+    expect(fuller.glyphsAgain).toEqual([]);
+    // what is joined to its front is part of a number in words too (MC-4)
+    expect(storedHoldingsOf({ texts: ['sells ~half of them', 'half'] }).wordFigures).toEqual([mark('half', { before: '~' }), mark('half')]);
     // one the text does not hold is added, as before
     expect(storedHoldingsOf({ texts: ['fewer than two sheds', 'three percent'] }).wordFigures).toEqual([mark('two'), mark('three', { unit: '%' })]);
   });

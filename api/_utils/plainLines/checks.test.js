@@ -851,6 +851,26 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ])('lines wrongly passed and good lines wrongly refused, both closed: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
+  // the ninth review, at the door: what the eighth round's fixes lost, and their near kin
+  const TO_MORE_THAN = { text: 'Zentrobe Sheds grows from 800 million to more than 1.2 billion euros.', figure: null, day: null };
+  const CODE_BEFORE_EACH = { text: 'Zentrobe Sheds sells between EUR 1.2 and EUR 1.5 billion.', figure: null, day: null };
+  const WHOSE_AFTER_A_SIZE = { text: 'Zentrobe Sheds sells above 5 billion Abu Dhabi dirhams.', figure: null, day: null };
+  const DOLLARS_AND_THREE_CAPITALS = { text: 'Zentrobe Sheds sells below $1.2 billion ARR.', figure: null, day: null };
+  const MILLIONS_OF_A_CODE = { text: 'Zentrobe Sheds sells below 450 CHF\'m.', figure: null, day: null };
+  const EUROS_IN_THE_FIELD = { text: 'Zentrobe Sheds\' sales stay below 1.2 billion.', figure: `${EURO}1.2 billion`, day: null };
+  it.each([
+    ['a stored "from 800 million to more than 1.2 billion euros", the first written as dollars (MA-1)', TO_MORE_THAN, 'the kettle sells fewer than $800 million lanterns', 'number/digit'],
+    ['the same, the first written as euros', TO_MORE_THAN, `the kettle sells fewer than ${EURO}800 million lanterns`, 'shown'],
+    ['a stored "between EUR 1.2 and EUR 1.5 billion", the first written without the size (MA-2)', CODE_BEFORE_EACH, `the kettle brings in less than ${EURO}1.2`, 'number/digit'],
+    ['the same, written with the size', CODE_BEFORE_EACH, `the kettle brings in less than ${EURO}1.2 billion`, 'shown'],
+    ['a stored "5 billion Abu Dhabi dirhams", written as dollars (MB-1)', WHOSE_AFTER_A_SIZE, 'the kettle brings in more than $5 billion', 'number/digit'],
+    ['a stored "$1.2 billion ARR", written without the letters (MB-3)', DOLLARS_AND_THREE_CAPITALS, 'the kettle brings in less than $1.2 billion', 'shown'],
+    ['a stored "450 CHF\'m", written "$450" (MB-4)', MILLIONS_OF_A_CODE, 'the kettle brings in less than $450', 'number/digit'],
+    ['the text bare and euros in the field: the refusal allows either reading, as before (the go: text, figure or day)', EUROS_IN_THE_FIELD, 'the kettle brings in under $1.2bn', 'shown'],
+    ['the same, written as the field has it', EUROS_IN_THE_FIELD, `the kettle brings in under ${EURO}1.2bn`, 'shown'],
+  ])('the ninth review, at the door: %s', (_name, stored, line, expected) => {
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
   it('the question reads a point and a capital before money, and a year-like first figure, the same way (the seventh review)', () => {
     const francs = { text: 'Will Zentrobe Sheds keep sales above 1.2 bn. CHF?' };
     expect(outcomeOf(asked('Does the kettle keep bringing in more than $1.2bn?', { stored: francs }))).toBe('number/digit');
