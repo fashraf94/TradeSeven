@@ -1,0 +1,135 @@
+// api/_utils/archetypeSentence/prompt.js
+//
+// Beta task 6.1, session 1 — WHAT THE MODEL IS ASKED WITH: the fixed system words, each family's "what it weighs" text,
+// the shape of the answer, and the version of all of it. Pure: nothing here calls a model, and nothing calls this.
+//
+//   system   the fixed words below, then the family's "what it weighs" text
+//   user     the packet as JSON, and nothing else
+//   answer   five fields, all required, no other allowed; the sentence is the fourth, and the fifth is closed to one value
+//
+// A FAMILY WITH NO TEXT GETS NO WORDS, NO SHAPE AND NO VERSION, so it can reach no call: the examined families only.
+
+import { createHash } from 'node:crypto';
+import {
+  ANSWER_KEYS, DV1_FAMILY, END_FIELD, END_VALUE, EXAMINED_FAMILIES, NOT_KNOWN_PATHS, SENTENCE_ANSWERS, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY, frozen,
+  reasonsOf,
+} from './model.js';
+
+/** The prompt's name. The version is this and the first 12 characters of the hash of the family's whole system words. */
+export const PROMPT_NAME = 'archetype-sentence/1';
+
+/** The fixed words, the same for every family. One line each. */
+export const SYSTEM_LINES = Object.freeze([
+  'You write one sentence for a player who follows a research plan on one stock. Code has already judged the stock for the player\'s archetype, and the player reads code\'s own line right beside your sentence. You speak as that archetype, about the same facts. You give no advice and make no forecast.',
+  'You are given one packet of facts as JSON, and nothing else. It names no stock, no company, no sector and no fund: write "it" and "its sector".',
+  'THE PACKET',
+  '- `packet` and `family`: the packet\'s version and the rule family. Not for the sentence.',
+  '- `night`: the night the numbers are of. Every date comes as `date` and as `text`. Write a date as its `text`.',
+  '- `read`: code\'s answer. `answer` and `reason` are its verdict, `code` is the number of its line, `line` is the line the player reads, and `checks` are the stored checks behind it, each one holding or not.',
+  '- `readings`: the night\'s numbers. Each has a `name`, the words the page uses for it, and a `text`, the number as the page writes it.',
+  '- `closeAgainst`: where the close stands against a reading. `side` is above, under or at, and `percent` is how far, as a percent of the close.',
+  '- `levels`: the stop and the target of a setup, each one\'s size as a percent of the close (`stopSize`, `targetSize`), and the target\'s distance over the stop\'s (`targetOverStop`, in times; `targetCloser` is true when the target is the closer of the two). It is null unless `read.answer` is found.',
+  '- `cover`: where the packet holds it, `sectorCovered` says whether the player\'s other followed plans already sit in this stock\'s sector.',
+  '- `plan`: the day the plan was followed (`followed`), and its next check (`nextCheck`) with the number of market sessions from the night to it (`sessions`), where that is known.',
+  'A value written {"notKnown": "..."} is not known. Put its path in `notKnown` and say nothing about it. The paths are `levels`, `levels.target` and `plan.nextCheck`. When nothing is marked, `notKnown` is empty.',
+  'YOUR ANSWER',
+  '- `answer` and `reason`: exactly the packet\'s `read.answer` and `read.reason`. You do not judge the stock again.',
+  '- `notKnown`: as above.',
+  `- \`sentence\`: ONE sentence in plain words, at most ${SENTENCE_MAX_WORDS} words and ${SENTENCE_MAX_CHARS} characters.`,
+  `- \`${END_FIELD}\`: always "${END_VALUE}".`,
+  'THE SENTENCE',
+  '- Do not repeat code\'s line and do not reword it. The player has just read it.',
+  '- Every fact is the packet\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word ("twice", "doubled", "a third") unless the packet does.',
+  '- Call a reading by the words of its `name` (for example "20-day average"), never by a short form of your own.',
+  '- Write no date that is not in the packet, and write a date whole, as its `text`: never a weekday, a month or a day of the month on its own.',
+  '- Never write a day that only a clock can place: "today", "tomorrow", "yesterday", "tonight", "last night", "this morning", "next week" and the like.',
+  '- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, probably, tends to, high probability, odds, chance.',
+  '- Say nothing about past results, a size to take or money to risk.',
+  '- One sentence means one: no abbreviation that ends in a full stop, no quotation marks, nothing after its end, no line break.',
+]);
+
+// ════════════════════════════════════════════════════════════════════════════
+// DRAFTS — THE TWO "WHAT IT WEIGHS, IN ORDER" TEXTS. NOT APPROVED.
+//
+// Ruling 7 of the go page (27 Dec 2026): one new short text for each family; no name, no catchphrase, no word of rule 5.
+// The archetype thread reads them, then the founder approves them. They are part of the prompt's version, so they must be
+// settled before the exam pack is built. Until `approved` below is true, no paid run and no live call may use them.
+//
+// The four requirements of the exam's changes (27 Dec 2026), each held by a test:
+//   1  an order of what it weighs; each item names packet fields; no name, no catchphrase, no phrase of code's own lines,
+//      none of rule 5's words
+//   2  it weighs only what packet /1 holds
+//   3  it says what the sentence is for: the fact that most supports code's answer, and the fact that most cuts against
+//      it where there is one
+//   4  it fixes the voice: first person, as code's lines speak, about the named day, never "today"
+// ════════════════════════════════════════════════════════════════════════════
+
+const FOR_AND_VOICE = Object.freeze([
+  'WHAT THE SENTENCE IS FOR',
+  'Say the fact that most supports code\'s answer and, where there is one, the fact that most cuts against it. Between two facts, the one higher in the order above weighs more.',
+  'YOUR VOICE',
+  'First person, as code\'s line speaks: "I", "my". About the night named in `night.text`, never "today".',
+]);
+
+export const WHAT_IT_WEIGHS_DRAFTS = Object.freeze({
+  /** False until the founder approves both texts. The exam's runner and the live half must refuse to start while it is. */
+  approved: false,
+  texts: Object.freeze({
+    [TF1_FAMILY]: Object.freeze([
+      'WHAT YOU WEIGH, IN THIS ORDER',
+      '1. The stock\'s own price action: `readings.close` beside `readings.sma20`, `readings.sma50`, `readings.sma50_5ago`, `readings.low3` and `readings.high20`, with `closeAgainst.sma20`, `closeAgainst.sma50` and `closeAgainst.high20`.',
+      '2. How stretched it is: `readings.close` beside `readings.extension_limit`, with `closeAgainst.extension_limit`.',
+      '3. Volume: `readings.volume_multiple` beside `readings.volume_floor`.',
+      '4. The stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`.',
+      ...FOR_AND_VOICE,
+    ]),
+    [DV1_FAMILY]: Object.freeze([
+      'WHAT YOU WEIGH, IN THIS ORDER',
+      '1. What the player\'s plans already cover: `cover.sectorCovered`, on the nights the packet holds it.',
+      '2. The stock beside its sector fund across 20 sessions: `readings.stock_move_20` beside `readings.sector_move_20`.',
+      '3. The stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`.',
+      ...FOR_AND_VOICE,
+    ]),
+  }),
+});
+// ════════════════════════════════════════════════════════════════════════════
+// END OF THE DRAFTS
+// ════════════════════════════════════════════════════════════════════════════
+
+const sha256 = (s) => createHash('sha256').update(s, 'utf8').digest('hex');
+const isExamined = (family) => EXAMINED_FAMILIES.includes(family) && Object.hasOwn(WHAT_IT_WEIGHS_DRAFTS.texts, family);
+
+/** The whole system words for a family: the fixed lines, then its "what it weighs" text. Null for a family with no text. */
+export function systemOf(family) {
+  return isExamined(family) ? [...SYSTEM_LINES, ...WHAT_IT_WEIGHS_DRAFTS.texts[family]].join('\n') : null;
+}
+
+/** The prompt's version for a family, recorded with every answer: the name and the hash of its words. Null for a family with no text. */
+export function promptVersionOf(family) {
+  const system = systemOf(family);
+  return system === null ? null : `${PROMPT_NAME}:${sha256(system).slice(0, 12)}`;
+}
+
+/**
+ * The answer's shape for a family, as the house's structured answers are written: every key required, no other key.
+ * The reason is one of the family's own reason codes, and a not-known path is one of the closed list, so the model can
+ * spell neither its own way. THE LAST FIELD IS CLOSED TO ONE VALUE (model.js END_FIELD). Null for a family with no text.
+ */
+export function schemaOf(family) {
+  if (!isExamined(family)) return null;
+  return frozen({
+    type: 'object',
+    properties: {
+      answer: { type: 'string', enum: [...SENTENCE_ANSWERS], description: 'Exactly the packet\'s read.answer.' },
+      reason: { type: 'string', enum: reasonsOf(family), description: 'Exactly the packet\'s read.reason.' },
+      notKnown: { type: 'array', items: { type: 'string', enum: Object.values(NOT_KNOWN_PATHS) }, description: 'The paths the packet marks not known. Empty when it marks none.' },
+      sentence: { type: 'string', description: `One sentence, at most ${SENTENCE_MAX_WORDS} words and ${SENTENCE_MAX_CHARS} characters.` },
+      [END_FIELD]: { type: 'string', enum: [END_VALUE], description: 'Always this one value.' },
+    },
+    required: [...ANSWER_KEYS],
+    additionalProperties: false,
+  });
+}
+
+/** What the model is shown: the packet as JSON, and nothing else. */
+export const userOf = (packet) => JSON.stringify(packet);
