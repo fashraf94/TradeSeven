@@ -75,10 +75,10 @@ On `012a3debb` this recipe and the dry run's own page give the same two:
 | One call of the second judge | $0.109 | $0.037 | | $0.007 to $0.024 |
 | Practice round 1 (46 sentence calls, at most 152 judge calls) | $10.05 | **$4.55** | **$2.00** | $0.79 to $2.10 |
 | Practice round 2 (44 and at most 148) | | **$4.40** | **$2.00** | about the same |
-| A sitting, first judge (112 calls) | | **$4.15** | **$5.00** | $0.57 |
-| A sitting, second judge (112 calls) | | **$8.03** | **$5.00** | $1.34 to $3.25 |
+| A sitting, first judge (112 calls) | | **$4.25** | **$5.00** | $0.57 |
+| A sitting, second judge (112 calls) | | **$8.19** | **$5.00** | $1.34 to $3.25 |
 
-The estimates with the second judge run from 300 to 2,000 tokens out for each of its calls: how much it reasons is not known before a paid call. **A practice round can still meet its cap** if the second judge uses nearly all of its 2,000 tokens each time. The trial is asked first, as ruled. The rounds' limits come from the free practice check on the real night; the sittings' come from made-up packets of the same shape.
+The estimates with the second judge run from 300 to 2,000 tokens out for each of its calls: how much it reasons is not known before a paid call. **No run can cost more than its cap:** a call is started only when the cap would hold even if that call cost the most it can. So the limits above a cap say only that the cap could cut the run short, which takes a second judge that uses nearly all of its 2,000 tokens each time. The trial is asked first, as ruled. The rounds' limits come from the free practice check on the real night. The sittings' are 112 times the dearest of the made-up packets, and the sitting's command without the go prints the real pack's own (`main.mjs:587`).
 
 ## 6. The review
 
@@ -111,7 +111,7 @@ Two fresh readers with split angles and one refuter, all Sonnet 5.6, each on its
 | The full suite, once, in WSL, after the last code edit | **Exit 1, by one test's time.** On `1909c85ec`, Node 20.20.2, `TZ=UTC`, 8 workers, under the shared lock: Test Files 1 failed, 2127 passed, 16 skipped (2144). Tests 1 failed, 61210 passed, 231 skipped (61442). 796 seconds. The one is a scan of the repository's write sites, row C15 of `api/_utils/filmTape/tapeAstraDelta.test.js`: it passed its own limit of 60 seconds. In the runner's first full suite the same row took 22 seconds, and that whole suite 604: the machine was slower this time. Alone on the same commit the file passes three times of three, all 59 tests, in 32 seconds. Nothing it scans for is touched here. The suite was not run a second time: the go asks for one |
 | The lint gate over the whole repository | Exit 0, on `1909c85ec` |
 | The production build, WSL, Node 20 | Exit 0, on `1909c85ec`: 4,335 modules, 129 files. **The same 129 files as main's build** (`35955c146`), name and SHA-256 |
-| The commit after it | It changes this file only: this table's rows. The 175 guard files (the one that ran out of time is among them) and both folders' tests are run on it once more, and the pull request's text gives that result |
-| The trial merge, `git merge-tree` | Clean with `main` (`35955c146`, not moved) and with each open draft tried: 1257 (`d5f17fe1c`), 1259 (`e183a1fd4`), 1094 (`f6fb0b1fb`). None changes a file of the runner or of the sentence |
+| The commits after it | They change this file only. The 175 guard files (the one that ran out of time is among them) and both folders' tests are run once more on the last of them, and the pull request's text gives that result |
+| The trial merge, `git merge-tree` | Clean with `main` (`35955c146`, not moved) and with each of the five open drafts: 1259 (`e183a1fd4`), 1257 (`d5f17fe1c`), 1094 (`f6fb0b1fb`), 1070 (`d770cd200`), 980 (`7402df6a1`). None changes a file of the runner or of the sentence |
 
 **Not run:** any paid command; any command of the runner but the free practice check; the emulator's rules suite (no rules file is touched); a browser check (nothing a player sees changes). **Not opened:** a pack, a sitting's print, a rows file, the keys file. The saved prices were read by the free practice check only, as the go allows.
