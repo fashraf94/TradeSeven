@@ -1853,10 +1853,8 @@ describe('ON-F3b — failures, retired callbacks, recovery and the C-3 lifetime'
 describe('ON-F3c — after-hours persistence through the REAL cache service', () => {
   for (const [label, writeAt, readAt, ts] of [
     ['weeknight', '2026-10-01T22:00:00.000Z', '2026-10-02T01:00:00.000Z', 1790892000],
-    // Within one closed Saturday: the cache's market-aware TTL is "time until
-    // the next open, from NOW" against the age since the write (marketSchedule
-    // getEffectiveTTL), so a Friday-evening write is already expired by Sunday.
-    // That is existing cache behaviour, untouched here (no cacheService edit).
+    // Within one closed Saturday. (A closing price is kept until the next open
+    // since the pilot audit's item B, Dec 2026: marketSchedule isStillGood.)
     ['closed weekend', '2026-10-03T14:00:00.000Z', '2026-10-03T22:00:00.000Z', 1790971200],
     ['absent timestamp', '2026-10-01T22:00:00.000Z', '2026-10-02T01:00:00.000Z', null],
   ]) {

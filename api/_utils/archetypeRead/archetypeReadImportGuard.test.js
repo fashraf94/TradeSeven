@@ -34,6 +34,13 @@ const PICTURE = ['__fixtures__/worlds.js', 'model.js', 'picture.js', 'picture.te
  * question), to a player the research form's switch admits. Reads only: no file of the panel writes what this folder reads.
  */
 const PANEL = ['planUpdatesImportGuard.test.js', 'source.js'].map((n) => `api/_utils/planUpdates/${n}`);
+/**
+ * The files of the archetype's own sentence (beta task 6.1, session 1) that name this folder: its one door
+ * (archetypeSentence/source.js), which passes on the read itself and what a read is written with; its own import guard,
+ * which says the door is the only shipped file of its folder to name this one; and its fixture, which gives this
+ * folder's made-up rows a made-up symbol. Pure and dark: no store, no network, and nothing the app runs imports it.
+ */
+const SENTENCE = ['__fixtures__/rows.js', 'archetypeSentenceImportGuard.test.js', 'source.js'].map((n) => `api/_utils/archetypeSentence/${n}`);
 
 /** Every top folder that can hold code the app or a job runs: all of them but the installed packages, the documents and what a build writes. */
 const TOPS = readdirSync(ROOT, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !['node_modules', 'docs', 'dist', 'coverage'].includes(d.name)).map((d) => d.name).sort();
@@ -254,6 +261,8 @@ describe('rule 2: it writes nothing', () => {
     // and no file under api/ or src/ outside the folder names it at all, but the scan's guard, which lists who uses the scan, and
     // the plan page's picture
     expect(FILES.filter((f) => /^(?:api|src)\//.test(f.path) && !f.path.startsWith(LIB) && /archetype-?_?read(?![a-z])/i.test(f.text)).map((f) => f.path).sort()).toEqual([
+      // Beta task 6.1, session 1 (the archetype's own sentence): its one door, its own guard and its fixture. Nothing in the app imports it.
+      ...SENTENCE,
       // Pilot build S3 (the plan page's picture): its reader, its one door for the pure files, their tests and its fixture. Nothing in the app imports it.
       ...PICTURE,
       // Beta task 3.3 (the update panel): its one door, and its own guard, which says the door is the only file of its folder to name this one.
@@ -269,15 +278,19 @@ describe('what imports the folder: dark, but for the update panel\'s door', () =
   /** Only a file that names the folder can import it by a written path; only those are parsed. */
   const importersIn = (files) => files.filter((f) => !f.path.startsWith(LIB) && f.text.toLowerCase().includes('archetyperead') && importsOf(f).some(isTheFolder)).map((f) => f.path).sort();
 
-  it('outside the folder, only the plan page\'s picture (which is off), the update panel\'s door and the two practice runs\' scripts import it', () => {
+  it('outside the folder, only the plan page\'s picture (which is off), the update panel\'s door, the archetype\'s sentence (which nothing calls) and the two practice runs\' scripts import it', () => {
     // Pilot build S3 (the plan page's picture): its reader calls readArchetypeRead; its one door takes the lines, the view and the value rules.
     const picture = ['__fixtures__/worlds.js', 'reader.js', 'reader.test.js', 'source.js'].map((n) => `api/_utils/planPicture/${n}`);
     // Beta task 3.3 (the update panel): its one door imports the reader, the view and the codes. THIS ONE IS NOT DARK: the
     // panel answers a player the research form's switch admits, and so reads this folder's stored rows for that player
     // (the plan thread's ruling of 24 Dec 2026). It is the first file the app runs that imports the folder.
     const panel = 'api/_utils/planUpdates/source.js';
-    expect(importersIn(FILES)).toEqual([...picture, panel, `${PRACTICE}linesFile.mjs`, `${PRACTICE}practice.mjs`, 'scripts/experiments/plan-picture-practice/practice.mjs']);
-    expect(importersIn(FILES).filter((p) => /^(?:api|src)\//.test(p))).toEqual([...picture, panel]);
+    // Beta task 6.1, session 1 (the archetype's own sentence): its one door takes the read itself (readOf), the lines, the
+    // value rules and the formats, to build a packet of facts from plain values; its fixture takes this folder's made-up
+    // rows. DARK: it imports no reader, reads no store, and nothing the app runs imports that folder (its own guard holds that).
+    const sentence = ['__fixtures__/rows.js', 'source.js'].map((n) => `api/_utils/archetypeSentence/${n}`);
+    expect(importersIn(FILES)).toEqual([...sentence, ...picture, panel, `${PRACTICE}linesFile.mjs`, `${PRACTICE}practice.mjs`, 'scripts/experiments/plan-picture-practice/practice.mjs']);
+    expect(importersIn(FILES).filter((p) => /^(?:api|src)\//.test(p))).toEqual([...sentence, ...picture, panel]);
   });
   it.each([
     ['a route importing the reader', 'api/plans/read.js', "import { readArchetypeRead } from '../_utils/archetypeRead/reader.js';"],

@@ -4,7 +4,8 @@
 // the first plan of the run holds in its place on the right. Shown once, for a run this visit saw going and that began with a thought of the
 // player's own (sections/GuidedWork.jsx); without a thought there is nothing to set beside the plan, and no sheet.
 //   - THE LEFT is the player's own words, as the server keeps them, and two plain facts about any post. The right is the plan's: its idea, its test and
-//     its check day, each the server's as it was sent. A row whose fact is not there is left out, never filled in.
+//     its check day, each the server's as it was sent. A row whose fact is not there is left out, never filled in. The idea is the half of the plan's
+//     opening sentence from "If" on (hub/planBoardModel.js openingOf); a plan that has no opening shows its line as before.
 //   - THE DAY is the server's. With none (it has passed) the sentence goes without one.
 //   - The rows come in one after another; a tap brings them all, and with reduced motion they are there at once.
 // No effect, timer, listener or observer.
@@ -14,6 +15,7 @@ import { formatHubMarketDate } from '../hub/activityDates';
 import { GUIDE_COPY as GUIDE } from '../hub/guideCopy';
 import { companyOf, stockOf } from '../hub/guideModel';
 import { C, HAIR, tint } from '../hub/hubStyle';
+import { openingOf } from '../hub/planBoardModel';
 import { HubButton } from '../HubParts';
 import HubSheet from '../HubSheet';
 import { Arrive, useArrival } from './GuideParts';
@@ -26,8 +28,11 @@ const SIDES = /* @__PURE__ */ Object.freeze({ display: 'grid', gridTemplateColum
 /** The rows there is something to say in: what the thought has, the small head over what the plan has, and that. */
 function rowsOf({ from, plan }, agent) {
   const { sheet } = GUIDE;
+  // How the idea reaches the company: the half of the plan's opening from "If" on (the thought stands beside it, so it is not quoted again);
+  // for a plan with no opening, its line as before.
+  const reaches = openingOf(plan)?.then ?? plan.idea;
   return [
-    plan.idea ? { key: 'idea', left: quoted(from.thought), mine: true, head: sheet.reaches(companyOf(plan)), right: plan.idea } : null,
+    reaches ? { key: 'idea', left: quoted(from.thought), mine: true, head: sheet.reaches(companyOf(plan)), right: reaches } : null,
     // The sentence has its own full stop, and a stored test can end in one.
     plan.test?.line ? { key: 'wrong', left: sheet.neverSays, head: sheet.wrongFirst, right: sheet.wrongIf(plan.test.line.replace(/\.+$/, '')) } : null,
     { key: 'watch', left: from.place === OWN_WORDS ? sheet.lookAgain : sheet.tomorrow, head: sheet.watches, right: sheet.checks(agent, plan.checkDay ? formatHubMarketDate(plan.checkDay) : null) },
