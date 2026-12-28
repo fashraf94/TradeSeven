@@ -72,6 +72,14 @@ export function formatHubMarketDate(text) {
   return `${parts.weekday} ${parts.month} ${parts.day}`;
 }
 
+const monthName = /* @__PURE__ */ once(() => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long' }));
+
+/** "December" for a month written `YYYY-MM`, or for a market date in it (monitoring's calendar); '' for anything that is not a real one. */
+export function formatHubMonth(text) {
+  const probe = marketDayNoon(`${typeof text === 'string' ? text.slice(0, 7) : ''}-01`);
+  return probe ? monthName().format(probe) : '';
+}
+
 /** Noon UTC on a market date written `YYYY-MM-DD`, or null for anything that is not a real calendar date. */
 function marketDayNoon(text) {
   const m = typeof text === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(text) : null;

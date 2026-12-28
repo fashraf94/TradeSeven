@@ -53,7 +53,7 @@ const DIR = 'src/components/CommandCenter';
 // (src/constants/loadoutCopy.js); every row below that reads COPY_TABLES reads it too.
 // The onboarding guide's table (the go of Dec 24, 2026): a file of its own, so none of it ships while the guide's switch is off. The rows that
 // read COPY_TABLES read it; its lines are pinned to the letter by hub/guideCopy.test.js.
-// Monitoring in tabs (the go of Dec 27, 2026): a file of its own, its drafts in one named block; pinned to the letter by hub/monitorCopy.test.js.
+// Monitoring in tabs (the go of Dec 27, 2026): a file of its own, all of it approved by the founder; pinned to the letter by hub/monitorCopy.test.js.
 const COPY_TABLES = [`${DIR}/hub/hubCopy.js`, `${DIR}/hubGateCopy.js`, 'src/constants/loadoutCopy.js', `${DIR}/hub/guideCopy.js`, `${DIR}/hub/monitorCopy.js`];
 
 /**
@@ -198,6 +198,11 @@ const HONEST_LINES = Object.freeze([
 ]);
 /** The exemption, as one function: the banned-claim row and the pairing row both filter through it, so a loosened match shows in one place. */
 const outsideHonest = (s) => !HONEST_LINES.includes(s);
+/**
+ * Monitoring in tabs (the go of Dec 27, 2026, ruling 11): what to listen for when a supplier of a followed stock reports, in the founder's approved
+ * words. It speaks of a company's orders and not of the agent, so the banned "growing" is not a claim here. This exact string alone is exempt.
+ */
+const SUPPLIER_LINE = 'whether its orders are growing or slowing.';
 
 describe('copy centralization — every user-visible string is in a copy table', () => {
   it('no file under src/components/CommandCenter/ writes copy in place', () => {
@@ -442,9 +447,18 @@ describe('no claim the hub cannot back (spec §8.2, §11.3)', () => {
   ];
 
   it('no string in either copy table matches a banned claim', () => {
-    // Slice S6: the founder's four honest lines deny learning; exactly those strings are exempt (HONEST_LINES; Q-S6-6).
-    const hits = ALL_COPY.filter(outsideHonest).flatMap((s) => BANNED.filter((re) => re.test(s)).map((re) => `${re.source}: ${s}`));
+    // Slice S6: the founder's four honest lines deny learning; exactly those strings are exempt (HONEST_LINES; Q-S6-6). And the one on a supplier.
+    const hits = ALL_COPY.filter(outsideHonest).filter((s) => s !== SUPPLIER_LINE).flatMap((s) => BANNED.filter((re) => re.test(s)).map((re) => `${re.source}: ${s}`));
     expect(hits).toEqual([]);
+  });
+
+  it('the line on a supplier\'s orders stands once, under what to listen for, and is the only one that says "growing"', () => {
+    expect(ALL_COPY.filter((s) => /\bgrow/i.test(s))).toEqual([SUPPLIER_LINE]);
+    expect(MONITOR_COPY.calendar.around.supplier.hear).toBe(SUPPLIER_LINE);
+    // Any other sentence with the word is a banned claim still, the same one with a word more or less among them.
+    for (const claim of ['Your agent is growing.', `Shadow hears ${SUPPLIER_LINE}`, SUPPLIER_LINE.slice(0, -1), `${SUPPLIER_LINE} `]) {
+      expect(claim === SUPPLIER_LINE || !BANNED.some((re) => re.test(claim)), claim).toBe(false);
+    }
   });
 
   it('nor does the guide\'s example, whose sentences are the reader\'s own', () => {

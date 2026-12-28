@@ -15,9 +15,9 @@ import { HUB_COPY, PLANS_HUB_COPY as PLANS } from './hubCopy';
 import { MONITOR_COPY as M } from './monitorCopy';
 import { companyOf, stockOf } from './planBoardModel';
 
-const say = (text, lead = null) => ({ lead, text });
+export const say = (text, lead = null) => ({ lead, text });
 /** Only what there is to say. */
-const said = (...lines) => lines.filter((line) => line !== null && line.text !== null);
+export const said = (...lines) => lines.filter((line) => line !== null && line.text !== null);
 /** "Dec 22" for a market date, as a mark on a picture says it. */
 export const shortDay = (day) => formatHubMarketDate(day).slice(4);
 /** Tenths of a percent as the server writes a move (api/_utils/planUpdates/since.js tenthsText): "+1.8", "-0.4", "0.0". */
@@ -33,6 +33,8 @@ const planDays = (panel) => (panel.calendar === null ? null : panel.calendar.day
 export const followedDayOf = (panel) => planDays(panel)?.find((d) => d.code === 'followed')?.day ?? null;
 /** The stock's next report that is not behind today, or the first one around it. */
 const reportAhead = (panel, kind, today) => panel.calendar?.days.find((d) => d.kind === kind && d.code === 'report' && d.day >= today) ?? null;
+/** One day of the calendar by its name, for a word that leads to it. */
+export const dayKeyOf = (d) => `${d.day} ${d.code} ${d.symbol ?? ''}`;
 /** Of a panel, or of a row of the tab: both hold the last check. */
 export const isStrained = (plan) => plan.check?.code === 'strained';
 
@@ -87,7 +89,7 @@ function openPartsLineOf(parts) {
 }
 
 /** How a plan ended: by its own test, or by the player; for any other reason, its day. */
-function endLineOf({ ended }, stock) {
+export function endLineOf({ ended }, stock) {
   if (ended.reason === 'wrong_if') return M.head.wrongIf;
   if (ended.reason === 'player_stopped') return M.act.stopped(stock);
   return ended.words ? M.rows.ended(ended.words) : null;
@@ -324,9 +326,9 @@ export function mindOf({ row, panel, today }) {
   const { scan } = panel;
   return [
     open && { id: 'open', word: M.idea.open, line: partLineOf(open, quote), tone: 'open', to: { tab: 'dig' } },
-    own && { id: 'report', word: M.mind.report(stock), short: M.mind.report(row.symbol), line: say(M.mind.expected(formatHubMarketDate(own.day))), tone: 'company', to: { tab: 'calendar', day: own.day } },
+    own && { id: 'report', word: M.mind.report(stock), short: M.mind.report(row.symbol), line: say(M.mind.expected(formatHubMarketDate(own.day))), tone: 'company', to: { tab: 'calendar', day: own.day, key: dayKeyOf(own) } },
     panel.test && { id: 'test', word: M.mind.test, line: say(panel.test.line), tone: 'check', to: { tab: 'plan', slide: 'wrong' } },
-    around && { id: 'around', word: stockOf(around), short: around.symbol, line: say(M.mind.reports(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day } },
+    around && { id: 'around', word: stockOf(around), short: around.symbol, line: say(M.mind.reports(formatHubMarketDate(around.day))), tone: 'around', to: { tab: 'calendar', day: around.day, key: dayKeyOf(around) } },
     // "All read" is not true of a list that was cut, and a count of none is no word to lead anywhere.
     read?.headlines > 0 && !read.headlinesCut && { id: 'headlines', word: M.mind.headlines(read.headlines), line: say(M.mind.allRead), tone: 'check', to: { tab: 'plan', slide: 'check', answer: 'wrong' } },
     scan?.state === 'read' && scan.answerWord && { id: 'scan', word: scan.answerWord, line: say(scanLineOf(panel)), labels: scan.labels, tone: 'pattern', to: { tab: 'plan', slide: 'check', answer: 'worth' } },
@@ -407,7 +409,7 @@ export function priceSlideOf({ row, panel }) {
 // ── what has built up ───────────────────────────────────────────────────────
 
 /** What a check's own result says, in the head's approved words. */
-const resultLineOf = (code) => ({ check_quiet: M.built.untouched, check_read_through: M.head.readThrough, check_strained: M.head.strained, check_data_gap: M.head.gap, check_wrong_if: M.head.wrongIf }[code] ?? null);
+export const resultLineOf = (code) => ({ check_quiet: M.built.untouched, check_read_through: M.head.readThrough, check_strained: M.head.strained, check_data_gap: M.head.gap, check_wrong_if: M.head.wrongIf }[code] ?? null);
 
 /** One mark's sentence: the follow, a check with what it found, or the plan's end. */
 function markLinesOf(panel, stock, mark, { isFirst, isNewest }) {
@@ -453,10 +455,11 @@ export const planSlidesOf = (panel) => [
   { id: 'built', name: M.slides.built },
 ];
 
-/** The four tabs. One without slides is not built yet: its name stands, and it opens nothing. */
-export const tabsOf = (panel) => [
-  { id: 'plan', name: M.tabs.plan, slides: planSlidesOf(panel) },
-  { id: 'calendar', name: M.tabs.calendar, slides: [] },
-  { id: 'dig', name: M.tabs.dig, slides: [] },
-  { id: 'notes', name: M.tabs.notes, slides: [] },
-];
+/**
+ * The four tabs: `{ id, name, slides, home }`, `home` the slide a tab opens on. What the other three hold comes from their own models (`more`, by the
+ * tab). One without slides is not built yet: its name stands, and it opens nothing.
+ */
+export function tabsOf(panel, more = {}) {
+  const tab = (id, { slides = [], home = slides[0]?.id } = {}) => ({ id, name: M.tabs[id], slides, home });
+  return [tab('plan', { slides: planSlidesOf(panel) }), ...['calendar', 'dig', 'notes'].map((id) => tab(id, more[id]))];
+}

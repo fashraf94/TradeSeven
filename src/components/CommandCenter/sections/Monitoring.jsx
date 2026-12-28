@@ -3,10 +3,13 @@
 // Monitoring in tabs — THE OPEN ROW: the head, the research agent with what it has on its mind, the four tabs, one slide at a time and the
 // slides' names. It opens under the followed plan it belongs to (FollowedRows.jsx) and draws what the hook read for it (src/hooks/useHubPlans.js).
 //   - THE WORDS AROUND THE AGENT each have a stored fact behind them. They light one after another, once; a press lights one and goes to the
-//     slide it belongs to. A tab that is not built yet has its name and opens nothing, so its words only light.
+//     tab, the slide and the day it belongs to.
+//   - THE TABS open by a press or by the arrow keys, as the hub's own sections do. Each keeps the slide the player left it on. One that is not built
+//     yet has its name and opens nothing.
 //   - THE SLIDES move by a swipe (the browser's own), by a mouse drag, by the arrows, by the arrow keys and by their names, and left always
 //     goes back. A slide out of view cannot be reached. A drag never presses what is under it.
-//   - THE HEIGHT does not change while the player moves around in it: every line the agent can say has its room from the start.
+//   - THE HEIGHT does not change while the player moves around in a tab: every line it can say has its room from the start. Another tab may need
+//     more, and never takes any away.
 //   - With reduced motion there is no tour, no light on a wire, and a slide changes at once.
 // No effect, timer, listener or observer: the tour is on the plan page's one clock (hub/usePlanPlay.js).
 
@@ -22,6 +25,7 @@ import { rovingIndex } from '../hub/composition';
 import { PLANS_HUB_COPY as PLANS } from '../hub/hubCopy';
 import { C, HAIR, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { agentOf, MONITOR_COPY as M } from '../hub/monitorCopy';
+import { calendarOf, calendarSlidesOf, monthOf, shownAt, SHOWN } from '../hub/monitorCalendarModel';
 import { formOf, mindPlacesOf, tourFrameAt, tourMomentOf, tourOf } from '../hub/monitorDrawings';
 import { headOf, mindOf, tabsOf } from '../hub/monitorModel';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
@@ -29,6 +33,7 @@ import { pilotArchetypeOf } from '../hub/pilotBand';
 import { stockOf } from '../hub/planBoardModel';
 import usePlanPlay from '../hub/usePlanPlay';
 import { Label, LoadingLine } from '../HubParts';
+import MonitorCalendar from './MonitorCalendar';
 import MonitorPlan from './MonitorPlan';
 import { Act, companyColor, Labels, Light, Mark, Said, StateDot } from './MonitorParts';
 import { Unseen } from './PlanParts';
@@ -134,13 +139,14 @@ function Head({ head, form, titleId }) {
 
 // ── the tabs and the slides' names ──────────────────────────────────────────
 
-/** The four tabs. Left and right go to the next one that opens something. */
-function Tabs({ tabs, open, form, panelId }) {
+/** The four tabs. Left and right open the next one that holds something. */
+function Tabs({ tabs, open, form, panelId, onOpen }) {
   const built = tabs.filter((one) => one.slides.length > 0);
   const onKeyDown = (event) => {
     const to = rovingIndex(event.key, built.indexOf(open), built.length);
     if (to === null || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
+    onOpen(built[to].id);
     event.currentTarget.querySelector(`[data-hub-monitor-tab="${built[to].id}"]`)?.focus({ preventScroll: true });
   };
   return (
@@ -150,7 +156,7 @@ function Tabs({ tabs, open, form, panelId }) {
         const inset = form.isPhone ? 6 : 12;
         return (
           <button
-            key={tab.id} type="button" role="tab" id={`${panelId}-${tab.id}`} aria-selected={isOpen} aria-controls={isOpen ? panelId : undefined} aria-disabled={isBuilt ? undefined : true} tabIndex={isOpen ? 0 : -1} data-hub-monitor-tab={tab.id}
+            key={tab.id} type="button" role="tab" id={`${panelId}-${tab.id}`} aria-selected={isOpen} aria-controls={isOpen ? panelId : undefined} aria-disabled={isBuilt ? undefined : true} tabIndex={isOpen ? 0 : -1} onClick={isBuilt ? () => onOpen(tab.id) : undefined} data-hub-monitor-tab={tab.id}
             style={{ appearance: 'none', font: 'inherit', position: 'relative', display: 'flex', alignItems: 'center', gap: 8, minHeight: form.isPhone ? PHONE_TARGET : 45, padding: form.isNarrow ? '0 5px' : form.isPhone ? '0 7px' : '0 16px', border: 'none', background: 'transparent', whiteSpace: 'nowrap', cursor: isBuilt ? 'pointer' : 'default', color: isOpen ? C.ink : C.ink3 }}
           >
             {form.isPhone ? null : <Mark name={tab.id} />}
@@ -177,13 +183,14 @@ function Names({ slides, at, form, onGo }) {
         {isUnder ? <span aria-hidden="true" style={{ gridArea: `2 / ${at + 1}`, width: 8, height: 8, borderRadius: '50%', background: C.ink }} /> : null}
         {slides.map((slide, i) => {
           const isDot = form.isPhone && i !== at;
+          const word = slide.shown ?? slide.name;
           const place = !isDot ? { gridArea: '1 / 1 / 2 / -1', minHeight: 18 } : { gridArea: `2 / ${i + 1}`, width: '100%', minHeight: 26 };
           return (
             <button
-              key={slide.id} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
+              key={slide.id} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot || word !== slide.name ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
               style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null), ...(isUnder ? place : null) }}
             >
-              {isDot ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: tint('scrim', 0.22) }} /> : <Label size={13} weight={600}>{slide.name}</Label>}
+              {isDot ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: tint('scrim', 0.22) }} /> : <Label size={13} weight={600}>{word}</Label>}
             </button>
           );
         })}
@@ -198,33 +205,42 @@ function Names({ slides, at, form, onGo }) {
 const START_PX = 8;
 /** How far a drag goes before it takes the player to the next slide. */
 const PART = 0.12;
+/** The one slide of a tab whose part of the answer could not be read. */
+const notReadOf = (id) => ({ slides: [{ id, name: M.tabs[id] }] });
 
 function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onNewIdea }) {
   const reducedMotion = useReducedMotion() === true;
   const { panel } = monitor;
-  const agent = agentOf(bandAgentNameOf(use(HubAgentFormContext)));
+  const called = bandAgentNameOf(use(HubAgentFormContext));
+  const agent = useMemo(() => agentOf(called), [called]);
   // The pattern's own name of the archetype, before its card's; else the one the player has now; else main's words for it.
   const archetype = panel.pattern?.now?.title?.split(',')[0] ?? pilotArchetypeOf(use(PerGameLoadoutContext)?.agent)?.name ?? PLANS.board.fromArchetype;
   const words = useMemo(() => mindOf({ row, panel, today }), [row, panel, today]);
-  const tabs = tabsOf(panel);
-  const open = tabs[0];
+  const calendar = useMemo(() => calendarOf({ row, panel, agent, today }), [row, panel, agent, today]);
+  const tabs = tabsOf(panel, { calendar: calendar === null ? notReadOf('calendar') : { slides: calendarSlidesOf(calendar, form), home: calendar.home } });
+  const [tab, setTab] = useState('plan');
+  const open = tabs.find((one) => one.id === tab) ?? tabs[0];
   const { slides } = open;
-  const [here, setHere] = useState(slides[0].id);
+  // The slide each tab stands on, by the tab, once the player has moved in it.
+  const [places, setPlaces] = useState({});
+  const setHere = (slide) => setPlaces((was) => ({ ...was, [open.id]: slide }));
+  const [shown, setShown] = useState(SHOWN);
   const [answer, setAnswer] = useState('wrong');
   // The replay behind the third answer: shut, open, or shut again, when its door takes the focus. A panel that was read again has none yet.
   const [door, setDoor] = useState('shut');
   const pauses = useRef(null);
   const replay = { pauses, isOpen: door === 'open' && monitor.replay !== null, isBack: door === 'back', open: () => { setDoor('open'); monitoring.replay(); }, close: () => setDoor('back') };
-  // A slide that is no longer there (an ended plan has no price) leaves the player on the first.
-  const at = Math.max(0, slides.findIndex((slide) => slide.id === here));
+  // A slide that is no longer there (an ended plan has no price) leaves the player where the tab opens.
+  const placeOf = (id) => slides.findIndex((slide) => slide.id === id);
+  const at = Math.max(0, placeOf(places[open.id]) < 0 ? placeOf(open.home) : placeOf(places[open.id]));
 
   const track = useRef(null);
   const goal = useRef(null);
   const drag = useRef(null);
   const wasDragged = useRef(false);
   const last = slides.length - 1;
-  // The track stands on its slide as it comes, and again when the row has another width.
-  const arrives = useCallback((el) => { track.current = el; if (el) { goal.current = null; el.scrollLeft = at * el.clientWidth; } }, [form.width, last]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The track stands on its slide as it comes, with each tab, and again when the row has another width.
+  const arrives = useCallback((el) => { track.current = el; if (el) { goal.current = null; el.scrollLeft = at * el.clientWidth; } }, [open.id, form.width, last]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goTo = (to) => {
     const el = track.current;
@@ -237,10 +253,22 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
     const left = to * el.clientWidth;
     if (el.scrollTo) el.scrollTo({ left, behavior: reducedMotion ? 'auto' : 'smooth' }); else el.scrollLeft = left;
   };
+  // The row keeps the height it had in the tab before: what a player pressed never moves away from the finger because less is under it.
+  const frame = useRef(null);
+  const [kept, setKept] = useState({ width: null, height: 0 });
+  const openTab = (next, slide = null) => {
+    if (slide !== null) setPlaces((was) => ({ ...was, [next]: slide }));
+    if (next === open.id) return;
+    setKept({ width: form.width, height: frame.current?.offsetHeight ?? 0 });
+    setTab(next);
+  };
   const goWhere = (to) => {
-    if (to.tab !== open.id) return;
+    const next = tabs.find((one) => one.id === to.tab);
+    if (next.slides.length === 0) return;
     if (to.answer) { setAnswer(to.answer); setDoor('shut'); }
-    goTo(slides.findIndex((slide) => slide.id === to.slide));
+    if (to.day) setShown((was) => shownAt(was, to));
+    const slide = to.day ? monthOf(to.day) : to.slide ?? next.home;
+    if (next === open) goTo(placeOf(slide)); else openTab(next.id, slide);
   };
   // The arrow keys move the slides from anywhere in the row, its own button too; the tabs keep them for themselves.
   useImperativeHandle(ref, () => (event) => {
@@ -305,17 +333,18 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   return (
     <>
       {form.isPhone ? <>{head}{mind}</> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', minHeight: 170, padding: '4px 0 0 24px' }}>{head}{mind}</div>}
-      <Tabs tabs={tabs} open={open} form={form} panelId={panelId} />
-      <div role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${open.id}`} style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <Tabs tabs={tabs} open={open} form={form} panelId={panelId} onOpen={openTab} />
+      <div ref={frame} role="tabpanel" id={panelId} aria-labelledby={`${panelId}-${open.id}`} style={{ flex: '1 0 auto', display: 'flex', flexDirection: 'column', minWidth: 0, minHeight: kept.width === form.width ? kept.height : 0 }}>
         <Unseen><span aria-live="polite">{place(at)}</span></Unseen>
         <div
-          ref={arrives} tabIndex={-1} data-hub-monitor-track=""
+          key={open.id} ref={arrives} tabIndex={-1} data-hub-monitor-track=""
           onScroll={onScroll} onWheel={() => { goal.current = null; }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onClickCapture={onClickCapture}
           style={{ display: 'flex', flex: '1 0 auto', minHeight: slideHeightOf(form), overflowX: 'auto', overflowY: 'hidden', scrollSnapType: 'x mandatory', overscrollBehaviorX: 'contain', scrollbarWidth: 'none', outline: 'none' }}
         >
           {slides.map((slide, i) => (
             <div key={slide.id} role="group" aria-label={place(i)} inert={i !== at} data-hub-monitor-slide={slide.id} style={{ flex: '0 0 100%', minWidth: 0, scrollSnapAlign: 'start', scrollSnapStop: 'always' }}>
-              <MonitorPlan id={slide.id} {...own} />
+              {open.id === 'plan' ? <MonitorPlan id={slide.id} {...own} /> : null}
+              {open.id === 'calendar' ? <MonitorCalendar month={slide.id} calendar={calendar} shown={shown} onShown={setShown} form={form} /> : null}
             </div>
           ))}
         </div>

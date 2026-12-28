@@ -162,10 +162,56 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
   }),
   /** The calendar. */
   calendar: Object.freeze({
-    /** Read aloud, for the four kinds of days as a group. */
+    /** Read aloud, for the four kinds of days as a group; then the kinds' names. The stock's own kind has the stock's name. */
     show: 'Show on the calendar',
+    kinds: Object.freeze({ around: 'Companies around it', economy: 'Economy', plan: 'Your plan' }),
+    /** On a phone; read aloud it is the whole name. */
+    aroundShort: 'Around it',
+    /** In a day's box. A company around it has its own name there, and the plan's own test `mind.test`. */
+    words: Object.freeze({ followed: 'You followed', check: 'Check', report: 'Report day', jobs_report: 'Jobs report', fed_decision: 'Fed', consumer_prices: 'Prices (CPI)', closed: 'Closed', ended: 'Plan ended' }),
+    /** Beside a date. */
+    inDays: (n) => (n === 1 ? 'in 1 day' : `in ${n} days`),
+    daysAgo: (n) => (n === 1 ? '1 day ago' : `${n} days ago`),
+    expected: 'expected date',
+    /** The plan's own days. */
+    followed: 'You followed this plan.',
+    lineStarts: 'The price line starts here.',
+    firstCheck: (agent) => `${possessiveOf(agent.first)} first check`,
+    checks: (agent) => `${agent.first} checks your plan.`,
+    willRead: 'It reads the headlines, the prices and the report calendar.',
+    checked: (agent, stock) => `${agent.first} checked ${stock}`,
+    testToday: 'The plan\'s own test has its answer today.',
+    /** What the newest check read. */
+    read: 'What it read',
+    noHeadlines: 'no headlines',
+    moreHeadlines: (n) => `more than ${n} headlines`,
+    nights: (n) => (n === 1 ? '1 night of prices' : `${n} nights of prices`),
+    reportCalendar: 'the report calendar',
+    /** The reports. Whose it is stands in front, and what to listen for after it, by how the company is linked. */
+    afterReport: (agent) => `${agent.first} is set to check your plan after it.`,
     beforeOpen: (who) => `${who} reports before the market opens.`,
     afterClose: (who) => `${who} reports after the market closes.`,
+    listen: 'Listen for:',
+    around: Object.freeze({
+      customer: Object.freeze({ is: (stock) => `It is a customer of ${stock}.`, hear: 'whether it plans to spend more or less.' }),
+      supplier: Object.freeze({ is: (stock) => `It is a supplier of ${stock}.`, hear: 'whether its orders are growing or slowing.' }),
+      competitor: Object.freeze({ is: (stock) => `It competes with ${stock}.`, hear: 'whether it is winning more business.' }),
+    }),
+    /** The economy's days, by the code that was sent. */
+    economy: Object.freeze({
+      jobs_report: Object.freeze({ title: 'Jobs report', what: 'How many jobs were added last month. It can move the whole market.' }),
+      fed_decision: Object.freeze({ title: 'The Fed decides on rates', what: 'What it costs to borrow money. It can move the whole market.' }),
+      consumer_prices: Object.freeze({ title: 'Price report (CPI)', what: 'How fast prices are rising. It can move the whole market.' }),
+    }),
+    /** A day without a market, and the holiday's usual name, by the code that was sent. */
+    closed: 'Market closed',
+    holidays: Object.freeze({
+      new_year: 'New Year\'s Day', mlk_day: 'Martin Luther King Jr. Day', presidents_day: 'Presidents\' Day', good_friday: 'Good Friday', memorial_day: 'Memorial Day',
+      juneteenth: 'Juneteenth', independence_day: 'Independence Day', labor_day: 'Labor Day', thanksgiving: 'Thanksgiving', christmas: 'Christmas',
+    }),
+    empty: (stock) => `Nothing on the calendar for ${stock} this month. Quiet months are normal.`,
+    /** After the companies' names. */
+    noDate: 'No report date published yet',
   }),
   /** Dig Deeper: what a source was cited for, and what the sources say of the idea. */
   dig: Object.freeze({

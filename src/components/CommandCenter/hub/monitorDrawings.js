@@ -44,6 +44,28 @@ export function widthOf(text, size) {
   return [...text].reduce((sum, one) => sum + letter(one), 0) * size;
 }
 
+// ── the calendar ────────────────────────────────────────────────────────────
+
+/** From this width of the row a day's word stands in its box, and the box beside the month gives it the room (the design's change 4 of Dec 27, 2026). */
+const WORDS_FROM = 880;
+/** How wide a weekend's day is beside a weekday. */
+const WEEKEND = 0.62;
+
+/** The month and the box with the chosen day: the box's width beside it (null on a phone, where it stands under it), the gaps, and the room a word has in a day. */
+export function monthPlacesOf({ width, isPhone, picture }) {
+  if (isPhone) return { box: null, beside: 8, gap: 3, room: null };
+  const [box, beside, gap] = width < WORDS_FROM ? [312, 18, 4] : [262, 14, 4];
+  const day = (picture - box - beside - 6 * gap) / (5 + 2 * WEEKEND);
+  return { box, beside, gap, room: width < WORDS_FROM ? null : { week: day - 10, weekend: day * WEEKEND - 10 } };
+}
+
+/** What a day's box says of the one thing on it: its word, on two lines where it has to be, or a company's name on one, or its symbol; null where none has room. */
+export function dayWordOf({ word, short }, room) {
+  const fits = (text) => widthOf(text, 11.5) <= room;
+  if (short !== null) return [word, short].find(fits) ?? null;
+  return word.split(' ').every(fits) ? word : null;
+}
+
 // ── the words around the agent ──────────────────────────────────────────────
 
 /** On a wide row: how far across the box each place is, and how far down; and the places that so many words take. */

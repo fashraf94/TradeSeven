@@ -276,6 +276,8 @@
     "src/components/CommandCenter/hub/replayModel.js": {},
     "src/components/CommandCenter/hub/monitorModel.js": {},
     "src/components/CommandCenter/hub/monitorCopy.js": {},
+    "src/components/CommandCenter/hub/monitorCalendarModel.js": {},
+    "src/components/CommandCenter/sections/MonitorCalendar.jsx": {},
     "src/components/CommandCenter/hub/followedIdea.js": {},
     "src/components/CommandCenter/__fixtures__/monitoringWorlds.js": {},
     "src/components/AgentForm/engine/armor.js": {},

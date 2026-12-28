@@ -179,22 +179,23 @@ const IDEAS = {
 };
 
 /** The research as its last step stored it: the session with its row, and its record, for `symbol`. `isOlder`: a row stored before the opening sentence was built. */
-function researchOf({ idea: { offerId = null, ...idea } = IDEAS.two, wrongIf = null, symbol = 'PWR', name = 'Quanta Services Inc', done = '2026-12-22T20:10:00.000Z', isOlder = false } = {}) {
+function researchOf({ idea: { offerId = null, ...idea } = IDEAS.two, wrongIf = null, symbol = 'PWR', name = 'Quanta Services Inc', done = '2026-12-22T20:10:00.000Z', isOlder = false, pages = PAGES, peers = PEERS } = {}) {
   const docs = formDocs({ sessionId: ID, userId: PLAYER });
   const [session, record] = [docs[SESSION], docs[RECORD]];
   const [one] = record.findings;
-  record.findings = PAGES.map(([site, day, fact], i) => {
+  record.findings = pages.map(([site, day, fact], i) => {
     const url = `https://${site}/story-${i + 1}`;
-    return { ...structuredClone(one), findingId: fid(i + 1), symbol, fact, source: { ...one.source, recordId: url, url, label: `${site} · Story ${i + 1}` }, asOf: `${day}T00:00:00.000Z`, at: `${day}T00:00:00.000Z` };
+    // a page that states no day of its own has none: the day it was found is not the day it was published
+    return { ...structuredClone(one), findingId: fid(i + 1), symbol, fact, source: { ...one.source, recordId: url, url, label: `${site} · Story ${i + 1}` }, asOf: day && `${day}T00:00:00.000Z`, at: day ? `${day}T00:00:00.000Z` : done };
   });
   const { form } = session;
   const own = (c) => (c.symbol === 'PWR' ? { ...c, symbol, name } : c);
   Object.assign(form, { ...idea, candidates: idea.candidates.map(own), choice: { ...form.choice, symbol, name, ...idea.choice }, updatedAt: done });
   Object.assign(form.fields, {
     question: { ...form.fields.question, text: 'Will the backlog keep growing?', findingIds: [fid(4)] },
-    fact: { ...form.fields.fact, text: 'The company reported a larger backlog.', findingId: fid(1), url: record.findings[0].source.url, publishedDate: PAGES[0][1] },
+    fact: { ...form.fields.fact, text: 'The company reported a larger backlog.', findingId: fid(1), url: record.findings[0]?.source.url ?? null, publishedDate: pages[0]?.[1] ?? null },
     wrongIf: { ...form.fields.wrongIf, text: TEST, check: 'figure', value: { figure: '35' }, findingIds: [fid(4)], ...(wrongIf ?? {}) },
-    peers: { ...form.fields.peers, state: 'filled', reason: null, items: structuredClone(PEERS).filter((p) => p.symbol !== symbol) },
+    peers: { ...form.fields.peers, state: 'filled', reason: null, items: structuredClone(peers).filter((p) => p.symbol !== symbol) },
     nextCheck: { ...form.fields.nextCheck, date: '2026-12-30', rule: 'default', what: 'Whether the backlog is still growing.', firstCheckSessions: 5, earningsRead: 'ok', earningsWithin15: [], earningsSymbol: null },
   });
   session.planRow = planRowOf({ form, findings: record.findings, urls: new Map(), nowIso: done, offerId });
@@ -202,6 +203,14 @@ function researchOf({ idea: { offerId = null, ...idea } = IDEAS.two, wrongIf = n
   if (isOlder) for (const fact of ['cameFrom', 'sells']) delete session.planRow[fact];
   return docs;
 }
+/** A company listed abroad, which no report calendar has. */
+const ABROAD = { symbol: 'PRY.MI', name: 'Prysmian SpA', relation: 'supplier', findingId: fid(3), why: 'Prysmian makes the cables that go into new lines.' };
+/** A company's stored dates, each with its time of day in the vendor's own word. */
+const timedDates = (symbol, reports) => {
+  const docs = reportDates(symbol, [], '2026-12-30');
+  docs[`companyReportDates/${symbol}`].reports = reports.map(([date, timing]) => ({ date, timing, period: null }));
+  return docs;
+};
 const REPORTS = (night) => ({ ...reportDates('PWR', ['2027-02-19'], night), ...reportDates('DUK', ['2027-02-09'], night), ...reportDates('ETN', ['2027-01-29'], night), ...reportDates('MTZ', [], night) });
 
 // ── what the checks left behind ─────────────────────────────────────────────
@@ -317,6 +326,11 @@ const WEEKS = [
   updateOf({ night: '2027-01-07', result: 'read_through', line: said('read_through_item', { item: item(TOUCHES), night: '2027-01-08' }), items: [TOUCHES], nextCheckDate: '2027-01-14' }),
   updateOf({ ...FIRST }),
 ];
+/** Fourteen checks in a row, each on the next market day, the newest first. */
+const DAILY = ['2026-12-30', ...sessionsAfter('2026-12-30', 13)].map((night, i, all) => updateOf({
+  night, nextCheckDate: sessionsAfter(night, 1)[0],
+  ...(i === 0 ? { ...FIRST, after: 'strained', result: 'strained', line: said('strained_item', { item: item(AGAINST) }), items: [AGAINST] } : { before: 'strained', after: 'strained', line: quiet({ night: all[i - 1], at: night }) }),
+})).reverse();
 // a typed thought, what the company sells, a line a model wrote and a test, as long as the server keeps them (sharedResearch/session.js DIRECTION_MAX,
 // form.js, planChecks/model.js LINE_MAX_CHARS), and one line longer still
 const LONG = {
@@ -412,6 +426,23 @@ const WORLDS = {
   diversifier_some_unknown: () => diversifierOf({ later: [[97.4, 98.9], [98.7, 99.6], [99.5, 100.8]], now: '2026-12-26T15:00:00.000Z', docs: { 'setupScanRows/2026-12-24_CSCO_tf1': undefined } }),
   // a whole pattern with a stop and no target
   diversifier_no_target: () => diversifierOf({ world: 'D2', later: [[97.4, 98.9], [98.7, 99.6], [99.5, 100.8]], now: '2026-12-26T15:00:00.000Z' }),
+  // ── the calendar ──
+  // a time of day on two reports, and a competitor that reports on the plan's own day
+  reports_timed: () => afterFirst({}, { docs: { ...timedDates('PWR', [['2027-02-19', 'BeforeMarket']]), ...timedDates('ETN', [['2027-01-29', 'AfterMarket']]), ...timedDates('MTZ', [['2027-02-19', null]]) } }),
+  // two companies whose next report has no day yet, and one abroad
+  reports_missing: () => afterFirst({}, { research: { peers: [...PEERS, ABROAD] }, docs: reportDates('ETN', [], '2026-12-30') }),
+  // five weeks in, one company's dates were never kept by the nightly job: the research read them a few weeks ahead, and that is behind now
+  reports_unread: () => worldOf({ prices: { after: FIVE_WEEKS }, now: '2027-01-29T15:00:00.000Z', updates: WEEKS, plan: checkedBy(WEEKS), docs: { 'companyReportDates/MTZ': undefined } }),
+  // ── the sources ──
+  sources_one: () => afterFirst({}, { research: { pages: PAGES.slice(0, 1) } }),
+  sources_undated: () => afterFirst({}, { research: { pages: PAGES.map(([site, day, fact], i) => [site, i % 2 === 0 ? null : day, fact]) } }),
+  sources_none: () => afterFirst({}, { research: { pages: [] } }),
+  // ── the notes ──
+  // everything a player can answer to one update, on one day
+  notes_answers: async () => { const w = afterFirst(); await pressed(w, { op: 'keep', updateId: 'upd-2026-12-30' }, { op: 'mark', updateId: 'upd-2026-12-30', mark: 'not_useful' }, { op: 'again', updateId: 'upd-2026-12-30', requestId: 'press-1' }); return w; },
+  notes_unread: () => { const w = afterFirst(); return { ...w, db: failing(w.db, (path) => /^ideaEvents\//.test(path)) }; },
+  // a strained plan is checked every market day: more updates than the ones whose answers are read
+  notes_older: () => worldOf({ prices: { after: FIVE_WEEKS.slice(0, 19) }, now: '2027-01-21T15:00:00.000Z', updates: DAILY, plan: checkedBy(DAILY) }),
 };
 
 /** The worlds whose replay is kept: each is there for a case of it. */
@@ -550,11 +581,30 @@ describe('what the examples stand for is what they are', () => {
       'starts_later', [DAY0, '2026-12-30', '+1.7'], 'split_since', 'split_not_known', 'no_price', null,
     ]);
   });
-  it('one world is of a store that fails, and it alone: the parts that could not be read say so, and nothing else in the file was a failed read', () => {
+  it('two worlds are of a store that fails, and they alone: the parts that could not be read say so, and nothing else in the file was a failed read', () => {
     const { price, scan, calendar, sources, pattern, head, update } = of('not_read').panel;
     expect([price, scan, calendar, sources, pattern, head.code, update.result]).toEqual([{ state: 'withheld', why: 'not_read' }, { state: 'not_read' }, null, null, null, 'quiet_open', 'quiet']);
-    expect(SAID).toHaveLength(4);
-    for (const [name, { panel }] of Object.entries(made.worlds)) if (name !== 'not_read') expect([panel.price?.why === 'not_read', panel.scan?.state === 'not_read', panel.calendar === null, panel.sources === null, panel.pattern === null], name).toEqual([false, false, false, false, false]);
+    expect(of('notes_unread').panel.notes.weeks.map((week) => week.did)).toEqual([null, null]);
+    expect(SAID).toHaveLength(5);
+    for (const [name, { panel }] of Object.entries(made.worlds)) {
+      if (name !== 'not_read') expect([panel.price?.why === 'not_read', panel.scan?.state === 'not_read', panel.calendar === null, panel.sources === null, panel.pattern === null], name).toEqual([false, false, false, false, false]);
+      if (name !== 'notes_unread') expect([panel.notes === null, panel.notes.weeks.some((week) => week.did === null)], name).toEqual([false, false]);
+    }
+  });
+  it('the calendar\'s own cases: a time of day, a company that competes and has a date, and each reason a report has no day', () => {
+    const reports = (name) => of(name).panel.calendar.days.filter((d) => d.code === 'report').map((d) => [d.day, d.symbol, d.relation, d.timing]);
+    expect(reports('reports_timed')).toEqual([['2027-01-29', 'ETN', 'supplier', 'after'], ['2027-02-09', 'DUK', 'customer', null], ['2027-02-19', 'PWR', null, 'before'], ['2027-02-19', 'MTZ', 'competitor', null]]);
+    const missing = (name) => [of(name).panel.calendar.reports.by, of(name).panel.calendar.noDate.map((d) => [d.symbol, d.why])];
+    expect([missing('quiet'), missing('reports_missing'), missing('reports_unread')]).toEqual([
+      ['nightly', [['MTZ', 'none']]], ['nightly', [['ETN', 'none'], ['MTZ', 'none'], ['PRY.MI', 'not_covered']]], ['both', [['MTZ', 'not_read']]],
+    ]);
+  });
+  it('the sources\' cases: four, two without a day, one, and none that counts', () => {
+    expect(['quiet', 'sources_undated', 'sources_one', 'sources_none'].map((name) => of(name).panel.sources.map((s) => s.day))).toEqual([['2026-12-09', '2026-11-30', '2026-12-14', '2026-12-18'], ['2026-12-09', null, null, '2026-12-18'], ['2026-12-14'], []]);
+  });
+  it('the notes\' cases: every answer of one day, and more updates than the ones whose answers are read', () => {
+    expect(of('notes_answers').panel.notes.weeks.at(-1).did.map((one) => one.code)).toEqual(['not_useful', 'keep', 'check_again']);
+    expect(['quiet', 'notes_older'].map((name) => [of(name).panel.notes.older, of(name).panel.notes.weeks.length])).toEqual([[false, 2], [true, 5]]);
   });
   it('the replay\'s first night: drawn, and each reason it is not', () => {
     const why = (name) => { const { patternReplay: r } = of(name).replay; return r.then.why ?? r.then.picture.pattern; };

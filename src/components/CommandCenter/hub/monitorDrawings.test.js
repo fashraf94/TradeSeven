@@ -12,7 +12,7 @@ vi.mock('../../../utils/fetchWithAuth', () => ({ fetchWithAuth: async () => net.
 import * as service from '../../../services/directionPlansService';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
 import { calendarDaysBetween } from './activityDates';
-import { builtPlacesOf, formOf, GAUGE, mindPlacesOf, picturePlacesOf, pricePlacesOf, tourFrameAt, tourMomentOf, tourOf, widthOf, wrongPlacesOf } from './monitorDrawings';
+import { builtPlacesOf, dayWordOf, formOf, GAUGE, mindPlacesOf, monthPlacesOf, picturePlacesOf, pricePlacesOf, tourFrameAt, tourMomentOf, tourOf, widthOf, wrongPlacesOf } from './monitorDrawings';
 import { builtSlideOf, ideaSlideOf, mindOf, priceSlideOf, wrongSlideOf } from './monitorModel';
 
 const { worlds: W } = await readWorlds(service, net);
@@ -234,6 +234,28 @@ describe('what has built up', () => {
     const { levels } = builtPlacesOf({ level: 'thin', marks: [{ kind: 'followed' }] }, formOf(932));
     expect([levels.map((one) => one.id), levels[0].y > levels[1].y && levels[1].y > levels[2].y]).toEqual([['thin', 'supported', 'well'], true]);
     expect(builtPlacesOf({ level: null, marks: [] }, formOf(932))).toBeNull();
+  });
+});
+
+describe('the calendar\'s month', () => {
+  it('the box beside it on a wide row and none on a phone; a word has room in a day from 880 px', () => {
+    expect([292, 362, 759].map((width) => monthPlacesOf(formOf(width)))).toEqual(Array(3).fill({ box: null, beside: 8, gap: 3, room: null }));
+    expect([760, 772, 879].map((width) => { const { box, room } = monthPlacesOf(formOf(width)); return [box, room]; })).toEqual(Array(3).fill([312, null]));
+    for (const width of [880, 923, 932, 1124]) {
+      const form = formOf(width);
+      const { box, beside, gap, room } = monthPlacesOf(form);
+      // five days, two narrower ones, their six gaps and the box fill the slide, with 5 px on either side of a day's word
+      expect(5 * (room.week + 10) + 2 * (room.weekend + 10) + 6 * gap + beside + box).toBeCloseTo(form.picture, 6);
+      expect([box, room.weekend < room.week, room.week > 70]).toEqual([262, true, true]);
+    }
+  });
+  it('a word stands on two lines where it has to; a company\'s name on one, or its symbol; and nothing where none fits', () => {
+    const { room } = monthPlacesOf(formOf(880));
+    expect(['Followed', 'Check', 'Report day', 'Jobs report', 'Prices (CPI)', 'First check', 'The plan\'s test', 'Closed', 'Fed', 'Plan ended'].map((word) => dayWordOf({ word, short: null }, room.week) !== null)).toEqual(Array(10).fill(true));
+    expect(dayWordOf({ word: 'Eaton', short: 'ETN' }, room.week)).toBe('Eaton');
+    expect(dayWordOf({ word: 'International Business Machines', short: 'IBM' }, room.week)).toBe('IBM');
+    expect(dayWordOf({ word: 'International Business Machines', short: 'IBM.LONGER' }, 30)).toBeNull();
+    expect(dayWordOf({ word: 'The plan\'s test', short: null }, 20)).toBeNull();
   });
 });
 

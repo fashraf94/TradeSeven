@@ -40,6 +40,10 @@ const MARKS = /* @__PURE__ */ Object.freeze({
   cross: 'M7 7l10 10M17 7L7 17',
   back: 'M15 5l-7 7 7 7',
   on: 'M9 5l7 7-7 7',
+  company: 'M5 20V5h9v15M14 10h5v10M3 20h18M8 9h3M8 13h3',
+  around: 'M3.5 7a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15.5 8a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M9.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M8.3 8h7.2M7.3 9.2l3.4 6.6M16.8 10.2l-3.4 5.6',
+  economy: 'M4 9l8-5 8 5zM6 11v6M10 11v6M14 11v6M18 11v6M4 20h16',
+  closed: 'M6 6l12 12M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0',
 });
 
 export function Mark({ name, size = 17, weight = 2.1, style }) {
@@ -86,16 +90,16 @@ const sizeOf = (form) => (form.isPhone ? 16 : 18);
 const headingStyle = (size) => ({ margin: 0, minWidth: 0, fontSize: size, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.01em', color: C.ink, textWrap: 'balance', overflowWrap: 'anywhere' });
 /**
  * One slide: its heading, its picture in the room that is left (never under `least` pixels, or, with null, under what the words in it need), and
- * what stands under it. `above` stands over the heading, smaller, and `labels` by it. `holds` keeps its height, so the row never moves:
+ * what stands under it, if anything does. `above` stands over the heading, smaller, and `labels` by it. `holds` keeps its height, so the row never moves:
  * `{ title, head, room, lines, under }`, the heading and the least height of the row it stands in, the words that keep the picture's least room,
  * the longest text it can say and the room of what stands under that text. The picture gives way to a longer text and comes back after it; and what
  * opens in this slide's place holds the same.
  */
-export function Slide({ form, above = null, title, labels = null, size = sizeOf(form), beside = null, least, picture, holds = null, children }) {
+export function Slide({ form, above = null, title, labels = null, size = sizeOf(form), beside = null, least, picture, holds = null, children = null }) {
   const box = { gridArea: '1 / 1', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: form.isPhone ? 9 : 10, padding: form.isPhone ? '13px 14px 10px' : '16px 24px 12px' };
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', height: '100%' }}>
-      <div style={{ ...box, gridTemplateRows: `auto minmax(${least === null ? 'min-content' : `${least}px`}, 1fr) auto` }}>
+      <div style={{ ...box, gridTemplateRows: `auto minmax(${least === null ? 'min-content' : `${least}px`}, 1fr)${children === null ? '' : ' auto'}` }}>
         <div style={{ display: 'flex', flexWrap: form.isPhone ? 'wrap' : 'nowrap', alignItems: labels ? 'center' : 'flex-start', justifyContent: 'space-between', gap: form.isPhone ? '6px 8px' : 14, minWidth: 0 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px', minWidth: 0, flex: labels ? '1 1 0' : undefined }}>
             {above ? <p data-hub-monitor-above="" style={{ flex: '1 0 100%', margin: 0, minWidth: 0, fontSize: form.isPhone ? 13 : 14, lineHeight: 1.4, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere' }}>{above}</p> : null}
@@ -105,7 +109,7 @@ export function Slide({ form, above = null, title, labels = null, size = sizeOf(
           {beside}
         </div>
         <div data-hub-monitor-picture="" style={{ position: 'relative', minWidth: 0, minHeight: 0 }}>{picture}</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>{children}</div>
+        {children === null ? null : <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>{children}</div>}
       </div>
       {holds ? (
         <div aria-hidden="true" data-hub-monitor-holds="" style={{ ...box, alignContent: 'start', visibility: 'hidden', pointerEvents: 'none' }}>

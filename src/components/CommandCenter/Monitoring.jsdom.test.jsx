@@ -67,8 +67,8 @@ describe('while its panel is read, and when that fails', () => {
 describe('the frame', () => {
   it('four tabs by their names: the first is open, and one that is not built yet opens nothing', () => {
     show('quiet');
-    expect(all('[role="tab"]').map((el) => [el.textContent, el.getAttribute('aria-selected'), el.getAttribute('aria-disabled'), el.tabIndex])).toEqual([['Plan', 'true', null, 0], ['Calendar', 'false', 'true', -1], ['Dig Deeper', 'false', 'true', -1], ['Agent Notes', 'false', 'true', -1]]);
-    for (const id of ['calendar', 'dig', 'notes']) press(`[data-hub-monitor-tab="${id}"]`);
+    expect(all('[role="tab"]').map((el) => [el.textContent, el.getAttribute('aria-selected'), el.getAttribute('aria-disabled'), el.tabIndex])).toEqual([['Plan', 'true', null, 0], ['Calendar', 'false', null, -1], ['Dig Deeper', 'false', 'true', -1], ['Agent Notes', 'false', 'true', -1]]);
+    for (const id of ['dig', 'notes']) press(`[data-hub-monitor-tab="${id}"]`);
     expect([here(), all('[role="tab"][aria-selected="true"]').length, q('[role="tabpanel"]').getAttribute('aria-labelledby')]).toEqual([['idea'], 1, q('[data-hub-monitor-tab="plan"]').id]);
   });
   it('the arrows and the names move it, the first has nothing before it and the last nothing after it, and its place is read aloud', () => {
@@ -110,10 +110,12 @@ describe('the frame', () => {
     key(q('[data-row]'), 'ArrowLeft'); key(q('[data-row]'), 'ArrowLeft');
     expect(here()).toEqual(['idea']);
   });
-  it('on the four tabs the arrow keys belong to the tabs', () => {
+  it('on the four tabs the arrow keys belong to the tabs, and no slide of the open one moves', () => {
     show('quiet');
     key(q('[data-hub-monitor-tab="plan"]'), 'ArrowRight');
-    expect(here()).toEqual(['idea']);
+    expect(q('[role="tab"][aria-selected="true"]').textContent).toBe('Calendar');
+    key(q('[data-hub-monitor-tab="calendar"]'), 'ArrowLeft');
+    expect([q('[role="tab"][aria-selected="true"]').textContent, here()]).toEqual(['Plan', ['idea']]);
   });
   it('the focus is never left on a slide that went out of reach', () => {
     show('quiet');
@@ -231,10 +233,8 @@ describe('the words around the agent', () => {
   it('a word that belongs to a tab that is not built yet is said, and moves nothing', () => {
     show('quiet');
     go('price');
-    for (const [id, line] of [['report', 'Expected Fri Feb 19.'], ['around', 'It reports Fri Jan 29.'], ['open', 'No source yet shows this part of the idea: "Data centers are running short of power."']]) {
-      press(`[data-hub-monitor-word="${id}"]`);
-      expect([lit(), caption(), here()]).toEqual([[id], [line], ['price']]);
-    }
+    press('[data-hub-monitor-word="open"]');
+    expect([lit(), caption(), here()]).toEqual([['open'], ['No source yet shows this part of the idea: "Data centers are running short of power."'], ['price']]);
   });
   it('the agent has its own name where a sentence names it, and the hub\'s words for it without one', () => {
     show('strained');

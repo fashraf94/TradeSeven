@@ -264,8 +264,8 @@ describe('what the player can do', () => {
 describe('the words around the agent', () => {
   it('each only when its fact was sent, in the drawing\'s order, and each leads to where it stands', () => {
     expect(mindOf(W.quiet).map((one) => [one.word, read(one.line), one.to])).toEqual([
-      ['Still open', NO_SOURCE, { tab: 'dig' }], [`${STOCK}' report`, 'Expected Fri Feb 19.', { tab: 'calendar', day: '2027-02-19' }], ['The plan\'s test', 'Quanta\'s backlog of signed work shrinks in its next report.', { tab: 'plan', slide: 'wrong' }],
-      ['Eaton', 'It reports Fri Jan 29.', { tab: 'calendar', day: '2027-01-29' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.pattern.now.step.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
+      ['Still open', NO_SOURCE, { tab: 'dig' }], [`${STOCK}' report`, 'Expected Fri Feb 19.', { tab: 'calendar', day: '2027-02-19', key: '2027-02-19 report PWR' }], ['The plan\'s test', 'Quanta\'s backlog of signed work shrinks in its next report.', { tab: 'plan', slide: 'wrong' }],
+      ['Eaton', 'It reports Fri Jan 29.', { tab: 'calendar', day: '2027-01-29', key: '2027-01-29 report ETN' }], ['6 headlines', 'All read for the last check.', { tab: 'plan', slide: 'check', answer: 'wrong' }], ['Waiting', W.quiet.panel.pattern.now.step.line, { tab: 'plan', slide: 'check', answer: 'worth' }],
     ]);
   });
   it('the archetype\'s word: the line of the step it waits for, or the name of the pattern it found, or the scan\'s whole line; and every label beside it', () => {

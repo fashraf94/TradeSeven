@@ -172,6 +172,24 @@ const APPROVED = [
   ['the replay, not at all', replay.notShown, 'The replay cannot be shown right now.'],
   ['a read that failed', M.notLoaded, 'This could not be loaded.'],
   ['read aloud', replay.back, 'Back to the three answers'],
+  // Dec 24, part 4, on the calendar's day of the newest check
+  ['what the check read', [calendar.read, mind.headlines(6), calendar.nights(5), calendar.reportCalendar], ['What it read', '6 headlines', '5 nights of prices', 'the report calendar']],
+  ['what the check read, none, one and a list that was cut', [calendar.noHeadlines, mind.headlines(1), calendar.moreHeadlines(50)], ['no headlines', '1 headline', 'more than 50 headlines']],
+  ['what the check read, one night (the spelling of "{n} nights of prices")', calendar.nights(1), '1 night of prices'],
+  // Dec 25, the calendar
+  ['calendar, the day of the follow', `${calendar.followed} ${calendar.lineStarts}`, 'You followed this plan. The price line starts here.'],
+  ['calendar, the first check', calendar.firstCheck(SHADOW), 'Shadow\'s first check'],
+  ['calendar, a check to come', `${calendar.checks(SHADOW)} ${calendar.willRead}`, 'Shadow checks your plan. It reads the headlines, the prices and the report calendar.'],
+  ['calendar, the test\'s day', calendar.testToday, 'The plan\'s own test has its answer today.'],
+  ['calendar, a check that ran (Dec 24, H1 without its day)', calendar.checked(SHADOW, 'Quanta'), 'Shadow checked Quanta'],
+  ['calendar, the stock\'s report (changed on the later card of Dec 25)', calendar.afterReport(SHADOW), 'Shadow is set to check your plan after it.'],
+  ['calendar, a customer', `${calendar.around.customer.is('Quanta')} ${calendar.listen} ${calendar.around.customer.hear}`, 'It is a customer of Quanta. Listen for: whether it plans to spend more or less.'],
+  ['calendar, a supplier', `${calendar.around.supplier.is('Quanta')} ${calendar.listen} ${calendar.around.supplier.hear}`, 'It is a supplier of Quanta. Listen for: whether its orders are growing or slowing.'],
+  ['calendar, a competitor', `${calendar.around.competitor.is('Quanta')} ${calendar.listen} ${calendar.around.competitor.hear}`, 'It competes with Quanta. Listen for: whether it is winning more business.'],
+  ['calendar, an empty month', calendar.empty('Quanta'), 'Nothing on the calendar for Quanta this month. Quiet months are normal.'],
+  ['calendar, beside a date', [calendar.inDays(7), calendar.daysAgo(3), calendar.expected], ['in 7 days', '3 days ago', 'expected date']],
+  ['calendar, beside a date, one day', [calendar.inDays(1), calendar.daysAgo(1)], ['in 1 day', '1 day ago']],
+  ['calendar, no date (the later card of Dec 25)', calendar.noDate, 'No report date published yet'],
   // Dec 28, 12:05 PM: the nine of the other tabs, and Monitoring's own two
   ['calendar, before the open', calendar.beforeOpen('Quanta'), 'Quanta reports before the market opens.'],
   ['calendar, after the close', calendar.afterClose('Quanta'), 'Quanta reports after the market closes.'],
@@ -208,11 +226,21 @@ const SETS = [
   ['then and now, passed', [table.reached, table.broken], ['Reached', 'Broken']],
   ['the levels\' names on a phone', [replay.short.average(20), replay.short.high, replay.short.report], ['20-day', 'High', 'Report']],
   ['the high, when it is not the first', [level.thenHigh(20, '$457.30')], ['Then: its 20-session high, $457.30.']],
+  ['the calendar\'s kinds, and the one that is shorter on a phone', [{ ...calendar.kinds }, calendar.aroundShort], [{ around: 'Companies around it', economy: 'Economy', plan: 'Your plan' }, 'Around it']],
+  ['in a day\'s box', { ...calendar.words }, { followed: 'You followed', check: 'Check', report: 'Report day', jobs_report: 'Jobs report', fed_decision: 'Fed', consumer_prices: 'Prices (CPI)', closed: 'Closed', ended: 'Plan ended' }],
+  ['the economy\'s days', Object.values(calendar.economy).map(({ title, what }) => [title, what]), [
+    ['Jobs report', 'How many jobs were added last month. It can move the whole market.'],
+    ['The Fed decides on rates', 'What it costs to borrow money. It can move the whole market.'],
+    ['Price report (CPI)', 'How fast prices are rising. It can move the whole market.'],
+  ]],
+  ['a day without a market, and the holidays\' usual names', [calendar.closed, ...Object.values(calendar.holidays)], [
+    'Market closed', 'New Year\'s Day', 'Martin Luther King Jr. Day', 'Presidents\' Day', 'Good Friday', 'Memorial Day', 'Juneteenth', 'Independence Day', 'Labor Day', 'Thanksgiving', 'Christmas',
+  ]],
 ];
 
 describe('the monitoring screens\' words are the approved ones', () => {
   it.each(APPROVED)('%s: %s', (_where, said, approved) => {
-    expect(said).toBe(approved);
+    expect(said).toEqual(approved);
   });
 
   it.each(SETS)('%s', (_where, said, approved) => {
