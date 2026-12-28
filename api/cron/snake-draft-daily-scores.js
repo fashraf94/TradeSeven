@@ -17,6 +17,7 @@
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { calculateSnakeDraftAssetScore } from '../../src/services/scoring/baggerBombCalculator.js';
+import { isMarketHoliday } from '../../src/utils/marketCalendar.js';
 import { bankAllTournamentGroups } from '../_utils/tournamentBanking.js';
 import { placeCpuClaimsForTrainingPods } from '../_utils/tournamentCpuClaims.js';
 import { completeBankedTrainingPods } from '../_utils/trainingLifecycle.js';
@@ -65,17 +66,6 @@ function getEasternTime() {
   return new Date(etString);
 }
 
-// 2026 US Stock Market Holidays (NYSE/NASDAQ)
-// Duplicated from src/utils/marketHolidays.js since serverless functions can't import from src/.
-const US_MARKET_HOLIDAYS_2026 = [
-  '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03',
-  '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07',
-  '2026-11-26', '2026-12-25',
-];
-
-function isMarketHoliday(dateStr) {
-  return US_MARKET_HOLIDAYS_2026.includes(dateStr);
-}
 
 function formatDateStr(d) {
   const yyyy = d.getFullYear();

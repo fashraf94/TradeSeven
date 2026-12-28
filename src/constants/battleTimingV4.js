@@ -4,6 +4,7 @@
 // All times are in Eastern Time (ET)
 
 import { getEasternTime } from './battleTiming';
+import { isMarketHoliday } from '../utils/marketCalendar.js';
 
 // ============================================
 // PVP TIMING CONSTANTS (V4)
@@ -47,22 +48,6 @@ export const FREE_AGENT_CONFIG = {
 };
 
 // ============================================
-// US MARKET HOLIDAYS 2026
-// ============================================
-
-export const US_MARKET_HOLIDAYS_2026 = [
-  '2026-01-01', // New Year's Day
-  '2026-01-19', // MLK Day
-  '2026-02-16', // Presidents' Day
-  '2026-04-03', // Good Friday
-  '2026-05-25', // Memorial Day
-  '2026-07-03', // Independence Day (observed)
-  '2026-09-07', // Labor Day
-  '2026-11-26', // Thanksgiving
-  '2026-12-25', // Christmas
-];
-
-// ============================================
 // UTILITY FUNCTIONS
 // ============================================
 
@@ -89,7 +74,7 @@ export function isTradingDay(date) {
   if (day === 0 || day === 6) return false;
   // Holiday check
   const dateKey = formatDateKey(date);
-  return !US_MARKET_HOLIDAYS_2026.includes(dateKey);
+  return !isMarketHoliday(dateKey);
 }
 
 /**
@@ -200,7 +185,7 @@ export function getFreeAgentConfig(now) {
 
   // Also check if it's a holiday
   const dateKey = formatDateKey(et);
-  const isHoliday = US_MARKET_HOLIDAYS_2026.includes(dateKey);
+  const isHoliday = isMarketHoliday(dateKey);
 
   if (isDuringMarketHours && !isHoliday) {
     return {
