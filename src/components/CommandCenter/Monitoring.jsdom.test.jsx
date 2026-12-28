@@ -530,6 +530,11 @@ describe('the price', () => {
     press('[data-hub-monitor-slide="price"] [data-hub-monitor-mark="2027-01-25"]');
     expect(said('price')).toMatch(/through Mon Jan 25.*Checked\./);
   });
+  it('where the line is too long for its row, no row begins with the dot: it stays with the words before it', () => {
+    show('weeks', { width: 332 });
+    const raw = slide('price').querySelector('[data-hub-monitor-said]').textContent;
+    expect([raw.split('\u00a0· ').length, raw.includes(' · ')]).toEqual([3, false]);
+  });
   it('a mouse over it says that day without reading each one aloud, and a press stays on it', () => {
     show('weeks');
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ left: 0, top: 0, width: 882, height: 246 }));

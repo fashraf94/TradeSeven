@@ -17,7 +17,7 @@ vi.mock('../AgentForm/AgentForm', () => ({ default: () => <canvas data-figure=""
 
 import * as service from '../../services/directionPlansService';
 import { press as key } from './__fixtures__/hubTestKit';
-import { go, here, openRow, press, slide } from './__fixtures__/monitoringKit';
+import { go, here, openRow, press, slide, wordsOf } from './__fixtures__/monitoringKit';
 import { readWorlds } from './__fixtures__/monitoringWorlds';
 import { all, holesIn, q, textOf } from './__fixtures__/plansHubKit';
 import { calendarOf, SHOWN } from './hub/monitorCalendarModel';
@@ -167,7 +167,7 @@ describe('a day', () => {
   it('what the newest check read stands on that check\'s own day, and on no other', () => {
     show('weeks');
     go('2027-01');
-    const read = () => month().querySelector('[data-hub-calendar-told] [data-hub-calendar-read]')?.textContent ?? null;
+    const read = () => wordsOf(month().querySelector('[data-hub-calendar-told] [data-hub-calendar-read]'));
     press(day('2027-01-25'));
     expect(read()).toBe('What it read 9 headlines · 4 nights of prices · the report calendar');
     for (const other of ['2027-01-07', '2027-01-19', '2027-01-13']) { press(day(other)); expect(read(), other).toBeNull(); }

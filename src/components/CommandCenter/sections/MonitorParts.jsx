@@ -68,6 +68,8 @@ export function StateDot({ state, style }) {
   return <span aria-hidden="true" data-hub-monitor-dot={state} style={{ display: 'inline-block', width: 8, height: 8, borderRadius: '50%', flexShrink: 0, background: fill ?? 'transparent', border: fill ? 'none' : `1.5px solid ${C.ink3}`, ...style }} />;
 }
 
+/** The dot between two facts stays with the fact before it: no row of a text begins with one. */
+const keepDots = (text) => text && text.replaceAll(' · ', '\u00a0· ');
 /** Paragraphs as one running text; what stands in front of one is in bold. After one that does not end as a sentence does, the next begins a line. */
 export function Said({ lines }) {
   const isDone = ({ lead, text }) => /[.?!"]$/.test(text || lead);
@@ -76,7 +78,7 @@ export function Said({ lines }) {
       {i === 0 ? null : isDone(lines[i - 1]) ? ' ' : <br />}
       {lead ? <strong style={{ color: C.ink, fontWeight: 600 }}>{lead}</strong> : null}
       {lead && text ? ' ' : null}
-      {text}
+      {keepDots(text)}
     </React.Fragment>
   ));
 }
