@@ -1523,6 +1523,7 @@ describe('LINES WRONGLY PASSED AND GOOD LINES WRONGLY REFUSED, both closed (the 
     ['the same: "2 gigawatts" and "2 GW" (MD-2)', ['makes more than 2 gigawatts', '2 GW'], 'the kettle makes more than 2 gigawatts', null, false],
     ['the same: "10 or more" and "10+" (MD-2)', ['builds 10 or more sheds', '10+'], 'the kettle builds 10 or more lanterns', null, false],
     ['the same: "$1.20" and "$1.20 EPS" (MD-2)', ['earnings per share of $1.20', '$1.20 EPS'], 'the kettle earns $1.20 a share', null, false],
+    ['the same: the measure in words in the text, in three capitals after the dollar and a size in the field (ME-1)', ['yearly sales stay below $1.2 billion', '$1.2bn ARR'], 'the kettle brings in less than $1.2 billion', null, false],
   ])('the refusal and the row, with the test\'s own figure field: %s', (_name, texts, line, named, keeps) => {
     const held = storedHoldingsOf({ texts });
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
@@ -1554,6 +1555,18 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['the same, the dollar by its word', 'below 1.2 billion dollars ARR', [money(1.2, '|arr', '|BN')]],
     ['money the code knows is read after the dollar, as before', 'below $5 billion EUR', [money(5, `|${EURO}`, '|BN')]],
     ['whose dollar it is, said before the sign, is no dollar of the code\'s: three capitals after it are not read', 'below HK$5 billion HKD', [money(5, 'hk$', '|BN')]],
+    // THE ELEVENTH REVIEW (ME-1, ME-2, ME-3), stated limits: after the dollar the reading of money goes as far as it
+    // goes anywhere, so what is measured is read too: behind "in" or "of", behind words with a capital, past a point
+    ['which dollar, behind "in": read (ME-1)', 'below $5 billion in HKD', [money(5, '|hkd', '|BN')]],
+    ['a stated limit: what is measured, behind "of", is read too (ME-1)', 'below $1.2 billion of ARR', [money(1.2, '|arr', '|BN')]],
+    ['the same, behind "in" (ME-1)', 'below $500 million in FCF', [money(500, '|fcf', '|M')]],
+    ['the same, the dollar by its word (ME-1)', 'below 1.2 billion dollars of ARR', [money(1.2, '|arr', '|BN')]],
+    ['the same, behind a word with a capital (ME-1)', 'below $5 billion Adjusted EBT', [money(5, '|adjusted ebt', '|BN')]],
+    ['a stated limit: a month between is taken with them (ME-2)', 'above $5 billion in December ARR', [money(5, '|december arr', '|BN')]],
+    ['a stated limit: past a point after the size (ME-3)', 'below $5 billion. CEO stays', [money(5, '|.ceo', '|BN')]],
+    ['after a euro sign none of these is read, as before: behind "of"', `below ${EURO}1.2 billion of ARR`, [money(1.2, EURO, '|BN')]],
+    ['after a euro sign none of these is read, as before: past a point', `below ${EURO}5 billion. CEO stays`, [money(5, EURO, '|BN')]],
+    ['the dollar before and other money after: the money after counts, so three capitals after that are not read', 'below $5 billion euros FCF', [money(5, `|${EURO}`, '|BN')]],
     ['with no unit read they are read, its money before it or not: they may be its size', `${EURO}1.2 MIO`, [money(1.2, `${EURO}|mio`)]],
     ['a stated limit: three capitals right after a bare figure with its money are a money code as written', 'under $2.50 EPS', [money(2.5, '|eps')]],
     // MB-4: only an ordinary word is a contraction
@@ -1642,6 +1655,14 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['MD-1: stored "US$500 million MXN", written "$500 million"', 'sells below US$500 million MXN.', 'the kettle brings in less than $500 million', 'digit', false],
     ['MD-1: stored "5 billion dollars HKD", written "$5 billion"', 'sells below 5 billion dollars HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
     ['MD-1: written the same way, the rule holds it (the door refuses the capitals: checks.test.js)', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion HKD', null, true],
+    ['ME-1: stored "$5 billion in HKD", written "$5 billion"', 'sells below $5 billion in HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['ME-1, a stated limit: stored "$1.2 billion of ARR", written "$1.2 billion"', 'sells below $1.2 billion of ARR.', 'the kettle brings in less than $1.2 billion', 'digit', false],
+    ['ME-1, a stated limit: stored "$500 million in FCF", written "$500 million"', 'sells below $500 million in FCF.', 'the kettle brings in less than $500 million', 'digit', false],
+    ['ME-1: a line with no number passes, and the row keeps today\'s line', 'sells below $1.2 billion of ARR.', 'the kettle brings in less than before', null, false],
+    ['ME-1: after a euro sign the same line passes and keeps each, as before', `sells below ${EURO}1.2 billion of ARR.`, `the kettle brings in less than ${EURO}1.2 billion`, null, true],
+    ['ME-2, a stated limit: stored "$5 billion in December ARR", the month written', 'sells above $5 billion in December ARR.', 'the kettle boils less in December', 'month', false],
+    ['ME-3, a stated limit: stored "$5 billion. CEO stays.", written "$5 billion"', 'sells below $5 billion. CEO stays.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['ME-3: after a euro sign the same passes and keeps each, as before', `sells below ${EURO}5 billion. CEO stays.`, `the kettle brings in less than ${EURO}5 billion`, null, true],
     ['MD-4: stored "$50 AI\'ll pay", written "$50"', 'keeps the price at $50 AI\'ll pay.', 'the kettle stays at $50', null, true],
     ['MD-4: stored "50 OK\'d sheds", written "50"', 'keeps 50 OK\'d sheds.', 'the kettle keeps 50 lanterns', null, true],
     ['MD-3, a stated limit: stored a year and "to more than" an amount, the year written alone', 'grows from 2025 to more than 5 billion euros.', 'the kettle sells more than 5 billion euros of lanterns after 2025', 'digit', false],

@@ -112,7 +112,13 @@
 //                              are what is measured. AFTER THE DOLLAR THEY ARE READ, as written: they may say WHICH
 //                              dollar ("$5 billion HKD" and "5 billion dollars CAD" are no 5 billion US dollars),
 //                              and the code cannot tell that from what is measured, so "$1.2 billion ARR" is the
-//                              same only as itself (a stated limit: it costs today's words). RIGHT AFTER A FIGURE
+//                              same only as itself (a stated limit: it costs today's words). THAT LIMIT REACHES AS
+//                              FAR AS THE READING OF MONEY DOES (the eleventh review): behind "in" or "of" ("$5
+//                              billion in HKD" is read, and so are "$500 million in FCF" and "$1.2 billion of ARR"),
+//                              behind words with a capital that could say whose the money is ("$5 billion Adjusted
+//                              EBT"; a month's name there is taken with them, "$5 billion in December ARR", and is
+//                              then no month of the text), and past a point after the size ("$5 billion. CEO
+//                              stays"). After money that is no dollar none of these is read. RIGHT AFTER A FIGURE
 //                              WITH NO UNIT they are read, its money before it or not ("$2.50 EPS": they may be its
 //                              size, as in "EUR 1.2 MIO"; a stated limit);
 //                            money written before a figure and other money after it ("$50 euros") is both, as written.

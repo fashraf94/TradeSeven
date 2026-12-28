@@ -863,6 +863,11 @@ describe('number: a number or a day only when the stored line holds it', () => {
   const WHICH_DOLLAR_IN_WORDS = { text: 'Zentrobe Sheds sells below 5 billion dollars HKD.', figure: null, day: null };
   const A_CONTRACTION_IN_CAPITALS = { text: 'Zentrobe Sheds keeps 50 OK\'d sheds.', figure: null, day: null };
   const A_YEAR_AND_AN_AMOUNT = { text: 'Zentrobe Sheds grows from 2025 to more than 5 billion euros.', figure: null, day: null };
+  // the eleventh review (ME-1, ME-2, ME-3): how far the reading after the dollar reaches
+  const WHICH_DOLLAR_BEHIND_IN = { text: 'Zentrobe Sheds sells below $5 billion in HKD.', figure: null, day: null };
+  const A_MEASURE_BEHIND_OF = { text: 'Zentrobe Sheds sells below $1.2 billion of ARR.', figure: null, day: null };
+  const A_MONTH_BETWEEN = { text: 'Zentrobe Sheds sells above $5 billion in December ARR.', figure: null, day: null };
+  const CAPITALS_PAST_A_POINT = { text: 'Zentrobe Sheds sells below $5 billion. CEO stays.', figure: null, day: null };
   const EUROS_IN_THE_FIELD = { text: 'Zentrobe Sheds\' sales stay below 1.2 billion.', figure: `${EURO}1.2 billion`, day: null };
   it.each([
     ['a stored "from 800 million to more than 1.2 billion euros", the first written as dollars (MA-1)', TO_MORE_THAN, 'the kettle sells fewer than $800 million lanterns', 'number/digit'],
@@ -875,6 +880,11 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['a stored "$5 billion HKD", written "$5 billion": three capitals after the dollar may say which dollar (MD-1)', WHICH_DOLLAR, 'the kettle brings in less than $5 billion', 'number/digit'],
     ['the same, written with the capitals: the door refuses them, so today\'s words show (MD-1)', WHICH_DOLLAR, 'the kettle brings in less than $5 billion HKD', 'abbreviation/capitals'],
     ['a stored "5 billion dollars HKD", written "$5 billion" (MD-1)', WHICH_DOLLAR_IN_WORDS, 'the kettle brings in less than $5 billion', 'number/digit'],
+    ['a stored "$5 billion in HKD", written "$5 billion": which dollar, behind "in" (ME-1)', WHICH_DOLLAR_BEHIND_IN, 'the kettle brings in less than $5 billion', 'number/digit'],
+    ['a stored "$1.2 billion of ARR", written "$1.2 billion": a stated limit, the code cannot tell it from the row above (ME-1)', A_MEASURE_BEHIND_OF, 'the kettle brings in less than $1.2 billion', 'number/digit'],
+    ['the same stored test, a line with no number: shown (ME-1)', A_MEASURE_BEHIND_OF, 'the kettle brings in less than before', 'shown'],
+    ['a stored "$5 billion in December ARR", the month written: a stated limit (ME-2)', A_MONTH_BETWEEN, 'the kettle boils less in December', 'number/month'],
+    ['a stored "$5 billion. CEO stays.", written "$5 billion": a stated limit (ME-3)', CAPITALS_PAST_A_POINT, 'the kettle brings in less than $5 billion', 'number/digit'],
     ['a stored "50 OK\'d sheds", written "50": a contraction in capitals says nothing (MD-4)', A_CONTRACTION_IN_CAPITALS, 'the kettle keeps 50 lanterns', 'shown'],
     ['a stored year and "to more than" an amount, the year written alone: a stated limit (MD-3)', A_YEAR_AND_AN_AMOUNT, 'the kettle sells more than 5 billion euros of lanterns after 2025', 'number/digit'],
     ['a stored "450 CHF\'m", written "$450" (MB-4)', MILLIONS_OF_A_CODE, 'the kettle brings in less than $450', 'number/digit'],
