@@ -380,6 +380,25 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     ['a stored "50 USD million", written "$50 million" (LP-1)', figureTest('Zentrobe Sheds reports sales below 50 USD million.', '50 USD million'), 'the kettle brings in below $50 million', 'keeps_all'],
     ['a stored euro sign and a space, written with a minus joined to the sign (LP-3)', figureTest(`Zentrobe Sheds' price falls below ${EURO_SIGN} 50.`, `${EURO_SIGN} 50`), `the kettle costs under -${EURO_SIGN} 50`, 'leaves_one_out'],
     ['an ordinal still answers for itself before another short word', figureTest('Zentrobe Sheds closes its 30th yard.', null), 'the kettle maker shuts its 30th hut', 'keeps_all'],
+    // NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS WRITTEN AGAINST IT (the sixth review, LR-1 to LR-5, LS-1 to LS-4)
+    ['stored euros/year after a size, written as dollars (LR-1)', figureTest('Zentrobe Sheds sells below 1.2 billion euros/year.', '1.2 billion euros/year'), 'the kettle brings in less than $1.2 billion a year', 'leaves_one_out'],
+    ['stored euros/year after a size, written the same way (LR-1)', figureTest('Zentrobe Sheds sells below 1.2 billion euros/year.', '1.2 billion euros/year'), 'the kettle brings in less than 1.2 billion euros/year', 'keeps_all'],
+    ['stored US cents/pound, written as dollars (LR-1)', figureTest('Zentrobe Sheds\' price falls below 50 US cents/pound.', '50 US cents/pound'), 'the kettle costs under $50', 'leaves_one_out'],
+    ['a stored "1.2 EUR bn/year", written without its size (LR-2)', figureTest('Zentrobe Sheds sells below 1.2 EUR bn/year.', '1.2 EUR bn/year'), `the kettle brings in less than ${EURO_SIGN}1.2 a year`, 'leaves_one_out'],
+    ['a stored "1.2 EUR mio", written without it (LR-2)', figureTest('Zentrobe Sheds sells below 1.2 EUR mio.', '1.2 EUR mio'), `the kettle brings in less than ${EURO_SIGN}1.2`, 'leaves_one_out'],
+    ['a stored "1.2 EUR mio", written with it (LR-2)', figureTest('Zentrobe Sheds sells below 1.2 EUR mio.', '1.2 EUR mio'), `the kettle brings in less than ${EURO_SIGN}1.2 mio`, 'keeps_all'],
+    ['a stored "1.2 bn. euros", written as dollars (LR-4)', figureTest('Zentrobe Sheds sells below 1.2 bn. euros.', '1.2 bn. euros'), 'the kettle brings in less than $1.2bn', 'leaves_one_out'],
+    ['a stored "1.2 bn. euros", written as euros (LR-4)', figureTest('Zentrobe Sheds sells below 1.2 bn. euros.', '1.2 bn. euros'), `the kettle brings in less than ${EURO_SIGN}1.2bn`, 'keeps_all'],
+    ['a stored "between 10 and 12 mio", written the same way (LR-5)', figureTest('Zentrobe Sheds sells between 10 and 12 mio sheds.', null), 'the kettle sells between 10 and 12 mio lanterns', 'keeps_all'],
+    ['a stored "19 per cent/year", written "19" (LS-1)', figureTest('Zentrobe Sheds grows under 19 per cent/year.', '19 per cent/year'), 'the kettle slows by 19', 'leaves_one_out'],
+    ['stored pounds sterling/year, written as dollars (LS-1)', figureTest('Zentrobe Sheds reports sales below 1.2 billion pounds sterling/year.', null), 'the kettle brings in below $1.2bn', 'leaves_one_out'],
+    ['stored "British Pounds", written as dollars (LS-2)', figureTest('Zentrobe Sheds\' price falls below 50 British Pounds by then.', '50 British Pounds'), 'the kettle costs under $50', 'leaves_one_out'],
+    ['stored "British Pounds", written as British pounds (LS-2)', figureTest('Zentrobe Sheds\' price falls below 50 British Pounds by then.', '50 British Pounds'), 'the kettle costs under 50 British pounds', 'keeps_all'],
+    ['a stored "1.2 billion in euros", written as dollars (LS-3)', figureTest('Zentrobe Sheds reports sales below 1.2 billion in euros.', '1.2 billion in euros'), 'the kettle brings in below $1.2bn', 'leaves_one_out'],
+    ['a stored "1.2 billion in euros", written as euros (LS-3)', figureTest('Zentrobe Sheds reports sales below 1.2 billion in euros.', '1.2 billion in euros'), `the kettle brings in below ${EURO_SIGN}1.2bn`, 'keeps_all'],
+    ['a stored "half" before a long dash, written "half" (LS-4)', figureTest(`Zentrobe Sheds' sales fall by half${String.fromCharCode(0x2014)}a record.`, null), 'the kettle falls by half', 'keeps_all'],
+    // LR-6, a stated limit: whose money it is, written before a money sign, is not read
+    ['a stored "Hong Kong $50", written "$50" (a stated limit, LR-6)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under $50', 'keeps_all'],
     // the field writes the text's number with another unit: both are asked for, so the row keeps today's line
     ['a percent in the text and the bare figure in the field', figureTest('Zentrobe Sheds reports growth under 19%.', '19'), 'the kettle grows under 19%', 'leaves_one_out'],
     // one for one, for words too

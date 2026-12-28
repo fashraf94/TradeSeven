@@ -718,6 +718,43 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ])('the reading goes on to the end of what is written against a number: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
+  // NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS WRITTEN AGAINST IT (the sixth review, LR-1 to
+  // LR-5, LS-1 to LS-3), through the check's own door: a money word or a coin with a slash joined to it, a size or a
+  // short unit after its money, a money sign and a slash before another figure, an abbreviation's point, a unit kept as
+  // written after two figures, "per cent" with more against it, "Pounds" with a capital, and money after "in".
+  const EUROS_A_YEAR = { text: 'Zentrobe Sheds sells below 1.2 billion euros/year.', figure: '1.2 billion euros/year', day: null };
+  const US_CENTS_A_POUND = { text: 'Zentrobe Sheds\' price falls below 50 US cents/pound.', figure: '50 US cents/pound', day: null };
+  const EUR_BN_A_YEAR = { text: 'Zentrobe Sheds sells below 1.2 EUR bn/year.', figure: '1.2 EUR bn/year', day: null };
+  const EUR_MIO = { text: 'Zentrobe Sheds sells below 1.2 EUR mio.', figure: '1.2 EUR mio', day: null };
+  const EURO_SLASH = { text: `Zentrobe Sheds' price rises above 50 ${EURO}/100 kg.`, figure: `50 ${EURO}/100 kg`, day: null };
+  const BN_POINT_EUROS = { text: 'Zentrobe Sheds sells below 1.2 bn. euros.', figure: '1.2 bn. euros', day: null };
+  const TEN_AND_TWELVE_MIO = { text: 'Zentrobe Sheds sells between 10 and 12 mio sheds.', figure: '10 and 12 mio', day: null };
+  const PER_CENT_A_YEAR = { text: 'Zentrobe Sheds grows under 19 per cent/year.', figure: '19 per cent/year', day: null };
+  const BRITISH_POUNDS_CAPITAL = { text: 'Zentrobe Sheds\' price falls below 50 British Pounds by then.', figure: '50 British Pounds', day: null };
+  const IN_EUROS = { text: 'Zentrobe Sheds reports sales below 1.2 billion in euros.', figure: '1.2 billion in euros', day: null };
+  const HONG_KONG = { text: 'Zentrobe Sheds\' price falls below Hong Kong $50.', figure: 'Hong Kong $50', day: null };
+  it.each([
+    ['stored euros/year after a size, written as dollars (LR-1)', EUROS_A_YEAR, 'the kettle brings in less than $1.2 billion a year', 'number/digit'],
+    ['stored euros/year after a size, written the same way', EUROS_A_YEAR, 'the kettle brings in less than 1.2 billion euros/year', 'shown'],
+    ['stored US cents/pound, written as dollars (LR-1)', US_CENTS_A_POUND, 'the kettle costs under $50', 'number/digit'],
+    ['a stored "1.2 EUR bn/year", written without its size (LR-2)', EUR_BN_A_YEAR, `the kettle brings in less than ${EURO}1.2 a year`, 'number/digit'],
+    ['a stored "1.2 EUR mio", written without it (LR-2)', EUR_MIO, `the kettle brings in less than ${EURO}1.2`, 'number/digit'],
+    ['a stored "1.2 EUR mio", written with it', EUR_MIO, `the kettle brings in less than ${EURO}1.2 mio`, 'shown'],
+    ['a stored euro sign and slash before another figure, written as dollars (LR-3)', EURO_SLASH, 'the kettle costs above $50', 'number/digit'],
+    ['a stored "1.2 bn. euros", written as dollars (LR-4)', BN_POINT_EUROS, 'the kettle brings in less than $1.2bn', 'number/digit'],
+    ['a stored "1.2 bn. euros", written as euros', BN_POINT_EUROS, `the kettle brings in less than ${EURO}1.2bn`, 'shown'],
+    ['a stored "between 10 and 12 mio", written "10" (LR-5)', TEN_AND_TWELVE_MIO, 'the kettle sells fewer than 10 lanterns', 'number/digit'],
+    ['a stored "between 10 and 12 mio", written the same way', TEN_AND_TWELVE_MIO, 'the kettle sells between 10 and 12 mio lanterns', 'shown'],
+    ['a stored "19 per cent/year", written "19" (LS-1)', PER_CENT_A_YEAR, 'the kettle slows by 19', 'number/digit'],
+    ['stored "British Pounds", written as dollars (LS-2)', BRITISH_POUNDS_CAPITAL, 'the kettle costs under $50', 'number/digit'],
+    ['stored "British Pounds", written as British pounds', BRITISH_POUNDS_CAPITAL, 'the kettle costs under 50 British pounds', 'shown'],
+    ['a stored "1.2 billion in euros", written as dollars (LS-3)', IN_EUROS, 'the kettle brings in below $1.2bn', 'number/digit'],
+    ['a stored "1.2 billion in euros", written as euros', IN_EUROS, `the kettle brings in below ${EURO}1.2bn`, 'shown'],
+    // LR-6, a stated limit: whose money it is, written before a money sign, is not read
+    ['a stored "Hong Kong $50", written "$50": shown (a stated limit, LR-6)', HONG_KONG, 'the kettle costs under $50', 'shown'],
+  ])('no word in the place of a unit or of money is dropped: %s', (_name, stored, line, expected) => {
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
   it('the question reads money after a size and a money code the same way, from the stored question (LM-1, LM-3)', () => {
     const euros = { text: 'Will Zentrobe Sheds keep sales above 1.2 billion euros?' };
     expect(outcomeOf(asked('Does the kettle keep bringing in more than $1.2bn?', { stored: euros }))).toBe('number/digit');

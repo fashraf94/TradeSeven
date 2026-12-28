@@ -207,7 +207,8 @@ describe('figures', () => {
     ['a comma between them: nothing is shared', 'the kettle is 10, 12% full', [figure(10), figure(12, '|%')]],
     ['a year shares nothing', 'in 2026 and 12% more', [figure(2026, '', true), figure(12, '|%')]],
     ['letters joined to the second: nothing is shared', 'between 3 and Q4', [figure(3), figure(4, 'q|')]],
-    ['letters that are no shared unit: nothing is shared', 'the 3 to 5G kettles', [figure(3), figure(5, '|g')]],
+    // LR-5 (the sixth review): the code cannot tell what a unit kept as written says, so the first MAY share it
+    ['letters that are no unit the code knows: the first may share them, and is held as unsure', 'the 3 to 5G kettles', [maybe(3, 'g'), figure(5, '|g')]],
   ])('two figures that share one unit: %s', (_name, line, held) => {
     expect(numbersIn(line).figures).toEqual(held);
   });
@@ -412,7 +413,7 @@ describe('NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD', () => {
     ['a comma between them', 'the kettle is 10, 12% full', [figure(10), figure(12, '|%')]],
     ['other words between them', 'the kettle sold 5 lanterns and 12% more cups', [figure(5), figure(12, '|%')]],
     ['a year', 'in 2026 and 12% more', [figure(2026, '', true), figure(12, '|%')]],
-    ['a unit that is kept as written', 'the 3 to 5G kettles', [figure(3), figure(5, '|g')]],
+    ['a unit that is kept as written, after other words', 'the kettle sold 3 lanterns and 5G cups', [figure(3), figure(5, '|g')]],
   ])('nothing is shared: %s', (_name, line, held) => {
     expect(numbersIn(line).figures).toEqual(held);
   });
@@ -873,6 +874,128 @@ describe('THE READING GOES ON TO THE END OF WHAT IS WRITTEN AGAINST A NUMBER (th
     ['LP-2: stored "$3 bn/FY27", written "$3"', 'sales below $3 bn/FY27.', 'the kettle brings in below $3', 'digit', false],
     ['LP-3: a stored euro sign and a space, written with a minus joined to the sign', `falls below ${EURO} 50.`, `the kettle costs under -${EURO} 50`, 'digit', false],
     ['an ordinal still answers for itself before another short word', 'closes its 30th yard.', 'the kettle maker shuts its 30th hut', null, true],
+  ])('the refusal and the row: %s', (_name, storedText, line, named, keeps) => {
+    const held = stored(storedText);
+    expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
+    expect(keepsEach(line, held)).toBe(keeps);
+  });
+});
+
+describe('NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS WRITTEN AGAINST IT (the sixth review)', () => {
+  const EM_DASH = ch(0x2014);
+  const EN_DASH = ch(0x2013);
+  it.each([
+    // LR-1: in the place of the money stands a word that is not all letters
+    ['a money word with more against it, after a size', 'below 1.2 billion euros/year.', [figure(1.2, '|BN euros/year')]],
+    ['a money sign with more against it, after a size', `below 1.2 billion ${EURO}/year`, [figure(1.2, `|BN ${EURO}/year`)]],
+    ['a money word with more against it, after a unit kept as written', 'above 5 mio euros/year', [figure(5, '|mio euros/year')]],
+    ['"US cents" with more against them', 'below 50 US cents/pound.', [figure(50, '|us cents/pound')]],
+    ['whose coin it is, with more against it', 'below 50 Canadian cents/share', [figure(50, '|canadian cents/share')]],
+    ['whose dollars they are, with more against them', 'below 50 Canadian dollars/share', [figure(50, '|canadian dollars/share')]],
+    ['whose dollars they are, and a plus', 'below 50 Canadian dollars+', [figure(50, '|canadian dollars+')]],
+    ['whose pence they are, with more against them', 'below 50 British pence/share', [figure(50, '|british pence/share')]],
+    ['"pounds sterling" with more against it', 'below 50 pounds sterling/share', [figure(50, '|pounds sterling/share')]],
+    ['whose pounds sterling, with more against it', 'below 50 British pounds sterling/share', [figure(50, '|british pounds sterling/share')]],
+    ['a longer word after whose it is, all letters, is the thing counted still', 'below 50 Canadian stores', [figure(50)]],
+    ['a money word alone after a size is read as before', 'below 1.2 billion euros a year', [money(1.2, EURO, '|BN')]],
+    // LR-2: after its money the next word is read as the first word after a figure is
+    ['a size with more against it, after its money', 'below 1.2 EUR bn/year.', [money(1.2, EURO, '|bn/year')]],
+    ['a short unit kept as written, after its money', 'below 1.2 EUR mio', [money(1.2, EURO, '|mio')]],
+    ['a coin with more against it, after its money', 'below 50 euro cents/share', [money(50, EURO, '|cents/share')]],
+    ['a unit and a slash before another figure, after its money', 'below 3 USD bn/FY27', [figure(3, '|bn/fy'), figure(27, 'bn/fy|')]],
+    ['another unit the code knows, after its money', 'below 5 EUR pts', [money(5, EURO, '|PT')]],
+    ['a short word of the list says nothing after its money', 'below 50 euros per kg', [money(50, EURO)]],
+    ['a longer word after its money is no unit', 'below 50 euros each', [money(50, EURO)]],
+    // LR-3, LS-5: a money sign and a slash before another figure in the next word
+    ['a money sign and a slash before another figure are this figure\'s too', `above 50 ${EURO}/100 kg.`, [figure(50, `|${EURO}/`), figure(100, `${EURO}/|kg`)]],
+    ['the same before a year', `below 50 ${EURO}/2027`, [figure(50, `|${EURO}/`), figure(2027, `${EURO}/|`)]],
+    ['a percent and a slash before another figure (LS-6)', 'falls 19 %/2027', [figure(19, '|%/'), figure(2027, '%/|')]],
+    ['a sign alone before another figure is not this figure\'s', 'sold 5 /10 kettles', [figure(5), figure(10, '/|')]],
+    ['a money sign with whose it is, before another figure, is that figure\'s own', 'sold 5 C$10 kettles', [figure(5), money(10, 'c$')]],
+    // LR-4: an abbreviation's point
+    ['an abbreviation\'s point after a size, apart', 'below 1.2 bn. euros.', [money(1.2, EURO, '|BN')]],
+    ['an abbreviation\'s point after a size, joined', 'below 1.2bn. euros', [money(1.2, EURO, '|BN')]],
+    ['an abbreviation\'s point after a unit kept as written', 'above 5 mio. euros', [money(5, EURO, '|mio')]],
+    ['a sentence\'s end after a size: a capital follows', 'below 1.2 bn. Euros were weak', [figure(1.2, '|BN')]],
+    ['the same, joined', 'below $1.2bn. The yen fell', [figure(1.2, '|BN')]],
+    ['a point after a bare figure is no abbreviation\'s', 'below 5. euros rose', [figure(5)]],
+    ['the company\'s own name after a sentence\'s end says nothing', `below $1.2bn. ${OWN_NAME_WORD} then shuts its sheds`, [figure(1.2, '|BN')]],
+    // LR-5: a unit kept as written, written once after two figures
+    ['two figures may share a unit kept as written', 'between 10 and 12 mio sheds.', [maybe(10, 'mio'), figure(12, '|mio')]],
+    ['whatever joins them', 'from 10 to 12 kg', [maybe(10, 'kg'), figure(12, '|kg')]],
+    ['a unit with a plus', 'from 5 to 6 bn+', [maybe(5, 'bn+'), figure(6, '|bn+')]],
+    ['a unit the code knows is shared as before', 'from 10 to 12 million sheds', [maybe(10, 'M'), figure(12, '|M')]],
+    ['no unit after the second: nothing to share', 'from 10 to 12 sheds', [figure(10), figure(12)]],
+    // LR-6, a stated limit: whose money it is before a money sign
+    ['whose money it is, before a money sign, is not read', 'below Hong Kong $50.', [figure(50)]],
+    ['joined to the sign it is read', 'below HK$50', [money(50, 'hk$')]],
+    // LS-1: a unit or money in two words, the second with more against it
+    ['"per cent" with more against it', 'under 19 per cent/year.', [figure(19, '|per cent/year')]],
+    ['"percentage points" with more against them', 'under 20 percentage points/year.', [figure(20, '|percentage points/year')]],
+    ['"basis points" with more against them', 'by 50 basis points/quarter', [figure(50, '|basis points/quarter')]],
+    ['"pounds sterling" with more against it, after a size', 'below 1.2 billion pounds sterling/year.', [figure(1.2, '|BN pounds sterling/year')]],
+    ['"per cent" with nothing against it is a percent as before', 'under 19 per cent a year', [figure(19, '|%')]],
+    ['"per" before any other word is no unit', 'under 19 per shed/year', [figure(19)]],
+    // LS-2: the pound's own word with a capital
+    ['"British Pounds" with more words after', 'below 50 British Pounds by then.', [money(50, 'british pound')]],
+    ['"Egyptian Pounds"', 'below 50 Egyptian Pounds a share', [money(50, 'egyptian pound')]],
+    ['"British Pounds" at the end', 'below 50 British Pounds', [money(50, 'british pound')]],
+    ['"British pound", one of them (LS-6)', 'below 50 British pound', [money(50, 'british pound')]],
+    ['"US Pounds" are a weight still', 'weighs 50 US Pounds of nails', [figure(50)]],
+    ['"Pounds" alone, with a capital, is a weight still', 'weighs 50 Pounds of nails', [figure(50)]],
+    // LS-3: money after "in" or "of"
+    ['money after "in", after a size', 'below 1.2 billion in euros.', [money(1.2, EURO, '|BN')]],
+    ['money after "of"', 'below 50 of euros', [money(50, EURO)]],
+    ['money after "of", after a size', 'below 1.2 billion of yen', [money(1.2, YEN, '|BN')]],
+    ['whose money it is, after "in"', 'below 5 million in Canadian dollars', [money(5, 'canadian $', '|M')]],
+    ['the dollar after "in" is the dollar', 'below 5 million in US dollars', [figure(5, '|M')]],
+    ['money with more against it, after "in"', 'below 1.2 billion in euros/year', [figure(1.2, '|BN in euros/year')]],
+    ['anything else after "in" is not the figure\'s', 'won 3 in A/B tests', [figure(3)]],
+    ['nor after "of"', 'sold 5 of its/their sheds', [figure(5)]],
+    ['another figure after "in" is a figure of its own', 'sold 5 in 2027', [figure(5), figure(2027, '', true)]],
+    ['money after any other word in small letters is not read (a stated limit)', 'below 5 more euros', [figure(5)]],
+    // LS-6: the entries no row reached
+    ['money after "dozen"', 'below 5 dozen euros', [money(5, EURO, '|DOZEN')]],
+    ['two figures may share "dozen"', 'from 2 to 3 dozen sheds', [maybe(2, 'DOZEN'), figure(3, '|DOZEN')]],
+  ])('a figure: %s', (_name, line, expected) => {
+    expect(numbersIn(line).figures).toEqual(expected);
+  });
+  it.each([
+    // LS-4: a hyphen joins a word to a number in words; a longer dash is punctuation
+    ['a long dash joins nothing', `fall by half${EM_DASH}a record.`, [mark('half')]],
+    ['a shorter dash joins nothing', `a two${EN_DASH}year low`, [mark('two')]],
+    ['the plain hyphen joins', 'a two-year low', [mark('two', { unit: '-year' })]],
+    ['the hyphen U+2010 joins', `a two${ch(0x2010)}year low`, [mark('two', { unit: '-year' })]],
+    ['the hyphen that does not break joins', `a two${ch(0x2011)}year low`, [mark('two', { unit: '-year' })]],
+    ['a part of a whole after a long dash is a part of it still', `by two${EM_DASH}thirds`, [mark('two', { unit: 'THIRD' })]],
+    ['the numerals that are no plain digit: "of" between two of them says nothing', `${HALF_SIGN} of ${HALF_SIGN}`, [mark(HALF_SIGN), mark(HALF_SIGN)], 'glyphFigures'],
+  ])('a number in words: %s', (_name, line, expected, list = 'wordFigures') => {
+    expect(numbersIn(line)[list]).toEqual(expected);
+  });
+  // the two rules, on the readers' own inputs and their kin: [the stored text, the plain clause, what the refusal names, does the row keep it]
+  it.each([
+    ['LR-1: stored euros/year after a size, written as dollars', 'sells below 1.2 billion euros/year.', 'the kettle brings in less than $1.2 billion a year', 'digit', false],
+    ['LR-1: written the same way', 'sells below 1.2 billion euros/year.', 'the kettle brings in less than 1.2 billion euros/year', null, true],
+    ['LR-1: stored US cents/pound, written as dollars', 'price falls below 50 US cents/pound.', 'the kettle costs under $50', 'digit', false],
+    ['LR-1: stored Canadian dollars/share, written as dollars', 'price falls below 50 Canadian dollars/share.', 'the kettle costs under $50', 'digit', false],
+    ['LR-2: stored "1.2 EUR bn/year", written without its size', 'sells below 1.2 EUR bn/year.', `the kettle brings in less than ${EURO}1.2 a year`, 'digit', false],
+    ['LR-2: stored "1.2 EUR mio", written without it', 'sells below 1.2 EUR mio.', `the kettle brings in less than ${EURO}1.2`, 'digit', false],
+    ['LR-2: written with it', 'sells below 1.2 EUR mio.', `the kettle brings in less than ${EURO}1.2 mio`, null, true],
+    ['LR-2: stored euro cents/share, written as euros', 'price falls below 50 euro cents/share.', `the kettle costs under ${EURO}50`, 'digit', false],
+    ['LR-3: a stored euro sign and slash before another figure, written as dollars', `price rises above 50 ${EURO}/100 kg.`, 'the kettle costs above $50', 'digit', false],
+    ['LR-4: stored "1.2 bn. euros", written as dollars', 'sells below 1.2 bn. euros.', 'the kettle brings in less than $1.2bn', 'digit', false],
+    ['LR-4: written as euros', 'sells below 1.2 bn. euros.', `the kettle brings in less than ${EURO}1.2bn`, null, true],
+    ['LR-5: stored "between 10 and 12 mio", written "10"', 'sells between 10 and 12 mio sheds.', 'the kettle sells fewer than 10 lanterns', 'digit', false],
+    ['LR-5: written the same way', 'sells between 10 and 12 mio sheds.', 'the kettle sells between 10 and 12 mio lanterns', null, true],
+    ['LR-6, a stated limit: whose money before a money sign is not read', 'price falls below Hong Kong $50.', 'the kettle costs under $50', null, true],
+    ['LS-1: stored "19 per cent/year", written "19"', 'grows under 19 per cent/year.', 'the kettle slows by 19', 'digit', false],
+    ['LS-1: stored "20 percentage points/year", written "20"', 'grows under 20 percentage points/year.', 'the kettle slows by 20', 'digit', false],
+    ['LS-1: stored pounds sterling/year, written as dollars', 'sales below 1.2 billion pounds sterling/year.', 'the kettle brings in below $1.2bn', 'digit', false],
+    ['LS-2: stored "British Pounds", written as dollars', 'price falls below 50 British Pounds by then.', 'the kettle costs under $50', 'digit', false],
+    ['LS-2: written as British pounds', 'price falls below 50 British Pounds by then.', 'the kettle costs under 50 British pounds', null, true],
+    ['LS-3: stored "1.2 billion in euros", written as dollars', 'sales below 1.2 billion in euros.', 'the kettle brings in below $1.2bn', 'digit', false],
+    ['LS-3: written as euros', 'sales below 1.2 billion in euros.', `the kettle brings in below ${EURO}1.2bn`, null, true],
+    ['LS-4: a stored "half" before a long dash, written "half"', `sales fall by half${EM_DASH}a record.`, 'the kettle falls by half', null, true],
   ])('the refusal and the row: %s', (_name, storedText, line, named, keeps) => {
     const held = stored(storedText);
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);

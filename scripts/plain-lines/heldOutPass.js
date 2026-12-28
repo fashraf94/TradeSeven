@@ -30,6 +30,8 @@
 //   - the counts page: numbers only. No sentence, no company's name and no model line is on it or on the screen.
 // If the tool fails while counting, neither file is lost: in the place of the counts stand the money and a line that
 // says the counts could not be made, the screen says the money, and the run ends with 3.
+// What was pinned (the words version, the hashes of the call, of the word list and of the rule files) is read ONCE,
+// before the go: the screen says it then, and both files say the same pins after the pass.
 //
 // A change to the prompt or the rules after the pass spends the held-out side: ask before it.
 
@@ -425,9 +427,14 @@ function countLines(c, label) {
 
 /** The head both files open with: what ran, what was pinned, and the money. Numbers and fixed words only. */
 const moneyOf = ({ spentUsd, stoppedAtCap }) => `counted against the cap: ${usd(spentUsd)}; stopped at the cap: ${stoppedAtCap ? 'YES, the forms left were not run' : 'no'}`;
-/** `spentUsd` left out: the head of a file opened before the first call, which says what the cap is and not yet what was spent. */
-function headOf({ dry, at, folders, capUsd, spentUsd = undefined, stoppedAtCap = false, markedCount }) {
-  const p = pinsOf();
+/**
+ * `spentUsd` left out: the head of a file opened before the first call, which says what the cap is and not yet what
+ * was spent. `pins`: what was pinned. THE RUN TAKES THE PINS ONCE, BEFORE THE GO, and hands the same ones to every
+ * page (the sixth review): no page reads a rule file again after the calls, so a file that can no longer be read by
+ * then costs no page, and each page says the pins the screen said before the go.
+ */
+function headOf({ dry, at, folders, capUsd, spentUsd = undefined, stoppedAtCap = false, markedCount, pins = pinsOf() }) {
+  const p = pins;
   return [
     dry ? '**DRY RUN ON MADE-UP FORMS. No model was called and nothing here is a result.**' : '**The held-out pass. One pass only: a change to the prompt or the rules after it spends the held-out side.**',
     '',
@@ -465,20 +472,24 @@ export function countsPageOf({ rows, stoppedEarly = null, printClosed = true, ..
   ].join('\n');
 }
 
+/** Said where the counts page's own counts could not be made and the exam owner's file was already given its closing counts. */
+const CLOSING_COUNTED_LINE = 'The exam owner\'s file holds its closing counts: they were made and added before this failure.';
 /** What stands where the counts would, when the tool failed while counting. `error`: the failure's name, never its words. */
 const uncountedLineOf = (error, forms) => `**THE COUNTS COULD NOT BE MADE: the tool failed while counting (${error}). The money does not depend on them: it was counted as each call was made. Forms worked on: ${forms}.**`;
 
 /**
  * The page that stands for the counts page when the counts themselves could not be made: its head, with the money,
- * and what happened. Numbers and the tool's own fixed words only.
+ * and what happened. Numbers and the tool's own fixed words only. `closingCounted`: the exam owner's file was given
+ * its closing part WITH its counts before this failure, and the page says so.
  */
-export function uncountedPageOf({ rows, error, stoppedEarly = null, printClosed = true, ...head }) {
+export function uncountedPageOf({ rows, error, stoppedEarly = null, printClosed = true, closingCounted = false, ...head }) {
   return [
     `# Plain lines, the held-out pass: counts${head.dry ? ' (DRY RUN)' : ''}`,
     '',
     ...headOf({ ...head, markedCount: head.markedSymbols }),
     uncountedLineOf(error, rows.length),
     '',
+    ...(closingCounted ? [CLOSING_COUNTED_LINE, ''] : []),
     ...(stoppedEarly ? [`**THE PASS STOPPED EARLY: the exam owner's file could not be added to after form ${stoppedEarly.after} (${stoppedEarly.error}). No further call was made. The last of the forms worked on is not in that file, or only in part.**`, ''] : []),
     ...(printClosed ? [] : [`**The pass ran to its end, but the exam owner's file could not be given its closing part: it holds every form and does not end with "${END_LINE}".**`, '']),
     'This page holds numbers and the tool\'s own fixed words. It holds no sentence, no company\'s name and no line a model wrote.',
@@ -513,9 +524,16 @@ export function unseenOf(v) {
 }
 /**
  * Who wrote a line: code (a test of kind `price`), the model, or nobody. `called` false: no call was made for the
- * form (the cap was reached before it), so the model was never asked and no line of its was written.
+ * form (the cap was reached before it), so the model was never asked and no line of its was written. A call that was
+ * made and from which no such line was kept (it failed or was cut off, or its answer was not whole, or left the line
+ * out) gave no line either, and the line says that: "written by the model" stands only over a line of the model's
+ * that is there to read, under it (the sixth review). Which of these it was is in the refusal's own words below it.
  */
-const writerOf = (line, called) => (line.by === 'code' ? 'written by CODE (no model, no cost)' : called ? 'written by the model' : 'NOT WRITTEN (no call was made for this form: the model was not asked)');
+const writerOf = (line, called) => {
+  if (line.by === 'code') return 'written by CODE (no model, no cost)';
+  if (!called) return 'NOT WRITTEN (no call was made for this form: the model was not asked)';
+  return typeof line.written === 'string' ? 'written by the model' : 'NO LINE KEPT (the model was asked: its call failed or was cut off, or its answer was not whole or left this line out)';
+};
 function lineBlock(name, line, own, called) {
   const unseen = unseenOf(line.written);
   return [
@@ -857,8 +875,10 @@ export const USAGE = [
  * @param {Function} [a.turn]  a test's stand-in for the model in a real-shaped run; left out, the app's own adapter
  * @param {Function} [a.settle]  the wait before lines typed ahead are thrown away; left out, TYPED_AHEAD_SETTLE_MS
  * @param {Function} [a.blockOf]  a test's stand-in for the builder of one form's block; left out, formBlockOf
+ * @param {Function} [a.takePins]  a test's stand-in for the reading of the pins; left out, pinsOf. It is called ONCE,
+ *   before the go
  */
-export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, now = Date.now, tmpdir = os.tmpdir(), repoRoot = REPO_ROOT, settle = () => new Promise((resolve) => { setTimeout(resolve, TYPED_AHEAD_SETTLE_MS); }), blockOf = formBlockOf }) {
+export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, now = Date.now, tmpdir = os.tmpdir(), repoRoot = REPO_ROOT, settle = () => new Promise((resolve) => { setTimeout(resolve, TYPED_AHEAD_SETTLE_MS); }), blockOf = formBlockOf, takePins = pinsOf }) {
   const say = (line = '') => io.output.write(`${line}\n`);
   const refuse = (why) => { say(`REFUSED: ${why}`); say(USAGE); return { code: 2, refused: why }; };
   const a = argsOf(argv);
@@ -933,7 +953,15 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   const forms = read.flatMap((r) => r.forms);
   const toCall = forms.filter(getsLines).length;
   const most = mostOneCallUsd();
-  const pins = pinsOf();
+  // THE PINS ARE TAKEN ONCE, HERE, BEFORE THE GO: the screen says them now and every page says the same ones later.
+  // Rule files that cannot be read for their pins are a refusal, before any call
+  let pins;
+  try {
+    pins = takePins();
+  } catch (err) {
+    close();
+    return refuse(`the rule files could not be read for their pins (${nameOf(err)}): no call was made and no file was written`);
+  }
   // before the go, the screen says what the go buys, in numbers: each folder by its place in the list, never by a name
   read.forEach((r, i) => say(`records folder ${i + 1}: files that end in .json ${r.files}; read as a record ${r.forms.length}; not read as a record ${r.unreadable}; forms that get plain lines ${r.forms.filter(getsLines).length}.`));
   say(`Folders ${read.length}; records ${forms.length}; forms that get plain lines ${toCall}; files not read as a record ${read.reduce((n, r) => n + r.unreadable, 0)}.`);
@@ -951,7 +979,7 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   close();
 
   // THE EXAM OWNER'S FILE IS OPENED BEFORE THE FIRST CALL: a folder that cannot be made or written in costs nothing
-  const head = { dry: a.dry, at: new Date(now()).toISOString(), folders: read, capUsd: a.cap, markedSymbols: symbols.marked.size };
+  const head = { dry: a.dry, at: new Date(now()).toISOString(), folders: read, capUsd: a.cap, markedSymbols: symbols.marked.size, pins };
   const printPath = path.join(a.out, names.print);
   try {
     fs.mkdirSync(a.out, { recursive: true });
@@ -995,12 +1023,17 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
    * THE COUNTS ARE MADE UNDER A GUARD (the fifth review): counting reads every form the pass kept, and a fault of the
    * tool there costs neither the money on the screen, nor the counts page, nor the end of the exam owner's file. In
    * the place of the counts stand the money and a line that says they could not be made, and the run ends with 3.
+   * What stands in their place reads no file and counts nothing: its head is made from the pins taken before the go
+   * and from what the file's own opening was made from before the first call.
+   * THE COUNTS ARE MADE TWICE, once for the closing part of the exam owner's file and once for the counts page, AND
+   * EACH MAKING HAS ITS OWN WORD HERE (the sixth review): the screen says of each only what is true of it.
    */
-  let uncounted = null;
-  const counted = (build, instead) => { try { return build(); } catch (err) { uncounted = nameOf(err); return instead(uncounted); } };
+  let closingUncounted = null; // the failure's name, when the closing part's counts could not be made
+  let pageUncounted = null; // the failure's name, when the counts page's counts could not be made
+  const counted = (build, instead, failed) => { try { return build(); } catch (err) { const error = nameOf(err); failed(error); return instead(error); } };
   const about = { rows, ...head, spentUsd, stoppedAtCap };
-  const sayUncounted = () => say(`THE COUNTS COULD NOT BE MADE (${uncounted}): the tool failed while counting. Counted against the cap: ${usd(spentUsd)}; stopped at the cap: ${stoppedAtCap ? 'YES' : 'no'}. The page below holds the money and no counts.`);
-  const sayCountsNotWritten = (error) => say(`THE COUNTS PAGE COULD NOT BE WRITTEN (${error}). ${uncounted === null ? 'The counts are' : 'What it would hold is'} on this screen, below.`);
+  const sayPageUncounted = () => say(`THE COUNTS COULD NOT BE MADE (${pageUncounted}): the tool failed while counting. Counted against the cap: ${usd(spentUsd)}; stopped at the cap: ${stoppedAtCap ? 'YES' : 'no'}. The page below holds the money and no counts.`);
+  const sayCountsNotWritten = (error) => say(`THE COUNTS PAGE COULD NOT BE WRITTEN (${error}). ${pageUncounted === null ? 'The counts are' : 'What it would hold is'} on this screen, below.`);
   const unbuilt = rows.filter((r) => r.blockError).length;
   const noted = rows.filter((r) => r.blockNoted).length;
   if (unbuilt > 0) say(`FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: ${unbuilt}. In the exam owner's file a note stands in the place of ${noted} of them, with what could be written of the form's block${noted === unbuilt ? '; none of them stopped the pass' : '; the note of the last could not be added to that file, and the pass stopped there'}. They are counted as any other form is.`);
@@ -1010,8 +1043,8 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
     // of what was worked on are kept (numbers only)
     say(`THE PASS STOPPED EARLY after form ${stoppedEarly.after} (${stoppedEarly.error}): no further call was made. The exam owner's file holds the forms before that and does not end with "${END_LINE}".`);
     say(`Counted against the cap so far: ${usd(spentUsd)}. Form ${stoppedEarly.after + 1} was worked on and is not in that file, or only in part: what it cost is in that sum.`);
-    const countsPage = counted(() => countsPageOf({ ...about, stoppedEarly }), (error) => uncountedPageOf({ ...about, stoppedEarly, error }));
-    if (uncounted !== null) sayUncounted();
+    const countsPage = counted(() => countsPageOf({ ...about, stoppedEarly }), (error) => uncountedPageOf({ ...about, stoppedEarly, error }), (error) => { pageUncounted = error; });
+    if (pageUncounted !== null) sayPageUncounted();
     const countsError = writeCounts(countsPage);
     if (countsError !== null) sayCountsNotWritten(countsError);
     say('');
@@ -1023,22 +1056,32 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
 
   // the exam owner's file gets its closing part, and the counts page is written: each on its own
   let closeError = null;
-  const closing = counted(() => printClosingOf({ rows, spentUsd, stoppedAtCap }), (error) => uncountedClosingOf({ rows, spentUsd, stoppedAtCap, error }));
+  const closing = counted(() => printClosingOf({ rows, spentUsd, stoppedAtCap }), (error) => uncountedClosingOf({ rows, spentUsd, stoppedAtCap, error }), (error) => { closingUncounted = error; });
   try {
     fs.appendFileSync(printPath, closing, 'utf8');
   } catch (err) {
     closeError = nameOf(err);
   }
   const printClosed = closeError === null;
-  const countsPage = counted(() => countsPageOf({ ...about, printClosed }), (error) => uncountedPageOf({ ...about, printClosed, error }));
+  // the exam owner's file holds its closing counts only when they were made AND added
+  const closingCounted = printClosed && closingUncounted === null;
+  const countsPage = counted(() => countsPageOf({ ...about, printClosed }), (error) => uncountedPageOf({ ...about, printClosed, closingCounted, error }), (error) => { pageUncounted = error; });
   // the counts page is written BEFORE the screen says where the closing counts are: it says only where they are
   const countsError = writeCounts(countsPage);
-  if (uncounted !== null) sayUncounted();
-  if (!printClosed) say(`THE EXAM OWNER'S FILE COULD NOT BE GIVEN ITS CLOSING PART (${closeError}). THE PASS DID NOT STOP EARLY: every form is in that file, which does not end with "${END_LINE}"; its closing counts ${uncounted !== null ? 'could not be made' : `are ${countsError === null ? 'on the counts page and ' : ''}on this screen, below`}.`);
+  // closing counts that were made, could not be added to the file, and that the counts page cannot stand in for:
+  // they go on the screen themselves, after the page (numbers and fixed words only, as the page is)
+  const closingOnScreen = !printClosed && closingUncounted === null && pageUncounted !== null;
+  if (pageUncounted !== null) sayPageUncounted();
+  if (pageUncounted !== null && closingCounted) say(CLOSING_COUNTED_LINE);
+  if (closingUncounted !== null && pageUncounted === null) say(`THE CLOSING COUNTS OF THE EXAM OWNER'S FILE COULD NOT BE MADE (${closingUncounted}): the tool failed while counting.${printClosed ? ' In their place that file holds the money and a line that says so.' : ''} The counts are ${countsError === null ? 'on the counts page and ' : ''}on this screen, below.`);
+  const closingCountsAre = closingUncounted !== null ? 'could not be made' : closingOnScreen ? 'are on this screen, below the page' : `are ${countsError === null ? 'on the counts page and ' : ''}on this screen, below`;
+  if (!printClosed) say(`THE EXAM OWNER'S FILE COULD NOT BE GIVEN ITS CLOSING PART (${closeError}). THE PASS DID NOT STOP EARLY: every form is in that file, which does not end with "${END_LINE}"; its closing counts ${closingCountsAre}.`);
   if (countsError !== null) sayCountsNotWritten(countsError);
   say('');
   say(countsPage);
+  // without its last line: that line is the file's own end, and the file does not have it
+  if (closingOnScreen) say(closing.split('\n').filter((l) => l !== END_LINE).join('\n'));
   say(`The exam owner's file: ${printPath}`);
   if (countsError === null) say(`The counts page: ${countsPath}`);
-  return { code: printClosed && countsError === null && unbuilt === 0 && uncounted === null ? 0 : 3, rows: rows.length, spentUsd, stoppedAtCap, files: names };
+  return { code: printClosed && countsError === null && unbuilt === 0 && closingUncounted === null && pageUncounted === null ? 0 : 3, rows: rows.length, spentUsd, stoppedAtCap, files: names };
 }
