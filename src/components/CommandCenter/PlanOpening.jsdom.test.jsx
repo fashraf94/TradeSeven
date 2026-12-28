@@ -154,6 +154,17 @@ describe.each(['phone', 'desktop'])('the Plans tab\'s row, %s', (layout) => {
     expect(one('[data-hub-plan-idea]').textContent).toBe(`You asked about "${'abcde '.repeat(23).trimEnd()}\u2026" If demand goes up, Northline Grid does more business.`);
   });
 
+  // The plan thread's rulings on Part A's questions 5 and 7: a pair of quote marks typed around all of the words is not said twice, two
+  // pairs inside them stay, and a face typed after the end mark gets no full stop.
+  it.each([
+    ['a thought typed inside its own quote marks', '"The grid is full"', 'You said "The grid is full." If you are right, Northline Grid does more business.'],
+    ['two pairs inside the words', '"Cheap" is the new "premium"', 'You said ""Cheap" is the new "premium"." If you are right, Northline Grid does more business.'],
+    ['a face typed after the end mark', 'To the moon! :)', 'You said "To the moon! :)" If you are right, Northline Grid does more business.'],
+  ])('%s', (_name, typed, sentence) => {
+    showBoard(layout, rowOf({ ...KINDS['a typed thought'].sent, direction: typed }));
+    expect(one('[data-hub-plan-idea]').textContent).toBe(sentence);
+  });
+
   it('an offered direction whose id has no sentence here reads as an area, in the direction\'s own words', () => {
     showBoard(layout, rowOf({ direction: 'A direction added later', cameFrom: { kind: 'offered', offerId: 'a-direction-added-later' }, sells: SELLS }));
     const idea = one('[data-hub-plan-idea]');
@@ -212,6 +223,15 @@ describe.each(['phone', 'desktop'])('the top of a plan\'s own page, %s', (layout
     const long = `${'abcde '.repeat(60)}the end`;
     showPage(layout, rowOf({ ...KINDS['a typed thought'].sent, direction: long }));
     expect(one('[data-hub-plan-opening]').textContent).toBe(`You said "${long}." If you are right, Northline Grid does more business.`);
+  });
+
+  it.each([
+    ['a thought typed inside its own quote marks', '"The grid is full"', 'You said "The grid is full." If you are right, Northline Grid does more business.'],
+    ['two pairs inside the words', '"Cheap" is the new "premium"', 'You said ""Cheap" is the new "premium"." If you are right, Northline Grid does more business.'],
+    ['a face typed after the end mark', 'To the moon! :)', 'You said "To the moon! :)" If you are right, Northline Grid does more business.'],
+  ])('%s', (_name, typed, sentence) => {
+    showPage(layout, rowOf({ ...KINDS['a typed thought'].sent, direction: typed }));
+    expect(one('[data-hub-plan-opening]').textContent).toBe(sentence);
   });
 
   it('where the direction started stays, under the sentence and what the company sells', () => {

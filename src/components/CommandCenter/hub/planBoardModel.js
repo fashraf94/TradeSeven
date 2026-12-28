@@ -107,12 +107,13 @@ function offeredOpeningOf(offerId) {
 
 /**
  * A mark that ends a player's own words: theirs is kept. A full stop, a question mark or an exclamation mark in any script (Unicode's
- * sentence terminals), or "…"; and after it, what may still stand without ending anything: a quote mark or a bracket of any script that
- * closes the words ('He said "stop."'), a picture such as a rocket and the space before it, and a character that draws nothing (the one
- * that turns a sign into a picture, or sets which way the writing runs). A face typed with marks, as in "To the moon! :)", is no picture:
- * it counts as words, and a full stop follows it.
+ * sentence terminals), or "…". THE WORDS HAVE THEIR OWN END MARK WHEN NO LETTER AND NO FIGURE STANDS AFTER THEIR LAST ONE (the plan
+ * thread's ruling of 27 Dec 2026 on Part A's question 7). What may stand after it ends nothing and hides nothing: a quote mark or a
+ * bracket that closes the words ('He said "stop."'), a picture such as a rocket, a character that draws nothing, and a face typed with
+ * marks: "To the moon! :)" is quoted as typed, with no full stop added. A letter or a figure after the mark is more words ("Is it full?
+ * yes", "Version 2.0"), and those words get the full stop.
  */
-const ENDS = /[\p{Sentence_Terminal}…][\p{Quotation_Mark}\p{Close_Punctuation}\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\p{Default_Ignorable_Code_Point}\s]*$/u;
+const ENDS = /[\p{Sentence_Terminal}…][^\p{L}\p{N}]*$/u;
 /**
  * A mark left at the end that ends nothing, in any script: a comma, a colon, a semicolon (Unicode's marks that end a clause, less the ones
  * that end a sentence), a long dash, and the space before it. It goes, and the full stop takes its place.
@@ -138,6 +139,25 @@ const UNSEEN = /^[\s\p{Default_Ignorable_Code_Point}]*$/u;
 
 /** The player's words on one line: a row of spaces or a line break between two words is one space, and none stands at either end. */
 const oneLineOf = (typed) => (typeof typed === 'string' ? typed.trim().replace(/\s+/g, ' ') : '');
+
+/** The quote marks a player may type around a whole thought, as pairs: straight or curly, double or single. */
+const TYPED_PAIRS = /* @__PURE__ */ Object.freeze([['"', '"'], ["'", "'"], ['\u201C', '\u201D'], ['\u2018', '\u2019']]);
+/**
+ * The player's words (on one line) without THE ONE PAIR OF QUOTE MARKS TYPED AROUND ALL OF THEM. The sentence quotes the words itself, so
+ * a pair of their own would stand twice. The pair goes only when the words begin and end with marks that match as one pair and neither of
+ * its marks stands anywhere between them. Only one pair, and everything else stays as typed: a mark at one end only, a mark inside, and
+ * two pairs as in '"Cheap" is the new "premium"', where the first mark and the last are no pair (taking them would break the words). A
+ * pair around nothing leaves no words, and then nothing opens the plan. (The plan thread's ruling of 27 Dec 2026 on Part A's question
+ * 5, on the words' owner's condition.)
+ */
+function unpairedOf(words) {
+  for (const [opens, closes] of TYPED_PAIRS) {
+    if (words.length < 2 || !words.startsWith(opens) || !words.endsWith(closes)) continue;
+    const between = words.slice(1, -1);
+    return between.includes(opens) || between.includes(closes) ? words : between.trim();
+  }
+  return words;
+}
 
 /** The words without what hangs at their end. A hyphen goes only when it is no part of the last word. */
 function unhungOf(words) {
@@ -188,7 +208,8 @@ function quotedWordsOf(words, most) {
  * THE SENTENCE A PLAN OPENS WITH (plain plan ideas, Part A; the plan thread's go of 27 Dec 2026), from the row's own facts: where the plan
  * came from (`cameFrom`, the server's code), the player's words (`direction`) and the company. Every word of it is hubCopy.js's (`opening`).
  *   - an offered direction: its own approved sentence, by the catalogue's id. It quotes nothing: the player typed nothing;
- *   - words the player typed, a thought or an area: their words in quotes, then the half from "If" on;
+ *   - words the player typed, a thought or an area: their words in quotes (less a pair of quote marks typed around all of them), then
+ *     the half from "If" on;
  *   - an offered direction whose id has no sentence: it reads as an area, in the direction's own words;
  *   - only a company or a ticker, or a row that says nothing of where it came from: null. Nothing opens it, and the page is as it was.
  * `most`: cut the player's words past that many characters (the board's row); null says them whole (a plan's own page).
@@ -205,7 +226,7 @@ export function openingOf(row, { most = null } = {}) {
     return { kind: 'offered', whole: then, said: null, then };
   }
   const kind = from.kind === 'thought' ? 'thought' : from.kind === 'area' || from.kind === 'offered' ? 'area' : null;
-  const words = oneLineOf(row.direction);
+  const words = unpairedOf(oneLineOf(row.direction));
   if (kind === null || UNSEEN.test(words)) return null;
   const said = PLANS.opening[kind].said(quotedWordsOf(words, most));
   const then = PLANS.opening[kind].then(company);
