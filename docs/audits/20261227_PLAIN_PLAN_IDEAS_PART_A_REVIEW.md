@@ -2,7 +2,7 @@
 
 **Date:** 27 Dec 2026. **Branch:** `claude/plain-plan-ideas`. **Reviewed:** the whole of Part A, 29 files against main. The build record is `20261227_PLAIN_PLAN_IDEAS_PART_A_BUILD.md`; "the go", "the prompt" and "the words page" are named there.
 
-The prompt asks for this review: "The review is mandatory at this size: fresh Sonnet 5.6 readers on a `git archive` copy, read-only". Lines are those of `66057e6fa`, filled in by a script.
+The prompt asks for this review: "The review is mandatory at this size: fresh Sonnet 5.6 readers on a `git archive` copy, read-only". Lines are those of `62bb1a7b3`, filled in by a script.
 
 ## 1. Verdict
 
@@ -118,11 +118,11 @@ The reader found both loops of the rule sound (each pass returns or works on a s
 - **A figure at the cut.** The second round asked that a word ending exactly at the cut be kept when a comma follows it. Done to the letter, "1,000" cut after "1" would read as "1…". The rule keeps the word only when the marks after it are followed by a space, and a row holds it.
 - **A fix that was not made.** For PZ-4 the first idea was one more branch in a pattern that already repeats. On a long row of hyphens that shape can take a very long time to fail. It was dropped before it was written.
 - **Two of the builder's own new rows were wrong at first** (a path written wrongly, and ids that differ between two runs) and were corrected before the first commit that holds them.
-- **Main moved twice** during the build (pull requests 1249 and 1250). Each time main was merged into the branch and the closing checks were run on the merged code.
+- **Main moved three times** during the build (pull requests 1249, 1250 and 1248). Each time main was merged into the branch and the closing checks were run on the merged code.
 
 ## 5. The planted bugs
 
-Every bug was planted alone, in a private copy of `66057e6fa` in WSL, followed by the tests named for it; the file was then put back by writing its own text back. "Caught" means a test went red, on a row that was read and fits the bug, and not by a timeout alone. 149 planted, 149 caught. Not caught: none.
+Every bug was planted alone, in a private copy of `62bb1a7b3` in WSL, followed by the tests named for it; the file was then put back by writing its own text back. "Caught" means a test went red, on a row that was read and fits the bug, and not by a timeout alone. 149 planted, 149 caught. Not caught: none.
 
 **List 1. The build's own rules: the words, the row, the screen, the copy** (49 planted, 49 caught)
 
