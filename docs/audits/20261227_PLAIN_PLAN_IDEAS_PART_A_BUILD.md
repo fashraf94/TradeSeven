@@ -1,10 +1,10 @@
 # Build record: plans that open with the idea in plain words, Part A
 
-**Date:** 27 Dec 2026. **Branch:** `claude/plain-plan-ideas`, cut from `main` at `a18336d37`. Main was taken in three times: at `1b527b3ff` after pull request 1249 merged, at `2b12e7d0f` after pull request 1250 merged, and at `b0b275397` after pull request 1248 merged. This build's last code edit is `66057e6fa`, the third review round's fixes. The final code is `62bb1a7b3`: that commit, the first writing of these records, and the third merge of main, which changed no file of this build. **Switch:** none of its own. The Plans tab stands behind the research form's switch, which is `'off'` on main (`src/config/sharedResearchFlags.js:172`). **Status:** draft pull request on Hold. The founder merges.
+**Date:** 27 Dec 2026. **Branch:** `claude/plain-plan-ideas`, cut from `main` at `a18336d37`. Main was taken in four times: at `1b527b3ff` after pull request 1249 merged, at `2b12e7d0f` after pull request 1250, at `b0b275397` after pull request 1248, and at `343194319` after pull request 1247. This build's last code edit is `66057e6fa`, the third review round's fixes. The final code is `1a6ffe1a9`: that commit, these records as first written, and the fourth merge of main. No merge changed a file of this build. **Switch:** none of its own. The Plans tab stands behind the research form's switch, which is `'off'` on main (`src/config/sharedResearchFlags.js:172`). **Status:** draft pull request on Hold. The founder merges.
 
 The go: the plan thread's page of 27 Dec 2026, 3:43 PM CT ("the go"), for session 1 (Part A) only. It answers `PHASE0_PLAIN_PLAN_IDEAS_DEC27_2026.md` ("the first look") and follows the build prompt of 2:34 PM CT, corrected 2:36 PM CT ("the prompt"). The approved words are on `WORDS_FOR_THE_PLAIN_IDEAS_BUILD_APPROVED_DEC27_2026.md` ("the words page"). The review record is `20261227_PLAIN_PLAN_IDEAS_PART_A_REVIEW.md`.
 
-Lines are those of `62bb1a7b3`. Every `path:line` in this record was filled in by a script from the line's own text at that commit, and checked again against the pushed branch. Every company, row and typed word in this record is made up.
+Lines are those of `1a6ffe1a9`. Every `path:line` in this record was filled in by a script from the line's own text at that commit, and checked again against the pushed branch. Every company, row and typed word in this record is made up.
 
 **Part B is not started.** No prompt, no check and no switch of it is in this branch.
 
@@ -19,9 +19,9 @@ Lines are those of `62bb1a7b3`. Every `path:line` in this record was filled in b
 | Tests on made-up rows, and the openings' test reading the catalogue's own ids | **Done.** Section 7 |
 | Planted bugs | **149 planted, one at a time. 149 caught**, none by a timeout alone, and every file put back. Section 7; the list is in the review record |
 | Fresh Sonnet 5.6 readers on a `git archive` copy | **7 readers in three rounds. 45 findings by their own grades: 0 HIGH, 14 MEDIUM, 31 LOW. All 45 were checked and CONFIRMED.** 32 fixed, 5 fixed in part, 3 as the go rules and asked of the plan thread, 5 left as they are and named. The review record |
-| The lint gate | **Exit code 0**, whole repository, on `62bb1a7b3`, on Linux |
-| The full suite in WSL, after the last code edit | **Exit code 0. Test Files 2098 passed, 16 skipped (2114). Tests 59650 passed, 231 skipped (59881)**, on `62bb1a7b3`, the final code with main taken in. Node 20, 8 workers, TZ=UTC, 682 seconds. Two earlier runs were also clean: before the second review's fixes, and on the last code edit `66057e6fa` before main moved the third time (section 8) |
-| A trial merge with `origin/main` and with each open draft | **Clean.** Main was taken in three times, and it never touched a file of this branch. Five open drafts (1251, 1247, 1094, 1070, 980): no conflict, and no file in common with any. Section 8 |
+| The lint gate | **Exit code 0**, whole repository, on `1a6ffe1a9`, on Linux |
+| The full suite in WSL, after the last code edit | **Exit code 0. Test Files 2099 passed, 16 skipped (2115). Tests 59689 passed, 231 skipped (59920)**, on `1a6ffe1a9`, the final code with main taken in. Node 20, 8 workers, TZ=UTC, 633 seconds. Three earlier runs were also clean: before the second review's fixes, on the last code edit `66057e6fa`, and after the third merge of main (section 8) |
+| A trial merge with `origin/main` and with each open draft (1251 was a draft, and was marked ready during the closing checks) | **Clean.** Main was taken in four times, and it never touched a file of this branch. Six open pull requests (1253, 1252, 1251, 1094, 1070, 980): no conflict, and no file in common with any. Section 8 |
 | D12: no guard list but the flag pin's, which is Part B's; "If the full suite shows another list in Part A, stop and ask" | **No guard list, census or baseline was changed**, and the full suite showed none |
 | Cost | $0. No model call, no search, no request to the live site, no read or write of the live database, no deploy |
 
@@ -156,18 +156,19 @@ All on Linux (WSL, Node 20, TZ=UTC) unless said.
 | The neighbouring tests (197 files) | `0b67ca7d7` | Exit 0. 195 files passed, 2 skipped; 9,123 tests passed |
 | Every test that walks the repository (127 files) | `ede3d6e33` | Exit 0. 8,015 tests passed. They are part of the full suite on the final code too |
 | The same 127 files, on the records' first writing | `dba1a3656` | Exit 1: 126 files passed, and one test timed out at 5 seconds in a file this build does not touch (`src/config/backingBetaFlags.test.js`), while another chat's full suite was running on the machine. The same test passed in the full suite on the final code, which holds that commit |
-| The build's transformer on the end-mark rules | `66057e6fa` (Windows); the file is the same in the final code | The seven patterns of the quoting rule come out as written, with no `new RegExp(` in the file's output, at the build's browser target. A production build on Linux: exit 0 at `62bb1a7b3`. None of the 63 built files holds these patterns or any opening's words, as expected while the form's switch is off and the build leaves the Plans tab's code out (the cause was not tested by a build with the switch on) |
+| The build's transformer on the end-mark rules | `66057e6fa` (Windows); the file is the same in the final code | The seven patterns of the quoting rule come out as written, with no `new RegExp(` in the file's output, at the build's browser target. A production build on Linux: exit 0 at `1a6ffe1a9`. None of the 63 built files holds these patterns or any opening's words, as expected while the form's switch is off and the build leaves the Plans tab's code out (the cause was not tested by a build with the switch on) |
 | The row and the top of the page in a real browser, headless Edge at 320, 390 and 1440 px, eight kinds of plan | `b4609eaf0` | No line runs past its box or the window. The "sells" line stands under the sentence at 13.5 px against 15.5 px. A 140-character thought takes five lines on the row at 390 px. Not looked at again after the review fixes, which changed no screen file |
-| The lint gate, whole repository | `62bb1a7b3` | Exit 0 |
-| The planted bugs | `62bb1a7b3` | 149 of 149 caught |
+| The lint gate, whole repository | `1a6ffe1a9` | Exit 0 |
+| The planted bugs | `1a6ffe1a9` | 149 of 149 caught |
 | The full suite, before the second review's fixes | `dae9e1344` | Exit 0. Test Files 2091 passed, 16 skipped (2107). Tests 59060 passed, 231 skipped (59291). 816 seconds |
 | The full suite, on the last code edit, before main moved the third time | `66057e6fa` | Exit 0. Test Files 2098 passed, 16 skipped (2114). Tests 59327 passed, 231 skipped (59558). 607 seconds |
-| **The full suite, on the final code** | `62bb1a7b3` | **Exit 0. Test Files 2098 passed, 16 skipped (2114). Tests 59650 passed, 231 skipped (59881).** 682 seconds, 8 workers, started 8:02 PM CT (02:02 UTC) |
-| Trial merges, by `git merge-tree` | `62bb1a7b3` | `origin/main` at `b0b275397`: nothing left to merge. Drafts 1251, 1247, 1094, 1070 and 980: exit 0 each, no conflict, no file in common |
+| The full suite, after the third merge of main | `62bb1a7b3` | Exit 0. Test Files 2098 passed, 16 skipped (2114). Tests 59650 passed, 231 skipped (59881). 682 seconds |
+| **The full suite, on the final code** | `1a6ffe1a9` | **Exit 0. Test Files 2099 passed, 16 skipped (2115). Tests 59689 passed, 231 skipped (59920).** 633 seconds, 8 workers, started 8:41 PM CT (02:41 UTC) |
+| Trial merges, by `git merge-tree` | `1a6ffe1a9` | `origin/main` at `343194319`: nothing left to merge. Pull requests 1253, 1252, 1251, 1094, 1070 and 980: exit 0 each, no conflict, no file in common |
 
-Main moved three times while the build ran. Pull request 1249: seven commits, all in the plan check's own files, one record and its sitting's scripts. Pull request 1250: the directions-3 exam's harness, 27 files, none of this build's. Pull request 1248: the Contrarian's pattern on a plan, 39 files, none of this build's. The prompt says "Whoever merges second takes main in", so `origin/main` was merged into the branch each time, and the closing checks were run again after the third merge. No merge changed a file of this build.
+Main moved four times while the build ran. Pull request 1249: seven commits, all in the plan check's own files, one record and its sitting's scripts. Pull request 1250: the directions-3 exam's harness, 27 files, none of this build's. Pull request 1248: the Contrarian's pattern on a plan, 39 files, none of this build's. Pull request 1247: the 2027 market holidays, 9 files, none of this build's. The prompt says "Whoever merges second takes main in", so `origin/main` was merged into the branch each time, and the closing checks were run again after the third merge and after the fourth. No merge changed a file of this build.
 
-The full suite was run three times, where the go says once: the second and third reviews' findings came in after the first run and changed code, and main moved after the second. The run that counts is the third, on the final code.
+The full suite was run four times, where the go says once: the second and third reviews' findings came in after the first run and changed code, and main moved after the second run and again after the third. The run that counts is the fourth, on the final code.
 
 ## 9. Questions for the plan thread
 
@@ -184,7 +185,7 @@ The full suite was run three times, where the go says once: the second and third
 - No live site, no live database, no deploy, no preview. No model call.
 - The guide's pointer and sheet were not looked at in a real browser. Their words and places are held by tests that draw the whole hub in jsdom, which has no layout.
 - The suite was not run on Windows. Windows runs of single files were made under load from other chats' runs and are not quoted here.
-- Earlier runs of the planted bugs overlapped other chats' full suites in WSL. The final run, on the final code, waited for the machine's suite lock and held it, and no other test run was going when it began. Each plant ran one or two test files at a time. Each bug failed the same rows on the final code as on the last code edit before main moved.
+- Earlier runs of the planted bugs overlapped other chats' full suites in WSL. The final run, on the final code, waited for the machine's suite lock and held it, so no full suite ran beside it. Each plant ran one or two test files at a time. Each bug failed the same rows on the final code as on the last code edit before main moved.
 - The quoting rule's known limits, each found by the third reader, each rare, and none fixed:
   - The cut counts code points. In one unbroken run of more than 140 characters, a flag or an emoji made of several parts can be cut in two, and a letter can lose an accent typed as a mark of its own.
   - Digit groups written with a space are two words at the cut: "1 000" can be cut to "1…", as "1 billion" can.
