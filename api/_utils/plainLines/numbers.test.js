@@ -1516,6 +1516,13 @@ describe('LINES WRONGLY PASSED AND GOOD LINES WRONGLY REFUSED, both closed (the 
     // MB-6, two stated limits: the row keeps today's line
     ['a stated limit: the field writes the text\'s number in words as a digit, and the row asks for both (MB-6)', ['sells fewer than two sheds', '2 sheds'], 'the kettle sells fewer than two lanterns', null, false],
     ['a stated limit: the field gives the text\'s number a minus, and the row asks for both (MB-6)', ['falls more than 5%', '-5%'], 'the kettle falls more than 5%', null, false],
+    // MD-2 of the tenth review, a stated limit: the field writes the number with MORE AGAINST IT than the text does,
+    // also where that only says in fewer letters what the text says in words the code does not read. The code cannot
+    // tell another spelling from another unit, so the row asks for both and keeps today's line
+    ['a stated limit: "$5 a share" in the text and "$5/share" in the field, the text said word for word (MD-2)', ['pays less than $5 a share', '$5/share'], 'the kettle pays less than $5 a share', null, false],
+    ['the same: "2 gigawatts" and "2 GW" (MD-2)', ['makes more than 2 gigawatts', '2 GW'], 'the kettle makes more than 2 gigawatts', null, false],
+    ['the same: "10 or more" and "10+" (MD-2)', ['builds 10 or more sheds', '10+'], 'the kettle builds 10 or more lanterns', null, false],
+    ['the same: "$1.20" and "$1.20 EPS" (MD-2)', ['earnings per share of $1.20', '$1.20 EPS'], 'the kettle earns $1.20 a share', null, false],
   ])('the refusal and the row, with the test\'s own figure field: %s', (_name, texts, line, named, keeps) => {
     const held = storedHoldingsOf({ texts });
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
@@ -1532,17 +1539,35 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['the same, after a unit kept as written', 'above 5 mio Abu Dhabi dirhams', [money(5, 'abu dhabi dirham', '|mio')]],
     ['where no unit is read yet it is the figure\'s short word, as before (LX-2)', 'below 5 Mio Euro', [money(5, EURO, '|mio')]],
     ['and so it is before whose-words: the same only as one written the same way (a stated limit)', 'above 50 Sri Lankan rupees', [money(50, 'lankan rupee', '|sri')]],
-    // MB-3: three capitals after a unit, the money written BEFORE the figure
-    ['three capitals after a size are not read when the money stands before the figure', 'below $1.2 billion ARR', [figure(1.2, '|BN')]],
-    ['the same, a euro sign', `under ${EURO}50 million FCF`, [money(50, EURO, '|M')]],
+    // MB-3: three capitals after a unit, the money written BEFORE the figure. THE TENTH REVIEW (MD-1): only after money
+    // that is NO DOLLAR are they left unread; after the dollar they may say which dollar, and are read as written
+    ['three capitals after a size are not read when a euro sign stands before the figure', `under ${EURO}50 million FCF`, [money(50, EURO, '|M')]],
     ['the same, a money code before it', 'under EUR 50 million FCF', [money(50, EURO, '|M')]],
-    ['the same, written after it, as before (LY-6)', 'below 1.2 billion dollars ARR', [figure(1.2, '|BN')]],
+    ['the same, a money code the code does not know before it', 'under CHF 50 million FCF', [money(50, 'chf', '|M')]],
+    ['after a dollar sign they are read: they may say which dollar (MD-1)', 'below $5 billion HKD', [money(5, '|hkd', '|BN')]],
+    ['the same, the size joined to the figure', 'below $5bn CAD', [money(5, '|cad', '|BN')]],
+    ['the same, "US$"', 'below US$500 million MXN', [money(500, '|mxn', '|M')]],
+    ['the same, the dollar by its code', 'below USD 3 billion AUD', [money(3, '|aud', '|BN')]],
+    ['the same, the dollar by its word after the size', 'below 5 billion dollars HKD', [money(5, '|hkd', '|BN')]],
+    ['the same, "US dollars"', 'below 5 billion US dollars HKD', [money(5, '|hkd', '|BN')]],
+    ['and so is what is measured, after the dollar: the code cannot tell (a stated limit)', 'below $1.2 billion ARR', [money(1.2, '|arr', '|BN')]],
+    ['the same, the dollar by its word', 'below 1.2 billion dollars ARR', [money(1.2, '|arr', '|BN')]],
+    ['money the code knows is read after the dollar, as before', 'below $5 billion EUR', [money(5, `|${EURO}`, '|BN')]],
+    ['whose dollar it is, said before the sign, is no dollar of the code\'s: three capitals after it are not read', 'below HK$5 billion HKD', [money(5, 'hk$', '|BN')]],
     ['with no unit read they are read, its money before it or not: they may be its size', `${EURO}1.2 MIO`, [money(1.2, `${EURO}|mio`)]],
     ['a stated limit: three capitals right after a bare figure with its money are a money code as written', 'under $2.50 EPS', [money(2.5, '|eps')]],
     // MB-4: only an ordinary word is a contraction
     ['capitals, an apostrophe and "m" are no contraction: kept as written', 'below 450 CHF\'m', [figure(450, '|chf\'m')]],
     ['small letters, an apostrophe and "m" neither', 'below 450 eur\'m', [figure(450, '|eur\'m')]],
-    ['capitals and "\'d" neither', 'below 450 EUR\'d', [figure(450, '|eur\'d')]],
+    // THE TENTH REVIEW (MD-4): only the ending 'm is as often a size. Every other ending makes a contraction of
+    // letters in any case, as before the ninth round
+    ['capitals and "\'d" are one: only "\'m" is as often a size (MD-4)', 'below 450 EUR\'d', [figure(450)]],
+    ['letters all in capitals and "\'ll" (MD-4)', 'at $50 AI\'ll pay', [figure(50)]],
+    ['a capital inside the word (MD-4)', 'at $50 iPhone\'ll cost', [figure(50)]],
+    ['the whole word in capitals (MD-4)', 'at $50 DOESN\'T move', [figure(50)]],
+    ['"OK\'d" (MD-4)', 'keeps 50 OK\'d sheds', [figure(50)]],
+    ['"I\'M" in capitals', 'at $50 I\'M told it sells', [figure(50)]],
+    ['any other letters and "\'M" in capitals are no contraction', 'below 450 CHF\'M', [figure(450, '|chf\'m')]],
     ['"I\'m" is one', 'at $50 I\'m told it sells', [figure(50)]],
     ['"doesn\'t" is one, as before (LY-1)', 'at $50 doesn\'t sell', [figure(50)]],
     ['with one capital first', 'at $50 Doesn\'t sell', [figure(50)]],
@@ -1610,7 +1635,18 @@ describe('WHAT THE EIGHTH ROUND\'S FIXES LOST, AND THEIR NEAR KIN (the ninth rev
     ['MA-3: written the same uncertain way', OR_A_COUNT, `the kettle falls below ${EURO}2 billion or 40 million lanterns`, null, true],
     ['MB-1: stored "5 billion Abu Dhabi dirhams", written as dollars', ABU_DHABI, 'the kettle brings in more than $5 billion', 'digit', false],
     ['MB-1: written the same way', ABU_DHABI, 'the kettle brings in more than 5 billion Abu Dhabi dirhams', null, true],
-    ['MB-3: stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', null, true],
+    ['MB-3, a stated limit since the tenth review (MD-1): stored "$1.2 billion ARR", written without the letters', 'sells below $1.2 billion ARR.', 'the kettle brings in less than $1.2 billion', 'digit', false],
+    ['MB-3: stored a euro sign and "50 million FCF", written without the letters', `sells below ${EURO}50 million FCF.`, `the kettle brings in less than ${EURO}50 million`, null, true],
+    ['MD-1: stored "$5 billion HKD", written "$5 billion"', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['MD-1: stored "$5bn CAD", written "$5bn"', 'sells below $5bn CAD.', 'the kettle brings in less than $5bn', 'digit', false],
+    ['MD-1: stored "US$500 million MXN", written "$500 million"', 'sells below US$500 million MXN.', 'the kettle brings in less than $500 million', 'digit', false],
+    ['MD-1: stored "5 billion dollars HKD", written "$5 billion"', 'sells below 5 billion dollars HKD.', 'the kettle brings in less than $5 billion', 'digit', false],
+    ['MD-1: written the same way, the rule holds it (the door refuses the capitals: checks.test.js)', 'sells below $5 billion HKD.', 'the kettle brings in less than $5 billion HKD', null, true],
+    ['MD-4: stored "$50 AI\'ll pay", written "$50"', 'keeps the price at $50 AI\'ll pay.', 'the kettle stays at $50', null, true],
+    ['MD-4: stored "50 OK\'d sheds", written "50"', 'keeps 50 OK\'d sheds.', 'the kettle keeps 50 lanterns', null, true],
+    ['MD-3, a stated limit: stored a year and "to more than" an amount, the year written alone', 'grows from 2025 to more than 5 billion euros.', 'the kettle sells more than 5 billion euros of lanterns after 2025', 'digit', false],
+    ['MD-3: so it was without the phrase, before the tenth review and now', 'grows from 2025 to 5 billion euros.', 'the kettle sells 5 billion euros of lanterns after 2025', 'digit', false],
+    ['MD-3: written the same way', 'grows from 2025 to more than 5 billion euros.', 'the kettle grows from 2025 to more than 5 billion euros', null, true],
     ['MB-3, a stated limit: stored "$2.50 EPS", written "$2.50 a share"', 'earns under $2.50 EPS.', 'the kettle earns less than $2.50 a share', 'digit', false],
     ['MB-4: stored "450 CHF\'m", written "$450"', 'sells below 450 CHF\'m.', 'the kettle brings in less than $450', 'digit', false],
     ['MB-5: stored "half the oil & gas", written "half the oil and gas"', 'pumps more than half the oil & gas.', 'the kettle pumps more than half the oil and gas', null, true],

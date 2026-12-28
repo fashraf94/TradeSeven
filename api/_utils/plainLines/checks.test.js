@@ -857,6 +857,12 @@ describe('number: a number or a day only when the stored line holds it', () => {
   const WHOSE_AFTER_A_SIZE = { text: 'Zentrobe Sheds sells above 5 billion Abu Dhabi dirhams.', figure: null, day: null };
   const DOLLARS_AND_THREE_CAPITALS = { text: 'Zentrobe Sheds sells below $1.2 billion ARR.', figure: null, day: null };
   const MILLIONS_OF_A_CODE = { text: 'Zentrobe Sheds sells below 450 CHF\'m.', figure: null, day: null };
+  // the tenth review (MD-1, MD-3, MD-4)
+  const EUROS_AND_THREE_CAPITALS = { text: `Zentrobe Sheds sells below ${EURO}50 million FCF.`, figure: null, day: null };
+  const WHICH_DOLLAR = { text: 'Zentrobe Sheds sells below $5 billion HKD.', figure: null, day: null };
+  const WHICH_DOLLAR_IN_WORDS = { text: 'Zentrobe Sheds sells below 5 billion dollars HKD.', figure: null, day: null };
+  const A_CONTRACTION_IN_CAPITALS = { text: 'Zentrobe Sheds keeps 50 OK\'d sheds.', figure: null, day: null };
+  const A_YEAR_AND_AN_AMOUNT = { text: 'Zentrobe Sheds grows from 2025 to more than 5 billion euros.', figure: null, day: null };
   const EUROS_IN_THE_FIELD = { text: 'Zentrobe Sheds\' sales stay below 1.2 billion.', figure: `${EURO}1.2 billion`, day: null };
   it.each([
     ['a stored "from 800 million to more than 1.2 billion euros", the first written as dollars (MA-1)', TO_MORE_THAN, 'the kettle sells fewer than $800 million lanterns', 'number/digit'],
@@ -864,7 +870,13 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['a stored "between EUR 1.2 and EUR 1.5 billion", the first written without the size (MA-2)', CODE_BEFORE_EACH, `the kettle brings in less than ${EURO}1.2`, 'number/digit'],
     ['the same, written with the size', CODE_BEFORE_EACH, `the kettle brings in less than ${EURO}1.2 billion`, 'shown'],
     ['a stored "5 billion Abu Dhabi dirhams", written as dollars (MB-1)', WHOSE_AFTER_A_SIZE, 'the kettle brings in more than $5 billion', 'number/digit'],
-    ['a stored "$1.2 billion ARR", written without the letters (MB-3)', DOLLARS_AND_THREE_CAPITALS, 'the kettle brings in less than $1.2 billion', 'shown'],
+    ['a stored "$1.2 billion ARR", written without the letters: a stated limit since the tenth review (MB-3, MD-1)', DOLLARS_AND_THREE_CAPITALS, 'the kettle brings in less than $1.2 billion', 'number/digit'],
+    ['a stored euro sign and "50 million FCF", written without the letters (MB-3)', EUROS_AND_THREE_CAPITALS, `the kettle brings in less than ${EURO}50 million`, 'shown'],
+    ['a stored "$5 billion HKD", written "$5 billion": three capitals after the dollar may say which dollar (MD-1)', WHICH_DOLLAR, 'the kettle brings in less than $5 billion', 'number/digit'],
+    ['the same, written with the capitals: the door refuses them, so today\'s words show (MD-1)', WHICH_DOLLAR, 'the kettle brings in less than $5 billion HKD', 'abbreviation/capitals'],
+    ['a stored "5 billion dollars HKD", written "$5 billion" (MD-1)', WHICH_DOLLAR_IN_WORDS, 'the kettle brings in less than $5 billion', 'number/digit'],
+    ['a stored "50 OK\'d sheds", written "50": a contraction in capitals says nothing (MD-4)', A_CONTRACTION_IN_CAPITALS, 'the kettle keeps 50 lanterns', 'shown'],
+    ['a stored year and "to more than" an amount, the year written alone: a stated limit (MD-3)', A_YEAR_AND_AN_AMOUNT, 'the kettle sells more than 5 billion euros of lanterns after 2025', 'number/digit'],
     ['a stored "450 CHF\'m", written "$450" (MB-4)', MILLIONS_OF_A_CODE, 'the kettle brings in less than $450', 'number/digit'],
     ['the text bare and euros in the field: the refusal allows either reading, as before (the go: text, figure or day)', EUROS_IN_THE_FIELD, 'the kettle brings in under $1.2bn', 'shown'],
     ['the same, written as the field has it', EUROS_IN_THE_FIELD, `the kettle brings in under ${EURO}1.2bn`, 'shown'],
