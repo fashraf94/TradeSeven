@@ -87,6 +87,9 @@ const LINES = [
   ['F2', G.points.idea, 'This is the idea'],
   ['F2', G.points.ideaIs('Quanta', NOVA, true), 'One line on what Quanta sells here, and who buys it. Nova wrote it, and the Evidence tab shows the sources.'],
   ['F2 no Evidence tab', G.points.ideaIs('Quanta', NOVA, false), 'One line on what Quanta sells here, and who buys it. Nova wrote it.'],
+  // Plain plan ideas, Part A (approved on a card, Dec 27, 2026; the plan thread's ruling D3): a plan that opens with its idea.
+  ['F2, a plan that opens with its idea', G.points.opensIs('Quanta', true), 'What has to happen, and who gains if it does. Under it is what Quanta sells.'],
+  ['F2, the same with no line on what it sells', G.points.opensIs('Quanta', false), 'What has to happen, and who gains if it does.'],
   ['F3', G.points.wrong, 'This matters most'],
   ['F3', G.points.wrongIs(NOVA), 'Nova writes down what would prove the idea wrong before you follow it. If this happens, the idea is wrong.'],
   ['F4', G.points.none, 'No pattern here, and that is normal'],

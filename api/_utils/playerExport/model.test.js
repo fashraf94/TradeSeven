@@ -8,8 +8,9 @@
 
 import { describe, it, expect } from 'vitest';
 import {
-  REMOVAL_STORES, COPY_STORES, COPY_PARTS, COPY_KIND, COPY_VERSION, storeListProblemsOf, copyStoreOf, copyOf, pageOf, copyStemOf, stampOf,
+  REMOVAL_STORES, COPY_STORES, COPY_PARTS, COPY_KIND, COPY_VERSION, CAME_FROM_KINDS, storeListProblemsOf, copyStoreOf, copyOf, pageOf, copyStemOf, stampOf,
 } from './model.js';
+import { CAME_FROM_KINDS as ROW_CAME_FROM_KINDS } from '../directionPlans/row.js';
 import { readPlayerStores } from './firestore.js';
 import { copySeed, makeCopyDb } from './__fixtures__/copySeed.js';
 import { PLAYER_ANSWER } from '../invitedPlayers/playerView.js';
@@ -139,7 +140,7 @@ describe('the file of one player\'s work', () => {
 
   // [the part in the file, the stored document, where in it the part's fields are stored, the fields that stay out]
   const STAYS_OUT = [
-    ['forms[0].session', 'sharedResearchSessions/s_a_1', '', ['userId', 'shape', 'requestId', 'itemKey', 'entry', 'researchWorkId', 'adoption', 'retrieval', 'provenance', 'form', 'exchanges[0].exchangeId', 'exchanges[1].lines', 'lastStep.requestKey', 'question.proposedAt']],
+    ['forms[0].session', 'sharedResearchSessions/s_a_1', '', ['userId', 'shape', 'requestId', 'itemKey', 'entry', 'researchWorkId', 'adoption', 'retrieval', 'provenance', 'form', 'exchanges[0].exchangeId', 'exchanges[1].lines', 'lastStep.requestKey', 'question.proposedAt', 'offerId', 'planRow', 'planRow.cameFrom.offerId', 'planRow.sells', 'planRow.idea']],
     ['forms[0].form', 'sharedResearchSessions/s_a_1', 'form.', ['cost', 'route.line', 'route.said', 'premise.findingId', 'candidates[0].findingIds', 'fields.fact.findingId', 'fields.peers.items[0].findingId', 'fields.nextCheck.earningsSymbol', 'steps[0].costUsd', 'steps[0].model', 'steps[0].searches', 'notes[0].code']],
     ['research[0]', 'researchWork/rw_a_1', '', ['researchWorkId', 'userId', 'origin', 'sessionId', 'telemetry', 'summaryRevisions', 'superseded', 'lines', 'age', 'summary.rev', 'summary.basedOn', 'findings[0].findingId', 'findings[0].statusReason', 'findings[0].supersedes', 'findings[0].source.recordKind', 'findings[0].source.recordId']],
     ['plans[0]', 'ideaPlans/s_a_1', '', ['schema', 'userId', 'source', 'archetype', 'wordsVersion', 'lastCheck', 'reviewDate', 'marketFacts', 'marks', 'sizing', 'bookIdeaId', 'health.strainedChecks', 'health.calmChecks', 'nextCheck.earningsSymbol', 'nextCheck.setOn', 'known[0].source.findingId', 'research.cost', 'research.route.line']],
@@ -187,12 +188,16 @@ describe('the file of one player\'s work', () => {
   it('the parts cut by the app\'s own lists hold no key those lists do not name', async () => {
     const { parts } = (await copyFor(A)).file;
     const named = (shape) => Object.keys(shape).sort();
-    for (const { session, form, startedFrom = {}, ...rest } of parts.forms) {
+    for (const { session, form, startedFrom = {}, cameFrom = {}, sells = '', ...rest } of parts.forms) {
       expect(Object.keys(rest)).toEqual([]);
       expect(named(PLAYER_ANSWER.session)).toEqual(expect.arrayContaining(Object.keys(session)));
       expect(named(PLAYER_ANSWER.form)).toEqual(expect.arrayContaining(Object.keys(form)));
       expect(named(PLAYER_ANSWER.run.startedFrom)).toEqual(expect.arrayContaining(Object.keys(startedFrom)));
+      // of where the plan came from, the kind alone: the tab's list names the offered direction's id too, and a copy never holds it
+      expect(['kind']).toEqual(expect.arrayContaining(Object.keys(cameFrom)));
+      expect(typeof sells).toBe('string');
     }
+    expect([PLAYER_ANSWER.rows[0].cameFrom, PLAYER_ANSWER.rows[0].sells]).toEqual([{ kind: true, offerId: true }, true]);
     for (const p of parts.plans) expect(named(PLAYER_ANSWER.plan)).toEqual(expect.arrayContaining(Object.keys(p)));
     for (const r of parts.research) expect(named(PLAYER_ANSWER.record).filter((key) => key !== 'age')).toEqual(expect.arrayContaining(Object.keys(r)));
     // and each holds what a reader looks for first
@@ -204,7 +209,7 @@ describe('the file of one player\'s work', () => {
 
   it('where a direction started: the place and the player\'s own words, on the form that has them; on one that began without, no word of it', async () => {
     const { parts } = (await copyFor(A)).file;
-    expect(parts.forms.map((f) => Object.keys(f))).toEqual([['session', 'form', 'startedFrom'], ['session', 'form']]);
+    expect(parts.forms.map((f) => Object.keys(f))).toEqual([['session', 'form', 'startedFrom', 'cameFrom', 'sells'], ['session', 'form']]);
     expect(parts.forms[0].startedFrom).toEqual({ place: 'x', thought: 'kept-a-started-from-1' });
     // the plan followed is matched to its form by their one id, so the thought it began with is in the file once
     expect(parts.plans[0].planId).toBe(parts.forms[0].session.sessionId);
@@ -217,8 +222,64 @@ describe('the file of one player\'s work', () => {
     for (const broken of [{ place: 'elsewhere', thought: 'words' }, { place: 'x' }, { place: 'x', thought: ' ' }, 'words', null]) {
       const stored = seedA.docs['sharedResearchSessions/s_a_1'];
       const { file, unshaped } = await copyFor(A, { ...seedA.docs, 'sharedResearchSessions/s_a_1': { ...stored, startedFrom: broken } });
-      expect([Object.keys(file.parts.forms[0]), unshaped], JSON.stringify(broken)).toEqual([['session', 'form'], []]);
+      expect([Object.keys(file.parts.forms[0]), unshaped], JSON.stringify(broken)).toEqual([['session', 'form', 'cameFrom', 'sells'], []]);
     }
+  });
+
+  // Plain plan ideas, Part A. The build prompt, section 4: "the player's copy and removal cover what is newly stored" (rule 12: "A new
+  // stored field of a player's plan joins the player's copy and the removal, with their tests"). The plan thread's ruling of
+  // 27 Dec 2026, D11: "The offered id stays out of a player's copy of their data." Newly stored: the offered direction's id, at the top
+  // of the session and on the board's row, and that row's `cameFrom.kind` and `sells`.
+  const SESSION_1 = 'sharedResearchSessions/s_a_1';
+  const withRow = (planRow, more = {}) => ({ ...seedA.docs, [SESSION_1]: { ...seedA.docs[SESSION_1], planRow, ...more } });
+  it('where a plan came from and what its company sells: the row\'s kind and its "sells" line go in, beside the form they belong to', async () => {
+    const stored = seedA.docs[SESSION_1];
+    expect([stored.offerId, stored.planRow]).toEqual(['held-a-offer-id-1', {
+      cameFrom: { kind: 'offered', offerId: 'held-a-row-offer-id-1' }, sells: 'kept-a-row-sells-1', idea: 'held-a-row-idea-1',
+      direction: 'held-a-row-direction-1', name: 'held-a-row-name-1', question: 'held-a-row-question-1', test: { line: 'held-a-row-test-1' },
+    }]);
+    const { file, unshaped } = await copyFor(A);
+    expect([file.parts.forms[0].cameFrom, file.parts.forms[0].sells, unshaped]).toEqual([{ kind: 'offered' }, 'kept-a-row-sells-1', []]);
+    // each kind the row can keep, as kept
+    for (const kind of CAME_FROM_KINDS) {
+      const [form] = (await copyFor(A, withRow({ cameFrom: { kind, offerId: null }, sells: 'A made-up line.' }))).file.parts.forms;
+      expect([form.cameFrom, form.sells], kind).toEqual([{ kind }, 'A made-up line.']);
+    }
+    // a form that has no row (the second form: it never finished), or a row from before this build, has neither, and no line says so
+    expect(Object.keys(file.parts.forms[1])).toEqual(['session', 'form']);
+    const { planRow: _row, ...rowless } = stored;
+    expect(Object.keys((await copyFor(A, { ...seedA.docs, [SESSION_1]: rowless })).file.parts.forms[0])).toEqual(['session', 'form', 'startedFrom']);
+    expect(Object.keys((await copyFor(A, withRow({ idea: 'An older row.' }))).file.parts.forms[0])).toEqual(['session', 'form', 'startedFrom']);
+  });
+
+  it('the copy\'s list of kinds is the row\'s own list', () => {
+    expect(CAME_FROM_KINDS).toEqual(ROW_CAME_FROM_KINDS);
+    expect(Object.isFrozen(CAME_FROM_KINDS)).toBe(true);
+  });
+
+  it('the offered direction a plan came from: its id is in no part of the copy, from the top of the session or from the row; nor is the rest of the row', async () => {
+    const { file } = await copyFor(A);
+    const text = JSON.stringify(file);
+    for (const word of ['offerId', 'planRow', 'held-a-offer-id-1', 'held-a-row-offer-id-1', 'held-a-row-idea-1', 'held-a-row-direction-1', 'held-a-row-name-1', 'held-a-row-question-1', 'held-a-row-test-1']) expect(text.includes(word), word).toBe(false);
+    expect(JSON.stringify(file.parts.forms[0].cameFrom)).toBe('{"kind":"offered"}');
+    // with the id gone from the stored session, at the top and on the row, the file is the same file: nothing of the copy is made from it
+    const { offerId: _id, ...top } = seedA.docs[SESSION_1];
+    const idless = { ...top, planRow: { ...top.planRow, cameFrom: { kind: 'offered' } } };
+    expect((await copyFor(A, { ...seedA.docs, [SESSION_1]: idless })).file.parts).toEqual(file.parts);
+  });
+
+  it('a row that keeps something else in their place: that fact is left out, the other stays, and nothing is refused', async () => {
+    const keysOf = async (planRow) => { const { file, unshaped } = await copyFor(A, withRow(planRow)); return [Object.keys(file.parts.forms[0]).slice(3), unshaped]; };
+    for (const cameFrom of [null, undefined, 'offered', 7, [], {}, { kind: 'somewhere' }, { kind: 7 }, { offerId: 'held-a-row-offer-id-1' }]) {
+      expect(await keysOf({ cameFrom, sells: 'A made-up line.' }), JSON.stringify(cameFrom)).toEqual([['sells'], []]);
+    }
+    for (const sells of [null, undefined, '', 7, {}, ['A made-up line.']]) {
+      expect(await keysOf({ cameFrom: { kind: 'thought', offerId: null }, sells }), JSON.stringify(sells)).toEqual([['cameFrom'], []]);
+    }
+    for (const planRow of [null, 'a row', 7, []]) expect(await keysOf(planRow), JSON.stringify(planRow)).toEqual([[], []]);
+    // a key beside the kind is never copied, whatever it is called
+    const { file } = await copyFor(A, withRow({ cameFrom: { kind: 'area', offerId: 'held-a-row-offer-id-1', text: 'held-a-row-idea-1' }, sells: 'A made-up line.' }));
+    expect(file.parts.forms[0].cameFrom).toEqual({ kind: 'area' });
   });
 
   it('a finding that a later finding replaced is not in the copy; the record\'s age (days from a read) is not either', async () => {

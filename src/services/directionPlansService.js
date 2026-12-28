@@ -60,6 +60,7 @@ const RUN_OVER = ['done', 'stopped'];
 const RUN_ENDINGS = ['all_finished', 'some_finished', 'nothing_verified', 'none_finished', 'no_company', 'not_researchable', 'first_look_failed', 'closed', 'no_plan', 'month', 'week'];
 /** Where a thought can come from (api/_utils/directionPlans/startedFrom.js); each has its own words in hub/hubCopy.js. */
 const STARTED_FROM_PLACES = ['x', 'news', 'youtube', 'reddit', 'tiktok', 'own_words'];
+const CAME_FROM_KINDS = ['offered', 'thought', 'area', 'company'];
 const FORM_STATES = ['running', 'finished', 'not_finished'];
 const PART_KEYS = ['question', 'fact', 'wrongIf', 'peers', 'nextCheck'];
 const PART_STATES = ['filled', 'not_verified'];
@@ -84,6 +85,12 @@ const namedOf = (v) => ({ symbol: text(v.symbol), name: text(v.name) });
 
 /** Where a direction started: a place the screen has words for, with the player's own; anything else is none. */
 const startedFromOf = (v) => (isObject(v) && oneOf(STARTED_FROM_PLACES, v.place) && text(v.thought) ? { place: v.place, thought: v.thought } : null);
+
+/**
+ * Where a plan came from, by the server's code (api/_utils/directionPlans/row.js CAME_FROM_KINDS), with the offered direction's id when one
+ * started it. The screen picks the sentence a plan opens with by it (hub/planBoardModel.js openingOf); a code it does not know is none.
+ */
+const cameFromOf = (v) => (isObject(v) && oneOf(CAME_FROM_KINDS, v.kind) ? { kind: v.kind, offerId: text(v.offerId) } : null);
 
 function formOf(v) {
   const state = isObject(v) ? oneOf(FORM_STATES, v.state) : null;
@@ -166,6 +173,9 @@ function rowOf(v) {
     archetype: archetypeOf(v.archetype),
     direction: text(v.direction),
     startedFrom: startedFromOf(v.startedFrom),
+    // What the sentence a plan opens with is made from: where the plan came from, and the company's own "sells" line.
+    cameFrom: cameFromOf(v.cameFrom),
+    sells: text(v.sells),
     path: pathOf(v.path),
     leaves: text(v.leaves),
     isNew: v.isNew === true,
