@@ -578,4 +578,21 @@ describe('THE STEP\'S ANSWER NEVER WAITS FOR THE STAGE PAST THE STEP\'S OWN DEAD
     expect(w.out).toEqual({ state: 'not_kept' });
     expect(saidOf()).toHaveLength(1);
   });
+  // two rows from the planted bugs' run on the final code: each of these two bugs was caught by no row
+  it('with less than a write\'s least time left, the turnstile is not even asked', async () => {
+    const asked = vi.fn(async (work) => work());
+    // past second 27.75: no time for a call, and no time to start the keeping write
+    const w = timed({ elapsed: 27_800, inTurn: asked });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.out).toEqual({ state: 'not_kept' });
+    expect(asked).not.toHaveBeenCalled();
+    expect(w.calls).toEqual([]);
+    expect(saidOf()).toEqual([`[plain-lines] PLAIN_LINES_WRITE_LATE ${S}: no time left to start`]);
+  });
+  it('writes that answered leave no timer of the stage running', async () => {
+    const w = timed({});
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(w.out).toMatchObject({ state: 'kept' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

@@ -626,6 +626,8 @@ describe('WHAT IS WRITTEN AGAINST A NUMBER IS READ TO ITS END (LM)', () => {
     ['"euro cents"', 'below 50 euro cents', [money(50, EURO, '|CENT')]],
     ['"US dollars"', 'below 50 US dollars', [figure(50)]],
     ['"U.S. dollars"', 'below 50 U.S. dollars', [figure(50)]],
+    // from the planted bugs' run on the final code: the points of "U.S." close nothing, also before a word with a capital
+    ['"U.S. Cents", the coin written with a capital', 'below 50 U.S. Cents', [figure(50, '|CENT')]],
     ['"US" with no money after it says nothing', 'in 50 US stores', [figure(50)]],
     ['whose dollars', 'below 50 Canadian dollars', [money(50, 'canadian $')]],
     ['whose dollars, in two words', 'below 50 Hong Kong dollars', [money(50, 'hong kong $')]],
@@ -1338,6 +1340,8 @@ describe('LINES WRONGLY PASSED AND GOOD LINES WRONGLY REFUSED, both closed (the 
     ['a word that says "about", after "or": the first only MAY share', '5 or about 6%', [maybe(5, '%'), figure(6, '|%')]],
     ['after a coin, money of more than one word is not read (a stated limit)', 'below 50 cents Swiss francs', [figure(50, '|CENT')]],
     ['nothing is read past a point after the bare figure', 'below 50. EUR rises', [figure(50)]],
+    // from the planted bugs' run on the final code: past a point that may end a sentence ONE thing is read, and no more
+    ['past a point after a size one thing is read and no more: the coin after that money is not', 'below 5 billion. Euro cents', [money(5, `.${EURO}`, '|BN')]],
     // LX-2: a short word that says something, written with one capital, says nothing of whose the money is
     ['"Mio" with one capital before money is the short word', 'below 5 Mio Euro', [money(5, EURO, '|mio')]],
     ['the same in small letters', 'below 5 mio euro', [money(5, EURO, '|mio')]],
@@ -1516,6 +1520,9 @@ describe('LINES WRONGLY PASSED AND GOOD LINES WRONGLY REFUSED, both closed (the 
     // MB-6, two stated limits: the row keeps today's line
     ['a stated limit: the field writes the text\'s number in words as a digit, and the row asks for both (MB-6)', ['sells fewer than two sheds', '2 sheds'], 'the kettle sells fewer than two lanterns', null, false],
     ['a stated limit: the field gives the text\'s number a minus, and the row asks for both (MB-6)', ['falls more than 5%', '-5%'], 'the kettle falls more than 5%', null, false],
+    // from the planted bugs' run on the final code: the same for a number in words and for a numeral that is no plain digit
+    ['the same limit: the field gives the text\'s number in words a minus', ['sales stay above two points', 'minus two points'], 'the kettle stays above two points', null, false],
+    ['the same limit: the field gives the text\'s numeral a minus', [`the lantern is above ${HALF_SIGN} point`, `-${HALF_SIGN}`], `the kettle is above ${HALF_SIGN} point`, null, false],
     // MD-2 of the tenth review, a stated limit: the field writes the number with MORE AGAINST IT than the text does,
     // also where that only says in fewer letters what the text says in words the code does not read. The code cannot
     // tell another spelling from another unit, so the row asks for both and keeps today's line
