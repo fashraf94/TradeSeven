@@ -104,7 +104,11 @@ export function copySeed(uid, tag, { day = '2026-12-19' } = {}) {
     // top or on the row; the row's kind and its "sells" line go in; the rest of the row (here its `idea`) does not.
     ...(n === 1 ? {
       offerId: h(`offer-id-${n}`),
-      planRow: { cameFrom: { kind: 'offered', offerId: h(`row-offer-id-${n}`) }, sells: k(`row-sells-${n}`), idea: h(`row-idea-${n}`) },
+      planRow: {
+        cameFrom: { kind: 'offered', offerId: h(`row-offer-id-${n}`) }, sells: k(`row-sells-${n}`), idea: h(`row-idea-${n}`),
+        // more of what a stored row holds, none of it for the file: a copy that took another field of the row would be seen
+        direction: h(`row-direction-${n}`), name: h(`row-name-${n}`), question: h(`row-question-${n}`), test: { line: h(`row-test-${n}`) },
+      },
     } : {}),
     lastError: null,
     exchanges: [

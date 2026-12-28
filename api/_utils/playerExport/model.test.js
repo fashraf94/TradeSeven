@@ -234,7 +234,10 @@ describe('the file of one player\'s work', () => {
   const withRow = (planRow, more = {}) => ({ ...seedA.docs, [SESSION_1]: { ...seedA.docs[SESSION_1], planRow, ...more } });
   it('where a plan came from and what its company sells: the row\'s kind and its "sells" line go in, beside the form they belong to', async () => {
     const stored = seedA.docs[SESSION_1];
-    expect([stored.offerId, stored.planRow]).toEqual(['held-a-offer-id-1', { cameFrom: { kind: 'offered', offerId: 'held-a-row-offer-id-1' }, sells: 'kept-a-row-sells-1', idea: 'held-a-row-idea-1' }]);
+    expect([stored.offerId, stored.planRow]).toEqual(['held-a-offer-id-1', {
+      cameFrom: { kind: 'offered', offerId: 'held-a-row-offer-id-1' }, sells: 'kept-a-row-sells-1', idea: 'held-a-row-idea-1',
+      direction: 'held-a-row-direction-1', name: 'held-a-row-name-1', question: 'held-a-row-question-1', test: { line: 'held-a-row-test-1' },
+    }]);
     const { file, unshaped } = await copyFor(A);
     expect([file.parts.forms[0].cameFrom, file.parts.forms[0].sells, unshaped]).toEqual([{ kind: 'offered' }, 'kept-a-row-sells-1', []]);
     // each kind the row can keep, as kept
@@ -257,7 +260,7 @@ describe('the file of one player\'s work', () => {
   it('the offered direction a plan came from: its id is in no part of the copy, from the top of the session or from the row; nor is the rest of the row', async () => {
     const { file } = await copyFor(A);
     const text = JSON.stringify(file);
-    for (const word of ['offerId', 'planRow', 'held-a-offer-id-1', 'held-a-row-offer-id-1', 'held-a-row-idea-1']) expect(text.includes(word), word).toBe(false);
+    for (const word of ['offerId', 'planRow', 'held-a-offer-id-1', 'held-a-row-offer-id-1', 'held-a-row-idea-1', 'held-a-row-direction-1', 'held-a-row-name-1', 'held-a-row-question-1', 'held-a-row-test-1']) expect(text.includes(word), word).toBe(false);
     expect(JSON.stringify(file.parts.forms[0].cameFrom)).toBe('{"kind":"offered"}');
     // with the id gone from the stored session, at the top and on the row, the file is the same file: nothing of the copy is made from it
     const { offerId: _id, ...top } = seedA.docs[SESSION_1];

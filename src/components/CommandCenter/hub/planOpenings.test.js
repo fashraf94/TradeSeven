@@ -21,7 +21,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { PLANS_HUB_COPY as PLANS, SPARE_PLAN_OPENINGS } from './hubCopy';
 import { OPENING_WORDS_MOST, companyOf, openingKeyOf, openingOf, stockOf } from './planBoardModel';
 import * as guideModel from './guideModel';
-import { importSpecifiersOf, opaqueImportsOf, resolveImport } from '../../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
+import { importSpecifiersOf, opaqueImportsOf, resolveImport, stripComments } from '../../../../api/_utils/filmRoom/__fixtures__/jsSource.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..', '..', '..');
@@ -99,6 +99,10 @@ const IDS = catalogueIdsOf(read(CATALOGUE_FILE));
 const COMPANY = 'Northline Grid';
 /** Marks a player may type that no plain keyboard letter is, each built from its number. */
 const [ELLIPSIS, EM_DASH, EN_DASH, CURLY_OPEN, CURLY_CLOSE, IDEOGRAPHIC_STOP, WIDE_QUESTION, ARABIC_QUESTION, DANDA] = [0x2026, 0x2014, 0x2013, 0x201c, 0x201d, 0x3002, 0xff1f, 0x061f, 0x0964].map((n) => String.fromCodePoint(n));
+// The second review round's characters (PX-2, PX-3, PX-4): a picture, the sign that is drawn as one and the mark that makes it so, the mark
+// that sets which way the writing runs, the two halves of a flag, a skin tone, the commas and the colon of other scripts, a true minus sign.
+const [ROCKET, DOUBLE_BANG, AS_PICTURE, RUNS_LEFT, FLAG_U, FLAG_S, THUMB, SKIN_TONE, WIDE_COMMA, WIDE_COLON, ARABIC_COMMA, ARABIC_SEMICOLON, IDEOGRAPHIC_COMMA, MINUS] =
+  [0x1f680, 0x203c, 0xfe0f, 0x200f, 0x1f1fa, 0x1f1f8, 0x1f44d, 0x1f3fd, 0xff0c, 0xff1a, 0x060c, 0x061b, 0x3001, 0x2212].map((n) => String.fromCodePoint(n));
 const said = (line) => line.replace('{company}', COMPANY);
 const offeredRow = (offerId, over = {}) => ({ symbol: 'NRTL', name: COMPANY, direction: 'A made-up area', cameFrom: { kind: 'offered', offerId }, ...over });
 
@@ -208,6 +212,12 @@ describe('rule 5: an opening never reaches the server', () => {
   /** Each sentence up to its company, and from it on, and the fixed words of the two typed lines: a file that holds one has an opening written out. */
   const WRITTEN = [...Object.values(APPROVED), ...Object.values(APPROVED_SPARES)].flatMap((line) => line.split('{company}')).filter((part) => part.length > 20)
     .concat(['If you are right, ', 'If demand goes up, ', 'You asked about "', 'You said "']);
+  /** A text with its quote marks bare: a file may write one with a backslash before it (a line inside a line, a page of data). */
+  const unescaped = (text) => text.replace(/\\+(?=["'`])/g, '');
+  const holdsOpening = (text) => { const plain = unescaped(text); return WRITTEN.some((part) => text.includes(part) || plain.includes(part)); };
+  /** Whether a file's code names either file of the openings. What a comment says is left out (the house parser's reading). */
+  const FILE_NAMED = /hubCopy|planBoardModel/;
+  const namesOpeningsIn = (text, rel) => FILE_NAMED.test(text) && FILE_NAMED.test(stripComments(text, rel));
 
   /**
    * The files a file imports, as the house parser reads them (static, dynamic, required; in any quotes; never one in a comment), each
@@ -276,18 +286,45 @@ describe('rule 5: an opening never reaches the server', () => {
       "const copy = require('../../src/components/CommandCenter/hub/hubCopy.js');",
     ]) expect(namedIn(planted).some((spec) => NAMES_OPENINGS.test(spec)), planted).toBe(true);
   }, WALK_MS);
-  it('and none holds an opening written out, in a prompt, a line, a page of data or anywhere else', () => {
+  // Review PY-6. A file can hold the words without importing them: by reading the words' file as text, or by a call under another name. So
+  // neither file is named in the CODE of any file of the server or of the app the server reaches; in a comment it may be.
+  it('and none names either file in its code at all: not in a path it reads as text, nor in a call under another name', () => {
+    expect([...server.reached.keys()].filter((rel) => namesOpeningsIn(read(rel), rel))).toEqual([]);
+    for (const planted of [
+      "const words = readFileSync(new URL('../../../src/components/CommandCenter/hub/hubCopy.js', import.meta.url), 'utf8');",
+      "const load = require; const copy = load('../../src/components/CommandCenter/hub/hubCopy');",
+      "const { openingOf } = createRequire(import.meta.url)('../../src/components/CommandCenter/hub/planBoardModel.js');",
+      "const at = path.join(root, 'src', 'components', 'CommandCenter', 'hub', 'planBoardModel.js');",
+    ]) expect(namesOpeningsIn(planted, 'api/made-up/prompt.js'), planted).toBe(true);
+    // a comment may name them, and one does today
+    expect(namesOpeningsIn("// its words are the screen's, hub/hubCopy.js\nexport const a = 1;", 'api/made-up/prompt.js')).toBe(false);
+    expect(read('api/_utils/directionPlans/startedFrom.js')).toMatch(/hubCopy/);
+    expect(server.reached.has('api/_utils/directionPlans/startedFrom.js')).toBe(true);
+  }, WALK_MS);
+  it('and none holds an opening written out, in a prompt, a line, a page of data or anywhere else: no file of the server, a test included, and no file of the app that the server reaches', () => {
     expect(WRITTEN.length).toBeGreaterThan(36);
     expect(pages.length).toBeGreaterThan(20);
-    expect([...files, ...pages].filter((rel) => { const text = read(rel); return WRITTEN.some((part) => text.includes(part)); })).toEqual([]);
+    // review PY-2: the files of the app that the server's own files import are read too
+    const inApp = [...server.reached.keys()].filter((rel) => !TOPS.some((top) => rel.startsWith(`${top}/`)));
+    expect(inApp.length).toBeGreaterThan(50);
+    expect([...new Set([...files, ...pages, ...inApp])].filter((rel) => holdsOpening(read(rel)))).toEqual([]);
     // the control: a sentence written out is seen, with its company or with a name in its place, and so is each typed line's opening
     for (const planted of [
       'const prompt = `If the world needs more metal, ${name} sells more.`;', '{ "line": "If more people have surgery, hospitals need more devices, and Northline sells more." }',
       'const line = `You said "${words}" If you are right, ${name} does more business.`;', "log(`You said \"${words}\"`);", 'const line = `You asked about "${words}"`;',
       "const tail = 'If demand goes up, ' + name;",
-    ]) expect(WRITTEN.some((part) => planted.includes(part)), planted).toBe(true);
-    expect(WRITTEN.some((part) => "return { kind: 'offered', offerId };".includes(part))).toBe(false);
+      // review PY-7: the quote mark written with a backslash before it, as a page of data or a line inside a line writes it
+      '{ "line": "You said \\"the grid is full.\\"" }', 'const line = "You asked about \\"" + words + "\\"";', "const line = 'You said \\\"' + words;",
+    ]) expect(holdsOpening(planted), planted).toBe(true);
+    expect(holdsOpening("return { kind: 'offered', offerId };")).toBe(false);
   }, WALK_MS);
+  it('a file of the app that the server reaches is read like a file of the server: the control, on a made-up one', () => {
+    const line = APPROVED['nuclear-power'].replace('{company}', '${name}');
+    const sources = { 'api/made-up/prompt.js': "import { LINES } from '../../src/constants/madeUpLines.js';", 'src/constants/madeUpLines.js': `export const LINES = { nuclear: (name) => \`${line}\` };` };
+    const { reached } = walk(['api/made-up/prompt.js'], (rel) => importsOf(rel, sources[rel] ?? read(rel), sources), () => []);
+    expect([...reached.keys()].sort()).toEqual(['api/made-up/prompt.js', 'src/constants/madeUpLines.js']);
+    expect([...reached.keys()].filter((rel) => holdsOpening(sources[rel] ?? read(rel)))).toEqual(['src/constants/madeUpLines.js']);
+  });
 
   // The walk and the reading, proven on a made-up graph: each way a server file could come to hold the openings is seen.
   describe('the control: a made-up server', () => {
@@ -389,9 +426,41 @@ describe('the sentence, for every kind of plan', () => {
     ['a wide question mark', `Is the grid full${WIDE_QUESTION}`, `Is the grid full${WIDE_QUESTION}`],
     ['a question mark written right to left', `Is the grid full${ARABIC_QUESTION}`, `Is the grid full${ARABIC_QUESTION}`],
     ['a danda', `The grid is full${DANDA}`, `The grid is full${DANDA}`],
-    // words that are nothing but marks are left as typed
+    ['a square bracket closing after the full stop', '[The grid is full.]', '[The grid is full.]'],
+    // review PX-2: what stands after the player's end mark and ends nothing does not hide the mark: no second full stop
+    ['a picture after an exclamation mark', `The grid is full! ${ROCKET}`, `The grid is full! ${ROCKET}`],
+    ['two pictures and a space after a full stop', `The grid is full. ${ROCKET} ${ROCKET}`, `The grid is full. ${ROCKET} ${ROCKET}`],
+    ['a picture with a skin tone after a full stop', `The grid is full.${THUMB}${SKIN_TONE}`, `The grid is full.${THUMB}${SKIN_TONE}`],
+    ['a flag after an exclamation mark', `The grid is full! ${FLAG_U}${FLAG_S}`, `The grid is full! ${FLAG_U}${FLAG_S}`],
+    ['an exclamation sign drawn as a picture', `The grid is full${DOUBLE_BANG}${AS_PICTURE}`, `The grid is full${DOUBLE_BANG}${AS_PICTURE}`],
+    ['a question mark written right to left, then the mark that sets the way the writing runs', `Is the grid full${ARABIC_QUESTION}${RUNS_LEFT}`, `Is the grid full${ARABIC_QUESTION}${RUNS_LEFT}`],
+    ['a picture after words that have no end mark', `The grid is full ${ROCKET}`, `The grid is full ${ROCKET}.`],
+    ['a word after the end mark, which is no end', 'Is the grid full? yes', 'Is the grid full? yes.'],
+    // review PX-3: a comma, a colon or a semicolon of any script ends nothing
+    ['a wide comma', `The grid is full${WIDE_COMMA}`, 'The grid is full.'],
+    ['a wide colon', `The grid is full${WIDE_COLON}`, 'The grid is full.'],
+    ['a comma written right to left', `The grid is full${ARABIC_COMMA}`, 'The grid is full.'],
+    ['a semicolon written right to left', `The grid is full${ARABIC_SEMICOLON}`, 'The grid is full.'],
+    ['a comma of another script', `The grid is full${IDEOGRAPHIC_COMMA}`, 'The grid is full.'],
+    ['a wide comma after a full stop', `The grid is full.${WIDE_COMMA}`, 'The grid is full.'],
+    // review PX-4: one hyphen or minus sign right after a word is the word's own; standing apart, or doubled, it is a dash
+    ['a hyphen that is the last word\'s own', 'Nothing rated below A-', 'Nothing rated below A-.'],
+    ['a minus sign in a sign', 'Oil moves +/-', 'Oil moves +/-.'],
+    ['a true minus sign right after a word', `Nothing rated below A${MINUS}`, `Nothing rated below A${MINUS}.`],
+    ['a word left open with a hyphen', 'The grid is well-', 'The grid is well-.'],
+    ['a true minus sign standing apart', `The grid is full ${MINUS}`, 'The grid is full.'],
+    ['two hyphens typed for a dash', 'The grid is full--', 'The grid is full.'],
+    ['a hyphen right after a full stop', 'The grid is full.-', 'The grid is full.'],
+    ['a hyphen right after a comma', 'The grid is full,-', 'The grid is full.'],
+    ['a hyphen after a long dash', `The grid is full${EM_DASH}-`, 'The grid is full.'],
+    ['a hyphen apart, after a word that keeps its own', 'Nothing rated below A- -', 'Nothing rated below A-.'],
+    // review PX-5: words that are nothing but hanging marks keep them all, and get the full stop like any words with no end mark
     ['nothing but dashes', '---', '---.'],
     ['nothing but a comma', ',', ',.'],
+    ['nothing but one hyphen', '-', '-.'],
+    ['nothing but dashes and a space', '- -', '- -.'],
+    ['nothing but a wide comma', WIDE_COMMA, `${WIDE_COMMA}.`],
+    ['nothing but full stops, which are end marks', '...', '...'],
   ])('%s: %j is quoted as %j, for a thought and for an area', (_name, typed, quoted) => {
     expect(openingOf(row('thought', typed)).said).toBe(`You said "${quoted}"`);
     expect(openingOf(row('area', typed)).said).toBe(`You asked about "${quoted}"`);
@@ -399,6 +468,25 @@ describe('the sentence, for every kind of plan', () => {
   it('the characters those rows are written with are the ones meant (each is built from its number, so no tool can swap it)', () => {
     expect([ELLIPSIS, EM_DASH, EN_DASH, CURLY_OPEN, CURLY_CLOSE, IDEOGRAPHIC_STOP, WIDE_QUESTION, ARABIC_QUESTION, DANDA].map((c) => c.codePointAt(0).toString(16)))
       .toEqual(['2026', '2014', '2013', '201c', '201d', '3002', 'ff1f', '61f', '964']);
+    expect([ROCKET, DOUBLE_BANG, AS_PICTURE, RUNS_LEFT, FLAG_U, FLAG_S, THUMB, SKIN_TONE, WIDE_COMMA, WIDE_COLON, ARABIC_COMMA, ARABIC_SEMICOLON, IDEOGRAPHIC_COMMA, MINUS].map((c) => c.codePointAt(0).toString(16)))
+      .toEqual(['1f680', '203c', 'fe0f', '200f', '1f1fa', '1f1f8', '1f44d', '1f3fd', 'ff0c', 'ff1a', '60c', '61b', '3001', '2212']);
+  });
+  it('no words end in two end marks, and nothing of the player\'s but a hanging mark is dropped: every ending after every kind of words', () => {
+    const END_MARK = new RegExp(`[.?!${ELLIPSIS}${IDEOGRAPHIC_STOP}${WIDE_QUESTION}${ARABIC_QUESTION}${DANDA}${DOUBLE_BANG}]`, 'u');
+    const TAILS = ['', '.', '?', '!', ELLIPSIS, IDEOGRAPHIC_STOP, ',', ';', ':', ' -', '-', '--', ` ${EM_DASH}`, EN_DASH, WIDE_COMMA, ARABIC_COMMA, '."', '.)', '?]', `! ${ROCKET}`, ` ${ROCKET}`,
+      `${DOUBLE_BANG}${AS_PICTURE}`, `${ARABIC_QUESTION}${RUNS_LEFT}`, '. -', '.,', '.-', '?,', `.${WIDE_COMMA}`, `. ${EM_DASH}`];
+    for (const start of ['The grid is full', 'Nothing rated below A', 'He said "stop', '(all of it', 'x']) for (const tail of TAILS) {
+      const typed = `${start}${tail}`;
+      const { said } = openingOf(row('thought', typed));
+      const quoted = said.slice('You said "'.length, -1);
+      // what is quoted is the player's words from their start, less marks dropped at the end, plus at most the one full stop
+      const kept = quoted.endsWith('.') && !typed.startsWith(quoted) ? quoted.slice(0, -1) : quoted;
+      expect(typed.startsWith(kept), typed).toBe(true);
+      expect(kept.startsWith(start), typed).toBe(true);
+      // one end mark at most stands in the tail, unless the player typed more themselves
+      const marksIn = (text) => [...text].filter((c) => END_MARK.test(c)).length;
+      expect(marksIn(quoted.slice(start.length)), typed).toBe(Math.max(1, marksIn(tail)));
+    }
   });
   it('words of spaces alone are no words: nothing opens the plan, and nothing is thrown for a thing that is no text', () => {
     for (const typed of ['   ', '\n', ' \t ', 7, true, {}, ['The grid is full']]) for (const kind of ['thought', 'area']) expect(openingOf(row(kind, typed)), `${kind} ${JSON.stringify(typed)}`).toBeNull();
@@ -433,7 +521,8 @@ describe('the sentence, for every kind of plan', () => {
       const comma = `${'abcde '.repeat(22)}abcd, abcdefghijklmnop more`; // the last whole word before the cut ends in a comma
       expect(openingOf(row('thought', comma), MOST).said).toBe(`You said "${'abcde '.repeat(22)}abcd\u2026"`);
       // and so does any mark left there: the mark of a cut is the one mark the words end in (reviews PW-1, PW-3, PW-4)
-      for (const mark of ['.', '?', '!', ';', ':', ' -', ` ${EM_DASH}`, EN_DASH, ELLIPSIS, IDEOGRAPHIC_STOP, '. -', '?,']) {
+      // (the last three: marks in layers, which come off layer by layer until a word is reached)
+      for (const mark of ['.', '?', '!', ';', ':', ' -', ` ${EM_DASH}`, EN_DASH, ELLIPSIS, IDEOGRAPHIC_STOP, '. -', '?,', '.,.', ', .', '?" -']) {
         const typed = `${'abcde '.repeat(22)}abcd${mark} abcdefghijklmnop more`;
         expect([...typed].length, mark).toBeGreaterThan(OPENING_WORDS_MOST);
         expect(openingOf(row('thought', typed), MOST).said, mark).toBe(`You said "${'abcde '.repeat(22)}abcd${ELLIPSIS}"`);
@@ -444,8 +533,65 @@ describe('the sentence, for every kind of plan', () => {
       expect(typed).toHaveLength(140);
       expect(openingOf(row('thought', typed), MOST).said).toBe(`You said "${wordsOf(138)}."`);
     });
+    // review PX-1 (ruling D5): an end mark the cut leaves goes with what closes after it, so no full stop stands before the mark of a cut
+    it.each([
+      ['a quote mark closing after a full stop', '"no."', '"no'],
+      ['a bracket closing after a full stop', '(yes.)', '(yes'],
+      ['a square bracket closing after a question mark', '[yes?]', '[yes'],
+      ['a curly quote mark closing after a full stop', `${CURLY_OPEN}no.${CURLY_CLOSE}`, `${CURLY_OPEN}no`],
+      ['a quote mark and a bracket closing after a full stop', '("no.")', '("no'],
+      ['a comma after a closing quote mark after a full stop', '"no.",', '"no'],
+      ['a wide comma', `abcd${WIDE_COMMA}`, 'abcd'],
+      ['a comma written right to left', `abcd${ARABIC_COMMA}`, 'abcd'],
+      ['two hyphens typed for a dash', 'abcd--', 'abcd'],
+      ['a quote mark closing words that have no end mark, which stays', '"no"', '"no"'],
+      ['a hyphen that is the word\'s own, which stays', 'abc-', 'abc-'],
+      ['a picture after an exclamation mark, which stays', `ab! ${ROCKET}`, `ab! ${ROCKET}`],
+    ])('at the cut, %s: %j is left as %j, and "\u2026" is the one mark that ends the words', (_name, last, left) => {
+      const typed = `${'abcde '.repeat(22)}${last} abcdefghijklmnop more`;
+      // the row's own shape: `last` stands whole before the cut, and the cut falls in the long word after it
+      expect([...`${'abcde '.repeat(22)}${last}`].length).toBeLessThan(OPENING_WORDS_MOST);
+      expect([...`${'abcde '.repeat(22)}${last} abcdefghijklmno`].length).toBeGreaterThan(OPENING_WORDS_MOST);
+      const { said } = openingOf(row('thought', typed), MOST);
+      expect(said).toBe(`You said "${'abcde '.repeat(22)}${left}${ELLIPSIS}"`);
+      expect(said).not.toMatch(new RegExp(`[.?!]["')\\]${CURLY_CLOSE}]*${ELLIPSIS}`));
+    });
+    // review PX-6 (A3, "the last whole word"): a word is whole at the cut when what follows it is a space or only marks that end it
+    it.each([
+      ['a comma', ', more'],
+      ['a full stop', '. More'],
+      ['a full stop and a closing quote mark', '." More'],
+      ['a question mark', '? More'],
+      ['a long dash', `${EM_DASH} more`],
+      ['a closing bracket', ') more'],
+      ['a wide comma', `${WIDE_COMMA} more`],
+      ['the end mark of words that trail off', `${ELLIPSIS} more`],
+    ])('a word that ends exactly at the cut is whole when %s and a space follow it', (_name, after) => {
+      const typed = `${'abcde '.repeat(23)}ab${after} words here`;
+      expect([...`${'abcde '.repeat(23)}ab`]).toHaveLength(OPENING_WORDS_MOST);
+      expect(openingOf(row('thought', typed), MOST).said).toBe(`You said "${'abcde '.repeat(23)}ab${ELLIPSIS}"`);
+    });
+    it.each([
+      ['a letter', 'c more'],
+      ['a hyphen and the rest of the word', '-known more'],
+      ['a hyphen that is the word\'s own, then a space', '- more'],
+      ['a true minus sign and a figure', `${MINUS}x more`],
+      ['a picture', `${ROCKET} more`],
+      ['a comma inside a figure (a thousand is never cut to a one)', ',000 more'],
+      ['a full stop inside a figure', '.5 more'],
+      ['a long dash and the next word, with no space', `${EM_DASH}more`],
+    ])('and is no whole word when %s follows it: it goes too', (_name, after) => {
+      const typed = `${'abcde '.repeat(23)}ab${after} words here`;
+      expect(openingOf(row('thought', typed), MOST).said).toBe(`You said "${'abcde '.repeat(23).trimEnd()}${ELLIPSIS}"`);
+    });
     it('one word longer than the cut has no whole word to cut at: its first 140 characters', () => {
       expect(openingOf(row('thought', 'x'.repeat(300)), MOST).said).toBe(`You said "${'x'.repeat(140)}\u2026"`);
+    });
+    it('words past the cut that are nothing but marks are cut as typed: the mark of a cut is added, and nothing is left empty', () => {
+      for (const mark of ['.', '-', ',', '!']) {
+        expect(openingOf(row('thought', mark.repeat(300)), MOST).said, mark).toBe(`You said "${mark.repeat(140)}${ELLIPSIS}"`);
+        expect(openingOf(row('thought', `${`${mark} `.repeat(150)}`), MOST).said, `${mark} with spaces`).toBe(`You said "${`${mark} `.repeat(70).trimEnd()}${ELLIPSIS}"`);
+      }
     });
     it('a typed area is cut the same way', () => {
       const typed = `${'abcde '.repeat(23)}abcdefghij klmno`;

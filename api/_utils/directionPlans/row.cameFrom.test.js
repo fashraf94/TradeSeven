@@ -74,7 +74,10 @@ describe('where a plan came from, on the stored row', () => {
   // (form.js: "only a company that gains if the idea is right is a candidate"), and a run follows its candidates. A company the
   // player picked themselves from outside them, through the form's own step, is "only a company": nothing opens that plan.
   it.each([
-    ['a company the player picked from the context names', { choice: { symbol: 'ELSE', name: 'Elsewhere Corp', by: 'player', fromContext: true } }, true],
+    // review PY-3: the form holds the list the company is on, so "any list of the form" is not the rule: only the candidates are
+    ['a company the player picked from the context names', { choice: { symbol: 'ELSE', name: 'Elsewhere Corp', by: 'player', fromContext: true }, context: [{ symbol: 'ELSE', name: 'Elsewhere Corp' }] }, true],
+    ['a company still waiting to be looked at', { choice: { symbol: 'WAIT', name: 'Waiting Works', by: 'player', fromContext: false }, pending: [{ symbol: 'WAIT', name: 'Waiting Works' }] }, true],
+    ['a company among the peers the form names', { choice: { symbol: 'PEER', name: 'Peer Pumps', by: 'player', fromContext: false }, fields: { peers: { state: 'filled', items: [{ symbol: 'PEER', name: 'Peer Pumps' }] } } }, true],
     ['a company on no list of the form', { choice: { symbol: 'NONE', name: 'No Such Maker', by: 'player', fromContext: false } }, true],
     ['a form with no candidates', { candidates: [] }, true],
     ['a form whose candidates are missing', { candidates: undefined }, true],

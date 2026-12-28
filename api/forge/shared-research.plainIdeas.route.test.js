@@ -253,7 +253,7 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       await tabOf(uid);
       await post(uid, { action: 'plan', op: 'stop', planId: one.sessionId, rev: saved.rev + 7 });
       await post(uid, { action: 'plan', op: 'stop', planId: one.sessionId, rev: saved.rev });
-      await post(uid, { action: 'plan', op: 'save', sessionId: two.sessionId });
+      const savedTwo = good(await post(uid, { action: 'plan', op: 'save', sessionId: two.sessionId })).plan;
       await tabOf(uid);
       // the same press again (a replay of the start), a press with another offer, and presses the route refuses
       await start(uid, { offerId: OFFER });
@@ -261,6 +261,28 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       await post(uid, { action: 'run', op: 'advance', runId });
       await post(uid, { action: 'run', op: 'zzz', runId });
       await post(uid, { action: 'plan', op: 'nope', planId: one.sessionId });
+      // review PY-4: the picture and its replay, each press of the picture's panel, the form's own step on a plan of the run, the other
+      // list, the notice
+      await get(uid, { picture: one.sessionId });
+      await get(uid, { picture: one.sessionId, replay: '1' });
+      await get(uid, { picture: two.sessionId });
+      await get(uid, { panel: two.sessionId });
+      for (const op of ['keep', 'mark']) await post(uid, { action: 'panel', op, planId: two.sessionId });
+      await post(uid, { action: 'panel', op: 'again', planId: two.sessionId, requestId: 'again-1' });
+      await post(uid, { action: 'panel', op: 'stop', planId: two.sessionId, rev: savedTwo.rev + 7 });
+      await post(uid, { action: 'panel', op: 'stop', planId: two.sessionId, rev: savedTwo.rev });
+      await post(uid, { action: 'form', op: 'step', sessionId: two.sessionId, stepId: '7d9f2c1e-4b6a-4c3d-9e8f-0a1b2c3d4e5f' });
+      await get(uid, { list: 'explore' });
+      await post(uid, { action: 'notice', op: 'accept', version: NOTICE_VERSION });
+      // each was answered as itself, by what was asked: the panel read and its "ask again" and Stop answer whole (a Stop on a revision
+      // that moved comes with the plan as it is); a press that names no update is refused before any read; the picture's switch is off
+      // in this file, so its answer is the one that says so; a step on a form that is done is refused; the notice is an invited
+      // player's action, and Explore's list is not theirs
+      const statusesOf = (kind) => [...new Set(state.sent.filter((a) => a.asked === kind).map((a) => a.status))].sort();
+      expect(Object.fromEntries(['picture', 'picture+replay', 'panel', 'panel keep', 'panel mark', 'panel again', 'panel stop', 'form step', 'notice accept'].map((kind) => [kind, statusesOf(kind)])))
+        .toEqual({ picture: [200], 'picture+replay': [200], panel: [200], 'panel keep': [400], 'panel mark': [400], 'panel again': [200], 'panel stop': [200, 409], 'form step': [400], 'notice accept': [uid === INVITED ? 200 : 400] });
+      expect(state.sent.filter((a) => a.asked === 'list' && !a.tab).map((a) => a.status)).toEqual([200, uid === INVITED ? 400 : 200]);
+      expect(state.sent.find((a) => a.asked === 'panel stop' && a.status === 409).body.plan.planId).toBe(two.sessionId);
 
       const id = (value) => JSON.stringify(value ?? null).includes('quetzal');
       // what was asked was answered: each kind of answer is here, the good ones and the refusals
@@ -308,6 +330,19 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       // what the plan check reads is the followed plan's own document: it is there, and it holds neither where the plan came from nor the id
       expect(pathsUnder('ideaPlans/')).toEqual([`ideaPlans/${one.sessionId}`]);
       expect(['offerId', 'cameFrom', 'planRow'].flatMap((key) => placesOf(env.doc(`ideaPlans/${one.sessionId}`), key))).toEqual([]);
+      // review PY-5: by what is kept and not only by its name. With those two places taken out, no stored document holds the id under
+      // any name; left in, each is seen
+      const without = (doc, places) => {
+        const copy = JSON.parse(JSON.stringify(doc));
+        if (places.includes('top')) delete copy.offerId;
+        if (places.includes('row') && copy.planRow?.cameFrom) delete copy.planRow.cameFrom.offerId;
+        return copy;
+      };
+      const holding = (places) => [...env.store.keys()].filter((p) => JSON.stringify(without(env.doc(p), places)).includes('quetzal')).sort();
+      expect(holding(['top', 'row'])).toEqual([]);
+      expect(holding(['row'])).toEqual(pathsUnder('sharedResearchSessions/').filter((p) => env.doc(p).offerId === OFFER).sort());
+      expect(holding(['top'])).toEqual(pathsUnder('sharedResearchSessions/').sort());
+      expect(holding(['row']).length).toBeGreaterThan(0);
     });
 
     it('rule 4: the stored test, the stored question, the row and the followed plan are what the same words typed would have stored; only where the plan came from differs', async () => {
@@ -326,6 +361,10 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
           rows: Object.fromEntries(Object.entries(by).map(([symbol, { planRow: { cameFrom: _from, ...row } }]) => [symbol, plain(row)])),
           cameFrom: Object.values(by).map((s) => s.planRow.cameFrom),
           plan: plain(env.doc(`ideaPlans/${one.sessionId}`)),
+          // review PY-5: the whole stored form, and the whole research session but for the two places the id stands in, under any name
+          forms: Object.fromEntries(Object.entries(by).map(([symbol, s]) => [symbol, plain(s.form)])),
+          sessions: Object.fromEntries(Object.entries(by).map(([symbol, { offerId: _id, planRow: { cameFrom: _from, ...row }, ...rest }]) => [symbol, plain({ ...rest, planRow: row })])),
+          ids: Object.values(by).map((s) => s.offerId ?? null),
         };
       };
       const offered = await storedBy({ offerId: OFFER });
@@ -338,6 +377,12 @@ describe.each([['the founder', FOUNDER], ['an invited player', INVITED]])('%s', 
       expect(offered.plan).toEqual(typed.plan);
       expect(offered.plan.length).toBeGreaterThan(200);
       expect([offered.cameFrom, typed.cameFrom]).toEqual([Array(3).fill({ kind: 'offered', offerId: OFFER }), Array(3).fill({ kind: 'area', offerId: null })]);
+      // and so is everything else the research session keeps: the form whole, and the session whole but for the id's two places
+      expect(offered.forms).toEqual(typed.forms);
+      expect(offered.sessions).toEqual(typed.sessions);
+      expect(offered.forms.AVGO.length).toBeGreaterThan(1000);
+      expect(typed.ids).toEqual([null, null, null]);
+      expect([offered.ids.includes(OFFER), offered.ids.filter((x) => x !== null && x !== OFFER)]).toEqual([true, []]);
     });
 
     it('no sentence of an opening is stored or sent: the server keeps a code, an id and the company\'s line', async () => {

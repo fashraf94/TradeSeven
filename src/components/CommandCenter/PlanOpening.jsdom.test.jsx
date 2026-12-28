@@ -222,6 +222,7 @@ describe.each(['phone', 'desktop'])('the top of a plan\'s own page, %s', (layout
     expect(one('[data-hub-plan-sells]').compareDocumentPosition(from) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  // Review PY-8: a followed plan's page is held to every line the page to choose from is, the row's `idea` under the sentence included.
   it.each(Object.entries(KINDS))('a followed plan, %s: the same', (_name, { sent, kind, opening, under, line, quoted }) => {
     showPage(layout, rowOf({ ...sent, ...FOLLOWED }));
     const lines = [...header().querySelectorAll('p')].map((p) => p.textContent);
@@ -229,11 +230,13 @@ describe.each(['phone', 'desktop'])('the top of a plan\'s own page, %s', (layout
       const top = one('[data-hub-plan-opening]');
       expect([top.textContent, top.dataset.hubPlanOpening]).toEqual([opening, kind]);
       expect(one('[data-hub-plan-sells]')?.textContent ?? null).toBe(under);
+      expect(lines.filter((words) => [opening, SELLS, QUESTION].includes(words))).toEqual(under ? [opening, under] : [opening]);
       expect(lines.filter((words) => words.startsWith('"'))).toEqual([]);
     } else {
       expect([one('[data-hub-plan-opening]'), one('[data-hub-plan-sells]')]).toEqual([null, null]);
       expect(lines.filter((words) => [SELLS, QUESTION].includes(words))).toEqual([line]);
       expect(lines.filter((words) => words.startsWith('"'))).toEqual(quoted ? [quoted] : []);
+      expect(header().textContent).not.toMatch(/You said|You asked about|does more business|sells more\./);
     }
   });
 

@@ -15,7 +15,8 @@
 import React, { act } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null }));
+// `sent`: every request the app's own sender is handed, to any address, before the route's stand-in answers or refuses it (review PY-1).
+const f = vi.hoisted(() => ({ reduced: true, reads: null, route: null, sent: [] }));
 vi.mock('../../config/onboardingGuideFlags', () => ({ ONBOARDING_GUIDE_ENABLED: true }));
 vi.mock('../../config/commandCenterPortfolioFlags', () => ({ COMMAND_CENTER_PORTFOLIO_HUB_ENABLED: true }));
 vi.mock('../../config/practiceFieldScreenFlags', () => ({ PRACTICE_FIELD_SCREEN_ENABLED: true }));
@@ -32,7 +33,7 @@ vi.mock('../../services/forgeWatchlistService', () => ({ listWatchlists: async (
 vi.mock('../../services/leagueLockService', () => ({ subscribeLeagueLock: (uid, onLock) => { onLock({ locked: false, groupId: null, status: null, endsAtMs: null }); return () => {}; } }));
 vi.mock('../../services/hypothesisVersionService', () => ({ listHypothesisVersions: async () => ({ watchlistId: 'wl-1', currentVersion: 0, versions: [], research: [] }) }));
 vi.mock('../../hooks/useDailyRegimeBrief', () => ({ default: function useDailyRegimeBrief() { return { dailyBrief: null, keyEvents: [], themes: [], forDate: null, generatedAt: null, isStale: false, loading: true, error: null, refetch: () => {} }; } }));
-vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => f.route.answer(url, opts) }));
+vi.mock('../../utils/fetchWithAuth', () => ({ fetchWithAuth: (url, opts) => { f.sent.push([String(url), opts ?? null]); return f.route.answer(url, opts); } }));
 
 import CommandCenterHub from './CommandCenterHub';
 import useIdeaBook from '../PracticeField/useIdeaBook';
@@ -42,7 +43,7 @@ import { GUIDE_COPY as GUIDE, agentCalled } from './hub/guideCopy';
 import { pictures as PICTURES } from './__fixtures__/planPageAnswers.json';
 import { PLANS_PAGES as P } from './__fixtures__/plansFixtures';
 import { NEVER, NOW, SITES, all, good, openHub, plansRoute, q, settle, tap, textOf, readsOf } from './__fixtures__/plansHubKit';
-import { DONE_THREE, FIRST, RUNNING, WORDS, forgetBook, strip } from './__fixtures__/guideKit';
+import { DONE_THREE, FIRST, RUNNING, WORDS, afterFollow, forgetBook, planOf, strip } from './__fixtures__/guideKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -68,7 +69,7 @@ beforeEach(async () => {
   localStorage.clear();
   forgetHubPlansForTests();
   forgetRunLoopForTests();
-  Object.assign(f, { reduced: true, reads: readsOf() });
+  Object.assign(f, { reduced: true, reads: readsOf(), sent: [] });
   f.route.reset({ readSession: good(P.researched), readChart: good({ picture: PICTURES.D1, code: null }) });
   mounted = null;
   Element.prototype.scrollIntoView = function scrollIntoView() {};
@@ -105,6 +106,8 @@ const SAID = {
   areaThen: 'If demand goes up, Northline Grid does more business.',
   offered: 'If more power lines get built and repaired, Northline Grid sells more.',
 };
+/** Words that stand in every sentence a plan can open with: none of them may be in anything the hub sends. */
+const NO_WORD_OF = ['You said', 'You asked about', 'If you are right', 'If demand goes up', 'does more business', 'sells more', 'If more power lines'];
 /** The pointer's line, as approved: whole over a "sells" line, and its first sentence alone with none (D3). */
 const POINTS_AT = { both: 'What has to happen, and who gains if it does. Under it is what Northline Grid sells.', one: 'What has to happen, and who gains if it does.' };
 
@@ -216,9 +219,27 @@ describe.each(SITES)('the first pointer on a plan\'s page, at the %s site', (sit
     await openPlan(site, sending(DONE_THREE, OFFERED));
     expect(textOf('[data-hub-plan-page] [data-hub-plan-opening]')).toBe(SAID.offered);
     await go('[data-hub-guide-point-next]');
-    expect(f.route.calls.length).toBeGreaterThan(3);
-    const sent = JSON.stringify([f.route.calls.map((c) => [c.url, c.body]), globalThis.fetch.mock.calls]);
-    for (const words of ['You said', 'You asked about', 'If you are right', 'If demand goes up', 'does more business', 'sells more', 'If more power lines']) expect(sent, words).not.toContain(words);
+    // and Follow is pressed on a plan whose page shows the sentence: what that sends is read too
+    f.route.on.follow = planOf(FIRST);
+    f.route.on.list = good(afterFollow(sending(DONE_THREE, OFFERED)));
+    await go('[data-hub-plan-action="follow"]');
+    expect(f.route.named('follow').map((c) => c.body)).toEqual([{ action: 'plan', op: 'save', sessionId: FIRST }]);
+    expect(f.route.calls.length).toBeGreaterThan(4);
+    // every request, to any address (the app's own sender, and the plain one), as sent and with a percent-written address read back
+    expect(f.sent.length).toBeGreaterThanOrEqual(f.route.calls.length);
+    const sent = JSON.stringify([f.sent, globalThis.fetch.mock.calls]);
+    const read = (text) => text.replace(/\+/g, ' ').replace(/(?:%[0-9A-Fa-f]{2})+/g, (run) => { try { return decodeURIComponent(run); } catch { return run; } });
+    for (const text of [sent, read(sent)]) for (const words of NO_WORD_OF) expect(text, words).not.toContain(words);
+    // the control: each way the sentence could leave is seen by that reading
+    for (const leak of [
+      ['/api/forge/shared-research', { method: 'POST', body: JSON.stringify({ action: 'plan', op: 'save', sessionId: FIRST, opening: SAID.offered }) }],
+      ['/api/telemetry', { method: 'POST', body: JSON.stringify({ line: SAID.thought }) }],
+      [`/api/forge/shared-research?said=${encodeURIComponent(SAID.area)}`, null],
+      [`/api/elsewhere?q=${encodeURIComponent(SAID.thoughtThen).replace(/%20/g, '+')}`, null],
+    ]) {
+      const leaked = JSON.stringify([leak]);
+      expect([leaked, read(leaked)].some((text) => NO_WORD_OF.some((words) => text.includes(words))), leak[0]).toBe(true);
+    }
   });
 
   it('the pointers after it are as they were: four in all, and the next is what could go wrong', async () => {
