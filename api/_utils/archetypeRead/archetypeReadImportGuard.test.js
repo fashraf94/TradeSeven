@@ -100,7 +100,7 @@ describe('the folder as the guard reads it', () => {
   });
   it('the one door passes on these names and no other, and holds nothing of its own', () => {
     expect(Object.keys(source).sort()).toEqual([
-      'DV1_FAMILY', 'LEVELS_WHY', 'NO_TARGET_WHY', 'ROW_ANSWERS', 'SCAN_VERSION', 'STOCK_UNIVERSE', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'describeRuleSet', 'multiplyDecimal', 'toDecimal', 'toNumber',
+      'CT1_FAMILY', 'DV1_FAMILY', 'LEVELS_WHY', 'NO_AVERAGE_TARGET_WHY', 'NO_TARGET_WHY', 'ROW_ANSWERS', 'SCAN_VERSION', 'STOCK_UNIVERSE', 'TF1_FAMILY', 'TF_SETUP_V1_THRESHOLDS', 'describeRuleSet', 'multiplyDecimal', 'toDecimal', 'toNumber',
     ]);
     expect(code(fileAt(`${LIB}source.js`)).replace(/export\s*\{[^}]*\}\s*from\s*'[^']+';/g, '').trim()).toBe('');
   });
@@ -109,8 +109,8 @@ describe('the folder as the guard reads it', () => {
     expect(outside).toEqual({
       '__fixtures__/rows.js': [
         'api/_utils/setupEvaluator/tfSetupV1.js',
-        'api/_utils/setupScan/__fixtures__/dv1World.js', 'api/_utils/setupScan/__fixtures__/scanBars.js', 'api/_utils/setupScan/__fixtures__/scanDb.js', 'api/_utils/setupScan/__fixtures__/scanWorld.js',
-        'api/_utils/setupScan/dv1.js', 'api/_utils/setupScan/families.js', 'api/_utils/setupScan/reader.js', 'api/_utils/setupScan/row.js', 'api/_utils/setupScan/source.js',
+        'api/_utils/setupScan/__fixtures__/ct1World.js', 'api/_utils/setupScan/__fixtures__/dv1World.js', 'api/_utils/setupScan/__fixtures__/scanBars.js', 'api/_utils/setupScan/__fixtures__/scanDb.js', 'api/_utils/setupScan/__fixtures__/scanWorld.js',
+        'api/_utils/setupScan/ct1.js', 'api/_utils/setupScan/dv1.js', 'api/_utils/setupScan/families.js', 'api/_utils/setupScan/reader.js', 'api/_utils/setupScan/row.js', 'api/_utils/setupScan/source.js',
       ],
       'archetypeReadImportGuard.test.js': ['api/_utils/filmRoom/__fixtures__/jsSource.js'],
       'reader.test.js': ['api/_utils/ideaPlans/store.js', 'api/_utils/sharedResearch/store.js'],
@@ -309,7 +309,7 @@ describe('rule 5: Part 2 of the lines is used by the plan page\'s picture alone'
     // Pilot build S3 (the plan page's picture) fills the steps: its one door, its steps and its answer, and the tests that hold them.
     const picture = (...names) => names.map((n) => `api/_utils/planPicture/${n}`);
     expect(naming('PLAY_THE_PATTERN').filter((p) => !isTest(p))).toEqual([`${LIB}lines.js`, ...picture('picture.js', 'source.js', 'steps.js'), `${PRACTICE}linesFile.mjs`]);
-    expect(naming('PLAY_THE_PATTERN').filter(isTest)).toEqual([`${LIB}archetypeReadImportGuard.test.js`, `${LIB}families.test.js`, `${LIB}lines.test.js`, ...picture('planPictureImportGuard.test.js', 'steps.test.js'), `${PRACTICE}linesFile.test.js`]);
+    expect(naming('PLAY_THE_PATTERN').filter(isTest)).toEqual([`${LIB}archetypeReadImportGuard.test.js`, `${LIB}families.test.js`, `${LIB}lines.test.js`, ...picture('held.test.js', 'picture.test.js', 'planPictureImportGuard.test.js', 'steps.test.js'), `${PRACTICE}linesFile.test.js`]);
   });
   it('no file of the folder takes the constants file whole, so none can reach Part 2 by another name', () => {
     const takers = product.filter((f) => importsOf(f).includes(`${LIB}lines.js`));

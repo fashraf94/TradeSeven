@@ -6,8 +6,8 @@
 //
 // In order:
 //   1  remove from the process every variable a database, a vendor, a search or the model SDK itself could read;
-//   2  refuse a cases file or a print folder inside the repository, a print folder that is not empty, and a counts
-//      page that is already there;
+//   2  refuse a cases file or a print folder inside the repository, a cases file whose name is no pack of the table,
+//      a print folder that is not empty, and a counts page that is already there;
 //   3  with the go only: make the print's folder and write to it once, and to the counts page's folder once, so a
 //      place that cannot be written is found while nothing has been spent;
 //   4  read the pack's bytes (the one read of it), check its size and hash, load every case, print one line a case;
@@ -39,6 +39,9 @@ export const COMMAND = 'node scripts/experiments/plan-check-sitting/run.mjs <cas
 /** A write that fails is tried again, this many times in all, this far apart: a file another program holds for a moment is let go. */
 export const WRITE_TRIES = 4;
 export const WRITE_WAIT_MS = 250;
+
+/** Said of a file whose name is no pack of the table (sitting.mjs PACKS). The name itself is not repeated. */
+const NO_SUCH_PACK = (packs) => `the cases file's name is not one of the packs this runner knows: ${Object.keys(packs).join(', ')}`;
 
 /** Refused before anything was spent. */
 class Refusal extends Error {}
@@ -176,7 +179,6 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   // before the check's own modules are loaded
   const scrubbed = scrubEnv(env);
   const S = await import('./sitting.mjs');
-  const expected = dry ? dry.expected : S.PACK;
   const capUsd = dry && typeof dry.capUsd === 'number' ? dry.capUsd : S.CAP_USD;
 
   const args = argsOf(argv);
@@ -186,7 +188,10 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
 
   say(dry ? 'A DRY RUN of the Gate B sitting, on a made-up pack with a made-up model turn. No call is made.' : 'The Gate B sitting of the check on a followed plan (task 3.2).');
   if (args.facts) {
-    for (const line of S.factsLinesOf({ expected, capUsd, keyName: KEY_NAME })) say(`  ${line}`);
+    // the facts of the pack its command line names, or of every pack when it names none. No file is looked at
+    const named = args.cases === null ? null : S.packNamedOf(path.basename(args.cases));
+    if (!dry && args.cases !== null && named === null) refuse(NO_SUCH_PACK(S.PACKS));
+    for (const p of dry ? [dry.expected] : named ? [named] : Object.values(S.PACKS)) for (const line of S.factsLinesOf({ expected: p, capUsd, keyName: KEY_NAME })) say(`  ${line}`);
     say(`  the command       ${COMMAND}`);
     say('Nothing was read and nothing was spent.');
     return EXIT.ok;
@@ -205,6 +210,9 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
   const casesPath = real(args.cases, 'the cases file');
   if (!statSync(casesPath).isFile()) refuse('the cases file\'s path is a folder, not a file');
   if (inRepository(roots, casesPath)) refuse('the cases file is inside the repository. It must stay outside it');
+  // the one pack this run is of: the entry that the file on the command line is named for
+  const expected = dry ? dry.expected : S.packNamedOf(path.basename(args.cases));
+  if (expected === null) refuse(NO_SUCH_PACK(S.PACKS));
   const printDir = real(args.print, 'the print\'s folder');
   if (inRepository(roots, printDir)) refuse('the print\'s folder is inside the repository. It must be outside it');
   if (existsSync(printDir)) {
@@ -313,7 +321,7 @@ async function mainOf({ argv, env, say, checkout, dry, now, io, state }) {
     ['counts.md', page],
     ['counts.json', `${JSON.stringify(counts, null, 1)}\n`],
     ['load.txt', `${loadLines.join('\n')}\n`],
-    ['for-chat.md', S.forChatOf(result.rows)],
+    ['for-chat.md', S.forChatOf(result.rows, result.written)],
     ['sitting.json', `${JSON.stringify({
       ...header(), finishedAt: new Date(finishedMs).toISOString(), stage: result.stage, stopped: result.stopped, spend: result.spend, rows: result.rows.length,
     }, null, 1)}\n`],

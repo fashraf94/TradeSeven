@@ -49,7 +49,9 @@ describe('1. the folder: its shipped files and what each imports, by name', () =
     ['lines.js', ['../evidence/publicationNames.js', '../ideaPlans/words.js']],
     ['source.js', ['../corporateActionsNotTrusted.js', '../dailyBars/facts.js', '../dailyBars/factsReader.js', '../dailyBars/factsRun.js', '../dailyBars/splits.js', '../planWakes/moves.js', '../setupEvaluator/evidenceValues.js']],
     ['free.js', ['../planWakes/earnings.js', '../sharedResearch/formSchedule.js', '../sharedResearch/session.js', './model.js', './source.js']],
-    ['paid.js', ['../evidence/publicationNames.js', '../explore/matchRule.js', '../sharedResearch/form.js', './model.js']],
+    // sessionUniverse.js and stepSchema.js: the research directory's symbols and the shared rule's own reading of a
+    // ticker-shaped word, for a capital word of the handed item's own (the ruling of 27 Dec 2026, point 11)
+    ['paid.js', ['../evidence/publicationNames.js', '../explore/matchRule.js', '../sharedResearch/form.js', '../sharedResearch/sessionUniverse.js', '../sharedResearch/stepSchema.js', './model.js']],
     // updates.js: the one maker of the `read` block an update carries (the round after the Gate B sitting, section 6)
     ['check.js', ['../evidence/publicationNames.js', '../planWakes/intervals.js', '../sharedResearch/session.js', './free.js', './lines.js', './model.js', './paid.js', './updates.js']],
     ['replay.js', ['../evidence/eodhdNews.js', '../sharedResearch/companies.js', './check.js', './model.js']],

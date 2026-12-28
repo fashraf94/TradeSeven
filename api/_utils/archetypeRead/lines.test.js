@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { createHash } from 'node:crypto';
 import * as LINES from './lines.js';
 
-const { ANSWER_WORDS, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = LINES;
+const { ANSWER_WORDS, VERSION_4, FORMATS, LABELS, LINES_VERSION, NOT_APPROVED_YET, NOT_JUDGED_WHY, PLACEHOLDER_FORMATS, PLAY_THE_PATTERN, READ_LINES, SAME_DAY_BREAKOUT, TILE_LINES } = LINES;
 
 /** Every text of a value, with where it is. */
 function textsOf(value, at) {
@@ -15,8 +15,8 @@ function textsOf(value, at) {
   if (value === null || typeof value !== 'object') return [];
   return Object.entries(value).flatMap(([k, v]) => textsOf(v, `${at}.${k}`));
 }
-/** Every text a player could be shown, of every export of the file but its version and its notes on formats. */
-const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
+/** Every text a player could be shown, of every export of the file but its version, its notes on formats and version 4's block, whose texts stand in the others (a row below). */
+const SHOWN = Object.entries(LINES).filter(([name]) => !['LINES_VERSION', 'FORMATS', 'PLACEHOLDER_FORMATS', 'NOT_APPROVED_YET', 'VERSION_4'].includes(name)).flatMap(([name, v]) => textsOf(v, name));
 const sha = (v) => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 
 // rule 6, each word in the forms a sentence could carry it
@@ -48,7 +48,7 @@ describe('the lines file', () => {
   });
 
   it('every read carries "Look only": the label is there, and each answer has its word', () => {
-    expect(LABELS).toEqual({ lookOnly: 'Look only', noFinishedCases: 'No finished cases yet' });
+    expect(LABELS).toEqual({ lookOnly: 'Look only', results: VERSION_4.label });
     expect(ANSWER_WORDS).toEqual({ found: 'Found', waiting: 'Waiting', nothing_yet: 'Nothing yet', not_judged: 'Not judged' });
   });
 
@@ -59,9 +59,9 @@ describe('the lines file', () => {
     // Part 1's are the lines file's section 5, each in the format it gives
     const part1 = new Set(Object.values(READ_LINES).flatMap((text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
     expect(Object.fromEntries([...part1].sort().map((p) => [p, PLACEHOLDER_FORMATS[p]]))).toEqual({
-      close: 'price', day: 'day', extension_limit: 'price', high20: 'price', sector: 'name', sma20: 'price', sma50: 'price', stop: 'price', target: 'price', volume_floor: 'times', volume_multiple: 'times', why: 'reason',
+      average_20: 'price', close: 'price', day: 'day', extension_limit: 'price', floor: 'price', high20: 'price', low: 'price', sector: 'name', sma20: 'price', sma50: 'price', stop: 'price', target: 'price', volume_floor: 'times', volume_multiple: 'times', why: 'reason',
     });
-    // and every one by value, Part 2's too: section 11's, with the Contrarian's three of section 10 (the review's T-6)
+    // and every one by value, Part 2's too: section 11's, with the Contrarian's three of section 16 (the review's T-6)
     expect(PLACEHOLDER_FORMATS).toEqual({
       close: 'price', sma20: 'price', sma50: 'price', high20: 'price', stop: 'price', target: 'price', extension_limit: 'price',
       volume_multiple: 'times', volume_floor: 'times', sector: 'name', why: 'reason', day: 'day',
@@ -82,7 +82,7 @@ describe('the lines file', () => {
     for (const code of ['T1', 'T2', 'T9']) expect(READ_LINES[code].startsWith('Setup on {day}. ')).toBe(true);
   });
 
-  it('nothing waits for the founder\'s approval since version 2: the two lines with no stop and target and the reasons N3 gives, by value', () => {
+  it('every text is in the lines file since version 2: the two lines with no stop and target and the reasons N3 gives, by value', () => {
     expect(NOT_APPROVED_YET).toEqual({ lines: [], why: [] });
     expect(NOT_JUDGED_WHY).toEqual({
       a_session_price: 'a session\'s price', a_price_or_volume: 'a price or a volume inside the window', a_split_ratio: 'the ratio of a possible stock split',
@@ -91,19 +91,52 @@ describe('the lines file', () => {
     });
     // each reads on after N3's own words
     for (const why of Object.values(NOT_JUDGED_WHY)) expect(READ_LINES.N3.replace('{why}', why)).toMatch(/^Not judged on \{day\}\. A reading is missing: [a-z][a-z' ]+\.$/);
-    expect(Object.keys(READ_LINES)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'N1', 'N2', 'N3']);
+    expect(Object.keys(READ_LINES)).toEqual(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8', 'R1', 'R2', 'R9', 'B1', 'B2', 'B3', 'N1', 'N2', 'N3']);
     // each of the two is its family's found line with the last sentence replaced, word for word
     const head = (text, tail) => { expect(text.endsWith(tail)).toBe(true); return text.slice(0, -tail.length); };
     expect(head(READ_LINES.T9, 'The numbers of {day} give no stop and target.')).toBe(head(READ_LINES.T1, 'The stop would sit at {stop} and the target at {target}.'));
     expect(head(READ_LINES.D8, 'The numbers of {day} give no stop and target.')).toBe(head(READ_LINES.D1, 'The stop would sit at {stop} and the target at {target}.'));
   });
 
-  // The texts were compared letter for letter, in both directions, with the copy of record in docs/, at version 3 (its bytes are
+  // The texts were compared letter for letter, in both directions, with the copy of record in docs/, at version 4 (its bytes are
   // pinned in scripts/experiments/archetype-read-practice/linesFile.test.js). A wording change is made in both together, raises LINES_VERSION, and moves the hashes here with it.
   it('Part 1 and Part 2 are still the texts compared with the lines file, under the version they were compared at', () => {
-    expect(LINES_VERSION).toBe('archetype-read-lines/3');
-    expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: READ_LINES, sameDay: SAME_DAY_BREAKOUT, why: NOT_JUDGED_WHY })).toBe('d038c85ca4fd6548c753c6f5c81bc09a719710f0ee12a421c29b12f27da01122');
-    expect(sha(PLAY_THE_PATTERN)).toBe('770cbcdc33ad1a32ff7c126bb9210766b69ea3a8fca9a55d2b521a8f75c445ea');
+    expect(LINES_VERSION).toBe('archetype-read-lines/4');
+    expect(sha({ words: ANSWER_WORDS, labels: LABELS, lines: READ_LINES, sameDay: SAME_DAY_BREAKOUT, why: NOT_JUDGED_WHY })).toBe('c01fd9f08c78bfc54912327f2b246a653cbf8e989459e15b1a6b8b89f481adb7');
+    expect(sha(PLAY_THE_PATTERN)).toBe('6c2dadc20bf9d77f89ec55f28076ba6e6410cda1a5e4ee59ddd8198b504d37bb');
+  });
+
+  // VERSION 4'S WORDS ARE ONE BLOCK (the build prompt of 27 Dec 2026, rule 2): this is the one row outside the copy of record that
+  // spells them. When the founder changes a word it is changed in VERSION_4, here, in the copy of record's section 16 and in the hashes.
+  it('version 4: every word the founder approved on 27 Dec 2026 is in VERSION_4, by value, and each stands where a player reads it', () => {
+    expect(VERSION_4).toEqual({
+      label: 'No results shown yet',
+      titles: { first_close_above_average: 'Diversifier, Back Above Its Average', failed_breakdown_reclaim: 'Contrarian, Dip and Reclaim' },
+      lines: {
+        R1: 'Setup on {day}. It dipped under its 20-session floor ({floor}) to {low} and closed back above at {close}, on {volume_multiple} times its usual volume. The stop would sit at {stop} and the target at {target}.',
+        R2: 'Setup on {day}. It dipped under its 20-session floor ({floor}) and closed back above at {close}, on {volume_multiple} times its usual volume. It already closed at or above its 20-day average ({average_20}), so there is no target.',
+        R9: 'Setup on {day}. It dipped under its 20-session floor ({floor}) and closed back above at {close}, on {volume_multiple} times its usual volume. The numbers of {day} give no stop and target.',
+        B1: 'Nothing yet. It closed at {close} on {day} and never dipped under its {floor} floor. I am looking for a dip under that floor that closes back above it on active volume.',
+        B2: 'Nothing yet. It broke under its {floor} floor and closed at or under it at {close}. I do not act on a floor that is still broken.',
+        B3: 'Nothing yet. It dipped under {floor} and closed back above, but on {volume_multiple} times its usual volume. My rule needs at least {volume_floor}.',
+      },
+      steps: [
+        { heading: 'It dipped under its floor', holds: 'On {day} its low was {low}, under its 20-session floor ({floor}).', not: 'Not on {day}. Its low was {low}, at or above its 20-session floor ({floor}).', from: '`undercut`' },
+        { heading: 'It closed back above', holds: 'It closed at {close}, above the floor ({floor}).', not: 'Not on {day}. It closed at {close}, at or under the floor ({floor}).', from: '`reclaim`' },
+        { heading: 'On active volume', holds: 'Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.', not: 'Not on {day}. Volume was {volume_multiple} times its usual. My rule needs at least {volume_floor}.', from: '`volume_floor`' },
+        { heading: 'That sets the stop and the target', holds: 'Stop {stop}: just under that day\'s low. Target {target}: the 20-day average.', not: 'Not set.', from: 'levels' },
+      ],
+      noTarget: 'Stop {stop}: just under that day\'s low. No target: it already closed at or above its 20-day average ({average_20}).',
+    });
+    // taken from the block and written nowhere again
+    for (const [code, text] of Object.entries(VERSION_4.lines)) expect(READ_LINES[code], code).toBe(text);
+    const { patterns } = PLAY_THE_PATTERN;
+    expect([patterns.failed_breakdown_reclaim.steps, patterns.failed_breakdown_reclaim.noTarget]).toEqual([VERSION_4.steps, VERSION_4.noTarget]);
+    expect(Object.fromEntries(Object.keys(VERSION_4.titles).map((name) => [name, patterns[name].title]))).toEqual(VERSION_4.titles);
+    // the Trend Follower's two titles are not of this version
+    expect([patterns.pullback_resume.title, patterns.breakout.title]).toEqual(['Trend Follower, Pullback and Resume', 'Trend Follower, Breakout']);
+    // no card number is left in a title
+    expect(Object.values(patterns).filter((p) => /card|\d/i.test(p.title))).toEqual([]);
   });
 
   it('version 2: "at or under" where the rule is at or under, and the two lines for the plan\'s page, by value', () => {
@@ -131,11 +164,10 @@ describe('the lines file', () => {
     expect([steps[0].holds, steps[0].not]).toEqual(['On {prev_day} it closed at {close_prev}, at or under the average ({sma50_prev}).', 'Not now. On {prev_day} it closed at {close_prev}, already above the average ({sma50_prev}).']);
     expect([steps[2].heading, steps[2].holds, steps[2].not]).toEqual(['It closed back above', 'On {day} it closed at {close}, above the average ({sma50}).', 'Not yet. On {day} it closed at {close}, at or under the average ({sma50}).']);
     expect(TILE_LINES).toEqual({ target: '{percent}% above the close', stop: '{percent}% below the close', ratio: 'The target is {number} times as far as the stop.', closer: 'The target is closer than the stop.' });
-    // No text a player can be shown says a day word. Two places still do, and are none of those: the Contrarian's steps, whose
-    // family is not on main, and the source notes beside the Diversifier's steps, which no screen shows.
+    // No text a player can be shown says a day word, the Contrarian's too since version 4. One kind still does and is none of
+    // those: the source notes beside the Diversifier's steps, which no screen shows.
     const dayWords = SHOWN.filter(([, text]) => /\b(?:today|tonight|yesterday|tomorrow)\b/i.test(text)).map(([at]) => at);
-    expect(dayWords.filter((at) => !at.startsWith('PLAY_THE_PATTERN.patterns.failed_breakdown_reclaim.'))).toEqual(['PLAY_THE_PATTERN.patterns.first_close_above_average.steps.0.from', 'PLAY_THE_PATTERN.patterns.first_close_above_average.steps.2.from']);
-    expect(dayWords.length).toBeGreaterThan(2);
+    expect(dayWords).toEqual(['PLAY_THE_PATTERN.patterns.first_close_above_average.steps.0.from', 'PLAY_THE_PATTERN.patterns.first_close_above_average.steps.2.from']);
   });
 
   it('Part 2 holds every pattern\'s steps, and is frozen data all the way down', () => {

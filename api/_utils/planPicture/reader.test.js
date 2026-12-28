@@ -98,7 +98,7 @@ describe('what one answer reads', () => {
     expect([picture.state, picture.night, w.db.log.order]).toEqual(['not_computed_yet', '2026-12-22', ['read agents/agent-1', 'read setupScanState/tf1', 'read setupScanRows/2026-12-22_AAPL_tf1']]);
   });
   it('an archetype with no pattern of its own: the player\'s agent alone', async () => {
-    const w = worldOf('T1', { archetype: 'contrarian' });
+    const w = worldOf('T1', { archetype: 'degen' });
     expect([(await ask(w)).picture.reason, w.db.log.order]).toEqual(['archetype_has_no_family', ['read agents/agent-1']]);
   });
   it('the plan\'s candidates and peers are not read, and the archetype\'s answer for its stock is the same without them', async () => {

@@ -20,11 +20,11 @@ export { compareDecimal, toDecimal } from '../setupEvaluator/evidenceValues.js';
 export { strengthOf } from '../setupScan/dv1.js';
 export { exactSplitsIn } from '../setupScan/rows.js';
 export { scheduleOf } from '../setupScan/schedule.js';
-export { DV1_FAMILY, FAMILY as TF1_FAMILY, LEVELS_WHY, NO_TARGET_WHY } from '../setupScan/constants.js';
+export { CT1_FAMILY, DV1_FAMILY, FAMILY as TF1_FAMILY, LEVELS_WHY } from '../setupScan/constants.js';
 
 // the archetype's read (task 6.5): its answers, its cut for a player, its rules for a placeholder's value and its words
 export { ANSWERS, COVER_NOT_KNOWN_REASON, ROW_NOT_UNDERSTOOD, STATES } from '../archetypeRead/model.js';
-export { DV_CHECKS, NIGHT, PATTERNS, SECTOR, VOLUME_FLOOR, level, reading, volumeMultiple } from '../archetypeRead/families.js';
+export { CT_CHECKS, CT_VOLUME_FLOOR, DV_CHECKS, NIGHT, PATTERNS, SECTOR, VOLUME_FLOOR, ctVolumeMultiple, level, reading, volumeMultiple } from '../archetypeRead/families.js';
 export { LABELS, LINES_VERSION, PLAY_THE_PATTERN, TILE_LINES } from '../archetypeRead/lines.js';
 export { dayText, priceText, tenthsText, unitsOf } from '../archetypeRead/format.js';
 export { coverOf, coverStocksOf, filled, planReadOf, valueOf } from '../archetypeRead/read.js';

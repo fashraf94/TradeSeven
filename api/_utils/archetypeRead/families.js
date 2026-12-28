@@ -6,7 +6,7 @@
 //
 //   tf1   the Trend Follower's (the lines file, section 2)       archetype `momentum_chaser`
 //   dv1   the Diversifier's (sections 3 and 13)                  archetype `diversifier`
-// The Contrarian's family is not on main: its step lines wait in lines.js, and its player gets `no_family`.
+//   ct1   the Contrarian's (sections 10 and 16)                  archetype `contrarian`
 //
 // A MAPPING READS WHAT THE ROW ALREADY SAYS and classifies nothing a second time: `answer`, `patternsSatisfied`, `failed`,
 // `failedChecks`, `levels` and, for the Trend Follower's "no trend" against "downtrend", the evaluator's own `regime`.
@@ -20,7 +20,7 @@
 // WHAT A MAPPING HANDS BACK:
 //   answer, code, reason     the read's answer, the line's code in lines.js, and why
 //   pattern, lastStep        which pattern "Play the pattern" walks, and the last step it shows (the lines file, sections
-//                            8 and 9); both null when nothing plays
+//                            8 to 10); both null when nothing plays
 //   uses                     each placeholder of the line and where its value is read on the row
 //   sameDayBreakout          true when both trend patterns hold: the line gains "and a breakout on the same day"
 //   showLevels               true when the row's stop and target go on the answer: a found setup with levels
@@ -28,10 +28,10 @@
 
 import { LABELS } from './lines.js';
 import { ANSWERS, COVER_NOT_KNOWN, COVER_NOT_KNOWN_REASON } from './model.js';
-import { DV1_FAMILY, LEVELS_WHY, NO_TARGET_WHY, ROW_ANSWERS, TF1_FAMILY, TF_SETUP_V1_THRESHOLDS, describeRuleSet } from './source.js';
+import { CT1_FAMILY, DV1_FAMILY, LEVELS_WHY, NO_AVERAGE_TARGET_WHY, NO_TARGET_WHY, ROW_ANSWERS, TF1_FAMILY, TF_SETUP_V1_THRESHOLDS, describeRuleSet } from './source.js';
 
 /** The patterns, by the scan's own names for them (a test holds these equal to the evaluator's and the scan's). */
-export const PATTERNS = Object.freeze({ pullback: 'pullback_resume', breakout: 'breakout', firstCloseAbove: 'first_close_above_average' });
+export const PATTERNS = Object.freeze({ pullback: 'pullback_resume', breakout: 'breakout', firstCloseAbove: 'first_close_above_average', failedBreakdown: 'failed_breakdown_reclaim' });
 
 // ── where a placeholder's value is read (read.js valueOf reads it) ──────────
 // Exported for the plan page's steps (api/_utils/planPicture/), which fill Part 2's placeholders by these same rules.
@@ -46,7 +46,7 @@ export const SECTOR = Object.freeze({ kind: 'sector' });
 export const NIGHT = Object.freeze({ kind: 'night' });
 /** One of the fixed reasons N3 names (lines.js NOT_JUDGED_WHY), and what it was read from. */
 const why = (key, from) => Object.freeze({ kind: 'why', key, from });
-/** Tonight's volume over the usual volume, cut to one decimal; `holds` is what the row's own volume check found. */
+/** A `tf1` row's volume over the usual volume, cut to one decimal; `holds` is what the row's own volume check found. */
 export const volumeMultiple = (holds) => Object.freeze({ kind: 'multiple', of: 'tf1/volume', over: 'tf1/volume_avg20_prior', floor: TF_SETUP_V1_THRESHOLDS.breakoutVolumeMultiple, holds });
 /** The multiple a breakout needs: the rule's own number, which the row's stored floor over its stored average must equal. */
 export const VOLUME_FLOOR = Object.freeze({ kind: 'rule_multiple', value: TF_SETUP_V1_THRESHOLDS.breakoutVolumeMultiple, stored: 'tf1/volume_floor', over: 'tf1/volume_avg20_prior' });
@@ -175,6 +175,59 @@ function dv1Of(row, cover) {
   return said(ANSWERS.nothingYet, 'D7', kind, NOTHING_PLAYS, { day: NIGHT, sma50: DV.sma50 });
 }
 
+// ── the Contrarian's: ct1 (the lines file, section 16; what plays, section 10) ──
+// All of it happens in one session: it never waits, and there is no line for waiting.
+
+const CT = Object.freeze({ close: reading('ct1/close'), low: reading('ct1/low'), floor: reading('ct1/low20_prior'), average_20: reading('ct1/sma20') });
+/** The steps of the Contrarian's pattern, as the lines file shows them. */
+const CT_STEPS = Object.freeze({ closedBackAbove: 2, volume: 3, all: 4 });
+/**
+ * The rule set the Contrarian's lines were written for: the windows they name ("20-session floor", "20-day average") and the
+ * multiple its volume needs. As text on purpose, as the Diversifier's is: a row of another rule set is not read.
+ */
+export const CT1_WRITTEN_FOR = Object.freeze({
+  setupVersion: 'ct-setup-v1', sessions: 55, windows: Object.freeze({ floor: 20, average: 20, range: 14, volume: 20 }), volumeMultiple: 1.2,
+});
+/** A `ct1` row's volume over the usual volume, cut to one decimal; `holds` is what the row's own volume check found. */
+export const ctVolumeMultiple = (holds) => Object.freeze({ kind: 'multiple', of: 'ct1/volume', over: 'ct1/volume_avg20_prior', floor: CT1_WRITTEN_FOR.volumeMultiple, holds });
+/** The multiple this pattern needs, its rule's own number. The row's `ct1/volume_floor` is in shares: it is checked against this and never shown. */
+export const CT_VOLUME_FLOOR = Object.freeze({ kind: 'rule_multiple', value: CT1_WRITTEN_FOR.volumeMultiple, stored: 'ct1/volume_floor', over: 'ct1/volume_avg20_prior' });
+
+/** The Contrarian's three stored checks, by the scan's own names for them (a test holds these equal to the rows'). */
+export const CT_CHECKS = Object.freeze({ under: 'undercut', back: 'reclaim', volume: 'volume_floor' });
+/** The scan's own word for a night with no setup, by the first of the three that failed, in the scan's order (the same test). */
+export const CT_NOTHING_YET = Object.freeze([
+  Object.freeze([CT_CHECKS.under, 'no_undercut']), Object.freeze([CT_CHECKS.back, 'no_reclaim']), Object.freeze([CT_CHECKS.volume, 'quiet_volume']),
+]);
+const NO_AVERAGE_TARGET = Object.freeze([Object.freeze({ what: 'target', why: NO_AVERAGE_TARGET_WHY })]);
+
+/** The found line of a setup row, by its levels; null for levels the scan does not make. */
+function ct1FoundOf(row) {
+  const whole = { pattern: PATTERNS.failedBreakdown, lastStep: CT_STEPS.all };
+  const uses = { day: NIGHT, floor: CT.floor, close: CT.close, volume_multiple: ctVolumeMultiple(true) };
+  if (row.levels === null) {
+    return row.levelsWhy === LEVELS_WHY.none ? said(ANSWERS.found, 'R9', 'failed_breakdown_reclaim_no_levels', whole, uses, { notKnown: noLevels(LEVELS_WHY.none) }) : null;
+  }
+  if (row.levels?.target === null) {
+    // R2 says why there is no target, so the row's own reason must be that one
+    return row.levels.targetWhy === NO_AVERAGE_TARGET_WHY ? said(ANSWERS.found, 'R2', 'failed_breakdown_reclaim_no_target', whole, { ...uses, average_20: CT.average_20 }, { showLevels: true, notKnown: NO_AVERAGE_TARGET }) : null;
+  }
+  return said(ANSWERS.found, 'R1', 'failed_breakdown_reclaim', whole, { ...uses, low: CT.low, stop: level('stop'), target: level('target') }, { showLevels: true });
+}
+
+function ct1Of(row) {
+  const failed = idsOf(row.failedChecks);
+  // found: all three checks hold
+  if (row.answer === ROW_ANSWERS.setup) return row.pattern === PATTERNS.failedBreakdown && failed.length === 0 ? ct1FoundOf(row) : null;
+  if (row.answer !== ROW_ANSWERS.nothingYet) return null;
+  // the first check that failed tells the lines apart, and the row's own word for it must say the same
+  const kind = CT_NOTHING_YET.find(([id]) => failed.includes(id))?.[1] ?? null;
+  if (kind === null || kind !== row.failed) return null;
+  if (kind === 'no_undercut') return said(ANSWERS.nothingYet, 'B1', kind, NOTHING_PLAYS, { close: CT.close, day: NIGHT, floor: CT.floor });
+  if (kind === 'no_reclaim') return said(ANSWERS.nothingYet, 'B2', kind, { pattern: PATTERNS.failedBreakdown, lastStep: CT_STEPS.closedBackAbove }, { floor: CT.floor, close: CT.close });
+  return said(ANSWERS.nothingYet, 'B3', kind, { pattern: PATTERNS.failedBreakdown, lastStep: CT_STEPS.volume }, { floor: CT.floor, volume_multiple: ctVolumeMultiple(false), volume_floor: CT_VOLUME_FLOOR });
+}
+
 // ── the register ────────────────────────────────────────────────────────────
 
 /**
@@ -193,8 +246,12 @@ export const FAMILIES = Object.freeze({
     ruleSet: () => describeRuleSet(), codes: Object.freeze(['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9']), map: tf1Of,
   }),
   [DV1_FAMILY]: Object.freeze({
-    family: DV1_FAMILY, archetype: 'diversifier', labels: Object.freeze([LABELS.lookOnly, LABELS.noFinishedCases]), needsCover: true,
+    family: DV1_FAMILY, archetype: 'diversifier', labels: Object.freeze([LABELS.lookOnly, LABELS.results]), needsCover: true,
     ruleSet: () => DV1_WRITTEN_FOR, codes: Object.freeze(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7', 'D8']), map: dv1Of,
+  }),
+  [CT1_FAMILY]: Object.freeze({
+    family: CT1_FAMILY, archetype: 'contrarian', labels: Object.freeze([LABELS.lookOnly, LABELS.results]), needsCover: false,
+    ruleSet: () => CT1_WRITTEN_FOR, codes: Object.freeze(['R1', 'R2', 'R9', 'B1', 'B2', 'B3']), map: ct1Of,
   }),
 });
 

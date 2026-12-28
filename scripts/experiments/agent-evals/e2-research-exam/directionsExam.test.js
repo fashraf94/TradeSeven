@@ -36,7 +36,7 @@ const flags = await import('../../../../src/config/sharedResearchFlags.js');
 const { makeSrFirestore } = await import('../../../../api/_utils/sharedResearch/__fixtures__/srFirestore.js');
 const { RESEARCH_SESSION_UNIVERSE } = await import('../../../../api/_utils/sharedResearch/sessionUniverse.js');
 const { companiesNamedBy } = await import('../../../../api/_utils/sharedResearch/form.js');
-const { FORM_NONE_LINES, FORM_NO_LISTED_PAID } = await import('../../../../api/_utils/sharedResearch/formWords.js');
+const { FORM_NONE_LINES, FORM_NO_AREA_SELLER, FORM_NO_LISTED_PAID } = await import('../../../../api/_utils/sharedResearch/formWords.js');
 const { FORM_AREA_WORDS_VERSION } = await import('../../../../src/constants/sharedResearch.js');
 const { seam } = await import('./seams.mjs');
 const RUN = await import('./run.mjs');
@@ -445,6 +445,18 @@ describe('D-1\'s three points, on what the player is shown (the exam owner\'s re
     expect(DA.codeLineOf(`${FORM_NO_LISTED_PAID} Its own words.`)).toEqual({ by: 'no_listed_paid', rest: 'Its own words.' });
     expect(DA.codeLineOf(`Before. ${FORM_NO_LISTED_PAID}`).by).toBe(null);
     expect(DA.codeLineOf('Buy it now.')).toEqual({ by: null, rest: 'Buy it now.' });
+  });
+  it('the area\'s honest end is code\'s in the words of today and in the words of a sitting before 25 Dec 2026, with or without something after it', () => {
+    // the older sentence, spelled here as the stored sittings hold it: a record's words never change with the app's
+    const older = 'No company on the list was found selling into this area.';
+    expect(FORM_NO_AREA_SELLER).not.toBe(older);
+    expect(DA.codeLineOf(FORM_NO_AREA_SELLER)).toEqual({ by: 'no_area_seller', rest: '' });
+    expect(DA.codeLineOf(older)).toEqual({ by: 'no_area_seller', rest: '' });
+    expect(DA.codeLineOf(`${older} Its own words.`)).toEqual({ by: 'no_area_seller', rest: 'Its own words.' });
+    expect(DA.codeLineOf(`${FORM_NO_AREA_SELLER} Its own words.`)).toEqual({ by: 'no_area_seller', rest: 'Its own words.' });
+    expect(DA.codeLineOf(`Before. ${older}`).by).toBe(null);
+    // so a run that kept no company and showed only that line is read by hand, in either build's words
+    expect([FORM_NO_AREA_SELLER, older].map((line) => DA.d1Of(run({ firstShownBy: DA.codeLineOf(line).by })).state)).toEqual([DA.BY_HAND, DA.BY_HAND]);
   });
 });
 
