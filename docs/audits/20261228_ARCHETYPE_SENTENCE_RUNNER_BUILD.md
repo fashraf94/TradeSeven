@@ -24,7 +24,7 @@ A bare file name is under `scripts/experiments/archetype-sentence-sitting/`. Lin
 | Planted bugs | **209 planted on the final code: 208 caught, 1 survived.** One test row was added for the survivor; planted again, it is caught. So 209 of 209 are caught now. Section 14 |
 | The full review, fresh Sonnet 5.6 readers | **7 readers and 7 refuters. 80 findings: 65 confirmed, 15 refuted.** Of the 65: 52 fixed, 13 left with a stated reason. Section 15 |
 | An explicit `vite build` | **Exit 0**, and its 129 files are the same as main's build, name and SHA-256. Section 16 |
-| The full suite, once, in WSL | Section 16 |
+| The full suite, once, in WSL | **Exit 0.** Test Files: 2128 passed, 16 skipped (2144). Tests: 61189 passed, 231 skipped (61420). Section 16 |
 | The trial merge with `origin/main` and the open drafts | **Clean.** `origin/main` (`ddc05598d`) is in the branch. The five open drafts merge clean with it and share no file with it. Section 16 |
 | Nothing under `api/_utils/planChecks/`, not `modelTurn.js`, no fenced file, no switch, no rules file | **None edited.** The runner's imports reach no fenced file and no file under `planChecks/` (checked by script over 100 reached files). Section 12 |
 | The builder never opens a pack, a sitting's print, a rows file or the keys file | **Held.** The saved prices were not opened either. Section 17 |
@@ -715,10 +715,12 @@ Of the 65 confirmed: **52 fixed** (two of them in part: XM-8, XL-3) **and 13 lef
 | The dry run's proofs, by its own function with made-up seams, on `dcba7f62f` | 94 held of 94, in 11 parts |
 | ESLint on the two folders, no warning allowed | Exit 0 |
 | The lint gate's config on the two folders | Exit 0 |
+| The lint gate over the whole repository (`eslint . --config eslint.gate.config.js --max-warnings 0`), on `132882ab7` | Exit 0 |
 | Hidden characters in every new or changed code file | None: no character that cannot be seen. What is outside plain ASCII is in comments (rule lines, dashes, middle dots, three ellipses) and one dash in a test's title that session 1 wrote |
-| `vite build`, WSL, Node 20, on `ed41f9746` | Exit 0: 4,335 modules, 129 files. **The same 129 files as main's build** (`ddc05598d`), name and SHA-256 |
-| The full suite, once, in WSL | It runs on the commit that first holds this record. Its result is written into this row by the commit after it |
-| The trial merge | `origin/main` is `ddc05598d` (fetched Mon Dec 28, 2026, 2:40 AM Central) and is in this branch: nothing to merge. Each of the five open drafts merges clean with this branch in memory (`git merge-tree`; nothing checked out, nothing committed): 1257 (`d5f17fe1c`), 1256 (`5dd9934e9`), 1094 (`f6fb0b1fb`), 1070 (`d770cd200`), 980 (`7402df6a1`). None shares a file with this branch, and none changes any of the 117 files the runner's files reach by import, themselves included |
+| `vite build`, WSL, Node 20, on `ed41f9746` and again on `132882ab7` | Exit 0 both times: 4,335 modules, 129 files. **The same 129 files as main's build** (`ddc05598d`), name and SHA-256, both times |
+| The full suite, once, in WSL (Node 20.20.2, `TZ=UTC`, 8 workers, under the shared lock), on `132882ab7`, the commit that first held this record | **Exit 0. Test Files: 2128 passed, 16 skipped (2144). Tests: 61189 passed, 231 skipped (61420).** 604 seconds. It ran after the last code edit (`dcba7f62f`) |
+| The commit after it | It changes this file only: this table's rows. The 175 guard files and the two folders' tests are run on it once more, and the pull request's text gives that result |
+| The trial merge | `origin/main` is `ddc05598d` (fetched Mon Dec 28, 2026, 2:40 AM Central and again at 3:09 AM) and is in this branch: nothing to merge. Each of the five open drafts merges clean with this branch in memory (`git merge-tree`; nothing checked out, nothing committed): 1257 (`d5f17fe1c`), 1256 (`5dd9934e9`), 1094 (`f6fb0b1fb`), 1070 (`d770cd200`), 980 (`7402df6a1`). None shares a file with this branch, and none changes any of the 117 files the runner's files reach by import, themselves included |
 
 ## 17. What was not run, and what was not opened
 
