@@ -1,9 +1,14 @@
 // api/_utils/plainLines/moneyCodes.js
 //
 // Plain plan ideas, Part B: THE CLOSED LIST OF MONEY CODES (the exam owner's ruling of 28 Dec 2026, section B, point 1).
-// It is asked in one place (numbers.js, backOf): AFTER A DOLLAR FIGURE WHOSE SIZE OR UNIT IS ALREADY READ, three capital
-// letters are money when they are on this list, and what is measured when they are not. So "$5 billion HKD" stays another
-// number than "$5 billion", and "$1.2 billion ARR" is $1.2 billion. Everywhere else three capitals are read as they were.
+// It is asked in two places (numbers.js):
+//   AFTER A DOLLAR FIGURE WHOSE SIZE OR UNIT IS ALREADY READ (backOf; point 1) three capital letters are money when they
+//   are on this list, and what is measured when they are not. So "$5 billion HKD" stays another number than "$5 billion",
+//   and "$1.2 billion ARR" is $1.2 billion;
+//   RIGHT BEFORE A DOLLAR SIGN (whoseDollarBefore; an addition of the build's to point 5) three capital letters say whose
+//   dollar it is when they are on this list and are not the US dollar's own. So "CAD $50 million" is no "$50 million", and
+//   "EPS $2.50" is $2.50.
+// Everywhere else three capitals are read as they were.
 //
 // WHAT IS ON IT, and nobody chose from it:
 //   ISO_4217_CODES     every code of ISO 4217's List One ("current currency and funds"), whole, as its maintenance agency

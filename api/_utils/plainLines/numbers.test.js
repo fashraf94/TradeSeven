@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { MONEY_CODES } from './moneyCodes.js';
-import { NUMBER_WORDS, WEEKDAY_NAMES, MONTH_NAMES, OWN_NAME_WORD, UNIT_NAMES, MONEY_WORDS, NO_UNIT_WORDS, PART_WORDS, withoutNames, dayOf, numbersIn, storedHoldingsOf, strayNumberOf, keepsEach, holdsANumber } from './numbers.js';
+import { NUMBER_WORDS, WEEKDAY_NAMES, MONTH_NAMES, OWN_NAME_WORD, WHOSE_DOLLAR, UNIT_NAMES, MONEY_WORDS, NO_UNIT_WORDS, PART_WORDS, withoutNames, dayOf, numbersIn, storedHoldingsOf, strayNumberOf, keepsEach, holdsANumber } from './numbers.js';
 
 const valuesOf = (line) => numbersIn(line).figures.map((f) => f.value);
 // A figure as numbers.js holds it, from a short way of writing it: 'q|' is what is joined to its front, '|%' its unit
@@ -976,8 +976,8 @@ describe('NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS 
     ['a unit the code knows is shared', 'from 10 to 12 million sheds', [figure(10, '|M'), figure(12, '|M')]],
     ['a unit the code knows is only MAYBE shared with "or", as before', '10 or 12 million sheds', [maybe(10, 'M'), figure(12, '|M')]],
     ['no unit after the second: nothing to share', 'from 10 to 12 sheds', [figure(10), figure(12)]],
-    // LR-6, a stated limit: whose money it is before a money sign
-    ['whose money it is, before a money sign, is not read', 'below Hong Kong $50.', [figure(50)]],
+    // LR-6, a stated limit until the exam owner's ruling of 28 Dec 2026 (point 5): whose dollar it is, before its sign
+    ['whose dollar it is, in words before its sign, is read with it', 'below Hong Kong $50.', [money(50, 'hong kong $')]],
     ['joined to the sign it is read', 'below HK$50', [money(50, 'hk$')]],
     // LS-1: a unit or money in two words, the second with more against it
     ['"per cent" with more against it', 'under 19 per cent/year.', [figure(19, '|per cent/year')]],
@@ -1042,7 +1042,7 @@ describe('NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS 
     ['LR-4: written as euros', 'sells below 1.2 bn. euros.', `the kettle brings in less than ${EURO}1.2bn`, null, true],
     ['LR-5: stored "between 10 and 12 mio", written "10"', 'sells between 10 and 12 mio sheds.', 'the kettle sells fewer than 10 lanterns', 'digit', false],
     ['LR-5: written the same way', 'sells between 10 and 12 mio sheds.', 'the kettle sells between 10 and 12 mio lanterns', null, true],
-    ['LR-6, a stated limit: whose money before a money sign is not read', 'price falls below Hong Kong $50.', 'the kettle costs under $50', null, true],
+    ['LR-6: stored "Hong Kong $50", written "$50" (the ruling, point 5)', 'price falls below Hong Kong $50.', 'the kettle costs under $50', 'digit', false],
     ['LS-1: stored "19 per cent/year", written "19"', 'grows under 19 per cent/year.', 'the kettle slows by 19', 'digit', false],
     ['LS-1: stored "20 percentage points/year", written "20"', 'grows under 20 percentage points/year.', 'the kettle slows by 20', 'digit', false],
     ['LS-1: stored pounds sterling/year, written as dollars', 'sales below 1.2 billion pounds sterling/year.', 'the kettle brings in below $1.2bn', 'digit', false],
@@ -1764,6 +1764,118 @@ describe('THREE CAPITALS AFTER A DOLLAR FIGURE AND ITS SIZE: the closed list dec
     const [hkd] = numbersIn('below two billion dollars HKD').wordFigures;
     const [arr] = numbersIn('below two billion dollars ARR').wordFigures;
     expect([hkd.money, arr.money, arr.unit]).toEqual(['|hkd', '', 'BN']);
+  });
+});
+
+// WHOSE DOLLAR IT IS, IN WORDS BEFORE ITS SIGN (the exam owner's ruling of 28 Dec 2026, point 5): a closed list of words,
+// read as part of the figure, as written. A line that wrote the bare dollar for it passed, and the row counted it as kept
+describe('WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN (the ruling, point 5)', () => {
+  const read = (line) => numbersIn(line).figures;
+  const capital = (words) => words.split(' ').map((w) => `${w[0].toUpperCase()}${w.slice(1)}`).join(' ');
+  it('the closed list: the ruling\'s seven, then the build\'s four; no single letter ("A $50 fund", "Series C $50 million")', () => {
+    expect(WHOSE_DOLLAR).toEqual([
+      'hong kong', 'canadian', 'australian', 'new zealand', 'singapore', 'taiwan', 'new taiwan',
+      'hk', 'nz', 'nt', 'cdn',
+    ]);
+    expect(Object.isFrozen(WHOSE_DOLLAR)).toBe(true);
+  });
+  it.each(WHOSE_DOLLAR)('"%s": no US dollar, in both directions; the same as itself, and as those words before "dollars"', (words) => {
+    const held = [money(50, `${words} $`, '|BN')];
+    const Words = capital(words);
+    for (const written of [`${Words} $50 billion`, `${Words} $ 50 billion`, `${Words}  $50 billion`, `${Words.replace(' ', '  ')} $50 billion`, `${words.toUpperCase()} $50 billion`, `${words} $50bn`]) {
+      expect(read(`below ${written} a year`), written).toEqual(held);
+    }
+    const theirs = stored(`sells below ${Words} $50 billion.`);
+    const bare = stored('sells below $50 billion.');
+    // the wrong line the ruling is about: the bare dollar written for theirs. And the other way round
+    expect(strayNumberOf('the kettle brings in less than $50 billion', theirs)).toEqual({ category: 'digit', what: '50' });
+    expect(keepsEach('the kettle brings in less than $50 billion', theirs)).toBe(false);
+    expect(strayNumberOf(`the kettle brings in less than ${Words} $50 billion`, bare)?.category).toBe('digit');
+    expect(keepsEach(`the kettle brings in less than ${Words} $50 billion`, bare)).toBe(false);
+    // written the same way it passes, and the row keeps it
+    expect(strayNumberOf(`the kettle brings in less than ${Words} $50 billion`, theirs)).toBe(null);
+    expect(keepsEach(`the kettle brings in less than ${Words} $50 billion`, theirs)).toBe(true);
+    // another of the list is another dollar
+    const other = capital(WHOSE_DOLLAR[(WHOSE_DOLLAR.indexOf(words) + 1) % WHOSE_DOLLAR.length]);
+    expect(strayNumberOf(`the kettle brings in less than ${other} $50 billion`, theirs)?.category).toBe('digit');
+  });
+  it('EVERY code of the list of money codes there says whose dollar it is; the US dollar\'s own, and the two that are short words, say nothing', () => {
+    const bare = [];
+    for (const code of MONEY_CODES) {
+      const [f, ...more] = read(`below ${code} $50 million`);
+      expect([f.value, f.unit, more], code).toEqual([50, 'M', []]);
+      if (f.money === '') bare.push(code);
+      else expect(f.money, code).toBe(`${code.toLowerCase()} $`);
+    }
+    expect(bare).toEqual(['ALL', 'TOP', 'USD']);
+  });
+  it('NO OTHER three capitals there: every one of them, from AAA to ZZZ, leaves the bare dollar ("EPS $2.50")', () => {
+    const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    const listed = new Set(MONEY_CODES);
+    const readAs = [];
+    for (const a of A) for (const b of A) for (const c of A) {
+      const word = `${a}${b}${c}`;
+      if (!listed.has(word) && read(`below ${word} $50 million`)[0].money !== '') readAs.push(word);
+    }
+    expect(readAs).toEqual(['CDN']);
+  });
+  it.each([
+    ['the US dollar by its code', 'below USD $50'], ['"US"', 'below US $50'], ['"U.S."', 'below U.S. $50'], ['"American"', 'an American $50'],
+    ['three capitals that are no money code', 'EPS $50'], ['an article', 'A $50 fund'], ['a letter of a series', 'its Series C $50 round'],
+    ['words on no list: a stated limit', 'below Mexican $50'], ['a country on no list: a stated limit', 'below Canada $50'],
+    ['half of a name of two words', 'below Kong $50'], ['the other half', 'below New $50'],
+    ['a longer word that ends with one', 'below Nonsingapore $50'], ['a code in small letters, which is a word: a stated limit', 'below cad $50'],
+    ['the place, with a possessive between', 'Hong Kong\'s $50 fund'], ['a comma between', 'in Hong Kong, $50'], ['a bracket between', 'in Hong Kong ($50)'],
+    ['a quote mark between', 'in Hong Kong "$50"'], ['a dash with spaces between', 'in Hong Kong - $50'], ['a word between', 'Hong Kong raised $50'],
+    ['the sign says itself that it is the US dollar', 'in Hong Kong US$50'],
+  ])('says nothing of whose dollar it is: %s', (_name, line) => {
+    expect(read(line)).toEqual([figure(50)]);
+  });
+  it.each([
+    ['"New Taiwan" is no "Taiwan"', 'below New Taiwan $50', [money(50, 'new taiwan $')]],
+    ['another money sign is that money, as before', `in Hong Kong ${EURO}50`, [money(50, EURO)]],
+    ['the same, the sign apart', `in Hong Kong ${EURO} 50`, [money(50, EURO)]],
+    ['"US$" apart is the US dollar, as before', 'in Hong Kong US$ 50', [figure(50)]],
+    ['no money sign: nothing is read before the figure, as before', 'in Hong Kong 50 sheds', [figure(50)]],
+    ['the word minus before the words', 'minus Hong Kong $50', [money(-50, 'hong kong $')]],
+    ['a minus before the sign', 'Hong Kong -$50', [money(-50, 'hong kong $')]],
+    ['a minus before the sign, which stands apart', 'Hong Kong -$ 50', [money(-50, 'hong kong $')]],
+    ['a minus joined to the words', 'at -Hong Kong $50', [money(-50, 'hong kong $')]],
+    ['a minus joined to the code, as before a figure ("-CHF 50")', 'at -CAD $50', [money(-50, 'cad $')]],
+    ['the same, the sign apart', 'at -CAD $ 50', [money(-50, 'cad $')]],
+    ['a plus is no minus', 'at +CAD $50', [money(50, 'cad $')]],
+    ['a hyphen after a word is no minus', 'the non-Canadian $50', [money(50, 'canadian $')]],
+    // after a size the dollar is not the code's own any more, so three capitals are not read, as after "HK$5 billion"
+    ['three capitals after it, on the list or off it, are not read', 'below Hong Kong $5 billion HKD and Hong Kong $6 billion ARR', [money(5, 'hong kong $', '|BN'), money(6, 'hong kong $', '|BN')]],
+    // ranges: stated limits, as built
+    ['a stated limit: a range that says it twice is read apart, the first without the size', 'from Hong Kong $1.2 to Hong Kong $1.5 billion', [money(1.2, 'hong kong $'), money(1.5, 'hong kong $', '|BN')]],
+    ['a stated limit: a bare sign before the second is the dollar', 'from Hong Kong $1.2 billion to $1.5 billion', [money(1.2, 'hong kong $', '|BN'), figure(1.5, '|BN')]],
+    ['so it is after "HK$", as before', 'from HK$1.2 billion to $1.5 billion', [money(1.2, 'hk$', '|BN'), figure(1.5, '|BN')]],
+  ])('%s', (_name, line, expected) => {
+    expect(read(line)).toEqual(expected);
+  });
+
+  // the two rules, on the readers' own inputs: [the stored text and the figure field, the plain clause, what the refusal names, does the row keep it]
+  const THEIRS = 'sells below Hong Kong $50 billion.';
+  it.each([
+    ['written as "50 billion Hong Kong dollars": the same', [THEIRS], 'the kettle brings in less than 50 billion Hong Kong dollars', null, true],
+    ['written without the number: passes, and the row keeps today\'s line', [THEIRS], 'the kettle brings in less than before', null, false],
+    ['written "HK$50 billion": another spelling, refused (it costs today\'s words)', [THEIRS], 'the kettle brings in less than HK$50 billion', 'digit', false],
+    ['a stored "HK$50 billion", written "$50 billion": refused, as before', ['sells below HK$50 billion.'], 'the kettle brings in less than $50 billion', 'digit', false],
+    ['the field says the same words: the bare dollar is refused', [THEIRS, 'Hong Kong $50 billion'], 'the kettle brings in less than $50 billion', 'digit', false],
+    ['the field says the same words: written the same way', [THEIRS, 'Hong Kong $50 billion'], 'the kettle brings in less than Hong Kong $50 billion', null, true],
+    // THE FIELD IS A STORED TEXT TOO: what it says bare may be written bare. The row asks for the text's own dollar, so
+    // such a line shows today's words. So it was, and is, for "HK$50 billion" with a bare field
+    ['a stated limit of the refusal: the field says it bare, so the bare dollar is not refused; the row keeps today\'s line', [THEIRS, '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
+    ['the same for "HK$", as before', ['sells below HK$50 billion.', '$50 billion'], 'the kettle brings in less than $50 billion', null, false],
+    ['the field says it bare, written with the words: kept', [THEIRS, '$50 billion'], 'the kettle brings in less than Hong Kong $50 billion', null, true],
+    ['a stored "CAD $50 million", written "$50 million"', ['sells below CAD $50 million.'], 'the kettle brings in less than $50 million', 'digit', false],
+    ['a stored "CAD $50 million", written the same way', ['sells below CAD $50 million.'], 'the kettle brings in less than CAD $50 million', null, true],
+    ['a stored "USD $50 million", written "$50 million"', ['sells below USD $50 million.'], 'the kettle brings in less than $50 million', null, true],
+  ])('the refusal and the row: %s', (_name, texts, line, named, keeps) => {
+    const held = storedHoldingsOf({ texts });
+    expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
+    expect(keepsEach(line, held)).toBe(keeps);
   });
 });
 

@@ -397,8 +397,10 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     ['a stored "1.2 billion in euros", written as dollars (LS-3)', figureTest('Zentrobe Sheds reports sales below 1.2 billion in euros.', '1.2 billion in euros'), 'the kettle brings in below $1.2bn', 'leaves_one_out'],
     ['a stored "1.2 billion in euros", written as euros (LS-3)', figureTest('Zentrobe Sheds reports sales below 1.2 billion in euros.', '1.2 billion in euros'), `the kettle brings in below ${EURO_SIGN}1.2bn`, 'keeps_all'],
     ['a stored "half" before a long dash, written "half" (LS-4)', figureTest(`Zentrobe Sheds' sales fall by half${String.fromCharCode(0x2014)}a record.`, null), 'the kettle falls by half', 'keeps_all'],
-    // LR-6, a stated limit: whose money it is, written before a money sign, is not read
-    ['a stored "Hong Kong $50", written "$50" (a stated limit, LR-6)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under $50', 'keeps_all'],
+    // LR-6, a stated limit until the exam owner's ruling of 28 Dec 2026 (point 5): whose dollar it is, before its sign
+    ['a stored "Hong Kong $50", written "$50": today\'s line (LR-6)', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under $50', 'leaves_one_out'],
+    ['a stored "Hong Kong $50", written with its words', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', null), 'the kettle costs under Hong Kong $50', 'keeps_all'],
+    ['the same with a bare "$50" in the field, written "$50": today\'s line', figureTest('Zentrobe Sheds\' price falls below Hong Kong $50.', '$50'), 'the kettle costs under $50', 'leaves_one_out'],
     // WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review, LU-1 to LU-4, LV-1 to LV-4, LV-6)
     ['a stored "half a percent/year", written "half" (LU-1)', figureTest('Zentrobe Sheds grows by less than half a percent/year.', null), 'the kettle grows by less than half', 'leaves_one_out'],
     ['a stored "half a percent/year", written the same way (LU-1)', figureTest('Zentrobe Sheds grows by less than half a percent/year.', null), 'the kettle grows by less than half a percent/year', 'keeps_all'],

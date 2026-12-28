@@ -81,6 +81,11 @@
 //                          1.90 and a written $1.90 are the same; "US$", "US dollars" and the words dollars and USD are
 //                          the dollar). Any other money is a part of it, wherever it is written:
 //                            a money sign joined to it or standing apart from it, before or after ("€50", "€ 50", "50 €");
+//                            WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN, as it is written ("Hong Kong $50"
+//                              is no "$50"; the exam owner's ruling of 28 Dec 2026, point 5): the words of a closed list
+//                              (WHOSE_DOLLAR), or three capitals that are a money code of the closed list, but the US
+//                              dollar's own ("CAD $50"; "USD $50" is "$50", and so is what "EPS $50" says). It is held
+//                              as "50 Hong Kong dollars" is. "HK$50" is another spelling of it, and is held as such;
 //                            a money word after it or after its size ("50 euros", "1.2 billion euros", "500 million
 //                              yen": MONEY_WORDS; "pounds sterling" is the pound), also with whose money it is before
 //                              the word, as it is written ("50 Canadian dollars", "50 Hong Kong dollars"), and so
@@ -169,9 +174,12 @@
 //                      WHAT IS NOT READ, on purpose: a longer word after a figure that is on no list (a thing counted,
 //                      and so also a kind of money or a measure the lists do not name: "2 thirds", "5-year"); a money
 //                      word after any word in small letters but "in" and "of" ("5 more euros"); whose money it is,
-//                      written after the money ("50 dollars Canadian") or before a money sign ("Hong Kong $50" is
-//                      read as "$50"; "HK$50" is read whole); "pounds" with neither "sterling" after it nor whose
-//                      they are before it; a sign that compares, standing apart ("< 5"); a rate in words ("a year");
+//                      written after the money ("50 dollars Canadian"), or before a dollar sign in words that are on
+//                      no list ("Mexican $50" is read as "$50") or with something between ("Hong Kong's $50", "Hong
+//                      Kong ($50)"); a range whose second figure says it again ("Hong Kong $1.2 to Hong Kong $1.5
+//                      billion": the two are read apart, the first without the size); "pounds" with neither
+//                      "sterling" after it nor whose they are before it; a sign that compares, standing apart
+//                      ("< 5"); a rate in words ("a year");
 //                      a word that opens a bracket or a quote mark;
 //                      A JOINING PHRASE THAT IS NOT ON THE CLOSED LIST ("5 to a little over 6%", "5 to maybe 6%"):
 //                      the two figures are read apart, and the first keeps only what is written against itself;
@@ -428,6 +436,17 @@ const SIGN_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}\\p{Sc}])([${DASH}+])?(\\p{L}{0
  */
 const WORD_CODE_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])([${DASH}+])?(usd|eur|gbp|jpy)\\s+$`, 'iu');
 const CAPS_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])([${DASH}+])?(\\p{Lu}{3})\\s+$`, 'u');
+/**
+ * WHOSE DOLLAR IT IS, IN WORDS RIGHT BEFORE A DOLLAR SIGN ("Hong Kong $50 billion"): A CLOSED LIST, in any case (the exam
+ * owner's ruling of 28 Dec 2026, point 5). The ruling's seven, then four the build added: letters that often stand
+ * joined to the sign ("HK$50") and stand apart here ("HK $50"). No single letter is on it: "A $50 fund", "Series C $50
+ * million".
+ */
+export const WHOSE_DOLLAR = Object.freeze([
+  'hong kong', 'canadian', 'australian', 'new zealand', 'singapore', 'taiwan', 'new taiwan',
+  'hk', 'nz', 'nt', 'cdn',
+]);
+const WHOSE_DOLLAR_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])([${DASH}+])?(${WHOSE_DOLLAR.map((words) => words.replace(' ', '\\s+')).join('|')})\\s+$`, 'iu');
 /** A money sign by itself, with the letters that may say whose ("US$"). */
 const MONEY_SIGN = /^\p{L}{0,3}\p{Sc}$/u;
 const CAPS_CODE = /^\p{Lu}{3}$/u;
@@ -539,15 +558,31 @@ function frontOf(ahead) {
   }
   const outside = ahead.slice(0, ahead.length - pre.length);
   const signed = plain[1] ?? plain[3] ?? '';
-  // no money sign is joined to it: one may stand apart before it ("€ 50"), or a money code ("CHF 50")
-  const apart = plain[2] ? null : moneyApartBefore(outside);
+  // no money sign is joined to it: one may stand apart before it ("€ 50"), or a money code ("CHF 50"). A bare dollar
+  // sign is: words that say whose dollar it is may stand right before it ("Hong Kong $50"), with nothing opened between
+  const whose = plain[2] === '$' && rest === pre ? whoseDollarBefore(outside) : null;
+  const apart = plain[2] ? whose : moneyApartBefore(outside);
   // its minus: joined to that money's own front ("-CHF 50"), or the word minus before the money or before the figure
   const minus = apart ? apart.negative || WORD_MINUS.test(outside.slice(0, apart.at)) : WORD_MINUS.test(outside);
   return {
     before: '',
     negative: signed === '' ? minus : signed !== '+',
-    money: plain[2] ? moneyOf(plain[2]) : apart ? apart.money : null,
+    money: apart ? apart.money : plain[2] ? moneyOf(plain[2]) : null,
   };
+}
+
+/**
+ * WHOSE DOLLAR a bare dollar sign is, from the text before that sign, when what says so stands right before it: words of
+ * the closed list, or three capitals that are a money code of the closed list (moneyCodes.js), but the US dollar's own.
+ * @returns {null | { at: number, negative: boolean, money: string }} where that begins, whether a minus is joined to its
+ *   front, and the money as it is held: those words, then the sign, as "50 Hong Kong dollars" is held (moneyPhraseAt)
+ */
+function whoseDollarBefore(text) {
+  const code = CAPS_BEFORE.exec(text);
+  const saysWhose = code !== null && code[2] !== 'USD' && isMoneyCode(code[2]) && !saysNothing(code[2].toLowerCase());
+  const found = WHOSE_DOLLAR_BEFORE.exec(text) ?? (saysWhose ? code : null);
+  if (found === null) return null;
+  return { at: found.index, negative: found[1] !== undefined && found[1] !== '+', money: `${found[2].toLowerCase().replace(/\s+/gu, ' ')} $` };
 }
 
 /** Money that stands apart before a figure: a money sign, or a money code (as it is written when the code does not know it). */
@@ -557,7 +592,10 @@ function moneyApartBefore(outside) {
   if (!found) return null;
   // where it begins, and whether a minus is joined to its front
   const where = { at: found.index, negative: found[1] !== undefined && found[1] !== '+' };
-  if (signed) return { ...where, money: moneyOf(signed[2]) };
+  if (signed) {
+    const whose = signed[2] === '$' ? whoseDollarBefore(outside.slice(0, found.index)) : null;
+    return whose === null ? { ...where, money: moneyOf(signed[2]) } : { ...whose, negative: where.negative || whose.negative };
+  }
   const w = found[2].toLowerCase();
   if (Object.hasOwn(MONEY_WORDS, w)) return { ...where, money: MONEY_WORDS[w] };
   return saysNothing(w) ? null : { ...where, money: w };

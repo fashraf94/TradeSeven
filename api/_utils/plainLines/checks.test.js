@@ -438,6 +438,11 @@ describe('number: a number or a day only when the stored line holds it', () => {
     expect(outcomeOf(asked('Does the lantern burn as it did in June?'))).toBe('number/month');
     expect(outcomeOf(asked('Does the lantern burn twice as long?'))).toBe('number/written_out');
   });
+  it('the question: whose dollar it is, before its sign, is read there too (the exam owner\'s ruling, point 5)', () => {
+    const stored = { text: 'Does Zentrobe Sheds stay above Hong Kong $50 billion?', figure: null, day: null };
+    expect(outcomeOf(asked('Does the lantern stay above $50 billion?', { stored }))).toBe('number/digit');
+    expect(outcomeOf(asked('Does the lantern stay above Hong Kong $50 billion?', { stored }))).toBe('shown');
+  });
   it('thirteen to nineteen are refused as "twelve" is, and pass where the stored line holds the word (the exam owner\'s ruling, point 3)', () => {
     const stored = { text: 'Zentrobe Sheds opens fewer than 12 sheds.', figure: '12 sheds', day: null };
     for (const word of ['twelve', 'thirteen', 'fifteen', 'nineteen']) {
@@ -741,6 +746,8 @@ describe('number: a number or a day only when the stored line holds it', () => {
   const BRITISH_POUNDS_CAPITAL = { text: 'Zentrobe Sheds\' price falls below 50 British Pounds by then.', figure: '50 British Pounds', day: null };
   const IN_EUROS = { text: 'Zentrobe Sheds reports sales below 1.2 billion in euros.', figure: '1.2 billion in euros', day: null };
   const HONG_KONG = { text: 'Zentrobe Sheds\' price falls below Hong Kong $50.', figure: 'Hong Kong $50', day: null };
+  const BARE_DOLLARS = { text: 'Zentrobe Sheds\' price falls below $50.', figure: '$50', day: null };
+  const BARE_DOLLARS_THERE = { text: 'Zentrobe Sheds\' price in Hong Kong falls below $50.', figure: '$50', day: null };
   it.each([
     ['stored euros/year after a size, written as dollars (LR-1)', EUROS_A_YEAR, 'the kettle brings in less than $1.2 billion a year', 'number/digit'],
     ['stored euros/year after a size, written the same way', EUROS_A_YEAR, 'the kettle brings in less than 1.2 billion euros/year', 'shown'],
@@ -758,8 +765,14 @@ describe('number: a number or a day only when the stored line holds it', () => {
     ['stored "British Pounds", written as British pounds', BRITISH_POUNDS_CAPITAL, 'the kettle costs under 50 British pounds', 'shown'],
     ['a stored "1.2 billion in euros", written as dollars (LS-3)', IN_EUROS, 'the kettle brings in below $1.2bn', 'number/digit'],
     ['a stored "1.2 billion in euros", written as euros', IN_EUROS, `the kettle brings in below ${EURO}1.2bn`, 'shown'],
-    // LR-6, a stated limit: whose money it is, written before a money sign, is not read
-    ['a stored "Hong Kong $50", written "$50": shown (a stated limit, LR-6)', HONG_KONG, 'the kettle costs under $50', 'shown'],
+    // LR-6, a stated limit until the exam owner's ruling of 28 Dec 2026 (point 5): whose dollar it is, before its sign
+    ['a stored "Hong Kong $50", written "$50" (LR-6)', HONG_KONG, 'the kettle costs under $50', 'number/digit'],
+    ['a stored "Hong Kong $50", written with its words', HONG_KONG, 'the kettle costs under Hong Kong $50', 'shown'],
+    ['a stored "Hong Kong $50", written without the number', HONG_KONG, 'the kettle costs less than before', 'shown'],
+    ['a stored "$50", written as Hong Kong dollars: refused already as a name the stored line does not hold', BARE_DOLLARS, 'the kettle costs under Hong Kong $50', 'other_company/capital_word'],
+    ['a stored "$50" in a line that names Hong Kong, written as Hong Kong dollars', BARE_DOLLARS_THERE, 'the kettle costs under Hong Kong $50', 'number/digit'],
+    ['the same, written "$50"', BARE_DOLLARS_THERE, 'the kettle costs under $50', 'shown'],
+    ['a stated limit: the figure field says it bare, so the bare dollar is let through here, and the row keeps today\'s line', { ...HONG_KONG, figure: '$50' }, 'the kettle costs under $50', 'shown'],
   ])('no word in the place of a unit or of money is dropped: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
