@@ -350,13 +350,14 @@ export function countsPageOf({ stamp, sets, trial = null, end }) {
   out.push(`| The sentence folder's files (hash) | \`${stamp.sentenceFolder}\` |`);
   // the code as run: a stamp and no pin. Not compared with anything here
   const asRun = (hash) => (hash === null ? 'not known: a file could not be read' : `\`${hash}\``);
-  out.push(`| The runner's own folder's files, as this run found them (SHA-256, line ends as line feeds; not pinned) | ${asRun(stamp.codeAsRun.runnerFolder)} |`);
-  out.push(`| \`api/_utils/sharedResearch/modelTurn.js\`, as this run found it (SHA-256, line ends as line feeds; not pinned) | ${asRun(stamp.codeAsRun.modelTurn)} |`);
+  out.push(`| The runner's own folder's files, as this run found them (SHA-256; not pinned) | ${asRun(stamp.codeAsRun.runnerFolder)} |`);
+  out.push(`| \`api/_utils/sharedResearch/modelTurn.js\`, as this run found it (SHA-256; not pinned) | ${asRun(stamp.codeAsRun.modelTurn)} |`);
   out.push(`| ${stamp.source.what} | \`${stamp.source.name}\`, ${stamp.source.bytes === null ? 'size not counted' : `${stamp.source.bytes} bytes`}, SHA-256 \`${stamp.source.sha256}\` |`);
   out.push(`| Started, finished (UTC) | ${stamp.startedAt}, ${stamp.finishedAt} |`);
   out.push(`| Spent | ${usd(end.spentMicro)} of the $${stamp.capUsd.toFixed(2)} cap: ${end.sentenceCalls} sentence calls, ${end.judgeCalls} judge calls |`);
   if (end.torn > 0) out.push(`| Ledger lines that were not whole (set aside) | ${end.torn} |`);
   out.push('');
+  out.push('The two hashes of the code as this run found it are a stamp: nothing is held to them. A file is hashed with its line ends as line feeds, as git holds it. The folder\'s hash is the SHA-256 of two lines for each file, its name and its own hash, in the order git lists the files.', '');
   for (const s of sets) out.push(...setLinesOf(s.title, s.counts, { family: s.family, mix: s.weighted ? PACK_MIX : null, judgeModels: stamp.models.judges }));
   if (trial !== null) out.push(...trialLinesOf(trial.counts, stamp.models.judges, trial.short));
   return `${out.join('\n')}\n`;

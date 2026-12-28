@@ -121,6 +121,8 @@ export const judgeUserOf = (packet, sentence) => JSON.stringify({ packet, senten
  * The output cap is sent as `max_tokens`, the name this repository's own OpenRouter callers send: OpenRouter's pages of
  * the build day list it for every provider of the first judge and five of the six of the second, and list the other
  * name (`max_completion_tokens`) for ONE provider of each, which `require_parameters` would have left as the only one.
+ * At the second judge's list price its page left two providers that take every setting sent, Google and OpenAI's
+ * standard route (read 28 Dec 2026): the others ask more, or list no JSON schema or no `max_tokens`.
  */
 export function judgeBodyOf({ judge, system, user }) {
   return {

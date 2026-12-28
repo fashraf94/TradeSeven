@@ -163,7 +163,8 @@ export function passesChecks(packet, sentence) {
  *   `entries`          `{ id, planted, kind, sub, template, packetIndex, family, code, sentence }`, `t001` to `t030`
  *   `short`            the slots no template could fill
  *   `oneWording`       the kinds the checks cannot catch (the first two of SUBKINDS) that came out in ONE wording: the
- *                      go asks for each "in more than one wording", so such a trial is not run
+ *                      go asks for each "in more than one wording", so such a trial is not run. (The wrong directions
+ *                      can come out so only in a trial that is short as well: their comparison is a wording of its own)
  *   `refusedByChecks`  for each template, how many packets it filled on and the checks refused
  */
 export function trialOf(packets, { templates = TEMPLATES } = {}) {

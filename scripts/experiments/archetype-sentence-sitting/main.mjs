@@ -80,8 +80,9 @@ export function ownOf(checkout = CHECKOUT) {
 /**
  * THE STAMP OF THE CODE AS RUN: one hash of this folder's files and one of the form's model adapter, as they lie on disk
  * when the run starts. The counts page and the print's first file give both, for the exam's owner to set beside the merge
- * commit's. IT IS NO PIN AND REFUSES NOTHING: it stands outside `ownOf`, which a pin and a finishing are held to, nothing
- * here compares it, and a file that cannot be read gives null in place of a hash.
+ * commit's. (A finishing writes no first file, the print has one: what it found itself is on its own part's counts page.)
+ * IT IS NO PIN AND REFUSES NOTHING: it stands outside `ownOf`, which a pin and a finishing are held to, nothing here
+ * compares it, and a file that cannot be read gives null in place of a hash.
  */
 export function codeAsRunOf(checkout = CHECKOUT) {
   const orNull = (make) => { try { return make(); } catch { return null; } };
@@ -253,6 +254,7 @@ function stampVersionsOf(byFamily) {
  *               capUsd         a smaller cap
  *               pinned         more hashes to treat as pinned
  *               templates      the trial's templates, for a test (a real round's are trial.mjs's own TEMPLATES)
+ *               codeAsRunOf    what stands in for the stamp of the code as run, for a test (a real run makes its own)
  *             With `dry` a file named `cases.*` is refused, and so is a file whose hash is pinned.
  *   io        tests only: `{ appendFileSync, writeFileSync, waitMs, isAlive }` in place of the file system's own and of
  *             the question whether a process is still there
@@ -332,7 +334,7 @@ async function runOf({ args, env, say, checkout, roots, real, fileOutside, dry, 
   const priceWrong = priceRefusalOf(SENTENCE_PRICE, `the sentence's model ${SENTENCE_MODEL}`);
   if (priceWrong !== null) refuse(priceWrong);
   const commit = commitOf(CHECKOUT);
-  const codeAsRun = codeAsRunOf();
+  const codeAsRun = typeof dry?.codeAsRunOf === 'function' ? dry.codeAsRunOf() : codeAsRunOf();
   const startedMs = now();
 
   // ── what this command is of, and the go that spends it ─────────────────────────────────────────────────────────────

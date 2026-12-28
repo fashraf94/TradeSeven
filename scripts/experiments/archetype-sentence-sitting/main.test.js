@@ -154,9 +154,29 @@ describe('the stamp of the code as run', () => {
       expect(started.codeAsRun).toEqual(want);
       expect(JSON.parse(readFileSync(path.join(print, 'counts.json'), 'utf8')).stamp.codeAsRun).toEqual(want);
       const page = readFileSync(dry.countsPath, 'utf8').split('\n');
-      expect(page).toContain(`| The runner's own folder's files, as this run found them (SHA-256, line ends as line feeds; not pinned) | \`${want.runnerFolder}\` |`);
-      expect(page).toContain(`| \`api/_utils/sharedResearch/modelTurn.js\`, as this run found it (SHA-256, line ends as line feeds; not pinned) | \`${want.modelTurn}\` |`);
+      expect(page).toContain(`| The runner's own folder's files, as this run found them (SHA-256; not pinned) | \`${want.runnerFolder}\` |`);
+      expect(page).toContain(`| \`api/_utils/sharedResearch/modelTurn.js\`, as this run found it (SHA-256; not pinned) | \`${want.modelTurn}\` |`);
     }
+  });
+  it('IT IS MADE ONCE, WHEN THE RUN STARTS, before any call; and one that could not be read refuses no practice round, no sitting and no finishing', async () => {
+    const s = sittingOf();
+    const order = [];
+    const dry = {
+      ...s.dry,
+      codeAsRunOf: () => { order.push('stamp'); return { runnerFolder: `made-up stamp ${order.length}`, modelTurn: 'made-up' }; },
+      turn: async (args, about) => { order.push('call'); return s.t.turn(args, about); },
+      ask: async (body, o) => { order.push('call'); return s.j.ask(body, o); },
+    };
+    expect((await run(['sitting', s.file, '--print', s.print, '--founder-said-go', s.go], dry, { now: s.t.clock.now })).code).toBe(EXIT.ok);
+    expect([order[0], order.filter((x) => x === 'stamp').length, order.length > 20]).toEqual(['stamp', 1, true]);
+    for (const [file, read] of [['started.json', (doc) => doc.codeAsRun], ['counts.json', (doc) => doc.stamp.codeAsRun]]) expect(read(JSON.parse(readFileSync(path.join(s.print, file), 'utf8')))).toEqual({ runnerFolder: 'made-up stamp 1', modelTurn: 'made-up' });
+    // a stamp that could not be read: each kind of run goes its whole way, and its page says so in words
+    const codeAsRunOf = () => ({ runnerFolder: null, modelTurn: null });
+    const [sitting, p, stopped] = [sittingOf('tf1', { codeAsRunOf }), practiceOf({ codeAsRunOf }), await stoppedOf()];
+    expect((await paid(sitting)).code).toBe(EXIT.ok);
+    expect((await run(['practice', '--snapshot', p.prices, '--print', p.print, '--founder-said-go', 'practice-1'], p.dry, { now: p.t.clock.now })).code).toBe(EXIT.ok);
+    expect((await stopped.finish({ codeAsRunOf })).code).toBe(EXIT.ok);
+    for (const file of [sitting.dry.countsPath, p.dry.countsPath, path.join(stopped.s.dir, 'counts-finish.md')]) expect(readFileSync(file, 'utf8').split('not known: a file could not be read').length - 1, file).toBe(2);
   });
   it('IT IS NO PIN AND REFUSES NOTHING: no value of this checkout\'s own that a pin or a finishing is held to is the stamp\'s, and a finishing on a print with another stamp runs and gives its own', async () => {
     expect(Object.keys(OWN)).not.toContain('codeAsRun');

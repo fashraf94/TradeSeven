@@ -222,9 +222,10 @@ describe('the shown share, weighted to a pack\'s mix of codes', () => {
       const lines = countsPageOf({ stamp, sets: [{ title: 'Practice', family, counts, weighted: true }], end }).split('\n');
       // the stamp of the code as run: a hash as it is, and a file that could not be read said in words
       expect(lines.filter((l) => l.includes(', as this run found '))).toEqual([
-        '| The runner\'s own folder\'s files, as this run found them (SHA-256, line ends as line feeds; not pinned) | `made-up-hash` |',
-        '| `api/_utils/sharedResearch/modelTurn.js`, as this run found it (SHA-256, line ends as line feeds; not pinned) | not known: a file could not be read |',
+        '| The runner\'s own folder\'s files, as this run found them (SHA-256; not pinned) | `made-up-hash` |',
+        '| `api/_utils/sharedResearch/modelTurn.js`, as this run found it (SHA-256; not pinned) | not known: a file could not be read |',
       ]);
+      expect(lines.filter((l) => l.startsWith('The two hashes of the code as this run found it are a stamp: nothing is held to them.') && l.endsWith('two lines for each file, its name and its own hash, in the order git lists the files.')).length).toBe(1);
       // counted: one first call, answered, not shown, refused
       expect(lines.filter((l) => l.startsWith(`| ${noWeight} |`))).toEqual([`| ${noWeight} | found | 1 | 1 | 0 | 0 | 0 | 1 | 0 | 0 |`]);
       expect(lines.filter((l) => l.startsWith('**Weighted to a pack\'s mix'))).toEqual([`**Weighted to a pack's mix of codes (first calls):** shown 100.0%, shown in time 100.0%. The weights are the exam owner's table, of 32: ${table[family]}.`]);

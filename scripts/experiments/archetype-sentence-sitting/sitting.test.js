@@ -531,6 +531,9 @@ describe('the command\'s arguments', () => {
     expect([textHashOf(path.join(lf, 'a.js')), textHashOf(path.join(crlf, 'a.js'))]).toEqual([sha('one\ntwo\n'), sha('one\ntwo\n')]);
     expect(hash).toBe(sha(`a.js\n${sha('one\ntwo\n')}\nb.js\n${sha('three\n')}\n`));
     expect(() => textHashOf(path.join(lf, 'c.js'))).toThrow();
+    // only a carriage return before a line feed is a line end of Windows: one on its own is a character of the file
+    writeFileSync(path.join(lf, 'cr.js'), 'one\rtwo\r\nthree\r');
+    expect(textHashOf(path.join(lf, 'cr.js'))).toBe(sha('one\rtwo\nthree\r'));
   });
   it('a file\'s size and hash are read piece by piece, and are the bytes\' own', () => {
     const file = path.join(TMP, 'bytes.bin');
