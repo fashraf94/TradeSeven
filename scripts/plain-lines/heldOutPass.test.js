@@ -630,7 +630,24 @@ describe('the tool\'s own files', () => {
   });
 
   it('what it loads: the app\'s own call, checks, lines and views, the price list, and nothing of a store, a ledger or a database', () => {
-    const loads = [...core.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]);
+    // EVERY LOAD THE TOOL'S TEXT HOLDS, HOWEVER IT IS WRITTEN (the seventh review): read by the parser, not by the look
+    // of a line, so an import with a comment after it, over several lines, between double quote marks, or with no
+    // name (`import 'x'`), and an `export ... from`, are all on the list
+    const loadsOf = (src) => parse(src, { sourceType: 'module' }).program.body
+      .filter((node) => (node.type === 'ImportDeclaration' || node.type === 'ExportNamedDeclaration' || node.type === 'ExportAllDeclaration') && node.source)
+      .map((node) => node.source.value);
+    expect(loadsOf([
+      'import a from \'./one.js\';',
+      'import disk from \'node:fs\'; // for the page',
+      'import {\n  default as b,\n} from\n  "./two.js";',
+      'import \'./three.js\';',
+      'export { c } from \'./four.js\';',
+      'export * from \'./five.js\';',
+      'export const d = 1;',
+    ].join('\n'))).toEqual(['./one.js', 'node:fs', './two.js', './three.js', './four.js', './five.js']);
+    const loads = loadsOf(core);
+    // the look of a line, as this row read them before, finds the same: every load is one whole line of its own
+    expect([...core.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1])).toEqual(loads);
     expect(loads).toEqual([
       'node:crypto', 'node:fs', 'node:os', 'node:path', 'node:readline', 'node:url',
       '../../api/_utils/sharedResearch/modelTurn.js', '../../api/_utils/plainLines/call.js', '../../api/_utils/plainLines/checks.js', '../../api/_utils/plainLines/lines.js',
@@ -1368,6 +1385,35 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
       expect(formBlockOf({ ...unread, form: null }, 1).join('\n')).not.toContain('not asked of the model');
     });
 
+    it('A PRICE TEST WHOSE LINE CODE COULD NOT BUILD does not say "written by CODE": its header says no line was built, and it is still counted as code\'s (the seventh review)', async () => {
+      const forms = formsOf();
+      const at = forms.findIndex((f) => f.form?.fields?.wrongIf?.check === 'price');
+      expect(at).toBeGreaterThan(-1);
+      const wrongIf = forms[at].form.fields.wrongIf;
+      // the made-up price test with no close day: code has no approved words for it
+      const noDay = { ...forms[at], form: { ...forms[at].form, fields: { ...forms[at].form.fields, wrongIf: { ...wrongIf, value: { ...wrongIf.value, closeDate: null } } } } };
+      const pass = await passOver({ forms: [...forms.slice(0, at), noDay, ...forms.slice(at + 1)], capUsd: 2, turn: standIn(good).turn, now: () => NOW });
+      const row = pass.rows[at];
+      expect(row.record.test).toMatchObject({ by: 'code', written: null, shown: null, refused: { reason: 'missing', category: 'no_close_day' } });
+      const NOT_BUILT = 'NO LINE BUILT (a test of kind price is CODE\'s to write, and code could not build this one: no model, no cost)';
+      const block = formBlockOf(row, at + 1);
+      expect(block.join('\n')).toContain(`- the plain test, ${NOT_BUILT}:\n  - as written: (none)\n  - a tail dropped before the checks: no\n  - refused: YES, missing (no_close_day)\n  - shown: (nothing: today's words stay)`);
+      expect(block.join('\n')).not.toContain('written by CODE');
+      // the question of that form is still the model's, from the form's one call
+      expect(block.filter((l) => l.startsWith('- the plain question, written by the model:'))).toHaveLength(1);
+      // the second way of a line says the same
+      const failing = (object, key) => Object.defineProperty({ ...object }, key, { enumerable: true, get: () => { throw new RangeError('a made-up failure with words in it'); } });
+      const second = unbuiltBlockOf({ ...row, input: { ...row.input, company: failing(row.input.company, 'written') } }, at + 1, 'RangeError').join('\n');
+      expect(second).toContain(`- the plain test, ${NOT_BUILT}, as written: (none);`);
+      expect(second).not.toContain('written by CODE');
+      // the same form with its close day: the header is code's own, as before
+      const built = await passOver({ forms, capUsd: 2, turn: standIn(good).turn, now: () => NOW });
+      expect(formBlockOf(built.rows[at], at + 1).join('\n')).toContain('- the plain test, written by CODE (no model, no cost):');
+      // the counts still put that test with code's
+      expect(countsOf(pass.rows).testBy).toEqual(countsOf(built.rows).testBy);
+      expect(countsOf(pass.rows).testBy.code).toBeGreaterThan(0);
+    });
+
     it('A FORM THE CAP NEVER RAN says its lines were NOT WRITTEN, never that the model wrote them; a price test is still code\'s (the fifth review)', async () => {
       const model = standIn(good);
       // the cap lets two calls through: from the third form on, none is run
@@ -1489,6 +1535,47 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
         for (const word of NEVER_IN_COUNTS) expect(screen, word).not.toContain(word);
       });
 
+      it('THE CLOSING PART\'S COUNTS FAIL AND WHAT STANDS IN FOR THEM CANNOT BE ADDED: the screen says the file has no closing part and where the counts are', async () => {
+        const model = standIn(good);
+        const t = terminal([folderOf(), '', '', GO_WORD]);
+        const broken = { on: true };
+        let adds = 0;
+        // the ninth thing added is the closing part: it cannot be added, and from then on the counting works again
+        const fs = { ...nodeFs, appendFileSync: (...args) => { adds += 1; if (adds === 9) { broken.on = false; failingWith('ENOSPC')(); } return nodeFs.appendFileSync(...args); } };
+        const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, blockOf: uncountableWhile(3, broken), fs });
+        expect(done).toMatchObject({ code: 3, rows: 8, spentUsd: 0.015 });
+        const screen = t.screen();
+        expect(screen).toContain('THE CLOSING COUNTS OF THE EXAM OWNER\'S FILE COULD NOT BE MADE (RangeError): the tool failed while counting. The counts are on the counts page and on this screen, below.');
+        expect(screen).not.toContain('In their place that file holds');
+        expect(screen).toContain(`THE EXAM OWNER'S FILE COULD NOT BE GIVEN ITS CLOSING PART (Error ENOSPC). THE PASS DID NOT STOP EARLY: every form is in that file, which does not end with "${END_LINE}"; its closing counts could not be made.`);
+        expect(screen).not.toContain('The page below holds the money and no counts');
+        const counts = readFileSync(path.join(out, COUNTS_NAME), 'utf8');
+        expect(counts).toMatch(/\n- the plain test: .*shown \d/);
+        expect(counts).toContain(`**The pass ran to its end, but the exam owner's file could not be given its closing part: it holds every form and does not end with "${END_LINE}".**\n`);
+        expect(printAt(out).endsWith(`${END_LINE}\n`)).toBe(false);
+      });
+
+      it('THE CLOSING PART\'S COUNTS FAIL AND THE COUNTS PAGE CANNOT BE WRITTEN: nothing says the counts are on a page', async () => {
+        const model = standIn(good);
+        const t = terminal([folderOf(), '', '', GO_WORD]);
+        const broken = { on: true };
+        let adds = 0;
+        const fs = {
+          ...nodeFs,
+          appendFileSync: (...args) => { adds += 1; const added = nodeFs.appendFileSync(...args); if (adds === 9) broken.on = false; return added; },
+          writeFileSync: (file, ...rest) => { if (String(file).endsWith(COUNTS_NAME)) failingWith('EACCES')(); return nodeFs.writeFileSync(file, ...rest); },
+        };
+        const done = await main({ argv: ['--out', out], env: KEY, io: t.io, now: () => NOW, turn: model.turn, blockOf: uncountableWhile(3, broken), fs });
+        expect(done).toMatchObject({ code: 3, rows: 8, spentUsd: 0.015 });
+        const screen = t.screen();
+        expect(screen).toContain('THE CLOSING COUNTS OF THE EXAM OWNER\'S FILE COULD NOT BE MADE (RangeError): the tool failed while counting. In their place that file holds the money and a line that says so. The counts are on this screen, below.');
+        expect(screen).toContain('THE COUNTS PAGE COULD NOT BE WRITTEN (Error EACCES). The counts are on this screen, below.');
+        expect(screen).not.toContain('on the counts page');
+        expect(screen).toMatch(/\n- the plain test: .*shown \d/);
+        expect(readdirSync(out)).toEqual([PRINT_NAME]);
+        expect(printAt(out).endsWith(`\n${UNCOUNTED(8)}\n\n${END_LINE}\n`)).toBe(true);
+      });
+
       it('THE PINS ARE TAKEN ONCE, BEFORE THE GO (the sixth review): the screen and both files say those, and rule files that cannot be read after the calls cost nothing', async () => {
         const model = standIn(good);
         const t = terminal([folderOf(), '', '', GO_WORD]);
@@ -1578,6 +1665,9 @@ describe('THE EXAM OWNER\'S FILE IS OPENED BEFORE THE FIRST CALL AND WRITTEN FOR
         expect(screen).not.toContain('- records read:');
         expect(screen).not.toContain('COULD NOT BE GIVEN ITS CLOSING PART');
         for (const page of [print, counts, screen]) expect(page).not.toContain('words in it');
+        // BOTH countings failed: the closing part was added, but it holds no counts, so nothing says that the exam
+        // owner's file holds its closing counts (the seventh review, LW-1)
+        for (const page of [print, counts, screen]) expect(page).not.toContain(CLOSING_COUNTED);
         // no word of a form on the page that stands in or on the screen (the sixth review)
         for (const word of NEVER_IN_COUNTS) { expect(counts, word).not.toContain(word); expect(screen, word).not.toContain(word); }
       });

@@ -528,9 +528,16 @@ export function unseenOf(v) {
  * made and from which no such line was kept (it failed or was cut off, or its answer was not whole, or left the line
  * out) gave no line either, and the line says that: "written by the model" stands only over a line of the model's
  * that is there to read, under it (the sixth review). Which of these it was is in the refusal's own words below it.
+ * THE SAME FOR CODE (the seventh review): "written by CODE" stands only over a line of code's that is there to read. A
+ * test of kind `price` whose line code could not build (no close day, a name that ends in "'s") is still code's to
+ * write and is still counted as code's, and its header says that no line was built.
  */
 const writerOf = (line, called) => {
-  if (line.by === 'code') return 'written by CODE (no model, no cost)';
+  if (line.by === 'code') {
+    return typeof line.shown === 'string'
+      ? 'written by CODE (no model, no cost)'
+      : 'NO LINE BUILT (a test of kind price is CODE\'s to write, and code could not build this one: no model, no cost)';
+  }
   if (!called) return 'NOT WRITTEN (no call was made for this form: the model was not asked)';
   return typeof line.written === 'string' ? 'written by the model' : 'NO LINE KEPT (the model was asked: its call failed or was cut off, or its answer was not whole or left this line out)';
 };
@@ -867,7 +874,9 @@ export const USAGE = [
 
 /**
  * The whole run. Never throws for a refusal: it says why and answers a code (0 done; 2 refused before any call; 3 the
- * pass stopped early, a file could not be written at its end, or a form's block could not be built).
+ * pass stopped early, a file could not be written at its end, a form's block could not be built, or the counts could
+ * not be made). A FORM THE TOOL ITSELF FAILED ON while running it does not change the code: the pass goes on, that
+ * form's block says so, and the counts page counts it apart (`tool_error`), so a 0 can stand over such a pass.
  * @param {object} a
  * @param {string[]} a.argv  the arguments after the script's name
  * @param {object} a.env  the environment, read for the key's presence by name only

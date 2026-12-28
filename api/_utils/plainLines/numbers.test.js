@@ -642,8 +642,11 @@ describe('WHAT IS WRITTEN AGAINST A NUMBER IS READ TO ITS END (LM)', () => {
     ['after two bare figures joined by "or": the first only MAY have it', 'under 50 or 60 euros', [figure(50, '', false, { maybe: true, money: EURO }), money(60, EURO)]],
     ['before two bare figures joined by "and": the second only MAY have it', `${EURO}5 and 10 kettles`, [money(5, EURO), figure(10, '', false, { maybe: true, money: EURO })]],
     ['before three figures in a row', `from ${EURO}1 to 2 to 3`, [money(1, EURO), money(2, EURO), money(3, EURO)]],
-    ['a year takes no money from the figure after it', 'from 2026 to 50 euros', [figure(2026, '', true), money(50, EURO)]],
-    ['a year takes no money from the figure before it', `from ${EURO}50 to 2027`, [money(50, EURO), figure(2027, '', true)]],
+    ['a year takes no money from the figure after it, where no range is written out', 'by 2026 or 50 euros', [figure(2026, '', true), money(50, EURO)]],
+    ['a year takes no money from the figure before it, where no range is written out', `${EURO}50 to 2027`, [money(50, EURO), figure(2027, '', true)]],
+    // the seventh review, LV-1: in a range that is written out as one, a figure that could be a year MAY be an amount
+    ['in a range written out, what could be a year MAY have the money written after the two', 'from 2026 to 50 euros', [figure(2026, '', false, { maybe: true, money: EURO }), money(50, EURO)]],
+    ['in a range written out, what could be a year MAY have the money written before the two', `from ${EURO}50 to 2027`, [money(50, EURO), figure(2027, '', false, { maybe: true, money: EURO })]],
     ['a figure of another unit takes none', `from ${EURO}50 to 10%`, [money(50, EURO), figure(10, '|%')]],
     ['other words between them: no money is shared', 'in 19 sheds and 60 euros', [figure(19), money(60, EURO)]],
     ['a dollar amount and a percent stay two things', 'under $40 or 10%', [figure(40), figure(10, '|%')]],
@@ -694,7 +697,8 @@ describe('WHAT IS WRITTEN AGAINST A NUMBER IS READ TO ITS END (LM)', () => {
     ['a unit after "of one"', 'by half of one percent', [mark('half', { unit: '%' })]],
     ['money after an article', 'for half a euro', [mark('half', { money: EURO })]],
     ['an article with no unit after it', 'half the sheds', [mark('half')]],
-    ['an article and a short word that is no unit the code knows', 'half a kg', [mark('half')]],
+    // the seventh review, LU-1: past the article the reading is the one after a figure, so a unit kept as written is read too
+    ['an article and a short word that is no unit the code knows: kept as written', 'half a kg', [mark('half', { unit: 'kg' })]],
     ['each word of a hyphened number, the unit on the last', 'twenty-two percent', [mark('twenty'), mark('two', { unit: '%' })]],
     ['a size and money: each word with what follows it', 'two million euros', [mark('two', { unit: 'M', money: EURO }), mark('million', { money: EURO })]],
     ['a size word that is a figure\'s size is no word of its own', 'below 1.2 billion sheds', []],
@@ -803,7 +807,8 @@ describe('THE READING GOES ON TO THE END OF WHAT IS WRITTEN AGAINST A NUMBER (th
     ['a size after three capitals', 'below 50 CHF mn', [money(50, 'chf', '|M')]],
     ['a size in a word after its money', 'below 50 USD million', [figure(50, '|M')]],
     ['no size after its money', 'below 50 euros a year', [money(50, EURO)]],
-    ['a single letter after a hyphen is no size', 'below 50 EUR-m', [money(50, EURO)]],
+    // no size still; from the seventh review on it is kept as written, with its hyphen, as it is right after a figure
+    ['a single letter after a hyphen is no size: it is kept as written', 'below 50 EUR-m', [money(50, EURO, '|-m')]],
     // LP-2: another figure stands in the next word
     ['a unit and a slash before another figure', 'below $3 bn/FY27.', [figure(3, '|bn/fy'), figure(27, 'bn/fy|')]],
     ['a percent and a slash before another figure', 'falls 19 percent/Q3', [figure(19, '|percent/q'), figure(3, 'percent/q|')]],
@@ -916,8 +921,11 @@ describe('NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS 
     ['an abbreviation\'s point after a size, apart', 'below 1.2 bn. euros.', [money(1.2, EURO, '|BN')]],
     ['an abbreviation\'s point after a size, joined', 'below 1.2bn. euros', [money(1.2, EURO, '|BN')]],
     ['an abbreviation\'s point after a unit kept as written', 'above 5 mio. euros', [money(5, EURO, '|mio')]],
-    ['a sentence\'s end after a size: a capital follows', 'below 1.2 bn. Euros were weak', [figure(1.2, '|BN')]],
-    ['the same, joined', 'below $1.2bn. The yen fell', [figure(1.2, '|BN')]],
+    // the seventh review, LU-4 and LV-3: a point and a capital may be an abbreviation's point or a sentence's end. The
+    // code cannot tell, so money read after it is kept WITH ITS POINT: no bare "1.2 bn" and no "1.2 bn euros" answers it
+    ['a point after a size and a capital: the money after it is kept with its point', 'below 1.2 bn. Euros were weak', [money(1.2, `.${EURO}`, '|BN')]],
+    ['the same, joined, with whose money it is', 'below $1.2bn. The yen fell', [money(1.2, `|.the ${YEN}`, '|BN')]],
+    ['a longer word after such a point says nothing', 'below 1.2 bn. Margins fell', [figure(1.2, '|BN')]],
     ['a point after a bare figure is no abbreviation\'s', 'below 5. euros rose', [figure(5)]],
     ['the company\'s own name after a sentence\'s end says nothing', `below $1.2bn. ${OWN_NAME_WORD} then shuts its sheds`, [figure(1.2, '|BN')]],
     // LR-5: a unit kept as written, written once after two figures
@@ -950,6 +958,10 @@ describe('NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS 
     ['whose money it is, after "in"', 'below 5 million in Canadian dollars', [money(5, 'canadian $', '|M')]],
     ['the dollar after "in" is the dollar', 'below 5 million in US dollars', [figure(5, '|M')]],
     ['money with more against it, after "in"', 'below 1.2 billion in euros/year', [figure(1.2, '|BN in euros/year')]],
+    ['a coin with more against it, after "in"', 'below 50 in cents/share', [figure(50, '|in cents/share')]],
+    ['a money sign with more against it, after "in"', `below 1.2 billion in ${EURO}/year`, [figure(1.2, `|BN in ${EURO}/year`)]],
+    ['"pounds sterling" with more against it, after "in"', 'below 1.2 billion in pounds sterling/year', [figure(1.2, '|BN in pounds sterling/year')]],
+    ['"In" with a capital is no link: it is read as whose the money is, as written', 'below 1.2 billion In euros', [money(1.2, `in ${EURO}`, '|BN')]],
     ['anything else after "in" is not the figure\'s', 'won 3 in A/B tests', [figure(3)]],
     ['nor after "of"', 'sold 5 of its/their sheds', [figure(5)]],
     ['another figure after "in" is a figure of its own', 'sold 5 in 2027', [figure(5), figure(2027, '', true)]],
@@ -996,6 +1008,220 @@ describe('NO WORD IN THE PLACE OF A UNIT OR OF MONEY IS DROPPED BECAUSE MORE IS 
     ['LS-3: stored "1.2 billion in euros", written as dollars', 'sales below 1.2 billion in euros.', 'the kettle brings in below $1.2bn', 'digit', false],
     ['LS-3: written as euros', 'sales below 1.2 billion in euros.', `the kettle brings in below ${EURO}1.2bn`, null, true],
     ['LS-4: a stored "half" before a long dash, written "half"', `sales fall by half${EM_DASH}a record.`, 'the kettle falls by half', null, true],
+  ])('the refusal and the row: %s', (_name, storedText, line, named, keeps) => {
+    const held = stored(storedText);
+    expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
+    expect(keepsEach(line, held)).toBe(keeps);
+  });
+});
+
+describe('WHAT IS READ AFTER A FIGURE, PLACE BY PLACE (the seventh review)', () => {
+  it.each([
+    // LU-2, LV-6: after its money the reading goes on, whether or not a unit was read before the money
+    ['a coin after a size and its money', 'below 1.2 billion euro cents.', [money(1.2, EURO, '|BN CENT')]],
+    ['a coin with more against it, after a unit kept as written and its money', 'below 5 mio euro cents/share', [money(5, EURO, '|mio cents/share')]],
+    ['a rate that stands apart, after a size and its money', 'below 1.2 billion euros /year', [money(1.2, EURO, '|BN /year')]],
+    ['a rate written with points, after a size and its money', 'below 1.2 billion euros p.a.', [money(1.2, EURO, '|BN p.a')]],
+    ['the same after whose money it is', 'below 1.2 billion Swiss francs p.a.', [money(1.2, 'swiss franc', '|BN p.a')]],
+    ['a rate after a size that follows its money', 'below 1.2 EUR bn /year', [money(1.2, EURO, '|BN /year')]],
+    ['a rate after money alone is read as before', 'below 50 euros /year', [money(50, EURO, '|/year')]],
+    ['a short word after money alone is its unit as before', 'below 50 euros tax', [money(50, EURO, '|tax')]],
+    ['a short word after a size and its money is not read (a stated limit)', 'below 1.2 billion yen tax', [money(1.2, YEN, '|BN')]],
+    ['a word that is not all letters is read after one that is not', 'below 5 kg/t CHF', [money(5, 'chf', '|kg/t')]],
+    // LU-3: a second money right after the first: both, as written
+    ['three capitals after its money are a second money', 'below 1.2 EUR MIO.', [money(1.2, `${EURO}|mio`)]],
+    ['the same as when the first stands before the figure', `below ${EURO}1.2 MIO`, [money(1.2, `${EURO}|mio`)]],
+    ['a second money code', 'below 50 EUR CAD', [money(50, `${EURO}|cad`)]],
+    ['a second money in words, with whose it is', 'below 50 euros Swiss francs', [money(50, `${EURO}|swiss franc`)]],
+    ['the same money twice is that money', 'below 50 EUR euros', [money(50, EURO)]],
+    // LU-4, LV-3: a point after a size or after a unit kept as written, and no word in small letters after it
+    ['a money code after a size and a point', 'below 1.2 bn. CHF.', [money(1.2, '.chf', '|BN')]],
+    ['the same, the size joined', 'below 1.2bn. CHF', [money(1.2, '.chf', '|BN')]],
+    ['whose money it is, in words', 'below 1.2 bn. Swiss francs', [money(1.2, '.swiss franc', '|BN')]],
+    ['a money sign after a unit kept as written and a point', `below 5 mio. ${EURO}`, [money(5, `.${EURO}`, '|mio')]],
+    ['a money code after a unit kept as written and a point', 'below 5 mio. EUR', [money(5, `.${EURO}`, '|mio')]],
+    ['a money code with more against it', 'below 1.2 bn. EUR/t', [figure(1.2, '|BN .eur/t')]],
+    ['a rate after such a point', 'below 1.2 bn. /year', [figure(1.2, '|BN ./year')]],
+    ['a coin, with whose it is', 'below 5 mio. US cents', [figure(5, '|mio .CENT')]],
+    ['the dollar after such a point adds nothing, whichever the point is', 'below 1.2 bn. USD is fine', [figure(1.2, '|BN')]],
+    ['the dollar in words too', 'below 1.2 bn. US dollars', [figure(1.2, '|BN')]],
+    ['a short word after such a point is not read', 'below 5 mio. Tax fell', [figure(5, '|mio')]],
+    ['a word in small letters after the point: the point is an abbreviation\'s, as before', 'below 1.2 bn. euros/t', [figure(1.2, '|BN euros/t')]],
+    ['after a share and a point nothing is read', 'below 5 pct. EUR bonds', [figure(5, '|%')]],
+    ['after money and a point nothing is read: a word of money written out is no abbreviation', 'below 50 euros. Yen fell', [money(50, EURO)]],
+    ['after a size, its money and a point nothing is read', 'below 1.2 billion euros. CHF bonds fell', [money(1.2, EURO, '|BN')]],
+    // LV-1: a first figure that could be a year, in a range that is written out as one
+    ['"between ... and" with a unit kept as written after the two', 'between 2000 and 2500 mio sheds.', [maybe(2000, 'mio'), figure(2500, '|mio')]],
+    ['"between ... and" with money after the two: the first MAY have it', 'between 2000 and 2500 euros', [figure(2000, '', false, { maybe: true, money: EURO }), money(2500, EURO)]],
+    ['"from ... to"', 'from 2000 to 2500 euros', [figure(2000, '', false, { maybe: true, money: EURO }), money(2500, EURO)]],
+    ['a dash', '2000-2500 euros', [figure(2000, '', false, { maybe: true, money: EURO }), money(2500, EURO)]],
+    ['a percent after the two: the first MAY share it', 'between 2000 and 2500%', [maybe(2000, '%'), figure(2500, '|%')]],
+    ['written with its comma it is no year, and the range is sure', 'between 2,000 and 2,500 euros', [money(2000, EURO), money(2500, EURO)]],
+    ['two years stay two years', 'between 2026 and 2027', [figure(2026, '', true), figure(2027, '', true)]],
+    ['two years and a percent far behind them', 'from 2026 to 2027 sales fell 5%', [figure(2026, '', true), figure(2027, '', true), figure(5, '|%')]],
+    ['"to" with no "from" right before the year: the year stays a year', 'growth of 15% in 2026 to 12%', [figure(15, '|%'), figure(2026, '', true), figure(12, '|%')]],
+    // LV-2: money written once after two figures that each have a unit kept as written, or inside a kept unit
+    ['money after two figures of one unit kept as written', 'between 1.2 mio and 1.5 mio euros.', [money(1.2, EURO, '|mio'), money(1.5, EURO, '|mio')]],
+    ['joined by "or": the first only MAY have it', '1.2 mio or 1.5 mio euros', [figure(1.2, '|mio', false, { maybe: true, money: EURO }), money(1.5, EURO, '|mio')]],
+    ['the second has the first one\'s size and more, kept as written: the first MAY share the rest', 'between 1 billion and 1.5 billion euros/year.', [maybe(1, 'BN euros/year'), figure(1.5, '|BN euros/year')]],
+    ['two kept units that differ share nothing', 'between 5 kg and 6 mio euros', [figure(5, '|kg'), money(6, EURO, '|mio')]],
+    ['two figures of one kept unit and nothing after them', 'between 10 kg and 12 kg', [figure(10, '|kg'), figure(12, '|kg')]],
+    // a coin is money's: read after a size, and one word of money or a rate after it
+    ['a coin after a size', 'below 1.2 billion cents', [figure(1.2, '|BN CENT')]],
+    ['whose coin it is, after a size', 'below 5 million US cents', [figure(5, '|M CENT')]],
+    ['one word of money after a coin', 'below 50 cents CAD', [money(50, 'cad', '|CENT')]],
+    ['the pound\'s code after pence', 'below 50 pence GBP', [money(50, POUND, '|PENCE')]],
+    ['a rate after a coin and its money', 'below 50 euro cents /year', [money(50, EURO, '|CENT /year')]],
+    // WHAT IS NOT READ, on purpose
+    ['a short word after a size is not read', 'below 5 million kg', [figure(5, '|M')]],
+    ['a unit the code knows, after a size, is not read: "2 million times" is 2 million', 'below 2 million times', [figure(2, '|M')]],
+    ['nothing is read after a share: a rate', 'above 5% p.a.', [figure(5, '|%')]],
+    ['nothing is read after a share: what is measured', 'above 10% EPS growth', [figure(10, '|%')]],
+    ['nothing is read after a multiple', 'above 30x P/E', [figure(30, '|X')]],
+    ['money after a share is the next figure\'s', 'below 20% of EUR 5 billion', [figure(20, '|%'), money(5, EURO, '|BN')]],
+    ['letters joined to a figure that the code does not know end the reading', 'below 50mio euros', [figure(50, '|mio')]],
+    ['"to" with no "from" before what could be a year: a year and an amount', 'sells 2000 to 2500 mio sheds', [figure(2000, '', true), figure(2500, '|mio')]],
+    ['"and" with no "between" before what could be a year: a year and an amount', 'in 2026 and 5 mio more', [figure(2026, '', true), figure(5, '|mio')]],
+    ['a goal for a year, raised to an amount: the year stays a year', 'raises its goal for 2026 to 5 billion euros', [figure(2026, '', true), money(5, EURO, '|BN')]],
+  ])('a figure: %s', (_name, line, expected) => {
+    expect(numbersIn(line).figures).toEqual(expected);
+  });
+  it.each([
+    // LU-1: past an article the reading is the one after a figure
+    ['a percent with more against it, after an article', 'less than half a percent/year.', [mark('half', { unit: 'percent/year' })]],
+    ['"per cent" with more against it', 'less than half a per cent/year', [mark('half', { unit: 'per cent/year' })]],
+    ['after "of one"', 'less than half of one percent/year', [mark('half', { unit: 'percent/year' })]],
+    ['a percent and a plus', 'less than half a percent+', [mark('half', { unit: 'percent+' })]],
+    ['money with more against it', 'less than half a euro/share', [mark('half', { unit: 'euro/share' })]],
+    ['a short unit kept as written', 'half a mio', [mark('half', { unit: 'mio' })]],
+    ['a size, its money and a rate', 'two billion euros p.a.', [mark('two', { unit: 'BN p.a', money: EURO }), mark('billion', { unit: 'p.a', money: EURO })]],
+    ['a size and a point before a money code, after an article', 'half a bn. EUR', [mark('half', { unit: 'BN', money: `.${EURO}` })]],
+    ['a rate after a share is not read, after an article either', 'half a percent p.a.', [mark('half', { unit: '%' })]],
+    ['an article and a longer word: the thing counted', 'half a year', [mark('half')]],
+    ['an article and one of the short words that say nothing', 'twice a day', [mark('twice')]],
+    ['no article: nothing is read past another word', 'half of its sheds', [mark('half')]],
+    ['an article and another figure', 'double the 2026 level', [mark('double')]],
+  ])('a number in words: %s', (_name, line, expected) => {
+    expect(numbersIn(line).wordFigures).toEqual(expected);
+  });
+
+  // A TABLE OF THE WHOLE CLASS. Every place a figure's reading can stand in (what was read last, and whether a unit and
+  // money are read), crossed with every kind of thing that can be written next. A cell is READ when the figures of the
+  // text differ with the next thing written; it is NOT READ when they are the same. Which cells are read is stated
+  // here once more, apart from the code, so a place where the reading stops short, or goes further, turns a row red.
+  // The states use the yen and the followers the euro and the franc: a second money never repeats the first.
+  const PLACES = [
+    // [what stands against the number, what was read last, is a unit read, is money read after the figure]
+    ['50', 'none', false, false],
+    ['50+', 'none', false, false],
+    [`${YEN}50`, 'none', false, false],
+    ['50 billion', 'size', true, false],
+    ['50bn', 'size', true, false],
+    ['50 dozen', 'size', true, false],
+    ['50 mio', 'written', true, false],
+    ['50 kg/t', 'written', true, false],
+    ['50 percent', 'share', true, false],
+    ['50%', 'share', true, false],
+    ['50 pp', 'share', true, false],
+    ['50 bps', 'share', true, false],
+    ['50x', 'share', true, false],
+    ['50 points', 'share', true, false],
+    ['50 cents', 'coin', true, false],
+    ['50 pence', 'coin', true, false],
+    ['50 yen', 'money', false, true],
+    ['50 JPY', 'money', false, true],
+    [`50${YEN}`, 'money', false, true],
+    ['50 billion yen', 'money', true, true],
+    ['50 mio yen', 'money', true, true],
+    ['50 yen cents', 'coin', true, true],
+    ['50 JPY bn', 'size', true, true],
+    ['50mio', 'end', true, false],
+    ['50kg', 'end', true, false],
+    ['50th', 'end', true, false],
+  ];
+  const NEXT = [
+    // [what is written next, its kind]
+    ['percent', 'unit'], ['pp', 'unit'], ['bn', 'unit'], ['million', 'unit'], ['times', 'unit'],
+    ['cents', 'coin'], ['pence', 'coin'],
+    ['euros', 'money'], ['EUR', 'money'], [EURO, 'money'], ['CHF', 'money'], ['francs', 'money'],
+    ['Swiss francs', 'phrase'], ['in euros', 'phrase'], ['of EUR', 'phrase'], ['Canadian dollars', 'phrase'],
+    ['kg', 'short'], ['mio', 'short'], ['oz', 'short'], ['t', 'short'], ['MW', 'short'],
+    ['kg/day', 'written'], ['p.a.', 'written'], ['/year', 'written'], ['euros/year', 'written'], ['EUR/t', 'written'], ['bn/year', 'written'],
+    ['sheds', 'none'], ['in kg', 'none'], ['a year', 'none'], ['US sheds', 'none'],
+  ];
+  const isRead = (place, unitRead, moneyRead, kind) => {
+    // nothing is read after a share, or after letters joined to the figure that the code does not know
+    if (place === 'end' || place === 'share' || kind === 'none') return false;
+    // a word that is not all letters: at every other place
+    if (kind === 'written') return true;
+    // a short word, and a unit the code knows: only where no unit is read yet
+    if (kind === 'short' || kind === 'unit') return !unitRead;
+    // a coin: there too, and right after a size, a unit kept as written or money
+    if (kind === 'coin') return !unitRead || place === 'size' || place === 'written' || place === 'money';
+    // money. After a coin: one word of it, when none is read
+    if (place === 'coin') return kind === 'money' && !moneyRead;
+    // anywhere else: the first money, or a second one right after the first
+    return !moneyRead || place === 'money';
+  };
+  it.each(PLACES)('THE WHOLE CLASS, after "%s" (last read: %s): each next thing is read or not as the table says', (state, place, unitRead, moneyRead) => {
+    const without = numbersIn(`below ${state} only`).figures;
+    const wrong = [];
+    for (const [next, kind] of NEXT) {
+      const got = numbersIn(`below ${state} ${next} only`).figures;
+      const read = JSON.stringify(got) !== JSON.stringify(without);
+      if (read !== isRead(place, unitRead, moneyRead, kind)) wrong.push(`"${next}" (${kind}) is ${read ? 'read' : 'not read'}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+  it('THE WHOLE CLASS: the table has every place and every kind, and both answers', () => {
+    expect([...new Set(PLACES.map((p) => p[1]))].sort()).toEqual(['coin', 'end', 'money', 'none', 'share', 'size', 'written']);
+    expect([...new Set(NEXT.map((n) => n[1]))].sort()).toEqual(['coin', 'money', 'none', 'phrase', 'short', 'unit', 'written']);
+    const cells = PLACES.flatMap(([, place, unitRead, moneyRead]) => NEXT.map(([, kind]) => isRead(place, unitRead, moneyRead, kind)));
+    expect(cells).toHaveLength(PLACES.length * NEXT.length);
+    expect(cells.filter(Boolean).length).toBeGreaterThan(200);
+    expect(cells.filter((c) => !c).length).toBeGreaterThan(200);
+  });
+
+  // the two rules, on the readers' own inputs and their kin: [the stored text, the plain clause, what the refusal names, does the row keep it]
+  it.each([
+    ['LU-1: stored "half a percent/year", written "half"', 'grows by less than half a percent/year.', 'the kettle grows by less than half', null, false],
+    ['LU-1: written the same way', 'grows by less than half a percent/year.', 'the kettle grows by less than half a percent/year', null, true],
+    ['LU-1: stored "half a kg", written "half"', 'ships less than half a kg.', 'the kettle ships less than half', null, false],
+    ['LU-2: stored euro cents after a size, written as euros', 'sells below 1.2 billion euro cents.', `the kettle brings in less than ${EURO}1.2bn`, 'digit', false],
+    ['LU-2: written the same way', 'sells below 1.2 billion euro cents.', 'the kettle brings in less than 1.2 billion euro cents', null, true],
+    ['LU-2: stored "5 mio euro cents/share", written as euros', 'sells below 5 mio euro cents/share.', `the kettle brings in less than ${EURO}5 mio`, 'digit', false],
+    ['LU-2: stored "1.2 billion euros /year", written without the rate', 'sells below 1.2 billion euros /year.', `the kettle brings in less than ${EURO}1.2bn`, 'digit', false],
+    ['LV-6: stored "1.2 billion euros p.a.", written without the rate', 'sells below 1.2 billion euros p.a.', `the kettle brings in less than ${EURO}1.2bn`, 'digit', false],
+    ['LU-3: stored "1.2 EUR MIO", written as euros', 'sells below 1.2 EUR MIO.', `the kettle brings in less than ${EURO}1.2`, 'digit', false],
+    ['LU-3: written the same way', 'sells below 1.2 EUR MIO.', 'the kettle brings in less than 1.2 EUR MIO', null, true],
+    ['LU-4: stored "1.2 bn. CHF", written as dollars', 'sells below 1.2 bn. CHF.', 'the kettle brings in less than $1.2bn', 'digit', false],
+    ['LU-4: written as francs: the point makes it unsure, so it is not answered either', 'sells below 1.2 bn. CHF.', 'the kettle brings in less than CHF 1.2bn', 'digit', false],
+    ['LU-4: the size joined', 'sells below 1.2bn. CHF.', 'the kettle brings in less than $1.2bn', 'digit', false],
+    ['LU-4: whose money it is, in words', 'sells below 1.2 bn. Swiss francs.', 'the kettle brings in less than $1.2bn', 'digit', false],
+    ['LV-3: a money sign after a unit kept as written and a point', `sells below 5 mio. ${EURO}.`, 'the kettle brings in less than $5 mio', 'digit', false],
+    ['LV-3: the dollar after the point: a bare size answers it', 'sells below 1.2 bn. USD.', 'the kettle brings in less than $1.2bn', null, true],
+    ['two sentences, the second begins with money: unsure, so today\'s words stay (the cost)', 'sells below $1.2bn. The yen fell.', 'the kettle brings in less than $1.2bn', 'digit', false],
+    ['LV-1: stored "between 2000 and 2500 mio", written "2000"', 'sells between 2000 and 2500 mio sheds.', 'the kettle sells fewer than 2000 lanterns', 'digit', false],
+    ['LV-1: written the same way', 'sells between 2000 and 2500 mio sheds.', 'the kettle sells between 2000 and 2500 mio lanterns', null, true],
+    ['LV-1: stored "between 2000 and 2500 euros", written as dollars', 'sells between 2000 and 2500 euros.', 'the kettle costs below $2000', 'digit', false],
+    ['LV-1: the first written as dollars, the range kept', 'sells between 2000 and 2500 euros.', 'the kettle costs between $2000 and 2500 euros', 'digit', false],
+    ['LV-1: written the same way', 'sells between 2000 and 2500 euros.', 'the kettle costs between 2000 and 2500 euros', null, true],
+    ['LV-1: two years and a dollar figure are read as before', 'reports revenue between 2026 and 2027 below $4.2 billion.', 'the kettle brings in less than $4.2 billion', null, false],
+    ['LV-2: stored "1.2 mio and 1.5 mio euros", the first written as dollars', 'sells between 1.2 mio and 1.5 mio euros.', 'the kettle sells fewer than $1.2 mio lanterns', 'digit', false],
+    ['LV-2: both written, the first as dollars', 'sells between 1.2 mio and 1.5 mio euros.', `the kettle sells between $1.2 mio and ${EURO}1.5 mio`, 'digit', false],
+    ['LV-2: written the same way', 'sells between 1.2 mio and 1.5 mio euros.', 'the kettle sells between 1.2 mio and 1.5 mio euros', null, true],
+    ['LV-2: stored "1 billion and 1.5 billion euros/year", the first written as dollars', 'sells between 1 billion and 1.5 billion euros/year.', 'the kettle sells fewer than $1 billion', 'digit', false],
+    ['LV-2: the first as dollars, the second kept', 'sells between 1 billion and 1.5 billion euros/year.', 'the kettle sells between $1 billion and 1.5 billion euros/year', 'digit', false],
+    // LV-4: the sixth review's LR-3, LS-5 and LR-5 at the row: each is kept without that fix and is not with it
+    ['LV-4: a stored euro sign and slash before another figure, both figures written, the first as dollars', `price rises above 50 ${EURO}/100 kg.`, `the kettle costs above $50 and ${EURO}/100 kg`, 'digit', false],
+    ['LV-4: stored "between 10 and 12 mio", both written, the first apart from its unit', 'sells between 10 and 12 mio sheds.', 'the kettle sells 10 lanterns and, apart, 12 mio', 'digit', false],
+    // a coin after a size
+    ['stored "1.2 billion cents", written as dollars', 'sells below 1.2 billion cents.', 'the kettle brings in less than $1.2 billion', 'digit', false],
+    // WHAT IS NOT READ, on purpose: stated limits
+    ['a stated limit: a short word after a size is not read', 'ships below 5 million kg.', 'the kettle ships less than 5 million', null, true],
+    ['a stated limit: a rate after a share is not read', 'grows below 5% p.a.', 'the kettle grows less than 5%', null, true],
+    ['a stated limit: a range with no "from" or "between" before what could be a year', 'sells 2000 to 2500 mio sheds.', 'the kettle sells 2000 lanterns and under 2500 mio', null, true],
+    ['a stated limit: letters joined to a figure that the code does not know end the reading', 'sells below 50mio euros.', 'the kettle brings in less than $50mio', null, true],
   ])('the refusal and the row: %s', (_name, storedText, line, named, keeps) => {
     const held = stored(storedText);
     expect(strayNumberOf(line, held)?.category ?? null).toBe(named);
