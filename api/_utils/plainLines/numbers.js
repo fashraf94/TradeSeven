@@ -8,32 +8,51 @@
 // Both compare VALUES, never spelling: a stored 1.90 and a written $1.90 are the same number, 1,121 is 1121, and a stored
 // day (2027-06-30) is the same day written as a month and a day (June 30).
 //
+// THE RULE BEHIND THE READING OF A FIGURE: NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD. What the code knows it names
+// one way however it is spelled (UNIT_NAMES). What it does not know it keeps AS IT IS WRITTEN, and such a figure is the
+// same only as one written the same way. So a spelling nobody thought of can make a good line fall back to today's
+// words; it cannot make two different numbers the same.
+//
 // What counts, and how it is read:
 //   a day              a date written year-month-day (2027-06-30), or a month's name WITH the day of the month beside it
 //                      ("June 30", "Jun 30th", "June the 30th", "30 June", "the 30th of June"), with its year when one
 //                      follows ("June 30, 2027"). A DAY'S NUMBERS ARE NO FIGURES OF THEIR OWN, on either side: the 30 of
 //                      "June 30" never answers for a 30 written anywhere else, and no figure answers for it.
-//   a figure           a run of digits, with thousands commas and a decimal point. It is ONE NUMBER WITH EVERYTHING THAT
-//                      MAKES IT THAT NUMBER, and two figures are the same only when all of it is the same:
+//   a figure           a run of digits, with thousands commas and a decimal point (".5" is 0.5). It is ONE NUMBER WITH
+//                      EVERYTHING THAT MAKES IT THAT NUMBER, and two figures are the same only when all of it is the same:
 //                        its value;
-//                        its sign: a minus (the sign, or the word "minus" or "negative") right before it makes it
-//                          another number. A hyphen between two figures is a range, not a minus;
-//                        what is joined to it, named the same however it is spelled (UNIT NAMES below): a percent
-//                          ("19%", "19 %", "19 percent", "19-percent", "19 per cent", "19 pct"); a size ("1.2bn",
-//                          "1.2 bn", "1.2 billion", "1.2B"; thousand, million and trillion the same); percentage points;
-//                          basis points; times ("3x", "3 times"); and any other letters written against it, before or
-//                          after, as they are ("Q3", "5G", "30th").
-//                      Two figures that share one unit share it: "10 to 12%" is 10% and 12%.
-//                      A money sign is no part of a figure (the go: a stored 1.90 and a written $1.90 are the same).
+//                        its sign: a minus (any hyphen or dash, the minus sign, or the word "minus" or "negative") right
+//                          before it makes it another number. A dash between two figures is a range, not a minus;
+//                        its unit, read from what is JOINED to its end ("19%", "1.2bn", "3x"), from what follows a hyphen
+//                          or dash of any kind ("19-percent"), and from the NEXT WORD ("19 percent", "2 pp", "3 M"):
+//                            a unit the code knows, named one way (UNIT_NAMES): a percent, percentage points, basis
+//                              points, a size (thousand, million, billion, trillion), times, cents, points;
+//                            anything else joined to it, as it is written ("5G", "30th", "5+", "1/2"), and a single
+//                              letter after a hyphen, as it is written with its hyphen ("10-K" is no ten thousand);
+//                            a next word of one to three letters that is none of the short words of NO_UNIT_WORDS, as it
+//                              is written ("5 kg", "1.2 t"). A longer next word is no unit ("19 sheds");
+//                        what is joined to its front, as it is written: letters ("Q3", "FY26") and any sign that is no
+//                          minus, no plus and no money ("~5", "<5"). A word and the hyphen that joins it ("mid-5",
+//                          "COVID-19") are a word and a hyphen: no minus, and no part of the figure;
+//                        its money, when that is not the dollar: a dollar sign is no part of a figure (the go: a stored
+//                          1.90 and a written $1.90 are the same; "US$" and the words dollars and USD are the dollar).
+//                          Any other money sign or word is (a euro sign, "50 euros"), and cents are a unit of their own.
+//                      Brackets and quote marks around a figure are punctuation: "(5%)" is 5%, also where accounts
+//                      would mean a loss by it.
+//                      Two figures that share one unit ("10 to 12%"): the first is read with the second's unit when that
+//                      is sure: a percent, percentage points or basis points, joined by a dash, "to" or "through", or by
+//                      "and" after "between". In every other case ("30 or 12%", "500 to 2 million") it MAY share it, and
+//                      is held as that: the same only as a figure written in the same uncertain way.
 //   a numeral that is  a digit of another script, a fraction sign, a raised figure, a Roman numeral's own sign: each is
 //   no plain digit     read as itself, and only the same sign answers for it.
 //   a month            a month's name or its short form, WRITTEN WITH A CAPITAL: the verb "may" and the word "march" in
 //                      small letters are no month;
 //   a number in words  a word of the closed list NUMBER_WORDS, in any case, whole words only. The list is the go's, to
 //                      the letter: "one", an ordinal ("third"), a plural ("millions") and a verb form ("doubled") are
-//                      not on it. A size word written after a figure ("1.2 billion") is that figure's size AND a word of
-//                      the line: the refusal reads it as a word (the go: "refused unless the stored text holds the same
-//                      word"); the row's rule reads it as the figure's size, so "1.2bn" keeps a stored "1.2 billion";
+//                      not on it. A size word written against a figure ("1.2 billion", "1.2billion") is that figure's
+//                      size AND a word of the line: the refusal reads it as a word (the go: "refused unless the stored
+//                      text holds the same word"); the row's rule reads it as the figure's size, so "1.2bn" keeps a
+//                      stored "1.2 billion";
 //   a day of the week  its whole name, in any case, with or without a plural s (the build's addition, for the go's "a
 //                      number or a day").
 //
@@ -62,57 +81,76 @@ const MONTH_OF = new Map(MONTH_NAMES.flatMap((names, i) => names.map((name) => [
 /** What stands in a text where the company's own name stood: a plain word no rule reads. */
 export const OWN_NAME_WORD = 'thiscompany';
 
+const sign = (code) => String.fromCharCode(code);
+const TIMES_SIGN = sign(0xd7);
+const CENT_SIGN = sign(0xa2);
+
 /**
- * UNIT NAMES: what a unit written against a figure is called, however it is spelled. The four sizes, the percent,
- * percentage points, basis points and times. Letters that are none of these are a figure's unit as they are written.
- * A lone "t" is not read as a trillion: "trillion" is on no list of words, so nothing else would stop a plain
- * "5 trillion" answering a stored "5t" of another meaning.
+ * UNIT NAMES: what a unit written against a figure is called, however it is spelled (the spellings are read in any
+ * case). Whatever is not here is a figure's unit as it is written. A NAME IS IN CAPITALS and what is kept as written is
+ * in small letters, so a thing kept as written is never taken for a named unit. A lone "t" is not read as a trillion:
+ * "trillion" is on no list of words, so nothing else would stop a plain "5 trillion" answering a stored "5t" of another
+ * meaning. "hundred" and "dozen" are not here: after a figure they stay words of the line.
  */
 export const UNIT_NAMES = Object.freeze({
-  thousand: 'k', k: 'k',
-  million: 'm', mn: 'm', mm: 'm', m: 'm',
-  billion: 'bn', bn: 'bn', b: 'bn',
-  trillion: 'tn', tn: 'tn',
-  percent: '%', pct: '%',
-  pp: 'pp', ppt: 'pp', ppts: 'pp',
-  bp: 'bp', bps: 'bp',
-  x: 'x', times: 'x',
+  thousand: 'K', k: 'K',
+  million: 'M', mn: 'M', mm: 'M', m: 'M', mln: 'M',
+  billion: 'BN', bn: 'BN', b: 'BN', bln: 'BN',
+  trillion: 'TN', tn: 'TN', trn: 'TN',
+  '%': '%', percent: '%', pct: '%',
+  pp: 'PP', ppt: 'PP', ppts: 'PP',
+  bp: 'BP', bps: 'BP',
+  x: 'X', times: 'X', [TIMES_SIGN]: 'X',
+  cent: 'CENT', cents: 'CENT', [CENT_SIGN]: 'CENT',
+  point: 'PT', points: 'PT', pt: 'PT', pts: 'PT',
 });
-/** The units two figures can share ("10 to 12%", "$1.2 to $1.5 billion"). */
-const SHARED_UNITS = new Set(['%', 'pp', 'bp', 'k', 'm', 'bn', 'tn', 'x']);
+/** Units written in two words, after a figure: [the first word, the second, its name]. */
+const TWO_WORD_UNITS = Object.freeze([['percentage', /^points?$/, 'PP'], ['basis', /^points?$/, 'BP'], ['per', /^cent$/, '%']]);
+/**
+ * Money by its word, after a figure or (the three-letter codes) before it: the sign it stands for. The dollar is the
+ * empty sign: no part of a figure. "pounds" is not here: it is a weight as well.
+ */
+const MONEY_WORDS = Object.freeze({
+  dollar: '', dollars: '', usd: '',
+  euro: sign(0x20ac), euros: sign(0x20ac), eur: sign(0x20ac),
+  gbp: sign(0xa3),
+  yen: sign(0xa5), jpy: sign(0xa5),
+});
+/**
+ * NO UNIT: the short words that may follow a figure and say nothing about it. Any other word of one to three letters
+ * that follows a figure is taken as its unit, as it is written.
+ */
+export const NO_UNIT_WORDS = Object.freeze([
+  'a', 'an', 'the', 'of', 'in', 'on', 'at', 'to', 'by', 'for', 'per', 'or', 'and', 'nor', 'but', 'yet', 'so', 'as', 'if',
+  'is', 'it', 'its', 'be', 'are', 'was', 'has', 'had', 'do', 'did', 'can', 'may', 'not', 'no', 'up', 'off', 'out', 'all',
+  'any', 'few', 'new', 'old', 'big', 'own', 'key', 'top', 'low', 'bad', 'raw', 'now', 'ago', 'who', 'how', 'why', 'way',
+  'too', 'we', 'us', 'our', 'my', 'me', 'i', 'you', 'he', 'she', 'his', 'her', 'him', 'vs', 'via', 'day', 'one', 'due',
+  'net', 'end', 'get', 'got', 'let', 'set', 'run', 'see', 'say', 'use', 'add', 'cut', 'hit', 'put', 'buy', 'pay', 'win',
+  'won', 'far', 'lot', 'yes',
+]);
+const NO_UNIT = new Set(NO_UNIT_WORDS);
+/** The units two figures can share ("10 to 12%", "$1.2 to $1.5 billion"), and those of them that say a share of something. */
+const SHARED_UNITS = new Set(['%', 'PP', 'BP', 'K', 'M', 'BN', 'TN', 'X', 'CENT', 'PT']);
+const SHARE_UNITS = new Set(['%', 'PP', 'BP']);
 
 const MONTH_ALT = [...MONTH_OF.keys()].sort((a, b) => b.length - a.length).join('|');
 const YEAR = '(?:19|20)\\d\\d';
-/** The signs a minus is written with, for the inside of a pattern's set: the hyphen, the minus sign, the en dash. */
-const MINUS = `\\-${String.fromCharCode(0x2212)}${String.fromCharCode(0x2013)}`;
-const EM_DASH = String.fromCharCode(0x2014);
-/** A unit written apart from its figure, after spaces or a hyphen: every one UNITS_AFTER reads. */
-const UNIT_APART = '(?:percentage[\\s-]*points?|ppts?|percent|per[\\s-]?cent|pct|basis[\\s-]*points?|bps|thousand|million|billion|trillion|mn|bn|tn|times)(?![\\p{L}\\p{N}])';
-/** What may not follow a day's number or its year: more of a figure, a letter, a joined word, a percent sign, a unit written apart. */
-const NUMBER_ENDS = `(?![\\p{L}\\p{N}%]|[.,]\\d|-\\p{L}|\\s*%|[\\s-]+${UNIT_APART})`;
-const ISO_DAY = /(?<![\p{L}\p{N}-])(\d{4})-(\d{2})-(\d{2})(?![\p{L}\p{N}-])/gu;
+/** Every hyphen and dash, and the minus sign, for the inside of a pattern's set: one is as good as another. */
+const DASH = `\\p{Pd}${sign(0x2212)}`;
+/** A word in either case, for a pattern that is otherwise read with capitals as they stand (a month's name). */
+const eitherCase = (word) => [...word].map((c) => (/[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c)).join('');
+const UNIT_WORDS = Object.keys(UNIT_NAMES).filter((k) => /^[a-z]{2,}$/.test(k)).sort((a, b) => b.length - a.length);
+/** A unit written apart from its figure, after spaces or dashes: every one the reading of a figure knows by name. */
+const UNIT_APART = `(?:${eitherCase('percentage')}[\\s${DASH}]*${eitherCase('point')}|${eitherCase('basis')}[\\s${DASH}]*${eitherCase('point')}|(?:${eitherCase('per')}[\\s${DASH}]?${eitherCase('cent')}|${UNIT_WORDS.map(eitherCase).join('|')})(?![\\p{L}\\p{N}]))`;
+/** What may not follow a day's number or its year: more of a figure, a letter, a sign, a joined word, a unit written apart. */
+const NUMBER_ENDS = `(?![\\p{L}\\p{N}\\p{S}%]|[.,]\\d|[${DASH}][\\p{L}\\p{N}]|\\s*%|[\\s${DASH}]+${UNIT_APART})`;
+const ISO_DAY = new RegExp(`(?<![\\p{L}\\p{N}${DASH}])(\\d{4})-(\\d{2})-(\\d{2})(?![\\p{L}\\p{N}${DASH}])`, 'gu');
 /** "June 30", "Jun. 30th", "June the 30th", "June 30, 2027". */
 const MONTH_THEN_DAY = new RegExp(`(?<![\\p{L}\\p{N}])(${MONTH_ALT})\\.?\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?${NUMBER_ENDS}(?:,?\\s+(${YEAR})${NUMBER_ENDS})?`, 'gu');
 /** "30 June", "the 30th of June", "30 June 2027". */
-const DAY_THEN_MONTH = new RegExp(`(?<![\\p{L}\\p{N}.,%\\p{Sc}${MINUS}])(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_ALT})(?![\\p{L}\\p{N}])(?:,?\\s+(${YEAR})${NUMBER_ENDS})?`, 'gu');
-/** The digits of a figure: thousands commas and a decimal point. */
-const DIGITS = /\d+(?:,\d{3})*(?:\.\d+)?/gu;
-/** Letters written against a figure's front ("Q3", "FY26"). */
-const LETTERS_BEFORE = /\p{L}+$/u;
-/** A minus right before a figure: the sign (not one that follows a figure or a word: that is a range or a hyphen), or the word; a money sign may stand between. */
-const MINUS_BEFORE = new RegExp(`(?:(?<![\\p{L}\\p{N}.,%)])[${MINUS}]\\p{Sc}?|(?<![\\p{L}\\p{N}])(?:minus|negative)\\s+\\p{Sc}?)$`, 'iu');
-/** What may be written against a figure's end, in the order it is tried: [how it is written, its name]. */
-const UNITS_AFTER = [
-  [/^\s*%/u, () => '%'],
-  [/^\p{L}+/u, (m) => UNIT_NAMES[m[0].toLowerCase()] ?? m[0].toLowerCase()],
-  [/^[\s-]+(?:percentage[\s-]*points?|ppts?)(?![\p{L}\p{N}])/iu, () => 'pp'],
-  [/^[\s-]+(?:percent|per[\s-]?cent|pct)(?![\p{L}\p{N}])/iu, () => '%'],
-  [/^[\s-]+(?:basis[\s-]*points?|bps)(?![\p{L}\p{N}])/iu, () => 'bp'],
-  [/^[\s-]+(thousand|million|billion|trillion|mn|bn|tn)(?![\p{L}\p{N}])/iu, (m) => UNIT_NAMES[m[1].toLowerCase()]],
-  [/^[\s-]+times(?![\p{L}\p{N}])/iu, () => 'x'],
-];
-/** What stands between two figures that share one unit: a range's dash or a joining word, then the second one's own sign or money sign. */
-const SHARES_BETWEEN = new RegExp(`^\\s*(?:[${MINUS}${EM_DASH}]|to|and|or|through)\\s*[${MINUS}\\p{Sc}]{0,2}$`, 'iu');
+const DAY_THEN_MONTH = new RegExp(`(?<![\\p{L}\\p{N}.,%\\p{S}${DASH}])(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_ALT})(?![\\p{L}\\p{N}])(?:,?\\s+(${YEAR})${NUMBER_ENDS})?`, 'gu');
+/** The digits of a figure: thousands commas and a decimal point; or a decimal point and the digits after it. */
+const DIGITS = /\d+(?:,\d{3}(?!\d))*(?:\.\d+)?|(?<![\p{L}\p{N}.,])\.\d+/gu;
 const YEAR_DIGITS = /^(?:19|20)\d\d$/;
 /** A numeral that is no plain digit. */
 const OTHER_NUMERAL = /[^\P{N}0-9]/gu;
@@ -120,11 +158,38 @@ const NUMBER_WORD = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NUMBER_WORDS.join('|')})
 const WEEKDAY = new RegExp(`(?<![\\p{L}\\p{N}])(${WEEKDAY_NAMES.join('|')})s?(?![\\p{L}\\p{N}])`, 'giu');
 const MONTH = new RegExp(`(?<![\\p{L}\\p{N}])(?:${MONTH_ALT})(?![\\p{L}\\p{N}])`, 'gu');
 
+// ── what is written against a figure ─────────────────────────────────────────
+
+const QUOTES = `"'${sign(0x2018)}${sign(0x2019)}${sign(0x201c)}${sign(0x201d)}${sign(0xab)}${sign(0xbb)}`;
+/** Punctuation that opens before a figure or a word and says nothing about it: quote marks and opening brackets. */
+const OPENS = new RegExp(`^[(\\[{${QUOTES}]+`, 'u');
+/** Punctuation that closes after a figure or a word. */
+const CLOSES = new RegExp(`[.,;:!?)\\]}${QUOTES}]+$`, 'u');
+const POSSESSIVE = new RegExp(`['${sign(0x2019)}]s$`, 'u');
+const LETTERS = /^\p{L}+$/u;
+/** A figure's plain front: a sign, a money sign (letters may say whose: "US$"), a sign. */
+const PLAIN_FRONT = new RegExp(`^([${DASH}+])?(\\p{L}{0,3}\\p{Sc})?([${DASH}+])?$`, 'u');
+/** A word and the hyphen that joins it to a figure ("mid-5", "COVID-19"), and a money sign after it: no minus, no part of the figure. */
+const WORD_HYPHEN = new RegExp(`^[^\\s\\d]*[\\p{L}\\p{M}%)\\]}${QUOTES}][${DASH}](\\p{L}{0,3}\\p{Sc})?$`, 'u');
+/** After another figure in the same word: a range's dash, then this one's own money sign or the letters before it. */
+const RANGE_FRONT = new RegExp(`[${DASH}](?:(\\p{L}{0,3}\\p{Sc})|(\\p{L}+))?$`, 'u');
+const WORD_MINUS = /(?<![\p{L}\p{N}])(?:minus|negative)\s+$/iu;
+const CODE_BEFORE = /(?<![\p{L}\p{N}])(usd|eur|gbp|jpy)\s+$/iu;
+/** What is joined to a figure's end: up to a space, a dash or a digit. */
+const JOINED = new RegExp(`^[^\\s\\d${DASH}]*`, 'u');
+const APART = new RegExp(`^[\\s${DASH}]+`, 'u');
+const NEXT_WORD = new RegExp(`^[^\\s${DASH}]+`, 'u');
+/** What stands between two figures that share one unit: a range's dash or a joining word, then the second one's own sign or money sign. */
+const SHARES_BETWEEN = new RegExp(`^\\s*(?:([${DASH}])|(to|and|or|through))\\s*(?:[${DASH}+]|\\p{L}{0,3}\\p{Sc}){0,2}$`, 'iu');
+const BETWEEN_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])between\\s+(?:[${DASH}+]|\\p{L}{0,3}\\p{Sc}){0,2}$`, 'iu');
+
 const textOf = (v) => (typeof v === 'string' ? v : '');
 const isMonth = (m) => Number.isInteger(m) && m >= 1 && m <= 12;
 const isDayOfMonth = (d) => Number.isInteger(d) && d >= 1 && d <= 31;
 const once = (list) => [...new Set(list)];
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A money sign as it is held: the dollar, however it is written, is the empty sign. */
+const moneyOf = (written) => { const w = written.toLowerCase(); return w === '$' || w === 'us$' ? '' : w; };
 
 /** A text with each of these names, as it is written, taken out: the company's own name holds no number and breaks no rule. */
 export function withoutNames(text, names = []) {
@@ -140,9 +205,115 @@ export function dayOf(value) {
 }
 
 /**
- * The figures of a text whose days are already taken out, in the order written, and the text with every unit that was
- * written after a figure blanked (so a size word that is a figure's size is not read again as a word of its own).
- * @returns {{ figures: { value: number, unit: string, year: boolean }[], sizeWords: string[], rest: string }}
+ * What stands at a figure's front, read from the text before it.
+ * @returns {{ before: string, negative: boolean, money: string|null }}
+ *   before: what is joined to its front and is no sign and no money, as written, in small letters; money: null for
+ *   none, '' for the dollar
+ */
+function frontOf(ahead) {
+  const pre = /\S*$/u.exec(ahead)[0];
+  const lastDigit = pre.search(/\d\D*$/u);
+  if (lastDigit !== -1) {
+    // another figure stands before it in the same word: "10-12" is a range; "1/2", "3:1", "1,5" are as they are written
+    const tail = pre.slice(lastDigit + 1);
+    const range = RANGE_FRONT.exec(tail);
+    if (range) return { before: (range[2] ?? '').toLowerCase(), negative: false, money: range[1] ? moneyOf(range[1]) : null };
+    return { before: tail.toLowerCase() || '#', negative: false, money: null };
+  }
+  const rest = pre.replace(OPENS, '');
+  const plain = PLAIN_FRONT.exec(rest);
+  if (!plain || (plain[1] && plain[3])) {
+    const joined = WORD_HYPHEN.exec(rest);
+    if (joined) return { before: '', negative: false, money: joined[1] ? moneyOf(joined[1]) : null };
+    return { before: rest.toLowerCase(), negative: false, money: null };
+  }
+  const outside = ahead.slice(0, ahead.length - pre.length);
+  const signed = plain[1] ?? plain[3] ?? '';
+  const code = plain[2] ? null : CODE_BEFORE.exec(outside);
+  return {
+    before: '',
+    negative: signed === '' ? WORD_MINUS.test(outside) : signed !== '+',
+    money: plain[2] ? moneyOf(plain[2]) : code ? MONEY_WORDS[code[1].toLowerCase()] : null,
+  };
+}
+
+const NO_UNIT_AFTER = Object.freeze({ unit: '', money: null, word: null, taken: 0, closedBy: '' });
+const HAS_DASH = new RegExp(`[${DASH}]`, 'u');
+
+/**
+ * The unit a word after a figure names (with the word after it, for a unit of two words), or null: a unit the code
+ * knows, money by its word, or a short word as it is written.
+ */
+function unitOfWords(first, second) {
+  const w = first.toLowerCase();
+  if (!LETTERS.test(first)) return Object.hasOwn(UNIT_NAMES, w) ? { unit: UNIT_NAMES[w], money: null, word: null, words: 1, asWritten: false } : null;
+  const two = second === null ? undefined : TWO_WORD_UNITS.find(([a, b]) => a === w && b.test(second.toLowerCase()));
+  if (two) return { unit: two[2], money: null, word: null, words: 2, asWritten: false };
+  if (Object.hasOwn(UNIT_NAMES, w)) return { unit: UNIT_NAMES[w], money: null, word: w, words: 1, asWritten: false };
+  if (Object.hasOwn(MONEY_WORDS, w)) return { unit: '', money: MONEY_WORDS[w], word: null, words: 1, asWritten: false };
+  // a short word that says something: none of the short words that say nothing, and no word the other rules read (a
+  // month's name, a number in words)
+  if (w.length <= 3 && !NO_UNIT.has(w) && !MONTH_OF.has(first) && !NUMBER_WORDS.includes(w)) return { unit: w, money: null, word: null, words: 1, asWritten: true };
+  return null;
+}
+
+/**
+ * What stands at a figure's end, read from the text after it.
+ * @returns {{ unit: string, money: string|null, word: string|null, taken: number, closedBy: string }}
+ *   unit: its unit's name, or what is joined to it as written, or ''; word: the unit's own word when a word named it;
+ *   taken: how many characters after the figure a NAMED unit took (they are no words of their own); closedBy: the
+ *   punctuation that closes right after it
+ */
+function backOf(behind) {
+  const joined = JOINED.exec(behind)[0];
+  const after = behind.slice(joined.length);
+  // another figure follows in the same word with no dash between ("1/2", "3:1", "3x5"): what stands between is this one's, as written
+  if (/^\d/.test(after)) return { ...NO_UNIT_AFTER, unit: joined.toLowerCase() || '#' };
+  const closedBy = CLOSES.exec(joined)?.[0] ?? '';
+  const run = joined.slice(0, joined.length - closedBy.length).replace(POSSESSIVE, '');
+  let found = { ...NO_UNIT_AFTER, closedBy };
+  if (run !== '') {
+    const known = unitOfWords(run, null);
+    if (known && !known.asWritten) found = { ...found, unit: known.unit, money: known.money, word: known.word, taken: run.length };
+    else if (/^\p{L}{0,3}\p{Sc}$/u.test(run)) found = { ...found, money: moneyOf(run), taken: run.length };
+    else return { ...found, unit: run.toLowerCase() };
+  }
+  if (found.unit !== '' || closedBy !== '') return found;
+  // nothing joined names a unit: the next word may, after spaces or a dash of any kind ("19 percent", "19-percent", "2 pp")
+  const gap = APART.exec(after)?.[0] ?? '';
+  if (gap === '') return found;
+  const from = after.slice(gap.length);
+  const raw1 = NEXT_WORD.exec(from)?.[0] ?? '';
+  // a next word that opens a bracket or a quote is the start of something else ("5 (b) the yard")
+  if (OPENS.test(raw1)) return found;
+  const close1 = CLOSES.exec(raw1)?.[0] ?? '';
+  const first = raw1.slice(0, raw1.length - close1.length);
+  if (first === '' || /\d/.test(first)) return found;
+  let second = null;
+  let reach2 = 0;
+  if (close1 === '') {
+    const gap2 = APART.exec(from.slice(raw1.length))?.[0] ?? '';
+    const raw2 = gap2 === '' ? '' : NEXT_WORD.exec(from.slice(raw1.length + gap2.length))?.[0] ?? '';
+    const word2 = raw2.replace(CLOSES, '');
+    if (LETTERS.test(word2)) { second = word2; reach2 = raw1.length + gap2.length + word2.length; }
+  }
+  const named = unitOfWords(first, second);
+  if (!named) return found;
+  // a single letter after a hyphen is kept as written, with its hyphen: "10-K" is no ten thousand
+  if (first.length === 1 && HAS_DASH.test(gap)) return { ...found, unit: `-${first.toLowerCase()}` };
+  if (named.asWritten) return { ...found, unit: named.unit };
+  const reach = named.words === 2 ? reach2 : first.length;
+  return { unit: named.unit, money: named.money ?? found.money, word: named.word, taken: joined.length - closedBy.length + gap.length + reach, closedBy: '' };
+}
+
+/**
+ * The figures of a text whose days are already taken out, in the order written, and the text with every NAMED unit
+ * that was written against a figure blanked (so a size word that is a figure's size is not read again as a word of
+ * its own).
+ * A figure: { value (its sign in it), before (what is joined to its front, as written), unit (a name of UNIT_NAMES,
+ * or what is joined to its end, as written, or ''), maybe (true when the unit is one it MAY share with the figure
+ * after it), money ('' for none and for the dollar), year (written as a year) }.
+ * @returns {{ figures: { value: number, before: string, unit: string, maybe: boolean, money: string, year: boolean }[], sizeWords: string[], rest: string }}
  */
 function figuresIn(s) {
   const found = [];
@@ -151,33 +322,36 @@ function figuresIn(s) {
   for (const m of s.matchAll(DIGITS)) {
     const start = m.index;
     const end = start + m[0].length;
-    const ahead = s.slice(0, start);
-    const behind = s.slice(end);
-    const before = (LETTERS_BEFORE.exec(ahead)?.[0] ?? '').toLowerCase();
-    let after = '';
-    for (const [written, nameOf] of UNITS_AFTER) {
-      const unit = written.exec(behind);
-      if (!unit) continue;
-      after = nameOf(unit);
-      const word = (unit[1] ?? '').toLowerCase();
-      if (NUMBER_WORDS.includes(word)) sizeWords.push(word);
-      rest = rest.slice(0, end) + ' '.repeat(unit[0].length) + rest.slice(end + unit[0].length);
-      break;
-    }
-    found.push({ start, end, digits: m[0], before, after, negative: before === '' && MINUS_BEFORE.test(ahead) });
+    const front = frontOf(s.slice(0, start));
+    const back = backOf(s.slice(end));
+    if (back.word !== null && NUMBER_WORDS.includes(back.word)) sizeWords.push(back.word);
+    if (back.taken > 0) rest = rest.slice(0, end) + ' '.repeat(back.taken) + rest.slice(end + back.taken);
+    found.push({ start, end, digits: m[0], negative: front.negative, before: front.before, after: back.unit, maybe: false, money: front.money ?? back.money });
   }
-  // two figures that share one unit: the first takes the second's ("10 to 12%"), from the last pair back
+  // two figures that may share one unit: the first takes the second's ("10 to 12%"), from the last pair back. Where
+  // that is not sure it is held as a unit it MAY have: the same only as one written in the same uncertain way
   for (let i = found.length - 2; i >= 0; i -= 1) {
     const a = found[i];
     const b = found[i + 1];
     if (a.before || a.after || b.before || !SHARED_UNITS.has(b.after) || YEAR_DIGITS.test(a.digits)) continue;
-    if (SHARES_BETWEEN.test(s.slice(a.end, b.start))) a.after = b.after;
+    const between = SHARES_BETWEEN.exec(s.slice(a.end, b.start));
+    if (!between) continue;
+    // a money amount is no share of anything: "$40 or 10%" are two things
+    if (a.money !== null && (SHARE_UNITS.has(b.after) || b.after === 'X')) continue;
+    const joiner = (between[2] ?? '').toLowerCase();
+    const sure = SHARE_UNITS.has(b.after) && !b.maybe
+      && (between[1] !== undefined || joiner === 'to' || joiner === 'through' || (joiner === 'and' && BETWEEN_BEFORE.test(s.slice(0, a.start))));
+    a.after = b.after;
+    a.maybe = !sure;
   }
   const figures = found
     .map((f) => ({
       value: Number(f.digits.replace(/,/g, '')) * (f.negative ? -1 : 1),
-      unit: f.before || f.after ? `${f.before}|${f.after}` : '',
-      year: !f.before && !f.after && !f.negative && YEAR_DIGITS.test(f.digits),
+      before: f.before,
+      unit: f.after,
+      maybe: f.maybe,
+      money: f.money ?? '',
+      year: !f.before && !f.after && !f.negative && f.money === null && YEAR_DIGITS.test(f.digits),
     }))
     .filter((f) => Number.isFinite(f.value));
   return { figures, sizeWords, rest };
@@ -186,7 +360,7 @@ function figuresIn(s) {
 /**
  * What a text holds.
  * @returns {{
- *   figures: { value: number, unit: string, year: boolean }[],  in the order written, a repeat kept
+ *   figures: { value, before, unit, maybe, money, year }[],     in the order written, a repeat kept (see figuresIn)
  *   days: { year: number|null, month: number, day: number }[],  in the order written
  *   months: number[],     every month named with a capital, a day's month among them
  *   words: string[],      its numbers in words, in small letters, each once: a figure's size word among them
@@ -223,14 +397,26 @@ export function numbersIn(text) {
   };
 }
 
-/** The same figure: the same value (its sign in it) and the same unit. */
-const sameFigure = (a, b) => a.value === b.value && a.unit === b.unit;
-const sameDay = (a, b) => a.month === b.month && a.day === b.day && a.year === b.year;
+/** The same figure: the same value (its sign in it), the same front, the same unit, as sure or as unsure, and the same money. */
+const sameFigure = (a, b) => a.value === b.value && a.before === b.before && a.unit === b.unit && a.maybe === b.maybe && a.money === b.money;
 const same = (a, b) => a === b;
 /** Add to a list what it does not hold yet. */
 function addNew(list, items, alike = same) {
   for (const item of items) if (!list.some((held) => alike(item, held))) list.push(item);
   return list;
+}
+/**
+ * The days a stored line holds, from every place that states one. One day of the month in two different years is two
+ * days. A day stated with no year and the same day stated with one are one day, and it keeps the year.
+ */
+function storedDaysOf(stated) {
+  const days = [];
+  for (const d of stated) {
+    const at = days.findIndex((h) => h.month === d.month && h.day === d.day && (h.year === d.year || h.year === null || d.year === null));
+    if (at === -1) days.push({ ...d });
+    else if (days[at].year === null) days[at] = { ...d };
+  }
+  return days;
 }
 
 /**
@@ -255,13 +441,11 @@ export function storedHoldingsOf({ texts = [], day = null, percent = null } = {}
     addNew(weekdays, h.weekdays);
     addNew(glyphs, h.glyphs);
   }
-  if (Number.isFinite(percent)) addNew(figures, [{ value: percent, unit: '|%', year: false }], sameFigure);
-  const days = [];
+  if (Number.isFinite(percent)) addNew(figures, [{ value: percent, before: '', unit: '%', maybe: false, money: '', year: false }], sameFigure);
   const own = dayOf(day);
-  addNew(days, [...all.flatMap((h) => h.days), ...(own ? [own] : [])], sameDay);
   return {
     figures,
-    days,
+    days: storedDaysOf([...all.flatMap((h) => h.days), ...(own ? [own] : [])]),
     months: once(all.flatMap((h) => h.months)),
     words: once(all.flatMap((h) => h.words)),
     freeWords,
@@ -274,7 +458,7 @@ export function storedHoldingsOf({ texts = [], day = null, percent = null } = {}
  * THE REFUSAL'S RULE: the first number or day of `line` that the stored line does not hold, or null.
  *   a figure passes when the stored line holds the same figure: its value, its sign and its unit (a stored "19%"
  *     answers a plain "19%" and "19 percent", and no bare "19"; a stored "Q3" answers no "3"); and a figure written
- *     as a year is passes when it is the year of one of the stored line's days;
+ *     as a year passes when it is the year of one of the stored line's days;
  *   a numeral that is no plain digit passes only when the stored line holds the same sign;
  *   a day passes when the stored line holds that month and day (and that year, when the plain line writes one);
  *   a month passes when the stored line names it or one of its days is in it;
@@ -313,12 +497,28 @@ function oneForOne(wrote, stored, alike = same) {
 }
 
 /**
+ * Does `wrote` hold each stored day, ONE FOR ONE, written as a day? A written day with the stored day's own year is
+ * taken first; then one with no year stands for any year, and a stored day with no year is kept by any year.
+ */
+function keepsDays(wrote, stored) {
+  const left = [...wrote];
+  const take = (s, fits) => {
+    const at = left.findIndex((w) => w.month === s.month && w.day === s.day && fits(w));
+    if (at === -1) return false;
+    left.splice(at, 1);
+    return true;
+  };
+  const open = stored.filter((s) => !(s.year !== null && take(s, (w) => w.year === s.year)));
+  return open.every((s) => take(s, (w) => w.year === null || s.year === null));
+}
+
+/**
  * THE ROW'S RULE: does `line` keep every number and every day of the stored test? True when the stored test holds none.
  *   every figure, ONE FOR ONE, by its value, its sign and its unit (two stored figures of one value ask for two; a
  *     stored "19%" is not kept by a bare "19", nor a stored "1.2bn" by "1.2", nor a stored "-5%" by "5%");
- *   every day by its month and its day of the month, WRITTEN AS A DAY (a month here and a figure there are no day). A
- *     day's year is not asked for: the same day written as a month and a day is the same day; a year that is written
- *     must be the stored one;
+ *   every day, ONE FOR ONE, by its month and its day of the month, WRITTEN AS A DAY (a month here and a figure there
+ *     are no day; one day of the month in two years asks for two). A day's year is not asked for: the same day written
+ *     as a month and a day is the same day; a year that is written must be the stored one;
  *   every month it names;
  *   every number in words that is no figure's size, every day of the week and every other numeral, ONE FOR ONE, by
  *     the same word or sign.
@@ -327,7 +527,7 @@ export function keepsEach(line, stored) {
   const wrote = numbersIn(line);
   const months = new Set([...wrote.months, ...wrote.days.map((d) => d.month)]);
   return oneForOne(wrote.figures, stored.figures, sameFigure)
-    && stored.days.every((s) => wrote.days.some((d) => d.month === s.month && d.day === s.day && (d.year === null || s.year === null || d.year === s.year)))
+    && keepsDays(wrote.days, stored.days)
     && stored.months.every((m) => months.has(m))
     && oneForOne(wrote.freeWords, stored.freeWords)
     && oneForOne(wrote.weekdays, stored.weekdays)

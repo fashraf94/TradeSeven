@@ -175,7 +175,8 @@ export async function runPlainStage({ db, uid, sessionId, stepId, attempt, t0, s
     if (reserved) {
       try {
         const closed = await write(() => store.recordPlainLines(db, { uid, sessionId, opId, nowIso: new Date(now()).toISOString(), close: plainCloseOf(outcome), build: () => null }));
-        if (unanswered(closed)) console.error(`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${closed === NO_ANSWER ? 'no answer by the deadline' : 'no time left to start'}; the ledger's sweep closes it at its maximum`);
+        // a closing write that was started may still land and close the money itself; one never started cannot
+        if (unanswered(closed)) console.error(`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${closed === NO_ANSWER ? 'no answer by the deadline; closed by that write if it lands, else by the ledger\'s sweep at its maximum' : 'no time left to start; the ledger\'s sweep closes it at its maximum'}`);
       } catch (closeErr) {
         console.error(`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${nameAndCodeOf(closeErr)}; the ledger's sweep closes it at its maximum`);
       }

@@ -219,18 +219,29 @@ const getsLines = (f) => f.state === 'complete' && plainInputOf(f.form, { offerI
 
 /**
  * What a form the tool failed on had already cost, so the print and the counts keep it:
- *   null                 no call was started for it;
- *   { answered: false }  a call may have been made and did not answer here: it is counted at the most a call can cost;
- *   { answered: true, call, written }  its call answered before the tool failed: the call as it was (its cost counted
- *                        as it was known, else at the most), and what the model wrote, as it came and unchecked.
+ *   null                no call was started for it;
+ *   { how: 'unknown' }  a call may have been made and never came back to the tool: it is counted at the most a call
+ *                       can cost;
+ *   { how, call, written }  its call came back before the tool failed, and `how` says WHAT came back: 'answered' (a
+ *                       whole answer: what the model wrote is kept, as it came and unchecked), 'not_whole' (an answer
+ *                       that no line was taken from) or 'ended' (the call was cut off or failed: no answer came). The
+ *                       call is kept as it was, its cost counted as it was known, else at the most.
  */
 function paidOf({ calling, outcome }) {
   if (!calling) return null;
-  if (outcome === null) return { answered: false, call: null, written: null };
+  if (outcome === null) return { how: 'unknown', call: null, written: null };
   if (outcome.call.made !== true) return null;
   const out = outcome.output;
-  return { answered: true, call: outcome.call, written: out === null ? null : { test: out.plainTest ?? null, question: out.plainQuestion ?? null } };
+  const how = out !== null ? 'answered' : outcome.call.failed === 'bad_answer' ? 'not_whole' : 'ended';
+  return { how, call: outcome.call, written: out === null ? null : { test: out.plainTest ?? null, question: out.plainQuestion ?? null } };
 }
+/** What came back from the call of a form the tool then failed on, in the counts' own words. */
+const TOOL_FAILED_AFTER = Object.freeze({
+  unknown: 'the call did not answer here',
+  answered: 'the call had answered',
+  not_whole: 'the call had answered with an answer that was not whole',
+  ended: 'the call had ended with no answer (cut off or failed)',
+});
 
 /**
  * Run the call over the forms, one at a time, under the cap. `onRow(row, n, of)` is called as each form finishes; if it
@@ -305,21 +316,29 @@ const rowShowsOf = (view) => (view?.test?.case === ROW_CASES.KEEPS_ALL ? 'the pl
 /** Every count the pass reports, for one set of rows. Holds numbers and the tool's own fixed labels, nothing else. */
 export function countsOf(rows) {
   const c = {
-    records: rows.length, byState: {}, getPlainLines: 0, notRun: {}, toolFailedAfterCall: {}, capStoppedByKind: {}, byKind: {}, bySitting: {},
+    records: rows.length, byState: {}, getPlainLines: 0, notRun: {}, toolFailedAfterCall: {}, blockNotBuilt: 0, capStoppedByKind: {}, byKind: {}, bySitting: {},
     calls: 0, callFailed: {}, timeouts: 0, noCall: {}, costKnown: 0, costKnownUsd: 0, costUnknown: 0, elapsedMs: [],
     testBy: {}, test: {}, testByKind: {}, testRefusedCategory: {}, testTrimmed: {}, question: {}, questionByKind: {}, questionRefusedCategory: {}, questionTrimmed: {},
     testHoldsNumber: {}, questionHoldsNumber: {}, rowShows: {}, rowShowsByKind: {},
   };
   for (const row of rows) {
     add(c.byState, row.state);
+    if (row.blockError) c.blockNotBuilt += 1;
     if (row.record === null) {
       add(c.notRun, row.notRun);
+      // a form the tool failed on, whose stored form does get plain lines, is one of the forms that get them: the count
+      // is of the stored forms, as its label says, and matches what the screen said before the go
+      if (row.notRun === TOOL_ERROR && row.input) {
+        c.getPlainLines += 1;
+        add(c.byKind, row.input.test.check);
+        add(c.bySitting, `${row.sitting}: ${row.input.test.check}`);
+      }
       // a form the tool failed on after a call was started for it: the call and its money are counted here, as the cap
       // counted them; its lines were never checked and are in no count of lines, numbers or rows
       const paid = row.paid ?? null;
       if (paid !== null) {
         c.calls += 1;
-        add(c.toolFailedAfterCall, paid.answered ? 'the call had answered' : 'the call did not answer here');
+        add(c.toolFailedAfterCall, TOOL_FAILED_AFTER[paid.how]);
         if (paid.call?.failed) add(c.callFailed, paid.call.failed);
         if (paid.call?.timedOut) c.timeouts += 1;
         if (paid.call && paid.call.costUsd !== null) { c.costKnown += 1; c.costKnownUsd += paid.call.costUsd; } else c.costUnknown += 1;
@@ -376,11 +395,12 @@ function countLines(c, label) {
     `- records read: ${c.records}; by the form's state: ${shownBag(c.byState)}`,
     `- forms that get plain lines (complete, with a company, a filled test of a known kind and a filled question): ${c.getPlainLines}`,
     `- not run, and why: ${shownBag(c.notRun)}`,
-    `- forms the tool failed on after a call was started for them (the call and its money are in the counts of calls below; their lines are in none of the counts of lines, numbers and rows): ${shownBag(c.toolFailedAfterCall)}`,
+    `- forms the tool failed on after a call was started for them, by what came back from the call (the call and its money are in the counts of calls below; their lines are in none of the counts of lines, numbers and rows): ${shownBag(c.toolFailedAfterCall)}`,
+    `- forms whose block the tool could not build for the exam owner's file (they are in every count here; that file holds a note in their place): ${c.blockNotBuilt}`,
     `- forms the cap never ran, by kind (they are in none of the counts of calls, lines, numbers and rows below): ${shownBag(c.capStoppedByKind)}`,
     `- stored tests by kind: ${shownBag(c.byKind)}`,
     `- stored tests by kind, for each sitting: ${shownBag(c.bySitting)}`,
-    `- calls made (one that may have been made and did not answer the tool counts as one): ${c.calls}; timeouts: ${c.timeouts}; failed, by reason: ${shownBag(c.callFailed)}; no call, by reason: ${shownBag(c.noCall)}`,
+    `- calls made (one that may have been made and did not answer the tool counts as one; the call of a form the tool then failed on is among them): ${c.calls}; timeouts: ${c.timeouts}; failed, by reason: ${shownBag(c.callFailed)}; no call, by reason: ${shownBag(c.noCall)}`,
     `- calls whose cost is known: ${c.costKnown}, ${usd(c.costKnownUsd)} in all; calls whose cost is not known (counted at the most one call can cost): ${c.costUnknown}`,
     `- elapsed time of the calls, in milliseconds: ${spreadOf(c.elapsedMs)}`,
     `- the plain test, written by: ${shownBag(c.testBy)}`,
@@ -430,7 +450,7 @@ export function countsPageOf({ rows, stoppedEarly = null, printClosed = true, ..
     `# Plain lines, the held-out pass: counts${head.dry ? ' (DRY RUN)' : ''}`,
     '',
     ...headOf({ ...head, markedCount: head.markedSymbols }),
-    ...(stoppedEarly ? [`**THE PASS STOPPED EARLY: the exam owner's file could not be added to after form ${stoppedEarly.after} (${stoppedEarly.error}). No further call was made. The counts below hold the ${rows.length} forms that were worked on, the last of which is in no file.**`, ''] : []),
+    ...(stoppedEarly ? [`**THE PASS STOPPED EARLY: the exam owner's file could not be added to after form ${stoppedEarly.after} (${stoppedEarly.error}). No further call was made. The counts below hold the ${rows.length} forms that were worked on, the last of which is not in that file, or only in part.**`, ''] : []),
     ...(printClosed ? [] : [`**The pass ran to its end, but the exam owner's file could not be given its closing part: it holds every form and does not end with "${END_LINE}".**`, '']),
     'This page holds numbers and the tool\'s own fixed words. It holds no sentence, no company\'s name and no line a model wrote.',
     '',
@@ -481,29 +501,70 @@ function lineBlock(name, line, own) {
 }
 
 /**
+ * The stored items of a form the tool failed on, as far as the tool holds them (the go, section 4: company, kind,
+ * route word, the stored test with its figure or day, the stored question): from what the call is given, or, when the
+ * tool failed before it had read that, straight from the stored form.
+ */
+function storedLinesOf(row) {
+  if (row.input) {
+    const { company, test, question, route } = row.input;
+    return [
+      `- company: ${oneLine(company.whole ?? company.short)} (${oneLine(company.symbol)}); the name the call is given: ${oneLine(company.short)}`,
+      `- the test's kind: ${test.check}`,
+      `- the route word sent: ${oneLine(route)}`,
+      `- the stored test: ${oneLine(test.text)}`,
+      `- its figure or day: ${figureOrDayOf(test)}`,
+      `- the stored question: ${oneLine(question.text)}`,
+    ];
+  }
+  const form = isObject(row.form) ? row.form : {};
+  const fields = isObject(form.fields) ? form.fields : {};
+  const wrongIf = isObject(fields.wrongIf) ? fields.wrongIf : {};
+  const choice = isObject(form.choice) ? form.choice : {};
+  return [
+    '- the tool failed before it had read this form into what the call is given: the items below are as the form stores them, and the route word was not worked out',
+    `- company: ${oneLine(choice.name)} (${oneLine(choice.symbol)})`,
+    `- the test's kind: ${oneLine(wrongIf.check)}`,
+    `- the stored test: ${oneLine(wrongIf.text)}`,
+    `- its figure or day, as the form keeps it: ${wrongIf.value === undefined || wrongIf.value === null ? '(none)' : JSON.stringify(wrongIf.value)}`,
+    `- the stored question: ${oneLine(isObject(fields.question) ? fields.question.text : null)}`,
+  ];
+}
+
+/**
  * The lines of a form the tool itself failed on: what is true of its call (none started; one that may have been made
- * and did not answer here; one that had answered), and, when the call had answered, what was paid for: the stored
- * test and question it was asked about and what the model wrote, as it came and UNCHECKED.
+ * and never came back; one that came back with a whole answer, with an answer that was not whole, or with none), the
+ * stored items the go asks for, and, when a whole answer had come, what the model wrote, as it came and UNCHECKED.
  */
 function toolErrorLinesOf(row) {
   const paid = row.paid ?? null;
-  if (paid === null) return [`- no plain lines for this form: the tool failed on it (${row.error}); no call was started for it`];
-  if (!paid.answered) return [`- no plain lines for this form: the tool failed on it (${row.error}); a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`];
+  const stored = storedLinesOf(row);
+  if (paid === null) return [`- no plain lines for this form: the tool failed on it (${row.error}); no call was started for it`, ...stored];
+  if (paid.how === 'unknown') return [`- no plain lines for this form: the tool failed on it (${row.error}); a call may have been made for it and did not answer the tool, so it is counted at the most a call can cost`, ...stored];
   const { call, written } = paid;
-  const notWhole = '(the answer was not whole: no line was taken from it)';
+  const callLine = `- the call: made; failed: ${call.failed ?? 'no'}; timeout: ${call.timedOut ? 'YES' : 'no'}; elapsed: ${call.elapsedMs ?? '(not known)'} ms of ${call.budgetMs ?? PLAIN_CALL_MS} ms; cost: ${call.costUsd === null ? '(not known: counted at the most a call can cost)' : usd(call.costUsd)}; tokens in ${call.inputTokens ?? '(not known)'}, out ${call.outputTokens ?? '(not known)'}`;
+  if (paid.how === 'ended') return [`- no plain lines for this form: the tool failed on it (${row.error}) AFTER its call had ended with no answer (${call.failed}). The call is counted; nothing the model wrote reached the tool`, ...stored, callLine];
+  if (paid.how === 'not_whole') return [`- no plain lines for this form: the tool failed on it (${row.error}) AFTER its call had answered with an answer that was not whole. The call is counted; no line was taken from that answer`, ...stored, callLine];
   return [
     `- no checked plain lines for this form: the tool failed on it (${row.error}) AFTER its call had answered. The call is counted; what the model wrote is below as it came, UNCHECKED, and is in none of the counts of lines`,
-    ...(row.input ? [
-      `- company: ${oneLine(row.input.company.whole ?? row.input.company.short)} (${oneLine(row.input.company.symbol)}); the test's kind: ${row.input.test.check}`,
-      `- the stored test: ${oneLine(row.input.test.text)}`,
-      `- its figure or day: ${figureOrDayOf(row.input.test)}`,
-      `- the stored question: ${oneLine(row.input.question.text)}`,
-    ] : []),
-    `- the plain test, as the model wrote it, unchecked: ${written === null ? notWhole : verbatim(written.test)}`,
-    `- the plain question, as the model wrote it, unchecked: ${written === null ? notWhole : verbatim(written.question)}`,
-    `- the call: made; failed: ${call.failed ?? 'no'}; timeout: ${call.timedOut ? 'YES' : 'no'}; elapsed: ${call.elapsedMs ?? '(not known)'} ms of ${call.budgetMs ?? PLAIN_CALL_MS} ms; cost: ${call.costUsd === null ? '(not known: counted at the most a call can cost)' : usd(call.costUsd)}; tokens in ${call.inputTokens ?? '(not known)'}, out ${call.outputTokens ?? '(not known)'}`,
+    ...stored,
+    `- the plain test, as the model wrote it, unchecked: ${verbatim(written.test)}`,
+    `- the plain question, as the model wrote it, unchecked: ${verbatim(written.question)}`,
+    callLine,
   ];
 }
+
+/** The note that stands in the exam owner's file for a form whose block the tool could not build. */
+export function unbuiltBlockOf(row, n, error) {
+  return [
+    `## ${n}. ${oneLine(row?.sitting)} · case ${oneLine(row?.caseId)} · run ${oneLine(row?.run)}`,
+    '',
+    `- THE TOOL COULD NOT BUILD THIS FORM'S BLOCK (${error}). The form was worked on and is in the counts; if a call was made for it, what it cost is in the money. Its lines are not in this file.`,
+    '',
+  ];
+}
+/** What the screen's progress line adds for a form: nothing when its call was made. */
+const progressNoteOf = (row) => (row.notRun === TOOL_ERROR ? ' (the tool failed on it)' : row.record && row.record.call.made ? '' : ' (no call)');
 
 /** One form's block in the exam owner's file. */
 export function formBlockOf(row, n) {
@@ -545,7 +606,7 @@ export function printOpeningOf(head) {
     `# Plain lines, the held-out pass: every form, for the exam's owner${head.dry ? ' (DRY RUN ON MADE-UP FORMS)' : ''}`,
     '',
     ...headOf({ ...head, markedCount: head.markedSymbols }),
-    `This file is written while the pass runs, one form at a time. Its last line is "${END_LINE}". If it is not, the pass stopped early: the forms after the last one here were not run.`,
+    `This file is written while the pass runs, one form at a time. Its last line is "${END_LINE}". If it is not, the file was not finished, in one of two ways. Either the pass stopped before its last form: then the form after the last whole one here may have been worked on, and its call made and paid for, and no form after that one was run. Or every form is here and only the closing part is missing. The counts page, if there is one, and the run's screen say which.`,
     'Each line "as written" stands between double quote marks exactly as it came: a line break shows as \\n, a tab as \\t, a double quote mark as \\".',
     '',
     '',
@@ -626,17 +687,48 @@ export function symbolsOf(typed) {
  * kept, not lost: `ask` takes it. `drop` throws such lines away, so a question whose answer starts the calls is only
  * ever answered after it was shown. A line can be typed and still be on its way in (the tool was busy reading the
  * records and had not yet taken it from the terminal): the caller waits a moment before `drop` (main's `settle`), so
- * such a line has arrived and is thrown away with the rest. `ask` answers null when the terminal was closed.
+ * such a line has arrived and is thrown away with the rest. `drop` also throws away a line that was BEGUN and not
+ * ended (typed or pasted with no Enter), so one Enter after the question cannot send it as the answer. `ask` answers
+ * null when the terminal was closed.
  */
 function lineReaderOf(io) {
-  const rl = readline.createInterface({ input: io.input, output: io.output });
   const typed = [];
   const waiting = [];
   let closed = false;
-  rl.on('line', (line) => { const next = waiting.shift(); if (next) next(line); else typed.push(line); });
-  rl.on('close', () => { closed = true; for (const next of waiting.splice(0)) next(null); });
+  let rl = null;
+  const listen = () => {
+    const one = readline.createInterface({ input: io.input, output: io.output });
+    one.on('line', (line) => { const next = waiting.shift(); if (next) next(line); else typed.push(line); });
+    // only the interface in use says the terminal was closed: one this reader closed itself, to open another, does not
+    one.on('close', () => { if (one !== rl) return; closed = true; for (const next of waiting.splice(0)) next(null); });
+    rl = one;
+  };
+  listen();
+  /**
+   * Throw away a line that was begun and not ended. At a terminal readline holds it in `line`, and the keys Ctrl+U
+   * and Ctrl+K clear it (Node's own way). Where there is no terminal (a test's stand-in), or if the line did not
+   * clear, it sits where nothing can reach it: the interface that holds it is closed and a new one opened.
+   * @returns {boolean|null} was one thrown away? null where that cannot be known (no terminal)
+   */
+  const dropBegun = () => {
+    if (closed) return false;
+    const begun = rl.terminal ? typeof rl.line === 'string' && rl.line.length > 0 : null;
+    if (begun === true) {
+      // the question before this one is not drawn again as the line is cleared
+      rl.setPrompt('');
+      rl.write(null, { ctrl: true, name: 'u' });
+      rl.write(null, { ctrl: true, name: 'k' });
+    }
+    if (begun === null || (begun === true && rl.line !== '')) {
+      const old = rl;
+      rl = null;
+      old.close();
+      listen();
+    }
+    return begun;
+  };
   return {
-    drop: () => typed.splice(0).length,
+    drop: () => ({ lines: typed.splice(0).length, begun: dropBegun() }),
     ask: (prompt) => {
       if (closed) return Promise.resolve(null);
       rl.setPrompt(prompt);
@@ -659,15 +751,16 @@ export const USAGE = [
 
 /**
  * The whole run. Never throws for a refusal: it says why and answers a code (0 done; 2 refused before any call; 3 the
- * pass stopped early, or a file could not be written at its end).
+ * pass stopped early, a file could not be written at its end, or a form's block could not be built).
  * @param {object} a
  * @param {string[]} a.argv  the arguments after the script's name
  * @param {object} a.env  the environment, read for the key's presence by name only
  * @param {{ input: object, output: object, isTTY: boolean }} a.io  where the founder types and reads
  * @param {Function} [a.turn]  a test's stand-in for the model in a real-shaped run; left out, the app's own adapter
  * @param {Function} [a.settle]  the wait before lines typed ahead are thrown away; left out, TYPED_AHEAD_SETTLE_MS
+ * @param {Function} [a.blockOf]  a test's stand-in for the builder of one form's block; left out, formBlockOf
  */
-export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, now = Date.now, tmpdir = os.tmpdir(), repoRoot = REPO_ROOT, settle = () => new Promise((resolve) => { setTimeout(resolve, TYPED_AHEAD_SETTLE_MS); }) }) {
+export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, now = Date.now, tmpdir = os.tmpdir(), repoRoot = REPO_ROOT, settle = () => new Promise((resolve) => { setTimeout(resolve, TYPED_AHEAD_SETTLE_MS); }), blockOf = formBlockOf }) {
   const say = (line = '') => io.output.write(`${line}\n`);
   const refuse = (why) => { say(`REFUSED: ${why}`); say(USAGE); return { code: 2, refused: why }; };
   const a = argsOf(argv);
@@ -687,10 +780,16 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
   let reader = null;
   const close = () => { reader?.close(); };
   /**
-   * Lines typed before a question was shown are thrown away, and the screen says how many. The tool first waits a
-   * moment, so a line that was typed while it was busy (reading the records) and is still on its way in has arrived.
+   * Lines typed before a question was shown are thrown away, and the screen says how many; a line begun and not ended
+   * is thrown away with them. The tool first waits a moment, so a line that was typed while it was busy (reading the
+   * records) and is still on its way in has arrived.
    */
-  const dropTypedAhead = async () => { await settle(); const n = reader.drop(); if (n > 0) say(`Lines typed before this question was shown, and not read: ${n}.`); };
+  const dropTypedAhead = async () => {
+    await settle();
+    const { lines, begun } = reader.drop();
+    if (lines > 0) say(`Lines typed before this question was shown, and not read: ${lines}.`);
+    if (begun === true) say('A line begun before this question was shown, and not ended, was thrown away.');
+  };
   if (a.dry) {
     if (a.records.length === 0) return refuse('a dry run needs --records, a folder of made-up records');
     for (const folder of a.records) if (!text(folder) || !path.isAbsolute(folder) || !isInside(folder, tmpdir, fs)) return refuse('a dry run reads made-up records from under the temp folder, and from nowhere else');
@@ -768,44 +867,65 @@ export async function main({ argv, env = {}, io, fs = nodeFs, turn = undefined, 
     forms, capUsd: a.cap, marked: symbols.marked, now,
     turn: a.dry ? dryTurnOf() : turn,
     onRow: (row, n, of) => {
-      fs.appendFileSync(printPath, `${formBlockOf(row, n).join('\n')}\n`, 'utf8');
-      if (n % 10 === 0 || n === of) say(`form ${n} of ${of}${row.record && row.record.call.made ? '' : ' (no call)'}`);
+      // a block that cannot be BUILT is a fault of the tool on one form: a note stands in its place and the pass goes
+      // on. Only a file that cannot be ADDED TO stops the pass (the throw below)
+      let block;
+      try {
+        block = blockOf(row, n);
+      } catch (err) {
+        row.blockError = nameOf(err);
+        block = unbuiltBlockOf(row, n, row.blockError);
+      }
+      fs.appendFileSync(printPath, `${block.join('\n')}\n`, 'utf8');
+      // the screen's progress line never stops the pass: the files say what happened
+      try { if (n % 10 === 0 || n === of) say(`form ${n} of ${of}${progressNoteOf(row)}`); } catch { /* the screen is gone */ }
     },
   });
   const { rows, spentUsd, stoppedAtCap, stoppedEarly } = pass;
   const countsPath = path.join(a.out, names.counts);
-  /** The counts page is written on its own: a failure of the exam owner's file never costs the counts, nor the other way. */
+  /**
+   * The counts page is written on its own: a failure of the exam owner's file never costs the counts, nor the other
+   * way. Answers null when it was written, else the failure's name: the screen says where the counts are only after
+   * this is known.
+   */
   const writeCounts = (page) => {
-    try { fs.writeFileSync(countsPath, page, { encoding: 'utf8', flag: 'wx' }); return true; } catch (err) { say(`THE COUNTS PAGE COULD NOT BE WRITTEN (${nameOf(err)}). The counts are on this screen, below.`); return false; }
+    try { fs.writeFileSync(countsPath, page, { encoding: 'utf8', flag: 'wx' }); return null; } catch (err) { return nameOf(err); }
   };
+  const sayCountsNotWritten = (error) => say(`THE COUNTS PAGE COULD NOT BE WRITTEN (${error}). The counts are on this screen, below.`);
+  const unbuilt = rows.filter((r) => r.blockError).length;
+  if (unbuilt > 0) say(`FORMS WHOSE BLOCK THE TOOL COULD NOT BUILD: ${unbuilt}. The pass went on; the exam owner's file holds a note in the place of each, and they are in the counts.`);
 
   if (stoppedEarly) {
     // the exam owner's file could not be added to: no further call was made. The money so far is said, and the counts
     // of what was worked on are kept (numbers only)
     say(`THE PASS STOPPED EARLY after form ${stoppedEarly.after} (${stoppedEarly.error}): no further call was made. The exam owner's file holds the forms before that and does not end with "${END_LINE}".`);
-    say(`Counted against the cap so far: ${usd(spentUsd)}. Form ${stoppedEarly.after + 1} was worked on and is in no file: what it cost is in that sum.`);
+    say(`Counted against the cap so far: ${usd(spentUsd)}. Form ${stoppedEarly.after + 1} was worked on and is not in that file, or only in part: what it cost is in that sum.`);
     const countsPage = countsPageOf({ rows, ...head, spentUsd, stoppedAtCap, stoppedEarly });
-    const counted = writeCounts(countsPage);
+    const countsError = writeCounts(countsPage);
+    if (countsError !== null) sayCountsNotWritten(countsError);
     say('');
     say(countsPage);
     say(`The exam owner's file: ${printPath}`);
-    if (counted) say(`The counts page: ${countsPath}`);
+    if (countsError === null) say(`The counts page: ${countsPath}`);
     return { code: 3, stoppedEarly: true, rows: stoppedEarly.after, spentUsd, stoppedAtCap, files: names };
   }
 
   // the exam owner's file gets its closing part, and the counts page is written: each on its own
-  let printClosed = true;
+  let closeError = null;
   try {
     fs.appendFileSync(printPath, printClosingOf({ rows, spentUsd, stoppedAtCap }), 'utf8');
   } catch (err) {
-    printClosed = false;
-    say(`THE EXAM OWNER'S FILE COULD NOT BE GIVEN ITS CLOSING PART (${nameOf(err)}). THE PASS DID NOT STOP EARLY: every form is in that file, which does not end with "${END_LINE}"; its closing counts are on the counts page and on this screen, below.`);
+    closeError = nameOf(err);
   }
+  const printClosed = closeError === null;
   const countsPage = countsPageOf({ rows, ...head, spentUsd, stoppedAtCap, printClosed });
-  const counted = writeCounts(countsPage);
+  // the counts page is written BEFORE the screen says where the closing counts are: it says only where they are
+  const countsError = writeCounts(countsPage);
+  if (!printClosed) say(`THE EXAM OWNER'S FILE COULD NOT BE GIVEN ITS CLOSING PART (${closeError}). THE PASS DID NOT STOP EARLY: every form is in that file, which does not end with "${END_LINE}"; its closing counts are ${countsError === null ? 'on the counts page and ' : ''}on this screen, below.`);
+  if (countsError !== null) sayCountsNotWritten(countsError);
   say('');
   say(countsPage);
   say(`The exam owner's file: ${printPath}`);
-  if (counted) say(`The counts page: ${countsPath}`);
-  return { code: printClosed && counted ? 0 : 3, rows: rows.length, spentUsd, stoppedAtCap, files: names };
+  if (countsError === null) say(`The counts page: ${countsPath}`);
+  return { code: printClosed && countsError === null && unbuilt === 0 ? 0 : 3, rows: rows.length, spentUsd, stoppedAtCap, files: names };
 }

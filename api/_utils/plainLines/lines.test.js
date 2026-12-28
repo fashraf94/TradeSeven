@@ -293,7 +293,10 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
   });
   // THE ROW HAS NO EXACT TEST BESIDE IT, so the clause there must say the test's own numbers: each row is a way a
   // number changed and the row still read "keeps all" (the review of 28 Dec 2026, LG-1 to LG-4, LG-7).
-  const figureTest = (text, figure) => ({ state: 'filled', check: 'figure', text, value: { figure } });
+  const NO_BREAK = String.fromCharCode(0x2011);
+  const TIMES_SIGN = String.fromCharCode(0xd7);
+  const CENT_SIGN = String.fromCharCode(0xa2);
+  const EURO_SIGN = String.fromCharCode(0x20ac);  const figureTest = (text, figure) => ({ state: 'filled', check: 'figure', text, value: { figure } });
   it.each([
     ['a stored bare 19, written "19 %"', figureTest('Zentrobe Sheds sells fewer than 19 sheds.', '19 sheds'), 'the kettle sells 19 % fewer lanterns', 'leaves_one_out'],
     ['a stored bare 19, written "19-percent"', figureTest('Zentrobe Sheds sells fewer than 19 sheds.', '19 sheds'), 'the kettle sells 19-percent fewer lanterns', 'leaves_one_out'],
@@ -306,7 +309,29 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
     ['a stored -5%, written 5%', figureTest('Zentrobe Sheds\' growth falls below -5%.', '-5%'), 'the kettle slows to below 5%', 'leaves_one_out'],
     ['a stored 5%, written -5%', figureTest('Zentrobe Sheds\' growth falls below 5%.', '5%'), 'the kettle slows to below -5%', 'leaves_one_out'],
     ['a stored -5%, written "minus 5%"', figureTest('Zentrobe Sheds\' growth falls below -5%.', '-5%'), 'the kettle slows to below minus 5%', 'keeps_all'],
-    // one number, spelled two ways in the text and the figure field, is asked for once
+    // NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD (the review of 28 Dec 2026, LJ-1 to LJ-7)
+    ['a stored "2 pp", written bare (LJ-1)', figureTest('Zentrobe Sheds\' share falls by more than 2 pp.', '2 pp'), 'the kettle falls by more than 2', 'leaves_one_out'],
+    ['a stored "2 pp", written as percentage points', figureTest('Zentrobe Sheds\' share falls by more than 2 pp.', '2 pp'), 'the kettle falls by more than 2 percentage points', 'keeps_all'],
+    ['a stored "$3 M", written bare (LJ-1)', figureTest('Zentrobe Sheds reports sales below $3 M.', '$3 M'), 'the kettle brings in below $3', 'leaves_one_out'],
+    ['a stored "$3 M", written short', figureTest('Zentrobe Sheds reports sales below $3 M.', '$3 M'), 'the kettle brings in below $3mn', 'keeps_all'],
+    ['a stored "19-percent" with the hyphen that does not break, written bare (LJ-2)', figureTest(`Zentrobe Sheds reports a 19${NO_BREAK}percent fall in sheds sold.`, `19${NO_BREAK}percent`), 'the kettle falls by 19', 'leaves_one_out'],
+    ['the same, written 19%', figureTest(`Zentrobe Sheds reports a 19${NO_BREAK}percent fall in sheds sold.`, `19${NO_BREAK}percent`), 'the kettle falls by 19%', 'keeps_all'],
+    ['a stored minus written with the hyphen that does not break, written 5% (LJ-2)', figureTest(`Zentrobe Sheds' growth falls below ${NO_BREAK}5%.`, `${NO_BREAK}5%`), 'the kettle slows to below 5%', 'leaves_one_out'],
+    ['the same, written "minus 5%"', figureTest(`Zentrobe Sheds' growth falls below ${NO_BREAK}5%.`, `${NO_BREAK}5%`), 'the kettle slows to below minus 5%', 'keeps_all'],
+    ['a stored size word joined to its figure, written short (LJ-3)', figureTest('Zentrobe Sheds reports sales below $1.2billion.', '$1.2billion'), 'the kettle brings in below $1.2bn', 'keeps_all'],
+    ['a stored times sign, written bare (LJ-4)', figureTest(`Zentrobe Sheds' debt passes 3${TIMES_SIGN} its sales.`, `3${TIMES_SIGN}`), 'the kettle debt passes 3 of its sales', 'leaves_one_out'],
+    ['a stored times sign, written with an x', figureTest(`Zentrobe Sheds' debt passes 3${TIMES_SIGN} its sales.`, `3${TIMES_SIGN}`), 'the kettle debt passes 3x its sales', 'keeps_all'],
+    ['two figures that may share a sign, the first written with it (LJ-5)', figureTest('Zentrobe Sheds sells 30 or 12% fewer sheds.', '30 or 12%'), 'the kettle sells 30% fewer or 12% fewer', 'leaves_one_out'],
+    ['two figures that may share a sign, written the same way', figureTest('Zentrobe Sheds sells 30 or 12% fewer sheds.', '30 or 12%'), 'the kettle sells 30 or 12% fewer', 'keeps_all'],
+    ['a figure and a size that only may be its own, written with it (LJ-5)', figureTest('Zentrobe Sheds sells fewer than 500 and 2 million sheds.', null), 'the kettle sells fewer than 500 million and 2 million', 'leaves_one_out'],
+    ['a stored ".5%", written 5% (LJ-6)', figureTest('Zentrobe Sheds\' growth falls below .5%.', '.5%'), 'the kettle slows to below 5%', 'leaves_one_out'],
+    ['a stored ".5%", written with its nought', figureTest('Zentrobe Sheds\' growth falls below .5%.', '.5%'), 'the kettle slows to below 0.5%', 'keeps_all'],
+    ['stored cents, written as dollars (LJ-7)', figureTest('Zentrobe Sheds\' price falls below 50 cents.', '50 cents'), 'the kettle costs under $50', 'leaves_one_out'],
+    ['stored cents, written with the cent sign', figureTest('Zentrobe Sheds\' price falls below 50 cents.', '50 cents'), `the kettle costs under 50${CENT_SIGN}`, 'keeps_all'],
+    ['stored dollars, written as euros (LJ-7)', figureTest('Zentrobe Sheds\' price falls below $50.', '$50'), `the kettle costs under ${EURO_SIGN}50`, 'leaves_one_out'],
+    ['stored euros, written bare', figureTest(`Zentrobe Sheds' price falls below ${EURO_SIGN}50.`, `${EURO_SIGN}50`), 'the kettle costs under 50', 'leaves_one_out'],
+    ['a stored unit the code does not know, written bare', figureTest('Zentrobe Sheds\' load falls below 5 kg.', '5 kg'), 'the kettle weighs under 5', 'leaves_one_out'],
+    ['a stored unit the code does not know, written the same', figureTest('Zentrobe Sheds\' load falls below 5 kg.', '5 kg'), 'the kettle weighs under 5kg', 'keeps_all'],    // one number, spelled two ways in the text and the figure field, is asked for once
     ['a size word in the text and its short form in the field, written with the word', figureTest('Zentrobe Sheds reports sales below $1.2 billion.', '$1.2bn'), 'the kettle brings in below $1.2 billion', 'keeps_all'],
     ['a size word in the text and its short form in the field, written short', figureTest('Zentrobe Sheds reports sales below $1.2 billion.', '$1.2bn'), 'the kettle brings in below $1.2bn', 'keeps_all'],
     ['a size word in the text and its short form in the field, written bare', figureTest('Zentrobe Sheds reports sales below $1.2 billion.', '$1.2bn'), 'the kettle brings in below $1.2', 'leaves_one_out'],
@@ -321,7 +346,19 @@ describe('THE THREE CASES of the row and the guide\'s sheet', () => {
   ])('the row\'s case: %s', (_name, wrongIf, clause, expected) => {
     expect(rowCaseOf(clause, wrongIf)).toBe(expected);
   });
-  it('A FIGURE IN THE COMPANY\'S OWN NAME IS NO NUMBER OF THE TEST: the clause need not keep it, and it keeps nothing', () => {
+  it('ONE DAY OF THE MONTH IN TWO YEARS IS TWO DAYS (LJ-8): one day written with no year keeps one of them, not both', () => {
+    const wrongIf = { state: 'filled', check: 'date', text: 'Zentrobe Sheds has fewer yards by June 30, 2027 than by June 30, 2026.', value: { date: '2027-06-30' } };
+    expect(rowCaseOf('the kettle count shrinks by June 30', wrongIf)).toBe('leaves_one_out');
+    expect(rowCaseOf('the kettle count shrinks by June 30, 2027', wrongIf)).toBe('leaves_one_out');
+    expect(rowCaseOf('fewer kettles by June 30, 2027 than by June 30, 2027', wrongIf)).toBe('leaves_one_out');
+    expect(rowCaseOf('fewer kettles by June 30, 2027 than by June 30, 2026', wrongIf)).toBe('keeps_all');
+    expect(rowCaseOf('fewer kettles by June 30 than by the June 30 before', wrongIf)).toBe('keeps_all');
+    // a day the text writes with no year and the test's own day are one day: one written day keeps it
+    const one = { state: 'filled', check: 'date', text: 'Zentrobe Sheds has not opened its second yard by June 30.', value: { date: '2027-06-30' } };
+    expect(rowCaseOf('the lantern is not lit by June 30', one)).toBe('keeps_all');
+    expect(rowCaseOf('the lantern is not lit by June 30, 2027', one)).toBe('keeps_all');
+    expect(rowCaseOf('the lantern is not lit by June 30, 2028', one)).toBe('leaves_one_out');
+  });  it('A FIGURE IN THE COMPANY\'S OWN NAME IS NO NUMBER OF THE TEST: the clause need not keep it, and it keeps nothing', () => {
     const names = companyOf({ symbol: 'ZSXS', name: 'Zentrobe 66 Sheds, Inc.' }).written;
     const news = { state: 'filled', check: 'news', text: 'Zentrobe 66 Sheds stops selling sheds to builders.', value: null };
     expect(rowCaseOf(LINE, news, names)).toBe('keeps_all');

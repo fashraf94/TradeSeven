@@ -5,11 +5,28 @@
 // here is made up; every other line is filler about kettles and lanterns.
 
 import { describe, it, expect } from 'vitest';
-import { NUMBER_WORDS, WEEKDAY_NAMES, MONTH_NAMES, OWN_NAME_WORD, withoutNames, dayOf, numbersIn, storedHoldingsOf, strayNumberOf, keepsEach, holdsANumber } from './numbers.js';
+import { NUMBER_WORDS, WEEKDAY_NAMES, MONTH_NAMES, OWN_NAME_WORD, UNIT_NAMES, NO_UNIT_WORDS, withoutNames, dayOf, numbersIn, storedHoldingsOf, strayNumberOf, keepsEach, holdsANumber } from './numbers.js';
 
 const valuesOf = (line) => numbersIn(line).figures.map((f) => f.value);
-const figure = (value, unit = '', year = false) => ({ value, unit, year });
-
+// A figure as numbers.js holds it, from a short way of writing it: 'q|' is what is joined to its front, '|%' its unit
+// at its end. `more` gives the rest: { maybe: true } for a unit it MAY share with the next figure, { money } for money
+// that is no dollar.
+const figure = (value, joined = '', year = false, more = {}) => {
+  const [before = '', unit = ''] = joined.split('|');
+  return { value, before, unit, maybe: false, money: '', year, ...more };
+};
+const maybe = (value, unit) => figure(value, `|${unit}`, false, { maybe: true });
+const ch = (code) => String.fromCharCode(code);
+// every hyphen and dash, and the minus sign
+const DASHES = [
+  ['the plain hyphen', '-'], ['the hyphen U+2010', ch(0x2010)], ['the hyphen that does not break, U+2011', ch(0x2011)],
+  ['the figure dash, U+2012', ch(0x2012)], ['the en dash', ch(0x2013)], ['the em dash', ch(0x2014)], ['the minus sign', ch(0x2212)],
+];
+const TIMES = ch(0xd7);
+const CENT = ch(0xa2);
+const EURO = ch(0x20ac);
+const POUND = ch(0xa3);
+const stored = (...texts) => storedHoldingsOf({ texts });
 describe('the closed list of numbers in words', () => {
   it('is the go\'s, to the letter: two to twelve, the tens, hundred, thousand, million, billion, half, twice, double, triple, dozen', () => {
     expect(NUMBER_WORDS).toEqual([
@@ -98,7 +115,7 @@ describe('figures', () => {
     ['the words per cent', 'the kettle is 20 per cent full', figure(20, '|%')],
     ['the word percent with a capital', 'the kettle is 20 Percent full', figure(20, '|%')],
     ['a longer word that begins with percent joins nothing', 'the kettle gains 20 percentage steps', figure(20)],
-    ['letters after it', 'the lantern cost 1.2bn coins', figure(1.2, '|bn')],
+    ['letters after it', 'the lantern cost 1.2bn coins', figure(1.2, '|BN')],
     ['a capital letter after it', 'the 5G lantern', figure(5, '|g')],
     ['letters before it', 'the Q3 kettle', figure(3, 'q|')],
     ['an ordinal\'s ending', 'the 30th kettle', figure(30, '|th')],
@@ -120,33 +137,34 @@ describe('figures', () => {
     ['percent as one word after a hyphen and a space', 'the kettle is 20 - percent full', figure(20, '|%')],
     ['pct', 'the kettle is 20 pct full', figure(20, '|%')],
     ['pct joined', 'the kettle is 20pct full', figure(20, '|%')],
-    ['percentage points', 'the kettle gains 20 percentage points', figure(20, '|pp')],
-    ['a percentage point, hyphened', 'a 20-percentage-point kettle', figure(20, '|pp')],
-    ['basis points', 'the kettle gains 20 basis points', figure(20, '|bp')],
-    ['bps joined', 'the kettle gains 20bps', figure(20, '|bp')],
-    ['a size word after a space', 'the lantern cost 1.2 billion coins', figure(1.2, '|bn')],
-    ['a size word after a hyphen', 'a 1.2-billion-coin lantern', figure(1.2, '|bn')],
-    ['a size word joined', 'the lantern cost 1.2billion coins', figure(1.2, '|bn')],
-    ['a short size after a space', 'the lantern cost 1.2 bn coins', figure(1.2, '|bn')],
-    ['a short size with a capital', 'the lantern cost $1.2B', figure(1.2, '|bn')],
-    ['million', 'the lantern cost 3 million coins', figure(3, '|m')],
-    ['mn', 'the lantern cost 3mn coins', figure(3, '|m')],
-    ['M', 'the lantern cost $3M', figure(3, '|m')],
-    ['MM', 'the lantern cost $3MM', figure(3, '|m')],
-    ['thousand', 'the lantern cost 3 thousand coins', figure(3, '|k')],
-    ['k', 'the lantern cost 3k coins', figure(3, '|k')],
-    ['trillion, which is on no list of words', 'the lantern cost 1.2 trillion coins', figure(1.2, '|tn')],
-    ['tn', 'the lantern cost 1.2tn coins', figure(1.2, '|tn')],
+    ['percentage points', 'the kettle gains 20 percentage points', figure(20, '|PP')],
+    ['a percentage point, hyphened', 'a 20-percentage-point kettle', figure(20, '|PP')],
+    ['basis points', 'the kettle gains 20 basis points', figure(20, '|BP')],
+    ['bps joined', 'the kettle gains 20bps', figure(20, '|BP')],
+    ['a size word after a space', 'the lantern cost 1.2 billion coins', figure(1.2, '|BN')],
+    ['a size word after a hyphen', 'a 1.2-billion-coin lantern', figure(1.2, '|BN')],
+    ['a size word joined', 'the lantern cost 1.2billion coins', figure(1.2, '|BN')],
+    ['a short size after a space', 'the lantern cost 1.2 bn coins', figure(1.2, '|BN')],
+    ['a short size with a capital', 'the lantern cost $1.2B', figure(1.2, '|BN')],
+    ['million', 'the lantern cost 3 million coins', figure(3, '|M')],
+    ['mn', 'the lantern cost 3mn coins', figure(3, '|M')],
+    ['M', 'the lantern cost $3M', figure(3, '|M')],
+    ['MM', 'the lantern cost $3MM', figure(3, '|M')],
+    ['thousand', 'the lantern cost 3 thousand coins', figure(3, '|K')],
+    ['k', 'the lantern cost 3k coins', figure(3, '|K')],
+    ['trillion, which is on no list of words', 'the lantern cost 1.2 trillion coins', figure(1.2, '|TN')],
+    ['tn', 'the lantern cost 1.2tn coins', figure(1.2, '|TN')],
     ['a lone t is no trillion', 'the lantern weighs 1.2t', figure(1.2, '|t')],
-    ['times', 'the kettle boils 3 times faster', figure(3, '|x')],
-    ['x', 'the kettle boils 3x faster', figure(3, '|x')],
-    ['a single letter after a space is no size', 'the kettle holds 3 m of rope', figure(3)],
+    ['times', 'the kettle boils 3 times faster', figure(3, '|X')],
+    ['x', 'the kettle boils 3x faster', figure(3, '|X')],
+    ['a single letter after a space is the size too (LJ-1)', 'the kettle holds 3 m of rope', figure(3, '|M')],
     ['another word after a space joins nothing', 'the kettle holds 19 sheds', figure(19)],
     ['a size word that is the start of a longer word joins nothing', 'the kettle holds 3 millionaires', figure(3)],
   ])('the same unit however it is spelled: %s', (_name, line, held) => {
     expect(numbersIn(line).figures).toEqual([held]);
   });
-  // A MINUS MAKES ANOTHER NUMBER (LG-2). A hyphen after a figure or a word is a range or a hyphen, not a minus.
+  // A MINUS MAKES ANOTHER NUMBER (LG-2). A hyphen after a figure or a word is a range or a hyphen, not a minus, and
+  // the word before it is no part of the figure.
   it.each([
     ['a hyphen right before it', 'the kettle slows to below -5%', [figure(-5, '|%')]],
     ['the minus sign', `the kettle slows to below ${String.fromCharCode(0x2212)}5%`, [figure(-5, '|%')]],
@@ -174,11 +192,12 @@ describe('figures', () => {
     ['a percent, with to', 'from 10 to 12 percent full', [figure(10, '|%'), figure(12, '|%')]],
     ['a percent, with a hyphen', 'the kettle is 10-12% full', [figure(10, '|%'), figure(12, '|%')]],
     ['a percent, with an en dash', `the kettle is 10${String.fromCharCode(0x2013)}12% full`, [figure(10, '|%'), figure(12, '|%')]],
-    ['a percent, with or', 'the kettle is 10 or 12% full', [figure(10, '|%'), figure(12, '|%')]],
-    ['a size, with money signs', 'the lantern cost $1.2 to $1.5 billion', [figure(1.2, '|bn'), figure(1.5, '|bn')]],
+    // with "or", and with a size, the first figure only MAY share the unit: it is held as that (LJ-5, below)
+    ['a percent, with or', 'the kettle is 10 or 12% full', [maybe(10, '%'), figure(12, '|%')]],
+    ['a size, with money signs', 'the lantern cost $1.2 to $1.5 billion', [maybe(1.2, 'BN'), figure(1.5, '|BN')]],
     ['a minus on each', 'between -5 and -3%', [figure(-5, '|%'), figure(-3, '|%')]],
     ['three in a row share it from the last back', 'the kettle is 8 to 10 to 12% full', [figure(8, '|%'), figure(10, '|%'), figure(12, '|%')]],
-    ['a figure with its own unit keeps it', 'from 10bp to 12% full', [figure(10, '|bp'), figure(12, '|%')]],
+    ['a figure with its own unit keeps it', 'from 10bp to 12% full', [figure(10, '|BP'), figure(12, '|%')]],
     ['other words between them: nothing is shared', 'the kettle sold 5 lanterns and 12% more cups', [figure(5), figure(12, '|%')]],
     ['a comma between them: nothing is shared', 'the kettle is 10, 12% full', [figure(10), figure(12, '|%')]],
     ['a year shares nothing', 'in 2026 and 12% more', [figure(2026, '', true), figure(12, '|%')]],
@@ -214,6 +233,238 @@ describe('figures', () => {
   });
 });
 
+// NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD (the review of 28 Dec 2026, LJ-1 to LJ-7). What the code knows it
+// names one way; what it does not know it keeps as written, so a spelling nobody thought of is the same only as itself.
+describe('NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD', () => {
+  it('a unit\'s name is in capitals and what is kept as written is in small letters: the two never meet', () => {
+    for (const [spelling, name] of Object.entries(UNIT_NAMES)) {
+      expect(/^(?:[A-Z]+|%)$/.test(name), spelling).toBe(true);
+      expect(spelling, spelling).toBe(spelling.toLowerCase());
+    }
+    expect([...new Set(Object.values(UNIT_NAMES))].sort()).toEqual(['%', 'BN', 'BP', 'CENT', 'K', 'M', 'PP', 'PT', 'TN', 'X']);
+    // "hundred" and "dozen" stay words of the line; a lone t is no trillion; a joined c is no cent
+    for (const spelling of ['hundred', 'dozen', 't', 'c', 'pound', 'pounds']) expect(Object.hasOwn(UNIT_NAMES, spelling), spelling).toBe(false);
+  });
+  it('the short words that say nothing after a figure: a closed list of 93, each of one to three small letters, none a unit or a number in words', () => {
+    expect(NO_UNIT_WORDS).toHaveLength(93);
+    expect(new Set(NO_UNIT_WORDS).size).toBe(93);
+    for (const word of NO_UNIT_WORDS) {
+      expect(/^[a-z]{1,3}$/.test(word), word).toBe(true);
+      expect(Object.hasOwn(UNIT_NAMES, word), word).toBe(false);
+      expect(NUMBER_WORDS.includes(word), word).toBe(false);
+      expect(numbersIn(`the kettle holds 5 ${word} cups`).figures, word).toEqual([figure(5)]);
+      expect(numbersIn(`the kettle holds 5 ${word.toUpperCase()} cups`).figures, word).toEqual([figure(5)]);
+    }
+    // a word of time or of measure is not among them
+    for (const word of ['am', 'pm', 'kg', 'lb', 'oz', 'yr', 'mo', 'ft', 'km', 'mw']) expect(NO_UNIT_WORDS.includes(word), word).toBe(false);
+  });
+  // LJ-1: a unit after a space, whichever it is
+  it.each([
+    ['pp', 'the kettle gains 2 pp', figure(2, '|PP')],
+    ['ppts', 'the kettle gains 2 ppts', figure(2, '|PP')],
+    ['bp', 'the kettle gains 20 bp', figure(20, '|BP')],
+    ['bps', 'the kettle gains 20 bps', figure(20, '|BP')],
+    ['mm', 'the lantern cost $3 mm', figure(3, '|M')],
+    ['mn', 'the lantern cost $3 mn', figure(3, '|M')],
+    ['a capital M', 'the lantern cost $3 M', figure(3, '|M')],
+    ['a small m', 'the lantern cost $3 m in all', figure(3, '|M')],
+    ['a capital B', 'the lantern cost $1.2 B', figure(1.2, '|BN')],
+    ['a small k', 'the lantern cost 3 k coins', figure(3, '|K')],
+    ['x', 'the kettle boils 3 x faster', figure(3, '|X')],
+    ['pts', 'the kettle gains 5 pts', figure(5, '|PT')],
+    ['points', 'the kettle gains 5 points', figure(5, '|PT')],
+    ['mln', 'the lantern cost 3 mln coins', figure(3, '|M')],
+    ['bln, joined', 'the lantern cost 3bln coins', figure(3, '|BN')],
+    ['trn', 'the lantern cost 3 trn coins', figure(3, '|TN')],
+    ['before a full stop', 'the kettle gains 2 pp.', figure(2, '|PP')],
+    ['before a comma', 'the kettle gains 2 pp, then stops', figure(2, '|PP')],
+    ['before a closing bracket', 'the kettle (up 2 pp) boils', figure(2, '|PP')],
+  ])('a unit after a space (LJ-1): %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual([held]);
+  });
+  // LJ-2: every hyphen and dash, and the minus sign, is read alike
+  it.each(DASHES)('a unit written after %s', (_name, dash) => {
+    expect(numbersIn(`a 19${dash}percent kettle`).figures).toEqual([figure(19, '|%')]);
+    expect(numbersIn(`a 1.2${dash}billion${dash}coin lantern`).figures).toEqual([figure(1.2, '|BN')]);
+    expect(numbersIn(`a 20${dash}percentage${dash}point kettle`).figures).toEqual([figure(20, '|PP')]);
+    expect(numbersIn(`the kettle is 20 per${dash}cent full`).figures).toEqual([figure(20, '|%')]);
+  });
+  it.each(DASHES)('%s right before a figure is a minus', (_name, dash) => {
+    expect(numbersIn(`the kettle slows to below ${dash}5%`).figures).toEqual([figure(-5, '|%')]);
+    expect(numbersIn(`the kettle lost ${dash}$1.90`).figures).toEqual([figure(-1.9)]);
+    expect(numbersIn(`the kettle lost $${dash}1.90`).figures).toEqual([figure(-1.9)]);
+    expect(numbersIn(`the kettle (${dash}5%) slows`).figures).toEqual([figure(-5, '|%')]);
+  });
+  it.each(DASHES)('%s between two figures is a range, and after a word a hyphen: no minus', (_name, dash) => {
+    expect(numbersIn(`between 5${dash}10 cups`).figures).toEqual([figure(5), figure(10)]);
+    expect(numbersIn(`the kettle is 10${dash}12% full`).figures).toEqual([figure(10, '|%'), figure(12, '|%')]);
+    expect(numbersIn(`from 5%${dash}10% full`).figures).toEqual([figure(5, '|%'), figure(10, '|%')]);
+    expect(numbersIn(`the mid${dash}5 kettle`).figures).toEqual([figure(5)]);
+    expect(numbersIn(`the kettle ${dash} 5 cups`).figures).toEqual([figure(5)]);
+  });
+  it.each(DASHES)('a day\'s number with a unit after %s is no day', (_name, dash) => {
+    const h = numbersIn(`the kettle grew in June 30${dash}percent faster`);
+    expect(h.days).toEqual([]);
+    expect(h.figures).toEqual([figure(30, '|%')]);
+  });
+  // LJ-3: a size word written against a figure is that figure's size AND a word of the line, joined or not
+  it.each([
+    ['joined', 'the lantern cost $1.2billion', ['billion'], []],
+    ['joined, with a capital', 'the lantern cost 3Million coins', ['million'], []],
+    ['after a hyphen', 'a 1.2-billion-coin lantern', ['billion'], []],
+    ['after a space', 'the lantern cost 3 thousand coins', ['thousand'], []],
+    ['a short size is no word', 'the lantern cost $1.2 bn', [], []],
+  ])('a size word written against a figure is a word of the line (LJ-3): %s', (_name, line, words, freeWords) => {
+    const h = numbersIn(line);
+    expect(h.words).toEqual(words);
+    expect(h.freeWords).toEqual(freeWords);
+  });
+  // LJ-4
+  it('the times sign is times, joined or after a space (LJ-4)', () => {
+    expect(numbersIn(`debt passes 3${TIMES} its sales`).figures).toEqual([figure(3, '|X')]);
+    expect(numbersIn(`debt passes 3 ${TIMES} its sales`).figures).toEqual([figure(3, '|X')]);
+  });
+  // LJ-5: two figures that share one unit, and two that only may
+  it.each([
+    ['a percent, with to', 'from 10 to 12% full', [figure(10, '|%'), figure(12, '|%')]],
+    ['a percent, with through', 'from 10 through 12% full', [figure(10, '|%'), figure(12, '|%')]],
+    ['a percent, with a hyphen', 'the kettle is 10-12% full', [figure(10, '|%'), figure(12, '|%')]],
+    ['percentage points, with to', 'the kettle gains 2 to 3 pp', [figure(2, '|PP'), figure(3, '|PP')]],
+    ['basis points, with to', 'the kettle gains 20 to 30 bps', [figure(20, '|BP'), figure(30, '|BP')]],
+    ['a percent, with and, after between', 'between 10 and 12% full', [figure(10, '|%'), figure(12, '|%')]],
+    ['a minus on each, after between', 'between -5 and -3%', [figure(-5, '|%'), figure(-3, '|%')]],
+    ['three in a row', 'the kettle is 8 to 10 to 12% full', [figure(8, '|%'), figure(10, '|%'), figure(12, '|%')]],
+  ])('two figures surely share one unit: %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual(held);
+  });
+  it.each([
+    ['a percent, with or', 'the kettle sells 30 or 12% fewer', [maybe(30, '%'), figure(12, '|%')]],
+    ['a percent, with and, and no between', 'the kettle sold 30 and 12% more', [maybe(30, '%'), figure(12, '|%')]],
+    ['a size, with to', 'from 500 to 2 million coins', [maybe(500, 'M'), figure(2, '|M')]],
+    ['a size, with and', 'fewer than 500 and 2 million coins', [maybe(500, 'M'), figure(2, '|M')]],
+    ['a size, with money signs', 'the lantern cost $1.2 to $1.5 billion', [maybe(1.2, 'BN'), figure(1.5, '|BN')]],
+    ['a size, with a hyphen', 'the lantern cost 1.2-1.5bn', [maybe(1.2, 'BN'), figure(1.5, '|BN')]],
+    ['times, with to', 'the kettle boils 3 to 5x faster', [maybe(3, 'X'), figure(5, '|X')]],
+    ['cents, with to', 'the kettle cost 40 to 50 cents', [maybe(40, 'CENT'), figure(50, '|CENT')]],
+    ['a doubt is handed back down the row', 'the kettle is 8 to 10 or 12% full', [maybe(8, '%'), maybe(10, '%'), figure(12, '|%')]],
+  ])('two figures MAY share one unit, and the first is held as that (LJ-5): %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual(held);
+  });
+  it.each([
+    ['an amount of money and a percent, with or', 'under $40 or 10% lower', [figure(40), figure(10, '|%')]],
+    ['an amount of money and a percent, with to', 'from $40 to 10% lower', [figure(40), figure(10, '|%')]],
+    ['an amount of money and times', 'from $40 to 3x', [figure(40), figure(3, '|X')]],
+    ['a comma between them', 'the kettle is 10, 12% full', [figure(10), figure(12, '|%')]],
+    ['other words between them', 'the kettle sold 5 lanterns and 12% more cups', [figure(5), figure(12, '|%')]],
+    ['a year', 'in 2026 and 12% more', [figure(2026, '', true), figure(12, '|%')]],
+    ['a unit that is kept as written', 'the 3 to 5G kettles', [figure(3), figure(5, '|g')]],
+  ])('nothing is shared: %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual(held);
+  });
+  // LJ-6
+  it.each([
+    ['a percent', 'growth falls below .5%', figure(0.5, '|%')],
+    ['after a money sign', 'the kettle cost $.50', figure(0.5)],
+    ['after a minus', 'the kettle slows to -.5%', figure(-0.5, '|%')],
+    ['in brackets', 'the kettle (.5%) slows', figure(0.5, '|%')],
+    ['at the line\'s start', '.5 cups', figure(0.5)],
+    ['the same number written with its nought', 'growth falls below 0.5%', figure(0.5, '|%')],
+  ])('a figure that begins with its decimal point (LJ-6): %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual([held]);
+  });
+  it('a point after a letter or after another figure is no decimal point: it is kept as written', () => {
+    expect(numbersIn('the kettle boils.5 cups').figures).toEqual([figure(5, 'boils.|')]);
+    expect(numbersIn('part 1.5.2').figures).toEqual([figure(1.5, '|.'), figure(2, '.|')]);
+  });
+  it('a comma with more or fewer than three figures after it is no thousands comma', () => {
+    expect(numbersIn('the kettle holds 1,5 cups').figures).toEqual([figure(1, '|,'), figure(5, ',|')]);
+    expect(numbersIn('the kettle holds 12,3456 cups').figures).toEqual([figure(12, '|,'), figure(3456, ',|')]);
+    expect(valuesOf('the kettle holds 1,234,567 cups')).toEqual([1234567]);
+  });
+  // LJ-7: money that is no dollar is part of a figure, and cents are a unit of their own
+  it.each([
+    ['a dollar sign is no part of a figure', 'the kettle cost $50', figure(50)],
+    ['US$ is the dollar', 'the kettle cost US$50', figure(50)],
+    ['the word dollars', 'the kettle cost 50 dollars', figure(50)],
+    ['USD before it', 'the kettle cost USD 50', figure(50)],
+    ['USD after it', 'the kettle cost 50 USD', figure(50)],
+    ['a euro sign', `the kettle cost ${EURO}50`, figure(50, '', false, { money: EURO })],
+    ['a euro sign after it', `the kettle cost 50${EURO}`, figure(50, '', false, { money: EURO })],
+    ['the word euros', 'the kettle cost 50 euros', figure(50, '', false, { money: EURO })],
+    ['EUR before it', 'the kettle cost EUR 50', figure(50, '', false, { money: EURO })],
+    ['a pound sign', `the kettle cost ${POUND}50`, figure(50, '', false, { money: POUND })],
+    ['GBP after it', 'the kettle cost 50 GBP', figure(50, '', false, { money: POUND })],
+    ['the word pounds is a weight as well: no money', 'the kettle weighs 50 pounds', figure(50)],
+    ['a money sign with letters before it', 'the kettle cost C$50', figure(50, '', false, { money: 'c$' })],
+    ['money and a size', `the lantern cost ${EURO}1.2bn`, figure(1.2, '|BN', false, { money: EURO })],
+    ['money that is no dollar is no year', `the lantern cost ${EURO}2026`, figure(2026, '', false, { money: EURO })],
+    ['cents', 'the kettle cost 50 cents', figure(50, '|CENT')],
+    ['a cent', 'the kettle cost 1 cent', figure(1, '|CENT')],
+    ['the cent sign', `the kettle cost 50${CENT}`, figure(50, '|CENT')],
+    ['a joined c is kept as written', 'the kettle cost 50c', figure(50, '|c')],
+  ])('money and cents (LJ-7): %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual([held]);
+  });
+  // what the code does not know
+  it.each([
+    ['a letter joined to its end', 'the 5G lantern', [figure(5, '|g')]],
+    ['an ordinal\'s ending', 'the 30th kettle', [figure(30, '|th')]],
+    ['a plus joined to its end', 'the kettle holds 5+ cups', [figure(5, '|+')]],
+    ['a slash between two figures', 'the kettle is 1/2 full', [figure(1, '|/'), figure(2, '/|')]],
+    ['a colon between two figures', 'the kettle wins 3:1', [figure(3, '|:'), figure(1, ':|')]],
+    ['a letter between two figures', 'a 3x5 lantern', [figure(3, '|x'), figure(5, 'x|')]],
+    ['a sign joined to its front', 'the kettle holds ~5 cups', [figure(5, '~|')]],
+    ['a less-than sign', 'the kettle holds <5 cups', [figure(5, '<|')]],
+    ['letters joined to its front', 'the FY26 kettle', [figure(26, 'fy|')]],
+    ['a single letter after a hyphen, with its hyphen', 'the 10-K lantern', [figure(10, '|-k')]],
+    ['a short word after it that says something', 'the kettle weighs 5 kg', [figure(5, '|kg')]],
+    ['the same word with capitals', 'the kettle weighs 5 KG', [figure(5, '|kg')]],
+    ['the same word, joined', 'the kettle weighs 5kg', [figure(5, '|kg')]],
+    ['the same word after a hyphen', 'a 5-kg kettle', [figure(5, '|kg')]],
+    ['a lone t after a space', 'the kettle weighs 1.2 t', [figure(1.2, '|t')]],
+    ['a short word nobody thought of', 'the lantern cost 3 mio coins', [figure(3, '|mio')]],
+    ['a time of day', 'the kettle boils at 5 pm', [figure(5, '|pm')]],
+  ])('what the code does not know is kept as written: %s', (_name, line, held) => {
+    expect(numbersIn(line).figures).toEqual(held);
+  });
+  it.each([
+    ['a longer word', 'the kettle holds 19 sheds'],
+    ['a short word that says nothing', 'the kettle holds 19 for now'],
+    ['a short word that says nothing, after a hyphen', 'a 19-day kettle'],
+    ['a number in words', 'the kettle holds 19 ten times over'],
+    ['a word in brackets', 'the kettle holds 19 (b) the lantern'],
+    ['a word after a comma', 'the kettle holds 19, kg for kg'],
+    ['a word and its hyphen before it', 'the COVID-19 lantern'],
+    ['brackets around it', 'the kettle (19) boils'],
+    ['quote marks around it', 'the kettle "19" boils'],
+    ['a possessive', 'the kettle of 19\'s lantern'],
+    ['a plus before it', 'the kettle holds +19 cups'],
+  ])('no unit and nothing joined: %s', (_name, line) => {
+    expect(numbersIn(line).figures).toEqual([figure(19)]);
+  });
+  it('a month\'s short name after a figure is a month, not a unit', () => {
+    const h = numbersIn('the kettle sold 45 Mar lanterns');
+    expect(h.figures).toEqual([figure(45)]);
+    expect(h.months).toEqual([3]);
+  });
+  // THE DOORS: a spelling the code reads one way on the stored side it reads the same way on the plain side
+  it.each(DASHES)('the refusal and the row, with %s', (_name, dash) => {
+    // a unit after it, where the stored figure has none
+    expect(strayNumberOf(`the kettle sells 19${dash}percent fewer lanterns`, stored('fewer than 19 sheds'))).toEqual({ category: 'digit', what: '19' });
+    expect(keepsEach(`the kettle sells 19${dash}percent fewer lanterns`, stored('fewer than 19 sheds'))).toBe(false);
+    // a stored unit after it, written bare and written with the sign
+    expect(strayNumberOf('the kettle falls by 19', stored(`a 19${dash}percent lantern`))).toEqual({ category: 'digit', what: '19' });
+    expect(keepsEach('the kettle falls by 19', stored(`a 19${dash}percent lantern`))).toBe(false);
+    expect(strayNumberOf('the kettle falls by 19%', stored(`a 19${dash}percent lantern`))).toBeNull();
+    expect(keepsEach('the kettle falls by 19%', stored(`a 19${dash}percent lantern`))).toBe(true);
+    // a minus the stored figure has not, and a stored minus left off
+    expect(strayNumberOf(`the kettle slows to below ${dash}5%`, stored('the lantern dims below 5%'))).toEqual({ category: 'digit', what: '-5' });
+    expect(keepsEach(`the kettle slows to below ${dash}5%`, stored('the lantern dims below 5%'))).toBe(false);
+    expect(strayNumberOf('the kettle slows to below 5%', stored(`the lantern dims below ${dash}5%`))).toEqual({ category: 'digit', what: '5' });
+    expect(keepsEach('the kettle slows to below 5%', stored(`the lantern dims below ${dash}5%`))).toBe(false);
+    expect(keepsEach('the kettle slows to below minus 5%', stored(`the lantern dims below ${dash}5%`))).toBe(true);
+  });
+});
 describe('days', () => {
   it('a day written year-month-day is read as a day, and its three numbers are not three figures', () => {
     const h = numbersIn('the lantern is lit by 2027-09-30, not later');
@@ -309,6 +560,8 @@ const PRICE_TEST = storedHoldingsOf({ texts: ['Zentrobe\'s shares fall 20% from 
 const NO_NUMBER_TEST = storedHoldingsOf({ texts: ['Zentrobe stops selling sheds to builders.'] });
 // the day of the month is also the test's own bar: two numbers, one a day and one a figure
 const BAR_AND_DAY_TEST = storedHoldingsOf({ texts: ['Zentrobe sells fewer than 30 sheds by June 30.', '30 sheds'] });
+// one day of the month in two years
+const TWO_YEARS_TEST = storedHoldingsOf({ texts: ['Zentrobe has fewer yards by June 30, 2027 than by June 30, 2026.'] });
 const NONE = { figures: [], days: [], months: [], words: [], freeWords: [], weekdays: [], glyphs: [] };
 
 describe('what a stored test holds', () => {
@@ -321,8 +574,17 @@ describe('what a stored test holds', () => {
   it('a day the text writes in words and the test\'s own day are one day; its year is no figure', () => {
     expect(DAY_IN_WORDS_TEST).toEqual({ ...NONE, days: [{ year: 2027, month: 6, day: 30 }], months: [6] });
   });
-  it('a day written with no year is held beside the test\'s own day', () => {
-    expect(storedHoldingsOf({ texts: ['the yard opens by June 30.'], day: '2027-06-30' }).days).toEqual([{ year: null, month: 6, day: 30 }, { year: 2027, month: 6, day: 30 }]);
+  it('a day written with no year and the test\'s own day are one day, and it keeps the year (LJ-8)', () => {
+    expect(storedHoldingsOf({ texts: ['the yard opens by June 30.'], day: '2027-06-30' }).days).toEqual([{ year: 2027, month: 6, day: 30 }]);
+    expect(storedHoldingsOf({ texts: ['the yard opens by June 30, 2027.', 'by June 30'] }).days).toEqual([{ year: 2027, month: 6, day: 30 }]);
+    // the same day written twice is one day
+    expect(storedHoldingsOf({ texts: ['the yard opens by June 30, not after June 30.'] }).days).toEqual([{ year: null, month: 6, day: 30 }]);
+  });
+  it('one day of the month in two years is two days; another day is another day (LJ-8)', () => {
+    expect(TWO_YEARS_TEST).toEqual({ ...NONE, days: [{ year: 2027, month: 6, day: 30 }, { year: 2026, month: 6, day: 30 }], months: [6] });
+    expect(storedHoldingsOf({ texts: ['the yard opens by June 30.'], day: '2026-12-31' }).days).toEqual([{ year: null, month: 6, day: 30 }, { year: 2026, month: 12, day: 31 }]);
+    // a day with no year stands for one of them, not for a third
+    expect(storedHoldingsOf({ texts: ['by June 30, 2027 than by June 30, 2026.', 'June 30'] }).days).toEqual([{ year: 2027, month: 6, day: 30 }, { year: 2026, month: 6, day: 30 }]);
   });
   it('a figure the text writes twice is held twice; the figure field adds only what the text does not hold', () => {
     expect(storedHoldingsOf({ texts: ['fewer than 30 sheds in 30 yards', '30 sheds'] }).figures).toEqual([figure(30), figure(30)]);
@@ -330,8 +592,8 @@ describe('what a stored test holds', () => {
     expect(BAR_AND_DAY_TEST).toEqual({ ...NONE, figures: [figure(30)], days: [{ year: null, month: 6, day: 30 }], months: [6] });
   });
   it('ONE NUMBER SPELLED TWO WAYS in the text and the figure field is held once (LG-3): a size word and its short form', () => {
-    expect(storedHoldingsOf({ texts: ['sales below $1.2 billion', '$1.2bn'] })).toEqual({ ...NONE, figures: [figure(1.2, '|bn')], words: ['billion'] });
-    expect(storedHoldingsOf({ texts: ['sales below $1.2bn', '$1.2 billion'] })).toEqual({ ...NONE, figures: [figure(1.2, '|bn')], words: ['billion'] });
+    expect(storedHoldingsOf({ texts: ['sales below $1.2 billion', '$1.2bn'] })).toEqual({ ...NONE, figures: [figure(1.2, '|BN')], words: ['billion'] });
+    expect(storedHoldingsOf({ texts: ['sales below $1.2bn', '$1.2 billion'] })).toEqual({ ...NONE, figures: [figure(1.2, '|BN')], words: ['billion'] });
     expect(storedHoldingsOf({ texts: ['growth under 19 percent', '19%'] }).figures).toEqual([figure(19, '|%')]);
     // a figure the field writes with another unit, or with none, is another figure: the row then asks for both
     expect(storedHoldingsOf({ texts: ['growth under 19%', '19'] }).figures).toEqual([figure(19, '|%'), figure(19)]);
@@ -384,7 +646,17 @@ describe('THE REFUSAL\'S RULE: a number or a day only when the stored line holds
     ['the bar and the day, each as itself', 'fewer than 30 kettles by June 30', BAR_AND_DAY_TEST],
     ['a stored day of the week', 'the kettle boils by friday', storedHoldingsOf({ texts: ['the lantern is lit by Friday'] })],
     ['a stored numeral that is no plain digit', 'the kettle is \u00BD full', storedHoldingsOf({ texts: ['the lantern is \u00BD lit'] })],
-    ['the verb may and the word march pass', 'the lanterns may march past', NO_NUMBER_TEST],
+    // the review of 28 Dec 2026, LJ: the same number in another spelling the code knows
+    ['a stored "2 pp", written as percentage points (LJ-1)', 'the kettle falls by more than 2 percentage points', stored('the share falls by more than 2 pp')],
+    ['a stored "$3 M", written short (LJ-1)', 'the kettle brings in below $3mn', stored('sales below $3 M')],
+    ['a stored size word joined to its figure, written apart (LJ-3)', 'the kettle brings in below $1.2 billion', stored('sales below $1.2billion')],
+    ['a stored times sign, written with an x (LJ-4)', 'the kettle debt passes 3x its sales', stored(`debt passes 3${TIMES} its sales`)],
+    ['a stored times sign, written with the word (LJ-4)', 'the kettle debt passes 3 times its sales', stored(`debt passes 3${TIMES} its sales`)],
+    ['two stored figures that may share a sign, written the same way (LJ-5)', 'the kettle sells 30 or 12% fewer', stored('fewer than 30 or 12% fewer sheds')],
+    ['a stored ".5%", written with its nought (LJ-6)', 'the kettle slows to below 0.5%', stored('growth falls below .5%')],
+    ['stored cents, written with the cent sign (LJ-7)', `the kettle costs under 50${CENT}`, stored('the price falls below 50 cents')],
+    ['stored euros, written with the word (LJ-7)', 'the kettle costs under 50 euros', stored(`the price falls below ${EURO}50`)],
+    ['a stored unit the code does not know, written the same', 'the kettle weighs under 5 kg', stored('the load falls below 5kg')],    ['the verb may and the word march pass', 'the lanterns may march past', NO_NUMBER_TEST],
     ['one, an ordinal, a plural: not on the list', 'one kettle, the third, among millions', NO_NUMBER_TEST],
   ])('passes: %s', (_name, line, stored) => {
     expect(strayNumberOf(line, stored)).toBeNull();
@@ -429,7 +701,27 @@ describe('THE REFUSAL\'S RULE: a number or a day only when the stored line holds
     ['a numeral that is no plain digit', 'the kettle is \u00BD as loud as before', NO_NUMBER_TEST, 'digit', '\u00BD'],
     ['a digit of another script', 'the kettle holds \uFF13 cups', FIGURE_TEST, 'digit', '\uFF13'],
     ['a raised figure', 'the kettle covers more m\u00B2', NO_NUMBER_TEST, 'digit', '\u00B2'],
-    ['a day the stored test does not hold', 'the lantern is lit by 2027-07-30', DAY_TEST, 'day', 'July 30'],
+    // NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD (the review of 28 Dec 2026, LJ-1 to LJ-7)
+    ['a "pp" after a space, where the stored figure has none (LJ-1)', 'the kettle sells 20 pp fewer lanterns', stored('fewer than 20 sheds', '20 sheds'), 'digit', '20'],
+    ['a "bp" after a space, where the stored figure has none (LJ-1)', 'the kettle sells 20 bp fewer lanterns', stored('fewer than 20 sheds', '20 sheds'), 'digit', '20'],
+    ['a stored "2 pp", written bare (LJ-1)', 'the kettle falls by more than 2', stored('the share falls by more than 2 pp'), 'digit', '2'],
+    ['a stored "$3 mm", written bare (LJ-1)', 'the kettle brings in below $3', stored('sales below $3 mm'), 'digit', '3'],
+    ['a stored "$3 M", written bare (LJ-1)', 'the kettle brings in below $3', stored('sales below $3 M'), 'digit', '3'],
+    ['a size word joined to its figure, where the stored text holds only the short size (LJ-3)', 'the kettle brings in below $1.2billion', stored('sales below $1.2bn', '$1.2bn'), 'written_out', 'billion'],
+    ['a stored times sign, written bare (LJ-4)', 'the kettle debt passes 3 of its sales', stored(`debt passes 3${TIMES} its sales`), 'digit', '3'],
+    ['a percent on a figure that only MAY share one (LJ-5)', 'the kettle sells 30% fewer or 12% fewer', stored('fewer than 30 or 12% fewer sheds'), 'digit', '30'],
+    ['a percent on a stored amount of money (LJ-5)', 'the kettle goes under 40% or 10% lower', stored('trades under $40 or 10% lower'), 'digit', '40'],
+    ['a size on a figure that only MAY share one (LJ-5)', 'the kettle sells fewer than 500 million and 2 million', stored('fewer than 500 and 2 million sheds'), 'digit', '500'],
+    ['a stored ".5%", written as 5% (LJ-6)', 'the kettle slows to below 5%', stored('growth falls below .5%'), 'digit', '5'],
+    ['stored cents, written as dollars (LJ-7)', 'the kettle costs under $50', stored('the price falls below 50 cents'), 'digit', '50'],
+    ['stored dollars, written as cents (LJ-7)', `the kettle costs under 50${CENT}`, stored('the price falls below $50'), 'digit', '50'],
+    ['stored dollars, written as euros (LJ-7)', `the kettle costs under ${EURO}50`, stored('the price falls below $50'), 'digit', '50'],
+    ['stored euros, written as dollars (LJ-7)', 'the kettle costs under $50', stored(`the price falls below ${EURO}50`), 'digit', '50'],
+    ['stored euros, written bare (LJ-7)', 'the kettle costs under 50', stored(`the price falls below ${EURO}50`), 'digit', '50'],
+    ['a stored unit the code does not know, written bare', 'the kettle weighs under 5', stored('the load falls below 5 kg'), 'digit', '5'],
+    ['a stored unit the code does not know, written as another', 'the kettle weighs under 5 lb', stored('the load falls below 5 kg'), 'digit', '5'],
+    ['a unit the code does not know, where the stored figure has none', 'the kettle sells 20 mio lanterns', stored('fewer than 20 sheds'), 'digit', '20'],
+    ['the stored day in a year the stored text does not write (LJ-8)', 'the kettle count shrinks by June 30, 2028', TWO_YEARS_TEST, 'day', 'June 30'],    ['a day the stored test does not hold', 'the lantern is lit by 2027-07-30', DAY_TEST, 'day', 'July 30'],
     ['another day of the stored month', 'the lantern is not lit by June 29', DAY_TEST, 'day', 'June 29'],
     ['the stored day in another year', 'the lantern is not lit by June 30, 2028', DAY_TEST, 'day', 'June 30'],
     ['a year on a day the stored text writes with none', 'the lantern is lit by June 30, 2027', BAR_AND_DAY_TEST, 'day', 'June 30'],
@@ -489,7 +781,16 @@ describe('THE ROW\'S RULE: the plain clause drops no number and no day of the st
     ['two stored percents, written with one sign between them (LG-7)', 'the kettle is between 10 and 12% full', storedHoldingsOf({ texts: ['the lantern is between 10% and 12% lit'] })],
     ['two stored percents that share one sign, written with two', 'the kettle is between 10% and 12% full', storedHoldingsOf({ texts: ['the lantern is between 10 and 12% lit'] })],
     ['a word the stored text writes twice, kept twice (LG-4)', 'fewer than two kettles in two huts', storedHoldingsOf({ texts: ['fewer than two sheds in two months'] })],
-    ['the stored day written with "the"', 'the lantern is not lit by June the 30th', DAY_TEST],
+    // the review of 28 Dec 2026, LJ
+    ['a stored "2 pp", written as percentage points (LJ-1)', 'the kettle falls by more than 2 percentage points', stored('the share falls by more than 2 pp')],
+    ['a stored times sign, written with an x (LJ-4)', 'the kettle debt passes 3x its sales', stored(`debt passes 3${TIMES} its sales`)],
+    ['two stored figures that may share a sign, written the same way (LJ-5)', 'the kettle sells 30 or 12% fewer', stored('fewer than 30 or 12% fewer sheds')],
+    ['a stored ".5%", written with its nought (LJ-6)', 'the kettle slows to below 0.5%', stored('growth falls below .5%')],
+    ['stored cents, written with the cent sign (LJ-7)', `the kettle costs under 50${CENT}`, stored('the price falls below 50 cents')],
+    ['one day of the month in two years, each written with its year (LJ-8)', 'fewer kettles by June 30, 2027 than by June 30, 2026', TWO_YEARS_TEST],
+    ['the same, written year-month-day', 'fewer kettles by 2027-06-30 than by 2026-06-30', TWO_YEARS_TEST],
+    ['the same, one written with its year and one with none', 'fewer kettles by June 30 than by June 30, 2026', TWO_YEARS_TEST],
+    ['the same, both written with no year', 'fewer kettles by June 30 than by the June 30 before', TWO_YEARS_TEST],    ['the stored day written with "the"', 'the lantern is not lit by June the 30th', DAY_TEST],
   ])('keeps each: %s', (_name, line, stored) => {
     expect(keepsEach(line, stored)).toBe(true);
   });
@@ -528,7 +829,18 @@ describe('THE ROW\'S RULE: the plain clause drops no number and no day of the st
     ['a stored minus, written with no minus', 'the kettle slows to below 5%', storedHoldingsOf({ texts: ['the lantern dims below -5%'] })],
     ['a stored figure with no minus, written with one', 'the kettle slows to below -5%', storedHoldingsOf({ texts: ['the lantern dims below 5%'] })],
     ['a stored figure with letters before it, written bare', 'the kettle sells 3 lanterns', storedHoldingsOf({ texts: ['fewer sheds in Q3'] })],
-    // one for one, for words too (LG-4)
+    // the review of 28 Dec 2026, LJ
+    ['a stored "2 pp", written bare (LJ-1)', 'the kettle falls by more than 2', stored('the share falls by more than 2 pp')],
+    ['a stored "$3 M", written bare (LJ-1)', 'the kettle brings in below $3', stored('sales below $3 M')],
+    ['a stored times sign, written bare (LJ-4)', 'the kettle debt passes 3 of its sales', stored(`debt passes 3${TIMES} its sales`)],
+    ['a figure that only MAY share a sign, written with it (LJ-5)', 'the kettle sells 30% fewer or 12% fewer', stored('fewer than 30 or 12% fewer sheds')],
+    ['a stored ".5%", written as 5% (LJ-6)', 'the kettle slows to below 5%', stored('growth falls below .5%')],
+    ['stored cents, written as dollars (LJ-7)', 'the kettle costs under $50', stored('the price falls below 50 cents')],
+    ['stored dollars, written as euros (LJ-7)', `the kettle costs under ${EURO}50`, stored('the price falls below $50')],
+    ['a stored unit the code does not know, written bare', 'the kettle weighs under 5', stored('the load falls below 5 kg')],
+    ['one day of the month in two years, written once with no year (LJ-8)', 'the kettle count shrinks by June 30', TWO_YEARS_TEST],
+    ['the same, written once with a year', 'the kettle count shrinks by June 30, 2027', TWO_YEARS_TEST],
+    ['the same, written twice with one year', 'fewer kettles by June 30, 2027 than by June 30, 2027', TWO_YEARS_TEST],    // one for one, for words too (LG-4)
     ['a word the stored text writes twice, kept once', 'the kettle sells fewer than two lanterns', storedHoldingsOf({ texts: ['fewer than two sheds in two months', 'two sheds'] })],
     ['a day of the week the stored text names twice, kept once', 'the kettle boils on friday', storedHoldingsOf({ texts: ['on Friday and again on Friday'] })],
     ['a size word on its own is not a figure\'s size', 'the kettle cost 1 billion', storedHoldingsOf({ texts: ['the lantern cost a billion'] })],

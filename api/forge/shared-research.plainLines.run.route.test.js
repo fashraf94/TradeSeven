@@ -238,18 +238,21 @@ describe('SWITCH ON: a direction\'s three forms, finished side by side in one re
 });
 
 describe('THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES takes the route\'s own step: the second call is made there too', () => {
-  /** One pass of the job as api/cron/direction-plans-job.js wires it, with the route's own step, a minute and more after the last move. */
-  async function pass() {
+  /**
+   * One pass of the job as api/cron/direction-plans-job.js wires it, with the route's own step, a minute and more after
+   * the last move. `beganAgoMs`: how long the function had been running when this pass was handed its work.
+   */
+  async function pass(beganAgoMs = 0) {
     vi.setSystemTime(Date.now() + JOB_STALLED_MS + 60_000);
-    return runJobPass({ db: state.db, t0: Date.now(), now: () => Date.now(), step: jobStepOf(stepFormClosing), admissionOf: () => 'owner', noticeAcceptedOf: async () => true });
+    return runJobPass({ db: state.db, t0: Date.now() - beganAgoMs, now: () => Date.now(), step: jobStepOf(stepFormClosing), admissionOf: () => 'owner', noticeAcceptedOf: async () => true });
   }
   /** Start a run on a screen, then let only the job move it: the passes' counts, and the run as stored. */
-  async function finishedByTheJob() {
+  async function finishedByTheJob({ beganAgoMs = 0 } = {}) {
     const first = await post({ action: 'run', op: 'start', requestId: 'req-run-1', text: DIRECTION });
     expect(first.statusCode, JSON.stringify(first.body)).toBe(200);
     const runId = first.body.run.runId;
     const passes = [];
-    while (passes.length < 8 && env.doc(`sharedResearchSessions/${runId}`).run.open === true) passes.push(await pass());
+    while (passes.length < 8 && env.doc(`sharedResearchSessions/${runId}`).run.open === true) passes.push(await pass(beganAgoMs));
     return { passes, run: env.doc(`sharedResearchSessions/${runId}`).run };
   }
 
@@ -271,9 +274,44 @@ describe('THE JOB THAT FINISHES A RUN AFTER THE APP CLOSES takes the route\'s ow
     expect(env.doc(`playerSpend/${UID}`).open).toEqual({});
   });
 
-  it('SWITCH OFF: the job makes no such call and stores no plain line', async () => {
-    const { run } = await finishedByTheJob();
+  // THE CLOCK THE TITLE ABOVE NAMES (the review of 28 Dec 2026, LK-3): in the row above no time passes inside a pass,
+  // so its 6 seconds would come out for any start. Here time passes, and the call gets what is left to second 26.5
+  // of THE FUNCTION, not of the step.
+  it.each([
+    ['21 seconds pass inside the pass, at its first search', 0, 21_000, 5500],
+    ['the function had run 4 seconds before the pass took the run, and 17 more pass at its first search', 4_000, 17_000, 5500],
+    ['the function had run 4 seconds, and 16 more pass: the 6 seconds are whole', 4_000, 16_000, 6000],
+    ['the function had run 4 seconds, and 20.5 more pass: 2 seconds are left, under the least, so no call is made', 4_000, 20_500, null],
+  ])('SWITCH ON, THE JOB\'S CLOCK IS THE FUNCTION\'S OWN START: %s', async (_what, beganAgoMs, passedMs, budgetMs) => {
+    state.plain = true;
+    // the first search of the pass that fills the forms (the run's start made the one before it)
+    let moved = false;
+    state.onRetrieval = () => {
+      if (!moved && state.retrievals.length === 2) { moved = true; vi.setSystemTime(Date.now() + passedMs); }
+    };
+    const { run } = await finishedByTheJob({ beganAgoMs });
     expect(run.open).toBe(false);
+    expect(moved).toBe(true);
+    const stored = sessions().filter((x) => x.form?.state === 'complete');
+    expect(stored).toHaveLength(3);
+    if (budgetMs === null) {
+      expect(state.turns.filter(isPlainTurn)).toHaveLength(0);
+      expect(stored.map((x) => [x.plainLines.call.made, x.plainLines.call.why])).toEqual([[false, 'no_time'], [false, 'no_time'], [false, 'no_time']]);
+    } else {
+      expect(state.turns.filter(isPlainTurn)).toHaveLength(3);
+      expect(stored.map((x) => x.plainLines.call.budgetMs)).toEqual([budgetMs, budgetMs, budgetMs]);
+    }
+    expect(ops().every((o) => o.state === 'settled')).toBe(true);
+    expect(env.doc(`playerSpend/${UID}`).open).toEqual({});
+  });
+
+  it('SWITCH OFF: the job fills the three forms as it does today, makes no such call and stores no plain line', async () => {
+    const { passes, run } = await finishedByTheJob();
+    expect(run.open).toBe(false);
+    // the forms were filled: a job whose steps all failed and closed the run would not pass here
+    expect(passes.every((c) => c.failed === 0)).toBe(true);
+    expect(state.turns.filter((t) => t.schema === FORM_SCHEMAS.fill)).toHaveLength(3);
+    expect(sessions().filter((x) => x.form?.state === 'complete')).toHaveLength(3);
     expect(state.turns.filter(isPlainTurn)).toHaveLength(0);
     expect(JSON.stringify([...env.store.entries()])).not.toMatch(/plainLines|plain_lines/);
   });

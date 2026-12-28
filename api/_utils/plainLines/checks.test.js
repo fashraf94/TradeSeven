@@ -542,7 +542,101 @@ describe('number: a number or a day only when the stored line holds it', () => {
   ])('typed against stored: %s', (_name, stored, line, expected) => {
     expect(outcomeOf(clause(line, { stored }))).toBe(expected);
   });
-  it('letters joined to a stored figure are not taken off it: a stored "q3" lends no 3, a stored "30th" no 30', () => {
+  // NOTHING WRITTEN AGAINST A FIGURE IS LEFT UNREAD (the review of 28 Dec 2026, LJ-1 to LJ-7), through the check's own
+  // door: a spaced unit, every hyphen and dash, a size word joined, the times sign, a unit two figures only MAY share,
+  // a figure that begins with its point, cents and other money, and a unit the code does not know.
+  const sign = (code) => String.fromCharCode(code);
+  const EURO = sign(0x20ac);
+  const CENT = sign(0xa2);
+  const TIMES = sign(0xd7);
+  const POINTS = { text: 'Zentrobe Sheds\' share falls by more than 2 pp.', figure: '2 pp', day: null };
+  const SPACED_SIZE = { text: 'Zentrobe Sheds reports sales below $3 M.', figure: '$3 M', day: null };
+  const JOINED_WORD = { text: 'Zentrobe Sheds reports sales below $1.2billion.', figure: '$1.2billion', day: null };
+  const TIMES_SIGN = { text: `Zentrobe Sheds' debt passes 3${TIMES} its sales.`, figure: `3${TIMES}`, day: null };
+  const MAY_SHARE = { text: 'Zentrobe Sheds sells 30 or 12% fewer sheds.', figure: '30 or 12%', day: null };
+  const POINT_FIRST = { text: 'Zentrobe Sheds\' growth falls below .5%.', figure: '.5%', day: null };
+  const CENTS = { text: 'Zentrobe Sheds\' price falls below 50 cents.', figure: '50 cents', day: null };
+  const DOLLARS = { text: 'Zentrobe Sheds\' price falls below $50.', figure: '$50', day: null };
+  const EUROS = { text: `Zentrobe Sheds' price falls below ${EURO}50.`, figure: `${EURO}50`, day: null };
+  const WEIGHT = { text: 'Zentrobe Sheds\' load falls below 5 kg.', figure: '5 kg', day: null };
+  const NO_BREAK_PERCENT = { text: `Zentrobe Sheds reports a 19${sign(0x2011)}percent fall in sheds sold.`, figure: `19${sign(0x2011)}percent`, day: null };
+  const NO_BREAK_MINUS = { text: `Zentrobe Sheds' growth falls below ${sign(0x2011)}5%.`, figure: `${sign(0x2011)}5%`, day: null };
+  it.each([
+    ['a bare 19, written "19 pp" (LJ-1)', BARE, 'the kettle sells 19 pp fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 bp"', BARE, 'the kettle sells 19 bp fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 mm"', BARE, 'the kettle sells 19 mm fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 m"', BARE, 'the kettle sells 19 m fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 points"', BARE, 'the kettle sells 19 points fewer lanterns', 'number/digit'],
+    ['a bare 19, written "19 cents"', BARE, 'the kettle sells 19 cents fewer lanterns', 'number/digit'],
+    ['a bare 19, written with a euro sign', BARE, `the kettle sells ${EURO}19 fewer lanterns`, 'number/digit'],
+    ['a bare 19, written with a unit the code does not know', BARE, 'the kettle sells 19 kg fewer lanterns', 'number/digit'],
+    ['a bare 19, written with a short word nobody thought of', BARE, 'the kettle sells 19 mio lanterns', 'number/digit'],
+    // the go: a stored 1.90 and a written $1.90 are the same
+    ['a bare 19, written with a dollar sign', BARE, 'the kettle sells $19 fewer lanterns', 'shown'],
+    ['a stored "2 pp", written the same', POINTS, 'the kettle falls by more than 2 pp', 'shown'],
+    ['a stored "2 pp", written as percentage points', POINTS, 'the kettle falls by more than 2 percentage points', 'shown'],
+    ['a stored "2 pp", written bare', POINTS, 'the kettle falls by more than 2', 'number/digit'],
+    ['a stored "2 pp", written as a percent', POINTS, 'the kettle falls by more than 2%', 'number/digit'],
+    ['a stored "$3 M", written short', SPACED_SIZE, 'the kettle brings in below $3mn', 'shown'],
+    ['a stored "$3 M", written bare', SPACED_SIZE, 'the kettle brings in below $3', 'number/digit'],
+    ['a stored "$3 M", written with the size word the stored text does not hold', SPACED_SIZE, 'the kettle brings in below $3 million', 'number/written_out'],
+    ['a stored size word joined to its figure, written apart (LJ-3)', JOINED_WORD, 'the kettle brings in below $1.2 billion', 'shown'],
+    ['a stored size word joined to its figure, written short', JOINED_WORD, 'the kettle brings in below $1.2bn', 'shown'],
+    ['a stored size word joined to its figure, written bare', JOINED_WORD, 'the kettle brings in below $1.2', 'number/digit'],
+    ['a stored short size, written with the size word joined (LJ-3)', SIZE_SHORT, 'the kettle brings in below $1.2billion', 'number/written_out'],
+    ['a stored times sign, written with an x (LJ-4)', TIMES_SIGN, 'the kettle debt passes 3x its sales', 'shown'],
+    ['a stored times sign, written with the word', TIMES_SIGN, 'the kettle debt passes 3 times its sales', 'shown'],
+    ['a stored times sign, written bare', TIMES_SIGN, 'the kettle debt passes 3 of its sales', 'number/digit'],
+    ['two figures that may share a sign, written the same way (LJ-5)', MAY_SHARE, 'the kettle sells 30 or 12% fewer', 'shown'],
+    ['two figures that may share a sign, the first written with it', MAY_SHARE, 'the kettle sells 30% fewer or 12% fewer', 'number/digit'],
+    ['two figures that may share a sign, the first written bare and apart', MAY_SHARE, 'the kettle sells 30 fewer or 12% fewer', 'number/digit'],
+    ['a stored ".5%", written with its nought (LJ-6)', POINT_FIRST, 'the kettle slows to below 0.5%', 'shown'],
+    ['a stored ".5%", written 5%', POINT_FIRST, 'the kettle slows to below 5%', 'number/digit'],
+    ['stored cents, written with the cent sign (LJ-7)', CENTS, `the kettle costs under 50${CENT}`, 'shown'],
+    ['stored cents, written with the word', CENTS, 'the kettle costs under 50 cents', 'shown'],
+    ['stored cents, written as dollars', CENTS, 'the kettle costs under $50', 'number/digit'],
+    ['stored dollars, written as cents', DOLLARS, `the kettle costs under 50${CENT}`, 'number/digit'],
+    ['stored dollars, written as euros', DOLLARS, `the kettle costs under ${EURO}50`, 'number/digit'],
+    ['stored dollars, written with the word', DOLLARS, 'the kettle costs under 50 dollars', 'shown'],
+    ['stored dollars, written bare', DOLLARS, 'the kettle costs under 50', 'shown'],
+    ['stored euros, written with the word', EUROS, 'the kettle costs under 50 euros', 'shown'],
+    ['stored euros, written as dollars', EUROS, 'the kettle costs under $50', 'number/digit'],
+    ['stored euros, written bare', EUROS, 'the kettle costs under 50', 'number/digit'],
+    ['a stored unit the code does not know, written the same', WEIGHT, 'the kettle weighs under 5 kg', 'shown'],
+    ['a stored unit the code does not know, written joined', WEIGHT, 'the kettle weighs under 5kg', 'shown'],
+    ['a stored unit the code does not know, written bare', WEIGHT, 'the kettle weighs under 5', 'number/digit'],
+    ['a stored unit the code does not know, written as another', WEIGHT, 'the kettle weighs under 5 lb', 'number/digit'],
+    ['a stored "19-percent" with the hyphen that does not break, written 19% (LJ-2)', NO_BREAK_PERCENT, 'the kettle falls by 19%', 'shown'],
+    ['a stored "19-percent" with the hyphen that does not break, written bare', NO_BREAK_PERCENT, 'the kettle falls by 19', 'number/digit'],
+    ['a stored minus written with the hyphen that does not break, written "minus 5%"', NO_BREAK_MINUS, 'the kettle slows to below minus 5%', 'shown'],
+    ['a stored minus written with the hyphen that does not break, written -5%', NO_BREAK_MINUS, 'the kettle slows to below -5%', 'shown'],
+    ['a stored minus written with the hyphen that does not break, written 5%', NO_BREAK_MINUS, 'the kettle slows to below 5%', 'number/digit'],
+  ])('nothing written against a figure is left unread: %s', (_name, stored, line, expected) => {
+    expect(outcomeOf(clause(line, { stored }))).toBe(expected);
+  });
+  // every hyphen and dash a plain clause may hold is read alike; the two it may not hold are stopped by the shape rule
+  it.each([
+    ['the hyphen U+2010', sign(0x2010), 'number/digit'],
+    ['the hyphen that does not break, U+2011', sign(0x2011), 'number/digit'],
+    ['the figure dash, U+2012', sign(0x2012), 'shape/mark'],
+    ['the en dash', sign(0x2013), 'number/digit'],
+    ['the em dash', sign(0x2014), 'number/digit'],
+    ['the minus sign', sign(0x2212), 'shape/mark'],
+  ])('a unit after %s where the stored figure has none, and a minus written with it where the stored figure has none (LJ-2)', (_name, dash, expected) => {
+    expect(outcomeOf(clause(`the kettle sells 19${dash}percent fewer lanterns`, { stored: BARE }))).toBe(expected);
+    expect(outcomeOf(clause(`the kettle slows to below ${dash}5%`, { stored: PLUS }))).toBe(expected);
+  });
+  it('the question reads all of it the same way, from the stored question', () => {
+    const points = { text: 'Will Zentrobe Sheds keep its share from falling by more than 2 pp?' };
+    expect(outcomeOf(asked('Does the kettle keep its share from falling by more than 2 percentage points?', { stored: points }))).toBe('shown');
+    expect(outcomeOf(asked('Does the kettle keep its share from falling by more than 2?', { stored: points }))).toBe('number/digit');
+    const euros = { text: `Will Zentrobe Sheds keep its price above ${EURO}50?` };
+    expect(outcomeOf(asked('Does the kettle stay above 50 euros?', { stored: euros }))).toBe('shown');
+    expect(outcomeOf(asked('Does the kettle stay above $50?', { stored: euros }))).toBe('number/digit');
+    const pointFirst = { text: 'Will Zentrobe Sheds keep growth above .5%?' };
+    expect(outcomeOf(asked('Does the kettle keep growing by more than 0.5%?', { stored: pointFirst }))).toBe('shown');
+    expect(outcomeOf(asked('Does the kettle keep growing by more than 5%?', { stored: pointFirst }))).toBe('number/digit');
+  });  it('letters joined to a stored figure are not taken off it: a stored "q3" lends no 3, a stored "30th" no 30', () => {
     const quarter = { text: 'Zentrobe Sheds reports fewer sheds sold in its q3 than before.', figure: null, day: null };
     expect(outcomeOf(clause('the kettle sells 3 lanterns fewer', { stored: quarter }))).toBe('number/digit');
     expect(outcomeOf(clause('the q3 kettle boils more slowly', { stored: quarter }))).toBe('shown');

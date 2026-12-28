@@ -20,6 +20,7 @@ import { plainRequestOf } from './prompt.js';
 import { runPlainCall } from './call.js';
 import { TYPED_WORDS, formOf } from './__fixtures__/forms.js';
 import { formRouteOf, threwRouteOf } from '../sharedResearch/formRoute.js';
+import { FORM_NONE_KINDS } from '../../../src/constants/sharedResearch.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..', '..');
@@ -127,7 +128,7 @@ describe('THE LOG: four lines, each a fixed word, the session\'s id, and a failu
     expect(prints).toEqual([
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_WRITE_LATE ${sessionId}: ${kept === NO_ANSWER ? \'no answer by the deadline\' : \'no time left to start\'}${closing}`'],
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_STAGE_FAILED ${sessionId}: ${nameAndCodeOf(err)}`'],
-      ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${closed === NO_ANSWER ? \'no answer by the deadline\' : \'no time left to start\'}; the ledger\'s sweep closes it at its maximum`'],
+      ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${closed === NO_ANSWER ? \'no answer by the deadline; closed by that write if it lands, else by the ledger\\\'s sweep at its maximum\' : \'no time left to start; the ledger\\\'s sweep closes it at its maximum\'}`'],
       ['stage.js', 'error', '`[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${sessionId}: ${nameAndCodeOf(closeErr)}; the ledger\'s sweep closes it at its maximum`'],
     ]);
     // `closing`, the one part a print takes from a name, is one of three fixed texts
@@ -237,20 +238,38 @@ describe('WHAT THE CALL IS GIVEN: the stored test, the stored question, the comp
   });
   it('the made-up form holds every field of a real route block, each one marked, and a marked field everywhere else a typed word is kept', () => {
     // THE FIELDS ARE READ FROM THE CODE THAT STORES THEM, not from a list kept here: what the real builder returns
-    // (sharedResearch/formRoute.js, on every branch a made-up sentence can take with no network), and what the route
-    // adds when it stores the block (forge/shared-research.js). A field added in either place fails this row until the
-    // made-up form holds it too.
+    // (sharedResearch/formRoute.js) on EACH OF ITS FOUR KINDS OF RETURN, with no network, and what the route adds when
+    // it stores the block (forge/shared-research.js). A field added to any of those returns, or to the route's own
+    // additions, fails this row until the made-up form holds it too. The four kinds are asserted below: a turn that
+    // stopped reaching its return would otherwise leave that return unread (the review of 28 Dec 2026, LK-1).
     const built = new Set();
+    const kinds = new Set();
+    const reasons = new Set();
+    const take = (block) => {
+      kinds.add(block.kind);
+      reasons.add(block.overrode);
+      for (const key of Object.keys(block)) built.add(key);
+    };
+    const said = (output) => ({ ok: true, output: { area: null, company: null, noneKind: null, plain: 'a made-up reading', ...output } });
     const turns = [
       null,
       { ok: false, reason: 'aborted' },
-      { ok: true, output: { reading: 'idea', area: null, company: null, noneKind: null, plain: 'a made-up reading' } },
-      { ok: true, output: { reading: 'direction', area: 'garden sheds', company: null, noneKind: null, plain: 'a made-up reading' } },
-      { ok: true, output: { reading: 'none', area: null, company: null, noneKind: 'unclear', plain: 'a made-up reading' } },
+      said({ reading: 'idea' }),
+      said({ reading: 'direction', area: 'garden sheds' }),
+      // a kind the list holds reaches the `none` return; one it does not hold falls back to an idea
+      said({ reading: 'none', noneKind: FORM_NONE_KINDS[1] }),
+      said({ reading: 'none', noneKind: 'unclear' }),
       { ok: true, output: { reading: 'nothing the list knows' } },
     ];
-    for (const turn of turns) for (const key of Object.keys(formRouteOf({ sentence: 'garden sheds sell well in spring', turn }))) built.add(key);
-    for (const key of Object.keys(threwRouteOf({ sentence: 'garden sheds sell well in spring', turn: null }))) built.add(key);
+    for (const turn of turns) take(formRouteOf({ sentence: 'garden sheds sell well in spring', turn }));
+    // the `one_company` return: a sentence that names exactly one company of the list, and a reading that gives the
+    // same one. The list here is made up and holds one made-up symbol, so no listed company is named in this file
+    const madeUpList = { has: (symbol) => symbol === 'ZZQX', retired: () => false };
+    take(formRouteOf({ sentence: 'what about ZZQX', turn: said({ reading: 'one_company', company: { name: 'ZZQX', symbol: 'ZZQX' } }), universe: madeUpList }));
+    take(threwRouteOf({ sentence: 'garden sheds sell well in spring', turn: null }));
+    expect([...kinds].sort()).toEqual(['direction', 'idea', 'none', 'one_company']);
+    // and the idea's own returns that a turn above was written for
+    for (const reason of [null, 'read_failed', 'unrecognised']) expect(reasons.has(reason), String(reason)).toBe(true);
     const adds = /const route = \{\s*\.\.\.decided,([^}]*)\};/.exec(codeOf(read('api/forge/shared-research.js')));
     expect(adds, 'the route\'s own additions to the block were not found').not.toBeNull();
     const added = adds[1].split(',').map((part) => part.trim().split(':')[0].trim()).filter(Boolean);

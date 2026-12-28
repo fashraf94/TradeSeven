@@ -553,8 +553,24 @@ describe('THE STEP\'S ANSWER NEVER WAITS FOR THE STAGE PAST THE STEP\'S OWN DEAD
     expect(w.calls[3][2].close).toEqual(SETTLED);
     expect(saidOf()).toEqual([
       `[plain-lines] PLAIN_LINES_STAGE_FAILED ${S}: FirestoreError 10`,
-      `[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${S}: no answer by the deadline; the ledger's sweep closes it at its maximum`,
+      // LK-2: the closing write was started and may still land, so the line does not say the sweep closes it
+      `[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${S}: no answer by the deadline; closed by that write if it lands, else by the ledger's sweep at its maximum`,
     ]);
+  });
+  it('the keeping write fails too late for a closing write to start (past second 27.75): none is sent, and the log says the sweep closes the money (LK-2)', async () => {
+    const w = timed({ record: () => new Promise((_resolve, reject) => { setTimeout(() => reject(Object.assign(new Error(`the write for ${UID} failed`), { name: 'FirestoreError', code: 10 })), 27_900 - 10_500); }) });
+    await vi.advanceTimersByTimeAsync(27_900 - 9_000 - 1);
+    expect(w.out).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.out).toEqual({ state: 'failed' });
+    await vi.advanceTimersByTimeAsync(10_000);
+    // the keeping write was the last write sent: no closing write followed it
+    expect(w.whats()).toEqual(['reserve@9000', 'turn@9000', 'record@10500']);
+    expect(saidOf()).toEqual([
+      `[plain-lines] PLAIN_LINES_STAGE_FAILED ${S}: FirestoreError 10`,
+      `[plain-lines] PLAIN_LINES_SPEND_NOT_CLOSED ${S}: no time left to start; the ledger's sweep closes it at its maximum`,
+    ]);
+    expect(w.inside).toBe(0);
   });
   it('a write that fails after the stage stopped waiting for it is nobody\'s to catch: no unhandled failure, no further line', async () => {
     const w = timed({ record: () => new Promise((_resolve, reject) => { setTimeout(() => reject(new Error('late failure')), 40_000); }) });
