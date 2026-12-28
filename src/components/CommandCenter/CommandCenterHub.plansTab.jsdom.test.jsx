@@ -338,14 +338,15 @@ describe.each(SITES)('a pilot player\'s panels, %s: each part that needs a book 
     expect([q('[data-hub-band-bar]'), q('[data-hub-band-nothing]').textContent]).toEqual([null, PLANS.nothingBought]);
   });
 
-  it('the Overview: the lead, the plans they follow by the server\'s count, the door, and today\'s games and activity', async () => {
+  it('the Overview: the lead, the plans they follow, a row each under the server\'s count, the door, and today\'s games and activity', async () => {
     net.plans = good(A.boardBoth);
     await render(site);
     pick('Overview');
     const text = panel().textContent;
     expect(text).toContain(PLANS.pilot.lead);
-    expect(text).toContain(PLANS.pilot.following(2));
+    expect([panel().querySelector('[data-hub-followed-count]').textContent, [...panel().querySelectorAll('[data-hub-plan-row]')].map((el) => el.dataset.hubPlanRow)]).toEqual(['Following 2 of 5', ['plan-tidewater', 'plan-alder']]);
     expect(text).not.toContain(PLANS.pilot.noneFollowed);
+    expect(byRole(panel(), 'button', PLANS.pilot.openPlans)).toHaveLength(1);
     click(byRole(panel(), 'button', PLANS.pilot.openPlans)[0]);
     expect([chosen(), document.activeElement]).toEqual([expect.stringMatching(/^Plans/), tabs()[2]]);
   });
@@ -635,6 +636,6 @@ it('the tab\'s words and its scope are named in these files only: those reached 
   const root = path.resolve(process.cwd(), 'src');
   const files = fs.readdirSync(root, { recursive: true }).map((name) => name.split(path.sep).join('/')).filter((name) => /\.jsx?$/.test(name) && !/\.test\.jsx?$|__fixtures__|__testsupport__/.test(name));
   const readers = (word) => files.filter((name) => fs.readFileSync(path.join(root, name), 'utf8').includes(word)).map((name) => name.replace('components/CommandCenter/', '')).sort();
-  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'sections/DirectionBox.jsx', 'sections/GuideExample.jsx', 'sections/GuideMeet.jsx', 'sections/GuideThought.jsx', 'sections/GuidedWork.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanChart.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
-  expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'GuideScope.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js', 'sections/PlansTab.jsx']);
+  expect(readers('PLANS_HUB_COPY')).toEqual(['BookLayout.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubCopy.js', 'hub/monitorCopy.js', 'hub/monitorModel.js', 'hub/pilotBand.js', 'hub/planBoardModel.js', 'hub/replayModel.js', 'sections/DirectionBox.jsx', 'sections/FollowedRows.jsx', 'sections/GuideExample.jsx', 'sections/GuideMeet.jsx', 'sections/GuideThought.jsx', 'sections/GuidedWork.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx', 'sections/PilotSections.jsx', 'sections/PlanBoard.jsx', 'sections/PlanChart.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx', 'sections/PlansTab.jsx', 'sections/RunPanel.jsx']);
+  expect(readers('HubPlansContext')).toEqual(['BookLayout.jsx', 'BookSheets.jsx', 'CommandCenterHub.jsx', 'GuideScope.jsx', 'HubPlansScope.jsx', 'PilotBand.jsx', 'ShadowStage.jsx', 'hub/hubBookRead.js', 'sections/FollowedRows.jsx', 'sections/PlansTab.jsx']);
 });

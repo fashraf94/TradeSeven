@@ -360,6 +360,7 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/hub/monitorModel.js',
   'src/components/CommandCenter/hub/replayDrawings.js',
   'src/components/CommandCenter/hub/replayModel.js',
+  'src/components/CommandCenter/sections/FollowedRows.jsx',
   'src/components/CommandCenter/sections/MonitorParts.jsx',
   'src/components/CommandCenter/sections/MonitorPicture.jsx',
   'src/components/CommandCenter/sections/MonitorPlan.jsx',

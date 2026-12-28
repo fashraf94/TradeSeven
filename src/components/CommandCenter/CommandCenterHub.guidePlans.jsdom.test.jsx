@@ -58,7 +58,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { guideStorageKey } from './hub/useGuideMarks';
 import { pictures as PICTURES, refusals as REFUSALS } from './__fixtures__/planPageAnswers.json';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P } from './__fixtures__/plansFixtures';
-import { CUT, NEVER, NOW, SITES, UID, all, good, held, openHub, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, UID, all, good, held, openFollowed, openHub, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
 import { DONE_NONE, DONE_ONE, DONE_THREE, FIRST, OWNER_BOOK, RUNNING, WORDS, afterFollow, forgetBook, line, link, ownersOf, planOf, skip, strip } from './__fixtures__/guideKit';
 import { injectTokens, installFakeLayout, mountFakeBottomNav, press } from './__fixtures__/hubTestKit';
 
@@ -1095,7 +1095,8 @@ describe.each(SITES)('part 5, right after the first Follow, at the %s site', (si
     await go('[data-hub-guide-finish]');
     expect([guideParts(), q('[data-hub-plans-box]') !== null]).toEqual([[], true]);
     expect(focusIn('[data-hub-book-panel]')).toBe(true);
-    await go(`[data-hub-plan-row="${FIRST}"]`);
+    // Its row opens in place; the plan's own page is one press further.
+    await openFollowed(FIRST);
     expect([page()?.dataset.hubPlanPage, guideParts()]).toEqual(['followed', []]);
   });
 

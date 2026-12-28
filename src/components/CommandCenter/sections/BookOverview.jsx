@@ -13,6 +13,8 @@
 //      PracticeField/ideaBookPartsOptions.js). A row or a slot header opens its built detail in place under it, at every width
 //      (PH-27). One open at a time, as on the screen;
 //   5. the marks stamp — the table's own last line ("Marks as of the close …");
+//      then, with the form switch on and a plan followed, the plans they follow, as the Plans tab's own list (FollowedRows.jsx; monitoring in tabs,
+//      the go of Dec 27, 2026). Its one site is a literal ternary on that switch, so with it off this file is the code it was;
 //   6. under the table, in today's order: the games rows, reviews available, the Game history row, Recent activity and the daily
 //      brief — today's phone Overview list itself (PhoneTabs.jsx PhoneOverview), which in this layout draws no next-action card
 //      (the strip above has it) and, on the wide compositions, the wide words and activity limit (PH-1).
@@ -20,6 +22,7 @@
 // waits or listens: the view is the book scope's one read (HubBookScope.jsx), the rest are the shell's sections and actions.
 
 import React, { useState } from 'react';
+import { SHARED_RESEARCH_FORM_MODE } from '../../../config/sharedResearchFlags';
 import { BookLine, PosTable, Strip } from '../../PracticeField/IdeaBookScreen';
 import { IdeaBookPartsOptions } from '../../PracticeField/ideaBookPartsOptions';
 import { deployDisplay } from '../hub/deployDisplay';
@@ -29,6 +32,7 @@ import { bookTabForDesk } from '../hub/bookTabs';
 import { C, tint } from '../hub/hubStyle';
 import { HubButton, Icon } from '../HubParts';
 import { PhoneOverview } from '../PhoneTabs';
+import { OverviewFollowed } from './FollowedRows';
 import HubHold from './HubHold';
 
 /**
@@ -111,7 +115,7 @@ export function NeedsYouStrip({ nextAction, deploy, onAct, onLater, holdWiring =
  * @param {object} props.view     the book's view (the scope's read, `read.book`), as the server built it
  * @param {'p320'|'p390'|'desk'} props.layout  the parts' layout, from the hub's composition (PH-28)
  * @param {object} props.sections the shell's sections (the next action, the deploy state, games, activity, brief, career)
- * @param {object} props.actions  the shell's actions
+ * @param {object} props.actions  the shell's actions, and with the form switch on `openPlans`: the way to the Plans tab (BookLayout.jsx)
  * @param {(desk: string) => void} props.onDesk  a desk row's tap: its desk id
  */
 export default function BookOverview({ view, layout, sections, actions, onDesk, width = null }) {
@@ -132,9 +136,18 @@ export default function BookOverview({ view, layout, sections, actions, onDesk, 
         <Strip items={view.strip} onDesk={onDesk} />
         <PosTable view={view} layout={layout} open={open} setOpen={setOpen} />
       </IdeaBookPartsOptions.Provider>
-      <div data-hub-book-under="" style={{ marginTop: 10 }}>
-        <PhoneOverview sections={sections} actions={actions} />
-      </div>
+      {SHARED_RESEARCH_FORM_MODE === 'allowlist' ? (
+        <>
+          <OverviewFollowed onOpenPlans={actions.openPlans} />
+          <div data-hub-book-under="" style={{ marginTop: 10 }}>
+            <PhoneOverview sections={sections} actions={actions} />
+          </div>
+        </>
+      ) : (
+        <div data-hub-book-under="" style={{ marginTop: 10 }}>
+          <PhoneOverview sections={sections} actions={actions} />
+        </div>
+      )}
     </div>
   );
 }

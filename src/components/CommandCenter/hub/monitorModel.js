@@ -51,10 +51,11 @@ function firstCheckLineOf(next) {
  * @param {object|null} panel   its panel, once that was read
  */
 export function rowStateOf(row, panel = null) {
-  const ended = panel?.ended ?? null;
-  if (ended) return { line: ended.words ? M.rows.ended(ended.words) : row.ended ?? null, dot: ended.reason === 'wrong_if' ? 'broken' : 'over' };
-  // The row's own line for an ended plan is ready text, and stands as it was sent.
-  if (row.ended && !panel) return { line: row.ended, dot: 'over' };
+  // How it ended is ready text in the row, and stands as it was sent, with its panel open too. The day alone is in the panel, for a row read before.
+  if (panel ? panel.ended : row.ended) {
+    const isBroken = panel ? panel.ended.reason === 'wrong_if' : row.health?.state === 'broken';
+    return { line: row.ended ?? (panel.ended.words ? M.rows.ended(panel.ended.words) : null), dot: isBroken ? 'broken' : 'over' };
+  }
   const check = panel ? panel.check : row.check;
   // A check that cannot be read draws nothing, never a guess (api/_utils/planUpdates/panel.js checkStateOf).
   if (!check?.code) return { line: null, dot: 'unsure' };

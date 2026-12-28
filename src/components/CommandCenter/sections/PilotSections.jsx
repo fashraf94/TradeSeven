@@ -4,8 +4,8 @@
 // idea book, in its empty version. An invited player has no book, and several of the book's parts cannot be drawn without one (they
 // read its fields), so none of them is used here, nor any of their styles or words: this file takes only the hub's own parts.
 //
-//   Overview     "Nothing has been bought" and one sentence; "Needs you", as today; the plans they follow, by the server's count; and
-//                today's games and activity
+//   Overview     "Nothing has been bought" and one sentence; "Needs you", as today; the plans they follow, as the Plans tab's own list
+//                (FollowedRows.jsx), or that there are none; and today's games and activity
 //   Ideas        nothing held, no finished ideas. No doors: the research flow behind them is not a pilot player's
 //   Setups       one line
 //   Partnership  no finished ideas
@@ -20,6 +20,7 @@ import { PLANS_HUB_COPY as PLANS, PORTFOLIO_HUB_COPY as BOOK } from '../hub/hubC
 import { C } from '../hub/hubStyle';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 import { pilotArchetypeOf, pilotStatusOf } from '../hub/pilotBand';
+import { BOARD_HALVES } from '../hub/planBoardModel';
 import { PLANS_TAB } from '../hub/plansTabs';
 import { HubAgentFormContext } from '../HubAgentForm';
 import HubSheet from '../HubSheet';
@@ -27,19 +28,22 @@ import { HubLink, Row, Section } from '../HubParts';
 import { PhoneOverview } from '../PhoneTabs';
 import { NeedsYouStrip, needsYouRowBelow } from './BookOverview';
 import BriefSection from './BriefSection';
+import { OverviewFollowed } from './FollowedRows';
 
 /** One fact, on its own line. (Its style is written here, not in a constant: a top-level read of the colours ships with the switch off.) */
 function Fact({ children }) {
   return <div style={{ fontSize: 13, color: C.ink2, lineHeight: 1.45, padding: '0 4px', textWrap: 'pretty' }}>{children}</div>;
 }
 
-/** The plans they follow: the server's count, or that there are none; nothing while no count has come. Then the door to the tab. */
+/** The plans they follow, a row each, with the door to the tab; with none, that there are none; nothing but the door while no count has come. */
 function Followed({ view, onOpenPlans }) {
+  const door = <HubLink onPress={onOpenPlans}>{PLANS.pilot.openPlans}</HubLink>;
+  if (view?.rows?.some((row) => row.kind === BOARD_HALVES.FOLLOWED)) return <div data-hub-pilot-followed=""><OverviewFollowed onOpenPlans={onOpenPlans} beside={door} /></div>;
   const line = pilotStatusOf(view) ?? (view?.counts?.following === 0 ? PLANS.pilot.noneFollowed : null);
   return (
     <div data-hub-pilot-followed="" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 }}>
       {line ? <Fact>{line}</Fact> : null}
-      <HubLink onPress={onOpenPlans}>{PLANS.pilot.openPlans}</HubLink>
+      {door}
     </div>
   );
 }

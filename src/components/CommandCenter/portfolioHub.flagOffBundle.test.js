@@ -496,20 +496,25 @@ function withoutForm(code) {
   for (let next = withoutSwitch(code, readsFormFirst); next.count > 0; next = withoutSwitch(next.text, readsFormFirst)) out = { text: next.text, count: out.count + next.count };
   return out;
 }
-const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards)(?:\.jsx?)?["']/;
+const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorDrawings|replayModel|replayDrawings|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|FollowedRows)(?:\.jsx?)?["']/;
 const FORM_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the form switch's sites it holds]
   [SCOPE, ['default'], 1],
   [HUB, ['default'], 2],
-  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 23],
+  ['src/components/CommandCenter/BookLayout.jsx', ['BookPhoneBody', 'BookWidePanel', 'DEPLOY_LOADOUT_OPENER', 'bookSheetLapsed', 'bookWideGrid', 'settleLoadoutEntry'], 24],
   ['src/components/CommandCenter/BookSheets.jsx', ['BookAgentSheet', 'BookArchetypeSheet', 'BookResultSheet'], 2],
   ['src/components/CommandCenter/ShadowStage.jsx', ['PhoneStage', 'ShadowStage'], 8],
+  // Monitoring in tabs (the go of Dec 27, 2026): the plans followed, on the book layout's Overview.
+  ['src/components/CommandCenter/sections/BookOverview.jsx', ['default'], 1],
 ]);
 const FORM_MODULES = Object.freeze(['HubPlansScope.jsx', 'NoticeSheet.jsx', 'PilotBand.jsx', 'hub/hubState.js', 'hub/pilotBand.js', 'hub/plansTabs.js', 'sections/PilotSections.jsx', 'sections/PlansTab.jsx',
   // Session 2 (the go of 23 Dec 2026): the box, the run, the board and a plan's page.
   'hub/planRunModel.js', 'hub/planBoardModel.js', 'hub/useRunTicks.js', 'sections/DirectionBox.jsx', 'sections/PlanBoard.jsx', 'sections/PlanPage.jsx', 'sections/PlanParts.jsx', 'sections/RunPanel.jsx',
   // The plan page, session 1 (the go of 23 Dec 2026): the chart, its play and the side cards.
-  'hub/planChartModel.js', 'hub/planPlayModel.js', 'hub/usePlanPlay.js', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx']
+  'hub/planChartModel.js', 'hub/planPlayModel.js', 'hub/usePlanPlay.js', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx',
+  // Monitoring in tabs (the go of Dec 27, 2026): the plans followed, and what opens under one.
+  'hub/followedIdea.js', 'hub/monitorCopy.js', 'hub/monitorDrawings.js', 'hub/monitorModel.js', 'hub/replayDrawings.js', 'hub/replayModel.js',
+  'sections/FollowedRows.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx']
   .map((name) => `src/components/CommandCenter/${name}`).concat(['src/hooks/hubPlansRun.js', 'src/hooks/useHubPlans.js', 'src/services/directionPlansService.js']));
 
 describe('the form switch off: the Plans tab folds away (the Plans tab, session 1)', () => {

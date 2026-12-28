@@ -88,6 +88,14 @@ function NoticeCard({ onRead }) {
   );
 }
 
+/** The box a direction is given in, for "Start a new idea" in the row of a plan that ended. While it is off its own line says why, so it is shown, and the panel has the focus. */
+function goToBox(from) {
+  const panel = from.closest('[data-hub-book-panel]');
+  const box = panel?.querySelector('[data-hub-plans-words]') ?? null;
+  (box ?? panel)?.scrollIntoView?.({ block: box ? 'center' : 'start' });
+  (box && !box.disabled ? box : panel)?.focus({ preventScroll: true });
+}
+
 /** What the player picked on the board. No half: the board's own rule (PlanBoard.jsx). */
 const BOARD_AT_FIRST = /* @__PURE__ */ Object.freeze({ half: null, sort: 'confidence' });
 
@@ -101,17 +109,17 @@ function PlansWork({ plans, sheet, reducedMotion }) {
     plans.board.current = next;
     setShown(next);
   };
-  // THE FOCUS, each way once. A row tapped: the page takes it as it opens, and not when the player only comes back to this tab. Back: the
-  // row takes it, or the board's half when that row has moved or left. What was asked for is dropped as it is given, so a row that comes
-  // or moves later takes nothing.
-  const opening = useRef(false);
+  // THE FOCUS, each way once. A plan asked for, here or on an Overview (`arriving`): its page takes it as it opens, and not when the player only
+  // comes back to this tab. Back: the row takes it, or the board's half when that row has moved or left. "Start a new idea" on an Overview: the
+  // box does. What was asked for is dropped as it is given, so a row that comes or moves later takes nothing.
+  const { arriving } = plans;
   const returning = useRef(null);
   const arrivePage = useCallback((el) => {
-    if (!el || !opening.current) return;
-    opening.current = false;
+    if (!el || arriving.current !== 'page') return;
+    arriving.current = null;
     el.focus({ preventScroll: true });
     el.scrollIntoView?.({ block: 'start' });
-  }, []);
+  }, [arriving]);
   const arriveRow = useCallback((el) => {
     if (!el || returning.current === null || el.dataset.hubPlanRow !== returning.current) return;
     returning.current = null;
@@ -121,10 +129,15 @@ function PlansWork({ plans, sheet, reducedMotion }) {
   }, []);
   // The rows are given theirs before the board that holds them: asked for still, it was none of them.
   const arriveBoard = useCallback((el) => {
+    if (el && arriving.current === 'box') {
+      arriving.current = null;
+      goToBox(el);
+      return;
+    }
     if (!el || returning.current === null) return;
     returning.current = null;
     el.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
-  }, []);
+  }, [arriving]);
   const { queue, lit } = useRunTicks(view.run, { jump: plans.run.jump, reducedMotion });
   if (page) {
     const row = view.rows.find((r) => rowIdOf(r) === page.id) ?? page.row;
@@ -136,7 +149,7 @@ function PlansWork({ plans, sheet, reducedMotion }) {
       plans.closePage();
     };
     return ONBOARDING_GUIDE_ENABLED
-      ? <GuidedPage plans={plans} row={row} sheet={sheet} queue={queue} arrive={arrivePage} onBack={back} onOpen={(other) => { opening.current = true; plans.openPage(other); }} reducedMotion={reducedMotion} />
+      ? <GuidedPage plans={plans} row={row} sheet={sheet} queue={queue} arrive={arrivePage} onBack={back} onOpen={(other) => { arriving.current = 'page'; plans.openPage(other); }} reducedMotion={reducedMotion} />
       : <PlanPage arrive={arrivePage} page={page} row={row} chart={page.chart} onRetryChart={plans.retryChart} onBack={back} onRetry={() => plans.openPage(row)} onFollow={plans.follow} onStop={plans.stopFollowing} />;
   }
   const held = rowsHeldBack(view.run, { queue, endOf, landed });
@@ -151,7 +164,8 @@ function PlansWork({ plans, sheet, reducedMotion }) {
           counts={view.counts}
           shown={shown}
           onShow={show}
-          onOpen={(row) => { opening.current = true; plans.openPage(row); }}
+          onOpen={(row) => { arriving.current = 'page'; plans.openPage(row); }}
+          onNewIdea={({ currentTarget }) => goToBox(currentTarget)}
           arrive={arriveBoard}
           arriveRow={arriveRow}
           reducedMotion={reducedMotion}

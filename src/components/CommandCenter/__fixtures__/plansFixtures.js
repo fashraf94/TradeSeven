@@ -94,9 +94,11 @@ const HALDEN = row({
   answerBy: 'Next report Thu Feb 18', direction: null,
 });
 
+/** The last check of a followed plan and the next: `day` for one that ran, and no next one for a plan that ended. */
+const checkOf = (code, day = null, next = { day: '2027-01-05', words: 'Jan 5', due: false }) => ({ code, day: day && `2026-12-${day}`, words: day && `Dec ${day}`, next, on: true });
 const followed = (over) => row({
   kind: 'followed', rev: 1, evidence: LEVELS.supported, span: SPANS.none, risk: RISKS.average,
-  health: { state: 'not_checked', words: 'Not checked yet' }, ...over,
+  health: { state: 'not_checked', words: 'Not checked yet' }, check: checkOf('not_checked'), ...over,
 });
 const TIDEWATER = followed({
   planId: 'plan-tidewater', symbol: 'TDWR', name: 'Tidewater Pumps',
@@ -192,12 +194,12 @@ export const PLANS_ANSWERS = Object.freeze({
   boardBare: boardOf(choose.map((r) => ({ kind: r.kind, sessionId: r.sessionId, symbol: r.symbol, name: r.name }))),
   boardLeaving: boardOf([{ ...HALDEN, leaves: 'Dec 24' }]),
   boardHealth: boardOf([
-    { ...TIDEWATER, health: { state: 'holding', words: 'Holding' } },
-    { ...ALDER, health: { state: 'strained', words: 'Strained' } },
-    { ...FIVE[0], health: { state: 'broken', words: 'Broken' } },
+    { ...TIDEWATER, health: { state: 'holding', words: 'Holding' }, check: checkOf('quiet', 21) },
+    { ...ALDER, health: { state: 'strained', words: 'Strained' }, check: checkOf('strained', 21) },
+    { ...FIVE[0], health: { state: 'broken', words: 'Broken' }, check: checkOf('ended', 21, null), ended: 'It ended on Dec 21' },
     { ...FIVE[1], health: { state: 'not_checked', words: 'Not checked yet' } },
   ]),
-  boardEnded: boardOf([{ ...ALDER, ended: 'You stopped following it on Dec 20' }]),
+  boardEnded: boardOf([{ ...ALDER, check: checkOf('ended', null, null), ended: 'You stopped following it on Dec 20' }]),
   // a later build's row, beside today's: led by the archetype, with no research test and no level
   boardArchetypeLed: boardOf([NORTHLINE, { ...COPPERVALE, lead: 'archetype', evidence: null, test: null, archetype: { name: 'Diversifier', words: 'A setup is forming' } }]),
 });

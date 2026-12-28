@@ -40,10 +40,11 @@ describe('the row', () => {
     const { row, panel } = W[name];
     expect([rowStateOf(row), rowStateOf(row, panel), nextCheckOf(row.check), nextCheckOf(panel.check)]).toEqual([{ line, dot }, { line, dot }, next, next]);
   });
-  it('an ended plan: the row\'s own ready line, then the panel\'s day; how it ended is the dot', () => {
-    expect([rowStateOf(W.ended_test.row), rowStateOf(W.ended_test.row, W.ended_test.panel)]).toEqual([{ line: 'It ended on Dec 30', dot: 'over' }, { line: 'Ended Dec 30', dot: 'broken' }]);
-    expect(rowStateOf(W.ended_player.row, W.ended_player.panel)).toEqual({ line: 'Ended Dec 31', dot: 'over' });
-    expect([nextCheckOf(W.ended_test.panel.check), nextCheckOf(W.ended_player.panel.check)]).toEqual([null, null]);
+  it.each([['ended_test', 'It ended on Dec 30', 'broken', 'Ended Dec 30'], ['ended_player', 'You stopped following it on Dec 31', 'over', 'Ended Dec 31']])('%s: the row\'s own ready line, the same before its panel came and after; how it ended is the dot', (name, line, dot, ended) => {
+    const { row, panel } = W[name];
+    expect([rowStateOf(row), rowStateOf(row, panel), nextCheckOf(row.check), nextCheckOf(panel.check)]).toEqual([{ line, dot }, { line, dot }, null, null]);
+    // A row that was read before the end has no line for it yet: the open panel's day.
+    expect(rowStateOf({ ...row, ended: null }, panel)).toEqual({ line: ended, dot });
   });
   it('a first check that is due and has no day says that it is due; a row that was sent no check says nothing, and guesses nothing', () => {
     const { row } = W.before_on;

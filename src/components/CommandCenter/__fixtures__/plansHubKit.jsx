@@ -5,6 +5,7 @@
 // screens. Made-up answers only (plansFixtures.js); nothing here reaches a network.
 
 import React, { act } from 'react';
+import { worlds as MONITORING } from './monitoringAnswers.json';
 import { NOTICE_ACCEPTED, PLANS_ANSWERS } from './plansFixtures';
 import { click, mount } from './hubTestKit';
 
@@ -42,10 +43,20 @@ const nameOf = (url, method, body) => {
   return body.action === 'plan' ? { read: 'readPlan', save: 'follow', stop: 'stopPlan' }[body.op] : body.action;
 };
 
+/** An opened row's panel for one of the board's made-up plans: one of the server's own (monitoringAnswers.json), with what the row itself says of the plan. */
+export const panelOf = (row, world = row.ended ? 'ended_player' : 'before_on') => ({
+  ...MONITORING[world].panel, ...Object.fromEntries(['planId', 'rev', 'symbol', 'name', 'health', 'check'].filter((key) => row[key] !== undefined).map((key) => [key, row[key]])),
+});
+
 /** The route's stand-in. `on` holds an answer, or a function of the body that gives one, for each call; with none, an advance never answers. */
 export function plansRoute() {
   const route = { calls: [], on: {} };
-  route.reset = (on = {}) => Object.assign(route, { calls: [], on: { list: good(PLANS_ANSWERS.empty), advance: NEVER, readChart: good({ picture: null, code: 'off' }), notice: good({ notice: { version: NOTICE_ACCEPTED.version, accepted: true } }), ...on } });
+  /** The panel of the plan it was asked for, by that plan's row in the answer the tab was read from. */
+  const readPanel = (_, { url }) => {
+    const planId = new URLSearchParams(url.split('?')[1]).get('panel');
+    return good({ panel: panelOf(route.on.list?.body?.rows?.find((row) => row.planId === planId) ?? { planId, rev: 1 }) });
+  };
+  route.reset = (on = {}) => Object.assign(route, { calls: [], on: { list: good(PLANS_ANSWERS.empty), advance: NEVER, readPanel, readChart: good({ picture: null, code: 'off' }), notice: good({ notice: { version: NOTICE_ACCEPTED.version, accepted: true } }), ...on } });
   route.named = (name) => route.calls.filter((c) => c.name === name);
   route.answer = async (url, opts) => {
     // The idea book's read, for an owner of one (`on.book`); everyone else has none.
@@ -82,6 +93,13 @@ export const all = (sel) => [...document.querySelectorAll(sel)];
 export const textOf = (sel) => q(sel)?.textContent ?? null;
 export const panel = () => q('[data-hub-book-panel]');
 export async function tap(target) { click(typeof target === 'string' ? q(target) : target); await settle(); }
+/** A followed plan's own page, the way a player gets there: its row, open in place, then "Open the {stock} plan" on the idea's slide. */
+export async function openFollowed(planId) {
+  const row = q(`[data-hub-plan-row="${planId}"]`);
+  if (row.getAttribute('aria-expanded') !== 'true') await tap(row);
+  await tap('[data-hub-monitor-name="idea"]');
+  await tap('[data-hub-monitor-act="open"]');
+}
 /** The words typed into the box, the way React hears a keyboard. */
 export async function type(words) {
   const field = q('[data-hub-plans-words]');

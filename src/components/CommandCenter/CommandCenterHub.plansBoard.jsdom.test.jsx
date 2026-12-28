@@ -5,6 +5,8 @@
 // The Plans tab, session 2, in the connected hub at both sites: THE BOARD AND A PLAN'S OWN PAGE (the go of 23 Dec 2026, section 4). A row for
 // every state of the accepted table they own (its states 25 to 34, 42 and 43), the three arrangements with every lane, the ring's two
 // halves, what is never drawn (a price, a number in the ring, a level without its counts), and that a plan is followed only by a tap.
+// The plans followed are a list whose rows open in place since the go of Dec 27, 2026 (sections/FollowedRows.jsx): what an open row does is
+// CommandCenterHub.monitoring.jsdom.test.jsx's; here is what the board says of them, and a followed plan's own page, one press inside the row.
 // What layout and paint do is measured in a browser: docs/audits/20261223_PLANS_TAB_SESSION2_BUILD.md.
 
 import React, { act } from 'react';
@@ -33,7 +35,7 @@ import { PLANS_HUB_COPY as PLANS } from './hub/hubCopy';
 import { forgetHubPlansForTests } from '../../hooks/useHubPlans';
 import { forgetRunLoopForTests } from '../../hooks/hubPlansRun';
 import { PLANS_ANSWERS as A, PLANS_PAGES as P, PLANS_REQUESTS } from './__fixtures__/plansFixtures';
-import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openHub, panel, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
+import { CUT, NEVER, NOW, SITES, all, eachLeftOut, good, held, holesIn, lanes, openFollowed, openHub, panel, plansRoute, q, readsOf, refused, rowIds, settle, tap, textOf } from './__fixtures__/plansHubKit';
 import { byRole, injectTokens, installFakeLayout, mountFakeBottomNav } from './__fixtures__/hubTestKit';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -109,13 +111,20 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(byRole(panel(), 'button', /follow this/i)).toEqual([]);
   });
 
-  it('state 26, plans followed: the other half, with each plan\'s health and its last line', async () => {
+  it('state 26, plans followed: the other half, a list with each plan\'s last check, under the server\'s count; nothing arranges it', async () => {
     await open(site, A.boardBoth);
     await tap(choice('half:followed'));
-    expect([rowIds(), pressed()]).toEqual([['plan-tidewater', 'plan-alder'], ['half:followed', 'sort:confidence']]);
-    expect(textOf('[data-hub-plan-row="plan-tidewater"] [data-hub-plan-health]')).toBe('Not checked yet');
-    expect(textOf('[data-hub-plan-row="plan-tidewater"] [data-hub-plan-last]')).toBe('Dec 21 · You started following Tidewater Pumps. Its next check is Jan 5.');
-    expect(q('[data-hub-plans-foot]')).toBeNull();
+    expect([rowIds(), pressed(), all('[data-hub-plans-choice^="sort"]').length, all('[data-hub-plans-lane]').length]).toEqual([['plan-tidewater', 'plan-alder'], ['half:followed'], 0, 0]);
+    expect([textOf('[data-hub-followed-count]'), textOf('[data-hub-followed-plan="plan-tidewater"] [data-hub-followed-state]')]).toEqual(['Following 2 of 5', 'Not checked yet · first check Jan 5']);
+    // What confidence is not is said here too: a row shows its level.
+    expect([textOf('[data-hub-plans-board] [data-hub-plans-nothing-bought]'), all('[data-hub-plans-measure] > span').map((el) => el.textContent), q('[data-hub-plans-foot]')]).toEqual(['Nothing has been bought', [NOT_ODDS], null]);
+    // Another arrangement of the plans to choose from is still the player's when they come back to them.
+    await tap(choice('half:choose'));
+    await tap(choice('sort:risk'));
+    await tap(choice('half:followed'));
+    expect(all('[data-hub-plans-measure] > span').map((el) => el.textContent)).toEqual([NOT_ODDS]);
+    await tap(choice('half:choose'));
+    expect(pressed()).toEqual(['half:choose', 'sort:risk']);
   });
 
   it('a half with nothing in it says so; with none to choose from, the plans followed are shown first', async () => {
@@ -160,18 +169,21 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(cases.length).toBeGreaterThan(40);
     f.route.on.readSession = good(P.free);
     f.route.on.readPlan = (body) => good({ plan: { ...P.followed.plan, planId: body.planId } });
+    // The list of the plans followed: its wide form at one site, a phone's at the other.
+    layout.state.followedWidth = site === 'desktop' ? 932 : 362;
     await open(site, { ...A.boardBoth, rows: cases.map(([, r]) => r) });
     let drawn = 0;
     for (const half of ['half:choose', 'half:followed']) {
+      const choosing = half === 'half:choose';
       await tap(choice(half));
-      for (const sort of ['confidence', 'span', 'risk']) {
-        await tap(choice(`sort:${sort}`));
+      for (const sort of choosing ? ['confidence', 'span', 'risk'] : ['none']) {
+        if (choosing) await tap(choice(`sort:${sort}`));
         expect([sort, holesIn(panel())]).toEqual([sort, []]);
       }
       drawn += rowIds().length;
       // The page is the same at both sites: its sweep runs at one.
       for (const id of site === 'desktop' ? rowIds().filter((x) => cases[Number(x.split('-')[1])][0] !== 'nothing') : []) {
-        await openRow(id);
+        await (choosing ? openRow : openFollowed)(id);
         expect([cases[Number(id.split('-')[1])][0], holesIn(page()), page().getAttribute('aria-label')]).toEqual([expect.any(String), [], expect.not.stringContaining('null')]);
         await tap('[data-hub-plan-back]');
       }
@@ -189,12 +201,14 @@ describe.each(SITES)('the board, %s', (site) => {
     expect(textOf('[data-hub-plan-leaves]')).toBe('Leaves this list Dec 24');
     mounted.unmount();
     await open(site, A.boardEnded);
-    expect([pressed()[0], textOf('[data-hub-plan-ended]')]).toEqual(['half:followed', 'You stopped following it on Dec 20']);
+    expect([pressed()[0], textOf('[data-hub-followed-state]')]).toEqual(['half:followed', 'You stopped following it on Dec 20']);
   });
 
-  it('state 33, a followed plan\'s health: the server\'s four words', async () => {
+  it('state 33, how each followed plan stands: its last check in words, and the dot before them', async () => {
     await open(site, A.boardHealth);
-    expect(all('[data-hub-plan-health]').map((el) => el.textContent)).toEqual(['Holding', 'Strained', 'Broken', 'Not checked yet']);
+    expect(all('[data-hub-followed-state]').map((el) => [el.textContent, el.querySelector('[data-hub-monitor-dot]').dataset.hubMonitorDot])).toEqual([
+      ['Checked Dec 21 · quiet', 'holds'], ['Strained · your call', 'strained'], ['It ended on Dec 21', 'broken'], ['Not checked yet · first check Jan 5', 'waits'],
+    ]);
   });
 
   it('what the server\'s first answer may hold, a name and a symbol alone: each row closes up around them', async () => {
@@ -224,10 +238,13 @@ describe.each(SITES)('the board, %s', (site) => {
   });
 
   it('a level never without its counts, and no price anywhere on the board', async () => {
+    // The list's wide form: on a phone a followed row has no level, and the open one shows it.
+    layout.state.followedWidth = 932;
     await open(site, A.boardBoth);
-    for (const half of ['choose', 'followed']) {
+    for (const [half, card, many] of [['choose', '[data-hub-plan-row]', 3], ['followed', '[data-hub-followed-row]', 2]]) {
       await tap(choice(`half:${half}`));
-      for (const card of all('[data-hub-plan-row]')) expect(card.querySelector('[data-hub-plan-evidence]').textContent).toMatch(/^(Thin|Supported|Well supported) · \d+ sources?, /);
+      expect(all(card)).toHaveLength(many);
+      for (const el of all(card)) expect(el.querySelector('[data-hub-plan-evidence]').textContent).toMatch(/^(Thin|Supported|Well supported) · \d+ sources?, /);
       expect(panel().textContent).not.toMatch(/\$|187\.2|171\.4/);
     }
   });
@@ -330,7 +347,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
   it('a followed plan: read by its id; Stop reads it again just before, and stops the revision it finds', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     expect([page().dataset.hubPlanPage, q('[data-hub-plan-action="follow"]'), Object.keys(await partsOf()).length]).toEqual(['followed', null, 5]);
     // A check raised its revision since the page was opened.
     f.route.on.readPlan = good({ plan: planOf(TIDEWATER, { rev: 7 }) });
@@ -348,7 +365,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
   it('Stop asks first: the first press sends nothing; the step says what a stop means, "Keep following" has the focus and keeps the plan', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     const sent = f.route.calls.length;
     for (let i = 0; i < 2; i += 1) {
       q('[data-hub-plan-action="stop"]').focus();
@@ -369,7 +386,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     const out = held(good({ plan: planOf(TIDEWATER, { rev: 8, status: 'ended', ended: P.stopped.plan.ended, story: P.stopped.plan.story }) }));
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: out });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await tap('[data-hub-plan-action="stop"]');
     await tap('[data-hub-plan-action="stop-yes"]');
     for (const key of ['stop-yes', 'keep']) {
@@ -383,13 +400,13 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
   it('the step goes with the page: another tab and back, or the board, and it asks from the start', async () => {
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await tap('[data-hub-plan-action="stop"]');
     await awayAndBack();
     expect(actions()).toEqual([['stop', PLANS.page.stop]]);
     await tap('[data-hub-plan-action="stop"]');
     await tap('[data-hub-plan-back]');
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     expect([actions(), document.activeElement === page()]).toEqual([[['stop', PLANS.page.stop]], true]);
     expect(f.route.named('stopPlan')).toHaveLength(0);
   });
@@ -399,7 +416,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     const out = held(refused(409, { error: 'stale', message, plan: planOf(TIDEWATER, { rev: 2 }) }));
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: out });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await stopIt();
     await awayAndBack();
     await tap('[data-hub-plan-action="stop"]');
@@ -412,7 +429,7 @@ describe.each(SITES)('a plan\'s own page, %s', (site) => {
     const { message } = PLANS_REQUESTS.planStale;
     Object.assign(f.route.on, { readPlan: good({ plan: planOf(TIDEWATER) }), stopPlan: refused(409, { error: 'stale', message, plan: planOf(TIDEWATER, { rev: 2, story: P.checked.plan.story }) }) });
     await open(site, A.boardFollowing);
-    await openRow('plan-tidewater');
+    await openFollowed('plan-tidewater');
     await stopIt();
     expect([textOf('[data-hub-plan-action-error]'), textOf('[data-hub-plan-story]'), q('[data-hub-plan-action="stop"]').disabled]).toEqual([message, expect.stringContaining('Nothing new on NRTL since you followed it.'), false]);
     // The step has gone with the control that was pressed; the focus is on the page, and the next stop asks again.

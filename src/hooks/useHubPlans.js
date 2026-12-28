@@ -195,6 +195,8 @@ function startOf(uid, key) {
  *   draft: { current: { text: string, offer: object|null, from?: object|null, next?: object } }, cleared: number,   the words in the box (with the guide: the
  *           thought they came from too, and what the box has after them), and how often they were taken out of it
  *   board: { current: object|null },   what the player last picked on the board
+ *   arriving: { current: 'page'|'box'|null },   what the Plans tab gives the focus to when it is drawn next, dropped as it is given: the plan's page
+ *           just asked for, here or on an Overview, or the box
  *   page: { id: string, kind: 'choose'|'followed', status: 'loading'|'ready'|'error', facts: object|null, busy: 'follow'|'stop'|null, error: object|null, said: string|null,
  *           chart: { status: 'loading'|'ready'|'refused'|'error', picture?: object, code?: string }|null }|null,   no chart: it is off, or the plan has ended
  *   openPage: (row: object) => void, retryChart: () => void, closePage: () => void, follow: () => Promise<boolean>, stopFollowing: () => Promise<boolean>,   true once the plan is another thing than it was: its control has gone
@@ -228,12 +230,13 @@ export default function useHubPlans({ noBook = null } = {}) {
   const outRef = useRef(0);
   // The finished plans the newest read of the tab was asked with; `failed`: it did not come, and `at` is when the run had last moved then.
   const askedRef = useRef(NOT_ASKED);
-  // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; the
-  // page that is open; and the followed row that is.
+  // The run's loop, for this owner; whether the app was hidden since it last asked; the words in the box; the board's choices; what the
+  // tab gives the focus to; the page that is open; and the followed row that is.
   const loopRef = useRef(null);
   const awayRef = useRef(false);
   const draft = useRef(NO_DRAFT);
   const board = useRef(null);
+  const arriving = useRef(null);
   const pageRef = useRef(null);
   const monitorRef = useRef(null);
 
@@ -639,6 +642,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     outRef.current = 0;
     draft.current = NO_DRAFT;
     board.current = null;
+    arriving.current = null;
     turn(null);
     watch(null);
     const gone = () => {
@@ -701,6 +705,7 @@ export default function useHubPlans({ noBook = null } = {}) {
     draft,
     cleared,
     board,
+    arriving,
     page: page?.key === key ? page : null,
     openPage,
     retryChart,

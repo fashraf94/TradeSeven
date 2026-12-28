@@ -10,6 +10,7 @@
 //   [data-hub="shell"]     the hub root   → hubWidth
 //   [data-ft-bottom-nav]   App's nav      → navHeight
 //   [data-hub-strip]       the strip      → stripHeight
+//   [data-hub-followed]    the list of the plans followed (sections/FollowedRows.jsx) → followedWidth; none given: a phone's
 // Every other element keeps jsdom's own (zero) box. It proves the arithmetic
 // the code is given, not real geometry; the headless-browser measurements in
 // the S1 build report do that.
@@ -23,7 +24,7 @@ import { fileURLToPath } from 'node:url';
 const box = (width, height) => ({ x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height, toJSON() { return this; } });
 
 export function installFakeLayout(initial = {}) {
-  const state = { hubWidth: 1280, navHeight: 64, stripHeight: 66, ...initial };
+  const state = { hubWidth: 1280, navHeight: 64, stripHeight: 66, followedWidth: 0, ...initial };
   const observers = new Set();
   const originalRO = globalThis.ResizeObserver;
   const originalRect = Element.prototype.getBoundingClientRect;
@@ -40,6 +41,7 @@ export function installFakeLayout(initial = {}) {
     if (this.matches?.('[data-hub="shell"]')) return box(state.hubWidth, 900);
     if (this.matches?.('[data-ft-bottom-nav]')) return box(state.hubWidth, state.navHeight);
     if (this.matches?.('[data-hub-strip]')) return box(state.hubWidth, state.stripHeight);
+    if (this.matches?.('[data-hub-followed]')) return box(state.followedWidth, 400);
     return originalRect.call(this);
   };
 

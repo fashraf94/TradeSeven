@@ -343,7 +343,7 @@ const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'u
 const GUIDE_FILES = ['GuideScope.jsx', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx'];
 const GUIDE_MODELS = ['guideContext.js', 'guideCopy.js', 'guideExamples.js', 'guideModel.js', 'useGuideMarks.js'];
 /** Monitoring in tabs (the go of Dec 27, 2026): the open row, its slides and their parts, and its models. Its tour and its replay are on usePlanPlay's clock. */
-const MONITOR_FILES = ['sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx'];
+const MONITOR_FILES = ['sections/FollowedRows.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx'];
 const MONITOR_MODELS = ['followedIdea.js', 'monitorCopy.js', 'monitorDrawings.js', 'monitorModel.js', 'replayDrawings.js', 'replayModel.js'];
 /**
  * The plan page, session 1's NAMED ADDITION (the go of 23 Dec 2026, answer 6: "usePlanPlay.js with one frame request, one frame cancel and
