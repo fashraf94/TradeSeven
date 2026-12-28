@@ -1,8 +1,8 @@
 # The Contrarian's sentences, how near the floor and the trend: the build record
 
-Sun Dec 27, 2026. Branch `claude/contrarian-near-and-trend`, cut from main at `b0b275397` (pull request 1248 is in it). Ordered by the plan thread's build prompt of Dec 27, 6:18 PM CT. Builder: Claude, Opus 5.6. The founder approves the words, marks the pull request ready and merges.
+Sun Dec 27, 2026. Branch `claude/contrarian-near-and-trend`, cut from main at `b0b275397` (pull request 1248 is in it). Ordered by the plan thread's build prompt of Dec 27, 6:18 PM CT. Builder: Claude, Opus 5.6. The plan thread reads the head, then the founder marks the pull request ready and merges.
 
-Four of the Contrarian's sentences say more than they did. On a night with no dip, the sentence says how far the close is above the floor. On a setup, it opens with the trend the stock is in. **The words are drafts. The founder has not approved them.**
+Four of the Contrarian's sentences say more than they did. On a night with no dip, the sentence says how far the close is above the floor. On a setup, it opens with the trend the stock is in. **The founder approved the words as written on Dec 27, 2026,** after seeing them on the local page (section 10).
 
 ## 1. Today's sentence beside the draft
 
@@ -44,7 +44,7 @@ This is how the two places already worked. It means **the trend does not show on
 
 | Part | Where | What it does |
 |---|---|---|
-| The words | `api/_utils/archetypeRead/lines.js`, one block named `VERSION_5_DRAFTS`; section 17 of the copy of record | B1, its two other forms, and the three openings. The lines version goes from 4 to 5. The read's version stays `archetype-read/1`. Version 4's block and section 16 stay as approved. |
+| The words | `api/_utils/archetypeRead/lines.js`, one block named `VERSION_5` (`VERSION_5_DRAFTS` until the approval); section 17 of the copy of record | B1, its two other forms, and the three openings. The lines version goes from 4 to 5. The read's version stays `archetype-read/1`. Version 4's block and section 16 stay as approved. |
 | The gap | `percentOverCutOf` in `api/_utils/archetypeRead/format.js` | The close less the floor, over the floor, in tenths of a percent, cut, on exact decimals. It says apart whether the two are the same number. |
 | The trend | `ctTrendOf` in `api/_utils/archetypeRead/families.js` | Takes `ct1/trend` off the stored row when it is one of the three words. Anything else is "not known". |
 | Putting them in the sentence | `api/_utils/archetypeRead/read.js` | Swaps the one part of the line. The codes, facts, steps, labels and levels are as they were. |
@@ -87,6 +87,8 @@ The reader also noted the prompt's own 1.3% (section 5, item 1).
 
 ## 8. The checks
 
+These are the checks before the approval. Section 10 has the ones after it.
+
 | Check | Result |
 |---|---|
 | Main brought in | `343194319`, which brought pull request 1247 (the 2027 holidays) after the full suite had run. No conflict, and no file in common. On the merged tree `1508a4134`: lint gate and production build exit code 0; of the 2,057 tests of the folders this touches, 2,056 passed and one ran past its 5 seconds on a busy Windows machine (`planUpdates/notes.test.js`). That file alone passes, 33 of 33. **The full suite was not run again on the merged tree;** GitHub runs it. |
@@ -116,11 +118,25 @@ The hash of Part 2 (the steps, the titles and the lines the steps share) did **n
 - The full suite on Windows. On Windows, 21 rows of the 119 whole-repository files are red for backslash paths, line ends and two timeouts. All 119 pass on Linux.
 - Nobody has seen these words in the app. Both switches they sit behind are off on main: `PLAN_PICTURE_MODE` (`api/_utils/planPicture/mode.js:9`) for the plan's page, and `SHARED_RESEARCH_FORM_MODE` (`src/config/sharedResearchFlags.js:172`) for the Monitoring panel.
 
-## 10. If the founder changes a word
+## 10. The founder's answer, and what it changed
 
-1. Change it in `VERSION_5_DRAFTS` (`api/_utils/archetypeRead/lines.js`) and in section 17 of `docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md`.
+On Dec 27, 2026 the founder approved the words as they stood on the local page: B1 in its three forms, and the three openings of R1, R2 and R9. Commit `35f993822` holds what followed:
+
+- **No word a player reads changed.** A script hashed every word the lines file gives out, before and after: the same. The pinned hashes of the words did not move, nor did the example answers. The local page's data, made again from the approved code, is the same byte for byte as the data the founder saw.
+- **The code:** the block `VERSION_5_DRAFTS` is now `VERSION_5`, and the notes that called its words drafts say they are approved.
+- **The copy of record:** section 17 has the approval and its date. Its pinned size and hash moved with that heading: 26,716 bytes, `a46555e9…`.
+
+Main was brought in first, at `0b6220cae`: the pilot audit's fixes (1251), the archetype's own sentence (1252) and the plain plan ideas (1254). No conflict, and no file in common.
+
+| Check, on `35f993822` | Result |
+|---|---|
+| Full suite, Linux, Node 20, on the approved words with main in | **Exit code 0.** Test Files: 2121 passed, 16 skipped (2137). Tests: 60756 passed, 231 skipped (60987). No row failed. |
+| Lint gate and production build, Linux, Node 20 | Both exit code 0 |
+| The tests of the lines, the plan's picture, the panel and the archetype's own sentence, Windows | 2,235 tests. One ran past its 5 seconds (`planUpdates/notes.test.js`, as before) and passes alone. |
+
+**If a word changes later:**
+
+1. Change it in `VERSION_5` (`api/_utils/archetypeRead/lines.js`) and in section 17 of `docs/ARCHETYPE_READ_FIXED_LINES_TF_AND_DIVERSIFIER_V1_DEC22_2026.md`.
 2. Change it where the tests type it: `lines.test.js`, `read.test.js` and `linesFile.test.js`.
 3. Move the pinned hash in `lines.test.js` and the copy's size and hash in `linesFile.test.js`.
 4. Write the example answers again: `WRITE_PLAN_PAGE_ANSWERS=1 npx vitest run api/_utils/planPicture/planPageAnswers.test.js`.
-
-If the founder approves them as they are, the block takes the name `VERSION_5` and section 17's heading says so. No word moves.
