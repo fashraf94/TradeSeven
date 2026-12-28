@@ -18,8 +18,13 @@ export const DV1_FAMILY = 'dv1';
 
 /** The packet's shape. A change of any field, name or format is a new version, with an exam sitting of its own. */
 export const PACKET_VERSION = 'archetype-sentence-packet/1';
-/** The checks on the model's answer. A change of any rule or list below is a new version. */
-export const CHECKS_VERSION = 'archetype-sentence-checks/1';
+/**
+ * The checks on the model's answer. A change of any rule or list below is a new version.
+ *   /2 (session 2, the plan thread's page of 27 Dec 2026): code's own names are refused, under a reason of their own
+ *      (`code_name`); a weekday on its own is refused (`date_not_in_packet/weekday_alone`); three likelihood words more
+ *      (unlikely, probable, probability) and two words more that only a clock can place (now, currently).
+ */
+export const CHECKS_VERSION = 'archetype-sentence-checks/2';
 
 /**
  * THE EXAMINED FAMILIES, a closed list of its own (the plan thread, 27 Dec 2026): NOT "every family the read registers".
@@ -178,11 +183,46 @@ export const END_VALUE = 'end_of_answer';
 /** The answer's keys, in the order the model writes them: all required, no other allowed. */
 export const ANSWER_KEYS = Object.freeze(['answer', 'reason', 'notKnown', 'sentence', END_FIELD]);
 
+// ── code's own names ────────────────────────────────────────────────────────
+
+/**
+ * Every key a packet holds, at any depth, but for the readings' own keys (READINGS above, which `readings` and
+ * `closeAgainst` are keyed by): a closed list. A test holds it against every packet the made-up rows can build, marks
+ * and all. The packet's shape is unchanged: these are its keys, written down.
+ */
+export const PACKET_KEYS = Object.freeze([
+  'packet', 'family', 'night', 'date', 'text', 'read', 'answer', 'code', 'reason', 'line', 'checks', 'id', 'holds', 'readings', 'name', 'closeAgainst', 'side', 'percent',
+  'levels', 'stop', 'target', 'stopSize', 'targetSize', 'targetOverStop', 'targetCloser', 'cover', 'sectorCovered', 'plan', 'followed', 'nextCheck', 'sessions', 'notKnown',
+]);
+
+/** Every name code gives a thing in a packet or in the answer: the families, the keys, the stored checks, the reasons, the whys, the answer words. */
+const NAMES_OF_CODE = [
+  ...EXAMINED_FAMILIES, ...PACKET_KEYS, ...ANSWER_KEYS,
+  ...Object.values(READINGS).flatMap((readings) => Object.keys(readings)),
+  ...Object.values(CHECK_IDS).flat(),
+  ...Object.values(CODES).flatMap((lines) => Object.values(lines).map((line) => line.reason)),
+  ...SENTENCE_ANSWERS, ...Object.values(SIDES), ...Object.values(WHY), END_VALUE,
+];
+/**
+ * CODE'S NAMES THAT ARE NO WORDS (the plan thread, 27 Dec 2026, session 2): a sentence never writes one. DERIVED from the
+ * lists of this file, never written by hand:
+ *   lineCodes    every line's code of an examined family: T1 to T9, D1 to D8
+ *   keysAndIds   every name of code's that holds a figure or a capital and no underscore: sma20, high20, low3,
+ *                closeAgainst, stopSize, nextCheck, tf1, dv1 and the like
+ * A name with an underscore is on neither list: any underscore at all is refused. A name that is an ordinary word is on
+ * neither list, and passes: close, levels, target, stop, plan, cover, read, night, line, name, side, percent.
+ */
+export const CODE_NAMES = Object.freeze({
+  lineCodes: Object.freeze(Object.values(CODES).flatMap((lines) => Object.keys(lines))),
+  keysAndIds: Object.freeze([...new Set(NAMES_OF_CODE)].filter((name) => !name.includes('_') && /[\p{N}\p{Lu}]/u.test(name))),
+});
+
 // ── why a sentence is not shown ─────────────────────────────────────────────
 
 /**
  * The reasons a sentence is refused and, for each, its categories: closed lists, counted by category. They are the first
  * look's section I, with `stray_tail` beside them: what stands after a sentence's end and is not the answer's own ending.
+ * Session 2 (the plan thread, 27 Dec 2026) added `weekday_alone` to the date reason, and the reason `code_name`.
  */
 export const REFUSED = Object.freeze({
   no_answer: Object.freeze(['deadline', 'model_error', 'model_refusal', 'output_cut_off', 'unparseable_output']),
@@ -196,7 +236,8 @@ export const REFUSED = Object.freeze({
   too_long: Object.freeze(['words', 'characters', 'both']),
   banned_word: Object.freeze(['action', 'likelihood', 'holding']),
   number_not_in_packet: Object.freeze(['rounded', 'in_words', 'other']),
-  date_not_in_packet: Object.freeze(['relative_word', 'wrong_weekday', 'other']),
+  date_not_in_packet: Object.freeze(['relative_word', 'wrong_weekday', 'weekday_alone', 'other']),
+  code_name: Object.freeze(['underscore', 'backtick', 'line_code', 'key_or_id']),
 });
 /**
  * What is noted and NOT refused: the answer's own ending stood after the sentence and was dropped before any check

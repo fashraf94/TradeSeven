@@ -5,11 +5,11 @@
 
 import { describe, it, expect } from 'vitest';
 import { checkAnswer, expectedOf } from './checks.js';
-import { CODES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
+import { CHECK_IDS, CODES, CODE_NAMES, DV1_FAMILY, EXAMINED_FAMILIES, SENTENCE_MAX_CHARS, SENTENCE_MAX_WORDS, TF1_FAMILY } from './model.js';
 import { packetOf } from './packet.js';
 import { PROMPT_NAME, SYSTEM_LINES, WHAT_IT_WEIGHS_DRAFTS, promptVersionOf, schemaOf, systemOf, userOf } from './prompt.js';
 import { READ_LINES } from './source.js';
-import { RELATIVE_DAY_WORDS, bannedIn, relativeDaysIn } from './words.js';
+import { BANNED_WORDS, RELATIVE_DAY_WORDS, bannedIn, relativeDaysIn } from './words.js';
 import { NAMES, PLAN_NO_CHECK, familyOf, inputFor } from './__fixtures__/rows.js';
 
 const FAMILIES = [TF1_FAMILY, DV1_FAMILY];
@@ -26,7 +26,14 @@ function pathsIn(v, path = '') {
   return [...(path === '' ? [] : [path]), ...Object.entries(v).flatMap(([k, x]) => pathsIn(x, path === '' ? k : `${path}.${k}`))];
 }
 const backticked = (text) => [...text.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-const wordsOf = (text) => (text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? []);
+/**
+ * A text's words, in small letters. A WORD JOINED BY A HYPHEN IS ONE WORD ("50-day"), since session 2: the Diversifier's
+ * text as the plan thread wrote it holds "its 50-day average", a reading's own name, which is three words and which
+ * code's lines hold too. Counted with the hyphen as a break it was four in a row, and the measure below turned red.
+ */
+const wordsOf = (text) => (text.toLowerCase().match(/[\p{L}\p{N}'-]+/gu) ?? []);
+/** The one fixed line that names code's own names, to say they are never written: its three examples are values, not fields. */
+const CODE_NAMES_LINE = '- Never write a key, an id or a line\'s code from the packet (`sma20`, `regime_stack`, `T1`): they are code\'s names, not words.';
 const runsOf = (text, n) => { const w = wordsOf(text); return Array.from({ length: Math.max(0, w.length - n + 1) }, (_, i) => w.slice(i, i + n).join(' ')); };
 
 describe('the system words', () => {
@@ -53,7 +60,9 @@ describe('the system words', () => {
       const lastNames = new Set([...paths].map((path) => path.split('.').at(-1)));
       return (word) => paths.has(word) || lastNames.has(word);
     });
-    const named = SYSTEM_LINES.flatMap(backticked);
+    // the line on code's own names is read by its own test below: its examples are a key, an id and a line's code
+    expect(SYSTEM_LINES.filter((line) => line === CODE_NAMES_LINE)).toHaveLength(1);
+    const named = SYSTEM_LINES.filter((line) => line !== CODE_NAMES_LINE).flatMap(backticked);
     expect(named.length).toBeGreaterThan(30);
     expect(named.filter((word) => !ofTheAnswer.includes(word) && !holders.some((holds) => holds(word)))).toEqual([]);
     // the one field only one family's packets hold
@@ -76,10 +85,17 @@ describe('the system words', () => {
     expect(all).toContain('at most 30 words and 240 characters');
     const rule5 = SYSTEM_LINES.filter((line) => bannedIn(line) !== null);
     expect(rule5).toHaveLength(1);
-    expect(rule5[0]).toBe('- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, probably, tends to, high probability, odds, chance.');
+    expect(rule5[0]).toBe('- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, unlikely, probably, probable, probability, tends to, high probability, odds, chance.');
+    // every word of rule 5 is named there by one of its forms, the three of session 2 among them
+    for (const [category, forms] of Object.entries(BANNED_WORDS)) {
+      const named = forms.filter((form) => new RegExp(`(?:: |, )${form}(?:,|\\.$)`).test(rule5[0]));
+      expect(named.length, category).toBeGreaterThanOrEqual(category === 'likelihood' ? 12 : 3);
+    }
+    for (const word of ['unlikely', 'probable', 'probability']) expect(rule5[0], word).toMatch(new RegExp(`, ${word},`));
     const days = SYSTEM_LINES.filter((line) => relativeDaysIn(line).length > 0);
     expect(days).toHaveLength(1);
-    expect(relativeDaysIn(days[0]).map((w) => w.word)).toEqual(['today', 'tomorrow', 'yesterday', 'tonight', 'last night', 'this morning', 'next week']);
+    expect(relativeDaysIn(days[0]).map((w) => w.word)).toEqual(['today', 'tomorrow', 'yesterday', 'tonight', 'now', 'currently', 'last night', 'this morning', 'next week']);
+    expect(RELATIVE_DAY_WORDS).toEqual(['today', 'tomorrow', 'yesterday', 'tonight', 'now', 'currently']);
     for (const word of RELATIVE_DAY_WORDS) expect(days[0], word).toContain(`"${word}"`);
     // and what the checks hold on a date and on a number in words
     expect(all).toContain('write a date whole, as its `text`: never a weekday, a month or a day of the month on its own.');
@@ -97,7 +113,22 @@ describe('the system words', () => {
     expect(/leaves out|one thing/i.test(all)).toBe(false);
   });
   it('they name no family, no archetype and no line\'s code: the same words go to every family', () => {
-    for (const line of SYSTEM_LINES) expect(/trend follower|diversifier|contrarian|momentum|\b[TDN]\d\b|tf1|dv1/i.test(line), line).toBe(false);
+    // but for the one line that says code's own names are never written, which shows three of them
+    for (const line of SYSTEM_LINES.filter((l) => l !== CODE_NAMES_LINE)) expect(/trend follower|diversifier|contrarian|momentum|\b[TDN]\d\b|tf1|dv1/i.test(line), line).toBe(false);
+    expect(/trend follower|diversifier|contrarian|momentum|tf1|dv1/i.test(CODE_NAMES_LINE)).toBe(false);
+  });
+  it('they say code\'s own names are never written (session 2), in "THE SENTENCE", and each example is one the checks refuse', () => {
+    const at = SYSTEM_LINES.indexOf(CODE_NAMES_LINE);
+    expect(at).toBeGreaterThan(SYSTEM_LINES.indexOf('THE SENTENCE'));
+    expect(backticked(CODE_NAMES_LINE)).toEqual(['sma20', 'regime_stack', 'T1']);
+    // a key that holds a figure, an id joined by an underscore, a line's code: one of each kind the check counts
+    expect(CODE_NAMES.keysAndIds).toContain('sma20');
+    expect(CHECK_IDS[TF1_FAMILY]).toContain('regime_stack');
+    expect(CODE_NAMES.lineCodes).toContain('T1');
+    const packet = packetsOf(TF1_FAMILY)[0];
+    const want = expectedOf(packet);
+    const refusedFor = (name) => checkAnswer({ packet, came: { output: { ...want, notKnown: [...want.notKnown], sentence: `What I weigh is the ${name} here.`, end: 'end_of_answer' } } }).refused.map((r) => `${r.code}/${r.category}`);
+    expect(['sma20', 'regime_stack', 'T1'].map(refusedFor)).toEqual([['code_name/key_or_id'], ['code_name/underscore'], ['code_name/line_code']]);
   });
 });
 
@@ -115,7 +146,7 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
     it('1. an order of what it weighs: numbered from 1, and each item names packet fields', () => {
       expect(lines[0]).toBe('WHAT YOU WEIGH, IN THIS ORDER');
       expect(items.map((line) => Number(line.split('.')[0]))).toEqual(items.map((_, i) => i + 1));
-      expect(items.length).toBe(family === TF1_FAMILY ? 4 : 3);
+      expect(items.length).toBe(4);
       for (const item of items) expect(backticked(item).length, item).toBeGreaterThanOrEqual(1);
       // the order stands first, and what follows it is the two fixed blocks
       expect(lines.slice(1, 1 + items.length)).toEqual(items);
@@ -126,12 +157,20 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
         expect(/trend follower|diversifier|contrarian|momentum|chaser|archetype|\b[TDN]\d\b|tf1|dv1/i.test(line), line).toBe(false);
         expect(bannedIn(line), line).toBeNull();
       }
-      // no run of four words in a row is a run of one of code's lines for the family
+      // no run of four words in a row is a run of one of code's lines for the family (a word joined by a hyphen is one word)
       const ofTheLines = new Set(Object.keys(CODES[family]).flatMap((code) => runsOf(READ_LINES[code], 4)));
       expect(ofTheLines.size).toBeGreaterThan(50);
       expect(lines.flatMap((line) => runsOf(line.replaceAll('`', ''), 4)).filter((run) => ofTheLines.has(run))).toEqual([]);
       // the measure bites: a line of code's own, planted, is found
       expect(runsOf(READ_LINES[Object.keys(CODES[family])[0]], 4).filter((run) => ofTheLines.has(run)).length).toBeGreaterThan(5);
+      // and so are four words of one, planted inside the family's text
+      const borrowed = wordsOf(READ_LINES[Object.keys(CODES[family])[0]]).slice(4, 8).join(' ');
+      expect(runsOf(`${lines[1]} zz ${borrowed} zz`, 4).filter((run) => ofTheLines.has(run))).toEqual([borrowed]);
+    });
+    it('1. the runs of THREE words it shares with code\'s lines, by hand: a reading\'s own name, and no more', () => {
+      const ofTheLines = new Set(Object.keys(CODES[family]).flatMap((code) => runsOf(READ_LINES[code], 3)));
+      const shared = [...new Set(lines.flatMap((line) => runsOf(line.replaceAll('`', ''), 3)).filter((run) => ofTheLines.has(run)))];
+      expect(shared).toEqual(family === TF1_FAMILY ? [] : ['its sector fund', 'its 50-day average']);
     });
     it('2. it weighs only what packet /1 holds: every field it names is a path of the family\'s packets', () => {
       const held = new Set(packetsOf(family).flatMap((p) => pathsIn(p)));
@@ -143,7 +182,7 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
     });
     it('3. it says what the sentence is for: the fact that most supports code\'s answer, and the one that most cuts against it', () => {
       const at = lines.indexOf('WHAT THE SENTENCE IS FOR');
-      expect(lines[at + 1]).toBe('Say the fact that most supports code\'s answer and, where there is one, the fact that most cuts against it. Between two facts, the one higher in the order above weighs more.');
+      expect(lines[at + 1]).toBe('Say the fact that most supports code\'s answer and, where there is one, the fact that most cuts against it. Between two facts, the one higher in the order above weighs more. A fact that cuts against the answer is said as a fact: the answer stays code\'s.');
     });
     it('4. it fixes the voice: first person, as code\'s lines speak, about the named day, never "today"', () => {
       const at = lines.indexOf('YOUR VOICE');
@@ -154,7 +193,7 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
 
   it('the Trend Follower\'s: its own price action, how stretched it is, volume, then the stop\'s size against the target\'s; nothing of a sector, a market or a fund', () => {
     const items = draftOf(TF1_FAMILY).filter((line) => /^\d+\. /.test(line));
-    expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual(['The stock\'s own price action', 'How stretched it is', 'Volume', 'The stop\'s size against the target\'s']);
+    expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual(['The stock\'s own price action', 'How stretched it is', 'Volume', 'On a found night, the stop\'s size against the target\'s']);
     expect(items.map(backticked)).toEqual([
       ['readings.close', 'readings.sma20', 'readings.sma50', 'readings.sma50_5ago', 'readings.low3', 'readings.high20', 'closeAgainst.sma20', 'closeAgainst.sma50', 'closeAgainst.high20'],
       ['readings.close', 'readings.extension_limit', 'closeAgainst.extension_limit'],
@@ -163,23 +202,52 @@ describe('the two "what it weighs" texts: DRAFTS, and the four requirements of t
     ]);
     for (const line of draftOf(TF1_FAMILY)) expect(/sector|market|fund|cover/i.test(line), line).toBe(false);
   });
-  it('the Diversifier\'s: what the player\'s plans already cover, the stock against its sector fund over 20 sessions, then the stop against the target', () => {
+  it('the Diversifier\'s: whether its sector is covered, the stock against its sector fund over 20 sessions, its price against its 50-day average, then the stop against the target', () => {
     const items = draftOf(DV1_FAMILY).filter((line) => /^\d+\. /.test(line));
-    expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual(['What the player\'s plans already cover', 'The stock beside its sector fund across 20 sessions', 'The stop\'s size against the target\'s']);
+    expect(items.map((line) => line.slice(3, line.indexOf(':')))).toEqual([
+      'Whether the player\'s other followed plans already sit in its sector', 'The stock beside its sector fund across 20 sessions', 'The stock\'s own price against its 50-day average',
+      'On a found night, the stop\'s size against the target\'s',
+    ]);
     expect(items.map(backticked)).toEqual([
       ['cover.sectorCovered'],
       ['readings.stock_move_20', 'readings.sector_move_20'],
+      ['readings.close', 'readings.sma50', 'readings.close_prev', 'readings.sma50_prev', 'closeAgainst.sma50', 'readings.high20', 'closeAgainst.high20'],
       ['levels.stopSize', 'levels.targetSize', 'levels.targetOverStop'],
     ]);
     for (const line of draftOf(DV1_FAMILY)) expect(/market/i.test(line), line).toBe(false);
+  });
+  it('the two texts, whole, as the plan thread wrote them on 27 Dec 2026 (session 2, A1): any change of a word turns this red', () => {
+    const forAndVoice = [
+      'WHAT THE SENTENCE IS FOR',
+      'Say the fact that most supports code\'s answer and, where there is one, the fact that most cuts against it. Between two facts, the one higher in the order above weighs more. A fact that cuts against the answer is said as a fact: the answer stays code\'s.',
+      'YOUR VOICE',
+      'First person, as code\'s line speaks: "I", "my". About the night named in `night.text`, never "today".',
+    ];
+    expect(draftOf(TF1_FAMILY)).toEqual([
+      'WHAT YOU WEIGH, IN THIS ORDER',
+      '1. The stock\'s own price action: `readings.close` beside `readings.sma20`, `readings.sma50`, `readings.sma50_5ago`, `readings.low3` and `readings.high20`, with `closeAgainst.sma20`, `closeAgainst.sma50` and `closeAgainst.high20`.',
+      '2. How stretched it is: `readings.close` beside `readings.extension_limit`, with `closeAgainst.extension_limit`.',
+      '3. Volume: `readings.volume_multiple` beside `readings.volume_floor`.',
+      '4. On a found night, the stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`, where the packet holds them.',
+      ...forAndVoice,
+    ]);
+    expect(draftOf(DV1_FAMILY)).toEqual([
+      'WHAT YOU WEIGH, IN THIS ORDER',
+      '1. Whether the player\'s other followed plans already sit in its sector: `cover.sectorCovered`, on the nights the packet holds it.',
+      '2. The stock beside its sector fund across 20 sessions: `readings.stock_move_20` beside `readings.sector_move_20`.',
+      '3. The stock\'s own price against its 50-day average: `readings.close` beside `readings.sma50`, and `readings.close_prev` beside `readings.sma50_prev`, with `closeAgainst.sma50`; then `readings.high20` with `closeAgainst.high20`.',
+      '4. On a found night, the stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`, where the packet holds them.',
+      ...forAndVoice,
+    ]);
   });
 });
 
 describe('the version: the prompt\'s name and the hash of the family\'s whole words', () => {
   it('each family\'s version, written by hand: any change of a word is a new version, on purpose', () => {
     expect(PROMPT_NAME).toBe('archetype-sentence/1');
-    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:3391f72b166e');
-    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:b86f51e0c268');
+    // session 1's were 3391f72b166e and b86f51e0c268. Session 2 changed the two texts and three fixed lines (A1, A2, A4)
+    expect(promptVersionOf(TF1_FAMILY)).toBe('archetype-sentence/1:dab06ab439de');
+    expect(promptVersionOf(DV1_FAMILY)).toBe('archetype-sentence/1:39319cae8acb');
   });
   it('the two families\' versions differ, and each is the same every time', () => {
     expect(promptVersionOf(TF1_FAMILY)).not.toBe(promptVersionOf(DV1_FAMILY));

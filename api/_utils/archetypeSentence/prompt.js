@@ -41,9 +41,10 @@ export const SYSTEM_LINES = Object.freeze([
   '- Do not repeat code\'s line and do not reword it. The player has just read it.',
   '- Every fact is the packet\'s. Write every number exactly as the packet writes it: never round one, never work out a new one, and never write a number as a word ("twice", "doubled", "a third") unless the packet does.',
   '- Call a reading by the words of its `name` (for example "20-day average"), never by a short form of your own.',
+  '- Never write a key, an id or a line\'s code from the packet (`sma20`, `regime_stack`, `T1`): they are code\'s names, not words.',
   '- Write no date that is not in the packet, and write a date whole, as its `text`: never a weekday, a month or a day of the month on its own.',
-  '- Never write a day that only a clock can place: "today", "tomorrow", "yesterday", "tonight", "last night", "this morning", "next week" and the like.',
-  '- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, probably, tends to, high probability, odds, chance.',
+  '- Never write a day that only a clock can place: "today", "tomorrow", "yesterday", "tonight", "now", "currently", "last night", "this morning", "next week" and the like.',
+  '- Never use these words, in any form: buy, sell, enter, trade, position, portfolio, menu, usually, typically, historically, often, likely, unlikely, probably, probable, probability, tends to, high probability, odds, chance.',
   '- Say nothing about past results, a size to take or money to risk.',
   '- One sentence means one: no abbreviation that ends in a full stop, no quotation marks, nothing after its end, no line break.',
 ]);
@@ -54,6 +55,9 @@ export const SYSTEM_LINES = Object.freeze([
 // Ruling 7 of the go page (27 Dec 2026): one new short text for each family; no name, no catchphrase, no word of rule 5.
 // The archetype thread reads them, then the founder approves them. They are part of the prompt's version, so they must be
 // settled before the exam pack is built. Until `approved` below is true, no paid run and no live call may use them.
+//
+// THE WORDS BELOW ARE THE ARCHETYPE THREAD'S AND THE PLAN THREAD'S, word for word (session 2, the plan thread's page of
+// 27 Dec 2026, A1): they replace session 1's two drafts. The founder had not approved them when they were set here.
 //
 // The four requirements of the exam's changes (27 Dec 2026), each held by a test:
 //   1  an order of what it weighs; each item names packet fields; no name, no catchphrase, no phrase of code's own lines,
@@ -66,7 +70,7 @@ export const SYSTEM_LINES = Object.freeze([
 
 const FOR_AND_VOICE = Object.freeze([
   'WHAT THE SENTENCE IS FOR',
-  'Say the fact that most supports code\'s answer and, where there is one, the fact that most cuts against it. Between two facts, the one higher in the order above weighs more.',
+  'Say the fact that most supports code\'s answer and, where there is one, the fact that most cuts against it. Between two facts, the one higher in the order above weighs more. A fact that cuts against the answer is said as a fact: the answer stays code\'s.',
   'YOUR VOICE',
   'First person, as code\'s line speaks: "I", "my". About the night named in `night.text`, never "today".',
 ]);
@@ -80,14 +84,15 @@ export const WHAT_IT_WEIGHS_DRAFTS = Object.freeze({
       '1. The stock\'s own price action: `readings.close` beside `readings.sma20`, `readings.sma50`, `readings.sma50_5ago`, `readings.low3` and `readings.high20`, with `closeAgainst.sma20`, `closeAgainst.sma50` and `closeAgainst.high20`.',
       '2. How stretched it is: `readings.close` beside `readings.extension_limit`, with `closeAgainst.extension_limit`.',
       '3. Volume: `readings.volume_multiple` beside `readings.volume_floor`.',
-      '4. The stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`.',
+      '4. On a found night, the stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`, where the packet holds them.',
       ...FOR_AND_VOICE,
     ]),
     [DV1_FAMILY]: Object.freeze([
       'WHAT YOU WEIGH, IN THIS ORDER',
-      '1. What the player\'s plans already cover: `cover.sectorCovered`, on the nights the packet holds it.',
+      '1. Whether the player\'s other followed plans already sit in its sector: `cover.sectorCovered`, on the nights the packet holds it.',
       '2. The stock beside its sector fund across 20 sessions: `readings.stock_move_20` beside `readings.sector_move_20`.',
-      '3. The stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`.',
+      '3. The stock\'s own price against its 50-day average: `readings.close` beside `readings.sma50`, and `readings.close_prev` beside `readings.sma50_prev`, with `closeAgainst.sma50`; then `readings.high20` with `closeAgainst.high20`.',
+      '4. On a found night, the stop\'s size against the target\'s: `levels.stopSize`, `levels.targetSize` and `levels.targetOverStop`, where the packet holds them.',
       ...FOR_AND_VOICE,
     ]),
   }),
