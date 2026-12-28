@@ -343,8 +343,8 @@ const PLANS_MODELS = ['plansTabs.js', 'planRunModel.js', 'planBoardModel.js', 'u
 const GUIDE_FILES = ['GuideScope.jsx', 'sections/GuidedMonitoring.jsx', 'sections/GuidedPage.jsx', 'sections/GuidedWork.jsx', 'sections/GuideExample.jsx', 'sections/GuideFollowed.jsx', 'sections/GuideMeet.jsx', 'sections/GuideParts.jsx', 'sections/GuidePlanSheet.jsx', 'sections/GuidePoints.jsx', 'sections/GuideThought.jsx'];
 const GUIDE_MODELS = ['guideContext.js', 'guideCopy.js', 'guideExamples.js', 'guideModel.js', 'useGuideMarks.js'];
 /** Monitoring in tabs (the go of Dec 27, 2026): its section and what leads there, the open row, its slides and their parts, and its models. Its tour and its replay are on usePlanPlay's clock. */
-const MONITOR_FILES = ['sections/FollowedRows.jsx', 'sections/FollowedShort.jsx', 'sections/MonitoringSection.jsx', 'sections/MonitorCalendar.jsx', 'sections/MonitorDig.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx'];
-const MONITOR_MODELS = ['followedIdea.js', 'monitorCalendarModel.js', 'monitorCopy.js', 'monitorDigModel.js', 'monitorDrawings.js', 'monitorModel.js', 'monitorPictures.js', 'replayDrawings.js', 'replayModel.js'];
+const MONITOR_FILES = ['sections/FollowedRows.jsx', 'sections/FollowedShort.jsx', 'sections/MonitoringSection.jsx', 'sections/MonitorCalendar.jsx', 'sections/MonitorDig.jsx', 'sections/MonitorNotes.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx'];
+const MONITOR_MODELS = ['followedIdea.js', 'monitorCalendarModel.js', 'monitorCopy.js', 'monitorDigModel.js', 'monitorDrawings.js', 'monitorModel.js', 'monitorNotesModel.js', 'monitorPictures.js', 'replayDrawings.js', 'replayModel.js'];
 /**
  * The plan page, session 1's NAMED ADDITION (the go of 23 Dec 2026, answer 6: "usePlanPlay.js with one frame request, one frame cancel and
  * the one effect that stops it on leaving"). The play's clock, and the only file of the page with any.

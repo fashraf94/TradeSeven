@@ -25,7 +25,7 @@ import { edgeWordsOf, FIELD, followWordOf, ladderOf, levelsOn, namesOn, REPLAY_L
 import { allLinesOf, linesAt, playOfReplay, replayFrameAt, replayMomentOf, replayOf, restingFrameOf, thenAndNowOf, VIEW, viewsOf } from '../hub/replayModel';
 import usePlanPlay from '../hub/usePlanPlay';
 import { Label, LoadingLine } from '../HubParts';
-import { Act, arriveHere, companyColor, DayAlone, Dot, Drawing, Line, Mark, Over, Reading, Sign, Slide } from './MonitorParts';
+import { Act, arriveHere, companyColor, DayAlone, Dot, Drawing, Line, Mark, Over, Reading, Sign, Slide, youColor } from './MonitorParts';
 import { Candles } from './PlanChart';
 import { Unseen } from './PlanParts';
 
@@ -58,8 +58,7 @@ function Views({ model, form, view, onPick }) {
 // ── the chart ───────────────────────────────────────────────────────────────
 
 const small = (form) => ({ fontSize: wordSizeOf(form), lineHeight: '15px', fontWeight: 600, whiteSpace: 'nowrap', padding: '0 4px', background: C.surface, fontVariantNumeric: 'tabular-nums' });
-/** The follow's violet, light enough for a small word on this ground. */
-const followColor = () => `color-mix(in srgb, ${cssVar('purple')} 55%, ${C.ink})`;
+
 const levelColor = (code) => ({ target: C.pos, stop: C.neg, sma50: C.ink2, report: companyColor() }[code] ?? C.gold);
 
 /** The names of the two averages' lines, with a piece of each. */
@@ -107,7 +106,7 @@ function Chart({ model, places, form, room, moment, name }) {
       </Drawing>
       {isThen ? steps.slice(0, step + 1).filter((one) => one.ring !== null && one.at >= places.from && one.at < shown).map((one) => <Ring key={one.number} step={one} x={x(one.at)} y={y(days[one.at][one.ring])} isLit={one === steps[step]} />) : null}
       {names ? <LineNames names={names.names} form={form} /> : null}
-      <Over drawing={FIELD} x={own.right ?? own.left} y={own.isLow ? FIELD.height : 0} by={own.isLow ? -15 : 0} isBefore={own.right !== null} isAfter={own.right === null} data-hub-replay-follow="" style={{ ...small(form), color: followColor() }}>
+      <Over drawing={FIELD} x={own.right ?? own.left} y={own.isLow ? FIELD.height : 0} by={own.isLow ? -15 : 0} isBefore={own.right !== null} isAfter={own.right === null} data-hub-replay-follow="" style={{ ...small(form), color: youColor() }}>
         {own.word}{own.day ? <span style={{ marginLeft: 6, fontWeight: 500, color: C.ink2 }}>{own.day}</span> : null}
       </Over>
       {words.map((one) => <Over key={one.id} drawing={FIELD} x={one.x} y={one.y} by={one.by - 7.5} isBefore={one.id !== 'now'} isAfter={one.id === 'now'} data-hub-replay-word={one.id} style={{ ...small(form), color: tones[one.tone] }}>{one.text}</Over>)}

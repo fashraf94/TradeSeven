@@ -407,7 +407,11 @@ describe('what built up', () => {
 
 describe('the tabs and their slides', () => {
   it('four names; the Plan tab\'s five slides, the second by whether a check ran; no slide of a price for an ended plan', () => {
-    expect(tabsOf(W.quiet.panel).map((tab) => [tab.id, tab.name, tab.slides.length])).toEqual([['plan', 'Plan', 5], ['calendar', 'Calendar', 0], ['dig', 'Dig Deeper', 0], ['notes', 'Agent Notes', 0]]);
+    const two = { slides: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }] };
+    const tabs = tabsOf(W.quiet.panel, { calendar: { ...two, home: 'b' }, dig: two, notes: null });
+    // A tab opens on its first slide where its model names no other, and what could not be read is one slide by the tab's own name.
+    expect(tabs.map((tab) => [tab.id, tab.name, tab.slides.map((slide) => slide.id), tab.home])).toEqual([['plan', 'Plan', ['idea', 'check', 'wrong', 'price', 'built'], 'idea'], ['calendar', 'Calendar', ['a', 'b'], 'b'], ['dig', 'Dig Deeper', ['a', 'b'], 'a'], ['notes', 'Agent Notes', ['notes'], 'notes']]);
+    expect(tabs[3].slides).toEqual([{ id: 'notes', name: 'Agent Notes' }]);
     expect(['before_on', 'quiet', 'unreadable', 'ended_player'].map((name) => planSlidesOf(W[name].panel).map((slide) => slide.name))).toEqual([
       ['The idea', 'First check', 'What proves it wrong', 'Price', 'What built up'], ['The idea', 'Last check', 'What proves it wrong', 'Price', 'What built up'], ['The idea', 'Last check', 'What proves it wrong', 'Price', 'What built up'],
       ['The idea', 'Last check', 'What proves it wrong', 'What built up'],
@@ -426,7 +430,7 @@ describe('every example, every part', () => {
     const price = priceSlideOf({ row, panel });
     const all = {
       row: rowStateOf(row, panel), head: headOf(panel, row, STOCK), idea: ideaSlideOf({ row, panel }), check: checkSlideOf({ row, panel, archetype: 'Trend Follower' }), buttons: buttonsOf(panel), beside: besideOf(panel, agentOf('Shadow')),
-      mind: mindOf({ row, panel, today }), wrong: wrongSlideOf({ row, panel, today }), price: price.isShown ? price.series.map((_, at) => price.lineAt(at)) : price.line, built: builtSlideOf({ row, panel }), tabs: tabsOf(panel),
+      mind: mindOf({ row, panel, today }), wrong: wrongSlideOf({ row, panel, today }), price: price.isShown ? price.series.map((_, at) => price.lineAt(at)) : price.line, built: builtSlideOf({ row, panel }), tabs: tabsOf(panel, {}),
     };
     const found = [];
     (function walk(v, path) { if (typeof v === 'string') found.push([path, v]); else if (v && typeof v === 'object') for (const [key, one] of Object.entries(v)) walk(one, `${path}.${key}`); }(all, name));

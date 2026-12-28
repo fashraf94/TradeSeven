@@ -26,6 +26,8 @@ export const arriveHere = (el) => el?.focus({ preventScroll: true });
 
 /** The company's own color, on its mark, its line and its report. */
 export const companyColor = () => cssVar('blue');
+/** The violet of what the player did, light enough for a small word on this ground. */
+export const youColor = () => `color-mix(in srgb, ${cssVar('purple')} 55%, ${C.ink})`;
 
 /** The marks of the approved drawing, on a field of 24, drawn in the text's own color. */
 const MARKS = /* @__PURE__ */ Object.freeze({

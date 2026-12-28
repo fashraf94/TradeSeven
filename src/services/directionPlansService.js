@@ -486,7 +486,7 @@ const panelShapes = () => {
     pattern: { now: orNone({ night: isDay, held: aNumber, of: aNumber, step: orNone({ number: isNumber, heading: isText }) }), replay: isTrueOrFalse },
     sources: [{ site: isText, day: aDay, parts: [isText] }],
     notes: {
-      weeks: [{ week: isDay, days: [aText], code: aText, numbers: { checks: isNumber, every: isTrueOrFalse }, did: orNone([{ day: isDay, code: isText }]), next: aDay }],
+      weeks: [{ week: isDay, days: [aText], code: aText, numbers: { checks: isNumber, gaps: isNumber, every: isTrueOrFalse }, did: orNone([{ day: isDay, code: isText }]), next: aDay }],
       older: isTrueOrFalse,
     },
   };

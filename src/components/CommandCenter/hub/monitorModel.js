@@ -84,7 +84,7 @@ export function nextCheckOf(check) {
 // ── the head ────────────────────────────────────────────────────────────────
 
 /** "One part of the idea still has no source.", or that neither has one; nothing when no part is open, or the parts were not read. */
-function openPartsLineOf(parts) {
+export function openPartsLineOf(parts) {
   if (!(parts?.open > 0)) return null;
   return parts.open > 1 ? M.head.noSource : M.head.oneOpen;
 }
@@ -458,9 +458,9 @@ export const planSlidesOf = (panel) => [
 
 /**
  * The four tabs: `{ id, name, slides, home }`, `home` the slide a tab opens on. What the other three hold comes from their own models (`more`, by the
- * tab). One without slides is not built yet: its name stands, and it opens nothing.
+ * tab); one whose part of the answer could not be read has one slide, by the tab's own name, which says so.
  */
-export function tabsOf(panel, more = {}) {
-  const tab = (id, { slides = [], home = slides[0]?.id } = {}) => ({ id, name: M.tabs[id], slides, home });
+export function tabsOf(panel, more) {
+  const tab = (id, held) => { const { slides, home = slides[0].id } = held ?? { slides: [{ id, name: M.tabs[id] }] }; return { id, name: M.tabs[id], slides, home }; };
   return [tab('plan', { slides: planSlidesOf(panel) }), ...['calendar', 'dig', 'notes'].map((id) => tab(id, more[id]))];
 }

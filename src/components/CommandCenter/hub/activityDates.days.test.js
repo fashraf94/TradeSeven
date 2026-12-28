@@ -4,7 +4,7 @@
 // and the weekdays between two marks of a picture. No holiday is known here: the closed days are the ones the server sends.
 
 import { describe, expect, it } from 'vitest';
-import { calendarDaysBetween, etMarketDate, weekdaysBetween } from './activityDates';
+import { calendarDaysBetween, etMarketDate, formatHubWeekday, marketDateAfter, weekdaysBetween } from './activityDates';
 
 describe('today in New York', () => {
   it('is New York\'s own date at any hour of the machine\'s clock, in winter and in summer', () => {
@@ -21,6 +21,18 @@ describe('the days from one day to another', () => {
   ])('%s to %s: %d', (from, to, days) => expect(calendarDaysBetween(from, to)).toBe(days));
   it('a day that is no date has no distance, and is never counted as none', () => {
     for (const bad of [null, undefined, '', 'soon', '2026-02-30', '2026-13-01', 20261231]) expect([calendarDaysBetween(bad, '2026-12-31'), calendarDaysBetween('2026-12-31', bad), weekdaysBetween(bad, '2026-12-31'), weekdaysBetween('2026-12-31', bad)], String(bad)).toEqual([null, null, [], []]);
+  });
+});
+
+describe('a day of a week (the agent\'s notes)', () => {
+  it('has its whole name, read from the date alone', () => {
+    expect(['2026-12-28', '2026-12-29', '2027-01-02', '2027-01-03'].map(formatHubWeekday)).toEqual(['Monday', 'Tuesday', 'Saturday', 'Sunday']);
+  });
+  it('is so many days after another, over a year\'s end, both changes of the clock and a leap day', () => {
+    expect([['2026-12-28', 0], ['2026-12-28', 4], ['2027-03-12', 3], ['2026-10-30', 3], ['2028-02-28', 2], ['2027-01-04', -7]].map(([day, n]) => marketDateAfter(day, n))).toEqual(['2026-12-28', '2027-01-01', '2027-03-15', '2026-11-02', '2028-03-01', '2026-12-28']);
+  });
+  it('is nothing for what is no date', () => {
+    for (const bad of [null, undefined, '', 'soon', '2026-02-30', 20261231]) expect([formatHubWeekday(bad), marketDateAfter(bad, 1)], String(bad)).toEqual(['', '']);
   });
 });
 

@@ -228,9 +228,32 @@ export const MONITOR_COPY = /* @__PURE__ */ Object.freeze({
     linkHasSource: (stock) => `A source shows how it reaches ${stock}. Whether it is happening is still open.`,
     noSourceCounts: 'No source counts toward this plan yet.',
   }),
-  /** The agent's notes. */
+  /** The agent's notes: a week's page by its Monday. A line another screen has already ("Nothing touched the idea.", "You kept following.") is read from there. */
   notes: Object.freeze({
+    week: (day) => `Week of ${day}`,
+    writing: (agent) => `${agent.first}, still writing this week`,
+    /** The note: one or two of these. */
+    picked: (stock) => `You picked ${stock}.`,
+    noCheckDue: 'No check was due this week.',
     noCheckYet: 'No check yet this week.',
+    checked: (n) => (n === 1 ? 'I checked once this week.' : `I checked ${n} times this week.`),
+    news: 'I found news that touches the idea.',
+    against: 'Something counts against the idea. I left the call to you.',
+    gap: 'I could not read everything.',
+    reportsNow: (stock) => `${stock} reports this week.`,
+    reportsIn: (stock, n) => `${stock} reports in ${n === 1 ? '1 week' : `${n} weeks`}.`,
+    ended: 'This plan ended.',
+    youDid: 'What you did',
+    followed: (weekday) => `You followed the plan on ${weekday}.`,
+    again: 'You asked for another check.',
+    useful: 'You marked my update as useful.',
+    notUseful: 'You marked my update as not useful.',
+    stopped: 'You stopped following.',
+    nothing: 'Nothing this week.',
+    older: 'Older answers are kept with the plan, but not shown here.',
+    comesNext: 'What comes next',
+    nextCheck: (day) => `My next check is ${day}.`,
+    saved: 'Saved with this plan.',
   }),
   /** Read aloud. */
   spoken: Object.freeze({

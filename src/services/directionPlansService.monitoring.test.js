@@ -93,6 +93,8 @@ describe('the panel', () => {
       expect((await withPart('sources', undated)).sources).toEqual(undated);
       const notes = { ...said.notes, weeks: said.notes.weeks.map((week) => ({ ...week, did: null, code: null })) };
       expect((await withPart('notes', notes)).notes).toEqual(notes);
+      // Every number a page is written with is there, or there are no notes.
+      for (const name of ['checks', 'gaps', 'every']) expect((await withPart('notes', { ...said.notes, weeks: said.notes.weeks.map((week) => ({ ...week, numbers: { ...week.numbers, [name]: undefined } })) })).notes, name).toBeNull();
     });
     it('a newest update that is not whole is no panel to stand on: the read failed', async () => {
       for (const [key, v] of [['updateId', null], ['line', { text: '' }], ['line', 'x'], ['answers', null], ['answers', [7]], ['current', 'yes'], ['why', 'x'], ['read', { headlines: 'six' }]]) expect(await panelFrom({ panel: { ...said, update: { ...said.update, [key]: v } } }), key).toEqual(FAILED);

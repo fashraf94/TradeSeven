@@ -496,7 +496,7 @@ function withoutForm(code) {
   for (let next = withoutSwitch(code, readsFormFirst); next.count > 0; next = withoutSwitch(next.text, readsFormFirst)) out = { text: next.text, count: out.count + next.count };
   return out;
 }
-const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|SectionName|FollowingLine|OverviewFollowed|BookFinding|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorCalendarModel|monitorDigModel|monitorDrawings|monitorPictures|ideaPictures|replayModel|replayDrawings|MonitorCalendar|MonitorDig|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|MonitoringSection|FollowedRows|FollowedShort)(?:\.jsx?)?["']/;
+const PLANS_NAMES = /SHARED_RESEARCH_FORM_MODE|HubPlansContext|HubPlansScope|PLANS_HUB_COPY|PilotBand|PilotSections|PilotAgentSheet|PlansPanel|PlansCount|SectionName|FollowingLine|OverviewFollowed|BookFinding|UpdatesPlace|useHubPlans|plansSheetLapsed|pilotGridStyle|\/(?:plansTabs|pilotBand|hubState|PlansTab|NoticeSheet|planRunModel|planBoardModel|useRunTicks|DirectionBox|RunPanel|PlanBoard|PlanPage|PlanParts|hubPlansRun|planChartModel|planPlayModel|usePlanPlay|PlanChart|PlanPlayer|PlanSideCards|followedIdea|monitorCopy|monitorModel|monitorCalendarModel|monitorDigModel|monitorDrawings|monitorNotesModel|monitorPictures|ideaPictures|replayModel|replayDrawings|MonitorCalendar|MonitorDig|MonitorNotes|MonitorParts|MonitorPicture|MonitorPlan|MonitorReplay|Monitoring|MonitoringSection|FollowedRows|FollowedShort)(?:\.jsx?)?["']/;
 const FORM_FILES = Object.freeze([
   // [file, the exports the switch-off graph takes from it, the form switch's sites it holds]
   [SCOPE, ['default'], 1],
@@ -514,8 +514,8 @@ const FORM_MODULES = Object.freeze(['HubPlansScope.jsx', 'NoticeSheet.jsx', 'Pil
   // The plan page, session 1 (the go of 23 Dec 2026): the chart, its play and the side cards.
   'hub/planChartModel.js', 'hub/planPlayModel.js', 'hub/usePlanPlay.js', 'sections/PlanChart.jsx', 'sections/PlanPlayer.jsx', 'sections/PlanSideCards.jsx',
   // Monitoring in tabs (the go of Dec 27, 2026): the plans followed, and what opens under one.
-  'hub/followedIdea.js', 'hub/monitorCalendarModel.js', 'hub/monitorCopy.js', 'hub/monitorDigModel.js', 'hub/monitorDrawings.js', 'hub/monitorModel.js', 'hub/monitorPictures.js', 'hub/replayDrawings.js', 'hub/replayModel.js',
-  'sections/FollowedRows.jsx', 'sections/MonitorCalendar.jsx', 'sections/MonitorDig.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx',
+  'hub/followedIdea.js', 'hub/monitorCalendarModel.js', 'hub/monitorCopy.js', 'hub/monitorDigModel.js', 'hub/monitorDrawings.js', 'hub/monitorModel.js', 'hub/monitorNotesModel.js', 'hub/monitorPictures.js', 'hub/replayDrawings.js', 'hub/replayModel.js',
+  'sections/FollowedRows.jsx', 'sections/MonitorCalendar.jsx', 'sections/MonitorDig.jsx', 'sections/MonitorNotes.jsx', 'sections/MonitorParts.jsx', 'sections/MonitorPicture.jsx', 'sections/MonitorPlan.jsx', 'sections/MonitorReplay.jsx', 'sections/Monitoring.jsx',
   // Monitoring as its own section (the go of Dec 28, 2026): the section, and the short rows that lead to it.
   'sections/FollowedShort.jsx', 'sections/MonitoringSection.jsx']
   .map((name) => `src/components/CommandCenter/${name}`).concat(['src/data/ideaPictures.js', 'src/hooks/hubPlansRun.js', 'src/hooks/useHubPlans.js', 'src/services/directionPlansService.js']));

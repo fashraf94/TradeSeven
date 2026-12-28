@@ -4,10 +4,9 @@
 // slides' names. It opens under the followed plan it belongs to (FollowedRows.jsx) and draws what the hook read for it (src/hooks/useHubPlans.js).
 //   - THE WORDS AROUND THE AGENT each have a stored fact behind them. They light one after another, once; a press lights one and goes to the
 //     tab, the slide and the day it belongs to.
-//   - THE TABS open by a press or by the arrow keys, as the hub's own sections do. Each keeps the slide the player left it on. One that is not built
-//     yet has its name and opens nothing.
+//   - THE TABS open by a press or by the arrow keys, as the hub's own sections do. Each keeps the slide the player left it on.
 //   - THE SLIDES move by a swipe (the browser's own), by a mouse drag, by the arrows, by the arrow keys and by their names, and left always
-//     goes back. A slide out of view cannot be reached. A drag never presses what is under it.
+//     goes back. A slide out of view cannot be reached. A drag never presses what is under it. Of many slides the names around the open one stand.
 //   - THE HEIGHT does not change while the player moves around in a tab: every line it can say has its room from the start. Another tab may need
 //     more, and never takes any away.
 //   - With reduced motion there is no tour, no light on a wire, and a slide changes at once.
@@ -29,6 +28,7 @@ import { calendarOf, calendarSlidesOf, monthOf, shownAt, SHOWN } from '../hub/mo
 import { digSlides } from '../hub/monitorDigModel';
 import { formOf, mindPlacesOf, tourFrameAt, tourMomentOf, tourOf } from '../hub/monitorDrawings';
 import { headOf, mindOf, tabsOf } from '../hub/monitorModel';
+import { notesSlidesOf } from '../hub/monitorNotesModel';
 import { PerGameLoadoutContext } from '../hub/perGameLoadoutContext';
 import { pilotArchetypeOf } from '../hub/pilotBand';
 import { stockOf } from '../hub/planBoardModel';
@@ -36,6 +36,7 @@ import usePlanPlay from '../hub/usePlanPlay';
 import { Label, LoadingLine } from '../HubParts';
 import MonitorCalendar from './MonitorCalendar';
 import MonitorDig from './MonitorDig';
+import MonitorNotes from './MonitorNotes';
 import MonitorPlan from './MonitorPlan';
 import { Act, companyColor, Labels, Light, Mark, Said, StateDot } from './MonitorParts';
 import { Unseen } from './PlanParts';
@@ -78,7 +79,7 @@ function Word({ word, place, form, isLit, onPress, reducedMotion }) {
  * The words with their wires, and what the lit one says. The tour keeps its moment here, so the agent's own drawing (`children`) is not drawn
  * again with it.
  * @param {Array} p.words     mindOf(...)'s
- * @param {function} p.onGo   go to where a word belongs, when that is built
+ * @param {function} p.onGo   go to where a word belongs
  */
 function Mind({ words, form, reducedMotion, onGo, children }) {
   const places = useMemo(() => mindPlacesOf(words, form), [words, form]);
@@ -141,25 +142,24 @@ function Head({ head, form, titleId }) {
 
 // ── the tabs and the slides' names ──────────────────────────────────────────
 
-/** The four tabs. Left and right open the next one that holds something. */
+/** The four tabs. Left and right open the next one. */
 function Tabs({ tabs, open, form, panelId, onOpen }) {
-  const built = tabs.filter((one) => one.slides.length > 0);
   const onKeyDown = (event) => {
-    const to = rovingIndex(event.key, built.indexOf(open), built.length);
+    const to = rovingIndex(event.key, tabs.indexOf(open), tabs.length);
     if (to === null || event.altKey || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    onOpen(built[to].id);
-    event.currentTarget.querySelector(`[data-hub-monitor-tab="${built[to].id}"]`)?.focus({ preventScroll: true });
+    onOpen(tabs[to].id);
+    event.currentTarget.querySelector(`[data-hub-monitor-tab="${tabs[to].id}"]`)?.focus({ preventScroll: true });
   };
   return (
     <div role="tablist" aria-label={M.section.name} onKeyDown={onKeyDown} style={{ display: 'flex', gap: form.isPhone ? 0 : 4, justifyContent: form.isPhone ? 'space-between' : 'flex-start', padding: form.isPhone ? '0 6px' : '0 20px', borderBottom: `1px solid ${HAIR}` }}>
       {tabs.map((tab) => {
-        const [isOpen, isBuilt] = [tab === open, tab.slides.length > 0];
+        const isOpen = tab === open;
         const inset = form.isPhone ? 6 : 12;
         return (
           <button
-            key={tab.id} type="button" role="tab" id={`${panelId}-${tab.id}`} aria-selected={isOpen} aria-controls={isOpen ? panelId : undefined} aria-disabled={isBuilt ? undefined : true} tabIndex={isOpen ? 0 : -1} onClick={isBuilt ? () => onOpen(tab.id) : undefined} data-hub-monitor-tab={tab.id}
-            style={{ appearance: 'none', font: 'inherit', position: 'relative', display: 'flex', alignItems: 'center', gap: 8, minHeight: form.isPhone ? PHONE_TARGET : 45, padding: form.isNarrow ? '0 5px' : form.isPhone ? '0 7px' : '0 16px', border: 'none', background: 'transparent', whiteSpace: 'nowrap', cursor: isBuilt ? 'pointer' : 'default', color: isOpen ? C.ink : C.ink3 }}
+            key={tab.id} type="button" role="tab" id={`${panelId}-${tab.id}`} aria-selected={isOpen} aria-controls={isOpen ? panelId : undefined} tabIndex={isOpen ? 0 : -1} onClick={() => onOpen(tab.id)} data-hub-monitor-tab={tab.id}
+            style={{ appearance: 'none', font: 'inherit', position: 'relative', display: 'flex', alignItems: 'center', gap: 8, minHeight: form.isPhone ? PHONE_TARGET : 45, padding: form.isNarrow ? '0 5px' : form.isPhone ? '0 7px' : '0 16px', border: 'none', background: 'transparent', whiteSpace: 'nowrap', cursor: 'pointer', color: isOpen ? C.ink : C.ink3 }}
           >
             {form.isPhone ? null : <Mark name={tab.id} />}
             <Label size={form.isNarrow ? 12.5 : form.isPhone ? 13 : 14.5} weight={600}>{tab.name}</Label>
@@ -171,9 +171,16 @@ function Tabs({ tabs, open, form, panelId, onOpen }) {
   );
 }
 
-function Names({ slides, at, form, onGo }) {
-  // On the smallest phones a long name leaves the dots no room beside it: all five then stand under it, the open one lit.
+/** So many names stand at once: of more slides the ones around the open one, and the arrows reach the rest. */
+const NAMES = 7;
+
+/** `list` is the names' own box, and `wasOn` whether the player was on one of them when the slide changed: that name may be gone, so the open one takes the focus. */
+function Names({ slides, at, form, onGo, list, wasOn }) {
+  const takesFocus = (el) => { if (!el || !wasOn.current) return; wasOn.current = false; el.focus({ preventScroll: true }); };
+  // On the smallest phones a long name leaves the dots no room beside it: all of them then stand under it, the open one lit.
   const isUnder = form.isNarrow;
+  const from = Math.max(0, Math.min(at - (NAMES - 1) / 2, slides.length - NAMES));
+  const inView = slides.slice(from, from + NAMES);
   const arrow = (to, mark, word) => {
     const isOff = to < 0 || to >= slides.length;
     return <button type="button" aria-label={word} aria-disabled={isOff ? true : undefined} onClick={() => onGo(to)} data-hub-monitor-arrow={mark} style={{ appearance: 'none', width: form.isPhone ? PHONE_TARGET : 40, height: form.isPhone ? PHONE_TARGET : 40, flexShrink: 0, padding: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', border: `1px solid ${HAIR_2}`, background: 'transparent', color: C.ink, cursor: isOff ? 'default' : 'pointer', opacity: isOff ? 0.28 : 1 }}><Mark name={mark} size={20} /></button>;
@@ -181,15 +188,16 @@ function Names({ slides, at, form, onGo }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: form.isPhone ? 4 : 10, padding: form.isPhone ? '6px 12px 10px' : '8px 18px 12px', borderTop: `1px solid ${HAIR}` }}>
       {arrow(at - 1, 'back', M.spoken.previous)}
-      <div style={{ ...(isUnder ? { display: 'grid', gridTemplateColumns: `repeat(${slides.length}, minmax(0, 1fr))`, gridTemplateRows: '18px 26px', placeItems: 'center' } : { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: form.isPhone ? 0 : 4 }), minWidth: 0, flex: '1 1 auto' }}>
-        {isUnder ? <span aria-hidden="true" style={{ gridArea: `2 / ${at + 1}`, width: 8, height: 8, borderRadius: '50%', background: C.ink }} /> : null}
-        {slides.map((slide, i) => {
+      <div ref={list} style={{ ...(isUnder ? { display: 'grid', gridTemplateColumns: `repeat(${inView.length}, minmax(0, 1fr))`, gridTemplateRows: '18px 26px', placeItems: 'center' } : { display: 'flex', alignItems: 'center', justifyContent: 'center', gap: form.isPhone ? 0 : 4 }), minWidth: 0, flex: '1 1 auto' }}>
+        {isUnder ? <span aria-hidden="true" style={{ gridArea: `2 / ${at - from + 1}`, width: 8, height: 8, borderRadius: '50%', background: C.ink }} /> : null}
+        {inView.map((slide, n) => {
+          const i = from + n;
           const isDot = form.isPhone && i !== at;
           const word = slide.shown ?? slide.name;
-          const place = !isDot ? { gridArea: '1 / 1 / 2 / -1', minHeight: 18 } : { gridArea: `2 / ${i + 1}`, width: '100%', minHeight: 26 };
+          const place = !isDot ? { gridArea: '1 / 1 / 2 / -1', minHeight: 18 } : { gridArea: `2 / ${n + 1}`, width: '100%', minHeight: 26 };
           return (
             <button
-              key={slide.id} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot || word !== slide.name ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
+              key={slide.id} ref={i === at ? takesFocus : undefined} type="button" aria-current={i === at ? 'true' : undefined} aria-label={isDot || word !== slide.name ? slide.name : undefined} onClick={() => onGo(i)} data-hub-monitor-name={slide.id}
               style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', border: 'none', borderRadius: 99, display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', color: i === at ? C.ink : C.ink3, background: i === at && !form.isPhone ? tint('scrim', 0.1) : 'transparent', minHeight: form.isPhone ? PHONE_TARGET : 36, padding: isDot ? 0 : form.isPhone ? '0 6px' : '0 12px', ...(isDot ? { flex: '1 1 0', minWidth: 16, maxWidth: PHONE_TARGET } : null), ...(isUnder ? place : null) }}
             >
               {isDot ? <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: '50%', background: tint('scrim', 0.22) }} /> : <Label size={13} weight={600}>{word}</Label>}
@@ -207,8 +215,6 @@ function Names({ slides, at, form, onGo }) {
 const START_PX = 8;
 /** How far a drag goes before it takes the player to the next slide. */
 const PART = 0.12;
-/** The one slide of a tab whose part of the answer could not be read. */
-const notReadOf = (id) => ({ slides: [{ id, name: M.tabs[id] }] });
 
 function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onNewIdea }) {
   const reducedMotion = useReducedMotion() === true;
@@ -219,13 +225,17 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   const archetype = panel.pattern?.now?.title?.split(',')[0] ?? pilotArchetypeOf(use(PerGameLoadoutContext)?.agent)?.name ?? PLANS.board.fromArchetype;
   const words = useMemo(() => mindOf({ row, panel, today }), [row, panel, today]);
   const calendar = useMemo(() => calendarOf({ row, panel, agent, today }), [row, panel, agent, today]);
-  const tabs = tabsOf(panel, { calendar: calendar === null ? notReadOf('calendar') : { slides: calendarSlidesOf(calendar, form), home: calendar.home }, dig: { slides: digSlides() } });
+  const tabs = tabsOf(panel, { calendar: calendar && { slides: calendarSlidesOf(calendar, form), home: calendar.home }, dig: { slides: digSlides() }, notes: notesSlidesOf(panel, form) });
   const [tab, setTab] = useState('plan');
   const open = tabs.find((one) => one.id === tab) ?? tabs[0];
   const { slides } = open;
   // The slide each tab stands on, by the tab, once the player has moved in it.
   const [places, setPlaces] = useState({});
-  const setHere = (slide) => setPlaces((was) => ({ ...was, [open.id]: slide }));
+  const [names, wasOnName] = [useRef(null), useRef(false)];
+  const setHere = (slide) => {
+    wasOnName.current = names.current?.contains(document.activeElement) === true;
+    setPlaces((was) => ({ ...was, [open.id]: slide }));
+  };
   const [shown, setShown] = useState(SHOWN);
   const [answer, setAnswer] = useState('wrong');
   // The replay behind the third answer: shut, open, or shut again, when its door takes the focus. A panel that was read again has none yet.
@@ -250,8 +260,7 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
     // What the player is on goes out of reach with its slide: the focus stays in the track.
     if (to !== at && el.contains(document.activeElement)) el.focus({ preventScroll: true });
     goal.current = to;
-    if (to !== at) pauses.current?.();
-    setHere(slides[to].id);
+    if (to !== at) { pauses.current?.(); setHere(slides[to].id); }
     const left = to * el.clientWidth;
     if (el.scrollTo) el.scrollTo({ left, behavior: reducedMotion ? 'auto' : 'smooth' }); else el.scrollLeft = left;
   };
@@ -266,7 +275,6 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   };
   const goWhere = (to) => {
     const next = tabs.find((one) => one.id === to.tab);
-    if (next.slides.length === 0) return;
     if (to.answer) { setAnswer(to.answer); setDoor('shut'); }
     if (to.day) setShown((was) => shownAt(was, to));
     const slide = to.day ? monthOf(to.day) : to.slide ?? next.home;
@@ -348,10 +356,11 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
               {open.id === 'plan' ? <MonitorPlan id={slide.id} {...own} /> : null}
               {open.id === 'calendar' ? <MonitorCalendar month={slide.id} calendar={calendar} shown={shown} onShown={setShown} form={form} /> : null}
               {open.id === 'dig' ? <MonitorDig id={slide.id} row={row} panel={panel} form={form} today={today} reducedMotion={reducedMotion} /> : null}
+              {open.id === 'notes' ? <MonitorNotes week={slide.id} row={row} panel={panel} form={form} agent={agent} today={today} /> : null}
             </div>
           ))}
         </div>
-        <Names slides={slides} at={at} form={form} onGo={goTo} />
+        <Names slides={slides} at={at} form={form} onGo={goTo} list={names} wasOn={wasOnName} />
       </div>
     </>
   );

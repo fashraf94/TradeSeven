@@ -65,11 +65,15 @@ describe('while its panel is read, and when that fails', () => {
 // ── moving through the slides ───────────────────────────────────────────────
 
 describe('the frame', () => {
-  it('four tabs by their names: the first is open, and one that is not built yet opens nothing', () => {
+  it('four tabs by their names: the first is open, and a press opens another one with what it holds', () => {
     show('quiet');
-    expect(all('[role="tab"]').map((el) => [el.textContent, el.getAttribute('aria-selected'), el.getAttribute('aria-disabled'), el.tabIndex])).toEqual([['Plan', 'true', null, 0], ['Calendar', 'false', null, -1], ['Dig Deeper', 'false', null, -1], ['Agent Notes', 'false', 'true', -1]]);
-    press('[data-hub-monitor-tab="notes"]');
-    expect([here(), all('[role="tab"][aria-selected="true"]').length, q('[role="tabpanel"]').getAttribute('aria-labelledby')]).toEqual([['idea'], 1, q('[data-hub-monitor-tab="plan"]').id]);
+    const tabs = () => all('[role="tab"]').map((el) => [el.textContent, el.getAttribute('aria-selected'), el.tabIndex, el.getAttribute('aria-controls')]);
+    const panelId = q('[role="tabpanel"]').id;
+    expect(tabs()).toEqual([['Plan', 'true', 0, panelId], ['Calendar', 'false', -1, null], ['Dig Deeper', 'false', -1, null], ['Agent Notes', 'false', -1, null]]);
+    for (const [name, slide] of [['calendar', '2027-01'], ['dig', 'open'], ['notes', '2026-12-28'], ['plan', 'idea']]) {
+      press(`[data-hub-monitor-tab="${name}"]`);
+      expect([here(), all('[role="tab"][aria-selected="true"]').map((el) => el.dataset.hubMonitorTab), q('[role="tabpanel"]').getAttribute('aria-labelledby')]).toEqual([[slide], [name], q(`[data-hub-monitor-tab="${name}"]`).id]);
+    }
   });
   it('the arrows and the names move it, the first has nothing before it and the last nothing after it, and its place is read aloud', () => {
     show('quiet');

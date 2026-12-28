@@ -80,6 +80,14 @@ export function formatHubMonth(text) {
   return probe ? monthName().format(probe) : '';
 }
 
+const weekdayName = /* @__PURE__ */ once(() => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long' }));
+
+/** "Tuesday" for a market date (monitoring's weekly notes); '' for anything that is not a real one. */
+export function formatHubWeekday(text) {
+  const probe = marketDayNoon(text);
+  return probe ? weekdayName().format(probe) : '';
+}
+
 /** Noon UTC on a market date written `YYYY-MM-DD`, or null for anything that is not a real calendar date. */
 function marketDayNoon(text) {
   const m = typeof text === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(text) : null;
@@ -110,6 +118,12 @@ export function etMarketDate(ms) {
 export function calendarDaysBetween(from, to) {
   const [start, end] = [marketDayNoon(from), marketDayNoon(to)];
   return start && end ? Math.round((end.getTime() - start.getTime()) / DAY_MS) : null;
+}
+
+/** The market date `n` days after another, written as it is; '' for anything that is not a real calendar date. */
+export function marketDateAfter(text, n) {
+  const from = marketDayNoon(text);
+  return from ? new Date(from.getTime() + n * DAY_MS).toISOString().slice(0, 10) : '';
 }
 
 /** The market dates from `from` to `to` that are weekdays, both left out: the days between two marks. [] when either is not a real calendar date. */
