@@ -16,7 +16,8 @@ import * as service from '../../../services/directionPlansService';
 import { readWorlds } from '../__fixtures__/monitoringWorlds';
 import { followedDayOf } from './monitorModel';
 import {
-  archetypeNameOf, awayOf, bestCloseOf, firstDayOf, isUptrend, marksOf, nextLinesOf, nowLinesOf, playOfReplay, replayFrameAt, replayMomentOf, replayOf, restingFrameOf, thenAndNowOf, VIEW, viewsOf,
+  allLinesOf, archetypeNameOf, awayOf, bestCloseOf, firstDayOf, isUptrend, levelNameOf, linesAt, marksOf, nextLinesOf, nowLinesOf, playOfReplay, replayFrameAt, replayMomentOf, replayOf, restingFrameOf, thenAndNowOf, thenLinesOf,
+  VIEW, viewsOf,
 } from './replayModel';
 
 const { worlds: W } = await readWorlds(service, net);
@@ -117,6 +118,16 @@ describe('what the replay holds', () => {
   it('a pattern that was not whole is played up to the first step that does not hold', () => {
     const model = modelOf('replay_part');
     expect([model.through, model.steps.slice(0, 3).map((step) => step.holds), modelOf('quiet').through, modelOf('diversifier').through]).toEqual([3, [true, true, false], 6, 5]);
+  });
+});
+
+describe('when the player followed', () => {
+  it('the step that is lit, with the server\'s own line; before the first one, what the chart is of', () => {
+    const model = modelOf('quiet');
+    const { steps } = W.quiet.replay.then.picture;
+    expect([-1, 0, 5].map((step) => readAll(thenLinesOf(model, step)))).toEqual(['The Trend Follower\'s pattern, as it looked at the close of Tue Dec 22.', `${steps[0].heading}. ${steps[0].line}`, `${steps[5].heading}. ${steps[5].line}`]);
+    // That sentence names the archetype: without a name there is none.
+    expect(thenLinesOf({ ...model, name: null }, -1)).toEqual([]);
   });
 });
 
@@ -269,6 +280,13 @@ describe('next hurdles', () => {
   });
 });
 
+describe('a level\'s name', () => {
+  it('in full, and short where a phone\'s chart stands beside it; the target and the stop have one', () => {
+    const names = (isShort) => ['target', 'stop', 'high20', 'sma20', 'sma50', 'report'].map((code) => levelNameOf(code, 'Quanta', isShort));
+    expect([names(false), names(true)]).toEqual([['Target', 'Stop', '20-session high', '20-day average', '50-day average', 'Quanta\'s report'], ['Target', 'Stop', 'High', '20-day', '50-day', 'Report']]);
+  });
+});
+
 describe('what plays', () => {
   it.each(REPLAYED)('%s: the days only come on, each stop begins after the one before it, and it ends on the first hurdle', (name) => {
     const model = modelOf(name);
@@ -322,10 +340,30 @@ describe('what plays', () => {
   });
 });
 
+describe('what stands under the chart', () => {
+  it.each(REPLAYED)('%s: at each stop of the play and at each thing a player can pick there is a sentence, and it is among all that can be said, which hold the room for it', (name) => {
+    const model = modelOf(name);
+    const play = playOfReplay(model, FROM(model));
+    const all = allLinesOf(model).map(readAll);
+    const picks = [...(model.hasThen ? model.steps.map((_, step) => ({ view: VIEW.THEN, step })) : []), ...model.levels.map(({ code }) => ({ view: VIEW.NEXT, level: code })), { view: VIEW.NOW }].map((pick) => restingFrameOf(play, pick));
+    for (const at of [...play.stops, ...picks, replayFrameAt(play, 0), replayFrameAt(play, play.end)]) {
+      const said = readAll(linesAt(model, at));
+      expect(said, JSON.stringify(at)).not.toBe('');
+      expect(all, JSON.stringify(at)).toContain(said);
+    }
+  });
+  it('each view says its own', () => {
+    const model = modelOf('quiet');
+    const [then, now, next] = [{ view: VIEW.THEN, step: 1 }, { view: VIEW.NOW, step: 1, level: 'stop' }, { view: VIEW.NEXT, step: 1, level: 'stop' }].map((at) => linesAt(model, at));
+    expect([then, now, next]).toEqual([thenLinesOf(model, 1), nowLinesOf(model), nextLinesOf(model, 'stop')]);
+    expect(new Set([then, now, next].map(readAll)).size).toBe(3);
+  });
+});
+
 describe('every example, every sentence', () => {
   it.each(REPLAYED)('%s: no hole in any text', (name) => {
     const model = modelOf(name);
-    const texts = [model.title, model.start.word, ...nowLinesOf(model).map(read), ...model.levels.flatMap((level) => [level.text, ...level.lines.map(read)]), ...(model.hasThen ? thenAndNowOf(model).flatMap((row) => [row.name, row.then?.text ?? 'ok', row.now?.text ?? 'ok']) : [])];
+    const texts = [model.title, model.start.word, ...allLinesOf(model).flat().map(read), ...model.levels.map((level) => level.text), ...(model.hasThen ? thenAndNowOf(model).flatMap((row) => [row.name, row.then?.text ?? 'ok', row.now?.text ?? 'ok']) : [])];
     for (const text of texts) expect(text).not.toMatch(/undefined|null|NaN|\[object|^\s|\s$|\s{2}|\.\.|^$/);
   });
 });

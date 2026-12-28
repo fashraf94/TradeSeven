@@ -11,6 +11,7 @@
 // Pure: no React, clock, storage or read.
 
 import { formatHubMarketDate } from './activityDates';
+import { PLANS_HUB_COPY as PLANS } from './hubCopy';
 import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from './monitorCopy';
 import { shortDay } from './monitorModel';
 
@@ -109,7 +110,25 @@ export function replayOf({ replay, price, pattern, followed, stock }) {
   return { ...model, levels, first: levels.find((level) => level.number === 1)?.code ?? levels[0]?.code ?? null };
 }
 
+// ── when the player followed ────────────────────────────────────────────────
+
+/** The first view's sentence: the lit step with the server's own line, or, before the first one, what the chart is of. */
+export function thenLinesOf(model, step) {
+  const one = model.steps[step] ?? null;
+  if (one) return [say(one.line, `${one.heading}.`)];
+  return model.name === null ? [] : [say(M.replay.asOf(model.name, formatHubMarketDate(model.night)))];
+}
+
 // ── next hurdles ────────────────────────────────────────────────────────────
+
+/** A level's name in the list of the third view; the short one stands on a phone. */
+export function levelNameOf(code, stock, isShort) {
+  const names = {
+    target: [PLANS.chart.target], stop: [PLANS.chart.stop], high20: [PLANS.chart.high(FAST), M.replay.short.high], report: [M.mind.report(stock), M.replay.short.report],
+    sma20: [PLANS.chart.average(FAST), M.replay.short.average(FAST)], sma50: [PLANS.chart.average(SLOW), M.replay.short.average(SLOW)],
+  }[code];
+  return names[isShort ? names.length - 1 : 0];
+}
 
 /** At most this many levels stand beside the price and the report. */
 const MOST = 4;
@@ -150,7 +169,7 @@ function passedLinesOf(level) {
  * no hurdle), whether the price passed it, and what it says.
  */
 function levelsOf(model, { hurdles, below, passed, reportDay }) {
-  const { now, stock } = model;
+  const { stock } = model;
   // The 20-session high is a hurdle only when no target is ahead: the plan has none, or it was reached.
   const isTargetAhead = hurdles.some((level) => level.code === 'target');
   const isHigh = (level) => level.code !== 'high20' || !isTargetAhead;
@@ -210,7 +229,7 @@ export function nowLinesOf(model) {
 
 /**
  * Then and now, side by side: a row a fact, `{ id, name, short, then, now }`. A cell is `{ text }`, `{ holds }`, or null for nothing. The first
- * night's two distances are the server's ready text; a number of tonight that is not there says so.
+ * night's two distances are the server's ready text; a number of tonight that is not there says so (`isMissing`).
  */
 export function thenAndNowOf(model) {
   const { picture, now, marksThen, marksNow } = model;
@@ -220,7 +239,7 @@ export function thenAndNowOf(model) {
   };
   // With no number of tonight at all the sentence says so once, and no cell does.
   const isKnown = now.close.value !== null;
-  const tonight = (mark) => (!isKnown ? null : mark.holds === null ? { text: D.notKnownTonight } : { holds: mark.holds });
+  const tonight = (mark) => (!isKnown ? null : mark.holds === null ? { text: D.notKnownTonight, isMissing: true } : { holds: mark.holds });
   const price = { id: 'price', name: table.price, short: table.price, then: picture ? { text: picture.latest.close.text } : null, now: isKnown ? { text: now.close.text } : null };
   const marks = marksThen.map((mark, i) => ({ id: mark.id, name: names[mark.id][0], short: names[mark.id][1], then: mark.holds === null ? null : { holds: mark.holds }, now: tonight(marksNow[i]) }));
   const level = (code) => model.levels.find((one) => one.code === code) ?? null;
@@ -230,6 +249,13 @@ export function thenAndNowOf(model) {
   };
   return [price, ...marks, distance('stop', table.toStop, table.broken), distance('target', table.toTarget, table.reached)].filter(Boolean);
 }
+
+/** What stands under the chart at a moment of the play, or at a view the player picked; and all it can say, which holds the room for it. */
+export const linesAt = (model, { view, step, level }) => (view === VIEW.THEN ? thenLinesOf(model, step) : view === VIEW.NOW ? nowLinesOf(model) : nextLinesOf(model, level));
+export const allLinesOf = (model) => [
+  ...(model.hasThen ? [-1, ...model.steps.keys()].map((step) => thenLinesOf(model, step)) : []),
+  nowLinesOf(model), ...(model.levels.length > 0 ? model.levels.map((level) => nextLinesOf(model, level.code)) : [nextLinesOf(model, null)]),
+];
 
 // ── the play ────────────────────────────────────────────────────────────────
 

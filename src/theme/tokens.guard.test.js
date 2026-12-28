@@ -354,10 +354,12 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/hub/monitorCopy.js',
   'src/components/CommandCenter/hub/monitorDrawings.js',
   'src/components/CommandCenter/hub/monitorModel.js',
+  'src/components/CommandCenter/hub/replayDrawings.js',
   'src/components/CommandCenter/hub/replayModel.js',
   'src/components/CommandCenter/sections/MonitorParts.jsx',
   'src/components/CommandCenter/sections/MonitorPicture.jsx',
   'src/components/CommandCenter/sections/MonitorPlan.jsx',
+  'src/components/CommandCenter/sections/MonitorReplay.jsx',
   'src/components/CommandCenter/sections/Monitoring.jsx',
   // Agent form build S0 (the WebGL engine port, its wrapper and the lab): every colour through readToken /
   // cssVar from birth — zero core-palette literals, registered in the commit that introduces them (hazard 34).

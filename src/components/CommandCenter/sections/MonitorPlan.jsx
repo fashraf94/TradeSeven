@@ -17,8 +17,9 @@ import { MONITOR_COPY as M, MONITOR_DRAFTS as D } from '../hub/monitorCopy';
 import { builtPlacesOf, GAUGE, pricePlacesOf, wrongPlacesOf } from '../hub/monitorDrawings';
 import { besideOf, builtSlideOf, buttonsOf, checkSlideOf, doneLineOf, followedDayOf, ideaSlideOf, priceSlideOf, shortDay, wrongSlideOf } from '../hub/monitorModel';
 import { Label } from '../HubParts';
-import { Act, arriveHere, companyColor, CONTAINER, Dot, Drawing, Labels, Line, longestOf, Mark, Over, Reading, Slide, standsUnder } from './MonitorParts';
+import { Act, arriveHere, companyColor, CONTAINER, DayAlone, Dot, Drawing, Labels, Line, longestOf, Mark, Over, Reading, Sign, Slide, standsUnder } from './MonitorParts';
 import MonitorPicture from './MonitorPicture';
+import MonitorReplay from './MonitorReplay';
 import { Unseen } from './PlanParts';
 
 // ── the idea ────────────────────────────────────────────────────────────────
@@ -135,6 +136,17 @@ function Answer({ form, answer, isChosen, onChoose, picture, says = null, childr
   );
 }
 
+/** The door to the replay, in the third answer's card and over the button that is the whole card. It takes the focus when the player comes back. */
+function Door({ form, isBack, onPress }) {
+  const { isPhone, isNarrow } = form;
+  return (
+    <button ref={isBack ? arriveHere : undefined} type="button" aria-label={isPhone ? M.replay.open : undefined} onClick={onPress} data-hub-replay-door="" style={{ appearance: 'none', font: 'inherit', cursor: 'pointer', position: 'relative', zIndex: 1, gridRow: 2, display: 'flex', alignItems: 'center', gap: isNarrow ? 3 : isPhone ? 5 : 7, minHeight: isPhone ? 36 : 38, padding: isNarrow ? '6px 9px 6px 6px' : isPhone ? '6px 13px 6px 9px' : '7px 16px 7px 12px', border: 'none', borderRadius: 99, background: C.gold, color: C.bg, whiteSpace: 'nowrap' }}>
+      <Sign name="play" size={isNarrow ? 14 : 17} />
+      <Label size={isNarrow ? 12.5 : isPhone ? 13 : 13.5} weight={700}>{isPhone ? M.replay.openShort : M.replay.open}</Label>
+    </button>
+  );
+}
+
 /** The health's own words under its gauge, and what they were when the check changed them. */
 function HealthWords({ health }) {
   if (!health.words && !health.was) return null;
@@ -160,8 +172,9 @@ function Useful({ form, mark, isSaved, isWaiting, onMark }) {
  * @param {string} p.answer      which of the three is said under them
  * @param {function} p.onAnswer  the player asks for another one
  * @param {string} p.archetype   the archetype as a sentence names it
+ * @param {object} p.replay      whether the replay is open, and how it opens, closes and is paused
  */
-function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, answer, onAnswer, onOpenPlan, onNewIdea }) {
+function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, answer, onAnswer, replay, reducedMotion, onOpenPlan, onNewIdea }) {
   const slide = checkSlideOf({ row, panel, archetype });
   const chosen = slide.answers.find((one) => one.id === answer) ?? slide.answers[0];
   // Before a stop: null, "asks", or "stays" once the player chose to go on, when the focus goes back to where they pressed.
@@ -186,6 +199,10 @@ function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, a
   const lines = isAsking ? [{ lead: null, text: PLANS.page.stopAsks }] : doneLine !== null || refused !== null ? [{ lead: null, text: doneLine ?? refused }] : saysOf(chosen);
   // The box as it stood with its buttons: under two lines of text, or beside one.
   const keeps = buttons.length > 0 || isAsking ? 0 : form.isPhone ? 109 : standsUnder(form, all) ? 88 : 60;
+  const least = form.isNarrow ? 184 : form.isPhone ? 166 : 132;
+  const holds = standsUnder(form, all) ? { title: slide.title, head: slide.mark && !form.isPhone ? 34 : 0, least, lines: longestOf(all), under: form.isPhone ? 52 + (slide.mark ? 50 : 0) : 48 } : null;
+  if (replay.isOpen) return <MonitorReplay ref={replay.pauses} row={row} panel={panel} monitor={monitor} monitoring={monitoring} form={form} holds={holds} reducedMotion={reducedMotion} onClose={replay.close} />;
+  const opens = () => { choose('worth')(); replay.open(); };
   const useful = slide.mark ? <Useful form={form} mark={slide.mark} isSaved={done?.op === 'mark'} isWaiting={isWaiting} onMark={(mark) => act('mark', { mark })()} /> : null;
   const pictures = {
     wrong: (one) => ({ picture: <HealthPicture health={one.health} isWaiting={one.mood === 'waits'} />, says: one.health.words || one.health.was ? <HealthWords health={one.health} /> : null }),
@@ -194,13 +211,13 @@ function CheckSlide({ row, panel, monitor, monitoring, form, agent, archetype, a
   };
   return (
     <Slide
-      form={form} title={slide.title} least={form.isNarrow ? 184 : form.isPhone ? 166 : 132} beside={form.isPhone ? null : useful}
-      holds={standsUnder(form, all) ? { lines: longestOf(all), under: form.isPhone ? 52 + (slide.mark ? 50 : 0) : 48 } : null}
+      form={form} title={slide.title} least={least} beside={form.isPhone ? null : useful}
+      holds={holds}
       picture={(
         <div data-hub-answers={form.isPhone ? 'phone' : 'wide'} style={{ position: 'absolute', inset: 0, containerType: 'size' }}>
           <style>{form.isPhone ? ANSWERS_PHONE_CSS : ANSWERS_CSS}</style>
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${slide.answers.length}, minmax(0, 1fr))`, gridTemplateRows: 'minmax(0, 1fr) repeat(4, auto)', columnGap: form.isPhone ? 7 : 12, height: '100%' }}>
-            {slide.answers.map((one) => <Answer key={one.id} form={form} answer={one} isChosen={one === chosen} onChoose={choose(one.id)} {...pictures[one.id](one)} />)}
+            {slide.answers.map((one) => <Answer key={one.id} form={form} answer={one} isChosen={one === chosen} onChoose={choose(one.id)} {...pictures[one.id](one)}>{one.replay ? <Door form={form} isBack={replay.isBack} onPress={opens} /> : null}</Answer>)}
           </div>
         </div>
       )}
@@ -268,21 +285,6 @@ function WrongSlide({ row, panel, form, today }) {
 
 // ── the price since the follow ──────────────────────────────────────────────
 
-/** Before there is a price: the day of the follow, and a line that waits for one. */
-function PriceWaits({ day, form }) {
-  const [width, height] = [form.picture, form.isPhone ? 224 : 246];
-  const [from, y] = [form.isPhone ? 30 : 60, height / 2];
-  return (
-    <>
-      <Drawing width={width} height={height}>
-        <Line d={`M${from} ${y}H${width - (form.isPhone ? 20 : 50)}`} color={tint('scrim', 0.2)} width={2} dash="3 7" />
-        <Dot x={from} y={y} r={7} color={companyColor()} />
-      </Drawing>
-      {day ? <Over drawing={{ width, height }} x={from - 7} y={y} by={14} isAfter>{formatHubMarketDate(day)}</Over> : null}
-    </>
-  );
-}
-
 function PricePicture({ slide, form, at, onPick }) {
   const places = pricePlacesOf(slide, form);
   const { width, height, top, foot, left, right } = places;
@@ -322,7 +324,7 @@ function PriceSlide({ row, panel, form }) {
   const slide = priceSlideOf({ row, panel });
   // The day the player is on; the newest until they move.
   const [picked, setPicked] = useState({ at: null, isStill: false });
-  if (!slide.isShown) return <Slide form={form} title={slide.title} least={120} picture={<PriceWaits day={followedDayOf(panel)} form={form} />}><Reading form={form} lines={[{ lead: null, text: slide.line }]} /></Slide>;
+  if (!slide.isShown) return <Slide form={form} title={slide.title} least={120} picture={<DayAlone day={followedDayOf(panel)} form={form} />}><Reading form={form} lines={[{ lead: null, text: slide.line }]} /></Slide>;
   const last = slide.series.length - 1;
   const at = Math.min(picked.at ?? last, last);
   return (

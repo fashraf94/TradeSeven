@@ -11,6 +11,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { cssVar } from '../../../theme/cssTokens';
 import { motionToken } from '../../../theme/motion';
+import { formatHubMarketDate } from '../hub/activityDates';
 import { C, HAIR_2, PHONE_TARGET, tint } from '../hub/hubStyle';
 import { HubButton } from '../HubParts';
 
@@ -36,6 +37,7 @@ const MARKS = /* @__PURE__ */ Object.freeze({
   followed: 'M6 21V4h11l-2.5 4L17 12H6',
   open: 'M9 9.5a3 3 0 1 1 5 2.2c-1.2 1-2 1.5-2 3M12 18.2v.1',
   ended: 'M7 7l10 10M17 7L7 17',
+  cross: 'M7 7l10 10M17 7L7 17',
   back: 'M15 5l-7 7 7 7',
   on: 'M9 5l7 7-7 7',
 });
@@ -48,6 +50,12 @@ export function Mark({ name, size = 17, weight = 2.1, style }) {
   );
 }
 
+/** Play and pause, filled. */
+export function Sign({ name, size }) {
+  const d = { play: 'M8 5l11 7-11 7z', pause: 'M7 5h4v14H7zM13 5h4v14h-4z' }[name];
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ display: 'block', flexShrink: 0 }}><path d={d} fill="currentColor" /></svg>;
+}
+
 /** Where a plan stands, as a dot: filled in its color, or hollow while nothing was checked yet. */
 export function StateDot({ state, style }) {
   const fill = { holds: C.pos, strained: cssVar('amber'), broken: C.neg, over: C.ink3, unsure: C.ink3 }[state] ?? null;
@@ -56,11 +64,12 @@ export function StateDot({ state, style }) {
 
 /** Paragraphs as one running text; what stands in front of one is in bold. After one that does not end as a sentence does, the next begins a line. */
 export function Said({ lines }) {
+  const isDone = ({ lead, text }) => /[.?!"]$/.test(text || lead);
   return lines.map(({ lead, text }, i) => (
     <React.Fragment key={i}>
-      {i === 0 ? null : /[.?!"]$/.test(lines[i - 1].text) ? ' ' : <br />}
+      {i === 0 ? null : isDone(lines[i - 1]) ? ' ' : <br />}
       {lead ? <strong style={{ color: C.ink, fontWeight: 600 }}>{lead}</strong> : null}
-      {lead ? ' ' : null}
+      {lead && text ? ' ' : null}
       {text}
     </React.Fragment>
   ));
@@ -73,27 +82,32 @@ export function Labels({ labels, isSmall = false }) {
 
 const saidStyle = (form) => ({ margin: 0, minWidth: 0, fontSize: form.isPhone ? 13.5 : 14, lineHeight: 1.45, color: C.ink2, textWrap: 'pretty', overflowWrap: 'anywhere', outline: 'none' });
 
+const sizeOf = (form) => (form.isPhone ? 16 : 18);
+const headingStyle = (size) => ({ margin: 0, minWidth: 0, fontSize: size, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.01em', color: C.ink, textWrap: 'balance', overflowWrap: 'anywhere' });
 /**
- * One slide: its heading, its picture in the room that is left (never under `least` pixels), and what stands under it. `holds` is the longest text it
- * can say, with the room of what stands under that text: the slide is made tall enough for it from the start, so the row keeps its height while the
- * picture gives way to a longer text and comes back after it.
+ * One slide: its heading, its picture in the room that is left (never under `least` pixels), and what stands under it. `labels` stand by the heading.
+ * `holds` keeps its height, so the row never moves: `{ title, head, least, lines, under }`, the heading and the least height of the row it stands in,
+ * the least picture, the longest text it can say and the room of what stands under that text. The picture gives way to a longer text and comes
+ * back after it; and what opens in this slide's place holds the same.
  */
-export function Slide({ form, title, beside = null, least, picture, holds = null, children }) {
+export function Slide({ form, title, labels = null, size = sizeOf(form), beside = null, least, picture, holds = null, children }) {
   const box = { gridArea: '1 / 1', display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: form.isPhone ? 9 : 10, padding: form.isPhone ? '13px 14px 10px' : '16px 24px 12px' };
-  const heading = { margin: 0, minWidth: 0, fontSize: form.isPhone ? 16 : 18, fontWeight: 600, lineHeight: 1.35, letterSpacing: '-0.01em', color: C.ink, textWrap: 'balance', overflowWrap: 'anywhere' };
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', height: '100%' }}>
       <div style={{ ...box, gridTemplateRows: `auto minmax(${least}px, 1fr) auto` }}>
-        <div style={{ display: 'flex', flexWrap: form.isPhone ? 'wrap' : 'nowrap', alignItems: 'flex-start', justifyContent: 'space-between', gap: form.isPhone ? '6px 8px' : 14, minWidth: 0 }}>
-          <h4 data-hub-monitor-title="" style={heading}>{title}</h4>
+        <div style={{ display: 'flex', flexWrap: form.isPhone ? 'wrap' : 'nowrap', alignItems: labels ? 'center' : 'flex-start', justifyContent: 'space-between', gap: form.isPhone ? '6px 8px' : 14, minWidth: 0 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '3px 8px', minWidth: 0, flex: labels ? '1 1 0' : undefined }}>
+            <h4 data-hub-monitor-title="" style={headingStyle(size)}>{title}</h4>
+            {labels ? <Labels labels={labels} isSmall={form.isPhone} /> : null}
+          </div>
           {beside}
         </div>
         <div data-hub-monitor-picture="" style={{ position: 'relative', minWidth: 0, minHeight: 0 }}>{picture}</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>{children}</div>
       </div>
       {holds ? (
-        <div aria-hidden="true" data-hub-monitor-holds="" style={{ ...box, gridTemplateRows: `auto ${least}px auto`, alignContent: 'start', visibility: 'hidden', pointerEvents: 'none' }}>
-          <span style={{ ...heading, minHeight: beside ? 34 : 0 }}>{title}</span>
+        <div aria-hidden="true" data-hub-monitor-holds="" style={{ ...box, gridTemplateRows: `auto ${holds.least}px auto`, alignContent: 'start', visibility: 'hidden', pointerEvents: 'none' }}>
+          <span style={{ ...headingStyle(sizeOf(form)), minHeight: holds.head }}>{holds.title}</span>
           <span />
           <span style={{ ...saidStyle(form), padding: form.isPhone ? `9px 12px ${9 + holds.under}px` : `10px 14px ${10 + holds.under}px` }}><Said lines={holds.lines} /></span>
         </div>
@@ -174,6 +188,21 @@ export function Over({ drawing, x, y, by = 0, isAfter = false, isBefore = false,
   const across = isBefore ? { right: part(drawing.width - x, drawing.width) } : { left: part(x, drawing.width) };
   const moved = `translate(${isAfter || isBefore ? '0' : '-50%'}, ${isAbove ? '-100%' : '0'})`;
   return <span {...rest} style={{ position: 'absolute', top: `calc(${part(y, drawing.height)} + ${by}px)`, ...across, transform: moved, maxWidth: most, width: 'max-content', textAlign: isAfter ? 'left' : isBefore ? 'right' : 'center', fontSize: 12, lineHeight: '16px', fontWeight: 500, color: C.ink2, pointerEvents: 'none', ...style }}>{children}</span>;
+}
+
+/** The day of the follow and a line that waits: what stands where there is no price to draw. */
+export function DayAlone({ day, form }) {
+  const [width, height] = [form.picture, form.isPhone ? 224 : 246];
+  const [from, y] = [form.isPhone ? 30 : 60, height / 2];
+  return (
+    <>
+      <Drawing width={width} height={height}>
+        <Line d={`M${from} ${y}H${width - (form.isPhone ? 20 : 50)}`} color={tint('scrim', 0.2)} width={2} dash="3 7" />
+        <Dot x={from} y={y} r={7} color={companyColor()} />
+      </Drawing>
+      {day ? <Over drawing={{ width, height }} x={from - 7} y={y} by={14} isAfter>{formatHubMarketDate(day)}</Over> : null}
+    </>
+  );
 }
 
 /** A small light that runs along `points`, once every few seconds, by the app's own token. */

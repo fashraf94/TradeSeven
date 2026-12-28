@@ -358,10 +358,12 @@ const GUARDED_FILES = [
   'src/components/CommandCenter/hub/monitorCopy.js',
   'src/components/CommandCenter/hub/monitorDrawings.js',
   'src/components/CommandCenter/hub/monitorModel.js',
+  'src/components/CommandCenter/hub/replayDrawings.js',
   'src/components/CommandCenter/hub/replayModel.js',
   'src/components/CommandCenter/sections/MonitorParts.jsx',
   'src/components/CommandCenter/sections/MonitorPicture.jsx',
   'src/components/CommandCenter/sections/MonitorPlan.jsx',
+  'src/components/CommandCenter/sections/MonitorReplay.jsx',
   'src/components/CommandCenter/sections/Monitoring.jsx',
 ];
 

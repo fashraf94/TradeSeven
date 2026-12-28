@@ -900,6 +900,14 @@
     "src/components/CommandCenter/__fixtures__/monitoringKit.jsx": {
       "count": 0,
       "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the open row as the tests draw it; it has no motion of its own. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/hub/replayDrawings.js": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): nothing: it gives places and draws none of them. Zero raw transition literals from birth."
+    },
+    "src/components/CommandCenter/sections/MonitorReplay.jsx": {
+      "count": 0,
+      "authority": "Monitoring in tabs, the screens (the go of Dec 27, 2026): the replay's own clock (hub/usePlanPlay.js) moves it frame by frame; it holds no transition and no animation of its own. Zero raw transition literals from birth."
     }
   }
 }

@@ -216,6 +216,10 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
   const { slides } = open;
   const [here, setHere] = useState(slides[0].id);
   const [answer, setAnswer] = useState('wrong');
+  // The replay behind the third answer: shut, open, or shut again, when its door takes the focus. A panel that was read again has none yet.
+  const [door, setDoor] = useState('shut');
+  const pauses = useRef(null);
+  const replay = { pauses, isOpen: door === 'open' && monitor.replay !== null, isBack: door === 'back', open: () => { setDoor('open'); monitoring.replay(); }, close: () => setDoor('back') };
   // A slide that is no longer there (an ended plan has no price) leaves the player on the first.
   const at = Math.max(0, slides.findIndex((slide) => slide.id === here));
 
@@ -233,13 +237,14 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
     // What the player is on goes out of reach with its slide: the focus stays in the track.
     if (to !== at && el.contains(document.activeElement)) el.focus({ preventScroll: true });
     goal.current = to;
+    if (to !== at) pauses.current?.();
     setHere(slides[to].id);
     const left = to * el.clientWidth;
     if (el.scrollTo) el.scrollTo({ left, behavior: reducedMotion ? 'auto' : 'smooth' }); else el.scrollLeft = left;
   };
   const goWhere = (to) => {
     if (to.tab !== open.id) return;
-    if (to.answer) setAnswer(to.answer);
+    if (to.answer) { setAnswer(to.answer); setDoor('shut'); }
     goTo(slides.findIndex((slide) => slide.id === to.slide));
   };
   // The arrow keys move the slides from anywhere in the row, its own button too; the tabs keep them for themselves.
@@ -259,7 +264,7 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
       return;
     }
     const near = Math.max(0, Math.min(Math.round(place), last));
-    if (near !== at) setHere(slides[near].id);
+    if (near !== at) { pauses.current?.(); setHere(slides[near].id); }
   };
   const onPointerDown = ({ currentTarget: el, pointerType, button, clientX }) => {
     [goal.current, wasDragged.current] = [null, false];
@@ -299,7 +304,7 @@ function Panel({ ref, id, row, monitor, monitoring, form, today, onOpenPlan, onN
 
   const [titleId, panelId] = [`${id}-title`, `${id}-slides`];
   const place = (i) => M.spoken.place(slides[i].name, i + 1, slides.length);
-  const own = { row, panel, monitor, monitoring, form, agent, archetype, today, reducedMotion, answer, onAnswer: setAnswer, onOpenPlan, onNewIdea };
+  const own = { row, panel, monitor, monitoring, form, agent, archetype, today, reducedMotion, answer, onAnswer: setAnswer, replay, onOpenPlan, onNewIdea };
   const mind = <Mind words={words} form={form} reducedMotion={reducedMotion} onGo={goWhere}><Figure size={form.agent} reducedMotion={reducedMotion} /></Mind>;
   const head = <Head head={headOf(panel, row, stockOf(row))} form={form} titleId={titleId} />;
   return (

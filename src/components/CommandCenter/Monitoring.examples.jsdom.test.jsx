@@ -56,6 +56,8 @@ it.each(EXAMPLES.flatMap(([name, world]) => [[name, 292, world], [name, 932, wor
   expect(all('[data-hub-answer="worth"] [data-hub-monitor-label]').map((el) => el.textContent)).toEqual(labels);
   if (q('[data-hub-monitor-word="scan"]')) expect(all('[data-hub-monitor-caption] [data-hub-monitor-label]').map((el) => el.textContent)).toEqual(labels);
   if (panel.scan?.line) { press('[data-hub-answer-press="worth"]'); expect(said('check')).toContain(panel.scan.line); }
+  // The replay's button only where the server has one to send.
+  expect(q('[data-hub-answer="worth"] [data-hub-replay-door]') !== null).toBe(panel.pattern?.replay === true && panel.ended === null);
   // The check's own stored line, whole; one that says a check will come again is not said once the plan has ended.
   press('[data-hub-answer-press="wrong"]');
   if (panel.update?.current && panel.update.line) expect(said('check').includes(panel.update.line.text)).toBe(!(panel.ended && panel.update.result === 'data_gap'));
